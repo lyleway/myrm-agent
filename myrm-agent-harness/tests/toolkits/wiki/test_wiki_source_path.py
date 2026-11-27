@@ -148,7 +148,9 @@ class TestResolveLocalSource:
 
         assert await resolve_local_source("~/notes.md") == (home / "notes.md").resolve()
 
-    @pytest.mark.parametrize("source", ["/does/not/exist.md", "docs/missing.pdf", "./missing", "~/missing.md"])
+    @pytest.mark.parametrize(
+        "source", ["/does/not/exist.md", "docs/missing.pdf", "./missing", "~/missing.md", "docs/a\x00b.md"]
+    )
     async def test_a_path_with_no_file_is_an_error_that_says_how_to_ingest_text(
         self, source: str, workspace: Path
     ) -> None:

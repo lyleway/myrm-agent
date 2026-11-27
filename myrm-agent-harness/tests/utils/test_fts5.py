@@ -8,7 +8,7 @@ from contextlib import closing
 
 import pytest
 
-from myrm_agent_harness.utils.db.fts5 import relevance_from_rank, sanitize_fts5_query
+from myrm_agent_harness.utils.db.fts5 import relevance_from_rank, sanitize_fts5_query, validate_fts5_identifier
 
 
 def test_sanitize_fts5_query_strips_dangerous_chars() -> None:
@@ -244,3 +244,14 @@ def test_a_better_fts_rank_scores_higher() -> None:
 
 def test_the_relevance_score_is_a_fraction_below_one() -> None:
     assert all(0.0 <= relevance_from_rank(rank) < 1.0 for rank in (0.0, -1e-6, -1.0, -1e6))
+
+
+@pytest.mark.parametrize("name", ["wiki_fts", "_t1", "Col"])
+def test_a_plain_identifier_passes_the_guard_unchanged(name: str) -> None:
+    assert validate_fts5_identifier(name) == name
+
+
+@pytest.mark.parametrize("name", ["", "1table", "a b", "t; DROP TABLE x", 'a"b', "main.t"])
+def test_an_identifier_that_is_not_a_plain_word_is_refused(name: str) -> None:
+    with pytest.raises(ValueError, match="Invalid FTS5 table name"):
+        validate_fts5_identifier(name)

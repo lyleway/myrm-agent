@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.file_parsers import get_parser, is_supported
+from myrm_agent_harness.toolkits.file_parsers import get_parser, is_supported, supported_extensions
 from myrm_agent_harness.toolkits.file_parsers.content_format_sniff import (
     sniff_content_format,
     sniff_content_format_from_bytes,
@@ -99,3 +99,20 @@ async def test_csv_parser_renders_markdown_table(tmp_path: Path) -> None:
     text = await parser.parse(str(target))
     assert "| h1 | h2 |" in text
     assert "| v1 | v2 |" in text
+
+
+def test_a_file_with_an_unknown_extension_is_supported_only_when_its_content_is(tmp_path: Path) -> None:
+    csv = tmp_path / "data.bin"
+    csv.write_text("name,score\nalice,1\nbob,2\n", encoding="utf-8")
+    opaque = tmp_path / "blob.bin"
+    opaque.write_bytes(bytes(range(256)))
+
+    assert is_supported(str(csv)) is True
+    assert is_supported(str(opaque)) is False
+
+
+def test_supported_extensions_are_the_ones_with_a_parser() -> None:
+    extensions = supported_extensions()
+
+    assert {".pdf", ".csv", ".rtf"} <= extensions
+    assert all(extension.startswith(".") and extension == extension.lower() for extension in extensions)

@@ -11,6 +11,7 @@
 `WikiStructure` mixin; keeps the alias map out of the layout class. The host provides `concepts_dir`, `_alias_to_path_cache` and `list_concepts`.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
@@ -22,9 +23,7 @@ class WikiAliasResolverMixin:
 
     concepts_dir: Path
     _alias_to_path_cache: dict[str, Path] | None
-
-    def list_concepts(self) -> list[Path]:
-        raise NotImplementedError
+    list_concepts: Callable[[], list[Path]]
 
     def resolve_alias_file_path(self, alias_name: str) -> Path | None:
         """Resolve a concept file path by frontmatter alias.
