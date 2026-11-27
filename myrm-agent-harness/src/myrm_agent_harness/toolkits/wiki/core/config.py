@@ -31,32 +31,28 @@ class WikiConfig:
 
     Attributes:
         llm_model: LLM model for wiki compilation and maintenance (default: claude-sonnet-4.5)
-        compile_strategy: Compilation strategy (incremental/full/lazy)
+        compile_strategy: Compilation strategy (incremental/full)
             - incremental: Only compile new/changed documents (default, 10x faster)
             - full: Recompile all documents (for major refactoring)
-            - lazy: Compile on first query (on-demand)
         purpose: Knowledge base direction/scope description. Guides LLM during compilation and
             query to stay focused on the defined domain (e.g., "AI/ML research papers")
         auto_archive_enabled: Enable automatic archiving from Memory to Wiki
         auto_archive_min_turns: Minimum conversation turns to trigger auto-archive (default: 5)
-        max_concepts_per_doc: Maximum concepts to extract per document (prevent explosion)
         enable_semantic_search: Enable semantic search in addition to keyword search
         enable_backlinks: Generate backlinks and cross-references
         enable_version_control: Enable local git auto-commit in the wiki vault directory (Local/Tauri)
         parallel_compilation: Enable parallel document compilation (10x faster for batch)
         max_parallel_workers: Maximum parallel workers for compilation
         enable_directory_sidecars: Enable L0/L1 directory sidecar generation for hierarchical retrieval
-        enable_statistics: Track wiki usage statistics (query frequency, hot concepts)
         enable_auto_maintenance: Enable automatic wiki maintenance (lint + repair)
         enable_asset_index: Index wiki/assets images for caption-based hybrid search (requires caption provider)
     """
 
     llm_model: str = "claude-sonnet-4.5"
-    compile_strategy: Literal["incremental", "full", "lazy"] = "incremental"
+    compile_strategy: Literal["incremental", "full"] = "incremental"
     purpose: str = ""
     auto_archive_enabled: bool = True
     auto_archive_min_turns: int = 5
-    max_concepts_per_doc: int = 20
     enable_semantic_search: bool = True
     enable_hybrid_search: bool = True
     rrf_k: int = 60
@@ -65,7 +61,6 @@ class WikiConfig:
     parallel_compilation: bool = True
     max_parallel_workers: int = 4
     enable_directory_sidecars: bool = True
-    enable_statistics: bool = True
     enable_auto_maintenance: bool = True
     enable_asset_index: bool = False
 
@@ -82,8 +77,6 @@ class WikiCompileConfig:
         max_article_length: Maximum article length in characters
         max_source_context_chars: Most characters of source text one article prompt carries (the article stage
             lowers it to a quarter of the model's context window when that is smaller)
-        enable_example_generation: Generate usage examples in concept articles
-        enable_code_snippets: Include code snippets in technical articles
     """
 
     extract_concepts_prompt_template: str = field(
@@ -135,8 +128,6 @@ class WikiCompileConfig:
     min_concept_mentions: int = 2
     max_article_length: int = 5000
     max_source_context_chars: int = 12_000
-    enable_example_generation: bool = True
-    enable_code_snippets: bool = True
     require_approval: bool = True  # HITL for new wiki edits
 
 
@@ -160,7 +151,6 @@ class WikiQueryConfig:
         best_first_max_expansions: Max graph neighbor enqueues during best-first convergence
         best_first_graph_decay: Score decay applied when expanding graph neighbors
         raw_claim_boost: Score boost multiplier for query-matching frontmatter claims
-        enable_related_concepts: Show related concepts in query results
         min_answer_confidence: Hard refusal floor — results below this confidence are flagged
             refused (honest "no verified basis" answer instead of hallucination). Decoupled
             from min_query_quality_score (archive gate) so each threshold tunes independently.
@@ -180,5 +170,4 @@ class WikiQueryConfig:
     best_first_max_expansions: int = 32
     best_first_graph_decay: float = 0.65
     raw_claim_boost: float = 1.5
-    enable_related_concepts: bool = True
     min_answer_confidence: float = 0.35
