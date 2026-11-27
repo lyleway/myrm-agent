@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 import logging
 import sqlite3
 from contextlib import closing
@@ -15,11 +14,9 @@ from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 from myrm_agent_harness.utils.db import fts5_health
-from myrm_agent_harness.utils.db import sqlite as sqlite_hardening
 from tests.support.fts5_corruption import corrupt_fts5_index
-from tests.support.sqlite_write_lock import write_lock_held
+from tests.support.sqlite_write_lock import shorten_busy_timeout, write_lock_held
 
-_HELD_LOCK_TIMEOUT_MS = 50
 _PAGES = 40
 
 
@@ -37,7 +34,7 @@ def executed_sql(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     real_connect = sqlite3.connect
 
     def traced_connect(database: str | Path, *args: object, **kwargs: object) -> sqlite3.Connection:
-        conn = real_connect(database, *args, **kwargs)  # type: ignore[arg-type]
+        conn: sqlite3.Connection = real_connect(database, *args, **kwargs)  # type: ignore[call-overload]
         conn.set_trace_callback(statements.append)
         return conn
 
@@ -47,12 +44,7 @@ def executed_sql(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 @pytest.fixture
 def short_busy_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let a connection give up on a held write lock after milliseconds instead of seconds."""
-    for preset in ("CACHE", "DEFAULT"):
-        original = getattr(sqlite_hardening, preset)
-        monkeypatch.setattr(
-            sqlite_hardening, preset, dataclasses.replace(original, busy_timeout_ms=_HELD_LOCK_TIMEOUT_MS)
-        )
+    shorten_busy_timeout(monkeypatch)
 
 
 def _integrity_checks(statements: list[str]) -> list[str]:

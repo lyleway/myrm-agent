@@ -19,6 +19,8 @@ from myrm_agent_harness.toolkits.wiki.wiki_tool_descriptions import (
     resolve_wiki_ingest_description,
     resolve_wiki_query_description,
 )
+from myrm_agent_harness.utils.db import fts5_health
+from tests.support.sqlite_write_lock import shorten_busy_timeout, write_lock_held
 
 
 @pytest.fixture
@@ -110,6 +112,19 @@ class TestCreateWikiTools:
             tools = agent._create_wiki_tools()
 
         assert tools == []
+
+    def test_a_held_index_write_lock_does_not_cost_the_agent_its_wiki_tools(
+        self, mock_llm: AsyncMock, wiki_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A lock another connection holds is a busy index, not a damaged one: the tools are still built."""
+        _make_agent(mock_llm, wiki_base_dir=wiki_dir)._create_wiki_tools()  # the vault's index file exists from here
+        monkeypatch.setattr(fts5_health, "_verified", set())  # as in a process that has not opened this index yet
+        shorten_busy_timeout(monkeypatch)
+
+        with write_lock_held(wiki_dir / ".wiki_index.db"):
+            tools = _make_agent(mock_llm, wiki_base_dir=wiki_dir)._create_wiki_tools()
+
+        assert {tool.name for tool in tools} == {"wiki_ingest_tool", "wiki_query_tool", "wiki_apply_tool"}
 
 
 class TestMaybeArchiveToWiki:
