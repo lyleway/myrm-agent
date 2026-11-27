@@ -6,42 +6,25 @@ from langchain_core.messages import AIMessage
 
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig, WikiQueryConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
-from myrm_agent_harness.toolkits.wiki.retrieval.keyword_fallback import keyword_search
 from myrm_agent_harness.toolkits.wiki.retrieval.query import WikiQueryEngine
 
 
 @pytest.fixture
-def wiki_structure(tmp_path):
+def wiki_structure(tmp_path: Path) -> WikiStructure:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     return structure
 
 
 @pytest.fixture
-def mock_llm():
+def mock_llm() -> AsyncMock:
     llm = AsyncMock()
     llm.ainvoke.return_value = AIMessage(content="This is the answer from the wiki.")
     return llm
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_fallback(wiki_structure, mock_llm):
-    config = WikiConfig(enable_semantic_search=False)
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
-
-    # Create some dummy concepts
-    concept_path = wiki_structure.get_concept_file_path("Test Concept")
-    concept_path.write_text("## Compiled Truth\nHere is a test about gravity.", encoding="utf-8")
-
-    result = await engine.query("What is test?")
-    assert result.question == "What is test?"
-    assert "Here is a test about gravity" in result.answer
-    assert len(result.related_articles) == 1
-    assert "test-concept.md" in str(result.related_articles[0])
-
-
-@pytest.mark.asyncio
-async def test_wiki_query_engine_fts5(wiki_structure, mock_llm):
+async def test_wiki_query_engine_fts5(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -51,12 +34,14 @@ async def test_wiki_query_engine_fts5(wiki_structure, mock_llm):
     await engine._indexer.upsert("Test Concept", "## Compiled Truth\nHere is a test about gravity.")
 
     result = await engine.query("What is gravity?")
+    assert result.question == "What is gravity?"
+    assert "Here is a test about gravity" in result.answer
     assert len(result.related_articles) == 1
     assert "test-concept.md" in str(result.related_articles[0])
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_uses_directory_sidecars(wiki_structure, mock_llm):
+async def test_wiki_query_engine_uses_directory_sidecars(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -85,7 +70,9 @@ async def test_wiki_query_engine_uses_directory_sidecars(wiki_structure, mock_ll
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_respects_zero_sidecar_directory_budget(wiki_structure, mock_llm):
+async def test_wiki_query_engine_respects_zero_sidecar_directory_budget(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
     config = WikiConfig(enable_semantic_search=True)
     query_config = WikiQueryConfig(max_sidecar_directories=0)
     engine = WikiQueryEngine(
@@ -107,7 +94,7 @@ async def test_wiki_query_engine_respects_zero_sidecar_directory_budget(wiki_str
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_hot_only_when_no_matches(wiki_structure, mock_llm) -> None:
+async def test_wiki_query_hot_only_when_no_matches(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -131,7 +118,7 @@ async def test_wiki_query_hot_only_when_no_matches(wiki_structure, mock_llm) -> 
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_no_results(wiki_structure, mock_llm):
+async def test_wiki_query_engine_no_results(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -141,22 +128,7 @@ async def test_wiki_query_engine_no_results(wiki_structure, mock_llm):
 
 
 @pytest.mark.asyncio
-async def test_keyword_search_fallback(wiki_structure, mock_llm):
-    """When FTS5 returns nothing, keyword_search should find concepts by content overlap."""
-    config = WikiConfig(enable_semantic_search=False)
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
-
-    p1 = wiki_structure.get_concept_file_path("DeepLearning")
-    p1.write_text("## Compiled Truth\nDeep learning uses neural networks.", encoding="utf-8")
-    p2 = wiki_structure.get_concept_file_path("Cooking")
-    p2.write_text("## Compiled Truth\nCooking is about food preparation.", encoding="utf-8")
-
-    result = await engine.query("What is deep learning?")
-    assert any("deep" in str(a).lower() for a in result.related_articles)
-
-
-@pytest.mark.asyncio
-async def test_load_articles_context_extraction(wiki_structure, mock_llm):
+async def test_load_articles_context_extraction(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """_load_articles_context extracts YAML frontmatter + Compiled Truth section and citation snippets."""
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
@@ -178,7 +150,7 @@ async def test_load_articles_context_extraction(wiki_structure, mock_llm):
 
 
 @pytest.mark.asyncio
-async def test_load_articles_context_emits_sidecar_snippets(wiki_structure, mock_llm):
+async def test_load_articles_context_emits_sidecar_snippets(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -198,31 +170,31 @@ async def test_load_articles_context_emits_sidecar_snippets(wiki_structure, mock
 class TestExtractSnippet:
     """Unit tests for WikiQueryEngine._extract_snippet static method."""
 
-    def test_basic_paragraph(self):
+    def test_basic_paragraph(self) -> None:
         content = "## Compiled Truth\nFirst paragraph here."
         snippet, section = WikiQueryEngine._extract_snippet(content)
         assert snippet == "First paragraph here."
         assert section == "Compiled Truth"
 
-    def test_empty_content(self):
+    def test_empty_content(self) -> None:
         snippet, section = WikiQueryEngine._extract_snippet("")
         assert snippet == ""
         assert section == ""
 
-    def test_only_headings(self):
+    def test_only_headings(self) -> None:
         content = "## Section A\n## Section B\n"
         snippet, section = WikiQueryEngine._extract_snippet(content)
         assert snippet == ""
         assert section == "Section A"
 
-    def test_yaml_frontmatter_stripped(self):
+    def test_yaml_frontmatter_stripped(self) -> None:
         content = "---\ntitle: Test\n---\n\n## Summary\nActual content."
         snippet, section = WikiQueryEngine._extract_snippet(content)
         assert "title:" not in snippet
         assert snippet == "Actual content."
         assert section == "Summary"
 
-    def test_truncation_at_max_chars(self):
+    def test_truncation_at_max_chars(self) -> None:
         long_text = "## Info\n" + "A" * 600
         snippet, section = WikiQueryEngine._extract_snippet(long_text, max_chars=500)
         assert snippet.endswith("…")
@@ -230,19 +202,21 @@ class TestExtractSnippet:
         assert len(raw_part) <= 500
         assert section == "Info"
 
-    def test_stops_at_first_paragraph_break(self):
+    def test_stops_at_first_paragraph_break(self) -> None:
         content = "## Topic\nFirst line.\n\nSecond paragraph."
         snippet, section = WikiQueryEngine._extract_snippet(content)
         assert snippet == "First line."
         assert section == "Topic"
 
     @pytest.mark.asyncio
-    async def test_query_populates_source_snippets(self, wiki_structure, mock_llm):
+    async def test_query_populates_source_snippets(self, wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
         config = WikiConfig(enable_semantic_search=False)
         engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
         p = wiki_structure.get_concept_file_path("Revenue")
-        p.write_text("## Compiled Truth\nRevenue grew by 15.3% year over year.", encoding="utf-8")
+        body = "## Compiled Truth\nRevenue grew by 15.3% year over year."
+        p.write_text(body, encoding="utf-8")
+        await engine._indexer.upsert("Revenue", body)
 
         result = await engine.query("What is revenue growth?")
         assert len(result.source_snippets) == 1
@@ -251,7 +225,7 @@ class TestExtractSnippet:
 
 
 @pytest.mark.asyncio
-async def test_load_articles_context_no_compiled_truth(wiki_structure, mock_llm):
+async def test_load_articles_context_no_compiled_truth(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """When article has no Compiled Truth section, full content is used as fallback."""
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
@@ -266,7 +240,7 @@ async def test_load_articles_context_no_compiled_truth(wiki_structure, mock_llm)
 
 
 @pytest.mark.asyncio
-async def test_load_articles_context_missing_file(wiki_structure, mock_llm):
+async def test_load_articles_context_missing_file(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """_load_articles_context gracefully handles missing files."""
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
@@ -278,7 +252,9 @@ async def test_load_articles_context_missing_file(wiki_structure, mock_llm):
 
 
 @pytest.mark.asyncio
-async def test_load_articles_context_claim_snapshot_status_stale(wiki_structure, mock_llm) -> None:
+async def test_load_articles_context_claim_snapshot_status_stale(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
     """Claim evidence snippets should expose stale snapshot when raw source changes."""
     import hashlib
 
@@ -318,22 +294,8 @@ Budget fact
 
 
 @pytest.mark.asyncio
-async def test_keyword_search_unreadable_file(wiki_structure):
-    """keyword_search gracefully skips unreadable files."""
-    bad_path = Path(wiki_structure.concepts_dir / "broken.md")
-    bad_path.write_text("Valid content about quantum physics.", encoding="utf-8")
-    bad_path.chmod(0o000)
-
-    try:
-        results = keyword_search("quantum", [bad_path], top_n=5)
-        assert results == []
-    finally:
-        bad_path.chmod(0o644)
-
-
-@pytest.mark.asyncio
-async def test_wiki_query_engine_index_first_routing(wiki_structure, mock_llm) -> None:
-    """Index catalog seeds retrieval before keyword/FTS when rows match the query."""
+async def test_wiki_query_engine_index_first_routing(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
+    """Index catalog seeds retrieval before the page index when rows match the query."""
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -369,7 +331,9 @@ async def test_wiki_query_engine_index_first_routing(wiki_structure, mock_llm) -
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_index_first_with_sidecar_scope(wiki_structure, mock_llm) -> None:
+async def test_wiki_query_engine_index_first_with_sidecar_scope(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
     """Index seeds scope sidecar routing instead of short-circuiting it."""
     config = WikiConfig(enable_semantic_search=True)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
@@ -397,7 +361,33 @@ async def test_wiki_query_engine_index_first_with_sidecar_scope(wiki_structure, 
 
 
 @pytest.mark.asyncio
-async def test_wiki_query_engine_index_first_disabled_falls_back(wiki_structure, mock_llm) -> None:
+async def test_wiki_query_engine_index_routing_confines_the_answer_to_the_routed_directory(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
+    routed = "## Compiled Truth\nAPI key rotation for the billing service."
+    elsewhere = "## Compiled Truth\nAPI key rotation rotation rotation, the full rotation guide."
+    wiki_structure.get_concept_file_path("ProjectA/API").write_text(routed, encoding="utf-8")
+    wiki_structure.get_concept_file_path("Other/Rotation").write_text(elsewhere, encoding="utf-8")
+    await engine._indexer.upsert("ProjectA/API", routed)
+    await engine._indexer.upsert("Other/Rotation", elsewhere)
+    wiki_structure.get_index_file_path().write_text(
+        "# Wiki Index\n\n## concept\n\n- [[projecta/api]] — ProjectA API key rotation policy\n",
+        encoding="utf-8",
+    )
+    question = "api key rotation guide"
+
+    routed_only = await engine.query(question)
+    unrouted = await engine.query(question, query_config=WikiQueryConfig(index_first_enabled=False))
+
+    assert [Path(article).stem for article in routed_only.related_articles] == ["api"]
+    assert {Path(article).stem for article in unrouted.related_articles} == {"api", "rotation"}
+
+
+@pytest.mark.asyncio
+async def test_wiki_query_engine_index_first_disabled_falls_back_to_the_page_index(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
     config = WikiConfig(enable_semantic_search=False)
     query_config = WikiQueryConfig(index_first_enabled=False)
     engine = WikiQueryEngine(
@@ -408,7 +398,9 @@ async def test_wiki_query_engine_index_first_disabled_falls_back(wiki_structure,
     )
 
     concept_path = wiki_structure.get_concept_file_path("OnlyKeyword")
-    concept_path.write_text("## Compiled Truth\nOnly keyword concept body.", encoding="utf-8")
+    body = "## Compiled Truth\nOnly keyword concept body."
+    concept_path.write_text(body, encoding="utf-8")
+    await engine._indexer.upsert("OnlyKeyword", body)
 
     index_path = wiki_structure.get_index_file_path()
     index_path.write_text(
@@ -422,10 +414,10 @@ async def test_wiki_query_engine_index_first_disabled_falls_back(wiki_structure,
 
 
 @pytest.mark.asyncio
-async def test_best_first_query_expands_graph_within_budget(wiki_structure, mock_llm) -> None:
-    """End-to-end query should include high-weight graph neighbors within expansion budget."""
+async def test_best_first_query_expands_graph_within_budget(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
+    """Only the page the question names is indexed: the heavier of its two neighbors comes in through the graph."""
     config = WikiConfig(enable_semantic_search=False)
-    query_config = WikiQueryConfig(max_context_articles=3, best_first_max_expansions=12)
+    query_config = WikiQueryConfig(max_context_articles=2, best_first_max_expansions=12)
     engine = WikiQueryEngine(
         llm=mock_llm,
         structure=wiki_structure,
@@ -433,25 +425,28 @@ async def test_best_first_query_expands_graph_within_budget(wiki_structure, mock
         query_config=query_config,
     )
 
-    for name in ("AlphaNode", "BetaNode", "GammaNode"):
+    for name in ("BetaNode", "GammaNode"):
         path = wiki_structure.get_concept_file_path(name)
         path.write_text(f"## Compiled Truth\n{name} shared expansion keyword.", encoding="utf-8")
+    alpha = "## Compiled Truth\nAlphaNode shared expansion keyword, see [[BetaNode]] and [[GammaNode]]."
+    wiki_structure.get_concept_file_path("AlphaNode").write_text(alpha, encoding="utf-8")
+    await engine._indexer.upsert("AlphaNode", alpha)
 
-    engine._indexer.upsert_edges("AlphaNode", ["BetaNode", "GammaNode"])
     with engine._indexer._get_conn() as conn:
         conn.execute(
             "UPDATE wiki_edges SET weight = ? WHERE source = ? AND target = ?",
-            (10.0, "AlphaNode", "BetaNode"),
+            (10.0, "alphanode", "betanode"),
         )
         conn.execute(
             "UPDATE wiki_edges SET weight = ? WHERE source = ? AND target = ?",
-            (1.0, "AlphaNode", "GammaNode"),
+            (1.0, "alphanode", "gammanode"),
         )
 
     result = await engine.query("AlphaNode shared expansion keyword")
     lowered = [article.lower() for article in result.related_articles]
     assert any("alphanode" in article for article in lowered)
     assert any("betanode" in article for article in lowered)
+    assert not any("gammanode" in article for article in lowered)
 
 
 def test_read_log_context_returns_empty_when_missing(wiki_structure: WikiStructure) -> None:
@@ -486,8 +481,11 @@ async def test_wiki_query_includes_recent_activity_log(wiki_structure: WikiStruc
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
     concept_path = wiki_structure.get_concept_file_path("Transformer")
-    concept_path.write_text("## Compiled Truth\nAttention is all you need.", encoding="utf-8")
+    body = "## Compiled Truth\nAttention is all you need."
+    concept_path.write_text(body, encoding="utf-8")
+    await engine._indexer.upsert("Transformer", body)
 
     result = await engine.query("What is transformer?")
+    assert result.related_articles
     assert "Recent activity log" in result.answer
     assert "Compiled arxiv transformer survey" in result.answer

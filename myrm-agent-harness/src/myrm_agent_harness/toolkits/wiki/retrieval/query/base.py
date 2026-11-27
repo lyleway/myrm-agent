@@ -46,8 +46,7 @@ class WikiQueryBase:
     # 跨 mixin 调用：实现位于 loading / retrieval / answering。
     def _concept_name_from_path(self, path: Path) -> str:
         raise NotImplementedError
-    def _collect_concepts_from_directory_scopes(self, dir_paths: list[str], concepts: list[Path]) -> list[Path]:
-        raise NotImplementedError
+
     def _normalize_concept_name(self, name: str) -> str:
         raise NotImplementedError
 

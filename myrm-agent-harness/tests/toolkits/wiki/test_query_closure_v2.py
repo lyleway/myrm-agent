@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -16,20 +17,20 @@ from myrm_agent_harness.toolkits.wiki.retrieval.tokenizer import extract_query_t
 
 
 @pytest.fixture
-def wiki_structure(tmp_path):
+def wiki_structure(tmp_path: Path) -> WikiStructure:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     return structure
 
 
 @pytest.fixture
-def mock_llm():
+def mock_llm() -> AsyncMock:
     llm = AsyncMock()
     llm.ainvoke.return_value = AIMessage(content="answer")
     return llm
 
 
-def test_score_claim_overlap_applies_explicit_confidence(wiki_structure) -> None:
+def test_score_claim_overlap_applies_explicit_confidence(wiki_structure: WikiStructure) -> None:
     content = """---
 claims:
   - id: claim.alpha
@@ -52,14 +53,13 @@ claims:
 
 
 @pytest.mark.asyncio
-async def test_query_confidence_is_not_hardcoded_one(wiki_structure, mock_llm) -> None:
+async def test_query_confidence_is_not_hardcoded_one(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     concept_path = wiki_structure.get_concept_file_path("Budget")
     concept_path.parent.mkdir(parents=True, exist_ok=True)
-    concept_path.write_text(
-        """---
+    body = """---
 claims:
   - id: claim.budget
     text: Budget is fifty million for Q3
@@ -68,17 +68,20 @@ claims:
 ---
 ## Compiled Truth
 Budget is fifty million for Q3.
-""",
-        encoding="utf-8",
-    )
+"""
+    concept_path.write_text(body, encoding="utf-8")
+    await engine._indexer.upsert("Budget", body)
 
     result = await engine.query("budget fifty million Q3")
+    assert result.related_articles
     assert result.confidence_score > 0.0
     assert result.confidence_score < 1.0
 
 
 @pytest.mark.asyncio
-async def test_query_engine_prefers_fresh_supported_over_stale_contested(wiki_structure, mock_llm) -> None:
+async def test_query_engine_prefers_fresh_supported_over_stale_contested(
+    wiki_structure: WikiStructure, mock_llm: AsyncMock
+) -> None:
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
@@ -94,8 +97,7 @@ async def test_query_engine_prefers_fresh_supported_over_stale_contested(wiki_st
     fresh_path = wiki_structure.get_concept_file_path("AlphaFresh")
     stale_path = wiki_structure.get_concept_file_path("AlphaStale")
     fresh_path.parent.mkdir(parents=True, exist_ok=True)
-    fresh_path.write_text(
-        f"""---
+    fresh_body = f"""---
 claims:
   - id: claim.fresh
     text: Alpha uses PostgreSQL for production writes
@@ -112,11 +114,8 @@ claims:
 ---
 ## Compiled Truth
 Fresh alpha claim.
-""",
-        encoding="utf-8",
-    )
-    stale_path.write_text(
-        f"""---
+"""
+    stale_body = f"""---
 claims:
   - id: claim.stale
     text: Alpha uses PostgreSQL for production writes
@@ -133,9 +132,11 @@ claims:
 ---
 ## Compiled Truth
 Stale contested alpha claim.
-""",
-        encoding="utf-8",
-    )
+"""
+    fresh_path.write_text(fresh_body, encoding="utf-8")
+    stale_path.write_text(stale_body, encoding="utf-8")
+    await engine._indexer.upsert("AlphaFresh", fresh_body)
+    await engine._indexer.upsert("AlphaStale", stale_body)
 
     result = await engine.query("postgresql production writes")
     assert result.related_articles
@@ -143,7 +144,7 @@ Stale contested alpha claim.
 
 
 @pytest.mark.asyncio
-async def test_query_exposes_retrieval_trace_with_index_hit(wiki_structure, mock_llm) -> None:
+async def test_query_exposes_retrieval_trace_with_index_hit(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     config = WikiConfig(enable_semantic_search=False)
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 

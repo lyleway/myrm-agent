@@ -5,8 +5,9 @@
 
 [OUTPUT]
 - FTS_TOKENIZER: tokenizer of every wiki FTS5 table (English words are stemmed when indexed and when queried)
-- tokenize_for_fts: Build FTS5 query with CJK bigram support
-- extract_query_terms: Normalized query term set for index routing and keyword overlap
+- tokenize_for_fts: Build the FTS5 query with CJK bigram support, matching every term or, with `match_any`, any of at most MAX_ANY_MATCH_TERMS terms
+- MAX_ANY_MATCH_TERMS: how many distinct terms an any-match query keeps
+- extract_query_terms: Normalized query term set for index routing and claim overlap
 - STOP_WORDS: English + Chinese stop words for FTS filtering
 
 [POS]
@@ -104,16 +105,31 @@ CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf\uF900-\uFAFF]+")
 # a CJK token as it is (CJK text is segmented into the ``search_terms`` column before it is indexed).
 FTS_TOKENIZER = "porter unicode61 remove_diacritics 1"
 
+# A question can be as long as its writer likes, and an any-term FTS5 query costs time in proportion to the terms it
+# keeps, so it keeps this many distinct ones. Chinese text yields about two terms per character (the character and
+# the bigram it starts), so 32 keeps a question of 16 characters whole.
+MAX_ANY_MATCH_TERMS = 32
 
-def tokenize_for_fts(query: str) -> str:
-    """Build FTS5 query with CJK bigram and unigram support for proper search."""
-    tokens = tokenize_cjk_bigram(query)
-    fts_tokens: list[str] = []
-    for token in tokens:
-        if token.lower() not in STOP_WORDS and token.strip():
-            fts_tokens.append(f'"{token}"')
 
-    return " ".join(fts_tokens)
+def tokenize_for_fts(query: str, *, match_any: bool = False) -> str:
+    """Build the FTS5 MATCH expression of ``query`` from its CJK bigrams, unigrams and non-stop words.
+
+    By default a page must contain every term. With ``match_any`` a page needs one term and BM25 ranks the pages
+    by how many of the question's terms they carry, a rare term counting for more than a common one, so a long
+    question still finds the page its distinctive words name.
+    """
+    terms = [token for token in tokenize_cjk_bigram(query) if token.strip() and token.lower() not in STOP_WORDS]
+    if not match_any:
+        return " ".join(f'"{term}"' for term in terms)
+    return " OR ".join(f'"{term}"' for term in _most_specific_terms(terms))
+
+
+def _most_specific_terms(terms: list[str]) -> list[str]:
+    """The distinct terms, at most ``MAX_ANY_MATCH_TERMS`` of them, the longer first: a longer term is a rarer one."""
+    distinct = list(dict.fromkeys(terms))
+    if len(distinct) <= MAX_ANY_MATCH_TERMS:
+        return distinct
+    return sorted(distinct, key=len, reverse=True)[:MAX_ANY_MATCH_TERMS]
 
 
 def extract_query_terms(query: str) -> set[str]:

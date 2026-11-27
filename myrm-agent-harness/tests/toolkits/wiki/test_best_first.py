@@ -1,4 +1,5 @@
 import hashlib
+from pathlib import Path
 
 import pytest
 
@@ -15,14 +16,14 @@ from myrm_agent_harness.toolkits.wiki.retrieval.tokenizer import extract_query_t
 
 
 @pytest.fixture
-def wiki_structure(tmp_path):
+def wiki_structure(tmp_path: Path) -> WikiStructure:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     return structure
 
 
 @pytest.fixture
-def indexer(wiki_structure):
+def indexer(wiki_structure: WikiStructure) -> WikiIndexer:
     return WikiIndexer(wiki_structure, WikiConfig(enable_semantic_search=True))
 
 
@@ -38,7 +39,7 @@ claims:
     assert score_claim_overlap(content, terms) > 0.0
 
 
-def test_score_claim_overlap_prefers_fresh_supported_over_stale_contested(wiki_structure) -> None:
+def test_score_claim_overlap_prefers_fresh_supported_over_stale_contested(wiki_structure: WikiStructure) -> None:
     fresh_raw = wiki_structure.raw_dir / "fresh.md"
     stale_raw = wiki_structure.raw_dir / "stale.md"
     fresh_bytes = b"postgresql production writes fresh"
@@ -84,7 +85,7 @@ claims:
     assert fresh_score > stale_score
 
 
-def test_best_first_prefers_fresh_supported_claim_concept(wiki_structure, indexer) -> None:
+def test_best_first_prefers_fresh_supported_claim_concept(wiki_structure: WikiStructure, indexer: WikiIndexer) -> None:
     fresh_raw = wiki_structure.raw_dir / "fresh.md"
     stale_raw = wiki_structure.raw_dir / "stale.md"
     fresh_bytes = b"postgresql production writes fresh"
@@ -154,7 +155,7 @@ Stale contested alpha claim.
     assert results[1] == "AlphaStale"
 
 
-def test_best_first_prefers_high_weight_neighbor(wiki_structure, indexer) -> None:
+def test_best_first_prefers_high_weight_neighbor(wiki_structure: WikiStructure, indexer: WikiIndexer) -> None:
     for name in ("AlphaNode", "BetaNode", "GammaNode"):
         path = wiki_structure.get_concept_file_path(name)
         path.write_text(f"## Compiled Truth\n{name}.", encoding="utf-8")
@@ -187,18 +188,32 @@ def _write_pages(wiki_structure: WikiStructure, names: list[str]) -> None:
         path.write_text(f"## Compiled Truth\n{name}.", encoding="utf-8")
 
 
-def _converge(wiki_structure, indexer, seeds: list[RetrievalSeed], *, max_results: int = 5, **config: int) -> list[str]:
+def _converge(
+    wiki_structure: WikiStructure,
+    indexer: WikiIndexer,
+    seeds: list[RetrievalSeed],
+    *,
+    max_results: int = 5,
+    max_expansions: int | None = None,
+    scope: tuple[str, ...] = (),
+) -> list[str]:
+    query_config = (
+        WikiQueryConfig() if max_expansions is None else WikiQueryConfig(best_first_max_expansions=max_expansions)
+    )
     return converge_retrieval_candidates(
         query="",
-        query_config=WikiQueryConfig(**config),
+        query_config=query_config,
         structure=wiki_structure,
         indexer=indexer,
         seeds=seeds,
         max_results=max_results,
+        scope=scope,
     )
 
 
-def test_best_first_hub_page_does_not_discard_other_seeds_and_neighbours(wiki_structure, indexer) -> None:
+def test_best_first_hub_page_does_not_discard_other_seeds_and_neighbours(
+    wiki_structure: WikiStructure, indexer: WikiIndexer
+) -> None:
     topics = [f"Topics/T{i:02d}" for i in range(40)]
     _write_pages(wiki_structure, [*topics, "Hub/Map", "Other/DirectHit"])
     indexer.upsert_edges("Hub/Map", topics)
@@ -214,7 +229,9 @@ def test_best_first_hub_page_does_not_discard_other_seeds_and_neighbours(wiki_st
     assert all(name.startswith("Topics/") for name in results[2:])
 
 
-def test_best_first_missing_neighbours_do_not_spend_the_budget(wiki_structure, indexer) -> None:
+def test_best_first_missing_neighbours_do_not_spend_the_budget(
+    wiki_structure: WikiStructure, indexer: WikiIndexer
+) -> None:
     _write_pages(wiki_structure, ["Dev/Deploy", "Real/One", "Real/Two", "Other/DirectHit"])
     ghosts = [f"ghost-{i}" for i in range(40)]
     indexer.upsert_edges("Dev/Deploy", [*ghosts, "Real/One", "Real/Two"])
@@ -228,21 +245,30 @@ def test_best_first_missing_neighbours_do_not_spend_the_budget(wiki_structure, i
     assert set(results) == {"Dev/Deploy", "Other/DirectHit", "Real/One", "Real/Two"}
 
 
-def test_best_first_budget_bounds_queued_neighbours(wiki_structure, indexer) -> None:
+def test_best_first_budget_bounds_queued_neighbours(wiki_structure: WikiStructure, indexer: WikiIndexer) -> None:
     topics = [f"Topics/T{i:02d}" for i in range(10)]
     _write_pages(wiki_structure, [*topics, "Hub/Map"])
     indexer.upsert_edges("Hub/Map", topics)
     seeds = [RetrievalSeed("Hub/Map", 0.9, "fts")]
 
-    budgeted = _converge(wiki_structure, indexer, seeds, max_results=20, best_first_max_expansions=3)
+    budgeted = _converge(wiki_structure, indexer, seeds, max_results=20, max_expansions=3)
     assert budgeted[0] == "Hub/Map"
     assert len(budgeted) == 4
     assert set(budgeted[1:]) <= set(topics)
-    assert _converge(wiki_structure, indexer, seeds, max_results=20, best_first_max_expansions=0) == ["Hub/Map"]
+    assert _converge(wiki_structure, indexer, seeds, max_results=20, max_expansions=0) == ["Hub/Map"]
+
+
+def test_best_first_keeps_to_the_scope_when_given_one(wiki_structure: WikiStructure, indexer: WikiIndexer) -> None:
+    _write_pages(wiki_structure, ["a/seed", "a/near", "b/far", "b/seed"])
+    indexer.upsert_edges("a/seed", ["a/near", "b/far"])
+    seeds = [RetrievalSeed("a/seed", 0.9, "fts"), RetrievalSeed("b/seed", 0.8, "fts")]
+
+    assert set(_converge(wiki_structure, indexer, seeds, scope=("a/",))) == {"a/seed", "a/near"}
+    assert set(_converge(wiki_structure, indexer, seeds)) == {"a/seed", "a/near", "b/far", "b/seed"}
 
 
 def test_best_first_leaves_out_unpublished_and_undecodable_pages_and_does_not_expand_through_them(
-    wiki_structure, indexer
+    wiki_structure: WikiStructure, indexer: WikiIndexer
 ) -> None:
     _write_pages(wiki_structure, ["Real/One", "Real/Two"])
     wiki_structure.get_concept_file_path("Real/Draft").write_text(
@@ -265,7 +291,7 @@ def test_best_first_leaves_out_unpublished_and_undecodable_pages_and_does_not_ex
 
 
 @pytest.mark.asyncio
-async def test_raw_claim_mode_prioritizes_matching_claim(wiki_structure) -> None:
+async def test_raw_claim_mode_prioritizes_matching_claim(wiki_structure: WikiStructure) -> None:
     from unittest.mock import AsyncMock
 
     from langchain_core.messages import AIMessage
@@ -307,6 +333,10 @@ Annual revenue increased by fifteen percent
         config=config,
         query_config=WikiQueryConfig(query_mode="raw_claim"),
     )
+
+    for name in ("Finance/Revenue", "Finance/Noise"):
+        page = wiki_structure.get_concept_file_path(name).read_text(encoding="utf-8")
+        await auto_engine._indexer.upsert(name, page)
 
     question = "annual revenue increased fifteen percent"
     auto_result = await auto_engine.query(question)

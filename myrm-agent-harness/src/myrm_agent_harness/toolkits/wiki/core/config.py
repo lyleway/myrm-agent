@@ -38,7 +38,7 @@ class WikiConfig:
             query to stay focused on the defined domain (e.g., "AI/ML research papers")
         auto_archive_enabled: Enable automatic archiving from Memory to Wiki
         auto_archive_min_turns: Minimum conversation turns to trigger auto-archive (default: 5)
-        enable_semantic_search: Enable semantic search in addition to keyword search
+        enable_semantic_search: Also consult an injected search function, next to the page index
         enable_backlinks: Generate backlinks and cross-references
         enable_version_control: Enable local git auto-commit in the wiki vault directory (Local/Tauri)
         parallel_compilation: Enable parallel document compilation (10x faster for batch)

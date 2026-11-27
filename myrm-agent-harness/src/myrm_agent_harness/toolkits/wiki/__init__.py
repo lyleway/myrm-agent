@@ -64,7 +64,6 @@ compiler = WikiCompiler(llm, structure, config)
 # search_fn: optional SemanticSearchFn, (query, top_n) -> [(path, score)], that adds seeds next to
 # the built-in FTS5 index (BM25-ranked, published pages only, hybrid with vectors) when
 # enable_semantic_search=True. Both result sets are merged; a failing search_fn is logged and skipped.
-# Keyword matching only fills in when fewer than top_n seeds were found.
 query_engine = WikiQueryEngine(llm, structure, config, search_fn=my_search_fn)
 
 # Create tools for Agent

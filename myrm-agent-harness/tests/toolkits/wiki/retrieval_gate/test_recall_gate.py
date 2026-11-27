@@ -3,8 +3,9 @@
 The agent's own retrieval is evaluated: ``WikiQueryEngine.query`` with the default ``WikiConfig`` over a lexically
 indexed vault. A question the engine gets wrong is a relevant one it does not answer from its page in the top
 results, or an irrelevant or neighbor one it answers at all. Each (language, kind) has a share of its questions
-that may be wrong, applied to every writing family and to both splits; a change that makes a group worse than its
-share turns the gate red and, if it is a deliberate trade, moves that one number in the same commit with its reason.
+that may be wrong, applied to every writing family and to both splits, with one stated exception; a change that makes
+a group worse than its share turns the gate red and, if it is a deliberate trade, moves that one number in the same
+commit with its reason.
 """
 
 from __future__ import annotations
@@ -21,17 +22,24 @@ from .benchmark import build_vault, evaluate, format_report, summarize
 from .corpus import build_pages, build_queries
 from .corpus_types import Family, Kind, Lang, Split
 
-# The engine answers every neighbor question and every Chinese irrelevant one today: a share of 1.0 leaves those
-# groups unprotected until a non-empty retrieval can be refused. A relevant question is always answered from its
-# page, and an English irrelevant one never is.
+# The engine answers every neighbor question today: a share of 1.0 leaves that group unprotected until a non-empty
+# retrieval can be refused. A relevant question is always answered from its page, and an irrelevant one is never
+# answered, except a Chinese one asked as bare keywords: two characters it shares with a page are a bigram match.
 _MAX_WRONG_SHARE: dict[tuple[Lang, Kind], float] = {
     (Lang.EN, Kind.RELEVANT): 0.0,
     (Lang.EN, Kind.NEIGHBOR): 1.0,
     (Lang.EN, Kind.IRRELEVANT): 0.0,
     (Lang.ZH, Kind.RELEVANT): 0.0,
     (Lang.ZH, Kind.NEIGHBOR): 1.0,
-    (Lang.ZH, Kind.IRRELEVANT): 1.0,
+    (Lang.ZH, Kind.IRRELEVANT): 0.0,
 }
+_BARE_KEYWORD_FAMILIES = frozenset({Family.RAW, Family.TYPO})
+
+
+def _max_wrong_share(lang: Lang, kind: Kind, family: Family) -> float:
+    if lang is Lang.ZH and kind is Kind.IRRELEVANT and family in _BARE_KEYWORD_FAMILIES:
+        return 1.0
+    return _MAX_WRONG_SHARE[(lang, kind)]
 
 
 @pytest.mark.asyncio
@@ -45,7 +53,7 @@ async def test_no_group_of_questions_gets_more_wrong_answers_than_its_share(lang
         for kind in Kind:
             for family in Family:
                 stats = summary[(kind, family)]
-                allowed = _MAX_WRONG_SHARE[(lang, kind)] * stats.total
+                allowed = _max_wrong_share(lang, kind, family) * stats.total
                 assert stats.wrong <= allowed, (
                     f"{lang}/{split}/{kind}/{family}: {stats.wrong} of {stats.total} wrong, at most {allowed:g} allowed\n"
                     f"{format_report(summary)}"

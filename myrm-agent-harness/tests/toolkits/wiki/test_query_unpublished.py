@@ -42,12 +42,14 @@ def _write_page(structure: WikiStructure, name: str, publish_status: str, body: 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["draft", "blocked"])
-async def test_keyword_fallback_skips_unpublished_pages(
+async def test_page_index_skips_unpublished_pages(
     wiki_structure: WikiStructure, mock_llm: AsyncMock, status: str
 ) -> None:
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
-    _write_page(wiki_structure, "Published Graphs", "published", "Graph traversal algorithms explained.")
-    _write_page(wiki_structure, "Hidden Graphs", status, f"{_MARKER} graph traversal algorithms.")
+    published = _write_page(wiki_structure, "Published Graphs", "published", "Graph traversal algorithms explained.")
+    hidden = _write_page(wiki_structure, "Hidden Graphs", status, f"{_MARKER} graph traversal algorithms.")
+    await engine._indexer.upsert("Published Graphs", published)
+    await engine._indexer.upsert("Hidden Graphs", hidden)
 
     result = await engine.query("graph traversal algorithms")
 
@@ -78,9 +80,9 @@ async def test_graph_expansion_skips_unpublished_linked_pages(
 @pytest.mark.asyncio
 async def test_pages_without_a_publish_status_stay_visible(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
-    wiki_structure.get_concept_file_path("Legacy Page").write_text(
-        "## Compiled Truth\nLegacy page about gravity.", encoding="utf-8"
-    )
+    body = "## Compiled Truth\nLegacy page about gravity."
+    wiki_structure.get_concept_file_path("Legacy Page").write_text(body, encoding="utf-8")
+    await engine._indexer.upsert("Legacy Page", body)
 
     result = await engine.query("gravity")
 
