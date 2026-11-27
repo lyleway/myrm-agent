@@ -13,6 +13,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_execution import search_wiki_corpus
+from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_policy import MemorySearchBackends
+from myrm_agent_harness.toolkits.memory.agent_surface.tool_result_sources import unpack_corpus_tool_result
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig, WikiQueryConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
@@ -71,6 +74,25 @@ async def test_refusal_cases_must_refuse(
         result = await _query(structure, config, question)
         assert result.refused, f"refusal case answered: {question}"
         assert result.confidence_score < DEFAULT_REFUSAL_FLOOR
+
+
+@pytest.mark.asyncio
+async def test_memory_search_carries_the_engine_verdict_to_the_agent(
+    indexed_fixture_vault: tuple[WikiStructure, WikiConfig],
+) -> None:
+    """Refused questions come back from memory_search as no content and no source; answered ones as cited evidence."""
+    structure, config = indexed_fixture_vault
+    engine = WikiQueryEngine(llm=MagicMock(), structure=structure, config=config)
+    backends = MemorySearchBackends(query_wiki=engine.query, wiki_structure=structure)
+
+    for question in ("quantum chromodynamics lattice", "homelab nginx port mapping"):
+        content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, question))
+        assert content == "No relevant wiki content found.", f"refusal case answered: {question}"
+        assert sources == [], f"refusal case cited: {question}"
+
+    content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, "gravity mass"))
+    assert "Gravity attracts mass." in content
+    assert sources
 
 
 @pytest.mark.asyncio

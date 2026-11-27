@@ -89,6 +89,58 @@ async def test_search_wiki_corpus_empty_answer_fallback() -> None:
     assert content == "No relevant wiki content found."
 
 
+_PRICING_SNIPPET = SourceSnippet(
+    article_path="/concepts/pricing.md",
+    article_name="pricing",
+    snippet="Plans cost 9 USD.",
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "No relevant information found in wiki. Consider ingesting more documents.",
+        "## Retrieved articles for: refund policy\nPlans cost 9 USD.",
+    ],
+    ids=["nothing-retrieved", "context-below-the-floor"],
+)
+async def test_a_refused_result_is_no_content_and_cites_nothing(answer: str) -> None:
+    """Context the engine refused for low confidence is no evidence: no quoted page, no source card, no LLM-Wiki tag."""
+    result = QueryResult(
+        question="refund policy",
+        answer=answer,
+        related_articles=["pricing"],
+        confidence_score=0.2,
+        refused=True,
+        source_snippets=[_PRICING_SNIPPET],
+    )
+    backends = MemorySearchBackends(query_wiki=AsyncMock(return_value=result), wiki_agent_id="agent-scope-1")
+
+    content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, "refund policy"))
+
+    assert content == "No relevant wiki content found."
+    assert sources == []
+
+
+@pytest.mark.asyncio
+async def test_an_empty_answer_cites_nothing() -> None:
+    """A source card under an answer that says nothing would be a citation of nothing."""
+    result = QueryResult(
+        question="refund policy",
+        answer="  ",
+        related_articles=["pricing"],
+        confidence_score=0.6,
+        source_snippets=[_PRICING_SNIPPET],
+    )
+    backends = MemorySearchBackends(query_wiki=AsyncMock(return_value=result))
+
+    content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, "refund policy"))
+
+    assert content == "No relevant wiki content found."
+    assert sources == []
+
+
 @pytest.mark.asyncio
 async def test_search_wiki_corpus_metadata_includes_resource_uri_with_wiki_structure(tmp_path) -> None:
     structure = WikiStructure(tmp_path)
