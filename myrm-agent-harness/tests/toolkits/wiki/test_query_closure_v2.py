@@ -54,7 +54,7 @@ claims:
 
 @pytest.mark.asyncio
 async def test_query_confidence_is_not_hardcoded_one(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     concept_path = wiki_structure.get_concept_file_path("Budget")
@@ -82,7 +82,7 @@ Budget is fifty million for Q3.
 async def test_query_engine_prefers_fresh_supported_over_stale_contested(
     wiki_structure: WikiStructure, mock_llm: AsyncMock
 ) -> None:
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     fresh_raw = wiki_structure.raw_dir / "fresh.md"
@@ -145,7 +145,7 @@ Stale contested alpha claim.
 
 @pytest.mark.asyncio
 async def test_query_exposes_retrieval_trace_with_index_hit(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     index_path = wiki_structure.get_index_file_path()

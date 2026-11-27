@@ -48,7 +48,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.backends.skills.scanning import ScanningSkillWriteBackend
     from myrm_agent_harness.backends.skills.state_manager import SkillStateManager
     from myrm_agent_harness.backends.skills.types import SkillInstance, SkillMetadata
-    from myrm_agent_harness.toolkits.wiki import SemanticSearchFn, WikiCompiler, WikiStructure
+    from myrm_agent_harness.toolkits.wiki import WikiCompiler, WikiStructure
 
 logger = get_agent_logger(__name__)
 
@@ -84,7 +84,6 @@ class SkillAgentToolsMixin:
     _wiki_base_dir: Path | str | None
     _wiki_public_dirs: list[Path | str]
     _wiki_public_dir_labels: dict[str, str]
-    _wiki_search_fn: SemanticSearchFn | None
     _wiki_scope_id: str | None
 
     _tool_registry: ToolRegistry
@@ -291,12 +290,7 @@ class SkillAgentToolsMixin:
             structure.ensure_structure()
             config = WikiConfig()
             compiler = WikiCompiler(self.llm, structure, config)
-            query_engine = WikiQueryEngine(
-                self.llm,
-                structure,
-                config,
-                search_fn=self._wiki_search_fn,
-            )
+            query_engine = WikiQueryEngine(self.llm, structure, config)
             self._wiki_structure = structure
             self._wiki_compiler = compiler
 

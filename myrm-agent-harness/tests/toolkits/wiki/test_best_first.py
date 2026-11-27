@@ -24,7 +24,7 @@ def wiki_structure(tmp_path: Path) -> WikiStructure:
 
 @pytest.fixture
 def indexer(wiki_structure: WikiStructure) -> WikiIndexer:
-    return WikiIndexer(wiki_structure, WikiConfig(enable_semantic_search=True))
+    return WikiIndexer(wiki_structure, WikiConfig())
 
 
 def test_score_claim_overlap_matches_query_terms() -> None:
@@ -320,7 +320,7 @@ Annual revenue increased by fifteen percent
         encoding="utf-8",
     )
 
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     auto_engine = WikiQueryEngine(
         llm=llm,
         structure=wiki_structure,

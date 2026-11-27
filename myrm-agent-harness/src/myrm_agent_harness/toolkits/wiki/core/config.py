@@ -12,7 +12,7 @@
 
 [POS]
 Wiki configuration center. Defines Wiki behavior configuration (compilation strategy, parallel
-processing, auto-archiving, semantic search, version control, etc.), supporting framework-level
+processing, auto-archiving, hybrid search, version control, etc.), supporting framework-level
 parameterized control.
 """
 
@@ -38,7 +38,6 @@ class WikiConfig:
             query to stay focused on the defined domain (e.g., "AI/ML research papers")
         auto_archive_enabled: Enable automatic archiving from Memory to Wiki
         auto_archive_min_turns: Minimum conversation turns to trigger auto-archive (default: 5)
-        enable_semantic_search: Also consult an injected search function, next to the page index
         enable_backlinks: Generate backlinks and cross-references
         enable_version_control: Enable local git auto-commit in the wiki vault directory (Local/Tauri)
         parallel_compilation: Enable parallel document compilation (10x faster for batch)
@@ -53,7 +52,6 @@ class WikiConfig:
     purpose: str = ""
     auto_archive_enabled: bool = True
     auto_archive_min_turns: int = 5
-    enable_semantic_search: bool = True
     enable_hybrid_search: bool = True
     rrf_k: int = 60
     enable_backlinks: bool = True

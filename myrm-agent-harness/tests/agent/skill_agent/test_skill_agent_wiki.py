@@ -4,7 +4,6 @@ Verifies _create_wiki_tools() and _maybe_archive_to_wiki() behavior.
 """
 
 import asyncio
-from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,10 +35,9 @@ def wiki_dir(tmp_path: Path) -> Path:
 def _make_agent(
     mock_llm: AsyncMock,
     wiki_base_dir: Path | str | None = None,
-    wiki_search_fn: Callable[..., object] | None = None,
     config: AgentRuntimeConfig | None = None,
 ) -> SkillAgent:
-    return SkillAgent(llm=mock_llm, wiki_base_dir=wiki_base_dir, wiki_search_fn=wiki_search_fn, config=config)
+    return SkillAgent(llm=mock_llm, wiki_base_dir=wiki_base_dir, config=config)
 
 
 class TestCreateWikiTools:
@@ -72,15 +70,6 @@ class TestCreateWikiTools:
 
         assert len(tools) == 3
         assert agent._wiki_structure is not None
-
-    def test_passes_search_fn_to_query_engine(self, mock_llm: AsyncMock, wiki_dir: Path) -> None:
-        """wiki_search_fn should be forwarded to WikiQueryEngine."""
-        mock_search = AsyncMock(return_value=[])
-        agent = _make_agent(mock_llm, wiki_base_dir=wiki_dir, wiki_search_fn=mock_search)
-        tools = agent._create_wiki_tools()
-
-        assert len(tools) == 3
-        assert agent._wiki_search_fn is mock_search
 
     @pytest.mark.parametrize(
         ("config", "locale"),

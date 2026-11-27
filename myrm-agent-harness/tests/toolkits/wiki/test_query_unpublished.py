@@ -45,7 +45,7 @@ def _write_page(structure: WikiStructure, name: str, publish_status: str, body: 
 async def test_page_index_skips_unpublished_pages(
     wiki_structure: WikiStructure, mock_llm: AsyncMock, status: str
 ) -> None:
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
     published = _write_page(wiki_structure, "Published Graphs", "published", "Graph traversal algorithms explained.")
     hidden = _write_page(wiki_structure, "Hidden Graphs", status, f"{_MARKER} graph traversal algorithms.")
     await engine._indexer.upsert("Published Graphs", published)
@@ -63,7 +63,7 @@ async def test_page_index_skips_unpublished_pages(
 async def test_graph_expansion_skips_unpublished_linked_pages(
     wiki_structure: WikiStructure, mock_llm: AsyncMock, status: str
 ) -> None:
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=True))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
     hub = _write_page(wiki_structure, "Hub Zephyr", "published", "Zephyr overview, see [[Hidden Page]].")
     hidden = _write_page(wiki_structure, "Hidden Page", status, f"{_MARKER} unrelated words.")
     await engine._indexer.upsert("Hub Zephyr", hub)
@@ -79,7 +79,7 @@ async def test_graph_expansion_skips_unpublished_linked_pages(
 
 @pytest.mark.asyncio
 async def test_pages_without_a_publish_status_stay_visible(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
     body = "## Compiled Truth\nLegacy page about gravity."
     wiki_structure.get_concept_file_path("Legacy Page").write_text(body, encoding="utf-8")
     await engine._indexer.upsert("Legacy Page", body)
@@ -98,7 +98,7 @@ async def test_directory_sidecars_and_the_index_carry_nothing_of_a_demoted_page(
     sidecar_llm = AsyncMock(side_effect=RuntimeError("llm down"))
     await build_directory_sidecars(sidecar_llm, wiki_structure, WikiCompileConfig(), touched_concepts=[], indexer=None)
     write_index_markdown(wiki_structure)
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
 
     result = await engine.query("rollback runbook steps")
 
@@ -111,7 +111,7 @@ async def test_directory_sidecars_and_the_index_carry_nothing_of_a_demoted_page(
 async def test_graph_expansion_skips_a_linked_page_that_is_not_utf8(
     wiki_structure: WikiStructure, mock_llm: AsyncMock
 ) -> None:
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=True))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
     hub = _write_page(wiki_structure, "Hub Zephyr", "published", "Zephyr overview, see [[Latin Page]].")
     wiki_structure.get_concept_file_path("Latin Page").write_bytes("caf\u00e9".encode("latin-1"))
     await engine._indexer.upsert("Hub Zephyr", hub)
@@ -133,7 +133,7 @@ async def test_answer_prefix_names_no_unpublished_page(
     WikiCognitiveMapService(wiki_structure).refresh(
         WikiMapEvent(event_type=WikiMapEventType.COMPILE, summary="Answer prefix publish gate")
     )
-    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig(enable_semantic_search=False))
+    engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=WikiConfig())
 
     result = await engine.query(question)
 

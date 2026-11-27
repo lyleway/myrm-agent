@@ -62,9 +62,7 @@ async def test_federated_indexer_fts_cross_source(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_federated_query_engine_loads_public_article(
-    tmp_path: Path, mock_chat_llm: MagicMock
-) -> None:
+async def test_federated_query_engine_loads_public_article(tmp_path: Path, mock_chat_llm: MagicMock) -> None:
     """Verify WikiQueryEngine can search, resolve, and load content from a public mounted vault."""
     primary_dir = tmp_path / "primary"
     pub_dir = tmp_path / "pub_vault"
@@ -75,7 +73,7 @@ async def test_federated_query_engine_loads_public_article(
     pub_struct = WikiStructure(pub_dir)
     pub_struct.ensure_structure()
 
-    cfg = WikiConfig(enable_hybrid_search=False, enable_semantic_search=True)
+    cfg = WikiConfig(enable_hybrid_search=False)
 
     # Create content on disk in public vault
     pub_concept_path = pub_dir / "wiki" / "concepts" / "architecture_guideline.md"

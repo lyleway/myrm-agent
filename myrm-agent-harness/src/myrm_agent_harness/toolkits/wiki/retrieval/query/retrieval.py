@@ -135,14 +135,6 @@ class WikiRetrievalMixin(WikiQueryBase):
             for index, name in enumerate(sidecar_names):
                 add_seed(name, max(0.4, 1.0 - index * 0.05), "sidecar")
 
-        if self._config.enable_semantic_search and self._search_fn is not None:
-            try:
-                results = await self._search_fn(query, top_n)
-                for path, score in results[:top_n]:
-                    add_seed(self._concept_name_from_path(path), float(score), "fts")
-            except Exception as e:
-                logger.warning(f"Injected search_fn failed: {e}")
-
         for concept_name, score in page_hits:
             add_seed(concept_name, float(score), "fts")
             if len(seeds) >= top_n * 3:
@@ -155,7 +147,7 @@ class WikiRetrievalMixin(WikiQueryBase):
         try:
             return await self._indexer.search(query, limit=max(top_n * 6, 20))
         except Exception as e:
-            logger.warning(f"FTS5 semantic search failed: {e}")
+            logger.warning(f"Page index search failed: {e}")
             return []
 
     def _resolve_index_matches(

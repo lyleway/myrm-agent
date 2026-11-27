@@ -25,7 +25,7 @@ def mock_llm() -> AsyncMock:
 
 @pytest.mark.asyncio
 async def test_wiki_query_engine_fts5(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     # Upsert to FTS5
@@ -42,7 +42,7 @@ async def test_wiki_query_engine_fts5(wiki_structure: WikiStructure, mock_llm: A
 
 @pytest.mark.asyncio
 async def test_wiki_query_engine_uses_directory_sidecars(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     article_path = wiki_structure.get_concept_file_path("ProjectA/API")
@@ -73,7 +73,7 @@ async def test_wiki_query_engine_uses_directory_sidecars(wiki_structure: WikiStr
 async def test_wiki_query_engine_respects_zero_sidecar_directory_budget(
     wiki_structure: WikiStructure, mock_llm: AsyncMock
 ) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     query_config = WikiQueryConfig(max_sidecar_directories=0)
     engine = WikiQueryEngine(
         llm=mock_llm,
@@ -95,7 +95,7 @@ async def test_wiki_query_engine_respects_zero_sidecar_directory_budget(
 
 @pytest.mark.asyncio
 async def test_wiki_query_hot_only_when_no_matches(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     from myrm_agent_harness.toolkits.wiki.pipeline.cognitive_map import (
@@ -119,7 +119,7 @@ async def test_wiki_query_hot_only_when_no_matches(wiki_structure: WikiStructure
 
 @pytest.mark.asyncio
 async def test_wiki_query_engine_no_results(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     result = await engine.query("Unknown concept")
@@ -130,7 +130,7 @@ async def test_wiki_query_engine_no_results(wiki_structure: WikiStructure, mock_
 @pytest.mark.asyncio
 async def test_load_articles_context_extraction(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """_load_articles_context extracts YAML frontmatter + Compiled Truth section and citation snippets."""
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     p = wiki_structure.get_concept_file_path("TestArticle")
@@ -151,7 +151,7 @@ async def test_load_articles_context_extraction(wiki_structure: WikiStructure, m
 
 @pytest.mark.asyncio
 async def test_load_articles_context_emits_sidecar_snippets(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     p = wiki_structure.get_concept_file_path("TeamA/Runbook")
@@ -210,7 +210,7 @@ class TestExtractSnippet:
 
     @pytest.mark.asyncio
     async def test_query_populates_source_snippets(self, wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
-        config = WikiConfig(enable_semantic_search=False)
+        config = WikiConfig()
         engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
         p = wiki_structure.get_concept_file_path("Revenue")
@@ -227,7 +227,7 @@ class TestExtractSnippet:
 @pytest.mark.asyncio
 async def test_load_articles_context_no_compiled_truth(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """When article has no Compiled Truth section, full content is used as fallback."""
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     p = wiki_structure.get_concept_file_path("PlainArticle")
@@ -242,7 +242,7 @@ async def test_load_articles_context_no_compiled_truth(wiki_structure: WikiStruc
 @pytest.mark.asyncio
 async def test_load_articles_context_missing_file(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """_load_articles_context gracefully handles missing files."""
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     missing = wiki_structure.get_concept_file_path("NonExistent")
@@ -258,7 +258,7 @@ async def test_load_articles_context_claim_snapshot_status_stale(
     """Claim evidence snippets should expose stale snapshot when raw source changes."""
     import hashlib
 
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     raw_file = wiki_structure.raw_dir / "source.md"
@@ -296,7 +296,7 @@ Budget fact
 @pytest.mark.asyncio
 async def test_wiki_query_engine_index_first_routing(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """Index catalog seeds retrieval before the page index when rows match the query."""
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     ml_path = wiki_structure.get_concept_file_path("MachineLearning/Transformers")
@@ -335,7 +335,7 @@ async def test_wiki_query_engine_index_first_with_sidecar_scope(
     wiki_structure: WikiStructure, mock_llm: AsyncMock
 ) -> None:
     """Index seeds scope sidecar routing instead of short-circuiting it."""
-    config = WikiConfig(enable_semantic_search=True)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     article_path = wiki_structure.get_concept_file_path("ProjectA/API")
@@ -388,7 +388,7 @@ async def test_wiki_query_engine_index_routing_confines_the_answer_to_the_routed
 async def test_wiki_query_engine_index_first_disabled_falls_back_to_the_page_index(
     wiki_structure: WikiStructure, mock_llm: AsyncMock
 ) -> None:
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     query_config = WikiQueryConfig(index_first_enabled=False)
     engine = WikiQueryEngine(
         llm=mock_llm,
@@ -416,7 +416,7 @@ async def test_wiki_query_engine_index_first_disabled_falls_back_to_the_page_ind
 @pytest.mark.asyncio
 async def test_best_first_query_expands_graph_within_budget(wiki_structure: WikiStructure, mock_llm: AsyncMock) -> None:
     """Only the page the question names is indexed: the heavier of its two neighbors comes in through the graph."""
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     query_config = WikiQueryConfig(max_context_articles=2, best_first_max_expansions=12)
     engine = WikiQueryEngine(
         llm=mock_llm,
@@ -478,7 +478,7 @@ async def test_wiki_query_includes_recent_activity_log(wiki_structure: WikiStruc
         ),
     )
 
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
     concept_path = wiki_structure.get_concept_file_path("Transformer")
     body = "## Compiled Truth\nAttention is all you need."
