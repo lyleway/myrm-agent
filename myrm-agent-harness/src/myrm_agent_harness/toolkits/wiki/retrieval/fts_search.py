@@ -4,7 +4,8 @@
 - sqlite3 (POS: standard library database)
 - myrm_agent_harness.toolkits.retriever.embedding.window_policy::EmbedInputTooLargeError (POS: embedding input window violation)
 - myrm_agent_harness.toolkits.retriever.fusion_strategies::rrf_fusion (POS: result fusion strategy)
-- myrm_agent_harness.utils.db.fts5::fts5_auto_heal, relevance_from_rank (POS: FTS5 corruption auto-heal and rank relevance)
+- myrm_agent_harness.utils.db.fts5::relevance_from_rank (POS: FTS5 rank relevance)
+- myrm_agent_harness.utils.db.fts5_health::fts5_auto_heal (POS: FTS5 corruption auto-heal)
 - ..core.config::WikiConfig (POS: wiki configuration center)
 - ..core.frontmatter_contract::WikiPublishStatus (POS: publish_status SSOT)
 - .fts_federation::MAX_FEDERATED_DATABASES, attached_tables (POS: shared index discovery)
@@ -43,7 +44,8 @@ from myrm_agent_harness.toolkits.retriever.embedding.window_policy import (
     EmbedInputTooLargeError,
 )
 from myrm_agent_harness.toolkits.retriever.fusion_strategies import rrf_fusion
-from myrm_agent_harness.utils.db.fts5 import fts5_auto_heal, relevance_from_rank
+from myrm_agent_harness.utils.db.fts5 import relevance_from_rank
+from myrm_agent_harness.utils.db.fts5_health import fts5_auto_heal
 
 from ..core.config import WikiConfig
 from ..core.frontmatter_contract import WikiPublishStatus

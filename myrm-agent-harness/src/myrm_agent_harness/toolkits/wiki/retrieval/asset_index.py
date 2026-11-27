@@ -4,7 +4,8 @@
 - ..core.structure::WikiStructure (POS: wiki paths)
 - ..core.config::WikiConfig (POS: feature flags)
 - myrm_agent_harness.toolkits.retriever.fusion_strategies::rrf_fusion (POS: RRF merge)
-- myrm_agent_harness.utils.db.fts5::fts5_auto_heal, fts5_integrity_check, fts5_rebuild, fts5_swap_tokenizer, relevance_from_rank (POS: FTS5 index self-heal, tokenizer swap and rank relevance)
+- myrm_agent_harness.utils.db.fts5::fts5_swap_tokenizer, relevance_from_rank (POS: FTS5 tokenizer swap and rank relevance)
+- myrm_agent_harness.utils.db.fts5_health::fts5_auto_heal, fts5_integrity_check, fts5_rebuild (POS: FTS5 index health check, rebuild and self-heal)
 - .tokenizer::FTS_TOKENIZER, tokenize_for_fts (POS: table tokenizer and FTS5 query builder)
 
 [OUTPUT]
@@ -35,13 +36,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from myrm_agent_harness.toolkits.retriever.fusion_strategies import rrf_fusion
-from myrm_agent_harness.utils.db.fts5 import (
-    fts5_auto_heal,
-    fts5_integrity_check,
-    fts5_rebuild,
-    fts5_swap_tokenizer,
-    relevance_from_rank,
-)
+from myrm_agent_harness.utils.db.fts5 import fts5_swap_tokenizer, relevance_from_rank
+from myrm_agent_harness.utils.db.fts5_health import fts5_auto_heal, fts5_integrity_check, fts5_rebuild
 
 from ..core.config import WikiConfig
 from ..core.structure import WikiStructure

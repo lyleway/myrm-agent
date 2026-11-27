@@ -199,7 +199,7 @@ async def check_workspace_storage_health() -> HealthReport:
 
 def _check_fts5_indexes(data_dir: Path) -> str:
     """Best-effort FTS5 integrity check for wiki_index.db. Returns status string."""
-    from myrm_agent_harness.utils.db.fts5 import fts5_integrity_check, fts5_rebuild
+    from myrm_agent_harness.utils.db.fts5_health import fts5_integrity_check, fts5_rebuild
 
     workspace_dir = os.environ.get("MYRM_WORKSPACE_DIR") or data_dir
     wiki_db = Path(workspace_dir) / "wiki" / ".wiki_index.db"

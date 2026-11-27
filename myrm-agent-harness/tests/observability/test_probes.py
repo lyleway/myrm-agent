@@ -602,7 +602,7 @@ class TestProbesErrorBranches:
         conn.close()
 
         with patch(
-            "myrm_agent_harness.utils.db.fts5.fts5_integrity_check",
+            "myrm_agent_harness.utils.db.fts5_health.fts5_integrity_check",
             return_value=True,
         ):
             result = _check_fts5_indexes(str(tmp_path))
@@ -620,10 +620,10 @@ class TestProbesErrorBranches:
 
         with (
             patch(
-                "myrm_agent_harness.utils.db.fts5.fts5_integrity_check",
+                "myrm_agent_harness.utils.db.fts5_health.fts5_integrity_check",
                 return_value=False,
             ),
-            patch("myrm_agent_harness.utils.db.fts5.fts5_rebuild") as rebuild,
+            patch("myrm_agent_harness.utils.db.fts5_health.fts5_rebuild") as rebuild,
         ):
             result = _check_fts5_indexes(str(tmp_path))
         assert "rebuilt" in result

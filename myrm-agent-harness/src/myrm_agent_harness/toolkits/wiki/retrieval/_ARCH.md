@@ -37,4 +37,5 @@ and sidecar-first hierarchical retrieval (L0/L1 route + L2 article grounding).
 - `core` (config, structure, link_extraction, link_resolver)
 - `vector` (Qdrant)
 - `retriever` (RRF fusion)
-- `utils.db.fts5` (query sanitizing, FTS5 heal, rank relevance)
+- `utils.db.fts5` (query sanitizing, rank relevance, tokenizer swap)
+- `utils.db.fts5_health` (FTS5 integrity check, rebuild, heal)

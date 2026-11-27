@@ -6,7 +6,8 @@
 - ..core.config::WikiConfig (POS: Wiki configuration center.)
 - ..core.link_extraction::extract_markdown_link_targets, extract_wikilink_targets (POS: link syntax SSOT; code regions are never links)
 - ..core.link_resolver::WikiLinkResolver, concept_index_key, concept_page_exists (POS: link target resolution and page-key identity SSOT)
-- myrm_agent_harness.utils.db.fts5::fts5_integrity_check, fts5_rebuild, fts5_swap_tokenizer (POS: FTS5 health, rebuild and tokenizer swap helpers)
+- myrm_agent_harness.utils.db.fts5::fts5_swap_tokenizer (POS: FTS5 tokenizer swap helper)
+- myrm_agent_harness.utils.db.fts5_health::fts5_integrity_check, fts5_rebuild (POS: FTS5 health check and rebuild helpers)
 - myrm_agent_harness.toolkits.memory.protocols.embedding::EmbeddingProtocol (POS: embedding provider protocol)
 - myrm_agent_harness.toolkits.memory.protocols.vector::VectorStoreProtocol (POS: vector store protocol)
 - .fts_federation::MAX_FEDERATED_DATABASES (POS: how many shared vault indexes a connection attaches)
@@ -37,11 +38,8 @@ import sqlite3
 from collections.abc import Iterable, Iterator, Sequence
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.utils.db.fts5 import (
-    fts5_integrity_check,
-    fts5_rebuild,
-    fts5_swap_tokenizer,
-)
+from myrm_agent_harness.utils.db.fts5 import fts5_swap_tokenizer
+from myrm_agent_harness.utils.db.fts5_health import fts5_integrity_check, fts5_rebuild
 
 from ..core.config import WikiConfig
 from ..core.link_extraction import extract_markdown_link_targets, extract_wikilink_targets
