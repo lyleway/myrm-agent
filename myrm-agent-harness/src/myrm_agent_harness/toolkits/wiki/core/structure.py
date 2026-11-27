@@ -288,7 +288,7 @@ class WikiStructure(WikiAliasResolverMixin):
         # 2. Reindex if indexer provided
         if indexer is not None:
             try:
-                await indexer.index_file(target_path)
+                await indexer.upsert(concept_name, target_path.read_text(encoding="utf-8"))
             except Exception as exc:
                 import logging
 
