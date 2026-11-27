@@ -5,7 +5,7 @@
 - ..core.config::WikiConfig (POS: feature flags)
 - myrm_agent_harness.toolkits.retriever.fusion_strategies::rrf_fusion (POS: RRF merge)
 - myrm_agent_harness.utils.db.fts5::fts5_swap_tokenizer, relevance_from_rank (POS: FTS5 tokenizer swap and rank relevance)
-- myrm_agent_harness.utils.db.fts5_health::fts5_auto_heal, fts5_integrity_check, fts5_rebuild (POS: FTS5 index health check, rebuild and self-heal)
+- myrm_agent_harness.utils.db.fts5_health::ensure_fts5_healthy, fts5_auto_heal (POS: FTS5 startup guard checked once per file per process, query-path self-heal)
 - .tokenizer::FTS_TOKENIZER, tokenize_for_fts (POS: table tokenizer and FTS5 query builder)
 
 [OUTPUT]
@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from myrm_agent_harness.toolkits.retriever.fusion_strategies import rrf_fusion
 from myrm_agent_harness.utils.db.fts5 import fts5_swap_tokenizer, relevance_from_rank
-from myrm_agent_harness.utils.db.fts5_health import fts5_auto_heal, fts5_integrity_check, fts5_rebuild
+from myrm_agent_harness.utils.db.fts5_health import ensure_fts5_healthy, fts5_auto_heal
 
 from ..core.config import WikiConfig
 from ..core.structure import WikiStructure
@@ -153,9 +153,7 @@ class WikiAssetIndexer:
                     index_status TEXT NOT NULL DEFAULT 'pending'
                 )
             """)
-            if not fts5_integrity_check(conn, "wiki_assets_fts"):
-                logger.warning("FTS5 index corrupted on startup, rebuilding: wiki_assets_fts")
-                fts5_rebuild(conn, "wiki_assets_fts")
+            ensure_fts5_healthy(conn, "wiki_assets_fts", self.db_path)
             # Captions are copied into the re-created table, so a changed tokenizer costs no vision-model calls.
             # The swap is its own transaction, so what the steps above wrote is committed before it starts.
             conn.commit()

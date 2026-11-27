@@ -4,6 +4,7 @@
 - sqlite3 (POS: standard library database)
 - typing::Literal, TypedDict (POS: standard library types)
 - ..core.structure::WikiStructure (POS: database path resolution)
+- myrm_agent_harness.utils.db.sqlite::add_missing_columns (POS: brings a queue written by an older release up to date without taking a held lock for an existing column)
 
 [OUTPUT]
 - WikiPendingEditsManager: SQLite-driven pending review draft manager
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING, Literal, TypedDict
 from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import assert_valid_wiki_frontmatter
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.publication import publish_concept_article
+from myrm_agent_harness.utils.db.sqlite import add_missing_columns
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
@@ -75,8 +77,8 @@ class WikiPendingEditsManager:
             """)
             conn.execute("CREATE INDEX IF NOT EXISTS idx_status ON pending_edits(status)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_created_at ON pending_edits(created_at)")
-            with contextlib.suppress(sqlite3.OperationalError):
-                conn.execute("ALTER TABLE pending_edits ADD COLUMN provenance TEXT")
+            # A draft queue written by an older release lacks the provenance column.
+            add_missing_columns(conn, "pending_edits", {"provenance": "TEXT"})
 
     async def stage_pending_edit(
         self,

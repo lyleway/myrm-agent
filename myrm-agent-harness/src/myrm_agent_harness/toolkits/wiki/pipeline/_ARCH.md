@@ -21,7 +21,7 @@ with provenance, HITL pending edits, and bottom-up incremental L0/L1 directory s
 | postprocess.py | Core | Post-compilation: backlink generation (`generate_backlinks` adds each concept's related concepts to its Related Concepts section through `../core/related_links.py`, so sections after it survive; a page that gains nothing is neither rewritten nor re-indexed; returns links added), metadata persistence with `last_compile_raw_hashes` (merge write: keys other writers keep in `.metadata.json`, such as `raw_supersede` and the link discovery cursor, stay) | ✅ |
 | cognitive_map/ | Core | OKF index.md, log.md, hot.md, **SCHEMA.md** deterministic writers + refresh service | ✅ |
 | sidecar.py | Core | Directory sidecar builder (`.abstract.md`/`.overview.md`): bottom-up DAG invalidation + incremental rebuild + index sync; summarises published pages only (publishing or demoting a page changes its directory signature, and a directory left with no published page loses its sidecars); LLM summary parsed via `parse_llm_json_object` (robust against fences, prose, bare control chars, trailing commas) | ✅ |
-| pending.py | Core | HITL pending edits; `stage_pending_edit` demotes stale published + stores `provenance`; approve blocks stale + uses `publish_concept_article`; **CCSP approve backlinks**; `count_synthesis_pending` SQL; `get_pending_edits`/`get_edits_created_since` paged queries (`limit`+`offset`, newest-first with `id` tiebreaker) — window query status-agnostic (reviewed drafts stay visible) | ✅ |
+| pending.py | Core | HITL pending edits; `stage_pending_edit` demotes stale published + stores `provenance` (a queue written by an older release gets the column when it is opened, and a held write lock is a failure there, not an existing column); approve blocks stale + uses `publish_concept_article`; **CCSP approve backlinks**; `count_synthesis_pending` SQL; `get_pending_edits`/`get_edits_created_since` paged queries (`limit`+`offset`, newest-first with `id` tiebreaker) — window query status-agnostic (reviewed drafts stay visible) | ✅ |
 | publication/ | Core | WPG publish SSOT: `publish_concept_article`, `repair_publication_status`, deterministic fail-closed routing `gate.py` (LLM origins stage, human origins publish) | ✅ |
 | apply/ | Core | Narrow-write apply SSOT: `apply_wiki_mutation` (metadata/truth/timeline/create) — agent/chat callers stage as HITL pending drafts | ✅ |
 | chat_compound.py | Core | Chat Q&A → pending compound staging (zero LLM · trust claims · source_message dedup) | ✅ |
@@ -37,6 +37,7 @@ with provenance, HITL pending edits, and bottom-up incremental L0/L1 directory s
 
 - `core` (config, structure, types)
 - `retrieval` (indexer for FTS5/edge updates)
+- `utils.db.sqlite` (connection hardening for every store, `add_missing_columns` for the draft queue)
 
 ## Concurrency Model
 

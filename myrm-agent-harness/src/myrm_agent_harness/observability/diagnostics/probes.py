@@ -199,7 +199,7 @@ async def check_workspace_storage_health() -> HealthReport:
 
 def _check_fts5_indexes(data_dir: Path) -> str:
     """Best-effort FTS5 integrity check for wiki_index.db. Returns status string."""
-    from myrm_agent_harness.utils.db.fts5_health import fts5_integrity_check, fts5_rebuild
+    from myrm_agent_harness.utils.db.fts5_health import Fts5Health, fts5_index_health, fts5_rebuild
 
     workspace_dir = os.environ.get("MYRM_WORKSPACE_DIR") or data_dir
     wiki_db = Path(workspace_dir) / "wiki" / ".wiki_index.db"
@@ -208,8 +208,11 @@ def _check_fts5_indexes(data_dir: Path) -> str:
     try:
         conn = sqlite3.connect(str(wiki_db), timeout=2.0)
         try:
-            if fts5_integrity_check(conn, "wiki_fts"):
+            health = fts5_index_health(conn, "wiki_fts")
+            if health is Fts5Health.OK:
                 return "wiki_fts OK"
+            if health is Fts5Health.BUSY:
+                return "wiki_fts busy (another connection holds the write lock, not checked)"
             fts5_rebuild(conn, "wiki_fts")
             return "wiki_fts rebuilt (was corrupted)"
         finally:

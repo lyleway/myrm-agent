@@ -13,6 +13,7 @@ per-connection PRAGMA blocks.
 - connect_async (short-lived) / open_hardened_async (long-lived, returned only once fully set up)
 - RollbackBeforeCloseConnection (connection class of both; also for any engine that opens its own connections)
 - prepare_database_file + integrity guards + WAL checkpoint helpers + incremental_vacuum
+- add_missing_columns (idempotent column additions that never mistake a held write lock for an existing column)
 - SQLiteIntegrityError
 
 [POS]
@@ -43,6 +44,7 @@ from .integrity import (
     validate_sqlite_header,
 )
 from .profile import CACHE, DEFAULT, DURABLE, READONLY, SENSITIVE, SQLiteProfile
+from .schema_columns import add_missing_columns
 from .schema_gate import (
     SchemaGateError,
     SchemaShapeMismatchError,
@@ -67,6 +69,7 @@ __all__ = [
     "SchemaVersionTooNewError",
     "SchemaVersionTooOldError",
     "StorageCapabilities",
+    "add_missing_columns",
     "check_page_count_invariant",
     "checkpoint_truncate_async",
     "checkpoint_truncate_sync",
