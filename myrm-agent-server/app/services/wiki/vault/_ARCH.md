@@ -30,4 +30,4 @@ Wiki vault 域子包 — 路径 SSOT、生命周期、导出与 git 钩子。
 
 同一 vault 在进程里有两套运行时：智能体路径（`SkillAgent._create_wiki_tools`，索引器不带向量库与 embedding，词法单臂：任一词匹配加 BM25）与存档器路径（`service.get_wiki_archiver`，索引器带管理器的向量库与 embedding，混合检索）。同一问题经两个入口的召回可以不同；编译 worker 槽按 vault 目录，先入队者的配置生效。
 
-归并为每个 agent 与 vault 唯一一套结构、编译器、检索引擎、索引器，需先定编译所用模型与向量臂归属，涉及 15 个获取点；该改动未做。重开条件：出现编译配置因入队时序而错的真实报障，或两个入口的召回差异被量化到影响答案。动手前 `core/structure.py`（507 行）须先做纯结构拆分。
+归并为每个 agent 与 vault 唯一一套结构、编译器、检索引擎、索引器，需先定编译所用模型与向量臂归属，涉及 15 个获取点；该改动未做。重开条件：出现编译配置因入队时序而错的真实报障，或两个入口的召回差异被量化到影响答案。动手前 `myrm_agent_harness.toolkits.wiki.core.structure`（507 行）须先做纯结构拆分。
