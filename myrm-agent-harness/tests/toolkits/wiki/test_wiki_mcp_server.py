@@ -151,19 +151,37 @@ async def test_wiki_ingest_forwards_url_and_raw_text() -> None:
 
 
 @pytest.mark.asyncio
-async def test_wiki_ingest_refuses_local_file_paths(tmp_path: Path) -> None:
-    """Security narrowing: MCP ingest must never read server-side local files."""
+async def test_wiki_ingest_refuses_every_path_spelling_with_one_answer(tmp_path: Path) -> None:
+    """Security narrowing: MCP ingest never reads a server-side file and never says which files exist."""
     bundle = _bundle_with_mocks()
     mcp = MCPServer("test-wiki")
     register_wiki_mcp_tools(mcp, lambda: bundle)
 
     secret = tmp_path / "secret.md"
     secret.write_text("server-side secret", encoding="utf-8")
+    spellings = [str(secret), str(tmp_path / "missing.md"), "secret.md", "docs/missing.pdf", "./notes", "~/notes.md"]
 
-    result = await mcp.call_tool("wiki_ingest_tool", {"source": str(secret)})
+    answers = {_first_text(await mcp.call_tool("wiki_ingest_tool", {"source": spelling})) for spelling in spellings}
 
     _ainvoke_mock(bundle, "wiki_ingest_tool").assert_not_awaited()
-    assert "local file paths are not supported" in _first_text(result)
+    assert len(answers) == 1
+    assert "local file paths are not supported" in answers.pop()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "source", ["plain notes", "Meeting notes: ship v2.0 on Friday", "line one\nline two", "/title\n/notes.md"]
+)
+async def test_wiki_ingest_forwards_text_that_is_not_spelled_like_a_path(source: str) -> None:
+    bundle = _bundle_with_mocks()
+    mcp = MCPServer("test-wiki")
+    register_wiki_mcp_tools(mcp, lambda: bundle)
+
+    await mcp.call_tool("wiki_ingest_tool", {"source": source})
+
+    _ainvoke_mock(bundle, "wiki_ingest_tool").assert_awaited_once_with(
+        {"source": source, "filename": "", "folder_path": ""}
+    )
 
 
 @pytest.mark.asyncio
