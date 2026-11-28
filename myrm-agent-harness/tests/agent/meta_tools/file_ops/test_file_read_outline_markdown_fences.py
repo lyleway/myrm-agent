@@ -1,8 +1,9 @@
 """The Markdown outline follows CommonMark code fences.
 
-A block ends only at a fence of the same character that is at least as long and has nothing after it, and a read that
-starts inside a block still lists the headings after it. Reading every fence-looking line as a toggle turned the
-document inside out after a traceback's ``~~~~^^^^`` line: headings vanished and code comments were listed.
+A block ends only at a fence of the same character that is at least as long and has nothing after it, and a cut inside a
+block still lists the headings after it. A view that starts below line 1 cannot see what is open above its first line,
+so its scan starts at the cut. Reading every fence-looking line as a toggle turned the document inside out after a
+traceback's ``~~~~^^^^`` line: headings vanished and code comments were listed.
 """
 
 from myrm_agent_harness.agent.meta_tools.file_ops.core.file_read.outline import (
@@ -16,6 +17,11 @@ _TICKS = "`" * 3
 def _headings(*lines: str) -> list[str]:
     """What the outline of a whole Markdown document lists, without its header line."""
     return extract_file_outline("\n".join(lines), "doc.md").splitlines()[1:]
+
+
+def _gutter_view(lines: list[str], first_line: int) -> str:
+    """The lines a read shows from ``first_line`` on, each with the file's own line number in the gutter."""
+    return "\n".join(f"{number:6}|{line}" for number, line in enumerate(lines, start=1) if number >= first_line)
 
 
 def _remaining(*lines: str, next_offset: int) -> list[str]:
@@ -126,7 +132,23 @@ def test_a_read_cut_inside_the_frontmatter_does_not_list_its_comments() -> None:
 
 def test_the_gutter_of_a_read_does_not_hide_a_fence() -> None:
     lines = ["# Title", "", f"{_TICKS}python", "    ~~~~^^^^", _TICKS, "", "## After"]
-    view = "\n".join(f"{number:6}|{line}" for number, line in enumerate(lines, start=1))
+    view = _gutter_view(lines, first_line=1)
 
     assert extract_file_outline(view, "doc.md") == extract_file_outline("\n".join(lines), "doc.md")
     assert extract_file_outline(view, "doc.md").splitlines()[1:] == ["  - Line 1: # Title", "  - Line 7: ## After"]
+
+
+_BLOCK_DOC = ["# Title", "", f"{_TICKS}python", "x = 1", "# comment", _TICKS, "", "## After", "", "## Last"]
+
+
+def test_a_gutter_view_from_line_one_tracks_fences_from_the_top() -> None:
+    out = extract_truncated_outline(_gutter_view(_BLOCK_DOC, first_line=1), "doc.md", next_offset=5).splitlines()
+
+    assert out == ["[OUTLINE OF REMAINING SYMBOLS (from line 5)]:", "  - Line 8: ## After", "  - Line 10: ## Last"]
+
+
+def test_a_view_that_starts_below_line_one_scans_from_the_cut() -> None:
+    """The opening fence is above the view, so the closing fence on line 6 must not be taken for an opening one."""
+    out = extract_truncated_outline(_gutter_view(_BLOCK_DOC, first_line=5), "doc.md", next_offset=7).splitlines()
+
+    assert out == ["[OUTLINE OF REMAINING SYMBOLS (from line 7)]:", "  - Line 8: ## After", "  - Line 10: ## Last"]

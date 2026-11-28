@@ -20,11 +20,12 @@ definition whose signature starts on that line: type parameters (`<T>`, `[T]`) a
 are covered, an arrow function whose parameters continue on the next line is not. The scan is a navigation aid, not a
 parser: TypeScript/JavaScript generator functions (`function*`), `abstract class`, `const enum` and `declare`,
 `namespace` and `module` blocks are not listed either. Listing them takes a TypeScript parser, and `grep_tool` finds
-the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the first line, so a read
-that starts inside a block neither loses the headings after it nor lists its comments. It is not a full Markdown
-parser: a fence line counts at any indentation, which is right inside list items but lets a lone fence line in an
-indented code block swallow the headings after it. Headings nested in list items or block quotes, and headings
-underlined with `=` or `-`, are not listed.
+the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the top of the file, so a cut
+inside a block neither loses the headings after it nor lists its comments; a view that starts below line 1 cannot see
+what is open above its first line, so its scan starts at the cut. It is not a full Markdown parser: a fence line counts
+at any indentation, which is right inside list items but lets a lone fence line in an indented code block swallow the
+headings after it. Headings nested in list items or block quotes, and headings underlined with `=` or `-`, are not
+listed.
 """
 
 from __future__ import annotations
@@ -251,12 +252,15 @@ def _extract_regex_symbols(
     open_fence: tuple[str, int] | None = None
     in_frontmatter = False
     is_markdown = language_key == "markdown"
+    # Frontmatter and code fences that open before the threshold still decide what the lines after it are, so a scan
+    # from the top of the file walks every line and only lists from the threshold on. A view that starts below line 1
+    # cannot see what is open above its first line, so tracking from there only swaps one guess for another (a closing
+    # fence read as an opening one swallows what follows): it starts at the threshold like every other language.
+    walk_from_top = is_markdown and bool(numbered) and numbered[0][0] == 1
 
     for line_num, raw_text in numbered:
-        # Frontmatter and code fences that open before the threshold still decide what the lines after it are, so a
-        # Markdown scan walks every line and only lists from the threshold on.
         before_threshold = line_num < start_line_threshold
-        if before_threshold and not is_markdown:
+        if before_threshold and not walk_from_top:
             continue
 
         stripped_code = raw_text.strip()
