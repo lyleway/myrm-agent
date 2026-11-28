@@ -325,9 +325,10 @@ jobs:
           tests/toolkits/computer_use/test_macos_pasteboard.py
           tests/toolkits/computer_use/test_real_input_guard.py
 
-  # The terminal toolkit drives a pseudo terminal of the operating system: the pty of macOS and the ConPTY of Windows.
-  # The doubles of the unit job cannot show that a console takes input, resizes and ends with its process. The pty
-  # of Linux runs in the unit job, which collects the same suite.
+  # The terminal toolkit drives a pseudo terminal of the operating system: the pty of Linux and macOS and the ConPTY of
+  # Windows. The doubles of the unit job cannot show that a console takes input, resizes and ends with its process, and
+  # the kernels differ in what they do with a pty nobody reads. Each platform runs the suite on its own, so a failure
+  # points at the terminal and not at the neighbours it has in the unit job.
   terminal-real-pty:
     name: Terminal (real ${{ matrix.console }})
     runs-on: ${{ matrix.os }}
@@ -336,6 +337,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            console: pty on Linux
           - os: macos-15
             console: pty on macOS
           - os: windows-latest

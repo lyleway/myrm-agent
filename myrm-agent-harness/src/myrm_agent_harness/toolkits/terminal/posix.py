@@ -103,6 +103,10 @@ class PosixTerminal(Terminal):
             while view:
                 if self._fd < 0:
                     raise BrokenPipeError("The terminal is closed")
+                # Whether the kernel refuses input for a process that is gone differs between hosts, so this does not wait
+                # for it to.
+                if self._process.returncode is not None:
+                    raise BrokenPipeError("The process has exited")
                 try:
                     sent = os.write(self._fd, view)
                 except BlockingIOError:
@@ -176,6 +180,7 @@ class PosixTerminal(Terminal):
         await self._process.wait()
         self._drain()
         self._end_output()
+        self._fail_waiting_write("The process has exited")
         self._release_slave()
 
     def _drain(self) -> None:
@@ -214,11 +219,17 @@ class PosixTerminal(Terminal):
     def _release(self) -> None:
         """Close the master descriptor and wake everything that waits on it."""
         self._end_output()
-        if self._writable is not None and not self._writable.done():
-            self._writable.set_exception(BrokenPipeError("The terminal is closed"))
+        self._fail_waiting_write("The terminal is closed")
         if self._fd >= 0:
             fd, self._fd = self._fd, -1
+            # The loop must not keep watching a number that the next pty is given: on Linux that makes registering it fail.
+            self._loop.remove_writer(fd)
             _close_quietly(fd)
+
+    def _fail_waiting_write(self, reason: str) -> None:
+        """End the write that waits for the pty to take more: its bytes have nowhere to go."""
+        if self._writable is not None and not self._writable.done():
+            self._writable.set_exception(BrokenPipeError(reason))
 
     def _release_slave(self) -> None:
         """Let go of the host's end of the pty, which is held until the output has been read.

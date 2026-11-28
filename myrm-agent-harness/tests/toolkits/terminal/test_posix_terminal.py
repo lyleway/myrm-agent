@@ -11,7 +11,7 @@ from typing import cast
 import psutil
 import pytest
 
-from myrm_agent_harness.toolkits.terminal import TerminalSize, open_terminal
+from myrm_agent_harness.toolkits.terminal import Terminal, TerminalSize, open_terminal
 from myrm_agent_harness.toolkits.terminal import posix as posix_module
 from tests.support.marked_processes import kill_marked, process_alive, wait_until
 
@@ -21,6 +21,17 @@ from .conftest import Spawn, host_env
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX pty; the Windows ConPTY has its own suite")
 
 _RAW_MODE = "stty raw -echo; "
+
+
+def _master_fd(terminal: Terminal) -> int:
+    return cast(posix_module.PosixTerminal, terminal)._fd
+
+
+def _watched(fd: int) -> bool:
+    """Whether the running loop still watches ``fd``. One that is closed while watched makes the next pty that is given
+    the same number fail to register on Linux, and the loop of a server outlives every terminal."""
+    selector = asyncio.get_running_loop()._selector  # type: ignore[attr-defined]
+    return fd in selector.get_map()
 
 
 async def test_the_output_and_the_exit_code_of_a_short_job_arrive(spawn: Spawn) -> None:
@@ -184,7 +195,8 @@ async def test_the_output_ends_with_the_process_even_when_a_job_it_left_keeps_th
 
         assert await read_to_end(terminal) == b"started\r\n"
         assert await terminal.wait() == 0
-        assert process_alive(marker), "the job outlives its shell, which is what held the pty open"
+        # The shell has only forked the job when it reports; the job is found by its command line once it has exec'd.
+        await wait_until(lambda: process_alive(marker))
     finally:
         kill_marked(marker)
 
@@ -328,10 +340,60 @@ async def test_writing_to_a_process_that_has_exited_is_a_broken_pipe(spawn: Spaw
     terminal = await spawn(["/bin/sh", "-c", "exit 0"])
     await terminal.wait()
 
+    # Whether the kernel refuses a write to a pty whose process is gone differs between hosts; the terminal does not.
     with pytest.raises(BrokenPipeError):
-        for _ in range(100):  # the first bytes may still fit in the buffer of a pty whose process is gone
-            await terminal.write(b"x" * 4096)
-            await asyncio.sleep(0.01)
+        await terminal.write(b"x")
+
+
+class _LenientKernel:
+    """The ``os`` module as on a kernel that takes input for a pty whose process is gone, as Linux does."""
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(os, name)
+
+    @staticmethod
+    def write(_fd: int, data: bytes | memoryview) -> int:
+        return len(data)
+
+
+async def test_input_is_refused_once_the_process_has_exited_whatever_the_kernel_does(
+    spawn: Spawn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    terminal = await spawn(["/bin/sh", "-c", "exit 0"])
+    await terminal.wait()
+    monkeypatch.setattr(posix_module, "os", _LenientKernel())
+
+    with pytest.raises(BrokenPipeError):
+        await terminal.write(b"x")
+
+
+async def test_input_is_refused_once_the_process_has_exited_when_a_job_it_left_keeps_the_pty_open(spawn: Spawn) -> None:
+    marker = "4731.37"
+    try:
+        terminal = await spawn(["/bin/sh", "-c", f"trap '' HUP; sleep {marker} & exit 0"])
+        assert await terminal.wait() == 0
+        await wait_until(lambda: process_alive(marker))
+
+        with pytest.raises(BrokenPipeError):
+            await terminal.write(b"x")
+    finally:
+        kill_marked(marker)
+
+
+async def test_a_write_that_waits_for_the_pty_ends_when_the_process_exits(
+    spawn: Spawn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    terminal = await spawn(["/bin/sh", "-c", f"{_RAW_MODE}sleep 1"])
+    await asyncio.sleep(0.3)
+    # Whether and when a kernel reports a pty whose process is gone differs between hosts; the end of the write must not
+    # wait for it to, so the loop is told to hear nothing from the descriptor.
+    monkeypatch.setattr(asyncio.get_running_loop(), "add_writer", lambda *_args: None)
+    writing = asyncio.ensure_future(terminal.write(b"z" * 5_000_000))
+    await asyncio.sleep(0.3)
+    assert not writing.done()
+
+    with pytest.raises(BrokenPipeError):
+        await asyncio.wait_for(writing, TIMEOUT_S)
 
 
 async def test_a_resize_after_the_process_ended_is_ignored(spawn: Spawn) -> None:
@@ -344,15 +406,18 @@ async def test_a_resize_after_the_process_ended_is_ignored(spawn: Spawn) -> None
 async def test_closing_while_a_write_waits_for_the_pty_ends_the_write(spawn: Spawn) -> None:
     # Raw mode and a process that never reads: the pty buffer fills, and a canonical-mode pty would drop the excess.
     terminal = await spawn(["/bin/sh", "-c", f"{_RAW_MODE}sleep 30"])
+    fd = _master_fd(terminal)
     await asyncio.sleep(0.3)
     writing = asyncio.ensure_future(terminal.write(b"z" * 5_000_000))
     await asyncio.sleep(0.3)
     assert not writing.done()
+    assert _watched(fd), "the write waits for the descriptor to become writable"
 
     await terminal.close(grace_seconds=0.2)
 
     with pytest.raises(BrokenPipeError):
         await asyncio.wait_for(writing, TIMEOUT_S)
+    assert not _watched(fd)
 
 
 async def test_a_cancelled_close_still_ends_a_waiting_write(spawn: Spawn) -> None:
@@ -360,6 +425,7 @@ async def test_a_cancelled_close_still_ends_a_waiting_write(spawn: Spawn) -> Non
     try:
         # Neither signal moves the process, so close waits out its grace period while the write waits for the pty.
         terminal = await spawn(["/bin/sh", "-c", f"{_RAW_MODE}trap '' HUP TERM; sleep {marker}"])
+        fd = _master_fd(terminal)
         await wait_until(lambda: process_alive(marker))
         writing = asyncio.ensure_future(terminal.write(b"z" * 5_000_000))
         closing = asyncio.ensure_future(terminal.close(grace_seconds=60.0))
@@ -373,6 +439,7 @@ async def test_a_cancelled_close_still_ends_a_waiting_write(spawn: Spawn) -> Non
 
         with pytest.raises(BrokenPipeError):
             await asyncio.wait_for(writing, TIMEOUT_S)
+        assert not _watched(fd)
     finally:
         kill_marked(marker)
 
