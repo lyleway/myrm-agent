@@ -190,3 +190,11 @@ def test_a_view_that_starts_below_line_one_has_no_frontmatter() -> None:
     out = extract_file_outline(_gutter_view(lines, first_line=5), "doc.md")
 
     assert out.splitlines()[1:] == ["  - Line 6: # Real", "  - Line 8: ## After"]
+
+
+def test_empty_frontmatter_ends_at_the_next_rule() -> None:
+    assert _headings("---", "---", "# Real", "---") == ["  - Line 3: # Real"]
+
+
+def test_a_first_line_of_more_than_three_dashes_is_not_frontmatter() -> None:
+    assert _headings("----", "# Title", "---", "## After") == ["  - Line 2: # Title", "  - Line 4: ## After"]

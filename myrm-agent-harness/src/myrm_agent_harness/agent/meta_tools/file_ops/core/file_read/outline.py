@@ -22,8 +22,8 @@ parser: TypeScript/JavaScript generator functions (`function*`), `abstract class
 `namespace` and `module` blocks are not listed either. Listing them takes a TypeScript parser, and `grep_tool` finds
 the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the top of the file, so a
 cut inside a block neither loses the headings after it nor lists its comments; a view that starts below line 1 cannot
-see what is open above its first line, so its scan starts at the cut. YAML frontmatter is the vault tools' block, which
-needs a closing `---`; without one a first line of `---` is a thematic break. It is not a full Markdown parser: a fence
+see what is open above its first line, so its scan starts at the cut. YAML frontmatter runs from a first line of `---`
+to the next `---`; without a closing one that first line is a thematic break. It is not a full Markdown parser: a fence
 line counts at any indentation, which is right inside list items but lets a lone fence line in an indented code block
 swallow the headings after it. Headings nested in list items or block quotes, and headings underlined with `=` or `-`,
 are not listed.
@@ -37,7 +37,6 @@ import re
 import warnings
 from dataclasses import dataclass
 
-from myrm_agent_harness.utils.markdown_frontmatter import FRONTMATTER_BLOCK_RE
 from myrm_agent_harness.utils.python_parse import PYTHON_PARSE_ERRORS
 
 # Matches line gutter emitted by ResultFormatter (e.g. "     12|def foo():")
@@ -199,15 +198,17 @@ def _fence_after(line: str, open_fence: tuple[str, int] | None) -> tuple[str, in
 
 
 def _frontmatter_end(numbered: list[tuple[int, str]]) -> int:
-    """The line number that ends the YAML frontmatter at the top of the file, or 0 when there is none.
+    """The line number of the ``---`` that closes the YAML frontmatter at the top of the file, or 0 when there is none.
 
-    It is the block the vault tools recognise, which needs a closing ``---``: a first line of ``---`` without one is a
-    thematic break, and reading it as frontmatter would take the whole document for YAML and list nothing.
+    A first line of ``---`` with no ``---`` after it is a thematic break: reading it as frontmatter would take the
+    whole document for YAML and list nothing. ``FRONTMATTER_BLOCK_RE`` is not used: it needs a line between the two
+    rules, so an empty block runs on to a later ``---`` and swallows the headings before it.
     """
-    if not numbered or numbered[0][0] != 1 or "---" not in numbered[0][1]:  # the cheap test keeps the join off the rest
+    if not numbered or numbered[0][0] != 1 or numbered[0][1].strip() != "---":
         return 0
-    block = FRONTMATTER_BLOCK_RE.match("\n".join(text for _, text in numbered))
-    return numbered[block.group().count("\n") - 1][0] if block else 0
+    lines = iter(numbered)
+    next(lines)  # the opening rule
+    return next((number for number, text in lines if text.strip() == "---"), 0)
 
 
 def _extract_python_ast_symbols(numbered: list[tuple[int, str]], start_line_threshold: int) -> list[OutlineSymbol]:
