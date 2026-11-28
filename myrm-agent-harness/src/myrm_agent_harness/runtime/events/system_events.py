@@ -10,7 +10,6 @@
 - SubagentLifecycleEvent: Event emitted when a subagent changes lifecycle state.
 - ResourceMetricsEvent: Event emitted with current resource usage metrics.
 - MCPAuthExpiredEvent: Event emitted when an MCP session fails due to expired OAuth credentials.
-- LocatorSelfHealedEvent: Event emitted when a broken locator is self-healed by the fingerprint engine.
 - to_json_object: Convert arbitrary mapping data into JSON-compatible event payloads.
 
 [POS]
