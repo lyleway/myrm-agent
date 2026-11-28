@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -37,6 +38,7 @@ from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import (
 )
 from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind import (
     bind_workspace_storage_root,
+    release_workspace_storage_bind_token,
 )
 from myrm_agent_harness.utils.errors import ToolError
 
@@ -91,11 +93,12 @@ def _stop_sandbox_patches() -> None:
 
 
 @pytest.fixture
-def workspace(tmp_path: Path) -> Path:
+def workspace(tmp_path: Path) -> Iterator[Path]:
     _reset_workspace_cache()
     os.environ["WORKSPACE_ROOT"] = str(tmp_path)
-    bind_workspace_storage_root(tmp_path)
+    root_token = bind_workspace_storage_root(tmp_path)
     yield tmp_path
+    release_workspace_storage_bind_token(root_token)
     os.environ.pop("WORKSPACE_ROOT", None)
     _reset_workspace_cache()
 
@@ -104,7 +107,7 @@ def workspace(tmp_path: Path) -> Path:
 def test_web_fast_mount_resolves_evicted_read_only_meta_tools() -> None:
     flags = resolve_agent_mount(
         ExecutionSurface.WEB_FAST,
-        resolve_builtin_tool_flags(["answer_tool"]),
+        resolve_builtin_tool_flags([]),
     )
     assert flags["file_access_mode"] == FileAccessMode.SPILL_AND_UPLOADS
     assert flags["enable_shell_tools"] is False
@@ -116,7 +119,6 @@ def test_web_fast_mount_resolves_evicted_read_only_meta_tools() -> None:
         registry=registry,
         file_access_mode=flags["file_access_mode"],
         enable_shell_tools=flags["enable_shell_tools"],
-        enable_answer_tool=flags["enable_answer_tool"],
     )
     names = {tool.name for tool in meta_tools}
     assert "file_read_tool" in names

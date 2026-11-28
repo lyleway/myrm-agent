@@ -35,14 +35,14 @@ Conversation Recall 通过会话摘要索引、消息段 SQLite/FTS5 索引与 `
 | `chat_memory_events.py` | ✅ 辅助 | 将 assistant 消息的 `citedMemoryRefs` / `memoryRetrievalTraces` 投影为记忆操作账本事件（`record_memory_influence_event`），消息持久化的有界 best-effort 副作用 | ✅ |
 | `chat_history.py` | ✅ 核心 | `_ChatHistoryMixin`: Web/Channel 历史加载（含 compaction summary 注入）、FTS5 搜索（FTS 表达式之外把键入文本一并交给仓储，FTS 无命中时仓储按键入文本做子串回退；命中的 `sent_at` 一律带偏移输出（库里存的是不带偏移的 UTC，客户端会把不带偏移的时间当作本地时间读，所以缺偏移时按 UTC 补上）；查询失败时返回空结果，WARNING 只记错误本身，键入文本不进日志） | ✅ |
 | `turn_outline_service.py` | ✅ 辅助 | `TurnOutlineProjectionService`: 将会话消息折叠为轮次大纲投影（`TurnOutlineItem`），供聊天详情与 `GET /chats/{chat_id}/outline` 导航轨使用；转存的超长粘贴按预览列出，不显示指针 XML；后台完成通知行（`is_wakeup_notice`）不开新轮次 | ✅ |
-| `chat_turn.py` | [Pass] 核心 | `_ChatTurnMixin`: 重试/撤销/截断/rewind/重新生成、兄弟消息切换；rewind 支持 `scope=conversation/both`（both 联动文件 revert 与异常自愈补偿，conversation-only 联动孤儿快照清理，文件侧步骤在 `rewind_files.py`）；rewind 从头到尾占住该聊天（`hold_session_for_continuity`）：先预留会话的入口（用户消息、目标续跑、审批超时后的恢复、重启后的重放、唤醒回合）在占着期间起不来；轮次占着、IM 回合在跑（`chat_busy` 探针）或网关排空时返回 `SESSION_BUSY`；不预留会话的入口（语音实时、OpenAI 兼容、语音桥）与占着期间才开始的 IM 回合不被拦；rewind 只删它第一步查到的那批行（锚点及其之后的所有行，含不活跃的兄弟行：`message_ids_from` + `delete_messages_after(only_ids=…)`），文件还原只覆盖其中的活跃行，期间别处写入的行（IM 回复、后台任务完成通知）既不被还原也不被删；撤销、重试与回退的删除单元起手取写锁（`UnitOfWork(write=True)`：读与删之间别的写入方提交，不会让删除以 `database is locked` 失败）；必须取锁的是压缩耗尽后的自动撤销（失败只记日志）与已还原文件的回退（前一步不可逆），IM `/retry`·`/undo` 失败时回复失败文字、用户可重发，其写锁是零成本的顺手保护（取锁判据见 `database/_ARCH.md` 的 WAL 并发调优）；截断、重新生成与兄弟切换只由 HTTP 路由调用、写之前没有副作用，仍走延迟快照；撤销/重试/截断后重算会话列表预览时跳过后台完成通知行；分支突变后：撤销/重试/截断/回退立即清空该会话的 checkpoint 线程（`invalidate_chat_checkpoint`），重新生成与兄弟切换不清线程、由 `history_sync_token` 失配使下一轮重建；`Chat.total_*` 用量重算 + `_sync_todos_for_active_branch` 物理工作区进度文件原子对齐 | [Pass] |
+| `chat_turn.py` | [Pass] 核心 | `_ChatTurnMixin`: 重试/撤销/截断/rewind/重新生成、兄弟消息切换；rewind 支持 `scope=conversation/both`（both 联动文件 revert 与异常自愈补偿，conversation-only 联动孤儿快照清理，文件侧步骤在 `rewind_files.py`）；rewind 从头到尾占住该聊天（`hold_session_for_continuity`）：先预留会话的入口（用户消息、目标续跑、审批超时后的恢复、重启后的重放、唤醒回合）在占着期间起不来；轮次占着、IM 回合在跑（`chat_busy` 探针）或网关排空时返回 `SESSION_BUSY`；不预留会话的入口（语音实时、OpenAI 兼容、语音桥）与占着期间才开始的 IM 回合不被拦；rewind 只删它第一步查到的那批行（锚点及其之后的所有行，含不活跃的兄弟行：`message_ids_from` + `delete_messages_after(only_ids=…)`），文件还原只覆盖其中的活跃行，期间别处写入的行（IM 回复、后台任务完成通知）既不被还原也不被删；所有改写历史的事务（重试、撤销、截断、重新生成、兄弟切换、rewind 的删除步）起手取写锁（`UnitOfWork(write=True)`：读与写之间别的写入方提交，不会让写入以 `database is locked` 失败），并在同一事务里调用 `settle_compaction_after_history_change` 结算 compaction 摘要（摘要写于变更点之后就清空，更早的保留；删了行时重建召回索引），任何读者都看不到与消息不一致的摘要；必须取锁的是压缩耗尽后的自动撤销（失败只记日志）与已还原文件的回退（前一步不可逆），其余入口失败时 HTTP 报错、IM `/retry`·`/undo` 回复失败文字、用户可重发（取锁判据见 `database/_ARCH.md` 的 WAL 并发调优）；撤销/重试/截断后重算会话列表预览时跳过后台完成通知行；分支突变后：撤销/重试/截断/回退立即清空该会话的 checkpoint 线程（`invalidate_chat_checkpoint`），重新生成与兄弟切换不清线程、由 `history_sync_token` 失配使下一轮重建；`Chat.total_*` 用量重算 + `_sync_todos_for_active_branch` 物理工作区进度文件原子对齐 | [Pass] |
 | `rewind_files.py` | ✅ 核心 | rewind 里碰工作区文件与快照状态的四步（模块级函数，由 `chat_turn.py` 的 rewind 按需调用）：`snapshot_pre_rewind`（带文件还原的 rewind 先取体系 B `PRE_ROLLBACK` 工作区快照作为可撤销保护点，取不到只记警告、不挡 rewind）、`restore_pre_rewind_snapshot`（文件还原抛错时用该快照恢复工作区）、`revert_files_for_messages`（按消息从新到旧还原体系 A 的回合快照，因为后面的消息会再次改写前面消息改过的文件；有还原时通知智能体；返回去重后的文件、告警与跳过的文件）、`cleanup_orphan_snapshots`（只回退对话时清掉被删消息的快照状态，免得下次查文件变更时又从磁盘水合回来） | ✅ |
 | `chat_title.py` | ✅ 核心 | 独立聊天标题生成服务：支持轻量模型自动总结、多级容灾降级调用与智能 Snippet 后备提取；截断到提示窗口前先按隐私策略脱敏（避免跨截断点的敏感串半截泄漏） | ✅ |
-| `chat_compaction.py` | ✅ 核心 | `_ChatCompactionMixin`: compaction summary 更新、后台 drain 调度与 LLM 离线摘要（跟随真实模型窗口；送给摘要模型的内容由 harness 出站闸门按隐私策略脱敏，库内消息与召回归档保持原文） | ✅ |
+| `chat_compaction.py` | ✅ 核心 | `_ChatCompactionMixin`: compaction summary 更新、后台 drain 调度与 LLM 离线摘要（跟随真实模型窗口；摘要经共用的 `do_persist_to_db` 写回并先提交，再归档显著工具结果——落库会重建召回索引、会清掉先前的归档；摘要截在闸门所见最新行之前的最后一条活跃消息（会话已被 Flush 清空则不调模型），期间该边界被删除或被停用则丢弃该摘要；累计节省按 `compact_chat` 的口径计（旧摘要与其后消息，不重复计旧摘要已覆盖的行）；送给摘要模型的内容由 harness 出站闸门按隐私策略脱敏，库内消息与召回归档保持原文） | ✅ |
 | `chat_helpers.py` | ✅ 辅助 | 用于内部解耦的通用 DTO 和静态辅助函数（如消息过滤、Snippet清理：`_sanitize_snippet` 只给界面，转义并保留 `<mark>`；模型读的是召回行的纯文本 `window`，不经它，转义会把引号包着的凭据变成实体而躲过脱敏；`strip_reasoning_tags` 去掉推理标签）；`WAKEUP_MESSAGE_ID_PREFIX` 标识系统注入的 wakeup 用户行，`is_wakeup_notice`（`extra_data` 里的 `wakeup_notice` 标记）是「这条用户行是系统写的后台完成通知、不是用户说的话」的唯一判定，轮次大纲、分享页、导出据此跳过；`SPILLOVER_EXTRA_KEY` 约定转存粘贴在 `extra_data` 里的键；`shown_user_text`（列表、轮次大纲展示预览）与 `exported_user_text`（导出、分享页：预览 + 字数说明，不暴露占位块与工作区路径）。 | ✅ |
 | `usage_cache.py` | ✅ 辅助 | `ChatUsageCache`: 进程内 TTL 缓存（默认 5s，key=chat_id），携带「最后聚合 assistant 消息 id」，同一会话连续消息落库/连续突变防抖；last_message_id 变化（新消息或 sibling 切换）强制重算 | ✅ |
-| `compact_service.py` | ✅ 核心 | 无损上下文压缩 **facade**（实现见 `compact/` 子包）；导出 `compact_chat` / `CompactResult` / `CompactReason` / idle estimate / cooldown / anti-thrash 接线 | ✅ |
-| `compact/` | ✅ 核心 | 压缩子模块：`service.py`（compact_chat）、`persist.py`、`idle_estimate.py`、`message_io.py`、`summarize_guard.py`、`llm_config.py`、`archive.py` | ✅ |
+| `compact_service.py` | ✅ 核心 | 无损上下文压缩 **facade**（实现见 `compact/` 子包，包外调用方一律经它导入）；导出 `compact_chat` / `CompactResult` / `CompactReason` / idle estimate / cooldown / anti-thrash 接线 / `do_persist_to_db`（所有压缩写入者共用的落库入口）/ `tokens_replaced_by_summary`（累计节省统计口径）/ `settle_compaction_after_history_change`（改写历史后的摘要结算） | ✅ |
+| `compact/` | ✅ 核心 | 压缩子模块：`service.py`（compact_chat）、`persist.py`、`history_change.py`（改写历史后的摘要结算）、`idle_estimate.py`、`message_io.py`、`summarize_guard.py`、`llm_config.py`、`archive.py` | ✅ |
 | `stale_compact_gate.py` | ✅ 核心 | Pre-reply idle stale compaction gate（`engine_params.idle_compact_after_seconds`，默认 0；idle 锚点=本回合之前的最后一条消息时间（Web 回合先提交自己的用户行再进门禁，`turn_message_id` 把这一行排除在外，否则任何聊天都像刚活跃过、门禁永远判不到空闲；Channel 在入站消息落库之前调用，不传）；**idle predicate：tokens>floor only（无 min_messages）**；request-level token floor（summary+tail+overhead）；gate 向 `compact_chat` 传递 `request_tokens_for_guard` 与 anti-thrash 同口径；**compression failure cooldown** + **anti-thrash**；**模型窗口不可用 fail-closed**；Web 经 `pre_reply_compact_sse` 发 `active` 与一个收尾 phase 的 SSE；Channel 入站前 best-effort 调用） | ✅ |
 | `conversation_search_service.py` | ✅ 核心 | Agent 历史会话召回服务；FTS5 召回（候选取数在此，scope 与可见性过滤在仓储 SQL 层，命中的构造与打分交 `conversation_search_hits.py`）、索引覆盖度元数据注入、`expand_message_id` 窗口、source refs、CJK 两档平滑降级（CjkFtsQueryPlanner）；FTS 无命中时按模型键入的查询做子串回退（规划出的查询是词元表达式，不是原文），只随第一档规划查询执行一次，后续档只放宽 FTS 表达式、不重复扫表（`test_search_typed_text.py` 钉住）；交给模型的 snippet 取召回行的 `window`（存储原文的纯文本，不做 HTML 转义；用户自己写的 `<mark>` 原样保留，FTS 高亮是仓储层的非字符标记，不会与它混淆），FTS 命中的窗口在排名与 `min_score` 过滤之后交 `conversation_search_snippet.py` 重建，界面用的 `source_ref.snippet` 仍转义并带高亮；`test_conversation_search_service.py` 钉住两者的分工，`test_conversation_search_redaction.py` 钉住用户写的标签原样读回 | ✅ |
 | `conversation_search_hits.py` | ✅ 核心 | 会话召回命中的构造与打分，只读召回行、不碰数据库。`fts_hit` 把 BM25 rank（经 `relevance_from_rank` 转为越强越高的相关度）与名次、同 agent 加成、`source_interaction_boost`（cron 降权、交互式来源加权）加权成分数，不看时间（相关度会饱和而时间不会，加一项时间会让较新的弱匹配压过较旧的强匹配）；`rank_fts_hits` 以确定性 RRF 融合后把名次归一化到 [0, 1] 供 `min_score` 过滤；`recent_hit` 按列表位置打分；命中的 `snippet` 是召回行的 `window`，`source_ref.snippet` 则转义并带高亮；命中的 `updated_at` 是它所指消息的发送时间（检索命中是命中的那条消息，列表命中是会话的最后一条消息），`created_at` 是会话创建时间，工具把前者写进命中头（请求带时区时按该时区写，否则按 UTC 写）；界面来源卡片只带 `updated_at`；`test_conversation_search_ranking.py` 钉住排序、打分与降权数值，`test_conversation_recall_times.py` 钉住检索命中、最近命中、管理列表、`@chat:` 候选与健康摘要读出的时间、命中头按请求时区写时间、UTC 写不下的时间只让所在命中没有时间而不拖垮检索，以及打分不看时间，`test_conversation_search_service.py` 钉住两种 snippet 的分工 | ✅ |
@@ -114,7 +114,7 @@ ChatService
 
 ### 内部依赖
 - `app/database/repositories/uow.py`：使用 UnitOfWork 管理 Chat/Message 主表事务，确保主表失败自动回滚；派生 recall 索引不再阻塞主表提交。
-- `app/database/repositories/chat_repo/`：Chat/Message CRUD、compaction CAS 与 sibling group 持久化仓储；消息级全文检索由其委托给 `chat_message_search_repo.py`。
+- `app/database/repositories/chat_repo/`：Chat/Message CRUD 与 sibling group 持久化仓储；消息级全文检索由其委托给 `chat_message_search_repo.py`。
 - `app/database/repositories/conversation_recall/`：Conversation Recall 索引子包；`repo/` 编排索引写入与 health 查询，`sql.py`/`types.py` 承担 SQL 契约与 DTO 转换。
 - `app/database/repositories/conversation_recall/lookup_repo.py`：Conversation Recall 只读可见性查找仓储，用于 prior_chat mention 文档查找与 `expand_message_id` 窗口读取（统一 scope、排除与网页无痕的可见性过滤）。
 - `app/services/chat/conversation_recall_index_service.py`：Conversation Recall 生命周期边界，供 ChatService、Compaction、Fork 与管理 API 统一调用。
@@ -123,7 +123,7 @@ ChatService
 - `myrm_agent_harness.toolkits.memory.ephemeral_delta.notify`：删除聊天时清理会话级 ephemeral delta 运行态缓存
 
 ### 被依赖方
-- `app/api/chats/`：聊天 API 路由（含 `/compact`、`/share` 端点）
+- `app/api/chats/`：聊天 API 路由（含 `/compact` 受理与 `/compact/runs/{run_id}` 查询、`/share` 端点）
 - `app/api/agents/general_agent/streaming.py`：Web Agent 统一入口（user message 持久化 + 历史加载，支持 fast/agent；legacy `consensus` 由 orchestrator 返回 400）
 - `app/core/channel_bridge/agent_executor/`：频道 Agent 执行器（持久化 + 历史加载 + 流式出站）
 - `app/core/channel_bridge/compact_handler.py`：IM `/compact` 命令业务实现（实现 CompactHandler 协议）
@@ -139,7 +139,7 @@ ChatService
 - **持久化**：摘要存储在 Chat 记录的 `compacted_summary` 字段
 - **增量**：多次压缩仅处理 `compacted_before_id` 之后的新消息
 - **备份**：压缩前将完整上下文写入文件系统（JSONL 格式）
-- **统一**：手动 `/compact` 和 Pipeline 自动摘要共用 `do_persist_to_db()` 写入压缩元数据（Pipeline 经 `persist_compaction()` 回调进入）
+- **统一**：手动 `/compact`、Pipeline 自动摘要与空闲 drain 共用 `do_persist_to_db()` 写入压缩元数据（Pipeline 经 `persist_compaction()` 回调进入）
 - **质量**：使用框架层 `generate_structured_summary`，包含质量审计和重试机制
 
 ### 数据模型
@@ -167,7 +167,8 @@ Chat 表新增多个字段用于支撑高级功能：
 
 | 入口 | 触发条件 | 说明 |
 |------|----------|------|
-| `POST /api/chats/{chat_id}/compact` | 用户手动调用 | Web API 端点 |
+| `POST /api/chats/{chat_id}/compact` | 用户手动调用 | Web API 受理端点：立即返回 202、运行 id 与运行状态，压缩在后台运行（`compact/run.py`） |
+| `GET /api/chats/{chat_id}/compact/runs/{run_id}` | 页面轮询 | 页面受理的那次手动压缩的状态（`running` / `succeeded` / `failed`）与结果；登记里没有（进程重启、已被更新的运行挤出登记）或属于别的聊天的 id 返回 404 |
 | IM `/compact` 命令 | 用户手动调用 | 通过 AgentRouter 处理 |
 | Web 前端 `/compact` 斜杠命令 | 用户手动调用 | MessageInput 拦截，显示确认对话框（警告 Prompt Cache 清除） |
 | Pipeline SummarizeProcessor | token 超阈值自动触发 | 通过 `on_summary_persist` 回调异步写入 DB |
@@ -212,9 +213,9 @@ Chat 表新增多个字段用于支撑高级功能：
 1. 用户输入 `/compact`
 2. 前端显示确认对话框（warning 样式）
 3. 提示：手动压缩会清除 Prompt Cache，建议等待自动压缩
-4. 用户确认后调用 `POST /api/chats/{chat_id}/compact`
-5. 后端执行 `compact_chat()`：先读取并提交，调用摘要模型时不持有数据库快照，再落库（起手取写锁）并提交（分段见下文「事务模型与并发安全」）
-6. 前端重新加载消息列表，显示压缩结果
+4. 用户确认后调用 `POST /api/chats/{chat_id}/compact`：服务端受理并立即返回 202（压缩由模型摘要整段历史，耗时远超代理链上一个请求能活的时间）；同一聊天已有压缩在跑时加入它，不再起第二个
+5. 后端在后台运行 `compact_chat()`（运行自带数据库会话）：先读取并提交，调用摘要模型时不持有数据库快照，再落库（起手取写锁）并提交（分段见下文「事务模型与并发安全」）
+6. 前端 `compactChat` 按受理时拿到的运行 id 按间隔查询 `GET /api/chats/{chat_id}/compact/runs/{run_id}` 直到运行结束（服务端连续不可达超过 `COMPACT_POLL_OUTAGE_LIMIT_MS` 才放弃，404 立即放弃）；`runManualCompaction` 把省下 token 的结果交给 store（摘要横幅、策略面板与用量环据此更新），压缩不改消息行，所以不重载消息列表
 
 **自动压缩（Pipeline）**:
 1. Pipeline 检测到 token 超过阈值（如 90%）
@@ -223,10 +224,12 @@ Chat 表新增多个字段用于支撑高级功能：
 4. 创建独立 session，fire-and-forget 模式
 
 **事务模型与并发安全**：
-- **同步路径**（API/IM `/compact`、回复前门禁、空闲压缩）：使用调用方 session，`compact_chat` 分三段。读段读取会话与待压缩消息后立即提交，让读快照在模型调用之前结束；模型调用段（秒到分钟级）不持有任何数据库快照，否则期间别处的任何一次提交都会让随后的写入以 `SQLITE_BUSY_SNAPSHOT` 失败（`busy_timeout` 不覆盖这一种），摘要白付费；写段调用 `do_persist_to_db` 并提交，它先读压缩边界再写，所以起手 `acquire_write_lock`，读与写之间没有别的写入者可插入的空档。压缩后的连续无效次数由守卫记录函数经存储自带的连接写进 Chat 行，不在调用方会话里留下未提交的写，会话在落库提交后保持无事务。
+- **同步路径**（IM `/compact`、回复前门禁、空闲压缩）：使用调用方 session，`compact_chat` 分三段。读段读取会话与待压缩消息后立即提交，让读快照在模型调用之前结束；模型调用段（秒到分钟级）不持有任何数据库快照，否则期间别处的任何一次提交都会让随后的写入以 `SQLITE_BUSY_SNAPSHOT` 失败（`busy_timeout` 不覆盖这一种），摘要白付费；写段调用 `do_persist_to_db` 并提交，它先读压缩边界再写，所以起手 `acquire_write_lock`，读与写之间没有别的写入者可插入的空档。压缩后的连续无效次数由守卫记录函数经存储自带的连接写进 Chat 行，不在调用方会话里留下未提交的写，会话在落库提交后保持无事务。
+- **Web API 路径**（`POST /compact`）：请求只受理，压缩在 `compact/run.py` 登记的后台任务里跑，任务用 `get_session()` 自带会话，不借已随请求关闭的会话（拒绝路径上借用它会留下未结束的读事务与被占用的连接）。运行按 id 登记并只留最近 `COMPACT_RUN_HISTORY` 条（丢最早已结束的，进行中的从不丢），页面按自己拿到的 id 查询，所以同聊天后来的另一次运行不会顶掉它的结果；进行中的再来请求就加入它（拿到同一个 id）；运行失败时带着与原同步路由相同的状态、业务码与消息（异常文本经脱敏），任务被取消或结束时没有结果的运行记为失败。登记在进程内，单进程部署是前提，重启后查询返回 404，页面据此立即判为失败。进程停机时 `_shutdown` 与 Agent gateway 排空并行、有界（`COMPACT_RUN_DRAIN_TIMEOUT_S`）地等进行中的运行做完：受理后请求已结束，uvicorn 不再替它等，不排空则事件循环收尾时任务被取消、摘要不落库。
 - **失败冷却**：摘要超时、摘要失败与落库失败（`ValueError`，先回滚）都会写入失败冷却并立即提交（会话不提交就关闭会把它回滚，下一次空闲回合会为同一个失败的摘要再付一次费）。
 - **异步路径**（Pipeline 自动触发）：`persist_compaction` 创建新 session，fire-and-forget，不阻塞 Agent；它与进行中的回合并行，期间别处随时可能提交，同样靠 `do_persist_to_db` 起手的写锁保住摘要，否则读与写之间的一次提交就会让落库以 `database is locked` 失败（只记日志，摘要丢失）。
-- **防并发控制**：`compact_chat` 层有按 `chat_id` 的内存 `asyncio.Lock`，同一会话已有压缩在进行时直接返回 `concurrent_compaction_in_progress`，不会出现并发的持久化归档覆盖或历史损坏。
+- **防并发控制**：`compact_chat` 层有按 `chat_id` 的内存 `asyncio.Lock`，同一会话已有压缩在进行时直接返回 `concurrent_compaction_in_progress`，不会出现并发的持久化归档覆盖或历史损坏；Web 入口在它之前先加入进行中的运行，只有 IM `/compact`、回复前门禁与空闲压缩这些不经登记的调用方会撞上这把锁。
+- **与历史变更一致**：摘要是它所覆盖消息的派生物，消息被改写时摘要在同一事务里跟着结算（见 `compact/history_change.py`）：摘要写于变更点之后（含没有写入时间）就清空三个压缩字段，更早写入的摘要仍有效、保留；摘要生成期间边界被删掉或被停用（重新生成、兄弟切换、Focus & Flush），`do_persist_to_db` 拒绝落库，所以变更之后才落库的摘要也不会留下。
 
 **架构特点**：
 - 手动 `/compact` 和自动压缩使用相同的算法和 prompt

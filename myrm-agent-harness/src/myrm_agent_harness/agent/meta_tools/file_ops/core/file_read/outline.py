@@ -20,7 +20,13 @@ definition whose signature starts on that line: type parameters (`<T>`, `[T]`) a
 are covered, an arrow function whose parameters continue on the next line is not. The scan is a navigation aid, not a
 parser: TypeScript/JavaScript generator functions (`function*`), `abstract class`, `const enum` and `declare`,
 `namespace` and `module` blocks are not listed either. Listing them takes a TypeScript parser, and `grep_tool` finds
-the symbols the outline misses.
+the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the top of the file, so a
+cut inside a block neither loses the headings after it nor lists its comments; a view that starts below line 1 cannot
+see what is open above its first line, so its scan starts at the cut. YAML frontmatter runs from a first line of `---`
+to the next `---`; without a closing one that first line is a thematic break. It is not a full Markdown parser: a fence
+line counts at any indentation, which is right inside list items but lets a lone fence line in an indented code block
+swallow the headings after it. Headings nested in list items or block quotes, and headings underlined with `=` or `-`,
+are not listed.
 """
 
 from __future__ import annotations
@@ -168,6 +174,43 @@ def _numbered_lines(lines: list[str]) -> list[tuple[int, str]]:
     return [(position, text) for position, (_, text) in enumerate(stripped, start=1)]
 
 
+# A Markdown code fence: three or more backticks or tildes, then an info string.
+_FENCE_RE = re.compile(r"(`{3,}|~{3,})(.*)")
+
+
+def _fence_after(line: str, open_fence: tuple[str, int] | None) -> tuple[str, int] | None:
+    """The code fence still open after ``line`` (stripped), as (marker character, length), or None.
+
+    CommonMark ends a block only at a fence of the same character that is at least as long and has nothing after it.
+    Treating every fence-looking line as a toggle breaks on a Python traceback's pointer line (``~~~~^^^^``) or a
+    shorter fence quoted inside a longer one: the rest of the document is then read inside out, headings are lost and
+    code comments pass for headings.
+    """
+    match = _FENCE_RE.fullmatch(line)
+    if match is None:
+        return open_fence
+    marker, rest = match.groups()
+    if open_fence is None:
+        # A backtick fence's info string has no backtick: "```code```" on one line is inline code.
+        return None if marker[0] == "`" and "`" in rest else (marker[0], len(marker))
+    closes = marker[0] == open_fence[0] and len(marker) >= open_fence[1] and not rest
+    return None if closes else open_fence
+
+
+def _frontmatter_end(numbered: list[tuple[int, str]]) -> int:
+    """The line number of the ``---`` that closes the YAML frontmatter at the top of the file, or 0 when there is none.
+
+    A first line of ``---`` with no ``---`` after it is a thematic break: reading it as frontmatter would take the
+    whole document for YAML and list nothing. ``FRONTMATTER_BLOCK_RE`` is not used: it needs a line between the two
+    rules, so an empty block runs on to a later ``---`` and swallows the headings before it.
+    """
+    if not numbered or numbered[0][0] != 1 or numbered[0][1].strip() != "---":
+        return 0
+    lines = iter(numbered)
+    next(lines)  # the opening rule
+    return next((number for number, text in lines if text.strip() == "---"), 0)
+
+
 def _extract_python_ast_symbols(numbered: list[tuple[int, str]], start_line_threshold: int) -> list[OutlineSymbol]:
     """Extract top-level and class-level Python symbols, with their line ranges, using AST."""
     numbers = [number for number, _ in numbered]
@@ -221,30 +264,28 @@ def _extract_regex_symbols(
         return []
 
     symbols: list[OutlineSymbol] = []
-    in_code_block = False
-    in_frontmatter = False
+    open_fence: tuple[str, int] | None = None
+    is_markdown = language_key == "markdown"
+    frontmatter_end = _frontmatter_end(numbered) if is_markdown else 0
+    # A fence that opens before the threshold decides what the lines after it are, so a scan from the top of the file
+    # walks every line and lists from the threshold on. A view that starts below line 1 cannot see what is open above
+    # it, and guessing from its first line takes a closing fence for an opening one: it starts at the threshold instead.
+    walk_from_top = is_markdown and bool(numbered) and numbered[0][0] == 1
 
     for line_num, raw_text in numbered:
-        if line_num < start_line_threshold:
+        before_threshold = line_num < start_line_threshold
+        if before_threshold and not walk_from_top:
             continue
 
         stripped_code = raw_text.strip()
         if not stripped_code:
             continue
-        if language_key == "markdown":
-            # Handle YAML frontmatter at document start
-            if line_num == 1 and stripped_code == "---":
-                in_frontmatter = True
+        if is_markdown:
+            if line_num <= frontmatter_end:
                 continue
-            if in_frontmatter:
-                if stripped_code == "---":
-                    in_frontmatter = False
-                continue
-
-            if stripped_code.startswith(("```", "~~~")):
-                in_code_block = not in_code_block
-                continue
-            if in_code_block:
+            in_fence = open_fence is not None
+            open_fence = _fence_after(stripped_code, open_fence)
+            if before_threshold or in_fence or open_fence is not None:
                 continue
             # CommonMark indented code blocks (4+ leading spaces/tabs) are not headings.
             if len(raw_text) - len(raw_text.lstrip(" \t")) >= 4:

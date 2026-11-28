@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from pathlib import Path
 
 import pytest
+import uvicorn
 from myrm_agent_harness.agent.skill_agent import wait_all_background_tasks
 from myrm_agent_harness.api import track_background_task
+from myrm_agent_harness.api.hooks import configure_background_job_store, get_background_job_store
+from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind import (
+    bind_workspace_storage_root,
+    workspace_storage_fs_root_strict,
+)
 
 from tests.support.process_state_isolation import forget_tasks_of_closed_loops
 
@@ -40,3 +48,60 @@ async def test_a_drain_waits_for_a_live_task_after_the_tasks_of_closed_loops_wer
     await wait_all_background_tasks(timeout_seconds=5)
 
     assert live.done()
+
+
+# The next two tests are a pair: the first leaves the job ledger bound the way a run that started jobs does, and the
+# second, which runs right after it, finds the ledger unbound only while the plugin unbinds it after every test.
+def test_a_run_that_started_jobs_leaves_the_job_ledger_bound(tmp_path: Path) -> None:
+    configure_background_job_store(tmp_path / "background_jobs.db")
+
+    assert get_background_job_store() is not None
+
+
+def test_the_test_after_it_finds_no_job_ledger_bound() -> None:
+    assert get_background_job_store() is None
+
+
+# Another pair: the first binds the workspace root the way a synchronous fixture does, in the thread's own context where
+# nothing releases it, and starts a job in the ledger that is then bound from it; the second finds neither the root nor
+# the ledger, so it does not read the job.
+def test_a_synchronous_fixture_leaves_the_workspace_root_bound(tmp_path: Path) -> None:
+    bind_workspace_storage_root(tmp_path)
+    ledger = get_background_job_store()
+    assert ledger is not None
+    ledger.insert_running(job_id="leaked", pid=1, session_id="chat", command="sleep 60", started_at=1.0)
+
+    assert [record.job_id for record in ledger.list_recent()] == ["leaked"]
+
+
+def test_the_test_after_it_finds_no_workspace_root_bound() -> None:
+    with pytest.raises(RuntimeError):
+        workspace_storage_fs_root_strict()
+    assert get_background_job_store() is None
+
+
+# Another pair: the first starts uvicorn with its default logging config, which changes its loggers; the second finds
+# them as they were before the first ran.
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+_uvicorn_state_before_the_first: list[list[tuple[list[logging.Handler], int, bool]]] = []
+
+
+def _uvicorn_logger_state() -> list[tuple[list[logging.Handler], int, bool]]:
+    loggers = map(logging.getLogger, _UVICORN_LOGGERS)
+    return [(logger.handlers[:], logger.level, logger.propagate) for logger in loggers]
+
+
+def test_starting_uvicorn_with_its_default_logging_changes_its_loggers() -> None:
+    before = _uvicorn_logger_state()
+    _uvicorn_state_before_the_first.append(before)
+
+    uvicorn.Config("app.main:app")
+
+    assert _uvicorn_logger_state() != before
+
+
+def test_the_test_after_it_finds_the_uvicorn_loggers_as_they_were() -> None:
+    if not _uvicorn_state_before_the_first:
+        pytest.skip("the test before it did not run")
+
+    assert _uvicorn_logger_state() == _uvicorn_state_before_the_first[-1]

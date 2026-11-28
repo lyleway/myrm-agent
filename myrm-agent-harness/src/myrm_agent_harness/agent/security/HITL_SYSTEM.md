@@ -288,7 +288,7 @@ const resumeValue = { decisions };
 ### 目录授权（path-ASK grant）
 文件工具点名工作区与允许根之外的目录时，PathPolicy 返回 ASK，审批卡片提供「同时授予文件夹访问」勾选项：
 
-- **一份计划**：`session_access.plan_directory_grants` 统一规划授权目录（每个目录一次；写入类工具为可读写，其余只读；规划的对象是调用可能打开的文件，即写下的路径，读取还包括写下的路径不存在时改开的那个写法，见 `SECURITY_SYSTEM.md`「纵深防御」的「判什么就打开什么」）。`build_interrupt_payload` 把计划放进动作请求的 `grantDirectories`（`[{path, writable}]`），卡片只展示不推断；用户批准并勾选时，`apply_approval_decisions` 按同一计划授权，与审批理由的语言无关。禁区目录与超出每会话 5 个授权根上限的目录不会被提供。
+- **一份计划**：`session_access.plan_directory_grants` 统一规划授权目录（每个目录一次；写入类工具为可读写，其余只读；规划的对象是调用可能打开的文件，即写下的路径，读取还包括写下的路径不存在时改开的那个写法，见 `SECURITY_SYSTEM.md`「纵深防御」的「判什么就打开什么」）。`build_interrupt_payload` 把计划放进动作请求的 `grantDirectories`（`[{path, writable}]`），卡片只展示不推断；`grantDirectories` 是客户端原样回传、服务端照它打开的数据，所以网关的出站脱敏（`myrm-agent-server/app/services/agent/streaming_support/outbound_scrub.py`）对它放行：脱敏会把 `/Users/x`、`/tmp/x` 改写成 `<HOME>`、`<ABS_PATH>`，改写过的文件夹授不到任何东西；放行限动作请求里的两个位置：`grantDirectories`，与这次调用的 `args`（`build_interrupt_payload` 已按 `redact_for_display` 遮蔽过其中的凭据；用户编辑后批准时整份 `args` 回传并取代这次调用的参数，shell 卡的命令高亮 `command_spans` 又按字符偏移指向 `args.command`，主机路径被改写会让回传的路径指向不存在的位置、让高亮错位），`args` 里的凭据仍被再遮蔽一次，动作请求的其余字符串与别的事件照常脱敏；用户批准并勾选时，`apply_approval_decisions` 按同一计划授权，与审批理由的语言无关。禁区目录与超出每会话 5 个授权根上限的目录不会被提供。
 - **升级**：对已持有的只读根发起写入时，计划提供升级为可读写，授权后原地改为可写，不占名额；授权永远不会把可写根降为只读。
 - **范围**：只有 `approve` 决议授权，`edit` 与 `reject` 不授权；「全部批准」不携带授权。
 - **生效面**：授权根存放在本次运行的 `AccessGrants` 容器（`core.context_vars.access_grants_var`；运行入口 `open_access_grants` 打开一次，之后只原地修改，因为图的每个节点在复制的上下文里运行，重新绑定的 ContextVar 对后续节点不可见），权限引擎与沙箱执行器共用（执行器边界见 `EXECUTION_SYSTEM.md`「文件操作边界」）。容器分三层：`declared`（`PathPolicy.access_roots`，整个运行固定）、`session`（用户选择记住的目录，业务层在运行前也会预置）、`once`（见下）。
@@ -296,7 +296,7 @@ const resumeValue = { decisions };
 - **撤销的生效时机**：撤销（`PATCH session-access-roots`）改的是会话记录，不改正在进行的那次运行：运行入口打开的授权容器在这次运行里不会被撤销改动；下一次运行（含审批恢复）起跑时 `bootstrap_session_access_roots` 按会话记录重新预置，所以撤销自下一次运行起生效。
 - **不提供的授权**：可写且包含危险根的目录（主目录、盘符根、`/`，经其子树可触达 `~/.ssh`）不会被提供，也不会被授权；同一目录的只读授权不受影响。计划与授权共用这条判断，卡片不会承诺一个勾选后被丢弃的文件夹。
 - **锁定**：`PathPolicy.allow_directory_grants=False`（配置键 `pathPolicy.allowDirectoryGrants`）供需要把运行限制在工作区与声明根之内的宿主使用（如把执行范围钉在单一工作区的部署）：工作区与声明根之外的路径由引擎直接 DENY（没有任何审批能放宽它，所以不会弹出注定失败的询问），计划为空、授权被拒。
-- **持久化与部署边界**：授权的持久化与部署边界（云卷、危险根）由业务层 `session_access_service` 负责：`is_directory_grant_allowed_for_deployment` 在轮次启动（`bootstrap_session_access_roots`）、拖拽授权（`POST session-access-roots`，被拒返回 403）与审批恢复（`apply_directory_resume_grant`）三处是同一道闸门——云卷部署下授权必须落在持久卷根或工作区之内，可写授权不得包含危险根。harness 在批准后对当次运行的授权不经过部署边界检查，该检查只约束业务层的持久化。
+- **持久化与部署边界**：授权的持久化与部署边界（云卷、危险根）由业务层 `session_access_service` 负责：`is_directory_grant_allowed_for_deployment` 在轮次启动（`bootstrap_session_access_roots`）、拖拽授权（`POST session-access-roots`，被拒返回 403）与审批恢复（`apply_directory_resume_grant`）三处是同一道闸门——云卷部署下授权必须落在持久卷根或工作区之内，可写授权不得包含危险根。审批恢复授下的文件夹加在聊天已持有的文件夹之上，不取代它们（恢复请求的上下文起初没有文件夹，业务层先读聊天已存的授权根再授）。harness 在批准后对当次运行的授权不经过部署边界检查，该检查只约束业务层的持久化。
 - **Git 钩子与配置**：文件工具（`file_write_tool`、`file_edit_tool`）向 `.git/hooks` 与 `.git/config`（含子模块 `.git/modules/**`）的写入、编辑，在所有渠道预设下一律 ASK（`is_executable_git_metadata_file`，由 `checks.py::check_path_policy` 的写入闸门给出，与受保护指令文件同一道）：它们决定用户下一次 `git commit` 会执行什么，注入的提示词不能在 agent 监督之外悄悄写入：YOLO 模式、auto-mode 的审核模型与白名单条目放行不了它（与受保护指令文件同属只能由人答复的写入，见下一节），卡片不提供「始终允许」，审批过期设为「允许」时含它的批次也按拒绝处理。读取不受影响。引擎判定的是模型写下的路径串，文件工具按原样打开它（`@file_NNN` 短 ID 只是界面标签，工具不解析，见 `SECURITY_SYSTEM.md`「纵深防御」），所以被问的路径就是被写入的路径。shell 命令改写钩子与配置不经这道 ASK：shell 一侧只识别对受保护指令文件的改写（`SECURITY_SYSTEM.md` 3.2.1），钩子与配置由沙箱的只读子路径挡住（`SandboxPolicy.read_only_subpaths`；Windows 的 AppContainer 尚不执行）。
 
 ### 审批理由的本地化

@@ -89,7 +89,8 @@ async def transcribe_audio(
     user_id: str = Depends(get_deploy_identity),
 ) -> TranscribeResponse:
     """Transcribe an uploaded audio file using the user's STT configuration."""
-    content_type = (file.content_type or "").lower()
+    # A browser names the container with parameters (MediaRecorder: ``audio/webm;codecs=opus``); the allow-list is by media type.
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
     if content_type not in _ALLOWED_CONTENT_TYPES:
         raise HTTPException(status_code=400, detail=f"Unsupported audio format: {content_type}")
 
@@ -133,12 +134,12 @@ async def transcribe_audio(
 
 async def _load_user_voice_config(user_id: str) -> VoiceConfig | None:
     """Load VoiceConfig from the user's config store."""
-    from app.core.channel_bridge.config_loader import load_user_configs
+    from app.core.channel_bridge.config_loader import load_voice_config_only
     from app.core.channel_bridge.config_parsers import extract_voice_config
 
     try:
-        configs = await load_user_configs()
-        return extract_voice_config(configs.voice_dict)
+        # Not load_user_configs(): it refuses without a default model, and transcription needs none.
+        return extract_voice_config(await load_voice_config_only())
     except Exception:
         logger.exception("Failed to load voice config for sandbox user")
         return None

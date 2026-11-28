@@ -17,6 +17,7 @@ local-only Chrome E2E seed 路由子包。上级文档：[../_ARCH.md](../_ARCH.
 | `_kanban.py` | Kanban seed：closure / IN_REVIEW |
 | `allowed_tools_recovery.py` | allowed_tools recovery seed |
 | `artifact_share.py` | 制品分享页 seed（`POST /chats/test/seed-artifact-share-fixture`：同一会话下登记两份制品，Chart.js 图表页与带脚本 / 事件处理器 / `javascript:` 链接的 Markdown 报告；各占一个文件夹，按聊天工作区根登记，与分享链接读取文件的根一致） |
+| `channel_chat.py` | IM 来源聊天 seed（`POST /chats/test/seed-channel-chat-fixture`：按渠道会话键经 `get_or_create_channel_chat` 建聊天，与渠道执行器落库同一入口，来源为渠道名、标题取自用户文本前 50 个字符，写入一问一答；可用查询参数 `agent_id` 指定绑定的智能体，缺省绑第一个智能体；Web 接续按钮的链接打开的就是这种聊天） |
 | `chat_share.py` | Chat Share 生命周期 seed（chat + user/assistant 消息，公开分享页可渲染） |
 | `clarify_refresh.py` | clarify refresh HITL hydrate seed（pending/answered/regenerate_sibling/structured_form） |
 | `context_retention.py` | context retention seed（compacted summary + pins + snapshot bookmarks） |
@@ -26,7 +27,7 @@ local-only Chrome E2E seed 路由子包。上级文档：[../_ARCH.md](../_ARCH.
 | `file_edit_batch.py` | file_edit batch live/read_ui + workspace-only seed |
 | `file_mutation.py` | file mutation seed |
 | `guardrail_bash.py` | guardrail bash Badge seed |
-| `installed_app.py` | 已安装应用 seed（`POST /chats/test/seed-installed-app-fixture`：一条助手回答携带一份声明了 notify 与 fetch（`example.com`）的 HTML 应用制品，由产品自己的制品处理器登记；页面收到宿主发来的 `e2e-run` 后各调一次允许的主机、未声明的主机与通知并回传结果，收到 `e2e-burst` 则同一瞬间连发指定次数的通知；`POST /chats/test/seed-installed-app-fixture/revise` 以另一组 `fetch` 主机重新登记同一页面，等于智能体改了页面） |
+| `installed_app.py` | 已安装应用 seed（`POST /chats/test/seed-installed-app-fixture`：一条助手回答携带一份声明了 notify 与 fetch（`example.com`）的 HTML 应用制品，由产品自己的制品处理器登记；页面收到宿主发来的 `e2e-run` 后各调一次允许的主机、未声明的主机与通知并回传结果，收到 `e2e-burst` 则同一瞬间连发指定次数的通知，收到 `e2e-ask` 则向用户的模型问一个单词的问题、只回传是否拿到了答案；`POST /chats/test/seed-installed-app-fixture/revise` 以另一组 `fetch` 主机（以及可选的 `ai` 声明）重新登记同一页面，等于智能体改了页面） |
 | `media_cards.py` | 生成媒体卡片 seed（`POST /chats/test/seed-media-cards-fixture`：图像任务 / 视频任务 / 同步图像编辑 / 语音各一条已登记条目，媒体经落库回调真实存储；`address=file` 为任务结果指向不可加载地址的负向对照，`address=expired` 为任务记录已不存在） |
 | `memory_lifecycle.py` | memory lifecycle seed |
 | `prior_chat.py` | composer @chat: mention seed（`POST /chats/test/seed-prior-chat-fixture`；可选 `sent_at`（须带 UTC 偏移）给消息盖固定时刻，可选 `marker`（单个字母数字词）追加到两条消息末尾让一次 seed 能被单独搜到；非 local 模式不论查询串写什么一律 404（local 守卫是路由依赖，先于参数校验）；Cmd+K 与共享上下文历史搜索的时间检查用） |

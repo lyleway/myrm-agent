@@ -88,7 +88,7 @@ Deep provider adapters (e.g. `llms/**/google_provider.py`) are excluded.
 | Category | Toolkits | Role |
 |----------|----------|------|
 | **Core** | `code_execution/`, `storage/`, `llms/`, `memory/`, `mcp/`, `vector/`, `retriever/` | Runtime primitives: sandbox, LLM, persistence, MCP |
-| **Workspace** | `browser/`, `computer_use/`, `filesystem_suggest/`, `context_bundle/`, `file_parsers/`, `wiki/` | Files, browser, desktop, @-mention path suggest |
+| **Workspace** | `browser/`, `computer_use/`, `filesystem_suggest/`, `context_bundle/`, `file_parsers/`, `terminal/`, `wiki/` | Files, browser, desktop, terminal, @-mention path suggest |
 | **Integration** | `acp/`, `openapi_bridge/`, `web_fetch/`, `web_search/` | External APIs, agent protocols |
 | **Collaboration & Media** | `kanban/`, `tasks/`, `cron/` | Job-like systems — see matrix below; `tasks/` = chat-bound async media queue ([TASK_QUEUE_SYSTEM.md](tasks/TASK_QUEUE_SYSTEM.md)) |
 
@@ -162,7 +162,7 @@ Does your code need to import anything from agent/?
 
 | Submodule | Description |
 |-----------|-------------|
-| acp/ | ACP protocol integration — server and runtime components for Agent Communication Protocol. |
+| acp/ | ACP delegation — runtime backends, drivers, auth and toolchains for the external agents a host delegates to. |
 | browser/ | Browser automation — multi-tab control, iframe traversal, session vault, stealth mode, action capture. |
 | code_execution/ | Code execution system — Agent-in-Sandbox mode with multiple executor backends. |
 | memory/proactive/ | Proactive follow-up tracking — implicit promise extraction; the host persists the records. See [COMMITMENT_SYSTEM.md](memory/proactive/COMMITMENT_SYSTEM.md). |
@@ -179,6 +179,7 @@ Does your code need to import anything from agent/?
 | retriever/ | Retrieval and reranking — multi-source document retrieval with scoring pipeline. |
 | storage/ | Storage abstraction layer — Protocol + local filesystem implementation. |
 | tasks/ | Async job queue — models, SQLite store, executor protocol. See [TASK_QUEUE_SYSTEM.md](tasks/TASK_QUEUE_SYSTEM.md). |
+| terminal/ | Interactive terminals — a process on a POSIX pty or a Windows ConPTY behind one contract, for a host that shows a shell in a terminal emulator. |
 | vector/ | Vector Store — unified async vector storage and retrieval. |
 | vnc/ | VNC visual desktop streaming — x11vnc + websockify + human takeover coordination. |
 | web_fetch/ | Web content crawling — L1 curl_cffi HTTP engine with optional L4 remote escalation; `[web]` extra for `curl_cffi` + YouTube transcripts. |

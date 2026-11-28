@@ -2,7 +2,7 @@
 
 [INPUT]
 - agent::MCPAgent (POS: MCP agent layer — shared tool post-processing)
-- config::sanitize_mcp_name_component (POS: MCP Configuration — name sanitizer)
+- config::mcp_tool_name, mcp_tool_prefix (POS: MCP Configuration — server prefix and the model-visible tool name)
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
 
-from .config import sanitize_mcp_name_component
+from .config import mcp_tool_name, mcp_tool_prefix
 from .structured_tool import SafeStructuredTool
 
 if TYPE_CHECKING:
@@ -158,10 +158,8 @@ def resolve_actor_tool(actor: MCPSessionActor, tool_name: str) -> BaseTool | Non
         tool = actor._tools.get(variant)
         if tool is not None:
             return tool
-    prefix = f"mcp__{sanitize_mcp_name_component(actor.server_name)}__"
-    if not tool_name.startswith(prefix):
-        prefixed = f"{prefix}{sanitize_mcp_name_component(tool_name)}"
-        return actor._tools.get(prefixed)
+    if not tool_name.startswith(mcp_tool_prefix(actor.server_name)):
+        return actor._tools.get(mcp_tool_name(actor.server_name, tool_name))
     return None
 
 
@@ -356,7 +354,13 @@ async def _invoke_for_caller(actor: MCPSessionActor, call: _ToolCall) -> object:
 
 
 async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
-    """Serve queued calls on ``session`` until shutdown or a transport break."""
+    """Serve queued calls on ``session`` until shutdown or a transport break.
+
+    One call runs at a time on purpose: the host cannot know how many requests a server handles at once, and the
+    outer time bound of a script's call (``call_backstop``) counts the wait in this queue. Letting calls overlap on
+    one session first needs a way to tell a busy actor from a wedged one, and a decision on how result-cache writes
+    are ordered against cache clearing.
+    """
     from .session_actor_types import (
         _REFRESH_SIGNAL,
         _SHUTDOWN,

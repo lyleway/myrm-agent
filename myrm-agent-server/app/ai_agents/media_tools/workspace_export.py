@@ -2,33 +2,44 @@
 
 [INPUT]
 - app.core.media.reference::local_media_file, parse_media_reference (POS: ``media://<id>`` -> the stored file on the local disk)
+- myrm_agent_harness.core.security.path::open_directory_beneath, ConfinedDirectory (POS: exclusive file creation below a trusted directory, decided on descriptors so no link redirects it)
 - myrm_agent_harness.toolkits.tasks::Task, TaskStatus (POS: the queue task a status answer describes)
 - myrm_agent_harness.toolkits.storage.base::StorageError (POS: a storage key that escapes the storage root)
 
 [OUTPUT]
 - WORKSPACE_MEDIA_DIR: the folder of the copies inside the workspace
-- WorkspaceExporter: completes a result with ``workspace_files`` (workspace paths of the copies) and
-  ``workspace_files_error`` (why a copy is missing)
+- WorkspaceExporter: completes a result with ``workspace_files`` (``./_generated/<id>.<ext>``: the paths of the copies,
+  relative to the workspace root) and ``workspace_files_error`` (why a copy is missing)
 
 [POS]
 The output counterpart of ``_uploaded/``: inputs reach the workspace as files, generated media would otherwise exist only
 as ``media://`` references that code tools cannot open. A copy (never a link) is made on demand, so editing it in place
-cannot reach the media library's original, and a ``.gitignore`` keeps the copies out of the user's repository.
+cannot reach the media library's original, and a ``.gitignore`` keeps the copies out of the user's repository. The
+server writes into a folder the agent's sandbox can also write, so the folder is opened once without following a link,
+and the folder's ``.gitignore`` and every temporary file are created through that open folder: swapping its name for a
+link afterwards redirects none of them. Calls on one workspace within this process take turns while that folder is made,
+so none of them finds a folder that another is still giving its rule; a call in another server process is not held back.
+Names are looked up again only to see whether a copy exists, to publish a copy by rename and to remove a folder left
+empty after a failure; a swapped folder holds no temporary file for the rename, so nothing is published.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import errno
 import json
 import logging
 import os
 import re
 import shutil
+import threading
+import weakref
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from uuid import uuid4
 
+from myrm_agent_harness.core.security.path import ConfinedDirectory, open_directory_beneath
 from myrm_agent_harness.toolkits.storage.base import StorageError
 from myrm_agent_harness.toolkits.tasks import Task, TaskStatus
 
@@ -43,25 +54,65 @@ _MEDIA_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _EXTENSION = re.compile(r"\.[A-Za-z0-9]{1,8}")
 # Kanban runs commit the whole workspace with ``git add -A``; the copies are working material, not deliverables.
 _GITIGNORE = ".gitignore"
+_IGNORE_EVERYTHING = b"*\n"
 
 
 class _ExportError(Exception):
     """A media item that could not be copied; the message says why, in words meant for the model."""
 
 
-def _ensure_directory(directory: Path) -> None:
-    """Create the folder of the copies. Its creator ignores its contents in git; a folder that exists is left alone."""
+# Calls on one workspace within this process take turns while its folder is found, made and given its ignore rule or
+# removed again, so none meets a folder that another is in the middle of; a call in another process is not held back.
+# Calls on other workspaces never wait for them, and an entry vanishes once nobody holds its lock.
+_FOLDER_LOCKS: weakref.WeakValueDictionary[Path, threading.Lock] = weakref.WeakValueDictionary()
+_FOLDER_LOCKS_GUARD = threading.Lock()
+
+
+def _folder_lock(workspace_root: Path) -> threading.Lock:
+    with _FOLDER_LOCKS_GUARD:
+        return _FOLDER_LOCKS.setdefault(workspace_root, threading.Lock())
+
+
+def _open_folder(workspace_root: Path) -> ConfinedDirectory:
+    """Open the folder of the copies, creating it with its git-ignore rule when it is absent; the caller closes it.
+
+    A link in place of the folder is refused. A folder that exists is left alone, and one that could not be given
+    its ignore rule is removed again unless something else lives in it. Calls on the same workspace within this process
+    take turns here, so none of them finds a folder that another is still giving its rule or removing.
+    """
+    with _folder_lock(workspace_root):
+        try:
+            return open_directory_beneath(workspace_root, (WORKSPACE_MEDIA_DIR,), create=False)
+        except FileNotFoundError:
+            pass  # absent: created below, unless a process outside this one gets there first
+        folder = open_directory_beneath(workspace_root, (WORKSPACE_MEDIA_DIR,))
+        try:
+            _write_ignore_rule(folder)
+        except OSError:
+            folder.close()
+            # Not recursive: opening the folder cannot tell whether this call created it, and the agent's sandbox may
+            # have put files there since.
+            with contextlib.suppress(OSError):
+                os.rmdir(folder.path)
+            raise
+        return folder
+
+
+def _write_ignore_rule(folder: ConfinedDirectory) -> None:
+    """Give ``folder`` its ``.gitignore``.
+
+    A rule that a process outside this one wrote first stays. One that this call created and could not finish is removed.
+    """
     try:
-        directory.mkdir()
+        descriptor = folder.create_new(_GITIGNORE)
     except FileExistsError:
-        if directory.is_symlink():
-            # The server writes here from outside the agent's sandbox, so the agent must not be able to redirect it.
-            raise OSError(errno.ELOOP, "the folder is a symbolic link") from None
         return
     try:
-        (directory / _GITIGNORE).write_text("*\n", encoding="utf-8")
+        with os.fdopen(descriptor, "wb") as rule:
+            rule.write(_IGNORE_EVERYTHING)
     except OSError:
-        shutil.rmtree(directory, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            folder.unlink(_GITIGNORE)
         raise
 
 
@@ -72,22 +123,26 @@ def _copy_into_workspace(source: Path, workspace_root: Path, file_name: str) -> 
     and two concurrent calls end with one complete file.
 
     Raises:
-        OSError: The workspace folder is missing or not writable, or the copy failed.
+        OSError: The workspace folder is missing or not writable, a link stands in place of the copies' folder, or the
+            copy failed.
     """
     if not workspace_root.is_dir():
         raise NotADirectoryError(errno.ENOTDIR, "the workspace folder does not exist")
-    directory = workspace_root / WORKSPACE_MEDIA_DIR
-    _ensure_directory(directory)
-    destination = directory / file_name
-    if destination.exists():
-        return None
-    temporary = directory / f".{file_name}.{uuid4().hex}.part"
-    try:
-        shutil.copyfile(source, temporary)
-        os.replace(temporary, destination)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return destination.stat().st_size
+    with _open_folder(workspace_root.resolve()) as folder:
+        destination = folder.path / file_name
+        if destination.exists():
+            return None
+        temporary = f".{file_name}.{uuid4().hex}.part"
+        try:
+            with os.fdopen(folder.create_new(temporary), "wb") as writer, source.open("rb") as reader:
+                shutil.copyfileobj(reader, writer)
+                size = writer.tell()
+            # Names resolve here, so a folder swapped for a link meanwhile finds no temporary file and publishes nothing.
+            os.replace(folder.path / temporary, destination)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                folder.unlink(temporary)
+    return size
 
 
 def _media_references(result: Mapping[str, object]) -> list[str]:
@@ -169,7 +224,7 @@ class WorkspaceExporter:
         return task.user_id == self._user_id and task.payload.get("chat_id") == self._chat_id
 
     async def _export(self, reference: str) -> str:
-        """The workspace path of the copy of ``reference``, which is made now unless it exists."""
+        """The path of the copy of ``reference``, relative to the workspace root; the copy is made now unless it exists."""
         media_id = parse_media_reference(reference)
         if media_id is None or not _MEDIA_ID.fullmatch(media_id):
             raise _ExportError("not a media library reference")
@@ -189,7 +244,10 @@ class WorkspaceExporter:
         try:
             size = await asyncio.to_thread(_copy_into_workspace, source, self._root, file_name)
         except OSError as exc:
-            raise _ExportError(f"the copy could not be written ({exc.strerror or type(exc).__name__})") from None
+            reason = exc.strerror or str(exc) or type(exc).__name__
+            raise _ExportError(f"the copy could not be written ({reason})") from None
         if size is not None:
             logger.info("Copied generated media %s into the workspace (%d bytes)", media_id, size)
-        return f"{WORKSPACE_MEDIA_DIR}/{file_name}"
+        # The credential redaction of the agent stack masks random-looking tokens in tool results. It takes the bare
+        # ``_generated/media_<random id>.png`` for one in most results, but strips ``./_generated/...`` as a path first.
+        return f"./{WORKSPACE_MEDIA_DIR}/{file_name}"

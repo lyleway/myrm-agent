@@ -1,6 +1,6 @@
 # ACP 系统设计方案
 
-> Server 与 Runtime 分层，横切能力开箱即用。
+> 委派外部 Agent 的 Runtime 分层，横切能力开箱即用；入站 ACP 服务（IDE 驱动 Myrm）在 `agent/acp/`，不在本包。
 
 ---
 
@@ -9,7 +9,7 @@
 - **Runtime 独立层**：对外部 Agent 统一抽象为 `RuntimeBackend`（ACP / CLI / app-server）
 - **禁止过度设计**：每个组件有明确职责
 - **Python 原生**：asyncio、Protocol、dataclass、StrEnum，无额外编排框架依赖
-- **Server 层稳定**：server/ 子目录（server.py / bridge.py / event_translator.py）专注 IDE ↔ 宿主 Agent 桥接
+- **入站与出站分包**：IDE ↔ 宿主 Agent 桥接（`agent/acp/` 的 server.py / bridge.py / event_translator.py）与本包互不依赖，`toolkits` 也不允许依赖 `agent`（架构测试守住）
 
 ---
 
@@ -19,11 +19,11 @@
 ╔═══════════════════════════════════════════════════════════════╗
 ║                     ACP 系统架构                              ║
 ╠═══════════════════════════════╦═══════════════════════════════╣
-║  Server 层 (server/)           ║  Runtime 层 (runtime/)         ║
-║  server.py                    ║  RuntimeBackend Protocol       ║
-║  bridge.py                    ║  ├─ AcpRuntime + AcpCallback   ║
-║  event_translator.py          ║  ├─ CliRuntime                 ║
-║                               ║  └─ CodexRuntime               ║
+║  入站 (agent/acp/)            ║  出站 Runtime (runtime/)      ║
+║  server.py                    ║  RuntimeBackend Protocol      ║
+║  bridge.py                    ║  ├─ AcpRuntime + AcpCallback  ║
+║  event_translator.py          ║  ├─ CliRuntime                ║
+║  mcp_converter.py             ║  └─ CodexRuntime              ║
 ╠═══════════════════════════════╩═══════════════════════════════╣
 ║                    横切关注点 (core/)                          ║
 ║  types.py · core/probe                                       ║
@@ -71,7 +71,9 @@ RuntimeBackend (Protocol)
 | CliRuntime | spawn CLI + NDJSON 解析（含 reasoning/usage/工具调用）；Claude 经 CLI 自己的会话 id 跨回合续接 | Claude Code（开箱即用）与其他打印 NDJSON 或纯文本的 CLI |
 | CodexRuntime | 常驻 `codex app-server` 进程，stdin/stdout 上的 JSON-RPC：一个对话一个线程（thread），一条提示词一个回合（turn），审批策略与沙箱随每个回合给出 | Codex |
 
-**已知 Agent 走哪条通道由契约决定**：`auth` 契约（`AuthProfile.transport`）规定 Claude Code 每回合拉起进程（`cli`），Gemini、Qwen 走 ACP（`acp`），Codex 走它自己的 app server（`app_server`）。命令恰好是这个 Agent 的可执行文件名（任意路径、任意扩展名）时，`RuntimePool.register` 用契约的通道，配置里存下的 `type` 改不了它（旧配置里写成 `cli` 的 `gemini` 无需迁移就走 ACP，并记 INFO `pool_transport_by_contract`）；名字里只是带着 `claude` / `gemini` 的适配器或包装脚本（`claude-code-acp`、`gemini-wrapper`）没有契约，保持配置里的通道与参数。
+**已知 Agent 走哪条通道由契约决定**：`drivers` 契约（`DriverSpec.transport`）规定 Claude Code 每回合拉起进程（`cli`），Gemini、Qwen 走 ACP（`acp`），Codex 走它自己的 app server（`app_server`）。命令恰好是这个 Agent 的可执行文件名（任意路径、任意扩展名）时，`RuntimePool.register` 用契约的通道，配置里存下的 `type` 改不了它（旧配置里写成 `cli` 的 `gemini` 无需迁移就走 ACP，并记 INFO `pool_transport_by_contract`）；名字里只是带着 `claude` / `gemini` 的适配器或包装脚本（`claude-code-acp`、`gemini-wrapper`）没有契约，保持配置里的通道与参数。
+
+**契约是已知 Agent 的唯一真相源**：叫什么（`title`）、从哪个 npm 包安装（`npm_package`，安装器只读这里）、添加时的默认名与给模型看的描述、凭据与登录命令、通道与启动参数、权限旗标（`PermissionFlags`：宿主拥有、会从配置参数里拿掉的旗标）与 CLI Agent 各权限模式对应的参数、是否只在受信任文件夹里才连 MCP 服务（`mcp_needs_trusted_folder`），都是同一条 `DriverSpec` 的字段；设置页的快速添加、已知命令判断、权限说明与受信任文件夹提示由服务端 `GET /external-agents/catalog` 下发的这些字段派生（目录是静态契约，不等安装与登录探测），不在前端另存一份列表。加一个 Agent 就是在 `drivers/registry.py` 加一条；自相矛盾的条目（ACP Agent 没有「会问」的会话模式、CLI Agent 有的权限模式没有对应参数、空标题、两个 Agent 同名或同默认名）构造时就报错，让 harness 在 import 时失败而不是等到有人第一次启动它。Codex 的最低 server 版本不在契约里：它是运行时所讲协议的下限（`runtime/codex/protocol.py::MINIMUM_SERVER_VERSION`，CI 的 `codex-floor` 从那里读），不是某个 Agent 的属性。
 
 **BackendInfo**：
 ```
@@ -100,8 +102,8 @@ RuntimeEvent (frozen dataclass)
 |---------|------|----------|
 | `text_delta` | LLM 文本增量 | content: str |
 | `reasoning_delta` | 思维链增量 | content: str |
-| `tool_start` | 工具调用开始 | tool_name, tool_input, tool_call_id, summary（一行摘要，可为空） |
-| `tool_result` | 工具调用结果 | tool_call_id, output（CLI 后端截断到 2000 字符）, is_error |
+| `tool_start` | 工具调用开始 | tool_name, tool_input, tool_call_id, summary（一行摘要，可为空）, parent_tool_call_id（仅子 Agent 做的调用有：启动它的那次调用的 id） |
+| `tool_result` | 工具调用结果 | tool_call_id, output（CLI 后端截断到 2000 字符）, is_error, parent_tool_call_id（同上） |
 | `usage_update` | Token 用量更新 | input_tokens, output_tokens, cache_read, cache_write |
 | `status_update` | 后端状态变化 | status: str, message: str &#124; None |
 | `error` | 错误事件 | error: AcpError |
@@ -239,7 +241,7 @@ RuntimePool(*, max_concurrent: int = 4, cli_session_store: CliSessionStore | Non
 - **进程生命周期**：不做周期性存活巡检。`CliRuntime` 每回合一个进程，回合之间没有进程是正常空闲态；`AcpRuntime` 与 `CodexRuntime` 的常驻进程退出后，下一次 `run_turn` 发现 `is_alive` 为假就重新拉起进程（`_ensure_connection`）。进程是否卡住不属于存活检测，由 `timeout_seconds` 兜底；各回合静默期间 `CliRuntime`、`AcpRuntime` 与 `CodexRuntime` 每 15 s 发一个 `working` 状态（见 §6 “静默心跳”），宿主的空闲看门狗据此知道它还活着
 - **委托窄协议 `DelegationPool`（`types.py`）**：委托调用方只依赖 `available_backends` / `get_config` / `run_turn`（必带 `workspace`）/ `cancel`；`RuntimePool` 与宿主侧包装器（如按会话登记在途回合的 facade）都满足它，`create_invoke_acp_agent_tool` 接受它
 - **权限 `permissions`**：`run_turn(permissions=broker)` 把一个 `PermissionBroker` 交给本回合，由 `TurnPermissions` 包好后传给后端；只有声明 `supports_permission_requests` 的后端会问它，其余后端与没有 broker 的回合里，`safe` 的 Agent 只能读取
-- **MCP 注入能力守卫**：`run_turn()` 在转发 `mcp_servers` 前检查 `backend.capabilities.supports_mcp`，不支持的 backends（如 `CliRuntime`）收到 `None` 而非原始配置，杜绝向不支持 MCP 注入的后端传递配置引发会话崩溃；跳过时记录 `pool_mcp_skipped` WARNING 便于观测
+- **MCP 注入能力守卫**：`run_turn()` 在转发 `mcp_servers` 前检查 `backend.capabilities.supports_mcp`，不支持的 backends（如 `CliRuntime`）收到 `None` 而非原始配置，杜绝向不支持 MCP 注入的后端传递配置引发会话崩溃；跳过时记录 `pool_mcp_skipped` WARNING 便于观测，回合以一条 `mcp_not_attached` status_update（`servers`：未交出的 Server 名）开头，宿主据此如实告诉用户 agent 没有拿到这些 Server，而不是把缺了它们的回答当成有它们的回答
 - **图片能力守卫**：`run_turn(images=[本地图片文件…])` 与 MCP 同形——只有声明 `supports_images` 的后端才收到文件列表，其余收到 `None`（记 `pool_images_skipped` INFO，不是告警：宿主提示词里仍有图片路径一行作为兜底；回合以一条 `images_not_sent` status_update 开头，让宿主能如实告诉用户这张图没有直接交给 agent）；直接调用 `CliRuntime` 传入它不接收的图片会记 `cli_runtime_images_ignored` WARNING；`AcpRuntime` 面对没有声明图片提示能力的 agent，只发文本块并记 `acp_runtime_images_skipped` INFO，回合以同一条 `images_not_sent` status_update 开头
 
 ### 3.8 RuntimeConfig（统一配置）
@@ -253,15 +255,18 @@ RuntimeConfig (frozen dataclass)
 ├── timeout_seconds: int = 300           # 整个回合的时间上限（含 CLI 静默的时间），由宿主按场景设置
 ├── permission_mode: PermissionMode      # 权限模式
 ├── auth_mode: AuthMode = "subscription" # 鉴权模式：订阅登录态 / API Key
-├── mcp_servers: list[McpServerConfig]   # MCP Server 配置
+├── mcp_servers: Sequence[McpServerConfig] # 交给 agent 的 MCP Server（stdio 或 HTTP）
 ├── max_response_chars: int = 50_000     # 响应截断限制
 ├── max_turns: int = 25                  # 轮次上限：有原生上限的 CLI（Claude）经 --max-turns 自行停止，其余后端由 delegate 按工具调用数兜底
-└── description: str = ""                # Agent 能力描述（注入 tool description）
+├── description: str = ""                # Agent 能力描述（注入 tool description）
+├── account_home: str | None = None      # 已知 Agent 的 CLI 搬进去的命名账号目录（绝对路径，AccountStore 给出）；None：CLI 自己的默认 home
+└── client: ClientIdentity               # 宿主向 Agent 自报的身份（name / title / version），ACP 的 initialize 与 Codex 的握手共用；默认 myrm_agent_harness / Myrm Agent / 本包版本
 ```
 
 **环境变量管理 + 鉴权模式（`auth_mode`）**：
-- 环境基线：`build_safe_env()` 只让子进程继承核心变量（PATH、HOME、语言、代理等，复用 `core/security/process_env/env_isolation.py` 的 `CORE` 策略）加上该 CLI 自己的登录目录变量（`CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME` / `QWEN_HOME`，取自 auth profile 的 `relocation_vars`）；宿主的 provider 密钥与其余环境一律不带——委托 CLI 会把自己的环境原样交给它执行的每条命令。后端另需的变量（`JAVA_HOME`、`SSH_AUTH_SOCK`、云厂商路由变量等）经 `RuntimeConfig.env` 设置。`CliRuntime`、`AcpRuntime` 与 `CodexRuntime` 启动前统一调用；「企业网络兼容」打开时它还在末尾补上 `NODE_USE_SYSTEM_CA=1`（`infra/tls_compat.py::with_node_system_ca`），让基于 Node 的 CLI 像宿主一样信任操作系统证书库，`RuntimeConfig.env` 自己写了该变量则保留它的值；受管工具链下载的 Node 是认该变量的 `NODE_VERSION`，其 npm 安装子进程同样带它
-- 账号（`RuntimeConfig.account_home`）：宿主把已知 Agent 跑在命名账号的目录里时，`build_safe_env` 在其余一切（含 `RuntimeConfig.env`）之后写入把该 CLI 搬进那个目录的变量（`launch_env.account_env`；各 CLI 怎么被搬由 auth profile 的契约给出）。必须最后写：Gemini、Qwen 的家目录变量（`GEMINI_CLI_HOME`、`QWEN_HOME`）带 provider 前缀，订阅模式会把 `env` 里这类条目当作密钥丢弃。`account_home` 必须是绝对路径且命令必须是已知 Agent，否则 `RuntimePool.register` 当场抛 `ValueError`，不留到首个回合才失败
+- 环境基线：`build_safe_env()` 只让子进程继承核心变量（PATH、HOME、语言、代理等，复用 `core/security/process_env/env_isolation.py` 的 `CORE` 策略）加上该 CLI 自己的登录目录变量（`CLAUDE_CONFIG_DIR` / `CODEX_HOME` / `GEMINI_CLI_HOME` / `QWEN_HOME`，取自 `DriverSpec.relocation_vars`）；宿主的 provider 密钥与其余环境一律不带——委托 CLI 会把自己的环境原样交给它执行的每条命令。后端另需的变量（`JAVA_HOME`、`SSH_AUTH_SOCK`、云厂商路由变量等）经 `RuntimeConfig.env` 设置。`CliRuntime`、`AcpRuntime` 与 `CodexRuntime` 启动前统一调用；「企业网络兼容」打开时它还在末尾补上 `NODE_USE_SYSTEM_CA=1`（`infra/tls_compat.py::with_node_system_ca`），让基于 Node 的 CLI 像宿主一样信任操作系统证书库，`RuntimeConfig.env` 自己写了该变量则保留它的值；受管工具链下载的 Node 是认该变量的 `NODE_VERSION`，其 npm 安装子进程同样带它
+- 账号（`RuntimeConfig.account_home`）：宿主把已知 Agent 跑在命名账号的目录里时，`build_safe_env` 在其余一切（含 `RuntimeConfig.env`）之后写入把该 CLI 搬进那个目录的变量（`launch_env.account_env`；各 CLI 怎么被搬由 `DriverSpec` 给出）。必须最后写：Gemini、Qwen 的家目录变量（`GEMINI_CLI_HOME`、`QWEN_HOME`）带 provider 前缀，订阅模式会把 `env` 里这类条目当作密钥丢弃。`account_home` 必须是绝对路径且命令必须是已知 Agent，否则 `RuntimePool.register` 当场抛 `ValueError`，不留到首个回合才失败
+- 宿主身份（`RuntimeConfig.client`，`client_identity.py::ClientIdentity`）：宿主在 ACP `initialize` 的 `clientInfo` 与 Codex app-server 握手的 `clientInfo` 里向 Agent 自报的名字、标题与版本，默认是 `myrm_agent_harness`、`Myrm Agent` 与本包版本；嵌入 harness 的宿主在这里报自己，Agent 的日志与 user-agent 里看到的就是它。`name` 只许字母、数字、`.`、`_`、`-` 且以字母或数字开头：Codex 把名字原样放进自己的 `userAgent`（`<名字>/<版本> (…)`），宿主靠名字之后的版本号读出 server 版本，Agent 会改写的字符会让版本读不出来，所以构造 `ClientIdentity` 时就拒绝，不等到握手才发现
 - Claude 默认环境：`claude.ENV_DEFAULTS` 垫在宿主与配置环境之下（后两者可覆盖）；Claude 的 `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` 让无头回合不留后台任务（后台任务期间 `claude -p` 不会退出）
 - `subscription`（默认）：剥离所有 provider 密钥 **并丢弃** `env` 中注入的密钥，强制委托 CLI 走自身订阅登录态（用户的 ChatGPT Plus / Claude Max / Gemini 订阅），绝不静默回退按量计费的 API Key
 - `api_key`：业务层经 `env` 注入该后端应计费的单一 provider 密钥，剥离基线后重新应用；Codex app server 不从环境读密钥，所以 `CodexRuntime` 用 `account/login/start` 把密钥交给 server（只在内存里），并让 Codex 以 `-c cli_auth_credentials_store="ephemeral"` 启动，密钥不进子进程环境（它会被 Codex 执行的每条命令继承）、不写进 Codex 的 home，用户自己的登录文件原样不动（`test_an_api_key_logs_in_through_the_server_and_leaves_the_users_own_login_alone`）
@@ -279,29 +284,30 @@ RuntimeConfig (frozen dataclass)
 
 ### 3.10 auth 子系统（订阅鉴权）
 
-**价值**：让委托的外部 CLI（Codex / Claude Code / Gemini / Qwen）运行在**用户自己的模型订阅**上而非按量计费的 API Key。框架只出**机制**（业务无关），由业务层驱动 GUI 登录、状态徽章与凭据持久化，并判定当前部署是否允许保存订阅凭据。
+**价值**：让委托的外部 CLI（Codex / Claude Code / Gemini / Qwen）运行在**用户自己的模型订阅**上而非按量计费的 API Key。框架只出**机制**（业务无关），由业务层驱动登录、状态徽章与登出，并判定当前部署是否允许保留订阅登录。宿主从不持有凭据：登录由 CLI 自己完成并保存，这里没有任何接受凭据再存下来的入口。
 
 ```
 auth/
-├── _profiles.py        # AuthProfile：每个 CLI 的凭据路径、登录/登出/查询登录态的命令、本机与远程浏览器各自的登录流程、api_key env
-│                       #   环境感知 resolve_home（CODEX_HOME/CLAUDE_CONFIG_DIR → /persistent）
 ├── accounts.py         # AccountStore：同一个 CLI 的多个登录各占一个目录（命名账号 + 按 API Key 计费运行的稳定目录）
-├── credential_store.py # CredentialStore：状态检测 / 通用凭据导入（原子写+0600）/ 清除
-├── login_session.py    # CliLoginSession：驱动 <cli> 登录，流式 AuthEvent（提取链接/设备码），以 CLI 自报的登录态判定成败
+├── credential_store.py # CredentialStore：状态检测 / 清除（从不写入凭据）
+├── login_session.py    # CliLoginSession：驱动 BROWSER_OAUTH 类 CLI（Codex）登录，流式 AuthEvent（提取链接/设备码），以 CLI 自报的登录态判定成败
+├── terminal_login.py   # terminal_login：用户在终端里敲的官方登录命令（账号隔离变量、CLI 的路径与托管 Node），按 POSIX / PowerShell / cmd.exe 各写一份，不启动任何进程
 └── logout.py           # log_out：先让 CLI 自己登出，再清凭据文件，返回 CLI 事后报告的登录态
 ```
 
-**三大机制**：
+**机制**：
 - **登录态检测**（`resolve_login_state`）：该后端是否已登录？有状态命令的 CLI（`claude auth status`、`codex login status`）问 CLI 自己并以它的回答为准，没有的（gemini、qwen）与 CLI 无回应时退回 `CredentialStore.state` 的文件判断；驱动状态徽章；鉴权态从不缓存（用户随时登录/登出）
-- **交互式登录**（`CliLoginSession`）：spawn `<cli> <login_command(remote)>`，并发读 stdout/stderr，去掉色彩转义后把链接/设备码变成可操作 PROMPT 事件（CLI 自己的回调地址不当链接给用户）；进程干净退出且 CLI 自报已登录才算 SUCCESS（登录放在钥匙串里的 CLI 不留凭据文件，文件不能当裁判），失败以 CLI 最后一句话收尾；`needs_code_input` 时经 `feed()` 回填用户粘贴的 code（Claude 走 `claude auth login --claudeai`，Codex 本机浏览器走 `login`、远程浏览器走 `login --device-auth`）
-- **登出**（`log_out`）：删凭据文件够不着放在钥匙串里的登录，所以先让 CLI 自己登出（`claude auth logout`、`codex logout`，带该 home 的环境、不带运营方的 provider 密钥），再清文件，最后返回 CLI 事后自报的登录态；真二进制契约（`test_real_cli_login_flow.py`）盯住各登录命令仍被 CLI 接受、`claude auth login` 经管道给出链接并以 CLI 自己的失败原因收尾、各 CLI 自己的登出让 home 不再有登录
-- **命名账号**（`AccountStore`）：同一个 CLI 的两个订阅登录（工作号、个人号）不能共用 CLI 存登录的那个目录。账号就是宿主在自选根目录下按名字建的目录 `<根>/<后端>/<名字>`，目录树本身是登记表（不存第二份记录，也不跟随符号链接）；CLI 被重定向进去后只看得到该账号的登录、设置与历史，用户自己 home 里的登录不被碰。各 CLI 的搬法是它契约的一部分（`AuthProfile.isolated_env`）：Claude `CLAUDE_CONFIG_DIR`、Codex `CODEX_HOME`、Qwen `QWEN_HOME`、Gemini `GEMINI_CLI_HOME`（状态在 `<根>/.gemini` 下）并加 `GEMINI_FORCE_FILE_STORAGE=true`（否则 Gemini 把凭据放进所有 home 共用的系统钥匙串，账号会悄悄共用一个登录）。`AccountStore.api_key_home` 给按 API Key 计费的运行一个从不被登录、不是账号、不被列出的稳定目录，遗留的订阅登录因此不会被读到。会话与账号的绑定不另存：Agent 换账号后先前的会话 id 在新账号里不存在，走既有的“会话失效”重试开新会话并提示。真二进制契约（`test_real_cli_account_home.py`）逐个 CLI 盯住：作为账号跑一回合，写下的一切都在账号目录里（进程自己的 home 保持为空）、对话只在该账号里续接、一个账号里的登录只是该账号的登录
-- **凭据导入兜底**（`CredentialStore.import_credential`）：登录不可脚本化（gemini/qwen 浏览器流）或不便时的**通用路径**——用户在有浏览器的机器登录后粘贴 `auth.json`，原子安全写入对应路径
-- **拒绝保存凭据**（`CredentialStore(accepts_new_credentials=False)`）：订阅登录会把用户自己的凭据留在宿主上，订阅条款只允许这发生在用户自己控制的机器上；业务层在不属于用户的宿主（托管沙箱）上以该开关构造存储，导入在写任何文件之前抛 `CredentialStorageDisabledError`，而检测与清除照常可用，使开关生效之前留下的凭据仍能被移除。登录会话本身由 CLI 自己落盘，harness 无法拦截，业务层必须在启动 `CliLoginSession` 之前拒绝
+- **宿主驱动的登录**（`CliLoginSession`，`LoginStrategy.BROWSER_OAUTH`，目前只有 Codex）：spawn `<cli> <login_command(remote)>`，并发读 stdout/stderr，去掉色彩转义后把链接/设备码变成可操作 PROMPT 事件（CLI 自己的回调地址不当链接给用户）；进程干净退出且 CLI 自报已登录才算 SUCCESS（登录放在钥匙串里的 CLI 不留凭据文件，文件不能当裁判），失败以 CLI 最后一句话收尾；Codex 本机浏览器走 `login`、远程浏览器走 `login --device-auth`
+- **终端登录**（`terminal_login`，`LoginStrategy.TERMINAL`：Claude、Gemini、Qwen）：`claude auth login --claudeai` 打印链接并向用户要页面上的验证码，Gemini 与 Qwen 没有登录命令（界面首次启动时才问）；由宿主驱动就得让用户的验证码与登录经过宿主，所以改由用户在终端里跑 CLI 自己的登录，宿主只描述这条命令：CLI 按终端会找到它的方式写（终端按名字能找到的就是这个文件时写名字，否则写路径，由隔离工具链装的 CLI 同时把托管的 Node 放到 `PATH` 前面）、把登录留在账号目录里的变量（`isolated_env`），按 POSIX、PowerShell、cmd.exe 各写一份（cmd.exe 写不出的路径，该写法不给）；之后再问 CLI 自己谁登录了
+- **登出**（`log_out`）：删凭据文件够不着放在钥匙串里的登录，所以先让 CLI 自己登出（`claude auth logout`、`codex logout`，带该 home 的环境、不带运营方的 provider 密钥），再清文件，最后返回 CLI 事后自报的登录态；真二进制契约（`test_real_cli_login_flow.py`）盯住各登录命令（含用户在终端里敲的那条）仍被 CLI 接受、各 CLI 自己的登出让 home 不再有登录
+- **命名账号**（`AccountStore`）：同一个 CLI 的两个订阅登录（工作号、个人号）不能共用 CLI 存登录的那个目录。账号就是宿主在自选根目录下按名字建的目录 `<根>/<后端>/<名字>`，目录树本身是登记表（不存第二份记录，也不跟随符号链接）；CLI 被重定向进去后只看得到该账号的登录、设置与历史，用户自己 home 里的登录不被碰。各 CLI 的搬法是它契约的一部分（`DriverSpec.isolated_env`）：Claude `CLAUDE_CONFIG_DIR`、Codex `CODEX_HOME`、Qwen `QWEN_HOME`、Gemini `GEMINI_CLI_HOME`（状态在 `<根>/.gemini` 下）并加 `GEMINI_FORCE_FILE_STORAGE=true`（否则 Gemini 把凭据放进所有 home 共用的系统钥匙串，账号会悄悄共用一个登录）。`AccountStore.api_key_home` 给按 API Key 计费的运行一个从不被登录、不是账号、不被列出的稳定目录，遗留的订阅登录因此不会被读到。会话与账号的绑定不另存：Agent 换账号后先前的会话 id 在新账号里不存在，走既有的“会话失效”重试开新会话并提示。真二进制契约（`test_real_cli_account_home.py`）逐个 CLI 盯住：作为账号跑一回合，写下的一切都在账号目录里（进程自己的 home 保持为空）、对话只在该账号里续接、一个账号里的登录只是该账号的登录
+- **不接受凭据**：`CredentialStore` 只检测与清除，没有写入口；订阅登录由 CLI 自己落盘，harness 无法拦截，业务层必须在不属于用户的宿主（托管沙箱）上于启动 `CliLoginSession`、描述终端登录之前拒绝，检测与清除照常可用，使留下的登录仍能被看到并移除
+- **厂商条款**：订阅登录与 API Key 受各 Agent 厂商自己的商业条款约束（含是否允许被第三方应用驱动）；harness 不替任何使用者取得授权。面向多用户托管的宿主，使用者须自备所用 Agent 的厂商条款（自己的订阅或 API Key），哪些 Agent 可以注册与运行由宿主在自己这一层决定
 
 **设计铁律**：
 - 鉴权态**绝不进入** Turn1 工具描述；`create_invoke_acp_agent_tool` 使用**固定 schema**（backend 列表仅在运行时 KeyError 返回值中暴露），不破坏提示词前缀缓存
 - 凭据路径环境感知：宿主通过重定向 home（如 `CODEX_HOME` → 持久卷）即可持久化凭据，harness 不依赖部署形态
+- **不读部署模式**：ACP 工具包既不读取也不命名部署形态（`DEPLOY_MODE`、`deploy_mode`），同一份库在本机、桌面与托管沙箱里行为一致；是否允许某个 Agent 在某个部署上安装或运行由宿主在注册之前决定，独立使用 harness 的人因此没有看不见的模式开关（`tests/architecture/test_acp_names_no_deployment_mode.py` 守着这条线）
 - 登录态以 CLI 自述为准（文件判断看不见 macOS Keychain 里的 Claude 登录，也会把 CLI 已不认的文件当作已登录），但仍**不做运行时硬预检**：CLI 自身的未登录错误以 `AUTH_FAILED`（Claude 的 `authentication_failed`、Codex 的 401）带着 CLI 原话准确透传，状态可见性由徽章承担。两个 CLI 的自述格式由真二进制契约测试（`test_real_cli_login_contract.py`）盯住：claude 在 stdout 打 JSON（`loggedIn`、`authMethod`，未登录时退出码为 1），codex 在 stderr 说话（退出码 0 / 1）
 
 ---
@@ -314,6 +320,8 @@ acp/
 ├── __main__.py             # CLI 入口
 ├── acp_agent_tools.py      # delegate 工具门面（业务层委托入口）
 ├── delegate_report.py      # 一次委托回合的报告：用量与计数、只带标题的通知步骤、Agent 提前结束时给调用模型的注记
+├── client_identity.py      # ClientIdentity：宿主向 Agent 自报的名字、标题与版本（ACP 与 Codex 两种握手共用）
+├── mcp_servers.py          # 宿主交给 agent 的 MCP Server：StdioMcpServer、HttpMcpServer（名称与 URL 校验，env / headers 不进 repr），read_only 声明只读
 ├── types.py                # RuntimeEvent、Protocol（含 CliSessionStore）、RuntimeConfig、CliSessionRecord、错误码等
 ├── ACP_SYSTEM.md           # 本设计文档
 ├── _ARCH.md                # 模块索引
@@ -321,20 +329,19 @@ acp/
 │   ├── __init__.py
 │   ├── probe.py            # run_probe：向 CLI 提一个短问题（--version、auth status），精确环境、输出与时间有界，超时杀整棵进程树
 │   └── backend_detector.py # CLI 探测（detect + detect_with_auth 安装+登录态一次性视图；版本与登录态并发询问）
+├── drivers/                # 已知 Agent 的契约（业务无关）
+│   ├── __init__.py         # 公共导出
+│   ├── spec.py             # DriverSpec / PermissionFlags：一个 Agent 的契约长什么样（叫什么、npm 包、凭据路径、登录/登出/查询登录态的命令、谁来跑登录、通道与启动参数、权限旗标与各模式参数、家目录重定位变量）；自相矛盾的契约构造不出来
+│   ├── registry.py         # 已知 Agent 的登记（每个 Agent 一条 DriverSpec）与按名字/可执行文件查找；同名、同默认名、默认名被另一后端认走在 import 时就报错
+│   └── launch.py           # resolve_cli_args / resolve_acp_args / resolve_app_server_args：每种通道一个启动参数解析器
 ├── auth/                   # 订阅鉴权子系统（业务无关机制）
 │   ├── __init__.py         # 公共导出
-│   ├── _profiles.py        # AuthProfile：CLI 凭据路径/登录命令/策略/家目录重定位变量
 │   ├── accounts.py         # AccountStore：命名账号（每个登录一个目录）与按 API Key 计费运行的稳定目录
-│   ├── credential_store.py # 状态检测 + 凭据导入兜底 + 清除
+│   ├── credential_store.py # 状态检测 + 清除
 │   ├── launch_env.py       # cli_base_env：每次启动 CLI 的基线环境（回合与探测共用）；account_env：把 CLI 搬进账号目录的变量
 │   ├── login_state.py      # probe_login / resolve_login_state：CLI 自述的登录态，文件判断作兜底
-│   └── login_session.py    # CliLoginSession：驱动 <cli> login，流式 AuthEvent
-├── server/                 # ACP Server 方向（IDE → Agent）
-│   ├── __init__.py
-│   ├── server.py           # ACP Server（acp.Agent，支持动态绑定宿主 MCP 工具）
-│   ├── bridge.py           # Session ↔ 宿主 Agent（会话生命周期与多工厂适配）
-│   ├── mcp_converter.py    # ACP MCP Schema → Myrm MCPConfig 协议适配层
-│   └── event_translator.py # AgentEvent → SessionNotification
+│   ├── login_session.py    # CliLoginSession：驱动 <cli> login，流式 AuthEvent
+│   └── terminal_login.py   # terminal_login：用户在终端里敲的登录命令，三种 shell 的写法
 ├── runtime/                # Runtime 方向（Agent → 外部 Agent）
 │   ├── __init__.py
 │   ├── _base.py            # BaseRuntime、build_safe_env、各运行时共用的静默心跳（KEEPALIVE_SECONDS / working_status）与连续 401 重试上限 UNAUTHORIZED_RETRIES_LIMIT
@@ -347,17 +354,18 @@ acp/
 │   ├── acp/                # ACP 后端子包
 │   │   ├── __init__.py
 │   │   ├── runtime.py      # AcpRuntime：ACP 子进程 + JSON-RPC（静默心跳；ACP SDK 缺失 → BACKEND_NOT_FOUND）
-│   │   ├── capabilities.py # AgentCapabilities：Agent 在 initialize 里声明的能力（图片、load、resume、close），运行时只按它决定调用什么
+│   │   ├── capabilities.py # AgentCapabilities：Agent 在 initialize 里声明的能力（图片、HTTP MCP、load、resume、close），运行时只按它决定调用什么
 │   │   ├── sessions.py     # AgentSessions：harness 会话对应的 ACP 会话、续接（resume 优先于 load）、失效与工作目录变化
 │   │   ├── callback.py     # ACP 回调处理器（会话更新、工作区内按字节读写的文件回调；权限请求交给 permission_policy）
-│   │   ├── permission_policy.py # AcpPermissionPolicy：`safe` 下放行读类动作、其余交给 broker，记住人同意过的文件
+│   │   ├── mcp_origin.py   # mcp_server_of：agent 在权限请求的 _meta 里说一次工具调用属于宿主交给它的哪个 MCP Server
+│   │   ├── permission_policy.py # AcpPermissionPolicy：`safe` 下放行读类动作与宿主声明只读的 MCP Server 的工具、其余交给 broker，记住人同意过的文件
 │   │   └── stalled_agent.py # 对不再读 stdin 的 agent 有界停止：5 s 后结束 agent 及它启动的全部进程
 │   ├── codex/              # Codex app-server 后端子包
 │   │   ├── __init__.py
 │   │   ├── runtime.py      # CodexRuntime：常驻 server、线程与回合、停止与失败收尾、静默心跳、401 快速失败
-│   │   ├── connection.py   # 一个已启动并握过手的 server 进程（环境、握手、API 密钥的内存登录、停止）
+│   │   ├── connection.py   # 一个已启动并握过手的 server 进程（环境、握手与版本下限检查、API 密钥的内存登录、停止）
 │   │   ├── rpc.py          # JSON-RPC 对端：请求、通知与 server 发来的请求（请求参数从不进日志）
-│   │   ├── protocol.py     # 宿主说的话：握手、回合策略（权限模式 → 审批策略与沙箱）、开线程与跑回合的请求
+│   │   ├── protocol.py     # 宿主说的话：握手、版本下限、回合策略（权限模式 → 审批策略与沙箱）、开线程（含必须起得来的宿主 MCP Server）与跑回合的请求
 │   │   ├── turn_events.py  # 一个回合的通知 → RuntimeEvent（纯翻译，无 I/O）
 │   │   ├── approvals.py    # server 的审批请求 → PermissionRequest → 答复
 │   │   ├── threads.py      # 线程簿：会话对应的线程、续接、失效与工作目录变化
@@ -367,7 +375,7 @@ acp/
 │   │   └── wire.py         # 对 server 发来的 JSON 的类型化读取
 │   └── cli/                # CLI 后端子包
 │       ├── __init__.py
-│       ├── claude.py       # Claude Code 的命令行（续接语法、原生轮次上限、增量文本、图片传递、权限桥、默认环境变量）与会话 id 形态校验；is_claude 按程序名认出它
+│       ├── claude.py       # Claude Code 的命令行（续接语法、原生轮次上限、增量文本、图片传递、宿主 MCP Server 的配置文件、权限桥、默认环境变量）与会话 id 形态校验；is_claude 按程序名认出它
 │       ├── failure.py      # 失败分类：用 CLI 自己的话（result 行 / 退出码）给出错误码
 │       ├── parser.py       # 各输出格式共享的事件构造（工具调用/结果、usage、thinking）与 error 行的原文 error_text
 │       ├── permission_bridge.py # PermissionBridge：Claude 权限询问的本机回环 MCP 端点（每回合一个，随机 token）
@@ -375,7 +383,7 @@ acp/
 │       └── turn_parser.py  # 单回合 NDJSON 解析器（announce / result / 顶层 error 通知 / 连续 401 重试计数 / 增量文本去重）
 └── toolchains/             # 隔离工具链（Node/npm）
     ├── __init__.py
-    └── manager.py          # IsolatedToolchainManager：安装要么产出能启动的 CLI 要么抛 ToolchainError；内核锁、有界下载与 npm、跟随用户 npm 配置
+    └── manager.py          # IsolatedToolchainManager：安装要么产出能启动的 CLI 要么抛 ToolchainError；内核锁、有界下载与 npm、跟随用户 npm 配置；toolchain_base_dir() 给出安装目录（MYRM_TOOLCHAIN_DIR，每次调用时读取）
 ```
 
 `toolkits/acp/acp_agent_tools.py` 通过 `RuntimePool` 发起委托，汇总 `USAGE_UPDATE` 事件的 token 消耗并推送至前端；用户停止时经 `utils/runtime/cancel_hook.on_token_cancelled` 停掉外部进程。`runtime/cli/turn_parser.py` 把一个回合的 NDJSON 行解析为 `RuntimeEvent`：Claude stream-json（content block 里的文本与 tool_use / tool_result，`--include-partial-messages` 的 `stream_event` 增量文本并按 API message id 去重）、一行一个事件的通用格式与纯文本；同时暴露 CLI 最先 announce 的会话 id 与 CLI 自己的 `result` 结论。`runtime/cli/parser.py` 提供各格式共用的事件构造。Codex 不经这条路：`runtime/codex/turn_events.TurnTranslator` 把 app server 的通知（`item/started`、`item/completed`、`item/agentMessage/delta`、`thread/tokenUsage/updated`、`turn/completed` 等）翻成同一套 `RuntimeEvent`，只翻译当前回合的通知；一条新消息接在前文之后时以空行隔开，已经流式发出的条目完成时不重复。
@@ -414,6 +422,8 @@ acp/
 | runtime/acp/permission_policy.py | 实现 | ACP 后端 `safe` 的裁决：读类放行、其余交给 broker |
 | runtime/cli/permission_bridge.py | 实现 | Claude CLI 的权限询问端点 |
 | core/backend_detector.py | 工具 | 后端自动检测 |
+| client_identity.py | 配置 | `ClientIdentity`：宿主向 Agent 自报的身份，`RuntimeConfig.client` 经 ACP 与 Codex 两种握手交给 Agent |
+| api/delegation.py | 公开面 | 独立使用 harness 的宿主只经 `myrm_agent_harness.api.delegation` 导入：运行池、配置、事件、权限、会话存储、MCP Server 与委派工具；订阅登录、凭据状态、CLI 安装与入站 ACP 服务不在其中 |
 
 ### 业务层自定义（通过 Protocol 注入）
 
@@ -422,6 +432,8 @@ acp/
 | 权限交互 UI | `PermissionBroker` Protocol（`run_turn(permissions=…)`） | `decide(request)` 里把请求展示给人，返回 `PermissionVerdict`（myrm-agent-server 的 `ChatPermissionBroker`：每条请求是该聊天里的一条 `external_agent_permission` 审批） |
 | 监控集成 | `run_turn` 的事件流 | 逐事件消费并推送到 Prometheus / DataDog |
 | 自定义后端 | RuntimeBackend Protocol | HTTP API Agent / 自研 Agent |
+| 宿主身份 | `RuntimeConfig.client`（`ClientIdentity`） | 嵌入 harness 的产品在这里报自己的名字与版本，Agent 的日志与 user-agent 里看到的是它而不是 harness |
+| 工具链目录 | 环境变量 `MYRM_TOOLCHAIN_DIR` | 把 CLI 与其专用 Node 装进宿主自己的目录；安装、探测与启动环境每次调用时读取，始终指向同一处 |
 
 ### 业务层接入（myrm-agent-server）
 
@@ -441,21 +453,24 @@ acp/
 - **命令可用性测试**（本地模式）：通过 `POST /channels/manage/external-agents/test` 检测命令是否存在并返回版本信息
 - **流式事件消费**：`invoke_acp_agent_tool` 通过 `pool.run_turn()` 逐事件消费，实时日志输出工具调用和状态更新，返回结果包含 tool_calls 计数等元数据
 - **前端实时进度推送**：通过 ContextVar + `ToolProgressSink` 机制，`invoke_acp_agent_tool` 在执行期间将外部 Agent 的工具调用和状态事件实时推送至前端 SSE 流（复用 `TASKS_STEPS` 事件类型；会话连续性通知是只带标题的已完成步骤，措辞由前端按 `step_key` 本地化）
-- **前端预设模板**：新增模式下提供 Claude Code / Codex CLI / Gemini CLI / Qwen Code 一键填充，降低配置门槛；命令恰好是已知 Agent 时，设置页按服务端 `/auth/status` 报告的通道只读显示类型，保存时存契约的通道而不是旧值
+- **前端预设模板**：新增模式下提供 Claude Code / Codex CLI / Gemini CLI / Qwen Code 一键填充，降低配置门槛；命令恰好是已知 Agent 时，设置页按服务端 `/catalog` 下发的通道只读显示类型，保存时存契约的通道而不是旧值
 - **Max Turns 双层安全护栏**：Layer 1 是 CLI 自己的轮次上限——`claude.with_max_turns` 为 Claude 追加 `--max-turns`，到限后 CLI 自行结束并在 `result` 行（`error_max_turns` / `terminal_reason: max_turns`）报告，`CliRuntime` 不把它当故障，回合以 `DONE` 的 `stop_reason=max_turn_requests` 收尾——ACP Agent 自己的回合上限以同一个 `DONE` 到达，工具路径与直连路径都按「已达轮次上限」收尾（见 3.2 的 `StopReason`）；Layer 2 是 delegate 工具对 `TOOL_START` 的计数，只用于没有原生上限的后端（Claude 之外的一切，工具路径里的 `native_limit`），超限时 `pool.cancel()`——Claude 的一个 agent 轮次可发出多个工具调用，对它计数会提前截断。实测（真 claude 2.1.330，脚本化的假 Anthropic API）：`--max-turns 1` 的回合在第一轮工具结果之后以 `result` 行 `subtype: error_max_turns`、`terminal_reason: max_turns` 结束；`max_tokens` 与 `refusal` 两类停止由 Claude 自己重试后以 `is_error: true`、`terminal_reason: api_error` 的 `result` 报告，文字是 CLI 的原话（「API Error: …」），所以它们本来就以 `UNKNOWN` 错误原文呈现，不再另设映射；`tests/toolkits/acp/runtime/cli/test_claude_transcripts.py` 用录制的转录守这些形态，`test_real_claude_turn_end.py` 用真二进制守回合收尾。**回合内文字分段**：Claude 把工具调用前后的文字作为不同消息流出、之间什么都没有，工具调用不内联显示时读成一句连着的话；`TurnParser` 在工具调用之后的第一段文字前补空行（`event_text.paragraph_break` 数已有的换行，回合最开头不补，没有工具调用隔开的两条消息不动；ACP 路径同样用它，见 `acp/callback.py`）
 - **稳定 Tool Schema**：`invoke_acp_agent_tool` 使用固定 tool description（不含动态 agent 列表），保护 Turn1 Prompt Cache；`agent_name` 无效时错误响应列出 `available_backends`
 - **Deploy 门控（Server）**：`external_cli_deploy.is_external_cli_deploy_supported()` + profile `strip_deploy_incompatible_builtin_tools`；沙箱自动剔除 `external_cli`；BuiltinToolsPanel sandbox 硬禁用 toggle
-- **MCP 会话注入**：`RuntimePool.run_turn` → `AcpRuntime.new_session(mcp_servers=…)`，Codex 经 `thread/start` 的 `config.mcp_servers`（无 MCP 时 Server 不传参数（None）；`RuntimeConfig.mcp_servers` 为配置源；注入前经 `capabilities.supports_mcp` 能力守卫，跳过不支持的 backends 并记录 `pool_mcp_skipped`）
-- **Host 会话级 MCP 绑定**：ACP Server 侧收到 host 传入的 `mcp_servers` 时，经 `mcp_converter.convert_acp_mcp_servers` 转成 `MCPConfig`，随新建的会话绑定进 agent 管线并记 `acp_host_mcp_bound` INFO（`method`、`raw_count`、`bound_count`）。`new_session` / `fork_session` 总会新建会话并绑定；`resume_session` 只在会话不存在时新建并绑定；`load_session` 只在会话已存在时返回，传入的 `mcp_servers` 被转换并记日志，不改变已有会话的 MCP 绑定
+- **MCP 会话注入**：`RuntimePool.run_turn` → `AcpRuntime.new_session(mcp_servers=…)`，Codex 经 `thread/start` 的 `config.mcp_servers`（无 MCP 时 Server 不传参数（None）；`RuntimeConfig.mcp_servers` 为配置源；注入前经 `capabilities.supports_mcp` 能力守卫，跳过不支持的 backends 并记录 `pool_mcp_skipped`；Server 的类型与各运行时的交付形态见下一条）
+- **宿主 MCP Server（类型化 API）**：`mcp_servers.py` 的 `StdioMcpServer`（agent 自己启动的程序）与 `HttpMcpServer`（agent 带 header 以 streamable HTTP 连接的端点）。名称只能是字母数字以单个 `-` / `_` 相连的 1–64 个字符（agent 用它拼出 `mcp__<名称>__<工具>`，名称里不能有 `__`，否则名称在哪里结束就说不清），URL 必须是带主机的 http(s) 地址；`env` 与 `headers` 不进 `repr`，URL 不进错误消息，日志里不泄露凭据。`read_only=True` 表示这个 Server 的工具只读，`safe` 模式下不必逐次询问，如同读文件。各运行时按各自 agent 能接受的形态交付：**ACP**（Gemini、Qwen）经 `session/new` 的 `mcpServers`，HTTP Server 只交给声明了 `mcpCapabilities.http` 的 agent，否则不交，并让**每个回合**以 `mcp_not_attached`（`servers`：未交出的 Server 名）开头；**Claude** 把 Server 写进 `0600`、回合结束即删的 `--mcp-config` 临时文件（凭据不进 argv），`read_only` 的追加 `--allowedTools mcp__<名称>`；**Codex** 写进 `thread/start` 的 `config.mcp_servers`（`{command, args, env}` 或 `{url, http_headers}`，一律带 `required = true`：Codex 默认在后台启动 MCP Server，回合可能抢在它启动完成之前向模型发出请求，模型这一回合就看不到它的工具，启动失败也没有人被告知；`required` 让线程打开时等它，起不来就不开线程，错误带着 Server 名与它自己的原话，真二进制测试用一个起不来的 Server 守着：回合以一条点名该 Server 的错误结束，模型一个请求也没发；`read_only` 的加 `default_tools_approval_mode = "approve"`，否则 `on-request` 下 Codex 每次调用前都问）；其余 CLI 与不声明 `supports_mcp` 的后端不交，同样以 `mcp_not_attached` 告知。ACP agent 没有预先批准的机制，所以 `AcpPermissionPolicy` 在 `safe` 模式下放行 agent自己说属于本回合 `read_only` Server 的请求（`runtime/acp/mcp_origin.py`：Gemini 在 `_meta["gemini-cli"]["mcp"]["server_name"]` 给出 Server 名，Qwen 在 `_meta["toolName"]` 给出 `mcp__<server>__<tool>`；别的 agent、agent 自己的工具与没声明的 Server 一律照旧交给 broker）。真二进制事实（`test_real_http_mcp.py`：脚本化的假模型 + 记录每个请求的真 streamable-HTTP 端点，离线）：Claude 2.1.330、Codex 0.172.0、Gemini 0.71.1、Qwen 0.28.6 都带着 Bearer 连上并调用了工具，只读的不问、否则问；Claude 默认把 MCP 工具的结构延后到 `ToolSearch`（脚本化模型不搜索，测试里设 `ENABLE_TOOL_SEARCH=false`）；Gemini 在无头 ACP 里对未受信任的工作区**一个 MCP Server 也不连**（需 `GEMINI_CLI_TRUST_WORKSPACE=true`；宿主不得自动设置它：仓库自带的设置与钩子会借此绕过宿主的 broker），所以 Server 是否已被连上要以服务端见到的连接为准，不能假设；Qwen 在 `session/new` 返回之后才开始连接（约 0.15 s），给远程 Server 5 秒的发现期限（`discoveryTimeoutMs` 默认值），超时就在本会话里丢弃它（机器忙到连 Qwen 自己的工作都排不上时会发生），并把 MCP 工具藏在 `tool_search` / `tool_call` 之后，所以一个会话的首个回合只用来开会话；opencode 的 `_meta` 形态没有核对，它的请求照旧交给 broker。
+- **Host 会话级 MCP 绑定**：入站 ACP Server（`agent/acp/server.py`）收到 host 传入的 `mcp_servers` 时，经 `agent/acp/mcp_converter.py` 的 `convert_acp_mcp_servers` 转成 `MCPConfig`，随新建的会话绑定进 agent 管线并记 `acp_host_mcp_bound` INFO（`method`、`raw_count`、`bound_count`）。`new_session` / `fork_session` 总会新建会话并绑定；`resume_session` 只在会话不存在时新建并绑定；`load_session` 只在会话已存在时返回，传入的 `mcp_servers` 被转换并记日志，不改变已有会话的 MCP 绑定
 - **失败分类**：`runtime/cli/failure.classify_failure` 按 CLI 自己的话归类——Claude `result` 行的 `error_max_turns` 不是失败（见「Max Turns 双层安全护栏」，回合以 `DONE` 收尾）；`result` 带 `api_error_status` 时只有 401 → `AUTH_FAILED`（403 是地区封锁或组织策略，Claude 把它和没登录归在同一个 `authentication_failed` 类别，但叫用户重新登录会把人指向错误的方向，所以归 `UNKNOWN`），没有状态码时 `assistant` 行的 `error: authentication_failed`（根本没发出 API 请求，即没登录）→ `AUTH_FAILED`；429 → 可重试的 `RATE_LIMITED`、5xx → 可重试的 `UNKNOWN`；没有上述判决时非零退出码才是 `PROCESS_CRASHED`（带最后一条顶层 `error` 通知，没有则取 stderr 摘录）；本运行时自己停掉的进程一律是 `CANCELLED`（唯一的例外是下一条的 401 快速失败）。拉起进程时程序不存在（`CliLaunchError`）→ 单个 `BACKEND_NOT_FOUND` 错误事件，不做续接失效重试。顶层 `error` 行不是失败：CLI 可能每次请求重试都打印一条，它们只作为通知被记住，判决只来自 `result` / 退出码。消息是 CLI 的原话，经 `event_text.condense_failure_text` 整理成一行有界文本——引用的整页 HTML（代理、防火墙、地区封锁页）缩成 `[web page: <标题>]`，空白折叠，超过 `FAILURE_TEXT_CHARS`（500）字符截断，普通单行消息原样通过；不夹带产品设置建议（给用户的处置指引由宿主按 `AcpErrorCode` 另行组织）
 - **Codex 的失败分类**：`runtime/codex/failure.classify_turn_error` 读 app server 附在失败回合上的结构化 `codexErrorInfo`（一个类别，或以类别为唯一键、带 `httpStatusCode` 的对象），不看措辞猜：类别 `unauthorized` 或状态码 401 → `AUTH_FAILED`；403 不是登录问题（地区封锁也这样回答），归 `UNKNOWN`；`rateLimitExceeded` 或 429 → 可重试的 `RATE_LIMITED`；`serverOverloaded`、`internalServerError` 或 5xx → 可重试的 `UNKNOWN`；其余 → 不可重试的 `UNKNOWN`；消息是 Codex 的原话，同样经 `condense_failure_text` 整理。server 进程在回合中途退出 → 可重试的 `PROCESS_CRASHED`，带退出码与 stderr 摘录（下一回合重新拉起 server）；程序不存在 → `BACKEND_NOT_FOUND`。`test_a_failing_model_api_is_reported_as_a_retryable_failure` 与 `test_a_failure_that_is_not_a_refused_login_does_not_send_the_user_to_sign_in` 用真实二进制与只返回错误的假模型 API 守这些分类
+- **Codex 版本下限与续接失效**：握手时 `initialize` 的 `userAgent`（`<客户端名>/<server 版本> (…)`，客户端名就是宿主自报的 `RuntimeConfig.client.name`）给出 server 版本，低于 `protocol.MINIMUM_SERVER_VERSION`（0.167.0）→ 回合以不可重试的 `PROCESS_CRASHED` 结束，消息（英文）说明已安装的版本、需要的版本与「更新 Codex 后重试」，不开线程、server 进程随即收掉；读不出版本的放行并记 `codex_server_version_unreadable` WARNING。下限由真二进制实测定出：0.163.0 – 0.166.0 的审批请求里没有工具名（只有 `mcp__echo__`，缺 `ping`），人会被问「允许这次调用吗」却看不到是哪个工具，0.166.0 上其余 37 项契约测试全绿；0.167.0 与最新的 0.172.0 都让三份真二进制测试文件（38 项）与 HTTP MCP 测试全绿，MCP 测试另在 0.163.0 – 0.172.0 的 13 个稳定版上逐版本跑过。CI 的 `codex-floor` 任务从代码里读出这个常量，装上恰好这一版再跑一遍真二进制测试。续接线程时只有 server 回答 `no rollout found`（磁盘上没有这个线程的 rollout）才算会话失效（`session_expired`，本回合改开新线程）；别的续接错误（鉴权、限流、server 自己的故障）原样作为失败报出，记录保留，下一回合再试，不把一次暂时的失败当成「对话没了」
 - **401 快速失败**：登录被拒时 CLI 会连续重试数分钟才报错。实测（真实二进制、没有登录、本机假 401 服务）：Claude Code 2.1.199 与 2.1.310 都发出 11 次请求（首次加 10 次重试），分别在 183.5 s 与 184.9 s 后才以 `result`（401）结束。`TurnParser` 数连续的 401 重试信号——Claude 的 `system/api_retry`（`error_status == 401`）——满 3 次（`runtime/_base.UNAUTHORIZED_RETRIES_LIMIT`）就置位 `auth_rejection`（CLI 自己的原话）——第 3 个信号在 Claude 里出现在 2.7 s，修复后回合在 3.6 s 内结束；`CliRuntime` 记一条 `cli_auth_rejected` WARNING、终止进程，回合以 `AUTH_FAILED` 结束，这个判决优先于「自己停掉的进程是取消」。重试之间出现任何正常输出，或一次非 401 的重试，计数清零；一次 401 重试（CLI 自己刷新令牌）不会触发。Codex app server 同理：`TurnTranslator` 数连续的 401 重试通知，满同一个上限就 `turn/interrupt`，回合以 `AUTH_FAILED` 结束并记 `codex_auth_rejected` WARNING；`test_a_refused_login_fails_the_turn_within_seconds_instead_of_retrying_for_minutes` 用真实二进制与只回 401 的假模型 API 断言回合在 60 s 内以 `AUTH_FAILED` 结束、API 至多收到 4 个请求。令牌自动刷新场景下是否误判，没有用真实令牌验证
 - **图片传递**：宿主把图片落成本地文件，经 `run_turn(images=[路径…])` 交给能收图的后端：Claude 由 `claude.with_image_blocks` 写成输入里的 base64 块（`CliRuntime` 先在线程里用 `runtime/image_blocks.load_image_blocks` 读文件，再交给它；其他 CLI 不收图），Codex 与 ACP 各按下面的方式。**Claude**：用 stream-json 输入。只有带图的回合才加 `--input-format stream-json`，stdin 写一行用户消息 `{"type":"user","message":{"role":"user","content":[<image 块…>,<text 块>]}}`——图片在前并保持给定顺序，提示词在后（提示词为空白时不写 text 块）；不带图的回合仍是纯文本 stdin。图片字节就在请求里，所以不靠模型去调用 `Read`、与文件位置无关（工作目录之外也行，不需要 `--add-dir`）、与权限模式无关。不用 `@"<路径>"` 文件引用：实测（真实二进制 2.1.199，本机桩 API 记录请求，没有登录、不调用模型）该引用只附 ≤ 256 KiB（262144 字节）的文件，更大的文件不报错、不告诉模型、直接不附，而截图通常比这大。实测 image 块：1×1、200 KiB、300 KiB、4.7 MiB（小于服务端每张 5 MiB 的暂存上限）都进了第一次请求，`default`（`safe`）与 `bypassPermissions`（`allow_all`）两种权限模式下都成立（300 KiB）；两张图相邻进入同一条消息；续接回合（`--input-format` 在 `--resume` 之前）的图片排在历史之后进入请求。CLI 会把大图缩小再发（4.7 MiB 的 PNG 到请求里是约 0.66 MB 的 base64 JPEG）。事件流仍是 system / assistant / result，`TurnParser` 不变。格式按文件头判定（PNG / JPEG / GIF / WebP，与扩展名无关）；读不了或不是图片的文件被略去并记 `image_skipped` WARNING（不含路径），全部被略去时该回合退回纯文本。`tests/toolkits/acp/runtime/cli/test_real_cli_images.py` 用真实二进制守这些行为（每周的 CLI 契约任务运行）。单个回合 8 张 4.7 MiB 的 PNG（共约 37.5 MiB，stdin 约 50 MiB）全部附上、没有卡住（一次手工测量，不在自动测试里）。未验证：Windows；低于 2.1.199 的版本；真实登录下模型对图的回答；真实 API 对一个回合里多张图总大小的限制。**Codex**：app server 的 `turn/start` 输入里每张图是一个 `{"type":"localImage","path":…}` 项，`CodexRuntime` 只交文件路径，由 Codex 自己读文件、解码后发给模型，不经命令行参数；`test_images_reach_the_model_as_files_not_arguments` 用真实二进制与假模型 API 断言请求里带有 `input_image` 与 `data:image/png;base64,`，协议字段由 `test_real_codex_protocol_contract.py` 对着该二进制生成的 schema 核对。**ACP**：`AcpRuntime` 在 `initialize` 之后读 `agentCapabilities.promptCapabilities.image`，为真时把同一批图片（同一个 `load_image_blocks`，同一份文件头判定）写成 `session/prompt` 里文本块之后的 `ImageContentBlock`（`data` 为 base64、`mimeType` 为判定出的类型）；没声明的 agent 只收文本块（该回合记 `acp_runtime_images_skipped` INFO，并以一条 `images_not_sent` status_update 开头；宿主提示词里的图片路径一行仍是兜底）。实测（本机子进程假 ACP agent，走生产的 `spawn_agent_process` 路径）：声明图片提示的 agent 按顺序收到全部图片块，5 MiB 的图片（base64 后约 7 MB 的单行消息）完整到达、摘要一致；未声明的 agent 只收到文本且回合正常结束。实测 OpenCode 2.0.32 与 cursor-agent 的 `initialize` 都声明了 `image: true`。未验证：真实 agent 对图片块的回答，Windows。
-- **启动参数合并**：`auth.resolve_cli_args` 按「选项单元」（标志加其后的值，或开头的子命令）合并预设的基线参数与配置里的参数：配置里复述的基线选项（预设的 `--output-format stream-json`）只出现一次，配置自己重复写的选项全部保留（`--add-dir a --add-dir b` 是两个设置，不是重复）；权限模式的参数仍由映射独占。Codex 经 `auth.resolve_app_server_args` 启动：契约的 `app-server` 子命令之后只跟配置里仍然有意义的部分——`-c/--config` 覆盖、`--enable` / `--disable`、`--strict-config`；按 `codex exec` 写的旧配置里的 `-m/--model`、`-p/--profile` 译成对应的 `-c` 覆盖，其余（`exec`、`--json`、沙箱与审批旗标……）去掉并记 WARNING `codex_launch_args_dropped`，因为审批策略与沙箱是宿主随每个回合给出的；`api_key` 模式再追加 `-c cli_auth_credentials_store="ephemeral"`
-- **真二进制契约门禁**：运行时传给 CLI 的每个启动参数与档位取值（CLI Agent 经 `resolve_cli_args` 的每种权限模式，ACP Agent 经 `resolve_acp_args` 的契约参数，app-server Agent 经 `resolve_app_server_args` 的整条 argv）、整条 argv，以及 ACP 代理对 `initialize` 的回答里运行时依赖的能力，都由 `harness-cli-contract.yml` 对最新的真实 claude / codex / gemini / qwen / opencode 核对，涉及 `toolkits/acp` 的 PR、每周、手动与每次发版前（红灯不上传 wheel）都跑；不需要登录也不调用模型。旗标与取值的判官是解析各 CLI 帮助文本的 `tests/toolkits/acp/cli_contract.py`（commander / clap / yargs 三种格式），取值再经带标定的探测确认（真值通过且垃圾值被拒才算数）；帮助里没有的隐藏旗标（claude 的 `--max-turns`、`--permission-prompt-tool`）由整条 argv 的验证兜底——以不存在的会话 id 续接，claude 回答 `No conversation found`，说明参数全部被接受；Codex 的 `app-server` 子命令与覆盖旗标在 `codex app-server --help` 的范围里核对，它说的协议另由 `test_real_codex_protocol_contract.py` 对着该二进制生成的 schema 逐项核对。握手的判官是 `tests/toolkits/acp/acp_contract.py::handshake_gaps`，按子集比较：代理多宣告能力不算回退，运行时依赖的能力消失才变红。判官本身由不需要任何二进制的单元测试钉住（取走一个旗标、改错一个取值、去掉一项能力都必须变红）；ACP 的 Gemini / Qwen 另由 `tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py` 守：真实二进制 `session/new` 报告的模式是 `default`（设置文件把模式写成不问也一样，对照组证明设置确实起作用），没有登录时错误码是 -32000，旧预设存下的参数仍能启动；权限往返由 `tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py` 守（脚本化的假模型 API 驱动真实二进制，见上文「Gemini / Qwen 权限往返的真二进制事实」）
+- **启动参数合并**：`drivers.resolve_cli_args` 按「选项单元」（标志加其后的值，或开头的子命令）合并预设的基线参数与配置里的参数：配置里复述的基线选项（预设的 `--output-format stream-json`）只出现一次，配置自己重复写的选项全部保留（`--add-dir a --add-dir b` 是两个设置，不是重复）；权限模式的参数仍由映射独占。Codex 经 `auth.resolve_app_server_args` 启动：契约的 `app-server` 子命令之后只跟配置里仍然有意义的部分——`-c/--config` 覆盖、`--enable` / `--disable`、`--strict-config`；按 `codex exec` 写的旧配置里的 `-m/--model`、`-p/--profile` 译成对应的 `-c` 覆盖，其余（`exec`、`--json`、沙箱与审批旗标……）去掉并记 WARNING `codex_launch_args_dropped`，因为审批策略与沙箱是宿主随每个回合给出的；`api_key` 模式再追加 `-c cli_auth_credentials_store="ephemeral"`
+- **真二进制契约门禁**：运行时传给 CLI 的每个启动参数与档位取值（CLI Agent 经 `resolve_cli_args` 的每种权限模式，ACP Agent 经 `resolve_acp_args` 的契约参数，app-server Agent 经 `resolve_app_server_args` 的整条 argv）、整条 argv，以及 ACP 代理对 `initialize` 的回答里运行时依赖的能力，都由 `harness-cli-contract.yml` 对最新的真实 claude / codex / gemini / qwen / opencode 核对，涉及 `toolkits/acp` 的 PR、每周、手动与每次发版前（红灯不上传 wheel）都跑；不需要登录也不调用模型。旗标与取值的判官是解析各 CLI 帮助文本的 `tests/toolkits/acp/cli_contract.py`（commander / clap / yargs 三种格式），取值再经带标定的探测确认（真值通过且垃圾值被拒才算数）；帮助里没有的隐藏旗标（claude 的 `--max-turns`、`--permission-prompt-tool`）由整条 argv 的验证兜底——以不存在的会话 id 续接，claude 回答 `No conversation found`，说明参数全部被接受；Codex 的 `app-server` 子命令与覆盖旗标在 `codex app-server --help` 的范围里核对，它说的协议另由 `test_real_codex_protocol_contract.py` 对着该二进制生成的 schema 逐项核对。握手的判官是 `tests/toolkits/acp/acp_contract.py::handshake_gaps`，按子集比较：代理多宣告能力不算回退，运行时依赖的能力消失才变红。判官本身由不需要任何二进制的单元测试钉住（取走一个旗标、改错一个取值、去掉一项能力都必须变红）；ACP 的 Gemini / Qwen 另由 `tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py` 守：真实二进制 `session/new` 报告的模式是 `default`（设置文件把模式写成不问也一样，对照组证明设置确实起作用），没有登录时错误码是 -32000，旧预设存下的参数仍能启动；权限往返由 `tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py` 守（脚本化的假模型 API 驱动真实二进制，见上文「Gemini / Qwen 权限往返的真二进制事实」）；宿主的 HTTP MCP Server 由 `tests/toolkits/acp/test_real_http_mcp.py` 守（claude / codex / gemini / qwen 各自带 Bearer 连上本机端点并调用工具，只读的不问、否则问；Gemini 在未受信任的工作区不连）
 - **静默心跳**：CLI 回合里 stdout 静默满 15 s（`runtime._base.KEEPALIVE_SECONDS`），`CliRuntime` 每 15 s 发一个 `STATUS_UPDATE(status="working", message="<已运行时长>")`（`_base.working_status` 构造，不用 `warning`：工具路径把 `warning` 当错误计数）；`AcpRuntime` 的事件队列静默满同样的时长，也发同一个状态；有输出的回合不发。宿主若有“静默多久算卡死”的看门狗（Server Gateway 的 `execution_timeout`，默认 300 s），这个状态让一次长时间无输出的编码回合不被它误杀；整个回合仍受 `timeout_seconds` 约束
 - **ACP SDK 缺失**：`acp` 是可选 extra（`myrm-agent-harness[acp]`）。`AcpRuntime` 在拉起进程之前先确认 SDK 已安装，缺失时回合以单个 `BACKEND_NOT_FOUND` 错误结束，消息带安装方式，并记一条 `acp_sdk_missing` WARNING；调用方拿到的是这个错误，而不是 `ModuleNotFoundError` 的调用栈
 - **跨平台进程组清理**：每个 CLI 回合（Codex 的 app server 进程同理）都在独立进程组里运行（POSIX `start_new_session`，Windows `CREATE_NEW_PROCESS_GROUP`），停止时整组终止（POSIX `killpg`，Windows `taskkill /T /F`），子进程随之清理；回合以任何方式结束（正常、异常、取消、超时、消费方提前放弃生成器）都经同一个 `runtime/process.spawn_managed_process` 上下文停掉仍在跑的进程
+- **大帧**：agent 发来的一行 JSON-RPC（一次工具结果、一份 diff）可以远超 asyncio 默认的 64 KiB 行上限。SDK 的传输层（`acp/_transport.py::_read_line`）在 `LimitOverrunError` 时分段读取再拼接，所以运行时不给传输设行上限（`spawn_agent_process` 不带 `transport_kwargs`）：实测 5 MB、20 MB 的一帧完整到达（后者 0.23 s），`tests/toolkits/acp/runtime/acp/test_large_frames.py` 用 5 MB 的一帧钉住它（换成只做一次 asyncio 行读取的传输则变红）；SDK 的版本范围是 `>=1.0.0,<2`，升级若改变这一点，该测试先变红。反方向（给一个不再读 stdin 的 agent 发 5 MiB 的提示）由 `stalled_agent.py` 兜底。
 - **委派取消传播**：通过 ContextVar 传递 `CancellationToken`；用户停止（或请求被取消）时，`invoke_acp_agent_tool` 借 `cancel_hook.on_token_cancelled` 在令牌被取消的一个轮询周期（0.25 s）内调用 `pool.cancel()` → `backend.cancel()`，外部 Agent 此刻没有任何输出也会停下，包括 CLI 还没开始读 stdin 的时候：提示词由 `ManagedProcess.start_prompt` 在回合旁边的任务里写入（先在调用方同步编码，编不出的提示词当场失败），不在回合之前等它写完，所以几 MB 的提示词或图片卡在管道里时，回合照常流式输出、停止立即生效，`close` 结束这个写入任务（CLI 的子进程若自开会话并继承了 stdin，管道不会断，任务靠取消结束）。实测（真实 claude 2.1.199，本机桩 API，`SessionStart` 钩子 `sleep 12`，回合带 4.7 MiB 的图，1 s 时停止，各测 3 次）：按停止后回合立即结束（均小于 0.1 s，整个回合 1.0 s）；若回合要等提示词写完才开始，同一场景实测按停止后 11.4～11.5 s 才结束（整个回合 12.4～12.5 s，即等钩子跑完）。`test_real_cli_images.py` 里对应的自动测试（`-m integration`，停止后 5 s 内结束）在 2.1.199 与 2.1.177 上都通过，回合等待写入完成的实现过不了它。`AcpRuntime` 的停止同样不依赖 agent 还在读（`runtime/acp/stalled_agent.py`）：`session/cancel` 排在一个 agent 不再读取的大提示词之后时，`cancel` 在 5 s 后结束 agent 及它启动的全部进程（`acp_cancel_timeout` WARNING，`end_agent`）；`close` 的传输退出也以 5 s 为界，超时同样结束整棵进程树（`acp_transport_exit_timeout` WARNING）——SDK 的发送循环会吞掉对它的取消，只有 agent 与它的工具进程都结束、管道读端释放，卡住的写入才会失败。SDK 把 agent 起在宿主自己的进程组里，不能按组发信号，所以按进程树逐个结束（`code_execution/session/process_tree.py` 的 `kill_process_tree`：先快照后代并 SIGTERM，0.5 s 宽限后 SIGKILL）；Windows 走 `taskkill /F /T`（立即强制终止，没有宽限期），未验证。实测（子进程假 agent 在 `session/new` 之后睡 60 s 不读 stdin，回合写 5 MiB 图片）：没有界限时 `cancel` 会一直排在卡住的写后面，直到 agent 醒来（测试以 20 s 超时判红）；`cancel` 与 `close` 在界限（测试里调成 1 s）加不超过 0.5 s 宽限内返回且进程已死；健康 agent 的 `cancel` 不会杀进程。假 agent 在 `session/new` 时再起一个继承它 stdin 与 stdout 的工具进程（`sleep 300`，或监听端口的 `http.server`），界限 5 s，各测 3 次：`cancel` 加 `close` 与只 `close` 都是 5.5～5.7 s，工具进程已死，端口已释放；无工具进程的基线是 5.0～5.1 s。对照：只结束 agent 进程、不结束它的工具进程时，工具进程仍活着、端口仍可连接，而且 `close` 要 10.5 s、`cancel` 加 `close` 要 15.5 s——工具进程握着 agent 的 stdin 读端，agent 死后卡住的写入也不会失败，SDK 退出一直不返回（agent 已 `rc=-9`，退出 10 s 后仍未完成），这个数字超过服务端给整池关闭的 10 s 上限（`_POOL_CLOSE_TIMEOUT_SECONDS`）；工具进程不继承 stdin 时对照为 5.5 s。真实 agent 的工具进程是否继承 stdin 因 agent 而异，没有逐个核对。agent 被结束后，挂着的 `session/prompt` 以 BrokenPipe 失败；服务端委派流与 `invoke_acp_agent_tool` 的循环都在令牌取消后的下一个事件处 `pool.cancel` 并关闭回合，此时 `_do_run_turn` 只记 `acp_prompt_task_failed_after_close`（INFO），不用这个失败替换关闭（否则 `run_turn` 会在被关闭的生成器里再 yield 一个 ERROR 事件，抛 `RuntimeError: async generator ignored GeneratorExit`，委派流收不到 CANCELLED）。实测（`stream_direct_delegate` + `RuntimePool` + 卡死且带工具进程的假 agent，界限 5 s，3 次）：令牌取消到流结束 5.15、5.24、5.25 s，流以 `cancelled` 结束，工具进程已死，随后 `pool.close_all` 0.00～0.02 s。SDK 自己在每次强制停止时仍会在 root logger 记一条 `Send loop failed` 的 ERROR，不在我们的控制内。`CliRuntime` 对整个进程组 SIGTERM（5 s 宽限后 SIGKILL），清理在调用方再次被取消时也会跑完（shield）；停止落在进程尚未创建的瞬间（正在加载会话）时，会在进程创建后立即生效；被本运行时停掉的进程按 `CANCELLED` 处理而不是崩溃（真实 claude 被 SIGTERM 后以 143 退出，不能当作续接失败或崩溃）。宿主进程自身被强杀不在保证范围内
 - **直连路由模式**：`force_external_agent` 参数允许前端绕过 LangChain Agent，直接将请求路由到指定外部 Agent，零 LLM 开销、零延迟的流式响应；**Server `forced_delegate` 在 RuntimePool 之前评估 `invoke_external_agent`**——判的是与模型发起的 `invoke_acp_agent_tool` 同一份有效策略（通道预设、已保存配置、Agent 自己的覆盖、请求覆盖），判之前先像普通回合那样重载它的组成；仅 `DENY` 立即 SSE error（不可绕过 Permission Engine），`ASK` 视作用户已确认（用户在输入框点名了这个 Agent，没有第二次审批可问），`ALLOW` 放行；拒因分远程连接、会话预设（只读）、策略三类，各给不同的处置指引
 - **流式文本推送**：Server 的 `services/external_agents/delegation/stream.stream_direct_delegate`（由 `ExternalAgentsMixin._direct_delegate_stream` 调用）把 `pool.run_turn` 的 RuntimeEvent 实时转换为前端 SSE 事件：TEXT_DELTA → MESSAGE、REASONING_DELTA → REASONING、TOOL_START / TOOL_RESULT → TASKS_STEPS、USAGE_UPDATE → TOKEN_USAGE、其余见下。连接前发送 connecting 状态，结束时发送 completed / stopped / failed 状态步骤与 MESSAGE_END，提供全生命周期进度反馈；翻译层只依赖 harness 的 `DelegationPool` 协议
@@ -465,11 +480,11 @@ acp/
 - **超时/异常/放弃的进程清理**：`BaseRuntime.run_turn` 用 `aclosing` 包住回合生成器，超时、意外异常或消费方提前放弃都会让回合收尾并停掉外部进程；超时与异常再先 `cancel()` 后产出 ERROR 事件，杜绝孤儿进程在后台继续消耗资源
 - **失败路径统一 ERROR**：一个失败的回合只以一个 ERROR 事件结束，不会被静默降级为 DONE 导致 delegate 误判成功：`AcpRuntime._do_run_turn` 在事件被消费到底之后的 prompt 失败会 re-raise，由 `run_turn` 转为 ERROR 并清理进程（消费方先关闭了回合则不同，见停止一节）；`CliRuntime` 在回合末用 `classify_failure` 给出分类后的 ERROR（CLI 已流式给出 ERROR 事件时不重复；CLI 已产出文本、没有 `result` 行却以非零码退出时记 warning 并按 DONE 结束；`result` 行报错时一律是 ERROR）
 - **NDJSON 解析分层**：`turn_parser.TurnParser`（有状态、无 I/O）+ `parser.py`（各格式共享的事件构造），任何 CLI 输出形态都能只凭文本做单测
-- **增量文本与工具事件**：Claude 以 `--include-partial-messages` 启动（仅 stream-json 输出），文本逐段到达，随后重复的完整消息按 API message id 去重；assistant 消息里的 `tool_use` 与 user 消息里的 `tool_result` 映射为 `TOOL_START`（含一行摘要）/ `TOOL_RESULT`
+- **增量文本与工具事件**：Claude 以 `--include-partial-messages` 启动（仅 stream-json 输出），文本逐段到达，随后重复的完整消息按 API message id 去重；assistant 消息里的 `tool_use` 与 user 消息里的 `tool_result` 映射为 `TOOL_START`（含一行摘要）/ `TOOL_RESULT`；Claude 把子 Agent（`Agent` 工具启动的）的消息写进同一条流，并以启动它的那次调用的 id 标记（`parent_tool_use_id`），其工具调用与结果带 `parent_tool_call_id`，而它说的话（整条消息与流式增量）与它的错误提示都不属于主 Agent：不进回合的答案，不算回合的失败，其消息 id 也不干扰主 Agent 的流式去重（Claude 2.1.330 只把子 Agent 的工具调用与结果写进流，它的报告以启动它的那次调用的结果回到主 Agent，真二进制转录 `claude_sub_agent.ndjson` 与 `test_real_claude_sub_agent.py` 为证）
 - **大输出行**：stdout 单行上限 16 MiB（一条工具结果可以是整个文件，asyncio 默认的 64 KiB 会让整回合失败）；stderr 只保留末尾 8 KiB 用于错误摘录
 - **Delegate 元数据 TypedDict**：`DelegateUsage` / `DelegateMeta` 提供精确的类型提示
 - **直连模式 Session 隔离**：基于 `chat_id` 生成独立 `session_id`，不同对话的外部 Agent 上下文互不干扰；用户直接指名的回合与模型调用工具的回合经 `types.delegation_session_id(agent, scope)` 取同一个 session id，对话从任一入口开始都能被另一入口续接
-- **直连模式工具步骤**：外部 Agent 的每次工具调用是一个带 `tool_call_id` 的独立步骤（`delegation_<agent>_tool`，步骤文本为一行「agent: 工具 — 摘要」），对应的 TOOL_RESULT 更新同一步骤的状态（失败时带 CLI 原文的前 300 个字符），而不是覆盖上一个步骤；前端以这一行作标题，不再重复渲染
+- **直连模式工具步骤**：外部 Agent 的每次工具调用是一个带 `tool_call_id` 的独立步骤（`delegation_<agent>_tool`，步骤文本为一行「agent: 工具 — 摘要」），对应的 TOOL_RESULT 更新同一步骤的状态（失败时带 CLI 原文的前 300 个字符），而不是覆盖上一个步骤；子 Agent 做的工具调用带 `parent_step_key`（启动它的那次调用的 `tool_call_id`，每次更新都重发），前端的步骤树把它们收在那一步之下，收集器随步骤持久化它，重载后仍是同一棵树；前端以这一行作标题，不再重复渲染
 - **直连模式收尾与错误处理**：直连路径不重跑整个回合；`CANCELLED`（含用户停止、令牌被取消）只发出 CANCELLED 事件、不发完成状态，`DONE` 的 `stop_reason=max_turn_requests`（外部 Agent 到了自己的轮次上限）按「已停止」收尾而不是错误横幅，其余 ERROR 转成前端 error 事件并以 failed 状态步骤收尾。唯一的自动重来是 `CliRuntime` 对被 CLI 拒绝的续接在同一回合内改开新会话（见「CLI Session 复用」，用户看到一条只带标题的提示）；`invoke_acp_agent_tool` 工具路径另有对 `retryable` 错误的一次重试
 
 ---
@@ -493,14 +508,14 @@ acp/
 
 **设计特性**：
 
-1. **Runtime 与 Server 解耦**：外部 Agent 集成不污染 IDE 桥接路径
+1. **入站与出站分包**：外部 Agent 委派（`toolkits/acp`）与 IDE 桥接（`agent/acp`）互不依赖，委派的演进不触及 IDE 桥接路径
 2. **抽象层次稳定**：`RuntimeBackend` 统一 ACP 与 CLI 两种接入方式，扩展成本低
 3. **生命周期完整**：run_turn + cancel + resume + close + get_info
 4. **结构化错误**：错误码 + retryable + 详情字段
 5. **事件模型克制**：8 种事件类型覆盖委托与观测需求
 6. **安全默认**：环境清理、白名单、工作目录内 FS 回调
 7. **边界清晰**：明确非目标列表，避免范围蔓延
-8. **Server 层职责单一**：桥接与翻译与 Runtime 正交
+8. **入站层职责单一**：桥接与翻译（`agent/acp`）与 Runtime 正交
 9. **依赖面小**：标准库 + 可选依赖 `agent-client-protocol` + 可选 Node 工具链
 10. **并发受控**：RuntimePool Semaphore
 11. **框架/业务可替换**：RuntimeBackend、CliSessionStore 等 Protocol 注入点明确
@@ -508,7 +523,7 @@ acp/
 13. **超时/异常/放弃不留孤儿**：回合生成器由 aclosing 收尾，超时、异常与消费方提前放弃都会停掉存活进程
 14. **双层 Max Turns 安全护栏**：Layer 1（CLI 原生上限）让支持的 CLI 自行停止并如实报告，Layer 2（delegate_tool 工具调用计数）只兜底没有原生上限的后端
 15. **Agent 能力描述**：description 注入 tool description，帮助 LLM 在多 Agent 场景下做出正确的委派决策
-16. **MCP 注入能力守卫**：`supports_mcp` 在 `RuntimePool` 层统一校验，避免向不支持的 ACP 后端注入 MCP 导致 session 崩溃；直接调用 `CliRuntime` 与 ACP Server 侧 host MCP 均显式告警，防御路径零静默降级
+16. **MCP 注入能力守卫**：`supports_mcp` 在 `RuntimePool` 层统一校验，避免向不支持的 ACP 后端注入 MCP 导致 session 崩溃；直接调用 `CliRuntime` 与入站 ACP Server（`agent/acp`）的 host MCP 均显式告警，防御路径零静默降级；没有交出的 Server 一律以 `mcp_not_attached` 状态更新告知宿主
 
 **已知局限**：
 - 能不能逐条询问取决于 Agent 自己：Claude Code（`--permission-prompt-tool`）与 ACP Agent（`session/request_permission`，含 Gemini、Qwen）能问；Codex 经 app server 能问，但它只在动作超出只读沙箱时才发审批请求，是否去申请由模型决定（真实模型的表现没有验证）

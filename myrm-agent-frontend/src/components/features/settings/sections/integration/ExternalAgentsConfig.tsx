@@ -34,12 +34,17 @@ import {
   type ExternalAgentType,
   type ExternalAgentsConfigValue,
 } from '@/services/config';
-import { getExternalAgentAuthStatus, type ExternalAgentAuthStatus } from '@/services/external-agents';
+import {
+  getExternalAgentAuthStatus,
+  isBlockedInDeployment,
+  type ExternalAgentAuthStatus,
+} from '@/services/external-agents';
 import ExternalAgentAuthControls from './ExternalAgentAuthControls';
 import ExternalAgentForm from './ExternalAgentForm';
 import {
   DEFAULT_AGENT,
   accountBackend,
+  availablePresets,
   backendKeyFromCommand,
   cleanAgent,
   contractTransport,
@@ -49,6 +54,7 @@ import {
   type ExternalAgentDraft,
 } from './externalAgentModel';
 import { useExternalAgentAccounts } from './useExternalAgentAccounts';
+import { useExternalAgentCatalog } from './useExternalAgentCatalog';
 import SettingsSection from '../SettingsSection';
 import { cn } from '@/lib/utils/classnameUtils';
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';
@@ -71,6 +77,7 @@ const ExternalAgentsConfig = memo(() => {
   const [isTesting, setIsTesting] = useState(false);
   const [authStatuses, setAuthStatuses] = useState<ExternalAgentAuthStatus[]>([]);
   const { accounts, refreshAccounts } = useExternalAgentAccounts();
+  const known = useExternalAgentCatalog();
 
   const refreshAuthStatuses = useCallback(async () => {
     try {
@@ -91,7 +98,7 @@ const ExternalAgentsConfig = memo(() => {
 
   const statusForCommand = useCallback(
     (command: string): ExternalAgentAuthStatus | null => {
-      const key = backendKeyFromCommand(command);
+      const key = backendKeyFromCommand(command, authStatuses);
       if (!key) {
         return null;
       }
@@ -154,6 +161,10 @@ const ExternalAgentsConfig = memo(() => {
       toast.error(t('commandRequired'));
       return;
     }
+    if (isBlockedInDeployment(draft.command, authStatuses)) {
+      toast.error(t('blockedInDeploymentSave'));
+      return;
+    }
 
     const duplicate = agents.some((a, i) => a.name === trimmedName && i !== editingIndex);
     if (duplicate) {
@@ -165,7 +176,7 @@ const ExternalAgentsConfig = memo(() => {
       return;
     }
 
-    const cleaned = cleanAgent(draft, subscriptionLoginAllowed, contractTransport(draft.command, authStatuses));
+    const cleaned = cleanAgent(draft, known, subscriptionLoginAllowed);
 
     let updated: ExternalAgentConfig[];
     if (editingIndex === -1) {
@@ -175,18 +186,18 @@ const ExternalAgentsConfig = memo(() => {
     }
     persist(updated);
     setEditingIndex(null);
-  }, [draft, editingIndex, agents, persist, subscriptionLoginAllowed, authStatuses, t]);
+  }, [draft, editingIndex, agents, persist, subscriptionLoginAllowed, authStatuses, known, t]);
 
   // The agents that ran as a removed account go back to the login the CLI has on this machine.
   const handleAccountDeleted = useCallback(
     (backend: string, name: string) => {
       void refreshAccounts();
-      const detached = detachAccount(agents, backend, name);
+      const detached = detachAccount(agents, backend, name, known);
       if (detached !== agents) {
         persist([...detached]);
       }
     },
-    [agents, persist, refreshAccounts],
+    [agents, known, persist, refreshAccounts],
   );
 
   const handleDelete = useCallback(() => {
@@ -266,6 +277,9 @@ const ExternalAgentsConfig = memo(() => {
       >
         {isLocalMode() && <p className="text-xs text-muted-foreground -mt-2">{t('tauriAutoDetect')}</p>}
         <p className="text-xs text-muted-foreground">{t('agentToggleHint')}</p>
+        {authStatuses.some((s) => !s.availableInDeployment) && (
+          <p className="text-xs text-muted-foreground">{t('blockedInDeploymentHint')}</p>
+        )}
 
         {agents.length === 0 && !isEditing && (
           <div className="flex flex-col items-center justify-center py-8 text-center">
@@ -278,12 +292,13 @@ const ExternalAgentsConfig = memo(() => {
         {agents.length > 0 && (
           <div className="space-y-2">
             {agents.map((agent, index) => {
-              const TypeIcon = TYPE_ICONS[contractTransport(agent.command, authStatuses) ?? agent.type] ?? IconTerminal;
-              const accountOf = accountBackend(agent.command, agent.authMode, subscriptionLoginAllowed);
+              const TypeIcon = TYPE_ICONS[contractTransport(agent.command, known) ?? agent.type] ?? IconTerminal;
+              const accountOf = accountBackend(agent.command, agent.authMode, subscriptionLoginAllowed, known);
               const account = accountOf !== null ? agent.account : undefined;
               const accountState = account
                 ? (accounts.find((a) => a.backend === accountOf && a.name === account) ?? null)
                 : null;
+              const blocked = isBlockedInDeployment(agent.command, authStatuses);
               return (
                 <div
                   key={`${agent.name}-${index}`}
@@ -291,7 +306,7 @@ const ExternalAgentsConfig = memo(() => {
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div role="presentation" onClick={(e) => e.stopPropagation()}>
-                      <Switch checked={agent.enabled} onCheckedChange={() => handleToggle(index)} />
+                      <Switch checked={agent.enabled} disabled={blocked} onCheckedChange={() => handleToggle(index)} />
                     </div>
                     <TypeIcon className="w-4 h-4 text-muted-foreground shrink-0" />
                     <div className="min-w-0">
@@ -333,8 +348,10 @@ const ExternalAgentsConfig = memo(() => {
         {isEditing && (
           <ExternalAgentForm
             draft={draft}
-            fixedTransport={contractTransport(draft.command, authStatuses)}
+            fixedTransport={contractTransport(draft.command, known)}
             isNew={editingIndex === -1}
+            presets={availablePresets(known)}
+            known={known}
             isTesting={isTesting}
             subscriptionLoginAllowed={subscriptionLoginAllowed}
             accounts={accounts}

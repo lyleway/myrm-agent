@@ -9,6 +9,7 @@
 [OUTPUT]
 - IS_WIN: Whether the host operating system is Windows.
 - SIGKILL: The signal that force-kills a process tree (SIGTERM on Windows, which has no SIGKILL).
+- SIGHUP: The signal a closing terminal sends to what runs in it (SIGTERM on Windows, which has no SIGHUP).
 - ProcessGroupKwargs: The keyword arguments that start a child in a process group of its own.
 - get_process_group_kwargs: Subprocess kwargs for creating process groups.
 - kill_process_group: Safely kill a process group tree.
@@ -36,6 +37,9 @@ IS_WIN = sys.platform == "win32"
 # Every caller names the signal through this constant: ``signal.SIGKILL`` raises AttributeError on Windows,
 # at import time when it is a default argument.
 SIGKILL: signal.Signals = signal.SIGTERM if sys.platform == "win32" else signal.SIGKILL
+
+# What a terminal window sends when it closes; named here for the same reason as SIGKILL.
+SIGHUP: signal.Signals = signal.SIGTERM if sys.platform == "win32" else signal.SIGHUP
 
 
 class ProcessGroupKwargs(TypedDict, total=False):

@@ -45,6 +45,29 @@ describe('ProgressSteps delegated external agent steps', () => {
     expect(screen.getAllByText('claude: Bash — ls')).toHaveLength(1);
   });
 
+  describe('a helper agent the delegated agent started', () => {
+    const HELPER_LINE = 'claude: Agent — read the note';
+    const lineOf = (text: string) => screen.getByText(text).closest('.group') as HTMLElement;
+
+    it('shows what the helper did under the call that started it', async () => {
+      await open([
+        toolStep({ tool_call_id: 'toolu_agent', items: [{ text: HELPER_LINE }] }),
+        toolStep({ tool_call_id: 'toolu_read', parent_step_key: 'toolu_agent' }),
+      ]);
+
+      expect(lineOf(HELPER_LINE)).toContainElement(lineOf(LINE));
+    });
+
+    it('keeps a call that names no parent beside the others', async () => {
+      await open([
+        toolStep({ tool_call_id: 'toolu_agent', items: [{ text: HELPER_LINE }] }),
+        toolStep({ tool_call_id: 'toolu_read' }),
+      ]);
+
+      expect(lineOf(HELPER_LINE)).not.toContainElement(lineOf(LINE));
+    });
+  });
+
   it('shows what the agent itself reported, such as how long it has been working, in the status line body', async () => {
     await open([
       {
@@ -64,15 +87,20 @@ describe('ProgressSteps delegated external agent steps', () => {
     expect(screen.queryByText(/claude:/)).not.toBeInTheDocument();
   });
 
-  it.each(['session_expired', 'images_not_sent', 'turn_limit', 'max_tokens', 'refusal'])(
-    'renders the %s notice as a title-only step',
-    async (kind) => {
-      await open([
-        { step_key: `delegation_claude_${kind}`, tool_name: 'delegate:claude', items: [], status: 'complete' },
-      ]);
-      expect(screen.getByText(`delegation_${kind}`)).toBeInTheDocument();
-    },
-  );
+  it.each([
+    'session_expired',
+    'images_not_sent',
+    'mcp_not_attached',
+    'mcp_not_connected',
+    'turn_limit',
+    'max_tokens',
+    'refusal',
+  ])('renders the %s notice as a title-only step', async (kind) => {
+    await open([
+      { step_key: `delegation_claude_${kind}`, tool_name: 'delegate:claude', items: [], status: 'complete' },
+    ]);
+    expect(screen.getByText(`delegation_${kind}`)).toBeInTheDocument();
+  });
 
   it('still shows the error of a failed delegated tool call', async () => {
     await open([toolStep({ status: 'error', error: 'Permission denied' })]);

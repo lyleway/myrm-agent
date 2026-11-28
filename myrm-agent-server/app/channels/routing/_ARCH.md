@@ -37,21 +37,34 @@ text aliases.
 
 ### Who may answer
 
-One rule, `_may_decide(msg, requester_id)`, serves every way of answering — a typed word, a reaction, a
-button click — so the three cannot disagree:
+One rule, `_may_decide(msg, asked)`, serves every way of answering — a typed word, a reaction, a
+button click — so the three cannot disagree. It judges the answer against the chat's open request
+(`asked`, a `PendingApproval`), whose message says who asked:
 
 - in a **DM**, whoever writes decides (the chat is one person's);
-- in a **group**, only the member who asked: the sender must be named and equal `requester_id`. A message
-  that names no sender, or a request whose asker is unknown, leaves nobody who qualifies.
+- in a **group**, only the member who asked: the sender must be named and equal the request's
+  `message.sender_id`. A message that names no sender, or a request whose asker is unknown, leaves nobody
+  who qualifies.
 
-Typed words and reactions are judged by `_handle_approval_command` against the asker of the open request
-(`PendingApproval.message.sender_id`), not against the chat's registry entry: a delegated run asks while
-another member's turn can hold that entry. The question is asked at the moment the request is taken, after the
-last `await` of the handler (the risk screening of a `/deny <reason>`) and directly before
-`PendingApprovals.pop`, so the member judged is the one whose request is taken. An answer the rule refuses is
-still claimed by `_claim_approval_input` (it never reaches the agent as chat text): it is logged at INFO and
-dropped without a reply, and the request stays open for the asker. A bare word such as `ok` or `1` from anyone
-else is therefore swallowed while an approval is pending in a group.
+The chat counts as a group when the request or the answer says so, because a flag is only evidence when it says
+group. A channel that cannot tell reports a direct chat, so the message that answers a request asked in a group
+must not turn that group into a DM. A button click's chat kind depends on the channel: Telegram takes it from the
+chat of the message the button sits on; a Feishu card callback, which names its chat but not its kind, takes it from
+the group chats that chat's typed messages were seen in (`providers/feishu/group_chats.py`, a bounded memory; a chat it
+does not hold, never seen or evicted, counts as direct); Slack always says group; LINE reports `is_group` but is not a
+mention; Teams names no kind and counts as direct. A click reported as a group is a group message like a typed one,
+sharing the group's session and admission policy and, except LINE's, counting as addressing the bot (`mentioned`), so a
+request it started is a group request that another member's click cannot take. The answer is not judged against the
+chat's registry entry (`_ActiveTask.requester_id`): a delegated run asks while another member's turn can hold it.
+
+The question is asked at the moment the request is taken. `_handle_approval_command` asks it after the last
+`await` of the handler (the risk screening of a `/deny <reason>`) and directly before `PendingApprovals.pop`.
+The button handler reads the request before it authorises and, after its last `await`, resumes the run only if
+`PendingApprovals.get` still returns that very request. So the request judged is the request taken: one that
+ended or was replaced in between is left alone. An answer the rule refuses is still claimed by
+`_claim_approval_input` (it never reaches the agent as chat text): it is logged at INFO and dropped without a
+reply, and the request stays open for the asker. A bare word such as `ok` or `1` from anyone else is therefore
+swallowed while an approval is pending in a group.
 
 `_handle_approval_command` then converts the three-tier decision into the
 exact payload `myrm-agent-harness.apply_approval_decisions` expects:
@@ -97,19 +110,21 @@ if msg.metadata.get("callback_prefix") == "act" and msg.content.startswith("appr
 `_handle_action_button_approval` in `commands/router_commands/approval.py` then:
 
 1. **Parses** action (`approve`/`deny`) and `approval_id` from content.
-2. **Authorises**:
+2. **Authorises**. An approval that is already settled has no decision left, so it is not
+   authorised at all: its card is edited to the localized `approval_already_resolved` line for
+   whoever clicks, and the handler exits. For a pending one:
    - a held reply (`action_type == "outbound_draft"`) may only be decided by the
      owner (`_check_admin_permission`, see *Owner Check*); anyone else gets the
      localized `approval_requires_admin` reply and the record stays pending;
-   - every other approval follows *Who may answer* against the turn's
-     `_ActiveTask.requester_id`. In a group where no turn of the chat asked it (the approval
-     was asked elsewhere, e.g. on the web), only the owner decides
-     (`_check_admin_permission`). A refused click is dropped without a reply (INFO log) and
-     the record stays pending.
+   - every other approval follows *Who may answer* against the chat's open request in
+     `_pending_approvals`. When the chat holds none (the approval was asked elsewhere, e.g. on
+     the web, or is an external agent's permission request), nobody is known to have asked it and
+     only the owner decides (`_check_admin_permission`), in a group and in a DM alike. A refused
+     click is dropped without a reply (INFO log) and the record stays pending.
 3. **Resolves** via `ApprovalRegistry.resolve_approval()` — only PENDING
-   records are updated; for an already-resolved approval (duplicate click, TTL
-   sweep) the card is edited to the localized `approval_already_resolved` line
-   and the handler exits (prevents status flip on duplicate button clicks).
+   records are updated; one that was settled between step 2 and here (duplicate click, TTL
+   sweep) gets the same card edit and the handler exits (prevents status flip on duplicate
+   button clicks).
 4. **Edits** the original IM message to the localized status line
    (`approval_resolved_approved` / `approval_resolved_denied`, e.g. "Approved by
    @user") so stale buttons stop inviting clicks.
@@ -117,7 +132,9 @@ if msg.metadata.get("callback_prefix") == "act" and msg.content.startswith("appr
    step 4: `resolve_approval` has already sent or released it (see *Held Replies*),
    and no LangGraph resume is needed. Otherwise, **resumes** the interrupted
    LangGraph agent via `SessionGate.submit()` with a `resume_value`
-   payload, or publishes `APPROVAL_RESOLVED` event if no active task
+   payload and ends the chat's open request, unless that request is no longer the one
+   step 2 judged (it was answered another way or replaced meanwhile, so nothing is resumed);
+   or publishes `APPROVAL_RESOLVED` event if no active task
    exists in the router (e.g. WebUI concurrent resolve).
 
 ## Owner Check
@@ -411,7 +428,7 @@ Pinned by `tests/channels/routing/test_bot_loop_guard.py`,
 | friendly_errors.py | Core | Member-safe error wording: `friendly_error_text(kind)` / `friendly_error_message(exc)` return one localized sentence per `ErrorKind` plus an 8-hex reference id (operators grep the logs by it); the provider's text, endpoints and diagnostic steps never reach the chat. Billing, auth and model-not-found additionally get account guidance (`error_*_owner` keys: top up, check the key, pick another model) only when the caller passes `account_guidance=True`, which the executor does for a trusted owner's direct message and never for guests, paired members or groups. `ERROR_TYPE_METADATA_KEY` / `is_error_reply` mark a reply as a failed turn (the delegation coordinator reads the marker). Shared by the router's exception path, the executor's failed-stream and exception replies, and the delegation coordinator (exception wording and the failed-turn marker). | [OK] |
 | graceful_degradation.py | Core | Graceful degradation controller for smooth quality adaptation. | [OK] |
 | inbound_risk_gate.py | Core | IM wrapper of the shared risk entry `screen_user_text` (`services/risk/ingress.py`): a user-typed inbound text that matches a risk rule is held, the sender gets the fixed `risk_inbound_blocked` notice (the chat for groups, the sender for DMs) and the message never reaches an agent. Used by the router's turn, delegation, in-flight delegation steering and the group text kept as context while the chat's turn runs, for every system command with arguments (`/steer`, `/background`, `/goal`, `/kanban`, …) once in `_dispatch_resolved`, and for the reason of `/deny <reason>` in `_handle_approval_command` (a held reason leaves the approval pending). | [OK] |
-| message_effects.py | Core | Message side-effect operations (typing/keepalive, placeholder, reply, busy ack). Its `reactions` attribute is the `ReactionFunnel` (`reactions/funnel.py`), the one place a reaction leaves the router; the status reaction of a turn is `reactions/status.py`. `edit_placeholder` prepares the reply like any outbound (downgrade + risk gate), renders it once and hands the channel each chunk stamped as rendered (`mark_rendered`; the first chunk to `edit_placeholder_message`, the rest through the bus), edits text only and sends attachments as a files-only follow-up through the bus. When the edit fails the reply goes out as a new message and the placeholder is deleted (best effort), so no "thinking" message stays behind. `edit_progress` caps the label in the channel's `length_unit`. send_quota_exceeded_reply 提供配额超限多语言提醒。`send_unread_steering_reply` 把一个自行结束的回合没读到的 `/steer` 指令（每条一行）以系统提示发回发送者。 | [OK] |
+| message_effects.py | Core | Message side-effect operations (typing/keepalive, placeholder, reply, busy ack). Its `reactions` attribute is the `ReactionFunnel` (`reactions/funnel.py`), the one place a reaction leaves the router; the status reaction of a turn is `reactions/status.py`. `edit_placeholder` prepares the reply like any outbound (downgrade + risk gate), renders it once and hands the channel each chunk stamped as rendered (`mark_rendered`; the first chunk to `edit_placeholder_message`, the rest through the bus), the edit carries the first chunk of text and, on a channel that declares native buttons, the reply's buttons (the others got them as text from the downgrade), and attachments go out as a files-only follow-up through the bus. When the edit fails the reply goes out as a new message and the placeholder is deleted (best effort), so no "thinking" message stays behind. `edit_progress` caps the label in the channel's `length_unit`. send_quota_exceeded_reply 提供配额超限多语言提醒。`send_unread_steering_reply` 把一个自行结束的回合没读到的 `/steer` 指令（每条一行）以系统提示发回发送者。 | [OK] |
 | pending_approvals.py | Core | `PendingApprovals`: the router's registry of tool approvals a chat is waiting on, keyed by router state key; one owner for the wait, the approval card id and the timeout timer (harness `ApprovalTimeoutScheduler`, claim key `channel:peer`). Whoever ends a wait (the chat's answer, `/stop`, `/new`, the stuck-task janitor, the timeout) goes through it. When the timer runs out it reports through `on_expire`; the router (`_resume_after_approval_timeout`) rewrites the card with the localized outcome and submits a resume message through the `SessionGate`, so the resumed run is an ordinary router turn that `/stop` reaches. `PendingApproval.resume_message` builds that message (same sender and identity, session-scoped metadata and the inbound-journal replay marks dropped, so the resume of a replayed asking turn is journaled and acknowledged as the live message it is, `approval_timed_out` set so the preamble does not claim the key again and `_prepare_execution_context` does not re-run admission). Each entry records the `agent_id` of the session it was asked in (`session_agent_id(topic_context)`, the topic's `effective_agent_id`); `get(state_key)` lets the router retire the entry when a new turn starts in that same agent session (`_retire_open_approval`: the card is rewritten with `approval_superseded` and its timer ends, because the new input consumes the suspended run and a late answer would not be applied), while an approval of another agent in the same chat is left open. A resumed run goes back to the session of the turn that asked, whose key carries the agent: `answer_resume_message` (a person's answer, from `/approve`, `/deny` or the approval buttons) and `PendingApproval.resume_message` (the timeout) both carry the asking message's alias route (`route_agent_id`) and agent session (`resume_agent_id`), and `resume_topic_context` hands the resumed run the resolved `topic_context` only when its agent is that session's (a delegated run stays agent-less, a chat bound to another agent since the ask is not followed). The channel session key is pinned the same way: the approval card names the asking turn's session (`ProgressUpdate.session_key`), the entry keeps it (`PendingApproval.session_key`), and both resume messages carry it as `METADATA_RESUME_SESSION_KEY`, because a key worked out when the answer arrives can sit in another reset epoch than the chat that asked; only the open request can name it, so a key a message carries itself is dropped from the resume. | [OK] |
 | pipeline/（subpackage） | Core | The `AgentRouter` mixins in the order a message meets them: `lifecycle.py` (run loop, janitor, stuck-task watchdog), `inbound.py` (dedup, sender checks, routing of one message), `command_dispatch.py` (slash command to handler), `turn.py` (`_handle_merged`), `execution.py` (topic resolution, execution context, the agent run), `delivery.py` (effects, reply delivery, draft hold) and `hosts.py` (their typing protocols); see `pipeline/_ARCH.md`. | [OK] |
 | placeholder_strategy.py | Core | Adaptive placeholder defer (180ms) and short-circuit for fast replies; eager materialize on stream activity. The reply is measured (`utf16_len`) before it is rendered, so a lone surrogate in it counts as the one unit it is instead of raising. | [OK] |
@@ -424,7 +441,7 @@ Pinned by `tests/channels/routing/test_bot_loop_guard.py`,
 | router_constants.py | Core | Constants and pure helpers shared by routing modules. Includes silence reassurance thresholds, the time limit of a notice to a chat (`_NOTICE_SEND_TIMEOUT`), how long a stop waits for the turns it cancelled (`_SHUTDOWN_TURN_GRACE_SECONDS`) and `_is_silent_content` outbound filter. Unit tests can import directly. | — |
 | router_host.py | Core | Typing protocols: host instance attributes required by the stream and command mixins (`pipeline/hosts.py` holds the protocols of the pipeline mixins). | [OK] |
 | router_keys.py | Core | ``routing_state_key`` builds the key for the router's in-memory state maps (active task, /stop target, YOLO flag, pending approval, debounce queue): ``f"{channel}:{peer_id}"`` for DMs and untopiced chats, ``f"{channel}:{peer_id}:{thread}"`` for a forum topic. The topic is required because a supergroup topic binds its own agent (``SqlTopicManager`` keys bindings by ``(chat_id, thread_id)``), so a key without it let two topics overwrite each other's turn. Conversation history uses ``app.channels.types.session.SessionKey`` instead, which carries channel, peer, thread and agent for ``Chat.channel_session_key`` — the two keys answer different questions and are not interchangeable. ``routing_session_key`` keeps the chat-wide key for cross-topic chat lookups. | [OK] |
-| router_models.py | Core | Data models referenced by AgentRouter in router.py, pipeline/ and commands/ (_ActiveTask with steering_token, `requester_id` for who may answer the turn's approval by button and who may `/steer` a group run, `locale` for stuck watchdog i18n, `gate_key` + `gate_turn` for the watchdog's gate release, ReactionPolicy, etc.) | — |
+| router_models.py | Core | Data models referenced by AgentRouter in router.py, pipeline/ and commands/ (_ActiveTask with steering_token, `requester_id` for who may `/steer` a group run, `locale` for stuck watchdog i18n, `gate_key` + `gate_turn` for the watchdog's gate release, ReactionPolicy, etc.) | — |
 | router_reassurance.py | Core | `run_reassurance_loop`: edit-in-place heartbeat for long-task silence detection (sends once, then edits the same message with elapsed time and stage; a failed edit falls back to a new message, a channel that cannot edit gets the first heartbeat only). `interval`, `max_count`, `text_key` and `text_params` default to the foreground pacing and let a delegated run pace and word its own (`delegation/delegation_heartbeat.py`). Started and cancelled by the stream consumer in `router_stream.py`, which owns the shared state and refreshes `last_activity` on every event. | [OK] |
 | router_stream.py | Core | RouterStreamMixin composed into AgentRouter (router.py) via multiple inheritance; the whole consumption of one streamed reply runs inside one `stream_reply_span` (agent run and every edit nest below it; streamed text events add no spans of their own); starts the silence heartbeat of `router_reassurance.py`. `hold_reply` keeps streamed reply text out of the chat while a human still has to approve it. | [OK] |
 | router_stream_scrubber.py | Core | Stream content and progress scrubbing utilities: filters `<think>` tags and normalizes raw tool executions into user-friendly Stage descriptions. | [OK] |

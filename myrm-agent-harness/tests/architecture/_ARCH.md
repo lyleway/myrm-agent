@@ -37,7 +37,7 @@ CI 架构门禁：层边界、分形文档、PyPI wheel 打包不变量、tool r
 | `test_public_api.py` | Gate | 公开 API 边界 smoke | — |
 | `test_arch_no_placeholder.py` | Gate | `_ARCH.md` 禁止「见源码」等占位语 | — |
 | `test_no_star_imports.py` | Gate | 禁止 star import | — |
-| `test_lazy_exports_typed.py` | Gate | 带模块级 `__getattr__` 的包：`__all__` 必须是字面量，每个导出名都要有静态绑定（`if TYPE_CHECKING:` 镜像），镜像与惰性表（`_EXPORTS` / `_LAZY_IMPORTS`）一一对应，且每个导出名运行时可解析（否则类型检查器把它当 `object`，或首次使用才 AttributeError）；`api/` 由 `__init__.pyi` 镜像、由 `tests/api/test_public_surface.py` 校验，`retriever` 两个在 `__getattr__` 里现造的预加载函数登记为例外并有失效检查；自带检测器正反例 | — |
+| `test_lazy_exports_typed.py` | Gate | 带模块级 `__getattr__` 的包：`__all__` 必须是字面量，每个导出名都要有静态绑定（`if TYPE_CHECKING:` 镜像），镜像与惰性表（`_EXPORTS` / `_LAZY_IMPORTS`）一一对应，且每个导出名运行时可解析（否则类型检查器把它当 `object`，或首次使用才 AttributeError）；`api/` 由 `__init__.pyi` 镜像、由 `tests/api/test_public_surface.py` 校验；自带检测器正反例 | — |
 | `test_no_delta_channel.py` | Gate | AST：harness `src/` 不得使用 `DeltaChannel`（检查点历史剪枝会让其丢失状态；含检测器正反例自证） | — |
 | `test_python_parse_errors.py` | Gate | AST：`ast.parse` / `compile` / `ast.literal_eval` 外的处理器一旦写了 `SyntaxError`，就必须同时覆盖 `utils.python_parse` 里解析器对退化文本的其余失败（`PYTHON_PARSE_ERRORS`，`literal_eval` 为 `PYTHON_LITERAL_ERRORS`）；含检测器正反例自证 | — |
 | `test_event_bus_naming_boundary.py` | Gate | 禁止 stale `EventBus` import（pubsub/broadcast rename 回归） | — |
@@ -45,6 +45,9 @@ CI 架构门禁：层边界、分形文档、PyPI wheel 打包不变量、tool r
 | `test_tool_registry.py` | Gate | tool registry 与 `_TOOL_LAYERS` 一致 | — |
 | `test_tool_registry_exemptions.py` | Gate | `LAYER_EXEMPT_TOOLS` 带到期日：未到期豁免才隐藏未挂载工具，过期后工具重新报缺；对应工具已删除或已登记的豁免按过期条目报错（合成 `ScanReport`，不扫源码） | — |
 | `test_mcp_routing_two_outcomes.py` | Gate | 钉住当前 MCP 路由结果形态（direct/PTC）与已删除的 catalog_invoke 产物；增加结局时随决策一起改本门禁 | — |
+| `test_mcp_prefix_single_source.py` | Gate | AST：工具名前缀 `mcp__{server}__` 只在 `toolkits/mcp/config.py`（`mcp_tool_prefix`）里推导，其余模块不得自己拼；`toolkits/acp/runtime/`（外部智能体自带的 `mcp__` 名字，不经服务器身份规则）除外；匹配字面 `mcp__` 开头的 f 字符串、`+`、`%` 与 `.format`（不含绑定到别处的常量或 `"__".join`）；检查两处豁免仍然有效（`mcp_tool_prefix` 还在、运行时目录仍在拼 `mcp__` 名字）；自带扫描器正反例 | — |
+| `test_mcp_tool_name_single_source.py` | Gate | AST：完整的工具名 `mcp__{server}__{tool}` 只在 `toolkits/mcp/config.py`（`mcp_tool_name`）里拼装并截断到 64 个字符，其余模块不得自己调用 `sanitize_mcp_name_component` 或 `clamp_tool_name`（注册与裸名查找各拼一遍就会对不上）；检查 `mcp_tool_name` 仍在、仍然两步都做；自带扫描器正反例 | — |
+| `test_acp_names_no_deployment_mode.py` | Gate | AST：`toolkits/acp/` 下任何模块都不得读取或命名部署形态（`DEPLOY_MODE` 环境变量、`deploy_mode`、`DeployMode`：变量、属性、参数、关键字、定义、导入与字符串，docstring 与注释除外）；是否允许某个 Agent 在某个部署上运行由宿主决定，库在本机、桌面与托管沙箱里行为一致；检查扫描范围含运行时与 `auth/`（不会空扫通过）；自带扫描器正反例（不含拼出来的键） | — |
 | `test_mcp_annotations_gate.py` | Gate | AST：MCP 服务器自报的工具提示（`readOnlyHint` 等）只经 `toolkits/mcp/annotations.judge` 变成行为——并行安全位只有冲突闸门与回合台账两处读取者；除内置安全表与 `judge` 外没有任何调用点能抬高 `SafetyMetadata` 的 `is_concurrent_safe`，除内置表外没有调用点能抬高 `is_read_only` / `is_idempotent`；声明字段（`mcp_annotations`）只由转换器写、`recorded_annotations` 读；四个提示的名字（`readOnlyHint` 等及其 SDK 属性名）只出现在 `annotations.py`，其余模块不按名取用任何提示 | — |
 | `test_openapi_fail_loud_gate.py` | Gate | OpenAPI enabled 但 0 tools 须 fail-loud（`openapi_load_failed`）；预算 guard 回归 | — |
 | `test_skill_tool_boundary.py` | Gate | `skill_search_tool` ↔ `skill_market_tool` description 互指 + `<BoundSkills>` 运行时 XML 不回归（单元/集成覆盖） | — |
@@ -90,7 +93,7 @@ CI 架构门禁：层边界、分形文档、PyPI wheel 打包不变量、tool r
 | `test_file_tools_take_no_command_parameters.py` | Gate | 三个文件工具（read / write / edit）的参数 schema（含嵌套对象与 `$defs`）里不得出现名字以 `command` / `cmd` / `script` 收尾的参数：权限引擎按工具类别评级而不读参数，文件工具若带一个命令参数，shell 文本就会在文件工具的评级下绕过 bash 工具的审批、代码执行策略与预检；文件工具需要执行的命令走 bash 工具；按名字拦截，是绊线而不是证明；自带检测器正反例 | — |
 | `test_framework_public_surface.py` | Gate | AST：`src/` 只经框架公开的面接触 LangChain / LangGraph——① 禁止就地改写框架对象（在非自有对象上替换框架方法、改写框架类的属性、重赋 `__class__`），须改用中间件钩子或 `request.override(...)`；② 导入的名字须列在其模块的 `__all__` 里，无 `__all__` 的模块须登记在 `ACCEPTED_MODULES_WITHOUT_ALL`（登记项无人导入或模块已有 `__all__` 即报错）；③ 禁止读 `__pregel*` / `__langgraph*` 私有配置键，暂无公开替代者登记在 `KNOWN_PRIVATE_KEYS`（读取消失而条目仍在即报错）；不覆盖框架递给我们的对象上的属性访问与运行时拼出的键；自带三类检测器正反例，防退化为 no-op | — |
 | `test_framework_dependency_bounds.py` | Gate | `pyproject.toml` 里每个 LangChain / LangGraph 系依赖须同时声明 `>=` 下限与 `<` 上限（每周金丝雀安装的正是这些声明）；自带规则正反例 | — |
-| `test_unicode_normalize_guard.py` | Gate | AST：`src/` 内除 `utils/unicode_normalize.py` 外不得使用 `unicodedata.normalize`（含模块别名与按名导入）——它对一长串连续的组合符号做二次方的排序，几万个叠加符号就能让解释器停几秒；一律改走 `normalize`（先把文本转成 Stream-Safe 格式再规整）；自带检测器正反例 | — |
+| `test_unicode_normalize_guard.py` | Gate | AST：`src/` 内除 `utils/unicode_normalize.py` 外不得使用 `unicodedata.normalize`（含模块别名与按名导入）——它在 CPython 3.11.15 与 3.13.13 上对一长串连续的组合符号做二次方的排序，几万个叠加符号就能让解释器停几秒（3.13.15 不会）；一律改走 `normalize`（先把文本转成 Stream-Safe 格式再规整）；自带检测器正反例 | — |
 
 ## 运行
 

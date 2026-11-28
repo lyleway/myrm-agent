@@ -7,6 +7,7 @@ the suite has imported the singleton's module.
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Iterator
 from unittest.mock import patch
@@ -92,6 +93,16 @@ def _isolate_task_metrics_registry() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_compact_runs() -> Iterator[None]:
+    """Manual compaction runs are kept in a process-wide registry, and tests share chat ids such as ``chat-1``: a run
+    one test leaves going would be joined by the next test that compacts the same chat."""
+    yield
+    module = sys.modules.get("app.services.chat.compact.run")
+    if module is not None:
+        module._runs.clear()
+
+
+@pytest.fixture(autouse=True)
 def _isolate_settings_singleton() -> Iterator[None]:
     """``get_settings`` builds a new object after its cache is cleared, and the one every module imported as
     ``settings`` stays the old one: a test that patches ``settings`` would then not reach code that calls
@@ -103,3 +114,46 @@ def _isolate_settings_singleton() -> Iterator[None]:
     module.get_settings.cache_clear()
     with patch.object(module, "AppSettings", return_value=module.settings):
         module.get_settings()
+
+
+def forget_workspace_storage_root() -> None:
+    """Unbind the workspace storage root of the thread's own context."""
+    module = sys.modules.get("myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind")
+    if module is not None:
+        module._workspace_storage_fs_root.set(None)
+
+
+def forget_background_job_store() -> None:
+    """Unbind the process-wide background job ledger, so the next ask binds it again from the run it comes from."""
+    module = sys.modules.get("myrm_agent_harness.agent.meta_tools.bash._background.job_store")
+    if module is not None:
+        module.reset_background_job_store_for_tests()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_workspace_root_and_job_ledger() -> Iterator[None]:
+    """The first ask for the job ledger binds it, for the rest of the process, to the workspace root of the run that
+    asked, and the jobs that run started stay in it: a later test that lists the jobs of its own registry then reads
+    the rows of tests that ran before it. A synchronous fixture or test runs in the thread's own context, so a root
+    it binds and never releases stays bound for every test after it, and each of them binds the ledger to that root
+    again."""
+    yield
+    forget_workspace_storage_root()
+    forget_background_job_store()
+
+
+_UVICORN_LOGGERS = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_uvicorn_loggers() -> Iterator[None]:
+    """``uvicorn.Config`` installs uvicorn's own logging config unless it is given ``log_config=None``: handlers that
+    print to stderr without the redaction of the root handler, and ``propagate = False``. A test that starts uvicorn
+    would leave that for the rest of the process, and a line any later test logs through uvicorn would skip the
+    application's logging setup."""
+    saved = [(logger, logger.handlers[:], logger.level, logger.propagate) for logger in map(logging.getLogger, _UVICORN_LOGGERS)]
+    yield
+    for logger, handlers, level, propagate in saved:
+        logger.handlers[:] = handlers
+        logger.setLevel(level)
+        logger.propagate = propagate

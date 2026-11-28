@@ -1,12 +1,12 @@
-"""Copying generated media into the workspace: exact, idempotent, confined to its folder, kept out of git, never raising.
+"""Copying generated media into the workspace: exact, idempotent, confined to its folder, never raising.
 
 [INPUT]
 - app.ai_agents.media_tools.workspace_export::WorkspaceExporter (POS: completes a result with the workspace copies of its media)
-- tests.support.media_library_env::media_library_env (POS: a real media library on a throwaway database and local storage)
+- tests.unit.ai_agents.media_tools.conftest::library, workspace (POS: a real media library on a throwaway database and local storage; an empty workspace folder)
 
 [OUTPUT]
-Fails when a copy differs from the stored file, is rewritten or clobbered by a repeat, can leave its folder or reaches git,
-when a failure is hidden instead of reported or raised to the caller, or when a cancellation is swallowed.
+Fails when a copy differs from the stored file, is rewritten or clobbered by a repeat, can leave its folder, when a failure
+is hidden instead of reported or raised to the caller, or when a cancellation is swallowed.
 
 [POS]
 tests/unit/ai_agents/media_tools/test_workspace_export.py; the media library is real (SQLite in memory, local storage in tmp).
@@ -19,37 +19,22 @@ import errno
 import json
 import logging
 import os
-import shutil
-import subprocess
-from collections.abc import AsyncIterator
 from pathlib import Path
+from typing import BinaryIO
 from unittest.mock import patch
 
 import pytest
 
 from app.ai_agents.media_tools.workspace_export import WORKSPACE_MEDIA_DIR, WorkspaceExporter
 from app.core.media.reference import local_media_file, media_reference
-from tests.support.media_library_env import MediaLibraryEnv, media_library_env
+from tests.support.media_library_env import MediaLibraryEnv
 
 _PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
 _LOGGER = "app.ai_agents.media_tools.workspace_export"
 
 
-@pytest.fixture
-async def library(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[MediaLibraryEnv]:
-    async with media_library_env(tmp_path / "storage", monkeypatch) as env:
-        yield env
-
-
-@pytest.fixture
-def workspace(tmp_path: Path) -> Path:
-    root = tmp_path / "workspace"
-    root.mkdir()
-    return root
-
-
-def _exporter(workspace: Path, *, chat_id: str | None = "chat-1") -> WorkspaceExporter:
-    return WorkspaceExporter(workspace, user_id="user-1", chat_id=chat_id)
+def _exporter(workspace: Path) -> WorkspaceExporter:
+    return WorkspaceExporter(workspace, user_id="user-1", chat_id="chat-1")
 
 
 def _image_result(media_id: str) -> dict[str, object]:
@@ -62,7 +47,7 @@ class TestTheCopy:
 
         answer = await _exporter(workspace).complete(_image_result(record.id))
 
-        assert answer["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
+        assert answer["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
         assert "workspace_files_error" not in answer
         assert (workspace / WORKSPACE_MEDIA_DIR / f"{record.id}.png").read_bytes() == _PNG
 
@@ -92,15 +77,15 @@ class TestTheCopy:
     ) -> None:
         record = await library.store(_PNG, content_type=content_type)
         reference = media_reference(record.id)
-        result: dict[str, object] = {
+        results: dict[str, dict[str, object]] = {
             "video_urls": {"video_urls": [reference]},
             "audio_url": {"audio_url": reference},
             "images": {"images": [{"url": reference}]},
-        }[key]
+        }
 
-        answer = await _exporter(workspace).complete(result)
+        answer = await _exporter(workspace).complete(results[key])
 
-        assert answer["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.{extension}"]
+        assert answer["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{record.id}.{extension}"]
 
     async def test_a_repeat_neither_rewrites_nor_clobbers_it(self, library: MediaLibraryEnv, workspace: Path) -> None:
         record = await library.store(_PNG)
@@ -111,7 +96,7 @@ class TestTheCopy:
 
         again = await exporter.complete(_image_result(record.id))
 
-        assert again["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
+        assert again["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
         assert copy.read_bytes() == b"the user edited it"
 
     async def test_concurrent_calls_end_with_one_complete_file_and_no_temporary_one(
@@ -140,9 +125,9 @@ class TestTheCopy:
         answer = await _exporter(workspace).complete(result)
 
         assert answer["workspace_files"] == [
-            f"{WORKSPACE_MEDIA_DIR}/{video.id}.mp4",
-            f"{WORKSPACE_MEDIA_DIR}/{image.id}.png",
-            f"{WORKSPACE_MEDIA_DIR}/{audio.id}.mp3",
+            f"./{WORKSPACE_MEDIA_DIR}/{video.id}.mp4",
+            f"./{WORKSPACE_MEDIA_DIR}/{image.id}.png",
+            f"./{WORKSPACE_MEDIA_DIR}/{audio.id}.mp3",
         ]
         assert "workspace_files_error" not in answer
 
@@ -166,60 +151,6 @@ class TestTheCopy:
         assert len(copied) == 1
 
 
-class TestTheFolder:
-    async def test_it_ignores_itself_in_git(self, library: MediaLibraryEnv, workspace: Path) -> None:
-        if shutil.which("git") is None:
-            pytest.skip("git is not installed")
-        record = await library.store(_PNG)
-
-        def git(*arguments: str) -> str:
-            return subprocess.run(["git", "-C", str(workspace), *arguments], capture_output=True, text=True, check=True).stdout
-
-        await asyncio.to_thread(git, "init", "-q")
-        await _exporter(workspace).complete(_image_result(record.id))
-
-        assert (workspace / WORKSPACE_MEDIA_DIR / f"{record.id}.png").is_file()
-        assert await asyncio.to_thread(git, "status", "--porcelain") == ""
-        await asyncio.to_thread(git, "add", "-A")
-        assert await asyncio.to_thread(git, "diff", "--cached", "--name-only") == ""
-
-    async def test_a_folder_of_the_user_is_left_as_it_is(self, library: MediaLibraryEnv, workspace: Path) -> None:
-        record = await library.store(_PNG)
-        folder = workspace / WORKSPACE_MEDIA_DIR
-        folder.mkdir()
-        (folder / "notes.txt").write_bytes(b"mine")
-
-        answer = await _exporter(workspace).complete(_image_result(record.id))
-
-        assert answer["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
-        assert (folder / "notes.txt").read_bytes() == b"mine"
-        assert not (folder / ".gitignore").exists()
-
-    @pytest.mark.skipif(os.name == "nt", reason="creating symbolic links needs a privilege on Windows")
-    async def test_a_symbolic_link_in_its_place_is_refused(
-        self, library: MediaLibraryEnv, workspace: Path, tmp_path: Path
-    ) -> None:
-        record = await library.store(_PNG)
-        elsewhere = tmp_path / "elsewhere"
-        elsewhere.mkdir()
-        (workspace / WORKSPACE_MEDIA_DIR).symlink_to(elsewhere, target_is_directory=True)
-
-        answer = await _exporter(workspace).complete(_image_result(record.id))
-
-        assert "symbolic link" in str(answer["workspace_files_error"])
-        assert "workspace_files" not in answer
-        assert list(elsewhere.iterdir()) == []
-
-    async def test_a_folder_it_could_not_protect_is_not_left_behind(self, library: MediaLibraryEnv, workspace: Path) -> None:
-        record = await library.store(_PNG)
-
-        with patch.object(Path, "write_text", side_effect=OSError(errno.ENOSPC, "No space left on device")):
-            answer = await _exporter(workspace).complete(_image_result(record.id))
-
-        assert "No space left on device" in str(answer["workspace_files_error"])
-        assert not (workspace / WORKSPACE_MEDIA_DIR).exists()
-
-
 class TestWhatCannotBeCopied:
     @pytest.mark.parametrize(
         "reference",
@@ -241,11 +172,11 @@ class TestWhatCannotBeCopied:
     async def test_a_copy_that_fails_midway_leaves_no_partial_file(self, library: MediaLibraryEnv, workspace: Path) -> None:
         record = await library.store(_PNG)
 
-        def fail_after_writing_half(source: Path, destination: Path) -> None:
-            Path(destination).write_bytes(_PNG[:10])
+        def fail_after_writing_half(source: BinaryIO, destination: BinaryIO) -> None:
+            destination.write(_PNG[:10])
             raise OSError(errno.EIO, "Input/output error")
 
-        with patch("app.ai_agents.media_tools.workspace_export.shutil.copyfile", side_effect=fail_after_writing_half):
+        with patch("app.ai_agents.media_tools.workspace_export.shutil.copyfileobj", side_effect=fail_after_writing_half):
             answer = await _exporter(workspace).complete(_image_result(record.id))
 
         assert "Input/output error" in str(answer["workspace_files_error"])
@@ -319,7 +250,7 @@ class TestWhatCannotBeCopied:
 
         answer = await _exporter(workspace).complete({"video_urls": [media_reference(record.id), "media://media_gone"]})
 
-        assert answer["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.mp4"]
+        assert answer["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{record.id}.mp4"]
         assert answer["workspace_files_error"] == "media://media_gone: it is no longer in the media library"
 
     async def test_a_failure_nobody_foresaw_is_reported_and_logged_without_failing_the_call(
@@ -336,7 +267,7 @@ class TestWhatCannotBeCopied:
         with patch(f"{_LOGGER}.local_media_file", locate), caplog.at_level(logging.WARNING, logger=_LOGGER):
             answer = await _exporter(workspace).complete({"video_urls": [media_reference(broken.id), media_reference(good.id)]})
 
-        assert answer["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{good.id}.mp4"]
+        assert answer["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{good.id}.mp4"]
         assert answer["workspace_files_error"] == f"media://{broken.id}: the copy failed unexpectedly"
         assert [entry for entry in caplog.records if entry.exc_info and broken.id in entry.getMessage()]
 
@@ -355,7 +286,7 @@ class TestAJsonAnswer:
 
         completed = json.loads(await _exporter(workspace).complete_json(answer))
 
-        assert completed["workspace_files"] == [f"{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
+        assert completed["workspace_files"] == [f"./{WORKSPACE_MEDIA_DIR}/{record.id}.png"]
         assert completed["model"] == "m"
 
     @pytest.mark.parametrize("answer", ['{"error": "image_url is required"}', "not json at all", "[1, 2]", '"text"'])

@@ -8,20 +8,22 @@
 - agent.middlewares._session_context (POS: Middleware session context)
 - agent.streaming.types::AgentEventType (POS: Agent event type definitions)
 - utils.errors::ToolError (POS: Framework-level tool errors)
+- core.security.redact::redact_sensitive_text (POS: Public facade of the redaction domain)
+- agent.middlewares.tooling._request_stop::request_stopped (POS: the one predicate for a stopped request, shared with the pre-call guard)
 - agent.middlewares.tooling._tool_execution_lifecycle::report_tool_cancelled (POS: hook + stream event + result for a cancelled tool call)
 - utils.runtime.cancel_hook::DeadlineCut, cut_deadline_on_cancel (POS: end a timeout scope when the request token is cancelled)
-- utils.runtime.cancellation::get_cancel_token (POS: request-level cancellation token; a stopped request is never retried)
+- utils.runtime.cancellation::get_cancel_token (POS: request-level cancellation token; its reason and cancellation cut a running call)
 
 [OUTPUT]
 - execute_with_retry(): Execute a tool call with timeout, retry, and exponential backoff
 
 [POS]
-Tool execution engine. Encapsulates timeout/retry/backoff logic with event logging
-and stream emission. Called from tool_interceptor_middleware after pre-call guards pass.
-A request that was stopped meanwhile ends the backoff at once and gets no retry: a retry would run again a call
-the user already stopped. The stop also ends a call that is still running: a tool that reacts to the stop returns its
-own result within the grace period, any other (a remote call that only looks at its deadline) is cancelled when the
-period ends, so no call keeps running after the request is over.
+Tool execution engine, called from tool_interceptor_middleware after the pre-call guards pass: timeout, one retry with
+exponential backoff, event logging and stream emission.
+A request stopped meanwhile ends the backoff at once and gets no retry, since a retry would run again a call the user
+already stopped; a call still running gets the grace period to end itself on the stop (a shell, a delegated agent or a
+browser call returns its own result), and one that has not ended by then is cancelled with the model told its outcome is
+unknown, so no call keeps running after the request is over.
 """
 
 from __future__ import annotations
@@ -31,7 +33,6 @@ import contextlib
 import random
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any
 
 from langchain.agents.middleware import ToolCallRequest
 from langchain_core.messages import ToolMessage
@@ -41,6 +42,7 @@ from myrm_agent_harness.agent.middlewares._session_context import (
     get_event_logger,
     get_terminal_errors,
 )
+from myrm_agent_harness.agent.middlewares.tooling._request_stop import request_stopped
 from myrm_agent_harness.agent.middlewares.tooling._tool_execution_lifecycle import report_tool_cancelled
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
     format_tool_error,
@@ -75,18 +77,13 @@ def _stop_reason() -> str:
     return "user_cancelled"
 
 
-def _request_stopped() -> bool:
-    token = get_cancel_token()
-    return token is not None and token.is_cancelled
-
-
 async def _backoff_sleep(seconds: float) -> None:
     """Wait before a retry, ending early once the request is stopped (the caller then skips the retry)."""
     if get_cancel_token() is None:
         await asyncio.sleep(seconds)
         return
     remaining = seconds
-    while remaining > 0 and not _request_stopped():
+    while remaining > 0 and not request_stopped():
         step = min(_STOP_POLL_S, remaining)
         await asyncio.sleep(step)
         remaining -= step
@@ -121,11 +118,11 @@ async def execute_with_retry(
     tool_call = getattr(request, "tool_call", None)
     tool_args = tool_call.get("args") if isinstance(tool_call, dict) else None
     timeout = get_tool_timeout(tool_name, tool_args)
-    error_history: list[dict[str, Any]] = []
+    error_history: list[dict[str, str | float]] = []
     start_time = time.time()
 
     for attempt in range(2):
-        if attempt > 0 and _request_stopped():
+        if attempt > 0 and request_stopped():
             return make_error_msg(
                 tool_name,
                 tool_call_id,

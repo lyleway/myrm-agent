@@ -1,6 +1,7 @@
-"""The converter's scans for ``<...>`` and ``[label](url)`` find what the patterns they replace found, in linear time.
+"""The converter's scans for ``<...>`` find exactly what the reference patterns find, and its links and mentions come out
+as the patterns give them, in linear time.
 
-The patterns below are the ones the scans replace. They are the reference, not the code under test: backtracking from
+The patterns below are the specification, not the code under test: backtracking from
 every opener makes a line of unclosed ``<`` or ``[`` cost the square of its length. The scans must return the same
 spans on every short text over a small alphabet, on random longer ones, and take time in proportion to the length of a
 hostile line.
@@ -23,7 +24,6 @@ from app.channels.providers.slack.format_converter import (
     _escape_slack_content,
     _escape_slack_segment,
     _is_allowed_slack_token,
-    _markdown_links,
     md_to_slack_mrkdwn,
     neutralize_broadcast_mentions,
 )
@@ -46,7 +46,7 @@ def _random_strings(pieces: tuple[str, ...], count: int, longest: int, seed: int
 
 
 def _reference_escape(text: str) -> str:
-    """``_escape_slack_content`` as it was written with the backtracking pattern."""
+    """Reference ``_escape_slack_content``, written with the backtracking pattern."""
     if not text:
         return ""
     if "&" not in text and "<" not in text and ">" not in text:
@@ -119,34 +119,6 @@ class TestSameSpansAsTheBacktrackingPatterns:
     def test_angle_spans_examples(self, text: str, spans: list[tuple[int, int]]) -> None:
         assert list(_angle_spans(text)) == spans
 
-    def test_markdown_links_on_every_short_text(self) -> None:
-        for text in _every_string(("[", "]", "(", ")", "a"), 7):
-            assert list(_markdown_links(text)) == [(m.start(), m.end(1), m.end()) for m in _REFERENCE_LINK.finditer(text)], repr(
-                text
-            )
-
-    def test_markdown_links_on_random_text(self) -> None:
-        for text in _random_strings(_LINK_PIECES, 40_000, 14, seed=2):
-            assert list(_markdown_links(text)) == [(m.start(), m.end(1), m.end()) for m in _REFERENCE_LINK.finditer(text)], repr(
-                text
-            )
-
-    @pytest.mark.parametrize(
-        ("text", "spans"),
-        [
-            ("[a](b)", [(0, 2, 6)]),
-            ("[[a](b)", [(0, 3, 7)]),  # the label runs to the first ``]``, so it holds the second ``[``
-            ("[a]()", []),
-            ("[](b)", []),
-            ("[a] (b)", []),
-            ("[a](b(c)", [(0, 2, 8)]),  # the url runs to the first ``)``
-            ("[a](b", []),
-            ("[a](b) and [c](d)", [(0, 2, 6), (11, 13, 17)]),
-        ],
-    )
-    def test_markdown_links_examples(self, text: str, spans: list[tuple[int, int, int]]) -> None:
-        assert list(_markdown_links(text)) == spans
-
 
 class TestSameTextAsTheBacktrackingPatterns:
     def test_the_audience_notifying_tokens_on_every_short_text(self) -> None:
@@ -195,7 +167,7 @@ def _convert_in(text: str) -> float:
 
 
 class TestLinearTime:
-    # The backtracking patterns took 1.3 s on 20,000 characters of these and over 5 s on 40,000, all of it on the event
+    # The backtracking patterns take 1.3 s on 20,000 characters of these and over 5 s on 40,000, all of it on the event
     # loop that serves every channel. A scan that restarts from each opener but looks for its closer with ``str.find``
     # is quick enough at that size to pass a fixed limit, so the line grows eightfold instead: linear time grows about
     # eightfold, quadratic time about sixty-four-fold.

@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from app.channels.i18n import get_text
 from app.channels.routing.router import AgentRouter
 from app.channels.types import InboundMessage
 from tests.support.pending_approvals import asked_in, finished_turn, inbound_message, router_with_agent, said_by
@@ -43,9 +44,9 @@ def _from(sender: str, text: str, *, group: bool = True) -> InboundMessage:
     return dataclasses.replace(message, sender_id=sender, message_id=f"m{next(_message_ids)}")
 
 
-def _reaction_from(sender: str, emoji: str) -> InboundMessage:
+def _reaction_from(sender: str, emoji: str, *, group: bool = True) -> InboundMessage:
     """``emoji`` as ``sender`` reacts with it to the approval card."""
-    message = _from(sender, emoji)
+    message = _from(sender, emoji, group=group)
     return dataclasses.replace(message, metadata={**message.metadata, "reaction": True, "target_message_id": _CARD})
 
 
@@ -122,6 +123,37 @@ async def test_a_dm_answer_needs_no_sender_check(answer: str) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("answer", ["/approve", "1"])
+async def test_an_answer_flagged_as_a_dm_does_not_make_a_groups_request_a_dms(answer: str) -> None:
+    """The request says it was asked in a group; a channel that cannot tell reports every answer of its own as a DM."""
+    router, bus = _router()
+
+    await _dispatch(router, _from("bob", answer, group=False))
+
+    _assert_left_open(router, bus)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("emoji", _REACTIONS)
+async def test_a_reaction_flagged_as_a_dm_does_not_make_a_groups_request_a_dms(emoji: str) -> None:
+    router, bus = _router()
+
+    await _dispatch(router, _reaction_from("bob", emoji, group=False))
+
+    _assert_left_open(router, bus)
+
+
+@pytest.mark.asyncio
+async def test_a_group_flag_on_the_answer_counts_when_the_request_carries_none() -> None:
+    """A request that a button click started is flagged as a DM (the click is); the typed answer still shows the group."""
+    router, bus = _router(group=False)
+
+    await _dispatch(router, _from("bob", "/approve", group=True))
+
+    _assert_left_open(router, bus)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["/approve", "1"])
 async def test_a_group_answer_that_names_no_sender_takes_nothing(answer: str) -> None:
     router, bus = _router()
 
@@ -174,3 +206,20 @@ async def test_the_asker_is_read_when_the_answer_is_taken_not_when_it_arrives() 
     assert taken is not None
     assert taken.message.sender_id == "bob", "alice's answer did not take bob's request"
     router._gate.submit.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_an_approval_that_ends_while_the_reason_is_screened_resumes_nothing_and_says_it_was_handled() -> None:
+    """The wait can end (timeout, ``/stop``) while the reason of ``/deny <reason>`` is screened: nothing is left to take."""
+    router, bus = _router(asked_by="alice")
+    answer = _from("alice", "/deny not now")
+
+    async def the_wait_ends(*_: object) -> bool:
+        router._pending_approvals.pop(_KEY)
+        return False
+
+    with patch("app.channels.routing.commands.router_commands.approval.hold_risky_inbound", the_wait_ends):
+        await _dispatch(router, answer)
+
+    router._gate.submit.assert_not_called()
+    assert said_by(bus) == [get_text(answer, "approval_already_handled")]

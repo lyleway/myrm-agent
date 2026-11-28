@@ -8,13 +8,17 @@ server says, which the pool then runs over the transport the agent's contract na
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.codex.connection import AppServerConnection, server_environment
+from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     CliSessionStore,
-    McpServerConfig,
     PermissionBroker,
     PermissionMode,
     RuntimeConfig,
@@ -61,7 +65,7 @@ def codex_pool(
     *,
     mode: PermissionMode = "safe",
     store: CliSessionStore | None = None,
-    mcp_servers: list[McpServerConfig] | None = None,
+    mcp_servers: Sequence[McpServerConfig] | None = None,
     timeout_seconds: int = TURN_SECONDS,
 ) -> RuntimePool:
     pool = RuntimePool(max_concurrent=1, cli_session_store=store)
@@ -81,10 +85,34 @@ def codex_pool(
 
 
 def echo_mcp_server() -> McpServerConfig:
-    return McpServerConfig(
+    return StdioMcpServer(
         name="echo",
         command=sys.executable,
         args=[str(Path(__file__).parents[2] / "_echo_mcp_server.py")],
+    )
+
+
+async def open_connection(
+    command: str, env: Mapping[str, str], workspace: Path, client: ClientIdentity | None = None
+) -> AppServerConnection:
+    """A greeted server process opened the way the runtime opens one before a turn, to look at the connection itself."""
+
+    async def unanswered(method: str, params: Mapping[str, object]) -> Mapping[str, object]:
+        return {}
+
+    def ignored(notification: Notification) -> None:
+        return None
+
+    config = RuntimeConfig(backend_type="app_server", command=command, env=dict(env), client=client or ClientIdentity())
+    safe_env, api_key = server_environment(NAME, config, command)
+    return await AppServerConnection.open(
+        [command, "app-server"],
+        env=safe_env,
+        cwd=str(workspace),
+        on_server_request=unanswered,
+        observe=ignored,
+        api_key=api_key,
+        client=config.client,
     )
 
 

@@ -6,7 +6,7 @@ resumes from the thread id the server announced. The prompt and its images trave
 
 [INPUT]
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
-- toolkits.acp.auth._launch_args::resolve_app_server_args (POS: Launch args and permission flags per agent)
+- toolkits.acp.drivers::resolve_app_server_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.codex.approvals::ApprovalResponder (POS: Answers the requests of Codex's app server with what the person decided)
 - toolkits.acp.runtime.codex.connection::AppServerConnection, AppServerStartError, server_environment (POS: One running Codex app-server process, started and greeted)
@@ -42,7 +42,8 @@ from contextlib import aclosing
 from dataclasses import dataclass, field
 
 from myrm_agent_harness.core.security.redact import command_preview
-from myrm_agent_harness.toolkits.acp.auth._launch_args import resolve_app_server_args
+from myrm_agent_harness.toolkits.acp.drivers import resolve_app_server_args
+from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import (
     KEEPALIVE_SECONDS,
     BaseRuntime,
@@ -76,7 +77,6 @@ from myrm_agent_harness.toolkits.acp.types import (
     BackendCapabilities,
     BackendStatus,
     CliSessionStore,
-    McpServerConfig,
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
@@ -160,7 +160,7 @@ class CodexRuntime(BaseRuntime):
         prompt: str,
         session_id: str,
         *,
-        mcp_servers: list[McpServerConfig] | None = None,
+        mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
         permissions: TurnPermissions | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
@@ -179,7 +179,7 @@ class CodexRuntime(BaseRuntime):
             yield _event(session_id, AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(exc)))
             return
         except AppServerStartError as exc:
-            yield _event(session_id, AcpError(AcpErrorCode.PROCESS_CRASHED, str(exc), retryable=True))
+            yield _event(session_id, AcpError(AcpErrorCode.PROCESS_CRASHED, str(exc), retryable=exc.retryable))
             return
         except _RPC_FAILURES as exc:
             yield _event(session_id, await self._rpc_failure(connection, exc))
@@ -311,6 +311,7 @@ class CodexRuntime(BaseRuntime):
             on_server_request=self._approvals.handle,
             observe=self._items.observe,
             api_key=api_key,
+            client=self._config.client,
         )
         self._workspace_write = await self._read_workspace_write(self._connection.peer)
         logger.info("codex_app_server_started name=%s", self._name)

@@ -85,15 +85,15 @@ browser = [
 qdrant = [
   "qdrant-client>=1.20.0", # Qdrant SDK (embedded + remote)
 ]
-# toolkits/retriever/ - 高级检索功能（中文分词、向量检索、稀疏检索）
+# toolkits/retriever/ - 检索原语（中文分词、嵌入、稀疏检索、重排序、分块）
 retrieval = [
   "langchain-text-splitters>=1.1.3,<2", # 代码感知文本分块 (retriever/splitter/code_utils.py)
-  "numpy>=2.5.4",     # embedding 序列化 + BM25 数值计算
+  "numpy>=2.5.4",     # rank-bm25 的数值计算依赖（版本下限）
   "tenacity>=9.2.1",  # cloud embedding retries
   "jieba>=0.42.1",    # 中文分词 (BM25 tokenizer)
   "rank-bm25>=0.2.2", # BM25 稀疏检索算法
 ]
-# toolkits/acp/ - ACP 协议（外部 Agent 委托 + ACP Server）
+# toolkits/acp/（委派外部 Agent）与 agent/acp/（入站 ACP Server）- ACP 协议
 acp = [
   "agent-client-protocol>=1.0.0,<2",
 ]
@@ -109,8 +109,12 @@ image-processing = [
 computer-use = [
   "pyautogui>=0.9.54; sys_platform == 'win32'",  # Windows 键鼠输入模拟 (ctypes, 无 rubicon-objc)
   "mss>=10.2.0; sys_platform == 'win32'",  # Windows 屏幕截图 (backends/windows/backend.py、backends/windows/background.py)
-  "uiautomation>=2.0.29; sys_platform == 'win32'",  # Windows UI Automation 无障碍树与窗口文本 (perception/windows_ax.py、backends/windows/text_io.py)
+  "uiautomation>=2.0.29; sys_platform == 'win32'",  # Windows UI Automation 无障碍树 (perception/windows_ax.py)
   "pyobjc-framework-Quartz>=13.0; sys_platform == 'darwin'",  # macOS 原生 CGEvent（绕开 rubicon-objc arm64 缺陷）
+]
+# toolkits/terminal/ - Windows ConPTY 伪终端（POSIX 用标准库 pty，无额外依赖）
+terminal = [
+  "pywinpty>=3.1.2; sys_platform == 'win32'",  # Windows 伪终端 (toolkits/terminal/windows.py)
 ]
 # toolkits/web_fetch/ - L1 HTTP 爬取 + YouTube 字幕快路径
 web = [
@@ -160,7 +164,7 @@ compiled-core-musl = [
 # END compiled-core-musl
 ]
 all = [
-  "myrm-agent-harness[acp,bedrock,browser,computer-use,image-processing,qdrant,retrieval,file-parsers,pdf-ocr,fastapi,observability,web]",
+  "myrm-agent-harness[acp,bedrock,browser,computer-use,image-processing,qdrant,retrieval,file-parsers,pdf-ocr,fastapi,observability,terminal,web]",
 ]
 
 [tool.uv]
@@ -285,6 +289,11 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # uiautomation / mss / pyautogui 只在 Windows 上安装（computer-use extra 里的 sys_platform == 'win32'），其他平台的类型检查环境里没有它们；仅在 computer_use 的 Windows 模块（perception/windows_ax.py、backends/windows/）中惰性导入。
 module = ["uiautomation", "mss", "mss.tools", "pyautogui"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# pywinpty 只在 Windows 上安装（terminal extra 里的 sys_platform == 'win32'），其他平台的类型检查环境里没有它；仅在 toolkits/terminal/windows.py 中惰性导入，用本地 Protocol 描述用到的部分。
+module = "winpty"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -453,6 +462,7 @@ include = [
   "*/myrm_agent_harness/toolkits/llms/core/*",
   "*/myrm_agent_harness/toolkits/llms/vision/*",
   "*/myrm_agent_harness/toolkits/acp/*",
+  "*/myrm_agent_harness/agent/acp/*",
   "*/myrm_agent_harness/toolkits/cron/*",
   "*/myrm_agent_harness/observability/*",
   "*/myrm_agent_harness/toolkits/file_parsers/*",
