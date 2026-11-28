@@ -9,6 +9,7 @@ const setConfigMock = vi.fn((key: string, value: WebFetchEscalationConfigValue) 
   configStore.set(key, value);
 });
 const getConfigMock = vi.fn((key: string) => configStore.get(key));
+const ensureKeyLoadedMock = vi.fn(async (_key: string) => true);
 
 const stableT = (key: string) => key;
 vi.mock('next-intl', () => ({
@@ -19,6 +20,7 @@ vi.mock('@/services/config', () => ({
   getConfigSyncManager: () => ({
     get: getConfigMock,
     set: setConfigMock,
+    ensureKeyLoaded: ensureKeyLoadedMock,
   }),
 }));
 
@@ -32,12 +34,35 @@ vi.mock('@/lib/api', () => ({
   apiRequest: (...args: unknown[]) => apiRequestMock(...args),
 }));
 
+const STORED: WebFetchEscalationConfigValue = {
+  enabled: true,
+  jinaApiKey: 'jina_saved',
+  firecrawl: {
+    inheritFromSearch: false,
+    api_key: 'fc_saved',
+    apiBase: 'https://fc.corp.example',
+    networkIsolationConfirmed: true,
+  },
+  sessionCap: 20,
+};
+
+/** Renders the card and lets it finish waiting for the stored settings. */
+async function renderCard() {
+  const view = render(<WebFetchEscalationCard />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  return view;
+}
+
 describe('WebFetchEscalationCard', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     configStore.clear();
     setConfigMock.mockClear();
     getConfigMock.mockClear();
+    ensureKeyLoadedMock.mockReset();
+    ensureKeyLoadedMock.mockResolvedValue(true);
     toastMock.mockClear();
     apiRequestMock.mockReset();
     apiRequestMock.mockResolvedValue({ ok: true });
@@ -47,8 +72,8 @@ describe('WebFetchEscalationCard', () => {
     vi.useRealTimers();
   });
 
-  it('persists concurrent edits to independent fields without cancelling prior debounce timers', () => {
-    render(<WebFetchEscalationCard />);
+  it('persists concurrent edits to independent fields without cancelling prior debounce timers', async () => {
+    await renderCard();
 
     fireEvent.click(screen.getByText('title'));
 
@@ -73,7 +98,7 @@ describe('WebFetchEscalationCard', () => {
   });
 
   it('reveals dedicated Firecrawl key input and disables inherit switch when custom apiBase is entered', async () => {
-    render(<WebFetchEscalationCard />);
+    await renderCard();
 
     fireEvent.click(screen.getByText('title'));
 
@@ -128,7 +153,7 @@ describe('WebFetchEscalationCard', () => {
       sessionCap: 10,
     });
 
-    const { unmount } = render(<WebFetchEscalationCard />);
+    const { unmount } = await renderCard();
 
     // Expand via chevron button
     fireEvent.click(screen.getByLabelText('title'));
@@ -199,11 +224,49 @@ describe('WebFetchEscalationCard', () => {
     expect(setConfigMock.mock.calls.length).toBe(callsBeforeUnmount);
   });
 
-  it('falls back cleanly to defaults when config storage throws on mount', () => {
-    getConfigMock.mockImplementationOnce(() => {
-      throw new Error('not initialized');
-    });
+  it('shows nothing until the manager holds the stored settings, then shows them', async () => {
+    let finishLoading: (known: boolean) => void = () => undefined;
+    ensureKeyLoadedMock.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        finishLoading = resolve;
+      }),
+    );
     render(<WebFetchEscalationCard />);
-    expect(screen.getByText('title')).toBeDefined();
+
+    // Not even the title: defaults must not stand in for settings that have not arrived yet.
+    expect(screen.queryByText('title')).toBeNull();
+
+    configStore.set('webFetchEscalation', STORED);
+    await act(async () => {
+      finishLoading(true);
+      await Promise.resolve();
+    });
+
+    expect(ensureKeyLoadedMock).toHaveBeenCalledWith('webFetchEscalation');
+    expect(screen.getAllByRole('switch')[0].getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByLabelText('title'));
+    expect((screen.getByPlaceholderText('jinaApiKeyPlaceholder') as HTMLInputElement).value).toBe('jina_saved');
+    expect((screen.getByPlaceholderText('https://api.firecrawl.dev') as HTMLInputElement).value).toBe(
+      'https://fc.corp.example',
+    );
+    expect((screen.getByRole('spinbutton') as HTMLInputElement).value).toBe('20');
+  });
+
+  it('keeps every stored field that an edit did not touch', async () => {
+    configStore.set('webFetchEscalation', STORED);
+    await renderCard();
+
+    fireEvent.click(screen.getAllByRole('switch')[0]);
+
+    expect(setConfigMock).toHaveBeenCalledTimes(1);
+    expect(configStore.get('webFetchEscalation')).toEqual({ ...STORED, enabled: false });
+  });
+
+  it('does not show the card, and so cannot save defaults over the stored settings, when they could not be read', async () => {
+    ensureKeyLoadedMock.mockResolvedValueOnce(false);
+    await renderCard();
+
+    expect(screen.queryByText('title')).toBeNull();
+    expect(setConfigMock).not.toHaveBeenCalled();
   });
 });

@@ -140,8 +140,8 @@ def run_marker(step: str) -> str:
 
 
 def jina_key(value: object) -> object:
-    """The Jina key of a `webFetchEscalation` value: the backend keeps snake_case, the app sends camelCase."""
-    return (value.get("jina_api_key") or value.get("jinaApiKey")) if isinstance(value, dict) else None
+    """The Jina key of a `webFetchEscalation` value, under the name the backend keeps and the app sends."""
+    return value.get("jinaApiKey") if isinstance(value, dict) else None
 
 
 @dataclass(frozen=True)

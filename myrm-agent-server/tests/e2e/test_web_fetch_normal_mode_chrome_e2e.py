@@ -124,10 +124,10 @@ def _wait_web_fetch_escalation_persisted(api_base: str, *, timeout_sec: float = 
         fc = val.get("firecrawl") if isinstance(val, dict) else None
         if (
             isinstance(val, dict)
-            and (val.get("jina_api_key") or val.get("jinaApiKey")) == "jina-e2e-live-key"
+            and val.get("jinaApiKey") == "jina-e2e-live-key"
             and isinstance(fc, dict)
-            and (fc.get("api_base") or fc.get("apiBase")) == "https://fc.e2e.example"
-            and (fc.get("inherit_from_search") is False or fc.get("inheritFromSearch") is False)
+            and fc.get("apiBase") == "https://fc.e2e.example"
+            and fc.get("inheritFromSearch") is False
             and fc.get("api_key") == "fc-e2e-dedicated-key"
         ):
             return val

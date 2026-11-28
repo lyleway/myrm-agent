@@ -144,6 +144,14 @@ async def _phase_1a_sequential() -> None:
     except Exception as e:
         logger.warning("[Startup] Retired audio settings migration failed (non-critical): %s", e)
 
+    try:
+        from app.services.config.web_fetch_escalation_keys import migrate_web_fetch_escalation_keys
+
+        if await migrate_web_fetch_escalation_keys():
+            logger.info("[Startup] Web fetch escalation settings migrated to the keys the settings page reads")
+    except Exception as e:
+        logger.warning("[Startup] Web fetch escalation key migration failed (non-critical): %s", e)
+
     # Subscription access tokens are short-lived, so a model instance that outlives one renews it per request.
     try:
         from myrm_agent_harness.api.hooks import set_api_key_refresher

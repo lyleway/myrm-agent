@@ -37,21 +37,28 @@ const WebFetchEscalationCard = memo(() => {
   const [jinaKeyText, setJinaKeyText] = useState('');
   const [firecrawlKeyText, setFirecrawlKeyText] = useState('');
   const [firecrawlBaseText, setFirecrawlBaseText] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [isReady, setIsReady] = useState(false);
   const [verifying, setVerifying] = useState<'jina' | 'firecrawl' | null>(null);
   const debounceTimersRef = useRef<Partial<Record<DebouncedField, ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => {
-    try {
-      const syncManager = getConfigSyncManager();
+    let cancelled = false;
+    const syncManager = getConfigSyncManager();
+    // The manager fills its cache after the page has loaded (in the cloud, after the first screen), and a card that
+    // opens on the defaults saves them over the stored settings with its first edit. So it stays hidden until the
+    // stored value is known, and for good when it cannot be read.
+    void syncManager.ensureKeyLoaded('webFetchEscalation').then((known) => {
+      if (cancelled || !known) {
+        return;
+      }
       const record = syncManager.get('webFetchEscalation');
       if (record) {
         const loaded: WebFetchEscalationConfigValue = {
           ...DEFAULT_CONFIG,
-          ...(record as WebFetchEscalationConfigValue),
+          ...record,
           firecrawl: {
             ...DEFAULT_CONFIG.firecrawl,
-            ...(record as WebFetchEscalationConfigValue).firecrawl,
+            ...record.firecrawl,
           },
         };
         configRef.current = loaded;
@@ -60,13 +67,11 @@ const WebFetchEscalationCard = memo(() => {
         setFirecrawlKeyText(loaded.firecrawl.api_key ?? '');
         setFirecrawlBaseText(loaded.firecrawl.apiBase ?? '');
       }
-    } catch {
-      // Not yet configured
-    } finally {
-      setIsLoading(false);
-    }
+      setIsReady(true);
+    });
     const timers = debounceTimersRef.current;
     return () => {
+      cancelled = true;
       for (const timer of Object.values(timers)) {
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -145,7 +150,7 @@ const WebFetchEscalationCard = memo(() => {
     }
   };
 
-  if (isLoading) {
+  if (!isReady) {
     return null;
   }
 
