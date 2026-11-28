@@ -46,8 +46,12 @@ def _set_window_size(master_fd: int, size: TerminalSize) -> None:
     fcntl.ioctl(master_fd, termios.TIOCSWINSZ, struct.pack("HHHH", size.rows, size.columns, 0, 0))
 
 
-def _controlling_terminal_hook() -> Callable[[], None]:
-    """Build the hook that runs in the child between fork and exec and makes the pty on stdin its controlling terminal.
+def _controlling_terminal_hook(slave_fd: int) -> Callable[[], None]:
+    """Build the hook that runs in the child between fork and exec and makes the pty its controlling terminal.
+
+    Event loops differ in what they have done to the child when the hook runs: the default loop has made the pty its
+    standard input and started a session if asked to, uvloop has done neither yet. So the hook starts the session itself
+    and names the pty by its descriptor, which both loops keep open in the child until the exec.
 
     Everything the hook touches is bound before the fork: the child runs no import machinery and takes no lock that
     another thread of this process could hold.
@@ -55,10 +59,11 @@ def _controlling_terminal_hook() -> Callable[[], None]:
     import fcntl
     import termios
 
-    ioctl, request = fcntl.ioctl, termios.TIOCSCTTY
+    setsid, ioctl, request = os.setsid, fcntl.ioctl, termios.TIOCSCTTY
 
     def make_controlling_terminal() -> None:
-        ioctl(0, request, 0)
+        setsid()
+        ioctl(slave_fd, request, 0)
 
     return make_controlling_terminal
 
@@ -263,8 +268,7 @@ async def spawn_posix_terminal(
             stderr=slave_fd,
             cwd=cwd,
             env=dict(env),
-            start_new_session=True,
-            preexec_fn=_controlling_terminal_hook(),
+            preexec_fn=_controlling_terminal_hook(slave_fd),
         )
         try:
             terminal = PosixTerminal(process, master_fd, slave_fd)

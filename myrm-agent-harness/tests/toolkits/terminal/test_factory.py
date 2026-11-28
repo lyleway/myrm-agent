@@ -68,7 +68,26 @@ async def test_a_windows_host_opens_the_terminal_on_a_pseudo_console(monkeypatch
     assert spawn.calls == [(["cmd"], WORK_DIR, {"TERM": DEFAULT_TERM}, TerminalSize())]
 
 
-@pytest.mark.parametrize("marker", ["CI", "ci", "CONTINUOUS_INTEGRATION", "CI_TOKEN", "Ci_Job_Id"])
+@pytest.mark.parametrize(
+    "marker",
+    [
+        "CI",
+        "ci",
+        "CONTINUOUS_INTEGRATION",
+        "CI_TOKEN",
+        "Ci_Job_Id",
+        "GITHUB_ACTIONS",
+        "GITLAB_CI",
+        "CIRCLECI",
+        "TRAVIS",
+        "BUILDKITE",
+        "JENKINS_URL",
+        "TF_BUILD",
+        "TEAMCITY_VERSION",
+        "APPVEYOR",
+        "DRONE",
+    ],
+)
 async def test_the_signs_that_a_pipeline_started_the_host_do_not_reach_the_process(
     monkeypatch: pytest.MonkeyPatch, marker: str
 ) -> None:
@@ -85,7 +104,7 @@ async def test_a_name_that_only_resembles_a_pipeline_marker_is_kept(monkeypatch:
     spawn = _Spawn()
     monkeypatch.setattr(factory_module, "IS_WIN", False)
     monkeypatch.setattr(posix_module, "spawn_posix_terminal", spawn)
-    similar = {"CIRCLECI": "1", "MY_CI_HOME": "/ci", "CITY": "x", "GITHUB_ACTIONS": "true"}
+    similar = {"MY_CI_HOME": "/ci", "CITY": "x", "GITHUB_WORKSPACE": "/w", "DRONE_HOME": "/d", "SOCIAL": "1"}
 
     await open_terminal(["sh"], cwd=WORK_DIR, env=similar)
 

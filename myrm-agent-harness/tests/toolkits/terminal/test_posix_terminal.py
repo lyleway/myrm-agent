@@ -78,12 +78,24 @@ async def test_a_term_the_caller_sets_is_left_alone(spawn: Spawn) -> None:
 async def test_a_process_is_not_told_that_a_pipeline_started_its_host(spawn: Spawn) -> None:
     # A host that runs in a pipeline has CI set; the terminal's process is a person's, and a CLI that sees the marker
     # would not start interactively.
-    env = {**host_env(), "CI": "true", "CONTINUOUS_INTEGRATION": "true", "CI_JOB_ID": "7", "KEEP": "kept"}
+    env = {
+        **host_env(),
+        "CI": "true",
+        "CONTINUOUS_INTEGRATION": "true",
+        "CI_JOB_ID": "7",
+        "GITHUB_ACTIONS": "true",
+        "KEEP": "kept",
+    }
     terminal = await spawn(
-        ["/bin/sh", "-c", 'echo "[${CI-unset}][${CONTINUOUS_INTEGRATION-unset}][${CI_JOB_ID-unset}][$KEEP]"'], env=env
+        [
+            "/bin/sh",
+            "-c",
+            'echo "[${CI-unset}][${CONTINUOUS_INTEGRATION-unset}][${CI_JOB_ID-unset}][${GITHUB_ACTIONS-unset}][$KEEP]"',
+        ],
+        env=env,
     )
 
-    assert await read_to_end(terminal) == b"[unset][unset][unset][kept]\r\n"
+    assert await read_to_end(terminal) == b"[unset][unset][unset][unset][kept]\r\n"
 
 
 async def test_the_process_starts_in_the_requested_directory(

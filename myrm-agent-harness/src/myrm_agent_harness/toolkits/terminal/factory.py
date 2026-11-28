@@ -31,9 +31,25 @@ DEFAULT_TERM = "xterm-256color"
 
 # The names by which a process learns that a pipeline, not a person, started it. A CLI that finds one stops being
 # interactive: the Gemini CLI prints "Please set an Auth method" and exits instead of showing its sign-in menu, because
-# the ``is-in-ci`` check of the Ink framework it draws with looks for ``CI``, ``CONTINUOUS_INTEGRATION`` and any name that
-# starts with ``CI_``. A host that runs in a pipeline (CI, a container built with ``CI`` set) must not hand them on.
-_PIPELINE_MARKERS = frozenset({"CI", "CONTINUOUS_INTEGRATION"})
+# it takes ``CI`` and ``GITHUB_ACTIONS`` for a pipeline, and the ``is-in-ci`` check of the Ink framework it draws with
+# looks for ``CI``, ``CONTINUOUS_INTEGRATION`` and any name that starts with ``CI_``. Besides those, the variable by which
+# each common pipeline announces itself. A host that runs in a pipeline must not hand them on.
+_PIPELINE_MARKERS = frozenset(
+    {
+        "CI",
+        "CONTINUOUS_INTEGRATION",
+        "GITHUB_ACTIONS",
+        "GITLAB_CI",
+        "CIRCLECI",
+        "TRAVIS",
+        "BUILDKITE",
+        "JENKINS_URL",
+        "TF_BUILD",
+        "TEAMCITY_VERSION",
+        "APPVEYOR",
+        "DRONE",
+    }
+)
 _PIPELINE_MARKER_PREFIX = "CI_"
 
 
