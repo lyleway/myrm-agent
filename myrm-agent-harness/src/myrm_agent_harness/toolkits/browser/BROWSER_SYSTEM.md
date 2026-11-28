@@ -752,7 +752,7 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 | **Compact 格式** | `compact=True` | 去掉既没有名称、文字，也没有引用的行 | 实测 10 个真实页面减少 14%–36%（中位约 20%） |
 | **Scope 控制** | `scope="interactive"` | 只决定哪些元素带引用，树上的行不少 | 不省 Token：同 10 页只少 2%–7%，一页反而多 8% |
 | **Diff 模式** | `diff=True`（默认） | 仅返回变化 | 大幅减少 |
-| **Token 截断** | `max_tokens=N` | 超出截断 | 精确控制 |
+| **Token 截断** | `max_tokens=N` | 按实际输出的行取舍：页面主体和带引用的行优先，导航与页脚靠后，末行写明略去多少行；整树只在 `diff=False` 时受预算约束，`diff=True` 时预算只决定变化段折叠到多短 | 精确控制 |
 | **截图压缩** | JPEG q=50, 1280x720 | 降低质量 | 减少体积 |
 
 **推荐工作流**（未知页面）：
@@ -760,7 +760,7 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 2. 查看推荐 → 决策最优参数
 3. `browser_snapshot_tool(...)` 按推荐的 `selector`（必要时加 `compact`）获取目标快照
 
-**参数优先级**: `selector` > `compact` > `max_tokens`（先缩小范围，再去掉没有信息的行，最后才用线性截断）
+**参数优先级**: `selector` > `compact` > `max_tokens`（先缩小范围，再去掉没有信息的行，最后才按预算取舍）
 
 ---
 

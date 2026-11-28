@@ -110,11 +110,60 @@ class TestBudget:
     def test_a_tree_within_the_budget_is_written_whole(self) -> None:
         assert _render(self._LIST, max_tokens=100_000) == _render(self._LIST)
 
-    def test_a_tree_over_the_budget_is_cut_and_says_so(self) -> None:
+    def test_a_tree_over_the_budget_is_cut_to_the_budget_and_counts_what_it_left_out(self) -> None:
         full, _ = _render(self._LIST)
 
         tree, truncated = _render(self._LIST, max_tokens=100)
 
+        body, notice = tree.rsplit("\n", 1)
+        left_out = len(full.splitlines()) - len(body.splitlines())
         assert truncated is True
-        assert 0 < len(tree) < len(full)
-        assert tree.startswith("- main")
+        assert len(body) <= 100 * 4
+        assert (
+            notice
+            == f"(... {left_out} more lines omitted to fit max_tokens=100; use selector to read a region in full)"
+        )
+
+    def test_what_is_kept_keeps_the_page_order_and_the_nesting(self) -> None:
+        tree, _ = _render(self._LIST, max_tokens=100)
+
+        lines = tree.splitlines()[:-1]
+        assert lines[0] == "- main [ref=e1]:"
+        assert lines[1:] == [f'  - button "Button number {i}" [ref=e{i + 2}]' for i in range(len(lines) - 1)]
+
+    def test_the_page_is_kept_before_the_navigation_around_it(self) -> None:
+        menu = "\n".join(f'  - link "Menu {i}" [ref=e{i + 10}]' for i in range(60))
+        page = f'- navigation:\n{menu}\n- main:\n  - button "Buy now" [ref=e1]\n  - link "Terms" [ref=e2]'
+
+        tree, truncated = _render(page, max_tokens=60)
+
+        assert truncated is True
+        assert '- button "Buy now" [ref=e1]' in tree
+        assert '- link "Terms" [ref=e2]' in tree
+        assert tree.count("Menu") < 60
+
+    def test_a_ref_is_kept_before_text_that_is_not_in_a_landmark(self) -> None:
+        page = "\n".join(f"- paragraph: filler text number {i}" for i in range(40)) + '\n- button "Pay" [ref=e1]'
+
+        # 140 characters: four paragraphs would fill them and leave no room for the button that comes after
+        tree, _ = _render(page, max_tokens=35)
+
+        assert '- button "Pay" [ref=e1]' in tree
+
+    def test_a_line_that_compact_leaves_out_does_not_use_up_the_budget(self) -> None:
+        wrappers = "".join(f"{'  ' * i}- generic:\n" for i in range(40))
+        page = f'{wrappers}{"  " * 40}- button "Go" [ref=e1]'
+
+        assert _render(page, compact=True, max_tokens=10) == ('- button "Go" [ref=e1]', False)
+
+    def test_a_property_line_is_counted_with_its_node(self) -> None:
+        page = "\n".join(f'- link "Item {i}" [ref=e{i + 1}]:\n  - /url: /item/{i}' for i in range(40))
+
+        tree, _ = _render(page, max_tokens=40)
+
+        body, notice = tree.rsplit("\n", 1)
+        lines = body.splitlines()
+        assert len(body) <= 40 * 4
+        assert len(lines) % 2 == 0
+        assert all(line.startswith("  - /url:") for line in lines[1::2])
+        assert notice.startswith(f"(... {80 - len(lines)} more lines omitted")

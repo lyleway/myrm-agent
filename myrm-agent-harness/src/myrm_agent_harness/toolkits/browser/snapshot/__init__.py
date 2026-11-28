@@ -16,7 +16,7 @@ interpret it:
 2. aria_parser: line parser of the native text (total, never infers a type)
 3. aria_roles: which roles are interactive / content, which nodes a scope admits
 4. aria_enhancer: addressable refs, `[blocked]` marks, hover hints, page-absolute boxes
-5. aria_renderer: native-style text, `compact`, token budget
+5. aria_renderer + aria_budget: native-style text, `compact`, the lines a token budget keeps
 6. element_detectors + detector_scripts: page-side detectors (blocking layer, hover surfaces)
 7. aria_types: immutable data types
 
