@@ -1,6 +1,14 @@
-"""Tests for python_extractor — pipe-stdin surface and syntax validation."""
+"""Tests for python_extractor — pipe-stdin surface, syntax validation and PTC import detection."""
+
+import pytest
 
 from myrm_agent_harness.toolkits.code_execution.python_extractor import (
+    _describe_syntax_error,
+    _extract_feeder_quoted_payload,
+    _extract_feeder_unquoted_payload,
+    _scan_quoted,
+    detect_ptc_imports,
+    extract_cat_py_paths_from_pipe_feeders,
     extract_python_from_pipe_stdin,
     validate_python_syntax,
 )
@@ -25,29 +33,61 @@ class TestExtractPythonFromPipeStdin:
         result = extract_python_from_pipe_stdin("echo import myrm_tools | python3")
         assert result == "import myrm_tools"
 
+    def test_a_feeder_that_holds_no_script_text_yields_nothing(self):
+        assert extract_python_from_pipe_stdin("cat data.txt | python3") is None
+
+    def test_echo_and_printf_options_are_not_part_of_the_script(self):
+        assert extract_python_from_pipe_stdin("echo -e -n import os | python3") == "import os"
+        assert extract_python_from_pipe_stdin("printf -- import os | python3") == "import os"
+
+    @pytest.mark.parametrize("quote", ["'", '"'])
+    def test_a_pipe_inside_a_quoted_payload_belongs_to_the_payload(self, quote):
+        assert extract_python_from_pipe_stdin(f"printf {quote}x = 1 | 2{quote} | python3") == "x = 1 | 2"
+
+    def test_an_escaped_quote_does_not_end_the_payload_nor_expose_a_pipe_after_it(self):
+        assert extract_python_from_pipe_stdin(r'printf "print(\"a | b\")" | python3') == 'print("a | b")'
+
+    @pytest.mark.parametrize(
+        "receiver", ['python3 -c "print(1)"', "python3 run.py", "python3 -m json.tool", "pythonista"]
+    )
+    def test_a_receiver_that_does_not_read_a_script_from_stdin_is_no_surface(self, receiver):
+        assert extract_python_from_pipe_stdin(f'echo "import os" | {receiver}') is None
+
+
+class TestPipeFeederHelpers:
+    def test_an_unterminated_quote_yields_what_was_read(self):
+        assert _scan_quoted("abc", '"') == "abc"
+
+    def test_an_unterminated_quote_that_read_nothing_yields_nothing(self):
+        assert _scan_quoted("", '"') is None
+
+    def test_a_trailing_backslash_is_kept(self):
+        assert _scan_quoted("ab\\", '"') == "ab\\"
+
+    def test_a_quote_that_opens_nothing_yields_no_quoted_payload(self):
+        assert _extract_feeder_quoted_payload('echo "') is None
+
+    def test_a_quote_opening_the_rest_is_no_unquoted_payload(self):
+        assert _extract_feeder_unquoted_payload('echo "x') is None
+
+    def test_a_feeder_that_is_neither_echo_nor_printf_has_no_unquoted_payload(self):
+        assert _extract_feeder_unquoted_payload("cat x") is None
+
 
 class TestExtractCatPyPathsFromPipeFeeders:
     def test_cat_py_pipe_python3(self):
-        from myrm_agent_harness.toolkits.code_execution.python_extractor import (
-            extract_cat_py_paths_from_pipe_feeders,
-        )
-
         paths = extract_cat_py_paths_from_pipe_feeders("cat /workspace/run.py | python3")
         assert paths == ["/workspace/run.py"]
 
     def test_cat_py_pipe_grep_not_extracted(self):
-        from myrm_agent_harness.toolkits.code_execution.python_extractor import (
-            extract_cat_py_paths_from_pipe_feeders,
-        )
-
         assert extract_cat_py_paths_from_pipe_feeders("cat run.py | grep x") == []
 
     def test_python_c_not_cat_pipe_surface(self):
-        from myrm_agent_harness.toolkits.code_execution.python_extractor import (
-            extract_cat_py_paths_from_pipe_feeders,
-        )
-
         assert extract_cat_py_paths_from_pipe_feeders('python3 -c "print(1)"') == []
+
+    def test_a_feeder_that_is_not_a_cat_of_a_py_file_is_skipped_and_repeats_collapse(self):
+        paths = extract_cat_py_paths_from_pipe_feeders("ls | cat a.py | cat b.py | cat a.py | python3")
+        assert paths == ["a.py", "b.py"]
 
 
 class TestValidatePythonSyntax:
@@ -128,13 +168,97 @@ class TestValidatePythonSyntax:
         assert ": `y = [$0, 1" in error
 
     def test_no_text_when_the_error_is_past_the_last_line(self):
-        from myrm_agent_harness.toolkits.code_execution.python_extractor import _describe_syntax_error
-
         error = SyntaxError("unexpected EOF", ("<string>", 99, 1, "x"))
         assert _describe_syntax_error(error, "a = 1") == "SyntaxError: unexpected EOF, line 99, column 1"
+
+    def test_an_error_without_a_position_is_reported_by_its_message_alone(self):
+        assert _describe_syntax_error(SyntaxError("bad"), "a = 1") == "SyntaxError: bad"
+
+    def test_an_error_without_a_column_names_the_line_and_its_text(self):
+        error = SyntaxError("bad", ("<string>", 1, None, "a = 1"))
+        assert _describe_syntax_error(error, "a = 1") == "SyntaxError: bad, line 1: `a = 1`"
 
     def test_form_feed_does_not_shift_the_reported_line(self):
         error = validate_python_syntax("a = 1\x0c\nb = (\nc = 3\n")
         assert error is not None
         assert "line 2" in error
         assert error.endswith("`b = (`")
+
+    def test_text_the_compiler_cannot_encode_is_refused_without_a_line(self):
+        error = validate_python_syntax("name = '\ud800'")
+        assert error == (
+            "Python code cannot be parsed (UnicodeEncodeError): "
+            "it is nested or chained too deeply, or holds text that cannot be encoded"
+        )
+
+
+class TestDetectPtcImports:
+    """The skill or built-in tool a script imports, read from its syntax tree rather than matched in its text."""
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "from skills.mail_skill import send",
+            "import skills.mail_skill",
+            "import skills.mail_skill as mail",
+            "from mail_skill import send",
+            "import mail_skill",
+        ],
+    )
+    def test_every_static_form_of_a_skill_import_names_the_skill(self, code):
+        assert detect_ptc_imports(code) == (True, "mail_skill")
+
+    @pytest.mark.parametrize(
+        "code", ["import tools", "import tools.fs", "from tools import fs", "from tools.fs import read"]
+    )
+    def test_every_static_form_of_a_built_in_tool_import_is_builtin(self, code):
+        assert detect_ptc_imports(code) == (True, "__builtin__")
+
+    def test_a_skill_import_outranks_a_built_in_tool_import_and_the_first_skill_wins(self):
+        assert detect_ptc_imports("import tools.fs\nfrom b_skill import g\nfrom a_skill import f") == (True, "b_skill")
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "import os\nfrom pathlib import Path",
+            "import skills",
+            "import skills.other",
+            "from .mail_skill import send",
+            "print('from skills.mail_skill import send')",
+        ],
+    )
+    def test_imports_of_anything_else_are_not_ptc(self, code):
+        assert detect_ptc_imports(code) == (False, None)
+
+    @pytest.mark.parametrize(
+        ("code", "expected"),
+        [
+            ('import importlib\nimportlib.import_module("skills.mail_skill")', (True, "mail_skill")),
+            ('import importlib\nimportlib.import_module("mail_skill")', (True, "mail_skill")),
+            ('__import__("skills.mail_skill")', (True, "mail_skill")),
+            ('__import__("tools.fs")', (True, "__builtin__")),
+        ],
+    )
+    def test_a_dynamic_import_with_a_literal_name_is_read_like_a_static_one(self, code, expected):
+        assert detect_ptc_imports(code) == expected
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            'import importlib\nimportlib.import_module("os")',
+            'import importlib\nimportlib.import_module("skills")',
+            'import importlib\nimportlib.import_module("skills.other")',
+            "import importlib\nimportlib.import_module(name)",
+            "import importlib\nimportlib.import_module()",
+            "__import__(1)",
+            "print(1)\nlen([])",
+        ],
+    )
+    def test_a_dynamic_import_that_names_no_skill_or_tool_is_not_ptc(self, code):
+        assert detect_ptc_imports(code) == (False, None)
+
+    def test_a_static_import_is_decided_before_any_dynamic_one(self):
+        assert detect_ptc_imports('__import__("tools.fs")\nfrom a_skill import f') == (True, "a_skill")
+
+    def test_source_that_does_not_parse_is_left_to_the_regex_fallback(self):
+        assert detect_ptc_imports("from a_skill import (") is None

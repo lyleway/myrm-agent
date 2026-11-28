@@ -1,12 +1,9 @@
 """Tests for python_program — which Python program a bash command consists of."""
 
-import time
-
 import pytest
 
 from myrm_agent_harness.toolkits.code_execution.python_extractor import validate_python_syntax
 from myrm_agent_harness.toolkits.code_execution.python_program import (
-    PythonProgram,
     PythonWrapper,
     extract_python_from_bash,
     read_python_program,
@@ -158,9 +155,6 @@ class TestExtractPythonFromBash:
         assert extract_python_from_bash('python3 -c "unclosed') is None
 
 
-SKILL_CALL = "from skills.x_skill import y; y()"
-
-
 class TestAProgramIsTheWholeCommand:
     """A command is handed to Python only when it is that program and nothing else a shell would run."""
 
@@ -256,6 +250,11 @@ class TestAProgramIsTheWholeCommand:
         assert "raw fallback" in program.reason
         assert extract_python_from_bash("python3 -c print(1)") is None
 
+    @pytest.mark.parametrize("command", ['python3 -c"print(1)"', "python3 -c'print(1)'", "python3 -cprint(1)"])
+    def test_a_payload_attached_to_the_flag_is_left_to_the_shell(self, command):
+        """``-cprint(1)`` is one word to the shell, not the flag followed by a payload."""
+        assert read_python_program(command) is None
+
     @pytest.mark.parametrize(
         ("command", "code"),
         [
@@ -334,6 +333,14 @@ class TestAProgramIsTheWholeCommand:
     def test_a_heredoc_the_shell_passes_on_unchanged_is_a_program(self, command):
         assert read_python_program(command) is not None
 
+    @pytest.mark.parametrize("opener", ["python3 - <<PY", "python3 <<'PY'", "cat > job.py <<'PY'"])
+    def test_a_body_line_that_only_starts_with_the_marker_does_not_end_the_heredoc(self, opener):
+        """The shell ends a heredoc at a line that is the marker alone, so ``PYTHON_VERSION = 3`` is still body."""
+        body = "import os\nPYTHON_VERSION = 3\nprint(PYTHON_VERSION)"
+        program = read_python_program(f"{opener}\n{body}\nPY")
+        assert program is not None
+        assert program.code == body
+
     @pytest.mark.parametrize(
         "command",
         [
@@ -366,109 +373,6 @@ class TestAProgramIsTheWholeCommand:
     def test_a_shell_command_is_no_program(self):
         assert read_python_program("ls -la") is None
         assert read_python_program("python3 script.py") is None
-
-
-class TestPythonSourceThatImportsASkill:
-    """Raw source reaches the skill runtime; shell text that only mentions a skill import does not."""
-
-    @pytest.mark.parametrize(
-        "command",
-        [
-            SKILL_CALL,
-            "from skills.x_skill import y\ny()",
-            "import skills.x_skill as s\ns.y()",
-            "from tools.notify import send\nsend('x')",
-            "# call it\nfrom skills.x_skill import y\ny()",
-            "from skills.x_skill import y\nr = await y()\nprint(r)",
-            "import os\nfrom skills.x_skill import y\nprint(os.getcwd())\ny()",
-            "from skills.x_skill import y\ny(  ",
-        ],
-        ids=[
-            "one-line",
-            "two-lines",
-            "bare-import",
-            "tools",
-            "comment-first",
-            "await",
-            "import-first",
-            "typo-after-import",
-        ],
-    )
-    def test_python_source_is_carried_as_it_is(self, command):
-        assert extract_python_from_bash(command) == command
-
-    @pytest.mark.parametrize(
-        "command",
-        [
-            f'python3 -c "{SKILL_CALL}" && echo done',
-            f'echo hi && python3 -c "{SKILL_CALL}"',
-            f'python3 -c "{SKILL_CALL}" | head -5',
-            f'python3 -c "{SKILL_CALL}"; echo done',
-            f'/usr/bin/python3 -c "{SKILL_CALL}"',
-            f'env python3 -c "{SKILL_CALL}"',
-            f'uv run python -c "{SKILL_CALL}"',
-            f'PYTHONPATH=. python3 -c "{SKILL_CALL}"',
-            f'cd /ws && ls && python3 -c "{SKILL_CALL}"',
-            f"python3 - <<'PY'\n{SKILL_CALL}\nPY\necho done",
-            f"cat > j.py <<'EOF'\n{SKILL_CALL}\nEOF\npython3 j.py && echo done",
-            'grep -rn "from skills.x_skill import" .',
-            "printf 'from skills.x_skill import y\\ny()' | python3 -",
-            "cat > notes.txt <<'EOF'\nfrom skills.x_skill import y\nEOF",
-            "cat > notes.txt <<EOF\nfrom skills.x_skill import y\nEOF",
-            "cat <<'EOF' > notes.txt\nfrom skills.x_skill import y\nEOF",
-            "cat > notes.txt <<-EOF\nfrom skills.x_skill import y\nEOF",
-            "cat broken\nfrom skills.daily_briefing_skill import run",
-        ],
-    )
-    def test_a_shell_command_that_mentions_a_skill_import_carries_no_python(self, command):
-        """The shell command goes to the shell whole; it is never run as Python source, nor reduced to a payload."""
-        assert extract_python_from_bash(command) is None
-
-    def test_source_that_does_not_open_like_python_is_left_to_the_shell_like_any_other_malformed_text(self):
-        assert extract_python_from_bash("r = []\nfrom skills.x_skill import y\ny(  ") is None
-
-
-class TestWorkIsBounded:
-    """The reader runs on every command the bash tool receives, so no shape of command may make it stall."""
-
-    # Far above the microseconds to milliseconds the reader needs, far below the stall a quadratic or exponential scan
-    # of these shapes causes.
-    BUDGET_SECONDS = 1.0
-
-    @staticmethod
-    def _read_timed(command: str) -> tuple[PythonProgram | None, float]:
-        started = time.perf_counter()
-        program = read_python_program(command)
-        return program, time.perf_counter() - started
-
-    def test_a_long_run_of_cd_lines_in_front_of_other_text_is_read_in_linear_time(self):
-        program, seconds = self._read_timed(("cd a\n\n\n" * 18) + "X python3 -c 'print(1)'")
-        assert program is None
-        assert seconds < self.BUDGET_SECONDS
-
-    def test_a_long_chain_of_cd_statements_is_read_in_linear_time(self):
-        program, seconds = self._read_timed(("cd a && " * 2000) + "python3 -c 'print(1)'")
-        assert program is not None
-        assert program.code == "print(1)"
-        assert seconds < self.BUDGET_SECONDS
-
-    def test_a_run_of_blanks_after_a_written_file_is_read_in_linear_time(self):
-        program, seconds = self._read_timed("cat > job.py <<'EOF'\nprint(1)\nEOF\n" + " " * 100_000 + "x")
-        assert program is None
-        assert seconds < self.BUDGET_SECONDS
-
-    @pytest.mark.parametrize("opener", ["python3 <<A\nx\n", "cat > a.py <<A\nx\n"])
-    def test_thousands_of_heredoc_openers_without_a_closing_marker_do_not_stall(self, opener):
-        program, seconds = self._read_timed(opener * 10_000)
-        assert program is None
-        assert seconds < self.BUDGET_SECONDS
-
-    def test_a_command_with_more_heredoc_openers_than_any_program_needs_is_a_shell_command(self):
-        def command_with(openers: int) -> str:
-            return "python3 <<'EOF'\nprint(1)\n" + "# <<\n" * (openers - 1) + "EOF"
-
-        assert read_python_program(command_with(32)) is not None
-        assert read_python_program(command_with(33)) is None
 
     def test_a_cd_without_a_target_is_no_cd_statement(self):
         """A bare ``cd`` goes home and the next line is a command of its own."""

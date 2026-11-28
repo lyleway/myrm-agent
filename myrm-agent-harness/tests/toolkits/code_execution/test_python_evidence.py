@@ -55,6 +55,9 @@ class TestUnparsableText:
         assert python_evidence("x = 41\nprint('set', x_state") is None
         assert python_evidence("importing things (") is None
 
+    def test_comments_only_text_too_large_to_parse_has_no_opening_statement(self) -> None:
+        assert python_evidence("# " + "x" * 40_000) is None
+
 
 class TestHeredocOpeners:
     """A heredoc that writes a file parses as a comparison and a shift; its body may parse too."""
@@ -94,11 +97,11 @@ class TestHeredocOpeners:
         assert python_evidence("flags = 1 << MASK\nMASK\nimport os") is None
 
     def test_thousands_of_shifts_are_checked_in_one_pass(self) -> None:
-        # Just under the size the parser accepts. One pass takes a few hundredths of a second; checking every shift
-        # against every line takes most of a second.
+        # Just under the size the parser accepts. One pass takes about 0.05 s of CPU time; checking every shift against
+        # every line takes about 3 s. CPU time rather than wall time: a busy machine stretches the latter several-fold.
         text = "\n".join("a<<b" for _ in range(6000)) + "\nimport os"
         assert len(text) < 32_768
-        started = time.perf_counter()
+        started = time.process_time()
         reason = python_evidence(text)
-        assert time.perf_counter() - started < 0.4
+        assert time.process_time() - started < 1.0
         assert reason == "python statement: Import"
