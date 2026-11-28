@@ -1,6 +1,7 @@
-"""Code execution E2E — a real model runs a lone ``python3 -c`` through bash_code_execute_tool and returns what it printed.
+"""Code execution E2E — a real model runs a lone Python program through bash_code_execute_tool and returns what it printed.
 
-The program prints the start of a hash of a random token, so the text can only come from the program having run, and it has
+The program is given as a ``python3 -c`` command and as a ``python3`` heredoc, the two wrappers the tool reads as one Python
+program. It prints the start of a hash of a random token, so the text can only come from the program having run, and it has
 to be in the result of the first command the model was told to run: a model that retries another way would still answer.
 """
 
@@ -78,11 +79,13 @@ def perform_code_execution_agent(
     reason="E2E test requires BASIC_API_KEY environment variable",
 )
 class TestCodeExecutionE2E:
-    def test_agent_code_execution(self, client: TestClient, sent: list[list[dict[str, object]]]) -> None:
+    @pytest.mark.parametrize("wrapper", ("python_c", "heredoc"))
+    def test_agent_code_execution(self, client: TestClient, sent: list[list[dict[str, object]]], wrapper: str) -> None:
         token = uuid.uuid4().hex
         printed = hashlib.sha256(token.encode()).hexdigest()[:12]
-        command = f"python3 -c \"import hashlib; print(hashlib.sha256(b'{token}').hexdigest()[:12])\""
-        query = f"Use bash_code_execute_tool to run exactly: {command}. Return only the printed text."
+        program = f"import hashlib; print(hashlib.sha256(b'{token}').hexdigest()[:12])"
+        command = f'python3 -c "{program}"' if wrapper == "python_c" else f"python3 - <<'PY'\n{program}\nPY"
+        query = f"Use bash_code_execute_tool to run exactly:\n{command}\nReturn only the printed text."
         full_answer, collected_data = perform_code_execution_agent(client, query)
 
         assert len(collected_data) > 0
