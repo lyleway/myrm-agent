@@ -113,6 +113,19 @@ _DELEGATION_SURFACE = frozenset(
     }
 )
 
+# What a host gets for putting a real terminal in front of its user: the window, the handle and the way to open one.
+_TERMINAL_SURFACE = frozenset(
+    {
+        "DEFAULT_TERM",
+        "MAX_TERMINAL_DIMENSION",
+        "Terminal",
+        "TerminalSize",
+        "TerminalUnavailableError",
+        "open_terminal",
+        "terminal_supported",
+    }
+)
+
 # The smallest CLI a host can delegate to: one event line carrying the prompt it was given as its last argument.
 _FAKE_CLI = (
     'import json, sys\nprint(json.dumps({"type": "assistant", "content": "[cli] " + sys.argv[-1]}), flush=True)\n'
@@ -133,6 +146,26 @@ def test_api_delegation_submodule_is_exactly_the_committed_surface() -> None:
 def test_api_delegation_imports_without_the_acp_extra() -> None:
     """A host that installed the harness alone imports the surface; only a turn on an ACP agent needs the extra."""
     code = "import sys; sys.modules['acp'] = None; import myrm_agent_harness.api.delegation"
+
+    imported = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False)
+
+    assert imported.returncode == 0, imported.stderr
+
+
+@pytest.mark.api
+def test_api_terminal_submodule_is_exactly_the_committed_surface() -> None:
+    terminal = importlib.import_module("myrm_agent_harness.api.terminal")
+
+    assert set(terminal.__all__) == _TERMINAL_SURFACE
+    assert terminal.__all__ == sorted(terminal.__all__)
+    for name in terminal.__all__:
+        assert getattr(terminal, name) is not None
+
+
+@pytest.mark.api
+def test_api_terminal_imports_without_pywinpty() -> None:
+    """A host on any platform imports the surface; only opening a terminal on Windows needs pywinpty."""
+    code = "import sys; sys.modules['winpty'] = None; import myrm_agent_harness.api.terminal"
 
     imported = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False)
 

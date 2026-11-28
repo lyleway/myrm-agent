@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import signal
 
 import pytest
 
@@ -122,7 +123,7 @@ class TestProcessGroupKill:
         mock_process = MagicMock()
         mock_process.pid = 12345
         mock_process.returncode = None  # still running: a reaped shell is never signalled
-        mock_process.terminate = MagicMock()
+        mock_process.send_signal = MagicMock()
         mock_process.kill = MagicMock()
         mock_process.wait = AsyncMock(return_value=None)
 
@@ -137,7 +138,7 @@ class TestProcessGroupKill:
             ),
         ):
             await kill_process_tree(mock_process, is_windows=False, grace_period=1.0)
-            mock_process.terminate.assert_called_once()
+            mock_process.send_signal.assert_called_once_with(signal.SIGTERM)
             mock_killpg.assert_not_called()
 
     @pytest.mark.asyncio
@@ -249,7 +250,7 @@ class TestKillProcessTreeEdgeCases:
         mock_process = MagicMock()
         mock_process.pid = 12345
         mock_process.returncode = None  # still running: a reaped shell is never signalled
-        mock_process.terminate = MagicMock()
+        mock_process.send_signal = MagicMock()
         mock_process.kill = MagicMock()
         mock_process.wait = AsyncMock(side_effect=TimeoutError)
 
@@ -262,7 +263,7 @@ class TestKillProcessTreeEdgeCases:
             ),
         ):
             await kill_process_tree(mock_process, is_windows=False, grace_period=0.1)
-            mock_process.terminate.assert_called_once()
+            mock_process.send_signal.assert_called_once_with(signal.SIGTERM)
             mock_process.kill.assert_called_once()
 
     @pytest.mark.asyncio

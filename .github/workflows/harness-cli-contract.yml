@@ -6,7 +6,9 @@ name: Harness CLI contract
 # weekly, on demand, and before every harness release (harness-publish.yml calls this workflow; its wheels are not
 # uploaded while it is red). Codex is also run at the oldest version the runtime accepts, read from the code that
 # refuses older ones, so what is tested and what is accepted cannot drift apart. The checks that need no model gate
-# everything. The real turns need provider credentials:
+# everything, and so does the login a person runs in a terminal: each CLI's own login is started in a real terminal
+# as a named account on Linux, macOS and Windows and must reach its sign-in step without touching the user's home.
+# The real turns need provider credentials:
 # they run where the repository has CONTRACT_*_API_KEY secrets (dedicated keys with a provider-side spend limit) and
 # say so in the run when it has none, so a green run never passes for one that talked to a model.
 
@@ -14,14 +16,18 @@ on:
   pull_request:
     paths:
       - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/acp/**'
+      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/terminal/**'
       - 'myrm-agent-harness/tests/toolkits/acp/**'
+      - 'myrm-agent-harness/tests/toolkits/terminal/**'
       - '.github/workflows/harness-cli-contract.yml'
   push:
     branches:
       - main
     paths:
       - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/acp/**'
+      - 'myrm-agent-harness/src/myrm_agent_harness/toolkits/terminal/**'
       - 'myrm-agent-harness/tests/toolkits/acp/**'
+      - 'myrm-agent-harness/tests/toolkits/terminal/**'
       - '.github/workflows/harness-cli-contract.yml'
   schedule:
     - cron: '23 3 * * 1'
@@ -117,6 +123,7 @@ jobs:
           tests/toolkits/acp/runtime/cli/test_real_cli_argv_contract.py
           tests/toolkits/acp/runtime/cli/test_real_cli_login_contract.py
           tests/toolkits/acp/test_real_cli_login_flow.py
+          tests/toolkits/acp/test_real_cli_terminal_login.py
           tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py
           tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
@@ -126,6 +133,7 @@ jobs:
           tests/toolkits/acp/runtime/cli/test_real_cli_images.py
           tests/toolkits/acp/runtime/cli/test_real_claude_permission_prompt.py
           tests/toolkits/acp/runtime/cli/test_real_claude_turn_end.py
+          tests/toolkits/acp/runtime/cli/test_real_claude_sub_agent.py
           tests/toolkits/acp/runtime/codex/test_real_codex_protocol_contract.py
           tests/toolkits/acp/runtime/codex/test_real_codex_app_server.py
           tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
@@ -191,6 +199,56 @@ jobs:
           tests/toolkits/acp/runtime/codex/test_real_codex_protocol_contract.py
           tests/toolkits/acp/runtime/codex/test_real_codex_app_server.py
           tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
+
+  terminal-login:
+    name: Terminal login on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MYRM_CONTRACT_REQUIRE_CLIS: claude,codex,gemini,qwen
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d8db0a86d3d88f3017a4e6b8a1e2b234e7a0a1b5 # v4.0.0
+        with:
+          version: "0.12.7"
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      # The all extra carries the one that gives Windows its terminal.
+      - name: Install dependencies
+        run: uv sync --python 3.13 --locked --extra all --group dev
+
+      - name: Install the CLIs
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          retry() { for attempt in 1 2 3; do "$@" && return 0; sleep $((attempt * 15)); done; return 1; }
+          retry npm install --prefix cli @anthropic-ai/claude-code @openai/codex @google/gemini-cli @qwen-code/qwen-code
+          bin="$PWD/cli/node_modules/.bin"
+          if command -v cygpath >/dev/null 2>&1; then bin=$(cygpath -w "$bin"); fi
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Show the CLI versions
+        shell: bash
+        run: |
+          {
+            echo "### CLI versions under test on ${{ matrix.os }}"
+            for cli in claude codex gemini qwen; do
+              echo "- ${cli}: $("$cli" --version 2>&1 | head -n 1)"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the terminal login contract
+        run: uv run --no-sync pytest -m integration -q -ra --tb=short tests/toolkits/acp/test_real_cli_terminal_login.py
 
   real-turns:
     name: Real turns (provider credentials)
