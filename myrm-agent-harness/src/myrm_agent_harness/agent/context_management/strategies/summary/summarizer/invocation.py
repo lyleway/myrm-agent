@@ -11,6 +11,8 @@
 [OUTPUT]
 - _FallbackSummaryModel: _FallbackSummaryModel
 - _get_structured_llm_or_parser: _get_structured_llm_or_parser
+- _StreamLivenessCallback: Reset the progress tracker for every chunk a streaming model delivers, reasoning chunks included.
+- _liveness_config: The surrounding run's config plus the liveness handler, so a blocking summary call reports progress.
 - _redact_summary_fields: Apply credential and PII redaction to all text fields of a StructuredSummary.
 - _coerce_to_structured_summary: Normalize ``with_structured_output``/parser output into a ``StructuredSummary``.
 - _invoke_summary: _invoke_summary
@@ -23,9 +25,12 @@
 
 from __future__ import annotations
 
+from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.output_parsers import PydanticOutputParser
+from langchain_core.runnables import RunnableConfig, ensure_config
+from langchain_core.runnables.config import merge_configs
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.agent.config.llm_safety import normalize_messages
@@ -91,6 +96,30 @@ def _get_structured_llm_or_parser(
     except NotImplementedError:
         logger.warning(" Model does not support with_structured_output natively, degrading to PydanticOutputParser")
         return None, PydanticOutputParser(pydantic_object=_FallbackSummaryModel)
+
+
+class _StreamLivenessCallback(AsyncCallbackHandler):
+    """Tell the progress tracker the model is alive for every chunk it streams, a chunk of reasoning included.
+
+    A blocking call returns once, at its very end, so its result says nothing about liveness: without this the
+    inactivity limit caps the whole call instead of detecting a stall, and a reasoning model that thinks for a while
+    before it answers is cut off while it is still producing output.
+    """
+
+    def __init__(self, tracker: SummaryProgressTracker) -> None:
+        self._tracker = tracker
+
+    async def on_llm_new_token(self, token: str, **kwargs: object) -> None:
+        self._tracker.touch()
+
+
+def _liveness_config(tracker: SummaryProgressTracker) -> RunnableConfig:
+    """The config of the run the call belongs to plus the liveness handler.
+
+    The handler joins the callbacks of the surrounding run (tracing, a stream) instead of replacing them: a config
+    passed explicitly would otherwise cut the summary call off from a run it was part of.
+    """
+    return merge_configs(ensure_config(), {"callbacks": [_StreamLivenessCallback(tracker)]})
 
 
 _REDACT_SKIP_FIELDS = frozenset({"context_dump_path", "files_modified"})
@@ -161,7 +190,7 @@ async def _invoke_summary(
     else:
         messages = _build_summary_invocation_messages(prompt, cache_prefix_messages)
         tracker.touch()
-        response = await structured_llm.ainvoke(messages)  # type: ignore
+        response = await structured_llm.ainvoke(messages, config=_liveness_config(tracker))  # type: ignore
         tracker.touch()
         summary = _coerce_to_structured_summary(response, dump_path)
 
@@ -186,14 +215,15 @@ async def _stream_with_progress(
             raise NotImplementedError("astream did not return an async iterator")
         chunks: list[str] = []
         async for chunk in stream:
+            # A chunk of reasoning has no text yet and still shows the model is working.
+            tracker.touch()
             token = chunk.text if isinstance(chunk, BaseMessage) else str(chunk)
             if token:
                 chunks.append(token)
-                tracker.touch()
         return AIMessage(content="".join(chunks))
     except (NotImplementedError, TypeError, AttributeError):
         tracker.touch()
-        response = await llm.ainvoke(messages)
+        response = await llm.ainvoke(messages, config=_liveness_config(tracker))
         tracker.touch()
         return (
             response
