@@ -197,10 +197,11 @@ async def _ready_chat(url: str) -> AsyncIterator[McpChatSession]:
         yield chat
 
 
-async def _wait_until_the_turn_shows(chat: McpChatSession, printed: str, *, approve: bool) -> int:
-    """Wait until the page stops streaming with ``printed`` rendered; with ``approve`` on, press Approve as a user would.
+async def _wait_for_the_turn(chat: McpChatSession, printed: str, *, approve: bool, reloaded: bool) -> int:
+    """Wait until the page has stopped streaming and shows ``printed``.
 
-    Returns how many times Approve was pressed.
+    The live page shows it in the sample of the last answer, a reloaded page in the rendered chat. With ``approve`` on,
+    Approve is pressed on every card, as a user would. Returns how many times it was pressed.
     """
     deadline = time.monotonic() + TURN_WITHIN_SECONDS
     presses = 0
@@ -216,10 +217,11 @@ async def _wait_until_the_turn_shows(chat: McpChatSession, printed: str, *, appr
                 assert presses <= APPROVAL_PRESSES_AT_MOST, f"more approval presses than expected: {state}"
                 await asyncio.sleep(1.0)
                 continue
-        if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and state.get("rendered") is True:
+        shown = state.get("rendered") is True if reloaded else printed in str(state.get("sample") or "")
+        if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and shown:
             return presses
         await asyncio.sleep(1.5)
-    raise AssertionError(f"the rendered chat never showed {printed!r}: state={state}; approval presses={presses}")
+    raise AssertionError(f"the chat never showed {printed!r}: reloaded={reloaded}, state={state}; approval presses={presses}")
 
 
 @pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
@@ -272,9 +274,12 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         resolved = hint or str(started.get("chatId") or "").strip()
         assert resolved, f"Expected a chat id after the stream started: {started}"
         e2e_resource_ledger.register("chat", resolved)
-        await chat.navigate_to_chat(resolved, ui_base, timeout_sec=90.0)
 
-        presses = await _wait_until_the_turn_shows(chat, printed, approve=ask)
+        # The turn runs on the page that sent it, where the user answers the approval cards; the reload afterwards shows
+        # what the chat stored.
+        presses = await _wait_for_the_turn(chat, printed, approve=ask, reloaded=False)
+        await chat.navigate_to_chat(resolved, ui_base, timeout_sec=90.0)
+        await _wait_for_the_turn(chat, printed, approve=False, reloaded=True)
 
     assert printed in _stored_answer(resolved, api_base), "the stored answer lacks the line the program printed"
     steps = await _wait_stored(
