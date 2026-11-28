@@ -1,8 +1,9 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const mockSyncManagerGet = vi.fn();
 const mockSyncManagerSet = vi.fn();
+/** What the saved security policy is: `undefined` not known yet, `null` nothing saved, otherwise the saved value. */
+const mockStored = vi.hoisted(() => ({ value: null as Record<string, unknown> | null | undefined }));
 
 const stableT = (key: string) => key;
 
@@ -12,9 +13,13 @@ vi.mock('next-intl', () => ({
 
 vi.mock('@/services/config', () => ({
   getConfigSyncManager: () => ({
-    get: mockSyncManagerGet,
+    get: () => mockStored.value ?? null,
     set: mockSyncManagerSet,
   }),
+}));
+
+vi.mock('@/hooks/settings/useStoredConfig', () => ({
+  useStoredConfig: () => mockStored.value,
 }));
 
 vi.mock('@/services/config/types', () => ({}));
@@ -80,7 +85,7 @@ describe('SmartGuardStep', () => {
       { providerId: 'openai', model: 'gpt-4o' },
       { providerId: 'openai', model: 'gpt-4o-mini' },
     ];
-    mockSyncManagerGet.mockReturnValue(null);
+    mockStored.value = null;
   });
 
   it('renders with switch enabled by default', () => {
@@ -157,8 +162,8 @@ describe('SmartGuardStep', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it('uses DEFAULT_CONFIG when current security config is null', () => {
-    mockSyncManagerGet.mockReturnValue(null);
+  it('uses DEFAULT_CONFIG when no security config is saved', () => {
+    mockStored.value = null;
 
     render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
 
@@ -175,13 +180,13 @@ describe('SmartGuardStep', () => {
   });
 
   it('preserves existing config fields when saving', () => {
-    mockSyncManagerGet.mockReturnValue({
+    mockStored.value = {
       permissions: { read: true, write: true },
       approvalTimeoutSeconds: 60,
       autoReviewEnabled: false,
       autoReviewModel: null,
       customField: 'keep-me',
-    });
+    };
 
     render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
 
@@ -195,6 +200,68 @@ describe('SmartGuardStep', () => {
         customField: 'keep-me',
         autoReviewEnabled: true,
         autoReviewModel: 'openai/gpt-4o-mini',
+      }),
+    );
+  });
+
+  it('does not save defaults over a policy that is not known yet', () => {
+    mockStored.value = undefined;
+
+    render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
+
+    const enableBtn = screen.getByRole('button', { name: 'enable' });
+    expect(enableBtn).toBeDisabled();
+    fireEvent.click(enableBtn);
+
+    expect(mockSyncManagerSet).not.toHaveBeenCalled();
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('still lets the user skip while the policy is not known', () => {
+    mockStored.value = undefined;
+
+    render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'skip' }));
+
+    expect(onSkip).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds on the saved policy once it becomes known', () => {
+    mockStored.value = undefined;
+    const { rerender } = render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
+    expect(screen.getByRole('button', { name: 'enable' })).toBeDisabled();
+
+    mockStored.value = { permissions: { read: true, write: true }, approvalTimeoutSeconds: 60 };
+    rerender(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
+
+    const enableBtn = screen.getByRole('button', { name: 'enable' });
+    expect(enableBtn).toBeEnabled();
+    fireEvent.click(enableBtn);
+
+    expect(mockSyncManagerSet).toHaveBeenCalledWith(
+      'securityConfig',
+      expect.objectContaining({
+        permissions: { read: true, write: true },
+        approvalTimeoutSeconds: 60,
+        autoReviewEnabled: true,
+      }),
+    );
+  });
+
+  it('builds on the policy as it is at click time, not as it was when the step opened', () => {
+    mockStored.value = { permissions: { read: true, write: false }, approvalTimeoutSeconds: 60 };
+    render(<SmartGuardStep onComplete={onComplete} onSkip={onSkip} />);
+
+    // Another tab changes the policy after the step has rendered.
+    mockStored.value = { permissions: { read: true, write: true }, approvalTimeoutSeconds: 300 };
+    fireEvent.click(screen.getByRole('button', { name: 'enable' }));
+
+    expect(mockSyncManagerSet).toHaveBeenCalledWith(
+      'securityConfig',
+      expect.objectContaining({
+        permissions: { read: true, write: true },
+        approvalTimeoutSeconds: 300,
+        autoReviewEnabled: true,
       }),
     );
   });

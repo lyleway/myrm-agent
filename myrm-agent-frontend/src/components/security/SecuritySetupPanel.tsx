@@ -94,24 +94,16 @@ export function SecuritySetupPanel({ setupHints, urlCopied, onCopyWebhookUrl }: 
 
   useEffect(() => {
     let cancelled = false;
+    const syncManager = getConfigSyncManager();
 
-    const init = async () => {
-      const syncManager = getConfigSyncManager();
-      if (!syncManager.isInitialized) {
-        try {
-          await syncManager.initialize();
-        } catch (err) {
-          console.error('Failed to initialize config for security dashboard:', err);
-        }
-      }
-      if (!cancelled) {
+    // The editor opens on the saved repositories, never on an empty list standing in for ones the sync has not delivered
+    // yet: saving from that list would replace them. `ensureKeyLoaded` also waits for the manager's own start-up.
+    void syncManager.ensureKeyLoaded('securityDashboardSettings').then((known) => {
+      if (!cancelled && known) {
         loadRepos();
         setConfigReady(true);
       }
-    };
-
-    void init();
-    const syncManager = getConfigSyncManager();
+    });
     const unsubscribe = syncManager.subscribe('securityDashboardSettings', () => {
       loadRepos();
     });
