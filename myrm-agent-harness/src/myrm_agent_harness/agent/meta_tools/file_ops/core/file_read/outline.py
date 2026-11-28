@@ -21,8 +21,10 @@ are covered, an arrow function whose parameters continue on the next line is not
 parser: TypeScript/JavaScript generator functions (`function*`), `abstract class`, `const enum` and `declare`,
 `namespace` and `module` blocks are not listed either. Listing them takes a TypeScript parser, and `grep_tool` finds
 the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the first line, so a read
-that starts inside a block neither loses the headings after it nor lists its comments; headings nested in list items or
-block quotes are not listed.
+that starts inside a block neither loses the headings after it nor lists its comments. It is not a full Markdown
+parser: a fence line counts at any indentation, which is right inside list items but lets a lone fence line in an
+indented code block swallow the headings after it. Headings nested in list items or block quotes, and headings
+underlined with `=` or `-`, are not listed.
 """
 
 from __future__ import annotations
