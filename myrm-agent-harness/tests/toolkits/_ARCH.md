@@ -20,6 +20,7 @@ Mirrors `src/myrm_agent_harness/toolkits/<name>/` — one subdirectory per shipp
 | `mcp/` | `toolkits/mcp/` | MCP client pool；真实 loopback 服务器覆盖 TLS/mTLS、重定向防护、连接池熔断/单飞、工具枚举与会话重连 |
 | `memory/` | `toolkits/memory/` | Memory manager |
 | `openapi_bridge/` | `toolkits/openapi_bridge/` | Spec parsing / tool generation / HTTP executor |
+| `terminal/` | `toolkits/terminal/` | Real pty tests on POSIX; the real ConPTY suite runs on a Windows host only; the Windows adapter is also covered by a pywinpty double on every host |
 | `wiki/` | `toolkits/wiki/` | Wiki pipeline |
 | *(other subdirs)* | same-name under `src/.../toolkits/` | See disk listing |
 

@@ -72,8 +72,9 @@ def test_the_workflow_runs_every_real_binary_test_and_only_those() -> None:
     assert named - real == set(), "files the workflow runs that are not real-binary tests"
 
 
-def test_the_contract_job_installs_and_requires_the_binary_of_every_agent_of_the_registry() -> None:
-    job = _jobs()["contract"]
+@pytest.mark.parametrize("job_name", ["contract", "terminal-login"])
+def test_the_jobs_install_and_require_the_binary_of_every_agent_of_the_registry(job_name: str) -> None:
+    job = _jobs()[job_name]
     env = job["env"]
     assert isinstance(env, dict)
     required = set(str(env["MYRM_CONTRACT_REQUIRE_CLIS"]).split(","))
