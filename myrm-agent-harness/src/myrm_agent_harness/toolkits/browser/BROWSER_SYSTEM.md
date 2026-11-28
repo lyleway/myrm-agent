@@ -365,7 +365,7 @@ difflib.SequenceMatcher(None, prev_lines, curr_lines)
 - **Equal 段折叠**：长于阈值（默认 3 行；传了 `max_tokens` 且超出预算时自适应加大）的 unchanged 段折叠为首尾两行加摘要
 - **自适应退回完整快照**：上次至少 10 行、变化至少 6 行且超过上次行数的 60% 时，返回完整快照，而不是一份比原文还难读的 diff
 
-**三段式交互元素追踪**（按 `(role, name)` 对照两次快照的引用表）：
+**三段式交互元素追踪**（按引用对照两次快照：引用相同就是同一个元素，标签随文字变了也一样；同角色同名字的多个元素各自分开记）：
 ```
 --- New interactive: e0 (banner "Ad") ---
 --- Removed interactive: (button "Delete") ---

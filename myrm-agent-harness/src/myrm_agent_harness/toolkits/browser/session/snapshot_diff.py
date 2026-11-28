@@ -71,14 +71,14 @@ class SnapshotDiffEngine:
     def __init__(self) -> None:
         self._prev_normalized: list[str] = []
         self._prev_original: list[str] = []
-        self._prev_ref_map: dict[tuple[str, str], tuple[str, str]] = {}
+        self._prev_refs: dict[str, tuple[str, str]] = {}
         self._prev_hash: str = ""
         self._normalization_cache: dict[str, str] = {}
 
     def reset(self) -> None:
         self._prev_normalized.clear()
         self._prev_original.clear()
-        self._prev_ref_map.clear()
+        self._prev_refs.clear()
         self._prev_hash = ""
         self._normalization_cache.clear()
 
@@ -102,23 +102,19 @@ class SnapshotDiffEngine:
     def _compute_hash(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    @staticmethod
     def _track_interactive_changes(
-        self, prev_refs: dict[tuple[str, str], tuple[str, str]], current_refs: dict[str, RefInfo]
+        prev_refs: dict[str, tuple[str, str]], current_refs: dict[str, RefInfo]
     ) -> tuple[list[str], list[str], list[str]]:
-        current_ref_sigs = {(r.role, r.name) for r in current_refs.values()}
-
+        """Sort refs into new, removed and unchanged by the ref itself, which is the element's identity: a label can
+        change with the element's text, and several elements can share a role and a label."""
         new_interactive = [
-            f'{ref_id} ({info.role} "{info.name}")'
-            for ref_id, info in current_refs.items()
-            if (info.role, info.name) not in prev_refs
+            f'{ref_id} ({info.role} "{info.name}")' for ref_id, info in current_refs.items() if ref_id not in prev_refs
         ]
-
         removed_interactive = [
-            f'({role} "{name}")' for (role, name) in prev_refs if (role, name) not in current_ref_sigs
+            f'({role} "{name}")' for ref_id, (role, name) in prev_refs.items() if ref_id not in current_refs
         ]
-
-        unchanged_interactive = [ref_id for ref_id, info in current_refs.items() if (info.role, info.name) in prev_refs]
-
+        unchanged_interactive = [ref_id for ref_id in current_refs if ref_id in prev_refs]
         return new_interactive, removed_interactive, unchanged_interactive
 
     def _calculate_fold_threshold(self, max_tokens: int, estimated_tokens: int) -> int:
@@ -208,7 +204,7 @@ class SnapshotDiffEngine:
 
         # 1. Identical Fast Path (0ms, 0 token waste)
         if self._prev_hash and current_hash == self._prev_hash:
-            unchanged_refs = [ref_id for ref_id, _role in self._prev_ref_map.values()][:_MAX_UNCHANGED_DISPLAY]
+            unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
             diff_lines = [
                 "--- Snapshot diff ---",
                 _IDENTICAL_NOTICE,
@@ -232,7 +228,7 @@ class SnapshotDiffEngine:
 
         # Fast path 2: Normalized lines identical (lines longer than the comparison limit differ only past it)
         if self._prev_normalized and current_normalized == self._prev_normalized:
-            unchanged_refs = [ref_id for ref_id, _role in self._prev_ref_map.values()][:_MAX_UNCHANGED_DISPLAY]
+            unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
             diff_lines = [
                 "--- Snapshot diff ---",
                 _IDENTICAL_NOTICE,
@@ -256,7 +252,7 @@ class SnapshotDiffEngine:
 
         estimated_tokens = len(current_tree) // chars_per_token
         fold_threshold = self._calculate_fold_threshold(max_tokens, estimated_tokens)
-        interactive_changes = self._track_interactive_changes(self._prev_ref_map, current_refs)
+        interactive_changes = self._track_interactive_changes(self._prev_refs, current_refs)
 
         diff_text, added_count, removed_count, unchanged_count = self._render_diff(
             opcodes, self._prev_original, current_lines, interactive_changes, fold_threshold
@@ -306,5 +302,5 @@ class SnapshotDiffEngine:
         lines = aria_tree.split("\n")
         self._prev_original = lines
         self._prev_normalized = [self._normalize_line(line) for line in lines]
-        self._prev_ref_map = {(r.role, r.name): (ref_id, r.role) for ref_id, r in refs.items()}
+        self._prev_refs = {ref_id: (r.role, r.name) for ref_id, r in refs.items()}
         self._prev_hash = self._compute_hash(aria_tree)

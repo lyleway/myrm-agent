@@ -75,9 +75,41 @@ class TestSnapshotDiffEngine:
         engine = SnapshotDiffEngine()
         old_refs = {"e1": FakeRefInfo("button", "OK")}
         engine.update_baseline("button OK", old_refs)
-        new_refs = {"e2": FakeRefInfo("button", "OK")}
-        result = engine.compute_diff("button OK\nnew line", new_refs, max_tokens=0, chars_per_token=4).diff_text
-        assert "Unchanged interactive" in result
+        result = engine.compute_diff("button OK\nnew line", old_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1" in result
+
+    def test_an_element_keeps_its_ref_when_its_label_changes(self) -> None:
+        # A container is labelled by its text, so the label changes with the text; the ref, and so the element, stays.
+        engine = SnapshotDiffEngine()
+        old_refs = {"e1": FakeRefInfo("main", "A"), "e2": FakeRefInfo("button", "Buy")}
+        engine.update_baseline("main A\nbutton Buy", old_refs)
+        new_refs = {"e1": FakeRefInfo("main", "B A"), "e2": FakeRefInfo("button", "Buy")}
+        result = engine.compute_diff("main B A\nbutton Buy", new_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1, e2" in result
+        assert "New interactive" not in result
+        assert "Removed interactive" not in result
+
+    def test_a_re_created_element_is_new_and_the_old_one_removed(self) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("button Buy", {"e1": FakeRefInfo("button", "Buy")})
+        new_refs = {"e9": FakeRefInfo("button", "Buy")}
+        result = engine.compute_diff("button Buy\nnew line", new_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert 'New interactive: e9 (button "Buy")' in result
+        assert 'Removed interactive: (button "Buy")' in result
+        assert "Unchanged interactive" not in result
+
+    def test_elements_sharing_role_and_name_are_told_apart(self) -> None:
+        engine = SnapshotDiffEngine()
+        old_refs = {"e1": FakeRefInfo("link", "Open"), "e2": FakeRefInfo("link", "Open")}
+        engine.update_baseline("link Open\nlink Open", old_refs)
+        identical = engine.compute_diff("link Open\nlink Open", old_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1, e2" in identical
+        grown = {**old_refs, "e3": FakeRefInfo("link", "Open")}
+        result = engine.compute_diff(
+            "link Open\nlink Open\nlink Open", grown, max_tokens=0, chars_per_token=4
+        ).diff_text
+        assert 'New interactive: e3 (link "Open")' in result
+        assert "Unchanged interactive: e1, e2" in result
 
     def test_calculate_fold_threshold_zero_max_tokens(self) -> None:
         engine = SnapshotDiffEngine()

@@ -140,15 +140,15 @@ async def test_diff_detects_button_text_change(browser_session: BrowserSession) 
 @pytest.mark.integration
 @pytest.mark.slow
 @pytest.mark.asyncio
-async def test_diff_immune_to_ref_id_changes(browser_session: BrowserSession) -> None:
-    """Test 5: Diff is immune to ref ID renumbering (DOM recreation)."""
+async def test_diff_hands_over_the_new_ref_of_a_re_created_element(browser_session: BrowserSession) -> None:
+    """Test 5: A ref belongs to one element, so DOM the page re-creates comes with new refs and the diff names them."""
     html = "<!DOCTYPE html><html><body><button>Stable</button></body></html>"
 
     tab_id = await browser_session.new_tab("about:blank")
     tab_handle = browser_session._tab_controller._tabs[tab_id]
     await tab_handle.page.set_content(html)
     result_1 = await browser_session.snapshot(scope="full", diff=False)
-    ref_id_1 = result_1.aria_tree.split("[ref=")[1].split("]")[0] if "[ref=" in result_1.aria_tree else None
+    old_ref = next(ref for ref, info in result_1.refs.items() if info.role == "button")
     await tab_handle.page.evaluate("""
         const body = document.body;
         const content = body.innerHTML;
@@ -158,16 +158,15 @@ async def test_diff_immune_to_ref_id_changes(browser_session: BrowserSession) ->
     await tab_handle.page.wait_for_timeout(300)
 
     result_2 = await browser_session.snapshot(scope="full", diff=True)
-    ref_id_2 = result_2.aria_tree.split("[ref=")[1].split("]")[0] if "[ref=" in result_2.aria_tree else None
+    new_ref = next(ref for ref, info in result_2.refs.items() if info.role == "button")
 
     assert "--- Snapshot diff ---" in result_2.aria_tree
-    # Re-created identical DOM must read as "no change" (fast path) or as an unchanged interactive list.
-    assert "No DOM changes detected" in result_2.aria_tree or "Unchanged interactive" in result_2.aria_tree
-    assert "New interactive" not in result_2.aria_tree
-    assert "Removed interactive" not in result_2.aria_tree
+    assert new_ref != old_ref
+    assert f'New interactive: {new_ref} (button "Stable")' in result_2.aria_tree
+    assert 'Removed interactive: (button "Stable")' in result_2.aria_tree
 
-    print(" Test 5: Immune to ref ID changes")
-    print(f"Ref IDs: {ref_id_1} → {ref_id_2}")
+    print(" Test 5: A re-created element comes with its new ref")
+    print(f"Ref: {old_ref} → {new_ref}")
 
 
 @pytest.mark.integration
