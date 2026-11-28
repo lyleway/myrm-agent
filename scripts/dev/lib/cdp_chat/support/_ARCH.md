@@ -14,7 +14,7 @@ E2E 聊天自动化的底层辅助包：被测栈的 API/UI 地址与仅回环 H
 | `binding.py` | 核心 | 把聊天页绑定到被测后端：向页面写入运行时身份与 API base 的脚本，及读回校验（不一致即 fail-closed） | ✅ |
 | `readiness.py` | 核心 | 轮询被测各部分可接活：provider、后端健康、Chrome CDP、前端 dev server 首次编译 | ✅ |
 | `goal.py` | 核心 | 聊天的 Goal 状态（goal Chrome E2E 断言的证据）：持久化判据、读取与轮询、推动状态 | ✅ |
-| `page_js.py` | 辅助 | 在聊天页里 evaluate 的纯字符串脚本：页面与 bridge 探针、模型选择、关弹窗、重置聊天、E2E bridge 安装器、流 API 绑定 | ✅ |
+| `page_js.py` | 辅助 | 在聊天页里 evaluate 的纯字符串脚本：页面与 bridge 探针、模型选择、关弹窗（按弹窗上的「全部拒绝」只清别的聊天遗留的审批卡，屏幕上这条聊天自己的审批卡留给发消息的用例答）、重置聊天、E2E bridge 安装器、流 API 绑定 | ✅ |
 | `backend_log.py` | 辅助 | 定位被测栈的 `backend.log`，按偏移读取一次运行期间记录的内容，失败时转储 | ✅ |
 | `chat/` | 子包 | 聊天会话、落库消息证据、浏览器接管、agent-stream、澄清，见 [chat/_ARCH.md](chat/_ARCH.md) | — |
 | `config/` | 子包 | 全局配置记录读写与 E2E 固定配置，见 [config/_ARCH.md](config/_ARCH.md) | — |

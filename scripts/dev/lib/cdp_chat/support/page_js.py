@@ -172,9 +172,16 @@ DISMISS_MODALS_JS = """
   } catch (err) {
     return { ok: false, err: String(err), href: location.href };
   }
+  // The approval cards of the chat on screen are answered by the test that sent its message, and a fast model can
+  // park the turn behind one while the sender is still finishing; Reject all is for the cards of other chats.
+  const bridge = window.__MYRM_E2E_CHAT__;
+  const chatId = bridge?.turnSnapshot?.()?.chatId;
+  const ownCards = (bridge?.toolApprovalSnapshot?.()?.chatIds ?? []).includes(chatId);
+  const dismissible = ownCards
+    ? /稍后再说|Later|Skip for now|关闭|Dismiss|Not now|跳过|Skip/i
+    : /稍后再说|Later|Skip for now|关闭|Dismiss|Not now|跳过|Skip|全部拒绝|Reject all/i;
   Array.from(document.querySelectorAll('button')).forEach((b) => {
-    const text = (b.textContent || '').trim();
-    if (/稍后再说|Later|Skip for now|关闭|Dismiss|Not now|跳过|Skip|全部拒绝|Reject all/i.test(text)) {
+    if (dismissible.test((b.textContent || '').trim())) {
       b.click();
     }
   });
