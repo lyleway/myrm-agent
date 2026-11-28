@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import signal
+import time
 from collections.abc import AsyncIterator
 from unittest.mock import MagicMock, patch
 
@@ -57,6 +59,19 @@ async def test_a_command_that_ignores_terminate_is_killed_after_the_grace_period
 
 
 @pytest.mark.asyncio
+async def test_the_polite_signal_is_the_one_the_caller_names() -> None:
+    marker = "sleep 4713.14"
+    # The shell and the command it started both ignore SIGTERM: only the signal the caller names ends them before the grace period.
+    async with _shell(f"trap '' TERM; {marker}; echo never", marker) as process:
+        started = time.monotonic()
+        await kill_process_tree(process, is_windows=False, grace_period=30.0, terminate_signal=signal.SIGHUP)
+
+        assert time.monotonic() - started < 10.0
+        assert process.returncode == -signal.SIGHUP
+        assert not process_alive(marker)
+
+
+@pytest.mark.asyncio
 async def test_descendants_are_reaped_even_when_the_shell_exited_after_the_snapshot() -> None:
     marker = "sleep 4713.13"
     async with _shell(f"trap '' TERM; {marker}; echo never", marker) as process:
@@ -64,7 +79,7 @@ async def test_descendants_are_reaped_even_when_the_shell_exited_after_the_snaps
         gone = MagicMock(wraps=process)
         gone.pid = process.pid
         gone.returncode = None  # exited after the snapshot but not yet reaped, so its PID is still ours
-        gone.terminate.side_effect = ProcessLookupError
+        gone.send_signal.side_effect = ProcessLookupError
         gone.kill.side_effect = ProcessLookupError
         with patch.object(process_tree, "_descendants", return_value=[sleeper]):
             await kill_process_tree(gone, is_windows=False, grace_period=0.3)

@@ -112,6 +112,10 @@ computer-use = [
   "uiautomation>=2.0.29; sys_platform == 'win32'",  # Windows UI Automation 无障碍树 (perception/windows_ax.py)
   "pyobjc-framework-Quartz>=13.0; sys_platform == 'darwin'",  # macOS 原生 CGEvent（绕开 rubicon-objc arm64 缺陷）
 ]
+# toolkits/terminal/ - Windows ConPTY 伪终端（POSIX 用标准库 pty，无额外依赖）
+terminal = [
+  "pywinpty>=3.1.2; sys_platform == 'win32'",  # Windows 伪终端 (toolkits/terminal/windows.py)
+]
 # toolkits/web_fetch/ - L1 HTTP 爬取 + YouTube 字幕快路径
 web = [
   "curl_cffi>=0.17.0",               # L1 直接 HTTP 抓取、TLS 指纹、有界下载 (bounded_get.py) 与连接钉死 (connection_pin.py)
@@ -160,7 +164,7 @@ compiled-core-musl = [
 # END compiled-core-musl
 ]
 all = [
-  "myrm-agent-harness[acp,bedrock,browser,computer-use,image-processing,qdrant,retrieval,file-parsers,pdf-ocr,fastapi,observability,web]",
+  "myrm-agent-harness[acp,bedrock,browser,computer-use,image-processing,qdrant,retrieval,file-parsers,pdf-ocr,fastapi,observability,terminal,web]",
 ]
 
 [tool.uv]
@@ -285,6 +289,11 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # uiautomation / mss / pyautogui 只在 Windows 上安装（computer-use extra 里的 sys_platform == 'win32'），其他平台的类型检查环境里没有它们；仅在 computer_use 的 Windows 模块（perception/windows_ax.py、backends/windows/）中惰性导入。
 module = ["uiautomation", "mss", "mss.tools", "pyautogui"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# pywinpty 只在 Windows 上安装（terminal extra 里的 sys_platform == 'win32'），其他平台的类型检查环境里没有它；仅在 toolkits/terminal/windows.py 中惰性导入，用本地 Protocol 描述用到的部分。
+module = "winpty"
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

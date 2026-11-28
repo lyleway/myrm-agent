@@ -11,8 +11,10 @@ import asyncio
 import contextlib
 import os
 import shlex
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import cast
@@ -65,6 +67,28 @@ async def test_an_escaped_descendant_that_ignores_terminate_is_killed_after_the_
 
         assert process.returncode is not None
         assert not process_alive(marker)
+
+
+@pytest.mark.asyncio
+async def test_the_polite_signal_the_caller_names_reaches_the_group() -> None:
+    marker = "4721.05"
+    # The shell and the command it started both ignore SIGTERM: only the signal the caller names ends them before the grace period.
+    process = await asyncio.create_subprocess_exec(
+        "bash", "-c", f"trap '' TERM; sleep {marker}; echo never", start_new_session=True
+    )
+    try:
+        await wait_until(lambda: process_alive(marker))
+        started = time.monotonic()
+        await kill_process_tree(process, is_windows=False, grace_period=30.0, terminate_signal=signal.SIGHUP)
+
+        assert time.monotonic() - started < 10.0
+        assert process.returncode == -signal.SIGHUP
+        assert not process_alive(marker)
+    finally:
+        kill_marked(marker)
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
 
 
 @pytest.mark.asyncio
