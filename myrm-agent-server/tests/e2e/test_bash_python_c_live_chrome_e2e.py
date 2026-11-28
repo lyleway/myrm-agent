@@ -16,6 +16,7 @@ In every node the number is in the rendered chat and in the stored answer.
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import sys
 import time
@@ -73,12 +74,15 @@ _TURN_STATE_JS = """(() => {
   };
 })()"""
 
-# What the page holds when a turn does not end as expected: the answers in the store, the buttons a user could press, the text.
+# What the page holds when a turn does not end as expected: the answers in the store, the buttons (a leading ! marks a
+# disabled one) and the text of the open dialog, or the end of the page.
 _PAGE_DIAGNOSTIC_JS = """(() => {
   const snap = window.__MYRM_E2E_CHAT__?.turnSnapshot?.() ?? {};
-  const buttons = Array.from(document.querySelectorAll('button')).filter((btn) => !btn.disabled)
-    .map((btn) => (btn.textContent || '').trim()).filter((label) => label && label.length < 40);
-  return { answers: snap.assistantSamples ?? [], buttons: buttons.slice(0, 24), text: (document.body?.innerText || '').slice(-500) };
+  const buttons = Array.from(document.querySelectorAll('button'))
+    .map((btn) => (btn.disabled ? '!' : '') + (btn.textContent || '').trim()).filter((label) => label.length > 0 && label.length < 40);
+  const dialog = document.querySelector('[role=dialog], [role=alertdialog]');
+  const text = (dialog?.innerText || document.body?.innerText || '');
+  return { dialog: Boolean(dialog), answers: snap.assistantSamples ?? [], buttons: buttons.slice(0, 30), text: text.slice(-900) };
 })()"""
 
 # Several parked calls share one dialog with an Approve All button; a lone call has its own Approve button.
@@ -88,7 +92,7 @@ _CLICK_APPROVE_JS = """(() => {
   const approve = labelled(/^(Approve All|全部批准)$/) ?? labelled(/^(Approve|批准)$/);
   if (!approve) return { ok: false, err: 'approve-button-not-found' };
   approve.click();
-  return { ok: true };
+  return { ok: true, label: (approve.textContent || '').trim() };
 })()"""
 
 
@@ -215,7 +219,14 @@ async def _drive_the_turn(chat: McpChatSession, chat_id: str, api_url: str, prin
     """
     started = time.monotonic()
     presses = 0
+    cards = 0
+    last_click: object = None
     trace: list[str] = []
+
+    def note(text: str) -> None:
+        trace.append(f"{time.monotonic() - started:.0f}s {text}")
+        print(f"E2E_PYC_TURN: {trace[-1]}", flush=True)
+
     while time.monotonic() - started < TURN_WITHIN_SECONDS:
         heartbeat_once()
         state = await _page_state(chat, printed)
@@ -224,10 +235,20 @@ async def _drive_the_turn(chat: McpChatSession, chat_id: str, api_url: str, prin
             f"streaming={state.get('isStreaming')} cards={state.get('queueLen')} rendered={state.get('rendered')} stored={stored}"
         )
         if not trace or not trace[-1].endswith(seen):
-            trace.append(f"{time.monotonic() - started:.0f}s {seen}")
-            print(f"E2E_PYC_TURN: {trace[-1]}", flush=True)
-        if approve and int(str(state.get("queueLen") or 0)) > 0:
+            note(seen)
+        if int(str(state.get("queueLen") or 0)) != cards:
+            cards = int(str(state.get("queueLen") or 0))
+            held = http_json("GET", f"{api_url}/api/v1/security/allowlist/test/hitl-probe?chat_id={chat_id}")
+            pending = held.get("pending_interrupt_events") if isinstance(held, dict) else held
+            page = await chat.evaluate(_PAGE_DIAGNOSTIC_JS, intent=EvaluateIntent.BRIDGE_POLL)
+            note(
+                f"cards now {cards}: page={page}; pending={json.dumps(pending, default=str)[:1500]}; bash steps: {_outline(_stored_bash_steps(chat_id, api_url))}"
+            )
+        if approve and cards > 0:
             clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
+            if clicked != last_click:
+                note(f"approve -> {clicked}")
+                last_click = clicked
             if isinstance(clicked, dict) and clicked.get("ok") is True:
                 presses += 1
                 assert presses <= APPROVAL_PRESSES_AT_MOST, f"more approval presses than expected: {trace}"
