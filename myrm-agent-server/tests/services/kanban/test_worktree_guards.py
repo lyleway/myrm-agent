@@ -1,0 +1,131 @@
+"""The guards of the kanban worktree flows that only a real repository shows.
+
+[INPUT]
+- app.services.kanban.task_runner.worktree (POS: create / merge / clean up a task's worktree)
+
+[OUTPUT]
+- Real ``git`` runs: a task's worktree is kept out of the repository's status and creating it twice is harmless; a
+  target branch git could read as an option neither commits the worktree nor reaches git; a task that changed nothing
+  never switches the branch the user has checked out; a worktree that is already gone counts as cleaned up; a failed
+  commit count never skips a merge.
+
+[POS]
+Behaviour tests for ``lifecycle``, ``cleanup`` and ``merge``: each case pins one decision that the end state alone does
+not show (a status the user sees, a branch the user is on, a commit nobody asked for).
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from myrm_agent_harness.api import InMemoryKanbanStore
+from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask
+
+from app.services.kanban.task_runner.worktree import cleanup_worktree, create_worktree, merge_task_worktree
+from app.services.kanban.task_runner.worktree import merge as merge_module
+from app.services.kanban.task_runner.worktree.lifecycle import worktree_dir
+from app.services.kanban.task_runner.worktree.merge import _branch_has_commits, _ensure_target_branch_checked_out
+
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+
+
+def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=False, timeout=30)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    for args in (
+        ("init", "-q", "-b", "main"),
+        ("config", "user.email", "test@example.com"),
+        ("config", "user.name", "Test User"),
+        ("config", "commit.gpgsign", "false"),
+    ):
+        _git(root, *args)
+    (root / "a.txt").write_text("v1\n", encoding="utf-8")
+    _git(root, "add", ".")
+    assert _git(root, "commit", "-q", "-m", "initial").returncode == 0
+    return root
+
+
+async def _task(store: InMemoryKanbanStore, base: Path, branch: str, task_id: str = "taskAAAA") -> KanbanTask:
+    await store.save_board(KanbanBoard(board_id="b1", name="Board"))
+    return await store.save_task(
+        KanbanTask(task_id=task_id, board_id="b1", title="Task", workspace_path=str(base), branch=branch)
+    )
+
+
+async def test_a_created_worktree_is_kept_out_of_the_repository_status(repo: Path) -> None:
+    created = await create_worktree(str(repo), "main", "taskAAAA")
+
+    assert isinstance(created, str)
+    assert _git(repo, "status", "--porcelain").stdout == ""
+    assert "/.worktrees/" in (repo / ".git" / "info" / "exclude").read_text()
+
+
+async def test_creating_the_worktree_of_a_task_twice_answers_with_the_same_directory(repo: Path) -> None:
+    first = await create_worktree(str(repo), "main", "taskAAAA")
+    second = await create_worktree(str(repo), "main", "taskAAAA")
+
+    assert isinstance(first, str)
+    assert second == first
+
+
+async def test_a_target_branch_git_could_read_as_an_option_never_commits_the_worktree(repo: Path) -> None:
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "-bad")
+    created = await create_worktree(str(repo), "-bad", task.task_id)
+    assert created == worktree_dir(str(repo), "-bad", task.task_id)
+    (Path(created) / "work.txt").write_text("edit", encoding="utf-8")
+    head = _git(Path(created), "rev-parse", "HEAD").stdout
+
+    outcome = await merge_task_worktree(store, task)
+
+    assert outcome == (False, [])
+    assert _git(Path(created), "rev-parse", "HEAD").stdout == head
+    assert _git(Path(created), "status", "--porcelain").stdout.strip() == "?? work.txt"
+
+
+async def test_a_task_that_changed_nothing_never_switches_the_branch_the_user_is_on(repo: Path) -> None:
+    _git(repo, "branch", "release")
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "release")
+    assert isinstance(await create_worktree(str(repo), "release", task.task_id), str)
+
+    outcome = await merge_task_worktree(store, task)
+
+    assert outcome == (True, [])
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() == "main"
+    assert not Path(worktree_dir(str(repo), "release", task.task_id)).exists()
+
+
+async def test_a_worktree_that_is_already_gone_counts_as_cleaned_up(repo: Path) -> None:
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "main")
+
+    assert await cleanup_worktree(store, task, force=True) is True
+
+
+async def test_a_commit_count_that_cannot_be_read_never_skips_a_merge(repo: Path) -> None:
+    assert await _branch_has_commits(str(repo), "no-such-branch", "main") is True
+
+
+@pytest.mark.parametrize("name", ["-x", "--detach", "a..b", ""])
+async def test_a_target_branch_git_could_read_as_an_option_is_refused_before_git_starts(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    started: list[object] = []
+
+    async def spy(*args: object, **_kwargs: object) -> None:
+        started.append(args)
+        raise RuntimeError("git must not run for an unusable branch name")
+
+    monkeypatch.setattr(merge_module, "run_git", spy)
+
+    assert await _ensure_target_branch_checked_out(str(repo), name) is False
+    assert started == []

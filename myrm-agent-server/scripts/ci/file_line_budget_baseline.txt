@@ -65,7 +65,6 @@ app/core/memory/adapters/setup.py
 app/core/skills/creation/service.py
 app/core/utils/chat_utils.py
 app/core/utils/errors.py
-app/core/utils/git_worktree.py
 app/database/dto.py
 app/database/models/memory.py
 app/database/repositories/agent_repo.py
