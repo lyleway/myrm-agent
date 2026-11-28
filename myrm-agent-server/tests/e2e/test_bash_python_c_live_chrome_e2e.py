@@ -5,8 +5,8 @@ a program that really ran can know. Two nodes run the turn through the real UI, 
 
 - ``alone``: the command is the ``python3 -c`` program. The bash tool must run it and must not refuse it.
 - ``behind_touch``: the command creates a file and then runs the program (``touch <file> && python3 -c ...``). The bash tool
-  does not run a ``python -c`` that is not the whole command, so the refusal text has to reach the model as a tool result and
-  the model has to send the two parts one by one: the file exists in the chat's workspace afterwards.
+  does not run a ``python -c`` that is not the whole command: the chat stores that step as failed, with the refusal as its
+  error, and the model has to send the two parts one by one, so the file exists in the chat's workspace afterwards.
 
 Either way the number is in the rendered chat and in the stored answer.
 """
@@ -14,7 +14,6 @@ Either way the number is in the rendered chat and in the stored answer.
 from __future__ import annotations
 
 import asyncio
-import json
 import random
 import sys
 import time
@@ -43,6 +42,7 @@ from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_pag
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 
+BASH_TOOL = "bash_code_execute_tool"
 REFUSAL = "Python inline execution: send `python -c` alone as the whole command"
 TURN_WITHIN_SECONDS = 240.0
 STORED_WITHIN_SECONDS = 60.0
@@ -108,13 +108,29 @@ def _prompt(command: str, file_name: str | None) -> str:
     )
 
 
-def _stored_steps(chat_id: str, api_url: str) -> list[dict[str, object]]:
-    """The progress steps the stored assistant messages of a chat record, in order."""
+def _stored_bash_steps(chat_id: str, api_url: str) -> list[dict[str, object]]:
+    """The bash steps the stored assistant messages of a chat record, in order."""
     return [
         step
         for message in fetch_chat_messages(chat_id, api_url=api_url)
         for step in (message.get("metadata") or {}).get("progressSteps", [])
+        if step.get("tool_name") == BASH_TOOL
     ]
+
+
+def _code(step: dict[str, object]) -> str:
+    items = step.get("items")
+    first = items[0] if isinstance(items, list) and items else None
+    return str(first.get("code") or "") if isinstance(first, dict) else ""
+
+
+def _refused(steps: list[dict[str, object]]) -> list[dict[str, object]]:
+    """The steps the bash tool refused with the ``python -c`` rule: a failed step whose error carries the rule's text."""
+    return [step for step in steps if step.get("status") == "error" and REFUSAL in str(step.get("error") or "")]
+
+
+def _outline(steps: list[dict[str, object]]) -> str:
+    return "; ".join(f"{step.get('status') or 'ok'}: {_code(step)[:90]!r}" for step in steps)
 
 
 def _stored_answer(chat_id: str, api_url: str) -> str:
@@ -126,15 +142,15 @@ def _stored_answer(chat_id: str, api_url: str) -> str:
     return answers[-1] if answers else ""
 
 
-async def _wait_stored(chat_id: str, api_url: str, ready: Callable[[str], bool]) -> str:
-    """The chat stores its steps when the turn ends, a moment after the page stops streaming: the steps' JSON once ``ready`` accepts it."""
+async def _wait_stored(chat_id: str, api_url: str, ready: Callable[[list[dict[str, object]]], bool]) -> list[dict[str, object]]:
+    """The chat stores its steps when the turn ends, a moment after the page stops streaming: the bash steps once ``ready`` accepts them."""
     deadline = time.monotonic() + STORED_WITHIN_SECONDS
-    steps_json = json.dumps(_stored_steps(chat_id, api_url), ensure_ascii=False)
-    while not ready(steps_json) and time.monotonic() < deadline:
+    steps = _stored_bash_steps(chat_id, api_url)
+    while not ready(steps) and time.monotonic() < deadline:
         heartbeat_once()
         await asyncio.sleep(2.0)
-        steps_json = json.dumps(_stored_steps(chat_id, api_url), ensure_ascii=False)
-    return steps_json
+        steps = _stored_bash_steps(chat_id, api_url)
+    return steps
 
 
 @asynccontextmanager
@@ -227,12 +243,18 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         await _wait_until_the_turn_shows(chat, printed)
 
     assert printed in _stored_answer(resolved, api_base), "the stored answer lacks the line the program printed"
-    steps_json = await _wait_stored(resolved, api_base, lambda text: printed in text and (REFUSAL in text) == behind_touch)
-    assert printed in steps_json, f"no stored bash step carries the program's output: {steps_json[:1500]}"
-    assert (REFUSAL in steps_json) == behind_touch, (
-        f"refusal stored: {REFUSAL in steps_json}, expected {behind_touch}: {steps_json[:1500]}"
+    steps = await _wait_stored(
+        resolved,
+        api_base,
+        lambda found: bool(_refused(found)) if behind_touch else any(_code(step) == program for step in found),
     )
+    refused = _refused(steps)
     if behind_touch:
+        assert refused, f"the bash tool never refused the compound command: {_outline(steps)}"
         assert (workspace / file_name).exists(), (
             f"{file_name} is missing from {workspace}: {sorted(p.name for p in workspace.iterdir())}"
         )
+    else:
+        assert not refused, f"the bash tool refused the program that stands alone: {_outline(steps)}"
+        assert all(step.get("status") != "error" for step in steps), f"a bash step failed: {_outline(steps)}"
+        assert any(_code(step) == program for step in steps), f"the model never ran the program as written: {_outline(steps)}"
