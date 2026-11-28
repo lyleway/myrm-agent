@@ -24,6 +24,7 @@ pytest_plugins = [
     "tests.support.chat_fence_isolation",
     "tests.support.allowlist_isolation",
     "tests.support.honest_resolver",
+    "tests.support.github_annotations",
 ]
 
 # Run at import time to isolate harness tests as well
