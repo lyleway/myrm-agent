@@ -62,7 +62,7 @@ async def test_frontmatter_auto_fix_uses_publish_gate(
     await linter._auto_fix_issue(issue)
 
     publish_mock.assert_awaited_once()
-    args = publish_mock.await_args.args
+    args = publish_mock.await_args_list[-1].args
     assert args[2] == "gate/fix-type"
 
 
@@ -96,7 +96,7 @@ async def test_link_enrichment_uses_publish_gate(
     count = await linter._discover_connections()
     assert count >= 1
     publish_mock.assert_awaited()
-    rel = publish_mock.await_args.args[2]
+    rel = publish_mock.await_args_list[-1].args[2]
     assert rel.lower() == "alpha"
 
 
@@ -166,7 +166,8 @@ async def test_reindex_after_move_preserves_publish_status(wiki_structure: WikiS
     )
     assert reindexed == 1
     assert await indexer.search("Move-safe", limit=5)
-    assert await indexer.search("Old/Topic", limit=5) == []
+    # The moved page still shares the word "topic" with its old name; what must be gone is the old name's own row.
+    assert "old/topic" not in [name.lower() for name, _score in await indexer.search("Old/Topic", limit=5)]
 
     saved = new_path.read_text(encoding="utf-8")
     metadata, _body = parse_frontmatter(saved)

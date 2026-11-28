@@ -25,3 +25,9 @@ Wiki vault 域子包 — 路径 SSOT、生命周期、导出与 git 钩子。
 - `app.services.wiki.obsidian.export` — `build_obsidian_vault_zip` (POS: Obsidian vault ZIP presets)
 - `app.core.cron` — vault git snapshot 定时触发
 - `myrm_agent_harness.api::resolve_data_dir` — 状态根（`resolver.py` 的 legacy 沙箱 wiki 目录）
+
+## 已知边界
+
+同一 vault 在进程里有两套运行时：智能体路径（`SkillAgent._create_wiki_tools`，索引器不带向量库与 embedding，词法单臂：任一词匹配加 BM25）与存档器路径（`service.get_wiki_archiver`，索引器带管理器的向量库与 embedding，混合检索）。同一问题经两个入口的召回可以不同；编译 worker 槽按 vault 目录，先入队者的配置生效。
+
+归并为每个 agent 与 vault 唯一一套结构、编译器、检索引擎、索引器，需先定编译所用模型与向量臂归属，涉及 15 个获取点；该改动未做。重开条件：出现编译配置因入队时序而错的真实报障，或两个入口的召回差异被量化到影响答案。

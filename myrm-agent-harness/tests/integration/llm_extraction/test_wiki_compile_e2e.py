@@ -91,7 +91,6 @@ async def test_compile_all_full_pipeline_real_llm(tmp_path, basic_llm) -> None:
     config = WikiConfig(
         enable_backlinks=False,
         enable_directory_sidecars=False,
-        enable_semantic_search=False,
         enable_hybrid_search=False,
     )
     compiler = WikiCompiler(

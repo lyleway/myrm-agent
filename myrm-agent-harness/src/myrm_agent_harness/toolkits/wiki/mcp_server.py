@@ -9,7 +9,7 @@ Model Context Protocol.
 - mcp.server.mcpserver::MCPServer (POS: MCP SDK server to attach tools to)
 - langchain_core.tools::BaseTool (POS: LangChain tool interface — invoked via ainvoke so this adapter holds zero engine logic)
 - toolkits.wiki.wiki_tool_descriptions::resolve_wiki_*_description (POS: Tool descriptions shared with the LangChain tools)
-- toolkits.wiki.source_loader::looks_like_local_path (POS: The exact predicate the ingest tool uses to take a source for a local file)
+- toolkits.wiki.source_loader::looks_like_path (POS: The exact predicate the ingest tool uses to take a source for a local file path; judged on the text, so a path with a file and one without get the same answer)
 
 [OUTPUT]
 - register_wiki_mcp_tools: attach wiki_query/wiki_ingest/wiki_apply MCP tools to any MCPServer
@@ -33,7 +33,7 @@ from langchain_core.tools import BaseTool
 from mcp.server.mcpserver import MCPServer
 from mcp.types import TextContent
 
-from .source_loader import looks_like_local_path
+from .source_loader import looks_like_path
 from .wiki_tool_descriptions import (
     resolve_wiki_apply_description,
     resolve_wiki_ingest_description,
@@ -55,7 +55,8 @@ WikiToolsResolver = Callable[[], dict[str, BaseTool] | None]
 _WIKI_UNAVAILABLE_MESSAGE = "Error: Wiki knowledge base is not available in the current context."
 _LOCAL_PATH_REFUSED_MESSAGE = (
     "Rejected: local file paths are not supported on the MCP surface. "
-    "Pass the document content as raw text, or a public URL instead."
+    "Pass the document content as raw text, or a public URL instead; "
+    "raw text that starts like a path needs a title line above it."
 )
 
 
@@ -140,8 +141,9 @@ def register_wiki_mcp_tools(
             return [TextContent(type="text", text=_WIKI_UNAVAILABLE_MESSAGE)]
         # Trusted-surface narrowing: the LangChain tool also accepts local file
         # paths (trusted for in-process agents); remote MCP callers must not
-        # read arbitrary server-side files through the wiki pipeline.
-        if looks_like_local_path(source):
+        # read arbitrary server-side files through the wiki pipeline, nor learn
+        # which files exist: the verdict is on the text, never on the file.
+        if looks_like_path(source):
             return [TextContent(type="text", text=_LOCAL_PATH_REFUSED_MESSAGE)]
         return await _invoke_tool(
             tools,

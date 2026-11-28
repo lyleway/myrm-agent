@@ -2,19 +2,19 @@
 
 [INPUT]
 - sqlite3 (POS: standard library database)
-- myrm_agent_harness.toolkits.retriever.embedding.window_policy::EmbedInputTooLargeError (POS: embedding input window violation)
 - myrm_agent_harness.toolkits.retriever.fusion_strategies::rrf_fusion (POS: result fusion strategy)
-- myrm_agent_harness.utils.db.fts5::fts5_auto_heal, relevance_from_rank (POS: FTS5 corruption auto-heal and rank relevance)
+- myrm_agent_harness.utils.db.fts5::relevance_from_rank (POS: FTS5 rank relevance)
+- myrm_agent_harness.utils.db.fts5_health::fts5_auto_heal (POS: FTS5 corruption auto-heal)
 - ..core.config::WikiConfig (POS: wiki configuration center)
 - ..core.frontmatter_contract::WikiPublishStatus (POS: publish_status SSOT)
 - .fts_federation::MAX_FEDERATED_DATABASES, attached_tables (POS: shared index discovery)
 - .graph_tables::concept_rows_filter (POS: which index rows are concept pages)
 - .sidecar_index::_SIDECAR_PREFIX (POS: L0/L1 sidecar index operations)
-- .tokenizer::FTS_TOKENIZER, tokenize_for_fts (POS: table tokenizer and FTS5 query tokenizer)
+- .tokenizer::FTS_TOKENIZER, tokenize_for_fts (POS: table tokenizer and FTS5 query builder, every-term or any-term)
 - .vector_chunks::collapse_vector_hits (POS: L2 chunk vector hit collapsing)
 
 [OUTPUT]
-- FtsSearchMixin: FTS5 + vector search/get_truth with the publish_status gate for WikiIndexer; vector hits under another spelling collapse onto the page key
+- FtsSearchMixin: FTS5 + vector search/get_truth with the publish_status gate for WikiIndexer; the text match takes any question term and ranks by BM25 unless a vector arm also runs, which keeps the every-term match; vector hits under another spelling collapse onto the page key, and a failing vector arm leaves the text match's pages
 - search_published_index: read-only top published pages of an index file the caller does not own
 - index_has_pages: whether such an index file holds any concept page row, so a caller can tell an index that was never filled from a query that matched nothing
 - WIKI_FTS_COLUMNS: columns of the wiki_fts table
@@ -39,11 +39,9 @@ import os
 import sqlite3
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.retriever.embedding.window_policy import (
-    EmbedInputTooLargeError,
-)
 from myrm_agent_harness.toolkits.retriever.fusion_strategies import rrf_fusion
-from myrm_agent_harness.utils.db.fts5 import fts5_auto_heal, relevance_from_rank
+from myrm_agent_harness.utils.db.fts5 import relevance_from_rank
+from myrm_agent_harness.utils.db.fts5_health import fts5_auto_heal
 
 from ..core.config import WikiConfig
 from ..core.frontmatter_contract import WikiPublishStatus
@@ -167,18 +165,28 @@ class FtsSearchMixin:
             results.append((row["concept_name"], relevance_from_rank(row["rank"]) * decay))
         return results
 
+    def _vector_arm(self) -> tuple[VectorStoreProtocol, EmbeddingProtocol] | None:
+        """The vector store and embedding a page search also queries; None when the text match is the only arm."""
+        if self._config.enable_hybrid_search and self._vector and self._embedding:
+            return self._vector, self._embedding
+        return None
+
     async def search(self, query: str, limit: int = 5, offset: int = 0) -> list[tuple[str, float]]:
         """
         Search the index and return (concept_name, score).
-        If Hybrid Search is enabled, performs FTS5 + Vector search and fuses via RRF.
+        With a vector arm, performs FTS5 + Vector search and fuses via RRF; the text match needs every term, and
+        the vector arm covers a question the terms do not all appear in. Without one, the text match is the only
+        arm: it takes a page that has any term and ranks by BM25, so a long question still finds its page.
         Returns a sorted list by score (higher is better).
         """
         safe_query = query.replace('"', "").replace("'", "").strip()
         if not safe_query:
             return []
 
+        vector_arm = self._vector_arm()
+
         # 1. FTS5 Search
-        fts_query = tokenize_for_fts(safe_query)
+        fts_query = tokenize_for_fts(safe_query, match_any=vector_arm is None)
 
         def sync_fts_search() -> list[tuple[str, float]]:
             if not fts_query:
@@ -199,24 +207,22 @@ class FtsSearchMixin:
 
         fts_results = await asyncio.to_thread(sync_fts_search)
 
-        # 2. Vector Search (if enabled)
+        # 2. Vector Search (if enabled). Whatever goes wrong here, including a question too long to embed, leaves
+        # the text match's pages as the answer: a question is not worth losing them.
         vec_results: list[tuple[str, float]] = []
-        if self._config.enable_hybrid_search and self._vector and self._embedding:
+        if vector_arm:
+            vector, embedding = vector_arm
             await self._ensure_collection()
             try:
-                query_vec = await self._embedding.embed(query)
+                query_vec = await embedding.embed(query)
                 # Note: VectorStore search doesn't natively support offset, we slice the result
                 search_limit = limit + offset
-                search_res = await self._vector.search(
-                    self._collection_name, query_vector=query_vec, limit=search_limit
-                )
+                search_res = await vector.search(self._collection_name, query_vector=query_vec, limit=search_limit)
                 for res in search_res[offset:]:
                     candidate = str(res.document.metadata.get("concept_name", res.document.id))
                     if self._is_sidecar_entry(candidate):
                         continue
                     vec_results.append((candidate, res.score))
-            except EmbedInputTooLargeError:
-                raise
             except Exception as e:
                 logger.error(f"Wiki vector search failed: {e}")
 
@@ -233,7 +239,7 @@ class FtsSearchMixin:
             vec_results = await asyncio.to_thread(sync_filter_vec, vec_results)
 
         # 3. Hybrid Fusion (RRF)
-        if self._config.enable_hybrid_search and self._vector and self._embedding:
+        if vector_arm:
             if fts_results or vec_results:
                 final_results = rrf_fusion([fts_results, vec_results], k=getattr(self._config, "rrf_k", 60))
             else:

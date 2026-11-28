@@ -5,8 +5,8 @@
 - .pipeline.compiler::WikiCompiler (POS: Wiki compilation core engine)
 - .retrieval.query::WikiQueryEngine (POS: Wiki query and enhancement engine)
 - .core.structure::WikiStructure (POS: Wiki file system abstraction layer)
-- .source_loader::fetch_url_markdown, read_local_file, looks_like_local_path (POS: Readable text of a URL or local file for ingestion)
-- .ingest_chunking::split_if_large (POS: Cuts a large document into compile-sized raw/ sources)
+- .source_loader::fetch_url_markdown, read_local_file, resolve_local_source (POS: Readable text of a URL or local file for ingestion; the file a path-like source names)
+- .ingest_chunking::split_if_large, IngestTooLargeError (POS: Cuts a large document into compile-sized raw/ sources; refuses one beyond the ingest limits)
 - .wiki_tool_descriptions::resolve_wiki_ingest_description, resolve_wiki_query_description, resolve_wiki_apply_description (POS: Localized tool descriptions)
 
 [OUTPUT]
@@ -25,6 +25,7 @@ Query metadata forwards layered citations, asset hit metadata, and read-time evi
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 from pathlib import Path
 from typing import Annotated
@@ -35,7 +36,7 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .core.frontmatter_contract import WikiProvenance
 from .core.structure import WikiStructure
-from .ingest_chunking import split_if_large
+from .ingest_chunking import IngestTooLargeError, split_if_large
 from .pipeline.apply import (
     WikiApplyError,
     WikiApplyOp,
@@ -50,7 +51,7 @@ from .retrieval.source_citations import (
     build_wiki_query_sources,
     format_evidence_cards_context,
 )
-from .source_loader import SourceLoadError, fetch_url_markdown, looks_like_local_path, read_local_file
+from .source_loader import SourceLoadError, fetch_url_markdown, read_local_file, resolve_local_source
 from .wiki_tool_descriptions import (
     resolve_wiki_apply_description,
     resolve_wiki_ingest_description,
@@ -126,7 +127,7 @@ def create_wiki_agent_tools(
                     publish_url_markdown_ingress,
                 )
 
-                chunks = split_if_large(content, full_path)
+                chunks = await asyncio.to_thread(split_if_large, content, full_path)
                 ingested_count = 0
                 display_path = full_path
 
@@ -165,10 +166,9 @@ def create_wiki_agent_tools(
                 logger.info(f"Ingested {ingested_count} chunk(s) for: {display_path}")
                 suffix = f" ({ingested_count} chunks)" if ingested_count > 1 else ""
                 return f"Successfully ingested document: {display_path}{suffix}. Compilation queued."
-            elif looks_like_local_path(source):
-                src_path = Path(source)
+            elif (src_path := await resolve_local_source(source)) is not None:
                 content = await read_local_file(src_path)
-                filename = filename or src_path.name
+                filename = filename or Path(source.strip()).name
                 if not filename.endswith(".md"):
                     filename = Path(filename).stem + ".md"
             else:
@@ -185,7 +185,7 @@ def create_wiki_agent_tools(
             else:
                 full_path = filename
 
-            chunks = split_if_large(content, full_path)
+            chunks = await asyncio.to_thread(split_if_large, content, full_path)
             ingested_count = 0
 
             from myrm_agent_harness.toolkits.wiki.pipeline.raw_gate import (
@@ -233,7 +233,7 @@ def create_wiki_agent_tools(
             suffix = f" ({ingested_count} chunks)" if ingested_count > 1 else ""
             return f"Successfully ingested document: {full_path}{suffix}. Compilation queued."
 
-        except SourceLoadError as exc:
+        except (SourceLoadError, IngestTooLargeError) as exc:
             logger.warning(f"Nothing to ingest from {source[:100]}: {exc}")
             return f"Failed to ingest document: {exc}"
         except Exception as e:

@@ -1,9 +1,9 @@
 """Sealed bidirectional refusal-gate benchmark for WikiQueryEngine.
 
 Sealed confirmation set: refusal cases MUST refuse, answer cases MUST answer.
-An invalid threshold configuration MUST fail closed to refused. Mirrors the
-gbrain 5-question acceptance philosophy (question 5: no-evidence queries must
-admit "unknown" instead of hallucinating) with machine-checked assertions.
+An invalid threshold configuration MUST fail closed to refused. A question the
+wiki has no evidence for admits that nothing is known instead of citing pages.
+The engine runs with the default ``WikiConfig``, the configuration the agent uses.
 """
 
 from __future__ import annotations
@@ -13,8 +13,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_execution import search_wiki_corpus
+from myrm_agent_harness.toolkits.memory.agent_surface.memory_search_policy import MemorySearchBackends
+from myrm_agent_harness.toolkits.memory.agent_surface.tool_result_sources import unpack_corpus_tool_result
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig, WikiQueryConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
+from myrm_agent_harness.toolkits.wiki.core.types import QueryResult
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 from myrm_agent_harness.toolkits.wiki.retrieval.query import WikiQueryEngine
 
@@ -31,7 +35,7 @@ DEFAULT_REFUSAL_FLOOR = WikiQueryConfig().min_answer_confidence
 async def indexed_fixture_vault(tmp_path: Path) -> tuple[WikiStructure, WikiConfig]:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
-    config = WikiConfig(enable_semantic_search=False)
+    config = WikiConfig()
     indexer = WikiIndexer(structure, config)
     for concept_name, body in ARTICLES.items():
         path = structure.get_concept_file_path(concept_name)
@@ -45,7 +49,7 @@ async def _query(
     config: WikiConfig,
     question: str,
     query_config: WikiQueryConfig | None = None,
-):
+) -> QueryResult:
     engine = WikiQueryEngine(llm=MagicMock(), structure=structure, config=config)
     return await engine.query(question, query_config=query_config)
 
@@ -71,6 +75,25 @@ async def test_refusal_cases_must_refuse(
         result = await _query(structure, config, question)
         assert result.refused, f"refusal case answered: {question}"
         assert result.confidence_score < DEFAULT_REFUSAL_FLOOR
+
+
+@pytest.mark.asyncio
+async def test_memory_search_carries_the_engine_verdict_to_the_agent(
+    indexed_fixture_vault: tuple[WikiStructure, WikiConfig],
+) -> None:
+    """Refused questions come back from memory_search as no content and no source; answered ones as cited evidence."""
+    structure, config = indexed_fixture_vault
+    engine = WikiQueryEngine(llm=MagicMock(), structure=structure, config=config)
+    backends = MemorySearchBackends(query_wiki=engine.query, wiki_structure=structure)
+
+    for question in ("quantum chromodynamics lattice", "homelab nginx port mapping"):
+        content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, question))
+        assert content == "No relevant wiki content found.", f"refusal case answered: {question}"
+        assert sources == [], f"refusal case cited: {question}"
+
+    content, sources = unpack_corpus_tool_result(await search_wiki_corpus(backends, "gravity mass"))
+    assert "Gravity attracts mass." in content
+    assert sources
 
 
 @pytest.mark.asyncio

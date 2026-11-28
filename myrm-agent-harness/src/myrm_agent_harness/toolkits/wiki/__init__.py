@@ -61,11 +61,8 @@ config = WikiConfig()
 
 # Initialize components
 compiler = WikiCompiler(llm, structure, config)
-# search_fn: optional SemanticSearchFn, (query, top_n) -> [(path, score)], that adds seeds next to
-# the built-in FTS5 index (BM25-ranked, published pages only, hybrid with vectors) when
-# enable_semantic_search=True. Both result sets are merged; a failing search_fn is logged and skipped.
-# Keyword matching only fills in when fewer than top_n seeds were found.
-query_engine = WikiQueryEngine(llm, structure, config, search_fn=my_search_fn)
+# Retrieval uses the built-in FTS5 index (BM25-ranked, published pages only, hybrid with vectors).
+query_engine = WikiQueryEngine(llm, structure, config)
 
 # Create tools for Agent
 tools = create_wiki_tools(compiler, query_engine, structure)
@@ -78,7 +75,6 @@ tools = create_wiki_tools(compiler, query_engine, structure)
 - **Framework-level**: Zero dependencies on business logic
 - **Multi-tenant ready**: Each user gets isolated wiki (via base_dir)
 - **Configurable**: WikiConfig for all behavior switches
-- **Pluggable search**: Add extra retrieval seeds via SemanticSearchFn next to the built-in FTS5 and vector index
 - **Observable**: EventLog integration for statistics
 - **Parallel-optimized**: 10x faster compilation with concurrency
 """
@@ -101,7 +97,7 @@ from .mcp_server import (
 from .pipeline.compiler import WikiCompiler
 from .pipeline.pending import WikiPendingEditsManager
 from .pipeline.queue import WikiIngestionQueue
-from .retrieval.query import SemanticSearchFn, WikiQueryEngine
+from .retrieval.query import WikiQueryEngine
 from .source_loader import SourceLoadError, fetch_url_markdown
 from .wiki_agent_tools import (
     create_wiki_agent_tools,
@@ -114,7 +110,6 @@ __all__ = [
     "LintIssue",
     "LintResult",
     "QueryResult",
-    "SemanticSearchFn",
     "SourceLoadError",
     "WikiArticle",
     "WikiCompileConfig",

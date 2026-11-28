@@ -192,25 +192,6 @@ class WikiLoadingMixin(WikiQueryBase):
                 )
         return parts, total_chars, snippets
 
-    def _collect_concepts_from_directory_scopes(
-        self,
-        dir_paths: list[str],
-        concepts: list[Path],
-    ) -> list[Path]:
-        ordered: list[Path] = []
-        seen_paths: set[Path] = set()
-
-        for dir_path in dir_paths:
-            normalized = dir_path.strip("/").replace("\\", "/")
-            for concept in concepts:
-                concept_name = self._concept_name_from_path(concept)
-                if normalized and not concept_name.startswith(f"{normalized}/"):
-                    continue
-                if concept not in seen_paths:
-                    seen_paths.add(concept)
-                    ordered.append(concept)
-        return ordered
-
     def _concept_name_from_path(self, path: Path) -> str:
         try:
             rel = path.relative_to(self._structure.concepts_dir).with_suffix("")

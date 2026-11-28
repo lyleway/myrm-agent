@@ -122,6 +122,21 @@ def test_sigkill_falls_back_to_sigterm_where_windows_has_no_sigkill(
     assert os_compat.kill_process_group.__defaults__ == (signal.SIGTERM,)
 
 
+def test_sighup_is_the_hang_up_a_closing_terminal_sends(posix_env: None) -> None:
+    assert os_compat.SIGHUP is signal.SIGHUP
+
+
+def test_sighup_falls_back_to_sigterm_where_windows_has_no_sighup(
+    win32_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A module that names ``signal.SIGHUP`` at call time raises AttributeError on Windows."""
+    monkeypatch.delattr(signal, "SIGHUP", raising=False)
+
+    importlib.reload(os_compat)
+
+    assert os_compat.SIGHUP is signal.SIGTERM
+
+
 def test_terminate_process_graceful_escalates_to_sigkill(posix_env: None) -> None:
     alive = {"value": True}
 

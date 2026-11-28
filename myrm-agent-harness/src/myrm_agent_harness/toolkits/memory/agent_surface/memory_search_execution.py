@@ -75,6 +75,8 @@ from myrm_agent_harness.toolkits.memory.types import (
 
 logger = logging.getLogger(__name__)
 
+_NO_WIKI_CONTENT = "No relevant wiki content found."
+
 
 async def _run_with_timeout[T](
     coro: Awaitable[T],
@@ -300,21 +302,22 @@ async def search_wiki_corpus(
     )
     if result is None:
         return "Wiki search timed out (GATHER_WIKI_TIMEOUT). Try a more specific query or retry."
-    sources = build_wiki_query_sources(result, structure=backends.wiki_structure)
+    # Context the engine refused for low confidence is no evidence (wiki_query_tool refuses it too), and an
+    # answer with no text has nothing to cite: both reach the agent as "no content" with no source card.
+    answer = (result.answer or "").strip()
+    if result.refused or not answer:
+        return pack_tool_result_with_sources(_NO_WIKI_CONTENT, [])
     wiki_sources: list[dict[str, object]] = []
-    for source in sources:
+    for source in build_wiki_query_sources(result, structure=backends.wiki_structure):
         entry = dict(source)
         if backends.wiki_agent_id:
             entry["agent_id"] = backends.wiki_agent_id
         wiki_sources.append(entry)
-    body = (result.answer or "").strip() or "No relevant wiki content found."
-    if body != "No relevant wiki content found.":
-        from myrm_agent_harness.utils.context_format import (
-            wrap_with_external_sources_tag,
-        )
+    from myrm_agent_harness.utils.context_format import (
+        wrap_with_external_sources_tag,
+    )
 
-        body = wrap_with_external_sources_tag(body, source="LLM-Wiki")
-    return pack_tool_result_with_sources(body, wiki_sources)
+    return pack_tool_result_with_sources(wrap_with_external_sources_tag(answer, source="LLM-Wiki"), wiki_sources)
 
 
 async def search_sessions_corpus(

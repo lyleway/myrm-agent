@@ -4,7 +4,6 @@ Verifies _create_wiki_tools() and _maybe_archive_to_wiki() behavior.
 """
 
 import asyncio
-from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,6 +18,8 @@ from myrm_agent_harness.toolkits.wiki.wiki_tool_descriptions import (
     resolve_wiki_ingest_description,
     resolve_wiki_query_description,
 )
+from myrm_agent_harness.utils.db import fts5_health
+from tests.support.sqlite_write_lock import shorten_busy_timeout, write_lock_held
 
 
 @pytest.fixture
@@ -34,10 +35,9 @@ def wiki_dir(tmp_path: Path) -> Path:
 def _make_agent(
     mock_llm: AsyncMock,
     wiki_base_dir: Path | str | None = None,
-    wiki_search_fn: Callable[..., object] | None = None,
     config: AgentRuntimeConfig | None = None,
 ) -> SkillAgent:
-    return SkillAgent(llm=mock_llm, wiki_base_dir=wiki_base_dir, wiki_search_fn=wiki_search_fn, config=config)
+    return SkillAgent(llm=mock_llm, wiki_base_dir=wiki_base_dir, config=config)
 
 
 class TestCreateWikiTools:
@@ -71,15 +71,6 @@ class TestCreateWikiTools:
         assert len(tools) == 3
         assert agent._wiki_structure is not None
 
-    def test_passes_search_fn_to_query_engine(self, mock_llm: AsyncMock, wiki_dir: Path) -> None:
-        """wiki_search_fn should be forwarded to WikiQueryEngine."""
-        mock_search = AsyncMock(return_value=[])
-        agent = _make_agent(mock_llm, wiki_base_dir=wiki_dir, wiki_search_fn=mock_search)
-        tools = agent._create_wiki_tools()
-
-        assert len(tools) == 3
-        assert agent._wiki_search_fn is mock_search
-
     @pytest.mark.parametrize(
         ("config", "locale"),
         [
@@ -110,6 +101,19 @@ class TestCreateWikiTools:
             tools = agent._create_wiki_tools()
 
         assert tools == []
+
+    def test_a_held_index_write_lock_does_not_cost_the_agent_its_wiki_tools(
+        self, mock_llm: AsyncMock, wiki_dir: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A lock another connection holds is a busy index, not a damaged one: the tools are still built."""
+        _make_agent(mock_llm, wiki_base_dir=wiki_dir)._create_wiki_tools()  # the vault's index file exists from here
+        monkeypatch.setattr(fts5_health, "_verified", set())  # as in a process that has not opened this index yet
+        shorten_busy_timeout(monkeypatch)
+
+        with write_lock_held(wiki_dir / ".wiki_index.db"):
+            tools = _make_agent(mock_llm, wiki_base_dir=wiki_dir)._create_wiki_tools()
+
+        assert {tool.name for tool in tools} == {"wiki_ingest_tool", "wiki_query_tool", "wiki_apply_tool"}
 
 
 class TestMaybeArchiveToWiki:

@@ -190,3 +190,20 @@ def test_a_view_that_starts_below_line_one_has_no_frontmatter() -> None:
     out = extract_file_outline(_gutter_view(lines, first_line=5), "doc.md")
 
     assert out.splitlines()[1:] == ["  - Line 6: # Real", "  - Line 8: ## After"]
+
+
+def test_empty_frontmatter_ends_at_the_next_rule() -> None:
+    assert _headings("---", "---", "# Real", "---", "## After") == ["  - Line 3: # Real", "  - Line 5: ## After"]
+
+
+def test_a_rule_may_have_trailing_blanks() -> None:
+    assert _headings("--- ", "# a yaml comment", "---\t", "# Real") == ["  - Line 4: # Real"]
+
+
+def test_an_indented_rule_is_not_a_frontmatter_rule() -> None:
+    assert _headings("  ---", "# Title", "---", "## After") == ["  - Line 2: # Title", "  - Line 4: ## After"]
+    assert _headings("---", "title: T", "  ---", "# in the yaml", "---", "# Real") == ["  - Line 6: # Real"]
+
+
+def test_a_first_line_of_more_than_three_dashes_is_not_frontmatter() -> None:
+    assert _headings("----", "# Title", "---", "## After") == ["  - Line 2: # Title", "  - Line 4: ## After"]

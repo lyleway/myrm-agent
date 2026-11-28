@@ -12,7 +12,7 @@
 - RetrievalSeed, score_claim_overlap, converge_retrieval_candidates
 
 [POS]
-Budgeted priority-queue convergence over index/FTS/sidecar/keyword seeds plus weighted
+Budgeted priority-queue convergence over index/FTS/sidecar seeds plus weighted
 graph expansion; the budget limits queued neighbours and never the draining of the queue.
 Supports raw_claim rerank via frontmatter claim overlap boosts and claim-health
 multipliers (supported/contested/stale evidence). A draft, blocked or unreadable page is neither scored nor
@@ -47,7 +47,6 @@ SOURCE_TIER_BOOST: dict[str, float] = {
     "index": 100.0,
     "fts": 70.0,
     "sidecar": 55.0,
-    "keyword": 35.0,
     "graph": 15.0,
 }
 RAW_CLAIM_TIER_BOOST = 50.0
@@ -161,9 +160,12 @@ def converge_retrieval_candidates(
     indexer: WikiIndexer,
     seeds: list[RetrievalSeed],
     max_results: int,
-    valid_names: frozenset[str] | None = None,
+    scope: tuple[str, ...] = (),
 ) -> list[str]:
-    """Budgeted best-first convergence over seeds plus weighted graph expansion."""
+    """Budgeted best-first convergence over seeds plus weighted graph expansion.
+
+    ``scope`` holds directory prefixes (``dir/``); when it is not empty only pages under one of them are returned.
+    """
     if max_results <= 0 or not seeds:
         return []
 
@@ -179,7 +181,7 @@ def converge_retrieval_candidates(
         normalized = name.strip().replace("\\", "/")
         if not normalized or normalized in queued:
             return False
-        if valid_names is not None and normalized not in valid_names:
+        if scope and not normalized.startswith(scope):
             return False
         overlap = _claim_overlap_for_concept(
             structure=structure,

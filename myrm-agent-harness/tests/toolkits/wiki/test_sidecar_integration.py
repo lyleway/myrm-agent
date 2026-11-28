@@ -2,47 +2,38 @@
 
 from __future__ import annotations
 
-import os
-
 import pytest
-from dotenv import load_dotenv
 
+from myrm_agent_harness.toolkits.llms.adapters.chat_model import TransportChatModel
 from myrm_agent_harness.toolkits.wiki.core.config import WikiCompileConfig, WikiConfig, WikiQueryConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.core.types import ConceptInfo
 from myrm_agent_harness.toolkits.wiki.pipeline.sidecar import build_directory_sidecars
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 from myrm_agent_harness.toolkits.wiki.retrieval.query import WikiQueryEngine
-
-_ENV_TEST = os.path.join(
-    os.path.dirname(__file__),
-    "..",
-    "..",
-    "..",
-    "..",
-    "myrm-agent",
-    "myrm-agent-server",
-    ".env.test",
-)
-load_dotenv(_ENV_TEST, override=False)
+from tests.integration.llm_extraction.llm_creds import route_config_for
 
 
-def _get_test_llm():
-    """Create a real LLM instance from .env.test credentials."""
-    from myrm_agent_harness.toolkits.llms.core.llm import create_chat_model
+async def _live_llm() -> TransportChatModel:
+    """The BASIC model of .env.test; the test fails when it cannot answer.
 
-    model = os.getenv("BASIC_MODEL") or os.getenv("LITE_MODEL")
-    api_key = os.getenv("BASIC_API_KEY") or os.getenv("LITE_API_KEY")
-    base_url = os.getenv("BASIC_BASE_URL") or os.getenv("LITE_BASE_URL")
-    if not model or not api_key:
-        pytest.skip("No LLM credentials in .env.test")
-    return create_chat_model(
+    Sidecar building and querying degrade to deterministic text when the model is unreachable, so without this probe
+    the pipeline assertions pass without the model ever being called.
+    """
+    api_key, base_url, model, provider = route_config_for("BASIC")
+    llm = TransportChatModel(
         model=model,
         api_key=api_key,
         api_base=base_url,
+        custom_llm_provider=provider,
         temperature=0,
         max_tokens=1024,
     )
+    try:
+        await llm.ainvoke("Reply with one word: ok")
+    except Exception as exc:
+        pytest.fail(f"The test model {model} cannot answer, so only the deterministic fallback would run: {exc}")
+    return llm
 
 
 def _seed_concepts(structure: WikiStructure) -> list[ConceptInfo]:
@@ -68,7 +59,7 @@ def _seed_concepts(structure: WikiStructure) -> list[ConceptInfo]:
 @pytest.mark.timeout(120)
 async def test_sidecar_build_index_query_pipeline(tmp_path):
     """Full pipeline: seed concepts → build sidecars → index → query via sidecar routing."""
-    llm = _get_test_llm()
+    llm = await _live_llm()
 
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
@@ -122,10 +113,10 @@ async def test_sidecar_build_index_query_pipeline(tmp_path):
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-@pytest.mark.timeout(60)
+@pytest.mark.timeout(120)
 async def test_sidecar_incremental_rebuild_skips_unchanged(tmp_path):
     """Second build with no changes should skip all directories."""
-    llm = _get_test_llm()
+    llm = await _live_llm()
 
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
@@ -141,8 +132,6 @@ async def test_sidecar_incremental_rebuild_skips_unchanged(tmp_path):
         indexer=indexer,
     )
     assert first.rebuilt_directories >= 2
-
-    llm.ainvoke.call_count if hasattr(llm.ainvoke, "call_count") else None
 
     second = await build_directory_sidecars(
         llm,

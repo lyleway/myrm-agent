@@ -8,13 +8,21 @@ from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.toolkits.wiki import (
     WikiCompiler,
+    WikiConfig,
     WikiQueryEngine,
     WikiStructure,
     create_wiki_tools,
 )
+from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 
 # (tools, mocked compiler, mocked query engine)
 DirectMockTools = tuple[list[BaseTool], MagicMock, MagicMock]
+
+
+async def _write_indexed_page(structure: WikiStructure, name: str, content: str) -> None:
+    """A page on disk and in the page index, the state the compile pipeline leaves it in."""
+    (structure.concepts_dir / f"{name}.md").write_text(content)
+    await WikiIndexer(structure, WikiConfig()).upsert(name, content)
 
 
 @pytest.mark.asyncio
@@ -26,7 +34,7 @@ async def test_wiki_query_tool(
     """Test wiki_query tool."""
     query_tool = next(tool for tool in wiki_tools if tool.name == "wiki_query_tool")
 
-    (wiki_structure.concepts_dir / "test-concept.md").write_text("# Test Concept\n\nTest content")
+    await _write_indexed_page(wiki_structure, "test-concept", "# Test Concept\n\nTest content")
 
     mock_llm.ainvoke.return_value = AIMessage(content="This is the answer to the question.")
 
@@ -48,8 +56,8 @@ async def test_wiki_query_with_related_articles(
     """Test wiki_query returns related articles and archive status."""
     query_tool = next(tool for tool in wiki_tools if tool.name == "wiki_query_tool")
 
-    (wiki_structure.concepts_dir / "concept-a.md").write_text("# Concept A\nContent A")
-    (wiki_structure.concepts_dir / "concept-b.md").write_text("# Concept B\nContent B")
+    await _write_indexed_page(wiki_structure, "concept-a", "# Concept A\nContent A")
+    await _write_indexed_page(wiki_structure, "concept-b", "# Concept B\nContent B")
 
     mock_llm.ainvoke.return_value = AIMessage(content="Detailed answer about concepts.")
 

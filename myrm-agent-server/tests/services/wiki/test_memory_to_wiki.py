@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -239,3 +240,68 @@ class TestQueryWiki:
         assert isinstance(result, QueryResult)
         assert "no relevant information" in result.answer.lower()
         assert result.related_articles == []
+
+
+# ============================================================================
+# public dirs, background worker, refused archives
+# ============================================================================
+
+_PUBLISH_RAW = "myrm_agent_harness.toolkits.wiki.pipeline.raw_gate.publish_raw"
+_CAPABILITIES = "app.platform_utils.deployment_capabilities.get_deployment_capabilities"
+
+
+class TestArchiverVaultSetup:
+    def test_public_dirs_and_their_labels_reach_the_vault(self, tmp_path: Path, mock_llm: MagicMock) -> None:
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        archiver = MemoryToWikiArchiver(
+            mock_llm,
+            wiki_dir=str(tmp_path / "u"),
+            public_dirs=[shared, shared],
+            public_dir_labels={str(shared): "Team"},
+        )
+
+        structure = archiver._structure
+        assert structure.public_dirs == [shared.resolve()]
+        assert structure.public_dir_labels[str(shared.resolve())] == "Team"
+
+    def test_a_sandbox_adds_the_mounted_public_volumes(
+        self, tmp_path: Path, mock_llm: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("MYRM_PUBLIC_WIKI_VOLUMES", f"{tmp_path / 'a'}; ;{tmp_path / 'b'}")
+
+        with patch(_CAPABILITIES, return_value=SimpleNamespace(is_sandbox_instance=True)):
+            archiver = MemoryToWikiArchiver(mock_llm, wiki_dir=str(tmp_path / "u"))
+
+        assert archiver._structure.public_dirs == [tmp_path / "a", tmp_path / "b"]
+
+    def test_a_background_worker_that_cannot_start_does_not_stop_the_archiver(self, tmp_path: Path, mock_llm: MagicMock) -> None:
+        with patch(
+            "myrm_agent_harness.toolkits.wiki.WikiCompiler.start_background_worker",
+            side_effect=RuntimeError("no loop"),
+        ):
+            archiver = MemoryToWikiArchiver(mock_llm, wiki_dir=str(tmp_path / "u"))
+
+        assert archiver.get_wiki_path().is_dir()
+
+
+class TestArchiveRefusals:
+    @pytest.mark.parametrize(
+        "published",
+        [SimpleNamespace(security_blocked=True, written=False), SimpleNamespace(security_blocked=False, written=False)],
+        ids=["sensitive", "not-written"],
+    )
+    async def test_a_publish_that_wrote_nothing_is_not_an_archive(
+        self, archiver: MemoryToWikiArchiver, published: SimpleNamespace
+    ) -> None:
+        notes = _make_session_notes(primary_goal="Very detailed goal " * 30, technical_context="Complex tech context " * 30)
+
+        with patch(_PUBLISH_RAW, AsyncMock(return_value=published)):
+            assert await archiver.archive_memory(notes, conversation_turns=15) is False
+
+    async def test_notes_that_are_not_an_object_are_not_archived(self, archiver: MemoryToWikiArchiver) -> None:
+        assert await archiver.archive_memory("[1, 2]", conversation_turns=15) is False
+
+    @pytest.mark.parametrize("payload", ["not json", "[1, 2]"])
+    def test_notes_without_a_message_index_count_no_turns(self, payload: str) -> None:
+        assert MemoryToWikiArchiver.estimate_turn_count_from_notes(payload) == 0

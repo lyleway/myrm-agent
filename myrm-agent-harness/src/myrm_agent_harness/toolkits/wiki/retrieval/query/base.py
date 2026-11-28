@@ -6,7 +6,6 @@
 - wiki.retrieval.asset_index::WikiAssetIndexer (POS: 资产索引器)
 
 [OUTPUT]
-- SemanticSearchFn: 语义检索函数签名
 - WikiQueryBase: 查询引擎的实例状态与跨阶段方法声明
 
 [POS]
@@ -15,7 +14,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,8 +27,6 @@ if TYPE_CHECKING:
     from ..best_first import RetrievalSeed
     from ..indexer import WikiIndexer
 
-SemanticSearchFn = Callable[[str, int], Awaitable[list[tuple[Path, float]]]]
-
 
 class WikiQueryBase:
     """Instance state is created by WikiQueryEngine.__init__."""
@@ -39,15 +35,13 @@ class WikiQueryBase:
     _structure: WikiStructure
     _config: WikiConfig
     _query_config: WikiQueryConfig
-    _search_fn: SemanticSearchFn | None
     _indexer: WikiIndexer
     _asset_indexer: WikiAssetIndexer | None
 
     # 跨 mixin 调用：实现位于 loading / retrieval / answering。
     def _concept_name_from_path(self, path: Path) -> str:
         raise NotImplementedError
-    def _collect_concepts_from_directory_scopes(self, dir_paths: list[str], concepts: list[Path]) -> list[Path]:
-        raise NotImplementedError
+
     def _normalize_concept_name(self, name: str) -> str:
         raise NotImplementedError
 

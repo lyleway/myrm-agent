@@ -13,10 +13,11 @@ import pytest
 
 from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
 from myrm_agent_harness.toolkits.web_fetch.fetchers.http_fetcher import HttpFetcher
+from myrm_agent_harness.toolkits.wiki import source_loader
+from myrm_agent_harness.toolkits.wiki.ingest_chunking import IngestTooLargeError
 from myrm_agent_harness.toolkits.wiki.source_loader import (
     SourceLoadError,
     fetch_url_markdown,
-    looks_like_local_path,
     read_local_file,
 )
 from tests.support.minimal_pdf import minimal_pdf_bytes
@@ -227,28 +228,35 @@ class TestReadLocalFile:
 
         assert peak < _HEAD_ONLY_LIMIT_BYTES
 
+    async def test_text_file_too_large_for_one_ingest_is_refused_without_being_loaded(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A text file beyond the limit is refused after reading the limit and one byte more, never in full."""
+        limit = 1024 * 1024
+        monkeypatch.setattr(source_loader, "_MAX_TEXT_FILE_BYTES", limit)
+        path = tmp_path / "huge.log"
+        path.write_text("a line of server output\n" * (16 * limit // 24), encoding="utf-8")
 
-class TestLooksLikeLocalPath:
-    def test_existing_file_is_a_local_path(self, tmp_path: Path) -> None:
-        path = tmp_path / "notes.md"
-        path.write_text("hello", encoding="utf-8")
+        tracemalloc.start()
+        try:
+            with pytest.raises(IngestTooLargeError, match="split it into parts"):
+                await read_local_file(path)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
 
-        assert looks_like_local_path(str(path))
+        assert peak < 4 * limit
 
-    @pytest.mark.parametrize("source", ["https://example.com/a", "http://example.com/a"])
-    def test_url_is_not_a_local_path(self, source: str) -> None:
-        assert not looks_like_local_path(source)
+    async def test_text_file_of_exactly_the_limit_is_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        limit = 4096
+        monkeypatch.setattr(source_loader, "_MAX_TEXT_FILE_BYTES", limit)
+        path = tmp_path / "edge.log"
+        path.write_text("x" * limit, encoding="utf-8")
 
-    @pytest.mark.parametrize("source", ["", "   "])
-    def test_blank_string_is_not_a_local_path(self, source: str) -> None:
-        """Path("") is the current directory, which exists, but it is not something to ingest."""
-        assert not looks_like_local_path(source)
+        assert await read_local_file(path) == "x" * limit
 
-    def test_missing_file_is_not_a_local_path(self, tmp_path: Path) -> None:
-        assert not looks_like_local_path(str(tmp_path / "missing.md"))
-
-    def test_pasted_text_is_not_a_local_path(self) -> None:
-        assert not looks_like_local_path("a line of pasted text\nand another one")
-
-    def test_overlong_string_is_not_a_local_path(self, tmp_path: Path) -> None:
-        assert not looks_like_local_path(str(tmp_path / ("x" * 300)))
+        path.write_text("x" * (limit + 1), encoding="utf-8")
+        with pytest.raises(IngestTooLargeError):
+            await read_local_file(path)

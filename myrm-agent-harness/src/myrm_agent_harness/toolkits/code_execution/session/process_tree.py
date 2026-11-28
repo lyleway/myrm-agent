@@ -2,6 +2,7 @@
 
 [INPUT]
 - psutil (POS: process tree inspection for shells that share the server's process group)
+- utils.os_compat (POS: names the force-kill signal in a way that exists on Windows too)
 
 [OUTPUT]
 kill_process_tree: stop a process tree. POSIX sends a polite signal (SIGTERM unless the caller names another), then
@@ -25,6 +26,8 @@ import signal
 
 import psutil
 
+from myrm_agent_harness.utils import os_compat
+
 
 def _descendants(pid: int) -> list[psutil.Process]:
     try:
@@ -43,7 +46,7 @@ async def _reap_survivors(descendants: list[psutil.Process], grace_period: float
     """Kill whatever from the pre-signal snapshot is still running once the grace period has passed."""
     _, survivors = await asyncio.to_thread(psutil.wait_procs, descendants, grace_period)
     for child in survivors:
-        _signal(child, signal.SIGKILL)
+        _signal(child, os_compat.SIGKILL)
 
 
 async def _terminate_in_shared_group(

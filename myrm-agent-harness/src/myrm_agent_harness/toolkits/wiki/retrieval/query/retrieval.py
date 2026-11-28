@@ -2,13 +2,13 @@
 - .base::WikiQueryBase (POS: 类型与共享状态)
 - wiki.pipeline.cognitive_map.index_routing (POS: index-first 路由)
 - wiki.retrieval.best_first (POS: best-first 图收敛)
-- wiki.retrieval.keyword_fallback::keyword_search (POS: 关键词兜底)
 
 [OUTPUT]
 - WikiRetrievalMixin: 概念搜索、检索种子与索引命中
 
 [POS]
-`wiki/retrieval/query/` 的检索阶段；只负责找候选，不加载正文或生成答案。
+`wiki/retrieval/query/` 的检索阶段；只负责找候选，不加载正文或生成答案。候选只来自 index.md、
+侧车索引、页面索引与图扩展：不枚举库，也不为找候选而读页面，一次提问的代价只随命中数增长，不随库的大小增长。
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from ...pipeline.cognitive_map.index_routing import (
     read_index_entries,
 )
 from ..best_first import RetrievalSeed, converge_retrieval_candidates
-from ..keyword_fallback import keyword_search
 from .base import WikiQueryBase
 
 logger = get_agent_logger(__name__)
@@ -39,6 +38,17 @@ class _ConceptSearchResult:
     sidecar_directories: list[str]
 
 
+def _directory_prefix(dir_path: str) -> str:
+    """``dir/`` for a directory path; the vault root has no prefix, so every page lies under it."""
+    directory = dir_path.strip("/")
+    return f"{directory}/" if directory else ""
+
+
+def _under(name: str, prefixes: tuple[str, ...]) -> bool:
+    """Whether a page name lies under one of the directory prefixes; no prefixes means anywhere."""
+    return not prefixes or name.startswith(prefixes)
+
+
 class WikiRetrievalMixin(WikiQueryBase):
     """概念搜索、检索种子与索引命中。"""
 
@@ -49,50 +59,36 @@ class WikiRetrievalMixin(WikiQueryBase):
     ) -> _ConceptSearchResult:
         """Search for relevant concept articles via unified best-first convergence."""
         qc = query_config or self._query_config
-        concepts = self._structure.list_concepts()
-        if not concepts:
-            return _ConceptSearchResult([], [], [], [])
-
         top_n = qc.max_context_articles
         index_matches = self._resolve_index_matches(query, qc)
-        seed_names = [entry.link_name for entry, _score in index_matches]
         if index_matches:
-            logger.info("wiki_index_route_hit=true seed_count=%d", len(seed_names))
+            logger.info("wiki_index_route_hit=true seed_count=%d", len(index_matches))
 
-        scoped_concepts = self._scope_concepts_for_index_seeds(concepts, seed_names)
-        valid_names = frozenset(self._concept_name_from_path(path) for path in scoped_concepts) if seed_names else None
+        scope = self._routed_directory_prefixes(index_matches)
         seeds = await self._collect_retrieval_seeds(
             query,
-            scoped_concepts,
             index_matches=index_matches,
-            seed_names=seed_names,
+            scope=scope,
             top_n=top_n,
             query_config=qc,
         )
         if not seeds:
-            keyword_paths = keyword_search(query, scoped_concepts, top_n)
-            sidecar_directories = self._sidecar_directories_from_articles(keyword_paths)
-            return _ConceptSearchResult(keyword_paths, index_matches, [], sidecar_directories)
+            return _ConceptSearchResult([], index_matches, [], [])
 
-        expanded = converge_retrieval_candidates(
-            query=query,
-            query_config=qc,
-            structure=self._structure,
-            indexer=self._indexer,
-            seeds=seeds,
-            max_results=top_n,
-            valid_names=valid_names,
-        )
-        if not expanded and qc.query_mode == "raw_claim":
-            expanded = converge_retrieval_candidates(
+        def converge(config: WikiQueryConfig) -> list[str]:
+            return converge_retrieval_candidates(
                 query=query,
-                query_config=replace(qc, query_mode="auto"),
+                query_config=config,
                 structure=self._structure,
                 indexer=self._indexer,
                 seeds=seeds,
                 max_results=top_n,
-                valid_names=valid_names,
+                scope=scope,
             )
+
+        expanded = converge(qc)
+        if not expanded and qc.query_mode == "raw_claim":
+            expanded = converge(replace(qc, query_mode="auto"))
 
         resolved: list[Path] = []
         seen_paths: set[Path] = set()
@@ -107,10 +103,9 @@ class WikiRetrievalMixin(WikiQueryBase):
     async def _collect_retrieval_seeds(
         self,
         query: str,
-        scoped_concepts: list[Path],
         *,
         index_matches: list[tuple[IndexRouteEntry, float]],
-        seed_names: list[str],
+        scope: tuple[str, ...],
         top_n: int,
         query_config: WikiQueryConfig,
     ) -> list[RetrievalSeed]:
@@ -127,40 +122,33 @@ class WikiRetrievalMixin(WikiQueryBase):
         for entry, score in index_matches:
             add_seed(entry.link_name, score, "index")
 
+        page_hits = await self._search_page_index(query, top_n)
+
         if query_config.sidecar_retrieval_enabled:
-            sidecar_names = await self._collect_sidecar_seed_names(
+            sidecar_names = await self._sidecar_seed_names(
                 query,
-                scoped_concepts,
+                [*(seed.concept_name for seed in seeds), *(name for name, _score in page_hits)],
+                scope=scope,
                 top_n=top_n,
-                seed_names=seed_names,
                 query_config=query_config,
             )
             for index, name in enumerate(sidecar_names):
                 add_seed(name, max(0.4, 1.0 - index * 0.05), "sidecar")
 
-        if self._config.enable_semantic_search:
-            if self._search_fn is not None:
-                try:
-                    results = await self._search_fn(query, top_n)
-                    for path, score in results[:top_n]:
-                        add_seed(self._concept_name_from_path(path), float(score), "fts")
-                except Exception as e:
-                    logger.warning(f"Injected search_fn failed: {e}")
-
-            try:
-                results = await self._indexer.search(query, limit=max(top_n * 6, 20))
-                for concept_name, score in results:
-                    add_seed(concept_name, float(score), "fts")
-                    if len(seeds) >= top_n * 3:
-                        break
-            except Exception as e:
-                logger.warning(f"FTS5 semantic search failed: {e}")
-
-        if len(seeds) < top_n:
-            for path in keyword_search(query, scoped_concepts, top_n):
-                add_seed(self._concept_name_from_path(path), 0.35, "keyword")
+        for concept_name, score in page_hits:
+            add_seed(concept_name, float(score), "fts")
+            if len(seeds) >= top_n * 3:
+                break
 
         return seeds
+
+    async def _search_page_index(self, query: str, top_n: int) -> list[tuple[str, float]]:
+        """The indexed pages that best match the question, none when the index search fails."""
+        try:
+            return await self._indexer.search(query, limit=max(top_n * 6, 20))
+        except Exception as e:
+            logger.warning(f"Page index search failed: {e}")
+            return []
 
     def _resolve_index_matches(
         self,
@@ -180,97 +168,51 @@ class WikiRetrievalMixin(WikiQueryBase):
             min_score=qc.index_min_match_score,
         )
 
-    def _scope_concepts_for_index_seeds(self, concepts: list[Path], seed_names: list[str]) -> list[Path]:
-        if not seed_names:
-            return concepts
-        seed_dirs = self._directories_from_seed_names(seed_names)
-        if not seed_dirs:
-            return concepts
-        scoped = self._collect_concepts_from_directory_scopes(seed_dirs, concepts)
-        return scoped if scoped else concepts
+    def _routed_directory_prefixes(self, index_matches: list[tuple[IndexRouteEntry, float]]) -> tuple[str, ...]:
+        """Directory prefixes (``dir/``) of the existing pages the index routed the question to.
 
-    @staticmethod
-    def _directories_from_seed_names(seed_names: list[str]) -> list[str]:
-        ordered_dirs: list[str] = []
-        seen_dirs: set[str] = set()
-        for seed_name in seed_names:
-            parent = Path(seed_name).parent
-            if str(parent) in (".", ""):
+        The search stays inside them; a routed page at the top of the vault names no directory, so it narrows
+        nothing, and a page the index lists but the vault no longer has routes nowhere.
+        """
+        prefixes: dict[str, None] = {}
+        for entry, _score in index_matches:
+            path = self._structure.resolve_concept_file_path(entry.link_name)
+            if path is None:
                 continue
-            normalized = str(parent).replace("\\", "/").strip("/")
-            if normalized and normalized not in seen_dirs:
-                seen_dirs.add(normalized)
-                ordered_dirs.append(normalized)
-        return ordered_dirs
+            directory = self._concept_name_from_path(path).rpartition("/")[0]
+            if directory:
+                prefixes[f"{directory}/"] = None
+        return tuple(prefixes)
 
-    async def _collect_sidecar_seed_names(
+    async def _sidecar_seed_names(
         self,
         query: str,
-        concepts: list[Path],
+        candidates: list[str],
         *,
+        scope: tuple[str, ...],
         top_n: int,
-        seed_names: list[str] | None = None,
-        query_config: WikiQueryConfig | None = None,
+        query_config: WikiQueryConfig,
     ) -> list[str]:
-        """Use L0/L1 sidecars to collect concept seed names for best-first convergence."""
-        qc = query_config or self._query_config
-        limit = max(top_n * 3, 8)
+        """Pages among ``candidates`` that sit in a directory whose L0/L1 summary matches the question.
+
+        A sidecar names a directory, and no page is listed or read to find that directory's pages: they are the
+        candidates the index routing and the page index already found, kept in candidate order.
+        """
+        max_dirs = max(0, query_config.max_sidecar_directories)
+        if max_dirs == 0:
+            return []
         try:
-            sidecar_hits = await self._indexer.search_sidecars(query, limit=limit)
+            sidecar_hits = await self._indexer.search_sidecars(query, limit=max(top_n * 3, 8))
         except Exception as e:
             logger.warning("Sidecar retrieval failed: %s", e)
             return []
-        if not sidecar_hits:
+
+        directories = tuple(dict.fromkeys(_directory_prefix(dir_path) for dir_path, _level, _score in sidecar_hits))
+        directories = directories[:max_dirs]
+        if not directories:
             return []
-
-        max_dirs = max(0, qc.max_sidecar_directories)
-        if max_dirs == 0:
-            return []
-        ordered_dirs: list[str] = []
-        seen_dirs: set[str] = set()
-        for dir_path, _level, _score in sidecar_hits:
-            if dir_path in seen_dirs:
-                continue
-            seen_dirs.add(dir_path)
-            ordered_dirs.append(dir_path)
-            if len(ordered_dirs) >= max_dirs:
-                break
-        if not ordered_dirs:
-            return []
-
-        candidates = self._collect_concepts_from_directory_scopes(ordered_dirs, concepts)
-        if not candidates:
-            return []
-
-        candidate_name_to_path = {self._concept_name_from_path(path): path for path in candidates}
-        ranked_names: list[str] = []
-        if seed_names:
-            for concept_name in seed_names:
-                if concept_name in candidate_name_to_path and concept_name not in ranked_names:
-                    ranked_names.append(concept_name)
-                if len(ranked_names) >= top_n:
-                    break
-        try:
-            indexed_hits = await self._indexer.search(query, limit=max(top_n * 6, 20))
-            for concept_name, _score in indexed_hits:
-                if concept_name in candidate_name_to_path and concept_name not in ranked_names:
-                    ranked_names.append(concept_name)
-                if len(ranked_names) >= top_n:
-                    break
-        except Exception as e:
-            logger.warning("Concept rerank after sidecar routing failed: %s", e)
-
-        if len(ranked_names) < top_n:
-            for path in keyword_search(query, candidates, top_n):
-                concept_name = self._concept_name_from_path(path)
-                if concept_name not in ranked_names:
-                    ranked_names.append(concept_name)
-                if len(ranked_names) >= top_n:
-                    break
-
-        if ranked_names:
-            return [name for name in ranked_names if name in candidate_name_to_path]
-        return [self._concept_name_from_path(path) for path in candidates[:top_n]]
+        names = [name for name in dict.fromkeys(candidates) if _under(name, scope) and _under(name, directories)]
+        return names[:top_n]
 
     def _sidecar_directories_from_articles(self, article_paths: list[Path]) -> list[str]:
         ordered_dirs: list[str] = []

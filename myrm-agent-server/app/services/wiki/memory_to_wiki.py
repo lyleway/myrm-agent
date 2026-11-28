@@ -48,7 +48,6 @@ if TYPE_CHECKING:
 
 from myrm_agent_harness.toolkits.wiki import (
     QueryResult,
-    SemanticSearchFn,
     WikiCompiler,
     WikiConfig,
     WikiLinter,
@@ -69,7 +68,6 @@ class MemoryToWikiArchiver:
         llm: BaseChatModel,
         wiki_dir: Path | str | None = None,
         config: WikiConfig | None = None,
-        search_fn: SemanticSearchFn | None = None,
         manager: "MemoryManager" | None = None,
         public_dirs: list[Path] | None = None,
         public_dir_labels: dict[str, str] | None = None,
@@ -81,7 +79,6 @@ class MemoryToWikiArchiver:
             llm: LLM for wiki compilation
             wiki_dir: Directory for the wiki (defaults to default agent vault)
             config: Optional WikiConfig (uses defaults if not provided)
-            search_fn: Optional semantic search function injected from retriever
             manager: Optional memory manager
             public_dirs: Optional list of additional mounted public read-only wiki paths
             public_dir_labels: Optional mapping of public dir path or name to display label
@@ -163,13 +160,7 @@ class MemoryToWikiArchiver:
             ),
             indexer=indexer,
         )
-        self._query_engine = WikiQueryEngine(
-            llm,
-            self._structure,
-            self._config,
-            search_fn=search_fn,
-        )
-        self._query_engine._indexer = indexer
+        self._query_engine = WikiQueryEngine(llm, self._structure, self._config, indexer=indexer)
         self._linter = WikiLinter(llm, self._structure, self._config)
 
         self._queue = self._compiler._queue

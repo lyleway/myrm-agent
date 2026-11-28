@@ -3,7 +3,7 @@
 [INPUT]
 - pathlib::Path (POS: standard library file path operations)
 - core.security.path::safe_join_path (POS: secure path resolution against traversal)
-- utils.markdown_frontmatter::parse_frontmatter (POS: robust frontmatter YAML parser)
+- core.alias_resolver::WikiAliasResolverMixin (POS: frontmatter alias to concept file lookup)
 
 [OUTPUT]
 - WikiStructure: LLM-Wiki file system structure manager
@@ -11,7 +11,7 @@
 [POS]
 Wiki file system abstraction layer. Manages Karpathy architecture standard directory layout
 (raw/, wiki/, concepts/, index/), providing path generation, file listing, filename sanitization,
-and other file system operations.
+and other file system operations. Alias lookup comes from `WikiAliasResolverMixin`.
 """
 
 import re
@@ -20,11 +20,13 @@ from typing import TYPE_CHECKING, ClassVar
 
 from myrm_agent_harness.core.security.path import safe_join_path
 
+from .alias_resolver import WikiAliasResolverMixin
+
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 
 
-class WikiStructure:
+class WikiStructure(WikiAliasResolverMixin):
     """
     LLM-Wiki file system structure manager.
 
@@ -37,7 +39,6 @@ class WikiStructure:
     DIRECTORY_ABSTRACT_FILENAME = ".abstract.md"
     DIRECTORY_OVERVIEW_FILENAME = ".overview.md"
     INDEX_CATALOG_RELATIVE_PATH = "wiki/index.md"
-    _vault_alias_shared_cache: ClassVar[dict[str, tuple[float, dict[str, Path]]]] = {}
 
     def __init__(
         self,
@@ -194,68 +195,6 @@ class WikiStructure:
             return alias_path
         return None
 
-    def resolve_alias_file_path(self, alias_name: str) -> Path | None:
-        """Resolve a concept file path by frontmatter alias.
-
-        Reads cached alias-to-path index, or builds it on demand by scanning concept articles.
-        """
-        if not alias_name:
-            return None
-        clean_key = alias_name.removesuffix(".md").strip().lower()
-        if self._alias_to_path_cache is None:
-            self._rebuild_alias_cache()
-        if self._alias_to_path_cache:
-            return self._alias_to_path_cache.get(clean_key)
-        return None
-
-    def invalidate_alias_cache(self) -> None:
-        """Clear memory cache of frontmatter alias index."""
-        self._alias_to_path_cache = None
-        try:
-            cache_key = str(self.concepts_dir.resolve())
-            self._vault_alias_shared_cache.pop(cache_key, None)
-        except Exception:
-            pass
-
-    def _rebuild_alias_cache(self) -> None:
-        """Scan active concepts to build alias -> Path mapping, with mtime-guarded process cache."""
-        dir_mtime = 0.0
-        cache_key = ""
-        try:
-            if self.concepts_dir.is_dir():
-                cache_key = str(self.concepts_dir.resolve())
-                dir_mtime = self.concepts_dir.stat().st_mtime
-                if cache_key in self._vault_alias_shared_cache:
-                    cached_mtime, cached_mapping = self._vault_alias_shared_cache[cache_key]
-                    if cached_mtime == dir_mtime:
-                        self._alias_to_path_cache = cached_mapping.copy()
-                        return
-        except Exception:
-            pass
-
-        mapping: dict[str, Path] = {}
-        for concept_path in self.list_concepts():
-            try:
-                with open(concept_path, encoding="utf-8", errors="ignore") as f:
-                    chunk = f.read(2048)
-                from myrm_agent_harness.utils.markdown_frontmatter import parse_frontmatter
-
-                fm, _ = parse_frontmatter(chunk)
-                aliases = fm.get("aliases")
-                if isinstance(aliases, list):
-                    for a in aliases:
-                        if isinstance(a, str) and a.strip():
-                            mapping[a.strip().lower()] = concept_path
-                elif isinstance(aliases, str) and aliases.strip():
-                    for a in aliases.split(","):
-                        if a.strip():
-                            mapping[a.strip().lower()] = concept_path
-            except (OSError, UnicodeDecodeError):
-                continue
-        self._alias_to_path_cache = mapping
-        if cache_key:
-            self._vault_alias_shared_cache[cache_key] = (dir_mtime, mapping)
-
     def get_index_file_path(self) -> Path:
         """Get path for the OKF root index catalog (wiki/index.md)."""
         return self.wiki_dir / "index.md"
@@ -349,7 +288,7 @@ class WikiStructure:
         # 2. Reindex if indexer provided
         if indexer is not None:
             try:
-                await indexer.index_file(target_path)
+                await indexer.upsert(concept_name, target_path.read_text(encoding="utf-8"))
             except Exception as exc:
                 import logging
 

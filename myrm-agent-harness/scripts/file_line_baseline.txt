@@ -23,5 +23,4 @@ myrm_agent_harness/toolkits/kanban/_orchestrator_tools.py	575
 myrm_agent_harness/toolkits/kanban/protocols.py	538
 myrm_agent_harness/toolkits/llms/fallback/manager.py	609
 myrm_agent_harness/toolkits/memory/strategies/merger.py	554
-myrm_agent_harness/toolkits/wiki/core/structure.py	507
 myrm_agent_harness/utils/token_economics/tracker.py	569

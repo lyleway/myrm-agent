@@ -30,7 +30,7 @@ Provides parsers for various file formats:
 - PDFExtractConfig, PDFExtractResult, PDFImageContent, extract_pdf_content: PDF extraction utilities
 - SmartPDFParser: PDF parser with text/table extraction + OCR fallback (default for get_parser(".pdf"))
 - get_parser: parser lookup by file extension (content sniff as fallback)
-- get_file_type, is_supported: file type of a path and whether a parser exists for it
+- get_file_type, is_supported, supported_extensions: file type of a path, whether a parser exists for it and which extensions have one
 
 [POS]
 File parsers toolkit entry point. Aggregates all file format parsers and resolves the parser
@@ -103,6 +103,7 @@ __all__ = [
     "get_parser",
     "is_supported",
     "read_text_file",
+    "supported_extensions",
 ]
 
 
@@ -296,3 +297,8 @@ def is_supported(file_path: str) -> bool:
     if declared in _PARSERS:
         return True
     return sniff_content_format(path) in _PARSERS
+
+
+def supported_extensions() -> frozenset[str]:
+    """The file extensions, lower case with the dot, that have a parser."""
+    return frozenset(_PARSERS)

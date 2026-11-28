@@ -24,7 +24,6 @@ from ...core.types import QueryResult
 from ...pipeline.cognitive_map import read_hot_context, read_log_context
 from ..indexer import WikiIndexer
 from .answering import WikiAnsweringMixin
-from .base import SemanticSearchFn
 from .loading import WikiLoadingMixin
 from .retrieval import WikiRetrievalMixin
 
@@ -45,14 +44,12 @@ class WikiQueryEngine(WikiRetrievalMixin, WikiLoadingMixin, WikiAnsweringMixin):
         structure: WikiStructure,
         config: WikiConfig,
         query_config: WikiQueryConfig | None = None,
-        search_fn: SemanticSearchFn | None = None,
         indexer: WikiIndexer | None = None,
     ):
         self._llm = llm
         self._structure = structure
         self._config = config
         self._query_config = query_config or WikiQueryConfig()
-        self._search_fn = search_fn
         self._indexer = indexer or WikiIndexer(structure, config)
         self._asset_indexer: WikiAssetIndexer | None = None
 
