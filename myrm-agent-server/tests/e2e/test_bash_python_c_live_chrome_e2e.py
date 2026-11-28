@@ -1,0 +1,238 @@
+"""Chrome LIVE E2E: the number a ``python3 -c`` program prints reaches the user, also when the bash tool first refuses the command.
+
+The user types one shell command into the composer; the program in it prints the product of two random numbers, which only
+a program that really ran can know. Two nodes run the turn through the real UI, the real server and a real provider:
+
+- ``alone``: the command is the ``python3 -c`` program. The bash tool must run it and must not refuse it.
+- ``behind_touch``: the command creates a file and then runs the program (``touch <file> && python3 -c ...``). The bash tool
+  does not run a ``python -c`` that is not the whole command, so the refusal text has to reach the model as a tool result and
+  the model has to send the two parts one by one: the file exists in the chat's workspace afterwards.
+
+Either way the number is in the rendered chat and in the stored answer.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import random
+import sys
+import time
+import uuid
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import pytest
+
+_LIB = Path(__file__).resolve().parents[3] / "scripts" / "dev" / "lib"
+if str(_LIB) not in sys.path:
+    sys.path.insert(0, str(_LIB))
+
+from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
+from cdp_chat.support import (  # noqa: E402
+    e2e_runtime_bootstrap_apply_js,
+    ensure_e2e_yolo_mode,
+    fetch_chat_messages,
+    get_e2e_api_url,
+    wait_e2e_provider_ready,
+)
+from dev_gate.contract import EvaluateIntent  # noqa: E402
+
+from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page  # noqa: E402
+from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
+from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
+
+REFUSAL = "Python inline execution: send `python -c` alone as the whole command"
+TURN_WITHIN_SECONDS = 240.0
+STORED_WITHIN_SECONDS = 60.0
+
+_AGENT_READY_JS = """(() => {
+  const bridge = window.__MYRM_E2E_CHAT__;
+  const debug = bridge?.debugProviderState?.() ?? {};
+  return { ready: !!bridge?.handleSubmit && !!debug.selection };
+})()"""
+
+_ENSURE_CHAT_SESSION_JS = """(() => {
+  const bridge = window.__MYRM_E2E_CHAT__;
+  if (!bridge?.ensureChatSession) return { ok: false, err: 'no ensureChatSession' };
+  return bridge.ensureChatSession().then(() => ({ ok: true }));
+})()"""
+
+_TURN_STATE_JS = """(() => {
+  const snap = window.__MYRM_E2E_CHAT__?.turnSnapshot?.() ?? {};
+  const shown = document.body?.innerText || '';
+  return {
+    isStreaming: Boolean(snap.isStreaming),
+    userCount: snap.userCount ?? 0,
+    sample: String(snap.lastAssistantSample || '').slice(0, 300),
+    rendered: shown.includes('__PRINTED__'),
+  };
+})()"""
+
+
+def _create_agent(api_url: str) -> str:
+    created = http_json(
+        "POST",
+        f"{api_url}/api/v1/user-agents",
+        {
+            "name": f"Python -c LIVE {uuid.uuid4().hex[:8]}",
+            "description": "Chrome LIVE E2E: python3 -c through the bash tool",
+            "system_prompt": (
+                "You are a test agent. Run shell commands with bash_code_execute_tool when asked, and when the tool "
+                "refuses a command, do what the refusal says."
+            ),
+            "skill_ids": [],
+            "mcp_ids": [],
+            "enabled_builtin_tools": ["code_execute"],
+            "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
+        },
+    )
+    assert isinstance(created, dict)
+    data = created.get("data")
+    agent_id = data.get("id") if isinstance(data, dict) else created.get("id")
+    assert isinstance(agent_id, str) and agent_id, created
+    return agent_id
+
+
+def _prompt(command: str, file_name: str | None) -> str:
+    goal = (
+        f"so that in the end the file {file_name} exists and the Python program has printed its line"
+        if file_name
+        else "so that in the end the Python program has printed its line"
+    )
+    return (
+        f"Use bash_code_execute_tool to run this command in the foreground. Copy it exactly as written:\n{command}\n"
+        f"If the tool refuses it, do what the refusal says, {goal}. "
+        "Finally answer with the line the Python program printed and nothing else."
+    )
+
+
+def _stored_steps(chat_id: str, api_url: str) -> list[dict[str, object]]:
+    """The progress steps the stored assistant messages of a chat record, in order."""
+    return [
+        step
+        for message in fetch_chat_messages(chat_id, api_url=api_url)
+        for step in (message.get("metadata") or {}).get("progressSteps", [])
+    ]
+
+
+def _stored_answer(chat_id: str, api_url: str) -> str:
+    answers = [
+        str(message.get("content") or "")
+        for message in fetch_chat_messages(chat_id, api_url=api_url)
+        if message.get("role") == "assistant"
+    ]
+    return answers[-1] if answers else ""
+
+
+async def _wait_stored(chat_id: str, api_url: str, ready: Callable[[str], bool]) -> str:
+    """The chat stores its steps when the turn ends, a moment after the page stops streaming: the steps' JSON once ``ready`` accepts it."""
+    deadline = time.monotonic() + STORED_WITHIN_SECONDS
+    steps_json = json.dumps(_stored_steps(chat_id, api_url), ensure_ascii=False)
+    while not ready(steps_json) and time.monotonic() < deadline:
+        heartbeat_once()
+        await asyncio.sleep(2.0)
+        steps_json = json.dumps(_stored_steps(chat_id, api_url), ensure_ascii=False)
+    return steps_json
+
+
+@asynccontextmanager
+async def _ready_chat(url: str) -> AsyncIterator[McpChatSession]:
+    """The UI at ``url`` with its E2E bridge ready and the LITE model pinned."""
+    with open_mcp_page(url, timeout_ms=120_000) as (client, page):
+        chat = McpChatSession(client, page)
+        await chat.bootstrap(url, timeout_sec=180.0)
+        bootstrap_js = e2e_runtime_bootstrap_apply_js()
+        if bootstrap_js:
+            applied = await chat.evaluate(bootstrap_js, intent=EvaluateIntent.AGENT_SUBMIT)
+            assert isinstance(applied, dict) and applied.get("ok") is True, applied
+        else:
+            await chat.ensure_e2e_api_base_binding()
+        await chat.dismiss_modals()
+
+        deadline = time.monotonic() + 90.0
+        ready: object = {}
+        while time.monotonic() < deadline:
+            heartbeat_once()
+            ready = await chat.evaluate(_AGENT_READY_JS, intent=EvaluateIntent.BRIDGE_POLL)
+            if isinstance(ready, dict) and ready.get("ready") is True:
+                break
+            await asyncio.sleep(1.0)
+        assert isinstance(ready, dict) and ready.get("ready") is True, ready
+
+        await chat.ensure_react_e2e_bridge(timeout_sec=60.0)
+        await pin_lite_model_for_e2e(chat)
+        yield chat
+
+
+async def _wait_until_the_turn_shows(chat: McpChatSession, printed: str) -> None:
+    deadline = time.monotonic() + TURN_WITHIN_SECONDS
+    state: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        heartbeat_once()
+        raw = await chat.evaluate(_TURN_STATE_JS.replace("__PRINTED__", printed), intent=EvaluateIntent.BRIDGE_POLL)
+        state = raw if isinstance(raw, dict) else {"value": raw}
+        if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and state.get("rendered") is True:
+            return
+        await asyncio.sleep(1.5)
+    raise AssertionError(f"the rendered chat never showed {printed!r}: {state}")
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+@pytest.mark.asyncio
+@pytest.mark.parametrize("behind_touch", [False, True], ids=["alone", "behind_touch"])
+async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live(
+    e2e_resource_ledger: E2EResourceLedger, behind_touch: bool
+) -> None:
+    if not wait_e2e_provider_ready():
+        pytest.fail(
+            "Provider config not ready for the live E2E — run via ./myrm-dev test -m chrome_e2e after ./myrm-dev ready --chrome"
+        )
+
+    api_base = get_e2e_api_url()
+    ui_base = get_e2e_ui_url().rstrip("/")
+    ensure_e2e_yolo_mode(api_url=api_base)
+    agent_id = _create_agent(api_base)
+    e2e_resource_ledger.register("agent", agent_id)
+
+    left, right = random.randint(100, 999), random.randint(1000, 9999)
+    printed = f"PYROUTE_{left * right}"
+    file_name = f"made_{uuid.uuid4().hex[:8]}.txt"
+    program = f"python3 -c \"print('PYROUTE_' + str({left} * {right}))\""
+    prompt = _prompt(f"touch {file_name} && {program}" if behind_touch else program, file_name if behind_touch else None)
+
+    async with _ready_chat(f"{ui_base}/?agentId={agent_id}") as chat:
+        await chat.click_new_chat()
+        await chat.ensure_chat_surface(ui_base)
+        ensured = await chat.evaluate(_ENSURE_CHAT_SESSION_JS, intent=EvaluateIntent.ROUTE_ATTACH)
+        assert isinstance(ensured, dict) and ensured.get("ok") is True, ensured
+
+        chat_id = str((await chat.bridge_chat_id()) or "").strip()
+        assert chat_id, "Expected a client chat id before seeding the workspace"
+        seeded = http_json("POST", f"{api_base}/api/v1/chats/test/seed-file-edit-batch-workspace?chat_id={chat_id}")
+        assert isinstance(seeded, dict)
+        workspace = Path(str(seeded["file_path"])).parent
+
+        sent = await chat.send_message(prompt, prompt)
+        hint = str(sent.get("started", {}).get("chatId") or sent.get("submit", {}).get("chatId") or chat_id).strip()
+        started = await chat.wait_stream_started(prompt, timeout_sec=120.0, chat_id_hint=hint or None)
+        resolved = hint or str(started.get("chatId") or "").strip()
+        assert resolved, f"Expected a chat id after the stream started: {started}"
+        e2e_resource_ledger.register("chat", resolved)
+        await chat.navigate_to_chat(resolved, ui_base, timeout_sec=90.0)
+
+        await _wait_until_the_turn_shows(chat, printed)
+
+    assert printed in _stored_answer(resolved, api_base), "the stored answer lacks the line the program printed"
+    steps_json = await _wait_stored(resolved, api_base, lambda text: printed in text and (REFUSAL in text) == behind_touch)
+    assert printed in steps_json, f"no stored bash step carries the program's output: {steps_json[:1500]}"
+    assert (REFUSAL in steps_json) == behind_touch, (
+        f"refusal stored: {REFUSAL in steps_json}, expected {behind_touch}: {steps_json[:1500]}"
+    )
+    if behind_touch:
+        assert (workspace / file_name).exists(), (
+            f"{file_name} is missing from {workspace}: {sorted(p.name for p in workspace.iterdir())}"
+        )
