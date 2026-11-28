@@ -1,6 +1,7 @@
 """[INPUT]
 - .state (POS: shared startup state)
 - .background::cancel_scheduled_background_work (POS: cancels the boot's delayed background start)
+- app.server.shutdown::safe_* (POS: the close function of each component; safe_drain_compact_runs waits for the manual compactions in flight)
 
 [OUTPUT]
 - _shutdown

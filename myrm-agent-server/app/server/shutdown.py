@@ -4,6 +4,7 @@
 - app.lifecycle (POS: 应用生命周期编排)
 - app.core.channel_bridge.setup (POS: Channel Gateway 启动/停止)
 - app.core.cron.adapters.setup (POS: Cron Scheduler 管理)
+- app.services.chat.compact.run::drain_compact_runs (POS: 进行中的手动压缩运行登记，等运行做完)
 
 [OUTPUT]
 - safe_stop_cron: 安全停止 Cron Scheduler
