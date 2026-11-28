@@ -185,6 +185,7 @@ myrm_agent_harness.api.config
 myrm_agent_harness.api.hooks
 myrm_agent_harness.api.security
 myrm_agent_harness.api.skills
+myrm_agent_harness.api.terminal
 myrm_agent_harness.backends.profiles.types
 myrm_agent_harness.backends.skills
 myrm_agent_harness.backends.skills.config_version

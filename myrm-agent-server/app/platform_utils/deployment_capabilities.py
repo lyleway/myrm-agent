@@ -45,6 +45,10 @@ class DeploymentCapabilities:
     ``blocked_external_backends`` names the delegated agents this deployment neither installs nor runs, whatever way
     they are authenticated; like ``allows_subscription_login`` it has no environment override. It has a default, and
     so must any field added after it, so a snapshot built without it stays valid.
+
+    ``allows_interactive_terminal`` is true where the machine belongs to the user, for the same reason as the login: a
+    shell the user types into is not gated by the command-by-command checks of the agent's own shell, so a managed
+    sandbox, whose machine is the operator's, offers only the command console. No environment variable overrides it.
     """
 
     allows_local_skills: bool
@@ -62,6 +66,7 @@ class DeploymentCapabilities:
     skips_webui_model_preflight: bool
     is_sandbox_instance: bool
     blocked_external_backends: frozenset[str] = frozenset()
+    allows_interactive_terminal: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -94,6 +99,7 @@ def get_deployment_capabilities() -> DeploymentCapabilities:
         skips_webui_model_preflight=sandbox or not local,
         is_sandbox_instance=sandbox,
         blocked_external_backends=_HOSTED_BLOCKED_EXTERNAL_BACKENDS if sandbox else frozenset(),
+        allows_interactive_terminal=local,
     )
 
 

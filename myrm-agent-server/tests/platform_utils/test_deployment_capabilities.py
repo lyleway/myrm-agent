@@ -162,3 +162,33 @@ def test_a_sandbox_blocks_the_same_agents_whatever_else_is_configured(monkeypatc
     monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
 
     assert get_deployment_capabilities().blocked_external_backends == frozenset({"claude", "codex"})
+
+
+@pytest.mark.parametrize("mode", ["local", "tauri"])
+@pytest.mark.parametrize("webui_remote", ["false", "true"])
+def test_a_deployment_on_the_users_own_machine_allows_an_interactive_terminal(
+    monkeypatch: pytest.MonkeyPatch, mode: str, webui_remote: str
+) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", mode)
+    monkeypatch.setenv("WEBUI_MODE", "true")
+    monkeypatch.setenv("WEBUI_REMOTE_MODE", webui_remote)
+
+    assert get_deployment_capabilities().allows_interactive_terminal is True
+
+
+@pytest.mark.parametrize("override", ["1", "true", "yes", "on", "0", ""])
+def test_a_sandbox_never_allows_an_interactive_terminal_whatever_else_is_configured(
+    monkeypatch: pytest.MonkeyPatch, override: str
+) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", "sandbox")
+    monkeypatch.setenv("MYRM_ALLOW_LOCAL_SKILLS", override)
+    monkeypatch.setenv("WEBUI_MODE", "true")
+    monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
+
+    assert get_deployment_capabilities().allows_interactive_terminal is False
+
+
+def test_a_snapshot_built_without_the_terminal_flag_allows_no_terminal() -> None:
+    snapshot = DeploymentCapabilities(**{name: False for name in _FIELDS_WITHOUT_A_DEFAULT})
+
+    assert snapshot.allows_interactive_terminal is False

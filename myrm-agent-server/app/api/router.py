@@ -101,6 +101,7 @@ from app.api.system.router import router as system_router
 from app.api.system.shutdown import router as system_shutdown_router
 from app.api.system_assistant import router as system_assistant_router
 from app.api.tasks.router import router as tasks_router
+from app.api.terminal import router as terminal_router
 from app.api.theme.router import router as theme_router
 from app.api.tts.router import router as tts_router
 from app.api.voice.gemini_live import router as voice_gemini_live_router
@@ -222,6 +223,7 @@ api_router.include_router(presentation_router, prefix="/presentation", tags=["pr
 api_router.include_router(spreadsheet_router, prefix="/spreadsheet", tags=["spreadsheet"])
 api_router.include_router(session_map_router, prefix="/session-map", tags=["session-map"])
 api_router.include_router(workbench_router, prefix="/workbench", tags=["workbench"])
+api_router.include_router(terminal_router, prefix="/terminal", tags=["terminal"])
 
 # Channels - webhook routes are dynamically registered via init_channel_routes() in main.py
 

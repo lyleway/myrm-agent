@@ -58,6 +58,7 @@ SAME_NAME_DOMAINS: frozenset[str] = frozenset(
         "ssh_vault",
         "statistics",
         "system",
+        "terminal",
         "theme",
         "webhook",
         "webui",

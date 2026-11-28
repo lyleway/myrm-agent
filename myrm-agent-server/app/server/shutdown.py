@@ -11,6 +11,7 @@
 - safe_stop_task_worker: 安全停止任务 Worker
 - safe_close_checkpointer: 安全关闭 Checkpointer
 - safe_close_external_agent_pools: 安全关闭外部 CLI/ACP Agent 运行时池
+- safe_close_terminals: 安全结束所有交互终端（shell 与它拉起的作业）
 - safe_stop_maintenance_daemon: 安全停止维护守护进程
 - safe_drain_compact_runs: 等待进行中的手动压缩运行结束
 - safe_wait_background_tasks: 等待 Harness 后台任务完成
@@ -73,6 +74,17 @@ async def safe_close_external_agent_pools() -> None:
         logger.info("[Shutdown] External agent runtime pools closed")
     except Exception as e:
         logger.warning("[Shutdown] External agent runtime pool close failed: %s", e)
+
+
+async def safe_close_terminals() -> None:
+    """End every interactive terminal: a shell left behind would outlive the server that its user's tab was attached to."""
+    try:
+        from app.services.terminal import close_all_terminals
+
+        await close_all_terminals()
+        logger.info("[Shutdown] Terminals closed")
+    except Exception as e:
+        logger.warning("[Shutdown] Terminal close failed: %s", e)
 
 
 async def safe_stop_maintenance_daemon() -> None:
