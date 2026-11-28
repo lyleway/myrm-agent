@@ -3,7 +3,7 @@
 [INPUT]
 - app.services.kanban.race_orchestrator (POS: RaceError, _get_race_parent)
 - myrm_agent_harness.toolkits.kanban.types (POS: KanbanTask domain type)
-- app.core.utils.git_worktree (POS: _run_git, the hardened git runner)
+- myrm_agent_harness.api.git_workspace (POS: run_git, the hardened git runner)
 
 [OUTPUT]
 - LaneFileChange: dataclass — one file changed by a lane, with line counts
@@ -25,10 +25,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from myrm_agent_harness.api.git_workspace import run_git
 from myrm_agent_harness.api.security import GitHardeningError
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask
 
-from app.core.utils.git_worktree import _run_git
 from app.services.kanban.race_orchestrator import RaceError, _get_race_parent
 
 if TYPE_CHECKING:
@@ -61,7 +61,7 @@ def _is_safe_repo_path(path: str) -> bool:
 
 async def _run_lane_git(base_dir: str, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
     try:
-        return await _run_git(args, cwd=base_dir, timeout=15)
+        return await run_git(args, cwd=base_dir, timeout=15)
     except GitHardeningError as exc:
         # The repository's config cannot be neutralised: report a failed command so callers keep their own handling.
         logger.warning("Lane git refused to run in %s: %s", base_dir, exc)

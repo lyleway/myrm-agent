@@ -4,15 +4,14 @@
 - myrm_agent_harness.api::KanbanStore (POS: Public protocol re-exports)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask (POS: Kanban domain types)
 - worktree.lifecycle (POS: worktree_dir / resolve_base_dir)
-- app.core.utils.git_worktree (POS: _remove_worktree / _worktree_is_dirty shared helpers)
+- myrm_agent_harness.api.git_workspace (POS: remove_worktree / worktree_is_dirty, the latter fail-closed)
 
 [OUTPUT]
 - cleanup_worktree (bool: worktree 是否已移除)
 
 [POS]
 Worktree 生命周期清理：safe 模式下检测未提交改动并保留 dirty worktree，避免
-数据丢失；force 模式（merge 成功后）无条件删除。git 命令基础设施复用
-core.utils.git_worktree，避免与 sandbox 两处实现语义漂移。
+数据丢失；force 模式（merge 成功后）无条件删除。git 命令委托 harness 的 git_workspace 工具集。
 """
 
 from __future__ import annotations
@@ -21,9 +20,8 @@ import logging
 from pathlib import Path
 
 from myrm_agent_harness.api import KanbanStore
+from myrm_agent_harness.api.git_workspace import remove_worktree, worktree_is_dirty
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask
-
-from app.core.utils.git_worktree import _remove_worktree, _worktree_is_dirty
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +52,7 @@ async def cleanup_worktree(store: KanbanStore, task: KanbanTask, *, force: bool 
     if not Path(path).exists():
         return True
 
-    if not force and await _worktree_is_dirty(path):
+    if not force and await worktree_is_dirty(path):
         logger.warning(
             "Worktree %s for task %s has uncommitted changes; preserved for "
             "manual handling instead of deleting (would lose data)",
@@ -63,4 +61,4 @@ async def cleanup_worktree(store: KanbanStore, task: KanbanTask, *, force: bool 
         )
         return False
 
-    return await _remove_worktree(base_dir, path, context=f"kanban task {task.task_id[:8]}")
+    return await remove_worktree(base_dir, path, context=f"kanban task {task.task_id[:8]}")

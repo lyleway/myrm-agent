@@ -3,7 +3,7 @@
 [INPUT]
 - myrm_agent_harness.api::KanbanStore (POS: Public protocol re-exports; KanbanStore defined in toolkits.kanban.protocols.)
 - myrm_agent_harness.toolkits.kanban.types (POS: Kanban domain types.)
-- app.core.utils.git_worktree (POS: 共享 git worktree 命令基础设施——per-base_dir merge 锁、worktree add/remove/分支删除/merge 组合、auto-commit 与 git identity 兜底、worktree 业务错误类型 WorktreeCreateError/WorktreeErrorReason/_classify_git_error)
+- myrm_agent_harness.api.git_workspace (POS: 经加固 git argv 的 worktree add/分支删除/auto-commit/merge、per-repository merge 锁、分支名校验与 WorktreeCreateError)
 - worktree.merge (POS: merge 前置 git 步骤——可合并判断/target 分支切换/分支名校验)
 - worktree.cleanup (POS: safe/force 清理)
 - app.services.kanban.worktree_landing::wait_parents_landed (POS: 等待进行中的父任务 merge 落地)
@@ -14,7 +14,8 @@
 
 [POS]
 Git worktree 生命周期编排：resolve workspace path、创建 per-task worktree，
-以及把完成的 task worktree merge 回目标分支。git 命令基础设施复用共享层。
+以及把完成的 task worktree merge 回目标分支。git 命令全部委托 harness 的 git_workspace 工具集；
+本模块只决定目录、分支命名与 task 语义。
 """
 
 from __future__ import annotations
@@ -25,27 +26,28 @@ import re
 from pathlib import Path
 
 from myrm_agent_harness.api import KanbanStore
+from myrm_agent_harness.api.git_workspace import (
+    GitIdentity,
+    WorktreeCreateError,
+    add_worktree,
+    commit_if_dirty,
+    delete_branch,
+    is_valid_branch_name,
+    merge_branch,
+    merge_lock,
+)
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
 
-from app.core.utils.git_worktree import (
-    WorktreeCreateError,
-    _auto_commit_dirty_worktree,
-    _delete_git_branch,
-    _get_merge_lock,
-    _git_worktree_add,
-    _merge_branch_into_current,
-)
 from app.services.kanban.task_runner.worktree.cleanup import cleanup_worktree
-from app.services.kanban.task_runner.worktree.merge import (
-    _branch_has_commits,
-    _ensure_target_branch_checked_out,
-    _is_valid_git_branch,
-)
+from app.services.kanban.task_runner.worktree.merge import _branch_has_commits, _ensure_target_branch_checked_out
 from app.services.kanban.worktree_landing import wait_parents_landed
 
 logger = logging.getLogger(__name__)
 
 WORKTREE_DIR_NAME = ".worktrees"
+
+# The author of the auto-commit and the merge commit in a repository that has none configured.
+_AGENT_IDENTITY = GitIdentity(name="Myrm Agent", email="agent@myrm.local")
 
 
 def _sanitize_git_branch(name: str) -> str:
@@ -102,12 +104,12 @@ async def create_worktree(base_dir: str, branch: str, task_id: str) -> str | Wor
         logger.info("Worktree already exists at %s for task %s", worktree_path, task_id[:8])
         return worktree_path
 
-    return await _git_worktree_add(
+    return await add_worktree(
         base_dir,
         unique_branch,
         worktree_path,
-        WORKTREE_DIR_NAME,
         context="kanban task",
+        exclude_dir_name=WORKTREE_DIR_NAME,
     )
 
 
@@ -160,7 +162,7 @@ async def merge_task_worktree(store: KanbanStore, task: KanbanTask) -> tuple[boo
     if not base_dir:
         return True, []
 
-    async with _get_merge_lock(base_dir):
+    async with merge_lock(base_dir):
         return await _merge_task_worktree_locked(store, task, base_dir, task.branch)
 
 
@@ -176,7 +178,7 @@ async def _merge_task_worktree_locked(
 
     # Reject unusable branch names before any git command runs; a leading ``-``
     # or git-forbidden characters would otherwise be parsed as CLI options.
-    if not _is_valid_git_branch(branch):
+    if not is_valid_branch_name(branch):
         logger.warning(
             "Unusable target branch %r for task %s; merge skipped, worktree preserved",
             branch,
@@ -189,7 +191,7 @@ async def _merge_task_worktree_locked(
     # Auto-commit uncommitted worktree changes so agent edits made with
     # file tools (not git commits) still land in the merge.  If the commit
     # fails the worktree is preserved — cleaning it up would drop those edits.
-    if not await _auto_commit_dirty_worktree(path, commit_message=f"Auto-commit kanban task {task.task_id[:8]}"):
+    if not await commit_if_dirty(path, message=f"Auto-commit kanban task {task.task_id[:8]}", identity=_AGENT_IDENTITY):
         logger.warning(
             "Cannot commit dirty worktree %s for task %s; merge skipped, worktree preserved for manual handling",
             path,
@@ -203,7 +205,7 @@ async def _merge_task_worktree_locked(
             task.task_id[:8],
         )
         await cleanup_worktree(store, task, force=True)
-        await _delete_git_branch(base_dir, unique_branch)
+        await delete_branch(base_dir, unique_branch)
         return True, []
 
     # Ensure the merge lands on the task's target branch, not whatever is
@@ -217,10 +219,8 @@ async def _merge_task_worktree_locked(
         )
         return False, []
 
-    success, conflicts, stderr = await _merge_branch_into_current(
-        base_dir, unique_branch, f"Merge kanban task {task.task_id[:8]}"
-    )
-    if not success:
+    outcome = await merge_branch(base_dir, unique_branch, f"Merge kanban task {task.task_id[:8]}", identity=_AGENT_IDENTITY)
+    if not outcome.merged:
         # The worktree and its unique branch are preserved, so no commit is
         # lost; only the failed merge is rolled back by the shared helper.
         logger.warning(
@@ -228,10 +228,10 @@ async def _merge_task_worktree_locked(
             task.task_id[:8],
             unique_branch,
             branch,
-            len(conflicts),
-            stderr[:300],
+            len(outcome.conflicts),
+            outcome.stderr[:300],
         )
-        return False, conflicts
+        return False, outcome.conflicts
     logger.info(
         "Merged task %s branch %s into %s",
         task.task_id[:8],
@@ -239,5 +239,5 @@ async def _merge_task_worktree_locked(
         branch,
     )
     await cleanup_worktree(store, task, force=True)
-    await _delete_git_branch(base_dir, unique_branch)
+    await delete_branch(base_dir, unique_branch)
     return True, []

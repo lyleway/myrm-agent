@@ -69,7 +69,7 @@ _DYNAMIC = "*"
 _SPAWN_CALLS = frozenset({"run", "Popen", "check_output", "check_call", "create_subprocess_exec"})
 
 # path under app/ -> (subcommands spawned bare there, why that is correct). Empty: every command that touches a tree or
-# can fetch an object runs through ``core.utils.git_worktree._run_git`` or ``hardened_git_argv``.
+# can fetch an object runs through ``myrm_agent_harness.api.git_workspace`` or ``hardened_git_argv``.
 _BARE_GIT_SITES: dict[str, tuple[frozenset[str], str]] = {}
 
 
