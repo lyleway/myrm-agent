@@ -10,9 +10,6 @@ import pytest
 from myrm_agent_harness.toolkits.browser.domain_filter import DomainAllowlist
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
-from myrm_agent_harness.toolkits.browser.session.browser_session_navigation_mixin import (
-    _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES,
-)
 from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
 from myrm_agent_harness.utils.errors import ToolError
 from tests.toolkits.browser._aria_refs import extract_ref_ids
@@ -52,15 +49,17 @@ async def _load_form_page(session: BrowserSession) -> None:
 
 
 @pytest.mark.asyncio
-async def test_navigate_includes_compact_interactive_refs(browser_session: BrowserSession) -> None:
-    """B2: navigate appends compact interactive ref preview (real browser snapshot)."""
+async def test_navigate_appends_the_controls_of_the_page_with_their_refs(browser_session: BrowserSession) -> None:
+    """B2: navigate appends the page's controls as they stand in the browser's snapshot (real browser snapshot)."""
     await _load_form_page(browser_session)
     base = "Navigated to about:blank (status=200, title=Epic E2E)"
     result = await browser_session._append_navigate_interactive_summary(base)
 
-    assert "Interactive refs (compact" in result
-    assert f"max {_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES}" in result
-    assert re.search(r"\[ref=(?:f\d+)?e\d+\]", result)
+    preview = result.removeprefix(base)
+    assert "Interactive refs:" in preview
+    assert re.search(r'button "Go" \[ref=(?:f\d+)?e\d+\]', preview)
+    assert re.search(r'textbox "Query" \[ref=(?:f\d+)?e\d+\]', preview)
+    assert "Epic E2E" not in preview, "a heading is not something the model can act on"
 
 
 @pytest.mark.asyncio
