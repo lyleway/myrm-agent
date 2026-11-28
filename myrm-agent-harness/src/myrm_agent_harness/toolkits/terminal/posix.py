@@ -24,7 +24,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-import signal
 import struct
 import threading
 from collections.abc import Callable, Mapping, Sequence
@@ -133,7 +132,7 @@ class PosixTerminal(Terminal):
                 # SIGHUP is what a closing terminal window sends: an interactive shell ignores SIGTERM but hangs up
                 # its jobs and exits on SIGHUP.
                 await kill_process_tree(
-                    self._process, is_windows=False, grace_period=grace_seconds, terminate_signal=signal.SIGHUP
+                    self._process, is_windows=False, grace_period=grace_seconds, terminate_signal=os_compat.SIGHUP
                 )
                 # The watcher reads the output the process wrote before the descriptor goes.
                 await self._watcher
