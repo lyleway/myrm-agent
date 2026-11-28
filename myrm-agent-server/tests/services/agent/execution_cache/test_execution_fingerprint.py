@@ -758,8 +758,8 @@ def test_execution_fingerprint_stable_when_external_agent_credentials_rotate() -
 
 def test_execution_fingerprint_changes_when_model_kwargs_change() -> None:
     """model_kwargs (temperature/max_tokens/reasoning_effort) are frozen into the
-    LLM instance at build time (builder.py:125-135, manager.py:238), so changing
-    them must bust the POOLED cache."""
+    LLM instance at build time (``create_skill_agent`` in agent/_factory/builder.py,
+    manager.py:238), so changing them must bust the POOLED cache."""
     wrapper = _base_wrapper()
     base_fp = compute_execution_fingerprint(wrapper)
     wrapper.model_cfg = ModelConfig(
@@ -782,7 +782,8 @@ def test_execution_fingerprint_changes_when_model_kwargs_change() -> None:
 
 def test_execution_fingerprint_changes_when_temperature_field_changes() -> None:
     """The top-level temperature field is frozen into the LLM instance at build
-    time (builder.py:132-133), so a change must bust the POOLED cache."""
+    time (``create_skill_agent`` in agent/_factory/builder.py), so a change must bust
+    the POOLED cache."""
     wrapper = _base_wrapper()
     none_fp = compute_execution_fingerprint(wrapper)
     wrapper.model_cfg = ModelConfig(
