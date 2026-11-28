@@ -20,12 +20,13 @@ definition whose signature starts on that line: type parameters (`<T>`, `[T]`) a
 are covered, an arrow function whose parameters continue on the next line is not. The scan is a navigation aid, not a
 parser: TypeScript/JavaScript generator functions (`function*`), `abstract class`, `const enum` and `declare`,
 `namespace` and `module` blocks are not listed either. Listing them takes a TypeScript parser, and `grep_tool` finds
-the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the top of the file, so a cut
-inside a block neither loses the headings after it nor lists its comments; a view that starts below line 1 cannot see
-what is open above its first line, so its scan starts at the cut. It is not a full Markdown parser: a fence line counts
-at any indentation, which is right inside list items but lets a lone fence line in an indented code block swallow the
-headings after it. Headings nested in list items or block quotes, and headings underlined with `=` or `-`, are not
-listed.
+the symbols the outline misses. Markdown code fences follow CommonMark and are tracked from the top of the file, so a
+cut inside a block neither loses the headings after it nor lists its comments; a view that starts below line 1 cannot
+see what is open above its first line, so its scan starts at the cut. YAML frontmatter is the vault tools' block, which
+needs a closing `---`; without one a first line of `---` is a thematic break. It is not a full Markdown parser: a fence
+line counts at any indentation, which is right inside list items but lets a lone fence line in an indented code block
+swallow the headings after it. Headings nested in list items or block quotes, and headings underlined with `=` or `-`,
+are not listed.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ import re
 import warnings
 from dataclasses import dataclass
 
+from myrm_agent_harness.utils.markdown_frontmatter import FRONTMATTER_BLOCK_RE
 from myrm_agent_harness.utils.python_parse import PYTHON_PARSE_ERRORS
 
 # Matches line gutter emitted by ResultFormatter (e.g. "     12|def foo():")
@@ -196,6 +198,18 @@ def _fence_after(line: str, open_fence: tuple[str, int] | None) -> tuple[str, in
     return None if closes else open_fence
 
 
+def _frontmatter_end(numbered: list[tuple[int, str]]) -> int:
+    """The line number that ends the YAML frontmatter at the top of the file, or 0 when there is none.
+
+    It is the block the vault tools recognise, which needs a closing ``---``: a first line of ``---`` without one is a
+    thematic break, and reading it as frontmatter would take the whole document for YAML and list nothing.
+    """
+    if not numbered or numbered[0][0] != 1 or "---" not in numbered[0][1]:  # the cheap test keeps the join off the rest
+        return 0
+    block = FRONTMATTER_BLOCK_RE.match("\n".join(text for _, text in numbered))
+    return numbered[block.group().count("\n") - 1][0] if block else 0
+
+
 def _extract_python_ast_symbols(numbered: list[tuple[int, str]], start_line_threshold: int) -> list[OutlineSymbol]:
     """Extract top-level and class-level Python symbols, with their line ranges, using AST."""
     numbers = [number for number, _ in numbered]
@@ -250,12 +264,11 @@ def _extract_regex_symbols(
 
     symbols: list[OutlineSymbol] = []
     open_fence: tuple[str, int] | None = None
-    in_frontmatter = False
     is_markdown = language_key == "markdown"
-    # Frontmatter and code fences that open before the threshold still decide what the lines after it are, so a scan
-    # from the top of the file walks every line and only lists from the threshold on. A view that starts below line 1
-    # cannot see what is open above its first line, so tracking from there only swaps one guess for another (a closing
-    # fence read as an opening one swallows what follows): it starts at the threshold like every other language.
+    frontmatter_end = _frontmatter_end(numbered) if is_markdown else 0
+    # A fence that opens before the threshold decides what the lines after it are, so a scan from the top of the file
+    # walks every line and lists from the threshold on. A view that starts below line 1 cannot see what is open above
+    # it, and guessing from its first line takes a closing fence for an opening one: it starts at the threshold instead.
     walk_from_top = is_markdown and bool(numbered) and numbered[0][0] == 1
 
     for line_num, raw_text in numbered:
@@ -267,15 +280,8 @@ def _extract_regex_symbols(
         if not stripped_code:
             continue
         if is_markdown:
-            # Handle YAML frontmatter at document start
-            if line_num == 1 and stripped_code == "---":
-                in_frontmatter = True
+            if line_num <= frontmatter_end:
                 continue
-            if in_frontmatter:
-                if stripped_code == "---":
-                    in_frontmatter = False
-                continue
-
             in_fence = open_fence is not None
             open_fence = _fence_after(stripped_code, open_fence)
             if before_threshold or in_fence or open_fence is not None:

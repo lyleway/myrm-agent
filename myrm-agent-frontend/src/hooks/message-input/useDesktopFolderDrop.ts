@@ -7,7 +7,7 @@
  *
  * [OUTPUT]
  * - useDesktopFolderDrop: Hook to handle native Tauri folder drag-and-drop grants
- * - normalizeDesktopPath: Normalizes Windows/POSIX paths to forward slashes without a trailing slash, keeping every folder name as dropped
+ * - normalizeDesktopPath: Turns the backslashes of a Windows path (drive letter or UNC prefix) into forward slashes and strips the trailing slash; a POSIX path keeps every character of its folder names, backslashes and end whitespace included
  *
  * [POS]
  * Desktop native folder drag-and-drop handler for zero-friction workspace directory grants.

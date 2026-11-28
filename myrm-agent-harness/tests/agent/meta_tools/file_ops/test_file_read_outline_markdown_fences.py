@@ -3,8 +3,11 @@
 A block ends only at a fence of the same character that is at least as long and has nothing after it, and a cut inside a
 block still lists the headings after it. A view that starts below line 1 cannot see what is open above its first line,
 so its scan starts at the cut. Reading every fence-looking line as a toggle turned the document inside out after a
-traceback's ``~~~~^^^^`` line: headings vanished and code comments were listed.
+traceback's ``~~~~^^^^`` line: headings vanished and code comments were listed. Frontmatter ends at its closing rule;
+a first line of ``---`` without one is a thematic break, not YAML that runs to the end of the document.
 """
+
+import pytest
 
 from myrm_agent_harness.agent.meta_tools.file_ops.core.file_read.outline import (
     extract_file_outline,
@@ -152,3 +155,38 @@ def test_a_view_that_starts_below_line_one_scans_from_the_cut() -> None:
     out = extract_truncated_outline(_gutter_view(_BLOCK_DOC, first_line=5), "doc.md", next_offset=7).splitlines()
 
     assert out == ["[OUTLINE OF REMAINING SYMBOLS (from line 7)]:", "  - Line 8: ## After", "  - Line 10: ## Last"]
+
+
+_RULE_FIRST_DOC = ["---", "", "# Title", "", "## After"]
+
+
+def test_a_first_line_rule_without_a_closing_rule_is_not_frontmatter() -> None:
+    assert _headings(*_RULE_FIRST_DOC) == ["  - Line 3: # Title", "  - Line 5: ## After"]
+    assert _remaining(*_RULE_FIRST_DOC, next_offset=3) == [
+        "[OUTLINE OF REMAINING SYMBOLS (from line 3)]:",
+        "  - Line 3: # Title",
+        "  - Line 5: ## After",
+    ]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_frontmatter_with_a_closing_rule_is_skipped_whatever_the_line_ending(newline: str) -> None:
+    doc = newline.join(["---", "title: T", "# a yaml comment", "---", "# Real", ""])
+
+    assert extract_file_outline(doc, "doc.md").splitlines()[1:] == ["  - Line 5: # Real"]
+
+
+def test_frontmatter_is_skipped_in_a_gutter_view_that_starts_at_line_one() -> None:
+    lines = ["---", "title: T", "# a yaml comment", "---", "# Real"]
+
+    out = extract_file_outline(_gutter_view(lines, first_line=1), "doc.md")
+
+    assert out.splitlines()[1:] == ["  - Line 5: # Real"]
+
+
+def test_a_view_that_starts_below_line_one_has_no_frontmatter() -> None:
+    lines = ["# A", "text", "text", "text", "---", "# Real", "---", "## After"]
+
+    out = extract_file_outline(_gutter_view(lines, first_line=5), "doc.md")
+
+    assert out.splitlines()[1:] == ["  - Line 6: # Real", "  - Line 8: ## After"]
