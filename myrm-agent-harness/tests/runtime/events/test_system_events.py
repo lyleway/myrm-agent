@@ -15,7 +15,6 @@ from myrm_agent_harness.runtime.events import system_events
 from myrm_agent_harness.runtime.events.system_events import (
     DelegationPolicyDecision,
     JsonObject,
-    LocatorSelfHealedEvent,
     MCPAuthExpiredEvent,
     SubagentLifecycleData,
 )
@@ -38,14 +37,6 @@ _SAMPLES: dict[str, _HasToDict] = {
     "DelegationPolicyDecision": _POLICY,
     "SubagentLifecycleData": SubagentLifecycleData(agent_type="research", status="denied", policy=_POLICY),
     "MCPAuthExpiredEvent": MCPAuthExpiredEvent(server_name="天气", error_detail="401 Unauthorized"),
-    "LocatorSelfHealedEvent": LocatorSelfHealedEvent(
-        ref="e12",
-        old_name="Buy",
-        new_name="Buy now",
-        url="https://example.com/cart",
-        role="button",
-        distance=0.2,
-    ),
 }
 
 
