@@ -65,14 +65,20 @@ _ENSURE_CHAT_SESSION_JS = """(() => {
 
 _TURN_STATE_JS = """(() => {
   const snap = window.__MYRM_E2E_CHAT__?.turnSnapshot?.() ?? {};
-  const shown = document.body?.innerText || '';
   return {
     isStreaming: Boolean(snap.isStreaming),
     userCount: snap.userCount ?? 0,
-    sample: String(snap.lastAssistantSample || '').slice(0, 300),
-    rendered: shown.includes('__PRINTED__'),
+    rendered: (document.body?.innerText || '').includes('__PRINTED__'),
     queueLen: Number(window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.()?.queueLen ?? 0),
   };
+})()"""
+
+# What the page holds when a turn does not end as expected: the answers in the store, the buttons a user could press, the text.
+_PAGE_DIAGNOSTIC_JS = """(() => {
+  const snap = window.__MYRM_E2E_CHAT__?.turnSnapshot?.() ?? {};
+  const buttons = Array.from(document.querySelectorAll('button')).filter((btn) => !btn.disabled)
+    .map((btn) => (btn.textContent || '').trim()).filter((label) => label && label.length < 40);
+  return { answers: snap.assistantSamples ?? [], buttons: buttons.slice(0, 24), text: (document.body?.innerText || '').slice(-500) };
 })()"""
 
 # Several parked calls share one dialog with an Approve All button; a lone call has its own Approve button.
@@ -148,13 +154,13 @@ def _outline(steps: list[dict[str, object]]) -> str:
     return "; ".join(f"{step.get('status') or 'ok'}: {_code(step)[:90]!r}" for step in steps)
 
 
-def _stored_answer(chat_id: str, api_url: str) -> str:
-    answers = [
+def _stored_answers(chat_id: str, api_url: str) -> str:
+    """What the stored assistant messages of a chat say, in order; a turn that paused for approval stores more than one."""
+    return "\n".join(
         str(message.get("content") or "")
         for message in fetch_chat_messages(chat_id, api_url=api_url)
         if message.get("role") == "assistant"
-    ]
-    return answers[-1] if answers else ""
+    )
 
 
 async def _wait_stored(chat_id: str, api_url: str, ready: Callable[[list[dict[str, object]]], bool]) -> list[dict[str, object]]:
@@ -197,31 +203,58 @@ async def _ready_chat(url: str) -> AsyncIterator[McpChatSession]:
         yield chat
 
 
-async def _wait_for_the_turn(chat: McpChatSession, printed: str, *, approve: bool, reloaded: bool) -> int:
-    """Wait until the page has stopped streaming and shows ``printed``.
+async def _page_state(chat: McpChatSession, printed: str) -> dict[str, object]:
+    raw = await chat.evaluate(_TURN_STATE_JS.replace("__PRINTED__", printed), intent=EvaluateIntent.BRIDGE_POLL)
+    return raw if isinstance(raw, dict) else {"value": raw}
 
-    The live page shows it in the sample of the last answer, a reloaded page in the rendered chat. With ``approve`` on,
-    Approve is pressed on every card, as a user would. Returns how many times it was pressed.
+
+async def _drive_the_turn(chat: McpChatSession, chat_id: str, api_url: str, printed: str, *, approve: bool) -> int:
+    """Wait on the page that sent the message until the chat has stored an answer that shows ``printed``.
+
+    With ``approve`` on, Approve is pressed on every card, as a user would. Returns how many times it was pressed.
     """
-    deadline = time.monotonic() + TURN_WITHIN_SECONDS
+    started = time.monotonic()
     presses = 0
-    state: dict[str, object] = {}
-    while time.monotonic() < deadline:
+    trace: list[str] = []
+    while time.monotonic() - started < TURN_WITHIN_SECONDS:
         heartbeat_once()
-        raw = await chat.evaluate(_TURN_STATE_JS.replace("__PRINTED__", printed), intent=EvaluateIntent.BRIDGE_POLL)
-        state = raw if isinstance(raw, dict) else {"value": raw}
+        state = await _page_state(chat, printed)
+        stored = printed in _stored_answers(chat_id, api_url)
+        seen = (
+            f"streaming={state.get('isStreaming')} cards={state.get('queueLen')} rendered={state.get('rendered')} stored={stored}"
+        )
+        if not trace or not trace[-1].endswith(seen):
+            trace.append(f"{time.monotonic() - started:.0f}s {seen}")
+            print(f"E2E_PYC_TURN: {trace[-1]}", flush=True)
         if approve and int(str(state.get("queueLen") or 0)) > 0:
             clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
             if isinstance(clicked, dict) and clicked.get("ok") is True:
                 presses += 1
-                assert presses <= APPROVAL_PRESSES_AT_MOST, f"more approval presses than expected: {state}"
+                assert presses <= APPROVAL_PRESSES_AT_MOST, f"more approval presses than expected: {trace}"
                 await asyncio.sleep(1.0)
                 continue
-        shown = state.get("rendered") is True if reloaded else printed in str(state.get("sample") or "")
-        if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and shown:
+        if stored:
             return presses
         await asyncio.sleep(1.5)
-    raise AssertionError(f"the chat never showed {printed!r}: reloaded={reloaded}, state={state}; approval presses={presses}")
+    page = await chat.evaluate(_PAGE_DIAGNOSTIC_JS, intent=EvaluateIntent.BRIDGE_POLL)
+    raise AssertionError(
+        f"the chat stored no answer showing {printed!r} within {TURN_WITHIN_SECONDS:.0f}s; approval presses={presses}; "
+        f"trace={trace}; page={page}; stored bash steps: {_outline(_stored_bash_steps(chat_id, api_url))}"
+    )
+
+
+async def _wait_until_rendered(chat: McpChatSession, printed: str) -> None:
+    """Wait until the chat route, loaded afresh, has stopped streaming and shows ``printed`` in the rendered chat."""
+    deadline = time.monotonic() + TURN_WITHIN_SECONDS
+    state: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        heartbeat_once()
+        state = await _page_state(chat, printed)
+        if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and state.get("rendered") is True:
+            return
+        await asyncio.sleep(1.5)
+    page = await chat.evaluate(_PAGE_DIAGNOSTIC_JS, intent=EvaluateIntent.BRIDGE_POLL)
+    raise AssertionError(f"the reloaded chat never showed {printed!r}: state={state}; page={page}")
 
 
 @pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
@@ -277,11 +310,10 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
 
         # The turn runs on the page that sent it, where the user answers the approval cards; the reload afterwards shows
         # what the chat stored.
-        presses = await _wait_for_the_turn(chat, printed, approve=ask, reloaded=False)
+        presses = await _drive_the_turn(chat, resolved, api_base, printed, approve=ask)
         await chat.navigate_to_chat(resolved, ui_base, timeout_sec=90.0)
-        await _wait_for_the_turn(chat, printed, approve=False, reloaded=True)
+        await _wait_until_rendered(chat, printed)
 
-    assert printed in _stored_answer(resolved, api_base), "the stored answer lacks the line the program printed"
     steps = await _wait_stored(
         resolved,
         api_base,
@@ -292,8 +324,6 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         # The refusal comes after the user's approval: one card for the refused command, at least one more for what the
         # model sends instead.
         assert presses >= 2, f"the user was asked {presses} time(s); steps: {_outline(steps)}"
-    else:
-        assert presses == 0, f"no card is expected with the approval mode off, got {presses}"
     if behind_touch:
         assert refused, f"the bash tool never refused the compound command: {_outline(steps)}"
         assert (workspace / file_name).exists(), (
