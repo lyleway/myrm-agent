@@ -1,24 +1,25 @@
-"""Code execution E2E — verifies agent can invoke bash_code_execute_tool with real LLM."""
+"""Code execution E2E — a real model runs a lone ``python3 -c`` through bash_code_execute_tool and returns what it printed.
 
+The program prints the start of a hash of a random token, so the text can only come from the program having run, and it has
+to be in the result of the first command the model was told to run: a model that retries another way would still answer.
+"""
+
+import hashlib
 import json
 import os
-import re
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.agent.utils import build_approval_resume_value, get_model_selection
-
-
-def _digits(text: str) -> str:
-    return re.sub(r"\D", "", text)
+from tests.support.real_model_workspace_turns import tool_message_texts
 
 
 def perform_code_execution_agent(
     client: TestClient,
     query: str,
-) -> tuple[str, list[dict[str, object]], int]:
+) -> tuple[str, list[dict[str, object]]]:
     chat_id = f"gast-chat-{uuid.uuid4().hex[:10]}"
     request_data: dict[str, object] = {
         "messageId": f"gast-msg-{uuid.uuid4().hex[:12]}",
@@ -32,10 +33,8 @@ def perform_code_execution_agent(
 
     collected_data: list[dict[str, object]] = []
     message_chunks: list[str] = []
-    tool_call_count = 0
 
     def _stream_req(req_data: dict[str, object]) -> None:
-        nonlocal tool_call_count
         with client.stream("POST", "/api/v1/agents/agent-stream", json=req_data, timeout=180.0) as response:
             assert response.status_code == 200
             for line in response.iter_lines():
@@ -51,10 +50,6 @@ def perform_code_execution_agent(
                         content = data.get("data", "")
                         if content:
                             message_chunks.append(str(content))
-                    elif event_type == "tasks_steps":
-                        tool_name = data.get("tool_name")
-                        if tool_name is not None:
-                            tool_call_count += 1
                 except json.JSONDecodeError:
                     pass
 
@@ -74,7 +69,7 @@ def perform_code_execution_agent(
         resume_request["resumeValue"] = build_approval_resume_value()
         _stream_req(resume_request)
 
-    return "".join(message_chunks), collected_data, tool_call_count
+    return "".join(message_chunks), collected_data
 
 
 @pytest.mark.e2e
@@ -83,9 +78,12 @@ def perform_code_execution_agent(
     reason="E2E test requires BASIC_API_KEY environment variable",
 )
 class TestCodeExecutionE2E:
-    def test_agent_code_execution(self, client: TestClient) -> None:
-        query = 'Use bash_code_execute_tool to run exactly: python3 -c "print(898989 * 121212)". Return only the printed number.'
-        full_answer, collected_data, tool_call_count = perform_code_execution_agent(client, query)
+    def test_agent_code_execution(self, client: TestClient, sent: list[list[dict[str, object]]]) -> None:
+        token = uuid.uuid4().hex
+        printed = hashlib.sha256(token.encode()).hexdigest()[:12]
+        command = f"python3 -c \"import hashlib; print(hashlib.sha256(b'{token}').hexdigest()[:12])\""
+        query = f"Use bash_code_execute_tool to run exactly: {command}. Return only the printed text."
+        full_answer, collected_data = perform_code_execution_agent(client, query)
 
         assert len(collected_data) > 0
 
@@ -112,11 +110,11 @@ class TestCodeExecutionE2E:
                 pytest.skip(f"Environment/upstream flaky: {error_msg[:240]}")
             pytest.fail(f"Agent execution error: {error_msg}")
 
-        has_message_end = any(d.get("type") == "message_end" for d in collected_data)
-        assert has_message_end or tool_call_count > 0, "Stream should complete or use tools"
-
-        stream_blob = json.dumps(collected_data, default=str)
-        bash_invoked = (
-            tool_call_count > 0 or "bash_code_execute" in stream_blob.lower() or _digits("108968254668") in _digits(full_answer)
+        handed_back = tool_message_texts(sent)
+        assert handed_back, "The model never called the bash tool"
+        assert printed in handed_back[0], (
+            f"The command the model was told to run did not print the expected text: {handed_back[0][:300]}"
         )
-        assert bash_invoked, "Should invoke bash_code_execute_tool or return correct calculated number"
+        assert printed in full_answer.lower(), (
+            f"The text the Python program printed never reached the answer: {full_answer[-300:]}"
+        )
