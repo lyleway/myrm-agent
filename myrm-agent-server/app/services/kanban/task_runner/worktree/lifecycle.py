@@ -31,6 +31,7 @@ from myrm_agent_harness.api.git_workspace import (
     WorktreeCreateError,
     add_worktree,
     commit_if_dirty,
+    commits_ahead,
     delete_branch,
     is_valid_branch_name,
     merge_branch,
@@ -39,7 +40,7 @@ from myrm_agent_harness.api.git_workspace import (
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
 
 from app.services.kanban.task_runner.worktree.cleanup import cleanup_worktree
-from app.services.kanban.task_runner.worktree.merge import _branch_has_commits, _ensure_target_branch_checked_out
+from app.services.kanban.task_runner.worktree.merge import _ensure_target_branch_checked_out
 from app.services.kanban.worktree_landing import wait_parents_landed
 
 logger = logging.getLogger(__name__)
@@ -198,7 +199,8 @@ async def _merge_task_worktree_locked(
             task.task_id[:8],
         )
         return False, []
-    if not await _branch_has_commits(base_dir, unique_branch, branch):
+    # ``None`` (git could not count) never skips the merge: only a count of zero proves there is nothing to land.
+    if await commits_ahead(base_dir, unique_branch, branch) == 0:
         logger.info(
             "No commits on branch %s for task %s; skipping merge",
             unique_branch,

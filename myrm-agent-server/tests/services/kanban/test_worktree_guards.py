@@ -25,9 +25,10 @@ from myrm_agent_harness.api import InMemoryKanbanStore
 from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask
 
 from app.services.kanban.task_runner.worktree import cleanup_worktree, create_worktree, merge_task_worktree
+from app.services.kanban.task_runner.worktree import lifecycle as lifecycle_module
 from app.services.kanban.task_runner.worktree import merge as merge_module
 from app.services.kanban.task_runner.worktree.lifecycle import worktree_dir
-from app.services.kanban.task_runner.worktree.merge import _branch_has_commits, _ensure_target_branch_checked_out
+from app.services.kanban.task_runner.worktree.merge import _ensure_target_branch_checked_out
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -111,8 +112,22 @@ async def test_a_worktree_that_is_already_gone_counts_as_cleaned_up(repo: Path) 
     assert await cleanup_worktree(store, task, force=True) is True
 
 
-async def test_a_commit_count_that_cannot_be_read_never_skips_a_merge(repo: Path) -> None:
-    assert await _branch_has_commits(str(repo), "no-such-branch", "main") is True
+async def test_a_commit_count_that_cannot_be_read_never_skips_a_merge(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    store = InMemoryKanbanStore()
+    task = await _task(store, repo, "main")
+    created = await create_worktree(str(repo), "main", task.task_id)
+    assert isinstance(created, str)
+    (Path(created) / "work.txt").write_text("edit\n", encoding="utf-8")
+
+    async def unreadable(*_args: object, **_kwargs: object) -> None:
+        return None
+
+    monkeypatch.setattr(lifecycle_module, "commits_ahead", unreadable)
+
+    outcome = await merge_task_worktree(store, task)
+
+    assert outcome == (True, [])
+    assert (repo / "work.txt").read_text(encoding="utf-8") == "edit\n"
 
 
 @pytest.mark.parametrize("name", ["-x", "--detach", "a..b", ""])

@@ -4,9 +4,10 @@
 - toolkits.git_workspace (POS: the implementation; this module only names what a host may import)
 
 [OUTPUT]
-- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name: linked worktrees
+- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name / unused_branch_name: linked
+  worktrees
 - initialize_worktree / SetupSpec / SetupResult: prepare a new worktree
-- repository_status / change_diffs / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
+- repository_status / change_diffs / commits_ahead / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
 - commit_all / commit_if_dirty / merge_branch / conflict_files / abort_merge / merge_lock: commits and merges
 - resolve_push_target / push_branch / create_pull_request: delivery, with DeliveryError / DeliveryFailure / PushTarget /
   PullRequestResult / CommitResult
@@ -43,6 +44,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     change_diffs,
     commit_all,
     commit_if_dirty,
+    commits_ahead,
     conflict_files,
     create_pull_request,
     delete_branch,
@@ -56,6 +58,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     repository_status,
     resolve_push_target,
     run_git,
+    unused_branch_name,
     worktree_is_dirty,
 )
 
@@ -82,6 +85,7 @@ __all__ = [
     "change_diffs",
     "commit_all",
     "commit_if_dirty",
+    "commits_ahead",
     "conflict_files",
     "create_pull_request",
     "delete_branch",
@@ -95,5 +99,6 @@ __all__ = [
     "repository_status",
     "resolve_push_target",
     "run_git",
+    "unused_branch_name",
     "worktree_is_dirty",
 ]

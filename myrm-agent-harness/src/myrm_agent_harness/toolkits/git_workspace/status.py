@@ -7,6 +7,7 @@
 [OUTPUT]
 - repository_status: branch, head, upstream, ahead/behind and the changed files; ``None`` outside a repository
 - change_diffs: for each file changed since a base commit (committed or not, untracked included), its text before and after
+- commits_ahead: how many commits one revision has that another lacks; ``None`` when git cannot tell
 
 [POS]
 The read-only half of ``toolkits.git_workspace``: it feeds a review screen and the delivery step, and changes nothing.
@@ -20,10 +21,12 @@ import asyncio
 import os
 from pathlib import Path
 
+from myrm_agent_harness.core.security.safe_git import GitHardeningError
+
 from .runner import run_git
 from .types import ChangedFile, ChangeKind, FileDiff, RepositoryStatus
 
-__all__ = ["change_diffs", "repository_status"]
+__all__ = ["change_diffs", "commits_ahead", "repository_status"]
 
 MAX_STATUS_FILES = 1000
 MAX_DIFF_FILES = 100
@@ -118,6 +121,22 @@ async def repository_status(path: str) -> RepositoryStatus | None:
         files=tuple(files),
         truncated=truncated,
     )
+
+
+async def commits_ahead(path: str, branch: str, base: str) -> int | None:
+    """How many commits *branch* has that *base* has not (``git rev-list --count base..branch``), or ``None`` when git
+    cannot tell: a name that is no revision, a folder that is no repository, a repository git cannot be run in safely,
+    or a read that ran out of time. A caller that skips work on zero never skips it on ``None``."""
+    try:
+        result = await run_git(("rev-list", "--count", "--end-of-options", f"{base}..{branch}"), cwd=path, timeout=10)
+    except (GitHardeningError, TimeoutError):
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        return int(result.stdout.strip())
+    except ValueError:
+        return None
 
 
 def _split_nul(output: str, *, cut: bool) -> list[str]:

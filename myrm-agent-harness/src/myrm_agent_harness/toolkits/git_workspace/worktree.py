@@ -10,6 +10,7 @@
 - remove_worktree: ``git worktree remove --force`` for a worktree whose edits the caller has already secured
 - worktree_is_dirty: fail-closed check for uncommitted edits
 - delete_branch: ``branch -D``, or ``branch -d`` which refuses a branch whose commits never reached the current one
+- unused_branch_name: a name no local branch has, so a new worktree never resets somebody's commits
 - add_exclude_pattern / exclude_directory: keep a path, or a directory inside the repository, out of its ``git status``
 - classify_git_error: git's stderr as a ``WorktreeErrorReason``
 
@@ -40,6 +41,7 @@ __all__ = [
     "exclude_directory",
     "is_valid_branch_name",
     "remove_worktree",
+    "unused_branch_name",
     "worktree_is_dirty",
 ]
 
@@ -124,12 +126,14 @@ async def add_worktree(
     context: str,
     start_point: str = "HEAD",
     exclude_dir_name: str | None = None,
+    timeout: float = 30.0,
 ) -> str | WorktreeCreateError:
     """Create a linked worktree on *branch* (created, or reset when it exists) cut from *start_point*.
 
     *exclude_dir_name* is the bare name of the directory the worktree sits in when that is inside the repository (it
-    is excluded from ``git status`` first). *context* names the owner in the logs. Returns the path, or the reason it
-    could not be made; a branch name or start point that git could read as an option is refused.
+    is excluded from ``git status`` first). *context* names the owner in the logs, *timeout* is how long git may take to
+    check the files out (a large repository needs more than a small one). Returns the path, or the reason it could not
+    be made; a branch name or start point that git could read as an option is refused.
     """
     if not is_valid_branch_name(branch) or not start_point or start_point.startswith("-"):
         return WorktreeCreateError(reason=WorktreeErrorReason.ERROR, message="Invalid branch name or start point")
@@ -138,7 +142,7 @@ async def add_worktree(
         if exclude_dir_name:
             await exclude_directory(base_dir, exclude_dir_name)
         result = await run_git(
-            ("worktree", "add", "--force", "-B", branch, worktree_path, start_point), cwd=base_dir, timeout=30
+            ("worktree", "add", "--force", "-B", branch, worktree_path, start_point), cwd=base_dir, timeout=timeout
         )
         if result.returncode != 0:
             stderr = result.stderr.strip()
@@ -193,3 +197,34 @@ async def delete_branch(base_dir: str, branch: str, *, merged_only: bool = False
     except Exception as exc:
         logger.debug("Branch delete failed for %s: %s", branch, exc)
         return False
+
+
+async def unused_branch_name(base_dir: str, preferred: str) -> str:
+    """*preferred*, or *preferred* with the first ``-2``, ``-3``... that no local branch of *base_dir* has or lies under.
+
+    ``add_worktree`` resets a branch that already exists, which would throw its commits away; a host that wants a fresh
+    branch asks for a name first. Raises ``ValueError`` for a *preferred* that is not a valid branch name and ``OSError``
+    when git cannot list the branches (a name picked without knowing them could reset one) or when a branch stands in
+    the way of every name below it (git cannot hold ``a`` and ``a/b`` together).
+    """
+    if not is_valid_branch_name(preferred):
+        raise ValueError("preferred must be a valid branch name")
+    result = await run_git(("for-each-ref", "--format=%(refname)", "refs/heads"), cwd=base_dir, timeout=10)
+    if result.returncode != 0 or result.truncated:
+        reason = "too many branches to list" if result.truncated else result.stderr.strip()[:MESSAGE_CHARS]
+        raise OSError(f"git could not list the branches of {base_dir}: {reason}")
+    taken = set(result.stdout.splitlines())
+    parts = preferred.split("/")
+    for depth in range(1, len(parts)):
+        above = "/".join(parts[:depth])
+        if f"refs/heads/{above}" in taken:
+            raise OSError(f"the branch {above!r} stands in the way of any branch below it")
+
+    def free(name: str) -> bool:
+        ref = f"refs/heads/{name}"
+        return ref not in taken and not any(existing.startswith(f"{ref}/") for existing in taken)
+
+    candidate, number = preferred, 2
+    while not free(candidate):
+        candidate, number = f"{preferred}-{number}", number + 1
+    return candidate

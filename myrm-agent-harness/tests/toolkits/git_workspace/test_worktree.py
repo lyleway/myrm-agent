@@ -1,12 +1,14 @@
 """Linked worktrees: created from a start point, isolated from the repository, removed without losing what is shared.
 
 [INPUT]
-- toolkits.git_workspace (POS: add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name)
+- toolkits.git_workspace (POS: add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name /
+  unused_branch_name)
 
 [OUTPUT]
 - Real ``git`` runs: a worktree is cut from the start point on its own branch; one repository can have several side by
   side that do not see each other's edits; a branch checked out elsewhere is reported as such; a path git cannot write
-  fails cleanly; an unreadable status counts as dirty.
+  fails cleanly; an unreadable status counts as dirty; a fresh branch name never belongs to a branch that exists, and
+  never to one git could not make next to it.
 
 [POS]
 Behaviour tests for ``worktree``. Branch-name validation is a table because it is the boundary between a name a person
@@ -21,14 +23,17 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.git_workspace import (
+    ProcessResult,
     WorktreeCreateError,
     WorktreeErrorReason,
     add_worktree,
     delete_branch,
     is_valid_branch_name,
     remove_worktree,
+    unused_branch_name,
     worktree_is_dirty,
 )
+from myrm_agent_harness.toolkits.git_workspace import worktree as worktree_module
 from tests.support.git_probe import git
 
 
@@ -228,3 +233,98 @@ async def test_an_unmerged_branch_survives_a_merged_only_delete_and_not_a_forced
 async def test_a_name_git_could_read_as_an_option_is_never_deleted(repo: Path) -> None:
     assert await delete_branch(str(repo), "-D") is False
     assert await delete_branch(str(repo), "--help") is False
+
+
+async def test_the_host_sets_how_long_git_may_take_to_check_the_files_out(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allowed: list[float] = []
+    real = worktree_module.run_git
+
+    async def spy(args: tuple[str, ...], *, cwd: str, timeout: float, **kwargs: object) -> object:
+        allowed.append(timeout)
+        return await real(args, cwd=cwd, timeout=timeout, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(worktree_module, "run_git", spy)
+
+    await add_worktree(str(repo), "lane", str(tmp_path / "wt"), context="test", timeout=123.0)
+
+    assert allowed == [123.0]
+
+
+async def test_a_branch_name_nobody_has_is_used_as_it_is(repo: Path) -> None:
+    assert await unused_branch_name(str(repo), "myrm/chat-1") == "myrm/chat-1"
+
+
+async def test_a_taken_name_gets_the_first_free_number(repo: Path) -> None:
+    git(repo, "branch", "lane")
+    git(repo, "branch", "lane-2")
+
+    assert await unused_branch_name(str(repo), "lane") == "lane-3"
+
+
+async def test_a_name_with_branches_under_it_is_taken_because_git_cannot_hold_both(repo: Path) -> None:
+    git(repo, "branch", "lane/part")
+
+    assert await unused_branch_name(str(repo), "lane") == "lane-2"
+
+
+async def test_a_branch_standing_in_the_way_of_every_name_below_it_is_reported(repo: Path) -> None:
+    git(repo, "branch", "myrm")
+
+    with pytest.raises(OSError, match="stands in the way"):
+        await unused_branch_name(str(repo), "myrm/chat-1")
+
+
+async def test_a_branch_that_only_starts_with_the_same_letters_does_not_take_the_name(repo: Path) -> None:
+    git(repo, "branch", "lane-extra")
+
+    assert await unused_branch_name(str(repo), "lane") == "lane"
+
+
+async def test_a_branch_checked_out_in_another_worktree_takes_the_name(repo: Path, tmp_path: Path) -> None:
+    await add_worktree(str(repo), "lane", str(tmp_path / "first"), context="test")
+
+    assert await unused_branch_name(str(repo), "lane") == "lane-2"
+
+
+async def test_the_name_it_returns_never_makes_add_worktree_reset_a_branch(repo: Path, tmp_path: Path) -> None:
+    git(repo, "checkout", "-q", "-b", "lane")
+    (repo / "f.txt").write_text("work on lane\n")
+    git(repo, "commit", "-q", "-am", "work")
+    kept = _out(repo, "rev-parse", "lane")
+    git(repo, "checkout", "-q", "main")
+
+    name = await unused_branch_name(str(repo), "lane")
+    outcome = await add_worktree(str(repo), name, str(tmp_path / "wt"), context="test")
+
+    assert (name, outcome) == ("lane-2", str(tmp_path / "wt"))
+    assert _out(repo, "rev-parse", "lane") == kept
+
+
+@pytest.mark.parametrize("name", ["", "-x", "--detach", "a..b", "a b", "a/"])
+async def test_a_name_that_is_not_a_branch_name_is_refused(repo: Path, name: str) -> None:
+    with pytest.raises(ValueError):
+        await unused_branch_name(str(repo), name)
+
+
+async def test_branches_that_cannot_be_listed_raise_instead_of_offering_a_name_that_may_reset_one(
+    tmp_path: Path,
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    with pytest.raises(OSError, match="could not list the branches"):
+        await unused_branch_name(str(plain), "lane")
+
+
+async def test_a_branch_listing_cut_by_the_output_cap_raises_because_the_name_may_be_in_the_rest(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def cut(*_args: object, **_kwargs: object) -> ProcessResult:
+        return ProcessResult([], 0, "refs/heads/main\n", "", truncated=True)
+
+    monkeypatch.setattr(worktree_module, "run_git", cut)
+
+    with pytest.raises(OSError, match="too many branches"):
+        await unused_branch_name(str(repo), "lane")

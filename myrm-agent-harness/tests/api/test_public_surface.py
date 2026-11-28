@@ -153,6 +153,7 @@ _GIT_WORKSPACE_SURFACE = frozenset(
         "change_diffs",
         "commit_all",
         "commit_if_dirty",
+        "commits_ahead",
         "conflict_files",
         "create_pull_request",
         "delete_branch",
@@ -166,6 +167,7 @@ _GIT_WORKSPACE_SURFACE = frozenset(
         "repository_status",
         "resolve_push_target",
         "run_git",
+        "unused_branch_name",
         "worktree_is_dirty",
     }
 )

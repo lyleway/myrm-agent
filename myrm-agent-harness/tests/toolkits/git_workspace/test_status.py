@@ -1,12 +1,12 @@
 """Reading a working tree: its status against the branch, and the two sides of every changed file.
 
 [INPUT]
-- toolkits.git_workspace (POS: repository_status / change_diffs)
+- toolkits.git_workspace (POS: repository_status / change_diffs / commits_ahead)
 
 [OUTPUT]
 - Real ``git`` runs: each kind of change is reported once with the right kind; branch, upstream and ahead/behind come
   from git; a binary or oversized file carries no text; a symlink is never followed out of the repository; long lists
-  are cut and flagged.
+  are cut and flagged; a commit count is a number only when git said one, and a revision is never read as an option.
 
 [POS]
 Behaviour tests for ``status``: the review screen and the delivery step trust these reads.
@@ -19,7 +19,15 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.git_workspace import ChangedFile, ChangeKind, change_diffs, repository_status
+from myrm_agent_harness.core.security.safe_git import GitHardeningError
+from myrm_agent_harness.toolkits.git_workspace import (
+    ChangedFile,
+    ChangeKind,
+    ProcessResult,
+    change_diffs,
+    commits_ahead,
+    repository_status,
+)
 from myrm_agent_harness.toolkits.git_workspace import status as status_module
 from myrm_agent_harness.toolkits.git_workspace.status import _line_counts, _parse_status, _tracked_changes
 from tests.support.git_probe import git
@@ -343,3 +351,64 @@ async def test_a_directory_that_is_not_a_repository_has_no_diffs(tmp_path: Path)
     plain.mkdir()
 
     assert await change_diffs(str(plain)) == ((), False)
+
+
+def _rev(repo: Path, ref: str = "HEAD") -> str:
+    return subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", ref], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+async def test_commits_ahead_counts_what_one_revision_has_and_the_other_lacks(repo: Path) -> None:
+    base = _rev(repo)
+    for name in ("a.txt", "b.txt"):
+        (repo / name).write_text(name)
+        git(repo, "add", name)
+        git(repo, "commit", "-q", "-m", name)
+
+    assert await commits_ahead(str(repo), "HEAD", base) == 2
+    assert await commits_ahead(str(repo), base, "HEAD") == 0
+    assert await commits_ahead(str(repo), "HEAD", "HEAD") == 0
+
+
+async def test_commits_ahead_cannot_tell_for_a_revision_that_is_none_or_a_folder_that_is_no_repository(
+    repo: Path, tmp_path: Path
+) -> None:
+    plain = tmp_path / "plain"
+    plain.mkdir()
+
+    assert await commits_ahead(str(repo), "no-such-branch", "HEAD") is None
+    assert await commits_ahead(str(repo), "HEAD", "no-such-branch") is None
+    assert await commits_ahead(str(plain), "HEAD", "HEAD") is None
+
+
+async def test_commits_ahead_never_reads_a_revision_as_an_option(repo: Path, tmp_path: Path) -> None:
+    # Read as an option, ``--output=<path>..HEAD`` writes a file whose name begins with ``<path>``.
+    written = tmp_path / "written"
+
+    assert await commits_ahead(str(repo), "HEAD", f"--output={written}") is None
+    assert list(tmp_path.glob("written*")) == []
+
+
+@pytest.mark.parametrize("failure", [TimeoutError(), GitHardeningError("cannot be neutralised")])
+async def test_commits_ahead_cannot_tell_when_git_cannot_be_run_in_time_or_safely(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, failure: Exception
+) -> None:
+    async def fails(*_args: object, **_kwargs: object) -> None:
+        raise failure
+
+    monkeypatch.setattr(status_module, "run_git", fails)
+
+    assert await commits_ahead(str(repo), "HEAD", "HEAD") is None
+
+
+@pytest.mark.parametrize(("code", "stdout"), [(1, "3\n"), (0, "three\n"), (0, "")])
+async def test_commits_ahead_takes_a_number_only_from_a_command_that_succeeded_and_printed_one(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, code: int, stdout: str
+) -> None:
+    async def answers(*_args: object, **_kwargs: object) -> ProcessResult:
+        return ProcessResult([], code, stdout, "")
+
+    monkeypatch.setattr(status_module, "run_git", answers)
+
+    assert await commits_ahead(str(repo), "HEAD", "HEAD") is None

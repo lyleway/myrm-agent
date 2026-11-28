@@ -4,10 +4,10 @@
 - myrm_agent_harness.api.git_workspace (POS: 经加固 git argv 的 `run_git` 与分支名校验 `is_valid_branch_name`)
 
 [OUTPUT]
-- _branch_has_commits, _ensure_target_branch_checked_out
+- _ensure_target_branch_checked_out
 
 [POS]
-合并前置 git 步骤：判断是否有可合并提交、确保 merge 落在目标分支。
+合并前置 git 步骤：确保 merge 落在目标分支。
 由 worktree.lifecycle.merge_task_worktree 调用。自动提交未提交改动与合并本身委托 harness 的
 git_workspace 工具集（kanban 与会话 worktree 共用一份，避免语义漂移）。
 """
@@ -19,25 +19,6 @@ import logging
 from myrm_agent_harness.api.git_workspace import is_valid_branch_name, run_git
 
 logger = logging.getLogger(__name__)
-
-
-async def _branch_has_commits(base_dir: str, branch: str, target_branch: str) -> bool:
-    """Check whether a worktree branch has commits ahead of its merge target.
-
-    ``git rev-list --count target..branch`` counts commits on ``branch`` not
-    reachable from ``target``; a non-zero count means the merge would add
-    something.  Falls back to True so a failed lookup never silently skips a
-    merge that should happen.
-    """
-    try:
-        result = await run_git(
-            ("rev-list", "--count", "--end-of-options", f"{target_branch}..{branch}"), cwd=base_dir, timeout=10
-        )
-        if result.returncode != 0:
-            return True
-        return result.stdout.strip() != "0"
-    except Exception:
-        return True
 
 
 async def _ensure_target_branch_checked_out(base_dir: str, target_branch: str) -> bool:

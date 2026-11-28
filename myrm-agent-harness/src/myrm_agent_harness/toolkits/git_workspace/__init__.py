@@ -11,10 +11,11 @@
 [OUTPUT]
 - git_environment / run_git / merge_lock / ProcessResult: run one hardened command with bounded output; serialise merges
   into one repository
-- is_valid_branch_name / add_worktree / remove_worktree / worktree_is_dirty / delete_branch: linked worktrees
+- is_valid_branch_name / add_worktree / remove_worktree / worktree_is_dirty / delete_branch / unused_branch_name: linked
+  worktrees
 - commit_all / commit_if_dirty / identity_settings: stage everything and commit
 - merge_branch / conflict_files / abort_merge: merge one branch into the checked-out one
-- repository_status / change_diffs: what a working tree holds against its branch
+- repository_status / change_diffs / commits_ahead: what a working tree holds against its branch
 - initialize_worktree: prepare a new worktree
 - resolve_push_target / push_branch / create_pull_request: deliver a branch
 - the result and error types of all of the above
@@ -31,7 +32,7 @@ from .delivery import create_pull_request, push_branch, resolve_push_target
 from .merge import MergeOutcome, abort_merge, conflict_files, merge_branch
 from .runner import git_environment, merge_lock, run_git
 from .setup import initialize_worktree
-from .status import change_diffs, repository_status
+from .status import change_diffs, commits_ahead, repository_status
 from .types import (
     DEFAULT_IDENTITY,
     ChangedFile,
@@ -50,7 +51,14 @@ from .types import (
     WorktreeCreateError,
     WorktreeErrorReason,
 )
-from .worktree import add_worktree, delete_branch, is_valid_branch_name, remove_worktree, worktree_is_dirty
+from .worktree import (
+    add_worktree,
+    delete_branch,
+    is_valid_branch_name,
+    remove_worktree,
+    unused_branch_name,
+    worktree_is_dirty,
+)
 
 __all__ = [
     "ChangeKind",
@@ -75,6 +83,7 @@ __all__ = [
     "change_diffs",
     "commit_all",
     "commit_if_dirty",
+    "commits_ahead",
     "conflict_files",
     "create_pull_request",
     "delete_branch",
@@ -89,5 +98,6 @@ __all__ = [
     "repository_status",
     "resolve_push_target",
     "run_git",
+    "unused_branch_name",
     "worktree_is_dirty",
 ]
