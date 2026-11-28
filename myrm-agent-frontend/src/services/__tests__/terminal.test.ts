@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   delete: vi.fn(),
   authToken: vi.fn<() => string | null>(),
   tauri: vi.fn<() => boolean>(),
+  gateway: vi.fn<() => boolean>(),
 }));
 
 vi.mock('@/services/api', () => ({ apiClient: { get: mocks.get, post: mocks.post, delete: mocks.delete } }));
@@ -19,6 +20,7 @@ vi.mock('@/lib/guest', async (importOriginal) => ({
 vi.mock('@/lib/deploy-mode', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/deploy-mode')>()),
   isTauriRuntime: mocks.tauri,
+  isRemoteGatewayActive: mocks.gateway,
 }));
 vi.mock('@/lib/api-url', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-url')>()),
@@ -59,6 +61,8 @@ describe('terminal service', () => {
     mocks.authToken.mockReturnValue(null);
     mocks.tauri.mockReset();
     mocks.tauri.mockReturnValue(false);
+    mocks.gateway.mockReset();
+    mocks.gateway.mockReturnValue(false);
   });
 
   describe('availability', () => {
@@ -238,11 +242,19 @@ describe('terminal service', () => {
       expect(isBrowserRemoteFromServer()).toBe(true);
     });
 
-    it('is never the case in the desktop shell, whose server is always on this machine', () => {
+    it('is not the case in the desktop shell, whose own server is on this machine', () => {
       at('tauri.localhost');
       mocks.tauri.mockReturnValue(true);
 
       expect(isBrowserRemoteFromServer()).toBe(false);
+    });
+
+    it('is the case in the desktop shell once it talks to a remote gateway', () => {
+      at('tauri.localhost');
+      mocks.tauri.mockReturnValue(true);
+      mocks.gateway.mockReturnValue(true);
+
+      expect(isBrowserRemoteFromServer()).toBe(true);
     });
   });
 });

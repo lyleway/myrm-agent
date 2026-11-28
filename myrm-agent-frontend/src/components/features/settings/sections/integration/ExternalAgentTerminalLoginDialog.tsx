@@ -22,6 +22,7 @@ import {
   type ExternalAgentShell,
   type ExternalAgentTerminalLogin,
 } from '@/services/external-agents';
+import { isBrowserRemoteFromServer } from '@/services/terminal';
 
 import ExternalAgentLoginCommand, { SHELL_ORDER } from './ExternalAgentLoginCommand';
 import ExternalAgentLoginTerminal from './ExternalAgentLoginTerminal';
@@ -94,7 +95,7 @@ const ExternalAgentTerminalLoginDialog = memo(({ open, onOpenChange, status, acc
         setChecking(true);
       }
       try {
-        const next = await getExternalAgentTerminalLogin(backend, account);
+        const next = await getExternalAgentTerminalLogin(backend, account, isBrowserRemoteFromServer());
         if (stopped) {
           return;
         }

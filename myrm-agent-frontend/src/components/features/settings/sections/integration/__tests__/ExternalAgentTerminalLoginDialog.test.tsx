@@ -10,6 +10,7 @@ const stableT = (key: string, values?: Record<string, string>) =>
 
 const mocks = vi.hoisted(() => ({
   terminalLogin: vi.fn(),
+  remote: vi.fn<() => boolean>(),
   writeToClipboard: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -18,6 +19,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: mocks.writeToClipboard }));
 vi.mock('@/services/external-agents', () => ({ getExternalAgentTerminalLogin: mocks.terminalLogin }));
+vi.mock('@/services/terminal', () => ({ isBrowserRemoteFromServer: mocks.remote }));
 // Where no terminal is offered the dialog shows the command for a terminal of the user's own; the terminal itself is
 // covered by ExternalAgentTerminalLoginDialog.inApp.test.tsx.
 vi.mock('@/hooks/terminal/useTerminalAvailability', () => ({
@@ -64,6 +66,8 @@ describe('ExternalAgentTerminalLoginDialog', () => {
   beforeEach(() => {
     mocks.terminalLogin.mockReset();
     mocks.terminalLogin.mockResolvedValue(answer());
+    mocks.remote.mockReset();
+    mocks.remote.mockReturnValue(false);
     mocks.writeToClipboard.mockReset();
     mocks.writeToClipboard.mockResolvedValue(true);
     mocks.toast.success.mockClear();
@@ -78,8 +82,17 @@ describe('ExternalAgentTerminalLoginDialog', () => {
     renderDialog();
 
     expect(await screen.findByText('posix-command')).toBeInTheDocument();
-    expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', undefined);
+    expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', undefined, false);
     expect(screen.getByText('loginTitle:claude')).toBeInTheDocument();
+  });
+
+  it('asks for the login that works from another machine when the browser that signs in is on one', async () => {
+    mocks.remote.mockReturnValue(true);
+
+    renderDialog();
+
+    expect(await screen.findByText('posix-command')).toBeInTheDocument();
+    expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', undefined, true);
   });
 
   it('offers no terminal of its own where none is offered, so there is nothing to switch to', async () => {
@@ -95,7 +108,7 @@ describe('ExternalAgentTerminalLoginDialog', () => {
     renderDialog({ account: 'work' });
 
     expect(await screen.findByText('posix-command')).toBeInTheDocument();
-    expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', 'work');
+    expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', 'work', false);
     expect(screen.getByText('loginTitleAccount:claude/work')).toBeInTheDocument();
   });
 

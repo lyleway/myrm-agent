@@ -4,7 +4,7 @@
  * - @/lib/api::ApiError (POS: the failure a terminal request raises; `code` is the HTTP status)
  * - @/lib/api-url::getWsUrl (POS: ws(s) address of the backend)
  * - @/lib/guest::getAuthToken (POS: the session's API token, null when nobody is signed in)
- * - @/lib/deploy-mode::isTauriRuntime (POS: the desktop shell, whose server is always on this machine)
+ * - @/lib/deploy-mode::isRemoteGatewayActive, isTauriRuntime (POS: the desktop shell, whose server is on this machine unless it talks to a remote gateway)
  *
  * [OUTPUT]
  * - TerminalAvailability, TerminalUnavailableReason, TerminalKind, TerminalSession, TerminalSize, OpenTerminalRequest
@@ -22,7 +22,7 @@
 
 import { ApiError } from '@/lib/api';
 import { getWsUrl } from '@/lib/api-url';
-import { isTauriRuntime } from '@/lib/deploy-mode';
+import { isRemoteGatewayActive, isTauriRuntime } from '@/lib/deploy-mode';
 import { getAuthToken } from '@/lib/guest';
 import { apiClient } from './api';
 
@@ -207,11 +207,15 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '
 
 /**
  * True when the page is not served from this machine, so a program the server runs that opens a browser or listens for a
- * redirect would do it where the person is not. The terminal's login asks the CLI for a flow that works from elsewhere then.
+ * redirect would do it where the person is not: a page on another host, or the desktop shell talking to a remote gateway.
+ * The login asks the CLI for a flow that works from elsewhere then.
  */
 export function isBrowserRemoteFromServer(): boolean {
-  if (typeof window === 'undefined' || isTauriRuntime()) {
+  if (typeof window === 'undefined') {
     return false;
   }
-  return !LOOPBACK_HOSTS.has(window.location.hostname);
+  if (isRemoteGatewayActive()) {
+    return true;
+  }
+  return !(isTauriRuntime() || LOOPBACK_HOSTS.has(window.location.hostname));
 }

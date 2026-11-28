@@ -58,6 +58,31 @@ class TestWhatIsTyped:
         assert login.path_prefix is None
 
     @pytest.mark.parametrize("backend", sorted(known_backends()))
+    def test_a_browser_on_another_machine_gets_the_login_that_works_from_there(self, backend: str) -> None:
+        profile = driver_for(backend)
+        assert profile is not None
+
+        login = terminal_login(profile, "/opt/agents/bin/agent", remote=True)
+
+        assert login.argv == ("/opt/agents/bin/agent", *profile.login_command(remote=True))
+
+    def test_only_codex_asks_for_a_different_login_when_the_browser_is_elsewhere(self) -> None:
+        def asks_for_another(backend: str) -> bool:
+            profile = driver_for(backend)
+            assert profile is not None
+            return terminal_login(profile, "/bin/agent", remote=True).argv != terminal_login(profile, "/bin/agent").argv
+
+        assert {backend: asks_for_another(backend) for backend in known_backends()} == {
+            "claude": False,
+            "codex": True,
+            "gemini": False,
+            "qwen": False,
+        }
+        codex = driver_for("codex")
+        assert codex is not None
+        assert terminal_login(codex, "/bin/codex", remote=True).argv == ("/bin/codex", "login", "--device-auth")
+
+    @pytest.mark.parametrize("backend", sorted(known_backends()))
     def test_an_account_keeps_the_login_in_its_own_home(self, backend: str, tmp_path: Path) -> None:
         profile = driver_for(backend)
         assert profile is not None

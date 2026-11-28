@@ -74,7 +74,7 @@ const account = (backend: string, name: string, authenticated = false): External
   authStatus: authenticated ? 'authenticated' : 'not_authenticated',
 });
 
-const hostedStatus = agentRow('claude', { loginStrategy: 'browser_oauth', subscriptionLoginAllowed: false });
+const hostedStatus = agentRow('claude', { subscriptionLoginAllowed: false });
 
 const editorOf = async (index = 0) => {
   render(<ExternalAgentsConfig />);

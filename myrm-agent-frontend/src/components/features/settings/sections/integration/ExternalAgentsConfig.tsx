@@ -317,7 +317,6 @@ const ExternalAgentsConfig = memo(() => {
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <ExternalAgentAuthControls
-                      command={agent.command}
                       status={statusForCommand(agent.command)}
                       account={account}
                       accountState={accountState}

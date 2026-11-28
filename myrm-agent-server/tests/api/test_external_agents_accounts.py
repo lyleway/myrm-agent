@@ -1,7 +1,7 @@
 """Named accounts of external agents: made, listed with their login state, logged in to, removed.
 
 [POS]
-Tests for app/api/external_agents/accounts_router.py and the ``account`` field of login, terminal login and logout: an account
+Tests for app/api/external_agents/accounts_router.py and the ``account`` field of terminal login and logout: an account
 is a home of its own, so what is done to one never reaches the CLI's own home or another account, and a deployment that
 keeps no subscription logins refuses to make one while still letting a leftover be seen and removed.
 """
@@ -340,58 +340,6 @@ class TestTerminalLoginActsOnTheAccount:
         resp = client.post(f"{_API}/auth/terminal-login", json={"backend": "claude", "account": "work"})
 
         assert resp.status_code == 409
-        assert not accounts_root.exists()
-
-
-class TestLoginActsOnTheAccount:
-    @staticmethod
-    def _login(client: TestClient, account: str | None) -> tuple[int, dict[str, object]]:
-        seen: dict[str, object] = {}
-
-        class _FakeSession:
-            def __init__(self, *args: object, **kwargs: object) -> None:
-                seen.update(kwargs)
-
-            async def run(self):
-                return
-                yield
-
-            async def cancel(self) -> None:
-                pass
-
-        body: dict[str, object] = {"command": "codex"}
-        if account is not None:
-            body["account"] = account
-        with patch("myrm_agent_harness.toolkits.acp.auth.CliLoginSession", _FakeSession):
-            resp = client.post(f"{_API}/auth/login", json=body)
-        return resp.status_code, seen
-
-    def test_the_login_runs_with_the_cli_relocated_into_the_account(self, client, accounts_root) -> None:
-        _make(client)
-
-        status, seen = self._login(client, "work")
-
-        assert status == 200
-        assert seen["base_env"]["CODEX_HOME"] == str(accounts_root / "codex" / "work")  # type: ignore[index]
-
-    def test_without_an_account_the_login_keeps_the_environment_it_had(self, client) -> None:
-        status, seen = self._login(client, None)
-
-        assert status == 200
-        assert seen["base_env"] is None
-
-    def test_an_account_the_machine_does_not_have_yet_is_made_before_the_login_starts(self, client, accounts_root) -> None:
-        status, seen = self._login(client, "synced")
-
-        assert status == 200
-        assert (accounts_root / "codex" / "synced").is_dir()
-        assert seen["base_env"]["CODEX_HOME"] == str(accounts_root / "codex" / "synced")  # type: ignore[index]
-
-    def test_an_unusable_account_name_starts_no_login(self, client, accounts_root) -> None:
-        status, seen = self._login(client, "../x")
-
-        assert status == 400
-        assert seen == {}
         assert not accounts_root.exists()
 
 

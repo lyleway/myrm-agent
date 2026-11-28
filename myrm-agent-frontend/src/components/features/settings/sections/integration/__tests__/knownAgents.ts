@@ -1,9 +1,5 @@
 import type { ExternalAgentType } from '@/services/config';
-import type {
-  ExternalAgentAuthStatus,
-  ExternalAgentContract,
-  ExternalAgentLoginStrategy,
-} from '@/services/external-agents';
+import type { ExternalAgentAuthStatus, ExternalAgentContract } from '@/services/external-agents';
 
 export type KnownBackend = 'claude' | 'codex' | 'gemini' | 'qwen';
 
@@ -49,13 +45,6 @@ const CONTRACTS: readonly ExternalAgentContract[] = [
     availableInDeployment: true,
   },
 ];
-
-const LOGIN: Record<KnownBackend, ExternalAgentLoginStrategy> = {
-  claude: 'terminal',
-  codex: 'browser_oauth',
-  gemini: 'terminal',
-  qwen: 'terminal',
-};
 
 /** The catalog entry of one known agent, with what a test wants different. */
 export function contract(backend: KnownBackend, overrides: Partial<ExternalAgentContract> = {}): ExternalAgentContract {
@@ -104,7 +93,6 @@ export function agentRow(
     transport: contract(backend).transport,
     authenticated: false,
     authStatus: 'not_authenticated',
-    loginStrategy: LOGIN[backend],
     subscriptionLoginAllowed: true,
     availableInDeployment: true,
     ...overrides,

@@ -4,7 +4,6 @@
 - toolkits.acp.types::PermissionMode (POS: Core type definitions for the ACP runtime system)
 
 [OUTPUT]
-- LoginStrategy: Who runs a CLI's interactive login: the host, which relays what the CLI prints, or the user in a terminal.
 - Transport: How a known agent is driven: as a CLI process, over ACP, or over its own app server.
 - PermissionFlags: The flags of a command line that choose what an agent may do without asking, and how they are taken out of a config's args.
 - DriverSpec: Per-agent contract: what it is called, how it is installed, driven, logged in to and made to ask.
@@ -22,7 +21,6 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -34,15 +32,6 @@ Transport = Literal["cli", "acp", "app_server"]
 
 # A backend is the bare lowercase name of its executable: what a command is found by once its path and extension are gone.
 _BACKEND_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
-
-
-class LoginStrategy(StrEnum):
-    """Who runs the interactive subscription login of a CLI backend."""
-
-    # The host runs the CLI's login and relays the link or the device code it prints.
-    BROWSER_OAUTH = "browser_oauth"
-    # The user runs the CLI's own login in a terminal; the host shows the command and then asks the CLI who is logged in.
-    TERMINAL = "terminal"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +90,6 @@ class DriverSpec:
     home_env: str  # env var that relocates the CLI home dir
     home_dir: str  # default home subdir under $HOME (e.g. ".codex")
     credential_files: tuple[str, ...]  # candidate credential filenames within the home dir
-    login_strategy: LoginStrategy
     # Args appended to the command to start login; empty: the CLI asks to sign in when it starts.
     login_args: tuple[str, ...]
     logout_args: tuple[str, ...] | None  # args that make the CLI remove its own login, wherever it keeps it

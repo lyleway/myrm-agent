@@ -23,6 +23,7 @@ vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: vi.fn() }));
 vi.mock('@/services/external-agents', () => ({ getExternalAgentTerminalLogin: mocks.terminalLogin }));
+vi.mock('@/services/terminal', () => ({ isBrowserRemoteFromServer: () => false }));
 vi.mock('@/hooks/terminal/useTerminalAvailability', () => ({
   useTerminalAvailability: (enabled: boolean) => {
     mocks.availabilityAsked(enabled);
@@ -148,7 +149,7 @@ describe('ExternalAgentTerminalLoginDialog with a terminal offered', () => {
       renderDialog({ account: 'work' });
       await screen.findByTestId('login-terminal');
 
-      expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', 'work');
+      expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', 'work', false);
       expect(screen.getByText('terminalLoginWaiting')).toBeInTheDocument();
     });
 

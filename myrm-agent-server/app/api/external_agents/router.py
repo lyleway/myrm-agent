@@ -2,22 +2,21 @@
 
 GUI-driven authentication for delegated CLI agents (Codex / Claude Code /
 Gemini / Qwen): list the agents the app can offer (the catalog: each agent's contract, nothing detected), query
-login status for badges, drive the login of an agent whose
-login the host can run (over SSE, surfacing the login URL / device code), describe the
-login of an agent whose login the user runs in a terminal of their own and say whether it
+login status for badges, describe the
+login the user runs in a terminal of their own and say whether it
 has been made, or log out (through the CLI itself, which alone can remove a login it keeps
 outside its home). Mounted globally since subscription auth is an agent-config concern, not channel
 management. The host never takes a credential: the CLI makes the login and the host only reads who
 is logged in. A login is the user's own subscription on the host, so it is refused where the host is
 not the user's machine (a managed sandbox runs delegated CLIs on an API key); status and logout stay
-available so a leftover credential can be removed. Login, terminal login and logout act on the login in the
+available so a leftover credential can be removed. Terminal login and logout act on the login in the
 CLI's own home, or on the one of a named account when the request names one (the accounts themselves
 are managed by ``accounts_router``, mounted under ``/accounts``).
 
 [INPUT]
 - myrm_agent_harness.toolkits.acp.auth (POS: ACP subscription auth subsystem)
 - myrm_agent_harness.toolkits.acp.core.backend_detector::BackendDetector (POS: CLI backend detection)
-- myrm_agent_harness.toolkits.acp.drivers::all_drivers, driver_for, known_backends, LoginStrategy (POS: The contract of every known agent: its login, install, launch, transport and permission facts)
+- myrm_agent_harness.toolkits.acp.drivers::all_drivers, driver_for, known_backends (POS: The contract of every known agent: its login, install, launch, transport and permission facts)
 - app.api.external_agents._deploy_capability::require_subscription_login_capability, require_backend_allowed (POS: subscription login gate, the gate of an agent the deployment does not run)
 - app.api.external_agents._account_scope::account_env, resolve_account (POS: the account a request names)
 - app.api.external_agents.accounts_router::router (POS: named account endpoints)
@@ -62,23 +61,13 @@ router.include_router(accounts_router, prefix="/accounts")
 _ACCOUNT_DESCRIPTION = "Named account to act on; omitted: the login in the CLI's own home"
 
 
-class ExternalAgentLoginRequest(BaseModel):
-    command: str = Field(..., min_length=1, description="Executable command or path of the CLI")
-    backend: str | None = Field(default=None, description="Backend key; inferred from command if omitted")
-    timeout_seconds: int = Field(default=300, alias="timeoutSeconds", ge=30, le=1800)
-    account: str | None = Field(default=None, description=_ACCOUNT_DESCRIPTION)
-    remote: bool = Field(
-        default=False,
-        description="The browser that signs in is on another machine than this server, so the CLI is asked for a login that works from there",
-    )
-
-    class Config:
-        populate_by_name = True
-
-
 class ExternalAgentTerminalLoginRequest(BaseModel):
     backend: str = Field(..., min_length=1)
     account: str | None = Field(default=None, description=_ACCOUNT_DESCRIPTION)
+    remote: bool = Field(
+        default=False,
+        description="The browser that signs in is on another machine than this server, so the command is the login that works from there",
+    )
 
 
 class ExternalAgentLogoutRequest(BaseModel):
@@ -132,7 +121,6 @@ async def external_agent_auth_status() -> dict[str, object]:
                 "authenticated": state.authenticated,
                 "authStatus": state.status.value,
                 "transport": profile.transport,
-                "loginStrategy": profile.login_strategy.value,
                 "subscriptionLoginAllowed": capabilities.allows_subscription_login,
                 "availableInDeployment": available,
             }
@@ -199,64 +187,6 @@ async def external_agent_install(backend: str) -> StreamingResponse:
     )
 
 
-@router.post("/auth/login", dependencies=[Depends(require_subscription_login_capability)])
-async def external_agent_auth_login(
-    body: ExternalAgentLoginRequest,
-) -> StreamingResponse:
-    """Drive the CLI login of an agent whose login the host can run, streaming progress events as SSE.
-
-    The stream ends when the login does, and closing it stops the CLI. An agent whose login runs in a terminal is
-    refused (400): ask for its terminal login.
-    """
-    from myrm_agent_harness.toolkits.acp.auth import CliLoginSession
-    from myrm_agent_harness.toolkits.acp.drivers import LoginStrategy, driver_for
-
-    profile = driver_for(body.backend or body.command)
-    if profile is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown external agent backend: {body.backend or body.command}",
-        )
-    if profile.login_strategy is not LoginStrategy.BROWSER_OAUTH:
-        raise HTTPException(status_code=400, detail=f"{profile.backend} login runs in a terminal; it is not started here")
-
-    session = CliLoginSession(
-        body.command,
-        profile,
-        base_env=account_env(profile.backend, body.account, create=True),
-        timeout_seconds=body.timeout_seconds,
-        remote=body.remote,
-    )
-
-    async def event_stream() -> AsyncIterator[str]:
-        try:
-            async for event in session.run():
-                payload: dict[str, object] = {
-                    "type": event.type.value,
-                    "message": event.message,
-                }
-                if event.url:
-                    payload["url"] = event.url
-                if event.code:
-                    payload["code"] = event.code
-                yield f"data: {json.dumps(payload)}\n\n"
-        except Exception as exc:  # pragma: no cover - defensive: never leak a raw 500 into the stream
-            logger.warning(
-                "external_agent_login_stream_error backend=%s error=%s",
-                profile.backend,
-                exc,
-            )
-            yield f"data: {json.dumps({'type': 'error', 'message': str(exc)})}\n\n"
-        finally:
-            await session.cancel()
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
-
-
 @router.post("/auth/terminal-login", dependencies=[Depends(require_subscription_login_capability)])
 async def external_agent_terminal_login(body: ExternalAgentTerminalLoginRequest) -> dict[str, object]:
     """The login the user runs in a terminal of their own, spelled for each shell, and whether it has been made yet.
@@ -276,7 +206,7 @@ async def external_agent_terminal_login(body: ExternalAgentTerminalLoginRequest)
         raise HTTPException(status_code=409, detail=f"{profile.backend} is not installed")
     account = resolve_account(profile.backend, body.account, create=True)
     state = await login_state(profile.backend, executable, account)
-    login = terminal_login(profile, executable, account_home=account.home if account is not None else None)
+    login = terminal_login(profile, executable, account_home=account.home if account is not None else None, remote=body.remote)
     return {
         "backend": profile.backend,
         "account": body.account,

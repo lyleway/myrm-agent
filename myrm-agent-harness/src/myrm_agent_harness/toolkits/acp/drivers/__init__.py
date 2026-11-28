@@ -5,12 +5,12 @@ Login, status, launch, install and the settings screens each used to keep their 
 fact changes in one place and an agent is added by one entry.
 
 [INPUT]
-- toolkits.acp.drivers.spec::DriverSpec, LoginStrategy, PermissionFlags, Transport (POS: The shape of a known agent's contract)
+- toolkits.acp.drivers.spec::DriverSpec, PermissionFlags, Transport (POS: The shape of a known agent's contract)
 - toolkits.acp.drivers.registry::all_drivers, cli_launch_args, command_driver, driver_for, effective_transport, known_backends (POS: The known agents and the lookups that find one by backend name or command)
 - toolkits.acp.drivers.launch::AcpLaunch, AppServerLaunch, resolve_acp_args, resolve_app_server_args, resolve_cli_args (POS: The command line of a known agent: one resolver per transport)
 
 [OUTPUT]
-- DriverSpec, LoginStrategy, PermissionFlags, Transport, all_drivers, cli_launch_args, command_driver, driver_for, effective_transport, known_backends
+- DriverSpec, PermissionFlags, Transport, all_drivers, cli_launch_args, command_driver, driver_for, effective_transport, known_backends
 - AcpLaunch, AppServerLaunch, resolve_acp_args, resolve_app_server_args, resolve_cli_args
 
 [POS]
@@ -34,13 +34,12 @@ from myrm_agent_harness.toolkits.acp.drivers.registry import (
     effective_transport,
     known_backends,
 )
-from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, LoginStrategy, PermissionFlags, Transport
+from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, PermissionFlags, Transport
 
 __all__ = [
     "AcpLaunch",
     "AppServerLaunch",
     "DriverSpec",
-    "LoginStrategy",
     "PermissionFlags",
     "Transport",
     "all_drivers",

@@ -1,9 +1,9 @@
 """Tests for external agent subscription-auth API endpoints.
 
 [POS]
-Tests for app/api/external_agents/: login-status reporting, SSE login event
-relay, the login a user runs in a terminal, the routes the host does not have
-(it takes no credential), and logout.
+Tests for app/api/external_agents/: login-status reporting, the login a user
+runs in a terminal, the routes the host does not have (it takes no credential
+and runs no login), and logout.
 """
 
 from __future__ import annotations
@@ -108,13 +108,6 @@ class TestAuthStatus:
         assert codex["installed"] is False
         assert codex["authenticated"] is False
         assert "readyForDelegation" not in codex
-        assert codex["loginStrategy"] == "browser_oauth"
-        assert {name: row["loginStrategy"] for name, row in backends.items()} == {
-            "codex": "browser_oauth",
-            "claude": "terminal",
-            "gemini": "terminal",
-            "qwen": "terminal",
-        }
 
     def test_status_names_the_transport_each_agent_runs_over(self, client):
         detector = MagicMock()
@@ -227,56 +220,6 @@ class TestAuthLogoutErrors:
         assert resp.status_code == 400
 
 
-class TestAuthLogin:
-    """POST /external-agents/auth/login (SSE)."""
-
-    def test_login_streams_prompt_and_success(self, client):
-        from myrm_agent_harness.toolkits.acp.auth import AuthEvent, AuthEventType
-
-        class _FakeSession:
-            def __init__(self, *args, **kwargs) -> None:
-                pass
-
-            async def run(self):
-                yield AuthEvent(
-                    AuthEventType.PROMPT,
-                    message="Visit https://example/device",
-                    url="https://example/device",
-                    code="ABCD-1234",
-                )
-                yield AuthEvent(AuthEventType.SUCCESS, message="login complete")
-
-            async def cancel(self) -> None:
-                pass
-
-        with patch("myrm_agent_harness.toolkits.acp.auth.CliLoginSession", _FakeSession):
-            resp = client.post(
-                "/api/v1/external-agents/auth/login",
-                json={"command": "codex"},
-            )
-        assert resp.status_code == 200
-        body = resp.text
-        assert '"type": "prompt"' in body
-        assert "ABCD-1234" in body
-        assert '"type": "success"' in body
-
-    def test_login_unknown_backend_returns_400(self, client):
-        resp = client.post(
-            "/api/v1/external-agents/auth/login",
-            json={"command": "totally-unknown-cli"},
-        )
-        assert resp.status_code == 400
-
-    @pytest.mark.parametrize("command", ["claude", "gemini", "qwen"])
-    def test_a_login_the_user_runs_in_a_terminal_is_not_started_here(self, client, command):
-        with patch("myrm_agent_harness.toolkits.acp.auth.CliLoginSession") as session:
-            resp = client.post("/api/v1/external-agents/auth/login", json={"command": command})
-
-        assert resp.status_code == 400
-        assert "terminal" in resp.json()["detail"]
-        session.assert_not_called()
-
-
 def _detecting(*found: MagicMock) -> MagicMock:
     detector = MagicMock()
     detector.detect = AsyncMock(return_value=list(found))
@@ -299,6 +242,18 @@ def _stand_in_claude(directory: Path) -> tuple[MagicMock, Path]:
     return found, marker
 
 
+def _stand_in_cli(directory: Path, name: str) -> MagicMock:
+    """A detected CLI that is not logged in to anything."""
+    cli = directory / name
+    cli.write_text("#!/bin/sh\nexit 1\n")
+    cli.chmod(0o755)
+    found = MagicMock()
+    found.name = name
+    found.path = str(cli)
+    found.version = "1.0.0"
+    return found
+
+
 class TestTerminalLogin:
     """POST /external-agents/auth/terminal-login."""
 
@@ -319,6 +274,31 @@ class TestTerminalLogin:
         assert body["commands"]["posix"] == f"{shlex.quote(found.path)} auth login --claudeai"
         assert set(body["commands"]) == {"posix", "powershell", "cmd"}
         assert body["defaultShell"] in body["commands"]
+
+    @pytest.mark.parametrize(
+        ("remote", "arguments"), [(False, "login"), (True, "login --device-auth")], ids=["same-machine", "other-machine"]
+    )
+    def test_a_browser_on_another_machine_gets_the_login_that_works_from_there(self, client, tmp_path, remote, arguments):
+        found = _stand_in_cli(tmp_path, "codex")
+        with patch(
+            "myrm_agent_harness.toolkits.acp.core.backend_detector.BackendDetector",
+            return_value=_detecting(found),
+        ):
+            resp = client.post("/api/v1/external-agents/auth/terminal-login", json={"backend": "codex", "remote": remote})
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["commands"]["posix"] == f"{shlex.quote(found.path)} {arguments}"
+
+    def test_an_agent_with_one_login_for_every_browser_is_given_it_whichever_the_browser(self, client, tmp_path):
+        found, _marker = _stand_in_claude(tmp_path)
+        with patch(
+            "myrm_agent_harness.toolkits.acp.core.backend_detector.BackendDetector",
+            return_value=_detecting(found),
+        ):
+            near = client.post("/api/v1/external-agents/auth/terminal-login", json={"backend": "claude"}).json()
+            far = client.post("/api/v1/external-agents/auth/terminal-login", json={"backend": "claude", "remote": True}).json()
+
+        assert near["commands"] == far["commands"]
 
     def test_asking_again_after_the_login_is_how_the_user_finds_that_it_worked(self, client, tmp_path):
         found, marker = _stand_in_claude(tmp_path)
@@ -379,12 +359,13 @@ class TestAuthLogout:
 
 
 class TestTheHostTakesNoCredential:
-    """A login is made by the CLI; no route accepts a credential to keep or a code to relay."""
+    """A login is made by the CLI; no route accepts a credential to keep or a code to relay, or runs a login itself."""
 
     @pytest.mark.parametrize(
         ("path", "body"),
         [
             ("/auth/import", {"backend": "codex", "content": '{"token": "abc"}'}),
+            ("/auth/login", {"command": "codex"}),
             ("/auth/login/s1/feed", {"text": "a-code"}),
         ],
     )

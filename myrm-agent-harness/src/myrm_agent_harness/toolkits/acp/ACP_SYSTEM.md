@@ -290,18 +290,16 @@ RuntimeConfig (frozen dataclass)
 auth/
 ├── accounts.py         # AccountStore：同一个 CLI 的多个登录各占一个目录（命名账号 + 按 API Key 计费运行的稳定目录）
 ├── credential_store.py # CredentialStore：状态检测 / 清除（从不写入凭据）
-├── login_session.py    # CliLoginSession：驱动 BROWSER_OAUTH 类 CLI（Codex）登录，流式 AuthEvent（提取链接/设备码），以 CLI 自报的登录态判定成败
 ├── terminal_login.py   # terminal_login：用户在终端里敲的官方登录命令（账号隔离变量、CLI 的路径与托管 Node），按 POSIX / PowerShell / cmd.exe 各写一份，不启动任何进程
 └── logout.py           # log_out：先让 CLI 自己登出，再清凭据文件，返回 CLI 事后报告的登录态
 ```
 
 **机制**：
 - **登录态检测**（`resolve_login_state`）：该后端是否已登录？有状态命令的 CLI（`claude auth status`、`codex login status`）问 CLI 自己并以它的回答为准，没有的（gemini、qwen）与 CLI 无回应时退回 `CredentialStore.state` 的文件判断；驱动状态徽章；鉴权态从不缓存（用户随时登录/登出）
-- **宿主驱动的登录**（`CliLoginSession`，`LoginStrategy.BROWSER_OAUTH`，目前只有 Codex）：spawn `<cli> <login_command(remote)>`，并发读 stdout/stderr，去掉色彩转义后把链接/设备码变成可操作 PROMPT 事件（CLI 自己的回调地址不当链接给用户）；进程干净退出且 CLI 自报已登录才算 SUCCESS（登录放在钥匙串里的 CLI 不留凭据文件，文件不能当裁判），失败以 CLI 最后一句话收尾；Codex 本机浏览器走 `login`、远程浏览器走 `login --device-auth`
-- **终端登录**（`terminal_login`，`LoginStrategy.TERMINAL`：Claude、Gemini、Qwen）：`claude auth login --claudeai` 打印链接并向用户要页面上的验证码，Gemini 与 Qwen 没有登录命令（界面首次启动时才问）；由宿主驱动就得让用户的验证码与登录经过宿主，所以改由用户在终端里跑 CLI 自己的登录，宿主只描述这条命令：CLI 按终端会找到它的方式写（终端按名字能找到的就是这个文件时写名字，否则写路径，由隔离工具链装的 CLI 同时把托管的 Node 放到 `PATH` 前面）、把登录留在账号目录里的变量（`isolated_env`），按 POSIX、PowerShell、cmd.exe 各写一份（cmd.exe 写不出的路径，该写法不给）；之后再问 CLI 自己谁登录了
+- **终端登录**（`terminal_login`，四个 CLI 都是）：`claude auth login --claudeai` 打印链接并向用户要页面上的验证码，`codex login` 起本机回调并打印链接（浏览器与 CLI 不在一台机器时用 `login --device-auth`，即 `remote=True`，`DriverSpec.remote_login_args`），Gemini 与 Qwen 没有登录命令（界面首次启动时才问）；由宿主驱动就得让用户的验证码与登录经过宿主，所以由用户在终端里跑 CLI 自己的登录，宿主只描述这条命令：CLI 按终端会找到它的方式写（终端按名字能找到的就是这个文件时写名字，否则写路径，由隔离工具链装的 CLI 同时把托管的 Node 放到 `PATH` 前面）、把登录留在账号目录里的变量（`isolated_env`），按 POSIX、PowerShell、cmd.exe 各写一份（cmd.exe 写不出的路径，该写法不给）；之后再问 CLI 自己谁登录了
 - **登出**（`log_out`）：删凭据文件够不着放在钥匙串里的登录，所以先让 CLI 自己登出（`claude auth logout`、`codex logout`，带该 home 的环境、不带运营方的 provider 密钥），再清文件，最后返回 CLI 事后自报的登录态；真二进制契约（`test_real_cli_login_flow.py`）盯住各登录命令（含用户在终端里敲的那条）仍被 CLI 接受、各 CLI 自己的登出让 home 不再有登录
 - **命名账号**（`AccountStore`）：同一个 CLI 的两个订阅登录（工作号、个人号）不能共用 CLI 存登录的那个目录。账号就是宿主在自选根目录下按名字建的目录 `<根>/<后端>/<名字>`，目录树本身是登记表（不存第二份记录，也不跟随符号链接）；CLI 被重定向进去后只看得到该账号的登录、设置与历史，用户自己 home 里的登录不被碰。各 CLI 的搬法是它契约的一部分（`DriverSpec.isolated_env`）：Claude `CLAUDE_CONFIG_DIR`、Codex `CODEX_HOME`、Qwen `QWEN_HOME`、Gemini `GEMINI_CLI_HOME`（状态在 `<根>/.gemini` 下）并加 `GEMINI_FORCE_FILE_STORAGE=true`（否则 Gemini 把凭据放进所有 home 共用的系统钥匙串，账号会悄悄共用一个登录）。`AccountStore.api_key_home` 给按 API Key 计费的运行一个从不被登录、不是账号、不被列出的稳定目录，遗留的订阅登录因此不会被读到。会话与账号的绑定不另存：Agent 换账号后先前的会话 id 在新账号里不存在，走既有的“会话失效”重试开新会话并提示。真二进制契约（`test_real_cli_account_home.py`）逐个 CLI 盯住：作为账号跑一回合，写下的一切都在账号目录里（进程自己的 home 保持为空）、对话只在该账号里续接、一个账号里的登录只是该账号的登录
-- **不接受凭据**：`CredentialStore` 只检测与清除，没有写入口；订阅登录由 CLI 自己落盘，harness 无法拦截，业务层必须在不属于用户的宿主（托管沙箱）上于启动 `CliLoginSession`、描述终端登录之前拒绝，检测与清除照常可用，使留下的登录仍能被看到并移除
+- **不接受凭据**：`CredentialStore` 只检测与清除，没有写入口；订阅登录由 CLI 自己落盘，harness 无法拦截，业务层必须在不属于用户的宿主（托管沙箱）上于描述终端登录、打开登录终端之前拒绝，检测与清除照常可用，使留下的登录仍能被看到并移除
 - **厂商条款**：订阅登录与 API Key 受各 Agent 厂商自己的商业条款约束（含是否允许被第三方应用驱动）；harness 不替任何使用者取得授权。面向多用户托管的宿主，使用者须自备所用 Agent 的厂商条款（自己的订阅或 API Key），哪些 Agent 可以注册与运行由宿主在自己这一层决定
 
 **设计铁律**：
@@ -340,7 +338,6 @@ acp/
 │   ├── credential_store.py # 状态检测 + 清除
 │   ├── launch_env.py       # cli_base_env：每次启动 CLI 的基线环境（回合与探测共用）；account_env：把 CLI 搬进账号目录的变量
 │   ├── login_state.py      # probe_login / resolve_login_state：CLI 自述的登录态，文件判断作兜底
-│   ├── login_session.py    # CliLoginSession：驱动 <cli> login，流式 AuthEvent
 │   └── terminal_login.py   # terminal_login：用户在终端里敲的登录命令，三种 shell 的写法
 ├── runtime/                # Runtime 方向（Agent → 外部 Agent）
 │   ├── __init__.py

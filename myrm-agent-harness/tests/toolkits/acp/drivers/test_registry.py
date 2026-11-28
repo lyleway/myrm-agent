@@ -8,7 +8,6 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import (
     DriverSpec,
-    LoginStrategy,
     all_drivers,
     cli_launch_args,
     command_driver,
@@ -68,23 +67,6 @@ class TestTheEntries:
             "gemini": True,
             "qwen": False,
         }
-
-    @pytest.mark.parametrize(
-        ("backend", "strategy"),
-        [
-            ("codex", LoginStrategy.BROWSER_OAUTH),
-            ("claude", LoginStrategy.TERMINAL),
-            ("gemini", LoginStrategy.TERMINAL),
-            ("qwen", LoginStrategy.TERMINAL),
-        ],
-    )
-    def test_who_runs_the_login(self, backend: str, strategy: LoginStrategy) -> None:
-        assert _spec(backend).login_strategy is strategy
-
-    @pytest.mark.parametrize("spec", all_drivers(), ids=known_backends())
-    def test_a_login_the_host_runs_has_a_command_to_run(self, spec: DriverSpec) -> None:
-        if spec.login_strategy is LoginStrategy.BROWSER_OAUTH:
-            assert spec.login_args
 
     def test_cli_launch_args_only_exist_for_an_agent_driven_as_a_cli_process(self) -> None:
         assert cli_launch_args("no-such-cli") == []
