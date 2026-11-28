@@ -174,6 +174,15 @@ class TestPasswords:
         assert '- textbox "Password" [ref=e1]: "[PASSWORD HIDDEN]"' in capture.tree
         assert "alice" in capture.tree
 
+    async def test_the_same_text_in_another_element_is_masked_with_it(self) -> None:
+        text = self._TEXT + '\n- textbox "Revealed" [ref=e4]: hunter2\n- paragraph: hunter2'
+
+        capture = await _capture(_Page(text, passwords=frozenset({"e1"})))
+
+        assert "hunter2" not in capture.tree
+        assert capture.tree.count("[PASSWORD HIDDEN]") == 3
+        assert "alice" in capture.tree
+
     async def test_only_a_textbox_that_holds_a_value_is_asked(self) -> None:
         page = _Page(self._TEXT + '\n- button "Go" [ref=e4]: label', passwords=frozenset({"e1"}))
 

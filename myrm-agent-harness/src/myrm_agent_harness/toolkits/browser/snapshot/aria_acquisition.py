@@ -138,17 +138,23 @@ async def _is_password_field(page: Page, ref: str) -> bool:
 
 
 async def _mask_passwords(page: Page, nodes: Iterable[AriaNode]) -> None:
-    """Replace the value of every password field with a mask, in frames and shadow roots too.
+    """Replace the value of every password field with a mask, in frames and shadow roots too, and that same text
+    wherever else the page shows it.
 
     The browser's text carries input values, passwords included. Only a textbox with a value can leak one, so only
-    those are asked, by the ref the browser gave them.
+    those are asked, by the ref the browser gave them. The same text in another element, such as the revealed copy of
+    a password field or a confirmation box, is the same secret.
     """
-    holders = [node for node in nodes if node.role == "textbox" and node.ref and node.text_raw]
+    every_node = list(nodes)
+    holders = [node for node in every_node if node.role == "textbox" and node.ref and node.text_raw]
     if not holders:
         return
     verdicts = await asyncio.gather(*(_is_password_field(page, str(node.ref)) for node in holders))
-    for node, is_password in zip(holders, verdicts, strict=True):
-        if is_password:
+    secrets = {
+        node.text_raw for node, is_password in zip(holders, verdicts, strict=True) if is_password and node.text_raw
+    }
+    for node in every_node:
+        if node.text_raw in secrets:
             node.text_raw = _PASSWORD_MASK
 
 

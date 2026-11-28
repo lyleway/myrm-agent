@@ -8,7 +8,7 @@ Snapshot module. One `aria_snapshot(mode="ai")` call returns the ARIA text of th
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | __init__.py | Package | Snapshot module. Re-exports the single page-level capture, `restore_page_refs`, the pipeline data types and the layers. | ✅ |
-| aria_acquisition.py | Core | Layer 1 and the single entry point `capture_page_snapshot`: the page's native ARIA text, password masking by element identity (fail-closed), the blocking marks, what the browser still resolves by ref afterwards (`PageCapture.reach`), then the layers below. `restore_page_refs` is the whole-page capture whose text is dropped. | ✅ |
+| aria_acquisition.py | Core | Layer 1 and the single entry point `capture_page_snapshot`: the page's native ARIA text, password masking by element identity (fail-closed, and the same text in any other element), the blocking marks, what the browser still resolves by ref afterwards (`PageCapture.reach`), then the layers below. `restore_page_refs` is the whole-page capture whose text is dropped. | ✅ |
 | stalled_frames.py | Core | `hidden_stalled_frames`: when a capture is held up, finds the iframes that do not answer, hides them (`visibility: hidden` on their holder) while the page is read again, and puts their style back. | ✅ |
 | aria_parser.py | Core | Layer 2: line parser of the native text and `node_label` (what recognises an element: its accessible name, else the text it shows). Total (an unknown line becomes a `text` node), never infers a type, never raises. | ✅ |
 | aria_roles.py | Core | Role classes (interactive / content / structural), the value roles whose text is a value and never a label, and which nodes a snapshot scope hands refs to. | ✅ |

@@ -270,6 +270,16 @@ async def test_t9c_password_value_is_absent_inside_an_open_shadow_root() -> None
         assert _PASSWORD not in result.aria_tree
 
 
+async def test_t9d_a_text_box_that_shows_the_password_is_masked_with_it() -> None:
+    """E93: the same string in another element, such as the revealed copy of a password field, is masked too."""
+    revealed = f'<input type="text" aria-label="Revealed" value="{_PASSWORD}">'
+    async with local_session() as session:
+        await _open(session, f'<input type="password" aria-label="Pw" value="{_PASSWORD}">{revealed}')
+        result = await session.snapshot(scope="full", diff=False)
+        assert 'textbox "Revealed"' in result.aria_tree
+        assert _PASSWORD not in result.aria_tree
+
+
 _YAML_SENSITIVE_WORDS = (
     "=",
     "<<",

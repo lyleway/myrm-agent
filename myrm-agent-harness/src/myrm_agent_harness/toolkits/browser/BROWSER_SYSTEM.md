@@ -284,7 +284,7 @@ result = await session.compare_screenshots(baseline, strategy="accurate")
 ```
 page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个元素自带引用
   ↓ parse_aria_text：逐行解析，不转换任何值、不丢任何行
-  ↓ 密码框的值先脱敏（按元素引用逐个核对是不是密码框，核对不了按密码处理）
+  ↓ 密码框的值先脱敏（按元素引用逐个核对是不是密码框，核对不了按密码处理；别处出现同样的文本一并脱敏）
   ↓ 标记被打开的浮层遮住的控件（[blocked]，不给引用）
   ↓ enhance_aria_tree：按 scope 决定哪些节点可寻址，附上标签与（按需）坐标框
   ↓ render_aria_text：浏览器原生记法渲染；compact / max_depth / max_tokens
@@ -314,7 +314,7 @@ page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个
       - button "Accept all" [ref=f1e2]
 ```
 
-- 密码框的值被替换为 `[PASSWORD HIDDEN]`，普通输入框保留值
+- 密码框的值被替换为 `[PASSWORD HIDDEN]`，页面上与它取值相同的其他文本（例如密码框的明文副本）一并替换，其余输入框保留值
 - `[cursor=pointer]` 是浏览器标出的「显示指针光标」元素（`div` 做的按钮）：它没有角色，也没有无障碍名称，所以引用表里它的标签取它显示的文字（`Delete account`）
 - iframe 里的元素直接挂在 `iframe:` 之下，引用带框架序号前缀
 - 没有 `[ref=…]` 的行是当前 `scope` 不分配引用的结构行
