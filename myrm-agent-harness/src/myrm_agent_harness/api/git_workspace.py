@@ -1,0 +1,99 @@
+"""Public git workspace surface: a worktree per session or task, review reads and delivery of its branch.
+
+[INPUT]
+- toolkits.git_workspace (POS: the implementation; this module only names what a host may import)
+
+[OUTPUT]
+- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name: linked worktrees
+- initialize_worktree / SetupSpec / SetupResult: prepare a new worktree
+- repository_status / change_diffs / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
+- commit_all / commit_if_dirty / merge_branch / conflict_files / abort_merge / merge_lock: commits and merges
+- resolve_push_target / push_branch / create_pull_request: delivery, with DeliveryError / DeliveryFailure / PushTarget /
+  PullRequestResult / CommitResult
+- run_git / git_environment / ProcessResult: one hardened command with bounded output, for a host's own read-only git
+  needs
+- WorktreeCreateError / WorktreeErrorReason / GitIdentity / DEFAULT_IDENTITY / MergeOutcome
+
+[POS]
+Everything a host needs to give each session or task a worktree of its own and deliver the result. Every command runs
+through the hardened git argv; only a delivery a person started opens the network, one transport at a time, with that
+person's own credentials. The host owns where worktrees live, who may deliver and what to tell the user.
+"""
+
+from myrm_agent_harness.toolkits.git_workspace import (
+    DEFAULT_IDENTITY,
+    ChangedFile,
+    ChangeKind,
+    CommitResult,
+    DeliveryError,
+    DeliveryFailure,
+    FileDiff,
+    GitIdentity,
+    MergeOutcome,
+    ProcessResult,
+    PullRequestResult,
+    PushTarget,
+    RepositoryStatus,
+    SetupResult,
+    SetupSpec,
+    WorktreeCreateError,
+    WorktreeErrorReason,
+    abort_merge,
+    add_worktree,
+    change_diffs,
+    commit_all,
+    commit_if_dirty,
+    conflict_files,
+    create_pull_request,
+    delete_branch,
+    git_environment,
+    initialize_worktree,
+    is_valid_branch_name,
+    merge_branch,
+    merge_lock,
+    push_branch,
+    remove_worktree,
+    repository_status,
+    resolve_push_target,
+    run_git,
+    worktree_is_dirty,
+)
+
+__all__ = [
+    "ChangeKind",
+    "ChangedFile",
+    "CommitResult",
+    "DEFAULT_IDENTITY",
+    "DeliveryError",
+    "DeliveryFailure",
+    "FileDiff",
+    "GitIdentity",
+    "MergeOutcome",
+    "ProcessResult",
+    "PullRequestResult",
+    "PushTarget",
+    "RepositoryStatus",
+    "SetupResult",
+    "SetupSpec",
+    "WorktreeCreateError",
+    "WorktreeErrorReason",
+    "abort_merge",
+    "add_worktree",
+    "change_diffs",
+    "commit_all",
+    "commit_if_dirty",
+    "conflict_files",
+    "create_pull_request",
+    "delete_branch",
+    "git_environment",
+    "initialize_worktree",
+    "is_valid_branch_name",
+    "merge_branch",
+    "merge_lock",
+    "push_branch",
+    "remove_worktree",
+    "repository_status",
+    "resolve_push_target",
+    "run_git",
+    "worktree_is_dirty",
+]
