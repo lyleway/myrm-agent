@@ -10035,11 +10035,7 @@
     "budgetRemaining": "{dimension} — 剩余 ${remaining}",
     "subagentStaleDescription": "已 {minutes} 分钟无进展 · {tokens, number} tokens",
     "subagentStaleStats": "{minutes} 分钟 · {tokens, number} tokens",
-    "agentProfileRollbackSuccess": "已成功回滚智能体配置。",
-    "locatorHealedTitle": "自愈已触发",
-    "locatorHealedDescription": "智能体通过空间位置匹配自动修复了失效的定位器。",
-    "locatorHealedTarget": "目标",
-    "locatorHealedUnknownName": "未知"
+    "agentProfileRollbackSuccess": "已成功回滚智能体配置。"
   },
   "configConflict": {
     "title": "配置冲突检测",

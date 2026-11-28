@@ -10035,11 +10035,7 @@
     "budgetRemaining": "{dimension} — ${remaining} remaining",
     "subagentStaleDescription": "No progress for {minutes} min · {tokens, number} tokens",
     "subagentStaleStats": "{minutes} min · {tokens, number} tokens",
-    "agentProfileRollbackSuccess": "Successfully rolled back agent profile.",
-    "locatorHealedTitle": "Self-healing activated",
-    "locatorHealedDescription": "The agent automatically recovered a broken locator via spatial footprint matching.",
-    "locatorHealedTarget": "Target",
-    "locatorHealedUnknownName": "Unknown"
+    "agentProfileRollbackSuccess": "Successfully rolled back agent profile."
   },
   "configConflict": {
     "title": "Configuration Conflict Detected",

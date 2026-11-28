@@ -10,12 +10,11 @@
 | `scheduleDebounced.ts`        | 按 key 防抖：成串到达的事件合并为静默 `delayMs` 后的一次刷新 |
 | `channelApprovalEvents.ts`    | `pairing_pending` / `channel_connected` / `channel_disconnected` / `groups_updated` / `message_dead_lettered` / `approval_required` / `approval_resolved`；外部 Agent 的权限请求（`external_agent_permission`）卡着一个正在运行的回合，所以用自己的提示文案并直接打开审批抽屉，其余审批仍等人点提示 |
 | `skillEvents.ts`              | `new_skill_draft` / `skill_growth_updated` / `skill_evolved`：提示直达 `/settings/evolutionPending`，并转成技能页订阅的 window 事件；`skill_pool_updated`（安装 / 卸载 / 同步 / 归档）静默 300ms 后合并为一次本地技能列表与启用配置重载，并转成 window 事件 |
-| `systemEvents.ts`             | `idle_status` / `run_digest_updated` / `system_notification`（含后台任务完成时刷新目标与任务列表、`voice-bg-done`）/ `memory_operation` / `locator_healed` / `mcp_auth_required` / `oauth_reauth_required` / `kanban_task_updated` |
+| `systemEvents.ts`             | `idle_status` / `run_digest_updated` / `system_notification`（含后台任务完成时刷新目标与任务列表、`voice-bg-done`）/ `memory_operation` / `mcp_auth_required` / `oauth_reauth_required` / `kanban_task_updated` |
 | `alertEvents.ts`              | `health_alert`（整机 / 云端记忆备份失败走专用 toast，其余失败为通用错误 toast 与系统通知）/ `budget_alert`（`work_units` 用尽弹对话框并刷新权益，其余按严重度 toast） |
 | `goalEvents.ts`               | `goal_terminal` / `goal_dequeued`：提示结果，点击直达会话；出队后重载该会话的目标队列 |
 | `agentEvents.ts`              | `subagent_stale` / `subagent_rebind_required` / `agent_config_updated`（`updated` / `rollback` / `force_push` 后 500ms 防抖，刷新花名册、选中智能体详情与绑定会话） |
 | `memoryOperationToasts.ts`    | 记忆 CRUD toast；`implicit_feedback_personal` 事件刷新待审批队列（提示由聊天页 `usePendingMemoryToast` 负责）                                                                       |
-| `locatorHealedToast.tsx`      | 浏览器 locator 自愈通知（标题、说明与「目标」标签经调用方传入的 `notifications` 翻译函数本地化）                                                                                                                                                             |
 | `subsumptionUndoToast.ts`     | 空闲知识降维软删除后的撤销 toast（`idle_status` 的 `cognitive_subsumption` notification 携带可恢复 id，调用 `/memory/undo-consolidation`）                                          |
 | `skillGrowthToasts.ts`        | 技能成长 toast：后台自动学会新技能（`skill_growth_updated` 的 `AUTO_APPLIED`）只弹一条，带「撤销」= 归档（`PATCH /skills/curator/{name}/lifecycle`，可在技能列表恢复；固定或被绑定时服务端返回 409，文案说明原因）；`skill_evolved` 带 `notify=false`（已由成长事件提示）时只刷新不弹窗，人工批准与可选进化（`skill_evolved` 默认通知）弹出带回滚的提示，回滚经 `rollbackSkillEvolution`（带鉴权头的统一请求入口） |
 | `messageDeadLetteredToast.ts` | 消息死信告警                                                                                                                                                                        |
