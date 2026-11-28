@@ -33,7 +33,6 @@
   "fission_topology",
   "goal_status",
   "iteration_limit_reached",
-  "locator_self_healed",
   "memory_brief",
   "message",
   "message_end",

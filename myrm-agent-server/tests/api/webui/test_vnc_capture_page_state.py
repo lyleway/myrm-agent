@@ -1,0 +1,72 @@
+"""The takeover trace reads the page a person leaves behind through the harness snapshot, and never raises."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError
+from myrm_agent_harness.toolkits.browser.session import BrowserSession
+
+from app.api.webui.vnc_routes import _capture_page_state
+
+_TREE = '- button "Sign in" [ref=e5]'
+
+
+def _session_on(page: SimpleNamespace | None) -> MagicMock:
+    session = MagicMock(spec=BrowserSession)
+    session._tab_controller = MagicMock()
+    session._tab_controller.get_active_page.return_value = page
+    return session
+
+
+def _gateway_with(session: object | None) -> MagicMock:
+    gateway = MagicMock()
+    gateway.get_first_active_browser_session.return_value = session
+    return gateway
+
+
+@pytest.mark.asyncio
+async def test_returns_the_tree_and_url_of_the_active_page() -> None:
+    page = SimpleNamespace(url="https://example.com/login")
+    capture = AsyncMock(return_value=SimpleNamespace(tree=_TREE))
+
+    with (
+        patch("app.services.agent.gateway.get_agent_gateway", return_value=_gateway_with(_session_on(page))),
+        patch("myrm_agent_harness.toolkits.browser.snapshot.capture_page_snapshot", capture),
+    ):
+        tree, url = await _capture_page_state()
+
+    assert (tree, url) == (_TREE, "https://example.com/login")
+    capture.assert_awaited_once_with(page, scope="interactive", compact=True, include_iframes=False, max_tokens=1500)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "session",
+    [None, object(), _session_on(None)],
+    ids=["no browser session", "not a browser session", "no active page"],
+)
+async def test_nothing_to_capture_gives_empty_state(session: object | None) -> None:
+    capture = AsyncMock()
+
+    with (
+        patch("app.services.agent.gateway.get_agent_gateway", return_value=_gateway_with(session)),
+        patch("myrm_agent_harness.toolkits.browser.snapshot.capture_page_snapshot", capture),
+    ):
+        assert await _capture_page_state() == ("", "")
+
+    capture.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_cannot_be_read_gives_empty_state() -> None:
+    page = SimpleNamespace(url="https://example.com/login")
+    capture = AsyncMock(side_effect=AriaAcquisitionError("Failed to acquire ARIA tree"))
+
+    with (
+        patch("app.services.agent.gateway.get_agent_gateway", return_value=_gateway_with(_session_on(page))),
+        patch("myrm_agent_harness.toolkits.browser.snapshot.capture_page_snapshot", capture),
+    ):
+        assert await _capture_page_state() == ("", "")

@@ -3,11 +3,11 @@
 [INPUT]
 - app.api.plugins.import_::router (POS: the plugin import endpoints)
 - app.services.plugins._preview_context::PreviewContext (POS: the installation state the preview reads, here the default)
-- myrm_agent_harness.agent.plugins.rules::MAX_PLUGIN_JSON_BYTES, MAX_FRONTMATTER_CHARS (POS: the decode ceilings)
+- myrm_agent_harness.agent.plugins.rules::MAX_PLUGIN_JSON_BYTES, MAX_FRONTMATTER_CHARS, MAX_FRONTMATTER_TOTAL_CHARS (POS: the decode ceilings)
 
 [OUTPUT]
-- Fails when an archive whose plugin.json, mcp.json, skill header or agent header is over its ceiling is previewed instead of
-  answered with a 400 that names the document, when a refused archive leaves a staged session behind, or when a document at
+- Fails when an archive whose plugin.json, mcp.json, skill header or agent header is over its ceiling, or whose headers are
+  together over their total, is previewed instead of answered with a 400 that names the document, when a refused archive leaves a staged session behind, or when a document at
   its ceiling stops being previewed.
 
 [POS]
@@ -27,7 +27,11 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from myrm_agent_harness.agent.plugins.rules import MAX_FRONTMATTER_CHARS, MAX_PLUGIN_JSON_BYTES
+from myrm_agent_harness.agent.plugins.rules import (
+    MAX_FRONTMATTER_CHARS,
+    MAX_FRONTMATTER_TOTAL_CHARS,
+    MAX_PLUGIN_JSON_BYTES,
+)
 
 from app.api.plugins import import_ as import_module
 from app.services.plugins._preview_context import PreviewContext
@@ -108,6 +112,18 @@ OVER_THE_CEILING = [
         f"The front matter of agent 'lead' is larger than {MAX_FRONTMATTER_CHARS:,} characters "
         f"(it has {MAX_FRONTMATTER_CHARS + 1:,})",
         id="agent header",
+    ),
+    pytest.param(
+        {
+            "plugin.json": _manifest_with(""),
+            **{
+                f"skills/s{index:02d}/SKILL.md": _markdown_with_header_of(MAX_FRONTMATTER_CHARS)
+                for index in range(MAX_FRONTMATTER_TOTAL_CHARS // MAX_FRONTMATTER_CHARS + 1)
+            },
+        },
+        f"The front matter of the package is larger than {MAX_FRONTMATTER_TOTAL_CHARS:,} characters in total "
+        f"(it has {MAX_FRONTMATTER_TOTAL_CHARS + MAX_FRONTMATTER_CHARS:,})",
+        id="headers together",
     ),
 ]
 

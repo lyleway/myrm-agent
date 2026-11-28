@@ -5,7 +5,6 @@ import pytest
 from myrm_agent_harness.runtime.events.skill_events import SkillFailureEvent
 from myrm_agent_harness.runtime.events.system_events import (
     DelegationPolicyDecision,
-    LocatorSelfHealedEvent,
     MCPAuthExpiredEvent,
     ResourceMetricsEvent,
     SubagentLifecycleData,
@@ -336,7 +335,6 @@ async def test_setup_stop_harness_bridge():
             SubagentLifecycleEvent,
             ResourceMetricsEvent,
             SkillFailureEvent,
-            LocatorSelfHealedEvent,
             MCPAuthExpiredEvent,
         ]
 
@@ -652,34 +650,6 @@ async def test_handle_skill_failure_event_delegates_and_tolerates_error():
         side_effect=RuntimeError("immune down"),
     ):
         await _handle_skill_failure_event(event)
-
-
-@pytest.mark.asyncio
-async def test_handle_locator_healed_event_publishes_and_tolerates_error():
-    """Locator healed events must be forwarded as LOCATOR_HEALED AppEvents."""
-    from app.lifecycle.harness_bridge import _handle_locator_healed_event
-    from app.services.event.app_event_bus import AppEventType
-
-    event = LocatorSelfHealedEvent(
-        ref="locator-1",
-        old_name="old",
-        new_name="new",
-        url="https://example.com",
-        role="button",
-        distance=0.3,
-    )
-
-    with patch("app.lifecycle.harness_bridge.get_server_bus") as mock_get_bus:
-        mock_bus = MagicMock()
-        mock_get_bus.return_value = mock_bus
-        await _handle_locator_healed_event(event)
-        app_event = mock_bus.publish.call_args[0][0]
-        assert app_event.event_type == AppEventType.LOCATOR_HEALED
-        assert app_event.data["ref"] == "locator-1"
-        assert app_event.data["new_name"] == "new"
-
-    with patch("app.lifecycle.harness_bridge.get_server_bus", side_effect=Exception("Bus down")):
-        await _handle_locator_healed_event(event)
 
 
 @pytest.mark.asyncio

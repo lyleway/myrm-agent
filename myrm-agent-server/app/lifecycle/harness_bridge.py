@@ -18,7 +18,6 @@ import logging
 from myrm_agent_harness.runtime.events import get_event_bus as get_harness_bus
 from myrm_agent_harness.runtime.events.skill_events import SkillFailureEvent
 from myrm_agent_harness.runtime.events.system_events import (
-    LocatorSelfHealedEvent,
     MCPAuthExpiredEvent,
     ResourceMetricsEvent,
     SubagentLifecycleEvent,
@@ -234,18 +233,6 @@ async def _handle_skill_failure_event(event: SkillFailureEvent) -> None:
         logger.error("Failed to handle skill failure event: %s", exc, exc_info=True)
 
 
-async def _handle_locator_healed_event(event: LocatorSelfHealedEvent) -> None:
-    try:
-        get_server_bus().publish(
-            AppEvent(
-                event_type=AppEventType.LOCATOR_HEALED,
-                data=event.to_dict(),
-            )
-        )
-    except Exception as e:
-        logger.error("Failed to publish locator healed event: %s", e)
-
-
 async def _handle_mcp_auth_expired_event(event: MCPAuthExpiredEvent) -> None:
     try:
         get_server_bus().publish(
@@ -265,7 +252,6 @@ def setup_harness_bridge() -> None:
     bus.subscribe(SubagentLifecycleEvent, _handle_subagent_event)
     bus.subscribe(ResourceMetricsEvent, _handle_resource_event)
     bus.subscribe(SkillFailureEvent, _handle_skill_failure_event)
-    bus.subscribe(LocatorSelfHealedEvent, _handle_locator_healed_event)
     bus.subscribe(MCPAuthExpiredEvent, _handle_mcp_auth_expired_event)
 
     from myrm_agent_harness.agent.sub_agents.checkpoint.orphan_recovery import (
