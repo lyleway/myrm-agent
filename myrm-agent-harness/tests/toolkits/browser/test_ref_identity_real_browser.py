@@ -248,7 +248,7 @@ async def test_t9_password_value_is_absent_from_text_and_table() -> None:
 
 
 async def test_t9b_password_value_is_absent_inside_an_iframe() -> None:
-    """E28: the redaction reaches a password field that lives in an iframe."""
+    """E64: the redaction reaches a password field that lives in an iframe."""
     framed = f'<input type="password" aria-label="Framed" value="{_PASSWORD}">'
     async with local_session() as session:
         await _open(session, f"<iframe {_srcdoc(framed)}></iframe>")
@@ -258,7 +258,7 @@ async def test_t9b_password_value_is_absent_inside_an_iframe() -> None:
 
 
 async def test_t9c_password_value_is_absent_inside_an_open_shadow_root() -> None:
-    """E28: the redaction reaches a password field that lives in an open shadow root."""
+    """E64: the redaction reaches a password field that lives in an open shadow root."""
     shadow = (
         "<div id=host></div><script>host.attachShadow({mode:'open'}).innerHTML="
         f"'<input type=password aria-label=Shadowed value={_PASSWORD}>';</script>"
@@ -313,7 +313,7 @@ async def test_t11_open_shadow_dom_button_is_clickable() -> None:
 
 
 async def test_t12_select_option_through_a_dropdown_ref() -> None:
-    """E22 S5: the `select` action works through the ref of a native dropdown."""
+    """E22 S5, E65: the `select` action works through the ref of a native dropdown."""
     dropdown = '<select aria-label="Fruit"><option value="a">Apple</option><option value="b">Banana</option></select>'
     async with local_session() as session:
         page = await _open(session, dropdown)
@@ -322,7 +322,7 @@ async def test_t12_select_option_through_a_dropdown_ref() -> None:
 
 
 async def test_t13_scoped_snapshot_issues_the_same_refs_as_the_full_page() -> None:
-    """E22 S11: a scoped snapshot shows only its region, and a ref means the same element in it and in a full page."""
+    """E22 S11, E66: a scoped snapshot shows only its region, and a ref means the same element in it and in a full page."""
     nav = "".join(f'<button data-id="{name.lower()}" onclick="log(this)">{name}</button>' for name in ("One", "Two"))
     panel = "".join(
         f'<button data-id="{name.lower()}" onclick="log(this)">{name}</button>' for name in ("Three", "Four")
@@ -424,7 +424,7 @@ async def test_t17_a_snapshot_of_part_of_the_page_taken_in_between_leaves_the_ea
 
 
 async def test_t18_the_top_frame_numbers_its_refs_with_a_prefix_of_its_own_from_the_second_page_of_a_tab_on() -> None:
-    """E22 S12: the ref grammar `parse_ref` reads.
+    """E77: the ref grammar `parse_ref` reads.
 
     The first page of a tab has plain refs; every later page numbers its top frame anew, and an iframe always has a
     number different from the top frame's.
