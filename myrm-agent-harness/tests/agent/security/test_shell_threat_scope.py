@@ -1,12 +1,14 @@
 """A rule and the Layer-2 analyzer judge the command line the shell runs, not the text around it.
 
-Two gaps this pins:
+What this pins:
 - ``code_interpreter`` (the bash tool) reaches ``check_shell_threats`` for the categories whose evidence is
   unambiguous, so a NUL byte or an ANSI-C quote cannot ride in unnoticed.
 - The analyzer is not turned on wholesale for that permission: ordinary ``python -c`` / ``node -e`` work still
   reaches the ruleset and the read-only classifier instead of being refused.
 - Python source the bash tool runs in its wrapper is not read by a shell, so a regex anchor beside a quote
   (``r'^v\\d+$'``) is not ANSI-C quoting; only the hidden-character layer applies to it.
+- That exemption is for a command that is one Python program: a command beside a ``python -c`` is read by a shell
+  as a whole, so it keeps every check.
 """
 
 from __future__ import annotations
@@ -82,6 +84,21 @@ class TestPythonSourceIsJudgedForHiddenCharactersOnly:
         action, _ = check_shell_threats("code_interpreter", {"command": script})
         assert action is not None
         assert action.value == DENY
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "echo $'\\x72\\x6d' -rf / && python3 -c \"print(1)\"",
+            "python3 -c \"print(1)\" && echo $'\\x72\\x6d' -rf /",
+            "echo $'\\x72\\x6d' -rf /\npython3 - <<'PY'\nprint(1)\nPY",
+            "python3 - <<'PY'\nprint(1)\nPY\necho $'\\x72\\x6d' -rf /",
+        ],
+    )
+    def test_a_command_beside_a_python_program_is_read_as_shell(self, command: str) -> None:
+        # A shell runs the line, not only its Python part, so the exemption for Python source does not reach it.
+        action, reason = check_shell_threats("code_interpreter", {"command": command})
+        assert action is not None, f"{command!r} was taken for Python source and reached the bash tool unchecked"
+        assert action.value == DENY, f"{command!r} -> {action.value} ({reason})"
 
 
 class TestOrdinaryWorkStillReachesTheRuleset:
