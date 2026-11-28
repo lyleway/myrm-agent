@@ -11,7 +11,7 @@ Public surface for hosts that embed the harness: `myrm_agent_harness.api.termina
 |------|------|-------------|-------|
 | __init__.py | Package | Re-exports `open_terminal`, `terminal_supported`, `Terminal`, `TerminalSize`, `TerminalUnavailableError`, `DEFAULT_TERM` and `MAX_TERMINAL_DIMENSION`. | ✅ |
 | types.py | Core | The platform-neutral contract: the validated `TerminalSize`, the `Terminal` handle (read, write, resize, wait, close) and `TerminalUnavailableError`. | ✅ |
-| factory.py | Core | `open_terminal` checks the arguments, adds `TERM` and opens the terminal on the pty facility of the host; `terminal_supported` tells whether the host can. The platform modules are imported on the platform that uses them only. | ✅ |
+| factory.py | Core | `open_terminal` checks the arguments, adds `TERM`, leaves out the names that tell a process a pipeline started its host (`CI`, `CONTINUOUS_INTEGRATION`, `CI_*`) and opens the terminal on the pty facility of the host; `terminal_supported` tells whether the host can. The platform modules are imported on the platform that uses them only. | ✅ |
 | posix.py | Core | POSIX implementation: a stdlib pty, the child leads a session and takes the pty as its controlling terminal, output is read on the event loop (no thread), the host keeps its end of the pty until the output has been read, the end of the process ends the output, close hangs the process tree up with SIGHUP and kills what is left. | ✅ |
 | windows.py | Core | Windows implementation over pywinpty: a reader thread pumps console output into the loop, a one-worker executor performs writes in order, close ends the whole tree with `taskkill`. | ✅ |
 | output_buffer.py | Core | Flow control between the reader and the consumer: past a high-water mark the reader pauses, so the process blocks in its own write instead of filling memory. | ✅ |
@@ -38,14 +38,15 @@ host (xterm.js behind a WebSocket)
 5. **SIGHUP, not SIGTERM.** An interactive shell ignores SIGTERM and exits on SIGHUP, which is also what a closing terminal window sends; `kill_process_tree` takes the polite signal as a parameter. Descendants that left the group are found with psutil and hung up too; whatever survives the grace period is killed.
 6. **Backpressure instead of a growing buffer.** A pty that is not read fills its kernel buffer and blocks the writer, exactly as a slow terminal does; `OutputBuffer` pauses the reader at 1 MiB of unread output and resumes at half.
 7. **Windows is a different mechanism, same contract.** pywinpty reads and writes with blocking calls, so a thread feeds the loop and writes run on a dedicated one-worker executor; Windows has no SIGHUP, so close ends the tree at once and lets a reader that flow control holds back run to the end of the console. The extra is `terminal` (`pywinpty` on `win32` only); a POSIX host installs nothing.
-8. **Mechanism only.** Who may open a terminal, the starting directory, the inherited environment, session lifetime and scrollback belong to the host.
+8. **A terminal has a person at it.** A process that finds `CI`, `CONTINUOUS_INTEGRATION` or a `CI_*` name stops being interactive: the Gemini CLI prints "Please set an Auth method" and exits instead of showing its sign-in menu (its Ink UI asks the `is-in-ci` package, which looks for exactly those names; reproduced with Gemini CLI 0.71.1 on a real pty by setting `CI=true`, and seen on the macOS and Windows runners of the real-binary contract). A host that itself runs in a pipeline, or a user who exports `CI` in a shell profile, would hand the marker on to a terminal that was opened for a person, so `open_terminal` leaves those names out of the environment; the person can still type `CI=true command`. The other environment is the host's.
+9. **Mechanism only.** Who may open a terminal, the starting directory, the rest of the inherited environment, session lifetime and scrollback belong to the host.
 
 ## Tests
 
-- `tests/toolkits/terminal/test_posix_terminal.py` — a real pty: output and exit codes, echo, controlling terminal, size and SIGWINCH, Ctrl-C, raw bytes, large writes, backpressure, hang-up of jobs, escalation to SIGKILL, descriptor accounting
+- `tests/toolkits/terminal/test_posix_terminal.py` — a real pty: output and exit codes, echo, controlling terminal, size and SIGWINCH, Ctrl-C, raw bytes, large writes, backpressure, hang-up of jobs, escalation to SIGKILL, descriptor accounting, no pipeline marker in the process's environment
 - `tests/toolkits/terminal/test_windows_terminal.py` — the Windows adapter against a double of pywinpty, on every host
 - `tests/toolkits/terminal/test_windows_conpty.py` — a real ConPTY (Windows host only; CI job `Terminal (real pty / ConPTY)`)
-- `tests/toolkits/terminal/test_factory.py`, `test_types.py`, `test_output_buffer.py` — argument checks, platform switch, size validation, flow control
+- `tests/toolkits/terminal/test_factory.py`, `test_types.py`, `test_output_buffer.py` — argument checks, platform switch, which environment names reach the process (pipeline markers do not), size validation, flow control
 
 ## Key Dependencies
 

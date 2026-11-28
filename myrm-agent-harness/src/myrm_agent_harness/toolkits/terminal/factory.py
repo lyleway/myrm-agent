@@ -13,7 +13,8 @@
 
 [POS]
 Single entry of the terminal toolkit. The platform modules are imported on the platform that uses them only: the POSIX
-one needs ``termios`` and ``fcntl``, the Windows one needs pywinpty.
+one needs ``termios`` and ``fcntl``, the Windows one needs pywinpty. A terminal has a person at it, so the process is
+told what kind of terminal it is on (``TERM``) and is not told that a pipeline started its host.
 """
 
 from __future__ import annotations
@@ -27,6 +28,18 @@ from myrm_agent_harness.utils.os_compat import IS_WIN
 
 # What a terminal emulator built on xterm.js (and every other xterm-compatible one) understands.
 DEFAULT_TERM = "xterm-256color"
+
+# The names by which a process learns that a pipeline, not a person, started it. A CLI that finds one stops being
+# interactive: the Gemini CLI prints "Please set an Auth method" and exits instead of showing its sign-in menu, because
+# the ``is-in-ci`` check of the Ink framework it draws with looks for ``CI``, ``CONTINUOUS_INTEGRATION`` and any name that
+# starts with ``CI_``. A host that runs in a pipeline (CI, a container built with ``CI`` set) must not hand them on.
+_PIPELINE_MARKERS = frozenset({"CI", "CONTINUOUS_INTEGRATION"})
+_PIPELINE_MARKER_PREFIX = "CI_"
+
+
+def _is_pipeline_marker(name: str) -> bool:
+    upper = name.upper()
+    return upper in _PIPELINE_MARKERS or upper.startswith(_PIPELINE_MARKER_PREFIX)
 
 
 def terminal_supported() -> bool:
@@ -45,15 +58,19 @@ async def open_terminal(
 ) -> Terminal:
     """Start ``argv`` in ``cwd`` on a new pseudo terminal.
 
-    ``env`` is the whole environment of the process; ``TERM`` is added when the caller does not set it. Raises
-    ``TerminalUnavailableError`` when the host cannot create a pseudo terminal, ``FileNotFoundError`` when the command
-    or ``cwd`` does not exist and ``ValueError`` for an empty command.
+    ``env`` is the whole environment of the process, less the names that tell a process a pipeline started it;
+    ``TERM`` is added when the caller does not set it. Raises ``TerminalUnavailableError`` when the host cannot create a
+    pseudo terminal, ``FileNotFoundError`` when the command or ``cwd`` does not exist and ``ValueError`` for an empty
+    command.
     """
     if not argv:
         raise ValueError("A terminal needs a command to run")
     if not cwd.is_dir():
         raise FileNotFoundError(f"Terminal working directory does not exist: {cwd}")
-    terminal_env = {"TERM": DEFAULT_TERM, **env}
+    terminal_env = {
+        "TERM": DEFAULT_TERM,
+        **{name: value for name, value in env.items() if not _is_pipeline_marker(name)},
+    }
     terminal_size = size or TerminalSize()
     if IS_WIN:
         from myrm_agent_harness.toolkits.terminal.windows import spawn_windows_terminal

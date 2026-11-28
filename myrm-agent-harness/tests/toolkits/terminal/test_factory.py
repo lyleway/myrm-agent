@@ -68,6 +68,30 @@ async def test_a_windows_host_opens_the_terminal_on_a_pseudo_console(monkeypatch
     assert spawn.calls == [(["cmd"], WORK_DIR, {"TERM": DEFAULT_TERM}, TerminalSize())]
 
 
+@pytest.mark.parametrize("marker", ["CI", "ci", "CONTINUOUS_INTEGRATION", "CI_TOKEN", "Ci_Job_Id"])
+async def test_the_signs_that_a_pipeline_started_the_host_do_not_reach_the_process(
+    monkeypatch: pytest.MonkeyPatch, marker: str
+) -> None:
+    spawn = _Spawn()
+    monkeypatch.setattr(factory_module, "IS_WIN", False)
+    monkeypatch.setattr(posix_module, "spawn_posix_terminal", spawn)
+
+    await open_terminal(["sh"], cwd=WORK_DIR, env={"HOME": "/h", marker: "true"})
+
+    assert spawn.calls[0][2] == {"TERM": DEFAULT_TERM, "HOME": "/h"}
+
+
+async def test_a_name_that_only_resembles_a_pipeline_marker_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    spawn = _Spawn()
+    monkeypatch.setattr(factory_module, "IS_WIN", False)
+    monkeypatch.setattr(posix_module, "spawn_posix_terminal", spawn)
+    similar = {"CIRCLECI": "1", "MY_CI_HOME": "/ci", "CITY": "x", "GITHUB_ACTIONS": "true"}
+
+    await open_terminal(["sh"], cwd=WORK_DIR, env=similar)
+
+    assert spawn.calls[0][2] == {"TERM": DEFAULT_TERM, **similar}
+
+
 async def test_a_term_the_caller_sets_wins_over_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
     spawn = _Spawn()
     monkeypatch.setattr(factory_module, "IS_WIN", False)

@@ -64,6 +64,17 @@ async def test_a_term_the_caller_sets_is_left_alone(spawn: Spawn) -> None:
     assert await read_to_end(terminal) == b"vt100\r\n"
 
 
+async def test_a_process_is_not_told_that_a_pipeline_started_its_host(spawn: Spawn) -> None:
+    # A host that runs in a pipeline has CI set; the terminal's process is a person's, and a CLI that sees the marker
+    # would not start interactively.
+    env = {**host_env(), "CI": "true", "CONTINUOUS_INTEGRATION": "true", "CI_JOB_ID": "7", "KEEP": "kept"}
+    terminal = await spawn(
+        ["/bin/sh", "-c", 'echo "[${CI-unset}][${CONTINUOUS_INTEGRATION-unset}][${CI_JOB_ID-unset}][$KEEP]"'], env=env
+    )
+
+    assert await read_to_end(terminal) == b"[unset][unset][unset][kept]\r\n"
+
+
 async def test_the_process_starts_in_the_requested_directory(
     spawn: Spawn, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
