@@ -200,15 +200,15 @@ def _fence_after(line: str, open_fence: tuple[str, int] | None) -> tuple[str, in
 def _frontmatter_end(numbered: list[tuple[int, str]]) -> int:
     """The line number of the ``---`` that closes the YAML frontmatter at the top of the file, or 0 when there is none.
 
-    A first line of ``---`` with no ``---`` after it is a thematic break: reading it as frontmatter would take the
-    whole document for YAML and list nothing. ``FRONTMATTER_BLOCK_RE`` is not used: it needs a line between the two
-    rules, so an empty block runs on to a later ``---`` and swallows the headings before it.
+    A rule is ``---`` plus trailing blanks. A first line of ``---`` with no ``---`` after it is a thematic break:
+    taking it for frontmatter would read the whole document as YAML and list nothing. ``FRONTMATTER_BLOCK_RE`` is not
+    used: it needs a line between the rules, so an empty block runs on to a later ``---``, swallowing headings.
     """
-    if not numbered or numbered[0][0] != 1 or numbered[0][1].strip() != "---":
+    if not numbered or numbered[0][0] != 1 or numbered[0][1].rstrip() != "---":
         return 0
     lines = iter(numbered)
     next(lines)  # the opening rule
-    return next((number for number, text in lines if text.strip() == "---"), 0)
+    return next((number for number, text in lines if text.rstrip() == "---"), 0)
 
 
 def _extract_python_ast_symbols(numbered: list[tuple[int, str]], start_line_threshold: int) -> list[OutlineSymbol]:
