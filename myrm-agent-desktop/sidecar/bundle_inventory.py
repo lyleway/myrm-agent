@@ -23,6 +23,11 @@ compiled client imports one of its own modules by name from start-up code that t
 both explicitly, because one that lacks either builds and starts and then answers every script that the runtime is
 unavailable.
 
+The terminal of a Windows install runs on pywinpty, and its pseudo console is not Python: the compiled core, the console
+host and the DLLs sit beside the module and are loaded by path, where no import scan looks. Only Windows installs the
+package (the harness `terminal` extra), so only a Windows build asks for it, and a bundle that lacks the files still
+builds and starts and then ends every terminal as soon as it opens.
+
 [INPUT]
 - The server's `app/` and the harness package source trees (POS: the first-party code the bundle must contain)
 - The build's Python interpreter (POS: asked where an installed package lives, without importing it)
@@ -35,6 +40,7 @@ unavailable.
 - CHANNEL_SDKS_NOT_SHIPPED, exclude_options: the channel SDKs the bundle leaves out
 - installed_monty_worker, monty_options, monty_worker_name, MONTY_WORKER_DIR, MONTY_REQUIRED_MODULES: the Monty worker
   and client the bundle must carry
+- WINPTY_PACKAGE, winpty_options, winpty_native_files: pywinpty and the native files of it that a Windows bundle carries
 - installed_package_dir: the directory the build's Python imports a package from
 - HARNESS_PACKAGE, HOOKS_DIR: the harness package's import name and the directory name of the generated hooks
 
@@ -49,6 +55,7 @@ import json
 import keyword
 import os
 import subprocess
+import sys
 from collections.abc import Collection
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
@@ -73,6 +80,10 @@ MONTY_REQUIRED_MODULES = (MONTY_PACKAGE, f"{MONTY_PACKAGE}._binary")
 
 # Folder of the bundle's data directory that holds the worker; monty_runtime_hook.py names the same folder at run time.
 MONTY_WORKER_DIR = "monty_runtime"
+
+# pywinpty, the pseudo console of the Windows terminal, and the kinds of file it ships beside its Python.
+WINPTY_PACKAGE = "winpty"
+_WINPTY_NATIVE_SUFFIXES = frozenset({".pyd", ".dll", ".exe"})
 
 # Directories that hold no first-party code: caches, and what a developer's `npm install` leaves in the WhatsApp bridge.
 _PRUNED_DIRS = frozenset({"__pycache__", "node_modules"})
@@ -140,6 +151,32 @@ def installed_monty_worker(python: Path) -> Path:
 def monty_options(worker: Path, data_sep: str) -> list[str]:
     """`--add-binary` for the worker, into MONTY_WORKER_DIR, and every submodule of the client."""
     return ["--add-binary", f"{worker}{data_sep}{MONTY_WORKER_DIR}", "--collect-submodules", MONTY_PACKAGE]
+
+
+def winpty_options(platform: str = sys.platform) -> list[str]:
+    """The options that carry pywinpty and its native files on Windows, the only platform that installs it.
+
+    Its binaries and data files are taken one by one rather than with `--collect-all`, which would also pull in the
+    package's own tests and, through them, pytest.
+    """
+    if platform != "win32":
+        return []
+    return ["--hidden-import", WINPTY_PACKAGE, "--collect-binaries", WINPTY_PACKAGE, "--collect-data", WINPTY_PACKAGE]
+
+
+def winpty_native_files(package_dir: Path) -> list[PurePosixPath]:
+    """The compiled core, console host and DLLs of the pywinpty installed at `package_dir`, relative to it.
+
+    Read off the installed package, so a release that renames or adds one is carried and checked without an edit here.
+    """
+    files = sorted(
+        PurePosixPath(path.relative_to(package_dir).as_posix())
+        for path in package_dir.rglob("*")
+        if path.is_file() and path.suffix.lower() in _WINPTY_NATIVE_SUFFIXES
+    )
+    if not files:
+        raise FileNotFoundError(f"{package_dir} holds no native file: it is not the pywinpty package the build installed")
+    return files
 
 
 def domain_tool_scripts(harness_dir: Path) -> list[Path]:

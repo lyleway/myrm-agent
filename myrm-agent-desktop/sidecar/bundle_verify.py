@@ -1,7 +1,7 @@
 # [INPUT]
 # - bundle_inventory::first_party_modules, harness_data_files, domain_tool_scripts, HARNESS_PACKAGE,
-#   CHANNEL_SDKS_NOT_SHIPPED, MONTY_REQUIRED_MODULES, MONTY_WORKER_DIR, monty_worker_name (POS: what the bundle must
-#   contain and which channel SDKs stay out)
+#   CHANNEL_SDKS_NOT_SHIPPED, MONTY_REQUIRED_MODULES, MONTY_WORKER_DIR, WINPTY_PACKAGE, installed_package_dir,
+#   monty_worker_name, winpty_native_files (POS: what the bundle must contain and which channel SDKs stay out)
 # - PyInstaller.archive.readers::CArchiveReader (POS: reads the modules archived inside the bundle's executable)
 #
 # [OUTPUT]
@@ -11,8 +11,8 @@
 #
 # [POS]
 # Post-build gate: the build fails when the finished bundle lacks an inventory item (a module, a data file, the Monty
-# worker that runs the agent's browser scripts), holds a channel SDK that is meant to stay out, or (macOS) ships the
-# standard library's extension modules as dozens of separate files.
+# worker that runs the agent's browser scripts, on Windows the files of the terminal's pseudo console), holds a channel
+# SDK that is meant to stay out, or (macOS) ships the standard library's extension modules as dozens of separate files.
 #
 # The header is a comment because the docstring below is the CLI's --help text.
 """Check a built sidecar bundle against bundle_inventory: every first-party module and data file in, channel SDKs out.
@@ -41,10 +41,13 @@ from bundle_inventory import (
     HARNESS_PACKAGE,
     MONTY_REQUIRED_MODULES,
     MONTY_WORKER_DIR,
+    WINPTY_PACKAGE,
     domain_tool_scripts,
     first_party_modules,
     harness_data_files,
+    installed_package_dir,
     monty_worker_name,
+    winpty_native_files,
 )
 
 # How many offenders a problem names; the full list is the build's own business.
@@ -100,6 +103,28 @@ def monty_problems(internal: Path, bundled: AbstractSet[str]) -> list[str]:
     return problems
 
 
+def winpty_problems(internal: Path, bundled: AbstractSet[str], platform: str) -> list[str]:
+    """What keeps the terminals of a Windows install from opening: pywinpty's module or its native files; none elsewhere.
+
+    The files expected are the ones of the pywinpty this interpreter has installed, which is the copy the build froze.
+    """
+    if platform != "win32":
+        return []
+    try:
+        expected = winpty_native_files(installed_package_dir(Path(sys.executable), WINPTY_PACKAGE))
+    except FileNotFoundError as error:
+        return [f"pywinpty cannot be checked: {error}"]
+    problems: list[str] = []
+    if WINPTY_PACKAGE not in bundled:
+        problems.append("the pywinpty module is not in the bundle")
+    if absent := [name for name in expected if not (internal / WINPTY_PACKAGE / name).is_file()]:
+        problems.append(
+            f"{len(absent)} of {len(expected)} pywinpty native files are not in the bundle: "
+            f"{[str(name) for name in absent[:NAMED_OFFENDERS]]}"
+        )
+    return problems
+
+
 def bundle_problems(executable: Path, app_dir: Path, harness_dir: Path, *, platform: str = sys.platform) -> list[str]:
     """What is wrong with the bundle, one sentence each; empty when it is as the inventory asks (and, on macOS, lean)."""
     bundled = bundled_module_names(executable)
@@ -122,6 +147,7 @@ def bundle_problems(executable: Path, app_dir: Path, harness_dir: Path, *, platf
             names = [file.name for file in absent[:NAMED_OFFENDERS]]
             problems.append(f"{len(absent)} of {len(files)} {label} are not in the bundle: {names}")
     problems += monty_problems(internal, bundled)
+    problems += winpty_problems(internal, bundled, platform)
     extensions = stdlib_extension_files(internal) if platform == "darwin" else []
     if len(extensions) > MAX_STDLIB_EXTENSION_FILES:
         problems.append(
