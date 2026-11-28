@@ -19,7 +19,7 @@
 - safe_shutdown_observability: 安全关闭 OpenTelemetry
 
 [POS]
-应用关闭辅助层。提供各组件的关闭函数，失败有两种去处：`safe_close_external_agent_pools`、`safe_drain_compact_runs`、`safe_wait_background_tasks`、`safe_shutdown_observability`、`safe_close_model_transport` 自己捕获并记录；`safe_stop_cron`、`safe_stop_gateway`、`safe_stop_task_worker`、`safe_stop_maintenance_daemon` 与 `safe_close_checkpointer` 的清理回调直接抛出，由 `_shutdown` 在 `asyncio.gather(..., return_exceptions=True)` 的结果里收集并记录。所以任一组件失败都不会中断 shutdown 流程。
+应用关闭辅助层。提供各组件的关闭函数，失败有两种去处：`safe_close_external_agent_pools`、`safe_close_terminals`、`safe_drain_compact_runs`、`safe_wait_background_tasks`、`safe_shutdown_observability`、`safe_close_model_transport` 自己捕获并记录；`safe_stop_cron`、`safe_stop_gateway`、`safe_stop_task_worker`、`safe_stop_maintenance_daemon` 与 `safe_close_checkpointer` 的清理回调直接抛出，由 `_shutdown` 在 `asyncio.gather(..., return_exceptions=True)` 的结果里收集并记录。所以任一组件失败都不会中断 shutdown 流程。
 """
 
 from __future__ import annotations
