@@ -18,6 +18,11 @@ vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));
 vi.mock('@/lib/utils/clipboardUtils', () => ({ writeToClipboard: mocks.writeToClipboard }));
 vi.mock('@/services/external-agents', () => ({ getExternalAgentTerminalLogin: mocks.terminalLogin }));
+// Where no terminal is offered the dialog shows the command for a terminal of the user's own; the terminal itself is
+// covered by ExternalAgentTerminalLoginDialog.inApp.test.tsx.
+vi.mock('@/hooks/terminal/useTerminalAvailability', () => ({
+  useTerminalAvailability: () => ({ status: 'unavailable', reason: 'remote' }),
+}));
 
 import ExternalAgentTerminalLoginDialog from '../ExternalAgentTerminalLoginDialog';
 import { agentRow } from './knownAgents';
@@ -75,6 +80,15 @@ describe('ExternalAgentTerminalLoginDialog', () => {
     expect(await screen.findByText('posix-command')).toBeInTheDocument();
     expect(mocks.terminalLogin).toHaveBeenCalledWith('claude', undefined);
     expect(screen.getByText('loginTitle:claude')).toBeInTheDocument();
+  });
+
+  it('offers no terminal of its own where none is offered, so there is nothing to switch to', async () => {
+    renderDialog();
+    await screen.findByText('posix-command');
+
+    expect(screen.queryByRole('button', { name: 'terminalLoginInApp' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'terminalLoginOwnTerminal' })).not.toBeInTheDocument();
+    expect(screen.getByText('terminalLoginHint:claude')).toBeInTheDocument();
   });
 
   it('asks for the named account and says which one in the title', async () => {

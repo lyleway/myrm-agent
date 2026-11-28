@@ -60,6 +60,7 @@
 | `commands/`                                   | 情境感知型渐进式能力即时推荐、交互式快捷指令全景面板（“鼠标垫视图”）与智能微引导引擎                                      | [_ARCH.md](commands/_ARCH.md)                                                     |
 | `canvas/`                                     | Canvas 画布文件严格沙箱隔离与交互式脚本动态鉴权体系（Strict CSP、iframe sandbox、出网审批门禁）                           | [_ARCH.md](canvas/_ARCH.md)                                                       |
 | `batch-directory/`                            | 批量目录并行项目：列表页（统计、项目表、创建向导与目录选择器）与详情页（概览、范围、任务表、动作栏）及其数据 / 动作 hooks | [_ARCH.md](batch-directory/_ARCH.md)                                              |
+| `terminal/` | 真实终端的屏幕与键盘（终端模拟器按需加载、主题取自应用变量、触屏辅助键、连接状态胶囊）；工作台终端页签与智能体登录对话框共用 | [_ARCH.md](terminal/_ARCH.md) |
 
 上表覆盖当前全部 feature 子目录。新增目录须同步本表并添加目录级 `_ARCH.md`。
 

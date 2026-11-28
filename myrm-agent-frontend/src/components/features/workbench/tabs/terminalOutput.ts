@@ -5,6 +5,7 @@
  * [OUTPUT]
  * - MAX_INJECTED_OUTPUT_CHARS: How much of one command's output may be handed to the chat composer
  * - buildTerminalSnippet: Fenced text of a command and the tail of its output
+ * - buildSelectionSnippet: Fenced text of what was selected on a terminal screen
  * - appendToComposer: Adds a snippet after whatever the user already typed
  * - classifyTerminalFailure: Names why a terminal request failed, so the panel can say it in the user's language
  *
@@ -50,12 +51,21 @@ function fenceFor(text: string): string {
   return '`'.repeat(Math.max(3, longestRun + 1));
 }
 
+function fenced(body: string, info = ''): string {
+  const fence = fenceFor(body);
+  return `${fence}${info}\n${body}\n${fence}`;
+}
+
 export function buildTerminalSnippet({ command, output, omittedMarker }: SnippetInput): string {
   const { text, omitted } = tailOf(output.trim(), MAX_INJECTED_OUTPUT_CHARS);
   const lines = [`$ ${command}`, ...(omitted ? [omittedMarker] : []), text];
-  const body = lines.join('\n');
-  const fence = fenceFor(body);
-  return `${fence}bash\n${body}\n${fence}`;
+  return fenced(lines.join('\n'), 'bash');
+}
+
+/** A selection has no command to name, so it is the text alone, with only its tail kept when it is long. */
+export function buildSelectionSnippet({ text, omittedMarker }: { text: string; omittedMarker: string }): string {
+  const { text: tail, omitted } = tailOf(text.trim(), MAX_INJECTED_OUTPUT_CHARS);
+  return fenced([...(omitted ? [omittedMarker] : []), tail].join('\n'));
 }
 
 /** Keeps what the user already typed; ends with a line break so typing can continue below the snippet. */

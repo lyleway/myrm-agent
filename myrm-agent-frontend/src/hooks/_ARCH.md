@@ -26,6 +26,7 @@ React 自定义 Hooks：连接 UI 与 `@/store`、`@/services`、`@/lib`。按�
 | `ui/`            | 通用 UI 行为（scroll、sidebar、drag-drop、media query）                                                                     | [_ARCH.md](ui/_ARCH.md)            |
 | `shared/`        | 跨域小 hook（toast、draft、diff parser、deploy mode）                                                                       | [_ARCH.md](shared/_ARCH.md)        |
 | `tasks/`         | 后台任务 WebSocket 订阅                                                                                                     | [_ARCH.md](tasks/_ARCH.md)         |
+| `terminal/`      | 真实终端的连接（断线重连、清屏回放）、可用性、工作台 shell 与登录终端的会话生命周期、失败用语                               | [_ARCH.md](terminal/_ARCH.md)      |
 
 ## 根级 Hook
 
