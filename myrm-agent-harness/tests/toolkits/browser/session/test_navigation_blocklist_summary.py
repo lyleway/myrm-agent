@@ -53,9 +53,19 @@ async def test_append_navigate_interactive_summary_caps_lines() -> None:
     result = await probe._append_navigate_interactive_summary("Navigated OK")
 
     assert "Navigated OK" in result
-    assert f"max {_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES}" in result
+    assert "Interactive refs:" in result
     excess = total_lines - _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES
     assert f"{excess} more refs" in result
+
+
+@pytest.mark.asyncio
+async def test_append_navigate_interactive_summary_without_a_ref_adds_nothing() -> None:
+    probe = _NavigationProbe()
+    snap = MagicMock()
+    snap.aria_tree = '- heading "Title" [level=1]\n- text: no controls here'
+    probe.snapshot = AsyncMock(return_value=snap)
+
+    assert await probe._append_navigate_interactive_summary("Navigated OK") == "Navigated OK"
 
 
 @pytest.mark.asyncio

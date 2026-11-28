@@ -39,8 +39,8 @@ async def test_extracts_posts_from_article_refs() -> None:
     get_timeline_posts = _load_get_timeline_posts()
     refs = MappingProxyType(
         {
-            "e1": RefInfo(role="article", name="Hello from X timeline post", nth=None),
-            "e2": RefInfo(role="button", name="Like", nth=None),
+            "e1": RefInfo(role="article", name="Hello from X timeline post"),
+            "e2": RefInfo(role="button", name="Like"),
         }
     )
     session = MagicMock()
@@ -61,7 +61,7 @@ async def test_triggers_snapshot_when_no_article_refs() -> None:
     empty_refs = MappingProxyType({})
     populated_refs = MappingProxyType(
         {
-            "e9": RefInfo(role="article", name="Recovered after snapshot refresh", nth=None),
+            "e9": RefInfo(role="article", name="Recovered after snapshot refresh"),
         }
     )
     session = MagicMock()
@@ -97,9 +97,9 @@ async def test_skips_short_article_text_and_respects_max_posts() -> None:
     get_timeline_posts = _load_get_timeline_posts()
     refs = MappingProxyType(
         {
-            "e1": RefInfo(role="article", name="short", nth=None),
-            "e2": RefInfo(role="article", name="Second valid timeline post text", nth=None),
-            "e3": RefInfo(role="article", name="Third valid timeline post text here", nth=None),
+            "e1": RefInfo(role="article", name="short"),
+            "e2": RefInfo(role="article", name="Second valid timeline post text"),
+            "e3": RefInfo(role="article", name="Third valid timeline post text here"),
         }
     )
     session = MagicMock()

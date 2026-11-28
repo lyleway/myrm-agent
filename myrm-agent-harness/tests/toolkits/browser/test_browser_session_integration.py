@@ -6,6 +6,7 @@ Skip with: pytest -m "not integration"
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -80,7 +81,7 @@ async def test_integration_navigate_and_snapshot(
     result = await browser_session.snapshot(scope="content", diff=False)
     assert "Integration Test" in result.aria_tree or "button" in result.aria_tree.lower()
     assert result.meta.ref_count > 0
-    assert "e0" in result.aria_tree or "e1" in result.aria_tree
+    assert re.search(r"\[ref=(?:f\d+)?e\d+\]", result.aria_tree)
 
 
 @pytest.mark.integration
@@ -96,7 +97,7 @@ async def test_integration_interact_click(
 
     result = await browser_session.snapshot(scope="content", diff=False)
 
-    refs = [f"e{i}" for i in range(result.meta.ref_count)]
+    refs = list(result.refs)
     assert len(refs) > 0
 
     result = await browser_session.interact("click", refs[0])

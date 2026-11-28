@@ -61,7 +61,7 @@ _BUTTON_PAGE = page(
     f"<button onclick=\"setTimeout(() => document.getElementById('f').click(), {int(_DEFERRED_START_S * 1000)})\">"
     'export</button><a id="f" href="/file" download hidden>report</a>'
 )
-_REF = re.compile(r"\b(e\d+)\b")  # the first element ref of a snapshot of either page
+_REF = re.compile(r"\[ref=((?:f\d+)?e\d+)\]")  # the first element ref of a snapshot of either page
 
 
 @pytest.fixture(autouse=True)

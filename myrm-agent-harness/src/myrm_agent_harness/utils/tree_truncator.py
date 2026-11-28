@@ -9,7 +9,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from myrm_agent_harness.toolkits.browser.snapshot.aria_types import EnhancedNode
+    from myrm_agent_harness.toolkits.browser.snapshot.aria_types import AriaNode, EnhancedNode
 
 
 def _get_aria_weight(role: str) -> float:
@@ -23,13 +23,20 @@ def _get_aria_weight(role: str) -> float:
     return 1.0
 
 
+def _own_size(node: "EnhancedNode") -> int:
+    """Characters one node's own lines cost: role, name, inline text, child property lines, ref and punctuation."""
+    size = len(node.node.role) + len(node.node.name) + len(node.node.text_raw or "") + 10
+    size += sum(len(key) + len(value) + 6 for key, value in node.node.props)
+    if node.ref_id:
+        size += len(node.ref_id) + 5
+    return size
+
+
 def _compute_aria_sizes(nodes: tuple["EnhancedNode", ...]) -> dict[int, int]:
     sizes: dict[int, int] = {}
 
     def _visit(node: "EnhancedNode") -> int:
-        my_size = len(node.node.role) + len(node.node.name) + 10
-        if node.ref_id:
-            my_size += len(node.ref_id) + 5
+        my_size = _own_size(node)
         child_size = sum(_visit(c) for c in node.children)
         total = my_size + child_size
         sizes[id(node)] = total
@@ -38,6 +45,20 @@ def _compute_aria_sizes(nodes: tuple["EnhancedNode", ...]) -> dict[int, int]:
     for n in nodes:
         _visit(n)
     return sizes
+
+
+def _cut_content(aria: "AriaNode", budget: int) -> None:
+    """Shorten what a leaf prints (inline text first, then its name) to the budget and mark the cut."""
+    marker = " [TRUNCATED]"
+    keep = max(0, budget - len(marker))
+    if aria.text_raw and keep > 0 and len(aria.text_raw) > keep:
+        aria.text_raw = aria.text_raw[:keep] + marker
+    elif aria.name and keep > 0 and len(aria.name) > keep:
+        aria.name = aria.name[:keep] + marker
+    else:
+        aria.name = marker
+        aria.text_raw = None
+    aria.props = []
 
 
 def truncate_aria_tree(nodes: list["EnhancedNode"], max_tokens: int) -> tuple[list["EnhancedNode"], bool]:
@@ -59,23 +80,14 @@ def truncate_aria_tree(nodes: list["EnhancedNode"], max_tokens: int) -> tuple[li
         if node_size <= budget:
             return node
 
-        my_overhead = len(node.node.role) + len(node.node.name) + 10
-        if node.ref_id:
-            my_overhead += len(node.ref_id) + 5
-
-        available = budget - my_overhead
+        available = budget - _own_size(node)
 
         # Deep copy AriaNode to prevent mutation
         new_aria = copy.copy(node.node)
         new_aria.children = []  # We don't use this directly anyway, EnhancedNode does
 
         if available <= 0 or not node.children:
-            marker = " [TRUNCATED]"
-            keep = max(0, budget - len(marker))
-            if new_aria.name and keep > 0 and len(new_aria.name) > keep:
-                new_aria.name = new_aria.name[:keep] + marker
-            else:
-                new_aria.name = marker
+            _cut_content(new_aria, budget)
             return replace(node, node=new_aria, children=())
 
         if len(node.children) == 1:

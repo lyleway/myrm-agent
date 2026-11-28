@@ -24,7 +24,7 @@ from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.exceptions import RefNotFoundError
 from myrm_agent_harness.toolkits.browser.session.snapshot_result import SnapshotResult
 from myrm_agent_harness.toolkits.browser.session.view_update_payload import capture_browser_view_update_data
-from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from myrm_agent_harness.toolkits.browser.snapshot import RefInfo, parse_ref
 from myrm_agent_harness.toolkits.browser.tools import semantic_dom_hitl
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._local_browser_session import local_session
@@ -47,11 +47,6 @@ _ROWS_PAGE = (
     + "</tbody></table><script>function del(b){const tr=b.closest('tr');log(tr);tr.remove();}</script>"
 )
 _PASSWORD = "s3cretPW"
-
-
-def _known_defect(reason: str) -> pytest.MarkDecorator:
-    """The contract is red against the positional ref mechanism; strict, so it must be lifted once the defect is gone."""
-    return pytest.mark.xfail(strict=True, reason=reason)
 
 
 @pytest.fixture(autouse=True)
@@ -112,7 +107,6 @@ def _by_identity(refs: Mapping[str, RefInfo]) -> dict[tuple[str, str, int], str]
     return identity
 
 
-@_known_defect("E15: a nameless control's positional ref resolves to the first button of its role")
 async def test_t1_nameless_icon_ref_hits_itself() -> None:
     """E15: a ref issued for an unnamed icon button clicks that button, not the named one before it."""
     async with local_session() as session:
@@ -125,7 +119,6 @@ async def test_t1_nameless_icon_ref_hits_itself() -> None:
         assert await _clicks(page) == ["i1", "i2", "i3"]
 
 
-@_known_defect("E16: the gate classifies the ref's (role, name) while the click lands on another element")
 async def test_t2_approval_gate_classifies_the_clicked_element(approvals: list[dict[str, str]]) -> None:
     """E16: the element the approval gate judges is the element the click lands on."""
     async with local_session() as session:
@@ -144,7 +137,6 @@ async def test_t2_approval_gate_classifies_the_clicked_element(approvals: list[d
         assert approvals == [{"role": "button", "name": "Delete account"}]
 
 
-@_known_defect("E21: positional refs shift when the page removes a row, so a click lands on a neighbour")
 async def test_t3_duplicate_name_ref_survives_or_fails_after_row_deletion() -> None:
     """E21: with six identical 'Delete' buttons a ref follows its own row; a removed row's ref fails, not a neighbour."""
     async with local_session() as session:
@@ -160,7 +152,6 @@ async def test_t3_duplicate_name_ref_survives_or_fails_after_row_deletion() -> N
         assert await _clicks(page) == ["r3"]
 
 
-@_known_defect("E20: the inspector refresh replaces the agent's ref table with a different numbering")
 async def test_t4_second_table_writer_keeps_the_agents_numbering() -> None:
     """E20: refreshing the inspector view does not change what the refs the agent holds mean."""
     async with local_session() as session:
@@ -173,7 +164,6 @@ async def test_t4_second_table_writer_keeps_the_agents_numbering() -> None:
         assert await _clicks(page) == ["r1", "r4"]
 
 
-@_known_defect("E19: a button that renames itself drops out of its name-and-position locator")
 async def test_t5_batch_clicks_on_name_flipping_buttons() -> None:
     """E19: buttons that rename themselves when clicked are all reachable from one snapshot."""
     flip = "log(this);this.textContent='In cart'"
@@ -201,7 +191,6 @@ render();
 """
 
 
-@_known_defect("E18: positional refs of nameless list controls resolve to other items")
 async def test_t6_rerendering_list_never_redirects_a_click() -> None:
     """E18: on a list the app rebuilds after every click, a ref hits its own item or fails, never another item."""
     async with local_session() as session:
@@ -215,7 +204,6 @@ async def test_t6_rerendering_list_never_redirects_a_click() -> None:
         assert await _clicks(page) in (["toggle-b"], ["toggle-b", "toggle-c"])
 
 
-@_known_defect("E1/E2: the text prints an iframe control as eN while the table keys it fK_eN")
 async def test_t7_iframe_ref_in_the_text_is_the_ref_that_clicks_inside_the_iframe() -> None:
     """E1/E2: the ref printed next to an iframe control, used as printed, lands inside that iframe."""
     inner = "<button onclick=\"parent.document.body.dataset.clicks+='inner,'\">Inner</button>"
@@ -230,7 +218,6 @@ async def test_t7_iframe_ref_in_the_text_is_the_ref_that_clicks_inside_the_ifram
         assert await _clicks(page) == ["inner"]
 
 
-@_known_defect("E3: iframe refs are frame indexes, and removing an iframe shifts the later ones")
 async def test_t8_iframe_removal_does_not_shift_the_refs_of_later_iframes() -> None:
     """E3: after the first of two iframes goes away, the second one's refs keep pointing into the second."""
 
@@ -260,7 +247,6 @@ async def test_t9_password_value_is_absent_from_text_and_table() -> None:
         assert 'textbox "Pw"' in result.aria_tree
 
 
-@_known_defect("E64: the password redaction only looks at the main frame's document")
 async def test_t9b_password_value_is_absent_inside_an_iframe() -> None:
     """E28: the redaction reaches a password field that lives in an iframe."""
     framed = f'<input type="password" aria-label="Framed" value="{_PASSWORD}">'
@@ -271,7 +257,6 @@ async def test_t9b_password_value_is_absent_inside_an_iframe() -> None:
         assert _PASSWORD not in result.aria_tree
 
 
-@_known_defect("E64: the password redaction does not reach open shadow roots")
 async def test_t9c_password_value_is_absent_inside_an_open_shadow_root() -> None:
     """E28: the redaction reaches a password field that lives in an open shadow root."""
     shadow = (
@@ -306,7 +291,6 @@ _YAML_SENSITIVE_WORDS = (
 )
 
 
-@_known_defect("E6: YAML 1.1 raises on '=' and rewrites '<<', booleans, numbers and dates")
 async def test_t10_text_that_yaml_one_one_misreads_is_snapshotted_verbatim() -> None:
     """E6: words YAML 1.1 turns into booleans, numbers, dates or merge keys appear in the text exactly as written."""
     async with local_session() as session:
@@ -328,7 +312,6 @@ async def test_t11_open_shadow_dom_button_is_clickable() -> None:
         assert await _clicks(page) == ["shadow"]
 
 
-@_known_defect("E65: a native dropdown gets no ref of its own, only its options do")
 async def test_t12_select_option_through_a_dropdown_ref() -> None:
     """E22 S5: the `select` action works through the ref of a native dropdown."""
     dropdown = '<select aria-label="Fruit"><option value="a">Apple</option><option value="b">Banana</option></select>'
@@ -338,7 +321,6 @@ async def test_t12_select_option_through_a_dropdown_ref() -> None:
         assert await page.evaluate("document.querySelector('select').value") == "b"
 
 
-@_known_defect("E66: the snapshot cache ignores selector and scope, so a scoped request returns another page region")
 async def test_t13_scoped_snapshot_issues_the_same_refs_as_the_full_page() -> None:
     """E22 S11: a scoped snapshot shows only its region, and a ref means the same element in it and in a full page."""
     nav = "".join(f'<button data-id="{name.lower()}" onclick="log(this)">{name}</button>' for name in ("One", "Two"))
@@ -372,3 +354,93 @@ async def test_t14_old_ref_fails_loudly_after_navigation() -> None:
             await session.interact("click", old)
         assert time.monotonic() - started < 5
         assert await _clicks(page) == []
+
+
+# Names that make the browser write the whole key single-quoted: ": ", a quote, a leading colon or " #".
+_QUOTED_KEY_NAMES = ("Q: A", 'Fiske\'s "Guide": volume 2', "Part 1 - Overview # intro", ": leading colon")
+
+
+async def test_t15_names_that_make_the_browser_quote_the_whole_line_keep_their_refs() -> None:
+    """B2: an element whose name forces single-quoting is still in the ref table under its name and clicks itself."""
+    buttons = "".join(
+        f'<button data-id="b{index}" onclick="log(this)">{html.escape(name)}</button>'
+        for index, name in enumerate(_QUOTED_KEY_NAMES)
+    )
+    async with local_session() as session:
+        page = await _open(session, buttons)
+        result = await session.snapshot(diff=False)
+        for name in _QUOTED_KEY_NAMES:
+            await session.interact("click", _ref(result, "button", name))
+        assert await _clicks(page) == [f"b{index}" for index in range(len(_QUOTED_KEY_NAMES))]
+
+
+async def test_t16_max_depth_keeps_the_levels_below_the_root_and_the_refs_it_shows_still_click() -> None:
+    """B2: `max_depth=N` shows N levels below the document, and a ref shown at that depth is the ref of the full page."""
+    body = (
+        '<main><button data-id="top" onclick="log(this)">Top</button>'
+        '<ul><li><button data-id="deep" onclick="log(this)">Deep</button></li></ul></main>'
+    )
+    async with local_session() as session:
+        page = await _open(session, body)
+        shallow = await session.snapshot(diff=False, max_depth=2)
+        full = await session.snapshot(diff=False)
+        assert [role for role in ("main", "list", "listitem") if f"- {role}" in shallow.aria_tree] == ["main", "list"]
+        assert 'button "Deep"' not in shallow.aria_tree
+        assert _ref(shallow, "button", "Top") == _ref(full, "button", "Top")
+        await session.interact("click", _ref(shallow, "button", "Top"))
+        assert await _clicks(page) == ["top"]
+
+
+@pytest.mark.parametrize("earlier_pages", [0, 2], ids=["first page of the tab", "third page of the tab"])
+async def test_t17_a_snapshot_of_part_of_the_page_taken_in_between_leaves_the_earlier_refs_usable(
+    earlier_pages: int,
+) -> None:
+    """E22 S11: refs accumulate per document, so a region or a depth limit in between does not invalidate a batch.
+
+    The browser resolves a ref against its latest snapshot only, and a region snapshot covers just that region: the
+    refs outside it are brought back by one whole-page capture, while an element the page removed meanwhile still fails.
+    From its second page on a tab's top frame numbers its refs with a frame prefix, which must not change any of this.
+    """
+    body = (
+        '<nav><button data-id="one" onclick="log(this)">One</button>'
+        '<button data-id="gone" onclick="log(this)">Gone</button></nav>'
+        '<div id="panel"><ul><li><button data-id="two" onclick="log(this)">Two</button></li></ul></div>'
+    )
+    async with local_session() as session:
+        for index in range(earlier_pages):
+            await session.get_active_page().goto(f"data:text/html,<p>page {index}</p>")
+        page = await _open(session, body)
+        full = await session.snapshot(diff=False)
+        one, gone = _ref(full, "button", "One"), _ref(full, "button", "Gone")
+        await session.snapshot(diff=False, selector="#panel")
+        await session.interact("click", one)
+        await session.snapshot(diff=False, max_depth=1)
+        await session.interact("click", one)
+        await session.snapshot(diff=False, selector="#panel")
+        await page.evaluate("document.querySelector('[data-id=gone]').remove()")
+        with pytest.raises(RefNotFoundError):
+            await session.interact("click", gone)
+        assert await _clicks(page) == ["one", "one"]
+
+
+async def test_t18_the_top_frame_numbers_its_refs_with_a_prefix_of_its_own_from_the_second_page_of_a_tab_on() -> None:
+    """E22 S12: the ref grammar `parse_ref` reads.
+
+    The first page of a tab has plain refs; every later page numbers its top frame anew, and an iframe always has a
+    number different from the top frame's.
+    """
+    page_html = '<button>Top</button><iframe srcdoc="<button>Inner</button>"></iframe>'
+    async with local_session() as session:
+        page = session.get_active_page()
+        frames: list[tuple[int, int]] = []
+        for _ in range(3):
+            await page.goto(f"data:text/html,{quote(page_html)}")
+            result = await session.snapshot(diff=False)
+            top, inner = parse_ref(_ref(result, "button", "Top")), parse_ref(_ref(result, "button", "Inner"))
+            assert top is not None
+            assert inner is not None
+            frames.append((top[0], inner[0]))
+        tops = [top for top, _ in frames]
+        assert tops[0] == 0
+        assert len(set(tops)) == 3
+        assert all(inner != top for top, inner in frames)

@@ -1,6 +1,7 @@
 """Semantic line-level diff for ARIA snapshot text with Myers optimization.
 
-Normalizes ref prefixes (e.g. ``e3:``) and inline IDs before comparing so that
+Compares the lines as rendered (a ref is the browser's own handle on an element, so an element keeps its ref
+and an unchanged line stays identical; a re-created element shows up as changed with its new ref) so that
 unchanged ARIA content is folded, while interactive element additions/removals
 are reported explicitly. Incorporates Identical Inputs Fast Path, adaptive full
 snapshot fallback for large page shifts, and ancestor container breadcrumb preservation.
@@ -19,16 +20,16 @@ import dataclasses
 import difflib
 import hashlib
 import logging
-import re
 import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 
 logger = logging.getLogger(__name__)
 
-_REF_PREFIX_RE = re.compile(r"^(?:f\d+_)?e\d+[:\s]")
 _DIFF_FOLD_THRESHOLD = 3
 _MAX_UNCHANGED_DISPLAY = 10
 _MAX_LINE_CHARS = 500
@@ -88,10 +89,7 @@ class SnapshotDiffEngine:
         if line not in self._normalization_cache:
             if len(self._normalization_cache) >= _MAX_NORMALIZATION_CACHE_SIZE:
                 self._normalization_cache.clear()
-            stripped = line.lstrip()
-            indent = line[: len(line) - len(stripped)]
-            norm_body = _REF_PREFIX_RE.sub("", stripped)
-            norm = indent + norm_body.lstrip()
+            norm = line
             if len(norm) > _MAX_LINE_CHARS:
                 norm = f"{norm[:_MAX_LINE_CHARS]} ...[truncated]"
             self._normalization_cache[line] = norm
@@ -146,7 +144,7 @@ class SnapshotDiffEngine:
 
     def _render_diff(
         self,
-        opcodes: list[tuple[str, int, int, int, int]],
+        opcodes: Sequence[tuple[str, int, int, int, int]],
         prev_lines: list[str],
         current_lines: list[str],
         interactive_changes: tuple[list[str], list[str], list[str]],
@@ -232,7 +230,7 @@ class SnapshotDiffEngine:
         current_lines = current_tree.split("\n")
         current_normalized = self._normalize_lines(current_lines)
 
-        # Fast path 2: Normalized lines identical (e.g. only ref IDs shifted)
+        # Fast path 2: Normalized lines identical (lines longer than the comparison limit differ only past it)
         if self._prev_normalized and current_normalized == self._prev_normalized:
             unchanged_refs = [ref_id for ref_id, _role in self._prev_ref_map.values()][:_MAX_UNCHANGED_DISPLAY]
             diff_lines = [
@@ -303,13 +301,6 @@ class SnapshotDiffEngine:
             is_fallback_full=False,
             tokens_saved=tokens_saved,
         )
-
-    def generate_diff(
-        self, current_tree: str, current_refs: dict[str, RefInfo], max_tokens: int, chars_per_token: int
-    ) -> str:
-        """Backward-compatible string output delegating to compute_diff."""
-        output = self.compute_diff(current_tree, current_refs, max_tokens, chars_per_token)
-        return output.diff_text
 
     def update_baseline(self, aria_tree: str, refs: dict[str, RefInfo]) -> None:
         lines = aria_tree.split("\n")

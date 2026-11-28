@@ -2,7 +2,7 @@
 
 [INPUT]
 - patchright.async_api::Page, Frame (POS: Patchright page instance and the frame of one of its documents)
-- enhancers/dom_enhancer.js (POS: the page-side tracker that numbers fetch/XHR requests and marks where a user gesture began; it lives in the page's main world as ``window.__myrm_spa_state``)
+- spa_tracker/tracker.js (POS: the page-side tracker that numbers fetch/XHR requests and marks where a user gesture began; it lives in the page's main world as ``window.__myrm_spa_state``)
 
 [OUTPUT]
 - settle_after_action: wait, within a cap, for the requests an action started to finish and for the page to draw them

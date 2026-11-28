@@ -144,7 +144,6 @@ class AgentEventType(StrEnum):
     DESKTOP_CONTROL_APPROVAL_REQUEST = "desktop_control_approval_request"
     DESKTOP_ENVELOPE_PROGRESS = "desktop_envelope_progress"
     PTC_NOTIFY = "ptc_notify"
-    LOCATOR_SELF_HEALED = "locator_self_healed"
     BROWSER_TAKEOVER_REQUESTED = "browser_takeover_requested"
     BROWSER_TAKEOVER_COMPLETED = "browser_takeover_completed"
     VERIFICATION_VERDICT = "verification_verdict"

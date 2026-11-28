@@ -27,7 +27,7 @@ def mock_session() -> MagicMock:
 
 
 def _ref(role: str = "button", name: str = "Submit") -> RefInfo:
-    return RefInfo(role=role, name=name, nth=None)
+    return RefInfo(role=role, name=name)
 
 
 class TestEnforceSemanticInteractionGuard:

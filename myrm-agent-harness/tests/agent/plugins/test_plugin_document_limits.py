@@ -2,17 +2,19 @@
 
 [INPUT]
 - agent.plugins.parser::AgentPluginParser (POS: parses a plugin archive into component records)
-- agent.plugins.rules::MAX_PLUGIN_JSON_BYTES, MAX_FRONTMATTER_CHARS, DocumentTooLargeError (POS: the decode ceilings and their refusal)
+- agent.plugins.rules::MAX_PLUGIN_JSON_BYTES, MAX_FRONTMATTER_CHARS, MAX_FRONTMATTER_TOTAL_CHARS, DocumentTooLargeError (POS: the decode ceilings and their refusal)
 - agent.plugins.writer::build_plugin_bundle (POS: the exporter, whose package must stay importable)
 
 [OUTPUT]
 - Fails when a document at its ceiling is refused, when a document one unit over it is decoded or only reported as a diagnostic,
-  when a loader still runs on it, when a skill body counts against the header ceiling, or when the exporter hands out a package
-  the parser refuses.
+  when a loader still runs on it, when a skill body counts against the header ceiling, when the headers of a package at their
+  total are refused or the header that crosses the total is decoded, when skill and agent headers stop sharing one total, or
+  when the exporter hands out a package the parser refuses.
 
 [POS]
 An archive is text the user did not write. The time and memory of a loader grow with the text it reads, so plugin.json, mcp.json
 and the YAML header of a skill or agent file each have a ceiling, and a document over it refuses the package as a whole.
+The headers of one package also share a total, because many headers under their own ceiling still add up to seconds of CPU.
 """
 
 from __future__ import annotations
@@ -34,7 +36,12 @@ from myrm_agent_harness.agent.plugins.manifest import decode_manifest_json
 from myrm_agent_harness.agent.plugins.mcp_config import decode_mcp_json
 from myrm_agent_harness.agent.plugins.models import PluginParseResult
 from myrm_agent_harness.agent.plugins.parser import AgentPluginParser
-from myrm_agent_harness.agent.plugins.rules import MAX_FRONTMATTER_CHARS, MAX_PLUGIN_JSON_BYTES, DocumentTooLargeError
+from myrm_agent_harness.agent.plugins.rules import (
+    MAX_FRONTMATTER_CHARS,
+    MAX_FRONTMATTER_TOTAL_CHARS,
+    MAX_PLUGIN_JSON_BYTES,
+    DocumentTooLargeError,
+)
 from myrm_agent_harness.agent.plugins.writer import PluginBundleSpec, build_plugin_bundle
 
 PLUGIN_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
@@ -196,3 +203,84 @@ def test_the_exporter_does_not_hand_out_a_package_the_parser_refuses() -> None:
 
     assert not result.success
     assert SKILL_HEADER.refusal() in (result.error or "")
+
+
+HEADERS_AT_THE_TOTAL = MAX_FRONTMATTER_TOTAL_CHARS // MAX_FRONTMATTER_CHARS
+TOTAL_REFUSAL = (
+    f"The front matter of the package is larger than {MAX_FRONTMATTER_TOTAL_CHARS:,} characters in total "
+    f"(it has {MAX_FRONTMATTER_TOTAL_CHARS + MAX_FRONTMATTER_CHARS:,})"
+)
+
+
+def _skills_with_full_headers(count: int) -> dict[str, str]:
+    return {f"skills/s{index:02d}/SKILL.md": _markdown(_header_of(MAX_FRONTMATTER_CHARS)) for index in range(count)}
+
+
+@pytest.fixture
+def headers_decoded(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The headers that reach the YAML loader, which is replaced by a stub so the tests do not pay for decoding them."""
+    decoded: list[str] = []
+
+    def count(header: str) -> dict[str, object]:
+        decoded.append(header)
+        return {}
+
+    monkeypatch.setattr(frontmatter_module, "load_clean_yaml", count)
+    return decoded
+
+
+def test_headers_adding_up_to_the_total_are_read() -> None:
+    files = {"plugin.json": _manifest_with(""), **_skills_with_full_headers(HEADERS_AT_THE_TOTAL)}
+
+    result = AgentPluginParser().parse_zip(_archive(files))
+
+    assert len(result.skills) == HEADERS_AT_THE_TOTAL
+
+
+def test_the_header_that_takes_the_package_over_the_total_is_refused_undecoded(headers_decoded: list[str]) -> None:
+    files = {"plugin.json": _manifest_with(""), **_skills_with_full_headers(HEADERS_AT_THE_TOTAL + 1)}
+
+    with pytest.raises(DocumentTooLargeError) as refusal:
+        AgentPluginParser().parse_zip(_archive(files))
+
+    assert str(refusal.value) == TOTAL_REFUSAL
+    assert len(headers_decoded) == HEADERS_AT_THE_TOTAL
+
+
+def test_skill_and_agent_headers_spend_from_one_total(headers_decoded: list[str]) -> None:
+    files = {
+        "plugin.json": _manifest_with(""),
+        **_skills_with_full_headers(HEADERS_AT_THE_TOTAL),
+        "agents/lead.md": _markdown(_header_of(MAX_FRONTMATTER_CHARS)),
+    }
+
+    with pytest.raises(DocumentTooLargeError) as refusal:
+        AgentPluginParser().parse_zip(_archive(files))
+
+    assert str(refusal.value) == TOTAL_REFUSAL
+    assert len(headers_decoded) == HEADERS_AT_THE_TOTAL
+
+
+def test_a_skill_without_a_header_spends_nothing_from_the_total(headers_decoded: list[str]) -> None:
+    files = {
+        "plugin.json": _manifest_with(""),
+        **_skills_with_full_headers(HEADERS_AT_THE_TOTAL),
+        "skills/zz/SKILL.md": "No header, only text.",
+    }
+
+    result = AgentPluginParser().parse_zip(_archive(files))
+
+    assert len(result.skills) == HEADERS_AT_THE_TOTAL + 1
+    assert len(headers_decoded) == HEADERS_AT_THE_TOTAL
+
+
+def test_the_exporter_does_not_hand_out_a_package_whose_headers_are_over_the_total(headers_decoded: list[str]) -> None:
+    skills = {
+        f"s{index:02d}": {"SKILL.md": _markdown(_header_of(MAX_FRONTMATTER_CHARS)).encode()}
+        for index in range(HEADERS_AT_THE_TOTAL + 1)
+    }
+
+    result = build_plugin_bundle(PluginBundleSpec(name="ok", skills=skills))
+
+    assert not result.success
+    assert TOTAL_REFUSAL in (result.error or "")

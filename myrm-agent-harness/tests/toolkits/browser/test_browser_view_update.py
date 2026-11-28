@@ -152,7 +152,6 @@ def test_build_browser_view_update_data_shape() -> None:
             "e1": RefInfo(
                 role="button",
                 name="Submit",
-                nth=0,
                 bbox=None,
                 position=None,
             )

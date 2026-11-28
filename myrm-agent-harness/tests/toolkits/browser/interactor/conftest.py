@@ -11,7 +11,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
-from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from myrm_agent_harness.toolkits.browser.snapshot import BBox, RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 
 @pytest.fixture
@@ -20,9 +21,19 @@ def ref_info() -> RefInfo:
     return RefInfo(
         role="button",
         name="Click Me",
-        nth=None,
-        bbox={"x": 100, "y": 50, "width": 80, "height": 30},
-        position="center-center",
+        bbox=BBox(
+            x=100,
+            y=50,
+            width=80,
+            height=30,
+            centerX=140,
+            centerY=65,
+            viewport_x=100,
+            viewport_y=50,
+            viewport_width=1280,
+            viewport_height=720,
+        ),
+        position="at top-left",
     )
 
 
@@ -48,7 +59,7 @@ def mock_page() -> MagicMock:
 @pytest.fixture
 def interactor(mock_page: MagicMock, refs_map: dict[str, RefInfo]) -> Interactor:
     """Create Interactor with mocked page and refs."""
-    return Interactor(mock_page, refs_map)
+    return make_interactor(mock_page, refs_map)
 
 
 @pytest.fixture(autouse=True)

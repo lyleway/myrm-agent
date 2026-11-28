@@ -7,15 +7,16 @@ Orchestrates secure extraction and discovery with per-component failure isolatio
   - A top-level ``mcp.json`` failure disables MCP; an invalid server variant is
     skipped; neither ever affects skills.
   - A document over its decode ceiling (``rules.MAX_PLUGIN_JSON_BYTES`` for plugin.json and
-    mcp.json, ``rules.MAX_FRONTMATTER_CHARS`` for a skill or agent header) refuses the
-    whole package with ``DocumentTooLargeError``, like an archive over the zip limits.
+    mcp.json, ``rules.MAX_FRONTMATTER_CHARS`` for a skill or agent header) or the headers of
+    the package together over ``rules.MAX_FRONTMATTER_TOTAL_CHARS`` refuses the whole package
+    with ``DocumentTooLargeError``, like an archive over the zip limits.
 
 [INPUT]
 -- .agents::discover_agents / discover_workspace_files (POS: client-specific component discovery)
 -- .manifest::parse_manifest (POS: closed-schema plugin.json manifest validation)
 -- .mcp_config::parse_mcp_servers (POS: per-server mcp.json variant parsing)
 -- .models::PluginParseResult (POS: shared parser output dataclasses)
--- .rules::is_excluded_path (POS: shared path-exclusion rule)
+-- .rules::is_excluded_path, FrontmatterBudget (POS: shared path-exclusion rule; the total the headers of a package share)
 -- backends.skills.scanning.zip_extract::safe_extract_zip (POS: secure archive extraction)
 
 [OUTPUT]
@@ -53,7 +54,7 @@ from .models import (
     PluginParseResult,
     PluginSkill,
 )
-from .rules import is_excluded_path
+from .rules import FrontmatterBudget, is_excluded_path
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +74,8 @@ class AgentPluginParser:
                 entry-count, executable-binary, traversal, symlink). The caller maps
                 this to a user-facing archive-security message.
             DocumentTooLargeError: plugin.json, mcp.json or a skill or agent header is
-                over its decode ceiling; nothing of the package is returned.
+                over its decode ceiling, or the headers of the package are together over
+                their total; nothing of the package is returned.
         """
         ignored: list[str] = []
 
@@ -128,14 +130,19 @@ class AgentPluginParser:
         # directory on import. Skill files live on PluginSkill.files instead.
         result.files = {path: content for path, content in all_files.items() if not path.startswith("skills/")}
 
+        # The headers of skills and agents spend from one budget: each header has its own ceiling, the package a total.
+        budget = FrontmatterBudget()
+
         # Skills discovery (§6.1, §7.1): non-recursive, SKILL.md gate.
-        self._discover_skills(all_files, result)
+        self._discover_skills(all_files, result, budget)
 
         # MCP discovery (§6.1, §7.2): invalid mcp.json disables MCP only.
         self._discover_mcp(all_files, result)
 
         # Client-specific components: ``ai.myrm/`` namespace first, community layout as fallback.
-        result.agents.extend(discover_agents(all_files, extensions=meta.extensions, raw_manifest=raw_manifest))
+        result.agents.extend(
+            discover_agents(all_files, extensions=meta.extensions, raw_manifest=raw_manifest, budget=budget)
+        )
         result.workspace_files.update(discover_workspace_files(all_files))
 
         return result
@@ -146,7 +153,9 @@ class AgentPluginParser:
             return None
         return decode_manifest_json(raw)
 
-    def _discover_skills(self, all_files: dict[str, bytes], result: PluginParseResult) -> None:
+    def _discover_skills(
+        self, all_files: dict[str, bytes], result: PluginParseResult, budget: FrontmatterBudget
+    ) -> None:
         # Non-recursive: only immediate children of skills/ containing SKILL.md (§7.1).
         skill_names: set[str] = set()
         for path in all_files:
@@ -161,7 +170,7 @@ class AgentPluginParser:
             return  # missing fixed location is not an error (§6.2)
 
         for name in sorted(skill_names):
-            skill = self._build_skill(name, all_files)
+            skill = self._build_skill(name, all_files, budget)
             if skill is not None:
                 result.skills.append(skill)
             else:
@@ -172,7 +181,7 @@ class AgentPluginParser:
                     PluginDiagnosticLevel.WARNING,
                 )
 
-    def _build_skill(self, name: str, all_files: dict[str, bytes]) -> PluginSkill | None:
+    def _build_skill(self, name: str, all_files: dict[str, bytes], budget: FrontmatterBudget) -> PluginSkill | None:
         prefix = f"skills/{name}/"
         skill_files: dict[str, bytes] = {}
         for path, content in all_files.items():
@@ -183,7 +192,7 @@ class AgentPluginParser:
             return None
 
         skill_md = skill_files["SKILL.md"].decode("utf-8", errors="replace")
-        metadata, description, pure_content = split_frontmatter(skill_md, f"skills/{name}/SKILL.md")
+        metadata, description, pure_content = split_frontmatter(skill_md, f"skills/{name}/SKILL.md", budget)
         return PluginSkill(
             name=name,
             description=description,

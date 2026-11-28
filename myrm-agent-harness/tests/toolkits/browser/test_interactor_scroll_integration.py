@@ -21,6 +21,7 @@ Run: pytest -m integration tests/toolkits/browser/test_interactor_scroll_integra
 from __future__ import annotations
 
 import pytest
+from patchright.async_api import Page
 
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
 from myrm_agent_harness.toolkits.browser.pool.humanize_config import (
@@ -28,7 +29,7 @@ from myrm_agent_harness.toolkits.browser.pool.humanize_config import (
     HumanizeMode,
 )
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
-from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from myrm_agent_harness.toolkits.browser.snapshot.aria_acquisition import capture_page_snapshot
 
 _LONG_PAGE = """<!DOCTYPE html><html><head><style>
 html, body { margin: 0; }
@@ -80,13 +81,23 @@ async def browser() -> GlobalBrowserPool:
     await pool.shutdown()
 
 
-def _interactor(page: object, mode: HumanizeMode) -> Interactor:
-    """Interactor bound to a real page with a single ref (button #deep)."""
-    return Interactor(
-        page,
-        {"e0": RefInfo(role="button", name="Deep", nth=0)},
-        humanize=HumanizeConfig.from_mode(mode),
+def _coordinate_interactor(page: Page, mode: HumanizeMode) -> Interactor:
+    """Interactor bound to a real page, for coordinate interactions (no ref involved)."""
+    return Interactor(page, None, HumanizeConfig.from_mode(mode))
+
+
+async def _interactor(page: Page, mode: HumanizeMode) -> tuple[Interactor, str]:
+    """Interactor bound to a real page whose table holds a real snapshot; also the ref of the button #deep."""
+    interactor = _coordinate_interactor(page, mode)
+    capture = await capture_page_snapshot(page, scope="interactive")
+    interactor.refs.merge(
+        capture.refs,
+        blocked=capture.blocked,
+        document=capture.document,
+        reach=capture.reach,
+        url=page.url,
     )
+    return interactor, next(ref for ref, info in capture.refs.items() if info.name == "Deep")
 
 
 async def _open_page(browser: GlobalBrowserPool, html: str):
@@ -108,8 +119,8 @@ async def test_scroll_default_burst_moves_page_real(browser: GlobalBrowserPool) 
     """DEFAULT scroll delivers real wheel notches that actually move the page."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        result = await interactor.interact("scroll", "e0", "300")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        result = await interactor.interact("scroll", ref, "300")
 
         assert "Scrolled 300px" in result
         scroll_y = await page.evaluate("window.scrollY")
@@ -127,8 +138,8 @@ async def test_scroll_careful_rhythm_moves_page_real(
     """CAREFUL scroll (accel/cruise/decel notches) still moves the page."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
-        result = await interactor.interact("scroll", "e0", "300")
+        interactor, ref = await _interactor(page, HumanizeMode.CAREFUL)
+        result = await interactor.interact("scroll", ref, "300")
 
         assert "Scrolled 300px" in result
         scroll_y = await page.evaluate("window.scrollY")
@@ -145,8 +156,8 @@ async def test_scroll_to_bottom_reaches_end_real(browser: GlobalBrowserPool) -> 
     """scroll_to_bottom stops only at the real container end."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        result = await interactor.interact("scroll_to_bottom", "e0", "")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        result = await interactor.interact("scroll_to_bottom", ref, "")
 
         scroll_y = await page.evaluate("window.scrollY")
         max_scroll = await page.evaluate("(document.documentElement.scrollHeight - window.innerHeight)")
@@ -166,8 +177,8 @@ async def test_scroll_no_overflow_reports_honest_noop_real(
     """A non-scrollable page reports the no-op honestly instead of faking success."""
     page, ctx = await _open_page(browser, _STATIC_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        result = await interactor.interact("scroll", "e0", "200")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        result = await interactor.interact("scroll", ref, "200")
 
         assert "no scrollable overflow" in result, result
         scroll_y = await page.evaluate("window.scrollY")
@@ -190,10 +201,10 @@ async def test_careful_click_off_viewport_lands_real(
     """CAREFUL click on an off-viewport target wheels it in and really hits it."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
-        result = await interactor.interact("click", "e0")
+        interactor, ref = await _interactor(page, HumanizeMode.CAREFUL)
+        result = await interactor.interact("click", ref)
 
-        assert "Clicked e0" in result, result
+        assert f"Clicked {ref}" in result, result
         clicked = await page.evaluate("document.getElementById('deep').dataset.clicked")
         assert clicked == "1", "CAREFUL click on an off-viewport target must actually land"
     finally:
@@ -209,10 +220,10 @@ async def test_careful_click_nested_scroll_container_real(
     """CAREFUL click wheels the real scroll container (nested div), not the page."""
     page, ctx = await _open_page(browser, _NESTED_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
-        result = await interactor.interact("click", "e0")
+        interactor, ref = await _interactor(page, HumanizeMode.CAREFUL)
+        result = await interactor.interact("click", ref)
 
-        assert "Clicked e0" in result, result
+        assert f"Clicked {ref}" in result, result
         clicked = await page.evaluate("document.getElementById('deep').dataset.clicked")
         scroller_top = await page.evaluate("document.getElementById('scroller').scrollTop")
         assert clicked == "1", "CAREFUL click must land inside the nested container"
@@ -230,14 +241,10 @@ async def test_careful_click_same_origin_iframe_real(
     """CAREFUL click on a target inside a same-origin iframe wheels the iframe body."""
     page, ctx = await _open_page(browser, _IFRAME_PAGE)
     try:
-        interactor = Interactor(
-            page,
-            {"f1_e0": RefInfo(role="button", name="Deep", nth=0)},
-            humanize=HumanizeConfig.from_mode(HumanizeMode.CAREFUL),
-        )
-        result = await interactor.interact("click", "f1_e0")
+        interactor, ref = await _interactor(page, HumanizeMode.CAREFUL)
+        result = await interactor.interact("click", ref)
 
-        assert "Clicked f1_e0" in result, result
+        assert f"Clicked {ref}" in result, result
         clicked = await page.evaluate(
             "document.getElementById('f').contentDocument.getElementById('deep').dataset.clicked"
         )
@@ -262,9 +269,9 @@ async def test_careful_click_locked_scroll_never_silent_real(
     """On a locked-scroll page an off-viewport CAREFUL click either lands or fails loudly."""
     page, ctx = await _open_page(browser, _LOCKED_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor, ref = await _interactor(page, HumanizeMode.CAREFUL)
         try:
-            result = await interactor.interact("click", "e0")
+            result = await interactor.interact("click", ref)
         except Exception as exc:  # loud failure is the honest outcome
             result = f"raised: {type(exc).__name__}"
 
@@ -288,12 +295,12 @@ async def test_scroll_negative_delta_scrolls_up_real(
     """A negative delta (upward scroll) really moves the page up, not down."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        await interactor.interact("scroll", "e0", "500")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        await interactor.interact("scroll", ref, "500")
         top_before = await page.evaluate("window.scrollY")
         assert top_before >= 300, f"initial down-scroll did not move: {top_before}"
 
-        result = await interactor.interact("scroll", "e0", "-200")
+        result = await interactor.interact("scroll", ref, "-200")
         assert "Scrolled -200px" in result, result
         top_after = await page.evaluate("window.scrollY")
         assert top_after < top_before, f"negative delta must scroll up: before={top_before}, after={top_after}"
@@ -310,8 +317,8 @@ async def test_scroll_to_bottom_no_overflow_early_exit_real(
     """scroll_to_bottom on a non-scrollable page exits immediately with the honest no-op."""
     page, ctx = await _open_page(browser, _STATIC_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        result = await interactor.interact("scroll_to_bottom", "e0", "")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        result = await interactor.interact("scroll_to_bottom", ref, "")
 
         assert "no scrollable overflow" in result, result
         scroll_y = await page.evaluate("window.scrollY")
@@ -329,10 +336,10 @@ async def test_default_click_off_viewport_lands_real(
     """DEFAULT click on an off-viewport target still lands via the native path."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.DEFAULT)
-        result = await interactor.interact("click", "e0")
+        interactor, ref = await _interactor(page, HumanizeMode.DEFAULT)
+        result = await interactor.interact("click", ref)
 
-        assert "Clicked e0" in result, result
+        assert f"Clicked {ref}" in result, result
         clicked = await page.evaluate("document.getElementById('deep').dataset.clicked")
         assert clicked == "1", "DEFAULT click must still land after R1 changes"
     finally:
@@ -361,7 +368,7 @@ async def test_interact_at_click_lands_real(browser: GlobalBrowserPool) -> None:
     """Visual Mode click at viewport coords really lands on the element."""
     page, ctx = await _open_page(browser, _COORD_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor = _coordinate_interactor(page, HumanizeMode.CAREFUL)
         result = await interactor.interact_at("click", 250, 225)
 
         assert "Clicked at (250, 225)" in result, result
@@ -378,7 +385,7 @@ async def test_interact_at_scroll_moves_page_real(browser: GlobalBrowserPool) ->
     """Visual Mode wheel-scroll at a viewport position really moves the page."""
     page, ctx = await _open_page(browser, _LONG_PAGE)
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor = _coordinate_interactor(page, HumanizeMode.CAREFUL)
         result = await interactor.interact_at("scroll", 640, 360, text="500")
 
         assert "Scrolled 500px" in result, result
@@ -402,7 +409,7 @@ async def test_interact_at_type_focuses_and_types_real(
         "</body></html>",
     )
     try:
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor = _coordinate_interactor(page, HumanizeMode.CAREFUL)
         result = await interactor.interact_at("type", 310, 220, text="hello world")
 
         assert "Typed 'hello world' at (310, 220)" in result, result
@@ -427,7 +434,7 @@ async def test_interact_at_dblclick_real(browser: GlobalBrowserPool) -> None:
         await page.evaluate(
             "window.__dbl=0;document.getElementById('deep').addEventListener('dblclick',()=>window.__dbl++,true);"
         )
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor = _coordinate_interactor(page, HumanizeMode.CAREFUL)
         result = await interactor.interact_at("dblclick", 260, 225)
 
         assert "Double-clicked at (260, 225)" in result, result
@@ -456,7 +463,7 @@ async def test_interact_at_drag_real(browser: GlobalBrowserPool) -> None:
             "src.addEventListener('mousedown',()=>window.__events.push('src-down'),true);"
             "dst.addEventListener('mouseup',()=>window.__events.push('dst-up'),true);"
         )
-        interactor = _interactor(page, HumanizeMode.CAREFUL)
+        interactor = _coordinate_interactor(page, HumanizeMode.CAREFUL)
         result = await interactor.interact_at("drag", 150, 160, target_x=450, target_y=160)
 
         assert "Dragged from (150, 160)" in result, result

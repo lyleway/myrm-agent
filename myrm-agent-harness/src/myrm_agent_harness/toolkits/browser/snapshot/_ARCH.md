@@ -1,22 +1,19 @@
 # snapshot/
 
 ## Overview
-Snapshot module. Provides comprehensive snapshot capabilities, ARIA tree enhancements, and O(1) Self-Healing Locators via spatial BBox metrics. The BBox data includes strict `viewport_x`/`viewport_y` offset metrics to ensure precision rendering regardless of page scroll.
+Snapshot module. One `aria_snapshot(mode="ai")` call returns the ARIA text of the whole page (frames and open shadow roots included) with the browser's own reference on every element. The layers parse it, mask secrets, mark what an open layer covers, measure where addressable elements are and render it; no ref is ever derived here, so a ref names the same element in every capture of the same document. The browser resolves a ref against its latest snapshot only, so a capture also reports which refs it still resolves (a region or an open layer leaves the rest out) and `restore_page_refs` captures the whole page again for them; an iframe that stops answering is left out of the capture instead of holding it up. The design is in [BROWSER_SYSTEM.md](../BROWSER_SYSTEM.md).
 
 ## File & Submodule Index
 
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
-| __init__.py | Package | Snapshot module. Provides comprehensive snapshot capabilities: | ✅ |
-| aria_acquisition.py | Core | Layer 1 of the four-layer ARIA snapshot architecture. | ✅ |
-| aria_enhancer.py | Core | Layer 3 of the four-layer ARIA snapshot architecture. Adds ref IDs, semantic positions, scope filtering, nth deduplication, modal blocking layer scoping, and hover surface hints. | ✅ |
-| aria_parser.py | Core | Layer 2 of the four-layer ARIA snapshot architecture. | ✅ |
-| aria_renderer.py | Core | Layer 4 of the four-layer ARIA snapshot architecture. Formats EnhancedNode tree to YAML or compact text, rendering hover hints and modal blocked statuses. | ✅ |
-| aria_types.py | Config | Core data types and utility functions for the ARIA Snapshot architecture (EnhancedNode with hover_hint and is_blocked). | — |
-| element_detectors.py | Core | Element detection utilities for snapshot enhancement (cursor:pointer, bboxes, blocking modal, hover surfaces). | ✅ |
-| frame_snapshot.py | Core | Single-frame snapshot manager. Responsibilities: | ✅ |
-| observer_manager.py | Core | MutationObserver management for change detection. | ✅ |
-| observer_scripts.py | Core | Browser-side JavaScript script constants (DOM mutation, cursor detection, bbox collector, modal blocker, hover surfaces). | ✅ |
-| self_healer.py | Core | O(1) spatial BBox self-healing locators with semantic veto when strict locators fail | ✅ |
-| page_snapshot.py | Core | Multi-frame registry manager. Responsibilities: | ✅ |
-| snapshot_types.py | Config | Snapshot data types and enums. | ✅ |
+| __init__.py | Package | Snapshot module. Re-exports the single page-level capture, `restore_page_refs`, the pipeline data types and the layers. | ✅ |
+| aria_acquisition.py | Core | Layer 1 and the single entry point `capture_page_snapshot`: the page's native ARIA text, password masking by element identity (fail-closed), the blocking marks, what the browser still resolves by ref afterwards (`PageCapture.reach`), then the layers below. `restore_page_refs` is the whole-page capture whose text is dropped. | ✅ |
+| stalled_frames.py | Core | `hidden_stalled_frames`: when a capture is held up, finds the iframes that do not answer, hides them (`visibility: hidden` on their holder) while the page is read again, and puts their style back. | ✅ |
+| aria_parser.py | Core | Layer 2: line parser of the native text and `node_label` (what recognises an element: its accessible name, else the text it shows). Total (an unknown line becomes a `text` node), never infers a type, never raises. | ✅ |
+| aria_roles.py | Core | Role classes (interactive / content / structural), the value roles whose text is a value and never a label, and which nodes a snapshot scope hands refs to. | ✅ |
+| aria_enhancer.py | Core | Layer 3: addressable refs (the browser's own) with their role and label, `[blocked]` marks, hover hints, page-absolute boxes and semantic positions. | ✅ |
+| aria_renderer.py | Core | Layer 4: the browser's notation as text, `compact`, token budget (`utils.tree_truncator`). | ✅ |
+| aria_types.py | Config | Pipeline data types: `AriaNode`, `EnhancedNode`, `RefInfo`, `RefReach` (what a capture of part of the page leaves resolvable, with the top frame's number), `BBox`, `SnapshotMeta`, `ViewportMetrics`, and `parse_ref`, the frame and element number a ref spells. | ✅ |
+| element_detectors.py | Core | Page-side detectors that complete the native text: the blocking layer (and the refs inside it), hover surfaces. Best-effort: a failure means nothing detected. | ✅ |
+| detector_scripts.py | Core | Browser-side script constants for the detectors: the blocking layer (drawn, and modal or hiding most of the controls outside it) and hover surfaces. | ✅ |

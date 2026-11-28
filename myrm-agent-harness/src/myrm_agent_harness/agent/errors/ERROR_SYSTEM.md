@@ -113,13 +113,13 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 
 ```
 BrowserError
-├── BrowserPoolError（BrowserLaunchError）
+├── BrowserPoolError（BrowserLaunchError（EngineUnavailableError）, BrowserPoolClosedError）
 ├── BrowserSessionError（BrowserNavigationError）
-├── BrowserToolError（ClickTargetUnreachableError, RefNotFoundError）
-└── AriaError（AriaAcquisitionError, AriaParseError, AriaCrossOriginError）
+├── BrowserToolError（ClickTargetUnreachableError, RefBlockedError, RefNotFoundError）
+└── AriaError（AriaAcquisitionError）
 ```
 
-- **特点**：`BrowserNavigationError`、`RefNotFoundError` 拥有智能诊断建议生成（根据 URL 变化类型、错误原因等动态生成）
+- **特点**：`BrowserNavigationError`、`RefNotFoundError` 拥有智能诊断建议生成（根据 URL 变化类型、错误原因等动态生成）；`RefBlockedError` 在元素被打开的浮层遮住时先于页面操作抛出，提示先处理浮层
 
 ### 3. WebSearchError（搜索异常树）
 

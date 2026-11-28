@@ -73,7 +73,7 @@ class TestWhereTheWaitIsAsked:
     async def test_an_element_in_an_iframe_is_waited_for_in_that_iframe(self) -> None:
         host = '<iframe src="/frame" width="400" height="200"></iframe>'
         async with opened(host, routes={"/frame": document_with(LOAD)}) as (session, tab):
-            await act(session, ref="f1_e0", action="click")
+            await act(session, in_iframe=True, action="click")
 
             assert await tab.frame_locator("iframe").locator("#out").inner_text() == "data-ready"
 

@@ -2,10 +2,10 @@
 
 [INPUT]
 - patchright.async_api::Page (POS: Patchright page instance)
-- snapshot::RefInfo (POS: element ref metadata)
-- snapshot::resolve_locator (POS: rebuild Locator from RefInfo)
-- exceptions::RefNotFoundError (POS: structured ref-not-found exception)
+- snapshot::RefInfo, restore_page_refs (POS: element ref metadata; lets the browser resolve the refs of the whole page again)
+- exceptions::RefNotFoundError, RefBlockedError, AriaAcquisitionError (POS: structured ref-not-found exception; the ref names an element an open layer covers; the page could not produce a snapshot)
 - pool.humanize_config::HumanizeConfig (POS: humanization parameters of the interaction layer)
+- session.ref_table::RefTable (POS: refs accumulated per document)
 - session.interactor_click_mixin::ClickInteractMixin (POS: Bézier-mouse click trajectory + reachability guard)
 - session.interactor_scroll_mixin::ScrollHumanizeMixin (POS: humanized wheel-input scrolling behaviors)
 - session.interactor_scroll_targeting_mixin::ScrollTargetingMixin (POS: CAREFUL pre-interaction target centering)
@@ -20,32 +20,31 @@
 [POS]
 Element interaction manager. Responsibilities:
 1. Ref-based operations (15 actions: click/dblclick/type/fill/fill_credential/press/hover/focus/select/scroll/scroll_to_bottom/upload_file/drag/check/uncheck)
-2. Ref resolution (from ref ID to Locator, supports iframe refs)
+2. Ref resolution: a ref is the browser's own handle (`aria-ref=e16`), so it reaches the element the snapshot
+   listed or fails; it is never rebuilt from a role and a name. The browser resolves a ref against its latest
+   snapshot only, so a ref of the top frame that a snapshot of just a region or an open layer left out is first
+   brought back by one whole-page capture
 3. Interaction timeout control (10s)
 4. Ref failure diagnosis (URL change detection + smart suggestion generation + context refs sampling)
 5. Failure monitoring (failure rate, hot refs, hot actions statistics + periodic log output)
 
-Ref interaction orchestration lives here (action validation, ref resolution and
-self-healing, the wait after the action in the element's own document with a note
-on the answer when it hit its cap, the answers to a failed interaction); the
-verbs themselves, humanized scrolling (wheel-burst delivery, honest reporting,
-scroll_to_bottom progress loop), CAREFUL pre-interaction target centering,
-Bézier-mouse click trajectory, coordinate interactions (interact_at), and
-ref-failure diagnosis are provided by RefActionMixin, ScrollHumanizeMixin,
-ScrollTargetingMixin, ClickInteractMixin, CoordInteractMixin, and
-RefDiagnosticsMixin respectively. Single responsibility: only handles element
-interaction logic; does not handle navigation, snapshot, extraction, etc.
-Tab-level URL state is managed by TabController.
+Ref interaction orchestration lives here (action validation, the covered-by-a-layer and gone-element answers,
+the wait after the action in the element's own document with a note on the answer when it hit its cap, the answers
+to a failed interaction); the verbs themselves, humanized scrolling (wheel-burst delivery, honest reporting,
+scroll_to_bottom progress loop), CAREFUL pre-interaction target centering, Bézier-mouse click trajectory,
+coordinate interactions (interact_at), and ref-failure diagnosis are provided by RefActionMixin,
+ScrollHumanizeMixin, ScrollTargetingMixin, ClickInteractMixin, CoordInteractMixin, and RefDiagnosticsMixin
+respectively. Single responsibility: only handles element interaction logic; does not handle navigation,
+snapshot, extraction, etc. Tab-level URL state is managed by TabController.
 """
 
 from __future__ import annotations
 
 import logging
-from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.redact import redact_sensitive_text
-from myrm_agent_harness.toolkits.browser.exceptions import RefNotFoundError
+from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError, RefBlockedError, RefNotFoundError
 from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig
 from myrm_agent_harness.toolkits.browser.session.interactor_click_mixin import (
     ClickInteractMixin,
@@ -66,13 +65,12 @@ from myrm_agent_harness.toolkits.browser.session.ref_metrics import (
     RefDiagnosticsMixin,
     RefNotFoundMetrics,
 )
-from myrm_agent_harness.toolkits.browser.snapshot import resolve_locator
+from myrm_agent_harness.toolkits.browser.session.ref_table import RefTable
+from myrm_agent_harness.toolkits.browser.snapshot import restore_page_refs
 from myrm_agent_harness.toolkits.browser.wait import capped_note, settle_after_action
 
 if TYPE_CHECKING:
     from patchright.async_api import Frame, Locator, Page
-
-    from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 
 logger = logging.getLogger(__name__)
 _VALID_ACTIONS = frozenset(
@@ -97,6 +95,12 @@ _VALID_ACTIONS = frozenset(
 # Only the actions that move the pointer, the focus or the viewport start no request the next read depends on;
 # every other action ends by waiting for the requests it started.
 _NO_SETTLE_ACTIONS = frozenset({"hover", "focus", "scroll", "scroll_to_bottom"})
+# An element a snapshot listed is in the document within this; later it is gone, and its ref names nothing.
+_ATTACH_TIMEOUT_MS = 800
+
+
+def _is_target_closed(error_msg: str) -> bool:
+    return "TargetClosedError" in error_msg or "Target closed" in error_msg or "has been closed" in error_msg
 
 
 class Interactor(
@@ -111,7 +115,7 @@ class Interactor(
 
     Responsibilities:
     1. Ref-based actions (15 types: click/dblclick/type/fill/fill_credential/press/hover/focus/select/scroll/scroll_to_bottom/upload_file/drag/check/uncheck)
-    2. Ref resolution (ref ID -> Locator, including iframe refs)
+    2. Ref resolution (ref -> `aria-ref` Locator, frames and shadow roots included)
     3. Interaction timeout control (10 s)
     4. Ref-not-found diagnosis (URL change detection + smart suggestion generation + context ref sampling)
     5. Failure monitoring (failure rate, hot refs/actions statistics + periodic log output)
@@ -129,7 +133,6 @@ class Interactor(
     def __init__(
         self,
         page: Page,
-        refs: dict[str, RefInfo],
         last_snapshot_url: str | None = None,
         humanize: HumanizeConfig | None = None,
     ):
@@ -137,50 +140,81 @@ class Interactor(
 
         Args:
             page: Patchright Page Instance
-            refs: Ref ID -> RefInfo mapping.
-            last_snapshot_url: URL from the last snapshot (used for smart diagnosis on ref failure).
+            last_snapshot_url: URL of the tab's last snapshot (used for smart diagnosis on ref failure).
             humanize: Interaction humanization config. None defaults to FAST (no humanization).
         """
         self._page = page
-        self._refs = refs
+        self._table = RefTable(last_snapshot_url)
         self._metrics = RefNotFoundMetrics()
-        self._last_snapshot_url = last_snapshot_url
         self._humanize = humanize or HumanizeConfig()
         self._mouse_x: float = 0.0
         self._mouse_y: float = 0.0
 
-    def update_refs(
-        self,
-        refs: dict[str, RefInfo] | MappingProxyType[str, RefInfo],
-        last_snapshot_url: str | None = None,
-    ) -> None:
-        """Update the refs mapping (called after each snapshot).
+    @property
+    def refs(self) -> RefTable:
+        """The refs the snapshots of this tab handed out."""
+        return self._table
 
-        Args:
-            refs: New Ref ID -> RefInfo mapping (dict or MappingProxyType).
-            last_snapshot_url: URL of this snapshot (for subsequent ref-failure diagnosis).
+    def _ref_not_found(self, ref: str, action: str, text: str) -> RefNotFoundError:
+        """Record a failed ref lookup and build the structured error the agent recovers from."""
+        self._metrics.record_interaction(failed=True, ref=ref, action=action)
+        current_url = self._page.url
+        logger.warning(
+            "Ref not found: %s (action=%s, page=%s). Total refs: %d, Failure rate: %.1f%% (recent: %.1f%%)",
+            ref,
+            action,
+            redact_sensitive_text(current_url)[:80],
+            len(self._table),
+            self._metrics.failure_rate * 100,
+            self._metrics.recent_failure_rate * 100,
+        )
+        self._log_metrics_if_needed()
+        return RefNotFoundError(
+            ref=ref,
+            total_refs=len(self._table),
+            ref_range=self._table.ref_range(),
+            context_refs=self._get_context_refs(max_total=15),
+            last_snapshot_url=self._table.last_snapshot_url,
+            context={"action": action, "text": text if text else None, "page_url": current_url},
+        )
+
+    async def _require_attached(self, locator: Locator, ref: str, action: str, text: str) -> None:
+        """Fail loudly when the element the ref named is no longer in the document.
+
+        A ref is the browser's handle on one element: an element the page removed or replaced leaves its ref naming
+        nothing, and the locator then times out. That is reported as a missing ref, never answered by another element.
         """
-        self._refs = dict(refs) if isinstance(refs, MappingProxyType) else refs
-        if last_snapshot_url is not None:
-            self._last_snapshot_url = last_snapshot_url
+        try:
+            await locator.wait_for(state="attached", timeout=_ATTACH_TIMEOUT_MS)
+        except Exception as exc:
+            if _is_target_closed(str(exc)):
+                raise
+            raise self._ref_not_found(ref, action, text) from exc
 
-    def _resolve_frame(self, ref: str) -> Page | Frame:
-        """Resolve ref to the corresponding Page or Frame instance.
+    async def _restore_page_refs(self) -> None:
+        """Let the browser resolve the refs of earlier snapshots again.
 
-        If ref starts with 'f', it's an iframe ref (e.g., f1_e0).
-        Otherwise it's the main page.
+        The browser looks a ref up in its latest snapshot only, so a snapshot of a region or of a page with an open
+        layer leaves the other refs of the document unresolvable although their elements are untouched. One
+        whole-page capture brings back the elements that kept their role and name; the ones the page removed or
+        renamed stay unresolvable, which the attach check right after reports.
         """
-        if ref.startswith("f"):
-            parts = ref.split("_", 1)
-            if len(parts) == 2:
-                frame_idx_str = parts[0][1:]
-                try:
-                    frame_idx = int(frame_idx_str)
-                    if frame_idx < len(self._page.frames):
-                        return self._page.frames[frame_idx]
-                except ValueError:
-                    pass
-        return self._page
+        try:
+            await restore_page_refs(self._page)
+        except AriaAcquisitionError:
+            return
+        self._table.page_captured()
+
+    async def _owner_frame(self, locator: Locator) -> Page | Frame:
+        """The frame the element lives in: the wait after an action watches the requests of that document."""
+        try:
+            handle = await locator.element_handle(timeout=_ATTACH_TIMEOUT_MS)
+            try:
+                return await handle.owner_frame() or self._page
+            finally:
+                await handle.dispose()
+        except Exception:
+            return self._page
 
     async def _assert_not_password_field(self, locator: Locator, verb: str) -> None:
         """Refuse plain-text input into a password field.
@@ -207,7 +241,7 @@ class Interactor(
 
         Args:
             action: Interaction action (click/type/fill/...).
-            ref: Element ref ID (e0/e1/f1_e0/...).
+            ref: Element ref from a snapshot, used as written (e16, f2e5, ...).
             text: Interaction text (required for type/fill/press/select).
 
         Returns:
@@ -215,102 +249,43 @@ class Interactor(
 
         Raises:
             ValueError: If the action is invalid.
-            RefNotFoundError: If the ref does not exist (includes structured diagnosis).
+            RefBlockedError: If an open dialog or overlay covers the element.
+            RefNotFoundError: If the ref names no element now (never listed, or the page removed or replaced it).
         """
         if action not in _VALID_ACTIONS:
             raise ValueError(f"Invalid action: {action}, must be one of {_VALID_ACTIONS}")
 
-        if ref not in self._refs:
-            total_refs = len(self._refs)
-            ref_ids = self._refs.keys()
-            ref_range = f"{min(ref_ids)}-{max(ref_ids)}" if ref_ids else "none"
-            context_refs = self._get_context_refs(max_total=15)
+        if (blocked := self._table.blocked(ref)) is not None:
+            raise RefBlockedError(ref, blocked.role, blocked.name)
+        if ref not in self._table:
+            raise self._ref_not_found(ref, action, text)
 
-            self._metrics.record_interaction(failed=True, ref=ref, action=action)
-
-            current_url = self._page.url
-
-            logger.warning(
-                "Ref not found: %s (action=%s, page=%s). Total refs: %d, Failure rate: %.1f%% (recent: %.1f%%)",
-                ref,
-                action,
-                redact_sensitive_text(current_url)[:80],
-                total_refs,
-                self._metrics.failure_rate * 100,
-                self._metrics.recent_failure_rate * 100,
-            )
-
-            self._log_metrics_if_needed()
-
-            raise RefNotFoundError(
-                ref=ref,
-                total_refs=total_refs,
-                ref_range=ref_range,
-                context_refs=context_refs,
-                last_snapshot_url=self._last_snapshot_url,
-                context={
-                    "action": action,
-                    "text": text if text else None,
-                    "page_url": current_url,
-                },
-            )
-
-        self._metrics.record_interaction(failed=False)
-
-        ref_info = self._refs[ref]
-        frame = self._resolve_frame(ref)
-        locator = resolve_locator(frame, ref_info)
-
-        healed_msg = ""
+        locator = self._page.locator(f"aria-ref={ref}")
         try:
-            # Check if locator is attached. If DOM mutated significantly, this will timeout quickly.
-            await locator.wait_for(state="attached", timeout=800)
-        except Exception as detach_err:
-            # Check if URL changed since snapshot, indicating page navigated or submitted
-            current_url = getattr(self._page, "url", "")
-            if current_url and self._last_snapshot_url:
-                change_type, _, _ = RefNotFoundError._classify_url_change(self._last_snapshot_url, current_url)
-                if change_type == "path":
-                    raise RefNotFoundError(
-                        ref=ref,
-                        total_refs=len(self._refs),
-                        ref_range=f"{min(self._refs.keys())}-{max(self._refs.keys())}" if self._refs else "none",
-                        context_refs=[],
-                        last_snapshot_url=self._last_snapshot_url,
-                        context={"action": action, "text": text, "page_url": current_url},
-                    ) from detach_err
+            if self._table.needs_page_snapshot(ref):
+                await self._restore_page_refs()
+            await self._require_attached(locator, ref, action, text)
+            settle_target = self._page if action in _NO_SETTLE_ACTIONS else await self._owner_frame(locator)
 
-            # Attempt spatial-fingerprint self-healing
-            from myrm_agent_harness.toolkits.browser.snapshot.self_healer import (
-                SelfHealer,
-            )
+            # CAREFUL-only: bring the target into the viewport center band with the same
+            # humanized wheel stack used by explicit scrolls, instead of Playwright's
+            # implicit one-shot scrollIntoViewIfNeeded (instant JS jump, CDP fingerprint).
+            # Scroll actions own their own positioning, so they are excluded.
+            if self._humanize.enable_bezier_mouse and action not in ("scroll", "scroll_to_bottom"):
+                await self._ensure_target_in_view(locator)
 
-            healed_loc, new_name, _distance = await SelfHealer.heal(frame, ref_info)
-            if healed_loc:
-                locator = healed_loc
-                healed_msg = f" [Auto-Healed to '{new_name or ref_info.name}']"
-                logger.info(f"Interactor: locator for {ref} self-healed.{healed_msg}")
-
-        # CAREFUL-only: bring the target into the viewport center band with the same
-        # humanized wheel stack used by explicit scrolls, instead of Playwright's
-        # implicit one-shot scrollIntoViewIfNeeded (instant JS jump, CDP fingerprint).
-        # Scroll actions own their own positioning, so they are excluded.
-        if self._humanize.enable_bezier_mouse and action not in (
-            "scroll",
-            "scroll_to_bottom",
-        ):
-            await self._ensure_target_in_view(locator)
-
-        try:
-            result = await self._perform_ref_action(action, ref, text, locator, healed_msg)
+            # What the last snapshot saw blocked is stale once the page is acted on.
+            self._table.clear_blocked()
+            result = await self._perform_ref_action(action, ref, text, locator)
             if action not in _NO_SETTLE_ACTIONS:
-                result += capped_note(await settle_after_action(frame))
+                result += capped_note(await settle_after_action(settle_target))
+            self._metrics.record_interaction(failed=False)
             return result
+        except RefNotFoundError:
+            raise
         except Exception as e:
             error_msg = str(e)
-            target_closed = (
-                "TargetClosedError" in error_msg or "Target closed" in error_msg or "has been closed" in error_msg
-            )
+            target_closed = _is_target_closed(error_msg)
             if target_closed:
                 # A tab the user closed or that detached is a state the agent can act on, so it is answered, not raised.
                 is_closed = True

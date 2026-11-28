@@ -1,66 +1,36 @@
-"""Type definitions for ARIA snapshot architecture.
+"""Types of the ARIA snapshot pipeline.
 
-Four-layer architecture types:
-- Layer 1 (Acquisition): Returns YAML string
-- Layer 2 (Parser): Produces AriaNode tree
-- Layer 3 (Enhancer): Produces EnhancedNode tree + refs
-- Layer 4 (Renderer): Produces final text output
+The pipeline turns the browser's own ARIA text into the snapshot the model reads:
+native text (acquisition) -> AriaNode tree (parser) -> EnhancedNode tree + refs (enhancer) -> text (renderer).
 
+[INPUT]
+(none)
 
 [OUTPUT]
-- BBox: Element bounding box coordinates (viewport-relative)
-- RefInfo: Element ref metadata (role/name/nth/bbox/position)
-- SnapshotMeta: Snapshot metadata (ref_count + token estimate)
-- AriaNode: ARIA tree node (Layer 2 output)
-- EnhancedNode: Node with ref ID and semantic position (Layer 3 output)
-- ViewportData: exact viewport dimension type definition
-- BBoxData: exact bbox data type definition
-- BBoxMapKey: bbox_map type-safe key (role, name) tuple
-- BBoxMap: complete bbox_map type definition
-- calculate_semantic_position: BBox companion tool, computes semantic position descriptions
-- resolve_locator: rebuild a Playwright Locator from RefInfo
-- CURSOR_ROLES: virtual role set for cursor-interactive elements
+- BBox: element bounding box in page-absolute and viewport-relative coordinates
+- RefInfo: what the snapshot knows about one ref (role, label, optional bbox and position)
+- RefReach: the refs the browser still resolves after a capture of part of the page, and the number of the top frame
+- SnapshotMeta: snapshot metadata (ref count + token estimate)
+- ViewportMetrics: scroll offset and size of the viewport the boxes were measured in
+- AriaNode: one line of the native ARIA text, with its children (parser output)
+- EnhancedNode: node with its addressable ref, position and states (enhancer output)
+- parse_ref: the frame number and element number a browser ref spells
+- calculate_semantic_position: coarse 3x3-grid description of where a box is
 
 [POS]
-Core data types and utility functions for the ARIA Snapshot architecture.
+Core data types of the ARIA snapshot pipeline. A ref is the browser's own element reference (`e16`, `f2e5`): the
+types carry it unchanged and never derive one; `parse_ref` only reads what the browser wrote.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple, TypedDict
-
-if TYPE_CHECKING:
-    from patchright.async_api import Frame, Locator, Page
-
-
-class ViewportData(TypedDict):
-    """Viewport dimensions from JavaScript getBoundingClientRect context."""
-
-    width: int
-    height: int
-
-
-class BBoxData(TypedDict):
-    """Raw bounding box data from JavaScript, with viewport context."""
-
-    x: int
-    y: int
-    width: int
-    height: int
-    centerX: int
-    centerY: int
-    viewportX: int
-    viewportY: int
-    viewport: ViewportData
-
-
-BBoxMapKey = tuple[str, str]
-BBoxMap = dict[BBoxMapKey, BBoxData]
+import re
+from dataclasses import dataclass, field
+from typing import NamedTuple
 
 
 class BBox(NamedTuple):
-    """Element bounding box coordinates (viewport-relative)"""
+    """Element bounding box: page-absolute x/y/center plus the viewport-relative origin and the viewport size."""
 
     x: int
     y: int
@@ -75,20 +45,23 @@ class BBox(NamedTuple):
 
 
 class RefInfo(NamedTuple):
-    """Metadata needed to reconstruct a Playwright Locator from a ref ID.
-
-    ``nth`` is ``None`` for unique ``(role, name)`` pairs — the Locator
-    needs no ``.nth()`` disambiguation.  Non-None values are 0-based indices
-    among elements sharing the same ``(role, name)``.
-
-    ``bbox`` and ``position`` are optional spatial metadata for semantic location enhancement.
-    """
+    """What a snapshot recorded about an addressable ref: its role and name (the approval gate classifies by them)
+    and, when boxes were requested, where the element is. ``name`` is the element's label: its accessible name, else
+    the text it shows (a clickable ``div`` has no accessible name)."""
 
     role: str
     name: str
-    nth: int | None
     bbox: BBox | None = None
     position: str | None = None
+
+
+class RefReach(NamedTuple):
+    """What the browser resolves by ref after a capture that covered only part of the page: the refs in ``refs``.
+    ``top_frame`` is the frame number of the tab's top document, the one frame whose refs a whole-page capture brings
+    back without risk (see ``parse_ref``)."""
+
+    refs: frozenset[str]
+    top_frame: int | None
 
 
 class SnapshotMeta(NamedTuple):
@@ -98,48 +71,46 @@ class SnapshotMeta(NamedTuple):
     estimated_tokens: int
 
 
-class AriaNode:
-    """Structured representation of an ARIA tree node (Layer 2 output).
+class ViewportMetrics(NamedTuple):
+    """Scroll offset and size of the page's viewport; native boxes are viewport-relative, bboxes page-absolute."""
 
-    Produced by aria_parser from YAML string. Contains role, name, and hierarchy
-    information. Enhanced by Layer 3 to add ref IDs and semantic positions.
+    scroll_x: int
+    scroll_y: int
+    width: int
+    height: int
+
+
+@dataclass(slots=True)
+class AriaNode:
+    """One line of the browser's ARIA text.
+
+    ``text_raw`` and ``props`` keep the line's own spelling (inline text as written, ``/url`` child lines), so a
+    node renders back exactly as the browser wrote it. ``role`` is ``text`` for the browser's ``- text: …`` lines.
     """
 
-    __slots__ = ("attributes", "children", "indent", "name", "role")
-
-    def __init__(
-        self,
-        role: str,
-        name: str = "",
-        attributes: dict[str, str] | None = None,
-        children: list[AriaNode] | None = None,
-        indent: int = 0,
-    ):
-        self.role = role
-        self.name = name
-        self.attributes = attributes or {}
-        self.children = children or []
-        self.indent = indent
-
-    def __repr__(self) -> str:
-        return f"AriaNode(role={self.role!r}, name={self.name!r}, children={len(self.children)})"
+    role: str
+    name: str = ""
+    ref: str | None = None
+    attrs: tuple[str, ...] = ()
+    box: tuple[int, int, int, int] | None = None
+    text_raw: str | None = None
+    props: list[tuple[str, str]] = field(default_factory=list)
+    children: list[AriaNode] = field(default_factory=list)
+    indent: int = 0
 
 
 @dataclass(frozen=True, slots=True)
 class EnhancedNode:
-    """Enhanced ARIA node with ref IDs and semantic positions (Layer 3 output).
+    """An ARIA node as the model sees it (enhancer output).
 
-    Produced by aria_enhancer. Contains all metadata needed for rendering
-    and Locator reconstruction.
-
-    Immutable by design (frozen=True) to ensure functional purity.
+    ``ref_id`` is set only when the element is addressable in the requested scope and not blocked by an open layer;
+    ``is_blocked`` marks an element an open layer covers. Immutable, so the truncator can share subtrees.
     """
 
     node: AriaNode
     ref_id: str | None = None
     bbox: BBox | None = None
     position: str | None = None
-    nth: int | None = None
     children: tuple[EnhancedNode, ...] = ()
     hover_hint: str | None = None
     is_blocked: bool = False
@@ -148,7 +119,18 @@ class EnhancedNode:
         return f"EnhancedNode(role={self.node.role!r}, ref_id={self.ref_id!r}, children={len(self.children)})"
 
 
-CURSOR_ROLES = frozenset({"clickable", "focusable"})
+_REF_RE = re.compile(r"^(?:f(\d+))?e(\d+)$")
+
+
+def parse_ref(ref: str) -> tuple[int, int] | None:
+    """Frame number and element number of a browser ref: ``e5`` is (0, 5), ``f2e5`` is (2, 5); None for another shape.
+
+    The browser numbers frames in the order it creates them and numbers the tab's top frame anew with every document
+    after the first, so the refs of a tab's top document carry a frame prefix from its second page on, while an
+    iframe keeps its number when it navigates in place.
+    """
+    matched = _REF_RE.match(ref)
+    return None if matched is None else (int(matched[1] or 0), int(matched[2]))
 
 
 def calculate_semantic_position(bbox: BBox) -> str:
@@ -176,27 +158,3 @@ def calculate_semantic_position(bbox: BBox) -> str:
     if horizontal == "center":
         return f"at {vertical}"
     return f"at {vertical}-{horizontal}"
-
-
-def resolve_locator(page_or_frame: Page | Frame, info: RefInfo) -> Locator:
-    """Reconstruct a Playwright Locator from ref metadata.
-
-    Cursor-interactive elements (role in ``CURSOR_ROLES``) are located via
-    ``get_by_text`` since they lack proper ARIA roles. All other elements
-    use the standard ``get_by_role`` path.
-
-    When ``info.nth`` is ``None`` (unique element), no ``.nth()`` call is
-    made — the Locator is simpler and more resilient to DOM reordering.
-
-    Args:
-        page_or_frame: Patchright Page or Frame instance.
-        info: RefInfo metadata containing role, name, and nth.
-
-    Returns:
-        Playwright Locator for the element.
-    """
-    if info.role in CURSOR_ROLES:
-        loc = page_or_frame.get_by_text(info.name, exact=True)
-    else:
-        loc = page_or_frame.get_by_role(info.role, name=info.name)
-    return loc.nth(info.nth) if info.nth is not None else loc

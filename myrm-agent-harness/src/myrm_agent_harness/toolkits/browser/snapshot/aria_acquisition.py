@@ -1,251 +1,256 @@
-"""ARIA tree acquisition (Layer 1).
-
-Dual-path architecture for obtaining ARIA tree from browser:
-- Fast Path: Playwright ariaSnapshot() API (90% cases, zero overhead)
-- Custom Path: JavaScript DOM traversal (10% cases, maxDepth support)
-
+"""Page-level capture of the ARIA snapshot (Layer 1).
 
 [INPUT]
-- patchright.async_api::Locator (POS: Patchright element locator)
+- patchright.async_api::Page (POS: Patchright page instance; its `aria_snapshot(mode="ai")` is the one source of the tree and of every ref)
+- toolkits.browser.exceptions::AriaAcquisitionError (POS: the page could not produce a snapshot)
+- toolkits.browser.snapshot.aria_parser::parse_aria_text, iter_nodes, node_label (POS: line parser of the browser's ARIA text)
+- toolkits.browser.snapshot.aria_enhancer::enhance_aria_tree (POS: scope filter, blocking marks, boxes)
+- toolkits.browser.snapshot.aria_renderer::render_aria_text (POS: text renderer)
+- toolkits.browser.snapshot.aria_roles::is_interactive (POS: node class)
+- toolkits.browser.snapshot.aria_types::AriaNode, RefInfo, RefReach, ViewportMetrics, parse_ref (POS: pipeline data types and the ref grammar)
+- toolkits.browser.snapshot.element_detectors::detect_blocking_modal, layer_refs, detect_hover_surfaces (POS: page-side detectors)
+- toolkits.browser.snapshot.stalled_frames::hidden_stalled_frames (POS: leaves the iframes that do not answer out of a capture)
+- toolkits.browser.utils.selectors::PASSWORD_FIELD_SELECTOR (POS: password fields)
 
 [OUTPUT]
-- YAML string: ARIA tree in YAML format
+- PageCapture: the rendered snapshot, the refs it makes addressable, the refs an open layer covers, the document it describes
+  and what the browser still resolves by ref afterwards
+- capture_page_snapshot: the one page-level capture used by the agent snapshot, the navigation preview, the inspector view
+  and the takeover trace
+- restore_page_refs: a whole-page capture whose text is dropped, so the browser resolves the refs of the whole page again
 
 [POS]
-Layer 1 of the four-layer ARIA snapshot architecture.
-Intelligently routes to Fast/Custom path based on parameters.
+Layer 1 of the ARIA snapshot pipeline and its single entry point. One `aria_snapshot(mode="ai")` call returns the tree of
+the page with every frame and open shadow root, each element carrying the browser's own reference; the capture parses it,
+masks secrets, marks what an open layer covers and renders it. The refs are never derived here, so a ref means the same
+element in every capture of the same document. The browser resolves a ref against its latest snapshot only, so a capture
+of a region or of a page with an open layer leaves the refs outside it to `restore_page_refs`. An iframe that stops
+answering is left out of a capture that it would otherwise hold up for the whole timeout.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError
 from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
 
+from .aria_enhancer import enhance_aria_tree
+from .aria_parser import iter_nodes, node_label, parse_aria_text
+from .aria_renderer import render_aria_text
+from .aria_roles import is_interactive
+from .aria_types import AriaNode, RefInfo, RefReach, ViewportMetrics, parse_ref
+from .element_detectors import BlockingLayer, detect_blocking_modal, detect_hover_surfaces, layer_refs
+from .stalled_frames import hidden_stalled_frames
+
 if TYPE_CHECKING:
-    from patchright.async_api import Locator
+    from patchright.async_api import Page
 
 logger = logging.getLogger(__name__)
 
-# JavaScript traverser for Custom Path (maxDepth support)
-_CUSTOM_TRAVERSER_SCRIPT = f"""
-(function(rootElement, maxDepth) {{
-    const PASSWORD_SELECTOR = `{PASSWORD_FIELD_SELECTOR}`;
-    const result = [];
-
-    function escapeYamlString(str) {{
-        // Escape backslashes and double quotes for YAML string safety
-        return str.replace(/\\\\/g, '\\\\\\\\').replace(/"/g, '\\\\"');
-    }}
-
-    function getAccessibleName(elem) {{
-        const explicitName = elem.getAttribute('aria-label')
-            || elem.getAttribute('alt')
-            || elem.getAttribute('title')
-            || elem.getAttribute('placeholder');
-
-        if (explicitName) return explicitName;
-
-        const labelledBy = elem.getAttribute('aria-labelledby');
-        if (labelledBy) {{
-            const labelElem = document.getElementById(labelledBy);
-            if (labelElem) return (labelElem.textContent || '').trim();
-        }}
-
-        const role = getRole(elem);
-        if (role !== 'generic') {{
-            return (elem.textContent || '').trim();
-        }}
-
-        return '';
-    }}
-
-    function getRole(elem) {{
-        // Explicit role attribute
-        const explicitRole = elem.getAttribute('role');
-        if (explicitRole) return explicitRole;
-
-        // Implicit roles from HTML semantics
-        const tagName = elem.tagName.toLowerCase();
-        const implicitRoles = {{
-            'button': 'button',
-            'a': 'link',
-            'input': elem.type === 'checkbox' ? 'checkbox' : elem.type === 'radio' ? 'radio' : 'textbox',
-            'textarea': 'textbox',
-            'select': 'combobox',
-            'h1': 'heading', 'h2': 'heading', 'h3': 'heading', 'h4': 'heading', 'h5': 'heading', 'h6': 'heading',
-            'nav': 'navigation',
-            'main': 'main',
-            'article': 'article',
-            'aside': 'complementary',
-            'form': 'form',
-            'img': 'img',
-            'li': 'listitem',
-            'ul': 'list',
-            'ol': 'list',
-            'table': 'table',
-            'tr': 'row',
-            'td': 'cell',
-            'th': 'columnheader'
-        }};
-
-        return implicitRoles[tagName] || 'generic';
-    }}
-
-    function isVisible(elem) {{
-        const style = window.getComputedStyle(elem);
-        return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
-    }}
-
-    function traverse(elem, depth, indent) {{
-        if (depth > maxDepth) {{
-            if (elem.parentNode && !elem.parentNode._hasDepthTruncation) {{
-                result.push(`${{'  '.repeat(indent)}}- note "[System Note: Exceeded maxDepth limit. Deep child elements are hidden. Use browser_snapshot(selector=...) to explore.]"`);
-                elem.parentNode._hasDepthTruncation = true;
-            }}
-            return;
-        }}
-        if (!isVisible(elem)) return;
-
-        let name = getAccessibleName(elem);
-        let role = getRole(elem);
-
-        const escapedName = escapeYamlString(name);
-        const indentStr = '  '.repeat(indent);
-
-        // Format: - role "name" (with YAML-safe escaping)
-        result.push(`${{indentStr}}- ${{role}} "${{escapedName}}"`);
-
-        // Traverse children (if within depth limit)
-        if (depth < maxDepth) {{
-            for (const child of elem.children) {{
-                traverse(child, depth + 1, indent + 1);
-            }}
-        }}
-    }}
-
-    traverse(rootElement, 0, 0);
-    return result.join('\\n');
-}})
-"""
+_SNAPSHOT_TIMEOUT_MS = 10_000
+# How long the browser may take before the iframes are asked whether they answer at all: a page that is only slow
+# keeps its capture, one with a stuck iframe is read again without it.
+_FRAME_PATIENCE_S = 1.0
+_PROBE_TIMEOUT_MS = 1_000
+_PASSWORD_MASK = '"[PASSWORD HIDDEN]"'
 
 
-async def get_aria_tree(
-    locator: Locator,
+@dataclass(frozen=True, slots=True)
+class PageCapture:
+    """One capture: ``tree`` is what the model reads (``truncated`` when the token budget cut it), ``refs`` the
+    elements it may address, ``blocked`` the interactive elements an open layer covers, ``document`` identifies the
+    document so refs of an earlier one are not kept, ``reach`` what the browser resolves by ref once the capture is
+    done (None: every ref of the document)."""
+
+    tree: str
+    refs: dict[str, RefInfo]
+    blocked: dict[str, RefInfo]
+    document: str
+    truncated: bool
+    reach: RefReach | None = None
+
+
+async def _native_text(page: Page, selector: str, *, max_depth: int | None, include_bbox: bool) -> str:
+    """The browser's ARIA text of the page, or of the region ``selector`` names, ``max_depth`` levels below its root.
+
+    The browser waits for every iframe until the timeout, so one stuck iframe would fail the whole capture. When it is
+    not done after ``_FRAME_PATIENCE_S`` the iframes that do not answer are hidden and the page is read again.
+    """
+
+    def read() -> asyncio.Future[str]:
+        return asyncio.ensure_future(
+            page.locator(selector or ":root").aria_snapshot(
+                mode="ai", boxes=include_bbox, depth=max_depth, timeout=_SNAPSHOT_TIMEOUT_MS
+            )
+        )
+
+    first = read()
+    try:
+        await asyncio.wait({first}, timeout=_FRAME_PATIENCE_S)
+        if first.done():
+            return first.result()
+        async with hidden_stalled_frames(page) as hidden:
+            return await (read() if hidden else first)
+    except Exception as exc:
+        raise AriaAcquisitionError(
+            f"Failed to acquire ARIA tree with selector '{selector or ':root'}'",
+            context={"selector": selector},
+            cause=exc,
+        ) from exc
+    finally:
+        first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+
+
+async def _document_id(page: Page) -> str:
+    """Identifies the current document: it changes on a navigation to a new document, not on in-page route changes."""
+    try:
+        return str(await page.evaluate("performance.timeOrigin"))
+    except Exception:
+        return page.url
+
+
+async def _viewport(page: Page, include_bbox: bool) -> ViewportMetrics | None:
+    if not include_bbox:
+        return None
+    try:
+        scroll_x, scroll_y, width, height = await page.evaluate("[scrollX, scrollY, innerWidth, innerHeight]")
+    except Exception:
+        return None
+    return ViewportMetrics(int(scroll_x), int(scroll_y), int(width), int(height))
+
+
+async def _is_password_field(page: Page, ref: str) -> bool:
+    """Whether the element is a password field; an element that cannot be inspected is treated as one."""
+    try:
+        return bool(
+            await page.locator(f"aria-ref={ref}").evaluate(
+                "(el, selector) => el.matches(selector)", PASSWORD_FIELD_SELECTOR, timeout=_PROBE_TIMEOUT_MS
+            )
+        )
+    except Exception:
+        return True
+
+
+async def _mask_passwords(page: Page, nodes: Iterable[AriaNode]) -> None:
+    """Replace the value of every password field with a mask, in frames and shadow roots too.
+
+    The browser's text carries input values, passwords included. Only a textbox with a value can leak one, so only
+    those are asked, by the ref the browser gave them.
+    """
+    holders = [node for node in nodes if node.role == "textbox" and node.ref and node.text_raw]
+    if not holders:
+        return
+    verdicts = await asyncio.gather(*(_is_password_field(page, str(node.ref)) for node in holders))
+    for node, is_password in zip(holders, verdicts, strict=True):
+        if is_password:
+            node.text_raw = _PASSWORD_MASK
+
+
+async def _blocking_layer(page: Page) -> tuple[BlockingLayer | None, frozenset[str]]:
+    """The open layer that covers the page and the refs of the elements inside it.
+
+    Read next to the page's own capture instead of after it: the browser keeps a ref bound to its element across
+    snapshots, so both reads agree and the layer adds no wall time to the capture. Either read may be the browser's
+    latest, which is why a capture with an open layer only guarantees the refs inside the layer.
+    """
+    layer = await detect_blocking_modal(page)
+    if layer is None:
+        return None, frozenset()
+    return layer, await layer_refs(page, layer)
+
+
+def _top_frame(nodes: Iterable[AriaNode]) -> int | None:
+    """Frame number of the tab's top frame: the first node of a capture is the page's document or an element of it."""
+    root = next(iter_nodes(nodes), None)
+    parsed = parse_ref(root.ref) if root is not None and root.ref else None
+    return None if parsed is None else parsed[0]
+
+
+def _blocked_refs(layer: BlockingLayer | None, inside: frozenset[str], nodes: list[AriaNode]) -> dict[str, RefInfo]:
+    """The interactive elements outside an open layer, when that layer leaves something usable inside it."""
+    if layer is None:
+        return {}
+    interactive = {
+        node.ref: RefInfo(role=node.role, name=node_label(node))
+        for node in iter_nodes(nodes)
+        if node.ref and is_interactive(node.role, node.attrs)
+    }
+    if inside.isdisjoint(interactive):
+        return {}
+    return {ref: info for ref, info in interactive.items() if ref not in inside}
+
+
+async def capture_page_snapshot(
+    page: Page,
     *,
+    scope: str = "content",
+    compact: bool = False,
+    selector: str = "",
     max_depth: int | None = None,
-) -> str:
-    """Get ARIA tree using Fast Path (Playwright API) or Custom Path (JS traversal).
+    include_bbox: bool = False,
+    include_iframes: bool = True,
+    max_tokens: int = 0,
+) -> PageCapture:
+    """Capture the page (or the element ``selector`` names) as the snapshot the model reads.
 
     Args:
-        locator: Playwright Locator (typically page.locator(':root')).
-        max_depth: Optional depth limit. None = Fast Path, int = Custom Path.
-
-    Returns:
-        YAML-formatted ARIA tree string.
+        page: The page to capture; frames and open shadow roots are part of its tree.
+        scope: Which elements are addressable: interactive / content-only / content / full.
+        compact: Leave out lines that carry no name, text or ref.
+        selector: CSS selector of the region to capture; empty captures the whole page; when set, frames are left out.
+        max_depth: Levels to keep below the root of the captured region (the document, or the element ``selector``
+            names); 1 keeps only its direct children (None = unlimited).
+        include_bbox: Measure addressable elements (page-absolute boxes and semantic positions).
+        include_iframes: Keep the content of iframes.
+        max_tokens: Token budget of the rendered text (0 = unlimited).
 
     Raises:
-        ValueError: If max_depth is invalid (negative or non-integer).
-        Exception: If both paths fail.
-
-    Notes:
-        - Fast Path (max_depth=None): Zero overhead, 100% stable
-        - Custom Path (max_depth=N): JavaScript DOM traversal with depth control
-        - Custom Path fallback: If fails, automatically retry with Fast Path
-        - Large max_depth (>100) automatically uses Fast Path for better performance
+        ValueError: ``max_depth`` is below 1.
+        AriaAcquisitionError: The page (or the region) produced no snapshot.
     """
-    # Parameter validation
-    if max_depth is not None:
-        if not isinstance(max_depth, int):
-            raise ValueError(f"max_depth must be int or None, got {type(max_depth).__name__}")
-        if max_depth < 0:
-            raise ValueError(f"max_depth must be >= 0, got {max_depth}")
-        if max_depth > 100:
-            # Large depth values are inefficient for Custom Path, use Fast Path instead
-            logger.info(
-                f"max_depth={max_depth} exceeds threshold (100), using Fast Path instead for better performance"
-            )
-            max_depth = None
-
-    if max_depth is None:
-        # Fast Path: Direct Playwright API call
-        return await _get_aria_tree_fast(locator)
-
-    # Custom Path: JavaScript traversal with maxDepth
-    return await _get_aria_tree_custom(locator, max_depth)
-
-
-async def _get_aria_tree_fast(locator: Locator) -> str:
-    """Fast Path: Use Playwright ariaSnapshot() API."""
-    try:
-        # Security: Fetch password values safely before snapshot to redact them
-        password_values = []
-        if hasattr(locator, "page") and hasattr(locator.page, "evaluate"):
-            result = locator.page.evaluate(
-                f"""() => {{
-                const inputs = Array.from(document.querySelectorAll('{PASSWORD_FIELD_SELECTOR}'));
-                return inputs.map(el => el.value).filter(v => v && v.trim().length > 0);
-            }}"""
-            )
-            if hasattr(result, "__await__"):
-                password_values = await result
-            elif isinstance(result, list):
-                password_values = result
-
-        aria_tree = await locator.aria_snapshot()
-
-        # Redact password values from the YAML string using precise regex
-        if password_values:
-            for pwd in set(password_values):
-                escaped_pwd = re.escape(pwd)
-                # Match the password value at the end of a YAML line (e.g., `- textbox "Password": secret123`)
-                pattern = re.compile(r'(: \s*)[\'"]?' + escaped_pwd + r'[\'"]?(\s*)$', re.MULTILINE)
-                aria_tree = pattern.sub(r'\1"[PASSWORD HIDDEN]"\2', aria_tree)
-
-        logger.debug("ARIA tree acquired via Fast Path (Playwright API)")
-        return aria_tree
-    except Exception as exc:
-        logger.error(f"Fast Path failed: {exc}")
-        raise
+    if max_depth is not None and max_depth < 1:
+        raise ValueError(f"max_depth must be >= 1, got {max_depth}")
+    text, (layer, inside), hover_surfaces, document, viewport = await asyncio.gather(
+        _native_text(page, selector, max_depth=max_depth, include_bbox=include_bbox),
+        _blocking_layer(page),
+        detect_hover_surfaces(page),
+        _document_id(page),
+        _viewport(page, include_bbox),
+    )
+    nodes = parse_aria_text(text)
+    if selector or not include_iframes:
+        for node in iter_nodes(nodes):
+            if node.role == "iframe":
+                node.children.clear()
+    await _mask_passwords(page, iter_nodes(nodes))
+    blocked = _blocked_refs(layer, inside, nodes)
+    enhanced, refs = enhance_aria_tree(
+        nodes, scope=scope, blocked=blocked, hover_surfaces=hover_surfaces, viewport=viewport
+    )
+    tree, truncated = render_aria_text(enhanced, compact=compact, max_tokens=max_tokens)
+    # The browser resolves a ref against its latest snapshot only: the region captured above, or the layer's own
+    # snapshot (read beside the page's, either may finish last), covers just part of the page. A depth limit only
+    # trims the text; the browser still knows every element below it.
+    covered = frozenset(refs) if selector else None
+    if layer is not None:
+        covered = inside if covered is None else covered & inside
+    reach = None if covered is None else RefReach(covered, _top_frame(nodes))
+    return PageCapture(tree=tree, refs=refs, blocked=blocked, document=document, truncated=truncated, reach=reach)
 
 
-async def _get_aria_tree_custom(locator: Locator, max_depth: int) -> str:
-    """Custom Path: JavaScript DOM traversal with maxDepth support.
+async def restore_page_refs(page: Page) -> None:
+    """Let the browser resolve the refs of the whole page again after a capture that covered only part of it.
 
-    Handles:
-    - maxDepth truncation (early traversal termination)
-    - Visibility filtering (skips hidden elements)
-    - Implicit roles(HTML semantic roles)
-    - Accessible name calculation(simplified ARIA name computation)
+    An element keeps its ref while its role and name stay the same, so a capture of the whole page, whose text is
+    dropped, makes the refs of the untouched elements resolve again; a removed element stays unresolvable.
 
-    Fallback:
-    - Shadow DOM detected → fallback to Fast Path (returns FULL tree)
-    - Timeout → fallback to Fast Path (returns FULL tree, depth limit ignored)
-    - Any error → fallback to Fast Path (returns FULL tree, depth limit ignored)
+    Raises:
+        AriaAcquisitionError: The page produced no snapshot.
     """
-    try:
-        yaml_output = await asyncio.wait_for(
-            locator.evaluate(_CUSTOM_TRAVERSER_SCRIPT, max_depth),
-            timeout=3.0,
-        )
-        if not isinstance(yaml_output, str):
-            raise TypeError(f"Custom Path returned {type(yaml_output).__name__}, expected str")
-        logger.debug(f"ARIA tree acquired via Custom Path (maxDepth={max_depth})")
-        return yaml_output
-
-    except TimeoutError:
-        logger.warning(
-            f"Custom Path timeout (maxDepth={max_depth}), "
-            f"fallback to Fast Path (FULL tree will be returned, depth limit ignored)"
-        )
-        return await _get_aria_tree_fast(locator)
-
-    except Exception as exc:
-        logger.warning(
-            f"Custom Path failed (maxDepth={max_depth}): {exc}, "
-            f"fallback to Fast Path (FULL tree will be returned, depth limit ignored)"
-        )
-        return await _get_aria_tree_fast(locator)
+    await _native_text(page, "", max_depth=None, include_bbox=False)

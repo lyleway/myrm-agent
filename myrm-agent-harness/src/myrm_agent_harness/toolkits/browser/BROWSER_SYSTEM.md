@@ -6,8 +6,8 @@
 
 ## 设计目标
 
-1. **Agent 友好**：通过引用系统（@refs）和自愈定位器（O(1) BBox 特征）简化元素定位，消除因 DOM 变动导致的 Agent 崩溃，减少 Token 消耗。
-2. **高性能**：混合会话降级机制（静态页极速 HTTP 注入）、零拷贝页面复用、MutationObserver变化检测、感知哈希截图对比。
+1. **Agent 友好**：用浏览器自己分配的元素引用（`aria-ref`，如 `e16`）定位元素。引用绑定到元素本身，而不是它的位置或名字：页面变动后元素还在，引用不变；元素不在了，明确报错（`RefNotFoundError`），绝不会静默点到另一个元素。不需要 CSS 选择器，也不需要模型猜「第几个」，减少 Token 消耗。
+2. **高性能**：混合会话降级机制（静态页极速 HTTP 注入）、零拷贝页面复用、一次 `aria_snapshot` 取回含全部 iframe 与开放 Shadow DOM 的整页树、感知哈希截图对比。
 3. **高安全**：URL scheme 白名单验证、四层纵深域名过滤（含 Worker 的 HTTP 请求与 `blob:` / `data:` Worker）、加密 Session 存储、审批机制与语义否决（Semantic Veto）。
 4. **高可靠**：双引擎反爬机制（Patchright/Camoufox）、智能重试、精细化错误处理。
 
@@ -166,31 +166,23 @@ BrowserSession (聚合根)
 
 ---
 
-### 3. FrameRegistry & FrameState - 增量快照管理
+### 3. RefTable 与增量快照
 
-**职责**：为每个 Frame 提供独立的增量快照能力，支持 iframe 穿透
+**职责**：每个标签页一张引用表，记下各次快照给出的引用，模型读到过的元素之后都能直接操作；第二次起的快照只返回变化。
 
-**架构设计**：
-- **FrameState**：管理单个 Frame 的 MutationObserver 和 ARIA 树缓存
-- **FrameRegistry**：聚合多个 FrameState，处理 iframe refs 前缀（f1_e0, f2_e1）
+**引用表规则**（`session/ref_table.py`，`BrowserSession.snapshot()` 是它唯一的写入方）：
+- **只增不减**：同一文档内，每次快照合并进表。元素消失后它的引用保留，使用时按「元素不在」明确失败（见 §16），不会因为表被整体替换而指向另一个元素。
+- **文档变了才清空**：文档身份取自 `performance.timeOrigin`，跳转到新文档才变，页内路由（`pushState`）不变；新文档的引用与旧文档无关，所以清空。
+- **只认最近一次快照的浏览器端查找**：浏览器按「最近一次快照」查找引用，只取一块区域（`selector`）或页面上有打开的浮层时，快照没覆盖到的顶层框架（页面本身，不含 iframe）引用暂时查不到，元素本身并没变；`max_depth` 只裁剪文本，浏览器仍认得更深的元素，不受影响。表为每次快照记下它仍能查到的引用；用到查不到的顶层框架引用时，`Interactor` 先让浏览器整页取一次快照（不读文本，`restore_page_refs`），角色和名称没变的元素引用不变，随即查得到，元素没了仍然明确失败。iframe 里的引用不这样处理：框架在原地换了文档后，浏览器会把旧的引用字符串发给新元素，整页取一次反而可能绑到另一个元素上。顶层框架从标签页的第二个页面起也带 `f<序号>` 前缀，iframe 的序号与它不同，所以表按快照根节点的序号认出顶层框架，而不是看引用有没有前缀。
+- **被浮层遮住的元素**：被打开的对话框或遮罩盖住的控件从表里取出、单独记为 blocked，直到下一次动作；按它们的引用操作得到 `RefBlockedError`，页面不被触碰。
+- **排序**：`ref_order` 按「框架序号，元素序号」排序（`e5` < `e16` < `f1e2`）。
 
-**核心算法**：
-```python
-async def capture():
-    changes = await detect_changes()  # MutationObserver（每个 Frame 独立）
-    
-    if len(changes) < 5:
-        return cached_snapshot  # ~1ms，缓存命中
-    elif len(changes) < 50:
-        return await full_snapshot()  # ~10-20ms
-    else:
-        return await full_snapshot()  # ~20ms
-```
+**增量快照**（`session/snapshot_diff.py`）：`diff=True`（默认）时，第二次起逐行比较本次与上次渲染出的文本，只返回变化（算法见 §6）；跳转到新文档后自动回到完整快照。
 
 **性能优化机制**：
-- MutationObserver缓存：无变化时直接返回缓存，跳过ARIA树抓取
-- 多 Frame 并行处理：主框架和 iframe 并行捕获快照
-- CDP 快速重置：PagePool使用CDP命令重置页面状态
+- 整页一次取回：主框架、iframe、开放 Shadow DOM 在同一次 `aria_snapshot` 调用里取回，没有逐 Frame 的往返
+- 页面侧探测并行：浮层判定、悬停子菜单、文档身份、视口与快照同时发出
+- CDP 快速重置：PagePool 使用 CDP 命令重置页面状态
 - 感知哈希（dHash）：快速截图对比，零外部依赖
 
 ---
@@ -283,72 +275,97 @@ result = await session.compare_screenshots(baseline, strategy="accurate")
 
 ### 5. ARIA Snapshot - 引用系统
 
-**设计目标**：让 Agent 通过简单的 ref ID（如 `e0`, `e1`）定位元素，而非复杂的 CSS 选择器
+**设计目标**：让 Agent 用浏览器自己给元素的引用（如 `e16`）定位元素，而不是 CSS 选择器、「第几个」或坐标。
 
-**架构流程**：
+**引用是浏览器的，不是我们编的**：`aria_snapshot(mode="ai")` 给树上每个元素一个引用，绑定到元素本身，跨 iframe 与开放 Shadow DOM 都成立。同一个文档里，之后的快照给同一个元素的引用不变；元素被移除后，它的引用定位不到任何东西（超时失败），不会落到另一个元素上。本流水线只解析、筛选、渲染，从不推导或重编号。引用形如 `e16`；前缀 `f<N>` 是框架序号：浏览器按创建顺序给框架编号，标签页第一个页面的顶层框架没有前缀；之后每创建一个 iframe、每导航到一个新页面，序号加一，所以 iframe 里的元素是 `f1e2`，导航之后顶层框架里的元素也会是 `f2e5` 这样；iframe 在原地换文档时序号不变——模型照抄快照里的写法即可。
+
+**架构流程**（`snapshot/aria_acquisition.py::capture_page_snapshot` 是唯一入口）：
 
 ```
-page.locator(':root').aria_snapshot()
-  ↓ Playwright 返回 YAML 字符串
-parse_and_enhance_aria_tree(aria_tree, scope="interactive", compact=False)
-  ↓ 正则解析，根据 scope 识别元素
-  ↓ 注入 ref ID（e0, e1, f1_e0, ...）
-  ↓ 处理 nth 消歧
-  ↓ 生成 metadata（ref_count, estimated_tokens）
-(enhanced_text, refs: dict[str, RefInfo], metadata: SnapshotMeta)
+page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个元素自带引用
+  ↓ parse_aria_text：逐行解析，不转换任何值、不丢任何行
+  ↓ 密码框的值先脱敏（按元素引用逐个核对是不是密码框，核对不了按密码处理）
+  ↓ 标记被打开的浮层遮住的控件（[blocked]，不给引用）
+  ↓ enhance_aria_tree：按 scope 决定哪些节点可寻址，附上标签与（按需）坐标框
+  ↓ render_aria_text：浏览器原生记法渲染；compact / max_depth / max_tokens
+(tree: str, refs: dict[str, RefInfo], blocked: dict[str, RefInfo], document: str)
 ```
 
-**输入示例**（Playwright YAML）：
+浮层判定、悬停子菜单、文档身份、视口与快照并行发出（`asyncio.gather`）。
+
+**不响应的 iframe**（`snapshot/stalled_frames.py`）：浏览器逐个等 iframe 回答，直到调用超时（10 s）；一个跑着死循环、自己有渲染进程的 iframe 会让整页取树卡满 10 s（取回的文本里没有它的内容）。取树 1 s 还没回来时，逐帧探测谁不回答（0.5 s 内跑不了一条脚本）；不回答的 iframe 在持有它的页面里临时设为 `visibility: hidden`（不用 `aria-hidden`：AI 快照保留画着的元素），整页重取一次，随后把原来的样式放回去，额外耗时约 1.5 s，只有 1 s 内取不完的页面才会走到这里。页面自己的框架不回答时没有什么可隐藏的，仍在 10 s 后报错；崩溃的页面立即报错。跨站 iframe 是否有自己的渲染进程取决于浏览器的站点隔离：同进程时 iframe 里的死循环会拖住整个标签页，那是页面卡死，见「卡死页面与 Stop 的恢复」。
+
+**输出示例**（真实页面经本流水线得到，默认 `scope=content`）：
+
 ```yaml
-- button "Submit"
-- textbox "Email"
-- link "Home"
+- document:
+  - main [ref=e3]:
+    - heading "Sign in" [level=1] [ref=e4]
+    - generic:
+      - generic:
+        - text: Email
+        - textbox "Email" [ref=e7]: alice@example.com
+      - generic:
+        - text: Password
+        - textbox "Password" [ref=e9]: "[PASSWORD HIDDEN]"
+      - button "Sign in" [ref=e10]
+    - generic [ref=e11] [cursor=pointer]: Delete account
+    - iframe:
+      - button "Accept all" [ref=f1e2]
 ```
 
-**输出示例**（增强后）：
+- 密码框的值被替换为 `[PASSWORD HIDDEN]`，普通输入框保留值
+- `[cursor=pointer]` 是浏览器标出的「显示指针光标」元素（`div` 做的按钮）：它没有角色，也没有无障碍名称，所以引用表里它的标签取它显示的文字（`Delete account`）
+- iframe 里的元素直接挂在 `iframe:` 之下，引用带框架序号前缀
+- 没有 `[ref=…]` 的行是当前 `scope` 不分配引用的结构行
+
+**被浮层遮住的控件**：对话框或遮罩打开时，层外的交互控件带 `[blocked]` 前缀且没有引用；先处理浮层。
+
 ```yaml
-- button "Submit" [ref=e0]
-- textbox "Email" [ref=e1]
-- link "Home" [ref=e2]
+- navigation [ref=e15]:
+  - [blocked] link "Home" [cursor=pointer]:
+    - /url: "#a"
+  - [blocked] button "Menu"
+- dialog "Cookies":
+  - button "Accept" [ref=e20]
+  - button "Reject" [ref=e21]
 ```
 
-**iframe 穿透**：
-- 主框架：`e0`, `e1`, `e2`, ...
-- iframe 1：`f1_e0`, `f1_e1`, ...
-- iframe 2：`f2_e0`, `f2_e1`, ...
+浮层判定在页面侧完成（`snapshot/detector_scripts.py::MODAL_BLOCKING_SCRIPT`）：候选层是 `aria-modal`、`dialog` / `alertdialog` / `<dialog>`，或覆盖 ≥50% 视口的非根元素；它声明为模态且可见中心点命中它，或遮住了层外 ≥50% 的已绘制控件，才算打开的浮层。层内没有任何可用控件时不标记任何元素。
 
-**三层角色分类**：
-- **INTERACTIVE**（17 种）：button, link, textbox, checkbox, ...
-- **CONTENT**（10 种）：heading, cell, listitem, article, ...
-- **STRUCTURAL**（18 种）：generic, group, list, table, ...
+**引用表里的标签**：每个引用记着 `role` 与 `name`。`name` 是元素的标签：有无障碍名称取名称，没有（`div` 做的按钮、`listitem`）取它显示的文字，至多 200 字符；输入框的值不算标签。语义 DOM 审批闸门、diff 的交互元素追踪、失败诊断与 Inspector 都按这个标签认元素。
 
-通过 `scope` 参数控制可见性和 ref 分配：
-- `scope=interactive`（默认）：仅交互元素获得 ref
-- `scope=content`：交互 + 内容元素获得 ref
-- `scope=full`：所有元素获得 ref
+**三层角色分类**（`snapshot/aria_roles.py`）：
+- **INTERACTIVE**（17 种）：button, checkbox, combobox, link, listbox, menuitem, menuitemcheckbox, menuitemradio, option, radio, searchbox, slider, spinbutton, switch, tab, textbox, treeitem；显示指针光标的元素同样算交互元素
+- **CONTENT**（21 种）：heading, article, section, region, main, navigation, banner, contentinfo, complementary, cell, gridcell, columnheader, rowheader, listitem, img, figure, term, definition, blockquote, code, note
+- **STRUCTURAL**：其余角色（generic, group, list, table 等）
+
+通过 `scope` 参数控制哪些节点可寻址：
+- `scope=interactive`：仅交互元素有引用
+- `scope=content-only`：仅内容元素有引用
+- `scope=content`（`browser_snapshot_tool` 默认）：交互 + 内容元素有引用
+- `scope=full`：每个带浏览器引用的节点都有引用
+
+`include_bbox` 打开时，可寻址元素带页面绝对坐标框与 3x3 语义位置（`at top-left` 等），来自浏览器给的 `[box=…]`（视口相对，iframe 内为框相对，换算时以 iframe 元素自己的框为原点）。
 
 ---
 
 ### 6. 语义感知 Diff
 
-**问题**：标准文本 diff 在 ARIA 快照上失效，因为 ref ID 每次重新编号
+**问题**：整页快照反复发送浪费 Token，而大多数动作只改变页面的一小部分。
 
-**解决方案**：Ref-ID 归一化
+**解决方案**：逐行比较两次渲染出的文本。引用是浏览器给元素的句柄，元素还在就不变，所以没变的元素行在两次快照里完全相同，不需要任何归一化；被页面重建的元素是一个新元素，带着新引用出现在变化里。
 
 ```python
-# 归一化：移除 ref ID
-"e0 [link] 'Home'"  →  "[link] 'Home'"
-"e1 [link] 'Home'"  →  "[link] 'Home'"
-
-# diff 算法在归一化文本上运行
-difflib.SequenceMatcher(prev_normalized, curr_normalized)
-
-# 输出使用原始文本（含 ref ID）
+# 比较渲染后的行（过长的行只比较前 500 个字符，输出仍是原文）
+difflib.SequenceMatcher(None, prev_lines, curr_lines)
 ```
 
-**Equal 段折叠**：长 unchanged 段（>3 行）折叠为摘要
+- **完全相同**：先比整页哈希，一致就只回答「没有变化」，不再比较
+- **Equal 段折叠**：长于阈值（默认 3 行；传了 `max_tokens` 且超出预算时自适应加大）的 unchanged 段折叠为首尾两行加摘要
+- **自适应退回完整快照**：上次至少 10 行、变化至少 6 行且超过上次行数的 60% 时，返回完整快照，而不是一份比原文还难读的 diff
 
-**三段式交互元素追踪**：
+**三段式交互元素追踪**（按 `(role, name)` 对照两次快照的引用表）：
 ```
 --- New interactive: e0 (banner "Ad") ---
 --- Removed interactive: (button "Delete") ---
@@ -357,27 +374,16 @@ difflib.SequenceMatcher(prev_normalized, curr_normalized)
 
 ---
 
-### 7. Cursor-interactive 检测与 Shadow DOM 穿透
+### 7. 指针光标元素与 Shadow DOM 穿透
 
-**问题**：许多网页使用 `<div onclick>` / `cursor:pointer` 实现可交互元素，标准 ARIA 树无法捕获。同时，现代 Web Components 将真实 DOM 封装在 Shadow DOM 内，导致原生 `querySelectorAll` 彻底失效。
+**问题**：许多网页用 `<div onclick>` / `cursor:pointer` 做可点击元素，没有 ARIA 角色；现代 Web Components 又把真实 DOM 封在 Shadow DOM 里。
 
-**解决方案**：底层无盲区 JS 探针探测
-1. 我们手写了高度优化的 JS 收集脚本 (`observer_scripts.py`)，**原生实现了全量 `shadowRoot` 的递归穿透遍历**。无论是 `BBOX_COLLECTOR_SCRIPT` 还是 `MUTATION_OBSERVER_SCRIPT`，均保证 100% 不遗漏任何封装在 Web Components 内部的组件坐标与状态变动。`Extractor.extract_full_text()` 的 `nodeToMarkdown` 同样实现了 `shadowRoot` 递归穿透，确保文本提取完整性。
-2. JS 引擎通过 `window.getComputedStyle(el).cursor === 'pointer'` 或检测 `onclick`/`tabIndex` 来兜底拾取那些不规范的交互元素，赋予其 `role="clickable"`。
+**解决方案**：用浏览器自己的快照，不另写探针：
+1. `aria_snapshot(mode="ai")` 的树本身就穿透 iframe 与开放的 Shadow DOM，每个元素都有引用；`page.locator("aria-ref=…")` 同样跨框、跨影子根定位。
+2. 显示指针光标的元素，浏览器在行上标 `[cursor=pointer]`，不论它的角色是什么；`aria_roles.node_category` 把它归为交互元素，所以 `scope=interactive` / `content` 下它有引用、可被点击，标签取它显示的文字。
+3. 悬停才出现的子菜单由页面侧探测（`element_detectors.detect_hover_surfaces`），在触发元素那一行末尾补一句 `[hover first: …]`（至多 5 项）。
 
-```javascript
-// 阶段 1：显式信号
-document.querySelectorAll('[onclick],[tabindex],[data-click]')
-
-// 阶段 2：cursor:pointer
-document.querySelectorAll('div,span,li,td')
-  .filter(el => {
-    const style = window.getComputedStyle(el);
-    return style.cursor === 'pointer' && !hasInteractiveChild(el);
-  })
-```
-
-**输出融合**：使用虚拟 role（`clickable` / `focusable`），统一分配 ref ID
+`Extractor.extract_full_text()` 的 `nodeToMarkdown` 同样递归穿透 `shadowRoot`，文本提取不漏封装在 Web Components 里的内容。
 
 ---
 
@@ -597,20 +603,15 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 
 ---
 
-### 12. 渐进式 Web 增强器与 SPA 稳态检测
+### 12. SPA 状态追踪与动作后等待
 
-**设计目标**：彻底解决 Agent 面临现代复杂框架（React/Vue）及单页应用（SPA）时的“交互失明”与“时序灾难”。
+**设计目标**：解决现代单页应用（SPA）的「时序灾难」：动作之后页面还在请求、还在渲染，Agent 读到的是半成品。
 
-**第一层：渐进式交互增强器 (Progressive DomEnhancer)**
-- **React 嗅探**：极速侦测并劫持 Fiber 树，提取带有真实意图（`onClick`等）的交互节点。
-- **CDP 底层嗅探（兜底机制）**：无视前端框架，通过 Chrome DevTools Protocol 直接读取全局的事件监听器，100% 暴露出所有隐藏的无语义 `div` 按钮。
-- **免侵入提取**：动态附加 `data-myrm-react-interactive` 和 `role=button` 属性，让 Playwright ARIA 快照原生接管。
-
-**第二层：SPA 状态追踪与动作后等待**
-- **路由级**：拦截 `history.pushState` 捕获虚拟导航。
-- **网络级（智能降噪）**：页面侧追踪器（`enhancers/dom_enhancer.js` 的 `window.__myrm_spa_state`）给每个 Fetch/XHR 编号并记录在途集合；fetch 的 URL 路径含心跳、埋点、WebSocket 等噪声段时不计入（按完整路径段匹配，`/login`、`/tracking` 照常统计），XHR 全部计入。
+**页面侧追踪器**（`spa_tracker/tracker.js`）：池建的每个上下文把它注册为 init script，每个文档各自一份，状态在 `window.__myrm_spa_state`。
+- **路由级**：拦截 `history.pushState` / `replaceState`，监听 `popstate` / `hashchange`，捕获虚拟导航。
+- **网络级（智能降噪）**：给每个 Fetch/XHR 编号并记录在途集合；fetch 的 URL 路径含心跳、埋点、WebSocket 等噪声段时不计入（按完整路径段匹配，`/login`、`/tracking` 照常统计），XHR 全部计入。
 - **手势标记**：捕获阶段监听 `pointerdown` / `keydown` / `input` / `change` / `click`，一次动作的第一个输入事件（距上一个输入事件超过 400 ms）记下此刻的请求序号。
-- **渲染级**：500ms MutationObserver 渲染防抖。
+- **渲染级**：追踪器里的 MutationObserver 记录最近一次 DOM 变化，路由、请求、渲染都静默 500 ms 才算页面稳定。
 
 **动作之后等什么**：除了只移动指针、焦点或视口的 `hover` / `focus` / `scroll` / `scroll_to_bottom`，其余动作——按 ref 的 `click` / `dblclick` / `type` / `fill` / `fill_credential` / `press` / `select` / `check` / `uncheck` / `upload_file` / `drag`，和按坐标的 `click` / `dblclick` / `type` / `press` / `drag`——完成后，由 `wait/_action_settle.py::settle_after_action` 只等**这次动作自己发起**的 Fetch/XHR（序号大于手势标记）结束，再给页面一个绘制窗口：请求结束后页面 150 ms 内没有再变化即返回，页面持续变化时最多等到请求结束后 300 ms。每个文档有自己的追踪器，所以按 ref 的动作在元素所在的文档里等（iframe 里的元素在那个 iframe 的 Frame 上等）；按坐标的动作在主文档里等，落在 iframe 内的手势主文档看不到，不会被等。整体上限 3 s，到点按页面当前状态返回，不算失败，答案末尾补一句 `capped_note`（页面还在加载这次动作的响应，接下来读到的内容可能还没有它的结果）。动作发起前就已在途的请求（长轮询）、噪声请求、没有输入事件的动作都不等；文档里没有追踪器、页面在等待中跳转、或动作本身导致跳转（新文档还没有过任何手势）时立即返回，不会去等新页面自己的请求。没有发请求的动作多花一次 30 ms 宽限加一次页面往返，本机 Chromium 实测每次多约 25–45 ms。页面加载后的就绪判定仍走 `wait_for_page_ready`，不在这里。
 
@@ -626,7 +627,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 |------|---------|------------|
 | `browser_navigate_tool` | 导航 | _(单一职责，无 action)_ |
 | `browser_inspect_tool` | **轻量级页面结构分析** | _(单一职责，无 action)_ |
-| `browser_snapshot_tool` | ARIA 快照 + iframe + Token 优化 + cursor-interactive | `scope`, `compact`, `selector`, `max_tokens`, `diff`, `cursor_interactive` |
+| `browser_snapshot_tool` | ARIA 快照 + iframe + Token 优化 | `scope`, `compact`, `selector`, `max_tokens`, `diff`, `include_iframes`, `max_depth` |
 | `browser_interact_tool` | 15 种交互 + 可选 `steps[]` 批量 | click, dblclick, type, fill, fill_credential, press, hover, focus, select, scroll, scroll_to_bottom, upload_file, drag, check, uncheck；或 `steps[]` 一次调用多步 |
 | `browser_extract_tool` | 文本 + 截图 + 媒体URL + 结构化提取 + diff | text / screenshot / media / diff_fast / diff_accurate + extraction_schema |
 | `browser_manage_tool` | Tab + JS + 历史 + 对话框 + Session + 录制（trace / HAR）+ Network + Web Vitals + 移动设备仿真 + 下载 + 站点经验与站点工具 | 35 种 action（含 network_detail/network_replay/web_vitals/emulate、save/restore/list/delete_session、trace/har 录制、download_url/list_downloads、站点经验与站点工具；HITL 用 browser_ask_human_tool，无 wait_for_user） |
@@ -651,9 +652,9 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 
 坐标模式复用 `humanize.py` 的 Bézier 鼠标轨迹、滚轮惯性滚动（wheel-burst）和 `vision_verifier.py` 的视觉验证，与 ref 模式保持一致的反检测和验证能力。
 
-#### browser_navigate_tool — 导航后 compact refs 摘要
+#### browser_navigate_tool — 导航后的交互引用预览
 
-导航成功后自动附加最多 20 行 `scope=interactive` 的 compact ARIA refs（`browser_session_navigation_mixin._append_navigate_interactive_summary`），帮助 Agent 跳过首轮 snapshot。失败时静默降级，不影响导航结果。
+导航成功后自动附加页面里最先出现的至多 100 条带引用的行（至多 6000 字符，约 1500 Token；`browser_session_navigation_mixin._append_navigate_interactive_summary`），帮助 Agent 跳过首轮 snapshot；超出的只报数量。只列带引用的行，不对整棵树设 Token 预算：预算会把额度花在最重的那块区域，小而关键的控件（如 iframe 里的 Cookie 横幅）会被挤掉；有浮层打开时，被遮住的元素没有引用，所以预览里就是浮层自己的控件。失败时静默降级，不影响导航结果。
 
 #### web_fetch 与 browser 分工（工具描述层）
 
@@ -747,9 +748,9 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 | 策略 | 参数/工具 | 效果 | 典型节省 |
 |------|----------|------|---------|
 | **两阶段快照** | `browser_inspect_tool` + `browser_snapshot_tool` | 先探索再精准捕获 | 大幅减少 |
-| **Selector 作用域** | `selector=".main"` | 限定快照范围 | 显著减少 |
-| **Scope 控制** | `scope="interactive"` | 只显示交互元素 | 大幅减少 |
-| **Compact 格式** | `compact=True` | 去缩进，单行格式 | ~20% |
+| **Selector 作用域** | `selector=".main"` | 只取这块区域的快照 | 随区域大小而定 |
+| **Compact 格式** | `compact=True` | 去掉既没有名称、文字，也没有引用的行 | 实测 10 个真实页面减少 14%–36%（中位约 20%） |
+| **Scope 控制** | `scope="interactive"` | 只决定哪些元素带引用，树上的行不少 | 不省 Token：同 10 页只少 2%–7%，一页反而多 8% |
 | **Diff 模式** | `diff=True`（默认） | 仅返回变化 | 大幅减少 |
 | **Token 截断** | `max_tokens=N` | 超出截断 | 精确控制 |
 | **截图压缩** | JPEG q=50, 1280x720 | 降低质量 | 减少体积 |
@@ -757,19 +758,9 @@ Loop Guard 与 Completion Guard 为兜底；正常路径由 Turn1 工具描述�
 **推荐工作流**（未知页面）：
 1. `browser_inspect_tool()` → 获取结构 metadata（~100 tokens）
 2. 查看推荐 → 决策最优参数
-3. `browser_snapshot_tool(...)` 按推荐的 `selector` / `scope` / `max_tokens` 获取目标快照
+3. `browser_snapshot_tool(...)` 按推荐的 `selector`（必要时加 `compact`）获取目标快照
 
-**参数优先级**: `selector` > `scope` > `max_tokens`（优先使用结构化优化，最后才用线性截断）
-
-### 元信息自述
-
-每次 snapshot 输出自带量化头部：
-
-```
-[42 refs | ~180 tokens | title: "Login" | url: example.com/login]
-```
-
-Agent 根据元信息自主决定优化策略，无需隐式知识。
+**参数优先级**: `selector` > `compact` > `max_tokens`（先缩小范围，再去掉没有信息的行，最后才用线性截断）
 
 ---
 
@@ -788,7 +779,7 @@ browser_ask_human_tool(reason=...)              → browser_human_handover → A
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
-在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和 name 进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。
+在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。
 
 **browser_manage evaluate**：L1 默认 `browser_evaluate` → DENY（`core/security/types/rules.py` 的 `DEFAULT_RULESET`）；经 YOLO/allowlist 放行后，L2 变异 JS（`.click()`、`submit()`、`innerHTML=` 等；网络写操作按 `method` 字面量判定——POST/PUT/PATCH/DELETE，不限于 `fetch(`、与选项顺序和键是否加引号无关——以及 `sendBeacon(`）经 `classify_js_eval_risk` 仍走 HITL；只读表达式（如 `document.title`）直接执行。识别只看表达式里的字面量：运行时才算出的方法名（`{method: m}`）、有副作用的 GET、WebSocket 发送都不在识别范围，该闸门减少误操作，不是对抗恶意页面的边界。WebUI `high_risk_dom_action` 审批卡展示 `tool_input.expression`（zh/en `jsExpression`）。
 
@@ -845,16 +836,17 @@ Source: browser
 ```
 BrowserError (root)
 ├── BrowserPoolError
-│   └── BrowserLaunchError
+│   ├── BrowserLaunchError
+│   │   └── EngineUnavailableError
+│   └── BrowserPoolClosedError
 ├── BrowserSessionError
 │   └── BrowserNavigationError
 ├── BrowserToolError
 │   ├── ClickTargetUnreachableError
+│   ├── RefBlockedError
 │   └── RefNotFoundError
 └── AriaError
-    ├── AriaAcquisitionError
-    ├── AriaParseError
-    └── AriaCrossOriginError
+    └── AriaAcquisitionError
 ```
 
 ### 重试策略
@@ -946,7 +938,7 @@ ToolError(
 - **只有两步**：脚本里的 `session` 是 `ScriptSession`，只暴露 `interact(action, ref, text)` 与 `evaluate(expression)`，宿主侧的 `BrowserSession`、Playwright 页面与上下文都够不着，所以没有需要扫描的「特权 API」。`interact` 与 `browser_interact_tool` 同一动作集，`evaluate` 回到 `BrowserSession.evaluate`，同样先过 JS 评估闸门，并在挂了域名白名单的上下文里带着白名单的策略运行（见 §10「智能体自己的脚本」）。
 - **有界**：墙钟 60 s（`asyncio.wait_for`）、worker CPU 时间 5 s（Monty 的 CPU 时钟在等浏览器步骤时暂停，慢页面不占额度）、worker 内存 64 MB、输出 20000 字符（超出截断并注明）。脚本因超时、出错或被止步而结束时，仍在进行的步骤被取消，不会在脚本结束后继续操作页面。
 - **流式输出**：`print` 的输出在脚本的下一步之前经 `session.notify_progress` 推送到前端控制台，最终输出也作为工具结果返回。
-- **ARIA 映射**：脚本中直接使用 `await session.interact("click", "e1")`，底层自动解析 `e1` 对应的 Playwright Locator；`refs` 是 ref ID 到 `{role, name, nth}` 的映射。
+- **ARIA 映射**：脚本中直接使用 `await session.interact("click", "e1")`，引用就是浏览器给元素的句柄，底层按 `aria-ref=e1` 定位；`refs` 是 ref ID 到 `{role, name}` 的映射。
 - **模型可见契约**：工具描述 `_TOOL_DESCRIPTION` 写明脚本是 `async def (session, refs)` 的函数体、`session.interact` 与 `browser_interact_tool` 同一动作集、`refs` 是 ref ID 到 `{role, name}` 的映射、`print()` 输出即返回值、不可 import 也没有 `open`，以及超时秒数；超时秒数取自常量 `_SCRIPT_TIMEOUT_S`，描述与 `asyncio.wait_for` 共用同一个值。模型只看得到这段描述，`args_schema` 的类文档不会发送，因此不写；`tests/toolkits/browser/tools/test_execute_script_description.py` 同时守住这条描述与「浏览器工具的 `args_schema` 类不带文档」。
 - **运行时缺失**：`browser` extra 里的 `pydantic-monty` 没装，或平台没有它的 worker（Windows ARM64），或 worker 起不来时，工具照常注册，每次调用返回「运行时不可用」并建议改用 `browser_interact_tool` 的 `steps[]`，绝不退回进程内执行；其余浏览器工具不受影响。桌面安装包随带 worker（见桌面端 `DESKTOP_RELEASE_SYSTEM.md`）。
 
@@ -964,7 +956,7 @@ ToolError(
 **架构设计**：
 在 `browser_navigate_tool`、`browser_interact_tool` 和 `browser_execute_script_tool` 中提供 `verify_goal` 参数。当 Agent 传入该参数时，系统自动触发**三层极速视觉漏斗**：
 
-1. **Layer 1: DOM 突变拦截（无需截图，也不调用模型）**：利用 `MutationObserver`（或等效机制），如果 DOM 毫无变化，直接判定失败。
+1. **Layer 1: DOM 突变拦截**：当前未启用（`vision_verifier.py` 保留层号；视觉变化由 Layer 2 的截图哈希覆盖）。
 2. **Layer 2: 像素哈希校验（dHash）**：利用现有的 `FastComparator`，如果动作前后截图的哈希相似度 > 99%，直接判定失败，在调用视觉模型之前就拦下无变化的动作。
 3. **Layer 3: 轻量级视觉打分**：只有通过前两层，才将新截图和 `verify_goal` 发给后端的轻量级视觉模型（如 GPT-4o-mini）。如果打分 < 4，将视觉模型的“失败理由”（如：“被弹窗遮挡”）作为纯文本返回给主控 Agent。
 
@@ -973,15 +965,15 @@ ToolError(
 - **极速低本**：后端毫秒级自动完成验证，省去了一整轮大模型对话的时间，前两层漏斗省下了大量 Vision Token 费用。
 - **高鲁棒性**：动作是否生效由页面证据裁定（DOM 变化、像素差异、视觉打分），被遮挡或被拦截的动作在当次调用内就带着失败原因返回，主控 Agent 可以立刻改路，而不是带着“幻觉执行”继续走下去。
 
-### 16. Self-Healing Locators (定位自愈机制)
+### 16. 失效引用：明确失败，不猜测
 
-**设计目标**：彻底解决网页 DOM 结构频繁变动导致的 `RefNotFoundError` 和自动化中断。通过空间局部性和多维特征，在不消耗大模型 Token 和时间的情况下，实现微秒级的透明自动修复。
+**设计目标**：引用要么指向它当初给出的那个元素，要么明确失败，绝不静默落到另一个元素上。按位置、名称或坐标「猜」一个替身，在页面变动后可能点到另一个按钮（删除、支付……），后果由用户承担，所以不做。
 
-**架构设计**：
-- **多维特征缓存**：在捕获 ARIA 快照时，在底层提取每个交互元素的 `bbox` (Bounding Box, x/y/width/height) 坐标，以及核心文本特征，存入 `RefInfo`。
-- **浏览器侧极速匹配**：通过单次注入的 `_HEAL_JS`，在 Playwright `evaluate_all` 内执行欧式距离计算（限制于 200px 范围内）和文本包含惩罚得分。实现了相比 CDP 逐个查询数百倍的性能提升。
-- **Semantic Veto (语义否决)**：内建高危词汇拦截库 (如 `delete`, `cancel`)。若旧按钮非危险而候选按钮为危险，系统会强行一票否决，从而彻底消除“找错按钮导致删库”的业务灾难。
-- **跨层自愈传播**：在 `Interactor` 内完成透明的自我修复后，会抛出底层的 `LocatorSelfHealedEvent`。`Harness Bridge` 将其转化为 `LOCATOR_HEALED` SSE 应用事件并推送至前端 UI 进行通知展现。
+**机制**：
+- **绑定而非匹配**：`Interactor` 用 `page.locator("aria-ref=…")` 定位。引用由浏览器绑定到元素本身，元素还在就找得到，不依赖它的位置、名称或第几个。
+- **元素不在就失败**：元素在 800 ms 内没有挂在文档里，抛 `RefNotFoundError`，附诊断：当前表里的可用引用、与目标相邻的上下文引用，页面地址变了时提示重新快照。页面此时的任何元素都不会被点到。
+- **被遮住也失败**：被打开的浮层遮住的控件（引用来自浮层打开前的快照）抛 `RefBlockedError`，在页面被触碰之前就拒绝；先处理浮层，再重新快照。
+- **模型的下一步**：重新快照，用新快照里的引用。表只增不减（§3），元素还在时旧引用本来就有效，中间取过区域快照也一样（§3）；失败只发生在元素真的没了的时候，或元素的角色、名称变了之后又取过快照（浏览器给它发了新引用）。
 
 ---
 
@@ -1105,8 +1097,9 @@ session = BrowserSession(pool, ContextType.AGENT)
 # 使用
 await session.new_tab()
 await session.navigate("https://example.com")
-aria_tree, metadata = await session.snapshot()
-await session.interact("click", "e0")
+snapshot = await session.snapshot()  # snapshot.aria_tree 是模型读到的文本，snapshot.refs 是可操作的引用
+ref = next(ref for ref, info in snapshot.refs.items() if info.role == "button" and info.name == "More information")
+await session.interact("click", ref)
 text = await session.extract_text()
 await session.close()
 ```
@@ -1168,14 +1161,14 @@ browser/
 │   ├── fast_comparator.py — FastComparator（dHash，~2ms）
 │   └── accurate_comparator.py — AccurateComparator（Canvas API，~100ms）
 ├── snapshot/
-│   ├── aria_types.py — 数据类型定义
-│   ├── aria_acquisition.py — Layer 1：ARIA 树获取
-│   ├── aria_parser.py — Layer 2：YAML 解析
-│   ├── aria_enhancer.py — Layer 3：树增强
-│   ├── aria_renderer.py — Layer 4：文本渲染
-│   ├── frame_snapshot.py — 单 Frame 增量快照管理
-│   ├── page_snapshot.py — 多 Frame 聚合快照管理
-│   └── observer_scripts.py — JavaScript 脚本
+│   ├── aria_types.py — 数据类型定义（AriaNode / EnhancedNode / RefInfo / BBox）
+│   ├── aria_acquisition.py — Layer 1 与唯一入口 capture_page_snapshot：整页原生 ARIA 文本、密码脱敏、浮层标记
+│   ├── aria_parser.py — Layer 2：原生文本逐行解析与元素标签（node_label）
+│   ├── aria_roles.py — 角色分类与 scope 可寻址规则
+│   ├── aria_enhancer.py — Layer 3：可寻址引用、[blocked] 标记、悬停提示、页面绝对坐标框
+│   ├── aria_renderer.py — Layer 4：原生记法渲染、compact、token 预算
+│   ├── element_detectors.py — 页面侧探测（浮层及其内部引用、悬停子菜单）
+│   └── detector_scripts.py — 探测器的浏览器侧脚本常量
 ├── session/
 │   ├── browser_session.py — BrowserSession 聚合根（组合各 mixin；自身承载 snapshot/inspect、ref 查询、进度通知、统计）
 │   ├── browser_session_navigation_mixin.py — navigate / 重试 / 引擎升级 / 卡死页面自愈衔接
@@ -1190,7 +1183,10 @@ browser/
 │   ├── browser_session_recording_mixin.py — trace/HAR 录制控制
 │   ├── takeover/ — 会话级接管等待（人占用时等待，脚本跨越接管时停止）及其两个错误
 │   ├── tab_controller.py — TabController
-│   ├── snapshot_manager.py — SnapshotManager（委托 FrameRegistry）
+│   ├── snapshot_manager.py — SnapshotManager（一次页面级捕获 + 增量 diff）
+│   ├── ref_table.py — RefTable（按文档累积的引用表、blocked 引用）
+│   ├── snapshot_result.py — SnapshotResult（树、引用、元信息、diff、blocked、文档身份）
+│   ├── snapshot_diff.py — 渲染文本的逐行语义 diff
 │   ├── interactor.py — Interactor（15 ref 操作分发 + 失败诊断；行为由以下 mixin 组合）
 │   ├── interactor_scroll_mixin.py — 滚轮拟人化滚动（ScrollHumanizeMixin + _parse_scroll_params）
 │   ├── interactor_scroll_targeting_mixin.py — CAREFUL 交互前置滚动目标居中（ScrollTargetingMixin）
@@ -1217,7 +1213,7 @@ browser/
 ├── domain_filter/ — 四层域名过滤（CSP + HTTP + 主线程硬化 + CDP）；支持 allowlist + 用户 blocklist
 ├── session_vault/ — 加密 Session 存储（O(1) LRU + 内存限制 + 并发锁 + Metrics + 批量 API）
 ├── navigation/ — Navigator（节流 + 熔断 + 智能等待 + 可选的同意弹窗处理）与文档级 SSRF 守卫，供 BrowserSession 使用
-├── enhancers/ — DOM 增强脚本：池建的每个上下文把它注册为 init script（React fiber 钩子、可交互元素注册表、SPA 追踪器）
+├── spa_tracker/ — 页面侧 SPA 追踪器脚本：池建的每个上下文把它注册为 init script（路由、Fetch/XHR 编号、手势标记、渲染静止）
 ├── action_capture/ — 与智能体无关的 DOM 动作录制器：把点击、输入、选择、按键、导航记成结构化的 ActionStep 序列，供服务端的浏览器技能录制向导使用
 ├── domain_skills/ — 域名可执行技能：manifest 驱动的 Python 工具注册表，脚本经 `browser_manage_tool` 的 `run_site_tool` 按需加载
 ├── doctor/ — Browser Doctor：启动前诊断（依赖、配置、环境、浏览器可启动性），以及先预演再执行的残留进程与残留目录清理

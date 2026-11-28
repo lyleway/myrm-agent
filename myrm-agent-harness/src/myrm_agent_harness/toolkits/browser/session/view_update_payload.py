@@ -29,7 +29,6 @@ def refs_data_from_ref_map(
         entry: dict[str, object] = {
             "role": info.role,
             "name": info.name,
-            "nth": info.nth,
             "position": info.position,
         }
         if info.bbox is not None:

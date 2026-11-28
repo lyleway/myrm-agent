@@ -15,6 +15,7 @@ from patchright.async_api import Frame, Page
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 from myrm_agent_harness.toolkits.browser.wait import capped_note
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 pytestmark = pytest.mark.asyncio
 
@@ -45,14 +46,24 @@ _WAITING_AT_COORDINATES = [
 
 
 async def _act_on_ref(
-    action: str, *, ref: str = "e0", page: AsyncMock | None = None, outcome: str = "settled"
+    action: str,
+    *,
+    ref: str = "e0",
+    page: AsyncMock | None = None,
+    frame: AsyncMock | None = None,
+    outcome: str = "settled",
 ) -> tuple[str, AsyncMock]:
-    """Run one action on a ref of a mocked page; returns its answer and the settle it asked for."""
+    """Run one action on a ref of a mocked page whose element lives in ``frame`` (the main frame when None).
+
+    Returns the answer and the settle it asked for.
+    """
     page = page or AsyncMock(spec=Page)
-    interactor = Interactor(page, {ref: RefInfo(role="textbox", name="field", nth=0)})
+    locator = AsyncMock()
+    locator.element_handle.return_value.owner_frame.return_value = frame
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {ref: RefInfo(role="textbox", name="field")})
 
     with (
-        patch("myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator", return_value=AsyncMock()),
         patch.object(Interactor, "_perform_ref_action", new=AsyncMock(return_value="Done")),
         patch(_REF_SETTLE, new=AsyncMock(return_value=outcome)) as settle,
     ):
@@ -78,11 +89,9 @@ async def test_an_action_that_only_moves_the_pointer_the_focus_or_the_viewport_d
 
 
 async def test_an_action_in_an_iframe_waits_in_that_frame() -> None:
-    page = AsyncMock(spec=Page)
     iframe = AsyncMock(spec=Frame)
-    page.frames = [AsyncMock(spec=Frame), iframe]
 
-    _, settle = await _act_on_ref("click", ref="f1_e0", page=page)
+    _, settle = await _act_on_ref("click", ref="f2e5", frame=iframe)
 
     settle.assert_awaited_once_with(iframe)
 
@@ -113,7 +122,7 @@ async def _act_at_coordinates(
 ) -> tuple[str, AsyncMock, MagicMock]:
     """Run one action at coordinates on a mocked page; returns its answer, the settle it asked for and the page."""
     page = _coordinate_page()
-    interactor = Interactor(page, {})
+    interactor = make_interactor(page, {})
     target_x, target_y = drag_target if drag_target else (None, None)
 
     with (

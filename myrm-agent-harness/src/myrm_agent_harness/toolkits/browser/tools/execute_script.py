@@ -74,9 +74,8 @@ def create_execute_script_tool(session: BrowserSession) -> BaseTool:
         except ScriptRejectedError as exc:
             return str(exc)
 
-        refs: dict[str, dict[str, str | int | None]] = {
-            ref_id: {"role": info.role, "name": info.name, "nth": info.nth}
-            for ref_id, info in session.get_all_refs().items()
+        refs: dict[str, dict[str, str]] = {
+            ref_id: {"role": info.role, "name": info.name} for ref_id, info in session.get_all_refs().items()
         }
 
         baseline_screenshot = None

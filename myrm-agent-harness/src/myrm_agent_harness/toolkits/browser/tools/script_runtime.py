@@ -179,7 +179,7 @@ class ScriptSession:
 async def run_script(
     steps: BrowserSteps,
     code: str,
-    refs: dict[str, dict[str, str | int | None]],
+    refs: dict[str, dict[str, str]],
     *,
     timeout_s: float,
     progress: Callable[[str], Awaitable[None]],

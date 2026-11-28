@@ -301,7 +301,7 @@ class BrowserSessionLifecycleMixin(SessionHost):
 
         last_snapshot_url = self._tab_controller.get_snapshot_url(tab_id)
         self._interactor = Interactor(
-            page, {}, last_snapshot_url=last_snapshot_url, humanize=self._browser_pool.config.humanize
+            page, last_snapshot_url=last_snapshot_url, humanize=self._browser_pool.config.humanize
         )
         self._extractor = Extractor(page)
 

@@ -57,6 +57,7 @@ from .exceptions import (
     BrowserSessionError,
     BrowserToolError,
     EngineUnavailableError,
+    RefBlockedError,
     RefNotFoundError,
 )
 from .pool import EmulationConfig
@@ -124,6 +125,7 @@ __all__ = [
     "FileVaultBackend",
     "InvalidDomainError",
     "RecordingConfig",
+    "RefBlockedError",
     "RefNotFoundError",
     "SessionEntry",
     "SessionSummary",

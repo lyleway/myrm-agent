@@ -1,55 +1,66 @@
-"""Snapshot generation with ARIA tree capture and change detection.
+"""Snapshot generation: the page capture plus the semantic diff against the previous one.
 
 
 [INPUT]
 - patchright.async_api::Page (POS: Patchright page instance)
-- snapshot::FrameRegistry (POS: multi-frame registry manager)
+- snapshot::capture_page_snapshot, SnapshotMeta (POS: the one page-level capture; snapshot metadata)
 - session.snapshot_diff::SnapshotDiffEngine (POS: semantic diff)
-- session.snapshot_suggestion::generate_snapshot_suggestion (POS: large page suggestion)
+- session.snapshot_suggestion::generate_snapshot_suggestion (POS: heuristic token suggestions for large snapshots)
+- utils.event_utils::dispatch_custom_event (POS: the one emitter of named custom events on the run's stream)
 
 [OUTPUT]
 - SnapshotManager: snapshot generation manager
-- SnapshotResult: defined in `snapshot_result.py`; this module's `__all__` also exports `SnapshotResult` and `_REF_PREFIX_RE`
+- SnapshotResult: defined in `snapshot_result.py`; this module's `__all__` also exports it
 
 [POS]
 Snapshot generation manager. Responsibilities:
-1. ARIA snapshot generation (delegates to FrameRegistry)
+1. ARIA snapshot generation (one `capture_page_snapshot` call per snapshot; no per-frame state, no cache)
 2. Diff baseline management (delegates to SnapshotDiffEngine)
-3. Token-related parameters (compact/selector/max_tokens)
-4. Parameter orchestration (passes cursor_interactive etc. to FrameRegistry)
+3. Token-related parameters (compact/selector/max_tokens) and the notice when the budget cut the tree
+4. Parameter orchestration
 
 Single responsibility: only handles snapshot business logic; does not handle navigation, interaction, extraction, etc.
-Architecture: delegates to FrameRegistry for multi-frame MutationObserver change detection, cursor-interactive detection, and ref prefix handling.
-Behavior: FrameRegistry may return cached results when DOM hasn't changed; cache hits depend on `SnapshotSource` and other runtime state.
+The refs of a capture are the browser's own, so the same element keeps its ref from one snapshot to the next.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.browser.snapshot import SnapshotMeta
+from myrm_agent_harness.toolkits.browser.snapshot import SnapshotMeta, capture_page_snapshot
 
-from .snapshot_diff import _REF_PREFIX_RE, DiffOutput, SnapshotDiffEngine
+from .snapshot_diff import DiffOutput, SnapshotDiffEngine
 from .snapshot_result import SnapshotResult
 from .snapshot_suggestion import generate_snapshot_suggestion
 
-__all__ = ["_REF_PREFIX_RE", "SnapshotManager", "SnapshotResult"]
+__all__ = ["SnapshotManager", "SnapshotResult"]
 
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
+logger = logging.getLogger(__name__)
+
 _ESTIMATED_CHARS_PER_TOKEN = 4
+_TRUNCATION_NOTICE_TEXT = "Warning: The ARIA snapshot was intelligently truncated to fit within context limits."
+
+
+def _consume_background_exception(task: asyncio.Task[None]) -> None:
+    """Consume a notice task's exception so it doesn't surface as "exception was never retrieved" (e.g. when the
+    page or browser is already closed)."""
+    if not task.cancelled() and (exc := task.exception()) is not None:
+        logger.warning("Background snapshot event dispatch failed: %s", exc)
 
 
 class SnapshotManager:
     """Snapshot generation manager — single responsibility.
 
     Responsibilities:
-    1. ARIA snapshot generation (delegated to FrameRegistry)
+    1. ARIA snapshot generation (`capture_page_snapshot`)
     2. Diff baseline maintenance (delegated to SnapshotDiffEngine)
     3. compact/selector/max_tokens output shaping
-    4. Cursor-interactive detection
 
     Not involved: navigation, interaction, extraction business logic.
     """
@@ -62,14 +73,7 @@ class SnapshotManager:
         """
         self._page = page
         self._diff = SnapshotDiffEngine()
-
-        from myrm_agent_harness.toolkits.browser.snapshot import (
-            FrameRegistry,
-            SnapshotSource,
-        )
-
-        self._frame_registry = FrameRegistry(page)
-        self._snapshot_source = SnapshotSource
+        self._notice_tasks: set[asyncio.Task[None]] = set()
 
     async def get_snapshot(
         self,
@@ -78,7 +82,6 @@ class SnapshotManager:
         selector: str = "",
         max_tokens: int = 0,
         diff: bool = True,
-        cursor_interactive: bool = True,
         include_iframes: bool = True,
         max_depth: int | None = None,
         include_bbox: bool = False,
@@ -88,33 +91,33 @@ class SnapshotManager:
 
         Args:
             scope: Snapshot scope (interactive/content/full).
-            compact: Compact format (single-line output, usually shorter than default YAML).
+            compact: Compact format (leaves out the lines that carry no name, text or ref).
             selector: CSS selector (scopes the range; skips iframes when set).
             max_tokens: Token budget (0 = unlimited).
             diff: Enable semantic-aware diff.
-            cursor_interactive: Detect cursor:pointer elements.
             include_iframes: Include iframe content (auto-traverses all iframes).
-            max_depth: Optional depth limit (None = Fast Path, int = Custom Path).
+            max_depth: Levels to keep below the root of the snapshot, 1 being its direct children (None = unlimited).
             include_bbox: Collect bbox data (auto-enabled in debug mode).
             update_baseline: Record this tree as the next diff baseline. Internal
                 previews (navigation summary, inspector refresh) pass False so they
                 never pollute the user-facing diff state.
 
         Returns:
-            SnapshotResult containing the ARIA tree and refs (iframe refs format: f1_e0, f2_e1).
+            SnapshotResult containing the ARIA tree and refs (the browser's own: e16, f2e5, ...).
         """
-        # 1. Generate suggestion (skip diff check here, done after return)
-        aria_tree, refs, _source = await self._frame_registry.capture(
-            include_iframes=include_iframes and not selector,
-            force_full=False,
-            cursor_interactive=cursor_interactive,
-            selector=selector,
+        capture = await capture_page_snapshot(
+            self._page,
             scope=scope,
             compact=compact,
+            selector=selector,
             max_depth=max_depth,
             include_bbox=include_bbox,
+            include_iframes=include_iframes,
             max_tokens=max_tokens if not diff else 0,  # Only truncate the full tree if we aren't doing a semantic diff
         )
+        if capture.truncated:
+            self._notify_truncated()
+        aria_tree, refs = capture.tree, capture.refs
 
         meta = SnapshotMeta(
             ref_count=len(refs),
@@ -124,7 +127,6 @@ class SnapshotManager:
         suggestion = generate_snapshot_suggestion(
             ref_count=meta.ref_count,
             estimated_tokens=meta.estimated_tokens,
-            current_scope=scope,
             current_compact=compact,
             current_selector=selector,
         )
@@ -148,37 +150,31 @@ class SnapshotManager:
             meta=meta,
             is_incremental=is_diff_output and not (diff_output is not None and diff_output.is_fallback_full),
             diff_output=diff_output,
+            blocked=MappingProxyType(capture.blocked),
+            document=capture.document,
+            reach=capture.reach,
         )
+
+    def _notify_truncated(self) -> None:
+        """Tell the user the snapshot was cut to the token budget; best-effort, never delays the snapshot."""
+        from myrm_agent_harness.utils.event_utils import dispatch_custom_event
+
+        notice = {
+            "step_key": "ux_warning_truncated",
+            "status": "warning",
+            "items": [{"text": _TRUNCATION_NOTICE_TEXT}],
+            "metadata": {"type": "aria_truncation"},
+        }
+        task = asyncio.create_task(dispatch_custom_event("agent_status", notice))
+        self._notice_tasks.add(task)
+        task.add_done_callback(self._notice_tasks.discard)
+        task.add_done_callback(_consume_background_exception)
 
     def reset_diff_baseline(self) -> None:
         """Reset the diff baseline (call after navigation)."""
         self._diff.reset()
-        self._frame_registry.reset()
-
-    def _generate_suggestion(
-        self,
-        ref_count: int,
-        estimated_tokens: int,
-        current_scope: str,
-        current_compact: bool,
-        current_selector: str,
-    ) -> str:
-        """Generate optimization suggestion for large snapshots.
-
-        This is a convenience wrapper around generate_snapshot_suggestion function.
-        """
-        return generate_snapshot_suggestion(
-            ref_count,
-            estimated_tokens,
-            current_scope,
-            current_compact,
-            current_selector,
-        )
 
     @property
     def stats(self) -> dict[str, object]:
         """Get statistics information (for monitoring)."""
-        return {
-            "has_baseline": self._diff.has_baseline(),
-            "frame_registry": self._frame_registry.stats,
-        }
+        return {"has_baseline": self._diff.has_baseline()}

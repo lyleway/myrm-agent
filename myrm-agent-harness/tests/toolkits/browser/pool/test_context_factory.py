@@ -15,7 +15,6 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.enhancers import get_dom_enhancer_script
 from myrm_agent_harness.toolkits.browser.pool import ContextType, EmulationConfig, RoundRobinProxyPool
 from myrm_agent_harness.toolkits.browser.pool.context_factory import (
     _DEFAULT_CONTEXT_OPTIONS,
@@ -23,6 +22,7 @@ from myrm_agent_harness.toolkits.browser.pool.context_factory import (
     _sync_accept_language,
 )
 from myrm_agent_harness.toolkits.browser.pool.stealth import get_stealth_script
+from myrm_agent_harness.toolkits.browser.spa_tracker import get_spa_tracker_script
 
 
 class TestDownloadDefault:
@@ -143,7 +143,7 @@ class TestPageScripts:
             (ContextType.STEALTH, True, False),
         ],
     )
-    async def test_the_enhancer_is_registered_in_every_context_and_stealth_only_in_stealth_ones(
+    async def test_the_spa_tracker_is_registered_in_every_context_and_stealth_only_in_stealth_ones(
         self, context_type: ContextType, extension_attached: bool, stealth_registered: bool
     ) -> None:
         context = MagicMock()
@@ -153,7 +153,7 @@ class TestPageScripts:
 
         await ContextFactory().create_context(browser, context_type.value, extension_attached=extension_attached)
 
-        expected = [get_dom_enhancer_script(), *([get_stealth_script()] if stealth_registered else [])]
+        expected = [get_spa_tracker_script(), *([get_stealth_script()] if stealth_registered else [])]
         assert [call.args[0] for call in context.add_init_script.await_args_list] == expected
         context.route.assert_not_called()
 

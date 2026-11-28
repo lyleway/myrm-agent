@@ -163,7 +163,6 @@ async def test_interact_click_careful_pre_scrolls(mock_page: MagicMock) -> None:
         "e0": RefInfo(
             role="button",
             name="Click Me",
-            nth=None,
             bbox={"x": 100, "y": 50},
             position="center-center",
         )
@@ -193,10 +192,7 @@ async def test_interact_click_careful_pre_scrolls(mock_page: MagicMock) -> None:
     mock_page.mouse.up = AsyncMock()
 
     with (
-        patch(
-            "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-            return_value=locator,
-        ),
+        patch.object(mock_page, "locator", return_value=locator),
         patch("random.random", return_value=0.5),
     ):
         result = await interactor.interact("click", "e0")
@@ -221,7 +217,6 @@ async def test_interact_click_careful_locked_scroll_falls_back(mock_page: MagicM
         "e0": RefInfo(
             role="button",
             name="Click Me",
-            nth=None,
             bbox={"x": 100, "y": 50},
             position="center-center",
         )
@@ -242,10 +237,7 @@ async def test_interact_click_careful_locked_scroll_falls_back(mock_page: MagicM
     mock_page.mouse.up = AsyncMock()
 
     with (
-        patch(
-            "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-            return_value=locator,
-        ),
+        patch.object(mock_page, "locator", return_value=locator),
         patch("random.random", return_value=0.5),
     ):
         result = await interactor.interact("click", "e0")
@@ -265,7 +257,6 @@ async def test_interact_click_careful_unreachable_target_raises(
         "e0": RefInfo(
             role="button",
             name="Click Me",
-            nth=None,
             bbox={"x": 100, "y": 50},
             position="center-center",
         )
@@ -286,10 +277,7 @@ async def test_interact_click_careful_unreachable_target_raises(
     mock_page.mouse.up = AsyncMock()
 
     with (
-        patch(
-            "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-            return_value=locator,
-        ),
+        patch.object(mock_page, "locator", return_value=locator),
         patch("random.random", return_value=0.5),
         pytest.raises(ClickTargetUnreachableError),
     ):
@@ -303,10 +291,7 @@ async def test_interact_click_default_no_pre_scroll(interactor: Interactor, mock
     """DEFAULT/FAST click never emits pre-interaction wheel events."""
     locator = AsyncMock()
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=locator):
         result = await interactor.interact("click", "e0")
 
     assert "Clicked e0" in result

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pytest
 
@@ -59,7 +60,7 @@ async def test_navigate_includes_compact_interactive_refs(browser_session: Brows
 
     assert "Interactive refs (compact" in result
     assert f"max {_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES}" in result
-    assert "e0:" in result or "[ref=e0]" in result
+    assert re.search(r"\[ref=(?:f\d+)?e\d+\]", result)
 
 
 @pytest.mark.asyncio

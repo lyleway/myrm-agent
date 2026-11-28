@@ -10,7 +10,7 @@ location wins whenever both are present.
 [INPUT]
 -- .frontmatter::split_frontmatter (POS: markdown frontmatter split)
 -- .models::PluginAgent (POS: shared parser output dataclasses)
--- .rules::MYRM_* (POS: namespace layout constants)
+-- .rules::MYRM_*, FrontmatterBudget (POS: namespace layout constants; the total the headers of a package share)
 
 [OUTPUT]
 -- discover_agents: archive files → PluginAgent records (entry agent resolved).
@@ -27,7 +27,7 @@ from dataclasses import replace
 
 from .frontmatter import split_frontmatter
 from .models import PluginAgent
-from .rules import MYRM_AGENTS_DIR, MYRM_NAMESPACE, MYRM_WORKSPACE_DIR
+from .rules import MYRM_AGENTS_DIR, MYRM_NAMESPACE, MYRM_WORKSPACE_DIR, FrontmatterBudget
 
 _COMMUNITY_AGENTS_DIR = "agents"
 _COMMUNITY_WORKSPACE_DIRS = ("workspace", "template_files")
@@ -38,6 +38,7 @@ def discover_agents(
     *,
     extensions: Mapping[str, Mapping[str, object]],
     raw_manifest: Mapping[str, object],
+    budget: FrontmatterBudget,
 ) -> list[PluginAgent]:
     """Discover agent profiles; the first one becomes the entry when none is declared."""
     agent_files = _collect_agent_files(all_files, MYRM_AGENTS_DIR) or _collect_agent_files(
@@ -47,7 +48,7 @@ def discover_agents(
         return []
 
     entry_hint = _entry_agent_hint(extensions, raw_manifest)
-    agents = [_build_agent(slug, content, entry_hint) for slug, content in agent_files]
+    agents = [_build_agent(slug, content, entry_hint, budget) for slug, content in agent_files]
     if not any(agent.is_entry_agent for agent in agents):
         agents[0] = replace(agents[0], is_subagent=False, is_entry_agent=True)
     return agents
@@ -91,8 +92,10 @@ def _entry_agent_hint(extensions: Mapping[str, Mapping[str, object]], raw_manife
     return None
 
 
-def _build_agent(slug: str, content: bytes, entry_hint: str | None) -> PluginAgent:
-    metadata, description, prompt = split_frontmatter(content.decode("utf-8", errors="replace"), f"agent '{slug}'")
+def _build_agent(slug: str, content: bytes, entry_hint: str | None, budget: FrontmatterBudget) -> PluginAgent:
+    metadata, description, prompt = split_frontmatter(
+        content.decode("utf-8", errors="replace"), f"agent '{slug}'", budget
+    )
     display_name = str(metadata.get("name") or slug)
     metadata.setdefault("slug", slug)
 

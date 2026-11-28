@@ -152,25 +152,3 @@ class MCPAuthExpiredEvent(BaseEvent):
             "server_name": self.server_name,
             "error_detail": self.error_detail,
         }
-
-
-@dataclass(slots=True)
-class LocatorSelfHealedEvent(BaseEvent):
-    """Event emitted when a broken locator is self-healed by the fingerprint engine."""
-
-    ref: str
-    old_name: str
-    new_name: str
-    url: str
-    role: str
-    distance: float
-
-    def to_dict(self) -> JsonObject:
-        return {
-            "ref": self.ref,
-            "old_name": self.old_name,
-            "new_name": self.new_name,
-            "url": self.url,
-            "role": self.role,
-            "distance": self.distance,
-        }

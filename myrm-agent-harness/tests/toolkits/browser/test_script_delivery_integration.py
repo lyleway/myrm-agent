@@ -1,6 +1,6 @@
 """Real-Chromium proof that the page scripts of a pooled context reach every document the browser loads.
 
-A pooled context delivers four scripts: the DOM enhancer (every context), the stealth script (STEALTH contexts) and the
+A pooled context delivers four scripts: the SPA tracker (every context), the stealth script (STEALTH contexts) and the
 CSP and hardening scripts of a domain allowlist. The HTTPS site presents a certificate from a private CA that the
 browser accepts (its public key is on the launch flag) and that the driver, which keeps its own trust store, does not.
 A delivery that needed the driver to fetch each page itself would lose the scripts on a GET and refuse the form POST.
@@ -47,7 +47,7 @@ _TIMEOUT_MS = 15_000
 _RTC_STATE = "(function () { try { new RTCPeerConnection(); return 'open'; } catch (e) { return 'blocked'; } })()"
 _PROBE_SCRIPT = f"""
 window.__probe = {{
-  enhancer: window.__myrm_enhancer_initialized === true,
+  tracker: window.__myrm_spa_tracker_initialized === true,
   stealth: EventTarget.prototype.__vx_stealth_applied === true,
   rtc: {_RTC_STATE},
   violations: [],
@@ -69,8 +69,8 @@ def _frames_page() -> Reply:
 
 
 def _expected(*, stealth: bool) -> dict[str, object]:
-    """Every script ran before the page's own: enhancer present, RTC hardened, CSP refusing the foreign fetch."""
-    return {"enhancer": True, "stealth": stealth, "rtc": "blocked", "violations": ["connect-src"]}
+    """Every script ran before the page's own: tracker present, RTC hardened, CSP refusing the foreign fetch."""
+    return {"tracker": True, "stealth": stealth, "rtc": "blocked", "violations": ["connect-src"]}
 
 
 def _public_key_pin(certificate: Path) -> str:

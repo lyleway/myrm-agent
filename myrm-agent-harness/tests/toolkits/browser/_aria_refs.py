@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import re
 
-_REF_ID_PATTERN = re.compile(r"\[ref=((f\d+_)?e\d+)\]")
+_REF_ID_PATTERN = re.compile(r"\[ref=((?:f\d+)?e\d+)\]")
 
 
 def extract_ref_ids(aria_tree: str, name_filter: str = "", role_filter: str = "") -> list[str]:
     """Extract ref_ids from rendered aria_tree string.
 
     Args:
-        aria_tree: Rendered ARIA tree string with ref IDs (e.g., '- button "Submit" [ref=e0]')
+        aria_tree: Rendered ARIA tree string with ref IDs (e.g., '- button "Submit" [ref=e16]')
         name_filter: Optional filter for element name (substring match)
         role_filter: Optional filter for element role (substring match)
 
     Returns:
-        List of ref_ids (e.g., ['e0', 'e1', 'f1_e0'])
+        List of ref_ids (e.g., ['e16', 'e17', 'f1e3'])
     """
     lines = aria_tree.split("\n")
     ref_ids = []

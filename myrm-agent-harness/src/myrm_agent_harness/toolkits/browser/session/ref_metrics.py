@@ -1,7 +1,7 @@
 """Ref-not-found statistics and diagnosis behaviors.
 
 [INPUT]
-- snapshot::RefInfo (POS: element ref metadata)
+- session.ref_table::RefTable (POS: refs accumulated per document)
 
 [OUTPUT]
 - RefNotFoundMetrics: ref failure statistics (global + sliding window failure rate, top refs/actions with cache optimization)
@@ -12,7 +12,7 @@ Ref-failure observability for the Interactor. RefNotFoundMetrics is a pure data
 model with no browser dependencies, so it can be imported standalone by
 benchmarks and monitoring. RefDiagnosticsMixin supplies the diagnosis behaviors
 that read it: diverse context-ref sampling on failure and periodic failure-rate
-logging. The host class (Interactor) owns the `_refs`/`_metrics` attributes the
+logging. The host class (Interactor) owns the `_table`/`_metrics` attributes the
 mixin reads.
 """
 
@@ -21,6 +21,10 @@ from __future__ import annotations
 import logging
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .ref_table import RefTable
 
 logger = logging.getLogger(__name__)
 
@@ -120,10 +124,13 @@ class RefDiagnosticsMixin:
     """Ref-failure diagnosis behaviors for the Interactor.
 
     Provides diverse context-ref sampling (used when composing a
-    RefNotFoundError) and periodic failure-rate logging. Reads `_refs`
-    (ref_id -> RefInfo) and `_metrics` (RefNotFoundMetrics) attributes
+    RefNotFoundError) and periodic failure-rate logging. Reads `_table`
+    (RefTable) and `_metrics` (RefNotFoundMetrics) attributes
     defined by the host class.
     """
+
+    _table: RefTable
+    _metrics: RefNotFoundMetrics
 
     @property
     def metrics(self) -> RefNotFoundMetrics:
@@ -139,10 +146,10 @@ class RefDiagnosticsMixin:
             max_total: Maximum number of refs to return.
 
         Returns:
-            [{"ref": "e0", "role": "button", "name": "Submit"}, ...]
+            [{"ref": "e16", "role": "button", "name": "Submit"}, ...]
         """
         role_groups: dict[str, list[tuple[str, str]]] = defaultdict(list)
-        for ref_id, info in self._refs.items():
+        for ref_id, info in self._table.items():
             role_groups[info.role].append((ref_id, info.name))
 
         for role, refs_list in role_groups.items():

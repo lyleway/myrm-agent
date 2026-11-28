@@ -209,7 +209,6 @@ class ScrollHumanizeMixin:
         self,
         locator: Locator,
         params: dict[str, int],
-        healed_msg: str,
     ) -> str:
         """Scroll a target container to its bottom with humanized wheel bursts.
 
@@ -236,7 +235,7 @@ class ScrollHumanizeMixin:
             return (
                 f"Scrolled 0 steps ({elapsed}s). "
                 f"Height: {state['height']}\u2192{state['height']}px. "
-                f"Status: completed (no scrollable overflow){healed_msg}"
+                f"Status: completed (no scrollable overflow)"
             )
         prev_top = state["top"]
         prev_height = state["height"]
@@ -285,11 +284,7 @@ class ScrollHumanizeMixin:
             status = "completed"
         else:
             status = "max_reached"
-        return (
-            f"Scrolled {steps} steps ({elapsed}s). "
-            f"Height: {start_height}\u2192{state['height']}px. "
-            f"Status: {status}{healed_msg}"
-        )
+        return f"Scrolled {steps} steps ({elapsed}s). Height: {start_height}\u2192{state['height']}px. Status: {status}"
 
     async def _scroll_deliver(self, delta: int) -> None:
         """Deliver a relative scroll with mode-appropriate humanization.

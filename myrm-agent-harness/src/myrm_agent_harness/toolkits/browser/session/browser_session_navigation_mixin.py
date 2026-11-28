@@ -39,7 +39,8 @@ from myrm_agent_harness.toolkits.browser.utils.page_health import PageUnresponsi
 
 logger = logging.getLogger(__name__)
 
-_NAVIGATE_INTERACTIVE_SUMMARY_MAX_TOKENS = 1500
+# The preview lists the page's first interactive refs; about 1500 tokens, at 4 characters a token.
+_NAVIGATE_INTERACTIVE_SUMMARY_MAX_CHARS = 6000
 _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES = 100
 
 _CAMOUFOX_UNAVAILABLE_HINT = (
@@ -104,26 +105,32 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
             )
 
     async def _append_navigate_interactive_summary(self, result: str) -> str:
-        """Append a compact interactive ref preview to reduce post-nav snapshot round-trips."""
+        """Append the page's first interactive refs, so the model often needs no snapshot of its own.
+
+        Only the lines that carry a ref are listed: the browser's tree also holds every heading and paragraph, and a
+        token budget on the whole tree would keep the heaviest region instead of the elements the model can act on.
+        An element an open dialog covers has no ref, so the dialog's own controls are what the preview shows then.
+        """
         try:
-            snap = await self.snapshot(
-                scope="interactive",
-                compact=True,
-                diff=False,
-                max_tokens=_NAVIGATE_INTERACTIVE_SUMMARY_MAX_TOKENS,
-                update_baseline=False,
-            )
-            lines = [line for line in snap.aria_tree.splitlines() if line.strip()]
-            if not lines:
-                return result
-            capped = lines[:_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES]
-            summary = "\n".join(capped)
-            if len(lines) > len(capped):
-                summary = f"{summary}\n... ({len(lines) - len(capped)} more refs; use browser_snapshot for full tree)"
-            return f"{result}\n\nInteractive refs (compact, max {_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES}):\n{summary}"
+            snap = await self.snapshot(scope="interactive", compact=True, diff=False, update_baseline=False)
         except Exception:
             logger.debug("Navigate interactive summary failed", exc_info=True)
             return result
+        # The list is flat, so the tree indentation and the colon that announces child lines carry nothing.
+        ref_lines = [line.strip().removesuffix(":") for line in snap.aria_tree.splitlines() if "[ref=" in line]
+        if not ref_lines:
+            return result
+        kept: list[str] = []
+        used = 0
+        for line in ref_lines[:_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES]:
+            used += len(line) + 1
+            if used > _NAVIGATE_INTERACTIVE_SUMMARY_MAX_CHARS:
+                break
+            kept.append(line)
+        summary = "\n".join(kept)
+        if len(ref_lines) > len(kept):
+            summary = f"{summary}\n... ({len(ref_lines) - len(kept)} more refs; use browser_snapshot for full tree)"
+        return f"{result}\n\nInteractive refs:\n{summary}"
 
     async def navigate(self, url: str, verify_goal: str | None = None) -> str:
         """Navigate to URL (auto-injects site experience, auto-detects CAPTCHA)."""

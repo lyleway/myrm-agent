@@ -100,18 +100,7 @@ A test that needs a real model credential (`BASIC_API_KEY`, `LITE_API_KEY`, ...)
    跨 loop await 会永久挂起直到 `--timeout=300` 超时。**禁止**用 `--override-ini=asyncio_default_*_loop_scope=function`
    降级此配置。
 
-2. **`set_content` 会替换 `document.body` 节点但保留 window/document**（`document.write` 语义）。
-   在 `new_tab` 阶段已被安装的 MutationObserver 会悄然观察已脱离文档的旧 body，
-   `getChanges()` 永远返回空。快照链路通过 `ObserverManager.ensure_active()`
-   （`observer_scripts.py` 的 `ensureActive()` 比较 `bodyRef`）在每次 capture 时自愈。
-   测试里若发现 observer 失效，先检查 body 引用是否已变（探针：
-   `window.__savedBody.isConnected === false` 即被替换）。
-   observer 是页面内的对象，新文档（链接点击、表单提交、脚本跳转，不经过 `navigate()`）里它不存在：
-   `ensure_active()` 在新文档里重装并报告「缓存过期」，否则点击跳转后的快照会答「No DOM changes」。
-   `test_observer_manager.py`（脚本化 frame：五种页面回答）与 `test_snapshot_after_navigation_integration.py`
-   （真 Chromium：点击跳转、history back）是证据。
-
-3. **本地地址测试注意 SSRF guard 与 domain_filter 叠加**：云模式下 SSRF guard（`navigation/ssrf_guard.py`）
+2. **本地地址测试注意 SSRF guard 与 domain_filter 叠加**：云模式下 SSRF guard（`navigation/ssrf_guard.py`）
    在 `goto` 之前按 URL 拦截私有网段（抛 `BrowserNavigationBlockedError`，当前标签页保持不变）；已装过滤器的 context
    在每个请求再次校验私有网段，拦截时浏览器侧是 `net::ERR_ABORTED`、服务端收不到请求。
    验证 domain_filter 的 allow/block 行为时须在 `BrowserSession` 显式传 `allow_private_networks=True`：
@@ -124,23 +113,23 @@ A test that needs a real model credential (`BASIC_API_KEY`, `LITE_API_KEY`, ...)
    `install_domain_filter` 或其他过滤器入口来"让环回可达"——那会遮住标志没有传到过滤器的缺陷。
    浏览器网络工具同法取证：`tests/toolkits/browser/session/test_network_terminal_states_integration.py`（`network_log` 如实标注重定向跳转、失败请求与页面丢弃但服务端已答复的请求，并以 Chrome 自己的 `loadingFailed` 事件作对照；`network_detail` 说明为何没有响应体；`network_replay` 只重发 GET 并回答真实状态码）、`tests/toolkits/browser/session/test_network_log_listing_integration.py`（404 的脚本以不带编号的一行列出、编号 1 仍打开 API 请求，没有任何 XHR/Fetch 的白屏页也列出该脚本；非 UTF-8 的 POST body 不丢记录）、`tests/toolkits/browser/session/test_network_log_page_scope_integration.py`（换页、刷新、切换标签页各自从头列起，`pushState` 路由切换不换页；离开的页面的失败脚本不带到下一页；页面取的图片与字体只计数不列出；上一页的编号被拒绝并给出现在有效的编号）、`tests/toolkits/browser/session/test_network_detail_long_body_integration.py`（超长响应体：vault 副本脱敏并折成不超过 200 字符的行，答复只给指针与开头，按行范围读到答复没给出的部分，服务端只被请求一次；没有 vault 时退回截断）、`tests/toolkits/browser/session/test_network_replay_bounds_integration.py`（`network_replay` 对读不完的响应体按窗口截断后即答，对中途停住的服务端到时限带着已收到的部分答复，对一直不答的服务端以错误答复；时限在测试里缩短）与 `tests/toolkits/browser/test_evaluate_write_guard_integration.py`（`evaluate` 不放行页面 JS 写请求，服务端命中数为证）；不需要定制启动参数的真实会话统一用 `tests/toolkits/browser/_local_browser_session.py::local_session`（可带 `content_vault`，让会话把长输出存进 vault）。
 
-4. **`run_site_tool` 输出经 `mark_untrusted` 包裹**（BROWSER_SYSTEM.md 统一安全出口）。
+3. **`run_site_tool` 输出经 `mark_untrusted` 包裹**（BROWSER_SYSTEM.md 统一安全出口）。
    程序化消费必须走 `extract_wrapped_payload()` 解包后再 `json.loads`，不要直接对裸结果解析。
 
-5. **浏览器可用性检测禁止用 `shutil.which("chromium")`**：macOS/Windows 上 patchright 管理的
+4. **浏览器可用性检测禁止用 `shutil.which("chromium")`**：macOS/Windows 上 patchright 管理的
    Chromium 装在 Playwright 缓存目录（`~/Library/Caches/ms-playwright` 或 `$PLAYWRIGHT_BROWSERS_PATH`），
    不在 PATH，导致 `requires_browser` 误判并静默跳过整个浏览器池/并发测试。
    统一走 `tests/toolkits/browser/_browser_available.py::chromium_available()`——
    它通过 patchright registry 解析真实 `executable_path` 并检查文件存在。
 
-6. **导航摘要/Inspector 预览快照禁止污染 diff baseline**：`BrowserSession.navigate` 内部
+5. **导航摘要/Inspector 预览快照禁止污染 diff baseline**：`BrowserSession.navigate` 内部
    `_append_navigate_interactive_summary` 与 `view_update_payload.capture_browser_view_update_data`
    会用 `snapshot(diff=False, compact=True, scope="interactive")` 做只读预览。若这些调用也更新
    `SnapshotDiffEngine` baseline（`get_snapshot` 默认行为），用户导航后首次 `snapshot(diff=True)`
    就会拿到与 interactive/compact 范围对比的无效 diff。预览用途必须显式传
    `update_baseline=False`（`get_snapshot`/`BrowserSession.snapshot` 新增参数，默认 True 保持契约）。
 
-7. **等待探针期间页面自己跳转不是导航失败**：探针在它要等的那个文档里求值，文档被导航销毁时
+6. **等待探针期间页面自己跳转不是导航失败**：探针在它要等的那个文档里求值，文档被导航销毁时
    patchright 抛一个没有子类的 `Error: Execution context was destroyed…`（`wait._impl.is_navigation_interrupt`
    靠这句消息识别，别的驱动错误如页面已关闭照旧抛出），`wait_for_page_ready` 在新文档上用剩余预算重新等待，
    一直在跳转的页面在 `max_ms` 处按 capped 放弃。`test_wait_navigation_interrupt.py`（假页面：五种策略、预算耗尽、

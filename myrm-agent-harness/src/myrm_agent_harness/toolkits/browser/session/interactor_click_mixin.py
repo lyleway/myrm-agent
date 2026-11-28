@@ -34,11 +34,23 @@ from myrm_agent_harness.toolkits.browser.session.humanize import (
 from myrm_agent_harness.toolkits.browser.session.viewport import page_viewport_size
 
 if TYPE_CHECKING:
-    from patchright.async_api import Locator
+    from patchright.async_api import Locator, Page
+
+    from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig
 
 
 class ClickInteractMixin:
     """Bézier-mouse click trajectory with a reachability guard (CAREFUL mode)."""
+
+    # Provided by Interactor and ScrollTargetingMixin; declared so the mixin type-checks on its own.
+    _page: Page
+    _humanize: HumanizeConfig
+    _mouse_x: float
+    _mouse_y: float
+
+    if TYPE_CHECKING:
+
+        async def _target_probe(self, locator: Locator) -> dict[str, object] | None: ...
 
     async def _bezier_move_to(self, locator: Locator) -> bool:
         """Move mouse to the locator via Bézier curve. Returns True if move succeeded."""
@@ -90,7 +102,7 @@ class ClickInteractMixin:
                 "click at the viewport edge."
             )
 
-    async def _bezier_click(self, locator: Locator, ref: str, healed_msg: str) -> str:
+    async def _bezier_click(self, locator: Locator, ref: str) -> str:
         """Click with Bézier mouse trajectory (CAREFUL mode only).
 
         Uses low-level mouse API to preserve the Bézier path that locator.click()
@@ -100,11 +112,11 @@ class ClickInteractMixin:
             await self._guard_native_click(locator)
             delay = click_delay(self._humanize)
             await locator.click(delay=delay, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Clicked {ref}{healed_msg}"
+            return f"Clicked {ref}"
 
         delay_ms = click_delay(self._humanize)
         await self._page.mouse.down()
         await asyncio.sleep(delay_ms / 1000.0)
         await self._page.mouse.up()
 
-        return f"Clicked {ref}{healed_msg}"
+        return f"Clicked {ref}"

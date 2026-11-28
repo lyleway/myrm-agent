@@ -18,7 +18,7 @@ from myrm_agent_harness.toolkits.browser.tools.execute_script import _SCRIPT_TIM
 @pytest.fixture
 def session() -> MagicMock:
     stub = MagicMock()
-    stub.get_all_refs.return_value = {"e1": RefInfo(role="button", name="OK", nth=0)}
+    stub.get_all_refs.return_value = {"e1": RefInfo(role="button", name="OK")}
     stub.notify_progress = AsyncMock()
     stub.interact = AsyncMock(return_value="done")
     return stub

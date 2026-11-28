@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     from patchright.async_api import Page
 
     from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig
+    from myrm_agent_harness.toolkits.browser.session.ref_table import RefTable
 
 
 class CoordInteractMixin:
@@ -47,6 +48,7 @@ class CoordInteractMixin:
     # Provided by Interactor and ScrollHumanizeMixin; declared so the mixin type-checks on its own.
     _page: Page
     _humanize: HumanizeConfig
+    _table: RefTable
     _mouse_x: float
     _mouse_y: float
 
@@ -95,6 +97,9 @@ class CoordInteractMixin:
                 f"Coordinates ({x}, {y}) out of viewport bounds ({vw}×{vh}). "
                 "Use coordinates within the visible viewport area."
             )
+
+        # What the last snapshot saw blocked is stale once the page is acted on.
+        self._table.clear_blocked()
 
         if action == "click":
             if self._humanize.enable_bezier_mouse:

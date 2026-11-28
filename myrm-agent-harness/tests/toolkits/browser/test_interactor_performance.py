@@ -11,6 +11,7 @@ pytestmark = pytest.mark.xdist_group("browser_perf")
 
 from myrm_agent_harness.toolkits.browser.session import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 
 @pytest.fixture
@@ -29,20 +30,20 @@ def mock_page() -> MagicMock:
 def sample_refs() -> dict[str, RefInfo]:
     """Create sample refs."""
     return {
-        "e0": RefInfo(role="button", name="Submit", nth=0),
-        "e1": RefInfo(role="textbox", name="Email", nth=0),
-        "e2": RefInfo(role="checkbox", name="Subscribe", nth=0),
+        "e0": RefInfo(role="button", name="Submit"),
+        "e1": RefInfo(role="textbox", name="Email"),
+        "e2": RefInfo(role="checkbox", name="Subscribe"),
     }
 
 
 @pytest.fixture
 def interactor(mock_page: MagicMock, sample_refs: dict[str, RefInfo]) -> Interactor:
     """Create Interactor instance."""
-    return Interactor(mock_page, sample_refs)
+    return make_interactor(mock_page, sample_refs)
 
 
 @pytest.mark.asyncio
-async def test_performance_simple_actions(interactor: Interactor) -> None:
+async def test_performance_simple_actions(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test performance of simple actions (click/fill/check)."""
     mock_locator = AsyncMock()
     mock_locator.click = AsyncMock()
@@ -50,10 +51,7 @@ async def test_performance_simple_actions(interactor: Interactor) -> None:
     mock_locator.check = AsyncMock()
     mock_locator.get_attribute.return_value = "text"
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         # Warm up
         await interactor.interact("click", "e0")
 
@@ -110,10 +108,7 @@ async def test_performance_special_actions(interactor: Interactor) -> None:
     mock_page.evaluate = AsyncMock(side_effect=mock_evaluate)
     mock_page.mouse.wheel = AsyncMock(side_effect=mock_wheel)
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         # Benchmark: 500 iterations
         iterations = 500
         start = time.perf_counter()
@@ -143,7 +138,7 @@ async def test_memory_efficiency(interactor: Interactor) -> None:
 
     # Measure Interactor instance size
     instance_size = sys.getsizeof(interactor)
-    refs_size = sys.getsizeof(interactor._refs)
+    refs_size = sys.getsizeof(dict(interactor.refs.items()))
 
     print(f"\n{'=' * 60}")
     print("Memory Efficiency:")
@@ -162,7 +157,7 @@ async def test_memory_efficiency(interactor: Interactor) -> None:
 
 
 @pytest.mark.asyncio
-async def test_concurrent_interactions(interactor: Interactor) -> None:
+async def test_concurrent_interactions(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test concurrent interaction performance."""
     mock_locator = AsyncMock()
     mock_locator.click = AsyncMock()
@@ -170,10 +165,7 @@ async def test_concurrent_interactions(interactor: Interactor) -> None:
     mock_locator.check = AsyncMock()
     mock_locator.get_attribute.return_value = "text"
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         # Simulate Agent performing 10 concurrent interactions
         start = time.perf_counter()
 

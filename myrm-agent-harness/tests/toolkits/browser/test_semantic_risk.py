@@ -18,7 +18,7 @@ from myrm_agent_harness.toolkits.browser.tools._semantic_risk import (
 
 
 def _ref(role: str = "button", name: str = "Submit") -> RefInfo:
-    return RefInfo(role=role, name=name, nth=None)
+    return RefInfo(role=role, name=name)
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -271,7 +271,7 @@ def test_empty_name_safe():
 
 
 def test_none_nth_handled():
-    ref = RefInfo(role="button", name="Delete", nth=None)
+    ref = RefInfo(role="button", name="Delete")
     verdict = classify_interaction_risk("click", ref)
     assert verdict.level is SemanticRiskLevel.HIGH
 
@@ -280,7 +280,7 @@ def test_with_bbox_and_position():
     from myrm_agent_harness.toolkits.browser.snapshot.aria_types import BBox
 
     bbox = BBox(10, 20, 100, 50, 60, 45, 10, 20, 1920, 1080)
-    ref = RefInfo(role="button", name="Terminate Instance", nth=0, bbox=bbox, position="at top-right")
+    ref = RefInfo(role="button", name="Terminate Instance", bbox=bbox, position="at top-right")
     verdict = classify_interaction_risk("click", ref)
     assert verdict.level is SemanticRiskLevel.HIGH
 
