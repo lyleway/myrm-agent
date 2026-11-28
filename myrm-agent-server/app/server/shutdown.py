@@ -18,7 +18,7 @@
 - safe_shutdown_observability: 安全关闭 OpenTelemetry
 
 [POS]
-应用关闭辅助层。提供各组件的安全关闭函数，所有函数捕获异常不抛出，确保 shutdown 流程不中断。
+应用关闭辅助层。提供各组件的关闭函数：`_shutdown` 单独等待的 `safe_drain_compact_runs` 与 `safe_close_model_transport` 自己捕获并记录失败；其余函数在 `asyncio.gather(..., return_exceptions=True)` 里运行，失败由 `_shutdown` 收集并记录，所以任一组件失败都不会中断 shutdown 流程。
 """
 
 from __future__ import annotations

@@ -18,6 +18,7 @@ import httpx
 import pytest
 from myrm_agent_harness.toolkits.llms.transport.errors import LLMResponseError
 
+from app.core.utils.errors import StandardHTTPException
 from app.schemas.responses import BusinessCode
 from app.services.chat.compact import run as compact_run
 from app.services.chat.compact._types import CompactReason, CompactResult
@@ -331,6 +332,31 @@ async def test_a_run_cancelled_before_it_began_is_failed_too(compaction: _Compac
 
     assert run.state is CompactRunState.FAILED
     assert compaction.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_run_whose_task_crashed_is_a_failed_run_and_the_crash_is_logged(
+    compaction: _Compaction, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The bookkeeping of a failure is what breaks, so the task ends with an error instead of recording one."""
+    record_failure = compact_run._fail
+    breaks = [RuntimeError("the failure could not be recorded")]
+
+    def fail(run: CompactRun, error: StandardHTTPException) -> None:
+        if breaks:
+            raise breaks.pop()
+        record_failure(run, error)
+
+    compaction.finish(RuntimeError("provider down"))
+    with patch.object(compact_run, "_fail", new=fail), caplog.at_level(logging.ERROR, logger=compact_run.logger.name):
+        run = await _ended(start_compact_run("chat-1", ""))
+
+    assert run.state is CompactRunState.FAILED
+    assert run.failure is not None
+    assert (run.failure.status_code, run.failure.code) == (500, BusinessCode.INTERNAL_ERROR.value)
+    assert "interrupted" in run.failure.message
+    assert "Manual compaction run for chat chat-1 crashed" in caplog.text
+    assert "the failure could not be recorded" in caplog.text
 
 
 @pytest.mark.asyncio

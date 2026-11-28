@@ -16,6 +16,8 @@ from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind impo
     workspace_storage_fs_root_strict,
 )
 
+from app.services.chat.compact import run as compact_run
+from app.services.chat.compact.run import CompactRun, get_compact_run
 from tests.support.process_state_isolation import forget_tasks_of_closed_loops
 
 
@@ -105,3 +107,15 @@ def test_the_test_after_it_finds_the_uvicorn_loggers_as_they_were() -> None:
         pytest.skip("the test before it did not run")
 
     assert _uvicorn_logger_state() == _uvicorn_state_before_the_first[-1]
+
+
+# Another pair: the first leaves a manual compaction run in the process-wide registry, the second finds the registry empty.
+def test_a_test_leaves_a_compaction_run_in_the_registry() -> None:
+    run = CompactRun(chat_id="chat-1", focus_topic="")
+    compact_run._runs[run.run_id] = run
+
+    assert get_compact_run("chat-1", run.run_id) is run
+
+
+def test_the_test_after_it_finds_the_compaction_registry_empty() -> None:
+    assert compact_run._runs == {}
