@@ -1,8 +1,9 @@
 /**
+ * [INPUT] hooks/settings::useStoredConfig (POS: 已存配置读到才返回，卡片据此渲染)
  * [INPUT] services/config::getConfigSyncManager (POS: 配置同步管理器)
  * [INPUT] primitives/switch, input, button (POS: Shadcn UI 基础组件)
  * [OUTPUT] BrowserProxyCard: Browser proxy configuration card for Settings
- * [POS] 浏览器代理配置卡片。支持输入代理URL列表、测试连接、加密保存。
+ * [POS] 浏览器代理配置卡片。支持输入代理URL列表、测试连接、加密保存；已存配置读到后才渲染，读不到则不渲染。
  */
 
 'use client';
@@ -13,6 +14,7 @@ import { IconShield, IconCheck, IconLoader, IconAlertTriangle } from '@/componen
 import { Switch } from '@/components/primitives/switch';
 import { Button } from '@/components/primitives/button';
 import { getConfigSyncManager, type BrowserProxyConfigValue } from '@/services/config';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import { toast } from '@/hooks/shared/useToast';
 import { apiRequest } from '@/lib/api';
 
@@ -23,31 +25,15 @@ const DEFAULT_CONFIG: BrowserProxyConfigValue = {
 
 type TestStatus = 'idle' | 'testing' | 'success' | 'failed';
 
-const BrowserProxyCard = memo(() => {
+const BrowserProxyForm = memo(({ stored }: { stored: BrowserProxyConfigValue | null }) => {
   const t = useTranslations('settings.browserProxy');
-  const [config, setConfig] = useState<BrowserProxyConfigValue>(DEFAULT_CONFIG);
-  const [proxyText, setProxyText] = useState('');
+  const [config, setConfig] = useState<BrowserProxyConfigValue>(() => ({ ...DEFAULT_CONFIG, ...stored }));
+  const [proxyText, setProxyText] = useState(() => config.proxies.join('\n'));
   const [testStatus, setTestStatus] = useState<TestStatus>('idle');
   const [testMessage, setTestMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => {
-    try {
-      const syncManager = getConfigSyncManager();
-      const record = syncManager.get('browserProxy');
-      if (record) {
-        const loaded = { ...DEFAULT_CONFIG, ...(record as BrowserProxyConfigValue) };
-        setConfig(loaded);
-        setProxyText(loaded.proxies.join('\n'));
-      }
-    } catch {
-      // Not yet configured
-    } finally {
-      setIsLoading(false);
-    }
-    return () => clearTimeout(debounceRef.current);
-  }, []);
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   const handleSave = useCallback(
     (patch: Partial<BrowserProxyConfigValue>) => {
@@ -100,10 +86,6 @@ const BrowserProxyCard = memo(() => {
     }
   }, []);
 
-  if (isLoading) {
-    return null;
-  }
-
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between px-2">
@@ -153,6 +135,13 @@ const BrowserProxyCard = memo(() => {
       )}
     </section>
   );
+});
+
+BrowserProxyForm.displayName = 'BrowserProxyForm';
+
+const BrowserProxyCard = memo(() => {
+  const stored = useStoredConfig('browserProxy');
+  return stored === undefined ? null : <BrowserProxyForm stored={stored} />;
 });
 
 BrowserProxyCard.displayName = 'BrowserProxyCard';

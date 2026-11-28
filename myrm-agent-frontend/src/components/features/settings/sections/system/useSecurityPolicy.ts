@@ -11,28 +11,13 @@ import type {
 } from '@/services/config/types';
 import { flattenPermissions, buildPermissions, DEFAULT_CONFIG, deriveCapabilityMatrix } from './securityPolicyUtils';
 import { useManagedPolicyEffective } from '@/hooks/useManagedPolicyEffective';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import { useCapabilityRulesPolicy } from './useCapabilityRulesPolicy';
 import { useNetworkCommandPolicy } from './useNetworkCommandPolicy';
-import { parseProfileConfig, parseNLGeneratedConfig } from './securityProfileUtils';
+import type { SecuritySaveOverrides } from './securityProfileUtils';
+import { useSecurityProfileApply } from './useSecurityProfileApply';
 
 const syncManager = getConfigSyncManager();
-
-export interface SecuritySaveOverrides {
-  rules?: PermissionRuleConfig[];
-  capabilityMatrix?: Record<string, PermissionAction>;
-  timeout?: number;
-  pathPolicy?: PathPolicyConfig;
-  behavior?: 'deny' | 'allow';
-  domains?: string[];
-  blockedDomains?: string[];
-  cmdDenylist?: string[];
-  hitl?: boolean;
-  injection?: 'log_only' | 'fail_closed';
-  planConfirm?: boolean;
-  yoloMode?: boolean;
-  autoReview?: boolean;
-  autoReviewModelStr?: string | null;
-}
 
 export function useSecurityPolicy(t: (key: string, fallback?: Record<string, string>) => string) {
   const [timeout, setTimeout] = useState(DEFAULT_CONFIG.approvalTimeoutSeconds);
@@ -124,33 +109,38 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
     autoReviewModel,
   };
 
-  // mount-only 载入缓存安全配置；setter 均为 useState 稳定引用，deps 恒不变保持一次性执行语义
+  // The form starts from the stored policy and stays unloaded until the manager knows it: an edit made on the defaults
+  // would be saved over the stored rules, allowlists, trusted roots and injection policy. The setters are stable
+  // `useState` references, so the effect runs once, when the stored value becomes known.
+  const stored = useStoredConfig('securityConfig');
   const { setRules, setCapabilityMatrix } = capabilityRules;
   const { setNetworkAllowlist, setNetworkBlocklist, setCommandDenylist, setDomainHitlEnabled } = networkCommand;
   useEffect(() => {
-    const cached = syncManager.get('securityConfig') as SecurityConfigValue | null;
-    if (cached) {
-      const flattened = flattenPermissions(cached.permissions ?? DEFAULT_CONFIG.permissions);
+    if (stored === undefined) {
+      return;
+    }
+    if (stored) {
+      const flattened = flattenPermissions(stored.permissions ?? DEFAULT_CONFIG.permissions);
       setRules(flattened);
-      setCapabilityMatrix(deriveCapabilityMatrix(cached.capabilityMatrix, flattened));
-      setTimeout(cached.approvalTimeoutSeconds);
-      setTimeoutBehavior(cached.approvalTimeoutBehavior ?? 'deny');
-      setAllowedRoots(cached.pathPolicy?.allowedRoots ?? []);
-      setNetworkAllowlist(cached.networkAllowlist ?? []);
-      setNetworkBlocklist(cached.networkBlocklist ?? []);
-      setCommandDenylist(cached.commandDenylist ?? []);
-      setDomainHitlEnabled(cached.domainHitlEnabled ?? false);
-      setInjectionPolicy(cached.injectionPolicy ?? 'log_only');
-      setPlanConfirmEnabled(cached.planConfirmEnabled ?? false);
-      setYoloModeEnabled(cached.yoloModeEnabled ?? false);
-      setAutoReviewEnabled(cached.autoReviewEnabled ?? true);
-      if (cached.autoReviewModel) {
-        const parts = cached.autoReviewModel.split('/');
+      setCapabilityMatrix(deriveCapabilityMatrix(stored.capabilityMatrix, flattened));
+      setTimeout(stored.approvalTimeoutSeconds);
+      setTimeoutBehavior(stored.approvalTimeoutBehavior ?? 'deny');
+      setAllowedRoots(stored.pathPolicy?.allowedRoots ?? []);
+      setNetworkAllowlist(stored.networkAllowlist ?? []);
+      setNetworkBlocklist(stored.networkBlocklist ?? []);
+      setCommandDenylist(stored.commandDenylist ?? []);
+      setDomainHitlEnabled(stored.domainHitlEnabled ?? false);
+      setInjectionPolicy(stored.injectionPolicy ?? 'log_only');
+      setPlanConfirmEnabled(stored.planConfirmEnabled ?? false);
+      setYoloModeEnabled(stored.yoloModeEnabled ?? false);
+      setAutoReviewEnabled(stored.autoReviewEnabled ?? true);
+      if (stored.autoReviewModel) {
+        const parts = stored.autoReviewModel.split('/');
         if (parts.length === 2) {
           setAutoReviewModel({ providerId: parts[0], model: parts[1] });
         } else {
-          const mountModels = useProviderStore.getState().getEnabledModels();
-          const found = mountModels.find((m) => m.model === cached.autoReviewModel);
+          const knownModels = useProviderStore.getState().getEnabledModels();
+          const found = knownModels.find((m) => m.model === stored.autoReviewModel);
           if (found) {
             setAutoReviewModel({ providerId: found.providerId, model: found.model });
           }
@@ -162,8 +152,16 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
       setCapabilityMatrix(deriveCapabilityMatrix(undefined, defaultRules));
     }
     setLoaded(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only 快照载入，模型表取 mount 时刻值而非响应式订阅
-  }, [setRules, setCapabilityMatrix, setNetworkAllowlist, setNetworkBlocklist, setCommandDenylist, setDomainHitlEnabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the model list is read once, as the stored policy is applied, not subscribed to
+  }, [
+    stored,
+    setRules,
+    setCapabilityMatrix,
+    setNetworkAllowlist,
+    setNetworkBlocklist,
+    setCommandDenylist,
+    setDomainHitlEnabled,
+  ]);
 
   useEffect(() => {
     const syncYoloFromConfig = () => {
@@ -284,71 +282,21 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
     [save, t],
   );
 
-  const handleProfileSelect = useCallback(
-    (profile: { configJson: Record<string, unknown> }) => {
-      const parsed = parseProfileConfig(profile.configJson);
-
-      if (parsed.rules && parsed.derivedMatrix) {
-        capabilityRules.setRules(parsed.rules);
-        capabilityRules.setCapabilityMatrix(parsed.derivedMatrix);
-      }
-      setAllowedRoots(parsed.roots);
-      if (parsed.timeout !== undefined) {setTimeout(parsed.timeout);}
-      if (parsed.behavior) {setTimeoutBehavior(parsed.behavior);}
-      if (parsed.domains) {networkCommand.setNetworkAllowlist(parsed.domains);}
-      if (parsed.blockedDomains) {networkCommand.setNetworkBlocklist(parsed.blockedDomains);}
-      if (parsed.cmdDenylist) {networkCommand.setCommandDenylist(parsed.cmdDenylist);}
-      if (parsed.hitl !== undefined) {networkCommand.setDomainHitlEnabled(parsed.hitl);}
-      if (parsed.injection !== undefined) {setInjectionPolicy(parsed.injection);}
-      if (parsed.planConfirm !== undefined) {setPlanConfirmEnabled(parsed.planConfirm);}
-      if (parsed.yoloMode !== undefined) {setYoloModeEnabled(parsed.yoloMode);}
-      if (parsed.autoReview !== undefined) {setAutoReviewEnabled(parsed.autoReview);}
-
-      save({
-        rules: parsed.rules,
-        capabilityMatrix: parsed.capabilityMatrix,
-        pathPolicy: parsed.roots.length > 0 ? { allowedRoots: parsed.roots } : undefined,
-        timeout: parsed.timeout,
-        behavior: parsed.behavior,
-        domains: parsed.domains,
-        blockedDomains: parsed.blockedDomains,
-        cmdDenylist: parsed.cmdDenylist,
-        hitl: parsed.hitl,
-        injection: parsed.injection,
-        planConfirm: parsed.planConfirm,
-        yoloMode: parsed.yoloMode,
-        autoReview: parsed.autoReview,
-      });
-
-      toast.success(t('profile.loaded'));
+  const { handleProfileSelect, handleNLApply } = useSecurityProfileApply({
+    capabilityRules,
+    networkCommand,
+    save,
+    t,
+    form: {
+      setAllowedRoots,
+      setTimeoutSeconds: setTimeout,
+      setTimeoutBehavior,
+      setInjectionPolicy,
+      setPlanConfirmEnabled,
+      setYoloModeEnabled,
+      setAutoReviewEnabled,
     },
-    [capabilityRules, networkCommand, save, t],
-  );
-
-  const handleNLApply = useCallback(
-    (generated: Record<string, unknown>) => {
-      const parsed = parseNLGeneratedConfig(generated);
-
-      if (parsed.rules) {capabilityRules.setRules(parsed.rules);}
-      if (parsed.roots) {setAllowedRoots(parsed.roots);}
-      if (parsed.domains) {networkCommand.setNetworkAllowlist(parsed.domains);}
-      if (parsed.blockedDomains) {networkCommand.setNetworkBlocklist(parsed.blockedDomains);}
-      if (parsed.cmdDenylist) {networkCommand.setCommandDenylist(parsed.cmdDenylist);}
-      if (parsed.hitl !== undefined) {networkCommand.setDomainHitlEnabled(parsed.hitl);}
-      if (parsed.planConfirm !== undefined) {setPlanConfirmEnabled(parsed.planConfirm);}
-
-      save({
-        rules: parsed.rules,
-        pathPolicy: parsed.roots ? { allowedRoots: parsed.roots } : undefined,
-        domains: parsed.domains,
-        blockedDomains: parsed.blockedDomains,
-        cmdDenylist: parsed.cmdDenylist,
-        hitl: parsed.hitl,
-        planConfirm: parsed.planConfirm,
-      });
-    },
-    [capabilityRules, networkCommand, save],
-  );
+  });
 
   return {
     rules: capabilityRules.rules,

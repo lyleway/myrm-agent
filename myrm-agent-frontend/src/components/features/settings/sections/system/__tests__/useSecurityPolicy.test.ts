@@ -1,11 +1,12 @@
 import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useSecurityPolicy } from '../useSecurityPolicy';
 import { toast } from '@/lib/utils/toast';
 
-const { mockSet, mockGet, mockSubscribe } = vi.hoisted(() => ({
+const { mockSet, mockGet, mockEnsureKeyLoaded, mockSubscribe } = vi.hoisted(() => ({
   mockSet: vi.fn(),
-  mockGet: vi.fn(() => Promise.resolve(null)),
+  mockGet: vi.fn((_key: string): unknown => null),
+  mockEnsureKeyLoaded: vi.fn(async (_key: string) => true),
   mockSubscribe: vi.fn(() => () => {}),
 }));
 
@@ -21,6 +22,7 @@ vi.mock('@/services/config', () => ({
   getConfigSyncManager: () => ({
     set: mockSet,
     get: mockGet,
+    ensureKeyLoaded: mockEnsureKeyLoaded,
     subscribe: mockSubscribe,
   }),
 }));
@@ -220,5 +222,87 @@ describe('useSecurityPolicy – capability surface matrix', () => {
         capabilityMatrix: autonomousPreset,
       }),
     );
+  });
+});
+
+describe('useSecurityPolicy – stored policy', () => {
+  const STORED = {
+    permissions: {},
+    approvalTimeoutSeconds: 123,
+    approvalTimeoutBehavior: 'allow',
+    pathPolicy: { allowedRoots: ['/srv/trusted'] },
+    commandDenylist: ['rm -rf /stored*'],
+    injectionPolicy: 'fail_closed',
+    planConfirmEnabled: true,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    mockGet.mockImplementation(() => null);
+    mockEnsureKeyLoaded.mockImplementation(async () => true);
+  });
+
+  it('stays unloaded until the manager has the stored policy, then shows it', async () => {
+    let known: (value: boolean) => void = () => {};
+    mockEnsureKeyLoaded.mockImplementation(() => new Promise<boolean>((resolve) => (known = resolve)));
+    mockGet.mockImplementation(() => STORED);
+
+    const { result } = renderHook(() => useSecurityPolicy(t));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.loaded).toBe(false);
+
+    await act(async () => {
+      known(true);
+    });
+
+    expect(mockEnsureKeyLoaded).toHaveBeenCalledWith('securityConfig');
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.timeout).toBe(123);
+    expect(result.current.allowedRoots).toEqual(['/srv/trusted']);
+    expect(result.current.injectionPolicy).toBe('fail_closed');
+    expect(result.current.planConfirmEnabled).toBe(true);
+  });
+
+  it('keeps the stored fields an edit did not touch', async () => {
+    mockGet.mockImplementation(() => STORED);
+    const { result } = await setupHook();
+
+    act(() => {
+      result.current.handleAddCommandPattern('git push --force*');
+    });
+
+    expect(mockSet).toHaveBeenCalledWith(
+      'securityConfig',
+      expect.objectContaining({
+        approvalTimeoutSeconds: 123,
+        approvalTimeoutBehavior: 'allow',
+        pathPolicy: { allowedRoots: ['/srv/trusted'] },
+        injectionPolicy: 'fail_closed',
+        planConfirmEnabled: true,
+        commandDenylist: ['rm -rf /stored*', 'git push --force*'],
+      }),
+    );
+  });
+
+  it('starts from the defaults when nothing is stored', async () => {
+    const { result } = await setupHook();
+
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.timeout).toBe(120);
+    expect(result.current.allowedRoots).toEqual([]);
+  });
+
+  it('stays unloaded, and saves nothing, when the manager could not read the stored policy', async () => {
+    mockEnsureKeyLoaded.mockImplementation(async () => false);
+
+    const { result } = await setupHook();
+
+    expect(result.current.loaded).toBe(false);
+    expect(mockSet).not.toHaveBeenCalled();
   });
 });

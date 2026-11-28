@@ -1,5 +1,6 @@
 /**
- * Web fetch remote escalation (L4) settings — collapsible block under Search settings.
+ * Web fetch remote escalation (L4) settings — collapsible block under Search settings. The block renders once the stored
+ * settings are known (`useStoredConfig`), so a first edit never saves defaults over them.
  */
 
 'use client';
@@ -12,6 +13,7 @@ import { Button } from '@/components/primitives/button';
 import { IconGlobe, IconLoader } from '@/components/features/icons/PremiumIcons';
 import { cn } from '@/lib/utils/classnameUtils';
 import { getConfigSyncManager, type WebFetchEscalationConfigValue } from '@/services/config';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import { toast } from '@/hooks/shared/useToast';
 import { apiRequest } from '@/lib/api';
 
@@ -29,49 +31,24 @@ const DEFAULT_CONFIG: WebFetchEscalationConfigValue = {
 
 type DebouncedField = 'jina' | 'firecrawlKey' | 'firecrawlBase';
 
-const WebFetchEscalationCard = memo(() => {
+const WebFetchEscalationForm = memo(({ stored }: { stored: WebFetchEscalationConfigValue | null }) => {
   const t = useTranslations('settings.webFetchEscalation');
   const [expanded, setExpanded] = useState(false);
-  const [config, setConfig] = useState<WebFetchEscalationConfigValue>(DEFAULT_CONFIG);
-  const configRef = useRef<WebFetchEscalationConfigValue>(DEFAULT_CONFIG);
-  const [jinaKeyText, setJinaKeyText] = useState('');
-  const [firecrawlKeyText, setFirecrawlKeyText] = useState('');
-  const [firecrawlBaseText, setFirecrawlBaseText] = useState('');
-  const [isReady, setIsReady] = useState(false);
+  const [config, setConfig] = useState<WebFetchEscalationConfigValue>(() => ({
+    ...DEFAULT_CONFIG,
+    ...stored,
+    firecrawl: { ...DEFAULT_CONFIG.firecrawl, ...stored?.firecrawl },
+  }));
+  const configRef = useRef<WebFetchEscalationConfigValue>(config);
+  const [jinaKeyText, setJinaKeyText] = useState(() => config.jinaApiKey ?? '');
+  const [firecrawlKeyText, setFirecrawlKeyText] = useState(() => config.firecrawl.api_key ?? '');
+  const [firecrawlBaseText, setFirecrawlBaseText] = useState(() => config.firecrawl.apiBase ?? '');
   const [verifying, setVerifying] = useState<'jina' | 'firecrawl' | null>(null);
   const debounceTimersRef = useRef<Partial<Record<DebouncedField, ReturnType<typeof setTimeout>>>>({});
 
   useEffect(() => {
-    let cancelled = false;
-    const syncManager = getConfigSyncManager();
-    // The manager fills its cache after the page has loaded (in the cloud, after the first screen), and a card that
-    // opens on the defaults saves them over the stored settings with its first edit. So it stays hidden until the
-    // stored value is known, and for good when it cannot be read.
-    void syncManager.ensureKeyLoaded('webFetchEscalation').then((known) => {
-      if (cancelled || !known) {
-        return;
-      }
-      const record = syncManager.get('webFetchEscalation');
-      if (record) {
-        const loaded: WebFetchEscalationConfigValue = {
-          ...DEFAULT_CONFIG,
-          ...record,
-          firecrawl: {
-            ...DEFAULT_CONFIG.firecrawl,
-            ...record.firecrawl,
-          },
-        };
-        configRef.current = loaded;
-        setConfig(loaded);
-        setJinaKeyText(loaded.jinaApiKey ?? '');
-        setFirecrawlKeyText(loaded.firecrawl.api_key ?? '');
-        setFirecrawlBaseText(loaded.firecrawl.apiBase ?? '');
-      }
-      setIsReady(true);
-    });
     const timers = debounceTimersRef.current;
     return () => {
-      cancelled = true;
       for (const timer of Object.values(timers)) {
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -149,10 +126,6 @@ const WebFetchEscalationCard = memo(() => {
       setVerifying(null);
     }
   };
-
-  if (!isReady) {
-    return null;
-  }
 
   return (
     <section className="rounded-2xl border border-border/60 bg-card/40 overflow-hidden">
@@ -334,6 +307,13 @@ const WebFetchEscalationCard = memo(() => {
       )}
     </section>
   );
+});
+
+WebFetchEscalationForm.displayName = 'WebFetchEscalationForm';
+
+const WebFetchEscalationCard = memo(() => {
+  const stored = useStoredConfig('webFetchEscalation');
+  return stored === undefined ? null : <WebFetchEscalationForm stored={stored} />;
 });
 
 WebFetchEscalationCard.displayName = 'WebFetchEscalationCard';

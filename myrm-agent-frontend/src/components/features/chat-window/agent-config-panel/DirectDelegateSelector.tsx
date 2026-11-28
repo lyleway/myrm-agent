@@ -1,10 +1,10 @@
 'use client';
 
-import { memo, useState, useEffect, useCallback } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { Zap } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { getConfigSyncManager, type ExternalAgentConfig } from '@/services/config';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import useChatStore from '@/store/useChatStore';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 
@@ -16,17 +16,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
  */
 const DirectDelegateSelector = memo(() => {
   const t = useTranslations('agent.configPanel');
-  const [agents, setAgents] = useState<ExternalAgentConfig[]>([]);
+  const stored = useStoredConfig('externalAgents');
+  // Nothing is offered until the saved agents are known, so a selector opened early is not left hidden for good.
+  const agents = useMemo(() => (stored?.agents ?? []).filter((a) => a.enabled), [stored]);
   const agentConfig = useChatStore((state) => state.agentConfig);
   const updateAgentConfig = useChatStore((state) => state.updateAgentConfig);
-
-  useEffect(() => {
-    const syncManager = getConfigSyncManager();
-    const val = syncManager.get('externalAgents');
-    if (val?.agents) {
-      setAgents(val.agents.filter((a) => a.enabled));
-    }
-  }, []);
 
   const selected = agentConfig?.forceExternalAgent || '__off__';
 

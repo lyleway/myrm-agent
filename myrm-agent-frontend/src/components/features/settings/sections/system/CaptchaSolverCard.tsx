@@ -1,8 +1,9 @@
 /**
+ * [INPUT] hooks/settings::useStoredConfig (POS: 已存配置读到才返回，卡片据此渲染)
  * [INPUT] services/config::getConfigSyncManager (POS: 配置同步管理器)
  * [INPUT] primitives/switch (POS: Shadcn UI 基础组件)
  * [OUTPUT] CaptchaSolverCard: CAPTCHA auto-solver configuration card for Settings
- * [POS] CAPTCHA 自动解决配置卡片。支持启用/禁用和 API Key 输入。
+ * [POS] CAPTCHA 自动解决配置卡片。支持启用/禁用和 API Key 输入；已存配置读到后才渲染，读不到则不渲染。
  */
 
 'use client';
@@ -12,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
 import { getConfigSyncManager, type CaptchaSolverConfigValue } from '@/services/config';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import { toast } from '@/hooks/shared/useToast';
 
 const DEFAULT_CONFIG: CaptchaSolverConfigValue = {
@@ -19,29 +21,13 @@ const DEFAULT_CONFIG: CaptchaSolverConfigValue = {
   api_key: '',
 };
 
-const CaptchaSolverCard = memo(() => {
+const CaptchaSolverForm = memo(({ stored }: { stored: CaptchaSolverConfigValue | null }) => {
   const t = useTranslations('settings.captchaSolver');
-  const [config, setConfig] = useState<CaptchaSolverConfigValue>(DEFAULT_CONFIG);
-  const [apiKeyText, setApiKeyText] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
+  const [config, setConfig] = useState<CaptchaSolverConfigValue>(() => ({ ...DEFAULT_CONFIG, ...stored }));
+  const [apiKeyText, setApiKeyText] = useState(() => config.api_key);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => {
-    try {
-      const syncManager = getConfigSyncManager();
-      const record = syncManager.get('captchaSolverConfig');
-      if (record) {
-        const loaded = { ...DEFAULT_CONFIG, ...(record as CaptchaSolverConfigValue) };
-        setConfig(loaded);
-        setApiKeyText(loaded.api_key);
-      }
-    } catch {
-      // Not yet configured
-    } finally {
-      setIsLoading(false);
-    }
-    return () => clearTimeout(debounceRef.current);
-  }, []);
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   const handleSave = useCallback(
     (patch: Partial<CaptchaSolverConfigValue>) => {
@@ -67,10 +53,6 @@ const CaptchaSolverCard = memo(() => {
     },
     [handleSave],
   );
-
-  if (isLoading) {
-    return null;
-  }
 
   return (
     <section className="space-y-4">
@@ -99,6 +81,13 @@ const CaptchaSolverCard = memo(() => {
       )}
     </section>
   );
+});
+
+CaptchaSolverForm.displayName = 'CaptchaSolverForm';
+
+const CaptchaSolverCard = memo(() => {
+  const stored = useStoredConfig('captchaSolverConfig');
+  return stored === undefined ? null : <CaptchaSolverForm stored={stored} />;
 });
 
 CaptchaSolverCard.displayName = 'CaptchaSolverCard';

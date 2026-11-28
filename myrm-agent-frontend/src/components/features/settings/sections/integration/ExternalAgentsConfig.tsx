@@ -55,6 +55,7 @@ import {
 } from './externalAgentModel';
 import { useExternalAgentAccounts } from './useExternalAgentAccounts';
 import { useExternalAgentCatalog } from './useExternalAgentCatalog';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import SettingsSection from '../SettingsSection';
 import { cn } from '@/lib/utils/classnameUtils';
 import { REVEAL_ON_HOVER } from '@/lib/utils/a11y';
@@ -74,6 +75,7 @@ const ExternalAgentsConfig = memo(() => {
   const [draft, setDraft] = useState<ExternalAgentDraft>(() => toDraft(DEFAULT_AGENT));
   const [deleteIndex, setDeleteIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const stored = useStoredConfig('externalAgents');
   const [isTesting, setIsTesting] = useState(false);
   const [authStatuses, setAuthStatuses] = useState<ExternalAgentAuthStatus[]>([]);
   const { accounts, refreshAccounts } = useExternalAgentAccounts();
@@ -107,19 +109,16 @@ const ExternalAgentsConfig = memo(() => {
     [authStatuses],
   );
 
+  // The list starts from the stored one and the section shows nothing else until the manager knows it: an agent added
+  // to a list that was not read yet would be saved over the stored agents.
   useEffect(() => {
-    (async () => {
-      try {
-        const config = syncManager.get('externalAgents');
-        if (config?.agents) {
-          setAgents(config.agents);
-        }
-      } catch {
-        // No config yet
-      } finally {
-        setIsLoading(false);
-      }
-    })();
+    if (stored !== undefined) {
+      setAgents(stored?.agents ?? []);
+      setIsLoading(false);
+    }
+  }, [stored]);
+
+  useEffect(() => {
     void refreshAuthStatuses();
     void refreshAccounts();
   }, [refreshAuthStatuses, refreshAccounts]);

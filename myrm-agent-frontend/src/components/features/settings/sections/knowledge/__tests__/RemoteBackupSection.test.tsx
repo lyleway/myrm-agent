@@ -18,7 +18,7 @@ vi.mock('next-intl', () => ({
 }));
 
 vi.mock('@/services/config', () => ({
-  getConfigSyncManager: () => ({ get: () => mocks.saved, set: mocks.set }),
+  getConfigSyncManager: () => ({ get: () => mocks.saved ?? null, ensureKeyLoaded: async () => true, set: mocks.set }),
 }));
 
 vi.mock('@/lib/api', () => ({ fetchWithTimeout: mocks.fetchWithTimeout }));
@@ -90,16 +90,17 @@ beforeEach(() => {
 });
 
 describe('before the cloud backup is switched on', () => {
-  it('says up front what the file does and does not protect', () => {
+  it('says up front what the file does and does not protect', async () => {
     render(<RemoteBackupSection />);
 
-    expect(screen.getByText('notePlain')).toBeInTheDocument();
+    expect(await screen.findByText('notePlain')).toBeInTheDocument();
     expect(screen.getByText('noteScope')).toBeInTheDocument();
     expect(screen.getByRole('switch')).not.toBeChecked();
   });
 
-  it('reaches out to nothing', () => {
+  it('reaches out to nothing', async () => {
     render(<RemoteBackupSection />);
+    await screen.findByText('notePlain');
 
     expect(mocks.fetchWithTimeout).not.toHaveBeenCalled();
   });
@@ -107,7 +108,7 @@ describe('before the cloud backup is switched on', () => {
   it('shows the form once it is switched on', async () => {
     render(<RemoteBackupSection />);
 
-    await userEvent.setup().click(screen.getByRole('switch', { name: 'enabled' }));
+    await userEvent.setup().click(await screen.findByRole('switch', { name: 'enabled' }));
 
     expect(screen.getByLabelText('webdavHost')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'testConnection' })).toBeInTheDocument();
@@ -196,6 +197,31 @@ describe('a storage that cannot be read', () => {
     expect(screen.getByText('2.0 KB · desktop')).toBeInTheDocument();
     expect(screen.queryByText('12.3 KB · laptop')).not.toBeInTheDocument();
   });
+
+  it('says it is reading again until the answer arrives', async () => {
+    const user = userEvent.setup();
+    mocks.saved = configured();
+    render(<RemoteBackupSection />);
+    await screen.findByText('12.3 KB · laptop');
+
+    let release: (response: Response) => void = () => undefined;
+    serve({
+      list: () =>
+        new Promise<Response>((resolve) => {
+          release = resolve;
+        }),
+    });
+    await user.click(screen.getByRole('button', { name: 'refreshList' }));
+
+    expect(screen.getByRole('button', { name: 'refreshList' })).toBeDisabled();
+
+    await act(async () => {
+      release(reply({ files: [FILE_B] }));
+    });
+
+    expect(await screen.findByText('2.0 KB · desktop')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'refreshList' })).toBeEnabled();
+  });
 });
 
 describe('backing up now', () => {
@@ -234,6 +260,22 @@ describe('backing up now', () => {
     await waitFor(() => expect(mocks.toast.success).toHaveBeenCalledWith('backupSuccess'));
     await waitFor(() => expect(callsTo('list')).toHaveLength(2));
     expect(callsTo('auto-status')).toHaveLength(2);
+  });
+
+  it('stops showing a status it could not read again', async () => {
+    const user = userEvent.setup();
+    mocks.saved = configured({ autoSync: true });
+    render(<RemoteBackupSection />);
+    await screen.findByText('statusLastBackup');
+
+    serve({
+      'auto-status': () => {
+        throw new Error('network down');
+      },
+    });
+    await user.click(screen.getByRole('button', { name: 'triggerBackup' }));
+
+    await waitFor(() => expect(screen.queryByText('statusLastBackup')).not.toBeInTheDocument());
   });
 
   it('falls back to a generic failure when the request itself failed', async () => {

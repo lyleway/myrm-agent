@@ -8,7 +8,7 @@ const configStore = new Map<string, WebFetchEscalationConfigValue>();
 const setConfigMock = vi.fn((key: string, value: WebFetchEscalationConfigValue) => {
   configStore.set(key, value);
 });
-const getConfigMock = vi.fn((key: string) => configStore.get(key));
+const getConfigMock = vi.fn((key: string) => configStore.get(key) ?? null);
 const ensureKeyLoadedMock = vi.fn(async (_key: string) => true);
 
 const stableT = (key: string) => key;

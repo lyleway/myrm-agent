@@ -1,5 +1,23 @@
-import type { PermissionAction } from '@/services/config/types';
+import type { PathPolicyConfig, PermissionAction, PermissionRuleConfig } from '@/services/config/types';
 import { flattenPermissions, deriveCapabilityMatrix } from './securityPolicyUtils';
+
+/** What a save changes on top of the form state; an unset field keeps the form's value, and `pathPolicy` set to `undefined` removes the saved roots. */
+export interface SecuritySaveOverrides {
+  rules?: PermissionRuleConfig[];
+  capabilityMatrix?: Record<string, PermissionAction>;
+  timeout?: number;
+  pathPolicy?: PathPolicyConfig;
+  behavior?: 'deny' | 'allow';
+  domains?: string[];
+  blockedDomains?: string[];
+  cmdDenylist?: string[];
+  hitl?: boolean;
+  injection?: 'log_only' | 'fail_closed';
+  planConfirm?: boolean;
+  yoloMode?: boolean;
+  autoReview?: boolean;
+  autoReviewModelStr?: string | null;
+}
 
 export function parseProfileConfig(configJson: Record<string, unknown>) {
   const perms = configJson.permissions as

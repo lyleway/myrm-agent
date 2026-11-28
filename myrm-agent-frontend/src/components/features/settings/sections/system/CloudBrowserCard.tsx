@@ -1,13 +1,14 @@
 /**
+ * [INPUT] hooks/settings::useStoredConfig (POS: 已存配置读到才返回，卡片据此渲染)
  * [INPUT] services/config::getConfigSyncManager (POS: 配置同步管理器)
  * [INPUT] primitives/select, switch, input, button (POS: Shadcn UI 基础组件)
  * [OUTPUT] CloudBrowserCard: Cloud browser provider configuration card for Settings
- * [POS] 云浏览器服务商配置卡片。支持选择 Provider、输入 API Key、测试连接。
+ * [POS] 云浏览器服务商配置卡片。支持选择 Provider、输入 API Key、测试连接；已存配置读到后才渲染，读不到则不渲染。
  */
 
 'use client';
 
-import { memo, useState, useEffect, useCallback } from 'react';
+import { memo, useState, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { IconGlobe, IconCheck, IconLoader, IconAlertTriangle } from '@/components/features/icons/PremiumIcons';
 import { Switch } from '@/components/primitives/switch';
@@ -19,6 +20,7 @@ import {
   type BrowserCloudProviderConfigValue,
   type BrowserCloudProviderType,
 } from '@/services/config';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import { toast } from '@/hooks/shared/useToast';
 import { apiRequest } from '@/lib/api';
 
@@ -38,26 +40,11 @@ const DEFAULT_CONFIG: BrowserCloudProviderConfigValue = {
 
 type TestStatus = 'idle' | 'testing' | 'success' | 'failed';
 
-const CloudBrowserCard = memo(() => {
+const CloudBrowserForm = memo(({ stored }: { stored: BrowserCloudProviderConfigValue | null }) => {
   const t = useTranslations('settings.cloudBrowser');
-  const [config, setConfig] = useState<BrowserCloudProviderConfigValue>(DEFAULT_CONFIG);
+  const [config, setConfig] = useState<BrowserCloudProviderConfigValue>(() => ({ ...DEFAULT_CONFIG, ...stored }));
   const [testStatus, setTestStatus] = useState<TestStatus>('idle');
   const [testMessage, setTestMessage] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    try {
-      const syncManager = getConfigSyncManager();
-      const record = syncManager.get('browserCloudProvider');
-      if (record) {
-        setConfig({ ...DEFAULT_CONFIG, ...(record as BrowserCloudProviderConfigValue) });
-      }
-    } catch {
-      // Not yet configured
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
 
   const handleSave = useCallback(
     (patch: Partial<BrowserCloudProviderConfigValue>) => {
@@ -94,10 +81,6 @@ const CloudBrowserCard = memo(() => {
       setTestMessage(err instanceof Error ? err.message : 'Network error');
     }
   }, []);
-
-  if (isLoading) {
-    return null;
-  }
 
   return (
     <section className="space-y-4">
@@ -184,6 +167,13 @@ const CloudBrowserCard = memo(() => {
       )}
     </section>
   );
+});
+
+CloudBrowserForm.displayName = 'CloudBrowserForm';
+
+const CloudBrowserCard = memo(() => {
+  const stored = useStoredConfig('browserCloudProvider');
+  return stored === undefined ? null : <CloudBrowserForm stored={stored} />;
 });
 
 CloudBrowserCard.displayName = 'CloudBrowserCard';
