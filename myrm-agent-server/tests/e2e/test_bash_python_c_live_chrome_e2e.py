@@ -16,7 +16,6 @@ In every node the number is in the rendered chat and in the stored answer.
 from __future__ import annotations
 
 import asyncio
-import json
 import random
 import sys
 import time
@@ -219,7 +218,6 @@ async def _drive_the_turn(chat: McpChatSession, chat_id: str, api_url: str, prin
     """
     started = time.monotonic()
     presses = 0
-    cards = 0
     last_click: object = None
     trace: list[str] = []
 
@@ -236,15 +234,7 @@ async def _drive_the_turn(chat: McpChatSession, chat_id: str, api_url: str, prin
         )
         if not trace or not trace[-1].endswith(seen):
             note(seen)
-        if int(str(state.get("queueLen") or 0)) != cards:
-            cards = int(str(state.get("queueLen") or 0))
-            held = http_json("GET", f"{api_url}/api/v1/security/allowlist/test/hitl-probe?chat_id={chat_id}")
-            pending = held.get("pending_interrupt_events") if isinstance(held, dict) else held
-            page = await chat.evaluate(_PAGE_DIAGNOSTIC_JS, intent=EvaluateIntent.BRIDGE_POLL)
-            note(
-                f"cards now {cards}: page={page}; pending={json.dumps(pending, default=str)[:1500]}; bash steps: {_outline(_stored_bash_steps(chat_id, api_url))}"
-            )
-        if approve and cards > 0:
+        if approve and int(str(state.get("queueLen") or 0)) > 0:
             clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
             if clicked != last_click:
                 note(f"approve -> {clicked}")
