@@ -30,6 +30,10 @@ COVERAGE_FLOORS: dict[str, float] = {
     "*/myrm_agent_harness/agent/_internals/_agent_helpers.py": 90.0,
     "*/myrm_agent_harness/agent/context_management/pipeline/engine.py": 90.0,
     "*/myrm_agent_harness/agent/context_management/pipeline/processors/active_tool_result_prune_processor.py": 90.0,
+    "*/myrm_agent_harness/toolkits/code_execution/python_program.py": 90.0,
+    "*/myrm_agent_harness/toolkits/code_execution/python_evidence.py": 90.0,
+    "*/myrm_agent_harness/toolkits/code_execution/python_extractor.py": 90.0,
+    "*/myrm_agent_harness/toolkits/code_execution/code_detector.py": 90.0,
 }
 
 

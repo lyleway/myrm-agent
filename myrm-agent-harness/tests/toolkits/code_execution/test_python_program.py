@@ -252,7 +252,10 @@ class TestAProgramIsTheWholeCommand:
 
     @pytest.mark.parametrize("command", ['python3 -c"print(1)"', "python3 -c'print(1)'", "python3 -cprint(1)"])
     def test_a_payload_attached_to_the_flag_is_left_to_the_shell(self, command):
-        """``-cprint(1)`` is one word to the shell, not the flag followed by a payload."""
+        """A payload attached to the flag is no payload after ``-c``.
+
+        Quoted, it is one word together with the flag; unquoted, the shell rejects ``-cprint(1)`` as a syntax error.
+        """
         assert read_python_program(command) is None
 
     @pytest.mark.parametrize(
