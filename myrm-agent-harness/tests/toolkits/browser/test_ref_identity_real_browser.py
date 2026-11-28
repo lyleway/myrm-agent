@@ -361,7 +361,7 @@ _QUOTED_KEY_NAMES = ("Q: A", 'Fiske\'s "Guide": volume 2', "Part 1 - Overview # 
 
 
 async def test_t15_names_that_make_the_browser_quote_the_whole_line_keep_their_refs() -> None:
-    """B2: an element whose name forces single-quoting is still in the ref table under its name and clicks itself."""
+    """E69: an element whose name forces single-quoting is still in the ref table under its name and clicks itself."""
     buttons = "".join(
         f'<button data-id="b{index}" onclick="log(this)">{html.escape(name)}</button>'
         for index, name in enumerate(_QUOTED_KEY_NAMES)
@@ -375,7 +375,7 @@ async def test_t15_names_that_make_the_browser_quote_the_whole_line_keep_their_r
 
 
 async def test_t16_max_depth_keeps_the_levels_below_the_root_and_the_refs_it_shows_still_click() -> None:
-    """B2: `max_depth=N` shows N levels below the document, and a ref shown at that depth is the ref of the full page."""
+    """E69: `max_depth=N` shows N levels below the document, and a ref shown at that depth is the ref of the full page."""
     body = (
         '<main><button data-id="top" onclick="log(this)">Top</button>'
         '<ul><li><button data-id="deep" onclick="log(this)">Deep</button></li></ul></main>'
@@ -395,7 +395,7 @@ async def test_t16_max_depth_keeps_the_levels_below_the_root_and_the_refs_it_sho
 async def test_t17_a_snapshot_of_part_of_the_page_taken_in_between_leaves_the_earlier_refs_usable(
     earlier_pages: int,
 ) -> None:
-    """E22 S11: refs accumulate per document, so a region or a depth limit in between does not invalidate a batch.
+    """E22 S11, E77: refs accumulate per document, so a region or a depth limit in between does not invalidate a batch.
 
     The browser resolves a ref against its latest snapshot only, and a region snapshot covers just that region: the
     refs outside it are brought back by one whole-page capture, while an element the page removed meanwhile still fails.
