@@ -1,14 +1,16 @@
 """Chrome LIVE E2E: the number a ``python3 -c`` program prints reaches the user, also when the bash tool first refuses the command.
 
 The user types one shell command into the composer; the program in it prints the product of two random numbers, which only
-a program that really ran can know. Two nodes run the turn through the real UI, the real server and a real provider:
+a program that really ran can know. Three nodes run the turn through the real UI, the real server and a real provider:
 
 - ``alone``: the command is the ``python3 -c`` program. The bash tool must run it and must not refuse it.
 - ``behind_touch``: the command creates a file and then runs the program (``touch <file> && python3 -c ...``). The bash tool
   does not run a ``python -c`` that is not the whole command: the chat stores that step as failed, with the refusal as its
   error, and the model has to send the two parts one by one, so the file exists in the chat's workspace afterwards.
+- ``behind_touch_asked``: the same turn with the approval mode on, the user pressing Approve on every card. The refusal comes
+  after the approval, so the user is asked for the refused command and again for what the model sends instead.
 
-Either way the number is in the rendered chat and in the stored answer.
+In every node the number is in the rendered chat and in the stored answer.
 """
 
 from __future__ import annotations
@@ -41,11 +43,13 @@ from dev_gate.contract import EvaluateIntent  # noqa: E402
 from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page  # noqa: E402
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
+from tests.support.hitl_live_e2e import pin_private_hitl_mode  # noqa: E402
 
 BASH_TOOL = "bash_code_execute_tool"
 REFUSAL = "Python inline execution: send `python -c` alone as the whole command"
 TURN_WITHIN_SECONDS = 240.0
 STORED_WITHIN_SECONDS = 60.0
+APPROVAL_PRESSES_AT_MOST = 8
 
 _AGENT_READY_JS = """(() => {
   const bridge = window.__MYRM_E2E_CHAT__;
@@ -67,11 +71,22 @@ _TURN_STATE_JS = """(() => {
     userCount: snap.userCount ?? 0,
     sample: String(snap.lastAssistantSample || '').slice(0, 300),
     rendered: shown.includes('__PRINTED__'),
+    queueLen: Number(window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.()?.queueLen ?? 0),
   };
 })()"""
 
+# Several parked calls share one dialog with an Approve All button; a lone call has its own Approve button.
+_CLICK_APPROVE_JS = """(() => {
+  const enabled = Array.from(document.querySelectorAll('button')).filter((btn) => !btn.disabled);
+  const labelled = (pattern) => enabled.find((btn) => pattern.test((btn.textContent || '').trim()));
+  const approve = labelled(/^(Approve All|全部批准)$/) ?? labelled(/^(Approve|批准)$/);
+  if (!approve) return { ok: false, err: 'approve-button-not-found' };
+  approve.click();
+  return { ok: true };
+})()"""
 
-def _create_agent(api_url: str) -> str:
+
+def _create_agent(api_url: str, *, yolo: bool) -> str:
     created = http_json(
         "POST",
         f"{api_url}/api/v1/user-agents",
@@ -85,7 +100,7 @@ def _create_agent(api_url: str) -> str:
             "skill_ids": [],
             "mcp_ids": [],
             "enabled_builtin_tools": ["code_execute"],
-            "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
+            "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()} if yolo else {},
         },
     )
     assert isinstance(created, dict)
@@ -182,26 +197,42 @@ async def _ready_chat(url: str) -> AsyncIterator[McpChatSession]:
         yield chat
 
 
-async def _wait_until_the_turn_shows(chat: McpChatSession, printed: str) -> None:
+async def _wait_until_the_turn_shows(chat: McpChatSession, printed: str, *, approve: bool) -> int:
+    """Wait until the page stops streaming with ``printed`` rendered; with ``approve`` on, press Approve as a user would.
+
+    Returns how many times Approve was pressed.
+    """
     deadline = time.monotonic() + TURN_WITHIN_SECONDS
+    presses = 0
     state: dict[str, object] = {}
     while time.monotonic() < deadline:
         heartbeat_once()
         raw = await chat.evaluate(_TURN_STATE_JS.replace("__PRINTED__", printed), intent=EvaluateIntent.BRIDGE_POLL)
         state = raw if isinstance(raw, dict) else {"value": raw}
+        if approve and int(str(state.get("queueLen") or 0)) > 0:
+            clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
+            if isinstance(clicked, dict) and clicked.get("ok") is True:
+                presses += 1
+                assert presses <= APPROVAL_PRESSES_AT_MOST, f"more approval presses than expected: {state}"
+                await asyncio.sleep(1.0)
+                continue
         if state.get("isStreaming") is False and int(str(state.get("userCount") or 0)) >= 1 and state.get("rendered") is True:
-            return
+            return presses
         await asyncio.sleep(1.5)
-    raise AssertionError(f"the rendered chat never showed {printed!r}: {state}")
+    raise AssertionError(f"the rendered chat never showed {printed!r}: state={state}; approval presses={presses}")
 
 
 @pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
-@pytest.mark.parametrize("behind_touch", [False, True], ids=["alone", "behind_touch"])
+@pytest.mark.parametrize(
+    ("behind_touch", "ask"),
+    [(False, False), (True, False), (True, True)],
+    ids=["alone", "behind_touch", "behind_touch_asked"],
+)
 async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live(
-    e2e_resource_ledger: E2EResourceLedger, behind_touch: bool
+    e2e_resource_ledger: E2EResourceLedger, behind_touch: bool, ask: bool
 ) -> None:
     if not wait_e2e_provider_ready():
         pytest.fail(
@@ -210,8 +241,11 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
 
     api_base = get_e2e_api_url()
     ui_base = get_e2e_ui_url().rstrip("/")
-    ensure_e2e_yolo_mode(api_url=api_base)
-    agent_id = _create_agent(api_base)
+    if ask:
+        pin_private_hitl_mode(api_base)
+    else:
+        ensure_e2e_yolo_mode(api_url=api_base)
+    agent_id = _create_agent(api_base, yolo=not ask)
     e2e_resource_ledger.register("agent", agent_id)
 
     left, right = random.randint(100, 999), random.randint(1000, 9999)
@@ -240,7 +274,7 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         e2e_resource_ledger.register("chat", resolved)
         await chat.navigate_to_chat(resolved, ui_base, timeout_sec=90.0)
 
-        await _wait_until_the_turn_shows(chat, printed)
+        presses = await _wait_until_the_turn_shows(chat, printed, approve=ask)
 
     assert printed in _stored_answer(resolved, api_base), "the stored answer lacks the line the program printed"
     steps = await _wait_stored(
@@ -249,6 +283,12 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         lambda found: bool(_refused(found)) if behind_touch else any(_code(step) == program for step in found),
     )
     refused = _refused(steps)
+    if ask:
+        # The refusal comes after the user's approval: one card for the refused command, at least one more for what the
+        # model sends instead.
+        assert presses >= 2, f"the user was asked {presses} time(s); steps: {_outline(steps)}"
+    else:
+        assert presses == 0, f"no card is expected with the approval mode off, got {presses}"
     if behind_touch:
         assert refused, f"the bash tool never refused the compound command: {_outline(steps)}"
         assert (workspace / file_name).exists(), (
