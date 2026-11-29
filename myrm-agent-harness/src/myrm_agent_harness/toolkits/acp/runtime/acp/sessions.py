@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without and how many extra folders
+- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without and which extra folders it runs with
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -63,8 +63,8 @@ class OpenedSession:
     notice: ContinuityStatus | None = None
     # The names of the MCP servers the agent runs this session without.
     mcp_left_out: tuple[str, ...] = ()
-    # How many of the turn's extra folders the agent runs this session without (it takes none).
-    roots_left_out: int = 0
+    # The extra folders the session runs with: all of the turn's, or none when the agent takes none.
+    roots: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +156,7 @@ class AgentSessions:
         """The ACP session of ``session_id``: the one the agent holds, the recorded one given back, or a fresh one.
 
         ``roots`` are the extra folders of the turn: the session runs with exactly those (an agent that did not
-        advertise ``additionalDirectories`` runs without them, and the result counts how many). A held session
+        advertise ``additionalDirectories`` runs without them, and the result names none). A held session
         keeps the folders it was opened with, so another set opens the session again; what is held changes only
         once that has worked, and a refused attempt leaves the held session as it was.
 
@@ -164,12 +164,11 @@ class AgentSessions:
             acp.RequestError: the agent refused to open any session (a refused login among them).
         """
         given = tuple(roots) if agent.additional_directories else ()
-        left_out = len(roots) - len(given)
         held = self._held.get(session_id)
         superseded = False
         if held is not None:
             if held.roots == frozenset(given):
-                return OpenedSession(held.agent_session_id, mcp_left_out=held.mcp_left_out, roots_left_out=left_out)
+                return OpenedSession(held.agent_session_id, mcp_left_out=held.mcp_left_out, roots=given)
             superseded = True
         mcp = acp_mcp_servers(mcp_servers, agent)
         servers = mcp.servers
@@ -188,7 +187,7 @@ class AgentSessions:
             reopened = await self._reopen(conn, record.cli_session_id, agent, servers, given)
             if reopened is not None:
                 self._held[session_id] = _Held(record.cli_session_id, mcp.left_out, frozenset(given))
-                return replace(reopened, mcp_left_out=mcp.left_out, roots_left_out=left_out)
+                return replace(reopened, mcp_left_out=mcp.left_out, roots=given)
             notice = ContinuityStatus.SESSION_EXPIRED
         elif superseded and notice is None:
             # An agent that can give no conversation back (nothing was recorded) cannot carry it into new folders.
@@ -201,7 +200,7 @@ class AgentSessions:
             self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace))
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
-        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, left_out)
+        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, given)
 
     async def _reopen(
         self,

@@ -37,11 +37,9 @@ class TestOpening:
         opened = await sessions.open(conn, "chat-1", _TAKES_ROOTS, None, ["/b", "/a"])
 
         conn.new_session.assert_awaited_once_with(cwd=_WORKSPACE, additional_directories=["/b", "/a"], mcp_servers=None)
-        assert opened.roots_left_out == 0
+        assert opened.roots == ("/b", "/a")
 
-    async def test_an_agent_that_did_not_advertise_the_capability_is_given_none_and_the_count_is_reported(
-        self,
-    ) -> None:
+    async def test_an_agent_that_did_not_advertise_the_capability_is_given_none_and_runs_with_none(self) -> None:
         sessions = AgentSessions("agent", _WORKSPACE, None)
         conn = _connection()
 
@@ -49,22 +47,23 @@ class TestOpening:
         second = await sessions.open(conn, "chat-1", AgentCapabilities(), None, ["/a", "/b"])
 
         conn.new_session.assert_awaited_once_with(cwd=_WORKSPACE, additional_directories=None, mcp_servers=None)
-        assert (first.roots_left_out, second.roots_left_out) == (2, 2)
+        assert (first.roots, second.roots) == ((), ())
 
     async def test_a_session_given_back_is_reopened_with_the_folders_of_this_turn(self) -> None:
         store = MemorySessionStore()
         store.records["chat-1"] = CliSessionRecord("sess-9", _WORKSPACE)
         conn = _connection()
 
-        await AgentSessions("agent", _WORKSPACE, store).open(conn, "chat-1", _CAN_RESUME, None, ["/a"])
+        resumed = await AgentSessions("agent", _WORKSPACE, store).open(conn, "chat-1", _CAN_RESUME, None, ["/a"])
         resume_kwargs = conn.resume_session.await_args.kwargs
-        await AgentSessions("agent", _WORKSPACE, store).open(conn, "chat-1", _CAN_LOAD, None, ["/a", "/b"])
+        loaded = await AgentSessions("agent", _WORKSPACE, store).open(conn, "chat-1", _CAN_LOAD, None, ["/a", "/b"])
         load_kwargs = conn.load_session.await_args.kwargs
 
         assert (resume_kwargs["session_id"], resume_kwargs["additional_directories"]) == ("sess-9", ["/a"])
         assert (load_kwargs["session_id"], load_kwargs["additional_directories"]) == ("sess-9", ["/a", "/b"])
+        assert (resumed.roots, loaded.roots) == (("/a",), ("/a", "/b"))
 
-    async def test_a_session_given_back_to_an_agent_that_takes_no_folders_still_counts_them_left_out(self) -> None:
+    async def test_a_session_given_back_to_an_agent_that_takes_no_folders_runs_without_them(self) -> None:
         store = MemorySessionStore()
         store.records["chat-1"] = CliSessionRecord("sess-9", _WORKSPACE)
         conn = _connection()
@@ -74,7 +73,7 @@ class TestOpening:
         )
 
         assert conn.resume_session.await_args.kwargs["additional_directories"] is None
-        assert opened.roots_left_out == 2
+        assert opened.roots == ()
 
     async def test_a_session_without_folders_is_reopened_with_none_not_an_empty_list(self) -> None:
         store = MemorySessionStore()
@@ -96,6 +95,7 @@ class TestAHeldSession:
 
         conn.new_session.assert_awaited_once()
         assert (second.agent_session_id, second.notice) == (first.agent_session_id, None)
+        assert second.roots == ("/b", "/a")
 
     async def test_a_changed_set_reopens_the_session_with_the_whole_new_list_and_keeps_the_conversation(self) -> None:
         store = MemorySessionStore()
@@ -173,7 +173,7 @@ class TestAHeldSession:
         again = await sessions.open(conn, "chat-1", AgentCapabilities(), None, ["/a", "/b"])
 
         conn.new_session.assert_awaited_once()
-        assert (again.notice, again.roots_left_out) == (None, 2)
+        assert (again.notice, again.roots) == (None, ())
 
     async def test_the_agent_process_being_gone_forgets_the_folders_its_sessions_were_opened_with(self) -> None:
         sessions = AgentSessions("agent", _WORKSPACE, None)

@@ -47,6 +47,11 @@ def _reported(text: str) -> list[str]:
     return json.loads(text.removeprefix("[roots] "))
 
 
+def _write(path: Path) -> str:
+    """The prompt that makes the scripted agent write ``path`` through the host's ``fs/write_text_file``."""
+    return "/write " + json.dumps({"path": str(path), "content": "from the agent"})
+
+
 def _roots_notices(events: list[RuntimeEvent]) -> list[RuntimeEvent]:
     return [
         e for e in events if e.type is RuntimeEventType.STATUS_UPDATE and e.data["status"] == ROOTS_NOT_ATTACHED_STATUS
@@ -137,6 +142,35 @@ class TestAnAgentThatAdvertisedAdditionalDirectories:
         assert text == "[history] "
         assert continuity_notices(events) == [ContinuityStatus.SESSION_EXPIRED]
 
+    async def test_the_agent_may_write_a_file_in_a_folder_of_the_turn_and_in_no_other_place(
+        self, workspace: Path, folders: tuple[str, str], tmp_path: Path
+    ) -> None:
+        pool = make_pool("--roots", permission_mode="allow_all")
+        try:
+            inside, _ = await _ask(pool, _write(Path(folders[1]) / "note.txt"), workspace, list(folders))
+            outside, _ = await _ask(pool, _write(tmp_path / "elsewhere.txt"), workspace, list(folders))
+        finally:
+            await pool.close_all()
+
+        assert inside == "[write] ok"
+        assert (Path(folders[1]) / "note.txt").read_text() == "from the agent"
+        assert outside.startswith("[write] error -32602 ")
+        assert not (tmp_path / "elsewhere.txt").exists()
+
+    async def test_a_folder_of_an_earlier_turn_is_not_served_once_the_turn_names_other_folders(
+        self, workspace: Path, folders: tuple[str, str], tmp_path: Path
+    ) -> None:
+        state = ["--state-file", str(tmp_path / "agent-state.json")]
+        pool = make_pool("--roots", "--resume", *state, session_store=MemorySessionStore(), permission_mode="allow_all")
+        try:
+            await _ask(pool, _write(Path(folders[0]) / "first.txt"), workspace, [folders[0]])
+            narrowed, _ = await _ask(pool, _write(Path(folders[0]) / "again.txt"), workspace, [folders[1]])
+        finally:
+            await pool.close_all()
+
+        assert narrowed.startswith("[write] error -32602 ")
+        assert not (Path(folders[0]) / "again.txt").exists()
+
 
 class TestAnAgentThatDidNot:
     async def test_the_turn_runs_in_the_workspace_alone_and_opens_with_a_notice_naming_how_many(
@@ -152,6 +186,18 @@ class TestAnAgentThatDidNot:
         (notice,) = _roots_notices(events)
         assert notice.data["roots"] == 2
         assert events[-1].type is RuntimeEventType.DONE
+
+    async def test_a_folder_it_was_not_given_is_not_written_for_it(
+        self, workspace: Path, folders: tuple[str, str]
+    ) -> None:
+        pool = make_pool(permission_mode="allow_all")
+        try:
+            text, _ = await _ask(pool, _write(Path(folders[0]) / "note.txt"), workspace, list(folders))
+        finally:
+            await pool.close_all()
+
+        assert text.startswith("[write] error -32602 ")
+        assert not (Path(folders[0]) / "note.txt").exists()
 
     async def test_every_turn_says_it_again_and_the_session_is_never_reopened_for_it(
         self, workspace: Path, folders: tuple[str, str]

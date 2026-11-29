@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Self
 
@@ -10,7 +11,14 @@ from acp import RequestError
 from acp.schema import AgentMessageChunk, AgentThoughtChunk, TextContentBlock, ToolCallProgress, ToolCallStart
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler
-from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeConfig, RuntimeEvent, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import (
+    PermissionMode,
+    PermissionRequest,
+    PermissionVerdict,
+    RuntimeConfig,
+    RuntimeEvent,
+    RuntimeEventType,
+)
 from tests.support.windows_text_mode import emulate_windows_text_mode
 
 _WORKSPACE = "/tmp/ws"
@@ -224,6 +232,126 @@ class TestAcpCallbackHandlerFileOps:
         assert target.read_bytes() == text.encode()
 
 
+class _Broker:
+    """A person who allows every request and remembers what was asked."""
+
+    def __init__(self) -> None:
+        self.asked: list[PermissionRequest] = []
+
+    async def decide(self, request: PermissionRequest) -> PermissionVerdict:
+        self.asked.append(request)
+        return PermissionVerdict(allowed=True)
+
+
+class TestFilesInTheTurnsExtraFolders:
+    """A write is served in the workspace and in the folders the turn's session runs with, and nowhere else."""
+
+    @staticmethod
+    def _handler(workspace: Path, mode: PermissionMode = "allow_all") -> AcpCallbackHandler:
+        return AcpCallbackHandler(
+            RuntimeConfig(backend_type="acp", command="dummy", permission_mode=mode),
+            agent="mock",
+            workspace=str(workspace),
+        )
+
+    @staticmethod
+    def _dirs(tmp_path: Path) -> tuple[Path, Path]:
+        workspace, folder = tmp_path / "ws", tmp_path / "other"
+        workspace.mkdir()
+        folder.mkdir()
+        return workspace, folder
+
+    @pytest.mark.asyncio
+    async def test_a_file_in_an_extra_folder_is_written_like_one_in_the_workspace(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+
+        await handler.write_text_file("s1", str(folder / "sub" / "out.txt"), "content")
+
+        assert (folder / "sub" / "out.txt").read_text() == "content"
+
+    @pytest.mark.asyncio
+    async def test_a_folder_is_not_served_once_the_turn_that_ran_with_it_has_ended(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+        handler.end_turn()
+
+        with pytest.raises(RequestError) as error:
+            await handler.write_text_file("s1", str(folder / "out.txt"), "content")
+
+        assert error.value.code == -32602
+        assert not (folder / "out.txt").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_folder_is_not_served_to_the_next_turn_that_does_not_run_with_it(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+        handler.begin_turn(None, "s2")
+
+        with pytest.raises(RequestError) as error:
+            await handler.write_text_file("s2", str(folder / "out.txt"), "content")
+
+        assert error.value.code == -32602
+        assert not (folder / "out.txt").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_path_that_only_starts_like_an_extra_folder_is_outside_it(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        sibling = tmp_path / "other-evil"
+        sibling.mkdir()
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+
+        with pytest.raises(RequestError) as error:
+            await handler.write_text_file("s1", str(sibling / "out.txt"), "content")
+
+        assert error.value.code == -32602
+        assert not (sibling / "out.txt").exists()
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="making a link needs a privilege on Windows")
+    @pytest.mark.asyncio
+    async def test_a_link_inside_an_extra_folder_does_not_lead_out_of_it(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (folder / "link").symlink_to(outside, target_is_directory=True)
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+
+        with pytest.raises(RequestError) as error:
+            await handler.write_text_file("s1", str(folder / "link" / "out.txt"), "content")
+
+        assert error.value.code == -32602
+        assert not (outside / "out.txt").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_relative_path_is_the_workspaces_even_when_the_turn_has_extra_folders(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        handler = self._handler(workspace)
+        handler.begin_turn(None, "s1", roots=[str(folder)])
+
+        await handler.write_text_file("s1", "sub/out.txt", "content")
+
+        assert (workspace / "sub" / "out.txt").read_text() == "content"
+        assert not (folder / "sub").exists()
+
+    @pytest.mark.asyncio
+    async def test_safe_mode_asks_before_the_first_write_in_an_extra_folder(self, tmp_path: Path) -> None:
+        workspace, folder = self._dirs(tmp_path)
+        broker = _Broker()
+        handler = self._handler(workspace, "safe")
+        handler.begin_turn(broker, "s1", roots=[str(folder)])
+        target = folder / "out.txt"
+
+        await handler.write_text_file("s1", str(target), "content")
+
+        assert [request.paths for request in broker.asked] == [(str(target.resolve()),)]
+        assert target.read_text() == "content"
+
+
 class TestAcpCallbackHelpers:
     """Pure helper boundaries: text extraction and safe-path resolution."""
 
@@ -260,6 +388,19 @@ class TestAcpCallbackHelpers:
 
         assert mod._resolve_safe_path("../evil.txt", str(tmp_path)) is None
         assert mod._resolve_safe_path("/etc/passwd", str(tmp_path)) is None
+
+    def test_resolve_safe_path_accepts_what_is_inside_any_extra_folder(self, tmp_path: Path) -> None:
+        from myrm_agent_harness.toolkits.acp.runtime.acp import callback as mod
+
+        first, second = tmp_path / "first", tmp_path / "second"
+        workspace = tmp_path / "ws"
+
+        resolved = [
+            mod._resolve_safe_path(str(folder / "f.txt"), str(workspace), [str(first), str(second)])
+            for folder in (first, second, tmp_path / "third")
+        ]
+
+        assert resolved == [first.resolve() / "f.txt", second.resolve() / "f.txt", None]
 
     def test_resolve_safe_path_oserror_returns_none(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from myrm_agent_harness.toolkits.acp.runtime.acp import callback as mod

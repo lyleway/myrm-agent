@@ -186,13 +186,13 @@ class AcpRuntime(BaseRuntime):
             msg = "Handler not initialized"
             raise RuntimeError(msg)
         opened = await self._open_session(handler, session_id, mcp_servers, roots or ())
-        handler.begin_turn(permissions, session_id, read_only_names(mcp_servers))
+        handler.begin_turn(permissions, session_id, read_only_names(mcp_servers), opened.roots)
         if opened.notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
         if opened.mcp_left_out:
             yield mcp_not_attached_event(session_id, opened.mcp_left_out)
-        if opened.roots_left_out:
-            yield roots_not_attached_event(session_id, opened.roots_left_out)
+        if left_out_roots := len(roots or ()) - len(opened.roots):
+            yield roots_not_attached_event(session_id, left_out_roots)
 
         blocks: list[ImageBlock] = []
         if images and self._agent.image_prompts:
