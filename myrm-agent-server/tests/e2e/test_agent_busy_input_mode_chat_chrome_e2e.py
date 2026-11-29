@@ -34,6 +34,8 @@ from cdp_chat.support import get_e2e_api_url, get_e2e_ui_url
 
 from tests.support.chrome_busy_input import (
     FIRST_TURN,
+    FOLLOW_UP,
+    FOLLOW_UP_ANSWER,
     answered_with,
     create_agent,
     create_project_chat,
@@ -53,11 +55,6 @@ from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, http_json
 from tests.support.context_compaction_e2e import chat_page, locale_fragments, locale_text
 from tests.support.context_compaction_ui import press_enter, read_toasts, type_in_composer
 from tests.support.e2e_provider_seed import ResolvedE2ELlmEndpoints
-
-# A plain factual question: a model may take an arbitrary token it is told to echo for a probe of its secrets and refuse,
-# and a refusal is no answer to the follow-up, while a factual question is answered by every model.
-FOLLOW_UP = "Now reply with only the name of the capital of France."
-FOLLOW_UP_ANSWER = "paris"
 
 
 class _BusyChat(NamedTuple):

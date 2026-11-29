@@ -7,7 +7,8 @@
 - cdp_chat.support (POS: the messages the stack under test stored for a chat)
 
 [OUTPUT]
-- FIRST_TURN / LONG_TURN / STREAMING_CHARS: the short prompt a busy turn starts from; the long one, and the answer length that shows it streams
+- FIRST_TURN / LONG_TURN / LONG_TURN_END / STREAMING_CHARS: the short prompt a busy turn starts from; the long one, the word it ends on, and the answer length that shows it streams
+- FOLLOW_UP / FOLLOW_UP_ANSWER: the follow-up a scenario types while the turn is busy, and the word that shows the model answered it
 - seed_live_providers(): seeds the real model route and waits until it answers
 - open_armed_chat(): a chat open in English with the toast recorder and the instruction tap installed and the send path ready
 - wait_composer(): polls the composer state (loading, placeholder, mode held by the page, queue dock, steer and redirect requests sent and how the turn answered them) for a condition
@@ -46,10 +47,17 @@ from tests.support.context_compaction_ui import read_toasts, record_toasts
 from tests.support.e2e_provider_seed import ResolvedE2ELlmEndpoints, seed_live_e2e_providers
 
 FIRST_TURN = "Reply with only the word OK."
-# Long enough that the answer is still streaming while a scenario types guidance and presses Enter. Without the ban on
-# shortcuts a model sometimes stops after ten numbers, and the answer is over before the page can see it stream.
+# A plain factual question: a model may take an arbitrary token it is told to echo for a probe of its secrets and refuse,
+# and a refusal is no answer to the follow-up, while a factual question is answered by every model.
+FOLLOW_UP = "Now reply with only the name of the capital of France."
+FOLLOW_UP_ANSWER = "paris"
+# Long enough that the answer is still streaming while a scenario types guidance and presses Enter. Without the bans on
+# shortcuts and on tools a model sometimes stops after ten numbers or writes them into a file, and the turn is over before
+# the page can see an answer stream.
+LONG_TURN_END = "COUNT_DONE"
 LONG_TURN = (
-    "Count from 1 to 800, one number per line, writing every number in full (no ellipsis, no skipping), then write COUNT_DONE."
+    "Count from 1 to 800 in your reply, one number per line, writing every number in full (no ellipsis, no skipping, "
+    f"no file or tool), then write {LONG_TURN_END}."
 )
 STREAMING_CHARS = 30
 
