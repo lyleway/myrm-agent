@@ -10,7 +10,7 @@ agent that never saved one (every agent that predates the setting acts as Redire
        while its chat is already open reaches that open composer too (the editor's Save is the same PUT).
   T2 - A follow-up typed while the turn is busy takes the road of its mode: Redirect tries a redirect and then a steer, Steer
        tries a steer, Queue touches neither. A turn that has not started cannot take guidance, so Redirect and Steer keep the
-       follow-up in the queue instead of dropping it.
+       follow-up in the queue instead of dropping it. Alt+Enter is the key that queues whatever the mode: it touches neither.
   T3 - Once the turn ends the queue sends the follow-up by itself, and the real model answers both turns in the order typed.
 
 The agent is made busy with a send that waits for the project turn lock a seed holds, so how fast the model answers cannot
@@ -32,6 +32,7 @@ from tests.support.chrome_busy_input import (
     create_project_chat,
     ends_in_answer,
     open_armed_chat,
+    press_alt_enter,
     release_project,
     seed_held_project,
     seed_live_providers,
@@ -54,21 +55,28 @@ from tests.support.context_compaction_ui import press_enter, read_toasts, type_i
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.parametrize(
-    ("saved_mode", "changed_to", "shown_mode", "instruction_calls", "queued_toast_key"),
+    ("saved_mode", "changed_to", "shown_mode", "instruction_calls", "queued_toast_key", "alt_enter"),
     [
-        pytest.param(None, None, "redirect", ["redirect", "steer"], "added_with_position", id="unset-acts-as-redirect"),
-        pytest.param("redirect", None, "redirect", ["redirect", "steer"], "added_with_position", id="redirect"),
-        pytest.param("steer", None, "steer", ["steer"], "added_with_position", id="steer"),
-        pytest.param("queue", None, "queue", [], "added", id="queue"),
-        pytest.param(None, "queue", "queue", [], "added", id="queue-saved-while-the-chat-is-open"),
+        pytest.param(None, None, "redirect", ["redirect", "steer"], "added_with_position", False, id="unset-acts-as-redirect"),
+        pytest.param("redirect", None, "redirect", ["redirect", "steer"], "added_with_position", False, id="redirect"),
+        pytest.param("steer", None, "steer", ["steer"], "added_with_position", False, id="steer"),
+        pytest.param("queue", None, "queue", [], "added", False, id="queue"),
+        pytest.param(None, "queue", "queue", [], "added", False, id="queue-saved-while-the-chat-is-open"),
+        pytest.param("steer", None, "steer", [], "added", True, id="steer-agent-alt-enter-queues"),
     ],
 )
 def test_follow_up_typed_while_a_turn_is_busy_follows_the_saved_mode(
-    saved_mode: str | None, changed_to: str | None, shown_mode: str, instruction_calls: list[str], queued_toast_key: str
+    saved_mode: str | None,
+    changed_to: str | None,
+    shown_mode: str,
+    instruction_calls: list[str],
+    queued_toast_key: str,
+    alt_enter: bool,
 ) -> None:
     """Type a follow-up while a turn is busy: the composer words the saved mode, the follow-up is kept and the real model answers it.
 
-    ``changed_to`` is a mode the agent saves after its chat is open, which the open composer must follow.
+    ``changed_to`` is a mode the agent saves after its chat is open, which the open composer must follow. ``alt_enter`` sends the
+    follow-up with Alt+Enter instead of Enter.
     """
     api_url = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
@@ -116,9 +124,9 @@ def test_follow_up_typed_while_a_turn_is_busy_follows_the_saved_mode(
                 timeout_sec=15.0,
             )
 
-            # T2: a follow-up typed now takes the road of its mode and ends up waiting in the queue.
+            # T2: a follow-up typed now takes the road of its mode (or of Alt+Enter) and ends up waiting in the queue.
             type_in_composer(client, page, page_url, follow_up)
-            press_enter(client, page)
+            (press_alt_enter if alt_enter else press_enter)(client, page)
             shown_toast = wait_for_queued_toast(client, page, queued_toast)
             docked = wait_composer(
                 client,
@@ -135,7 +143,8 @@ def test_follow_up_typed_while_a_turn_is_busy_follows_the_saved_mode(
                 f"a {shown_mode} composer must ask the server for {instruction_calls}, it asked {calls}"
             )
             print(
-                f"E2E_BUSY_MODE_COMPOSER saved={saved_mode!r} changed_to={changed_to!r} placeholder={hinted.get('placeholder')!r} "
+                f"E2E_BUSY_MODE_COMPOSER saved={saved_mode!r} changed_to={changed_to!r} alt_enter={alt_enter} "
+                f"placeholder={hinted.get('placeholder')!r} "
                 f"instruction_calls={calls} toast={shown_toast!r} dock={docked.get('dock')!r}",
                 flush=True,
             )

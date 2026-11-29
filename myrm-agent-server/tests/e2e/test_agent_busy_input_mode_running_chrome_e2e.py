@@ -79,6 +79,7 @@ def test_guidance_typed_while_a_turn_streams_is_taken_by_that_turn(
                 f"s.loading && s.assistantChars >= {STREAMING_CHARS}",
                 "the long answer never started streaming",
                 timeout_sec=120.0,
+                stored_of=(api_url, chat_id),
             )
             assert streaming.get("placeholder") == busy_hint, (
                 f"a streaming {shown_mode} composer must say {busy_hint!r}: {streaming}"

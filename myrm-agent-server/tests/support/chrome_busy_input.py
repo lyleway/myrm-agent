@@ -11,6 +11,8 @@
 - seed_live_providers(): seeds the real model route and waits until it answers
 - open_armed_chat(): a chat open in English with the toast recorder and the instruction tap installed and the send path ready
 - wait_composer(): polls the composer state (loading, placeholder, mode held by the page, queue dock, steer and redirect requests sent) for a condition
+- stored_summary(): the chat as the server stored it, for the failure message of a wait
+- press_alt_enter(): the follow-up key that always queues, which the shared press_key cannot send
 - create_agent() / create_chat() / create_project_chat(): the agent that saved a mode (or none) and the chat bound to it
 - seed_held_project() / release_project(): a project whose turn lock a seed holds, so a send into one of its chats waits instead of running
 - wait_for_queued_toast() / queued_toasts(): the info toast that says a follow-up went into the queue
@@ -88,22 +90,61 @@ _INSTALL_INSTRUCTION_TAP_JS = """(() => {
 })()"""
 
 
+# The shared press_key dispatches the bare key name, so a modifier has to be set on the event itself.
+_PRESS_ALT_ENTER_JS = """(() => {
+  const el = document.activeElement ?? document.body;
+  for (const type of ['keydown', 'keyup']) {
+    el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', altKey: true, bubbles: true, cancelable: true }));
+  }
+  return { ok: true };
+})()"""
+
+
+def press_alt_enter(client: ChromeMcpClient, page: McpPage) -> None:
+    """Alt+Enter on the focused composer: it queues a typed message whatever Busy Input Behavior the agent saved."""
+    client.evaluate(page, _PRESS_ALT_ENTER_JS, timeout_sec=15.0)
+
+
 def _composer_probe(condition: str) -> str:
     """The composer state with ``ready`` set by ``condition``, a JS expression over the state ``s``."""
     return f"(() => {{ const s = {_COMPOSER_STATE_JS}; return {{ ...s, ready: {condition} }}; }})()"
 
 
+def stored_summary(api_url: str, chat_id: str) -> str:
+    """The chat as the server stored it, one entry per message (role, length, start), for a failure message."""
+    messages = [message for message in fetch_chat_messages(chat_id, api_url=api_url) if isinstance(message, dict)]
+    return json.dumps(
+        [
+            {
+                "role": message.get("role"),
+                "chars": len(str(message.get("content") or "")),
+                "head": str(message.get("content") or "")[:80],
+            }
+            for message in messages
+        ],
+        ensure_ascii=False,
+    )
+
+
 def wait_composer(
-    client: ChromeMcpClient, page: McpPage, condition: str, expected: str, *, timeout_sec: float
+    client: ChromeMcpClient,
+    page: McpPage,
+    condition: str,
+    expected: str,
+    *,
+    timeout_sec: float,
+    stored_of: tuple[str, str] | None = None,
 ) -> dict[str, object]:
     """The composer state once ``condition`` holds; ``expected`` names what never happened when the wait runs out.
 
-    Polled without a page reload, which would end the busy turn under test.
+    Polled without a page reload, which would end the busy turn under test. ``stored_of`` is the (API url, chat id) whose
+    stored messages a timeout reports too, which tells a model that answered nothing from a page that lost its answer.
     """
     try:
         return wait_for_state(client, page, _composer_probe(condition), timeout_sec=timeout_sec)
     except AssertionError as error:
-        raise AssertionError(f"{expected}: {error}; toasts={read_toasts(client, page)}") from error
+        stored = f"; stored={stored_summary(*stored_of)}" if stored_of else ""
+        raise AssertionError(f"{expected}: {error}; toasts={read_toasts(client, page)}{stored}") from error
 
 
 def _as_dict(value: object, what: str) -> dict[str, object]:
