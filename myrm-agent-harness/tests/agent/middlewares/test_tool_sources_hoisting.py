@@ -66,8 +66,8 @@ class TestAnEnvelopeWithOnlySources:
 class TestAnEnvelopeWithMoreThanSources:
     def test_the_model_reads_the_envelope_without_its_sources_in_the_original_order(self) -> None:
         payload = {
-            "content": "page text",
-            "metadata": {"sources": SOURCES, "truncated": False, "raw_chars": 9},
+            "content": "command output",
+            "metadata": {"sources": SOURCES, "total_calls": 2},
             "evicted_ref": None,
         }
 
@@ -75,8 +75,8 @@ class TestAnEnvelopeWithMoreThanSources:
 
         assert result.content == json.dumps(
             {
-                "content": "page text",
-                "metadata": {"truncated": False, "raw_chars": 9},
+                "content": "command output",
+                "metadata": {"total_calls": 2},
                 "evicted_ref": None,
             },
             ensure_ascii=False,

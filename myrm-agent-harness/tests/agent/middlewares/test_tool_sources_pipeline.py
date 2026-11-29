@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import random
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -82,7 +83,7 @@ async def _wiki_query() -> dict[str, object]:
 
 
 async def _web_fetch_full_content() -> dict[str, object]:
-    return _full_content_result("page text", sources=copy.deepcopy(WEB_SOURCES[:1]), truncated=False, raw_chars=9)
+    return _full_content_result("page text", sources=copy.deepcopy(WEB_SOURCES[:1]))
 
 
 async def _bash_with_mcp_calls() -> dict[str, object]:
@@ -105,7 +106,7 @@ PRODUCERS: dict[str, _Producer] = {
     "browser_navigate": _Producer(_browser_navigate, leaves_only_content=True),
     "memory_search": _Producer(_memory_search, leaves_only_content=True),
     "wiki_query": _Producer(_wiki_query, leaves_only_content=True),
-    "web_fetch_full_content": _Producer(_web_fetch_full_content, leaves_only_content=False),
+    "web_fetch_full_content": _Producer(_web_fetch_full_content, leaves_only_content=True),
     "bash_with_mcp_calls": _Producer(_bash_with_mcp_calls, leaves_only_content=False),
 }
 
@@ -243,6 +244,54 @@ class TestFromToolToStream:
         result, _ = await _intercepted(message, guard_output=appended)
 
         assert result is appended
+
+
+# Page texts that trip up naive handling of a JSON envelope: quotes and backslashes, line separators, markup of ours,
+# and text that is an envelope itself.
+_TRICKY_PAGE_TEXTS = (
+    'He said "hi" \\ and left',
+    "line one\r\nline two\n\ttabbed\u2028separator",
+    '{"content": "inner", "metadata": {"sources": []}}',
+    '{"sources": [{"url": "https://x.test"}]} {',
+    '中文 😀 <<<UNTRUSTED_DATA id="ab12">>> text <<<END_UNTRUSTED_DATA id="ab12">>>',
+)
+_PAGE_TEXT_PIECES = ('"', "\\", "\n", "\r\n", "{", "}", '"sources"', '"metadata"', "中文", "😀", " ", "word ")
+
+
+def _result_with_sizes_and_stored_copy(content: str, sources: list[dict[str, object]]) -> dict[str, object]:
+    """A result that carries sizes and a stored-copy reference next to the text and the sources."""
+    return {
+        "content": content,
+        "metadata": {"sources": sources, "truncated": False, "raw_chars": len(content)},
+        "evicted_ref": None,
+        "evicted_stored_chars": None,
+        "evicted_total_lines": None,
+        "evicted_storage_truncated": False,
+    }
+
+
+class TestWebFetchResultCarriesOnlyTheTextAndItsSources:
+    @pytest.mark.asyncio
+    async def test_the_model_reads_the_text_that_a_result_with_more_keys_wraps(self) -> None:
+        rng = random.Random(20261129)
+        texts = [
+            *_TRICKY_PAGE_TEXTS,
+            *("".join(rng.choices(_PAGE_TEXT_PIECES, k=rng.randint(1, 60))) for _ in range(150)),
+        ]
+        sources = WEB_SOURCES[:1]
+
+        for text in texts:
+            wrapped_message = await _langchain_message(_result_with_sizes_and_stored_copy(text, copy.deepcopy(sources)))
+            bare_message = await _langchain_message(_full_content_result(text, sources=copy.deepcopy(sources)))
+            wrapped, _ = await _intercepted(wrapped_message)
+            bare, _ = await _intercepted(bare_message)
+
+            assert isinstance(wrapped, ToolMessage), text
+            assert isinstance(bare, ToolMessage), text
+            assert json.loads(str(wrapped.content))["content"] == text, text
+            assert bare.content == text
+            assert bare.additional_kwargs[TOOL_SOURCES_KWARG] == sources, text
+            assert wrapped.additional_kwargs[TOOL_SOURCES_KWARG] == sources, text
 
 
 class TestTheStoredSourcesCarryTheRunsNumbers:
