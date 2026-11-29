@@ -330,9 +330,7 @@ class TestAxDispatchInspectBackend:
 
         mock_backend = MagicMock()
         type(mock_backend).__name__ = "UnknownBackend"
-        result = inspect_backend(mock_backend)
-        assert result["app_name"] == ""
-        assert result["needs_permission"] is False
+        assert inspect_backend(mock_backend) == {"app_name": "", "window_title": "", "app_id": ""}
 
     def test_unsupported_invoke_returns_error(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch import (
@@ -442,8 +440,7 @@ class TestInspectForegroundBranches:
             side_effect=AXPermissionRequiredError("macOS"),
         ):
             result = inspect_foreground()
-        assert result["needs_permission"] is True
-        assert "Accessibility permission" in str(result["recommendation"])
+        assert result == {"app_name": "", "window_title": "", "app_id": ""}
 
     def test_empty_tree_with_app_name(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.perception.macos_ax.foreground import inspect_foreground
@@ -462,7 +459,6 @@ class TestInspectForegroundBranches:
         assert result["app_name"] == "Finder"
         assert result["window_title"] == "Desktop"
         assert result["app_id"] == "com.apple.finder"
-        assert "desktop_vision_tool" in str(result["recommendation"])
 
     def test_empty_tree_without_app_name(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.perception.macos_ax.foreground import inspect_foreground
@@ -478,8 +474,7 @@ class TestInspectForegroundBranches:
             ),
         ):
             result = inspect_foreground()
-        assert result["app_name"] == ""
-        assert "desktop_vision_tool" in str(result["recommendation"])
+        assert result == {"app_name": "", "window_title": "", "app_id": ""}
 
     def test_invoke_generic_stderr_error(self) -> None:
         """Non-permission osascript failure surfaces stderr as the error message."""

@@ -814,10 +814,9 @@ class TestLinuxInspectForeground:
             patch.object(linux_ax, "capture_ax_snapshot", side_effect=AXTreeEmptyError("boom")),
         ):
             result = linux_ax.inspect_foreground()
-        assert result["app_name"] == ""
-        assert "boom" in str(result["recommendation"])
+        assert result == {"app_name": "", "window_title": "", "app_id": ""}
 
-    def test_success_branch_with_hint(self) -> None:
+    def test_success_branch_reports_the_snapshot_application(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.dref.types import (
             BBox,
             ElementRef,
@@ -838,6 +837,4 @@ class TestLinuxInspectForeground:
         snapshot = linux_ax.LinuxAxSnapshot(meta=meta, refs=refs)
         with patch.object(linux_ax, "capture_ax_snapshot", return_value=snapshot):
             result = linux_ax.inspect_foreground()
-        assert result["app_name"] == "nautilus"
-        assert result["interactive_estimate"] == 2
-        assert "D-Bus" in str(result["recommendation"])
+        assert result == {"app_name": "nautilus", "window_title": "Files", "app_id": meta.app_id}

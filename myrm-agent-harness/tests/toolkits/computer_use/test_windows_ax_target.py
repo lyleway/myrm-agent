@@ -644,10 +644,9 @@ class TestWindowsInspectForeground:
         auto = _make_auto({100: "Mail"}, [window])
         with _module_with_auto(auto) as module:
             result = module.inspect_foreground()
-        assert result["app_name"] == ""
-        assert "desktop_vision_tool" in result["recommendation"]
+        assert result == {"app_name": "", "window_title": "", "app_id": ""}
 
-    def test_success_branch_with_hint(self) -> None:
+    def test_success_branch_reports_the_window_application(self) -> None:
         button = _make_button()
         window = _make_window("Microsoft Excel - Book1", 100)
         window.GetChildren.return_value = [button]
@@ -655,8 +654,7 @@ class TestWindowsInspectForeground:
         with _module_with_auto(auto) as module:
             result = module.inspect_foreground()
         assert result["app_name"] == "Microsoft Excel - Book1"
-        assert result["interactive_estimate"] == 1
-        assert "COM/PowerShell" in result["recommendation"]
+        assert set(result) == {"app_name", "window_title", "app_id"}
 
 
 class TestWindowsAxPatternActions:

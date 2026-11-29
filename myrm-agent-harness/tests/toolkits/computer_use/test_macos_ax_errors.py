@@ -106,9 +106,7 @@ class TestInspectForeground:
         side_effect=AXPermissionRequiredError("macOS"),
     )
     def test_permission_required(self, mock_snapshot) -> None:
-        result = inspect_foreground()
-        assert result["needs_permission"] is True
-        assert "permission" in str(result["recommendation"]).lower()
+        assert inspect_foreground() == {"app_name": "", "window_title": "", "app_id": ""}
 
     @patch(
         "myrm_agent_harness.toolkits.computer_use.perception.macos_ax.foreground.read_foreground_meta",
@@ -119,12 +117,11 @@ class TestInspectForeground:
         side_effect=AXTreeEmptyError("TextEdit"),
     )
     def test_ax_tree_empty_with_app_name(self, mock_snapshot, mock_meta) -> None:
-        result = inspect_foreground()
-        assert result["app_name"] == "TextEdit"
-        assert result["window_title"] == "Untitled"
-        assert result["app_id"] == "com.apple.TextEdit"
-        assert result["needs_permission"] is False
-        assert "desktop_vision_tool" in str(result["recommendation"])
+        assert inspect_foreground() == {
+            "app_name": "TextEdit",
+            "window_title": "Untitled",
+            "app_id": "com.apple.TextEdit",
+        }
 
     @patch(
         "myrm_agent_harness.toolkits.computer_use.perception.macos_ax.foreground.read_foreground_meta",
@@ -135,9 +132,7 @@ class TestInspectForeground:
         side_effect=AXTreeEmptyError("frontmost app"),
     )
     def test_ax_tree_empty_without_app_name(self, mock_snapshot, mock_meta) -> None:
-        result = inspect_foreground()
-        assert result["app_name"] == ""
-        assert "desktop_vision_tool" in str(result["recommendation"])
+        assert inspect_foreground() == {"app_name": "", "window_title": "", "app_id": ""}
 
     @patch(
         "myrm_agent_harness.toolkits.computer_use.perception.macos_ax.foreground.read_foreground_meta",

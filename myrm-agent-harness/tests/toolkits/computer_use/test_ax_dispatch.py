@@ -99,7 +99,7 @@ def test_capture_snapshot_unsupported_backend_raises() -> None:
     ],
 )
 def test_inspect_backend_routes(platform: str, module: str) -> None:
-    expected = {"app_name": "Mail", "needs_permission": False}
+    expected = {"app_name": "Mail", "window_title": "Inbox", "app_id": "com.apple.mail"}
     with patch(
         f"myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch.{module}.inspect_foreground",
         return_value=expected,
@@ -111,9 +111,7 @@ def test_inspect_backend_routes(platform: str, module: str) -> None:
 
 
 def test_inspect_backend_unsupported_returns_fallback() -> None:
-    result = inspect_backend(_backend_named("UnsupportedBackend"))
-    assert result["needs_permission"] is False
-    assert "desktop_snapshot_tool" in str(result["recommendation"])
+    assert inspect_backend(_backend_named("UnsupportedBackend")) == {"app_name": "", "window_title": "", "app_id": ""}
 
 
 @pytest.mark.parametrize(

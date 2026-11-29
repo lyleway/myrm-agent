@@ -234,13 +234,7 @@ class TestDesktopVisionActionSensitiveGuard:
 
         with patch(
             "myrm_agent_harness.toolkits.computer_use.desktop_session.vision.inspect_backend",
-            return_value={
-                "app_name": "1Password 7",
-                "window_title": "Vault",
-                "interactive_estimate": 10,
-                "needs_permission": False,
-                "recommendation": "",
-            },
+            return_value={"app_name": "1Password 7", "window_title": "Vault", "app_id": ""},
         ):
             result = await session.desktop_vision_action(
                 action="left_click",
@@ -272,13 +266,7 @@ class TestDesktopVisionActionSensitiveGuard:
 
         with patch(
             "myrm_agent_harness.toolkits.computer_use.desktop_session.vision.inspect_backend",
-            return_value={
-                "app_name": "Google Chrome",
-                "window_title": "Search",
-                "interactive_estimate": 50,
-                "needs_permission": False,
-                "recommendation": "",
-            },
+            return_value={"app_name": "Google Chrome", "window_title": "Search", "app_id": ""},
         ):
             result = await session.desktop_vision_action(
                 action="left_click",
