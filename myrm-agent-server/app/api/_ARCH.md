@@ -34,6 +34,7 @@ FastAPI HTTP/WebSocket 入口层。`router.py` 聚合子路由挂载到 `/api/v1
 | 配置 | [config/](config/_ARCH.md) · [features/](features/_ARCH.md) | Omni-Config、功能开关 |
 | 定时/任务 | [cron/](cron/_ARCH.md) · [tasks/](tasks/_ARCH.md) · [background_tasks/](background_tasks/_ARCH.md) | Cron、异步任务、后台 worker |
 | 终端 | [terminal/](terminal/_ARCH.md) | 交互终端：会话 REST 与 WebSocket 流，只给本机可信连接（部署无 shell 或远程连接被拒） |
+| 会话工作树 | [session_worktrees/](session_worktrees/_ARCH.md) | 每个会话自己的仓库副本（git worktree）：隔离、读改动、提交、删除，以及 setup 设置；推送与 PR 只给本机可信连接 |
 | 语音/媒体 | [voice/](voice/_ARCH.md) · [stt/](stt/_ARCH.md) · [tts/](tts/_ARCH.md) · [media/](media/_ARCH.md) | 实时语音、STT/TTS、媒体库 |
 | 运维 | [health/](health/_ARCH.md) · [system/](system/_ARCH.md) · [statistics/](statistics/_ARCH.md) · [runs/](runs/_ARCH.md) | 健康检查、关机、统计、聚合运行历史 |
 | 浏览器录制 | [browser_recording/](browser_recording/_ARCH.md) | Browser Skill 录制向导 — WebSocket 控制 + Skill 生成 |

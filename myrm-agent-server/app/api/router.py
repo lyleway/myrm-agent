@@ -87,6 +87,7 @@ from app.api.security.vault_credentials import router as vault_credentials_route
 from app.api.security.workspace_trust import router as workspace_trust_router
 from app.api.self_evolution import router as self_evolution_router
 from app.api.session_map import router as session_map_router
+from app.api.session_worktrees import router as session_worktrees_router
 from app.api.skill_optimization import router as skill_optimization_router
 from app.api.skills import router as skills_router
 from app.api.skills.evolution import router as evolution_router
@@ -224,6 +225,7 @@ api_router.include_router(spreadsheet_router, prefix="/spreadsheet", tags=["spre
 api_router.include_router(session_map_router, prefix="/session-map", tags=["session-map"])
 api_router.include_router(workbench_router, prefix="/workbench", tags=["workbench"])
 api_router.include_router(terminal_router, prefix="/terminal", tags=["terminal"])
+api_router.include_router(session_worktrees_router, prefix="/session-worktrees", tags=["session-worktrees"])
 
 # Channels - webhook routes are dynamically registered via init_channel_routes() in main.py
 

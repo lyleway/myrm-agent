@@ -6,10 +6,10 @@
 - myrm_agent_harness.toolkits.code_execution.config::set_execution_config (POS: code execution configuration layer)
 
 [OUTPUT]
-- the boot tasks: DB pool metrics registration, the @startup event, the agent tool layer preload, trunk template seeding and the code execution config
+- the boot tasks: DB pool metrics registration, the @startup event, the agent tool layer preload, trunk template seeding, the session worktree sweep and the code execution config
 
 [POS]
-Boot tasks that stand alone: the startup phases run the DB pool metrics registration and the code execution config, and the background start spawns the @startup event, the tool layer preload and the trunk template seeding after the first screen.
+Boot tasks that stand alone: the startup phases run the DB pool metrics registration and the code execution config, and the background start spawns the @startup event, the tool layer preload, the trunk template seeding and the session worktree sweep after the first screen.
 """
 
 from __future__ import annotations
@@ -66,6 +66,16 @@ async def _seed_trunk_templates() -> None:
         logger.info("[Startup] Trunk workflow templates ready: %d", ready)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[Startup] Trunk template seeding skipped: %s", exc)
+
+
+async def _sweep_session_worktrees() -> None:
+    """Remove the git worktrees of chats that are gone; a deletion cut short by a restart leaves them behind."""
+    try:
+        from app.services.workspace.session_worktree.remove import sweep_orphans
+
+        await sweep_orphans()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[Startup] Session worktree sweep skipped: %s", exc)
 
 
 def _apply_code_execution_config() -> None:

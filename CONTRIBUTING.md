@@ -138,6 +138,7 @@ These domains use matching names under both layers:
 | `projects/` | `project/` | Project CRUD and chat assignment |
 | `events/` | `event/` | Agent runtime event persistence |
 | `background_tasks/` | `background/` | Long-running worker jobs (UI panel) |
+| `session_worktrees/` | `workspace/` (`workspace/session_worktree/`) | A chat's own git copies of its repositories: list, diff, commit, push, pull request, remove |
 | `credentials/` | `integrations/` (+ `config/`) | OAuth / MCP credential slots |
 | `api_keys/` | `config/` | API key storage and rotation |
 | `system/` · `health/` | `infra/` | Ops, shutdown, sleep inhibition |

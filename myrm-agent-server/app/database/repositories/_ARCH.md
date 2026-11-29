@@ -15,6 +15,7 @@
 | `channel_key_match.py` | 辅助 | 渠道会话键的边界匹配：`channel_key_extends`（会话键本身与以 `:` 续接的键：话题、智能体、纪元）、`channel_key_epochs`（会话键本身与其 `:e=` 下的所有键：重置纪元 `:e=<纪元>` 与用户按请求开启的会话 `:e=s<UTC 时间戳>`，不含同一对端的话题与智能体）与 `channel_key_started`（用户按请求开启的会话 `:e=s<UTC 时间戳>`，键范围 `[:e=s, :e=t)`，最新的一个就是键最大的那个，由列上的唯一索引直接服务）。按键的段边界做索引范围比较，不用 `LIKE` 前缀（前缀会把 `u1` 与 `u10` 混为一谈，且 `_` 是通配符）；空闲重置、渠道预算的成本汇总与审计、预算面板的群组探测、`/new` 与 `/handoff` 所开会话的查找共用 | ✅ |
 | `chat_history_sync_repo.py` | 辅助 | 聊天历史同步仓储：`load_branch` 读取压缩锚点之后的活跃消息有序 id 与压缩状态（不受历史条数上限约束，同刻时间戳以 id 定序）、`has_active_answer`（按 `request_message_id` 判断本回合回答已落库且活跃）、`store_token` 写 `Chat.history_sync_token`（不触碰 `updated_at`） | ✅ |
 | `chat_cli_session_repo.py` | 辅助 | 外部 CLI Agent 会话记录仓储：`get` / `put` 读写 `Chat.external_cli_sessions`（harness session id → CLI 原生会话 id + 创建目录；记录只被覆盖，不删除）。`put` 跳过不存在与无痕 chat，不触碰 `updated_at`（续接记录是记账，不是会话活动）；读后写由调用方持 SQLite 写锁；非 dict 的存量值按“无会话”处理 | ✅ |
+| `chat_worktree_repo.py` | 辅助 | 会话隔离副本登记仓储：`list_for_chat`（最早的在前）/ `get`（只认属于该会话的副本）/ `add` / `delete` / `orphaned_chat_ids`（会话行已删但仍登记着副本的会话，供启动清扫）。行不挂外键；读后写由调用方持 SQLite 写锁 | ✅ |
 | `fission_repo.py` | 核心 | FissionTaskRecord 数据访问层（高并发子代理任务拓扑持久化） | ✅ |
 | `channel_message_repo.py` | 核心 | 多渠道入站明细仓储（Channel Message Data Plane），提供原子写入、上下文按需拉取、知识学习候选集查询、30 天冷热生命周期滚动修剪以及当日配额调用计数（`get_daily_trigger_count`） | ✅ |
 | `conversation_recall/` | 核心 | Conversation Recall 索引子包（`repo`/`lookup_repo`/`sql`/`types`）；对外经 `__init__.py` re-export | ✅ |

@@ -1,7 +1,7 @@
 """Whether this server can offer a terminal to one connection, and if not, why.
 
 [INPUT]
-- myrm_agent_harness.agent.security.trust_context::RequestTrustContext (POS: which connections are denied shell tools)
+- app.core.security.host_trust::zone_trusts_host_tools (POS: whether a connection is trusted with the machine's own tools)
 - myrm_agent_harness.api.terminal::terminal_supported (POS: whether this host can create pseudo terminals)
 - app.platform_utils.deployment_capabilities::get_deployment_capabilities (POS: what this deployment is allowed to do)
 
@@ -20,9 +20,9 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from myrm_agent_harness.agent.security.trust_context import RequestTrustContext
 from myrm_agent_harness.api.terminal import terminal_supported
 
+from app.core.security.host_trust import zone_trusts_host_tools
 from app.platform_utils.deployment_capabilities import get_deployment_capabilities
 
 
@@ -34,19 +34,6 @@ class Unavailable(StrEnum):
     HOST = "host"
 
 
-def _may_hold_a_shell(trust_zone: str | None) -> bool:
-    """A zone that is missing, unknown, or one that withholds shell tools is refused: a shell has no confirmation step.
-
-    The context type reads a missing zone as the local one, so the absence is refused here, before it is asked.
-    """
-    if not trust_zone:
-        return False
-    try:
-        return not RequestTrustContext.from_admission(trust_zone=trust_zone, admission_path=None).restrict_shell_tools
-    except ValueError:
-        return False
-
-
 def terminal_unavailable(trust_zone: str | None) -> Unavailable | None:
     """Why this server cannot open a terminal for a connection of ``trust_zone``, or ``None`` when it can.
 
@@ -56,7 +43,7 @@ def terminal_unavailable(trust_zone: str | None) -> Unavailable | None:
     """
     if not get_deployment_capabilities().allows_interactive_terminal:
         return Unavailable.DEPLOYMENT
-    if not _may_hold_a_shell(trust_zone):
+    if not zone_trusts_host_tools(trust_zone):
         return Unavailable.REMOTE
     if not terminal_supported():
         return Unavailable.HOST

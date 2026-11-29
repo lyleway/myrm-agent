@@ -14,7 +14,7 @@
 | `copilot.py` | 模块 | Co-Pilot API：run-digest GET、advisor ask/messages/clear（提问先过风控闸门，被拦返回 400 `risk_held`，既不入线程也不调模型） | ✅ |
 | `core/` | 模块 | 会话核心路由，按资源拆 4 个子路由（crud / recall / pins / session）：列表（分页/来源/项目过滤）、创建/更新/删除、批量删除、`/recall/search`（@chat SSOT）、`/recall/entries`、recall exclusion、置顶与排序、Fission 拓扑、workspace、session-skills、active-MOA preset、delivery contracts、tags；出口仍只导出 `router`。见 [core/_ARCH.md](core/_ARCH.md) | — |
 | `session_access_roots.py` | 路由 | 会话目录授权端点：`POST /{chat_id}/session-access-roots`（桌面拖拽授权；可写危险根、部署边界外的路径等被服务端拒绝的授权答 403）与 `PATCH`（撤销）；路径按原文使用、不去空白（名字以空格结尾的文件夹授予与撤销的是它本身），撤销只撤路径点名的那个根（已被删除的文件夹仍按原路径撤销，指向文件的路径不撤销装着它的文件夹），请求模型只拒绝全空白的路径（422） | ✅ |
-| `fork.py` | 模块 | Fork conversation from specific message index. | ✅ |
+| `fork.py` | 模块 | Fork conversation from specific message index；`full_clone` 且请求带 `isolate_workspace`（或父会话已在隔离副本里工作）时，分支按父会话已提交的状态切出自己的 git worktree 并在响应里返回 `isolation`；切不出全部副本则丢弃刚建的分支并 409（`fork-not-isolated`）；`acceptance_verifier` 分支不隔离，仍看父会话的目录。 | ✅ |
 | `handoff.py` | 模块 | Web→Channel handoff API. | ✅ |
 | `import_session.py` | 模块 | 跨工具（Claude Code / Codex / Hermes）历史会话纯净转录本导入与即刻续聊 API，支持文件上传与文本流解析，自动脱敏并保持静态 Prompt Cache 前缀；转录自带的 cwd 不可信，过宽或不存在时丢弃（回到会话自己的沙箱工作区），显式 `target_workspace` 过宽则 400 | ✅ |
 | `rewind.py` | 模块 | Rewind conversation to before a user message; optional `scope` (conversation/files/both) reverts file snapshots and returns reverted-file details. Answers 409 while a turn holds the chat, an IM turn is running in it, or the gateway is draining. | ✅ |

@@ -27,7 +27,6 @@ from pathlib import Path
 
 from myrm_agent_harness.api import KanbanStore
 from myrm_agent_harness.api.git_workspace import (
-    GitIdentity,
     WorktreeCreateError,
     add_worktree,
     commit_if_dirty,
@@ -42,13 +41,11 @@ from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskEventKind
 from app.services.kanban.task_runner.worktree.cleanup import cleanup_worktree
 from app.services.kanban.task_runner.worktree.merge import _ensure_target_branch_checked_out
 from app.services.kanban.worktree_landing import wait_parents_landed
+from app.services.workspace.git_identity import AGENT_IDENTITY
 
 logger = logging.getLogger(__name__)
 
 WORKTREE_DIR_NAME = ".worktrees"
-
-# The author of the auto-commit and the merge commit in a repository that has none configured.
-_AGENT_IDENTITY = GitIdentity(name="Myrm Agent", email="agent@myrm.local")
 
 
 def _sanitize_git_branch(name: str) -> str:
@@ -192,7 +189,7 @@ async def _merge_task_worktree_locked(
     # Auto-commit uncommitted worktree changes so agent edits made with
     # file tools (not git commits) still land in the merge.  If the commit
     # fails the worktree is preserved — cleaning it up would drop those edits.
-    if not await commit_if_dirty(path, message=f"Auto-commit kanban task {task.task_id[:8]}", identity=_AGENT_IDENTITY):
+    if not await commit_if_dirty(path, message=f"Auto-commit kanban task {task.task_id[:8]}", identity=AGENT_IDENTITY):
         logger.warning(
             "Cannot commit dirty worktree %s for task %s; merge skipped, worktree preserved for manual handling",
             path,
@@ -221,7 +218,7 @@ async def _merge_task_worktree_locked(
         )
         return False, []
 
-    outcome = await merge_branch(base_dir, unique_branch, f"Merge kanban task {task.task_id[:8]}", identity=_AGENT_IDENTITY)
+    outcome = await merge_branch(base_dir, unique_branch, f"Merge kanban task {task.task_id[:8]}", identity=AGENT_IDENTITY)
     if not outcome.merged:
         # The worktree and its unique branch are preserved, so no commit is
         # lost; only the failed merge is rolled back by the shared helper.

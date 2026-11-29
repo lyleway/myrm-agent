@@ -19,6 +19,7 @@ API_SERVICES_ALIASES: dict[str, str] = {
     "projects": "project",
     "events": "event",
     "background_tasks": "background",
+    "session_worktrees": "workspace",
 }
 
 SAME_NAME_DOMAINS: frozenset[str] = frozenset(

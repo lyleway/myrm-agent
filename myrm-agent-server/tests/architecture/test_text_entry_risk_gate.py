@@ -133,6 +133,10 @@ _EXEMPT: dict[tuple[str, str], str] = {
         "compile_desktop_plan",
     ): "compiles a recorded plan into SKILL.md text and returns it; nothing is stored or sent to a model",
     (
+        "api/session_worktrees/lifecycle_routes.py",
+        "commit_worktree",
+    ): "the message is the label of a commit in the user's own repository, written by the user; no agent is given it as an instruction",
+    (
         "api/tasks/timeline_router.py",
         "interrupt_task",
     ): "the instruction is only recorded in the task timeline and returned when it is read; nothing delivers it to an agent",

@@ -5,6 +5,7 @@
 - app.services.agent.params.workspace_resolve::default_chat_workspace_path (POS: pure JIT sandbox path)
 - app.platform_utils.workspace_root::get_workspace_root (POS: process workspace root)
 - app.services.workspace.workspace_path_policy::is_workspace_root_grantable (POS: stored workspace still safe to grant)
+- app.services.workspace.session_worktree.paths::is_session_worktree_path (POS: whether a folder is one of the chat's own isolated copies)
 
 [OUTPUT]
 - resolve_effective_chat_workspace: SSOT workspace path for Agent + UI
@@ -12,10 +13,11 @@
 - resolve_chat_workspace_root: SSOT workspace root the runs of a chat wrote to (vault, artifacts, snapshots)
 
 [POS]
-Single resolution order for chat workspace directories: project bind path,
-then chat.workspace_dir, then optional JIT chat_{id} sandbox. A stored path that is or contains a
-protected root (home, ``/``) is skipped, so data bound before the workspace path policy existed
-cannot hand the sandbox write access to it.
+Single resolution order for chat workspace directories: the chat's own isolated copy, then project bind path,
+then chat.workspace_dir, then optional JIT chat_{id} sandbox. The isolated copy comes first because it is the
+chat's answer to the project folder it was cut from: a project-bound chat would otherwise never work in it. A stored
+path that is or contains a protected root (home, ``/``) is skipped, so data bound before the workspace path policy
+existed cannot hand the sandbox write access to it.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import logging
 from pathlib import Path
 
 from app.database.dto import ChatDTO
+from app.services.workspace.session_worktree.paths import is_session_worktree_path
 from app.services.workspace.workspace_path_policy import is_workspace_root_grantable
 
 logger = logging.getLogger(__name__)
@@ -45,6 +48,10 @@ async def resolve_effective_chat_workspace(
     persist_jit: bool = False,
 ) -> str | None:
     """Resolve the workspace directory Agent and UI should use for a chat."""
+    if chat.workspace_dir and is_session_worktree_path(chat.workspace_dir):
+        if isolated := _grantable_workspace(chat.workspace_dir, owner="chat"):
+            return isolated
+
     project_id = getattr(chat, "project_id", None)
     if project_id:
         from app.services.project.project_service import ProjectService

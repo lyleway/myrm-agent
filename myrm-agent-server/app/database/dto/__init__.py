@@ -1,7 +1,7 @@
 """Data transfer objects.
 
 [INPUT]
-- .literals / .message / .chat / .pagination / .agent (POS: DTO modules)
+- .literals / .message / .chat / .chat_worktree / .pagination / .agent / .agent_config (POS: DTO modules)
 
 [OUTPUT]
 - every DTO, Literal alias, TypeVar and normalize_workspace_policy, re-exported.
@@ -16,11 +16,13 @@ from .agent import (
     AgentBase,
     AgentCreate,
     AgentListItem,
-    AgentMemoryPolicyConfig,
     AgentProfileSnapshotItem,
     AgentResponse,
-    AgentSessionPolicyConfig,
     AgentUpdate,
+)
+from .agent_config import (
+    AgentMemoryPolicyConfig,
+    AgentSessionPolicyConfig,
     CommandBindingConfig,
     ModelSelection,
     SkillConfig,
@@ -39,6 +41,7 @@ from .chat import (
     UpdateTitleRequest,
     _TitleModelConfig,
 )
+from .chat_worktree import ChatWorktreeDTO
 from .literals import (
     AgentTypeLiteral,
     MemoryDecayProfileLiteral,
@@ -75,6 +78,7 @@ __all__ = [
     "MessageBase",
     "MessageDTO",
     "ChatDTO",
+    "ChatWorktreeDTO",
     "MessageCreate",
     "MessageResponse",
     "ChatBase",

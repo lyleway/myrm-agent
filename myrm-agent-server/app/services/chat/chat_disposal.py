@@ -11,6 +11,7 @@
 - app.services.agent.adaptive_wakeup::get_adaptive_wakeup_service (POS: the wake budget and stop flag kept in memory per chat)
 - app.core.memory::get_cascade_memory_manager (POS: memory store used for deletion cascades)
 - app.services.infra.sandbox_cleanup::cleanup_chat_workspaces (POS: storage workspace and artifact vault cleanup, one vault scan per batch)
+- app.services.workspace.session_worktree.remove::dispose_chat_worktrees (POS: removes the git worktrees a chat worked in, saving their changes on a branch first)
 
 [OUTPUT]
 - clear_conversation_state: checkpoint threads, session grants and the denial counter of a chat, and the card its parked run waits at
@@ -20,6 +21,7 @@
 - clear_extract_retry_queue: pending memory-extraction retries of a chat
 - forget_chat_memories: memories derived from a chat plus its retry queue
 - remove_chat_files: storage workspaces and artifact vault objects of one or many chats
+- remove_chat_worktrees: the git worktrees of one or many chats, their changes saved on a branch first
 - dispose_permanently_deleted_chats: all of the above, in the order a permanent delete needs
 
 [POS]
@@ -155,6 +157,20 @@ async def remove_chat_files(chat_ids: Sequence[str]) -> None:
         logger.error("Chat workspace cleanup failed (chats=%d): %s", len(chat_ids), exc)
 
 
+async def remove_chat_worktrees(chat_ids: Sequence[str]) -> None:
+    """Remove the git worktrees the given chats worked in, after saving what each changed on its branch.
+
+    Fail-open, like every teardown step: a worktree that could not be saved or removed is logged and kept, and the next
+    start's sweep tries it again.
+    """
+    try:
+        from app.services.workspace.session_worktree.remove import dispose_chat_worktrees
+
+        await dispose_chat_worktrees(chat_ids)
+    except Exception as exc:
+        logger.error("Session worktree cleanup failed (chats=%d): %s", len(chat_ids), exc)
+
+
 async def dispose_permanently_deleted_chats(chat_ids: Sequence[str]) -> None:
     """Tear down everything the permanently deleted chats left behind.
 
@@ -165,6 +181,7 @@ async def dispose_permanently_deleted_chats(chat_ids: Sequence[str]) -> None:
         await remove_chat_event_log(chat_id)
         await clear_conversation_state(chat_id)
         await forget_chat_memories(chat_id)
+    await remove_chat_worktrees(chat_ids)
     await remove_chat_files(chat_ids)
 
 

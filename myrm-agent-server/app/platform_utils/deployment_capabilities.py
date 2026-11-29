@@ -49,6 +49,10 @@ class DeploymentCapabilities:
     ``allows_interactive_terminal`` is true where the machine belongs to the user, for the same reason as the login: a
     shell the user types into is not gated by the command-by-command checks of the agent's own shell, so a managed
     sandbox, whose machine is the operator's, offers only the command console. No environment variable overrides it.
+
+    ``allows_account_delivery`` is true on the same machines and for the same reason: pushing a branch or opening a
+    pull request uses the git account and the ``gh`` login of whoever owns the machine, and a managed sandbox's machine
+    is the operator's, so the account there is not the user's to act with. No environment variable overrides it.
     """
 
     allows_local_skills: bool
@@ -67,6 +71,7 @@ class DeploymentCapabilities:
     is_sandbox_instance: bool
     blocked_external_backends: frozenset[str] = frozenset()
     allows_interactive_terminal: bool = False
+    allows_account_delivery: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -100,6 +105,7 @@ def get_deployment_capabilities() -> DeploymentCapabilities:
         is_sandbox_instance=sandbox,
         blocked_external_backends=_HOSTED_BLOCKED_EXTERNAL_BACKENDS if sandbox else frozenset(),
         allows_interactive_terminal=local,
+        allows_account_delivery=local,
     )
 
 
