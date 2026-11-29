@@ -10,7 +10,7 @@ AgentRepository mixin: ORM agent -> AgentProfile conversion and engine-params pr
 
 from __future__ import annotations
 
-from typing import TypedDict, cast
+from typing import Required, TypedDict, cast
 
 from myrm_agent_harness.backends.profiles.types import AgentProfile, CommandBinding
 
@@ -20,9 +20,9 @@ from app.database.models import Agent
 
 
 class _StoredCommandBinding(TypedDict, total=False):
-    """One ``command_bindings`` JSON row as ``UpdateMixin`` writes it; ``skill_id`` is the one-skill form of ``skill_ids``."""
+    """One stored ``command_bindings`` JSON row; ``skill_id`` is the one-skill form of ``skill_ids``."""
 
-    command_name: str
+    command_name: Required[str]
     skill_ids: list[str]
     skill_id: str
     description: str
