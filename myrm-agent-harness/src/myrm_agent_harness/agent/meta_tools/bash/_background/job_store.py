@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - BackgroundJobStore: CRUD + finish dedupe + the server that registered each job + restart reconcile (stops the groups of orphaned jobs whose server is gone, then marks them orphaned); a ledger opened without the server columns gets them added
-- configure_background_job_store / get_background_job_store: Singleton lifecycle
+- configure_background_job_store / get_background_job_store: the host sets the one process-wide store; with none set there is no ledger (nothing binds to a workspace on its own)
 
 [POS]
 Harness persistence for background shell metadata — registry stays in-process for live I/O.
@@ -39,7 +39,6 @@ from myrm_agent_harness.utils.db.sqlite import CACHE, harden_connection_sync
 logger = logging.getLogger(__name__)
 
 _STORE: BackgroundJobStore | None = None
-_CONFIGURED_PATH: Path | None = None
 
 # The statuses a ledger row can hold, derived from the Literal so the two cannot drift; a stored value outside them
 # reads as ``exited``.
@@ -304,40 +303,28 @@ class BackgroundJobStore:
 
 
 def configure_background_job_store(db_path: str | Path) -> BackgroundJobStore:
-    """Configure the process-wide BackgroundJobStore (idempotent)."""
-    global _STORE, _CONFIGURED_PATH
+    """Set the process-wide BackgroundJobStore (idempotent for the same path)."""
+    global _STORE
     resolved = Path(db_path).expanduser().resolve()
-    if _STORE is not None and resolved == _CONFIGURED_PATH:
-        return _STORE
-    _CONFIGURED_PATH = resolved
-    _STORE = BackgroundJobStore(resolved)
+    if _STORE is None or _STORE.db_path != resolved:
+        _STORE = BackgroundJobStore(resolved)
     return _STORE
 
 
 def get_background_job_store() -> BackgroundJobStore | None:
-    """Return configured store, or lazily bind from workspace storage root."""
-    global _STORE
-    if _STORE is not None:
-        return _STORE
-    if _CONFIGURED_PATH is not None:
-        _STORE = BackgroundJobStore(_CONFIGURED_PATH)
-        return _STORE
-    try:
-        from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind import (
-            workspace_storage_fs_root_strict,
-        )
+    """The store the host configured, or ``None``, in which case no ledger is kept.
 
-        root = workspace_storage_fs_root_strict()
-        return configure_background_job_store(root / ".myrm" / "background_jobs.db")
-    except RuntimeError:
-        return None
+    Where the ledger lives is the host process's decision. It is never derived from whichever workspace asks first:
+    a second workspace in the same process would then record its jobs in the first one's ledger, and a host that
+    never asked for a ledger would find a file created in its workspace.
+    """
+    return _STORE
 
 
 def reset_background_job_store_for_tests() -> None:
     """Clear singleton (tests only)."""
-    global _STORE, _CONFIGURED_PATH
+    global _STORE
     _STORE = None
-    _CONFIGURED_PATH = None
 
 
 __all__ = [

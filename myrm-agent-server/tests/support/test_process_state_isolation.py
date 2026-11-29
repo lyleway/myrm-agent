@@ -65,21 +65,16 @@ def test_the_test_after_it_finds_no_job_ledger_bound() -> None:
 
 
 # Another pair: the first binds the workspace root the way a synchronous fixture does, in the thread's own context where
-# nothing releases it, and starts a job in the ledger that is then bound from it; the second finds neither the root nor
-# the ledger, so it does not read the job.
+# nothing releases it; the second finds no root bound.
 def test_a_synchronous_fixture_leaves_the_workspace_root_bound(tmp_path: Path) -> None:
     bind_workspace_storage_root(tmp_path)
-    ledger = get_background_job_store()
-    assert ledger is not None
-    ledger.insert_running(job_id="leaked", pid=1, session_id="chat", command="sleep 60", started_at=1.0)
 
-    assert [record.job_id for record in ledger.list_recent()] == ["leaked"]
+    assert workspace_storage_fs_root_strict() == tmp_path.resolve()
 
 
 def test_the_test_after_it_finds_no_workspace_root_bound() -> None:
     with pytest.raises(RuntimeError):
         workspace_storage_fs_root_strict()
-    assert get_background_job_store() is None
 
 
 # Another pair: the first starts uvicorn with its default logging config, which changes its loggers; the second finds

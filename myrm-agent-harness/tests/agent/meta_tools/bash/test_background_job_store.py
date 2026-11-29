@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 import pytest
 
-from myrm_agent_harness.agent.meta_tools.bash._background import job_store as job_store_module
 from myrm_agent_harness.agent.meta_tools.bash._background.job_store import (
     BackgroundJobStore,
     configure_background_job_store,
@@ -289,24 +288,20 @@ def test_configuring_the_same_path_again_returns_the_same_store(tmp_path: Path) 
     assert get_background_job_store() is not first
 
 
-def test_the_store_is_rebuilt_from_the_configured_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(job_store_module, "_CONFIGURED_PATH", tmp_path / "configured.db")
+def test_there_is_no_store_until_the_host_configures_one() -> None:
+    assert get_background_job_store() is None
 
-    store = get_background_job_store()
 
-    assert store is not None
-    assert store.db_path == tmp_path / "configured.db"
+def test_the_configured_store_is_the_one_every_caller_gets(tmp_path: Path) -> None:
+    store = configure_background_job_store(tmp_path / "configured.db")
+
+    assert store.db_path == (tmp_path / "configured.db").resolve()
     assert get_background_job_store() is store
 
 
-def test_the_store_is_bound_to_the_workspace_storage_root(tmp_path: Path) -> None:
+def test_a_workspace_storage_root_alone_creates_no_store_and_no_file(tmp_path: Path) -> None:
+    # A host that never configured a ledger keeps none, and the workspace it serves is left as it was.
     with patch(_STORAGE_ROOT, return_value=tmp_path):
-        store = get_background_job_store()
-
-    assert store is not None
-    assert store.db_path == (tmp_path / ".myrm" / "background_jobs.db").resolve()
-
-
-def test_there_is_no_store_without_a_workspace_storage_root() -> None:
-    with patch(_STORAGE_ROOT, side_effect=RuntimeError("not bound")):
         assert get_background_job_store() is None
+
+    assert list(tmp_path.iterdir()) == []
