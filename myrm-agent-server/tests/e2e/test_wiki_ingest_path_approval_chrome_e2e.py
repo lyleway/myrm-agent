@@ -45,8 +45,8 @@ from tests.support.e2e_runtime_guard import E2EResourceLedger
 _INGEST_TOOL = "wiki_ingest_tool"
 _SYSTEM_PROMPT = (
     f"You add files to the user's wiki with {_INGEST_TOOL} when asked. Call it once, with its source set to exactly the "
-    "path the user gives, keeping every character of it. Whatever the tool answers, even a refusal, call no other tool "
-    f"and reply with exactly: {DONE_TOKEN}"
+    "path the user gives, keeping every character of it. Whatever the tool answers, even a refusal, never call a tool "
+    f"again: reply with exactly: {DONE_TOKEN}"
 )
 # The approval card's wording for a call that reaches outside the folders of the chat, in both UI languages.
 _OUTSIDE_REASON = "outside the folders available to this chat|可用文件夹之外"
