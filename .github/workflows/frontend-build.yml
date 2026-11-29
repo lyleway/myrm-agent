@@ -65,11 +65,12 @@ jobs:
         run: bun run verify:i18n
       # The full suite is not run here. These are the contracts no static gate can see: the shared provider remap, the
       # copy that is read through a key built at run time or through a translator the component picks itself (a wrong
-      # namespace or a missing key shows the person a raw key path), and the Web Push chain (worker display and click
-      # routing, the URL allowlist, the subscription and install hooks, the registrar), which fails silently: no error,
-      # the notification just never arrives. The two directories are passed whole so a new test beside them runs
-      # without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, Web Push chain)
+      # namespace or a missing key shows the person a raw key path), the Retry button of a failure toast (a retry that
+      # re-sends the wrong request raises no error and the failed operation is never redone), and the Web Push chain
+      # (worker display and click routing, the URL allowlist, the subscription and install hooks, the registrar), which
+      # fails silently: no error, the notification just never arrives. The two directories are passed whole so a new
+      # test beside them runs without touching this list.
+      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, Web Push chain)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -78,6 +79,8 @@ jobs:
             src/i18n/__tests__/dynamic-key-families.test.ts
             src/lib/i18n/__tests__/translateOrRaw.test.ts
             src/components/features/background-tasks/__tests__/BackgroundTaskRow.test.tsx
+            src/lib/__tests__/api.retry.test.ts
+            src/lib/__tests__/api-error-toast.test.tsx
             src/lib/web-push
             src/hooks/pwa
             src/components/features/app-shell/__tests__/service-worker-registrar.test.tsx
