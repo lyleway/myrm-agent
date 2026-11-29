@@ -222,6 +222,27 @@ async def test_update_agent_returns_none_when_the_row_vanishes_before_the_write(
 
 
 @pytest.mark.asyncio
+async def test_update_agent_returns_none_for_an_unknown_id(test_db: sessionmaker) -> None:
+    assert await AgentService.update_agent("no-such-agent", AgentUpdate(description="changed")) is None
+
+
+@pytest.mark.asyncio
+async def test_built_in_flag_cannot_be_lifted_and_protects_the_agent_from_deletion(test_db: sessionmaker) -> None:
+    agent_id = await _create_agent("Core")
+
+    await AgentService.update_agent(agent_id, AgentUpdate(is_built_in=True))
+    flagged = await AgentService.get_agent_by_id(agent_id)
+    await AgentService.update_agent(agent_id, AgentUpdate(is_built_in=False))
+    still_flagged = await AgentService.get_agent_by_id(agent_id)
+
+    assert flagged is not None and flagged.built_in is True
+    assert still_flagged is not None and still_flagged.built_in is True
+    with pytest.raises(PermissionError, match="cannot be deleted"):
+        await AgentService.delete_agent(agent_id)
+    assert await AgentService.get_agent_by_id(agent_id) is not None
+
+
+@pytest.mark.asyncio
 async def test_update_agent_survives_rebind_event_publish_failure(test_db: sessionmaker) -> None:
     agent_id = await _create_agent()
     bus = MagicMock()

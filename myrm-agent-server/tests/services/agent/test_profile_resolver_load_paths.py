@@ -74,6 +74,15 @@ async def test_unknown_builtin_tool_ids_reach_the_caller_instead_of_resolving_to
 
 
 @pytest.mark.asyncio
+async def test_an_unknown_agent_resolves_to_no_profile_and_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="app.services.agent.profile.profile_resolver"):
+        profile = await _load(None)
+
+    assert profile is None
+    assert "Agent 'agent-1' not found" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_any_other_load_failure_is_logged_and_resolves_to_no_profile(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.ERROR, logger="app.services.agent.profile.profile_resolver"):
         with patch(_GET_AGENT, new_callable=AsyncMock, side_effect=RuntimeError("database is locked")):
