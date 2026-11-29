@@ -3,9 +3,9 @@
 Run:
   ./myrm-dev test --detach -m chrome_e2e <this file>::<node>
 
-test_agent_busy_input_mode_chat_chrome_e2e.py walks the follow-up a turn cannot take yet (it has not started, so the follow-up
-waits in the queue). Here the turn really runs: a long answer is streaming when the guidance is typed, so every mode that
-guides a running turn (Redirect, Steer, and an agent that never saved one, which acts as Redirect) reaches it:
+test_agent_busy_input_mode_chat_chrome_e2e.py walks a turn that waits for the project lock. Here the turn really runs: a long
+answer is streaming when the guidance is typed, so every mode that guides a running turn (Redirect, Steer, and an agent that
+never saved one, which acts as Redirect) reaches it:
   T4 - The composer makes exactly one request, the one of its mode, and no fallback follows it; nothing is queued; the real
        model acts on the guidance; and the page ends idle.
 """
@@ -54,7 +54,7 @@ from tests.support.context_compaction_ui import press_enter, read_toasts, type_i
 def test_guidance_typed_while_a_turn_streams_is_taken_by_that_turn(
     saved_mode: str | None, shown_mode: str, instruction_call: str
 ) -> None:
-    """Type guidance while a long answer streams: the run takes it with one request, nothing is queued, the real model acts on it."""
+    """Type guidance while a long answer streams: the run takes it with one request, nothing is queued, the model acts on it."""
     api_url = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
     endpoints = seed_live_providers(api_url)

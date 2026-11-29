@@ -10,11 +10,12 @@
 - FIRST_TURN / LONG_TURN / STREAMING_CHARS: the short prompt a busy turn starts from; the long one, and the answer length that shows it streams
 - seed_live_providers(): seeds the real model route and waits until it answers
 - open_armed_chat(): a chat open in English with the toast recorder and the instruction tap installed and the send path ready
-- wait_composer(): polls the composer state (loading, placeholder, mode held by the page, queue dock, steer and redirect requests sent) for a condition
+- wait_composer(): polls the composer state (loading, placeholder, mode held by the page, queue dock, steer and redirect requests sent and how the turn answered them) for a condition
 - stored_summary(): the chat as the server stored it, for the failure message of a wait
 - press_alt_enter(): the follow-up key that always queues, which the shared press_key cannot send
 - create_agent() / create_chat() / create_project_chat(): the agent that saved a mode (or none) and the chat bound to it
 - seed_held_project() / release_project(): a project whose turn lock a seed holds, so a send into one of its chats waits instead of running
+- wait_for_registered_turn(): the point from which the server takes steer and redirect for a turn that waits for the lock, instead of refusing them while it sets the turn up
 - wait_for_queued_toast() / queued_toasts(): the info toast that says a follow-up went into the queue
 - stored_messages_until() / ends_in_answer() / answered_with(): what the server stored of the chat, once it holds what a scenario waits for
 
@@ -32,17 +33,28 @@ from collections.abc import Callable
 import pytest
 from cdp_chat.support import fetch_chat_messages, wait_e2e_provider_ready
 
-from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, http_json, prepare_e2e_ui_session, wait_for_state
+from tests.support.chrome_mcp_e2e import (
+    ChromeMcpClient,
+    McpPage,
+    http_json,
+    http_json_once,
+    prepare_e2e_ui_session,
+    wait_for_state,
+)
 from tests.support.context_compaction_e2e import ensure_locale, locale_fragments, open_chat
 from tests.support.context_compaction_ui import read_toasts, record_toasts
 from tests.support.e2e_provider_seed import ResolvedE2ELlmEndpoints, seed_live_e2e_providers
 
 FIRST_TURN = "Reply with only the word OK."
-# Long enough that the answer is still streaming while a scenario types guidance and presses Enter.
-LONG_TURN = "Count from 1 to 800, one number per line, then write COUNT_DONE."
+# Long enough that the answer is still streaming while a scenario types guidance and presses Enter. Without the ban on
+# shortcuts a model sometimes stops after ten numbers, and the answer is over before the page can see it stream.
+LONG_TURN = (
+    "Count from 1 to 800, one number per line, writing every number in full (no ellipsis, no skipping), then write COUNT_DONE."
+)
 STREAMING_CHARS = 30
 
 _TURN_TIMEOUT_SEC = 240.0
+_REGISTRATION_TIMEOUT_SEC = 60.0
 
 # Gets the page ready to send: agent mode (fast mode needs a search service), providers loaded, the send path armed.
 _SEND_READY_JS = """(async () => {
@@ -71,19 +83,36 @@ _COMPOSER_STATE_JS = """(() => {
     assistantChars: String([...(store?.messages || [])].reverse().find((m) => m.role === 'assistant')?.content ?? '').length,
     dock: dock ? (dock.innerText || '').replace(/\\s+/g, ' ').trim() : null,
     instructionCalls: window.__busy_instruction_calls__ ?? [],
+    instructionAnswers: window.__busy_instruction_answers__ ?? [],
+    // Tells a key press that reached nothing (text lost, focus elsewhere) from a page that reloaded (the recorders are gone).
+    composerText: input?.value ?? null,
+    storeInput: store?.inputMessage ?? null,
+    focused: document.activeElement === input,
+    recorders: window.__busy_instruction_tap__ === true && Array.isArray(window.__e2eToasts),
+    visibleToasts: document.querySelectorAll('[data-sonner-toast]').length,
+    visibility: document.visibilityState,
   };
 })()"""
 
-# Records the steer and redirect requests the composer sends, so a scenario sees which road the saved mode took.
+# Records the steer and redirect requests the composer sends and whether the turn took each, so a scenario sees which road the
+# saved mode took. The server answers HTTP 200 either way: a refusal is a ``success: false`` body, as the composer reads it.
 _INSTALL_INSTRUCTION_TAP_JS = """(() => {
   if (window.__busy_instruction_tap__) return { ok: true };
   window.__busy_instruction_calls__ = [];
+  window.__busy_instruction_answers__ = [];
   const original = window.fetch.bind(window);
   window.fetch = (...args) => {
     const [url, options] = args;
     const hit = /\\/agents\\/chats\\/[^/]+\\/(steer|redirect)$/.exec(String(url));
-    if (hit && options?.method === 'POST') window.__busy_instruction_calls__.push(hit[1]);
-    return original(...args);
+    const pending = original(...args);
+    if (hit && options?.method === 'POST') {
+      window.__busy_instruction_calls__.push(hit[1]);
+      pending
+        .then(async (response) => ((await response.clone().json())?.success !== false && response.ok ? 'accepted' : 'refused'))
+        .catch(() => 'refused')
+        .then((answer) => window.__busy_instruction_answers__.push(answer));
+    }
+    return pending;
   };
   window.__busy_instruction_tap__ = true;
   return { ok: true };
@@ -213,6 +242,23 @@ def release_project(api_url: str, project_id: str) -> None:
     http_json("POST", f"{api_url}/api/v1/projects/test/release-turn-lock", {"project_id": project_id})
 
 
+def wait_for_registered_turn(api_url: str, chat_id: str) -> None:
+    """Wait until the server holds the chat's turn open for steering, which it does before the turn waits for the project lock.
+
+    While the turn is still being set up the server refuses steer and redirect, so what a follow-up typed in that window
+    meets depends on how fast the server is. From the registration on, until the lock is released, the turn takes them.
+    The endpoint answers HTTP 200 either way: a ``success: false`` body means no turn is registered yet.
+    """
+    deadline = time.monotonic() + _REGISTRATION_TIMEOUT_SEC
+    answer: object = None
+    while time.monotonic() < deadline:
+        _status, answer = http_json_once("GET", f"{api_url}/api/v1/agents/chats/{chat_id}/steer-metrics")
+        if isinstance(answer, dict) and answer.get("success") is True:
+            return
+        time.sleep(0.5)
+    raise AssertionError(f"the server never registered the chat's turn for steering: {answer}")
+
+
 def _carries_in_order(text: str, fragments: list[str]) -> bool:
     position = 0
     for fragment in fragments:
@@ -224,7 +270,7 @@ def _carries_in_order(text: str, fragments: list[str]) -> bool:
 
 
 def wait_for_queued_toast(client: ChromeMcpClient, page: McpPage, fragments: list[str]) -> str:
-    """The info toast that carries ``fragments`` in order. Polled without a page reload: one would end the busy turn under test."""
+    """The info toast that carries ``fragments`` in order, polled without a reload (one would end the busy turn under test)."""
     deadline = time.monotonic() + 20.0
     toasts: list[str] = []
     while time.monotonic() < deadline:
@@ -233,7 +279,8 @@ def wait_for_queued_toast(client: ChromeMcpClient, page: McpPage, fragments: lis
             if toast.startswith("info: ") and _carries_in_order(toast, fragments):
                 return toast
         time.sleep(0.5)
-    raise AssertionError(f"no info toast carried {fragments}; the page showed {toasts}")
+    composer = _as_dict(client.evaluate(page, _COMPOSER_STATE_JS, timeout_sec=15.0), "composer state")
+    raise AssertionError(f"no info toast carried {fragments}; the page showed {toasts}; composer={composer}")
 
 
 def queued_toasts(toasts: list[str]) -> list[str]:
@@ -262,5 +309,6 @@ def ends_in_answer(messages: list[dict[str, object]], *, want: int) -> bool:
     return len(messages) >= want and messages[-1].get("role") == "assistant" and bool(messages[-1].get("content"))
 
 
-def answered_with(messages: list[dict[str, object]], codeword: str) -> bool:
-    return any(message.get("role") == "assistant" and codeword in str(message.get("content")) for message in messages)
+def answered_with(messages: list[dict[str, object]], word: str) -> bool:
+    """Whether an assistant message holds ``word``, in any letter case."""
+    return any(message.get("role") == "assistant" and word.lower() in str(message.get("content")).lower() for message in messages)
