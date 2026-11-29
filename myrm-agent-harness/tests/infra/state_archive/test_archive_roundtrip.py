@@ -25,8 +25,11 @@ from myrm_agent_harness.infra.state_archive import (
 )
 from myrm_agent_harness.infra.state_archive.models import (
     ARCHIVE_FORMAT,
+    MANIFEST_NAME,
     InsufficientSpaceError,
 )
+from tests.support.allocation_peak import peak_allocation
+from tests.support.zip_fixtures import padded_member_lie
 
 
 def _make_db(path: Path, rows: int = 20) -> None:
@@ -51,6 +54,21 @@ def _build_archive(tmp_path: Path) -> tuple[Path, ArchiveManifest]:
         writer.add_sqlite(src / "data.db", "data.db")
         manifest = writer.finalize()
     return dest, manifest
+
+
+def test_manifest_that_inflates_beyond_its_entry_never_allocates_beyond_it(tmp_path: Path) -> None:
+    genuine, manifest = _build_archive(tmp_path)
+    with zipfile.ZipFile(genuine) as zf:
+        payload = {info.filename: zf.read(info) for info in zf.infolist() if info.filename != MANIFEST_NAME}
+        manifest_bytes = zf.read(MANIFEST_NAME)
+    # The manifest entry declares its real size and CRC-32; its stream goes on to 64 MiB.
+    forged = tmp_path / "forged.zip"
+    forged.write_bytes(padded_member_lie(MANIFEST_NAME, manifest_bytes, 64 * 1024 * 1024, siblings=payload))
+
+    read, peak = peak_allocation(lambda: read_manifest(forged))
+
+    assert read == manifest
+    assert peak < 4 * 1024 * 1024
 
 
 def test_roundtrip_preserves_files_and_database(tmp_path: Path) -> None:
