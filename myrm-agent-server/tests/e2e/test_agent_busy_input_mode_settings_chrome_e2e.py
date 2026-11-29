@@ -4,12 +4,19 @@ Run:
   ./myrm-dev test --detach -m chrome_e2e <this file>::<node>
 
 The composer can only follow an agent's chosen Busy Input Behavior if the server keeps it, so the whole path is walked on
-the real page and API:
+the real page and API (test_agent_busy_input_mode_edit_persists_via_ui):
   T1 - A fresh agent stores no mode; the editor offers Redirect, Steer and Queue with Redirect selected.
   T2 - Choosing Queue unlocks Save, and Save sends the choice through PUT.
   T3 - GET /user-agents/{id} reports ``queue``, the value the page sent.
   T4 - After a page reload the editor shows Queue selected.
   T5 - Cleanup removes the agent.
+
+The same mode must also survive every other way an agent is written, so the API alone is walked too
+(test_agent_busy_input_mode_survives_update_clone_and_clear):
+  A1 - Create stores the mode it is given, and an update that does not mention the mode keeps it.
+  A2 - An unknown mode is refused with 422 and stores nothing.
+  A3 - A clone carries the mode over, and each of the three modes reads back after it is saved.
+  A4 - An explicit null clears the mode and leaves the clone's alone.
 """
 
 from __future__ import annotations
@@ -28,6 +35,7 @@ from tests.support.chrome_mcp_e2e import (
     get_e2e_api_url,
     get_e2e_ui_url,
     http_json,
+    http_json_once,
     open_settings_subroute,
     prepare_e2e_ui_session,
     reload_mcp_page,
@@ -128,9 +136,9 @@ def _as_dict(value: object, what: str) -> dict[str, object]:
     return value
 
 
-def _create_agent(api_url: str, *, name: str) -> str:
+def _create_agent(api_url: str, **fields: object) -> str:
     created = _as_dict(
-        _as_dict(http_json("POST", f"{api_url}/api/v1/user-agents", {"name": name}), "create response").get("data"),
+        _as_dict(http_json("POST", f"{api_url}/api/v1/user-agents", dict(fields)), "create response").get("data"),
         "created agent",
     )
     agent_id = created.get("id") or created.get("agent_id")
@@ -138,9 +146,18 @@ def _create_agent(api_url: str, *, name: str) -> str:
     return agent_id
 
 
-def _stored_mode(api_url: str, agent_id: str) -> object:
+def _agent(api_url: str, agent_id: str) -> dict[str, object]:
     fetched = _as_dict(http_json("GET", f"{api_url}/api/v1/user-agents/{agent_id}"), "get response")
-    return _as_dict(fetched.get("data"), "agent").get("busy_input_mode")
+    return _as_dict(fetched.get("data"), "agent")
+
+
+def _stored_mode(api_url: str, agent_id: str) -> object:
+    return _agent(api_url, agent_id).get("busy_input_mode")
+
+
+def _update(api_url: str, agent_id: str, fields: dict[str, object]) -> dict[str, object]:
+    updated = _as_dict(http_json("PUT", f"{api_url}/api/v1/user-agents/{agent_id}", fields), "update response")
+    return _as_dict(updated.get("data"), "updated agent")
 
 
 def _wait_stored_mode(api_url: str, agent_id: str, expected: str, *, put_bodies: list[object]) -> None:
@@ -225,4 +242,56 @@ def test_agent_busy_input_mode_edit_persists_via_ui() -> None:
             reloaded = _probe_editor(client, page)
             assert _behavior(reloaded) == "queue", f"the reloaded editor must show the stored Queue: {reloaded}"
     finally:
+        http_json("DELETE", f"{api_url}/api/v1/user-agents/{agent_id}")
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="STANDARD",
+    private_reason="live_shpoib",
+)
+@pytest.mark.integration
+@pytest.mark.timeout(300)
+def test_agent_busy_input_mode_survives_update_clone_and_clear() -> None:
+    """A saved mode is kept by create, a partial update and a clone; a refused value stores nothing; null clears it."""
+    api_url = get_e2e_api_url()
+    prepare_e2e_ui_session(api_url)
+    name = f"busy-api-{uuid.uuid4().hex[:8]}"
+    agent_id = _create_agent(api_url, name=name, busy_input_mode="steer")
+    clone_id: str | None = None
+    try:
+        # A1: create stores the mode, and an update that leaves it out keeps it.
+        assert _stored_mode(api_url, agent_id) == "steer", "create must store the mode it was given"
+        edited = _update(api_url, agent_id, {"description": "edited"})
+        assert edited.get("busy_input_mode") == "steer", f"an update that omits the mode must keep it: {edited}"
+        assert _agent(api_url, agent_id).get("description") == "edited"
+
+        # A2: a mode the composer cannot act on is refused, and the stored one stays.
+        status, refused = http_json_once("PUT", f"{api_url}/api/v1/user-agents/{agent_id}", {"busy_input_mode": "bogus"})
+        assert status == 422, f"an unknown mode must be refused, got {status}: {refused}"
+        assert _stored_mode(api_url, agent_id) == "steer", "a refused value must store nothing"
+
+        # A3: a clone carries the mode, and every mode reads back after it is saved.
+        cloned = _as_dict(
+            _as_dict(
+                http_json("POST", f"{api_url}/api/v1/user-agents/{agent_id}/clone", {"name": f"{name}-clone"}), "clone response"
+            ).get("data"),
+            "cloned agent",
+        )
+        cloned_id = cloned.get("id")
+        assert isinstance(cloned_id, str) and cloned_id, json.dumps(cloned, ensure_ascii=False)
+        clone_id = cloned_id
+        assert _stored_mode(api_url, clone_id) == "steer", "a clone must carry the mode over"
+        for mode in ("queue", "redirect", "steer"):
+            assert _update(api_url, agent_id, {"busy_input_mode": mode}).get("busy_input_mode") == mode
+            assert _stored_mode(api_url, agent_id) == mode, f"{mode} must read back after it was saved"
+
+        # A4: an explicit null clears the mode, and the clone keeps its own.
+        assert _update(api_url, agent_id, {"busy_input_mode": None}).get("busy_input_mode") is None
+        assert _stored_mode(api_url, agent_id) is None, "an explicit null must clear the mode"
+        assert _stored_mode(api_url, clone_id) == "steer", "clearing the original must not touch its clone"
+    finally:
+        if clone_id is not None:
+            http_json("DELETE", f"{api_url}/api/v1/user-agents/{clone_id}")
         http_json("DELETE", f"{api_url}/api/v1/user-agents/{agent_id}")
