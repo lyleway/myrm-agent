@@ -3,6 +3,7 @@
 [INPUT]
 - core.security.guards.ssrf::async_validate_url_for_ssrf (POS: the guard that refuses a URL whose host does not resolve)
 - tests.support.honest_resolver (POS: the plugin under test)
+- tests.support.chromium_installer_plan::installer_download_urls (POS: where the real installer would download from)
 
 [OUTPUT]
 - test_a_reserved_name_does_not_resolve: the suffixes RFC 6761 reserves fail with ``EAI_NONAME``, however they are spelled
@@ -13,6 +14,10 @@
 - test_the_ssrf_guard_*: the effect on the code under test, and what the pin prevents on a machine without DNS
 - test_a_test_that_uses_the_real_network_keeps_the_real_answers: every name but a reserved one is answered as before
 - test_every_test_runs_inside_the_honest_resolver: the plugin is registered and its fixture wraps the resolver of every test
+- test_a_unit_test_downloads_a_browser_from_a_closed_host, test_a_test_that_uses_the_real_network_keeps_its_download_host:
+  the installer's download host, which a developer's own mirror cannot change for a unit test and the real-network tests keep
+- test_nothing_listens_on_the_closed_host, test_the_installer_plans_every_download_from_the_closed_host: the host is
+  closed on this machine, and the real installer composes every download URL from it
 
 [POS]
 Pins ``_honest_resolver`` against a resolver in fake-IP mode (``_answers_every_name``, which answers every name with
@@ -25,13 +30,21 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import os
 import socket
+from urllib.parse import urlsplit
 
 import pytest
 
 from myrm_agent_harness.core.security.guards.ssrf import async_validate_url_for_ssrf
 from tests.support import honest_resolver as plugin
-from tests.support.honest_resolver import PUBLIC_TEST_ADDRESS, PUBLIC_TEST_NAMES, honest_resolver
+from tests.support.chromium_installer_plan import installer_download_urls
+from tests.support.honest_resolver import (
+    OFFLINE_DOWNLOAD_HOST,
+    PUBLIC_TEST_ADDRESS,
+    PUBLIC_TEST_NAMES,
+    honest_resolver,
+)
 
 _AddressInfo = tuple[int, int, int, str, tuple[str, int]]
 
@@ -237,3 +250,39 @@ def test_a_test_stubs_the_resolver_inside_the_block_and_the_block_restores_it() 
 
 def test_every_test_runs_inside_the_honest_resolver() -> None:
     assert socket.getaddrinfo.__module__ == plugin.__name__
+
+
+def test_a_unit_test_downloads_a_browser_from_a_closed_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PLAYWRIGHT_DOWNLOAD_HOST", "https://mirror.example")  # a developer's own mirror
+
+    with honest_resolver():
+        assert os.environ["PLAYWRIGHT_DOWNLOAD_HOST"] == OFFLINE_DOWNLOAD_HOST
+
+    assert os.environ["PLAYWRIGHT_DOWNLOAD_HOST"] == "https://mirror.example"
+
+
+def test_a_test_that_uses_the_real_network_keeps_its_download_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PLAYWRIGHT_DOWNLOAD_HOST", "https://mirror.example")
+    with honest_resolver(real_network=True):
+        assert os.environ["PLAYWRIGHT_DOWNLOAD_HOST"] == "https://mirror.example"
+
+    monkeypatch.delenv("PLAYWRIGHT_DOWNLOAD_HOST")
+    with honest_resolver(real_network=True):
+        assert "PLAYWRIGHT_DOWNLOAD_HOST" not in os.environ
+
+
+def test_nothing_listens_on_the_closed_host() -> None:
+    closed = urlsplit(OFFLINE_DOWNLOAD_HOST)
+    assert closed.hostname is not None and closed.port is not None
+
+    with pytest.raises(ConnectionRefusedError), socket.create_connection((closed.hostname, closed.port), timeout=5):
+        pass
+
+
+def test_the_installer_plans_every_download_from_the_closed_host() -> None:
+    pytest.importorskip("patchright")
+
+    urls = installer_download_urls(os.environ)
+
+    assert urls
+    assert all(url.startswith(f"{OFFLINE_DOWNLOAD_HOST}/") for url in urls), urls

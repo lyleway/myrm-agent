@@ -1,14 +1,17 @@
-"""Give a unit test the same answers to the lookups it makes on every machine (a pytest plugin).
+"""Keep a unit test off the real network: the same answers to its lookups on every machine, and no browser download.
 
 [INPUT]
 - socket::getaddrinfo (POS: the resolver every Python lookup goes through, the one of the event loop included)
+- os.environ::PLAYWRIGHT_DOWNLOAD_HOST (POS: where the Chromium installer, a child process, downloads from)
 
 [OUTPUT]
 - honest_resolver: context manager; ``getaddrinfo`` raises ``gaierror(EAI_NONAME)`` for a name under ``.example``,
   ``.invalid`` or ``.test``; unless ``real_network``, it answers the public names the unit tests use with one fixed
-  public IPv4 address, answers an address literal and ``localhost`` as before, and fails every other name as an
-  offline machine does; with ``real_network`` every other name is answered as before
+  public IPv4 address, answers an address literal and ``localhost`` as before, fails every other name as an
+  offline machine does, and points the Chromium installer's download host at ``OFFLINE_DOWNLOAD_HOST``; with
+  ``real_network`` every other name is answered as before and the download host is left as it is
 - PUBLIC_TEST_NAMES, PUBLIC_TEST_ADDRESS: the pinned names and their address
+- OFFLINE_DOWNLOAD_HOST: the closed loopback address a unit test's browser download goes to
 - uses_real_network: whether a test is marked ``integration``, ``e2e`` or ``performance``
 - _honest_resolver: autouse fixture; every test runs inside ``honest_resolver``, a test marked for the real network
   with ``real_network``
@@ -30,6 +33,13 @@ and spares each of them a lookup. Any other name fails as it does offline, so a 
 answer fails on every machine at once, not only where DNS is missing: it lists its name in ``PUBLIC_TEST_NAMES`` or
 stubs the resolver itself (its patch is applied inside this one and wins). The real-network tests keep the real
 answers.
+
+The Chromium installer is the one place a unit test reaches the network without a lookup of its own: ``BrowserLauncher``
+runs it as a child process, out of reach of the patched resolver, when a launch finds no browser. A test that drives a
+real Chromium without being marked ``integration`` therefore passed on any runner that could download one and failed on
+the others. The installer takes its download host from ``PLAYWRIGHT_DOWNLOAD_HOST`` and the product's own probe skips
+the CDN when that is set, so pointing it at a closed loopback port fails such an install at once, offline, on every
+machine.
 """
 
 from __future__ import annotations
@@ -48,6 +58,9 @@ _REAL_NETWORK_MARKS = ("integration", "e2e", "performance")
 PUBLIC_TEST_NAMES = frozenset({"example.com", "www.youtube.com", "youtu.be", "mp.weixin.qq.com"})
 # A globally routable address: the SSRF guard refuses the documentation ranges (192.0.2.0/24 and the like).
 PUBLIC_TEST_ADDRESS = "93.184.216.34"
+# Port 9 (discard) is closed on every host a test runs on: a download aimed at it is refused at once.
+OFFLINE_DOWNLOAD_HOST = "http://127.0.0.1:9"
+_DOWNLOAD_HOST_VARIABLE = "PLAYWRIGHT_DOWNLOAD_HOST"
 
 
 class _MarkedNode(Protocol):
@@ -117,6 +130,8 @@ def honest_resolver(*, real_network: bool = False) -> Iterator[None]:
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(socket, "getaddrinfo", getaddrinfo)
+        if not real_network:
+            patch.setenv(_DOWNLOAD_HOST_VARIABLE, OFFLINE_DOWNLOAD_HOST)
         yield
 
 
