@@ -30,6 +30,10 @@ After local L1 HTTP failure, `FetchEngine._try_escalation` tries injected `Fetch
 chain (Jina then Firecrawl when enabled in server config). Providers bind per agent run via
 `escalation/context.py` ContextVar — **not** global singleton mutation.
 
+## Import chain
+
+No module of this package loads the browser toolkit or a browser-driver package when it is imported. The browser (L2) and stealth (L3) tiers live in the `myrm-fetch-engine` add-on, so a web_fetch user pays for none of them. `tests/toolkits/web_fetch/test_import_isolation.py` imports every module of the package in a fresh interpreter and fails when a browser module is loaded.
+
 ## Tool routing (web_fetch vs browser)
 
 When both tools are mounted: read-only pages → `web_fetch_tool` (CORE); interactive flows → browser tools (EXTENDED). Guidance lives in the Dynamic Hint on `browser_navigate_tool` (`browser/tools/navigate.py`), not System Prompt; the Schema Weaver drops it when `web_fetch_tool` is not mounted, and the `web_fetch_tool` description never mentions browser tools, so it stays correct when none is mounted. Loop Guard provides symmetric fallback suggestions. See `toolkits/browser/BROWSER_SYSTEM.md` §web_fetch 与 browser 分工.
