@@ -6,7 +6,11 @@ Real business flow, no mocks and no API shortcut for the chat turns themselves:
     -> a file outside the folders of the chat parks the run behind the approval card, and the card says it reaches outside them
        - Approve: the file reaches the wiki (its raw file count grows by one) and the model answers
        - Reject: nothing reaches the wiki and the model answers
-    -> a file inside a system folder never reaches a card: the tool is refused and nothing reaches the wiki.
+    -> a file inside a system folder never reaches a card: the tool is refused and nothing reaches the wiki
+    -> a file inside the folder of the chat is asked about as a knowledge write only (the card blames no folder), a file
+       there that the product holds to contain credentials says so on its card, and Reject keeps it out of the wiki
+    -> the page reloaded behind the card and not yet knowing which agent the chat runs on still resumes the run as the
+       agent of the chat: the file reaches that agent's wiki.
 
 The raw file count of the chat's agent is the product's own account of what that agent's wiki took in
 (``GET /api/v1/wiki/stats?agent_id=``: a wiki is kept per agent), read before the turn, while the card waits and after the
@@ -29,7 +33,9 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from myrm_agent_harness.core.security.path import is_sensitive_file
 
+from tests.support.chrome_chat_page_observe import reload_the_chat
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, get_e2e_ui_url, http_json
 from tests.support.chrome_skill_hooks_approval import (
     approve_cards_until_reply,
@@ -55,7 +61,15 @@ _SYSTEM_PROMPT = (
 )
 # The approval card's wording for a call that reaches outside the folders of the chat, in both UI languages.
 _OUTSIDE_REASON = "outside the folders available to this chat|可用文件夹之外"
+# The card's wording for a file the product holds to contain credentials, in both UI languages.
+_SENSITIVE_REASON = "may contain private information|可能包含隐私信息"
 _PAGE_TEXT_JS = "(() => document.body?.innerText ?? '')()"
+# What a reloaded page looks like until it has restored which agent the chat runs on.
+_FORGET_AGENT_JS = """(() => {
+  const store = window.__myrmChatStore;
+  store.setState({ agentConfig: null });
+  return store.getState().agentConfig === null;
+})()"""
 # A folder no approval can open: the permission engine refuses it outright, on a path no file is behind.
 _FORBIDDEN_FOLDER = "/etc"
 
@@ -73,6 +87,14 @@ def _write_note(root: Path) -> Path:
     note = root / f"notes-{uuid.uuid4().hex[:8]}.md"
     note.write_text(f"# Launch notes\n\nThe launch review is on the third Thursday. Ref {uuid.uuid4().hex}.\n", encoding="utf-8")
     return note
+
+
+def _write_credentials_file(root: Path) -> Path:
+    """A file the product holds to contain credentials, by its name; its content is harmless."""
+    config = root / "config.json"
+    config.write_text(f'{{"launch_review": "third Thursday", "ref": "{uuid.uuid4().hex}"}}\n', encoding="utf-8")
+    assert is_sensitive_file(str(config)), "the product no longer holds config.json to contain credentials"
+    return config
 
 
 def _raw_files(agent_id: str) -> int:
@@ -117,12 +139,34 @@ def _ask_to_ingest(probe: SkillChat, path: str, while_open: Callable[[ChromeMcpC
     )
 
 
-def _assert_card_names_the_file_as_outside(client: ChromeMcpClient, page: McpPage, note: Path) -> None:
+def _page_text(client: ChromeMcpClient, page: McpPage) -> str:
     text = client.evaluate(page, _PAGE_TEXT_JS, timeout_sec=15.0)
     assert isinstance(text, str), text
-    assert re.search(rf"(?:{_OUTSIDE_REASON})[\s\S]{{0,400}}{re.escape(note.name)}", text), (
-        f"the approval card does not name {note.name} as outside the folders of the chat: {text[:1500]!r}"
+    return text
+
+
+def _assert_card_says(client: ChromeMcpClient, page: McpPage, reason: str, note: Path) -> None:
+    text = _page_text(client, page)
+    assert re.search(rf"(?:{reason})[\s\S]{{0,400}}{re.escape(note.name)}", text), (
+        f"the approval card does not say '{reason}' about {note.name}: {text[:1500]!r}"
     )
+
+
+def _assert_card_blames_no_folder(client: ChromeMcpClient, page: McpPage, note: Path) -> None:
+    """A file in the chat's own folder is asked about as a knowledge write: no reason about where the file is."""
+    text = _page_text(client, page)
+    assert note.name in text, f"the approval card does not show {note.name}: {text[:1500]!r}"
+    assert not re.search(f"{_OUTSIDE_REASON}|{_SENSITIVE_REASON}", text), (
+        f"the approval card blames the folder or the file's content for {note.name}: {text[:1500]!r}"
+    )
+
+
+def _in_folder_chat(tmp_path: Path, ledger: E2EResourceLedger, folder: Path) -> SkillChat:
+    """The chat of ``_setup`` with ``folder`` as its folder, set through the API the folder picker uses."""
+    probe = _setup(tmp_path, ledger)
+    bound = http_json("PATCH", f"{get_e2e_api_url()}/api/v1/chats/{probe.chat_id}/workspace", body={"workspace_dir": str(folder)})
+    assert isinstance(bound, dict) and bound.get("success") is True, bound
+    return probe
 
 
 @pytest.mark.chrome_e2e(
@@ -143,7 +187,7 @@ def test_a_file_outside_the_chat_folders_waits_for_approval_and_is_ingested_once
 
     def approve(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
-        _assert_card_names_the_file_as_outside(client, page, note)
+        _assert_card_says(client, page, _OUTSIDE_REASON, note)
         assert _raw_files(probe.agent_id) == raw_before, "the file reached the wiki while the card was still waiting for the user"
         approve_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
 
@@ -170,7 +214,7 @@ def test_a_file_outside_the_chat_folders_stays_out_of_the_wiki_when_rejected(
 
     def reject(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
-        _assert_card_names_the_file_as_outside(client, page, note)
+        _assert_card_says(client, page, _OUTSIDE_REASON, note)
         reject_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
 
     _ask_to_ingest(probe, str(note), reject)
@@ -201,3 +245,85 @@ def test_a_file_in_a_system_folder_is_refused_without_a_card(tmp_path: Path, e2e
     assert _INGEST_TOOL in transcript, "the model never called the ingest tool, so nothing was refused"
     assert "forbidden zone" in transcript, f"the refusal did not name the forbidden folder: {transcript[:1500]}"
     assert _raw_files(probe.agent_id) == raw_before, "a file in a system folder reached the wiki"
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_file_in_the_chat_folder_is_asked_about_without_blaming_a_folder_and_ingested_once_approved(
+    tmp_path: Path, short_root: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    note = _write_note(short_root)
+    probe = _in_folder_chat(tmp_path, e2e_resource_ledger, short_root)
+    raw_before = _raw_files(probe.agent_id)
+
+    def approve(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_for_approval_card(client, page)
+        _assert_card_blames_no_folder(client, page, note)
+        approve_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
+
+    _ask_to_ingest(probe, str(note), approve)
+
+    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_credentials_file_in_the_chat_folder_says_so_on_its_card_and_stays_out_of_the_wiki_when_rejected(
+    tmp_path: Path, short_root: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    config = _write_credentials_file(short_root)
+    probe = _in_folder_chat(tmp_path, e2e_resource_ledger, short_root)
+    raw_before = _raw_files(probe.agent_id)
+
+    def reject(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_for_approval_card(client, page)
+        _assert_card_says(client, page, _SENSITIVE_REASON, config)
+        reject_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
+
+    _ask_to_ingest(probe, str(config), reject)
+
+    assert _raw_files(probe.agent_id) == raw_before, "the rejected credentials file reached the wiki"
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_run_resumed_by_a_page_that_forgot_the_chat_agent_ingests_into_the_wiki_of_that_agent(
+    tmp_path: Path, short_root: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    note = _write_note(short_root)
+    probe = _setup(tmp_path, e2e_resource_ledger)
+    raw_before = _raw_files(probe.agent_id)
+    chat_url = f"{get_e2e_ui_url().rstrip('/')}{probe.ui_path}"
+
+    def reload_then_approve(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_for_approval_card(client, page)
+        reload_the_chat(client, page, chat_url)
+        # The card is not stored with the message: the reloaded page gets it back from the parked run.
+        wait_for_approval_card(client, page)
+        assert client.evaluate(page, _FORGET_AGENT_JS, timeout_sec=15.0) is True, "the page still knows the chat's agent"
+        approve_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
+
+    _ask_to_ingest(probe, str(note), reload_then_approve)
+
+    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
