@@ -4,8 +4,8 @@
 - toolkits.git_workspace (POS: the implementation; this module only names what a host may import)
 
 [OUTPUT]
-- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name / unused_branch_name: linked
-  worktrees
+- add_worktree / remove_worktree / worktree_is_dirty / delete_branch / is_valid_branch_name / unused_branch_name /
+  branch_only_commits / prune_worktrees: linked worktrees and the branches they carry
 - initialize_worktree / SetupSpec / SetupResult: prepare a new worktree
 - repository_status / change_diffs / commits_ahead / RepositoryStatus / ChangedFile / FileDiff / ChangeKind: review reads
 - commit_all / commit_if_dirty / merge_branch / conflict_files / abort_merge / merge_lock: commits and merges
@@ -41,6 +41,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     WorktreeErrorReason,
     abort_merge,
     add_worktree,
+    branch_only_commits,
     change_diffs,
     commit_all,
     commit_if_dirty,
@@ -53,6 +54,7 @@ from myrm_agent_harness.toolkits.git_workspace import (
     is_valid_branch_name,
     merge_branch,
     merge_lock,
+    prune_worktrees,
     push_branch,
     remove_worktree,
     repository_status,
@@ -82,6 +84,7 @@ __all__ = [
     "WorktreeErrorReason",
     "abort_merge",
     "add_worktree",
+    "branch_only_commits",
     "change_diffs",
     "commit_all",
     "commit_if_dirty",
@@ -94,6 +97,7 @@ __all__ = [
     "is_valid_branch_name",
     "merge_branch",
     "merge_lock",
+    "prune_worktrees",
     "push_branch",
     "remove_worktree",
     "repository_status",

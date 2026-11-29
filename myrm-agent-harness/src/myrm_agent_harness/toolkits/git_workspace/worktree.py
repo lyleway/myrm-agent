@@ -10,6 +10,8 @@
 - remove_worktree: ``git worktree remove --force`` for a worktree whose edits the caller has already secured
 - worktree_is_dirty: fail-closed check for uncommitted edits
 - delete_branch: ``branch -D``, or ``branch -d`` which refuses a branch whose commits never reached the current one
+- branch_only_commits: how many commits only one branch holds, which is what deleting it would lose
+- prune_worktrees: forget the worktrees whose directory is gone
 - unused_branch_name: a name no local branch has, so a new worktree never resets somebody's commits
 - add_exclude_pattern / exclude_directory: keep a path, or a directory inside the repository, out of its ``git status``
 - classify_git_error: git's stderr as a ``WorktreeErrorReason``
@@ -36,10 +38,12 @@ from .types import MESSAGE_CHARS, WorktreeCreateError, WorktreeErrorReason
 __all__ = [
     "add_exclude_pattern",
     "add_worktree",
+    "branch_only_commits",
     "classify_git_error",
     "delete_branch",
     "exclude_directory",
     "is_valid_branch_name",
+    "prune_worktrees",
     "remove_worktree",
     "unused_branch_name",
     "worktree_is_dirty",
@@ -197,6 +201,52 @@ async def delete_branch(base_dir: str, branch: str, *, merged_only: bool = False
     except Exception as exc:
         logger.debug("Branch delete failed for %s: %s", branch, exc)
         return False
+
+
+async def branch_only_commits(base_dir: str, branch: str) -> int | None:
+    """How many commits are reachable from the local *branch* and from no other branch, remote-tracking branch or tag.
+
+    Deleting a branch loses exactly these. ``None`` when git could not tell (a name that is not a branch, a branch that
+    does not exist, git not safe to run): a caller must then keep the branch.
+    """
+    if not is_valid_branch_name(branch):
+        return None
+    try:
+        # ``--exclude`` takes the name relative to ``refs/heads`` and only applies to the ``--branches`` that follows it.
+        result = await run_git(
+            (
+                "rev-list",
+                "--count",
+                f"refs/heads/{branch}",
+                "--not",
+                f"--exclude={branch}",
+                "--branches",
+                "--remotes",
+                "--tags",
+            ),
+            cwd=base_dir,
+            timeout=10,
+        )
+    except OSError:  # git cannot be run safely here, ran out of time, or the directory is gone
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        return int(result.stdout.strip())
+    except ValueError:
+        return None
+
+
+async def prune_worktrees(base_dir: str) -> None:
+    """Forget the linked worktrees of *base_dir* whose directory no longer exists. A failure only leaves them listed, so
+    it is logged and never raised."""
+    try:
+        result = await run_git(("worktree", "prune"), cwd=base_dir, timeout=30)
+    except OSError as exc:  # git cannot be run safely here, ran out of time, or the directory is gone
+        logger.warning("Could not prune the worktrees of %s: %s", base_dir, exc)
+        return
+    if result.returncode != 0:
+        logger.warning("git worktree prune failed in %s: %s", base_dir, result.stderr.strip()[:MESSAGE_CHARS])
 
 
 async def unused_branch_name(base_dir: str, preferred: str) -> str:
