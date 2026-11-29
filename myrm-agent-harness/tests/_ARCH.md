@@ -76,6 +76,10 @@ Real Chromium tests under `tests/toolkits/browser/` must carry `integration` or 
 
 A test that needs a real model credential (`BASIC_API_KEY`, `LITE_API_KEY`, ...) carries `integration` or `e2e` as well. `conftest.py` loads the server's `.env.test` into every run, so an unmarked one would send those keys to the provider from the default suite; marked, it runs only under `-m integration` or `-m e2e`, and skips itself where no credential is set.
 
+## Rewrites that claim identical output
+
+A change justified as "same output, faster" or "same output, simpler" keeps the old algorithm in the test file as the oracle and compares the two byte for byte on real inputs and on seeded random ones; a rewrite without that test is not merged. `toolkits/file_parsers/test_docx_styles.py` is the template: python-docx's own style lookup is the oracle, documents are built to reach each branch of it, and a seeded pass reshuffles the style table.
+
 ## Test execution (memory-safe)
 
 | Profile | Command | Notes |
