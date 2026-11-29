@@ -3,6 +3,7 @@
 [INPUT]
 - toolkits.acp.runtime.codex.protocol::TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
 - toolkits.acp.runtime.codex.rpc::JsonRpcPeer, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
+- toolkits.acp.runtime.codex.stopping::StopSignal (POS: How a Codex turn is stopped)
 - toolkits.acp.runtime.codex.usage::UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
@@ -26,6 +27,7 @@ from collections.abc import Sequence
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import TurnPolicy, resume_params, thread_params
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import JsonRpcPeer, RpcError
+from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import StopSignal
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
@@ -67,12 +69,18 @@ class ThreadBook:
         self._sessions.clear_memory()
 
     async def open(
-        self, peer: JsonRpcPeer, session_id: str, mcp_servers: Sequence[McpServerConfig], policy: TurnPolicy
+        self,
+        peer: JsonRpcPeer,
+        session_id: str,
+        mcp_servers: Sequence[McpServerConfig],
+        policy: TurnPolicy,
+        stop: StopSignal,
     ) -> tuple[str, ContinuityStatus | None]:
         """The thread of ``session_id``: the loaded one, the recorded one resumed, or a fresh one (and why it is fresh).
 
         Raises:
             RpcError, RpcClosedError, RpcTimeoutError: the server did not open a thread.
+            WaitStoppedError: ``stop`` was asked for while the server was opening the thread.
         """
         notice: ContinuityStatus | None = None
         record = await self._sessions.recorded(session_id)
@@ -89,10 +97,12 @@ class ThreadBook:
             if record.cli_session_id in self._loaded:
                 return record.cli_session_id, None
             try:
-                resumed = await peer.request(
-                    "thread/resume",
-                    resume_params(record.cli_session_id, self._workspace, policy, mcp_servers=mcp_servers),
-                    timeout=_THREAD_SECONDS,
+                resumed = await stop.guard(
+                    peer.request(
+                        "thread/resume",
+                        resume_params(record.cli_session_id, self._workspace, policy, mcp_servers=mcp_servers),
+                        timeout=_THREAD_SECONDS,
+                    )
                 )
             except RpcError as exc:
                 if _UNKNOWN_THREAD not in exc.message:
@@ -104,10 +114,12 @@ class ThreadBook:
                 self._loaded[thread_id] = UsageMeter()
                 logger.info("codex_resume name=%s session=%s", self._owner, session_id)
                 return thread_id, None
-        started = await peer.request(
-            "thread/start",
-            thread_params(self._workspace, policy, mcp_servers=mcp_servers, ephemeral=not self._persist),
-            timeout=_THREAD_SECONDS,
+        started = await stop.guard(
+            peer.request(
+                "thread/start",
+                thread_params(self._workspace, policy, mcp_servers=mcp_servers, ephemeral=not self._persist),
+                timeout=_THREAD_SECONDS,
+            )
         )
         thread_id = as_str(as_obj(started.get("thread")).get("id"))
         if not thread_id:

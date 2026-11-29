@@ -19,6 +19,7 @@ from typing import cast
 import pytest
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MINIMUM_SERVER_VERSION
 from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeEvent, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
@@ -30,6 +31,7 @@ from tests.toolkits.acp.runtime.codex._real import (
     failed_tool_results,
     failure_of,
     open_connection,
+    pid_gone,
     run_turn,
     text_of,
     types_of,
@@ -306,6 +308,32 @@ async def test_a_stop_ends_the_turn_as_cancelled_and_the_server_serves_the_next_
     (error,) = [e for e in events if e.type is RuntimeEventType.ERROR]
     assert failure_of(error).code.value == "cancelled"
     assert ended_cleanly(second)
+
+
+async def test_a_stop_while_a_required_mcp_server_starts_ends_the_turn_at_once_and_stops_the_server(
+    tmp_path: Path, workspace: Path
+) -> None:
+    """The thread waits for every ``required`` MCP server before the turn exists, so a stop in that wait has no turn to
+    interrupt; it ends the wait, and the server and the MCP server it started go with it."""
+    marker = tmp_path / "mcp.pid"
+    unresponsive = StdioMcpServer(name="slow", command="/bin/sh", args=["-c", f"echo $$ > {marker}; exec sleep 600"])
+    async with FakeResponsesApi() as api:
+        pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[unresponsive])
+        try:
+            turn = asyncio.create_task(run_turn(pool, workspace))
+            async with asyncio.timeout(60):
+                while not marker.exists():
+                    await asyncio.sleep(0.05)
+            await pool.cancel("codex", "chat-1")
+            events = await asyncio.wait_for(turn, 20)
+        finally:
+            await pool.close_all()
+
+    (error,) = [e for e in events if e.type is RuntimeEventType.ERROR]
+    failure = failure_of(error)
+    assert (failure.code.value, failure.retryable) == ("cancelled", False)
+    assert events[-1] is error
+    assert await pid_gone(int(marker.read_text()))
 
 
 async def test_the_server_says_its_version_the_way_the_host_reads_it(tmp_path: Path, workspace: Path) -> None:
