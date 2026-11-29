@@ -195,6 +195,20 @@ class SnapshotDiffEngine:
 
         return "\n".join(diff_lines), added_count, removed_count, unchanged_count
 
+    def _identical_output(self, current_tree: str, chars_per_token: int) -> DiffOutput:
+        """The answer for a snapshot that reads like the baseline: a notice and the refs that stay actionable."""
+        diff_lines = ["--- Snapshot diff ---", _IDENTICAL_NOTICE]
+        unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
+        if unchanged_refs:
+            diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
+        diff_text = "\n".join(diff_lines)
+        return DiffOutput(
+            diff_text=diff_text,
+            is_identical=True,
+            unchanged=len(self._prev_original),
+            tokens_saved=max(0, (len(current_tree) - len(diff_text)) // chars_per_token),
+        )
+
     def compute_diff(
         self, current_tree: str, current_refs: dict[str, RefInfo], max_tokens: int, chars_per_token: int
     ) -> DiffOutput:
@@ -204,48 +218,14 @@ class SnapshotDiffEngine:
 
         # 1. Identical Fast Path (0ms, 0 token waste)
         if self._prev_hash and current_hash == self._prev_hash:
-            unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
-            diff_lines = [
-                "--- Snapshot diff ---",
-                _IDENTICAL_NOTICE,
-            ]
-            if unchanged_refs:
-                diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
-            diff_text = "\n".join(diff_lines)
-            tokens_saved = max(0, (len(current_tree) - len(diff_text)) // chars_per_token)
-            return DiffOutput(
-                diff_text=diff_text,
-                is_identical=True,
-                additions=0,
-                removals=0,
-                unchanged=len(self._prev_original),
-                is_fallback_full=False,
-                tokens_saved=tokens_saved,
-            )
+            return self._identical_output(current_tree, chars_per_token)
 
         current_lines = current_tree.split("\n")
         current_normalized = self._normalize_lines(current_lines)
 
         # Fast path 2: Normalized lines identical (lines longer than the comparison limit differ only past it)
         if self._prev_normalized and current_normalized == self._prev_normalized:
-            unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
-            diff_lines = [
-                "--- Snapshot diff ---",
-                _IDENTICAL_NOTICE,
-            ]
-            if unchanged_refs:
-                diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
-            diff_text = "\n".join(diff_lines)
-            tokens_saved = max(0, (len(current_tree) - len(diff_text)) // chars_per_token)
-            return DiffOutput(
-                diff_text=diff_text,
-                is_identical=True,
-                additions=0,
-                removals=0,
-                unchanged=len(self._prev_original),
-                is_fallback_full=False,
-                tokens_saved=tokens_saved,
-            )
+            return self._identical_output(current_tree, chars_per_token)
 
         matcher = difflib.SequenceMatcher(None, self._prev_normalized, current_normalized)
         opcodes = matcher.get_opcodes()

@@ -288,7 +288,6 @@ class Interactor(
             target_closed = _is_target_closed(error_msg)
             if target_closed:
                 # A tab the user closed or that detached is a state the agent can act on, so it is answered, not raised.
-                is_closed = True
                 try:
                     is_closed = self._page.is_closed()
                 except Exception:
