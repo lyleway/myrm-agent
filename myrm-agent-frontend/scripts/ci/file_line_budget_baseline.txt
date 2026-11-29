@@ -83,7 +83,6 @@ src/components/features/theme-studio/ThemeStudioGalleryPanel.tsx
 src/components/features/theme-studio/ThemeStudioSection.tsx
 src/components/features/workspace/ReviewPanel.tsx
 src/components/layout/NavBar.tsx
-src/hooks/agent/useAgentEditor.ts
 src/hooks/message-input/useMessageInput.ts
 src/hooks/settings/useMCPConfig.ts
 src/hooks/voice/useGeminiLiveVoice.ts
