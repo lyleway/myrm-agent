@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * External session transcript import modal.
+ * Dialog that brings a conversation from another coding agent into a chat.
  *
  * [INPUT]
  * - open: boolean modal visibility state
@@ -9,32 +9,122 @@
  * - onImportSuccess?: (chatId: string) => void
  *
  * [OUTPUT]
- * - SessionImportModal: Modern dialog for importing Claude Code, Codex, and Hermes sessions.
+ * - SessionImportModal: the conversations the agents on this computer saved, or a session file uploaded or pasted
  *
  * [POS]
- * Client UI for cross-assistant continuous conversation resumption.
- * Zero native emoji. Lucide icons only. Dual-theme compatible.
+ * Client UI for picking up a conversation where it was left. The tabs are decided before they are drawn: "On this
+ * computer" only exists when the server says this connection may read the agents' saved conversations, and it is the
+ * first tab when it does. Dual-theme compatible, no native emoji.
  */
 
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import {
-  UploadCloud,
-  FileCode2,
-  Sparkles,
-  ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ArrowRight,
-  Terminal,
-} from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/primitives/dialog';
-import { Button } from '@/components/primitives/button';
+import { Clipboard, FileCode2, HardDrive, Terminal, type LucideIcon } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
+import { Skeleton } from '@/components/primitives/skeleton';
 import { cn } from '@/lib/utils/classnameUtils';
-import { importTranscriptFile, importTranscriptJson, type ImportTranscriptResult } from '@/services/sessionImport';
-import { toast } from 'sonner';
+import useChatStore from '@/store/useChatStore';
+import { AgentSessionsPanel } from './session-import/AgentSessionsPanel';
+import { ImportDoneCard, type ImportDone } from './session-import/ImportDoneCard';
+import { TranscriptImportPanel } from './session-import/TranscriptImportPanel';
+import { useSessionAgents } from './session-import/useSessionAgents';
+
+type ImportTab = 'machine' | 'upload' | 'paste';
+
+const TAB_ICONS: Record<ImportTab, LucideIcon> = { machine: HardDrive, upload: FileCode2, paste: Clipboard };
+const TAB_LABELS = { machine: 'tabMachine', upload: 'tabUpload', paste: 'tabPaste' } as const;
+
+interface ImportBodyProps {
+  onClose: () => void;
+  onImportSuccess?: (chatId: string) => void;
+}
+
+/** Mounted only while the dialog is open, so every opening asks the server again and starts from the first tab. */
+function SessionImportBody({ onClose, onImportSuccess }: ImportBodyProps) {
+  const t = useTranslations('chat.import');
+  const router = useRouter();
+  const { loading, agents } = useSessionAgents();
+  const [chosen, setChosen] = useState<ImportTab | null>(null);
+  const [done, setDone] = useState<ImportDone | null>(null);
+
+  const tabs: ImportTab[] = agents.length > 0 ? ['machine', 'upload', 'paste'] : ['upload', 'paste'];
+  const tab = chosen ?? tabs[0];
+
+  const openChat = (chatId: string) => {
+    router.push(`/${chatId}`);
+    onClose();
+    onImportSuccess?.(chatId);
+  };
+
+  /** Sends what follows straight to the agent that has the conversation, then opens the chat. */
+  const continueWithAgent = (imported: ImportDone) => {
+    if (imported.kind === 'saved') {
+      useChatStore.getState().updateAgentConfig({ forceExternalAgent: imported.agent });
+    }
+    openChat(imported.chatId);
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4 p-4 sm:p-6" aria-busy="true" data-testid="import-loading">
+        <span className="sr-only">{t('sessionsLoading')}</span>
+        <Skeleton className="h-10 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+      </div>
+    );
+  }
+
+  if (done !== null) {
+    return (
+      <div className="p-4 sm:p-6">
+        <ImportDoneCard
+          done={done}
+          onOpen={() => openChat(done.chatId)}
+          onContinue={() => continueWithAgent(done)}
+          onAnother={() => setDone(null)}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-h-[calc(90dvh-6rem)] space-y-5 overflow-y-auto p-4 sm:p-6">
+      <fieldset className="min-w-0">
+        <legend className="sr-only">{t('tabsLabel')}</legend>
+        <div className="flex rounded-xl border border-border/40 bg-muted/50 p-1 text-xs">
+          {tabs.map((id) => {
+            const Icon = TAB_ICONS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`import-tab-${id}`}
+                aria-pressed={tab === id}
+                onClick={() => setChosen(id)}
+                className={cn(
+                  'flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg px-2 py-1.5 font-medium transition-colors duration-150',
+                  tab === id
+                    ? 'bg-background text-foreground ring-1 ring-border/60'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{t(TAB_LABELS[id])}</span>
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      {tab === 'machine' ? (
+        <AgentSessionsPanel agents={agents} onImported={setDone} onOpen={openChat} />
+      ) : (
+        <TranscriptImportPanel mode={tab} onImported={setDone} onCancel={onClose} />
+      )}
+    </div>
+  );
+}
 
 export interface SessionImportModalProps {
   open: boolean;
@@ -43,314 +133,27 @@ export interface SessionImportModalProps {
 }
 
 export const SessionImportModal: React.FC<SessionImportModalProps> = ({ open, onOpenChange, onImportSuccess }) => {
-  const t = useTranslations();
-  const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [activeTab, setActiveTab] = useState<'upload' | 'paste'>('upload');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [rawText, setRawText] = useState<string>('');
-  const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [importResult, setImportResult] = useState<ImportTranscriptResult | null>(null);
-
-  const resetState = useCallback(() => {
-    setSelectedFile(null);
-    setRawText('');
-    setLoading(false);
-    setImportResult(null);
-    setIsDragging(false);
-  }, []);
-
-  const handleModalClose = useCallback(
-    (nextOpen: boolean) => {
-      if (!nextOpen) {
-        resetState();
-      }
-      onOpenChange(nextOpen);
-    },
-    [onOpenChange, resetState],
-  );
-
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  }, []);
-
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  }, []);
-
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragging(false);
-      if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-        const file = e.dataTransfer.files[0];
-        if (file.name.endsWith('.json') || file.name.endsWith('.jsonl')) {
-          setSelectedFile(file);
-        } else {
-          toast.error(t('chat.import.invalidFileType'));
-        }
-      }
-    },
-    [t],
-  );
-
-  const handleFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      setSelectedFile(e.target.files[0]);
-    }
-  }, []);
-
-  const executeImport = async () => {
-    setLoading(true);
-    setImportResult(null);
-    try {
-      let result: ImportTranscriptResult;
-      if (activeTab === 'upload') {
-        if (!selectedFile) {
-          toast.error(t('chat.import.noFileSelected'));
-          setLoading(false);
-          return;
-        }
-        result = await importTranscriptFile(selectedFile);
-      } else {
-        if (!rawText.trim()) {
-          toast.error(t('chat.import.noTextProvided'));
-          setLoading(false);
-          return;
-        }
-        result = await importTranscriptJson({ raw_content: rawText });
-      }
-
-      setImportResult(result);
-      toast.success(t('chat.import.successToast', { count: result.turns_count }));
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : t('chat.import.importFailed');
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const navigateToChat = useCallback(() => {
-    if (!importResult) {
-      return;
-    }
-    const cid = importResult.chat_id;
-    router.push(`/${cid}`);
-    handleModalClose(false);
-    if (onImportSuccess) {
-      onImportSuccess(cid);
-    }
-  }, [importResult, handleModalClose, onImportSuccess, router]);
-
+  const t = useTranslations('chat.import');
   return (
-    <Dialog open={open} onOpenChange={handleModalClose}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-testid="session-import-modal"
-        className="max-w-xl w-[92vw] p-0 overflow-hidden bg-background/95 backdrop-blur-md border border-border/80 shadow-2xl rounded-2xl"
+        className="w-[92vw] max-w-xl overflow-hidden rounded-2xl border border-border/80 bg-background/95 p-0 backdrop-blur-md"
       >
-        <DialogHeader className="p-6 pb-4 border-b border-border/40">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
-              <Terminal className="w-5 h-5" />
+        <DialogHeader className="border-b border-border/40 p-4 pb-4 pr-12 sm:p-6 sm:pr-14">
+          <div className="flex items-center gap-3 text-left">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+              <Terminal className="h-5 w-5" />
             </div>
-            <div>
-              <DialogTitle className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
-                <span>{t('chat.import.modalTitle')}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium">
-                  {t('chat.import.cleanRecordBadge')}
-                </span>
+            <div className="min-w-0">
+              <DialogTitle className="text-lg font-semibold tracking-tight text-foreground">
+                {t('modalTitle')}
               </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-1">
-                {t('chat.import.modalSubtitle')}
-              </DialogDescription>
+              <DialogDescription className="mt-1 text-xs text-muted-foreground">{t('modalSubtitle')}</DialogDescription>
             </div>
           </div>
         </DialogHeader>
-
-        <div className="p-6 space-y-5">
-          {/* Result Banner after import */}
-          {importResult ? (
-            <div
-              data-testid="import-result-stats"
-              className="p-5 rounded-xl bg-card border border-primary/30 space-y-4 animate-in fade-in zoom-in-95 duration-200"
-            >
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-2.5 text-primary">
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span className="font-semibold text-sm">{t('chat.import.successTitle')}</span>
-                </div>
-                <span className="text-xs font-mono uppercase bg-muted/70 px-2 py-0.5 rounded text-muted-foreground">
-                  {importResult.source_platform}
-                </span>
-              </div>
-
-              <div className="text-xs text-foreground font-medium truncate">{importResult.title}</div>
-
-              <div className="grid grid-cols-3 gap-3 pt-2">
-                <div className="p-3 rounded-lg bg-muted/40 border border-border/50 text-center">
-                  <div className="text-xs text-muted-foreground">{t('chat.import.turns')}</div>
-                  <div className="text-sm font-semibold text-foreground mt-0.5">{importResult.turns_count}</div>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/40 border border-border/50 text-center">
-                  <div className="text-xs text-muted-foreground">{t('chat.import.tokenSaved')}</div>
-                  <div className="text-sm font-semibold text-primary mt-0.5">
-                    {Math.round(importResult.reduction_ratio * 100)}%
-                  </div>
-                </div>
-                <div className="p-3 rounded-lg bg-muted/40 border border-border/50 text-center">
-                  <div className="text-xs text-muted-foreground">{t('chat.import.privacy')}</div>
-                  <div className="text-sm font-semibold text-foreground mt-0.5 flex items-center justify-center gap-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-primary" />
-                    <span>{t('chat.import.redacted')}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={resetState}>
-                  {t('chat.import.importAnother')}
-                </Button>
-                <Button data-testid="import-resume-btn" size="sm" onClick={navigateToChat} className="gap-2">
-                  <span>{t('chat.import.resumeNow')}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Tab Selector */}
-              <div className="flex p-1 rounded-xl bg-muted/50 border border-border/40 text-xs">
-                <button
-                  type="button"
-                  data-testid="import-tab-upload"
-                  onClick={() => setActiveTab('upload')}
-                  className={cn(
-                    'flex-1 py-1.5 rounded-lg font-medium transition-all duration-150 flex items-center justify-center gap-2',
-                    activeTab === 'upload'
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  <FileCode2 className="w-3.5 h-3.5" />
-                  <span>{t('chat.import.tabUpload')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="import-tab-paste"
-                  onClick={() => setActiveTab('paste')}
-                  className={cn(
-                    'flex-1 py-1.5 rounded-lg font-medium transition-all duration-150 flex items-center justify-center gap-2',
-                    activeTab === 'paste'
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  <Terminal className="w-3.5 h-3.5" />
-                  <span>{t('chat.import.tabPaste')}</span>
-                </button>
-              </div>
-
-              {/* Upload mode */}
-              {activeTab === 'upload' ? (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    data-testid="import-file-input"
-                    type="file"
-                    accept=".json,.jsonl"
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                  <button
-                    type="button"
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={cn(
-                      'w-full border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-all duration-200 block',
-                      isDragging
-                        ? 'border-primary bg-primary/5 scale-[0.99]'
-                        : selectedFile
-                          ? 'border-primary/50 bg-primary/5'
-                          : 'border-border/60 hover:border-border hover:bg-muted/30',
-                    )}
-                  >
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="w-12 h-12 rounded-full bg-muted/60 border border-border/50 flex items-center justify-center text-muted-foreground">
-                        <UploadCloud className="w-6 h-6" />
-                      </div>
-                      {selectedFile ? (
-                        <div className="space-y-1">
-                          <div className="text-sm font-semibold text-foreground">{selectedFile.name}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {(selectedFile.size / 1024).toFixed(1)} KB · {t('chat.import.clickToChange')}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-1">
-                          <div className="text-sm font-medium text-foreground">{t('chat.import.dropHint')}</div>
-                          <div className="text-xs text-muted-foreground">{t('chat.import.formatHint')}</div>
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                </>
-              ) : (
-                /* Paste mode */
-                <div className="space-y-1.5">
-                  <textarea
-                    data-testid="import-paste-textarea"
-                    value={rawText}
-                    onChange={(e) => setRawText(e.target.value)}
-                    placeholder={t('chat.import.pastePlaceholder')}
-                    rows={8}
-                    className="w-full text-xs font-mono p-3 rounded-xl bg-card border border-border/60 focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary text-foreground resize-none"
-                  />
-                </div>
-              )}
-
-              {/* Feature highlight bullet */}
-              <div className="flex items-center gap-2 text-xs text-muted-foreground px-1">
-                <Sparkles className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-                <span>{t('chat.import.featuresSummary')}</span>
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex justify-end gap-2.5 pt-2">
-                <Button variant="outline" size="sm" onClick={() => handleModalClose(false)} disabled={loading}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  data-testid="import-submit-btn"
-                  size="sm"
-                  onClick={executeImport}
-                  disabled={
-                    loading || (activeTab === 'upload' && !selectedFile) || (activeTab === 'paste' && !rawText.trim())
-                  }
-                  className="gap-2"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>{t('chat.import.processing')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>{t('chat.import.startImport')}</span>
-                    </>
-                  )}
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
+        <SessionImportBody onClose={() => onOpenChange(false)} onImportSuccess={onImportSuccess} />
       </DialogContent>
     </Dialog>
   );

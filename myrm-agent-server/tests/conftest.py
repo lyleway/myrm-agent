@@ -54,8 +54,8 @@ _isolate_test_data_dir()
 # closers of one connection both return, the in-memory credential store that skill
 # availability tests store provider and OAuth credentials in, and the stand-in ``claude`` with
 # the agents that delegate to it (explicit-request fixtures; the application is imported when
-# a test asks for them).
-# The first six are plain support modules: a conftest that is also listed here is
+# a test asks for them), and a stored kanban board (the same).
+# The first eight are plain support modules: a conftest that is also listed here is
 # registered twice, and a run targeting its directory aborts.
 pytest_plugins = (
     "tests.support.chat_db_fixtures",
@@ -64,6 +64,7 @@ pytest_plugins = (
     "tests.support.aiosqlite_surviving_worker",
     "tests.support.skill_credential_store",
     "tests.support.delegating_claude",
+    "tests.support.kanban_board_fixture",
     "tests.api.agent.conftest",
 )
 

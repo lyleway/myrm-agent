@@ -11,6 +11,7 @@
 
 [OUTPUT]
 - build_runtime_pool: a RuntimePool with the resolved agent configs registered, for every entry that runs delegated turns (chat, kanban task)
+- agent_runtime_configs: the runtime config each usable agent runs under, by name, for what reads an agent's saved sessions (no pool, no MCP server)
 - ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`）与同一份额外文件夹（`_delegation_roots`），回合启动目录只来自前者，额外文件夹只来自聊天此刻持有的可写授权
 - should_mount_invoke_acp_agent_tool(): CLI Visual 内置 Agent 直接驱动外部 CLI，不给模型挂 invoke_acp_agent_tool
 - needs_runtime_pool(): factory 是否 eager 初始化 RuntimePool（与 stream lazy path 对齐）
@@ -39,7 +40,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-    from myrm_agent_harness.toolkits.acp.types import CliSessionStore, DelegationPool, PermissionBroker
+    from myrm_agent_harness.toolkits.acp.types import CliSessionStore, DelegationPool, PermissionBroker, RuntimeConfig
     from myrm_agent_harness.utils import CancellationToken
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,15 @@ def build_runtime_pool(
     pool = RuntimePool(max_concurrent=4, cli_session_store=session_store)
     _register_backends_on_pool(pool, agent_cfgs, memory_agent_id=memory_agent_id)
     return pool
+
+
+def agent_runtime_configs(agent_cfgs: list[dict[str, object]]) -> dict[str, RuntimeConfig]:
+    """The runtime config each usable entry of ``agent_cfgs`` runs under, by agent name.
+
+    It is the config the pool registers, minus the MCP servers a turn is given: reading the sessions an agent has saved
+    needs the agent as it is run, not a pool to run a turn in.
+    """
+    return _runtime_cfg_helpers.runtime_configs(agent_cfgs)
 
 
 class ExternalAgentsMixin:

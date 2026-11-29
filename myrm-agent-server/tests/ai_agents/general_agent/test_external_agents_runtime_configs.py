@@ -1,0 +1,108 @@
+"""The runtime config of each external agent without a pool: the agents it covers and that it is the one a pool registers.
+
+[POS]
+Tests for ``runtime_configs`` in app/ai_agents/general_agent/external_agents_runtime_config.py (and ``agent_runtime_configs``
+in external_agents.py): what reads an agent's saved sessions gets the agent as it is run (its command, account, mode) for
+exactly the agents a pool would register, and no MCP server is mounted for it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+
+from app.ai_agents.general_agent.external_agents import agent_runtime_configs
+from app.ai_agents.general_agent.external_agents_runtime_config import _register_backends_on_pool, runtime_configs
+from app.config.deploy_mode import get_deploy_mode
+from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
+
+
+def _use_deploy_mode(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", mode)
+    get_deploy_mode.cache_clear()
+    _reset_capabilities_cache_for_testing()
+
+
+@pytest.fixture(autouse=True)
+def _local_deployment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("MYRM_DATA_DIR", str(tmp_path / "data"))
+    _use_deploy_mode(monkeypatch, "local")
+    yield
+    get_deploy_mode.cache_clear()
+    _reset_capabilities_cache_for_testing()
+
+
+def _registered(configs: list[dict[str, object]], *, memory_agent_id: str | None = None) -> dict[str, RuntimeConfig]:
+    pool = MagicMock()
+    _register_backends_on_pool(pool, configs, memory_agent_id=memory_agent_id)
+    return {call.args[0]: call.args[1] for call in pool.register.call_args_list}
+
+
+def _agent(name: str, command: str | None = None, **extra: object) -> dict[str, object]:
+    return {"name": name, "command": command or name, **extra}
+
+
+class TestWhichAgentsHaveAConfig:
+    def test_every_usable_agent_has_one_under_its_name(self) -> None:
+        configs = runtime_configs([_agent("claude"), _agent("work-codex", "codex")])
+
+        assert set(configs) == {"claude", "work-codex"}
+        assert configs["work-codex"].command == "codex"
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            _agent("off", enabled=False),
+            {"name": "no-command"},
+            {"command": "claude"},
+            _agent("odd", "some-agent", type="no-such-backend"),
+            _agent("bad-account", account="../escape"),
+        ],
+    )
+    def test_an_entry_that_cannot_run_has_none(self, entry: dict[str, object]) -> None:
+        assert runtime_configs([entry, _agent("claude")]).keys() == {"claude"}
+
+    def test_an_agent_this_deployment_does_not_run_has_none(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        _use_deploy_mode(monkeypatch, "sandbox")
+
+        assert runtime_configs([_agent("claude"), _agent("gemini")]).keys() == {"gemini"}
+
+    def test_no_entries_make_no_configs(self) -> None:
+        assert runtime_configs([]) == {}
+
+
+class TestItIsTheConfigAPoolRegisters:
+    def test_each_agent_has_the_config_the_pool_is_given(self) -> None:
+        entries = [
+            _agent("claude", permissionMode="allow_all", timeout=120, maxTurns=7),
+            _agent("codex", env={"A": "1"}, args=["--flag"]),
+            _agent("gemini", authMode="api_key", description="reviewer"),
+            _agent("off", enabled=False),
+        ]
+
+        assert runtime_configs(entries) == _registered(entries)
+
+    def test_the_account_an_agent_runs_as_is_part_of_it(self) -> None:
+        configs = runtime_configs([_agent("claude", account="work"), _agent("codex")])
+
+        assert configs["claude"].account_home is not None and configs["claude"].account_home.endswith("work")
+        assert configs["codex"].account_home is None
+
+    def test_a_missing_permission_mode_fails_closed(self) -> None:
+        assert runtime_configs([_agent("claude")])["claude"].permission_mode == "safe"
+
+    def test_no_memory_server_is_mounted_even_for_an_agent_that_shares_memory(self) -> None:
+        entries = [_agent("gemini", shareMemory=True)]
+
+        assert _registered(entries, memory_agent_id="agent-7")["gemini"].mcp_servers != ()
+        assert runtime_configs(entries)["gemini"].mcp_servers == ()
+
+
+def test_the_server_facade_gives_the_same_configs() -> None:
+    entries = [_agent("claude"), _agent("codex", account="work")]
+
+    assert agent_runtime_configs(entries) == runtime_configs(entries)

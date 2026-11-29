@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.runtime.context.transcripts import claude_sessions
 from myrm_agent_harness.runtime.context.transcripts.claude_sessions import ClaudeSessionSource, project_folder
 from myrm_agent_harness.runtime.context.transcripts.sessions import (
     MAX_PAGE_SIZE,
@@ -231,6 +232,27 @@ async def test_a_session_that_is_not_there_or_not_an_id_is_not_found(tmp_path: P
         await ClaudeSessionSource(tmp_path).read_session(session_id)
 
     assert failure.value.code is SessionSourceErrorCode.NOT_FOUND
+
+
+async def test_a_session_larger_than_a_host_reads_is_refused_before_it_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _write(tmp_path, "huge", "question")
+    monkeypatch.setattr(claude_sessions, "_MAX_SESSION_BYTES", path.stat().st_size - 1)
+
+    with pytest.raises(SessionSourceError) as failure:
+        await ClaudeSessionSource(tmp_path).read_session("huge")
+
+    assert failure.value.code is SessionSourceErrorCode.TOO_LARGE
+
+
+async def test_a_session_exactly_at_the_limit_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = _write(tmp_path, "edge", "question")
+    monkeypatch.setattr(claude_sessions, "_MAX_SESSION_BYTES", path.stat().st_size)
+
+    result = await ClaudeSessionSource(tmp_path).read_session("edge")
+
+    assert result.title == "question"
 
 
 async def test_a_file_that_cannot_be_read_is_unavailable_not_a_crash(tmp_path: Path) -> None:

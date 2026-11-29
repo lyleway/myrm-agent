@@ -40,17 +40,15 @@ def _is_backend_ready() -> bool:
 
 
 _SAMPLE_HERMES_TRANSCRIPT = (
-    json.dumps({
-        "role": "user",
-        "content": "Analyze container memory usage",
-        "timestamp": "2026-10-01T08:00:00Z"
-    })
+    json.dumps({"role": "user", "content": "Analyze container memory usage", "timestamp": "2026-10-01T08:00:00Z"})
     + "\n"
-    + json.dumps({
-        "role": "assistant",
-        "content": "<thinking>Inspecting cgroup metrics</thinking>Memory within limits.",
-        "timestamp": "2026-10-01T08:00:05Z"
-    })
+    + json.dumps(
+        {
+            "role": "assistant",
+            "content": "<thinking>Inspecting cgroup metrics</thinking>Memory within limits.",
+            "timestamp": "2026-10-01T08:00:05Z",
+        }
+    )
 )
 
 
@@ -85,8 +83,10 @@ def test_import_session_file_upload_mode_chrome_e2e() -> None:
                     if (btn) btn.click();
                     return { ready: false };
                 }
-                const input = document.querySelector('[data-testid="import-file-input"]');
-                return { ready: Boolean(input) };
+                if (document.querySelector('[data-testid="import-file-input"]')) return { ready: true };
+                const uploadTab = document.querySelector('[data-testid="import-tab-upload"]');
+                if (uploadTab) uploadTab.click();
+                return { ready: false };
             })()""",
             timeout_sec=30.0,
         )
@@ -136,7 +136,7 @@ def test_import_session_file_upload_mode_chrome_e2e() -> None:
             timeout_sec=30.0,
         )
         assert stats_state.get("ready") is True, f"Stats not rendered: {stats_state}"
-        assert "%" in str(stats_state.get("text", ""))
+        assert "1" in str(stats_state.get("text", ""))  # 1 round of conversation
 
 
 @pytest.mark.chrome_e2e(
