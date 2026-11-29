@@ -20,12 +20,6 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-logger = logging.getLogger(__name__)
-
-
-router = APIRouter()
-
-
 _MAX_DEPTH = 3
 
 
@@ -150,7 +144,7 @@ class BrowseResponse(BaseModel):
     """Response for directory browse."""
 
     current: str = Field(..., description="Current absolute path")
-    parent: str | None = Field(None, description="Parent directory path (null at root)")
+    parent: str | None = Field(default=None, description="Parent directory path (null at root)")
     entries: list[DirectoryEntry] = Field(default_factory=list, description="Child directories")
 
 
@@ -160,13 +154,13 @@ class FileEntry(BaseModel):
     name: str
     path: str
     type: str = Field(..., description="'file' or 'directory'")
-    size: int | None = Field(None, description="File size in bytes (null for directories)")
-    mtime: str | None = Field(None, description="Last modified time ISO 8601")
+    size: int | None = Field(default=None, description="File size in bytes (null for directories)")
+    mtime: str | None = Field(default=None, description="Last modified time ISO 8601")
     is_text: bool | None = Field(
-        None,
+        default=None,
         description="True for text files, False for binary files (null for directories)",
     )
-    children: list["FileEntry"] | None = Field(None, description="Child entries (directories only)")
+    children: list["FileEntry"] | None = Field(default=None, description="Child entries (directories only)")
 
 
 class FileTreeResponse(BaseModel):
@@ -183,7 +177,7 @@ class FileSearchResult(BaseModel):
     name: str = Field(..., description="File name")
     path: str = Field(..., description="Absolute path")
     relative_path: str = Field(..., description="Path relative to workspace root")
-    size: int | None = Field(None, description="File size in bytes")
+    size: int | None = Field(default=None, description="File size in bytes")
 
 
 class FileSearchResponse(BaseModel):

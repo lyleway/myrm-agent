@@ -5,6 +5,7 @@ app.services.chat.chat_service::ChatService (POS: Chat metadata and workspace re
 app.core.storage::files_service (POS: Stored file metadata service)
 app.services.wiki.vault::resolve_wiki_vault_path (POS: Wiki vault path resolver)
 myrm_agent_harness.toolkits.wiki.core.structure::WikiStructure (POS: Wiki file system structure manager)
+app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
 
 [OUTPUT]
 GET /api/v1/files/suggest: returns structured GUI @ reference suggestions.
@@ -26,6 +27,7 @@ from fastapi.responses import JSONResponse
 from myrm_agent_harness.toolkits.filesystem_suggest import WorkspaceSuggestionOptions, rank_basename, suggest_workspace_paths
 from pydantic import BaseModel, Field
 
+from app.api.files.scan_slot import run_scan
 from app.core.storage import files_service
 from app.core.storage.types import FilePurpose
 from app.core.utils.errors import validation_error
@@ -152,14 +154,14 @@ async def suggest_references(
     if source in ("all", "workspace"):
         workspace = await _resolve_workspace(chat_id)
         if workspace is not None:
-            results.extend(_suggest_workspace(workspace, query, kind, limit))
+            results.extend(await run_scan(_suggest_workspace, workspace, query, kind, limit))
 
     if kind != "directory" and source in ("all", "uploaded", "generated"):
         results.extend(await _suggest_stored_files(chat_id.strip(), query, source))
 
     if kind != "directory" and source == "all":
         agent_id = chat.agent_id if chat is not None else None
-        results.extend(_suggest_wiki(query, agent_id))
+        results.extend(await run_scan(_suggest_wiki, query, agent_id))
 
     results.sort(key=lambda item: (-item.score, item.source, item.label.lower()))
     bounded = results[:limit]
@@ -179,10 +181,12 @@ async def _resolve_workspace(chat_id: str) -> str | None:
     )
     if not workspace:
         return None
+    return await run_scan(_existing_directory, workspace)
+
+
+def _existing_directory(workspace: str) -> str | None:
     resolved = os.path.realpath(os.path.expanduser(workspace))
-    if not os.path.isdir(resolved):
-        return None
-    return resolved
+    return resolved if os.path.isdir(resolved) else None
 
 
 def _suggest_special(query: str) -> list[ReferenceSuggestion]:

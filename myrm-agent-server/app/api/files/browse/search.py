@@ -1,8 +1,9 @@
 """[INPUT]
 - .common (POS: shared router, models and helpers)
+- app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
 
 [OUTPUT]
-- _search_files, search_files
+- _search_files, _search_workspace, search_files
 
 [POS]
 Workspace browse API: file-name fuzzy search.
@@ -16,6 +17,7 @@ from pathlib import Path
 from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.files.scan_slot import run_scan
 from app.core.utils.errors import validation_error
 from app.core.utils.response_utils import success_response
 
@@ -77,6 +79,22 @@ def _search_files(
     return results
 
 
+def _search_workspace(workspace: str, q: str, limit: int) -> FileSearchResponse:
+    """Validate the workspace and search it: all the file-system work of ``/browse/search``, for a worker thread."""
+    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
+
+    resolved = os.path.realpath(os.path.expanduser(workspace))
+
+    if is_dangerous_path(resolved):
+        raise validation_error(f"Access denied for path: {workspace}")
+
+    if not os.path.isdir(resolved):
+        raise validation_error(f"Path is not a directory: {workspace}")
+
+    results = _search_files(resolved, q.strip().lower(), limit)
+    return FileSearchResponse(results=results, total=len(results))
+
+
 @router.get("/browse/search", response_model=None)
 async def search_files(
     q: str = Query("", description="Fuzzy search query (matches against file names)"),
@@ -89,18 +107,5 @@ async def search_files(
     Returns file names, absolute paths, and relative paths.
     Filters out hidden files, dangerous paths, and sensitive files.
     """
-    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
-
-    resolved = os.path.realpath(os.path.expanduser(workspace))
-
-    if is_dangerous_path(resolved):
-        raise validation_error(f"Access denied for path: {workspace}")
-
-    if not os.path.isdir(resolved):
-        raise validation_error(f"Path is not a directory: {workspace}")
-
-    query_lower = q.strip().lower()
-    results = _search_files(resolved, query_lower, limit)
-
-    data = FileSearchResponse(results=results, total=len(results))
+    data = await run_scan(_search_workspace, workspace, q, limit)
     return success_response(data=data.model_dump())

@@ -1,8 +1,9 @@
 """[INPUT]
 - .common (POS: shared router, models and helpers)
+- app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
 
 [OUTPUT]
-- _scan_tree, browse_directory, browse_files
+- _scan_tree, _list_directories, _list_tree, browse_directory, browse_files
 
 [POS]
 Workspace browse API: directory and file listing.
@@ -16,6 +17,7 @@ from datetime import datetime, timezone
 from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.files.scan_slot import run_scan
 from app.core.utils.errors import validation_error
 from app.core.utils.response_utils import success_response
 
@@ -116,15 +118,8 @@ def _scan_tree(
     return entries
 
 
-@router.get("/browse", response_model=None)
-async def browse_directory(
-    path: str = Query("~", description="Directory path to browse (supports ~ expansion)"),
-) -> JSONResponse:
-    """List subdirectories of the given path for workspace selection.
-
-    Only returns directories (not files). Filters out hidden dirs and
-    dangerous system paths. Used by the frontend folder picker.
-    """
+def _list_directories(path: str) -> BrowseResponse:
+    """The subdirectories of ``path``: all the file-system work of ``/browse``, for a worker thread."""
     from myrm_agent_harness.agent.security.path_security import is_dangerous_path
 
     resolved = os.path.realpath(os.path.expanduser(path))
@@ -158,7 +153,36 @@ async def browse_directory(
         logger.warning("Failed to scan directory %s: %s", resolved, e)
         raise validation_error(f"Cannot read directory: {path}") from e
 
-    data = BrowseResponse(current=resolved, parent=parent, entries=entries)
+    return BrowseResponse(current=resolved, parent=parent, entries=entries)
+
+
+def _list_tree(path: str, depth: int) -> FileTreeResponse:
+    """The file tree under ``path``: all the file-system work of ``/browse/files``, for a worker thread."""
+    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
+
+    resolved = os.path.realpath(os.path.expanduser(path))
+
+    if is_dangerous_path(resolved):
+        raise validation_error(f"Access denied for path: {path}")
+
+    if not os.path.isdir(resolved):
+        raise validation_error(f"Path is not a directory: {path}")
+
+    counter = [0]
+    entries = _scan_tree(resolved, resolved, 1, depth, counter, _MAX_ENTRIES)
+    return FileTreeResponse(root=resolved, entries=entries, truncated=counter[0] >= _MAX_ENTRIES)
+
+
+@router.get("/browse", response_model=None)
+async def browse_directory(
+    path: str = Query("~", description="Directory path to browse (supports ~ expansion)"),
+) -> JSONResponse:
+    """List subdirectories of the given path for workspace selection.
+
+    Only returns directories (not files). Filters out hidden dirs and
+    dangerous system paths. Used by the frontend folder picker.
+    """
+    data = await run_scan(_list_directories, path)
     return success_response(data=data.model_dump())
 
 
@@ -173,19 +197,5 @@ async def browse_files(
     Filters out hidden files, dangerous paths, sensitive files, and
     common build/cache directories.
     """
-    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
-
-    resolved = os.path.realpath(os.path.expanduser(path))
-
-    if is_dangerous_path(resolved):
-        raise validation_error(f"Access denied for path: {path}")
-
-    if not os.path.isdir(resolved):
-        raise validation_error(f"Path is not a directory: {path}")
-
-    counter = [0]
-    entries = _scan_tree(resolved, resolved, 1, depth, counter, _MAX_ENTRIES)
-    truncated = counter[0] >= _MAX_ENTRIES
-
-    data = FileTreeResponse(root=resolved, entries=entries, truncated=truncated)
+    data = await run_scan(_list_tree, path, depth)
     return success_response(data=data.model_dump())
