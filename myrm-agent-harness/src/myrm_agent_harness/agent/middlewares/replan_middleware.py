@@ -4,7 +4,9 @@ Acts as a ReplanNode that catches ToolExecutionErrors and feeds them back
 to the LLM for self-correction instead of crashing the agent loop.
 
 [INPUT]
+- agent.errors.fault_side::FaultSide, classify_tool_fault_side (POS: Deterministic fault-side attribution.  Pure functions — no I/O, no side effects.)
 - core.security.model_directed_notes::SELF_CORRECTION_OPEN, ENGINE_LIMIT_OPEN (POS: the openings of the notes the replan loop appends to a tool error, so a person is shown only what precedes them)
+- utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
 [OUTPUT]
 - ReplanMiddleware: Catches tool execution errors and triggers a replan loop.
@@ -12,6 +14,9 @@ to the LLM for self-correction instead of crashing the agent loop.
 [POS]
 Dynamic Replan Loop Middleware. Per-tool error counting prevents unrelated
 tool successes from resetting the counter for a persistently failing tool.
+It answers a failed call before the executor reads the exception, so the result carries the
+``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the right side; the tool's
+``user_hint`` is addressed to the model and stays in the text only.
 """
 
 import logging
@@ -24,11 +29,30 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
+from myrm_agent_harness.agent.errors.fault_side import FaultSide, classify_tool_fault_side
 from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_OPEN, SELF_CORRECTION_OPEN
+from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 
 logger = logging.getLogger(__name__)
 
 _per_tool_errors_var: ContextVar[dict[str, int] | None] = ContextVar("replan_per_tool_errors", default=None)
+
+
+def _failure_kwargs(error: Exception) -> dict[str, str]:
+    """The category of *error* the result carries when the step needs it to blame the right side.
+
+    A step with no category is blamed on the tool itself: right for a command that failed, wrong for a call a
+    guardrail blocked. An execution category is left out, since the default already blames the tool and carrying
+    it would put a badge on every failed command. Only a ``ToolErrorCategory`` is carried, as its plain value:
+    the front end names exactly those categories, and a member stringifies as ``ToolErrorCategory.X`` wherever it
+    is used as a label.
+    """
+    category = error.error_category if isinstance(error, ToolError) else None
+    try:
+        value = ToolErrorCategory(category).value
+    except ValueError:
+        return {}
+    return {} if classify_tool_fault_side(value) is FaultSide.HARNESS_TOOL else {"error_category": value}
 
 
 def reset_replan_attempts() -> None:
@@ -91,6 +115,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
                 name=tool_name,
                 tool_call_id=request.tool_call["id"],
                 status="error",
+                additional_kwargs=_failure_kwargs(error),
             )
 
         tool_args = request.tool_call.get("args", {})
@@ -126,6 +151,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
             name=tool_name,
             tool_call_id=request.tool_call["id"],
             status="error",
+            additional_kwargs=_failure_kwargs(error),
         )
 
     def _handle_tool_error(

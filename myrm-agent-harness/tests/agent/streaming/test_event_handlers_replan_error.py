@@ -13,6 +13,7 @@ import pytest
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 
+from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
 from myrm_agent_harness.agent.middlewares.replan_middleware import (
     ReplanMiddleware,
     _per_tool_errors_var,
@@ -21,6 +22,7 @@ from myrm_agent_harness.agent.middlewares.replan_middleware import (
 from myrm_agent_harness.agent.streaming.event_handlers import _handle_tool_result
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_OPEN, SELF_CORRECTION_OPEN
+from myrm_agent_harness.utils.errors import ToolError
 
 _MAX_ATTEMPTS = 3
 _TOOL = "web_fetch_tool"
@@ -43,8 +45,8 @@ def _fresh_replan_counts() -> Iterator[None]:
     reset_replan_attempts()
 
 
-async def _replan_result(error: str, *, earlier_failures: int) -> ToolMessage:
-    """What the replan loop returns when ``_TOOL`` raises *error* after *earlier_failures* failed calls."""
+async def _replan_result(error: str | Exception, *, earlier_failures: int) -> ToolMessage:
+    """What the replan loop returns when ``_TOOL`` fails with *error* after *earlier_failures* failed calls."""
     _per_tool_errors_var.set({_TOOL: earlier_failures})
     request = ToolCallRequest(
         tool_call={"name": _TOOL, "args": {"url": "https://example.com"}, "id": "call_1"},
@@ -54,7 +56,7 @@ async def _replan_result(error: str, *, earlier_failures: int) -> ToolMessage:
     )
 
     async def failing_tool(_: ToolCallRequest) -> ToolMessage:
-        raise ValueError(error)
+        raise error if isinstance(error, Exception) else ValueError(error)
 
     result = await ReplanMiddleware(max_attempts=_MAX_ATTEMPTS).awrap_tool_call(request, failing_tool)
     assert isinstance(result, ToolMessage)
@@ -149,3 +151,30 @@ async def test_the_limit_event_does_not_quote_a_key_from_the_url() -> None:
 
     for shown in _shown_texts(await _events(msg)):
         assert _TOKEN[8:] not in shown
+
+
+@pytest.mark.asyncio
+@_FAILURES
+async def test_a_blocked_call_is_attributed_to_the_owner_and_shows_no_hint_of_the_tool(earlier_failures: int) -> None:
+    blocked = ToolError(
+        "Command blocked: import myrm_tools",
+        user_hint="Use skills.* imports for MCP scripts.",
+        diagnostic_info={"error_category": ToolErrorCategory.GUARDRAIL_BLOCKED},
+    )
+    msg = await _replan_result(blocked, earlier_failures=earlier_failures)
+
+    step = (await _events(msg))[0]
+
+    assert step["error_category"] == "guardrail_blocked"
+    assert step["fault_side"] == "owner"
+    assert "error_hint" not in step
+
+
+@pytest.mark.asyncio
+async def test_a_failure_with_no_category_is_attributed_to_the_tool() -> None:
+    msg = await _replan_result("boom", earlier_failures=0)
+
+    step = (await _events(msg))[0]
+
+    assert "error_category" not in step
+    assert step["fault_side"] == "harness_tool"

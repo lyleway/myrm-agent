@@ -36,7 +36,9 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 
-class ToolErrorCategory(str, enum.Enum):
+# Not StrEnum: that changes ``str(member)`` from "ToolErrorCategory.X" to "x" for the call sites that attach the
+# member itself, such as the guardrail middleware.
+class ToolErrorCategory(str, enum.Enum):  # noqa: UP042
     """Canonical error category for tool execution and guard errors."""
 
     # --- Code execution errors ---
@@ -88,8 +90,9 @@ class ToolErrorCategory(str, enum.Enum):
 class ToolError(Exception):
     """Agent 工具执行错误（诊断信息 + 修复建议 + format_for_llm 协议）。
 
-    tool_interceptor_middleware 通过 ``format_for_llm()`` 方法获取结构化错误信息
-    传递给 LLM，使其能基于诊断上下文做出恢复决策。
+    执行器（tool_executor）接到它时通过 ``format_for_llm()`` 取结构化错误信息传给 LLM，
+    使其能基于诊断上下文做出恢复决策；默认配置下 ReplanMiddleware 先接住它，模型读到的是
+    ``str(e)``，结果只带归因不是 harness_tool 的 ``error_category``。
 
     Attributes:
         message: 错误消息（技术细节）
