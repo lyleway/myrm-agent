@@ -17,6 +17,7 @@ auto-conversion).
 | csv_parser.py | Core | CSV file parser with Markdown output; reads through `text_decoding.read_text_file` | ✅ |
 | docx.py | Core | Word document parser. Supports markdown (headings, lists, tables with merged-cell dedup, document order, embedded image refs) and structure mode (JSON metadata with paragraph IDs, styles, table cell map with row/col coordinates for incremental edits and form filling). | ✅ |
 | docx_embedded_assets.py | Core | DOCX OOXML relationship-id → image bytes extractor and markdown ref localizer into wiki assets | ✅ |
+| docx_styles.py | Core | `ParagraphStyleNames`: the style name of a paragraph, resolved from a table built once per document. python-docx's `Paragraph.style` rescans every style on each call (94% of the parse time on a document of short paragraphs: 100,000 paragraphs 51.3 s, 2.8 s with the table, output byte-identical); `tests/toolkits/file_parsers/test_docx_styles.py` holds python-docx as the oracle and fails if either builder asks `Paragraph.style` again | ✅ |
 | excel.py | Core | Excel file parser. Supports markdown/text (content), structure (JSON metadata for token-efficient overview), audit (formula error detection). Dynamic data_only based on mode. | ✅ |
 | gfm_normalize.py | Core | Normalize parser output into consistent GitHub Flavored Markdown | ✅ |
 | image_filter.py | Core | Smart image ablation filter. Intercepts UI noise, decorative lines, tiny logos, | ✅ |
