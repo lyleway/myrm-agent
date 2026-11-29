@@ -57,6 +57,10 @@ def _patch_gateway_prereqs(monkeypatch) -> None:
         "app.services.agent.stream_session.orchestrator.prevalidate_archive_restore_actions",
         AsyncMock(return_value=None),
     )
+    monkeypatch.setattr(
+        "app.services.agent.stream_session.orchestrator.bind_resumed_agent",
+        AsyncMock(return_value=None),
+    )
 
 
 @pytest.mark.asyncio

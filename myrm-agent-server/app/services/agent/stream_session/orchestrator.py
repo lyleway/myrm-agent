@@ -3,11 +3,12 @@
 [INPUT]
 - app.services.agent.params (POS: request conversion)
 - app.services.agent.stream_session.orchestrator_turn_launch (POS: E1 accept phase, starts the background turn and answers the client)
+- app.services.agent.stream_session.resume_agent_bind::bind_resumed_agent (POS: a resume runs as the agent the chat row stores)
 - myrm_agent_harness.agent.middlewares.approval.scheduler::ApprovalTimeoutScheduler (POS: first-resolver arbitration between the approval timeout timer and a manual resume)
 - app.services.agent.streaming_support.stream_collector::release_parked_hitl, settle_tool_approvals_of (POS: Agent API persistence helper. Converts transient SSE events into durable Message.extra_data metadata, and holds the registry of each chat's parked run)
 
 [OUTPUT]
-- run_agent_stream: validation + reserve + already-resolved resume refusal (HTTP 409) + retiring the card a new message leaves unanswered + early StreamingResponse | JSONResponse
+- run_agent_stream: validation + a resume bound to the agent of the turn that asked + reserve + already-resolved resume refusal (HTTP 409) + retiring the card a new message leaves unanswered + early StreamingResponse | JSONResponse
 
 [POS]
 Service-layer stream orchestration entry. Pre-reserve validation stays synchronous; post-reserve turn runs in the background (`orchestrator_turn_launch` starts it, `orchestrator_turn_body` is the turn) so clients receive live SSE during pre-reply compact.
@@ -30,6 +31,7 @@ from app.services.agent.params import (
 )
 from app.services.agent.stream_session.chat_history_bootstrap import stream_text_content
 from app.services.agent.stream_session.reconnect import try_stream_reconnect
+from app.services.agent.stream_session.resume_agent_bind import bind_resumed_agent
 from app.services.agent.stream_session.risk_gate import check_stream_risk, resume_typed_texts
 from app.services.agent.stream_session.session_reservation import ChatSessionReservation
 from app.services.agent.stream_session.stream_busy import agent_busy_streaming_response
@@ -184,6 +186,9 @@ async def run_agent_stream(
                     pending_count,
                 )
                 return agent_busy_streaming_response(request.message_id)
+    else:
+        # Before the approval is taken from its timer below: a failed read must leave the card answerable.
+        await bind_resumed_agent(request)
 
     session_reservation = ChatSessionReservation()
     try:

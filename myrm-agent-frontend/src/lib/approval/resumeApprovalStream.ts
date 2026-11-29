@@ -9,7 +9,6 @@ import {
   getLiteModelSelection,
   getFallbackModelSelection,
   getFallbackLiteModelSelection,
-  resolveEffectiveAgentId,
 } from '@/store/chat/messageRequest';
 import { getBrowserTimezone } from '@/lib/utils/messageUtils';
 import {
@@ -44,12 +43,6 @@ export async function resumeApprovalStream(
   const liteModelSelection = getLiteModelSelection();
   const fallbackModelSelection = getFallbackModelSelection(request.actionMode, chatState.agentConfig);
   const fallbackLiteModelSelection = getFallbackLiteModelSelection();
-  // Only the open chat's agent is known here: a card answered for another chat resumes without naming one, rather
-  // than running that chat's turn as the agent of the chat on screen.
-  const agentId =
-    request.chatId === chatState.chatId
-      ? resolveEffectiveAgentId(request.actionMode, chatState.agentConfig)
-      : undefined;
 
   if (!modelSelection) {
     toast.error(resumeErrorMessage);
@@ -66,8 +59,6 @@ export async function resumeApprovalStream(
     resume_value: request.interruptId ? { ...resumeValue, interruptId: request.interruptId } : resumeValue,
     model_selection: modelSelection,
     timezone: getBrowserTimezone(),
-    // The resumed turn runs as the agent that asked: its wiki, memory and security profile follow the agent id.
-    ...(agentId && { agent_id: agentId }),
     ...(liteModelSelection && { lite_model_selection: liteModelSelection }),
     ...(fallbackModelSelection && { fallback_model_selection: fallbackModelSelection }),
     ...(fallbackLiteModelSelection && {

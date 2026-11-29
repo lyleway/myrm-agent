@@ -1066,8 +1066,7 @@ export const resumePlanConfirmStream = async (
     throw new Error('Plan confirm resume needs an open chat');
   }
 
-  const { getModelSelection, getLiteModelSelection, resolveEffectiveAgentId } =
-    await import('@/store/chat/messageRequest');
+  const { getModelSelection, getLiteModelSelection } = await import('@/store/chat/messageRequest');
   const { getBrowserTimezone } = await import('@/lib/utils/messageUtils');
 
   const modelSelection = getModelSelection(chatState.actionMode, chatState.agentConfig);
@@ -1076,7 +1075,6 @@ export const resumePlanConfirmStream = async (
   }
 
   const liteModelSelection = getLiteModelSelection();
-  const agentId = resolveEffectiveAgentId(chatState.actionMode, chatState.agentConfig);
 
   const requestBody = {
     query: '',
@@ -1086,8 +1084,6 @@ export const resumePlanConfirmStream = async (
     resume_value: resumeValue,
     model_selection: modelSelection,
     timezone: getBrowserTimezone(),
-    // The resumed turn runs as the agent that asked: its wiki, memory and security profile follow the agent id.
-    ...(agentId && { agent_id: agentId }),
     ...(liteModelSelection && { lite_model_selection: liteModelSelection }),
     ...(chatState.agentConfig && {
       agent_config: {

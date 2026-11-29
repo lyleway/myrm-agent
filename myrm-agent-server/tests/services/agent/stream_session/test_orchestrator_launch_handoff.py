@@ -1,4 +1,4 @@
-"""run_agent_stream hands a reserved turn and a buffer of its own to the E1 launcher, always releases its reservation, refuses a resume the approval timeout already answered, and retires the card a new message leaves unanswered."""
+"""run_agent_stream hands a reserved turn and a buffer of its own to the E1 launcher, always releases its reservation, refuses a resume the approval timeout already answered, binds a resume to the agent of the turn that asked, and retires the card a new message leaves unanswered."""
 
 import asyncio
 import json
@@ -43,6 +43,8 @@ def handoff(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
 
     for step in ("try_stream_reconnect", "check_stream_risk", "prevalidate_archive_restore_actions"):
         monkeypatch.setattr(f"{_ORCHESTRATOR}.{step}", AsyncMock(return_value=None))
+    bind_agent = AsyncMock(return_value=None)
+    monkeypatch.setattr(f"{_ORCHESTRATOR}.bind_resumed_agent", bind_agent)
     monkeypatch.setattr(f"{_ORCHESTRATOR}._count_pending_approvals", AsyncMock(return_value=0))
     monkeypatch.setattr(
         "app.services.agent.context_guard_service.ContextGuardService.guard_inbound_prompt",
@@ -71,6 +73,7 @@ def handoff(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         buffer=buffer,
         registry=registry,
         launcher=launcher,
+        bind_agent=bind_agent,
     )
 
 
@@ -160,6 +163,51 @@ async def test_refused_resume_is_recorded_as_a_failed_turn(
 async def test_a_new_run_leaves_the_timeout_arbiter_untouched(handoff: SimpleNamespace) -> None:
     await run_agent_stream(handoff.request, handoff.http_request)
 
+    assert ApprovalTimeoutScheduler.get().resolve_if_first("chat-handoff") is True
+
+
+@pytest.mark.asyncio
+async def test_a_resume_is_bound_to_its_agent_before_it_reaches_the_launcher(handoff: SimpleNamespace) -> None:
+    """The launcher and everything after it read the agent from the request, so the bind comes first."""
+    handoff.request.resume_value = {"decision": "approve"}
+    handoff.request.agent_id = None
+
+    async def _bind(request: MagicMock) -> None:
+        request.agent_id = "agent-7"
+
+    seen: list[str | None] = []
+
+    async def _launch(**kwargs: MagicMock) -> JSONResponse:
+        seen.append(kwargs["request"].agent_id)
+        return JSONResponse(content={"status": "accepted"})
+
+    handoff.bind_agent.side_effect = _bind
+    handoff.launcher.side_effect = _launch
+
+    await run_agent_stream(handoff.request, handoff.http_request)
+
+    handoff.bind_agent.assert_awaited_once_with(handoff.request)
+    assert seen == ["agent-7"]
+
+
+@pytest.mark.asyncio
+async def test_a_new_turn_is_not_bound_to_an_agent(handoff: SimpleNamespace) -> None:
+    await run_agent_stream(handoff.request, handoff.http_request)
+
+    handoff.bind_agent.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_resume_whose_agent_cannot_be_read_leaves_the_approval_answerable(handoff: SimpleNamespace) -> None:
+    """The bind runs before the approval is taken from the timer: a failed read must not leave a card nobody can answer."""
+    handoff.request.resume_value = {"decision": "approve"}
+    handoff.bind_agent.side_effect = RuntimeError("database is locked")
+
+    with pytest.raises(RuntimeError, match="database is locked"):
+        await run_agent_stream(handoff.request, handoff.http_request)
+
+    handoff.launcher.assert_not_awaited()
+    handoff.reservation.try_reserve.assert_not_called()
     assert ApprovalTimeoutScheduler.get().resolve_if_first("chat-handoff") is True
 
 
