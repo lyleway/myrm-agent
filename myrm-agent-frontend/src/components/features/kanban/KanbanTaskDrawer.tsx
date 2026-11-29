@@ -29,7 +29,7 @@ import { KanbanTaskHandoffSection } from './KanbanTaskHandoffSection';
 import KanbanDiagnosticsSection from './KanbanDiagnosticsSection';
 import KanbanTaskExecutionTraceSection from './KanbanTaskExecutionTraceSection';
 import { KanbanRunHistory, KanbanEventTimeline } from './KanbanEventTimeline';
-import type { KanbanModelOption } from './KanbanInlineAddForm';
+import type { KanbanModelOption } from './KanbanExecutorFields';
 
 interface KanbanTaskDrawerProps {
   task: KanbanTask | null;
@@ -150,6 +150,7 @@ export default function KanbanTaskDrawer({
               assignedAgent={drawer.assignedAgent}
               agents={drawer.agents}
               handleAgentChange={drawer.handleAgentChange}
+              handleExecutorChange={drawer.handleExecutorChange}
               enabledModels={enabledModels}
               editingModel={drawer.editingModel}
               setEditingModel={drawer.setEditingModel}

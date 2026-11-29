@@ -5,5 +5,9 @@
   "workdirTooBroad": "The task's working folder is too broad to work in; choose a more specific folder, then continue",
   "approvalNeeded": "An action needs approval, but tasks run unattended; allow it in the security policy, then continue",
   "personApprovalNeeded": "This step can only be approved by you, but tasks run unattended; do it yourself, then continue",
-  "takeoverNeeded": "The browser needs a person (a login or a captcha), but tasks run unattended; do that step yourself, then continue"
+  "takeoverNeeded": "The browser needs a person (a login or a captcha), but tasks run unattended; do that step yourself, then continue",
+  "externalAgentUnanswered": "The external agent asked for permission and nobody answered in time; run the task again when you can answer",
+  "externalAgentSignInNeeded": "The external agent needs you to sign in, but tasks run unattended; sign in from its settings, then continue",
+  "externalAgentUnavailable": "The external agent isn't available here; check its settings, then continue",
+  "externalAgentDenied": "The security policy doesn't let tasks use this external agent; allow it in the security policy, then continue"
 }

@@ -36,6 +36,15 @@ describe('blockedReasonText', () => {
     expect(blockedReasonText(blockedReasons.takeoverNeeded, translate)).toBe('translated:blockedReason.takeoverNeeded');
   });
 
+  it.each([
+    'externalAgentUnanswered',
+    'externalAgentSignInNeeded',
+    'externalAgentUnavailable',
+    'externalAgentDenied',
+  ] as const)('shows the interface-language text for a task held because the external agent %s', (reason) => {
+    expect(blockedReasonText(blockedReasons[reason], translate)).toBe(`translated:blockedReason.${reason}`);
+  });
+
   it('returns a reason it does not know exactly as written', () => {
     expect(blockedReasonText('Budget exhausted after 12 turns', translate)).toBe('Budget exhausted after 12 turns');
   });

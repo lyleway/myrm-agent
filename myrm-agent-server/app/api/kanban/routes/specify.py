@@ -1,13 +1,24 @@
-"""Kanban API routes — specify."""
+"""Kanban API routes — specify.
+
+[INPUT]
+app.api.kanban.routes.external_agent_gate::require_host_trust_to_direct (POS: 应用到外部 Agent 任务上的规格与拆分是它将读到的文字，只对能以用户身份操作本机的连接开放）
+
+[OUTPUT]
+Specify / decompose REST endpoints under /api/v1/kanban/tasks and /boards/{board_id}.
+
+[POS]
+Kanban 规格与拆分路由层：预览默认不落库；apply-* 把调用方给出的文字写入任务。
+"""
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Request
 
 from app.api.kanban.http_common import (
     get_kanban_service,
     router,
 )
+from app.api.kanban.routes.external_agent_gate import require_host_trust_to_direct
 from app.api.kanban.schemas import (
     ApplyDecomposeRequest,
     ApplySpecRequest,
@@ -66,6 +77,7 @@ async def specify_task(
 async def apply_spec(
     task_id: str,
     body: ApplySpecRequest,
+    request: Request,
 ) -> SpecifyOutcomeResponse:
     """Persist a previously-previewed spec without re-invoking the LLM.
 
@@ -73,6 +85,7 @@ async def apply_spec(
     clicks "Apply & Promote". The cached new_title / new_body from the
     preview are sent in the request body so the LLM is never called twice.
     """
+    await require_host_trust_to_direct(request, task_id)
     svc = get_kanban_service()
     task = await svc.get_task(task_id)
     if task is None:
@@ -173,6 +186,7 @@ async def decompose_task(task_id: str) -> DecomposeOutcomeResponse:
 async def apply_decompose(
     task_id: str,
     body: ApplyDecomposeRequest,
+    request: Request,
 ) -> DecomposeOutcomeResponse:
     """Persist a previously-previewed decomposition.
 
@@ -181,6 +195,7 @@ async def apply_decompose(
     When ``fanout=false``, applies the tightened title/body/assignee
     to the task and promotes TRIAGE → READY (Specify fallback).
     """
+    await require_host_trust_to_direct(request, task_id)
     svc = get_kanban_service()
     task = await svc.get_task(task_id)
     if task is None:

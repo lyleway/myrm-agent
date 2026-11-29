@@ -6,6 +6,7 @@ sqlalchemy.ext.asyncio::AsyncSession (POS: async database session)
 
 [OUTPUT]
 CliSessionEntry: one stored external CLI session, ``{"cli_session_id": ..., "cwd": ...}``.
+sessions_of: a stored sessions column as a mapping (shared with the task repository, whose column has the same shape).
 ChatCliSessionRepository: read and write the external CLI session entries of a chat.
 
 [POS]
@@ -25,7 +26,7 @@ from app.database.models import Chat
 CliSessionEntry: TypeAlias = dict[str, str]
 
 
-def _sessions_of(value: object) -> dict[str, object]:
+def sessions_of(value: object) -> dict[str, object]:
     """The stored column as a mapping; anything else (a JSON ``null``, a corrupt value) holds no sessions."""
     return dict(value) if isinstance(value, dict) else {}
 
@@ -41,7 +42,7 @@ class ChatCliSessionRepository:
     async def get(db: AsyncSession, chat_id: str, session_id: str) -> CliSessionEntry | None:
         """Return the stored entry of ``session_id``, or ``None`` when the chat or the entry does not exist."""
         stored = (await db.execute(select(Chat.external_cli_sessions).where(Chat.id == chat_id))).scalar_one_or_none()
-        entry = _sessions_of(stored).get(session_id)
+        entry = sessions_of(stored).get(session_id)
         return entry if isinstance(entry, dict) else None
 
     @staticmethod
@@ -50,7 +51,7 @@ class ChatCliSessionRepository:
         row = (await db.execute(select(Chat.is_incognito, Chat.external_cli_sessions).where(Chat.id == chat_id))).one_or_none()
         if row is None or row.is_incognito:
             return
-        sessions = {**_sessions_of(row.external_cli_sessions), session_id: entry}
+        sessions = {**sessions_of(row.external_cli_sessions), session_id: entry}
         await db.execute(
             update(Chat).where(Chat.id == chat_id).values(external_cli_sessions=sessions, updated_at=Chat.updated_at)
         )

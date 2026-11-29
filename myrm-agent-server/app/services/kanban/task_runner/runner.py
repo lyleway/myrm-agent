@@ -16,7 +16,9 @@ tools, memory, security).
 - task_runner.worktree::resolve_workspace, cleanup_worktree, merge_task_worktree, hold_for_unlanded_parents, hold_for_unusable_workdir (POS: Git worktree isolation and the run-entry gates on parents' failed merges and on a too-broad working folder.)
 - task_runner.profile::resolve_agent_profile (POS: Agent profile resolution.)
 - task_runner.agent_run::execute_agent, KANBAN_CHANNEL (POS: Worker agent build and stream draining for one task.)
+- task_runner.background::register_background_tokens, unregister_background_tokens (POS: The control tokens a persistent background task's run is stopped and steered with.)
 - task_runner.outcomes::map_goal_outcome, resolve_run_outcome (POS: What a finished run means for its task.)
+- task_runner.external::run_on_external_agent (POS: The run of a task that names an external agent, in place of the worker agent.)
 
 [OUTPUT]
 - KanbanTaskRunner: Concrete TaskRunner with goal-mode support, per-workspace
@@ -60,6 +62,8 @@ from app.core.agent.run_activity import track_background_agent_run
 from app.core.channel_bridge.persistent_background import is_persistent_background
 from app.services.agent.goals.goal_registry import GoalRegistry
 from app.services.kanban.task_runner.agent_run import KANBAN_CHANNEL, execute_agent
+from app.services.kanban.task_runner.background import register_background_tokens, unregister_background_tokens
+from app.services.kanban.task_runner.external import run_on_external_agent
 from app.services.kanban.task_runner.outcomes import map_goal_outcome, resolve_run_outcome
 from app.services.kanban.task_runner.profile import (
     _ResolvedProfile,
@@ -82,6 +86,9 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_TIMEOUT_SECONDS = 600
 _BACKGROUND_TASK_TIMEOUT_SECONDS = 3600
+# Far above the worker's: a turn on an external agent is a whole coding session, and the time a person takes to answer
+# one of its requests passes inside it.
+_EXTERNAL_TASK_TIMEOUT_SECONDS = 4 * 3600
 _USAGE_LIMIT_BLOCK_REASON = "Waiting for the model usage limit to reset; resumes automatically"
 
 _WAIT_NOTE_EN = "Waiting for another task to finish using this working directory…"
@@ -118,16 +125,25 @@ class KanbanTaskRunner:
 
         is_background_task = is_persistent_background(task.metadata)
         default_timeout = _BACKGROUND_TASK_TIMEOUT_SECONDS if is_background_task else self._timeout_seconds
+        if task.external_agent:
+            default_timeout = _EXTERNAL_TASK_TIMEOUT_SECONDS
         effective_timeout = task.max_runtime_seconds or default_timeout
 
         goal_provider = await self._setup_goal_provider(task) if task.goal_mode else None
 
-        self._register_background_tokens(task)
+        register_background_tokens(task)
         t0 = time.monotonic()
         acc = _StreamAccumulator()
         async with self._workspace_lock(task, workspace_root):
             try:
                 with track_background_agent_run():
+                    if task.external_agent:
+                        # The agent has no ``kanban_complete`` to call: its closing words are the result, so neither the
+                        # goal mapping nor the completion gate below applies.
+                        return await asyncio.wait_for(
+                            run_on_external_agent(self._store, task, query_input, workspace_root=workspace_root),
+                            timeout=effective_timeout,
+                        )
                     result = await asyncio.wait_for(
                         self._execute_agent(
                             task,
@@ -171,7 +187,7 @@ class KanbanTaskRunner:
                 logger.warning("Kanban task %s failed: %s", task.task_id[:8], exc)
                 return False, str(exc)
             finally:
-                self._unregister_background_tokens(task)
+                unregister_background_tokens(task)
                 if goal_provider:
                     GoalRegistry.unregister(f"kanban:{task.task_id}", goal_provider)
 
@@ -196,37 +212,6 @@ class KanbanTaskRunner:
         if not additions:
             return context
         return f"{context}\n\n## Execution environment\n" + "\n".join(additions)
-
-    def _register_background_tokens(self, task: KanbanTask) -> None:
-        if not is_persistent_background(task.metadata):
-            return
-        try:
-            from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
-            from myrm_agent_harness.utils.runtime.steering import SteeringToken
-
-            from app.core.channel_bridge.setup import get_background_task_handler
-
-            handler = get_background_task_handler()
-            if handler:
-                handler.register_runtime_tokens(
-                    task.task_id,
-                    CancellationToken(),
-                    SteeringToken(),
-                )
-        except Exception:
-            logger.debug("Could not register background tokens for %s", task.task_id[:8])
-
-    def _unregister_background_tokens(self, task: KanbanTask) -> None:
-        if not is_persistent_background(task.metadata):
-            return
-        try:
-            from app.core.channel_bridge.setup import get_background_task_handler
-
-            handler = get_background_task_handler()
-            if handler:
-                handler.unregister_runtime_tokens(task.task_id)
-        except Exception:
-            logger.debug("Could not unregister background tokens for %s", task.task_id[:8])
 
     @asynccontextmanager
     async def _workspace_lock(

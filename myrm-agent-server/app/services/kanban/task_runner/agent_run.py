@@ -6,6 +6,7 @@
 - app.services.agent.tool_mount::ExecutionSurface, resolve_agent_mount (POS: Tool mount of the kanban surface.)
 - app.services.agent.profile.profile_resolver::DEFAULT_ENABLED_BUILTIN_TOOLS, resolve_builtin_tool_flags (POS: Builtin tool defaults and flags.)
 - task_runner.stream::_StreamAccumulator (POS: Stream-event accumulation; owned by the caller, who reads what the stream ended on.)
+- task_runner.usage::record_run_usage (POS: Leaves the run's token usage and cost on the stored task for the dispatcher to take.)
 
 [OUTPUT]
 - KANBAN_CHANNEL: Channel name every kanban run is attributed to.
@@ -29,6 +30,7 @@ from app.services.agent.profile.profile_resolver import (
     resolve_builtin_tool_flags,
 )
 from app.services.agent.tool_mount import ExecutionSurface, resolve_agent_mount
+from app.services.kanban.task_runner.usage import record_run_usage
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -284,19 +286,7 @@ async def execute_agent(
             ):
                 acc.add(event)
 
-            if task.metadata is not None:
-                if acc.usage:
-                    task.metadata["last_token_usage"] = acc.usage
-                if acc.cost_usd is not None:
-                    task.metadata["last_cost_usd"] = acc.cost_usd
-            else:
-                meta = {}
-                if acc.usage:
-                    meta["last_token_usage"] = acc.usage
-                if acc.cost_usd is not None:
-                    meta["last_cost_usd"] = acc.cost_usd
-                task.metadata = meta
-
+            await record_run_usage(store, task.task_id, usage=acc.usage, cost_usd=acc.cost_usd)
             return acc.to_result()
         finally:
             await finalize_agent_session(

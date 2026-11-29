@@ -10,6 +10,7 @@
 - app.services.external_agents.delegation::delegation_prompt, stage_images, stream_direct_delegate (POS: 外部 Agent 直连委托：用户回合 → CLI 提示词与图片文件、CLI 回合 → 前端 SSE 事件流) [lazy]
 
 [OUTPUT]
+- build_runtime_pool: a RuntimePool with the resolved agent configs registered, for every entry that runs delegated turns (chat, kanban task)
 - ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`）与同一份额外文件夹（`_delegation_roots`），回合启动目录只来自前者，额外文件夹只来自聊天此刻持有的可写授权
 - should_mount_invoke_acp_agent_tool(): CLI Visual 内置 Agent 直接驱动外部 CLI，不给模型挂 invoke_acp_agent_tool
 - needs_runtime_pool(): factory 是否 eager 初始化 RuntimePool（与 stream lazy path 对齐）
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-    from myrm_agent_harness.toolkits.acp.types import DelegationPool, PermissionBroker
+    from myrm_agent_harness.toolkits.acp.types import CliSessionStore, DelegationPool, PermissionBroker
     from myrm_agent_harness.utils import CancellationToken
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,24 @@ async def resolve_external_agent_backends(
 ) -> list[dict[str, object]] | None:
     """Return resolved external agent configs (explicit Settings or local auto-detect)."""
     return await _resolve_external_agent_cfgs(external_agents_config)
+
+
+def build_runtime_pool(
+    agent_cfgs: list[dict[str, object]],
+    *,
+    memory_agent_id: str,
+    session_store: CliSessionStore | None = None,
+) -> RuntimePool:
+    """A pool with every usable entry of ``agent_cfgs`` registered.
+
+    ``session_store`` is where the pool keeps the agents' CLI session ids (the chat or task the pool serves), so a
+    conversation outlives the pool; ``memory_agent_id`` is the Myrm agent whose memory an agent that shares memory is given.
+    """
+    from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+
+    pool = RuntimePool(max_concurrent=4, cli_session_store=session_store)
+    _register_backends_on_pool(pool, agent_cfgs, memory_agent_id=memory_agent_id)
+    return pool
 
 
 class ExternalAgentsMixin:
@@ -126,8 +145,6 @@ class ExternalAgentsMixin:
         if not agent_cfgs:
             return
 
-        from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-
         from app.services.external_agents.cli_session_store import ChatCliSessionStore
 
         memory_agent_id = getattr(self, "agent_id", None) or "default"
@@ -136,9 +153,7 @@ class ExternalAgentsMixin:
 
         async def _build_pool() -> RuntimePool:
             session_store = ChatCliSessionStore(chat_scope_id) if chat_scope_id else None
-            pool = RuntimePool(max_concurrent=4, cli_session_store=session_store)
-            _register_backends_on_pool(pool, agent_cfgs, memory_agent_id=memory_agent_id)
-            return pool
+            return build_runtime_pool(agent_cfgs, memory_agent_id=memory_agent_id, session_store=session_store)
 
         pool: DelegationPool
         if chat_scope_id:

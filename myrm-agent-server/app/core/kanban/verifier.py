@@ -13,8 +13,8 @@ Verification strategy (layered):
 3. Plain-text criteria → LLM semantic judge only
 
 [INPUT]
-- myrm_agent_harness.toolkits.kanban.types::KanbanTask (POS: Domain entity)
-- myrm_agent_harness.agent.goals.verification.base::VerificationResult (POS: Result type)
+- myrm_agent_harness.toolkits.kanban.types::KanbanTask, VerificationResult (POS: Domain entity; the result type of the CompletionVerifier protocol)
+- myrm_agent_harness.agent.goals.verification.base::ReviewComment, ReviewSeverity (POS: Structured review feedback; serialized into the result's comments)
 - myrm_agent_harness.agent.goals.verification.shell::ShellCriterion (POS: Sandbox shell verifier)
 - app.services.agent.platform_config::load_platform_llm (POS: WebUI 默认 wire-aware 对话模型)
 - app.core.utils.chat_utils::extract_answer_text (POS: LangChain 响应文本提取，含 reasoning 回退)
@@ -31,13 +31,9 @@ from __future__ import annotations
 
 import logging
 
-from myrm_agent_harness.agent.goals.verification.base import (
-    ReviewComment,
-    ReviewSeverity,
-    VerificationResult,
-)
+from myrm_agent_harness.agent.goals.verification.base import ReviewComment, ReviewSeverity
 from myrm_agent_harness.agent.goals.verification.shell import ShellCriterion
-from myrm_agent_harness.toolkits.kanban.types import KanbanTask
+from myrm_agent_harness.toolkits.kanban.types import KanbanTask, VerificationResult
 
 from app.core.utils.chat_utils import extract_answer_text, parse_judge_json
 
@@ -150,7 +146,7 @@ class KanbanCompletionVerifier:
                     passed=False,
                     reason=f"Shell verification failed: {command}",
                     error_logs=vr.error_logs,
-                    comments=[comment],
+                    comments=[comment.to_dict()],
                 )
         return None
 
@@ -206,7 +202,7 @@ class KanbanCompletionVerifier:
                         )
                     )
 
-                return VerificationResult(passed=done, reason=reason, comments=comments)
+                return VerificationResult(passed=done, reason=reason, comments=[c.to_dict() for c in comments])
 
             lower = raw.lower()
             is_pass = lower.startswith("pass") or '"done": true' in lower or '"done":true' in lower
@@ -218,7 +214,7 @@ class KanbanCompletionVerifier:
                         message=raw[:200],
                     )
                 )
-            return VerificationResult(passed=is_pass, reason=raw, comments=comments_fallback)
+            return VerificationResult(passed=is_pass, reason=raw, comments=[c.to_dict() for c in comments_fallback])
 
         except Exception as exc:
             logger.error("Kanban completion verification failed: %s", exc)
@@ -230,6 +226,6 @@ class KanbanCompletionVerifier:
                     ReviewComment(
                         severity=ReviewSeverity.CRITICAL,
                         message=f"Verification judge call failed: {exc}",
-                    )
+                    ).to_dict()
                 ],
             )

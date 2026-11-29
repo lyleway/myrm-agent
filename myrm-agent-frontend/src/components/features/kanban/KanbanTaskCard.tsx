@@ -228,6 +228,15 @@ export default function KanbanTaskCard({
                 {agentName}
               </span>
             )}
+            {task.external_agent && (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 truncate max-w-[100px]"
+                title={t('executorExternalBadgeTitle', { agent: task.external_agent })}
+                data-testid="kanban-card-external-agent"
+              >
+                {task.external_agent}
+              </span>
+            )}
             {task.dep_count > 0 && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
                 {t('depBadge', { count: task.dep_count })}

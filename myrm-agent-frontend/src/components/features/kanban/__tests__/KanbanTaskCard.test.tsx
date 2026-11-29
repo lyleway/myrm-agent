@@ -126,6 +126,25 @@ describe('KanbanTaskCard concurrency queued badge', () => {
   });
 });
 
+describe('KanbanTaskCard executor badge', () => {
+  const renderCard = (overrides: Partial<KanbanTask>) =>
+    render(<KanbanTaskCard task={makeTask(overrides)} allTasks={[]} onMove={noop} onDelete={noop} onRefresh={noop} />);
+
+  it('names the external agent a task runs on', () => {
+    renderCard({ external_agent: 'claude' });
+
+    const badge = screen.getByTestId('kanban-card-external-agent');
+    expect(badge.textContent).toBe('claude');
+    expect(badge.getAttribute('title')).toBe('executorExternalBadgeTitle');
+  });
+
+  it('shows no executor badge on a task that runs on the built-in worker', () => {
+    renderCard({ external_agent: null });
+
+    expect(screen.queryByTestId('kanban-card-external-agent')).toBeNull();
+  });
+});
+
 describe('KanbanTaskCard blocked reason', () => {
   const renderBlocked = (reason: string) =>
     render(

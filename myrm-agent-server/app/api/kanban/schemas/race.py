@@ -18,6 +18,9 @@ class RaceLaneSpec(BaseModel):
 
     agent_id: str | None = Field(None, description="Agent profile for this lane")
     model_override: str | None = Field(None, max_length=255, description="Per-lane LLM model in 'provider/model' form")
+    external_agent: str | None = Field(
+        None, max_length=255, description="Run this lane on an external agent of the user; excludes agent_id and model_override"
+    )
     instruction_variant: str = Field("", max_length=5000, description="Extra instructions appended to the lane prompt")
     title_suffix: str = Field("", max_length=50, description="Custom lane label")
 
@@ -54,6 +57,7 @@ class RaceLaneResponse(BaseModel):
     title: str
     status: str
     agent_id: str | None = None
+    external_agent: str | None = None
     branch: str | None = None
     result: str = ""
     total_tokens: int = 0

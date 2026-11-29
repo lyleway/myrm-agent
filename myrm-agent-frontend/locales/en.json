@@ -8041,6 +8041,8 @@
     "raceErrorParentReady": "Races can only start from backlog or ready tasks.",
     "raceLaneCount": "Lanes",
     "raceVariantPlaceholder": "Variant instructions for lane {letter} (optional)",
+    "raceLaneExecutor": "Runs lane {letter} on",
+    "raceLaneExecutorInherit": "Same as the task",
     "raceEstimate": "Estimated ~{total} tokens across {lanes} lanes.",
     "raceConfirmCost": "I understand this runs multiple agents in parallel and accept the cost.",
     "raceStart": "Start race",
@@ -8254,6 +8256,12 @@
     "approvalUpdated": "Approval requirement updated",
     "approvalUpdateError": "Failed to update approval requirement",
     "assignedAgent": "Assigned to",
+    "executorLabel": "Runs on",
+    "executorBuiltIn": "Built-in agent",
+    "executorExternalHint": "Runs with its own model, so no agent or model needs to be set.",
+    "executorGoalModeHint": "Goal mode tasks run on the built-in agent.",
+    "executorRemoteHint": "Runs on an external agent, so it can only be changed from the computer it runs on.",
+    "executorExternalBadgeTitle": "Runs on {agent}",
     "updateError": "Failed to update task",
     "addIdea": "Quick idea",
     "triageIdeaPlaceholder": "Drop a rough idea — LLM will rewrite it into a spec",
@@ -8349,7 +8357,11 @@
       "workdirTooBroad": "The working folder is too broad. Choose a more specific folder, then continue.",
       "approvalNeeded": "An action needs approval, but tasks run unattended. Allow it in the security policy, then continue.",
       "personApprovalNeeded": "This step can only be approved by you, but tasks run unattended. Do it yourself, then continue.",
-      "takeoverNeeded": "The browser needs a person (for example a login or a captcha), but tasks run unattended. Do that step in the browser yourself, then continue."
+      "takeoverNeeded": "The browser needs a person (for example a login or a captcha), but tasks run unattended. Do that step in the browser yourself, then continue.",
+      "externalAgentUnanswered": "The external agent asked for permission, but nobody answered in time. Continue the task when you can answer; it picks up where it stopped.",
+      "externalAgentSignInNeeded": "The external agent needs you to sign in, but tasks run unattended. Sign in from its settings, then continue.",
+      "externalAgentUnavailable": "The external agent isn't available here. Check its settings, then continue.",
+      "externalAgentDenied": "The security policy doesn't allow tasks to use this external agent. Allow it in the security policy, then continue."
     },
     "blockKind": {
       "human": "Needs you",
@@ -9678,6 +9690,7 @@
         "search": "Search files",
         "other": "Take an action"
       },
+      "subject": "Working on",
       "paths": "Files",
       "workspace": "Workspace",
       "details": "What the agent passed along",

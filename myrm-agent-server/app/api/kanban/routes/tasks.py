@@ -4,6 +4,7 @@
 app.api.kanban.http_common::router/get_kanban_service (POS: Kanban API 共享路由与 DTO 装配)
 app.api.kanban.routes.tasks_list::list_tasks (POS: 任务列表查询端点)
 app.api.kanban.routes.skill_ids::validate_extra_skill_ids (POS: 任务技能 id 存在性校验)
+app.api.kanban.routes.external_agent_gate::require_host_trust, require_host_trust_to_direct (POS: 外部 Agent 只对能以用户身份操作本机的连接开放：指定它，以及改写已在它上面的任务，含驳回理由）
 app.services.kanban::KanbanService (POS: Kanban 业务编排)
 app.services.workspace.workspace_path_policy::resolve_optional_workspace_path (POS: 任务工作目录与其他工作区入口共用的路径闸门)
 app.services.kanban.task_attachment_ids::save_task_attachment_ids (POS: 任务附件 ID 持久化)
@@ -18,7 +19,7 @@ Kanban Task 路由层。负责请求校验、错误映射和 service 调用装�
 
 from __future__ import annotations
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from myrm_agent_harness.toolkits.kanban.types import (
     BlockKind,
     TaskPriority,
@@ -30,6 +31,7 @@ from app.api.kanban.http_common import (
     get_kanban_service,
     router,
 )
+from app.api.kanban.routes.external_agent_gate import require_host_trust, require_host_trust_to_direct
 from app.api.kanban.routes.skill_ids import (
     validate_extra_skill_ids as _validate_extra_skill_ids,
 )
@@ -93,7 +95,9 @@ def _metadata_texts(metadata: dict[str, object] | None) -> list[str]:
 
 
 @router.post("/boards/{board_id}/tasks", response_model=TaskResponse, status_code=201)
-async def create_task(board_id: str, body: TaskCreate) -> TaskResponse:
+async def create_task(board_id: str, body: TaskCreate, request: Request) -> TaskResponse:
+    if body.external_agent:
+        require_host_trust(request)
     await reject_if_risky(
         body.title,
         body.description,
@@ -145,6 +149,7 @@ async def create_task(board_id: str, body: TaskCreate) -> TaskResponse:
             parent_task_id=body.parent_task_id,
             agent_id=body.agent_id,
             model_override=model_override,
+            external_agent=body.external_agent,
             max_retries=body.max_retries,
             depends_on=body.depends_on or None,
             extra_skill_ids=body.extra_skill_ids or None,
@@ -183,7 +188,8 @@ async def get_task(task_id: str) -> TaskResponse:
 
 
 @router.patch("/tasks/{task_id}", response_model=TaskResponse)
-async def update_task(task_id: str, body: TaskUpdate) -> TaskResponse:
+async def update_task(task_id: str, body: TaskUpdate, request: Request) -> TaskResponse:
+    await require_host_trust_to_direct(request, task_id, assigning=bool(body.external_agent))
     await reject_if_risky(
         body.title,
         body.description,
@@ -216,6 +222,8 @@ async def update_task(task_id: str, body: TaskUpdate) -> TaskResponse:
                 if err:
                     raise HTTPException(400, err)
             kwargs["model_override"] = value or None
+        if "external_agent" in body.model_fields_set:
+            kwargs["external_agent"] = body.external_agent or None
         if "extra_skill_ids" in body.model_fields_set:
             if body.extra_skill_ids:
                 await _validate_extra_skill_ids(body.extra_skill_ids)
@@ -298,8 +306,9 @@ async def approve_task(task_id: str, body: ApproveTaskRequest) -> TaskResponse:
 
 
 @router.post("/tasks/{task_id}/reject", response_model=TaskResponse)
-async def reject_task(task_id: str, body: RejectTaskRequest) -> TaskResponse:
+async def reject_task(task_id: str, body: RejectTaskRequest, request: Request) -> TaskResponse:
     """Reject an IN_REVIEW task — sends it back to READY for rework."""
+    await require_host_trust_to_direct(request, task_id)
     await reject_if_risky(body.reason, session_id=task_id)
     svc = get_kanban_service()
     try:

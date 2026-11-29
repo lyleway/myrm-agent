@@ -56,6 +56,7 @@ async def _task_to_response_with_stats(
         priority=task.priority.value,
         agent_id=task.agent_id,
         model_override=task.model_override,
+        external_agent=task.external_agent,
         parent_task_id=task.parent_task_id,
         retry_count=task.retry_count,
         max_retries=task.max_retries,

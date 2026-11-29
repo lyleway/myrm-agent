@@ -8041,6 +8041,8 @@
     "raceErrorParentReady": "仅待办或就绪任务可发起赛马。",
     "raceLaneCount": "赛道数",
     "raceVariantPlaceholder": "赛道 {letter} 的差异化指令（可选）",
+    "raceLaneExecutor": "赛道 {letter} 的执行者",
+    "raceLaneExecutorInherit": "与任务相同",
     "raceEstimate": "预计约消耗 {total} tokens，共 {lanes} 条赛道。",
     "raceConfirmCost": "我已知晓这将并行运行多个智能体，并接受相应成本。",
     "raceStart": "发起赛马",
@@ -8254,6 +8256,12 @@
     "approvalUpdated": "审批要求已更新",
     "approvalUpdateError": "更新审批要求失败",
     "assignedAgent": "负责人",
+    "executorLabel": "执行者",
+    "executorBuiltIn": "内置智能体",
+    "executorExternalHint": "使用它自带的模型运行，无需再指定智能体和模型。",
+    "executorGoalModeHint": "目标模式的任务只能由内置智能体执行。",
+    "executorRemoteHint": "由外部智能体执行，只能在运行它的电脑上修改。",
+    "executorExternalBadgeTitle": "由 {agent} 执行",
     "updateError": "更新任务失败",
     "addIdea": "新增草稿",
     "triageIdeaPlaceholder": "随手记下点子，LLM 帮你写成清晰任务",
@@ -8349,7 +8357,11 @@
       "workdirTooBroad": "工作文件夹范围过大，请改选更具体的文件夹，再继续。",
       "approvalNeeded": "有操作需要审批，但任务在无人值守时运行。请先在安全策略中允许该操作，再继续。",
       "personApprovalNeeded": "这一步只能由你本人批准，但任务在无人值守时运行。请先自己处理这一步，再继续。",
-      "takeoverNeeded": "浏览器里有一步需要人来完成（比如登录或验证码），但任务在无人值守时运行。请先自己在浏览器里完成这一步，再继续。"
+      "takeoverNeeded": "浏览器里有一步需要人来完成（比如登录或验证码），但任务在无人值守时运行。请先自己在浏览器里完成这一步，再继续。",
+      "externalAgentUnanswered": "外部 Agent 请求了权限，但没有人及时回应。你能回应时请继续任务，它会从停下的地方接着做。",
+      "externalAgentSignInNeeded": "外部 Agent 需要你先登录，但任务在无人值守时运行。请先在它的设置里完成登录，再继续。",
+      "externalAgentUnavailable": "这里用不了该外部 Agent。请先检查它的设置，再继续。",
+      "externalAgentDenied": "安全策略不允许任务使用这个外部 Agent。请先在安全策略中允许，再继续。"
     },
     "blockKind": {
       "human": "需要你处理",
@@ -9678,6 +9690,7 @@
         "search": "搜索文件",
         "other": "执行操作"
       },
+      "subject": "正在处理",
       "paths": "涉及的文件",
       "workspace": "工作区",
       "details": "程序传来的完整内容",

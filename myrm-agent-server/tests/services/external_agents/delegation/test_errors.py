@@ -20,10 +20,13 @@ from myrm_agent_harness.toolkits.acp.types import (
 
 from app.schemas.streaming import SSEEnvelope
 from app.services.external_agents.delegation.errors import (
+    NOT_INSTALLED_KIND,
+    SIGN_IN_KINDS,
     agent_unavailable_event,
     delegate_denied_event,
     delegate_error_event,
     delegate_failed_event,
+    guidance_kind,
 )
 from app.services.external_agents.delegation.gate import DenialCause
 from app.services.external_agents.delegation.stream import SseEvent, stream_direct_delegate
@@ -380,3 +383,45 @@ async def test_a_failure_shown_with_the_cli_words_is_not_logged_a_second_time(ca
         await _errors(pool)
 
     assert _failure_logs(caplog) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "auth_mode", "kind"),
+    [(code, mode, error_type.removeprefix("external_agent_")) for code, mode, error_type in _GUIDED],
+)
+def test_the_kind_of_a_guidance_event_is_read_back(code: AcpErrorCode, auth_mode: str, kind: str) -> None:
+    assert guidance_kind(_failure(code, auth_mode)) == kind
+
+
+@pytest.mark.parametrize(
+    ("event", "kind"),
+    [
+        (agent_unavailable_event("claude", "en"), "unavailable"),
+        (delegate_failed_event("claude", "en"), "failed"),
+        (delegate_denied_event("claude", "en", DenialCause.POLICY), "denied"),
+        (delegate_denied_event("claude", "en", DenialCause.SESSION_PRESET), "denied_session_preset"),
+        (delegate_denied_event("claude", "en", DenialCause.REMOTE), "denied_remote"),
+    ],
+)
+def test_every_guidance_event_carries_a_kind_to_read_back(event: SseEvent, kind: str) -> None:
+    assert guidance_kind(event) == kind
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"type": "error", "data": "rate limited"},
+        {"type": "error", "data": "x", "diagnostic_result": "not-a-mapping"},
+        {"type": "error", "data": "x", "diagnostic_result": {"error_type": "LLMError"}},
+        {"type": "error", "data": "x", "diagnostic_result": {"error_type": 7}},
+        {"type": "error", "data": "x", "diagnostic_result": {}},
+    ],
+)
+def test_an_error_that_is_not_a_guidance_has_no_kind(event: dict[str, object]) -> None:
+    assert guidance_kind(event) is None
+
+
+def test_the_kinds_a_retry_cannot_cure_are_the_sign_in_ones_and_the_missing_install() -> None:
+    assert SIGN_IN_KINDS == {"auth_subscription", "auth_api_key"}
+    assert NOT_INSTALLED_KIND == "not_installed"
+    assert guidance_kind(_failure(AcpErrorCode.TIMEOUT)) not in SIGN_IN_KINDS | {NOT_INSTALLED_KIND}

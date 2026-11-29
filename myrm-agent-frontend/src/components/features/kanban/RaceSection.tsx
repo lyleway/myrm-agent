@@ -3,10 +3,12 @@
  * - @/services/kanban::race* (POS: 赛马 API：车道、估算、启动、选胜者、改动文件)
  * - @/store/useAgentStore、@/components/agent/builtin-agent-i18n (POS: 车道 Agent 名称)
  * - ./kanban-styles::STATUS_DOT (POS: 状态圆点样式)
+ * - ./KanbanExecutorSelect、./useRunnableExternalAgents (POS: 每条车道的执行者：跟随任务，或交给用户的外部 Agent)
+ * - ./RaceLaneCompare (POS: 车道的改动文件与差异)
  * - @/components/features/artifacts/renderers/DiffPreview (POS: 文件差异视图，选中文件时才加载)
  *
  * [OUTPUT]
- * - RaceSection (default): 「赛马」区块：对同一任务并行起 2 到 5 条车道（可带指令变体，需确认成本），查看各车道结果与改动文件差异，选定胜者
+ * - RaceSection (default): 「赛马」区块：对同一任务并行起 2 到 5 条车道（可带指令变体、可各自交给不同的外部 Agent，需确认成本），查看各车道结果与改动文件差异，选定胜者
  *
  * [POS]
  * 任务抽屉里的赛马面板；只有 backlog / ready 且已有分支的任务能发起。有活跃车道时每 8 秒刷新，同时响应 kanban-task-updated 事件。
@@ -16,21 +18,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils/classnameUtils';
 import type { KanbanTask } from '@/services/kanban';
-import {
-  raceDecide,
-  raceEstimate,
-  raceLaneChanges,
-  raceLaneFile,
-  raceLanes,
-  raceStart,
-  type RaceEstimate,
-  type RaceLane,
-  type RaceLaneFile,
-} from '@/services/kanban';
+import { raceDecide, raceEstimate, raceLanes, raceStart, type RaceEstimate, type RaceLane } from '@/services/kanban';
 import useAgentStore from '@/store/useAgentStore';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { useLocale } from 'next-intl';
 import { STATUS_DOT } from './kanban-styles';
+import KanbanExecutorSelect from './KanbanExecutorSelect';
+import RaceLaneCompare from './RaceLaneCompare';
+import { executorChoices, useRunnableExternalAgents } from './useRunnableExternalAgents';
 
 interface RaceSectionProps {
   boardId: string;
@@ -59,7 +54,13 @@ function raceErrorKey(err: unknown): string {
   return 'raceErrorGeneric';
 }
 
-function LaneAgentName({ agentId }: { agentId: string | null | undefined }) {
+function LaneAgentName({
+  agentId,
+  externalAgent,
+}: {
+  agentId: string | null | undefined;
+  externalAgent: string | null | undefined;
+}) {
   const locale = useLocale();
   const agents = useAgentStore((s) => s.agents);
   const fetchAgents = useAgentStore((s) => s.fetchAgents);
@@ -68,6 +69,9 @@ function LaneAgentName({ agentId }: { agentId: string | null | undefined }) {
       fetchAgents();
     }
   }, [agentId, fetchAgents]);
+  if (externalAgent) {
+    return <span>{externalAgent}</span>;
+  }
   if (!agentId) {
     return <span className="text-muted-foreground">—</span>;
   }
@@ -75,120 +79,14 @@ function LaneAgentName({ agentId }: { agentId: string | null | undefined }) {
   return <span>{agent ? getBuiltinAgentName(agent.id, agent.name, locale) : agentId}</span>;
 }
 
-function languageForPath(path: string): string {
-  const ext = path.split('.').pop()?.toLowerCase() ?? '';
-  if (['ts', 'tsx', 'js', 'jsx', 'py', 'go', 'rs', 'java', 'json', 'yaml', 'yml', 'md', 'css', 'html'].includes(ext)) {
-    return ext === 'tsx' || ext === 'jsx' ? 'typescript' : ext;
-  }
-  return 'plaintext';
-}
-
-function LaneCompare({
-  boardId,
-  parentTaskId,
-  lane,
-  t,
-}: {
-  boardId: string;
-  parentTaskId: string;
-  lane: RaceLane;
-  t: (key: string, values?: Record<string, string | number>) => string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [files, setFiles] = useState<{ path: string; additions: number; deletions: number }[] | null>(null);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [file, setFile] = useState<RaceLaneFile | null>(null);
-  const [DiffView, setDiffView] = useState<React.ComponentType<{
-    currentContent: string;
-    versions: { versionId: string; versionNumber: number; content: string; createdAt: string }[];
-    viewingVersionIndex: number;
-    language?: string;
-  }> | null>(null);
-
-  useEffect(() => {
-    if (!open || files !== null) {
-      return;
-    }
-    let cancelled = false;
-    Promise.resolve(raceLaneChanges(boardId, parentTaskId, lane.task_id))
-      .then((res) => {
-        if (!cancelled) {
-          setFiles(res.files);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setFiles([]);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, files, boardId, parentTaskId, lane.task_id]);
-
-  const handleSelectFile = async (path: string) => {
-    setSelectedPath(path);
-    setFile(null);
-    try {
-      const res = await Promise.resolve(raceLaneFile(boardId, parentTaskId, lane.task_id, path));
-      setFile(res);
-      if (!DiffView) {
-        const mod = await import('@/components/features/artifacts/renderers/DiffPreview');
-        setDiffView(() => mod.default);
-      }
-    } catch {
-      setFile(null);
-    }
-  };
-
-  return (
-    <details className="mt-1.5" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary className="text-[11px] text-primary cursor-pointer">{t('raceChanges')}</summary>
-      {open && files === null && <p className="text-[11px] text-muted-foreground mt-1">{t('loading')}</p>}
-      {open && files !== null && files.length === 0 && (
-        <p className="text-[11px] text-muted-foreground mt-1">{t('raceChangesEmpty')}</p>
-      )}
-      {open && files !== null && files.length > 0 && (
-        <div className="mt-1 space-y-1">
-          {files.map((f) => (
-            <button
-              key={f.path}
-              type="button"
-              onClick={() => handleSelectFile(f.path)}
-              className={cn(
-                'block w-full text-left text-[11px] px-2 py-1 rounded-md border border-border truncate',
-                selectedPath === f.path ? 'bg-primary/10 border-primary' : '',
-              )}
-            >
-              <span className="text-green-600 dark:text-green-400">+{f.additions}</span>{' '}
-              <span className="text-red-600 dark:text-red-400">-{f.deletions}</span>{' '}
-              <span className="font-mono">{f.path}</span>
-            </button>
-          ))}
-          {selectedPath && file && DiffView && (
-            <div className="h-72 mt-1">
-              <DiffView
-                currentContent={file.lane_content}
-                versions={[
-                  { versionId: 'target', versionNumber: 1, content: file.target_content, createdAt: '' },
-                  { versionId: 'lane', versionNumber: 2, content: file.lane_content, createdAt: '' },
-                ]}
-                viewingVersionIndex={-1}
-                language={languageForPath(file.path)}
-              />
-            </div>
-          )}
-        </div>
-      )}
-    </details>
-  );
-}
-
 export default function RaceSection({ boardId, task, onChanged, t }: RaceSectionProps) {
   const [lanes, setLanes] = useState<RaceLane[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [laneCount, setLaneCount] = useState(3);
   const [variants, setVariants] = useState<string[]>(['', '', '', '', '']);
+  // A lane left on "same as the task" runs on whatever the task runs on; one with an agent runs on that external agent.
+  const [executors, setExecutors] = useState<string[]>(['', '', '', '', '']);
+  const runnableAgents = useRunnableExternalAgents().agents;
   const [estimate, setEstimate] = useState<RaceEstimate | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -270,6 +168,7 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
       await raceStart(boardId, task.task_id, {
         lanes: Array.from({ length: laneCount }, (_, i) => ({
           instruction_variant: variants[i] || undefined,
+          external_agent: executors[i] || undefined,
         })),
         confirm_cost: true,
       });
@@ -329,7 +228,7 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
                 </span>
               </div>
               <div className="text-[11px] text-muted-foreground mt-1">
-                <LaneAgentName agentId={lane.agent_id} />
+                <LaneAgentName agentId={lane.agent_id} externalAgent={lane.external_agent} />
                 {lane.branch ? ` · ${lane.branch}` : ''}
               </div>
               {lane.result && (
@@ -338,7 +237,7 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
                   <p className="text-xs whitespace-pre-wrap mt-1 max-h-40 overflow-y-auto">{lane.result}</p>
                 </details>
               )}
-              <LaneCompare boardId={boardId} parentTaskId={task.task_id} lane={lane} t={t} />
+              <RaceLaneCompare boardId={boardId} parentTaskId={task.task_id} lane={lane} t={t} />
               {lane.status === 'in_review' && !decided && (
                 <button
                   type="button"
@@ -374,19 +273,34 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
                   ))}
                 </select>
               </label>
-              {Array.from({ length: laneCount }, (_, i) => (
-                <input
-                  key={i}
-                  value={variants[i]}
-                  onChange={(e) => {
-                    const next = [...variants];
-                    next[i] = e.target.value;
-                    setVariants(next);
-                  }}
-                  placeholder={t('raceVariantPlaceholder', { letter: LETTERS[i] })}
-                  className="w-full bg-background border border-border rounded-md text-xs px-2 py-1.5 placeholder:text-muted-foreground/60"
-                />
-              ))}
+              {Array.from({ length: laneCount }, (_, i) => {
+                const choices = executorChoices(runnableAgents, executors[i]);
+                return (
+                  <div key={i} className="flex flex-col gap-1.5 sm:flex-row">
+                    <input
+                      value={variants[i]}
+                      onChange={(e) => {
+                        const next = [...variants];
+                        next[i] = e.target.value;
+                        setVariants(next);
+                      }}
+                      placeholder={t('raceVariantPlaceholder', { letter: LETTERS[i] })}
+                      className="w-full bg-background border border-border rounded-md text-xs px-2 py-1.5 placeholder:text-muted-foreground/60"
+                    />
+                    {choices.length > 0 && (
+                      <KanbanExecutorSelect
+                        choices={choices}
+                        value={executors[i]}
+                        emptyLabel={t('raceLaneExecutorInherit')}
+                        ariaLabel={t('raceLaneExecutor', { letter: LETTERS[i] })}
+                        onChange={(value) => setExecutors((prev) => prev.map((v, k) => (k === i ? value : v)))}
+                        className="bg-background border border-border rounded-md text-xs px-1.5 py-1.5 sm:w-44 sm:shrink-0"
+                        testId={`race-lane-executor-${i}`}
+                      />
+                    )}
+                  </div>
+                );
+              })}
               {estimate && (
                 <p className="text-[11px] text-muted-foreground">
                   {t('raceEstimate', {

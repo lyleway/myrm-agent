@@ -7,6 +7,7 @@
  *
  * [INPUT]
  * - @/services/agent::AgentListItem (POS: Agent list for the assignment dropdown.)
+ * - ./KanbanExecutorFields (POS: who runs the task: the built-in worker or an external agent.)
  *
  * [OUTPUT]
  * - Default export <KanbanInlineAddForm /> — controlled inline form.
@@ -23,18 +24,13 @@ import { Paperclip, X } from 'lucide-react';
 import type { KanbanTask } from '@/services/kanban';
 import type { AgentListItem } from '@/services/agent';
 import { TIMEOUT_PRESETS } from './kanban-styles';
+import KanbanExecutorFields, { type KanbanModelOption } from './KanbanExecutorFields';
 import { KanbanSkillPicker } from './KanbanSkillPicker';
 
 export interface KanbanAttachment {
   file_id: string;
   filename: string;
   content_type: string;
-}
-
-export interface KanbanModelOption {
-  providerId: string;
-  providerName: string;
-  model: string;
 }
 
 type Variant = 'triage' | 'ready';
@@ -54,6 +50,7 @@ interface KanbanInlineAddFormProps {
   branch: string;
   goalMode: boolean;
   goalMaxTurns: number | null;
+  externalAgent: string;
   requireApproval: boolean;
   agents: AgentListItem[];
   enabledModels: KanbanModelOption[];
@@ -73,6 +70,7 @@ interface KanbanInlineAddFormProps {
   onBranchChange: (value: string) => void;
   onGoalModeChange: (value: boolean) => void;
   onGoalMaxTurnsChange: (value: number | null) => void;
+  onExternalAgentChange: (value: string) => void;
   onRequireApprovalChange: (value: boolean) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -93,6 +91,7 @@ export default function KanbanInlineAddForm({
   branch,
   goalMode,
   goalMaxTurns,
+  externalAgent,
   requireApproval,
   agents,
   enabledModels,
@@ -112,6 +111,7 @@ export default function KanbanInlineAddForm({
   onBranchChange,
   onGoalModeChange,
   onGoalMaxTurnsChange,
+  onExternalAgentChange,
   onRequireApprovalChange,
   onSubmit,
   onCancel,
@@ -311,7 +311,9 @@ export default function KanbanInlineAddForm({
         )}
       </div>
 
-      <KanbanSkillPicker value={skills} onChange={onSkillsChange} placeholder={t('skillsPlaceholder')} />
+      {!externalAgent && (
+        <KanbanSkillPicker value={skills} onChange={onSkillsChange} placeholder={t('skillsPlaceholder')} />
+      )}
 
       <input
         value={branch}
@@ -333,62 +335,20 @@ export default function KanbanInlineAddForm({
         ))}
       </select>
 
-      {agents.length > 0 && (
-        <select
-          value={agentId}
-          onChange={(e) => onAgentIdChange(e.target.value)}
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('selectAgent')}</option>
-          {agents.map((ag) => (
-            <option key={ag.id} value={ag.id}>
-              {ag.name}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {enabledModels.length > 0 && (
-        <select
-          value={modelOverride}
-          onChange={(e) => onModelOverrideChange(e.target.value)}
-          title={t('modelEditHint')}
-          data-testid="kanban-create-model-select"
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('inheritAgentModel')}</option>
-          {enabledModels.map((m) => (
-            <option key={`${m.providerId}/${m.model}`} value={`${m.providerId}/${m.model}`}>
-              {m.providerName} / {m.model}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {/* Goal Mode */}
-      <label className="flex items-center gap-2 text-[10px]">
-        <input
-          type="checkbox"
-          checked={goalMode}
-          onChange={(e) => onGoalModeChange(e.target.checked)}
-          className="rounded border-muted-foreground/30"
-        />
-        <span className="text-primary/70">{t('goalMode')}</span>
-      </label>
-      {goalMode && (
-        <select
-          value={goalMaxTurns === null ? '' : String(goalMaxTurns)}
-          onChange={(e) => onGoalMaxTurnsChange(e.target.value ? Number(e.target.value) : null)}
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('goalMaxTurnsDefault')}</option>
-          {[3, 5, 10, 20, 50].map((n) => (
-            <option key={n} value={n}>
-              {t('goalMaxTurnsOption', { turns: n })}
-            </option>
-          ))}
-        </select>
-      )}
+      <KanbanExecutorFields
+        agents={agents}
+        enabledModels={enabledModels}
+        agentId={agentId}
+        modelOverride={modelOverride}
+        goalMode={goalMode}
+        goalMaxTurns={goalMaxTurns}
+        externalAgent={externalAgent}
+        onAgentIdChange={onAgentIdChange}
+        onModelOverrideChange={onModelOverrideChange}
+        onGoalModeChange={onGoalModeChange}
+        onGoalMaxTurnsChange={onGoalMaxTurnsChange}
+        onExternalAgentChange={onExternalAgentChange}
+      />
 
       {/* Human approval gate */}
       <label className="flex items-center gap-2 text-[10px]">

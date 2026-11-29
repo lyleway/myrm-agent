@@ -2,7 +2,7 @@
 - pydantic BaseModel / Field (POS: 请求/响应模型基类)
 
 [OUTPUT]
-TaskCreate, TaskUpdate, TaskMoveRequest, PromoteRequest, UnmetParent, PromoteResponse, ReclaimRequest, ApproveTaskRequest, RejectTaskRequest, BulkActionRequest, BulkActionItemResult, BulkActionResponse
+TaskCreate, TaskUpdate, TaskMoveRequest, PromoteRequest, UnmetParent, PromoteResponse, ReclaimRequest, ApproveTaskRequest, RejectTaskRequest, BulkActionRequest, BulkActionItemResult, BulkActionResponse, ExternalAgentAvailability
 
 [POS]
 Kanban task mutation schemas. Task create/update/move, promotion, reclaim, review and bulk lifecycle bodies.
@@ -27,6 +27,14 @@ class TaskCreate(BaseModel):
         description=(
             "Per-task LLM model in 'provider/model' form. Overrides the agent "
             "profile default for this task only; sub-tasks inherit it."
+        ),
+    )
+    external_agent: str | None = Field(
+        None,
+        max_length=255,
+        description=(
+            "Run this task on an external agent of the user (by its name in Settings) instead of the built-in "
+            "worker; it brings its own model, so it excludes agent_id, model_override and goal_mode. Sub-tasks inherit it."
         ),
     )
     workspace_path: str | None = Field(
@@ -101,6 +109,11 @@ class TaskUpdate(BaseModel):
         None,
         max_length=255,
         description="Replace the per-task model override. Pass null to inherit the agent profile default.",
+    )
+    external_agent: str | None = Field(
+        None,
+        max_length=255,
+        description="Replace the external agent the task runs on. Pass null to run on the built-in worker again.",
     )
     extra_skill_ids: list[str] | None = Field(
         None,
@@ -264,3 +277,9 @@ class BulkActionResponse(BaseModel):
     total: int
     succeeded: int
     failed: int
+
+
+class ExternalAgentAvailability(BaseModel):
+    """Whether this connection may run a task on an external agent: a client offers the choice only when it may."""
+
+    available: bool

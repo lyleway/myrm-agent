@@ -6,9 +6,9 @@ Kanban API 的请求/响应模型。按 API 区域分模块，`__init__.py` 统�
 
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
-| `__init__.py` | 子域出口 | 聚合 re-export 全部 69 个模型（`from app.api.kanban.schemas import X` 保持不变） | — |
+| `__init__.py` | 子域出口 | 聚合 re-export 全部 70 个模型（`from app.api.kanban.schemas import X` 保持不变） | — |
 | `boards.py` | 核心 | 看板创建/更新/响应、按 Agent 的任务分布与汇总 | ✅ |
-| `tasks.py` | 核心 | 任务创建/更新/移动、提升、回收、评审（approve/reject）与批量生命周期请求体 | ✅ |
+| `tasks.py` | 核心 | 任务创建/更新/移动、提升、回收、评审（approve/reject）与批量生命周期请求体；`ExternalAgentAvailability`（这个连接能否把任务交给外部 Agent） | ✅ |
 | `diagnostics.py` | 核心 | 诊断规则命中与嵌入 `TaskResponse` 的摘要 | ✅ |
 | `task_responses.py` | 核心 | 任务/回收、运行、事件、看板事件的响应模型 | ✅ |
 | `links.py` | 核心 | 评论、依赖边与边列表 | ✅ |

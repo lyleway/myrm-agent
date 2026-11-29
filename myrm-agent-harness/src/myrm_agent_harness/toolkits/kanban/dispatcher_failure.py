@@ -1,7 +1,7 @@
 """Kanban dispatcher failure handling — retry, auto-block, transient backoff.
 
 [INPUT]
-- kanban.types::KanbanTask, TaskStatus, BlockKind, TaskRunOutcome (POS: domain types)
+- kanban.types::KanbanTask, TaskStatus, BlockKind, TaskRunOutcome, take_run_usage (POS: domain types; the usage a run left on the stored task)
 - kanban.protocols::KanbanStore (POS: persistence protocol)
 - kanban.retry::RetryOutcome, RetrySource, retry_failed_task (POS: manual retry of FAILED tasks)
 
@@ -28,6 +28,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
     TaskEventKind,
     TaskRunOutcome,
     TaskStatus,
+    take_run_usage,
 )
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -185,10 +186,7 @@ class KanbanDispatcherFailureMixin:
         task.error = error
         task.progress_note = None
 
-        usage = task.metadata.pop("last_token_usage", None) if isinstance(task.metadata, dict) else None
-        cost = task.metadata.pop("last_cost_usd", None) if isinstance(task.metadata, dict) else None
-        run_token_usage = usage if isinstance(usage, dict) else None
-        run_cost_usd = float(cost) if isinstance(cost, (int, float)) else None
+        run_token_usage, run_cost_usd = take_run_usage(task.metadata)
 
         if task.consecutive_failures >= settings.auto_block_after_consecutive_failures:
             task.status = TaskStatus.BLOCKED

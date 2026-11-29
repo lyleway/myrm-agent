@@ -1,8 +1,8 @@
 """Dispatch gate and per-task bookkeeping guard.
 
-The gate decides whether a dispatcher may claim READY tasks at all: without a usable model
-configuration nothing can run, so claiming would only write a failure row per task on every boot.
-The bookkeeping guard keeps one such failure from escaping as an unretrieved task exception.
+The gate decides per READY task whether a dispatcher may claim it: a task the host cannot run right now (no usable
+model configuration for a task that needs one) would only get a failure row on every boot, while the tasks it can
+run go on. The bookkeeping guard keeps one such failure from escaping as an unretrieved task exception.
 """
 
 from __future__ import annotations
@@ -38,11 +38,11 @@ class _BrokenStore(InMemoryKanbanStore):
         raise RuntimeError("database is locked")
 
 
-def _board() -> KanbanBoard:
+def _board(slots: int = 3) -> KanbanBoard:
     return KanbanBoard(
         board_id="b1",
         name="Board",
-        settings=BoardSettings(max_concurrent_tasks=3, heartbeat_interval_seconds=1, zombie_timeout_seconds=60),
+        settings=BoardSettings(max_concurrent_tasks=slots, heartbeat_interval_seconds=1, zombie_timeout_seconds=60),
     )
 
 
@@ -65,7 +65,7 @@ async def test_blocked_gate_leaves_ready_tasks_queued() -> None:
     await store.save_task(_ready("t1"))
     runner = _RecordingRunner()
 
-    async def never_allowed() -> bool:
+    async def never_allowed(task: KanbanTask) -> bool:
         return False
 
     dispatcher = KanbanDispatcher(store, runner, board, dispatch_allowed=never_allowed)
@@ -88,7 +88,7 @@ async def test_open_gate_dispatches_normally() -> None:
     await store.save_task(_ready("t1"))
     runner = _RecordingRunner()
 
-    async def allowed() -> bool:
+    async def allowed(task: KanbanTask) -> bool:
         return True
 
     dispatcher = KanbanDispatcher(store, runner, board, dispatch_allowed=allowed)
@@ -115,7 +115,7 @@ async def test_gate_reopens_without_restart() -> None:
     runner = _RecordingRunner()
     state = {"allowed": False}
 
-    async def gate() -> bool:
+    async def gate(task: KanbanTask) -> bool:
         return state["allowed"]
 
     dispatcher = KanbanDispatcher(store, runner, board, dispatch_allowed=gate)
@@ -132,6 +132,35 @@ async def test_gate_reopens_without_restart() -> None:
     await dispatcher.stop()
 
     assert runner.calls == ["t1"]
+
+
+@pytest.mark.asyncio
+async def test_gate_refuses_one_task_and_lets_the_next_one_run() -> None:
+    """The gate is asked per task: a refused task stays READY and does not use up the slot the next task needs."""
+    store = InMemoryKanbanStore()
+    board = _board(slots=1)
+    await store.save_board(board)
+    await store.save_task(_ready("held"))
+    await store.save_task(_ready("runs"))
+    runner = _RecordingRunner()
+
+    async def only_runs(task: KanbanTask) -> bool:
+        return task.task_id == "runs"
+
+    dispatcher = KanbanDispatcher(store, runner, board, dispatch_allowed=only_runs)
+    await dispatcher.start()
+    for _ in range(50):
+        if runner.calls:
+            break
+        await asyncio.sleep(0.02)
+    await asyncio.sleep(0.1)
+    await dispatcher.stop()
+
+    assert runner.calls == ["runs"]
+    held = await store.get_task("held")
+    assert held is not None
+    assert held.status == TaskStatus.READY
+    assert held.consecutive_failures == 0
 
 
 @pytest.mark.asyncio

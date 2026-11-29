@@ -1,8 +1,8 @@
 """A scripted external-agent pool for tests of how a delegated turn's events reach the frontend.
 
 ``ScriptedPool`` answers ``run_turn`` with a canned event sequence and records how ``stream_direct_delegate`` drove
-it (turns started, the workspaces they ran in, cancels issued); the small helpers build events and read the frontend
-events it produced.
+it (turns started, the workspaces they ran in, cancels issued) and whether its owner closed it; the small helpers build
+events and read the frontend events it produced.
 """
 
 from __future__ import annotations
@@ -44,8 +44,10 @@ class ScriptedPool:
         *,
         auth_mode: AuthMode | None = "subscription",
         mcp_servers: Sequence[McpServerConfig] = (),
+        backends: Sequence[str] = ("claude",),
     ) -> None:
         self._turn = turn
+        self._backends = list(backends)
         self._config = RuntimeConfig(backend_type="cli", auth_mode=auth_mode, mcp_servers=mcp_servers) if auth_mode else None
         self.turns: list[tuple[str, str, str]] = []
         self.turn_workspaces: list[str] = []
@@ -54,10 +56,11 @@ class ScriptedPool:
         self.turn_permissions: list[PermissionBroker | None] = []
         self.cancelled: list[tuple[str, str]] = []
         self.cancel_called = asyncio.Event()
+        self.closed = 0
 
     @property
     def available_backends(self) -> list[str]:
-        return ["claude"]
+        return list(self._backends)
 
     def get_config(self, name: str) -> RuntimeConfig | None:
         return self._config
@@ -85,6 +88,9 @@ class ScriptedPool:
     async def cancel(self, name: str, session_id: str) -> None:
         self.cancelled.append((name, session_id))
         self.cancel_called.set()
+
+    async def close_all(self) -> None:
+        self.closed += 1
 
 
 def scripted_event(event_type: RuntimeEventType, **data: object) -> RuntimeEvent:

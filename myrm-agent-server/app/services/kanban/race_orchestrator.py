@@ -7,7 +7,7 @@
   TaskEventKind domain types.)
 
 [OUTPUT]
-- RaceError, LaneSpec, RaceEstimate, estimate_race_cost, start_race,
+- RaceError, LaneSpec, RaceEstimate, run_tokens, estimate_race_cost, start_race,
   get_race_lanes, pick_race_winner (idempotent via RACE_DECIDED lookup).
 - Lane diff review (LaneFileChange, get_lane_changes, get_lane_file_contents)
   re-exported from race_lane_diff.py.
@@ -60,13 +60,39 @@ class RaceError(ValueError):
 
 
 @dataclass(frozen=True)
+class LaneExecutor:
+    """What runs a lane's task: a Myrm agent and model, or an external agent."""
+
+    agent_id: str | None
+    model_override: str | None
+    external_agent: str | None
+
+
+@dataclass(frozen=True)
 class LaneSpec:
-    """One race contestant. All fields optional — unset inherits the parent."""
+    """One race contestant. All fields optional — unset inherits the parent.
+
+    A lane runs either on a Myrm agent / model (``agent_id``, ``model_override``) or on an external agent of the user
+    (``external_agent``), never both; a lane that sets none of them runs wherever the parent runs.
+    """
 
     agent_id: str | None = None
     model_override: str | None = None
+    external_agent: str | None = None
     instruction_variant: str = ""
     title_suffix: str = ""
+
+    def __post_init__(self) -> None:
+        if self.external_agent and (self.agent_id or self.model_override):
+            raise RaceError("bad_lane_executor", "A lane runs on an external agent or on a Myrm agent and model, not both")
+
+    def executor_of(self, parent: KanbanTask) -> LaneExecutor:
+        """What runs this lane's task: its own pick, else what runs the parent."""
+        if self.external_agent:
+            return LaneExecutor(None, None, self.external_agent)
+        if self.agent_id or self.model_override:
+            return LaneExecutor(self.agent_id or parent.agent_id, self.model_override or parent.model_override, None)
+        return LaneExecutor(parent.agent_id, parent.model_override, parent.external_agent)
 
 
 @dataclass(frozen=True)
@@ -87,9 +113,13 @@ class RaceEstimate:
         }
 
 
-def _run_tokens(run: TaskRun) -> int:
+def run_tokens(run: TaskRun) -> int:
+    """The tokens a run used: the total it reported, else its input and output (the total is one of the usage keys, so keys are never summed together)."""
     usage = run.token_usage or {}
-    return sum(v for v in usage.values() if isinstance(v, int) and v > 0)
+    total = usage.get("total_tokens")
+    if isinstance(total, int) and total > 0:
+        return total
+    return sum(v for key in ("input_tokens", "output_tokens") if isinstance(v := usage.get(key), int) and v > 0)
 
 
 async def estimate_race_cost(svc: KanbanService, board_id: str, lanes: int) -> RaceEstimate:
@@ -101,7 +131,7 @@ async def estimate_race_cost(svc: KanbanService, board_id: str, lanes: int) -> R
             runs = await svc.list_runs(task.task_id)
         except Exception:
             continue
-        total = sum(_run_tokens(run) for run in runs)
+        total = sum(run_tokens(run) for run in runs)
         if total > 0:
             samples.append(total)
     per_lane = sum(samples) // len(samples) if samples else FALLBACK_TOKENS_PER_LANE
@@ -179,6 +209,7 @@ async def start_race(
     elif isinstance(raw_criteria, list) and all(isinstance(item, dict) for item in raw_criteria):
         criteria = cast("list[dict[str, str | int]]", raw_criteria)
     for i, spec in enumerate(lane_specs):
+        executor = spec.executor_of(parent)
         suffix = spec.title_suffix or f"方案{letters[i]}"
         description = parent.description
         if spec.instruction_variant:
@@ -190,8 +221,9 @@ async def start_race(
                 description=description,
                 priority=parent.priority,
                 parent_task_id=parent.task_id,
-                agent_id=spec.agent_id or parent.agent_id,
-                model_override=spec.model_override or parent.model_override,
+                agent_id=executor.agent_id,
+                model_override=executor.model_override,
+                external_agent=executor.external_agent,
                 max_retries=parent.max_retries,
                 extra_skill_ids=list(parent.extra_skill_ids) or None,
                 completion_criteria=criteria,
@@ -319,6 +351,7 @@ __all__ = [
     "LaneSpec",
     "RaceEstimate",
     "LaneFileChange",
+    "run_tokens",
     "estimate_race_cost",
     "start_race",
     "get_race_lanes",

@@ -194,4 +194,10 @@ MIGRATION_STATEMENTS_3: list[str] = [
     STRIP_RETIRED_ANSWER_TOOL_FROM_AGENTS_SQL,
     STRIP_RETIRED_ANSWER_TOOL_FROM_SNAPSHOTS_SQL,
     STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL,
+    # The external agent that runs a kanban task in place of the built-in worker. Tasks made before it ran on the
+    # worker, so they stay NULL.
+    "ALTER TABLE kanban_tasks ADD COLUMN external_agent VARCHAR(255)",
+    # The external CLI sessions of a task (see KanbanTaskModel.external_cli_sessions); a task that never ran on an
+    # external agent has none.
+    "ALTER TABLE kanban_tasks ADD COLUMN external_cli_sessions JSON",
 ]

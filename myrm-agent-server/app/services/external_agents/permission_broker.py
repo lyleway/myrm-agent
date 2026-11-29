@@ -7,12 +7,13 @@
 - app.services.approvals.external_agent_permission::ACTION_TYPE, NO_ANSWER_MESSAGE, note_of, pending_permission_answers, verdict_of (POS: 审批决定交还给等待它的回合)
 
 [OUTPUT]
-- ChatPermissionBroker: the ``PermissionBroker`` of one chat's delegated turns
+- ChatPermissionBroker: the ``PermissionBroker`` of one chat's, or one task's, delegated turns
 - permission_payload: the approval payload of one request, redacted and bounded
 
 [POS]
-Each permission request of a delegated turn becomes an ``external_agent_permission`` approval of the chat, shown on every
-surface the approval pipeline reaches (WebUI, IM card), and the turn waits for the person's answer. The turn's own time
+Each permission request of a delegated turn becomes an ``external_agent_permission`` approval of the chat (or of the
+kanban task, which has no chat to say what the agent is working on, so the approval names it as its ``subject``), shown
+on every surface the approval pipeline reaches (WebUI, IM card), and the turn waits for the person's answer. The turn's own time
 limit stands still meanwhile (the harness pauses it); how long a person may take is this broker's rule: an unanswered
 request is refused after ``DECISION_TTL_SECONDS``. A request whose turn ends first is withdrawn, so no card outlives it.
 Everything shown to the person is redacted and bounded: the payload is stored and pushed to every surface.
@@ -55,6 +56,7 @@ _SCAN_CHARS = 20_000
 _SHOWN_CHARS = 2_000
 _SHOWN_PATHS = 20
 _SHOWN_PATH_CHARS = 500
+_SHOWN_SUBJECT_CHARS = 200
 
 
 def _shown(text: str, limit: int = _SHOWN_CHARS) -> str:
@@ -68,8 +70,11 @@ def _shown_leaf(key: str, text: str) -> str:
     return redacted if len(redacted) <= _SHOWN_CHARS else f"{redacted[:_SHOWN_CHARS]}…"
 
 
-def permission_payload(request: PermissionRequest, workspace: str) -> dict[str, object]:
-    """The approval payload of ``request``: what the person is asked to allow, redacted and bounded."""
+def permission_payload(request: PermissionRequest, workspace: str, subject: str | None = None) -> dict[str, object]:
+    """The approval payload of ``request``: what the person is asked to allow, redacted and bounded.
+
+    ``subject`` is what the agent is working on, for a turn nobody is watching (a kanban task's title).
+    """
     tool_input = redact_nested(dict(request.input), _shown_leaf)
     payload: dict[str, object] = {
         "action_type": ACTION_TYPE,
@@ -82,6 +87,8 @@ def permission_payload(request: PermissionRequest, workspace: str) -> dict[str, 
         "workspace": workspace,
         "session_id": request.session_id,
     }
+    if subject:
+        payload["subject"] = _shown(subject, _SHOWN_SUBJECT_CHARS)
     command = request.input.get("command")
     if isinstance(command, str):
         # The batch risk classifier and the card both read the command from the top level of the payload.
@@ -98,9 +105,10 @@ class ChatPermissionBroker:
     workspace: str
     answers: PendingPermissionAnswers = pending_permission_answers
     ttl_seconds: float = DECISION_TTL_SECONDS
+    subject: str | None = None
 
     async def decide(self, request: PermissionRequest) -> PermissionVerdict:
-        payload = permission_payload(request, self.workspace)
+        payload = permission_payload(request, self.workspace, self.subject)
         record = await ApprovalRegistry.create_approval(
             agent_id=self.agent_id,
             action_type=ACTION_TYPE,

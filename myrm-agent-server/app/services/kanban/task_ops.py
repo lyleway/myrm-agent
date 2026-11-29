@@ -10,7 +10,9 @@
 - add_task, update_task, delete_task, bulk_update_tasks
 
 [POS]
-Task lifecycle operations: add, update, delete, and bulk update with event publishing.
+Task lifecycle operations: add, update, delete, and bulk update with event publishing. A task runs either on the
+built-in worker (``agent_id``, ``model_override``, ``goal_mode`` shape that worker) or on an external agent of the user
+(``external_agent``, which brings its own model and loop), never both; the pairing is checked here, where every writer passes.
 """
 
 from __future__ import annotations
@@ -36,6 +38,26 @@ logger = logging.getLogger(__name__)
 ValidateAgentId = Callable[[str], Awaitable[None]]
 WakeDispatcher = Callable[[str], None]
 
+_MAX_EXTERNAL_AGENT_CHARS = 255
+
+
+def _checked_external_agent(
+    external_agent: str | None, *, agent_id: str | None, model_override: str | None, goal_mode: bool
+) -> str | None:
+    """The agent name to store, or ``ValueError`` when it cannot pair with what shapes the built-in worker.
+
+    A task on an external agent has no use for a Myrm agent, a model override or goal mode (the agent brings its own
+    model and loop), so a task that names both would silently ignore one of them.
+    """
+    if external_agent is None:
+        return None
+    name = external_agent.strip()
+    if not name or len(name) > _MAX_EXTERNAL_AGENT_CHARS:
+        raise ValueError("external_agent must be a name of 1 to 255 characters")
+    if agent_id or model_override or goal_mode:
+        raise ValueError("external_agent cannot be combined with agent_id, model_override or goal_mode")
+    return name
+
 
 async def add_task(
     store: SqlAlchemyKanbanStore,
@@ -59,10 +81,14 @@ async def add_task(
     goal_max_turns: int | None = None,
     require_approval: bool = False,
     metadata_patch: dict[str, object] | None = None,
+    external_agent: str | None = None,
     *,
     validate_agent_id: ValidateAgentId,
     wake_dispatcher: WakeDispatcher,
 ) -> KanbanTask:
+    external_agent = _checked_external_agent(
+        external_agent, agent_id=agent_id, model_override=model_override, goal_mode=goal_mode
+    )
     if agent_id is not None:
         await validate_agent_id(agent_id)
 
@@ -99,6 +125,7 @@ async def add_task(
         priority=priority,
         agent_id=agent_id,
         model_override=model_override,
+        external_agent=external_agent,
         parent_task_id=parent_task_id,
         workspace_path=workspace_path,
         branch=branch,
@@ -155,6 +182,7 @@ async def update_task(
     result: str | None = None,
     metadata: dict[str, object] | None = None,
     require_approval: bool | None = None,
+    external_agent: str | None | Sentinel = UNSET,
     validate_agent_id: ValidateAgentId,
 ) -> KanbanTask | None:
     task = await store.get_task(task_id)
@@ -178,6 +206,15 @@ async def update_task(
         task.agent_id = agent_id
     if not isinstance(model_override, Sentinel):
         task.model_override = model_override
+    if not isinstance(external_agent, Sentinel):
+        if external_agent != task.external_agent:
+            task.consecutive_failures = 0
+            task.error = ""
+        task.external_agent = external_agent
+    # The pairing is judged on what the task will be, whichever of the fields the caller touched.
+    task.external_agent = _checked_external_agent(
+        task.external_agent, agent_id=task.agent_id, model_override=task.model_override, goal_mode=task.goal_mode
+    )
     if not isinstance(extra_skill_ids, Sentinel):
         task.extra_skill_ids = extra_skill_ids or []
     if not isinstance(max_runtime_seconds, Sentinel):

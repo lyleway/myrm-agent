@@ -9,6 +9,7 @@
  *
  * [POS]
  * 看板新增任务表单逻辑层。管理标题/描述/依赖/技能/超时等表单状态，封装提交和重置操作。
+ * 交给外部 Agent 的任务由它自带的模型与回合运行，所以提交时不带 Agent、模型、目标模式与额外技能。
  */
 'use client';
 
@@ -41,6 +42,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
   const [newTaskBranch, setNewTaskBranch] = useState('');
   const [newTaskGoalMode, setNewTaskGoalMode] = useState(false);
   const [newTaskGoalMaxTurns, setNewTaskGoalMaxTurns] = useState<number | null>(null);
+  const [newTaskExternalAgent, setNewTaskExternalAgent] = useState('');
   const [newTaskRequireApproval, setNewTaskRequireApproval] = useState(false);
   const [newTaskAttachments, setNewTaskAttachments] = useState<KanbanAttachment[]>([]);
 
@@ -63,6 +65,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     setNewTaskBranch('');
     setNewTaskGoalMode(false);
     setNewTaskGoalMaxTurns(null);
+    setNewTaskExternalAgent('');
     setNewTaskRequireApproval(false);
     setNewTaskAttachments([]);
   }, []);
@@ -72,11 +75,14 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
       return;
     }
     const isTriageColumn = addingColumn === 'triage';
+    const onExternalAgent = Boolean(newTaskExternalAgent);
     try {
-      const parsedSkills = newTaskSkills
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const parsedSkills = onExternalAgent
+        ? []
+        : newTaskSkills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
       const attachmentIds = newTaskAttachments.map((a) => a.file_id);
       await createTask(boardId, {
         title: newTaskTitle.trim(),
@@ -86,31 +92,17 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
         extra_skill_ids: parsedSkills.length > 0 ? parsedSkills : undefined,
         attachment_ids: attachmentIds.length > 0 ? attachmentIds : undefined,
         completion_criteria: newTaskCriteria.trim() || undefined,
-        agent_id: newTaskAgentId || undefined,
-        model_override: newTaskModelOverride || undefined,
+        agent_id: onExternalAgent ? undefined : newTaskAgentId || undefined,
+        model_override: onExternalAgent ? undefined : newTaskModelOverride || undefined,
+        external_agent: newTaskExternalAgent || undefined,
         max_runtime_seconds: newTaskMaxRuntime ?? undefined,
-        goal_mode: newTaskGoalMode || undefined,
-        goal_max_turns: newTaskGoalMaxTurns ?? undefined,
+        goal_mode: onExternalAgent ? undefined : newTaskGoalMode || undefined,
+        goal_max_turns: onExternalAgent ? undefined : (newTaskGoalMaxTurns ?? undefined),
         require_approval: newTaskRequireApproval || undefined,
         branch: newTaskBranch.trim() || undefined,
         initial_status: isTriageColumn ? 'triage' : undefined,
       });
-      setNewTaskTitle('');
-      setNewTaskDesc('');
-      setSelectedDeps([]);
-      setShowDepPicker(false);
-      setShowCriteria(false);
-      setNewTaskCriteria('');
-      setNewTaskAgentId('');
-      setNewTaskModelOverride('');
-      setNewTaskSkills('');
-      setNewTaskMaxRuntime(null);
-      setNewTaskBranch('');
-      setNewTaskGoalMode(false);
-      setNewTaskGoalMaxTurns(null);
-      setNewTaskRequireApproval(false);
-      setNewTaskAttachments([]);
-      setAddingColumn(null);
+      resetAddForm();
       await onCreated();
       toast.success(t('taskAdded'));
     } catch (error) {
@@ -131,10 +123,12 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     newTaskBranch,
     newTaskGoalMode,
     newTaskGoalMaxTurns,
+    newTaskExternalAgent,
     newTaskRequireApproval,
     newTaskAttachments,
     selectedDeps,
     addingColumn,
+    resetAddForm,
     onCreated,
     t,
   ]);
@@ -167,6 +161,8 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     setNewTaskGoalMode,
     newTaskGoalMaxTurns,
     setNewTaskGoalMaxTurns,
+    newTaskExternalAgent,
+    setNewTaskExternalAgent,
     newTaskRequireApproval,
     setNewTaskRequireApproval,
     newTaskAttachments,

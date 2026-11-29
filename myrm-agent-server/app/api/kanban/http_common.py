@@ -131,6 +131,7 @@ async def _task_to_response(
         priority=task.priority.value,
         agent_id=task.agent_id,
         model_override=task.model_override,
+        external_agent=task.external_agent,
         parent_task_id=task.parent_task_id,
         workspace_path=task.workspace_path,
         branch=task.branch,

@@ -7,6 +7,7 @@
 
 [OUTPUT]
 - delegate_error_event: 未登录 / API Key 被拒 / 未安装 / 超时 → 带 diagnostic_result 与 recovery_actions 的错误事件（API Key 被拒时点名该 Agent 读取的环境变量）；其余失败返回 None
+- guidance_kind, SIGN_IN_KINDS, NOT_INSTALLED_KIND: 读回一个指引事件的种类（不在事件里的错误返回 None），以及不需要重试、要用户去登录或安装的种类
 - agent_unavailable_event: 用户指定的外部 Agent 不在可用后端中 → 同形状的错误事件
 - delegate_denied_event: 安全策略不允许委托给外部 Agent → 按拒因给出不同处置步骤的错误事件（策略拒绝指向「设置 → 安全策略」；会话预设要切换预设；远程连接不给设置入口）
 - delegate_failed_event: 直连委托在到达 CLI 的结果之前就出了意外 → 同形状的错误事件
@@ -19,6 +20,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, TypeAlias
 
@@ -38,6 +40,12 @@ _Kind: TypeAlias = Literal[
     "denied_remote",
     "failed",
 ]
+
+_ERROR_TYPE_PREFIX: Final = "external_agent_"
+
+# The kinds a retry cannot cure: the agent is not signed in (or its key is refused), or not installed.
+SIGN_IN_KINDS: Final[frozenset[str]] = frozenset({"auth_subscription", "auth_api_key"})
+NOT_INSTALLED_KIND: Final = "not_installed"
 
 # The guidance of a refusal follows what the user can change: the policy in Settings, the chat's own preset, or nothing.
 _DENIED_KIND: Final[dict[DenialCause, _Kind]] = {
@@ -207,7 +215,7 @@ def _guidance_event(kind: _Kind, agent: str, locale: str, api_key_env: tuple[str
         "type": AgentEventType.ERROR.value,
         "data": message,
         "diagnostic_result": {
-            "error_type": f"external_agent_{kind}",
+            "error_type": f"{_ERROR_TYPE_PREFIX}{kind}",
             "user_message": message,
             "resolution_steps": [step.format(agent=agent, names=names) for step in steps],
             "locale": language,
@@ -217,6 +225,15 @@ def _guidance_event(kind: _Kind, agent: str, locale: str, api_key_env: tuple[str
         action = guidance.action
         event["recovery_actions"] = [{"id": action.id, "label": action.label, "url": action.url}]
     return event
+
+
+def guidance_kind(event: Mapping[str, object]) -> str | None:
+    """The kind of guidance an error event carries (``auth_subscription``, ``timeout``, ...); None for any other error."""
+    diagnostic = event.get("diagnostic_result")
+    error_type = diagnostic.get("error_type") if isinstance(diagnostic, dict) else None
+    if isinstance(error_type, str) and error_type.startswith(_ERROR_TYPE_PREFIX):
+        return error_type.removeprefix(_ERROR_TYPE_PREFIX)
+    return None
 
 
 def delegate_error_event(

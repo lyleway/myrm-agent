@@ -131,6 +131,11 @@ class KanbanTask:
     # Optional — when None, the task inherits the resolved profile model.
     model_override: str | None = None
 
+    # External agent — name of the agent runtime the host registered under that name; when set, the host runs the task
+    # there instead of on its own worker (so ``agent_id`` and ``model_override`` do not apply). The host gives the name
+    # its meaning; the harness only carries it.
+    external_agent: str | None = None
+
     # Hierarchy — simple parent-child, no complex DAG
     parent_task_id: str | None = None
 
@@ -196,6 +201,7 @@ class KanbanTask:
             "priority": self.priority.value,
             "agent_id": self.agent_id,
             "model_override": self.model_override,
+            "external_agent": self.external_agent,
             "parent_task_id": self.parent_task_id,
             "workspace_path": self.workspace_path,
             "branch": self.branch,
