@@ -9,6 +9,7 @@
 [OUTPUT]
 - _should_mount_ask_question_tool: Return True when structured HITL clarification is safe and product-appropriate.
 - _configured_media_api_key: _configured_media_api_key
+- _gateway_settings: The saved gateway settings of a media engine under the snake_case names its config is built from
 - _media_gateway_configured: _media_gateway_configured
 - _is_media_credential_configured: _is_media_credential_configured
 - _video_generation_credential_configured: _video_generation_credential_configured
@@ -70,14 +71,24 @@ def _configured_media_api_key(api_key: str | None) -> bool:
     return bool((api_key or "").strip())
 
 
+# Personal settings keep the gateway block camelCase like the rest of their JSON; the agent's saved config and
+# ``ToolGatewayConfig`` use these snake_case names.
+_GATEWAY_KEY_ALIASES = {"useGateway": "use_gateway", "gatewayUrl": "gateway_url", "authToken": "auth_token"}
+
+
+def _gateway_settings(gateway_config: dict[str, object]) -> dict[str, object]:
+    """The saved gateway settings (either key style) under the snake_case names ``ToolGatewayConfig`` is built from."""
+    return {_GATEWAY_KEY_ALIASES.get(key, key): value for key, value in gateway_config.items()}
+
+
 def _media_gateway_configured(gateway_config: dict[str, object] | None) -> bool:
     if not gateway_config:
         return False
-    use_gateway = bool(gateway_config.get("use_gateway") or gateway_config.get("useGateway"))
-    if not use_gateway:
+    settings = _gateway_settings(gateway_config)
+    if not settings.get("use_gateway"):
         return False
-    auth_token = gateway_config.get("auth_token") or gateway_config.get("authToken")
-    gateway_url = gateway_config.get("gateway_url") or gateway_config.get("gatewayUrl")
+    auth_token = settings.get("auth_token")
+    gateway_url = settings.get("gateway_url")
     return bool(auth_token and str(auth_token).strip() and gateway_url and str(gateway_url).strip())
 
 
@@ -105,7 +116,7 @@ def _media_api_key(api_key: str | None) -> SecretStr | None:
 
 def _media_gateway(gateway_config: dict[str, object] | None) -> ToolGatewayConfig | None:
     """The saved tool gateway settings (either key style) as the config the engines route through."""
-    return None if gateway_config is None else ToolGatewayConfig.model_validate(gateway_config)
+    return None if gateway_config is None else ToolGatewayConfig.model_validate(_gateway_settings(gateway_config))
 
 
 def _select_image_constraints(model_name: str) -> ImageConstraints | None:
