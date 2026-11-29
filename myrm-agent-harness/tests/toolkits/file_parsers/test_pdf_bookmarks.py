@@ -389,7 +389,7 @@ class TestRealPdfOutlines:
         assert headings == []
         assert caplog.records == []
 
-    def test_goto_outlines_suppress_font_heading_prescan_end_to_end(self, tmp_path):
+    def test_goto_outlines_suppress_font_heading_detection_end_to_end(self, tmp_path):
         from unittest.mock import patch
 
         from myrm_agent_harness.toolkits.file_parsers.pdf import PDFPlumberParser
@@ -404,9 +404,7 @@ class TestRealPdfOutlines:
             )
         )
 
-        with patch(
-            "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading.detect_headings_by_font"
-        ) as mock_font:
+        with patch("myrm_agent_harness.toolkits.file_parsers.pdf.pdf.FontHeadingCollector") as mock_font:
             result = PDFPlumberParser(extract_tables=False).parse_sync(str(pdf_path))
 
         mock_font.assert_not_called()
