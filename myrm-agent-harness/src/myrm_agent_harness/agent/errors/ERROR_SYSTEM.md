@@ -29,30 +29,16 @@
 
 ```
 工具抛出异常（ToolError / BrowserError / WebSearchError / Exception）
-    ↓
-ReplanMiddleware  ← 默认配置（EngineParams.enable_replan 为真）下的 catch 点，位于拦截器之内
-    │ 接住除 GraphInterrupt / InterruptedError 外的异常，按工具计数；超过 max_replan_attempts 追加限额句
-    │ 构建 ToolMessage(status="error", content="ToolExecutionError: {str(e)}" + 自纠诊断段 + 工具提示句)
-    │ additional_kwargs 只带 ToolError 声明的 error_category，且仅限默认归因会错的类别：枚举内、归因不是 harness_tool
-    │   （guardrail_blocked、benchmark_blocked 等）；执行类（timeout、not_found 等）与枚举外字符串不带，步骤归 harness_tool 且无徽标
-    │ user_hint 写给模型，不带
-    │ 模型读到的是 str(e)，不经过 format_for_llm()
-    ↓
-tool_interceptor_middleware  ← 外层，执行器 execute_with_retry 在这里
+    ↓  默认配置（EngineParams.enable_replan 为真）下 ReplanMiddleware 先接住（位于拦截器之内）：模型读到 str(e)，不经 format_for_llm()；见 ../middlewares/MIDDLEWARE_SYSTEM.md
+tool_interceptor_middleware  ← 外层，执行器 execute_with_retry 在这里；除 Timeout 外的各步只在异常到得了执行器时运行（未挂 Replan，如评测执行器）
     │ Timeout 保护（asyncio.timeout）：bash/browser 120s, file 30s, 默认 60s；有无 Replan 都生效
-    │ 以下只在异常到得了执行器时运行（未挂 Replan，如评测执行器）：
-    │   智能重试（max_retries=1）：仅对瞬态错误，bash 不重试（不幂等）
-    │   错误历史记录：每次尝试的 attempt/error/elapsed_ms
-    │   format_tool_error(): 调用 format_for_llm() 协议
-    │   ToolError 分支：ToolMessage 带 error_category 与 error_hint（即 user_hint）；network_blocked / sandbox_ro 登记终端错误
-    │   构建 ToolMessage(status="error", content=格式化后的错误文本)
+    │ 智能重试（max_retries=1）：仅对瞬态错误，bash 不重试（不幂等）；错误历史记录：每次尝试的 attempt/error/elapsed_ms
+    │ format_tool_error(): 调用 format_for_llm() 协议；ToolError 分支：ToolMessage 带 error_category 与 error_hint（即 user_hint），network_blocked / sandbox_ro 登记终端错误
+    │ 构建 ToolMessage(status="error", content=格式化后的错误文本)
     ↓
 event_handlers._handle_tool_result()  ← 事件转换层
-    │ 检测 status=="error"，交给 tool_error_events.tool_error_events()
+    │ 检测 status=="error"，交给 tool_error_events.tool_error_events()（用户可见文本的剪裁与限额事件见 ../streaming/STREAMING_SYSTEM.md）
     │ 发送 TASKS_STEPS 事件（step_key="{tool_name}_tool_error", status="error", tool_call_id=msg.tool_call_id）
-    │   error 是用户可见文本：剪掉写给模型的备注（model_directed_notes.user_facing_text）→ 前 2,000 字符脱敏 → 截 500 字符
-    │ 限额：认结果自带的 engine_limit 字段（Replan 停止句）或以 Tool call limit exceeded 开头的 LangChain 限额句，
-    │   另发 ENGINE_LIMIT_REACHED 事件，其 message 与 error 是同一段文本；工具错误文本里引用这些句子不算
     │ fault_side 归因：ToolMessage.error_category（ToolErrorCategory）→ classify_tool_fault_side()
     │   - guard/guardrail 类（pii_guard/estop/loop_guard/guardrail_blocked 等）→ owner（用户内容/配置触发）
     │   - 审批拒绝类：policy_denied（策略拒绝）→ owner；user_declined（用户拒绝）、approval_timeout（审批超时没人回答）→ unknown（不归咎任何一方，前端不显示归因标签）
