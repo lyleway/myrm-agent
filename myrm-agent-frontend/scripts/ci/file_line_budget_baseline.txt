@@ -88,7 +88,6 @@ src/hooks/voice/useGeminiLiveVoice.ts
 src/hooks/voice/useSpeechInput.ts
 src/hooks/voice/useVoiceAgentBridge.ts
 src/hooks/voice/useVoiceSession.ts
-src/lib/api.ts
 src/lib/deploy-mode.ts
 src/lib/widget-theme-bridge.ts
 src/services/channels/providersMessaging.ts

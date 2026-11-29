@@ -20,9 +20,9 @@
 The external half of ``KanbanTaskRunner.run``: the task's own words go to the external agent the way a user's turn does
 in a chat (same policy gate, same pool, same turn stream), without a Myrm worker agent in between. The pool belongs to
 the run and is closed with it; the agent's CLI session lives on the task, so the next run of a task that was blocked or
-failed carries on the same conversation. The agent runs in the permission mode the user gave it in Settings (``safe``
-unless they chose otherwise), and each request it makes goes to the person through the approval pipeline; a request
-nobody answers holds the task for the person instead of letting the agent run on without them.
+failed carries on the same conversation. The agent always runs in ``safe`` here, whatever mode Settings give it for the
+chats the user sits in: nobody watches a task, so each request it makes goes to the person through the approval
+pipeline, and a request nobody answers holds the task for the person instead of letting the agent run on without them.
 """
 
 from __future__ import annotations
@@ -100,7 +100,9 @@ async def run_on_external_agent(
         return blocked_for_user(DENIED_BLOCK_REASON)
 
     agent_cfgs = await resolve_external_agent_backends(extract_external_agents(configs.external_agents_dict))
-    pool = build_runtime_pool(agent_cfgs or [], memory_agent_id=_MEMORY_AGENT_ID, session_store=TaskCliSessionStore(task.task_id))
+    pool = build_runtime_pool(
+        _always_asking(agent_cfgs or []), memory_agent_id=_MEMORY_AGENT_ID, session_store=TaskCliSessionStore(task.task_id)
+    )
     try:
         if agent not in pool.available_backends:
             logger.warning("Task %s: external agent %s is not available", task.task_id[:8], agent)
@@ -117,6 +119,15 @@ async def run_on_external_agent(
         )
     finally:
         await close_runtime_pool_bounded(pool, scope=f"task:{task.task_id}")
+
+
+def _always_asking(agent_cfgs: list[dict[str, object]]) -> list[dict[str, object]]:
+    """``agent_cfgs`` with every agent set to ``safe``.
+
+    An agent that acts without asking would run a task with nobody there to refuse it, so what lets it act has to come
+    from a person at the approval card; the mode a chat's user gave it in Settings does not carry over to a task.
+    """
+    return [{**cfg, "permissionMode": "safe"} for cfg in agent_cfgs]
 
 
 async def _run_turn(

@@ -5,7 +5,7 @@
 ## 与 worker 路径的区别
 
 - **同一套委派机制，不是第二套**：策略闸门（`direct_turn_denial`）、运行时池（`build_runtime_pool`）、单回合流（`stream_direct_delegate`）、逐条审批（`ChatPermissionBroker`）与聊天里直接对一个外部 Agent 说话是同一份代码。看板任务没有聊天可说明 Agent 在做什么，审批卡带任务标题作为 `subject`。
-- **不走 worker 的强制 YOLO**：worker 的 YOLO 兜底是为了 Myrm worker 不在审批上停下；外部 Agent 的每条请求由人逐条决定，Agent 的权限模式取用户在设置里给它的那个（默认 `safe`）。策略闸门按看板通道的策略判断，只有 deny 才拦：任务上写了这个 Agent 本身就是用户的许可。
+- **不走 worker 的强制 YOLO**：worker 的 YOLO 兜底是为了 Myrm worker 不在审批上停下；外部 Agent 的每条请求由人逐条决定：任务运行时没人在看，所以 Agent 一律以 `safe` 运行（`run._always_asking`），设置里给它的 `allow_all` 只在用户亲自坐在其中的聊天里生效，不带进任务；沿用它会让无人值守的任务不经审批动手，那是产品层面的放宽，不是实现细节。策略闸门按看板通道的策略判断，只有 deny 才拦：任务上写了这个 Agent 本身就是用户的许可。
 - **无人应答不放行**：任务运行时没人在看，`UnansweredWatch` 在第一条无人应答（`DECISION_TTL_SECONDS` 到期）的请求上结束这一回合，任务以 HUMAN 阻塞交给人（`UNANSWERED_REQUEST_BLOCK_REASON`），不让 Agent 在被拒后换个办法继续；Agent 的会话保留，用户答复后下一次运行接着上一段对话。
 - **没有完成闸门与目标模式**：外部 Agent 没有 `kanban_complete` 可调，它收尾的话就是任务结果（`prompt.py` 要求它以简短总结收尾；失败信息写入任务前经 `redact_sensitive_text` 脱敏并限长，因为 CLI 可能回显收到的内容）；`goal_mode` 与 `external_agent` 互斥（`task_ops._checked_external_agent`）。
 - **只有用户能解决的才阻塞**：没人答复、未登录、未安装、被安全策略拒绝（`SIGN_IN_NEEDED_BLOCK_REASON` / `UNAVAILABLE_BLOCK_REASON` / `DENIED_BLOCK_REASON`）都是 HUMAN 阻塞，不计失败次数、不重试（重试会停在同一处）；其余失败走派发器的重试流水线。句子是固定英文，写在 `shared/config/kanban_blocked_reasons.json`，前端译成界面语言，一致性由 `tests/services/kanban/test_blocked_reason_contract.py` 守护。
