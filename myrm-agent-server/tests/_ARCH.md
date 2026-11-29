@@ -999,6 +999,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/files/test_workspace_text_copy.py` | 模块 | 文本编辑 API 另存副本：副本编号、换行/BOM 继承、重名时换名重试与耗尽 409、路径守卫、非文本内容拒绝 |
 | `api/files/test_browse_api.py` | 模块 | browse 目录/树/搜索 + content 文本 1MB 截断 & 二进制全量流式；`FileEntry.is_text` 三态（文本/二进制/目录）；Content-Disposition RFC 5987 转义（CR/LF 注入防御 + 非 ASCII filename*） |
 | `api/files/test_browse_search_order.py` | 模块 | 文件名搜索先排序、轮到返回时才判定安全：结果与「先判定全部命中再排序」逐项相同（匹配档位、同分按相对路径），判定次数等于返回数加排在前面被拒的凭据文件数，零命中不判定，文件大小只读返回的那几个 |
+| `api/files/test_browse_scan_tree.py` | 模块 | 树扫描的边界判定：指向边界外的符号链接（目录、文件、名字以边界为前缀的兄弟目录）不进结果，指回边界内的链接保留；500 个文件的树（含 500 条上限）与「两侧重新解析」的参照判定逐项相同；扫描不调用重新解析两侧的 `is_within_boundary`；经符号链接给出的工作区与其目标列出相同条目 |
 | `api/files/test_scan_slot.py` | 模块 | 工作区扫描限流器 `run_scan`：6 个并发扫描按到达顺序、同一时刻只跑 1 个且在工作线程里；后来的事件循环有自己的槽位；排队中被取消的调用方什么都不启动、不占槽位；扫描中被取消的调用方，槽位等线程结束才交给下一个；扫描失败照常抛给调用方并交出槽位；四个端点（`/browse`、`/browse/files`、`/browse/search`、`/suggest` 的工作区与 wiki 两段）共用一个槽位轮流扫描 |
 | `services/project/test_project_payload.py` | 单元 | 项目载荷的 `workspaceUsable`：无文件夹与普通文件夹为可用，家目录与 `/` 这类包含受保护目录的文件夹报告为不可用 |
 | `services/project/test_legacy_workspace_path_migration.py` | 模块 | 假 `workspace_path` SQL 清理语义（清 `/persistent/workspace/project_%`、保留真实 bind） |

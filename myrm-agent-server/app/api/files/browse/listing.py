@@ -1,6 +1,7 @@
 """[INPUT]
 - .common (POS: shared router, models and helpers)
 - app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
+- myrm_agent_harness.agent.security.path_security (POS: dangerous-root, sensitive-file and canonical-containment verdicts)
 
 [OUTPUT]
 - _scan_tree, _list_directories, _list_tree, browse_directory, browse_files
@@ -30,7 +31,6 @@ from .common import (
     FileEntry,
     FileTreeResponse,
     _is_text_file,
-    _is_within_boundary,
     logger,
     router,
 )
@@ -44,8 +44,16 @@ def _scan_tree(
     counter: list[int],
     max_entries: int,
 ) -> list[FileEntry]:
-    """Recursively scan directory tree returning FileEntry list."""
-    from myrm_agent_harness.agent.security.path_security import is_dangerous_path, is_sensitive_file
+    """Recursively scan directory tree returning FileEntry list.
+
+    ``boundary`` is a resolved path, as is ``full_path`` of every entry below, which is what ``is_canonical_subpath``
+    requires: the containment check compares the two as text and resolves nothing again.
+    """
+    from myrm_agent_harness.agent.security.path_security import (
+        is_canonical_subpath,
+        is_dangerous_path,
+        is_sensitive_file,
+    )
 
     if counter[0] >= max_entries:
         return []
@@ -65,7 +73,7 @@ def _scan_tree(
 
                 if is_dangerous_path(full_path):
                     continue
-                if not _is_within_boundary(full_path, boundary):
+                if not is_canonical_subpath(full_path, boundary):
                     continue
 
                 is_dir = entry.is_dir(follow_symlinks=False)
