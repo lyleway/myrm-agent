@@ -93,7 +93,7 @@ def _write_credentials_file(root: Path) -> Path:
     """A file the product holds to contain credentials, by its name; its content is harmless."""
     config = root / "config.json"
     config.write_text(f'{{"launch_review": "third Thursday", "ref": "{uuid.uuid4().hex}"}}\n', encoding="utf-8")
-    assert is_sensitive_file(str(config)), "the product no longer holds config.json to contain credentials"
+    assert is_sensitive_file(str(config)), "config.json must count as a credentials file, or this node proves nothing about one"
     return config
 
 
