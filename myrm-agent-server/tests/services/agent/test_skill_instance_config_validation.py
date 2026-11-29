@@ -87,3 +87,20 @@ def test_serialize_agent_skill_configs_from_pydantic_model() -> None:
     )
 
     assert serialized == {"github": {"is_core": True, "instance_name": "work"}}
+
+
+def test_serialize_agent_skill_configs_keeps_none_and_normalizes_dict_entries() -> None:
+    assert serialize_agent_skill_configs(None) is None
+
+    serialized = serialize_agent_skill_configs({"github": {"is_core": 1, "instance_name": "  work  "}, "notion": {}})
+
+    assert serialized == {
+        "github": {"is_core": True, "instance_name": "work"},
+        "notion": {"is_core": False, "instance_name": None},
+    }
+
+
+@pytest.mark.asyncio
+async def test_validate_is_a_noop_without_skill_configs() -> None:
+    await validate_agent_skill_config_instances(skill_configs=None)
+    await validate_agent_skill_config_instances(skill_configs={})
