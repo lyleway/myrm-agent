@@ -295,7 +295,8 @@ class AgentService:
                 new_metadata["allow_discovery"] = agent_data.allow_discovery
             if agent_data.subagent_ids is not None:
                 existing_meta = existing.metadata or {}
-                previous_subagent_ids = list(new_metadata.get("subagent_ids") or existing_meta.get("subagent_ids") or [])
+                previous_raw = new_metadata.get("subagent_ids") or existing_meta.get("subagent_ids")
+                previous_subagent_ids = list(previous_raw) if isinstance(previous_raw, list) else []
                 new_metadata["subagent_ids"] = agent_data.subagent_ids
                 subagent_binding_changed = sorted(previous_subagent_ids) != sorted(agent_data.subagent_ids)
             else:
@@ -440,6 +441,7 @@ class AgentService:
             # 级联清理 Cron Job 的 agent_id 引用（防止孤悬 Cron 以空配置运行）
             try:
                 from sqlalchemy import update as sql_update
+                from sqlalchemy.engine import CursorResult
 
                 from app.database.connection import get_session
                 from app.database.models import CronJobModel
@@ -449,7 +451,7 @@ class AgentService:
                         sql_update(CronJobModel).where(CronJobModel.agent_id == agent_id).values(agent_id=None)
                     )
                     await session.commit()
-                    cron_cleared = result.rowcount or 0
+                    cron_cleared = cast(CursorResult[tuple[object, ...]], result).rowcount or 0
                 if cron_cleared:
                     logger.info(
                         "Cleared agent_id on %d cron jobs for agent %s",

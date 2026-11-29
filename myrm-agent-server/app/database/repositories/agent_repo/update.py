@@ -52,7 +52,7 @@ class UpdateMixin:
         if "skills" in updates:
             agent.skill_ids = cast(list[str], updates["skills"])
         if "skill_configs" in updates:
-            agent.skill_configs = cast(dict[str, dict], updates["skill_configs"])
+            agent.skill_configs = cast(dict[str, dict[str, object]], updates["skill_configs"])
         if "built_in" in updates:
             built_in = cast(bool, updates["built_in"])
             agent.is_public = built_in
@@ -161,7 +161,7 @@ class UpdateMixin:
 
                             logging.getLogger(__name__).error(f"Failed to encrypt gateway auth_token: {e}")
                             gateway_config.pop("auth_token", None)
-                agent.tool_gateway_config = gateway_config
+                agent.tool_gateway_config = cast(dict[str, object] | None, gateway_config)
             if "mounted_skill_ids" in metadata:
                 agent.mounted_skill_ids = cast(list[str], metadata["mounted_skill_ids"])
             if "browser_source" in metadata:

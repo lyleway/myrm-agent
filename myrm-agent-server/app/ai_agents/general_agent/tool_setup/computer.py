@@ -45,10 +45,11 @@ class ComputerToolsMixin(ToolSetupBaseMixin):
             execution_mode = ExecutionMode.background_strict if is_local_mode() else ExecutionMode.background_best_effort
             agent_task_id = str(getattr(self, "session_id", None) or getattr(self, "task_id", None) or "").strip()
             gate = DesktopControlGate(workspace_root=workspace_root, auto_grant=auto_grant, task_id=agent_task_id)
-            config_kwargs: dict[str, object] = {"execution_mode": execution_mode}
-            if constraints:
-                config_kwargs["image_constraints"] = constraints
-            config = ComputerUseConfig(**config_kwargs)
+            config = (
+                ComputerUseConfig(execution_mode=execution_mode, image_constraints=constraints)
+                if constraints
+                else ComputerUseConfig(execution_mode=execution_mode)
+            )
             session = create_desktop_session(config=config, permission_callback=gate)
             from app.services.locked_use.unattended import attach_desktop_session
 
