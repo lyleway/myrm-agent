@@ -208,7 +208,7 @@ def open_armed_chat(client: ChromeMcpClient, page: McpPage, page_url: str, chat_
 
 
 def create_agent(api_url: str, *, name: str, busy_input_mode: str | None) -> str:
-    """An agent that saved ``busy_input_mode``; ``None`` leaves the setting out, as every agent made before it existed does."""
+    """An agent that saved ``busy_input_mode``; ``None`` saves none, so its composer acts as redirect."""
     body: dict[str, object] = {"name": name}
     if busy_input_mode is not None:
         body["busy_input_mode"] = busy_input_mode
