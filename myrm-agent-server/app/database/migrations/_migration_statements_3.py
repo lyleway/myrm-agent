@@ -203,4 +203,7 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The further repositories a task spans (see KanbanTaskModel.extra_repos_json); every task made before it works in
     # one repository, so its rows stay NULL and no row is rewritten.
     "ALTER TABLE kanban_tasks ADD COLUMN extra_repos JSON",
+    # The busy-input mode an agent asks of the chat composer (see Agent.busy_input_mode); NULL keeps the composer default.
+    # New DBs get the column from create_all; this append-only ALTER covers existing databases.
+    "ALTER TABLE agents ADD COLUMN busy_input_mode VARCHAR(16)",
 ]

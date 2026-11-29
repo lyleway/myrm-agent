@@ -51,6 +51,7 @@ class Agent(Base):
     browser_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
     dialog_policy: Mapped[str | None] = mapped_column(String(20), nullable=True)
     session_recording: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    busy_input_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     auto_restore_domains: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     security_overrides: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     default_security_preset: Mapped[str | None] = mapped_column(String(20), nullable=True)

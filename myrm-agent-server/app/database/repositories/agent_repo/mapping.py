@@ -115,6 +115,7 @@ class MappingMixin:
                 "browser_source": agent.browser_source,
                 "dialog_policy": agent.dialog_policy,
                 "session_recording": agent.session_recording,
+                "busy_input_mode": agent.busy_input_mode,
                 "cron_post_run_verify": bool(getattr(agent, "cron_post_run_verify", False)),
                 "is_pareto_preset": bool((agent.engine_params or {}).get("is_pareto_preset", False))
                 if isinstance(agent.engine_params, dict)

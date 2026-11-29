@@ -87,6 +87,7 @@ class CreateMixin:
             browser_source=meta.get("browser_source"),
             dialog_policy=meta.get("dialog_policy"),
             session_recording=meta.get("session_recording"),
+            busy_input_mode=meta.get("busy_input_mode"),
             auto_restore_domains=auto_restore_val,
             security_overrides=meta.get("security_overrides"),
             default_security_preset=meta.get("default_security_preset"),

@@ -611,6 +611,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `database/test_batch_image_jobs_retired.py` | 模块 | 批量生图作业表与 `media_library.batch_job_id` 的删除迁移对真实 SQLite：升级中的库丢掉表与列并保留媒体记录，索引的删除排在它所覆盖的列之前；从不带它们的库跳过这些删除；新库不带它们、模型也不映射，迁移重复执行不出错 |
 | `database/test_cron_run_hash_columns_retired.py` | 模块 | 运行记录表两条哈希列的删除迁移对真实 SQLite：升级中的库丢掉这两列并保留运行行，每条删除都排在添加该列的语句之后；新库不带这两列、模型也不映射，迁移重复执行不出错 |
 | `database/test_artifact_source_path_migration.py` | 模块 | 产物表 `source_path` 列的加列迁移对真实 SQLite：升级中的库在该语句之前没有这一列，执行后有一列可空的 `VARCHAR(1024)`，先前登记的行保持 NULL |
+| `database/test_agent_busy_input_mode_migration.py` | 模块 | 智能体表 `busy_input_mode` 列的加列迁移对真实 SQLite：该语句在 `MIGRATION_STATEMENTS` 里恰有一条；已执行过它之前全部语句的升级库此时仍无这一列，执行它之后有一列可空的 `VARCHAR(16)`（没存过的智能体沿用输入框默认） |
 | `database/test_cron_stalled_jobs_migration.py` | 模块 | 升级救回没有下次触发时间的启用任务（真实 SQLite）：周期任务订为很久以前到点，重启恢复发现它过了宽限窗口、订下真实的下一个槽位并记一条跳过、不启动没人要的运行，一次性任务被暂停；已有下次触发时间的任务与其他状态的任务原样保留，语句再跑一遍无变化，两条语句按序登记在迁移列表末尾 |
 | `core/channel_bridge/test_idle_session_key.py` | 模块 | 空闲重置策略对真实 SQLite：窗口内续用本会话的聊天（含裸键），超时或首条消息开新纪元；更长对端、同对端的话题与智能体、`_` 通配符的聊天不被续用，且本会话的聊天优先于更新的邻居 |
 | `core/channel_bridge/wake_return/test_wake_origins.py` | 单元 | `WakeOrigins`：记录送达所需的路由字段、同一会话以最新一条为准、只留回复用得上的内容（去附件、引用、续跑值、非字符串元数据，正文截断）、`web` / `chat` / `voice` 渠道不记、容量有界且写入最久的先丢、各回合共用同一份记忆 |
@@ -1020,6 +1021,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/kanban/test_worktree_integration.py` | 模块 | worktree 真实 git 集成（15 项）：分支唯一化防并行冲突 / 串行不丢提交 / COMPLETED merge 回目标分支 / 显式 target 分支（≠当前分支）merge 落地该分支且 main 不被污染 / auto-commit 被拒时保留 worktree 与未提交编辑（防丢数据回归）/ 非法分支名（`-` 开头）merge 拒绝且保留 worktree（防选项注入）/ merge 冲突保留 worktree + 收集冲突文件列表 + abort 恢复 repo（MERGE_HEAD 不残留，后续 merge 不被阻塞）/ cleanup 保留分支、merge 后删分支 / safe cleanup 对 dirty worktree 保留（ARCHIVED 防丢数据）/ 并发 merge 串行化不失败 / merge 冲突时追加 MERGE_CONFLICT 事件（payload 含冲突文件）/ 无 git user 配置时 auto-commit+merge 注入兜底身份成功 （仅注入缺失项的单测在 harness 的 `test_commit_merge.py`）/ 分支名消毒 / merge 幂等 |
 | `services/kanban/test_board_settings_roundtrip.py` | 模块 | BoardSettings 9 字段 ORM 往返完整性（三映射函数 + dataclass 字段覆盖守卫 + 旧库 ALTER 迁移默认值） |
 | `services/agent/test_agent_name_resolution.py` | 模块 | Agent 同名解析确定性单测（大小写归一 + 稳定排序 + 空名短路） |
+| `services/agent/test_agent_service_crud.py` | 模块 | `AgentService` 增删改查对真实 SQLite：列表分页且不含隐藏的预置体，按 ID 解析、找不到再按名字；创建与更新把每个传入字段（模型选择、命令绑定等）落进存储，`busy_input_mode` 随无关更新保留、显式置空才清除；快照保存失败与重绑事件发布失败都不阻断更新，更新时行已消失返回 None；删除时清掉技能库里它的技能、渠道话题对它的绑定、看板对它的引用，并把定时任务的负责智能体置空（别的智能体的任务不动），四条级联各自失败时各记一条错误日志、智能体仍被删掉，未知 ID 返回 False |
 | `services/agent/test_sandbox_l3_write_gate.py` | 模块 | 沙箱/编码能力型智能体 L3 写入门控单测（`is_sandbox_capable_tools` 探测、Profile 属性、converter 默认禁用自动提取与启用待审队列、incognito 覆盖等） |
 | `api/agent/test_kanban_agent_stream_e2e.py` | 模块 | Live LLM agent-stream kanban add/list（`@pytest.mark.e2e`） |
 | `api/agent/test_channel_notify_agent_stream_e2e.py` | 模块 | `channel_notify_tool` 外发的 agent-stream live e2e（`@pytest.mark.e2e`；设置 `RUN_E2E_TESTS` 才运行；模型取自 `resolve_working_base_selection`，即后端当前可用的基础模型）：发往另一个聊天的消息不可逆，流在批准请求处停下（请求只含 `channel_notify_tool` 且带 `sociallyIrreversible`），批准前收件聊天没有消息；批准后续跑，续跑的流里没有第二次批准请求，消息落进收件聊天；拒绝后收件聊天仍为空（打印 `E2E_NOTIFY_REJECTED`） |

@@ -170,6 +170,8 @@ class UpdateMixin:
                 agent.dialog_policy = cast(str | None, metadata["dialog_policy"])
             if "session_recording" in metadata:
                 agent.session_recording = cast(str | None, metadata["session_recording"])
+            if "busy_input_mode" in metadata:
+                agent.busy_input_mode = cast(str | None, metadata["busy_input_mode"])
 
         # Increment version and save history if core fields changed
         if any(k in updates for k in ["system_prompt", "display_name", "description"]):
