@@ -231,9 +231,10 @@ def _run_lab_task(task_prompt: Callable[[str], str]) -> LabRun:
 
 
 def _assert_final_line(answer: str) -> None:
-    listed = re.search(r"ROWS\s*=\s*([^;\n]+)", answer)
+    """The model's last ``ROWS=`` is its report; the chat text before it may quote the template of the task."""
+    listed = re.findall(r"ROWS\s*=\s*([^;\n]+)", answer)
     assert listed, f"the final line has no ROWS=: {answer[-400:]}"
-    assert [name.strip(" .\"'`") for name in listed.group(1).split(",")] == list(REMAINING_ROWS), answer[-400:]
+    assert [name.strip(" .\"'`") for name in listed[-1].split(",")] == list(REMAINING_ROWS), answer[-400:]
     assert f"Hello, {VISITOR_NAME}" in answer, answer[-400:]
 
 
