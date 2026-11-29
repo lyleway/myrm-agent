@@ -209,7 +209,10 @@ class ManagedProcess:
             return
         if self._termination is None:
             self._killed_by_us = True
-            self._termination = asyncio.ensure_future(self._terminate())
+            # Eager: a task the loop has not run yet is cancelled without its body ever starting, so a loop that closes
+            # right after a stop was asked for would end with the agent not even signalled. An eager ``Task`` is not
+            # given the running loop by default (CPython 3.13 raises ``AttributeError``), hence ``loop``.
+            self._termination = asyncio.Task(self._terminate(), loop=asyncio.get_running_loop(), eager_start=True)
         await asyncio.shield(self._termination)
 
     async def close(self) -> None:
@@ -226,9 +229,9 @@ class ManagedProcess:
 
     async def _terminate(self) -> None:
         pid = self._process.pid
-        # Listed and signalled before the first ``await``: a stop that first waited for a worker thread would not reach
-        # the agent while the default executor is busy or closed, nor when this task is cancelled at once. The walk is
-        # a short read of the process table, so it runs inline.
+        # Listed and signalled before the first ``await``, which an eager task runs inside ``terminate``: a stop that
+        # first waited for a worker thread would not reach the agent while the default executor is busy or closed, nor
+        # when this task is cancelled at once. The walk is a short read of the process table, so it runs inline.
         strays = _descendants(pid)
         _signal_group(pid, signal.SIGTERM)
         _signal_strays(strays, signal.SIGTERM)

@@ -123,28 +123,24 @@ async def test_a_stop_does_not_need_the_default_executor_to_be_open(tmp_path: Pa
         assert await _gone(child)
 
 
-async def test_a_stop_cancelled_as_it_begins_has_already_signalled_the_agent_and_its_children(tmp_path: Path) -> None:
+async def test_a_stop_cancelled_before_the_loop_runs_it_has_already_signalled_the_agent_and_its_children(
+    tmp_path: Path,
+) -> None:
     loop = asyncio.get_running_loop()
-    async with _agent_with_stray(tmp_path) as (agent, child):
-        # An eager task runs its first step inside ``ensure_future``. Cancelling the stop right after that is what a
-        # loop that shuts down does to a stop that has got no further.
-        loop.set_task_factory(asyncio.eager_task_factory)
-        try:
-            before = asyncio.all_tasks()
-            stopping = asyncio.ensure_future(agent.terminate())
-        finally:
-            loop.set_task_factory(None)
-        for task in asyncio.all_tasks() - before - {stopping}:
-            task.cancel()
+    async with _agent_with_stray(tmp_path, deaf=True) as (agent, child):
+        before = asyncio.all_tasks()
+        stopping = asyncio.ensure_future(agent.terminate())
+        # Queued behind the step that starts the stop and ahead of the stop's own first turn on the loop: a loop that
+        # closes right after a stop was asked for cancels what it finds there.
+        loop.call_soon(lambda: [task.cancel() for task in asyncio.all_tasks() - before - {stopping}])
         await asyncio.gather(stopping, return_exceptions=True)
         assert stopping.cancelled()  # the cancellation is passed on, never swallowed
 
+        # The agent ignores the SIGTERM, so only a SIGKILL ends it: the stop had signalled before it was cancelled.
         async with asyncio.timeout(3):
             returncode = await agent.wait()
 
-        # The SIGTERM of the first step or the SIGKILL the cancelled stop adds: the kernel delivers whichever it finds
-        # first, and that differs between platforms.
-        assert returncode in {-signal.SIGTERM, -signal.SIGKILL}
+        assert returncode == -signal.SIGKILL
         assert await _gone(child)
 
 
