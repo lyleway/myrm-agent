@@ -200,11 +200,11 @@ def stream_turn(
                 continue
             if isinstance(event, dict):
                 events.append(event)
-    print(f"E2E_MODEL_USED: {', '.join(_models_used(events)) or 'unreported'}")
+    print(f"E2E_MODEL_USED: {', '.join(models_used(events)) or 'unreported'}")
     return events
 
 
-def _models_used(events: list[dict[str, object]]) -> list[str]:
+def models_used(events: list[dict[str, object]]) -> list[str]:
     """The model names the server billed the turn to, as its closing ``message_end`` event reports them."""
     names: set[str] = set()
     for event in events:
