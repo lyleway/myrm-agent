@@ -52,10 +52,28 @@ KNOWN_MODEL_MAX_INPUT_TOKENS: dict[str, int] = {
     "text-embedding-3-small": 8191,
     "text-embedding-3-large": 8191,
     "text-embedding-ada-002": 8191,
-    # Voyage AI
+    # Voyage AI: the windows the model catalog lists for the models its embeddings endpoint serves (the contextualized
+    # and multimodal models use other endpoints); tests/toolkits/retriever/test_embed_window_catalog.py holds the rows
+    # to the catalog, so a model added by a catalog sync cannot go missing here and fall back to 512.
+    "voyage-2": 4000,
     "voyage-3": 32000,
+    "voyage-3-large": 32000,
     "voyage-3-lite": 32000,
+    "voyage-3.5": 32000,
+    "voyage-3.5-lite": 32000,
+    "voyage-4": 32000,
+    "voyage-4-large": 32000,
+    "voyage-4-lite": 32000,
+    "voyage-code-2": 16000,
     "voyage-code-3": 32000,
+    "voyage-code-4": 32000,
+    "voyage-finance-2": 32000,
+    "voyage-large-2": 16000,
+    "voyage-large-2-instruct": 16000,
+    "voyage-law-2": 16000,
+    "voyage-lite-01": 4096,
+    "voyage-lite-02-instruct": 4000,
+    "voyage-multilingual-2": 32000,
     # Jina AI
     "jina-embeddings-v3": 8192,
     "jina-embeddings-v2-base-en": 8192,
