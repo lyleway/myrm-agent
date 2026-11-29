@@ -23,6 +23,7 @@ from myrm_agent_harness.agent.streaming.event_handlers import _handle_tool_resul
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_OPEN, SELF_CORRECTION_OPEN
 from myrm_agent_harness.utils.errors import ToolError
+from tests.support.fake_secrets import openai_style_key
 
 _MAX_ATTEMPTS = 3
 _TOOL = "web_fetch_tool"
@@ -32,7 +33,7 @@ _LABEL = "ToolExecutionError: "
 # the first note on both sides of the 500 characters shown to a person.
 _ERROR_LENGTHS = (1, 427, 428, 429, 430, 470, 600, 5000)
 # Random, so the scrubber's key rule recognises it the way it does a real key.
-_TOKEN = "sk-proj-q7Zk2LmXv9RtB4nWc1HsYd6PaJe8UfG3"
+_TOKEN = openai_style_key("proj-q7Zk2LmXv9RtB4nWc1HsYd6PaJe8UfG3")
 _FAILURES = pytest.mark.parametrize(
     "earlier_failures", [0, _MAX_ATTEMPTS], ids=["first_failure", "failure_over_the_limit"]
 )
