@@ -34,7 +34,9 @@ class PairingTokenResponse(BaseModel):
 
 class E2EEHelloRequest(BaseModel):
     type: str = Field(default="e2ee_hello", min_length=1, max_length=32)
-    key: str = Field(min_length=16, max_length=256)
+    # A browser of the previous protocol sends neither field and is told to upgrade.
+    version: int | None = Field(default=None, ge=0, le=1000)
+    msg: str | None = Field(default=None, min_length=16, max_length=1024)
 
 
 class TunnelStartRequest(BaseModel):

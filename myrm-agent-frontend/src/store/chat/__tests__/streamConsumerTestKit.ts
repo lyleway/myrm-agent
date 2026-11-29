@@ -1,6 +1,6 @@
 /**
  * Test kit for the stream consumer: stubs every collaborator that `consumeStream` and `executeStreamWithRetry` reach
- * (SSE schema, reducer, request pipeline, stores, e2ee, wiki metrics) and builds the responses and chat state the
+ * (SSE schema, reducer, request pipeline, stores, wiki metrics) and builds the responses and chat state the
  * tests feed them. A test file imports this kit before the modules under test: the stubs are registered while the kit
  * loads, and a module that loaded earlier keeps the real collaborators it imported.
  */
@@ -19,8 +19,6 @@ const mockResolveE2eApiBase = vi.hoisted(() => vi.fn<(...args: unknown[]) => str
 const mockResolveChatWikiEvidenceContext = vi.hoisted(() => vi.fn());
 const mockRecordWikiQuerySubmitted = vi.hoisted(() => vi.fn());
 const mockConsumePendingChatWikiQuerySuccess = vi.hoisted(() => vi.fn());
-const mockDecryptSseFrame = vi.hoisted(() => vi.fn());
-const mockLoadStoredE2EESession = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>(() => null));
 const mockClearPendingWorkflowTemplate = vi.hoisted(() => vi.fn());
 const approvalState = vi.hoisted(() => ({
   queue: [] as unknown[],
@@ -39,8 +37,6 @@ export {
   mockResolveChatWikiEvidenceContext,
   mockRecordWikiQuerySubmitted,
   mockConsumePendingChatWikiQuerySuccess,
-  mockDecryptSseFrame,
-  mockLoadStoredE2EESession,
   mockClearPendingWorkflowTemplate,
   approvalState,
 };
@@ -73,11 +69,6 @@ vi.mock('@/lib/inspector/releaseTurnInspectorControls', () => ({
 
 vi.mock('@/hooks/approval/usePendingApprovalsRecovery', () => ({
   recoverPendingApprovals: (...args: unknown[]) => mockRecoverPendingApprovals(...args),
-}));
-
-vi.mock('@/lib/e2ee/client', () => ({
-  decryptSseFrame: (...args: unknown[]) => mockDecryptSseFrame(...args),
-  loadStoredE2EESession: (...args: unknown[]) => mockLoadStoredE2EESession(...args),
 }));
 
 vi.mock('@/lib/deploy-mode', async (importOriginal) => {
@@ -246,13 +237,10 @@ function resetStreamConsumerMocks(): void {
   mockResolveChatWikiEvidenceContext.mockReset();
   mockRecordWikiQuerySubmitted.mockReset();
   mockConsumePendingChatWikiQuerySuccess.mockReset();
-  mockDecryptSseFrame.mockReset();
-  mockLoadStoredE2EESession.mockReset();
   mockClearPendingWorkflowTemplate.mockReset();
   mockResolveE2eApiBase.mockReturnValue(null);
   mockResolveChatWikiEvidenceContext.mockReturnValue({ contextKey: 'chat:a-1', turnDistance: 0 });
   mockConsumePendingChatWikiQuerySuccess.mockReturnValue(undefined);
-  mockLoadStoredE2EESession.mockReturnValue(null);
   approvalState.queue = [];
   mockAttachForHitlRecovery.mockResolvedValue({
     ok: true,

@@ -46,7 +46,7 @@ Server 层架构约束测试：禁止新增 harness 深导入、禁止 `uv.lock`
 | `test_memory_guardian_guard_telemetry_layout.py` | memory guardian guard CP 遥测须位于 `app/services/agent/memory_guardian_guard_telemetry/` 子包，禁止根目录 legacy 平铺文件复活 |
 | `test_app_package_init_layout.py` | `app/**` 含 `.py` 的目录须声明 `__init__.py`（禁止隐式 namespace 包） |
 | `test_conversation_recall_layout.py` | Conversation Recall 仓储须位于 `app/database/repositories/conversation_recall/` 子包，禁止 repositories 根 legacy 平铺文件复活 |
-| `test_e2ee_layout.py` | Mobile remote E2EE 须位于 `app/remote_access/e2ee/` 子包，禁止 remote_access 根 legacy 平铺文件复活 |
+| `test_e2ee_layout.py` | Mobile remote E2EE 须位于 `app/remote_access/e2ee/` 子包，禁止 remote_access 根 legacy 平铺文件复活；响应只由中间件封（`response.py` / `sse.py` 不得复活，路由不得自己封） |
 | `test_middleware_body_boundary.py` | 触碰请求体、`receive` 或 websocket 的中间件必须是纯 ASGI：`app/` 下定义 `BaseHTTPMiddleware` 子类的模块不得读取或替换请求体、不得触碰 `receive`、不得处理 websocket；附判官自身的反例用例 |
 | `test_builtin_agent_i18n_parity.py` | 前端 `builtin-agent-i18n-data.ts` 的 key 集合须与 server `_BUILTIN_AGENTS` id 严格同构 |
 | `test_hidden_builtin_agent_parity.py` | 前端 `product-surface.ts` 的 `HIDDEN_BUILTIN_AGENT_IDS` 须与 server `product_surface.py` 的同名集合完全一致（任一侧单独增删都会让已下线的预置体在另一侧重新出现）；含对折行 Set 字面量的解析用例 |

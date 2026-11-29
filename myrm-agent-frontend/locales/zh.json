@@ -13398,6 +13398,7 @@
   "e2ee": {
     "secured": "端到端加密",
     "handshakeFailed": "加密建立失败",
+    "upgradeRequired": "请刷新页面更新加密",
     "securityInfo": "安全信息",
     "algorithm": "算法",
     "fingerprint": "指纹",

@@ -8,8 +8,6 @@ and the attach stream's own lifecycle: it ends with the turn and it says it is a
 from __future__ import annotations
 
 import asyncio
-import json
-import time
 from collections.abc import AsyncIterator, Iterator
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -22,7 +20,6 @@ from myrm_agent_harness.agent.streaming.stream_buffer import HEARTBEAT_FRAME
 
 from app.api.agents.general_agent import active_sessions
 from app.api.agents.general_agent.active_sessions import attach_to_chat, get_chat_turn_state
-from app.remote_access.e2ee.session import E2EE_CONTENT_TYPE, E2EESession
 from app.schemas.streaming import SSE_RESPONSE_HEADERS
 from app.services.agent.gateway import get_agent_gateway
 from app.services.agent.streaming_support.stream_collector import ACTIVE_COLLECTORS, StreamContentCollector
@@ -200,30 +197,13 @@ async def _next_chunk(body: AsyncIterator[str | bytes | memoryview]) -> str:
 
 
 class _FakeRequest:
-    """Minimal Request stand-in: never disconnected, no E2EE session bound."""
+    """Minimal Request stand-in: never disconnected."""
 
     def __init__(self) -> None:
-        self.state = SimpleNamespace(e2ee_session=None, auth_source=None)
+        self.state = SimpleNamespace(auth_source=None)
 
     async def is_disconnected(self) -> bool:
         return False
-
-
-@pytest.mark.asyncio
-async def test_turn_state_stays_plain_json_for_a_request_with_an_e2ee_session() -> None:
-    """The page reads it with ``apiRequest``, which never decrypts: an encrypted answer would read as no state at all."""
-    request = _FakeRequest()
-    request.state.e2ee_session = E2EESession(
-        session_id="session-turn-state",
-        client_public_key=bytes(32),
-        secret_key=bytes(32),
-        expires_at=time.time() + 60,
-    )
-
-    response = await get_chat_turn_state("chat-with-e2ee-session", request)  # type: ignore[arg-type]
-
-    assert response.media_type != E2EE_CONTENT_TYPE
-    assert json.loads(bytes(response.body))["data"] == {"running": False, "awaitingApproval": False}
 
 
 @pytest.mark.asyncio

@@ -27,7 +27,7 @@ FastAPI 全局 HTTP 中间件。提供文本清洗、认证和缓存控制。
 | `ingress.py` | ✅ 核心 | Public Ingress 强制代理纠偏中间件：监听 `/api/` 路由，将 Scheme/Host 覆写为 `get_public_ingress_base_url()`；loopback 与 RFC1918 私有 LAN Host 跳过覆写，避免本地/内网 WebUI 被 stale 公网 URL 劫持。 |
 | `host_allowlist.py` | ✅ 核心 | WebUI 远程暴露时 Host 头 allowlist（DNS rebinding 防护） | ✅ |
 | `session_idle.py` | ✅ 核心 | 远程暴露路径滑动刷新 WebUI session cookie（30min idle） | ✅ |
-| `e2ee.py` | ✅ 核心 | 纯 ASGI；mobile remote E2EE 请求解密（pair token / JSON body）：解密后的正文经 `receive` 交给下游，内容类型改为 `application/json`、长度与明文一致；会话与配对令牌放入 `scope["state"]`（路由里读作 `request.state`）；解密失败 400；活跃请求 sliding refresh session TTL | ✅ |
+| `e2ee.py` | ✅ 核心 | 纯 ASGI；对携带 `X-E2EE-Session` 的每个请求打开配对令牌帧与 JSON 体信封（只收已封的体，明文体拒绝），解密后的正文经 `receive` 交给下游，内容类型改为 `application/json`、长度与明文一致，并在 `send` 上以 `SealedResponse` 封住响应（JSON 整体、事件流逐事件，路由无须知道 E2EE）；会话与配对令牌放入 `scope["state"]`（路由里读作 `request.state`）；未知会话在到达任何处理器前 409 `e2ee_session_unknown`；解密失败 400；活跃请求 sliding refresh session TTL | ✅ |
 | `auth.py` | ✅ 核心 | HTTP 单租户认证；local loopback 跳过 ingress DB；注入 admission_path/trust_zone/pair token/`pair_bound_chat_id` | ✅ |
 | `ws_auth.py` | ✅ 核心 | WebSocket ASGI 握手鉴权，注入 `scope.state.user_id` 与 pair 绑定 | ✅ |
 | `auth_audit.py` | ✅ 核心 | Auth 审计 JSONL（`auth.py` 在非回环认证时写入）；建目录、轮转、写入任一步失败只记 ERROR 日志、从不抛出（审计故障不得改变认证结果，也不得把锁定上报变成 500） | ✅ |

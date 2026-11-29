@@ -2,27 +2,46 @@
 
 ## 架构概述
 
-Mobile remote E2EE 域：Curve25519 NaCl box 原语、daemon 持久密钥、内存会话注册表、JSON 响应包装与 SSE 帧加密。由 `app/middleware/e2ee.py` 与 `app/api/remote_access/router.py` 消费。
+Mobile remote E2EE 域：手机经 Quick Tunnel 等公网入口访问桌面时，路径上的隧道与中继看不到请求与响应的内容。协议是 `Noise_NK_25519_ChaChaPoly_SHA256`（prologue `myrm-remote-e2ee/2`），按公开发布的模式实现，官方测试向量直接适用：手机持有桌面静态公钥（扫码链接的 `#e2ee=` 片段），一次握手得到两个方向的传输密钥。NK 里发起方不带静态密钥，桌面不知道谁在连，会话由它携带的配对令牌授权；第二条握手消息的 `ee` 使每个会话对「桌面静态密钥日后泄漏」前向保密。
+
+握手之后，请求与响应都是帧：`LE64(计数器) ‖ ChaCha20-Poly1305(计数器, 关联数据, 明文)`，计数器同时是随机数，上限 2^53（浏览器里仍是精确整数）。HTTP 请求会重叠、会乱序，所以计数器随帧走，接收端用 65536 位的滑动窗口判重放，而不是数位置；窗口比 WireGuard 的 8192 宽，是为了让慢响应不会落到持续事件流推进的计数器后面。先判窗口、再验 MAC、最后才提交窗口，伪造的帧推不动窗口。关联数据是 `myrm-e2ee/2 \0 帧类别 \0 方法 \0 解码后的路径`：拿到一帧的中间人既不能重放（计数器），也不能把它指向另一个接口或当成另一类消息（上下文）。查询串不在关联数据里。
+
+加密只落在两个端点：`app/middleware/e2ee.py` 在路由之下打开请求（`X-E2EE-Pair-Token` 帧与 JSON 请求体信封），`sealed_response.py` 在 `send` 上封住响应（JSON 整体封一帧，`text/event-stream` 逐事件封一帧，事件名 `e2ee_frame`）。路由不必知道 E2EE，也就无从忘记。携带 `X-E2EE-Session` 的会话不放任何明文通过：非 JSON 也非事件流的响应换成一条已封的 500，不放行。未知会话（过期、被挤出、桌面重启）在到达任何处理器前得到明文 409 `e2ee_session_unknown`，页面重握手后原样重发。
+
+版本握手：握手请求缺版本或版本不符得到 HTTP 426（`Upgrade: myrm-e2ee/2`，详情 `e2ee_upgrade_required`，`supported: [2]`），旧页面据此提示重新载入。会话只在内存里，TTL 1 小时（活跃请求续期），最多 256 个，满了挤掉最久未用的；桌面重启即终止全部会话。
+
+两端靠 `shared/config/e2ee_noise_vectors.json`（官方 cacophony NK 向量 + 本实现生成的传输帧向量，含超过 2^32 与 2^53 − 1 的计数器、小写方法名、非 ASCII 路径）互证；浏览器一侧见 `myrm-agent-frontend/src/lib/e2ee/_ARCH.md`。
+
+## 已知限制
+
+- URL 的路径与查询串、状态码与响应头对路径上的中继可见；只有请求体与响应体是密文。查询串不被认证。
+- 带重定向的 POST 会失败：浏览器把同一帧重发到新路径，路径与已用过的计数器都对不上。
+- WebSocket 语音输入（`/ws/stt/*`）不在 E2EE 之内，其配对令牌仍在连接地址里。
+- 握手洪泛可以挤掉别人的会话（握手接口有 30 次/分钟限流）。
+- 空响应（204 等）没有可封的体，不被认证；流被路径上的一方截断，除了回合终止事件的看门狗之外无法察觉。
+- 不带桌面公钥的页面（例如从主屏幕图标重新打开的 PWA，地址里没有 `#e2ee=` 片段）按明文运行。
+- 配对令牌在页面首次载入的地址查询串里，载入后即从地址栏抹掉。
 
 ## 文件清单
 
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
-| `crypto.py` | 核心 | Curve25519 NaCl box 加解密（与 Paseo relay 加密格式兼容） | ✅ |
+| `crypto.py` | 核心 | X25519 密钥对、URL 安全 base64、会话 ID；`E2EECryptoError` 是本子包对非法密钥或密文唯一抛出的错误 | ✅ |
+| `noise.py` | 核心 | `Noise_NK_25519_ChaChaPoly_SHA256` 的两个角色（`-> e, es`、`<- e, ee`）、`split` 得到两个方向的 `TransportKeys`、`aead_seal` / `aead_open`（随机数 = 4 个零字节 + 小端 64 位计数器）；拒绝低阶公钥（共享密钥全零）；纯原语，无 I/O | ✅ |
+| `frames.py` | 核心 | 传输帧：`FrameSender`（计数器耗尽即停）、`FrameReceiver` 与 `ReplayWindow`、`FrameContext` / `FrameKind`（`body` / `pair` / `json` / `event`）；纯状态，无 I/O | ✅ |
 | `keystore.py` | 核心 | daemon 持久 X25519 密钥对（0600） | ✅ |
-| `session.py` | 核心 | E2EE 会话注册表（TTL 1h、上限 256 LRU 驱逐）+ pair/body 解密常量 | ✅ |
-| `response.py` | 核心 | remote API JSON 响应 E2EE 包装 | ✅ |
-| `sse.py` | 核心 | mobile attach SSE 帧加密 | ✅ |
+| `session.py` | 核心 | `E2EESession`（两个方向的帧、封装与打开、`{"v":2,"c":…}` 信封）、`E2EESessionStore`（由握手第一条消息建会话，会话 ID 放在第二条消息的加密载荷里；TTL、上限与续期）、中间件与路由共用的头、内容类型与版本常量 | ✅ |
+| `sealed_response.py` | 核心 | `SealedResponse`：封住一次 E2EE 请求的响应；JSON 整体缓冲后封一帧，事件流逐事件封帧，空体放行，其余内容类型换成已封的错误；响应头里描述明文的几项去掉并加 `Cache-Control: no-store` | ✅ |
 | `__init__.py` | 门面 | 对外 re-export 公共 API | ✅ |
 
 ## 模块依赖
 
 - 依赖 `app.config.settings`：keystore 持久化路径
-- 依赖 `app.schemas.responses`：response 标准 envelope
-- 被 `app/middleware/e2ee.py` 消费（HTTP 解密层，留于 middleware 根）
+- 依赖 `PyNaCl`（libsodium 绑定）：X25519 与 ChaCha20-Poly1305 原语
+- 被 `app/middleware/e2ee.py` 消费（HTTP 层的打开与封装，留于 middleware 根）
 - 被 `app/api/remote_access/router.py` 与 `app/api/agents/general_agent/active_sessions.py` 消费
 
 ## API 入口
 
-- `GET /api/v1/remote-access/e2ee/public-key`：daemon 公钥
-- `POST /api/v1/remote-access/e2ee/handshake`：`e2ee_hello` → `e2ee_ready` + sessionId
+- `GET /api/v1/remote-access/e2ee/public-key`：daemon 公钥、算法与协议版本
+- `POST /api/v1/remote-access/e2ee/handshake`：`e2ee_hello`（`version: 2`、`msg`）→ `e2ee_ready`（`msg`）；版本不符 426

@@ -13398,6 +13398,7 @@
   "e2ee": {
     "secured": "E2EE",
     "handshakeFailed": "E2EE failed",
+    "upgradeRequired": "Reload to update",
     "securityInfo": "Security Info",
     "algorithm": "Algorithm",
     "fingerprint": "Fingerprint",

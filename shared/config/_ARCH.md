@@ -23,6 +23,7 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 | `mcp_server_identity.json` | MCP 服务器显示名与它在工具名 `mcp__{server}__{tool}` 里的身份段：名字全是 ASCII 且折叠结果不超过 49 个字符的取折叠结果（与旧规则逐字相同），更长的 ASCII 名字取可读开头加折叠结果的哈希，其余加 6 位 FNV-1a 哈希后缀；含常见的中日韩名字、emoji、NFC 两种写法、纯分隔符名字、孤立代理项，以及 49/50/60 个字符的长名字、折叠后才越界的多种写法与刚好越过上界的混合名字 | [`test_server_identity.py`](../../myrm-agent-harness/tests/toolkits/mcp/test_server_identity.py) · [`mcpServerIdentity.test.ts`](../../myrm-agent-frontend/src/lib/utils/mcp-config/__tests__/mcpServerIdentity.test.ts) · 运行时不读 |
 | `media_generation_contract.json` | 生成媒体的结果形状与登记规则：图像模型清单、三个媒体工具的返回形状、聊天登记的条目形状，以及两端共同遵守的登记用例 | [`mediaGenerated.ts`](../../myrm-agent-frontend/src/lib/chat/mediaGenerated.ts) · [`imageModels.ts`](../../myrm-agent-frontend/src/lib/utils/media/imageModels.ts) · `ImageTaskCard` / `VideoTaskCard` 的结果解析 · 服务端 [`media_generated.py`](../../myrm-agent-server/app/services/agent/streaming_support/media_generated.py) 实现同一套登记规则，服务端只在测试里读这份文件，运行时不读 |
 | `chat_input_limits.json` | 用户在聊天里输入的文字，服务端允许的最大长度（按字符计）：`history_search_query`（侧栏会话搜索、Cmd+K 消息搜索、`@chat:` 选择器、共享上下文历史搜索共用）、`compact_focus_topic`（压缩上下文的聚焦主题）与 `advisor_question`（向会话顾问提的问题） | [`chat-history-search.ts`](../../myrm-agent-frontend/src/lib/constants/chat-history-search.ts) · [`compact-focus-topic.ts`](../../myrm-agent-frontend/src/lib/constants/compact-focus-topic.ts) · [`advisor-question.ts`](../../myrm-agent-frontend/src/lib/constants/advisor-question.ts) 据此给输入框限长、截断发出的文本 · 服务端只在测试里读它，运行时不读 |
+| `e2ee_noise_vectors.json` | 远程访问 E2EE 的两端共同遵守的字节：官方 cacophony 的 `Noise_NK_25519_ChaChaPoly_SHA256` 握手向量（逐条消息与握手哈希），以及由服务端实现生成的两个方向的传输密钥与 7 个传输帧（含大于 2^32 与 2^53 − 1 的计数器、小写方法名、非 ASCII 路径） | [`test_noise_nk.py`](../../myrm-agent-server/tests/remote_access/test_noise_nk.py) · [`test_e2ee_frames.py`](../../myrm-agent-server/tests/remote_access/test_e2ee_frames.py) · 前端 [`noise.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/noise.test.ts) · [`frames.test.ts`](../../myrm-agent-frontend/src/lib/e2ee/__tests__/frames.test.ts)（经 `e2eeVectors.ts` 读取）；运行时不读 |
 
 ## Kanban Blocked Reasons Contract
 
@@ -79,3 +80,13 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 
 上限按字符计（生僻汉字、emoji 算一个字符），浏览器的 `maxlength` 按 UTF-16 单位计，所以输入框只会更早停下，不会放行服务端拒收的文本；
 发出前的截断走 [`firstChars`](../../myrm-agent-frontend/src/lib/utils/firstChars.ts)，口径与服务端一致。改服务端上限或这份文件，都要让该测试保持通过。
+
+## E2EE Noise Vectors Contract
+
+远程访问的端到端加密写了两遍：服务端 [`app/remote_access/e2ee`](../../myrm-agent-server/app/remote_access/e2ee/_ARCH.md) 是桌面一侧（响应方），
+前端 [`src/lib/e2ee`](../../myrm-agent-frontend/src/lib/e2ee/_ARCH.md) 是手机一侧（发起方）。两边没有共享代码，字节对不上握手就不会成功，所以把对不对的标准写成数据：
+
+- `handshake`：官方 cacophony 测试向量（`source` 注明出处）。两端各自从给定的临时密钥与静态密钥出发，必须逐条复现全部 6 条消息与握手哈希，说明两份实现都是标准的 Noise NK，而不是只彼此相容。
+- `transport`：握手之后两个方向的传输密钥，与服务端实现按这两把密钥生成的 7 个帧（类别、方法、路径、计数器、明文、帧文本）。两端都必须能打开每一帧，并从同样的输入逐字节重新封出同一帧，覆盖关联数据的每一段与 JSON 能精确表示的两端边界（计数器 2^32 + 5 与 2^53 − 1）。
+
+改握手、帧格式或关联数据，两端的代码与这份文件要一起改，并让上表里的四个测试保持通过。

@@ -9,9 +9,10 @@ import {
   scheduleMobilePairRefresh,
   storeMobilePairToken,
 } from '../mobileRemote';
-import { BACKEND, jsonResponse, kit, NOW, pairToken, tokenExpiringIn } from './mobileRemoteKit';
+import { BACKEND, jsonResponse, NOW, pairToken, plainPage, tokenExpiringIn } from './mobileRemoteKit';
 
-vi.mock('@/lib/e2ee/client', async () => (await import('./mobileRemoteKit')).e2eeClientMock());
+vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
+vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
 vi.mock('@/lib/utils/apiConfig', async () => (await import('./mobileRemoteKit')).apiConfigMock());
 
 const STORAGE_KEY = 'mobile_pair_token';
@@ -30,7 +31,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   goTo('/mobile');
-  kit.loadStoredE2EESession.mockReturnValue(null);
+  plainPage();
   vi.stubGlobal('fetch', fetchMock);
 });
 
