@@ -7,7 +7,10 @@ Real business flow through the WebUI, no mocks and no API shortcut for the chat 
     -> the approval drawer's card names the target (role, name, ref) -> user presses Approve
     -> the click runs -> the page's own record shows that only the Beta row was removed.
 
-The page's record, not the model's account, decides whether the ref reached the element the model meant.
+The page's record, not the model's account, decides whether the ref reached the element the model meant. One approval is
+enough: the resumed run continues in the browser session it was parked in, so the approved ref still names its element.
+A second card means the session was lost and the model started the task again. When the run has ended, no approval of
+the chat is left waiting for a decision.
 
 Formal run::
 
@@ -18,10 +21,12 @@ Formal run::
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -36,14 +41,16 @@ from cdp_chat.support import (  # noqa: E402
     ensure_e2e_memory_disabled,
     ensure_e2e_yolo_mode,
     fetch_chat_messages,
+    fetch_config_value,
     get_e2e_api_url,
+    put_config_value,
     wait_e2e_backend_ready,
     wait_e2e_cdp_ready,
     wait_e2e_provider_ready,
 )
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 from e2e_live_flows._flow_base import FlowLogger  # noqa: E402
-from e2e_live_flows.browser_takeover_live_gate import ENABLE_BROWSER_JS, ENABLE_YOLO_JS  # noqa: E402
+from e2e_live_flows.browser_takeover_live_gate import ENABLE_BROWSER_JS  # noqa: E402
 from e2e_live_flows.browser_takeover_live_runner import run_browser_takeover_live_session  # noqa: E402
 
 from tests.api.agent.utils import check_e2e_errors  # noqa: E402
@@ -58,7 +65,7 @@ CARD_REF = re.compile(r"ref:\s*((?:f\d+)?e\d+)")
 # The final line the task asks for, with real row names (the instruction itself only has a placeholder after ``ROWS=``).
 FINAL_LINE = re.compile(r"ROWS\s*=\s*[A-Za-z]")
 TURN_TIMEOUT_SEC = 420.0
-MAX_CARDS = 3
+SETTLE_TIMEOUT_SEC = 30.0
 
 # The turn stops at an ``approval_required`` event. The app tells the user with a toast whose "Review Now" action opens the
 # approval drawer (the tool-approval queue of ordinary tool calls is not involved), so the user's first step is that action.
@@ -91,6 +98,25 @@ _APPROVE_JS = r"""(() => {
 })()"""
 
 
+def _pin_yolo_the_page_leaves_alone(api_url: str) -> None:
+    """Pin YOLO through the snake_case flag the server reads, and leave the page's camelCase flag off.
+
+    The server takes YOLO from either flag. With a non-HITL session preset the page turns its own flag off and writes the
+    config back once its config sync is ready, which can land while the turn runs. The server finds the run parked at the
+    approval by the config it was built with, so that write would make the resume build a new browser session.
+    """
+    ensure_e2e_yolo_mode(api_url=api_url)
+    pinned = {
+        **fetch_config_value("securityConfig", api_url=api_url),
+        "yoloModeEnabled": False,
+        "yoloModeEnabledAt": None,
+        "yoloModeTimeout": None,
+    }
+    put_config_value("securityConfig", pinned, api_url=api_url)
+    persisted = fetch_config_value("securityConfig", api_url=api_url)
+    assert persisted.get("yolo_mode_enabled") is True and persisted.get("yoloModeEnabled") is False, persisted
+
+
 def _task_prompt(page_url: str) -> str:
     return (
         f"Use the browser tools on the local page {page_url} . "
@@ -116,29 +142,71 @@ def _newest_turn(chat_id: str, api_url: str) -> tuple[str, str]:
     return str(replies[-1].get("content") or replies[-1].get("message") or ""), failure
 
 
+async def _finished_reply(chat_id: str, api_url: str) -> str | None:
+    """The reply once the turn has produced its final line; an error the turn stopped with skips or fails the test now."""
+    reply, failure = await asyncio.to_thread(_newest_turn, chat_id, api_url)
+    if FINAL_LINE.search(reply):
+        return reply
+    if failure:
+        # An error ends the turn for good: provider or environment trouble skips, anything else fails, now.
+        check_e2e_errors([{"type": "error", "error": failure}])
+    return None
+
+
+async def _card_on_screen(chat: McpChatSession) -> dict[str, object] | None:
+    card = await chat.evaluate(_CARD_JS, intent=EvaluateIntent.SYNC_PROBE)
+    return card if isinstance(card, dict) and card.get("ready") is True else None
+
+
 async def _approve_cards_until_reply(chat: McpChatSession, chat_id: str, api_url: str, log: FlowLogger) -> tuple[list[str], str]:
-    """The target-element line of every approval card the turn parked behind (opened from its toast, answered with Approve), and the reply."""
+    """The target-element line of the approval card the turn parked behind (opened from its toast, answered with Approve), and the reply.
+
+    A second card fails the test at once: it means the resumed run lost the session its click was parked in.
+    """
     cards: list[str] = []
     deadline = time.monotonic() + TURN_TIMEOUT_SEC
     while time.monotonic() < deadline:
-        reply, failure = await asyncio.to_thread(_newest_turn, chat_id, api_url)
-        if FINAL_LINE.search(reply):
+        if (reply := await _finished_reply(chat_id, api_url)) is not None:
             return cards, reply
-        if failure:
-            # An error ends the turn for good: provider or environment trouble skips, anything else fails, now.
-            check_e2e_errors([{"type": "error", "error": failure}])
-        card = await chat.evaluate(_CARD_JS, intent=EvaluateIntent.SYNC_PROBE)
-        if isinstance(card, dict) and card.get("ready") is True and len(cards) < MAX_CARDS:
-            cards.append(str(card.get("target") or ""))
-            log.emit(f"approval card {len(cards)} on screen: target={cards[-1]!r} page_tail={str(card.get('text'))[-300:]!r}")
+        card = await _card_on_screen(chat)
+        if card is not None:
+            target = str(card.get("target") or "")
+            assert not cards, (
+                f"a second approval card appeared ({target!r}) after the first ({cards[0]!r}) was approved: "
+                "the resumed run did not continue the click it was parked on"
+            )
+            cards.append(target)
+            log.emit(f"approval card on screen: target={target!r} page_tail={str(card.get('text'))[-300:]!r}")
             clicked = await chat.evaluate(_APPROVE_JS, intent=EvaluateIntent.SYNC_PROBE)
             assert isinstance(clicked, dict) and clicked.get("ok") is True, clicked
-            await asyncio.sleep(3.0)
+            # The card stays on screen while the resumed run streams: one approval is answered once, so wait until it goes.
+            while time.monotonic() < deadline and await _card_on_screen(chat) is not None:
+                if (reply := await _finished_reply(chat_id, api_url)) is not None:
+                    return cards, reply
+                await asyncio.sleep(1.0)
             continue
         # The toast lives for a few seconds: look for it on every tick, then give the drawer a moment to open.
         await chat.evaluate(_REVIEW_JS, intent=EvaluateIntent.SYNC_PROBE)
         await asyncio.sleep(1.0)
     raise AssertionError(f"the turn did not finish in {TURN_TIMEOUT_SEC:.0f}s after {len(cards)} approval card(s)")
+
+
+def _waiting_approvals(chat_id: str, api_url: str) -> list[str]:
+    """Ids of the chat's approvals that still wait for a decision."""
+    request = urllib.request.Request(f"{api_url.rstrip('/')}/api/v1/approvals?limit=100", headers={"Accept": "application/json"})
+    with urllib.request.urlopen(request, timeout=15.0) as response:
+        records = json.loads(response.read()).get("approvals", [])
+    return [str(record["id"]) for record in records if record.get("chat_id") == chat_id and record.get("status") == "PENDING"]
+
+
+async def _wait_until_no_approval_waits(chat_id: str, api_url: str) -> None:
+    """The drawer resumes the run first and settles the approval's record when that run has ended; none may wait after that."""
+    deadline = time.monotonic() + SETTLE_TIMEOUT_SEC
+    waiting = await asyncio.to_thread(_waiting_approvals, chat_id, api_url)
+    while waiting and time.monotonic() < deadline:
+        await asyncio.sleep(1.0)
+        waiting = await asyncio.to_thread(_waiting_approvals, chat_id, api_url)
+    assert not waiting, f"approval(s) {waiting} still wait for a decision {SETTLE_TIMEOUT_SEC:.0f}s after the approved run ended"
 
 
 async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger: E2EResourceLedger) -> str:
@@ -153,8 +221,6 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
         await chat.ensure_model_ready(timeout_sec=180.0)
         enabled = await chat.evaluate(ENABLE_BROWSER_JS, intent=EvaluateIntent.SYNC_PROBE)
         assert isinstance(enabled, dict) and enabled.get("ok") is True, enabled
-        await chat.evaluate(ENABLE_YOLO_JS, intent=EvaluateIntent.SYNC_PROBE)
-
         prompt = _task_prompt(lab.url)
         sent = await chat.send_message(prompt, prompt)
         chat_id = str(sent.get("started", {}).get("chatId") or sent.get("submit", {}).get("chatId") or "").strip()
@@ -176,6 +242,7 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
         assert saved and set(saved) == {VISITOR_NAME}, f"the name field reached the page as {saved}"
         listed = re.search(r"ROWS\s*=\s*([^;\n]+)", reply)
         assert listed and [name.strip(" .\"'`") for name in listed.group(1).split(",")] == REMAINING_ROWS, reply[-400:]
+        await _wait_until_no_approval_waits(chat_id, api_url)
         return chat_id
 
 
@@ -197,7 +264,7 @@ async def test_the_approval_card_names_the_native_ref_a_live_model_chose_and_app
     if not wait_e2e_cdp_ready(timeout_sec=45.0):
         pytest.fail("E2E Chrome CDP not ready: run ./myrm-dev ready --chrome")
 
-    ensure_e2e_yolo_mode()
+    _pin_yolo_the_page_leaves_alone(get_e2e_api_url())
     ensure_e2e_memory_disabled()
     if not wait_e2e_backend_ready(timeout_sec=90.0):
         pytest.fail("Backend not healthy before the native refs approval acceptance")
