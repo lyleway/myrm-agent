@@ -39,7 +39,7 @@ from tests.support.chrome_skill_hooks_approval import (
 )
 from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_turn
 from tests.support.chrome_skill_hooks_live_e2e import DONE_TOKEN, SkillChat, setup_file_read_chat
-from tests.support.chrome_skill_hooks_observe import transcript_text
+from tests.support.chrome_skill_hooks_observe import backend_log_since, transcript_text
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 
 _INGEST_TOOL = "wiki_ingest_tool"
@@ -74,6 +74,18 @@ def _raw_files(agent_id: str) -> int:
     stats = http_json("GET", f"{get_e2e_api_url()}/api/v1/wiki/stats?agent_id={agent_id}")
     assert isinstance(stats, dict), stats
     return int(stats["total_raw_files"])
+
+
+def _why_nothing_was_ingested(probe: SkillChat) -> str:
+    """Failure text for an approved ingestion that left the wiki unchanged: what the model was told and what the backend logged."""
+    api_url = get_e2e_api_url()
+    log = backend_log_since(api_url, probe.log_offset, limit=400)
+    about_it = "\n".join(line for line in log.splitlines() if re.search(r"wiki|ingest|raw|approv|denied|permission", line, re.I))
+    return (
+        "the approved file did not reach the wiki\n"
+        f"--- chat as stored ---\n{transcript_text(probe.chat_id, api_url)[:3000]}\n"
+        f"--- backend log lines about it ---\n{about_it[-3000:]}"
+    )
 
 
 def _setup(tmp_path: Path, ledger: E2EResourceLedger) -> SkillChat:
@@ -123,7 +135,7 @@ def test_a_file_outside_the_chat_folders_waits_for_approval_and_is_ingested_once
 
     _ask_to_ingest(probe, str(note), approve)
 
-    assert _raw_files(probe.agent_id) == raw_before + 1, "the approved file did not reach the wiki"
+    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
 
 
 @pytest.mark.chrome_e2e(
