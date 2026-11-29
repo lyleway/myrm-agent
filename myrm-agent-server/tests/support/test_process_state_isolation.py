@@ -16,9 +16,12 @@ from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind impo
     workspace_storage_fs_root_strict,
 )
 
+from app.config import deploy_mode
+from app.config.deploy_mode import DeployMode, get_deploy_mode
+from app.platform_utils.deployment_capabilities import get_deployment_capabilities
 from app.services.chat.compact import run as compact_run
 from app.services.chat.compact.run import CompactRun, get_compact_run
-from tests.support.process_state_isolation import forget_tasks_of_closed_loops
+from tests.support.process_state_isolation import deploy_mode_forgotten, forget_tasks_of_closed_loops
 
 
 def _task_left_pending_on_a_closed_loop() -> asyncio.Task[None]:
@@ -114,3 +117,58 @@ def test_a_test_leaves_a_compaction_run_in_the_registry() -> None:
 
 def test_the_test_after_it_finds_the_compaction_registry_empty() -> None:
     assert compact_run._runs == {}
+
+
+# Another pair: the first runs as a sandbox, which the deploy mode and the capabilities derived from it keep for the rest
+# of the process; the second, whose environment names the local mode, finds the local mode.
+def test_a_test_that_ran_as_a_sandbox_leaves_the_deploy_mode_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", "sandbox")
+
+    assert get_deploy_mode() is DeployMode.SANDBOX
+    assert get_deployment_capabilities().uses_cp_entitlements is True
+
+
+def test_the_test_after_it_finds_the_deploy_mode_its_environment_names(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", "local")
+
+    assert get_deploy_mode() is DeployMode.LOCAL
+    assert get_deployment_capabilities().uses_cp_entitlements is False
+
+
+def test_the_deploy_mode_is_forgotten_on_both_sides_of_a_block(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", "sandbox")
+    assert get_deploy_mode() is DeployMode.SANDBOX
+    monkeypatch.setenv("DEPLOY_MODE", "local")
+    assert get_deploy_mode() is DeployMode.SANDBOX
+    assert get_deployment_capabilities().uses_cp_entitlements is True
+
+    with deploy_mode_forgotten():
+        assert get_deploy_mode() is DeployMode.LOCAL
+        assert get_deployment_capabilities().uses_cp_entitlements is False
+        monkeypatch.setenv("DEPLOY_MODE", "sandbox")
+        assert get_deploy_mode() is DeployMode.LOCAL
+
+    assert get_deploy_mode() is DeployMode.SANDBOX
+    assert get_deployment_capabilities().uses_cp_entitlements is True
+
+
+def test_the_deploy_mode_is_forgotten_after_a_block_that_raised(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DEPLOY_MODE", "sandbox")
+
+    def run_block() -> None:
+        with deploy_mode_forgotten():
+            assert get_deploy_mode() is DeployMode.SANDBOX
+            raise RuntimeError("the block failed")
+
+    with pytest.raises(RuntimeError, match="the block failed"):
+        run_block()
+
+    monkeypatch.setenv("DEPLOY_MODE", "local")
+    assert get_deploy_mode() is DeployMode.LOCAL
+
+
+def test_a_plain_function_in_the_place_of_the_cached_deploy_mode_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(deploy_mode, "get_deploy_mode", lambda: DeployMode.SANDBOX)
+
+    with deploy_mode_forgotten():
+        assert deploy_mode.get_deploy_mode() is DeployMode.SANDBOX
