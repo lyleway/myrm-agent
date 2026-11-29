@@ -636,7 +636,7 @@ Object.defineProperty(window, 'RTCPeerConnection', {
 
 #### browser_interact_tool — steps[] 批量模式
 
-可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定。语义 DOM HITL 对每一步独立生效。
+可选 `steps[]` 在同一页面、同一 snapshot ref 集上顺序执行多步交互，减少 LLM 往返。单步模式仍用 `action` + `ref`；批量模式省略顶层 `action`/`ref`，每步独立指定。语义 DOM HITL 对每一步都会判定，但只有第 1 步可以向人询问：恢复审批会让整个工具调用从第 1 步重跑，第 2 步起才询问的话，前面的步骤（如「保存」「加入购物车」）会被执行两次。第 2 步起遇到高风险步骤时，这一步不执行，在它的位置写 `Step N (action ref): [APPROVAL_NEEDED] …`（要求单独调用 `browser_interact_tool` 且不带 `steps`），其后还有未执行步骤时再补一行 `[BATCH_HALTED: Remaining N steps were not run.]`，批量到此结束。
 
 #### browser_interact_tool — 坐标模式 (Visual Mode)
 
@@ -779,7 +779,7 @@ browser_ask_human_tool(reason=...)              → browser_human_handover → A
 
 ### 语义级 DOM 高危动作拦截 (Semantic DOM Guard)
 
-在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。
+在 **BrowserSession.interact**（覆盖 `browser_interact_tool` 与 `browser_execute_script` 内 `session.interact()`）的 click/dblclick 执行前，基于目标元素的 ARIA role 和标签（无障碍名称，没有名称的 `div` 按钮取它显示的文字）进行语义风险分类。匹配五大高危类别（destructive/financial/account/admin/publish）时，通过 LangGraph `interrupt()` 强制触发 HITL 审批，无论当前权限配置如何。`browser_execute_script_tool` 执行期间通过 `BrowserSession._hitl_caller_tool` 将 HITL/audit 的 `tool_name` 归因到脚本入口（`finally` 复位）。脚本无法等人审批（中断会让脚本展开，恢复后前面的步骤又会重跑），所以脚本计划内（`utils/runtime/user_control.py::in_plan`）这条通路不调用 `interrupt()`：高风险步骤记一条 DENY 审计并抛 `ScriptApprovalRequiredError`，脚本即使捕获它，后续每一步也被拒绝；输出注明此前步骤已执行，这一步须放到脚本之外由人审批（见 §14）。`browser_interact_tool` 的批量 `steps[]` 是同一类问题：只有第 1 步可以调用 `interrupt()`，第 2 步起的步骤在 `following_earlier_steps()` 内执行，高风险步骤记一条 DENY 审计并抛 `BatchApprovalRequiredError`，由批量写成 `[APPROVAL_NEEDED]` 并结束（`tools/interact.py`）。
 
 **browser_manage evaluate**：L1 默认 `browser_evaluate` → DENY（`core/security/types/rules.py` 的 `DEFAULT_RULESET`）；经 YOLO/allowlist 放行后，L2 变异 JS（`.click()`、`submit()`、`innerHTML=` 等；网络写操作按 `method` 字面量判定——POST/PUT/PATCH/DELETE，不限于 `fetch(`、与选项顺序和键是否加引号无关——以及 `sendBeacon(`）经 `classify_js_eval_risk` 仍走 HITL；只读表达式（如 `document.title`）直接执行。识别只看表达式里的字面量：运行时才算出的方法名（`{method: m}`）、有副作用的 GET、WebSocket 发送都不在识别范围，该闸门减少误操作，不是对抗恶意页面的边界。WebUI `high_risk_dom_action` 审批卡展示 `tool_input.expression`（zh/en `jsExpression`）。
 

@@ -3,6 +3,7 @@
 [INPUT]
 - common::mark_untrusted (POS: unified browser output security boundary; credential redaction + untrusted-content wrapping)
 - tools.download_actions::describe_downloads_since (POS: agent-facing text of the download actions)
+- tools.semantic_dom_hitl::BatchApprovalRequiredError, following_earlier_steps (POS: a batch step after the first cannot ask a person)
 - session.browser_session::BrowserSession (POS: browser session aggregate root; semantic guard in interact)
 
 [OUTPUT]
@@ -11,12 +12,15 @@
 [POS]
 browser_interact tool for element interactions. Two modes: ref-based (via BrowserSession.interact
 with Semantic DOM HITL) and coordinate-based (via BrowserSession.interact_at for canvas/rich-editor
-pages). This tool adds download detection for click/dblclick in both modes.
+pages). This tool adds download detection for click/dblclick in both modes. A batch (`steps`) runs its steps in
+order; only its first step may ask a person for approval, because resuming an approval runs the call again from the
+first step. A later step that needs approval is not run and ends the batch with a notice.
 """
 
 from __future__ import annotations
 
 import logging
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 from langchain.tools import tool
@@ -25,6 +29,7 @@ from pydantic import BaseModel, Field
 from ..exceptions import RefNotFoundError
 from .common import mark_untrusted
 from .download_actions import describe_downloads_since
+from .semantic_dom_hitl import BatchApprovalRequiredError, following_earlier_steps
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -196,7 +201,15 @@ def create_interact_tool(session: BrowserSession) -> BaseTool:
             page = session.get_active_page()
             for index, step in enumerate(steps, start=1):
                 url_before = page.url if page else ""
-                step_result = await _run_single(step.action, step.ref, step.text, step.verify_goal)
+                try:
+                    # Only the first step may ask a person: resuming an approval runs the batch again from step 1.
+                    with following_earlier_steps() if index > 1 else nullcontext():
+                        step_result = await _run_single(step.action, step.ref, step.text, step.verify_goal)
+                except BatchApprovalRequiredError as needs_approval:
+                    lines.append(f"Step {index} ({step.action} {step.ref}): {needs_approval}")
+                    if index < len(steps):
+                        lines.append(f"[BATCH_HALTED: Remaining {len(steps) - index} steps were not run.]")
+                    break
                 lines.append(f"Step {index} ({step.action} {step.ref}): {step_result}")
 
                 # Post-action navigation guard: halt subsequent steps if page navigated
