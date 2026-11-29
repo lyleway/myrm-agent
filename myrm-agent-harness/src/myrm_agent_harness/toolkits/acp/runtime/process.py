@@ -2,7 +2,8 @@
 
 Every way a run can end (EOF, an error, a cancelled task, an abandoned stream, a timeout) leaves through the
 ``spawn_managed_process`` context, which stops a process that is still running. Stopping is idempotent and runs to
-completion even when the task awaiting it is cancelled again, so a stopped run never leaves an agent behind.
+completion even when the task awaiting it is cancelled again, and a stop that is cancelled itself (the event loop
+closes) sends the SIGKILL at once, so a stopped run never leaves an agent behind.
 
 [INPUT]
 - psutil (POS: lists the processes a stopped agent started, including those that left its process group)
@@ -201,7 +202,8 @@ class ManagedProcess:
         Safe to call repeatedly.
 
         The stop runs as its own task and is shielded from the caller, so cancelling the caller does not leave
-        the process half-stopped.
+        the process half-stopped. A stop that is cancelled itself, as a closing event loop does, sends the SIGKILL
+        at once instead of after the grace period.
         """
         if self._process.returncode is not None:
             return
@@ -232,6 +234,12 @@ class ManagedProcess:
         _signal_strays(strays, signal.SIGTERM)
         try:
             await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
+        except asyncio.CancelledError:
+            # Callers cannot cancel this task (``terminate`` shields it); only a closing event loop does. Nobody waits
+            # out the grace period then, so what ignored the SIGTERM is ended now rather than left running.
+            _signal_group(pid, _KILL)
+            _signal_strays(strays, _KILL)
+            raise
         except TimeoutError:
             logger.warning("managed_process_ignored_sigterm pid=%d", pid)
             _signal_group(pid, _KILL)
