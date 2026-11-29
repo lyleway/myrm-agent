@@ -247,21 +247,38 @@ async def test_a_task_without_a_workspace_works_in_the_default_one(
     assert pool.turn_workspaces == [str(get_workspace_root())]
 
 
-async def test_the_pool_is_built_from_the_users_own_agent_config_and_keeps_the_sessions_of_the_task(
+async def test_the_pool_is_built_from_the_users_agent_config_and_keeps_the_sessions_of_the_task(
     setup: _Setup, store: SqlAlchemyKanbanStore, task: KanbanTask
 ) -> None:
-    setup.configs.external_agents_dict = {"agents": [{"name": "claude", "command": "claude", "permissionMode": "allow_all"}]}
+    setup.configs.external_agents_dict = {"agents": [{"name": "claude", "command": "claude", "args": ["-p"]}]}
     setup.serve(ScriptedPool(playing(_text("Done."))))
 
     await _run(store, task)
 
     (built,) = setup.pools_built
-    # The mode is the user's to give: the run neither tightens nor loosens what Settings say.
-    assert built["agent_cfgs"] == [{"name": "claude", "command": "claude", "permissionMode": "allow_all"}]
+    assert built["agent_cfgs"] == [{"name": "claude", "command": "claude", "args": ["-p"], "permissionMode": "safe"}]
     assert built["memory_agent_id"] == "default"
     session_store = built["session_store"]
     assert type(session_store).__name__ == "TaskCliSessionStore"
     assert session_store._owner_id == task.task_id
+
+
+@pytest.mark.parametrize("configured", ["allow_all", "safe", "something-new", None])
+async def test_every_agent_of_the_pool_is_held_to_safe_whatever_mode_settings_give_it(
+    setup: _Setup, store: SqlAlchemyKanbanStore, task: KanbanTask, configured: str | None
+) -> None:
+    claude: dict[str, object] = {"name": "claude", "command": "claude"}
+    if configured is not None:
+        claude["permissionMode"] = configured
+    setup.configs.external_agents_dict = {
+        "agents": [claude, {"name": "codex", "command": "codex", "permissionMode": "allow_all"}]
+    }
+    setup.serve(ScriptedPool(playing(_text("Done."))))
+
+    await _run(store, task)
+
+    (built,) = setup.pools_built
+    assert [(cfg["name"], cfg["permissionMode"]) for cfg in built["agent_cfgs"]] == [("claude", "safe"), ("codex", "safe")]
 
 
 async def test_the_saved_policy_can_refuse_the_task_before_any_agent_is_started(

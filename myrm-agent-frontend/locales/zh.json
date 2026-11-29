@@ -15101,7 +15101,7 @@
         "permissionMode": "权限模式",
         "permissionAllowAll": "完全自主",
         "permissionSafe": "先询问",
-        "permissionHintAsk": "修改文件、执行命令或访问网络之前，会先在对话里请你审批。完全自主则替它全部放行。",
+        "permissionHintAsk": "修改文件、执行命令或访问网络之前，会先在对话里请你审批。完全自主则替它全部放行。交给它的看板任务，不论哪种模式都会先请你审批。",
         "permissionHintUnrestricted": "这个程序我们无法限制其权限，两种模式下它都按自己的权限规则运行。",
         "enabled": "启用",
         "save": "保存",

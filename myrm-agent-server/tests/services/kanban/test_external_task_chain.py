@@ -77,7 +77,8 @@ def _the_users_agent(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -
                     "type": "cli",
                     "command": str(fake_claude.command),
                     "args": ["-p", "--output-format", "stream-json"],
-                    "permissionMode": "safe",
+                    # What Settings give the agent for the chats the user sits in; a task does not run under it.
+                    "permissionMode": "allow_all",
                     "timeout": 20,
                 }
             ]
@@ -103,6 +104,16 @@ async def test_the_cli_is_started_in_the_workspace_with_the_task_and_how_to_fini
     assert _QUERY in call["prompt"]
     assert "When you finish" in call["prompt"]
     assert call["resume"] is None
+
+
+async def test_the_cli_is_started_asking_before_it_acts_whatever_mode_settings_give_the_agent(
+    fake_claude: FakeClaude, store: SqlAlchemyKanbanStore, task: KanbanTask, workspace: Path
+) -> None:
+    await run_module.run_on_external_agent(store, task, _QUERY, workspace_root=str(workspace))
+
+    argv = fake_claude.only_call()["argv"]
+    assert argv[argv.index("--permission-mode") + 1] == "default"
+    assert "bypassPermissions" not in argv
 
 
 async def test_the_next_run_of_the_task_resumes_the_conversation_the_task_row_remembers(

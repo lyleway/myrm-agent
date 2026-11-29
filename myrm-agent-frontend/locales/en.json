@@ -15101,7 +15101,7 @@
         "permissionMode": "Permission Mode",
         "permissionAllowAll": "Full Autonomy",
         "permissionSafe": "Ask first",
-        "permissionHintAsk": "It asks you before it changes files, runs commands or reaches the network, as an approval in the chat. Full Autonomy approves everything for it.",
+        "permissionHintAsk": "It asks you before it changes files, runs commands or reaches the network, as an approval in the chat. Full Autonomy approves everything for it. Board tasks handed to it always ask first, in either mode.",
         "permissionHintUnrestricted": "This program is not one we can restrict, so it keeps its own permission behavior in either mode.",
         "enabled": "Enabled",
         "save": "Save",
