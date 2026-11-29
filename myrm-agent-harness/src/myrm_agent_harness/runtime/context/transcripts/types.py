@@ -8,6 +8,7 @@
 - CanonicalToolCall: Normalized tool invocation entity.
 - CanonicalTranscriptTurn: High-fidelity normalized conversational turn.
 - TranscriptParseResult: Aggregated session parse result.
+- arguments_of: What an agent sent a tool as the arguments of a canonical call.
 
 [POS]
 runtime/context/transcripts/types.py
@@ -26,6 +27,13 @@ class CanonicalTurnRole(StrEnum):
     USER = "user"
     ASSISTANT = "assistant"
     SYSTEM = "system"
+
+
+def arguments_of(value: object) -> dict[str, object]:
+    """``value`` as the arguments of a call: an object as it is, anything else kept under ``value`` rather than dropped."""
+    if isinstance(value, dict):
+        return dict(value)
+    return {} if value is None else {"value": value}
 
 
 @dataclass(frozen=True, slots=True)

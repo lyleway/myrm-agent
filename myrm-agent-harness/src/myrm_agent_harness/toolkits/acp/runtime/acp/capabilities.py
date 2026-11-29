@@ -29,6 +29,8 @@ class AgentCapabilities:
     image_prompts: bool = False
     # ``loadSession``: ``session/load`` continues a stored session and replays its history as updates.
     load_session: bool = False
+    # ``sessionCapabilities.list``: ``session/list`` lists the sessions the agent keeps, so a host need not scan its files.
+    list_sessions: bool = False
     # ``sessionCapabilities.resume``: ``session/resume`` continues a stored session without replaying it.
     resume_session: bool = False
     # ``sessionCapabilities.close``: ``session/close`` frees an open session.
@@ -52,6 +54,7 @@ class AgentCapabilities:
         return cls(
             image_prompts=prompts is not None and bool(prompts.image),
             load_session=bool(advertised.load_session),
+            list_sessions=sessions is not None and sessions.list is not None,
             resume_session=sessions is not None and sessions.resume is not None,
             close_session=sessions is not None and sessions.close is not None,
             mcp_http=mcp is not None and bool(mcp.http),

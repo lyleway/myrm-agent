@@ -18,6 +18,7 @@ from acp.schema import (
     SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
     SessionCloseCapabilities,
+    SessionListCapabilities,
     SessionResumeCapabilities,
 )
 
@@ -295,6 +296,7 @@ class TestAcpRuntimeLifecycle:
                     prompt_capabilities=PromptCapabilities(image=True),
                     session_capabilities=SessionCapabilities(
                         close=SessionCloseCapabilities(),
+                        list=SessionListCapabilities(),
                         resume=SessionResumeCapabilities(),
                         additional_directories=SessionAdditionalDirectoriesCapabilities(),
                     ),
@@ -302,12 +304,17 @@ class TestAcpRuntimeLifecycle:
                 AgentCapabilities(
                     image_prompts=True,
                     load_session=True,
+                    list_sessions=True,
                     resume_session=True,
                     close_session=True,
                     additional_directories=True,
                 ),
             ),
             (AdvertisedCapabilities(load_session=True), AgentCapabilities(load_session=True)),
+            (
+                AdvertisedCapabilities(session_capabilities=SessionCapabilities(list=SessionListCapabilities())),
+                AgentCapabilities(list_sessions=True),
+            ),
             (
                 AdvertisedCapabilities(
                     session_capabilities=SessionCapabilities(
@@ -319,7 +326,14 @@ class TestAcpRuntimeLifecycle:
             (AdvertisedCapabilities(), AgentCapabilities()),
             (None, AgentCapabilities()),
         ],
-        ids=["everything", "load-only", "additional-directories-only", "nothing-advertised", "no-capabilities"],
+        ids=[
+            "everything",
+            "load-only",
+            "list-only",
+            "additional-directories-only",
+            "nothing-advertised",
+            "no-capabilities",
+        ],
     )
     async def test_ensure_connection_records_what_the_agent_advertised(
         self, advertised: AdvertisedCapabilities | None, expected: AgentCapabilities

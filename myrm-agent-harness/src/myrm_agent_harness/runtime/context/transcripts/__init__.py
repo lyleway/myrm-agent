@@ -5,14 +5,16 @@
 - .path_remapper::SandboxPathRemapper, remap_path_string
 - .tool_compactor::ToolOutputCompactor, compact_tool_output
 - .claude_parser::ClaudeTranscriptParser
-- .codex_parser::CodexTranscriptParser
+- .hermes_parser::HermesTranscriptParser
 
 [OUTPUT]
-- High-fidelity transcript importers for Claude Code and Codex CLI.
+- High-fidelity transcript parsers for Claude Code and Hermes.
 
 [POS]
 runtime/context/transcripts/__init__.py
-Subsystem entrance for cross-assistant continuous conversation migration.
+Subsystem entrance for cross-assistant continuous conversation migration. The agents' own conversation lists
+(``sessions``, ``session_sources``) are imported from their modules: they start the agents' processes, and a user of
+the parsers alone should not pay for that.
 """
 
 from __future__ import annotations
@@ -25,7 +27,6 @@ from myrm_agent_harness.toolkits.memory.strategies.clean_reducer import (
 )
 
 from .claude_parser import ClaudeTranscriptParser
-from .codex_parser import CodexTranscriptParser
 from .hermes_parser import HermesTranscriptParser
 from .path_remapper import SandboxPathRemapper, remap_path_string
 from .tool_compactor import ToolOutputCompactor, compact_tool_output
@@ -46,7 +47,6 @@ __all__ = [
     "ToolOutputCompactor",
     "compact_tool_output",
     "ClaudeTranscriptParser",
-    "CodexTranscriptParser",
     "HermesTranscriptParser",
     "CleanTranscriptReducer",
     "CleanTurn",

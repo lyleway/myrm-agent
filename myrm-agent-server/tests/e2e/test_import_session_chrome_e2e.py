@@ -122,7 +122,6 @@ def test_import_session_http_lifecycle_e2e() -> None:
         method="POST",
         data={
             "raw_content": _SAMPLE_HERMES_TRANSCRIPT,
-            "source_hint": "hermes",
         },
     )
     assert import_resp is not None, "API returned empty response"

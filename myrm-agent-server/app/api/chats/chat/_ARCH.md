@@ -16,7 +16,7 @@
 | `session_access_roots.py` | 路由 | 会话目录授权端点：`POST /{chat_id}/session-access-roots`（桌面拖拽授权；可写危险根、部署边界外的路径等被服务端拒绝的授权答 403）与 `PATCH`（撤销）；路径按原文使用、不去空白（名字以空格结尾的文件夹授予与撤销的是它本身），撤销只撤路径点名的那个根（已被删除的文件夹仍按原路径撤销，指向文件的路径不撤销装着它的文件夹），请求模型只拒绝全空白的路径（422） | ✅ |
 | `fork.py` | 模块 | Fork conversation from specific message index；`full_clone` 且请求带 `isolate_workspace`（或父会话已在隔离副本里工作）时，分支按父会话已提交的状态切出自己的 git worktree 并在响应里返回 `isolation`；切不出全部副本则丢弃刚建的分支并 409（`fork-not-isolated`）；`acceptance_verifier` 分支不隔离，仍看父会话的目录。 | ✅ |
 | `handoff.py` | 模块 | Web→Channel handoff API. | ✅ |
-| `import_session.py` | 模块 | 跨工具（Claude Code / Codex / Hermes）历史会话纯净转录本导入与即刻续聊 API，支持文件上传与文本流解析，自动脱敏并保持静态 Prompt Cache 前缀；转录自带的 cwd 不可信，过宽或不存在时丢弃（回到会话自己的沙箱工作区），显式 `target_workspace` 过宽则 400 | ✅ |
+| `import_session.py` | 模块 | 粘贴或上传的转录本（JSONL 或纯文本）纯净导入与即刻续聊 API，支持文件上传与文本流解析，自动脱敏并保持静态 Prompt Cache 前缀；转录自带的 cwd 不可信，过宽或不存在时丢弃（回到会话自己的沙箱工作区），显式 `target_workspace` 过宽则 400 | ✅ |
 | `rewind.py` | 模块 | Rewind conversation to before a user message; optional `scope` (conversation/files/both) reverts file snapshots and returns reverted-file details. Answers 409 while a turn holds the chat, an IM turn is running in it, or the gateway is draining. | ✅ |
 | `messages.py` | 模块 | Message search (FTS5), paginated loading, focus-flush, turn outline (`GET /{chat_id}/outline`), export (metadata + messages without the system's wake notices + agentInfo + toolCallDetails + usageSummary + toolSummary + full-structure secret redaction). | ✅ |
 | `export_helpers.py` | 模块 | Chat export 数据载荷聚合（工具统计/工具详情/智能体元数据）与凭据脱敏：整个载荷（含字典键）按字段名遮蔽，超深容器换成标记而不是原样导出；工具参数在拼成一行摘要之前先按字段名遮蔽。 | ✅ |
