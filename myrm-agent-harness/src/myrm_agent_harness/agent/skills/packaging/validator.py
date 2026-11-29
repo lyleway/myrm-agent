@@ -6,6 +6,7 @@
 - agent.skills.market.sanitizer::SKILL_MD_FILE (POS: Provides is_blocked_file, sanitize_skill_files.)
 - backends.skills.scanning.zip_extract::MAX_ZIP_ENTRY_COUNT (POS: Framework-level ZIP security utility for archive limits.)
 - backends.skills.scanning.archive_security::is_executable_binary_content (POS: Canonical archive-security contract and executable signature detection.)
+- utils.zip_member::read_declared_size (POS: reads SKILL.md holding the allocation to the size its entry declares)
 
 [OUTPUT]
 - SkillPackageInfo: class — Skill Package Info
@@ -36,6 +37,7 @@ from myrm_agent_harness.backends.skills.scanning.archive_security import (
     log_archive_security_violation,
 )
 from myrm_agent_harness.backends.skills.scanning.zip_extract import MAX_ZIP_ENTRY_COUNT
+from myrm_agent_harness.utils.zip_member import read_declared_size
 
 logger = logging.getLogger(__name__)
 
@@ -229,7 +231,7 @@ def validate_skill_zip(zip_content: bytes) -> SkillPackageInfo:
                 errors.append(f"缺少必需的 {SKILL_MD_FILE} 文件")
             else:
                 try:
-                    skill_md_content = zf.read(skill_md_path).decode("utf-8")
+                    skill_md_content = read_declared_size(zf, skill_md_path).decode("utf-8")
                     info = parse_skill_md(skill_md_content)
                     description = info.description
                     version = info.version

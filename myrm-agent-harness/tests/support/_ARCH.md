@@ -81,6 +81,8 @@ Pytest-only helpers, not shipped in the harness wheel: process teardown and mark
 | `test_llm_endpoint_env.py` | Unit | The plugin names exactly the endpoint and version variables of the provider table, leaves credentials alone, and is registered in every run | — |
 | `test_sse_shutdown_flag.py` | Unit | Unit tests for `sse_shutdown_flag` (flag clearing + missing-flag no-op) | — |
 | `test_host_clock.py` | Unit | The pin holds the clock eight hours ahead of UTC (local offset and `tm_gmtoff`), puts the zone variable and the host's zone back even when the block raises, raises `RuntimeError` without running the block when the clock did not move (a stand-in `time.localtime` that always answers UTC), and leaves the clock alone where `time.tzset` is missing | — |
+| `allocation_peak.py` | Core | `peak_allocation(call)`: runs a call and returns its result with the most memory it held at once (Python allocations), for tests that hold a reader to a size it was told | ✅ |
+| `zip_fixtures.py` | Core | ZIP archives for the unpacking and reading tests: ordinary containers and the hostile ones a page or an upload can serve (zero-run bombs, header forgery, `claim_only_prefix`, `padded_member_lie`: a member whose headers agree on a small size while its stream inflates to far more) | ✅ |
 
 ## Key Dependencies
 

@@ -2,6 +2,7 @@
 
 [INPUT]
 - state_archive.models (POS: manifest, limits, typed errors)
+- utils.zip_member::read_declared_size (POS: reads the manifest holding the allocation to the size its entry declares)
 
 [OUTPUT]
 - read_manifest: Validate structure/safety and return the manifest without extracting payload.
@@ -22,6 +23,8 @@ import stat
 import zipfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
+
+from myrm_agent_harness.utils.zip_member import read_declared_size
 
 from .models import (
     ARCHIVE_FORMAT,
@@ -62,7 +65,7 @@ def read_manifest(archive: Path, limits: ArchiveLimits | None = None) -> Archive
                 raise ArchiveVerificationError(ArchiveErrorCode.MISSING_MANIFEST, "Archive has no manifest")
             if manifest_info.file_size > DEFAULT_MAX_MANIFEST_BYTES:
                 raise ArchiveVerificationError(ArchiveErrorCode.BAD_MANIFEST, "Manifest is unreasonably large")
-            manifest = ArchiveManifest.from_json(zf.read(MANIFEST_NAME))
+            manifest = ArchiveManifest.from_json(read_declared_size(zf, manifest_info))
             _check_manifest(manifest, infos, bounds)
             return manifest
     except zipfile.BadZipFile as exc:
