@@ -15,6 +15,7 @@ from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
 from myrm_agent_harness.agent.middlewares.replan_middleware import (
+    REPLAN_LIMIT_TYPE,
     ReplanMiddleware,
     _per_tool_errors_var,
     reset_replan_attempts,
@@ -126,6 +127,25 @@ async def test_the_failure_over_the_limit_reports_it_once_whatever_the_error_len
 @pytest.mark.asyncio
 async def test_a_failure_under_the_limit_reports_no_limit() -> None:
     msg = await _replan_result("e" * 600, earlier_failures=0)
+
+    events = await _events(msg)
+
+    assert [event["type"] for event in events] == [AgentEventType.TASKS_STEPS.value]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "sentence",
+    [
+        f"{ENGINE_LIMIT_OPEN}{REPLAN_LIMIT_TYPE} exceeded ({_MAX_ATTEMPTS}). Stop trying to use this tool.",
+        "Tool call limit exceeded. Do not call 'web_fetch_tool' again.",
+    ],
+    ids=["the_replan_loops", "langchains"],
+)
+@pytest.mark.parametrize("before", [0, 600, 3000])
+async def test_a_failure_whose_error_quotes_a_limit_sentence_reports_no_limit(before: int, sentence: str) -> None:
+    """A test run or a search result can print the sentence; only the call that reaches the limit reports it."""
+    msg = await _replan_result("e" * before + sentence, earlier_failures=0)
 
     events = await _events(msg)
 

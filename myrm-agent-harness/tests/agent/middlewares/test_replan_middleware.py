@@ -8,6 +8,8 @@ from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
 from myrm_agent_harness.agent.middlewares.replan_middleware import (
+    ENGINE_LIMIT_KWARG,
+    REPLAN_LIMIT_TYPE,
     ReplanMiddleware,
     _per_tool_errors_var,
     get_replan_error_summary,
@@ -191,6 +193,8 @@ async def test_awrap_tool_call_exceeds_max_attempts(middleware):
     assert result.tool_call_id == "call_err_limit"
     assert result.status == "error"
     assert "Engine limit reached: max_replan_attempts exceeded" in result.content
+    # The stream reads the limit from this field, so the wire value is pinned here.
+    assert result.additional_kwargs[ENGINE_LIMIT_KWARG] == "max_replan_attempts" == REPLAN_LIMIT_TYPE
     assert get_replan_error_summary()["bash_code_execute_tool"] == 3
 
 
@@ -269,8 +273,12 @@ def _failing_request(name: str = "bash_code_execute_tool") -> ToolCallRequest:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("earlier_failures", [0, 3], ids=["first_failure", "failure_over_the_limit"])
-async def test_the_result_carries_the_category_a_tool_error_declares(middleware, earlier_failures):
+@pytest.mark.parametrize(
+    ("earlier_failures", "limit"),
+    [(0, {}), (3, {ENGINE_LIMIT_KWARG: REPLAN_LIMIT_TYPE})],
+    ids=["first_failure", "failure_over_the_limit"],
+)
+async def test_the_result_carries_the_category_a_tool_error_declares(middleware, earlier_failures, limit):
     """The executor attaches it, but this middleware answers the call first; the tool's own hint is not attached."""
     _per_tool_errors_var.set({"bash_code_execute_tool": earlier_failures})
     blocked = ToolError(
@@ -284,7 +292,7 @@ async def test_the_result_carries_the_category_a_tool_error_declares(middleware,
 
     result = await middleware.awrap_tool_call(_failing_request(), handler)
 
-    assert result.additional_kwargs == {"error_category": "guardrail_blocked"}
+    assert result.additional_kwargs == {"error_category": "guardrail_blocked", **limit}
     assert type(result.additional_kwargs["error_category"]) is str
 
 

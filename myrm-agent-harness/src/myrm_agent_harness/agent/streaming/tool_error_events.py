@@ -2,6 +2,7 @@
 
 [INPUT]
 - agent.errors.fault_side::FaultSide, classify_tool_fault_side (POS: Deterministic fault-side attribution.  Pure functions — no I/O, no side effects.)
+- agent.middlewares.replan_middleware::ENGINE_LIMIT_KWARG (POS: Dynamic replan loop; the result that stops a tool for good names the limit it reports under this key)
 - agent.streaming.step_builder::get_step_key (POS: Agent step data builder. Constructs frontend display data from tool names and arguments with per-tool-type customization.)
 - agent.streaming.types::AgentEventType (POS: Streaming module core type definitions.)
 - core.security.model_directed_notes::user_facing_text (POS: where a failed tool result stops being written for a person and starts being written for the model)
@@ -12,8 +13,9 @@
 
 [POS]
 Error half of the ToolMessage → business event conversion. The error step and the engine-limit event show the
-same text: the part of the result written for a person, scrubbed before it is cut. The limit is read from the
-whole result, because the sentence that names it is a note for the model and is not shown.
+same text: the part of the result written for a person, scrubbed before it is cut. The limit comes from the field
+the replan loop writes on its result or, for LangChain's tool-call limit, which has none, from the sentence that
+result opens with; a tool's own error text that quotes either sentence reports no limit.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from collections.abc import Iterator
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.errors.fault_side import FaultSide, classify_tool_fault_side
+from myrm_agent_harness.agent.middlewares.replan_middleware import ENGINE_LIMIT_KWARG
 from myrm_agent_harness.agent.streaming.step_builder import get_step_key
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.security.model_directed_notes import user_facing_text
@@ -33,17 +36,16 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 logger = get_agent_logger(__name__)
 
 _USER_ERROR_MAX_CHARS = 500
-# Scrubbing costs time linear in its input and only the first _USER_ERROR_MAX_CHARS reach the person, so it reads a
-# bounded head that leaves room for a token that begins inside the shown part and ends after it.
+# Cutting the notes and scrubbing cost time linear in their input and only the first _USER_ERROR_MAX_CHARS reach the
+# person, so both read a bounded head that leaves room for a token that begins inside the shown part and ends after it.
 _SCRUB_WINDOW_CHARS = 2000
-_ENGINE_LIMIT_MARKERS = (
-    ("Tool call limit exceeded", "max_tool_calls"),
-    ("max_replan_attempts exceeded", "max_replan_attempts"),
-)
+# LangChain's tool-call limit result has no field that names the limit, only the sentence it opens with.
+_TOOL_CALL_LIMIT_OPEN = "Tool call limit exceeded"
+_TOOL_CALL_LIMIT_TYPE = "max_tool_calls"
 
 
 def tool_error_events(msg: ToolMessage, tool_name: str, message_id: str) -> Iterator[dict[str, object]]:
-    """The error step event of *msg*, then an engine-limit event when its text reports a run limit."""
+    """The error step event of *msg*, then an engine-limit event when it reports a run limit."""
     content = str(msg.content) if msg.content else ""
     logger.warning(" Tool execution failed [%s]: %s", tool_name, content[:300] or "Unknown error")
     shown = _user_visible_error(content)
@@ -78,7 +80,7 @@ def tool_error_events(msg: ToolMessage, tool_name: str, message_id: str) -> Iter
 
     yield event
 
-    if limit_type := _engine_limit_type(content):
+    if limit_type := _engine_limit_type(msg, content):
         yield {
             "type": AgentEventType.ENGINE_LIMIT_REACHED.value,
             "data": {
@@ -99,13 +101,20 @@ def _user_visible_error(content: str) -> str:
     Cutting first would leave a credential that straddles the cut too short to be recognised, and its first
     characters would stay readable.
     """
-    head = user_facing_text(content)[:_SCRUB_WINDOW_CHARS]
+    head = user_facing_text(content, _SCRUB_WINDOW_CHARS)
     return scrub_sensitive_info(head)[:_USER_ERROR_MAX_CHARS] or "Unknown error"
 
 
-def _engine_limit_type(content: str) -> str | None:
-    """The run limit *content* reports, or ``None``."""
-    return next((limit_type for marker, limit_type in _ENGINE_LIMIT_MARKERS if marker in content), None)
+def _engine_limit_type(msg: ToolMessage, content: str) -> str | None:
+    """The run limit *msg* reports, or ``None``.
+
+    A tool's own error text can quote either limit sentence anywhere, so only the field the replan loop writes and
+    the sentence LangChain's result opens with count.
+    """
+    limit = msg.additional_kwargs.get(ENGINE_LIMIT_KWARG)
+    if isinstance(limit, str) and limit:
+        return limit
+    return _TOOL_CALL_LIMIT_TYPE if content.startswith(_TOOL_CALL_LIMIT_OPEN) else None
 
 
 def _error_category_value(raw: object) -> str:

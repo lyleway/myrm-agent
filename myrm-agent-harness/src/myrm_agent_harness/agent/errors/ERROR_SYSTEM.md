@@ -51,8 +51,8 @@ event_handlers._handle_tool_result()  ← 事件转换层
     │ 检测 status=="error"，交给 tool_error_events.tool_error_events()
     │ 发送 TASKS_STEPS 事件（step_key="{tool_name}_tool_error", status="error", tool_call_id=msg.tool_call_id）
     │   error 是用户可见文本：剪掉写给模型的备注（model_directed_notes.user_facing_text）→ 前 2,000 字符脱敏 → 截 500 字符
-    │ 限额：按完整原文判定（Tool call limit exceeded / max_replan_attempts exceeded），另发 ENGINE_LIMIT_REACHED 事件，
-    │   其 message 与 error 是同一段文本
+    │ 限额：认结果自带的 engine_limit 字段（Replan 停止句）或以 Tool call limit exceeded 开头的 LangChain 限额句，
+    │   另发 ENGINE_LIMIT_REACHED 事件，其 message 与 error 是同一段文本；工具错误文本里引用这些句子不算
     │ fault_side 归因：ToolMessage.error_category（ToolErrorCategory）→ classify_tool_fault_side()
     │   - guard/guardrail 类（pii_guard/estop/loop_guard/guardrail_blocked 等）→ owner（用户内容/配置触发）
     │   - 审批拒绝类：policy_denied（策略拒绝）→ owner；user_declined（用户拒绝）、approval_timeout（审批超时没人回答）→ unknown（不归咎任何一方，前端不显示归因标签）

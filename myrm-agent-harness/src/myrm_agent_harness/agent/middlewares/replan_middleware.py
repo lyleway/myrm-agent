@@ -10,13 +10,17 @@ to the LLM for self-correction instead of crashing the agent loop.
 
 [OUTPUT]
 - ReplanMiddleware: Catches tool execution errors and triggers a replan loop.
+- ENGINE_LIMIT_KWARG: the ``additional_kwargs`` key under which a result names the run limit it reports
+- REPLAN_LIMIT_TYPE: the limit a result reports once a tool has failed more often than the loop allows
 
 [POS]
 Dynamic Replan Loop Middleware. Per-tool error counting prevents unrelated
 tool successes from resetting the counter for a persistently failing tool.
 It answers a failed call before the executor reads the exception, so the result carries the
 ``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the right side; the tool's
-``user_hint`` is addressed to the model and stays in the text only.
+``user_hint`` is addressed to the model and stays in the text only. The result that stops a tool for good names
+its limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit from that field and not from words in the
+tool's own error text.
 """
 
 import logging
@@ -34,6 +38,9 @@ from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_O
 from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 
 logger = logging.getLogger(__name__)
+
+ENGINE_LIMIT_KWARG = "engine_limit"
+REPLAN_LIMIT_TYPE = "max_replan_attempts"
 
 _per_tool_errors_var: ContextVar[dict[str, int] | None] = ContextVar("replan_per_tool_errors", default=None)
 
@@ -107,7 +114,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
             )
             error_content = (
                 f"ToolExecutionError: {error}\n\n"
-                f"{ENGINE_LIMIT_OPEN}max_replan_attempts exceeded ({self.max_attempts}). "
+                f"{ENGINE_LIMIT_OPEN}{REPLAN_LIMIT_TYPE} exceeded ({self.max_attempts}). "
                 "Stop trying to use this tool."
             )
             return ToolMessage(
@@ -115,7 +122,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
                 name=tool_name,
                 tool_call_id=request.tool_call["id"],
                 status="error",
-                additional_kwargs=_failure_kwargs(error),
+                additional_kwargs={**_failure_kwargs(error), ENGINE_LIMIT_KWARG: REPLAN_LIMIT_TYPE},
             )
 
         tool_args = request.tool_call.get("args", {})
@@ -192,6 +199,8 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
 
 
 __all__ = [
+    "ENGINE_LIMIT_KWARG",
+    "REPLAN_LIMIT_TYPE",
     "ReplanMiddleware",
     "get_max_consecutive_replan_errors",
     "get_replan_error_summary",

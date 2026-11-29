@@ -77,10 +77,6 @@ NON_RETRYABLE_ERRORS = (
 )
 
 
-
-
-
-
 def is_non_retryable(e: Exception, tool_name: str) -> bool:
     """Check if exception should not be retried."""
     from langgraph.errors import GraphInterrupt
@@ -307,8 +303,6 @@ def check_trust_attenuation(tool_name: str) -> str | None:
     )
 
 
-
-
 # ---------------------------------------------------------------------------
 # PII guard helpers
 # ---------------------------------------------------------------------------
@@ -358,7 +352,10 @@ def check_tool_params_pii(tool_name: str, tool_args: dict[str, object]) -> str |
 
 
 def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str) -> tuple[ToolMessage, str]:
-    """Check tool result for PII, optionally redacting. Returns (result, text)."""
+    """Check tool result for PII, optionally redacting. Returns (result, text).
+
+    A redacted result keeps its ``additional_kwargs``: the stream reads the failure category and the run limit there.
+    """
     policy = get_privacy_policy()
     if not policy.enabled:
         return result, result_text
@@ -405,6 +402,7 @@ def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str)
             name=tool_name,
             tool_call_id=result.tool_call_id,
             status=result.status,
+            additional_kwargs=result.additional_kwargs,
         )
     elif processed != result_text:
         result = ToolMessage(
@@ -412,6 +410,7 @@ def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str)
             name=tool_name,
             tool_call_id=result.tool_call_id,
             status=result.status,
+            additional_kwargs=result.additional_kwargs,
         )
         result_text = processed
 
@@ -431,14 +430,3 @@ def run_content_validation(result_text: str, tool_name: str) -> ValidationResult
     if validation is not None and not validation.is_valid:
         return validation
     return None
-
-
-# ---------------------------------------------------------------------------
-# Hook failure helpers
-# ---------------------------------------------------------------------------
-
-
-
-
-
-
