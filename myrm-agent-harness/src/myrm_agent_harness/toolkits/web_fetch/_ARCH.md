@@ -38,6 +38,15 @@ No module of this package loads the browser toolkit or a browser-driver package 
 
 When both tools are mounted: read-only pages → `web_fetch_tool` (CORE); interactive flows → browser tools (EXTENDED). Guidance lives in the Dynamic Hint on `browser_navigate_tool` (`browser/tools/navigate.py`), not System Prompt; the Schema Weaver drops it when `web_fetch_tool` is not mounted, and the `web_fetch_tool` description never mentions browser tools, so it stays correct when none is mounted. Loop Guard provides symmetric fallback suggestions. See `toolkits/browser/BROWSER_SYSTEM.md` §web_fetch 与 browser 分工.
 
+## Deliberate defaults
+
+Each default below was measured against its alternative and kept; the numbers are the reason, so a change to one of them is judged by repeating the same measurement, not by taste.
+
+- **L1 presents Chrome (TLS fingerprint and default headers), not a declared bot identity** (`fetchers/bounded_get.py`). Declaring `Mozilla/5.0 (compatible; <bot>)` without the Chrome TLS fingerprint fetched 56 instead of 59 of 70 home pages and 86 instead of 94 of 122 deep links at L1 (9 lost for good, 3 gained), while the datacentre-egress numbers that could show a gain do not exist. The platform fast paths (WeChat, Bilibili, X, YouTube) send the headers their endpoints require either way.
+- **robots.txt is not consulted.** The tool reads the pages a user asked the agent to read, one request each, as a browser tab would; it is not a crawler. Obeying robots.txt would have refused 12 of the 98 pages that L1 and the browser add-on delivered on the measured corpus, and `mp.weixin.qq.com/robots.txt` ends in `Disallow: /`, which would refuse the WeChat articles the tool description advertises. Firecrawl's single-page scrape and the Crawl4AI and Scrapling crawlers do not check by default either (per their source and documentation). An explicit refusal by the origin (HTTP 403 or 429, a WAF challenge) is what the tool honours: the page is reported to the model as `blocked by site` with trusted guidance not to retry through other tools, identities or mirrors (`processing/full_content_delivery.py`).
+- **Hidden-text filtering stays at the structural rules** (`hidden`, `aria-hidden`, inline `display:none` and `visibility:hidden`). Extending it to inline `opacity:0`, `sr-only` class names, transparent colour, off-screen position and zero font size deletes real content: on 14 common pages it removed the linear.app headline block (1,559 characters, 18.1%) and 642 characters (22.5%) of openai.com. Injection defence is the untrusted-content wrapper around every page body, not text filtering.
+- **No query-conditioned extraction.** A page is returned whole under one shared budget, with the complete text saved for `file_read_tool`. Selecting passages by embedding and rerank tied extraction to cloud models and did not select better passages, so it is not part of the tool.
+
 ## Key Dependencies
 
 - `httpx`
