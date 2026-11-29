@@ -3,8 +3,8 @@
 Real business flow through the WebUI, no mocks and no API shortcut for the chat turn:
 
     user sends a task about a local lab page -> live model snapshots the page and acts on its elements by their native refs
-    -> the click on one of three identical "Remove" buttons parks behind the approval card
-    -> the card the user reads names the target (role, name, ref) -> user presses Approve
+    -> the click on one of three identical "Remove" buttons parks behind an approval: a toast offers "Review Now"
+    -> the approval drawer's card names the target (role, name, ref) -> user presses Approve
     -> the click runs -> the page's own record shows that only the Beta row was removed.
 
 The page's record, not the model's account, decides whether the ref reached the element the model meant.
@@ -60,17 +60,31 @@ FINAL_LINE = re.compile(r"ROWS\s*=\s*[A-Za-z]")
 TURN_TIMEOUT_SEC = 420.0
 MAX_CARDS = 3
 
-# What the user sees: a pending card with an Approve button, and the text of the page it is on.
-_CARD_JS = """(() => {
-  const queueLen = Number(window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.()?.queueLen ?? 0);
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const approve = buttons.some((btn) => /Approve|批准/.test((btn.textContent || '').trim()));
-  return { ready: approve && queueLen > 0, text: document.body?.innerText || '' };
+# The turn stops at an ``approval_required`` event. The app tells the user with a toast whose "Review Now" action opens the
+# approval drawer (the tool-approval queue of ordinary tool calls is not involved), so the user's first step is that action.
+_REVIEW_JS = r"""(() => {
+  const toast = Array.from(document.querySelectorAll('[data-sonner-toast]')).find((el) => (el.textContent || '').includes('high_risk_dom_action'));
+  const review = toast && Array.from(toast.querySelectorAll('button')).find((btn) => /^(Review Now|立即审批)$/.test((btn.textContent || '').trim()));
+  if (!review) return { ok: false };
+  review.click();
+  return { ok: true };
 })()"""
 
-_APPROVE_JS = """(() => {
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const approve = buttons.find((btn) => /Approve|批准/.test((btn.textContent || '').trim()));
+# The open drawer's card: its own Approve button (not "Approve All"), and its target-element line (role, name, ``ref: eN``),
+# read from the card around that button so that a ref the model wrote in the chat cannot stand in for it.
+_CARD_JS = r"""(() => {
+  const drawerOpen = window.__MYRM_E2E_CHAT__?.isApprovalDrawerOpen?.() === true;
+  const approve = Array.from(document.querySelectorAll('button')).find((btn) => /^(Approve|批准)$/.test((btn.textContent || '').trim()));
+  const isRefBadge = (span) => /^ref:\s*(?:f\d+)?e\d+$/.test((span.textContent || '').trim());
+  let refBadge;
+  for (let scope = approve?.parentElement; scope && !refBadge; scope = scope.parentElement) {
+    refBadge = Array.from(scope.querySelectorAll('span')).find(isRefBadge);
+  }
+  return { ready: drawerOpen && Boolean(approve), target: refBadge?.parentElement?.innerText ?? '', text: document.body?.innerText || '' };
+})()"""
+
+_APPROVE_JS = r"""(() => {
+  const approve = Array.from(document.querySelectorAll('button')).find((btn) => /^(Approve|批准)$/.test((btn.textContent || '').trim()));
   if (!approve) return { ok: false };
   approve.click();
   return { ok: true };
@@ -103,7 +117,7 @@ def _newest_turn(chat_id: str, api_url: str) -> tuple[str, str]:
 
 
 async def _approve_cards_until_reply(chat: McpChatSession, chat_id: str, api_url: str, log: FlowLogger) -> tuple[list[str], str]:
-    """The text of the page at every approval card the turn parked behind (each answered with the Approve button), and the reply."""
+    """The target-element line of every approval card the turn parked behind (opened from its toast, answered with Approve), and the reply."""
     cards: list[str] = []
     deadline = time.monotonic() + TURN_TIMEOUT_SEC
     while time.monotonic() < deadline:
@@ -115,13 +129,15 @@ async def _approve_cards_until_reply(chat: McpChatSession, chat_id: str, api_url
             check_e2e_errors([{"type": "error", "error": failure}])
         card = await chat.evaluate(_CARD_JS, intent=EvaluateIntent.SYNC_PROBE)
         if isinstance(card, dict) and card.get("ready") is True and len(cards) < MAX_CARDS:
-            cards.append(str(card.get("text")))
-            log.emit(f"approval card {len(cards)} on screen: ref={CARD_REF.search(cards[-1])}")
+            cards.append(str(card.get("target") or ""))
+            log.emit(f"approval card {len(cards)} on screen: target={cards[-1]!r} page_tail={str(card.get('text'))[-300:]!r}")
             clicked = await chat.evaluate(_APPROVE_JS, intent=EvaluateIntent.SYNC_PROBE)
             assert isinstance(clicked, dict) and clicked.get("ok") is True, clicked
             await asyncio.sleep(3.0)
             continue
-        await asyncio.sleep(2.0)
+        # The toast lives for a few seconds: look for it on every tick, then give the drawer a moment to open.
+        await chat.evaluate(_REVIEW_JS, intent=EvaluateIntent.SYNC_PROBE)
+        await asyncio.sleep(1.0)
     raise AssertionError(f"the turn did not finish in {TURN_TIMEOUT_SEC:.0f}s after {len(cards)} approval card(s)")
 
 
@@ -150,12 +166,12 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
         saved = [event.get("name") for event in lab.events_of("save")]
         removed = [event.get("row") for event in lab.events_of("remove")]
         print(f"E2E_PAGE_RECORD: saved={saved} removed={removed} cards={len(cards)} chat_id={chat_id}", flush=True)
-        print(f"E2E_CARD_TEXT: {cards[0][-400:]!r}" if cards else "E2E_CARD_TEXT: none", flush=True)
+        print(f"E2E_CARD_TARGETS: {cards!r}", flush=True)
 
         assert cards, "the model never reached the high-risk click, so no approval card was shown"
-        shown = CARD_REF.search(cards[0])
-        assert shown, f"the approval card shows no native ref: {cards[0][-400:]!r}"
-        assert "Remove" in cards[0], f"the approval card does not name the Remove button: {cards[0][-400:]!r}"
+        removal = next((target for target in cards if "Remove" in target), "")
+        assert removal, f"no approval card names the Remove button: {cards!r}"
+        assert CARD_REF.search(removal), f"the approval card shows no native ref: {removal!r}"
         assert removed == [TARGET_ROW], f"the approved ref removed {removed}, wanted only {TARGET_ROW}"
         assert saved and set(saved) == {VISITOR_NAME}, f"the name field reached the page as {saved}"
         listed = re.search(r"ROWS\s*=\s*([^;\n]+)", reply)
