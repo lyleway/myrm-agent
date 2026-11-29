@@ -27,8 +27,11 @@ from app.core.memory.adapters.policy import (
 )
 from app.database.dto import CommandBindingConfig
 from app.database.repositories.uow import UnitOfWork
+from app.services.agent.profile.profile_mutation import command_bindings_from_request
 
 if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
     from app.database.models.agent import AgentProfileSnapshot
 
 logger = logging.getLogger(__name__)
@@ -46,29 +49,18 @@ def _repo(uow: UnitOfWork) -> _AgentRepositoryPort:
     return cast(_AgentRepositoryPort, uow.agent_repo)
 
 
+def _session(uow: UnitOfWork) -> AsyncSession:
+    if uow.session is None:
+        raise RuntimeError("UnitOfWork must be used within an async context manager")
+    return uow.session
+
+
 def _normalize_str_list(value: object) -> list[str]:
     if value is None:
         return []
     if isinstance(value, list):
         return [str(x) for x in value]
     return []
-
-
-def _command_bindings_from_request(
-    raw: list[CommandBindingConfig] | None,
-) -> list[CommandBinding] | None:
-    if not raw:
-        return None
-    return [
-        CommandBinding(
-            command_name=b.command_name,
-            skill_ids=tuple(b.skill_ids),
-            description=b.description,
-            aliases=tuple(b.aliases),
-            instruction=b.instruction,
-        )
-        for b in raw
-    ] or None
 
 
 def mutable_snapshot_data(profile: AgentProfile) -> dict[str, object]:
@@ -205,7 +197,7 @@ def _command_bindings_from_snapshot(raw: object) -> list[CommandBinding] | None:
     for item in raw:
         if isinstance(item, dict):
             configs.append(CommandBindingConfig.model_validate(item))
-    return _command_bindings_from_request(configs)
+    return command_bindings_from_request(configs)
 
 
 def updates_from_snapshot_data(agent: AgentProfile, data: dict[str, object]) -> dict[str, object]:
@@ -276,7 +268,7 @@ class ProfileSnapshotService:
                 reason=reason,
                 created_at=datetime.now(timezone.utc),
             )
-            uow_instance.session.add(snapshot)
+            _session(uow_instance).add(snapshot)
 
             stmt = (
                 select(AgentProfileSnapshot.id)
@@ -284,11 +276,11 @@ class ProfileSnapshotService:
                 .order_by(AgentProfileSnapshot.created_at.desc())
                 .offset(_SNAPSHOT_RETENTION)
             )
-            result = await uow_instance.session.execute(stmt)
+            result = await _session(uow_instance).execute(stmt)
             ids_to_delete = result.scalars().all()
             if ids_to_delete:
                 del_stmt = delete(AgentProfileSnapshot).where(AgentProfileSnapshot.id.in_(ids_to_delete))
-                await uow_instance.session.execute(del_stmt)
+                await _session(uow_instance).execute(del_stmt)
 
             return snapshot_id
 
@@ -306,7 +298,7 @@ class ProfileSnapshotService:
 
         async with UnitOfWork() as uow:
             stmt = select(func.count()).select_from(AgentProfileSnapshot).where(AgentProfileSnapshot.agent_id == agent_id)
-            result = await uow.session.execute(stmt)
+            result = await _session(uow).execute(stmt)
             return int(result.scalar_one())
 
     @staticmethod
@@ -325,7 +317,7 @@ class ProfileSnapshotService:
                 )
                 .limit(limit)
             )
-            result = await uow.session.execute(stmt)
+            result = await _session(uow).execute(stmt)
             return list(result.scalars().all())
 
     @staticmethod
@@ -341,7 +333,7 @@ class ProfileSnapshotService:
                 .order_by(AgentProfileSnapshot.created_at.desc())
                 .limit(1)
             )
-            result = await uow.session.execute(stmt)
+            result = await _session(uow).execute(stmt)
             snapshot = result.scalars().first()
             if not snapshot:
                 return False
@@ -363,7 +355,7 @@ class ProfileSnapshotService:
                 AgentProfileSnapshot.id == snapshot_id,
                 AgentProfileSnapshot.agent_id == agent_id,
             )
-            result = await uow.session.execute(stmt)
+            result = await _session(uow).execute(stmt)
             snapshot = result.scalars().first()
             if not snapshot:
                 return False
