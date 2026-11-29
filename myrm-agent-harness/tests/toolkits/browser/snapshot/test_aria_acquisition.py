@@ -64,6 +64,7 @@ class _Page:
         layer_error: Exception | None = None,
         snapshot_error: Exception | None = None,
         time_origin: float | Exception = 1700.5,
+        viewport_error: Exception | None = None,
     ) -> None:
         self.text = text
         self.passwords = passwords
@@ -73,6 +74,7 @@ class _Page:
         self.layer_error = layer_error
         self.snapshot_error = snapshot_error
         self.time_origin = time_origin
+        self.viewport_error = viewport_error
         self.snapshots: list[tuple[str, dict[str, object]]] = []
         self.probed: list[str] = []
         self.scripts: list[str] = []
@@ -93,6 +95,8 @@ class _Page:
                 raise self.time_origin
             return self.time_origin
         if expression == _VIEWPORT_SCRIPT:
+            if self.viewport_error is not None:
+                raise self.viewport_error
             return [0, 40, 1280, 720]
         raise AssertionError(f"unexpected script: {expression}")
 
@@ -343,6 +347,14 @@ class TestOutcome:
         assert page.snapshots[0][1]["boxes"] is True
         assert bbox is not None
         assert (bbox.x, bbox.y, bbox.viewport_y) == (10, 60, 20)
+
+    async def test_a_viewport_that_cannot_be_read_leaves_the_boxes_out_and_keeps_the_refs(self) -> None:
+        page = _Page(self._BUTTON, viewport_error=RuntimeError("context destroyed"))
+
+        capture = await _capture(page, include_bbox=True)
+
+        assert capture.refs["e1"].bbox is None
+        assert capture.refs["e1"].name == "Go"
 
     async def test_the_document_is_told_apart_by_its_time_origin(self) -> None:
         capture = await _capture(_Page("- document [ref=e1]", time_origin=1700.5))

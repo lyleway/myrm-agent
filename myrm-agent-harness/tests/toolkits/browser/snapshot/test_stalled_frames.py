@@ -7,6 +7,7 @@ by ``tests/toolkits/browser/test_stalled_iframe_real_browser.py``.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import TYPE_CHECKING, Literal, Self, cast
 
 import pytest
@@ -32,8 +33,9 @@ def short_patience(monkeypatch: pytest.MonkeyPatch) -> None:
 class _Holder:
     """The element that holds a frame; it keeps its inline `visibility` (value, priority) the way the page would."""
 
-    def __init__(self, mark: tuple[str, str] = ("", "")) -> None:
+    def __init__(self, mark: tuple[str, str] = ("", ""), *, show_error: Exception | None = None) -> None:
         self.mark = mark
+        self.show_error = show_error
         self.touched = False
         self.disposed = False
 
@@ -42,6 +44,8 @@ class _Holder:
         if arg is None:
             previous, self.mark = list(self.mark), ("hidden", "important")
             return previous
+        if self.show_error is not None:
+            raise self.show_error
         self.mark = (arg[0], arg[1])
         return None
 
@@ -58,12 +62,14 @@ class _Frame:
         holder: _Holder | None = None,
         holder_error: Exception | None = None,
         detached: bool = False,
+        evaluate_error: Exception | None = None,
     ) -> None:
         self.stuck = stuck
         self.parent_frame = parent
         self.holder = holder or _Holder()
         self.holder_error = holder_error
         self.detached = detached
+        self.evaluate_error = evaluate_error
         self.asked = 0
 
     def is_detached(self) -> bool:
@@ -71,6 +77,8 @@ class _Frame:
 
     async def evaluate(self, expression: str) -> int:
         self.asked += 1
+        if self.evaluate_error is not None:
+            raise self.evaluate_error
         if self.stuck:
             await asyncio.Event().wait()
         return 0
@@ -167,6 +175,28 @@ class TestHiddenStalledFrames:
 
         async with hidden_stalled_frames(cast("Page", _Page([frame]))) as hidden:
             assert hidden == 0
+
+    async def test_a_frame_that_went_away_while_asked_is_not_a_stuck_one(self) -> None:
+        frame = _Frame(evaluate_error=RuntimeError("Frame was detached"))
+
+        async with hidden_stalled_frames(cast("Page", _Page([frame]))) as hidden:
+            assert hidden == 0
+
+        assert frame.asked == 1
+        assert not frame.holder.touched
+
+    async def test_a_style_that_cannot_be_put_back_is_logged_and_the_holder_is_still_released(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        holder = _Holder(show_error=RuntimeError("holder is gone"))
+        frame = _Frame(stuck=True, holder=holder)
+
+        with caplog.at_level(logging.DEBUG, logger=stalled_frames.logger.name):
+            async with hidden_stalled_frames(cast("Page", _Page([frame]))) as hidden:
+                assert hidden == 1
+
+        assert holder.disposed
+        assert "Could not put back the style" in caplog.text
 
     async def test_a_detached_frame_is_not_asked(self) -> None:
         frame = _Frame(stuck=True, detached=True)

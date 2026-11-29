@@ -51,15 +51,18 @@ async def _act_on_ref(
     ref: str = "e0",
     page: AsyncMock | None = None,
     frame: AsyncMock | None = None,
+    frame_error: Exception | None = None,
     outcome: str = "settled",
 ) -> tuple[str, AsyncMock]:
     """Run one action on a ref of a mocked page whose element lives in ``frame`` (the main frame when None).
 
-    Returns the answer and the settle it asked for.
+    ``frame_error`` makes the element's frame unreadable. Returns the answer and the settle it asked for.
     """
     page = page or AsyncMock(spec=Page)
     locator = AsyncMock()
     locator.element_handle.return_value.owner_frame.return_value = frame
+    if frame_error is not None:
+        locator.element_handle.side_effect = frame_error
     page.locator.return_value = locator
     interactor = make_interactor(page, {ref: RefInfo(role="textbox", name="field")})
 
@@ -94,6 +97,14 @@ async def test_an_action_in_an_iframe_waits_in_that_frame() -> None:
     _, settle = await _act_on_ref("click", ref="f2e5", frame=iframe)
 
     settle.assert_awaited_once_with(iframe)
+
+
+async def test_an_element_whose_frame_cannot_be_read_waits_in_the_page() -> None:
+    page = AsyncMock(spec=Page)
+
+    _, settle = await _act_on_ref("click", page=page, frame_error=RuntimeError("element detached"))
+
+    settle.assert_awaited_once_with(page)
 
 
 async def test_an_answer_says_so_when_the_wait_hit_its_cap() -> None:

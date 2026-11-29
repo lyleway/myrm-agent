@@ -36,6 +36,36 @@ async def test_interact_exception_tab_closed():
 
 
 @pytest.mark.asyncio
+async def test_a_tab_whose_state_cannot_be_read_is_taken_for_closed() -> None:
+    page = AsyncMock(spec=Page)
+    page.is_closed.side_effect = RuntimeError("connection lost")
+    locator = AsyncMock()
+    locator.click.side_effect = Exception("TargetClosedError")
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {"e0": RefInfo(role="button", name="B")})
+
+    answer = await interactor.interact("click", "e0")
+
+    assert "The browser tab was closed or detached" in answer
+
+
+@pytest.mark.asyncio
+async def test_a_tab_that_closes_while_the_ref_is_looked_up_is_answered_not_reported_as_a_missing_ref() -> None:
+    page = AsyncMock(spec=Page)
+    page.is_closed.return_value = True
+    locator = AsyncMock()
+    locator.wait_for.side_effect = Exception("Target page, context or browser has been closed")
+    page.locator.return_value = locator
+    interactor = make_interactor(page, {"e0": RefInfo(role="button", name="B")})
+
+    answer = await interactor.interact("click", "e0")
+
+    assert "The browser tab was closed or detached" in answer
+    assert interactor.metrics.total_failures == 0
+    locator.click.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_interact_target_closed_on_open_page_is_reraised_with_one_warning():
     page = AsyncMock(spec=Page)
     page.is_closed.return_value = False

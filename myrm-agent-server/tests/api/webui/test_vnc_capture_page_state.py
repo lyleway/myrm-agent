@@ -45,8 +45,8 @@ async def test_returns_the_tree_and_url_of_the_active_page() -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "session",
-    [None, object(), _session_on(None)],
-    ids=["no browser session", "not a browser session", "no active page"],
+    [None, object(), MagicMock(spec=BrowserSession), _session_on(None)],
+    ids=["no browser session", "not a browser session", "no tab controller", "no active page"],
 )
 async def test_nothing_to_capture_gives_empty_state(session: object | None) -> None:
     capture = AsyncMock()

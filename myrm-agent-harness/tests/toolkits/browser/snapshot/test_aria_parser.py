@@ -156,6 +156,8 @@ class TestNames:
             ('"plain"', "plain"),
             (r'"tab\tnew\nline"', "tab\tnew\nline"),
             (r'"\x41"', "A"),
+            # JSON cannot spell `\x`, so the whole name is decoded escape by escape.
+            (r'"\x41\u00e9\n\q"', "Aé\nq"),
             ("'it''s'", "it's"),
             ("bare", "bare"),
             ('"', '"'),

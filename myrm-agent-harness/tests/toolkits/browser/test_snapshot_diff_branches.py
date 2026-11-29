@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
+import logging
 from dataclasses import dataclass
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
+import pytest
+
+from myrm_agent_harness.toolkits.browser.session import snapshot_diff
 from myrm_agent_harness.toolkits.browser.session.snapshot_diff import (
     _IDENTICAL_NOTICE,
     DiffOutput,
@@ -281,3 +286,51 @@ class TestSnapshotDiffEngine:
         assert "Save Changes Immediately" in output.diff_text
         assert output.additions == 1
         assert output.removals == 1
+
+    def test_lines_that_differ_only_past_the_comparison_limit_read_as_unchanged(self) -> None:
+        engine = SnapshotDiffEngine()
+        refs = {"e1": FakeRefInfo("button", "Go"), "e2": FakeRefInfo("link", "Home")}
+        long_line = '- button "Go" [ref=e1] ' + "x" * 600
+        short_line = '- link "Home" [ref=e2]'
+        engine.update_baseline(f"{long_line}tail-a\n{short_line}", refs)
+
+        output = engine.compute_diff(f"{long_line}tail-b\n{short_line}", refs, max_tokens=0, chars_per_token=4)
+
+        assert output.is_identical
+        assert output.unchanged == 2
+        assert output.diff_text.splitlines() == [
+            "--- Snapshot diff ---",
+            _IDENTICAL_NOTICE,
+            "--- Unchanged interactive: e1, e2 ---",
+        ]
+
+    def test_an_identical_snapshot_without_refs_lists_no_interactive_elements(self) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("line1\nline2", {})
+
+        output = engine.compute_diff("line1\nline2", {}, max_tokens=0, chars_per_token=4)
+
+        assert output.diff_text.splitlines() == ["--- Snapshot diff ---", _IDENTICAL_NOTICE]
+
+    def test_a_slow_diff_is_logged_with_its_size(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("a\nb\nc", {})
+        ticks = itertools.count(0.0, 1.0)
+        monkeypatch.setattr(snapshot_diff, "time", SimpleNamespace(time=lambda: next(ticks)))
+
+        with caplog.at_level(logging.WARNING, logger=snapshot_diff.logger.name):
+            output = engine.compute_diff("a\nX\nc", {}, max_tokens=0, chars_per_token=4)
+
+        assert output.additions == 1
+        assert "Diff generation slow: 1000.00ms for 3 lines (+1 -1)" in caplog.text
+
+    def test_a_fast_diff_is_not_logged(self, caplog: pytest.LogCaptureFixture) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("a\nb\nc", {})
+
+        with caplog.at_level(logging.WARNING, logger=snapshot_diff.logger.name):
+            engine.compute_diff("a\nX\nc", {}, max_tokens=0, chars_per_token=4)
+
+        assert caplog.records == []
