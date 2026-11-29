@@ -47,6 +47,40 @@ def test_resolve_e2e_llm_endpoints_keeps_configured_urls_when_probe_ok(
     )
 
 
+def test_resolve_e2e_llm_endpoints_follows_a_model_set_in_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "tests.support.test_secrets.load_test_secrets",
+        lambda: TestSecrets(
+            raw={
+                "BASIC_API_KEY": "k-basic",
+                "BASIC_BASE_URL": "http://localhost:20128/v1",
+                "BASIC_MODEL": "openai-like/retired-model",
+            }
+        ),
+    )
+    monkeypatch.setenv("BASIC_MODEL", "openai-like/live-model")
+    monkeypatch.delenv("BASIC_API_KEY", raising=False)
+    monkeypatch.delenv("BASIC_BASE_URL", raising=False)
+    monkeypatch.setattr(
+        "tests.support.e2e_provider_seed.probe_openai_compatible_base",
+        lambda _url, timeout_sec=3.0: True,
+    )
+    probed: list[str] = []
+
+    def probe(_url: str, _key: str, model: str) -> bool:
+        probed.append(model)
+        return True
+
+    monkeypatch.setattr("tests.support.e2e_provider_seed.probe_llm_api_key", probe)
+
+    resolved = resolve_e2e_llm_endpoints()
+
+    assert resolved.basic_model == resolved.lite_model == "openai-like/live-model"
+    assert probed == ["openai-like/live-model"]
+
+
 def test_resolve_e2e_llm_endpoints_raises_when_local_gateway_down(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

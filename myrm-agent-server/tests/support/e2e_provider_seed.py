@@ -16,7 +16,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from tests.support.test_secrets import TestSecrets, load_test_secrets
+from tests.support.test_secrets import TestSecrets, effective_test_secrets
 
 NONEXISTENT_MODEL_ID = "__e2e_nonexistent_model__"
 _LOCAL_GATEWAY_HOST = "localhost:20128"
@@ -122,8 +122,8 @@ def probe_llm_api_key(
 def resolve_e2e_llm_endpoints(
     secrets: TestSecrets | None = None,
 ) -> ResolvedE2ELlmEndpoints:
-    """Resolve LIVE E2E LLM endpoints; fail fast when OmniRoute :20128 is misconfigured."""
-    resolved = secrets or load_test_secrets()
+    """Resolve LIVE E2E LLM endpoints from ``.env.test`` and the process environment; fail fast when OmniRoute :20128 is misconfigured."""
+    resolved = secrets or effective_test_secrets()
     basic_url = resolved.basic_base_url
     lite_url = resolved.lite_base_url or basic_url
     basic_model = resolved.basic_model
