@@ -39,14 +39,19 @@ from tests.support.chrome_skill_hooks_approval import (
 )
 from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_turn
 from tests.support.chrome_skill_hooks_live_e2e import DONE_TOKEN, SkillChat, setup_file_read_chat
-from tests.support.chrome_skill_hooks_observe import backend_log_since, transcript_text
+from tests.support.chrome_skill_hooks_observe import (
+    backend_log_since,
+    completed_assistant_replies,
+    stored_messages,
+    transcript_text,
+)
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 
 _INGEST_TOOL = "wiki_ingest_tool"
 _SYSTEM_PROMPT = (
     f"You add files to the user's wiki with {_INGEST_TOOL} when asked. Call it once, with its source set to exactly the "
     "path the user gives, keeping every character of it. Whatever the tool answers, even a refusal, never call a tool "
-    f"again: reply with exactly: {DONE_TOKEN}"
+    f"again: reply with the tool's answer word for word, then on a line of its own: {DONE_TOKEN}"
 )
 # The approval card's wording for a call that reaches outside the folders of the chat, in both UI languages.
 _OUTSIDE_REASON = "outside the folders available to this chat|可用文件夹之外"
@@ -77,14 +82,23 @@ def _raw_files(agent_id: str) -> int:
 
 
 def _why_nothing_was_ingested(probe: SkillChat) -> str:
-    """Failure text for an approved ingestion that left the wiki unchanged: what the model was told and what the backend logged."""
+    """Failure text for an approved ingestion that left the wiki unchanged.
+
+    The chat does not store what a tool answered, so the model's relay of it (the prompt asks for one) is the only
+    account of it; the raw files of every agent's wiki say where an ingested file went.
+    """
     api_url = get_e2e_api_url()
+    stats = http_json("GET", f"{api_url}/api/v1/wiki/stats?agent_id={probe.agent_id}")
+    assert isinstance(stats, dict), stats
+    wikis = Path(str(stats["wiki_path"])).parent
+    held = sorted(str(path.relative_to(wikis)) for path in wikis.glob("*/raw/**/*") if path.is_file())
     log = backend_log_since(api_url, probe.log_offset, limit=400)
-    about_it = "\n".join(line for line in log.splitlines() if re.search(r"wiki|ingest|raw|approv|denied|permission", line, re.I))
+    errors = [line[:400] for line in log.splitlines() if re.search(r" - ERROR - |ingest|raw_gate|PATH_MOVED", line, re.I)]
     return (
         "the approved file did not reach the wiki\n"
-        f"--- chat as stored ---\n{transcript_text(probe.chat_id, api_url)[:3000]}\n"
-        f"--- backend log lines about it ---\n{about_it[-3000:]}"
+        f"--- what the model relayed of the tool's answer ---\n{completed_assistant_replies(stored_messages(probe.chat_id, api_url))}\n"
+        f"--- raw files of every agent's wiki under {wikis} ---\n{held[:80]}\n"
+        f"--- backend log lines about it ---\n{errors[-20:]}"
     )
 
 
