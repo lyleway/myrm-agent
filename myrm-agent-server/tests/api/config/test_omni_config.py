@@ -6,7 +6,7 @@ from app.database.models import ConfigAuditLog, UserConfig
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="config")
-from app.schemas.config import PersonalSettingsConfigValue
+from app.schemas.personal_settings import PersonalSettingsConfigValue
 
 client = TestClient(app)
 
@@ -35,6 +35,12 @@ def test_personal_settings_schema_ui_sections() -> None:
     assert properties["publicIngressBaseUrl"]["x-ui-section"] == "system"
     assert properties["privacyDeepScan"]["x-ui-section"] == "security"
     assert properties["privacyS2Action"]["x-ui-section"] == "security"
+    # The preferences form renders every boolean of "preferences" and "notifications"; these keys have their own
+    # controls (memory) or no control and no translated label yet (approvals), so they stay out of both.
+    assert properties["preCompactEnabled"]["x-ui-section"] == "memory"
+    assert properties["preCompactBudgetTokens"]["x-ui-section"] == "memory"
+    assert properties["enableIdleApprovalNotification"]["x-ui-section"] == "approvals"
+    assert properties["approvalNotificationSound"]["x-ui-section"] == "approvals"
 
 
 @pytest.fixture(autouse=True)
