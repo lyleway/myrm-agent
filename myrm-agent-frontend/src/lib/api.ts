@@ -3,12 +3,12 @@
  * - @/lib/deploy-mode (POS: 前端部署模式与基础地址解析层)
  * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
  * - @/lib/api-error::ApiError, inferRetriable, inferSeverity (POS: API 错误模型层)
- * - @/services/riskHeldToast::showRiskHeldRefusal (POS: 被风控规则拦下的文字的统一提示)
+ * - @/lib/api-error-toast::showApiError (POS: API 错误提示层)
  *
  * [OUTPUT]
  * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
- * - ApiError / ErrorSeverity: 重新导出错误模型（`@/lib/api-error`），调用方只认本入口。
- * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；错误 toast 对 `risk_held` 拒绝改用本地化的风控提示）
+ * - ApiError / ErrorSeverity / showApiError: 重新导出错误模型（`@/lib/api-error`）与错误提示（`@/lib/api-error-toast`），调用方只认本入口。
+ * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；`apiRequest` 抛出的 `ApiError` 自带 `replayRequest`，错误 toast 的重试按钮重放的就是这个错误自己的请求）
  *
  * [POS]
  * 前端 API 接入层。统一封装请求基址、超时、错误归一化、存储 URL 拼接以及安全拦截（全局强登出），避免脏配置污染请求链路。
@@ -17,14 +17,11 @@ import { buildAuthLoginPath } from '@/lib/auth-redirect';
 import { ensureLocalBackendReady, markLocalBackendUnreachable } from '@/lib/backend-health';
 import { getApiUrl } from '@/lib/api-url';
 import { ApiError, inferRetriable, inferSeverity } from '@/lib/api-error';
+import { showApiError } from '@/lib/api-error-toast';
 import { isLocalMode, resolveE2eApiBase, shouldRedirectToLoginOnAuthFailure } from '@/lib/deploy-mode';
 import { BACKEND_UNREACHABLE_CODE, resolveBackendUnreachableMessage } from '@/lib/local-backend-dev';
 import { clearAuthToken } from '@/lib/guest';
 import { withMobilePairHeaders } from '@/lib/mobileRemote';
-import { toast } from '@/lib/utils/toast';
-import { translateI18nKey } from '@/services/i18nToastService';
-import { showRiskHeldRefusal } from '@/services/riskHeldToast';
-import { redactErrorMessage } from '@/lib/utils/error-handling';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
 
 const AUTH_LOGIN_PATH = buildAuthLoginPath();
@@ -41,6 +38,7 @@ function redirectToLoginAfterAuthFailure(): void {
 
 export { API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl } from '@/lib/api-url';
 export { ApiError, type ErrorSeverity } from '@/lib/api-error';
+export { showApiError } from '@/lib/api-error-toast';
 
 function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefined): RequestInit {
   const incomingHeaders =
@@ -220,9 +218,6 @@ export const apiRequest = async <T = unknown>(
 ): Promise<T> => {
   const { silent, timeout, ...fetchOptions } = options;
 
-  // 保存请求上下文用于重试
-  lastRequestContext = { endpoint, options: fetchOptions };
-
   try {
     await assertLocalBackendReadyForRequest();
 
@@ -354,142 +349,16 @@ export const apiRequest = async <T = unknown>(
 
     return responseData.data || responseData;
   } catch (error) {
-    // 全局错误拦截和显示
-    if (!silent && error instanceof ApiError) {
-      showApiError(error);
+    if (error instanceof ApiError) {
+      // The error owns the request that raised it, so a retry replays this request and not whichever one ran last
+      // (polls and parallel calls keep running while the toast is open). The replay drops `silent`: its own
+      // failure has to report itself.
+      error.replayRequest = () => apiRequest(endpoint, { ...fetchOptions, timeout });
+      // 全局错误拦截和显示
+      if (!silent) {
+        showApiError(error);
+      }
     }
     throw error;
   }
-};
-
-/**
- * 存储最后一次请求的上下文，用于重试
- */
-let lastRequestContext: {
-  endpoint: string;
-  options: RequestInit;
-} | null = null;
-
-/**
- * 重试最后一次请求
- */
-export const retryLastRequest = async (): Promise<unknown> => {
-  if (lastRequestContext) {
-    return apiRequest(lastRequestContext.endpoint, lastRequestContext.options);
-  }
-  return Promise.reject(new Error('没有可重试的请求'));
-};
-
-interface ErrorDedupGate {
-  shouldShow(error: ApiError): boolean;
-}
-
-const ALWAYS_SHOW_ERROR: ErrorDedupGate = {
-  shouldShow: () => true,
-};
-
-function displayApiErrorToast(error: unknown, duration: number | undefined, dedupGate: ErrorDedupGate): void {
-  if (error instanceof ApiError) {
-    // A held text is refused every time the user sends it, so its notice is never deduplicated.
-    if (showRiskHeldRefusal(error.data)) {
-      return;
-    }
-
-    if (!dedupGate.shouldShow(error)) {
-      return;
-    }
-
-    const message = redactErrorMessage(error.message);
-    let description = message;
-
-    if (error.details.length > 0) {
-      const details = error.details
-        .map((detail) => {
-          const fieldStr = detail.field ? `${detail.field}: ` : '';
-          return `${fieldStr}${redactErrorMessage(detail.issue)}`;
-        })
-        .join('; ');
-      description = `${message}\n${translateI18nKey('common.apiErrorDetails')}: ${details}`;
-    }
-
-    if (error.traceId) {
-      description += `\n${translateI18nKey('common.apiErrorTraceId')}: ${error.traceId}`;
-    }
-
-    const severity = error.severity || 'medium';
-    let finalDuration = duration;
-
-    if (!finalDuration) {
-      switch (severity) {
-        case 'critical':
-          finalDuration = Infinity;
-          break;
-        case 'high':
-          finalDuration = 10000;
-          break;
-        case 'medium':
-          finalDuration = 5000;
-          break;
-        case 'low':
-          return;
-      }
-    }
-
-    const toastAction = error.retriable
-      ? {
-          label: translateI18nKey('common.retry'),
-          onClick: () => {
-            retryLastRequest().catch((retryError) => {
-              console.warn('重试失败:', retryError);
-            });
-          },
-        }
-      : undefined;
-
-    if (severity === 'critical' || severity === 'high') {
-      toast.error(description, {
-        duration: finalDuration,
-        action: toastAction,
-      });
-    } else if (severity === 'medium') {
-      toast.warning(description, {
-        duration: finalDuration,
-        action: toastAction,
-      });
-    }
-    return;
-  }
-
-  if (error instanceof Error) {
-    toast({
-      title: translateI18nKey('common.errorTitle'),
-      description: redactErrorMessage(error.message),
-      duration: duration || 5000,
-      variant: 'destructive',
-    });
-    return;
-  }
-
-  toast({
-    title: translateI18nKey('common.errorTitle'),
-    description: translateI18nKey('common.unknownError'),
-    duration: duration || 5000,
-    variant: 'destructive',
-  });
-}
-
-/**
- * 显示API错误提示
- * @param error - 错误对象
- * @param duration - 显示时长（毫秒），默认根据severity自动判断
- */
-export const showApiError = (error: unknown, duration?: number): void => {
-  void import('./utils/error-handling')
-    .then(({ errorManager }) => {
-      displayApiErrorToast(error, duration, errorManager);
-    })
-    .catch((importError) => {
-      console.warn('Failed to load errorManager, showing error without dedup:', importError);
-      displayApiErrorToast(error, duration, ALWAYS_SHOW_ERROR);
-    });
 };

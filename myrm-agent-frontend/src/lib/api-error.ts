@@ -3,7 +3,7 @@
  * - 无（纯类型与纯函数，不依赖运行时模块）
  *
  * [OUTPUT]
- * - ErrorSeverity / ApiError: 后端错误响应归一后的前端错误模型；`@/lib/api` 重新导出，调用方只认该入口。
+ * - ErrorSeverity / ApiError: 后端错误响应归一后的前端错误模型；`@/lib/api` 重新导出，调用方只认该入口。`replayRequest` 由 `apiRequest` 挂上、重放这个错误自己的请求，没有它的错误不提供重试。
  * - inferSeverity / inferRetriable: 由 HTTP 状态码与业务码推断严重程度与可重试性。
  *
  * [POS]
@@ -20,6 +20,12 @@ export type ErrorSeverity = 'low' | 'medium' | 'high' | 'critical';
 export class ApiError extends Error {
   /** Structured detail payload from the backend 4xx/5xx response. */
   public data?: Record<string, unknown>;
+
+  /**
+   * Re-issues the request that failed with this error. `apiRequest` sets it, so only the errors it raised can offer
+   * a retry; an error raised anywhere else knows no request and offers none.
+   */
+  public replayRequest?: () => Promise<unknown>;
 
   constructor(
     message: string,
