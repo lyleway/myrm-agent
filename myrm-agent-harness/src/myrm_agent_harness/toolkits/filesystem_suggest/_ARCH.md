@@ -16,7 +16,7 @@
 | `__init__.py` | 入口 | 导出 path suggestion 公共 API | ✅ |
 | `indexer.py` | 核心 | 有界文件枚举。优先 `git ls-files --cached --others --exclude-standard`（只列工作区子树，目录名按字面量 pathspec 处理，不读整个仓库），降级 `os.walk`，带短 TTL 缓存 | ✅ |
 | `models.py` | 核心 | Workspace suggestion DTO 与选项模型 | ✅ |
-| `suggest.py` | 核心 | GUI 友好的文件/目录建议排序；支持 basename 模糊匹配和 slash/path 目录模式 | ✅ |
+| `suggest.py` | 核心 | GUI 友好的文件/目录建议排序；支持 basename 模糊匹配和 slash/path 目录模式。先排序、后按名次逐个做安全判定，凑满 `limit` 即停：一次查询的判定次数是返回条数加名次靠前被拒的条数，不随命中总数增长；文件大小只对返回的文件读取 | ✅ |
 
 ## 消费方
 

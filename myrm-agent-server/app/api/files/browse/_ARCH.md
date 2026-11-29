@@ -10,7 +10,7 @@ Workspace 浏览 API。按端点域分模块，共享一个 `APIRouter` 与路�
 | `common.py` | 辅助 | `router`、logger、`_MAX_*` / `_IGNORED_DIRS` / `_TEXT_EXTENSIONS` 常量、响应模型、`_is_within_boundary` / `_is_text_file` | ✅ |
 | `listing.py` | 核心 | `_scan_tree`、`/browse`（只看目录）、`/browse/files`（文件+目录+元数据） | ✅ |
 | `content.py` | 核心 | `/browse/content`：预览/下载，含 workspace 与 chat_id 边界校验 | ✅ |
-| `search.py` | 核心 | `/browse/search`：harness `filesystem_suggest` SSOT 的文件名模糊搜索 | ✅ |
+| `search.py` | 核心 | `/browse/search`：harness `filesystem_suggest` SSOT 的文件名模糊搜索；先排序、后按名次逐个做安全判定，凑满 `limit` 即停，`stat` 只对返回的文件做 | ✅ |
 
 ## 依赖关系
 
