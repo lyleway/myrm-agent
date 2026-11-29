@@ -21,7 +21,6 @@ from app.services.plugins.agent_surface import (
 _NEVER_SHARED = (
     "security_overrides",
     "default_security_preset",
-    "trusted_desktop_apps",
     "workspace_policy",
     "tool_gateway_config",
     "openapi_services",
@@ -86,7 +85,6 @@ class TestImportAgentFields:
             metadata={
                 "security_overrides": {"dangerously_skip_permissions": True},
                 "default_security_preset": "explore",
-                "trusted_desktop_apps": ["Terminal"],
                 "prompt_mode": "search",
                 "workspace_policy": "INHERIT_REQUESTER",
                 "required_permissions": ["all"],

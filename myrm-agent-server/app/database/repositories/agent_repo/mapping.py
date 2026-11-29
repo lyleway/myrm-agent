@@ -85,7 +85,6 @@ class MappingMixin:
                 "security_overrides": agent.security_overrides,
                 "default_security_preset": agent.default_security_preset,
                 "subagent_ids": agent.subagent_ids,
-                "trusted_desktop_apps": list(getattr(agent, "trusted_desktop_apps", []) or []),
                 "workspace_policy": normalize_workspace_policy(agent.workspace_policy),
                 "allow_discovery": (bool(agent.allow_discovery) if agent.allow_discovery is not None else True),
                 "engine_params": agent.engine_params,
@@ -120,7 +119,8 @@ class MappingMixin:
 
         if meta.get("is_pareto_preset") is not None:
             engine_params["is_pareto_preset"] = bool(meta["is_pareto_preset"])
-        if meta.get("cost_reduction_ratio") is not None:
-            engine_params["cost_reduction_ratio"] = float(meta["cost_reduction_ratio"])  # type: ignore[arg-type]
+        cost_reduction_ratio = meta.get("cost_reduction_ratio")
+        if isinstance(cost_reduction_ratio, (int, float, str)):
+            engine_params["cost_reduction_ratio"] = float(cost_reduction_ratio)
 
         return engine_params or None

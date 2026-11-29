@@ -29,7 +29,6 @@ function sharedFields(form: AgentEditorForm): AgentCreate {
     default_security_preset: form.defaultSecurityPreset,
     allow_discovery: form.allowDiscovery,
     cron_post_run_verify: form.cronPostRunVerify,
-    trusted_desktop_apps: form.trustedDesktopApps,
     busy_input_mode: form.busyInputMode,
     max_iterations: form.maxIterations,
     workspace_policy: form.workspacePolicy,

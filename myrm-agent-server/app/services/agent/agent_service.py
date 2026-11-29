@@ -189,7 +189,6 @@ class AgentService:
             "busy_input_mode": agent_data.busy_input_mode,
             "is_pareto_preset": agent_data.is_pareto_preset,
             "cost_reduction_ratio": agent_data.cost_reduction_ratio,
-            "trusted_desktop_apps": agent_data.trusted_desktop_apps,
         }
 
         if agent_data.model_selection:
@@ -337,8 +336,6 @@ class AgentService:
                 new_metadata["busy_input_mode"] = agent_data.busy_input_mode
             if "cron_post_run_verify" in agent_data.model_fields_set and agent_data.cron_post_run_verify is not None:
                 updates["cron_post_run_verify"] = agent_data.cron_post_run_verify
-            if "trusted_desktop_apps" in agent_data.model_fields_set and agent_data.trusted_desktop_apps is not None:
-                new_metadata["trusted_desktop_apps"] = agent_data.trusted_desktop_apps
 
             updates["metadata"] = new_metadata
 

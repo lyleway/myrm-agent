@@ -24,7 +24,6 @@ import logging
 import os
 import time
 import weakref
-from collections.abc import Collection
 from pathlib import Path
 
 from myrm_agent_harness.api.security import get_default_screen_detector
@@ -91,20 +90,16 @@ class DesktopControlGate:
         auto_grant: bool = False,
         default_timeout_seconds: float = _DEFAULT_TIMEOUT_SEC,
         register_live: bool = True,
-        preapproved_trust_keys: Collection[str] | None = None,
-        unattended_fail_fast: bool = False,
         envelope_manager: DesktopEnvelopeManager | None = None,
         task_id: str = "",
     ) -> None:
         self._workspace_root = Path(workspace_root) if workspace_root else None
         self._auto_grant = auto_grant
         self._default_timeout = default_timeout_seconds
-        self._unattended_fail_fast = unattended_fail_fast
         self._task_id = task_id.strip()
         self._envelope_manager = envelope_manager if envelope_manager is not None else DesktopEnvelopeManager()
         self._session_approved_keys: set[str] = set()
         self._always_approved_keys: set[str] = set()
-        self._run_scoped_keys: set[str] = set()
         self._denied_session_keys: set[str] = set()
         self._denied_persistent_keys: set[str] = set()
         self._last_grants: dict[str, tuple[str, float]] = {}
@@ -112,10 +107,6 @@ class DesktopControlGate:
         self._load_persisted_apps()
         root = str(self._workspace_root) if self._workspace_root is not None else None
         self._denied_persistent_keys = load_denied_keys(workspace_root=root)
-        if preapproved_trust_keys:
-            seeded = {str(key).strip() for key in preapproved_trust_keys if str(key).strip()}
-            self._run_scoped_keys.update(seeded)
-            self._session_approved_keys.update(seeded)
         if register_live:
             DesktopControlGate._live_gates.add(self)
 
@@ -286,24 +277,6 @@ class DesktopControlGate:
                 granted=True,
                 scope=ForegroundPermissionScope.once,
             )
-
-        if require_app_approval and self._run_scoped_keys:
-            trust_key = resolve_trust_key(app_name=app_name, app_id=app_id)
-            if trust_key and trust_key in self._run_scoped_keys:
-                return ForegroundPermissionResult(
-                    granted=True,
-                    scope=ForegroundPermissionScope.once,
-                )
-
-        if self._unattended_fail_fast:
-            # Unattended runs (e.g. cron) have no human to answer the approval
-            # card: deny immediately instead of burning the full approval timeout.
-            logger.warning(
-                "Desktop approval fast-denied (unattended, app=%r op=%r code=DESKTOP_APPROVAL_UNATTENDED_DENIED)",
-                app_name,
-                operation,
-            )
-            return ForegroundPermissionResult(granted=False)
 
         sink = get_tool_progress_sink()
         if sink is None:

@@ -12,7 +12,6 @@
 - _derive_stop_reason_from_event: _derive_stop_reason_from_event
 - _resolve_effective_allowed_roots: The folders a run may work in: the job's own roots, else its project's workspace.
 - _build_effective_prompt: Append [SILENT] instruction for recurring jobs.
-- resolve_trusted_desktop_keys: Resolve pre-trusted desktop app entries to canonical trust keys.
 - _resolve_cron_enable_memory: Enable memory for cron only when all gates pass.
 - _resolve_cron_enable_web_search: Enable web_search for cron when policy allows it and search is configured.
 - _build_daily_context: Build injected context for DAILY session-target jobs.
@@ -250,30 +249,6 @@ def _build_effective_prompt(job: CronJob) -> str:
     if job.schedule.kind in (ScheduleKind.CRON, ScheduleKind.INTERVAL):
         return prompt + _SILENT_SUFFIX
     return prompt
-
-
-def resolve_trusted_desktop_keys(
-    entries: tuple[dict[str, str], ...] | list[dict[str, str]],
-) -> tuple[str, ...]:
-    """Resolve pre-trusted desktop app entries to canonical trust keys.
-
-    Unresolvable entries are skipped (caller logs the count gap).
-    """
-    from myrm_agent_harness.toolkits.computer_use.app_identity import (
-        resolve_trust_key,
-    )
-
-    return tuple(
-        key
-        for key in (
-            resolve_trust_key(
-                app_name=app.get("name", ""),
-                app_id=app.get("app_id", ""),
-            )
-            for app in entries
-        )
-        if key
-    )
 
 
 def _resolve_cron_enable_memory(

@@ -191,7 +191,6 @@ def _to_agent_response(
         ),
         cron_post_run_verify=bool(metadata.get("cron_post_run_verify", False)),
         allow_discovery=bool(metadata.get("allow_discovery", True)),
-        trusted_desktop_apps=_meta_list_or_empty(metadata, "trusted_desktop_apps"),
         created_at=agent.created_at or datetime.now(),
         updated_at=agent.updated_at or datetime.now(),
         snapshot_count=snapshot_count,

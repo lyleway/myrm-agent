@@ -165,8 +165,6 @@ class GeneralAgentParams(BaseAgentParams):
     kanban_max_runtime_seconds: int | None = None
     kanban_zombie_timeout_seconds: int = 120
     unattended_mode: bool = False
-    desktop_preapproved_trust_keys: tuple[str, ...] = ()
-    desktop_unattended_fail_fast: bool = False
     auto_restore_domains: list[str] = []
     enable_web_search: bool = True
     web_search_profile_enabled: bool = False

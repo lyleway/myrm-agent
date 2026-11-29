@@ -1,5 +1,4 @@
 # app-relative Python paths over budget (auto-generated)
-app/ai_agents/desktop_control/gate.py
 app/ai_agents/general_agent/agent.py
 app/ai_agents/general_agent/factory/builder.py
 app/ai_agents/general_agent/stream_pipeline.py

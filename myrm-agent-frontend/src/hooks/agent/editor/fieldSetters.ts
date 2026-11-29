@@ -52,7 +52,6 @@ export function createFormSetters(setForm: Dispatch<SetStateAction<AgentEditorFo
     suggestionPrompts: setter('suggestionPrompts'),
     allowDiscovery: setter('allowDiscovery'),
     cronPostRunVerify: setter('cronPostRunVerify'),
-    trustedDesktopApps: setter('trustedDesktopApps'),
     busyInputMode: setter('busyInputMode'),
   };
 }

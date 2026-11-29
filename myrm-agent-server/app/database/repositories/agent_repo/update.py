@@ -104,8 +104,6 @@ class UpdateMixin:
                 agent.default_security_preset = cast(str | None, metadata["default_security_preset"])
             if "subagent_ids" in metadata:
                 agent.subagent_ids = cast(list[str], metadata["subagent_ids"])
-            if "trusted_desktop_apps" in metadata and metadata["trusted_desktop_apps"] is not None:
-                agent.trusted_desktop_apps = list(metadata["trusted_desktop_apps"])
             if "allow_discovery" in metadata and metadata["allow_discovery"] is not None:
                 agent.allow_discovery = bool(metadata["allow_discovery"])
             if "workspace_policy" in metadata:

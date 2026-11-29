@@ -1,9 +1,7 @@
 """Live cron adapter run with a real model (Lane-C).
 
-Exercises the full AgentJobRunner path modified by the unattended desktop
-trust latch: profile resolve -> tool intersect -> GeneralAgentParams
-(including desktop_preapproved_trust_keys / desktop_unattended_fail_fast)
--> AgentFactory -> real LLM -> JobResult.
+Exercises the full AgentJobRunner path: profile resolve -> tool intersect ->
+GeneralAgentParams -> AgentFactory -> real LLM -> JobResult.
 """
 
 from __future__ import annotations

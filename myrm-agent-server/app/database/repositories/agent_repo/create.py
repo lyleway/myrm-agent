@@ -82,7 +82,6 @@ class CreateMixin:
             mcp_servers=meta.get("mcp_ids", []),
             mcp_tool_selections=meta.get("mcp_tool_selections"),
             subagent_ids=meta.get("subagent_ids", []),
-            trusted_desktop_apps=list(meta.get("trusted_desktop_apps", []) or []),
             allow_discovery=(bool(meta["allow_discovery"]) if meta.get("allow_discovery") is not None else True),
             enabled_builtin_tools=persist_enabled_builtin_tools(meta.get("enabled_builtin_tools", profile.tools_allowed)),
             browser_source=meta.get("browser_source"),

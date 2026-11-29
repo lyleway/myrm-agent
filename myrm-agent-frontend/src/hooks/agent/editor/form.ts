@@ -12,7 +12,6 @@ import type {
   AgentSessionPolicy,
   NotifyTarget,
   OpenAPIServiceConfig,
-  TrustedDesktopAppEntry,
   WorkspacePolicy,
 } from '@/services/agent';
 import { areSkillConfigsEqual } from '@/lib/utils/agent-config';
@@ -54,7 +53,6 @@ export interface AgentEditorForm {
   suggestionPrompts: string[];
   allowDiscovery: boolean;
   cronPostRunVerify: boolean;
-  trustedDesktopApps: TrustedDesktopAppEntry[];
   busyInputMode: BusyInputMode;
 }
 
@@ -113,7 +111,6 @@ export function createEmptyForm(): AgentEditorForm {
     suggestionPrompts: [],
     allowDiscovery: true,
     cronPostRunVerify: false,
-    trustedDesktopApps: [],
     busyInputMode: 'redirect',
   };
 }
@@ -150,7 +147,6 @@ export function formFromAgent(data: Agent): AgentEditorForm {
     suggestionPrompts: data.suggestion_prompts || [],
     allowDiscovery: data.allow_discovery ?? true,
     cronPostRunVerify: data.cron_post_run_verify ?? false,
-    trustedDesktopApps: data.trusted_desktop_apps ?? [],
     busyInputMode: data.busy_input_mode || 'redirect',
   };
 }
@@ -171,7 +167,6 @@ export function baselineOf(form: AgentEditorForm): AgentEditorForm {
     openapiServices: [...form.openapiServices],
     suggestionPrompts: [...form.suggestionPrompts],
     notifyTargets: [...form.notifyTargets],
-    trustedDesktopApps: [...form.trustedDesktopApps],
   };
 }
 
@@ -207,7 +202,6 @@ export function hasFormChanges(form: AgentEditorForm, base: AgentEditorForm): bo
     jsonDiffers(form.notifyTargets, base.notifyTargets) ||
     form.allowDiscovery !== base.allowDiscovery ||
     form.cronPostRunVerify !== base.cronPostRunVerify ||
-    jsonDiffers(form.trustedDesktopApps, base.trustedDesktopApps) ||
     form.busyInputMode !== base.busyInputMode ||
     form.maxIterations !== base.maxIterations ||
     !arraysEqual(form.suggestionPrompts, base.suggestionPrompts)

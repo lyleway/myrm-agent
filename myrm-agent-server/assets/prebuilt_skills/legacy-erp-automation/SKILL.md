@@ -3,8 +3,8 @@ name: legacy-erp-automation
 description: >-
   Automate legacy Windows business systems without APIs (SAP GUI, custom ERP,
   FoxPro-era apps): snapshot-first desktop control, vault-backed login,
-  vision fallback, and delivery verification. Designed for unattended Cron
-  runs (invoice download, report export, form entry).
+  vision fallback, and delivery verification. Designed for unattended runs
+  (invoice download, report export, form entry).
 version: 1.0.0
 category: office
 tags:
@@ -12,7 +12,6 @@ tags:
   - sap
   - legacy-windows
   - desktop-automation
-  - cron
   - unattended
   - invoice
   - report
@@ -24,7 +23,7 @@ contract:
     - "Phase 3: Vault-Only Login — sign in exclusively via the fill_credential vault action; never type, paste, or read back secrets"
     - "Phase 4: Act Serially — one mutating desktop action at a time; wait for the window to settle before the next snapshot"
     - "Phase 5: Delivery Verification — confirm the expected file, export, or submitted form exists before reporting success"
-    - "Phase 6: Unattended Discipline — for Cron runs, require pre-trusted app identity; on any unexpected dialog, stop and file for human review instead of guessing"
+    - "Phase 6: Unattended Discipline — on any unexpected dialog, stop and file for human review instead of guessing"
   potential_traps:
     - description: "Acting on stale element references after the window redraws"
       mitigation: "Re-snapshot after every navigation, popup, or loading spinner; treat references as single-use."
@@ -80,10 +79,8 @@ operator would — look first, sign in safely, act once, verify the delivery.
 5. **Prove delivery.** Downloads, exports, and form submissions count only
    when the file or confirmation is observed. Say where the artifact is.
 
-## Unattended (Cron) notes
+## Unattended notes
 
-- The target application must be pre-trusted before scheduling; an untrusted
-  app blocks the run instead of prompting at 3 AM.
 - Prefer idempotent checks ("already downloaded?") over blind re-runs so a retry never posts the same invoice twice.
 
 ## Handoff checklist for the requester

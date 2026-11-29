@@ -301,7 +301,6 @@ export function useAgentEditor(agentId: string | null, isNew: boolean, t: (key: 
     // 可发现性与运行
     setAllowDiscovery: set.allowDiscovery,
     setCronPostRunVerify: set.cronPostRunVerify,
-    setTrustedDesktopApps: set.trustedDesktopApps,
     setBusyInputMode: set.busyInputMode,
     setMaxIterations: set.maxIterations,
     setWorkspacePolicy: set.workspacePolicy,
