@@ -15,7 +15,6 @@ directly from chat sidebar or creation dialog with strict Prompt Cache affinity.
 
 from __future__ import annotations
 
-import logging
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
@@ -29,11 +28,10 @@ from app.database.connection import get_db
 from app.database.models import Chat, Message
 from app.services.workspace.workspace_path_policy import (
     WorkspacePathValidationError,
+    resolve_recorded_workspace,
     resolve_workspace_path,
     workspace_path_http_error,
 )
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="", tags=["chat-import"])
 
@@ -120,14 +118,7 @@ def _import_workspace_dir(target_workspace: str | None, transcript_cwd: str | No
         except WorkspacePathValidationError as exc:
             raise workspace_path_http_error(exc, field="target_workspace") from exc
 
-    recorded = (transcript_cwd or "").strip()
-    if not recorded:
-        return None
-    try:
-        return resolve_workspace_path(recorded, require_directory=True)
-    except WorkspacePathValidationError as exc:
-        logger.warning("Ignoring transcript cwd as workspace (%s): %s", exc.issue.value, recorded)
-        return None
+    return resolve_recorded_workspace(transcript_cwd)
 
 
 async def _process_import(

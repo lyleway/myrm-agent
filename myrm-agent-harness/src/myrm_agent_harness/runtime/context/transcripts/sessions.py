@@ -44,6 +44,8 @@ class SessionSourceErrorCode(StrEnum):
     # The agent does not keep conversations a host can list or read (it did not say it does).
     UNSUPPORTED = "unsupported"
     UNAVAILABLE = "unavailable"
+    # The conversation is bigger than a host reads in one piece.
+    TOO_LARGE = "too_large"
 
 
 class SessionSourceError(Exception):

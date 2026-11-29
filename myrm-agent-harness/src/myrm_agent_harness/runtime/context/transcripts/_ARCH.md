@@ -15,7 +15,7 @@
 |------|------|------|-------|
 | `__init__.py` | 入口 | 解析器、路径重锚器、规约器与规范数据结构的门面；会话来源模块要启动 Agent 进程，不在门面里导入，由使用方从各自模块导入 | ✅ |
 | `types.py` | 核心 | 统一多轮对话数据模型（`CanonicalTranscriptTurn`、`CanonicalToolCall`、`TranscriptParseResult`）与 `arguments_of` | ✅ |
-| `sessions.py` | 核心 | 会话来源契约：`SessionSource` 协议（`list_sessions` / `read_session`）、`SessionPage`、`SessionSummary`、`SessionSourceError`（NOT_FOUND / INVALID_CURSOR / UNSUPPORTED / UNAVAILABLE）、`title_of` | ✅ |
+| `sessions.py` | 核心 | 会话来源契约：`SessionSource` 协议（`list_sessions` / `read_session`）、`SessionPage`、`SessionSummary`、`SessionSourceError`（NOT_FOUND / INVALID_CURSOR / UNSUPPORTED / UNAVAILABLE / TOO_LARGE）、`title_of` | ✅ |
 | `session_sources.py` | 核心 | `open_session_source(name, config)`：由命令所属的 Agent 契约（`DriverSpec`）选来源——`app_server` → Codex，`acp` → ACP，`claude` → 转录文件；不认识的命令没有来源 | ✅ |
 | `codex_sessions.py` | 核心 | Codex 来源：每次调用起一个 `codex app-server`（不登录、不发密钥），经 `thread/list`（官方排序、游标、`cwd` 过滤，两种路径写法都认）与 `thread/read` + `thread/turns/list` 读取，调用结束即停 | ✅ |
 | `codex_items.py` | 核心 | Codex 线程条目 → 规范回合：用户消息、助手文本、推理、命令、文件改动、MCP 与动态工具调用、网页搜索 | ✅ |
@@ -37,5 +37,6 @@
 
 - 一个来源**不写**Agent 的存储：读取只读，不改写 CLI 自己的文件，也不创建会话。
 - 来源不碰凭据：Codex 不发密钥，ACP 遇到 `auth_required` 报 UNAVAILABLE 而不是"空"或"找不到"。
+- 读取有上限：Claude Code 的转录文件要整份读，超过 128 MiB 报 TOO_LARGE，而不是占住宿主内存（本机 3000 个会话里最大的 18 MiB）。
 - 官方列表优先于扫目录：只有 Claude Code 读本机转录文件；声明里没有 `list` 的 ACP Agent（如 Gemini）没有可取的会话。
 - 会话续接不在这里：来源只给出会话 id 与目录，续接由 `toolkits/acp` 运行时的 `CliSessionRecord` 与工作区比对决定。

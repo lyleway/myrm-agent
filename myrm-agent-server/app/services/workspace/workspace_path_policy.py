@@ -11,6 +11,7 @@
 - WorkspacePathValidationError: a rejected path, carrying its issue
 - resolve_workspace_path: expand, canonicalize and validate a path that may become a workspace
 - resolve_optional_workspace_path: the same gate for a field that may be absent or blank
+- resolve_recorded_workspace: the gate for the folder a transcript says it ran in, which is dropped rather than refused
 - ensure_root_grantable: the gate for a path-access root, where a file or a missing path is fine
 - is_workspace_root_grantable: read-side check that an already stored workspace may still be used (same breadth rule)
 - require_grantable_roots: read-side check that raises when a stored root may no longer be granted
@@ -26,6 +27,7 @@ job's allowed roots. A stored folder is judged again where it is used, however i
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Iterable
 from enum import StrEnum
@@ -33,6 +35,8 @@ from pathlib import Path
 
 from app.core.utils.errors import StandardHTTPException, validation_error
 from app.schemas.responses import ErrorDetail
+
+logger = logging.getLogger(__name__)
 
 
 class WorkspacePathIssue(StrEnum):
@@ -113,6 +117,22 @@ def resolve_optional_workspace_path(raw: str | None) -> str | None:
     if raw is None or not raw.strip():
         return raw
     return resolve_workspace_path(raw)
+
+
+def resolve_recorded_workspace(raw: str | None) -> str | None:
+    """The folder a transcript says it ran in, as a workspace; ``None`` when it names none or the folder cannot be one.
+
+    What a transcript records is untrusted input, and the folder may be gone by now or may be one no workspace can be,
+    so an unusable folder is dropped (and logged) rather than refused or made the sandbox's write root.
+    """
+    recorded = (raw or "").strip()
+    if not recorded:
+        return None
+    try:
+        return resolve_workspace_path(recorded, require_directory=True)
+    except WorkspacePathValidationError as exc:
+        logger.warning("Ignoring the folder a transcript recorded (%s): %s", exc.issue.value, recorded)
+        return None
 
 
 def ensure_root_grantable(raw: str) -> None:

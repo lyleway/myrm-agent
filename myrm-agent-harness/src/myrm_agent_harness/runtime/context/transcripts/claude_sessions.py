@@ -42,6 +42,9 @@ from .types import TranscriptParseResult
 # prompt that carries pasted images is a line of several megabytes.
 _PEEK_BYTES = 4 * 1024 * 1024
 _SESSION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+# A session is read whole: past this size reading one would hold the host's memory for minutes, and the largest of
+# thousands of real sessions was 18 MiB.
+_MAX_SESSION_BYTES = 128 * 1024 * 1024
 _FOLDER_SEPARATORS = re.compile(r"[^A-Za-z0-9]")
 # A sub-agent's own conversation is a file of its own; it is not a conversation anyone resumes.
 _SUB_AGENT_PREFIX = "agent-"
@@ -50,6 +53,16 @@ _SUB_AGENT_PREFIX = "agent-"
 def project_folder(cwd: str) -> str:
     """The folder under ``projects`` that holds the sessions of ``cwd``: every character that is not a letter or a digit is a dash."""
     return _FOLDER_SEPARATORS.sub("-", cwd)
+
+
+def _read(path: Path) -> TranscriptParseResult:
+    size = path.stat().st_size
+    if size > _MAX_SESSION_BYTES:
+        raise SessionSourceError(
+            SessionSourceErrorCode.TOO_LARGE,
+            f"The session is {size // 2**20} MiB; one over {_MAX_SESSION_BYTES // 2**20} MiB is not read",
+        )
+    return ClaudeTranscriptParser(sandbox_root=None).parse_file(path)
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +193,7 @@ class ClaudeSessionSource:
         if path is None:
             raise SessionSourceError(SessionSourceErrorCode.NOT_FOUND, f"Claude Code has no session {session_id!r}")
         try:
-            return await asyncio.to_thread(ClaudeTranscriptParser(sandbox_root=None).parse_file, path)
+            return await asyncio.to_thread(_read, path)
         except OSError as exc:
             raise SessionSourceError(
                 SessionSourceErrorCode.UNAVAILABLE, f"The session could not be read: {exc}"

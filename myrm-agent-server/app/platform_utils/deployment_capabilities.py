@@ -53,6 +53,10 @@ class DeploymentCapabilities:
     ``allows_account_delivery`` is true on the same machines and for the same reason: pushing a branch or opening a
     pull request uses the git account and the ``gh`` login of whoever owns the machine, and a managed sandbox's machine
     is the operator's, so the account there is not the user's to act with. No environment variable overrides it.
+
+    ``allows_session_import`` is true on the same machines: the conversations an agent saved are files in the home of
+    whoever owns the machine, and a managed sandbox's machine is the operator's, so no conversation found there is the
+    user's to bring in. No environment variable overrides it.
     """
 
     allows_local_skills: bool
@@ -72,6 +76,7 @@ class DeploymentCapabilities:
     blocked_external_backends: frozenset[str] = frozenset()
     allows_interactive_terminal: bool = False
     allows_account_delivery: bool = False
+    allows_session_import: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -106,6 +111,7 @@ def get_deployment_capabilities() -> DeploymentCapabilities:
         blocked_external_backends=_HOSTED_BLOCKED_EXTERNAL_BACKENDS if sandbox else frozenset(),
         allows_interactive_terminal=local,
         allows_account_delivery=local,
+        allows_session_import=local,
     )
 
 
