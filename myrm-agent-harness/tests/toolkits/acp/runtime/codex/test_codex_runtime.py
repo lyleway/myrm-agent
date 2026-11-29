@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list, as_obj
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
 from tests.toolkits.acp._stores import RecordingStore
@@ -36,6 +37,11 @@ def workspace(tmp_path: Path) -> Path:
     path = tmp_path / "work"
     path.mkdir()
     return path
+
+
+def _writable_roots(turn: dict[str, object]) -> list[object]:
+    """The folders the sandbox policy of a ``turn/start`` request lets the agent write to."""
+    return as_list(as_obj(turn["sandboxPolicy"])["writableRoots"])
 
 
 # -- a turn and its thread ---------------------------------------------------------------------------------------------
@@ -279,7 +285,7 @@ async def test_allow_all_adds_the_extra_folders_of_the_turn_to_the_writable_root
         await pool.close_all()
 
     (turn,) = server.received("turn/start")
-    assert turn["sandboxPolicy"]["writableRoots"] == ["/data", str(extra)]
+    assert _writable_roots(turn) == ["/data", str(extra)]
     assert ended_cleanly(events)
     assert "roots_not_attached" not in statuses_of(events)
 
@@ -312,8 +318,8 @@ async def test_the_folders_of_one_turn_are_not_carried_into_the_next(tmp_path: P
         await pool.close_all()
 
     first, second = server.received("turn/start")
-    assert str(extra) in first["sandboxPolicy"]["writableRoots"]
-    assert str(extra) not in second["sandboxPolicy"]["writableRoots"]
+    assert str(extra) in _writable_roots(first)
+    assert str(extra) not in _writable_roots(second)
 
 
 async def test_a_safe_turn_does_not_read_the_users_config(tmp_path: Path, workspace: Path) -> None:

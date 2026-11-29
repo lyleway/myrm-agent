@@ -65,13 +65,23 @@ def _descendants(pid: int) -> list[psutil.Process]:
         return psutil.Process(pid).children(recursive=True)
     except psutil.Error:
         return []
+    except (OSError, SystemError):
+        # psutil fails with a plain OSError when the host is out of file descriptors (its Linux scan opens
+        # /proc/<pid>/stat of every process) and, on macOS, with SystemError for a process reaped mid-read
+        # (giampaolo/psutil#3024). The stop goes on without the descendants rather than not at all.
+        logger.warning("managed_process_descendants_unlisted pid=%d", pid, exc_info=True)
+        return []
 
 
 def _signal_strays(strays: Sequence[psutil.Process], sig: int) -> None:
     """Signal ``strays``; one that is already gone, or whose PID was reused, is not an error."""
     for stray in strays:
-        with contextlib.suppress(psutil.Error):
+        try:
             stray.send_signal(sig)
+        except psutil.Error:
+            pass
+        except (OSError, SystemError):  # the failures ``_descendants`` names: the next stray is still signalled
+            logger.warning("managed_process_stray_signal_failed pid=%d signal=%d", stray.pid, sig, exc_info=True)
 
 
 class ProcessLaunchError(Exception):
@@ -214,7 +224,10 @@ class ManagedProcess:
 
     async def _terminate(self) -> None:
         pid = self._process.pid
-        strays = await asyncio.to_thread(_descendants, pid)
+        # Listed and signalled before the first ``await``: a stop that first waited for a worker thread would not reach
+        # the agent while the default executor is busy or closed, nor when this task is cancelled at once. The walk is
+        # a short read of the process table, so it runs inline.
+        strays = _descendants(pid)
         _signal_group(pid, signal.SIGTERM)
         _signal_strays(strays, signal.SIGTERM)
         try:
@@ -225,7 +238,7 @@ class ManagedProcess:
             _signal_strays(strays, _KILL)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
-        # The waits above are for the agent alone: what it started and did not obey SIGTERM is ended here.
+        # The waits above end with the agent: a descendant that is still alive by then is ended here.
         _signal_strays(strays, _KILL)
 
     async def _drain_stderr(self) -> None:
