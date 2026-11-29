@@ -286,19 +286,25 @@ class TestGetVersion:
 
     @pytest.mark.asyncio
     async def test_versions_of_several_backends_are_asked_at_once(self, tmp_path: Path) -> None:
-        import time
-
-        slow = [self._cli(tmp_path, "sleep 1\necho v\n")]
+        # A probe answers only after all three have started, so an answer can come
+        # only from probes that really ran side by side, however loaded the machine is.
+        started = tmp_path / "started"
+        started.mkdir()
+        body = (
+            f'touch "{started}/$$"\n'
+            "for _ in $(seq 1 100); do\n"
+            f'  [ "$(ls "{started}" | wc -l)" -ge 3 ] && echo v && exit 0\n'
+            "  sleep 0.05\n"
+            "done\n"
+            "exit 1\n"
+        )
+        probes = [self._cli(tmp_path, body)]
         for index in range(2):
             directory = tmp_path / f"d{index}"
             directory.mkdir()
-            slow.append(self._cli(directory, "sleep 1\necho v\n"))
+            probes.append(self._cli(directory, body))
 
-        started = time.monotonic()
-        versions = await BackendDetector()._versions(slow)
-
-        assert versions == ["v", "v", "v"]
-        assert time.monotonic() - started < 2.5  # three sequential one-second probes would take 3s
+        assert await BackendDetector()._versions(probes) == ["v", "v", "v"]
 
 
 class TestIsExecutable:

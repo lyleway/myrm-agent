@@ -9,7 +9,7 @@
  * - importTranscriptJson, importTranscriptFile
  *
  * [POS]
- * Client HTTP boundary for importing Claude Code, Codex, and Hermes session transcripts.
+ * Client HTTP boundary for importing a pasted or uploaded session transcript.
  */
 
 import { apiRequest } from '@/lib/api';
@@ -27,14 +27,12 @@ export interface ImportTranscriptResult {
 
 export interface ImportTranscriptJsonRequest {
   raw_content: string;
-  source_hint?: string;
   target_workspace?: string;
   target_agent_id?: string;
   title_override?: string;
 }
 
 export interface ImportTranscriptFileOptions {
-  source_hint?: string;
   target_workspace?: string;
   target_agent_id?: string;
   title_override?: string;
@@ -53,9 +51,6 @@ export const importTranscriptFile = async (
 ): Promise<ImportTranscriptResult> => {
   const formData = new FormData();
   formData.append('file', file);
-  if (options?.source_hint) {
-    formData.append('source_hint', options.source_hint);
-  }
   if (options?.target_workspace) {
     formData.append('target_workspace', options.target_workspace);
   }
