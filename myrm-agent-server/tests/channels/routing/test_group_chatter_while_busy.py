@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
-from collections.abc import AsyncGenerator, Mapping
+import time
+from collections.abc import AsyncGenerator, Callable, Mapping
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -103,6 +104,14 @@ def _group(content: str, sender: str = "alice", *, media: tuple[MediaAttachment,
     )
 
 
+async def eventually(condition: Callable[[], bool], *, timeout: float = 30.0) -> None:
+    """Wait until ``condition`` holds: a loaded machine only makes the wait longer, a condition that never holds fails."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "the condition did not hold in time"
+        await asyncio.sleep(0.01)
+
+
 class _Chat:
     """A group chat whose first turn is held by the executor until ``release`` is set."""
 
@@ -132,11 +141,13 @@ class _Chat:
 
     async def start_busy_turn(self) -> None:
         await self.router._dispatch_inbound_message(_group("/ask hold"))
-        await asyncio.sleep(0.2)
-        assert self.router._gate.running_turn(self.key) > 0
+        await eventually(lambda: self.router._gate.running_turn(self.key) > 0)
 
-    async def say(self, msg: InboundMessage) -> None:
+    async def say(self, msg: InboundMessage, *, until: Callable[[], bool] | None = None) -> None:
+        """Deliver ``msg``, wait for what it must cause when that is named, then leave time for what it must not."""
         await self.router._dispatch_inbound_message(msg)
+        if until is not None:
+            await eventually(until)
         await asyncio.sleep(0.05)
 
     def pending(self) -> int:
@@ -162,9 +173,10 @@ class _Chat:
 
     async def finish_and_ask_again(self) -> None:
         self.release.set()
-        await asyncio.sleep(0.2)
+        await eventually(lambda: self.router._gate.running_turn(self.key) == 0)
         await self.router._dispatch_inbound_message(_group("/ask next"))
-        await asyncio.sleep(0.4)
+        await eventually(lambda: len(self.turns) == 2)
+        await asyncio.sleep(0.1)
 
 
 @pytest.fixture
@@ -217,7 +229,7 @@ async def test_chatter_during_a_busy_turn_is_recorded_once_as_a_non_trigger(chat
 async def test_a_message_that_addresses_the_bot_still_queues_behind_the_turn(chat: _Chat) -> None:
     await chat.start_busy_turn()
 
-    await chat.say(_group("/ask and this too", "bob"))
+    await chat.say(_group("/ask and this too", "bob"), until=lambda: chat.pending() == 1 and chat.busy_acks() == 1)
 
     assert chat.pending() == 1
     assert chat.busy_acks() == 1
@@ -227,7 +239,7 @@ async def test_a_message_with_an_attachment_still_queues_behind_the_turn(chat: _
     await chat.start_busy_turn()
     photo = MediaAttachment(media_type=MediaType.IMAGE, url="https://example.invalid/a.png")
 
-    await chat.say(_group("look at this", "bob", media=(photo,)))
+    await chat.say(_group("look at this", "bob", media=(photo,)), until=lambda: chat.pending() == 1)
 
     assert chat.pending() == 1
 
@@ -240,14 +252,15 @@ async def test_a_chat_the_policy_no_longer_admits_keeps_the_normal_path(chat: _C
     else:
         chat.policy.enabled.clear()
 
-    await chat.say(_group("anyone for lunch?", "bob"))
+    await chat.say(_group("anyone for lunch?", "bob"), until=lambda: chat.pending() == 1)
 
     assert chat.pending() == 1
 
 
 async def test_chatter_while_the_chat_is_idle_takes_the_normal_path_and_is_recorded_once(chat: _Chat) -> None:
     await chat.router._dispatch_inbound_message(_group("anyone for lunch?", "bob"))
-    await asyncio.sleep(0.4)
+    await eventually(lambda: chat.recorded_chatter("anyone for lunch?") != [])
+    await asyncio.sleep(0.1)
 
     assert chat.recorded_chatter("anyone for lunch?") == [{"is_trigger": False}]
     assert chat.turns == []
@@ -257,7 +270,7 @@ async def test_an_answer_to_a_suspended_run_is_never_settled_as_chatter(chat: _C
     await chat.start_busy_turn()
     answer = dataclasses.replace(_group("yes", "bob"), resume_value={"approved": True})
 
-    await chat.say(answer)
+    await chat.say(answer, until=lambda: chat.pending() == 1)
 
     assert chat.pending() == 1
 
@@ -273,7 +286,7 @@ async def test_the_chatter_check_is_not_made_while_the_chat_is_idle(chat: _Chat)
 async def test_a_failing_chatter_check_queues_the_message(chat: _Chat) -> None:
     await chat.start_busy_turn()
     with patch.object(chat.router._resolver, "is_group_chatter", new=AsyncMock(side_effect=RuntimeError("policy store down"))):
-        await chat.say(_group("anyone for lunch?", "bob"))
+        await chat.say(_group("anyone for lunch?", "bob"), until=lambda: chat.pending() == 1)
 
     assert chat.pending() == 1
 
@@ -286,7 +299,7 @@ async def test_chatter_a_risk_rule_holds_is_held_during_a_busy_turn(chat: _Chat)
     await chat.start_busy_turn()
 
     with patch(_DETECTION, return_value=build_service_with_rules([API_KEY_RULE])):
-        await chat.say(_group(risky, "bob"))
+        await chat.say(_group(risky, "bob"), until=lambda: chat.risk_notices() == 1)
 
     assert chat.risk_notices() == 1
     assert chat.pending() == 0
@@ -296,7 +309,7 @@ async def test_chatter_a_risk_rule_holds_is_held_during_a_busy_turn(chat: _Chat)
 async def test_held_chatter_never_becomes_context_of_the_next_turn(chat: _Chat) -> None:
     await chat.start_busy_turn()
     with patch(_DETECTION, return_value=build_service_with_rules([API_KEY_RULE])):
-        await chat.say(_group(f"my key {SECRET}", "bob"))
+        await chat.say(_group(f"my key {SECRET}", "bob"), until=lambda: chat.risk_notices() == 1)
 
     await chat.finish_and_ask_again()
 
@@ -308,7 +321,8 @@ async def test_chatter_a_risk_rule_holds_is_held_the_same_way_while_the_chat_is_
 
     with patch(_DETECTION, return_value=build_service_with_rules([API_KEY_RULE])):
         await chat.router._dispatch_inbound_message(_group(risky, "bob"))
-        await asyncio.sleep(0.4)
+        await eventually(lambda: chat.risk_notices() == 1)
+        await asyncio.sleep(0.1)
 
     assert chat.risk_notices() == 1
     assert chat.recorded_chatter(risky) == []
@@ -319,10 +333,11 @@ async def test_a_message_that_addresses_the_bot_is_screened_once_when_its_turn_r
     await chat.start_busy_turn()
 
     with patch(_DETECTION, return_value=build_service_with_rules([API_KEY_RULE])):
-        await chat.say(_group(f"/ask my key {SECRET}", "bob"))
+        await chat.say(_group(f"/ask my key {SECRET}", "bob"), until=lambda: chat.pending() == 1)
         queued_notices = chat.risk_notices()
         chat.release.set()
-        await asyncio.sleep(0.4)
+        await eventually(lambda: chat.risk_notices() == 1)
+        await asyncio.sleep(0.1)
 
     assert queued_notices == 0
     assert chat.risk_notices() == 1

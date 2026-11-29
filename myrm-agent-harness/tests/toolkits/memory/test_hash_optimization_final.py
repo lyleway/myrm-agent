@@ -1,5 +1,7 @@
 """Test final optimizations: OrderedDict, configurable normalization, adaptive capacity."""
 
+import time
+
 import pytest
 
 from myrm_agent_harness.toolkits.memory._internal.hash_utils import (
@@ -131,30 +133,26 @@ async def test_normalization_level_full():
     assert hash1 == hash2 == hash3, "FULL level should normalize all variants"
 
 
+def _nanoseconds_per_call(level: NormalizationLevel, content: str, iterations: int = 10000, rounds: int = 5) -> float:
+    """The best of ``rounds`` runs in CPU time: a loaded machine delays a run, it does not make the code slower."""
+    best = float("inf")
+    for _ in range(rounds):
+        start = time.process_time()
+        for _ in range(iterations):
+            compute_normalized_hash(content, level)
+        best = min(best, (time.process_time() - start) / iterations * 1e9)
+    return best
+
+
 @pytest.mark.asyncio
 async def test_normalization_performance_comparison():
     """Compare performance across normalization levels."""
-    import time
-
     content = "Redis timeout is 5 seconds! This is a longer piece of content with punctuation."
-    iterations = 10000
 
-    # Warm up caches/JIT so perf comparison is stable under parallel load.
-    for level in NormalizationLevel:
-        for _ in range(500):
-            compute_normalized_hash(content, level)
-
-    results = {}
-    for level in [
-        NormalizationLevel.NONE,
-        NormalizationLevel.BASIC,
-        NormalizationLevel.FULL,
-    ]:
-        start = time.perf_counter()
-        for _ in range(iterations):
-            compute_normalized_hash(content, level)
-        elapsed = (time.perf_counter() - start) / iterations * 1e9
-        results[level.name] = elapsed
+    results = {
+        level.name: _nanoseconds_per_call(level, content)
+        for level in (NormalizationLevel.NONE, NormalizationLevel.BASIC, NormalizationLevel.FULL)
+    }
 
     assert results["NONE"] < results["FULL"], (
         f"NONE should be faster than FULL: "
