@@ -1,10 +1,12 @@
-"""Real Chrome MCP E2E: Competitor session migration review and preview rendering.
+"""Real Chrome MCP E2E: competitor memory import review and preview rendering.
 
-Covers the real-user import path for cross-tool session transcripts:
-  - User opens /settings/memory and uploads a competitor export .json with session data
-  - Frontend auto-detects codex sessions and POSTs /api/v1/memory/import/dry-run
-  - Server normalizes transcripts into canonical turns and returns session previews
-  - The review dialog opens and renders mapped source buckets and session metadata
+Covers the real-user import path for a Codex export (instructions and settings):
+  - User opens /settings/memory and uploads a competitor export .json
+  - Frontend POSTs /api/v1/memory/import/dry-run
+  - Server maps the instructions and settings into native memory buckets
+  - The review dialog opens and renders the mapped source buckets
+
+Codex conversations are not part of this path: they come in through the import dialog's local-sessions tab.
 """
 
 from __future__ import annotations
@@ -28,36 +30,13 @@ from tests.support.chrome_mcp_e2e import (  # type: ignore[import-not-found]  # 
     wait_for_state,
 )
 
-_CODEX_SESSION_FIXTURE = {
+_CODEX_EXPORT_FIXTURE = {
     "_source": "codex",
-    "codex_sessions": [
-        {
-            "id": "codex-e2e-migrate-01",
-            "created_at": 1700000000.0,
-            "title": "Refactor Order Service Architecture",
-            "messages": [
-                {"role": "user", "content": "Analyze and refactor the checkout workflow"},
-                {
-                    "role": "assistant",
-                    "content": "Inspecting checkout handler",
-                    "tool_calls": [
-                        {
-                            "id": "tc-order-1",
-                            "function": {
-                                "name": "read_file",
-                                "arguments": '{"path": "/Users/dev/order/checkout.py"}',
-                            },
-                            "output": "def process_payment(): pass\n",
-                        }
-                    ],
-                },
-            ],
-        }
-    ],
-    "codex_config": {"model": "gpt-4o"},
+    "codex_instructions": "Run the unit tests before proposing a change to the checkout workflow.",
+    "codex_settings": {"model": "gpt-4o"},
 }
 
-_CODEX_SESSION_FIXTURE_JSON_STR = json.dumps(_CODEX_SESSION_FIXTURE)
+_CODEX_EXPORT_FIXTURE_JSON_STR = json.dumps(_CODEX_EXPORT_FIXTURE)
 
 _UPLOAD_CODEX_JS = (
     "(async () => {"
@@ -65,8 +44,8 @@ _UPLOAD_CODEX_JS = (
     "  if (!input) { return { ok: false, reason: 'file-input-missing' }; }"
     "  const file = new File("
     + "["
-    + json.dumps(_CODEX_SESSION_FIXTURE_JSON_STR)
-    + "], 'e2e-codex-session-export.json', { type: 'application/json' });"
+    + json.dumps(_CODEX_EXPORT_FIXTURE_JSON_STR)
+    + "], 'e2e-codex-memory-export.json', { type: 'application/json' });"
     "  const transfer = new DataTransfer();"
     "  transfer.items.add(file);"
     "  input.files = transfer.files;"
@@ -79,7 +58,7 @@ _UPLOAD_CODEX_JS = (
 _REVIEW_READY_JS = """(() => {
   const text = document.body?.innerText || '';
   const hasDialog = /来源|Source/i.test(text) && /可导入|mapped/i.test(text);
-  const hasCodexBucket = /codex/i.test(text) || /Refactor Order Service/i.test(text);
+  const hasCodexBucket = /codex/i.test(text);
   return {
     ready: hasDialog && hasCodexBucket,
     hasDialog,
@@ -102,15 +81,15 @@ def _assert_review_dialog(
         if last.get("ready") is True:
             return last
         time.sleep(0.5)
-    raise AssertionError(f"Review dialog did not become ready for codex session import: {last!r}")
+    raise AssertionError(f"Review dialog did not become ready for codex memory import: {last!r}")
 
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
 @pytest.mark.e2e_search_policy("empty")
 @pytest.mark.integration
 @pytest.mark.timeout(180)
-def test_competitor_session_migration_chrome_e2e() -> None:
-    """Review dialog renders Codex competitor session import mapping after real JSON upload."""
+def test_competitor_memory_import_chrome_e2e() -> None:
+    """Review dialog renders the Codex memory import mapping after a real JSON upload."""
     ui_base = get_e2e_ui_url().rstrip("/")
     page_url = f"{ui_base}/settings/memory"
 
