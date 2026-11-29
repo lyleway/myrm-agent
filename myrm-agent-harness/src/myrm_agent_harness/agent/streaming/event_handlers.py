@@ -4,6 +4,7 @@
 - langchain_core.messages::AIMessage, ToolMessage (POS: LangChain core message types)
 - agent.streaming.step_builder::build_step_data, get_step_key (POS: Agent step data builder. Constructs frontend display data from tool names and arguments with per-tool-type customization.)
 - agent.streaming.source_tracker::SourceTracker (POS: Source reference forwarding capability for BaseAgent.)
+- agent.streaming.tool_error_events::tool_error_events (POS: Error half of the ToolMessage → business event conversion.)
 - agent.middlewares.tooling.tool_sources_hoisting::TOOL_SOURCES_KWARG (POS: Citation sources of a tool result move into additional_kwargs.)
 - agent.types::AgentRunStatistics (POS: Agent core runtime type definitions.)
 - agent.streaming.types::AgentEventType (POS: Streaming module core type definitions.)
@@ -22,19 +23,13 @@ Emits TOOL_IMAGE_OUTPUT for all image blocks in multimodal ToolMessage content
 
 from __future__ import annotations
 
-import enum
 from collections.abc import AsyncGenerator, Generator
 from typing import cast
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
-from myrm_agent_harness.agent.errors.fault_side import (
-    FaultSide,
-    classify_tool_fault_side,
-)
 from myrm_agent_harness.agent.middlewares.tooling.tool_sources_hoisting import TOOL_SOURCES_KWARG
 from myrm_agent_harness.agent.streaming.types import AgentEventType
-from myrm_agent_harness.core.security.model_directed_notes import user_facing_text
 from myrm_agent_harness.toolkits.code_execution.executors.models import (
     scrub_sensitive_info,
 )
@@ -45,6 +40,7 @@ from myrm_agent_harness.utils.text_sanitizer import sanitize_llm_output
 from ..types import AgentRunStatistics
 from .source_tracker import SourceTracker
 from .step_builder import build_step_data, get_step_key
+from .tool_error_events import tool_error_events
 
 logger = get_agent_logger(__name__)
 
@@ -185,65 +181,8 @@ async def _handle_tool_result(
     status = getattr(msg, "status", "success")
 
     if status == "error":
-        error_content = str(msg.content)[:500] if msg.content else "Unknown error"
-        logger.warning(" Tool execution failed [%s]: %s", tool_name, error_content[:300])
-
-        event = {
-            "type": AgentEventType.TASKS_STEPS.value,
-            "step_key": f"{get_step_key(tool_name)}_error",
-            # Carry the tool_call_id like the success path does so trace_builder
-            # can pair this error step with the tool_failure record instead of
-            # creating a duplicate entry.
-            "tool_call_id": msg.tool_call_id or None,
-            "tool_name": tool_name,
-            "status": "error",
-            # A refusal result ends in notes that instruct the model; the person watching reads only its first part.
-            "error": scrub_sensitive_info(user_facing_text(error_content) or "Unknown error"),
-            "messageId": message_id,
-        }
-
-        # Deterministic fault-side attribution: tool errors carry an
-        # error_category (ToolErrorCategory). Guard/guardrail categories (PII,
-        # estop, budget guards) are triggered by user content or config →
-        # OWNER; execution categories are the built-in tool itself →
-        # HARNESS_TOOL. Fall back to HARNESS_TOOL when no category is attached.
-        if error_category := msg.additional_kwargs.get("error_category"):
-            category_value = _error_category_value(error_category)
-            event["error_category"] = category_value
-            event["fault_side"] = classify_tool_fault_side(category_value).value
-        else:
-            event["fault_side"] = FaultSide.HARNESS_TOOL.value
-
-        if error_hint := msg.additional_kwargs.get("error_hint"):
-            event["error_hint"] = scrub_sensitive_info(str(error_hint))
-
-        yield event
-
-        if "Tool call limit exceeded" in error_content:
-            yield {
-                "type": AgentEventType.ENGINE_LIMIT_REACHED.value,
-                "data": {
-                    "limit_type": "max_tool_calls",
-                    "tool_name": tool_name,
-                    "message": error_content,
-                    # Engine budget limit — the agent pipeline stopped the run,
-                    # not the model or a tool: attribute to HARNESS_PIPELINE.
-                    "fault_side": FaultSide.HARNESS_PIPELINE.value,
-                },
-                "messageId": message_id,
-            }
-        elif "max_replan_attempts exceeded" in error_content:
-            yield {
-                "type": AgentEventType.ENGINE_LIMIT_REACHED.value,
-                "data": {
-                    "limit_type": "max_replan_attempts",
-                    "tool_name": tool_name,
-                    "message": error_content,
-                    "fault_side": FaultSide.HARNESS_PIPELINE.value,
-                },
-                "messageId": message_id,
-            }
-
+        for event in tool_error_events(msg, tool_name, message_id):
+            yield event
         return
 
     # Emit image events for multimodal tool outputs (e.g., MCP screenshots, computer_use)
@@ -278,25 +217,6 @@ async def _handle_tool_result(
                 yield source_event
         except Exception as e:
             logger.error(" Failed to send tool event: %s: %s", type(e).__name__, e)
-
-
-def _error_category_value(raw: object) -> str:
-    """Normalize a ``ToolErrorCategory`` to its wire value.
-
-    ``ToolErrorCategory`` is a plain ``str`` mixin enum, and such enums do **not**
-    override ``__str__``, so ``str(ToolErrorCategory.ESTOP)`` renders as
-    ``'ToolErrorCategory.ESTOP'`` rather than ``'estop'``. Emitting that verbatim
-    broke the SSE contract twice over: the frontend receives a Python class path
-    it cannot branch on, and ``classify_tool_fault_side`` — whose tables hold
-    value-form strings like ``"estop"`` / ``"guardrail_blocked"`` — failed every
-    membership test and abstained to ``FaultSide.UNKNOWN``, mislabeling
-    owner-caused guard blocks as unattributed. Reading ``.value`` directly keeps
-    the wire format identical to the ``*.value`` sites elsewhere
-    (``web_fetch_agent_tools.py``).
-    """
-    if isinstance(raw, enum.Enum):
-        return str(raw.value)
-    return str(raw)
 
 
 async def _emit_source_events(

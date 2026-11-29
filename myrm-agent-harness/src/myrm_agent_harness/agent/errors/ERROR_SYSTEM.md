@@ -38,8 +38,11 @@ tool_interceptor_middleware  ← 统一 catch 点（含超时和重试保护）
     │ 构建 ToolMessage(status="error", content=格式化后的错误文本)
     ↓
 event_handlers._handle_tool_result()  ← 事件转换层
-    │ 检测 status=="error"
+    │ 检测 status=="error"，交给 tool_error_events.tool_error_events()
     │ 发送 TASKS_STEPS 事件（step_key="{tool_name}_tool_error", status="error", tool_call_id=msg.tool_call_id）
+    │   error 是用户可见文本：剪掉写给模型的备注（model_directed_notes.user_facing_text）→ 前 2,000 字符脱敏 → 截 500 字符
+    │ 限额：按完整原文判定（Tool call limit exceeded / max_replan_attempts exceeded），另发 ENGINE_LIMIT_REACHED 事件，
+    │   其 message 与 error 是同一段文本
     │ fault_side 归因：ToolMessage.error_category（ToolErrorCategory）→ classify_tool_fault_side()
     │   - guard/guardrail 类（pii_guard/estop/loop_guard/guardrail_blocked 等）→ owner（用户内容/配置触发）
     │   - 审批拒绝类：policy_denied（策略拒绝）→ owner；user_declined（用户拒绝）、approval_timeout（审批超时没人回答）→ unknown（不归咎任何一方，前端不显示归因标签）
@@ -514,7 +517,8 @@ get_locale_manager().register_translations(
 | `toolkits/browser/exceptions.py` | BrowserError 异常树（含智能诊断） |
 | `toolkits/web_search/core/exceptions.py` | WebSearchError 异常树（含 retryable 信息） |
 | `agent/middlewares/tooling/_tool_helpers/helpers.py` | 工具异常格式化（`format_tool_error`：format_for_llm 协议 + 脱敏兜底） |
-| `agent/streaming/event_handlers.py` | 错误事件转换（ToolMessage → SSE 事件） |
+| `agent/streaming/event_handlers.py` | 事件转换入口（`status=="error"` 的 ToolMessage 交给 `tool_error_events.py`） |
+| `agent/streaming/tool_error_events.py` | 错误事件转换（ToolMessage → 错误步骤事件与限额事件；用户可见文本的剪裁与脱敏） |
 | `toolkits/code_execution/executors/common/error_handler.py` | Sandbox 错误处理装饰器 |
 
 ### LLM错误本地化

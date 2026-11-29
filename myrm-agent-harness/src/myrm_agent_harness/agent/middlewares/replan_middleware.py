@@ -4,7 +4,7 @@ Acts as a ReplanNode that catches ToolExecutionErrors and feeds them back
 to the LLM for self-correction instead of crashing the agent loop.
 
 [INPUT]
-- (none)
+- core.security.model_directed_notes::SELF_CORRECTION_OPEN, ENGINE_LIMIT_OPEN (POS: the openings of the notes the replan loop appends to a tool error, so a person is shown only what precedes them)
 
 [OUTPUT]
 - ReplanMiddleware: Catches tool execution errors and triggers a replan loop.
@@ -23,6 +23,8 @@ from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
+
+from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_OPEN, SELF_CORRECTION_OPEN
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +83,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
             )
             error_content = (
                 f"ToolExecutionError: {error}\n\n"
-                f"Engine limit reached: max_replan_attempts exceeded ({self.max_attempts}). "
+                f"{ENGINE_LIMIT_OPEN}max_replan_attempts exceeded ({self.max_attempts}). "
                 "Stop trying to use this tool."
             )
             return ToolMessage(
@@ -115,7 +117,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
         # tool's hint add information. The result is re-sent with every later request, so repeats cost every round.
         error_content = (
             f"ToolExecutionError: {error}\n\n"
-            f"### Autonomous Self-Correction Guidance\n"
+            f"{SELF_CORRECTION_OPEN}\n"
             f"{outcome.diagnostic_details}\n\n"
             f"Diagnostic Hint: {suggestion}"
         )

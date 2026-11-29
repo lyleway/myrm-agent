@@ -77,7 +77,7 @@
 | `progress_middleware.py` | 活跃 todo 紧凑焦点：首个请求渲染一次，整次运行内原样写在用户亲写最新消息的尾部（并幂等清洗它的旧块）；仅持有 `todo_write` 的 Agent 注入 |
 | `advisor_risk_trigger_router.py` | 自适应事件门禁路由：多维感知 Replan 连续失败与 LoopGuard 异常模式，兼具致命错误旁路与冷却免疫/会话配额门禁 |
 | `moa_advisor_middleware.py` | Agent 环 MoA 顾问叠加（支持 `risk_triggered` 模式自适应路由接入；`moa_overlay_active` 透传 `trigger_reason` + 渐进 SSE `moa_ref_done` + 6s 硬超时静默降级 + 顾问建议作为运行期通知写一次，之后本次运行的每个请求都带着它（回合内前缀不变，`per_iteration` 的建议逐轮累加）+ `privacy_filter` display/full 分流） |
-| `replan_middleware.py` | 动态重规划循环（导出 `get_replan_error_summary` 与 `get_max_consecutive_replan_errors` 只读遥测） |
+| `replan_middleware.py` | 动态重规划循环（导出 `get_replan_error_summary` 与 `get_max_consecutive_replan_errors` 只读遥测）；追加给模型的自我纠错段与停止句用 `core/security/model_directed_notes.py` 的开头常量拼写，界面只显示它们之前的错误原文 |
 
 | `model_call_cancel.py` | 最外层模型调用包装：Stop 时在一个轮询周期内中断在途模型请求（含其内侧中间件的限流等待与重试），抛 `OperationCancelledError`，执行器按 Stop 收尾 |
 | `parallel_tool_calls.py` | `EngineParams.enable_parallel_tool_calls` 设定后，每次带工具的模型调用经 `ModelRequest.model_settings` 带上 `parallel_tool_calls`（请求已带的设定保留；不带工具的调用不加）；装配在所有会重写请求的中间件之后、两个守卫包装之前，故故障切换重建图时同样作用于新模型 |
