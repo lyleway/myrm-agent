@@ -70,3 +70,14 @@ def set_private_approval_timeout(api_url: str, seconds: int, behavior: str = "de
     persisted = fetch_config_value("securityConfig", api_url=api_url)
     assert persisted.get("approvalTimeoutSeconds") == seconds, persisted
     assert persisted.get("approvalTimeoutBehavior") == behavior, persisted
+
+
+def set_private_plan_confirm(api_url: str, enabled: bool) -> None:
+    """Make the probe's own backend park the first plan a run writes behind the plan card (or stop doing so).
+
+    Applies to the probe's own backend only; the LIVE pins write the setting off.
+    """
+    current = fetch_config_value("securityConfig", api_url=api_url)
+    put_config_value("securityConfig", {**current, "planConfirmEnabled": enabled}, api_url=api_url)
+    persisted = fetch_config_value("securityConfig", api_url=api_url)
+    assert persisted.get("planConfirmEnabled") is enabled, persisted

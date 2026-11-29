@@ -1,4 +1,4 @@
-"""The tool-approval card of a HITL-parked live turn, as the user meets it in the WebUI.
+"""The cards a HITL-parked live turn waits behind (tool approval and plan), as the user meets them in the WebUI.
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: CDP page helpers)
@@ -8,6 +8,7 @@
 
 [OUTPUT]
 - wait_for_approval_card() / click_approve() / click_reject(): the tool-approval card of a HITL-parked run and its two buttons
+- wait_for_plan_card() / click_approve_plan() / wait_until_plan_answered(): the plan card of a run parked on its first plan and its approve button
 - approve_cards_until_reply() / reject_cards_until_reply(): answer every card the run parks behind until its reply is stored
 - wait_for_reply_without_card(): wait for the reply of a run that must never park behind a card
 - describe_unanswered_resume(): failure text for an approved run that never answered
@@ -15,7 +16,7 @@
 [POS]
 Shared by the approval-card Chrome E2E files (tests/e2e/test_skill_hooks_live_chrome_e2e.py,
 test_wiki_ingest_path_approval_chrome_e2e.py). Like the composer module, nothing here talks to the product API to
-decide a card: the real Approve or Reject button is pressed, so the resume request is the one the UI builds.
+decide a card: the real Approve, Reject or Approve Plan button is pressed, so the resume request is the one the UI builds.
 """
 
 from __future__ import annotations
@@ -64,6 +65,25 @@ _CLICK_REJECT_JS = """(() => {
 
 _QUEUE_LEN_JS = "(window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.().queueLen ?? 0)"
 
+# The plan card has its own buttons (Skip Review, Save Changes, Approve Plan); its approve button is the one that can be
+# pressed while the card waits for the answer, and the card loses its test id once the plan is answered.
+_PLAN_CARD_JS = """(() => {
+  const card = document.querySelector('[data-testid="dynamic-workflow-plan-card"]');
+  const approve = Array.from(card?.querySelectorAll('button') ?? []).find((btn) => /Approve Plan|批准计划/.test((btn.textContent || '').trim()));
+  return { ready: Boolean(approve) && !approve.disabled, waiting: Boolean(card), sample: (card?.innerText ?? '').slice(0, 400) };
+})()"""
+
+_CLICK_APPROVE_PLAN_JS = """(() => {
+  const card = document.querySelector('[data-testid="dynamic-workflow-plan-card"]');
+  const approve = Array.from(card?.querySelectorAll('button') ?? []).find((btn) => /Approve Plan|批准计划/.test((btn.textContent || '').trim()));
+  if (!approve || approve.disabled) return { ok: false, err: 'plan-approve-button-not-found' };
+  approve.scrollIntoView({ block: 'center' });
+  approve.click();
+  return { ok: true, label: (approve.textContent || '').trim() };
+})()"""
+
+_PLAN_ANSWERED_JS = """(() => ({ ready: !document.querySelector('[data-testid="dynamic-workflow-plan-card"]') }))()"""
+
 # Cards a single turn may ask the user to decide: the model's first command and a retry or two of it.
 _APPROVAL_CLICK_BUDGET = 3
 
@@ -83,6 +103,22 @@ def click_reject(client: ChromeMcpClient, page: McpPage) -> None:
     """Press Reject on the tool-approval card, as the user would."""
     clicked = client.evaluate(page, _CLICK_REJECT_JS, timeout_sec=15.0)
     assert isinstance(clicked, dict) and clicked.get("ok") is True, clicked
+
+
+def wait_for_plan_card(client: ChromeMcpClient, page: McpPage, *, timeout_sec: float = 240.0) -> dict[str, object]:
+    """Block until the plan card is on screen with an approve button that can be pressed (the run is parked on its first plan)."""
+    return wait_for_state(client, page, _PLAN_CARD_JS, timeout_sec=timeout_sec)
+
+
+def click_approve_plan(client: ChromeMcpClient, page: McpPage) -> None:
+    """Press Approve Plan on the plan card, as the user would."""
+    clicked = client.evaluate(page, _CLICK_APPROVE_PLAN_JS, timeout_sec=15.0)
+    assert isinstance(clicked, dict) and clicked.get("ok") is True, clicked
+
+
+def wait_until_plan_answered(client: ChromeMcpClient, page: McpPage, *, timeout_sec: float = 240.0) -> dict[str, object]:
+    """Block until the plan card no longer waits for an answer: the resumed run has streamed to its next stop."""
+    return wait_for_state(client, page, _PLAN_ANSWERED_JS, timeout_sec=timeout_sec)
 
 
 def _wait_until_card_consumed(client: ChromeMcpClient, page: McpPage, *, timeout_sec: float) -> bool:

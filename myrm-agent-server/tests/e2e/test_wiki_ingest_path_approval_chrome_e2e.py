@@ -10,7 +10,9 @@ Real business flow, no mocks and no API shortcut for the chat turns themselves:
     -> a file inside the folder of the chat is asked about as a knowledge write only (the card blames no folder), a file
        there that the product holds to contain credentials says so on its card, and Reject keeps it out of the wiki
     -> the page reloaded behind the card and not yet knowing which agent the chat runs on still resumes the run as the
-       agent of the chat: the file reaches that agent's wiki.
+       agent of the chat: the file reaches that agent's wiki
+    -> a run that writes a plan before it ingests parks behind the plan card first: the plan the user approves there is the
+       plan the chat keeps, and the run it resumes goes on as the agent of the chat, whose wiki then takes the file.
 
 The raw file count of the chat's agent is the product's own account of what that agent's wiki took in
 (``GET /api/v1/wiki/stats?agent_id=``: a wiki is kept per agent), read before the turn, while the card waits and after the
@@ -39,9 +41,12 @@ from tests.support.chrome_chat_page_observe import reload_the_chat
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, get_e2e_ui_url, http_json
 from tests.support.chrome_skill_hooks_approval import (
     approve_cards_until_reply,
+    click_approve_plan,
     reject_cards_until_reply,
     wait_for_approval_card,
+    wait_for_plan_card,
     wait_for_reply_without_card,
+    wait_until_plan_answered,
 )
 from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_turn
 from tests.support.chrome_skill_hooks_live_e2e import DONE_TOKEN, SkillChat, setup_file_read_chat
@@ -52,12 +57,19 @@ from tests.support.chrome_skill_hooks_observe import (
     transcript_text,
 )
 from tests.support.e2e_runtime_guard import E2EResourceLedger
+from tests.support.hitl_live_e2e import set_private_plan_confirm
 
 _INGEST_TOOL = "wiki_ingest_tool"
 _SYSTEM_PROMPT = (
     f"You add files to the user's wiki with {_INGEST_TOOL} when asked. Call it once, with its source set to exactly the "
     "path the user gives, keeping every character of it. Whatever the tool answers, even a refusal, never call a tool "
     f"again: reply with the tool's answer word for word, then on a line of its own: {DONE_TOKEN}"
+)
+_PLAN_SYSTEM_PROMPT = (
+    "You add files to the user's wiki. First call todo_write exactly once, with merge=false and exactly the goal and todos the "
+    f"user gives. After it returned, call {_INGEST_TOOL} once, with its source set to exactly the path the user gives, keeping "
+    "every character of it. Whatever that tool answers, even a refusal, never call a tool again: reply with the tool's answer "
+    f"word for word, then on a line of its own: {DONE_TOKEN}"
 )
 # The approval card's wording for a call that reaches outside the folders of the chat, in both UI languages.
 _OUTSIDE_REASON = "outside the folders available to this chat|可用文件夹之外"
@@ -128,15 +140,36 @@ def _setup(tmp_path: Path, ledger: E2EResourceLedger) -> SkillChat:
     return setup_file_read_chat(tmp_path, ledger, "e2ewikiingest", _SYSTEM_PROMPT, tools=("wiki",))
 
 
-def _ask_to_ingest(probe: SkillChat, path: str, while_open: Callable[[ChromeMcpClient, McpPage], None]) -> None:
+def _ask(probe: SkillChat, request: str, while_open: Callable[[ChromeMcpClient, McpPage], None]) -> None:
     drive_chat_turn(
         get_e2e_ui_url(),
         probe,
-        f"Add the file at this exact path to my wiki: `{path}`",
+        request,
         invoke_skill=False,
         before_send=agent_bound(probe.agent_id),
         while_open=while_open,
     )
+
+
+def _ask_to_ingest(probe: SkillChat, path: str, while_open: Callable[[ChromeMcpClient, McpPage], None]) -> None:
+    _ask(probe, f"Add the file at this exact path to my wiki: `{path}`", while_open)
+
+
+def _plan_then_ingest_request(path: str, steps: list[str]) -> str:
+    todos = ", ".join(f"{{'id':'p{n}','content':'{step}','status':'pending'}}" for n, step in enumerate(steps, 1))
+    return (
+        f"Plan first: call todo_write once with merge=false, goal='Add the note' and todos=[{todos}]. "
+        f"Then add the file at this exact path to my wiki: `{path}`"
+    )
+
+
+def _plan_steps(chat_id: str) -> list[str]:
+    """The steps of the plan the chat keeps, as the plan panel's endpoint lists them."""
+    answer = http_json("GET", f"{get_e2e_api_url()}/api/v1/goals/{chat_id}/plan")
+    plan = answer.get("plan") if isinstance(answer, dict) else None
+    steps = plan.get("steps") if isinstance(plan, dict) else None
+    assert isinstance(steps, list), f"the chat keeps no plan: {answer!r}"
+    return [str(step.get("description")) for step in steps if isinstance(step, dict)]
 
 
 def _page_text(client: ChromeMcpClient, page: McpPage) -> str:
@@ -327,3 +360,40 @@ def test_a_run_resumed_by_a_page_that_forgot_the_chat_agent_ingests_into_the_wik
     _ask_to_ingest(probe, str(note), reload_then_approve)
 
     assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_run_resumed_by_the_plan_card_goes_on_as_the_agent_of_the_chat_and_ingests_into_its_wiki(
+    tmp_path: Path, short_root: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    note = _write_note(short_root)
+    probe = setup_file_read_chat(tmp_path, e2e_resource_ledger, "e2ewikiplan", _PLAN_SYSTEM_PROMPT, tools=("planning", "wiki"))
+    raw_before = _raw_files(probe.agent_id)
+    steps = [f"{word} {uuid.uuid4().hex[:6]}" for word in ("Alpha", "Beta", "Gamma")]
+    api_url = get_e2e_api_url()
+
+    def approve_the_plan_then_the_file(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_for_plan_card(client, page)
+        assert _raw_files(probe.agent_id) == raw_before, "the file reached the wiki while the plan still waited for the user"
+        click_approve_plan(client, page)
+        wait_until_plan_answered(client, page)
+        # The run resumed by the plan goes on to the ingest call, whose card is its next stop.
+        wait_for_approval_card(client, page)
+        approve_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
+
+    set_private_plan_confirm(api_url, True)
+    try:
+        _ask(probe, _plan_then_ingest_request(str(note), steps), approve_the_plan_then_the_file)
+    finally:
+        set_private_plan_confirm(api_url, False)
+
+    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+    assert _plan_steps(probe.chat_id) == steps, "the chat does not keep the plan the user approved"

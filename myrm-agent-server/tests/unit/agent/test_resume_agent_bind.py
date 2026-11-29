@@ -11,13 +11,23 @@ from app.services.agent.stream_session.resume_agent_bind import bind_resumed_age
 
 GET_CHAT = "app.services.chat.chat_service.ChatService.get_chat_metadata"
 
+# What a page sends to answer a parked run: the answers to the approval cards, or the answer to the plan card.
+ANSWERS: dict[str, dict[str, object]] = {
+    "approval": {"decisions": [{"type": "approve"}]},
+    "plan approved": {"action": "confirm"},
+    "plan edited": {"action": "edit", "edited_todos": [{"id": "p1", "content": "Alpha", "status": "pending"}]},
+    "plan skipped": {"action": "skip"},
+}
 
-def _request(*, agent_id: str | None = None, chat_id: str | None = "chat-1", resume: bool = True) -> AgentRequest:
+
+def _request(
+    *, agent_id: str | None = None, chat_id: str | None = "chat-1", resume: bool = True, answer: dict[str, object] | None = None
+) -> AgentRequest:
     return AgentRequest(
         message_id="msg-1",
         chat_id=chat_id,
         agent_id=agent_id,
-        resume_value={"decision": "approve"} if resume else None,
+        resume_value=(answer or ANSWERS["approval"]) if resume else None,
     )
 
 
@@ -26,8 +36,10 @@ def _chat(agent_id: str | None) -> MagicMock:
 
 
 @pytest.mark.asyncio
-async def test_a_resume_that_names_no_agent_runs_as_the_agent_of_the_chat() -> None:
-    request = _request()
+@pytest.mark.parametrize("answer", ANSWERS.values(), ids=ANSWERS.keys())
+async def test_a_resume_that_names_no_agent_runs_as_the_agent_of_the_chat(answer: dict[str, object]) -> None:
+    """Whatever card the page answers: the approval cards and the plan card resume through the same request."""
+    request = _request(answer=answer)
 
     with patch(GET_CHAT, AsyncMock(return_value=_chat("agent-7"))):
         await bind_resumed_agent(request)
