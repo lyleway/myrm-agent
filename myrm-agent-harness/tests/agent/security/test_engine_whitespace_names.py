@@ -36,7 +36,7 @@ POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="symlink creatio
 CREDENTIAL = "CANARY_ENV"
 PLAN = "PRIVATE_PLAN"
 
-# Every character ``str.strip`` removes: each is a spelling the verdict used to read as a different file.
+# Every character ``str.strip`` removes: a name that starts or ends with one is a file of its own, and the verdict reads it as sent.
 WHITESPACE = tuple(char for char in map(chr, range(sys.maxunicode + 1)) if char.isspace())
 
 # A name that ends, starts or both starts and ends with whitespace, and one made of nothing else.
