@@ -9,7 +9,8 @@ PersonalSettingsConfigValue: 个人偏好设置的强类型校验 Schema（保�
 
 [POS]
 Omni-Config 的 personalSettings 值模型。设置页持久化的每个键都必须声明在这里：``tests/architecture/test_personal_settings_keys_parity.py``
-把前端 ``PersonalSettingsConfigValue`` 接口里的键与本模型逐个核对。
+把前端 ``PersonalSettingsConfigValue`` 接口里的键与本模型逐个核对。服务端自己从已存的值里读取的键（如 ``sessionPolicy``）
+同样要声明，否则保存时被丢掉，读取方永远收不到。
 """
 
 from typing import Literal
@@ -190,6 +191,13 @@ class PersonalSettingsConfigValue(BaseModel):
     )
     videoGeneration: dict[str, object] | None = _personal_settings_field(
         "media", default=None, description="视频生成工具的选择（提供商、模型、回退提供商、超时）"
+    )
+    # Read by the channel bridge (``extract_session_policy``) as the default for every IM peer; an agent's own policy
+    # overrides it. No settings screen writes it, so the routes are its only way in.
+    sessionPolicy: dict[str, object] | None = _personal_settings_field(
+        "channels",
+        default=None,
+        description="IM 渠道的默认会话重置策略（模式、每日重置时刻、空闲分钟数、重置时是否通知）",
     )
 
     @field_validator("privacyRouting")

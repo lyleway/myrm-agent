@@ -844,7 +844,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/config/test_omni_config.py` | 模块 | Omni-Config schema/sync/history/rollback；batch sync duplicate search priority 422 |
 | `api/config/test_retrieval_save_reaches_faq.py` | 模块 | 保存的 embedding 模型到达 FAQ 拦截器：真实路由（`PUT /config/{key}` 与 UI 实际使用的 `POST /config/sync`）+ 真实配置库 + 真实检索配置加载器，只替换 embedding 后端与向量库；保存后的下一次 FAQ 取用用的是最后保存的模型 |
 | `api/config/test_media_selection_save_reaches_agent_params.py` | 模块 | 设置页保存的图像、视频选择到达 agent 的媒体参数：真实路由（`PUT /config/{key}` 与 UI 实际使用的 `POST /config/sync`）+ 真实配置库 + 真实配置加载器 + 真实参数提取，只替换加载器要求的 LLM 供应商回退；保存的选择原样存下并让图像、视频工具拿到对应参数，没保存选择的用户什么都不补 |
-| `api/config/test_personal_settings_screen_keys_survive_save.py` | 设置页存进 `personalSettings` 的键保存后读得回来：真实路由（`PUT /config/{key}` 与 `POST /config/sync`）+ 真实配置库；记忆压缩前召回开关与预算、空闲审批提醒与提示音、隐私路由偏好在保存后原样读回，没带这些键的保存读回设置页自己的默认值 |
+| `api/config/test_personal_settings_keys_survive_save.py` | 存进 `personalSettings` 的键保存后读得回来：真实路由（`PUT /config/{key}` 与 `POST /config/sync`）+ 真实配置库；设置页存的记忆压缩前召回开关与预算、空闲审批提醒与提示音、隐私路由偏好在保存后原样读回，没带这些键的保存读回设置页自己的默认值；渠道桥读的 `sessionPolicy` 保存后经 `extract_session_policy` 得到存下的策略，没存时仍是内置策略 |
 | `services/faq/test_faq_factory_retrieval.py` | 模块 | FAQ 拦截器装配：embedding 取自 WebUI 检索设置而非环境变量；配置不变时复用同一个拦截器与同一个向量库客户端，模型/密钥/地址任一变化即重建，未配置时丢弃，读配置临时失败不丢缓存 |
 | `services/faq/test_faq_rebuild_index.py` | 模块 | FAQ 索引重建（真实 CloudEmbedding 打到回环假上游，向量库为 mock）：向量大小取自提供方的首次应答（无预置维度的模型也能建索引）；嵌入调用被拒时在用的索引一概不动（不删集合、不建集合、不写入） |
 | `e2e/test_search_priority_chain_chrome_e2e.py` | 模块 | Search priority chain signoff（API integration persist + Chrome READ `lane=READ private_backend=False` Settings priority badges；payload Tavily p1 + Perplexity p2；`@pytest.mark.timeout(180)`） |
