@@ -1,8 +1,8 @@
 """Paragraph style names of a Word document, looked up in one pass instead of once per paragraph.
 
 [INPUT]
-- docx.oxml.styles::CT_Styles (POS: the raw ``w:style`` elements; read once, no style objects are built)
-- docx.styles::BabelFish (POS: turns Word's internal style names such as "heading 1" into the UI names python-docx reports)
+- python-docx ``docx.oxml.styles.CT_Styles`` (POS: the raw ``w:style`` elements; read once, no style objects are built)
+- python-docx ``docx.styles.BabelFish`` (POS: turns Word's internal style names such as "heading 1" into the UI names python-docx reports)
 
 [OUTPUT]
 - ParagraphStyleNames: the name python-docx reports for a paragraph (``Paragraph.style.name``), from a table built on first use
