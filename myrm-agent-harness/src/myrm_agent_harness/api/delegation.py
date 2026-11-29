@@ -3,6 +3,7 @@
 [INPUT]
 - toolkits.acp.acp_agent_tools::create_invoke_acp_agent_tool (POS: Delegate tasks to external ACP-compatible agents)
 - toolkits.acp.client_identity::ClientIdentity (POS: How a host introduces itself to the agents it delegates to)
+- toolkits.acp.context_brief::BriefTurn, HistoryProvider (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::HttpMcpServer, McpServerConfig, StdioMcpServer (POS: The MCP servers a host hands a delegated agent)
 - toolkits.acp.runtime.pool::RuntimePool (POS: Runtime pool management layer: one runtime instance per agent and workspace)
 - toolkits.acp.types::the permission, event, error, session and configuration types (POS: ACP runtime type definitions layer)
@@ -12,6 +13,7 @@
 - RuntimeEvent, RuntimeEventType, StopReason, ContinuityStatus, AcpError, AcpErrorCode: what a turn streams back
 - PermissionBroker, PermissionRequest, PermissionVerdict, PermissionMode: how the host decides what the agent may do
 - CliSessionStore, CliSessionRecord: where the host keeps the agent's own conversations between turns
+- BriefTurn, HistoryProvider: the earlier messages a host hands a turn that starts a conversation fresh (``run_turn(history=...)``)
 - StdioMcpServer, HttpMcpServer, McpServerConfig: the MCP servers a host mounts into the agent's session
 - AuthMode, BackendType: the literals ``RuntimeConfig`` takes
 - create_invoke_acp_agent_tool: the tool that lets a LangChain agent delegate a task to a registered agent
@@ -24,6 +26,7 @@ a subscription login runs the vendor's own login command.
 
 from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_agent_tool
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn, HistoryProvider
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
@@ -49,10 +52,12 @@ __all__ = [
     "AcpErrorCode",
     "AuthMode",
     "BackendType",
+    "BriefTurn",
     "CliSessionRecord",
     "CliSessionStore",
     "ClientIdentity",
     "ContinuityStatus",
+    "HistoryProvider",
     "HttpMcpServer",
     "McpServerConfig",
     "PermissionBroker",

@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     CliSessionRecord,
@@ -73,11 +74,12 @@ async def run_turn(
     session_id: str = "chat-1",
     agent: str = "mock",
     roots: Sequence[str] | None = None,
+    history: HistoryProvider | None = None,
 ) -> tuple[str, list[RuntimeEvent]]:
     text: list[str] = []
     events: list[RuntimeEvent] = []
     async for event in pool.run_turn(
-        agent, prompt, session_id=session_id, workspace=str(workspace), images=images, roots=roots
+        agent, prompt, session_id=session_id, workspace=str(workspace), images=images, roots=roots, history=history
     ):
         events.append(event)
         if event.type == RuntimeEventType.TEXT_DELTA:

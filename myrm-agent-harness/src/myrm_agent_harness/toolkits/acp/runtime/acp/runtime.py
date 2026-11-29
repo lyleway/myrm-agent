@@ -4,6 +4,7 @@ Spawns an external ACP-compatible agent process (Gemini CLI, Qwen Code, etc.)
 and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 
 [INPUT]
+- toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig, read_only_names (POS: The MCP servers a host hands a delegated agent)
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.drivers::resolve_acp_args (POS: The command line of a known agent: one resolver per transport)
@@ -11,6 +12,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations.)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
+- toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
@@ -52,21 +54,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING, NoReturn
 
+from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_relayed_event
 from myrm_agent_harness.toolkits.acp.drivers import command_driver, resolve_acp_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
-from myrm_agent_harness.toolkits.acp.runtime._base import (
-    KEEPALIVE_SECONDS,
-    BaseRuntime,
-    build_safe_env,
-    working_status,
-)
+from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
+from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions, OpenedSession
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, leave_transport
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock, load_image_blocks
@@ -90,6 +88,8 @@ if TYPE_CHECKING:
     from asyncio.subprocess import Process
 
     from acp import ClientSideConnection
+
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +162,7 @@ class AcpRuntime(BaseRuntime):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         if not self.is_alive:
             yield create_event(
@@ -181,8 +182,8 @@ class AcpRuntime(BaseRuntime):
                 )
                 return
 
-        handler = self._handler
-        if handler is None:
+        handler, conn = self._handler, self._conn
+        if handler is None or conn is None:
             msg = "Handler not initialized"
             raise RuntimeError(msg)
         opened = await self._open_session(handler, session_id, mcp_servers, roots or ())
@@ -194,6 +195,14 @@ class AcpRuntime(BaseRuntime):
         if left_out_roots := len(roots or ()) - len(opened.roots):
             yield roots_not_attached_event(session_id, left_out_roots)
 
+        if opened.fresh:
+            briefed = await brief_prompt(
+                prompt, history, token_budget=self._config.history_token_budget, owner=self._name
+            )
+            if briefed.turns:
+                yield history_relayed_event(session_id, briefed.turns)
+                prompt = briefed.prompt
+
         blocks: list[ImageBlock] = []
         if images and self._agent.image_prompts:
             blocks = await asyncio.to_thread(load_image_blocks, images)
@@ -204,11 +213,11 @@ class AcpRuntime(BaseRuntime):
                 len(images),
             )
             yield images_not_sent_event(session_id, len(images))
-        prompt_task = asyncio.create_task(self._run_prompt(prompt, blocks, handler, opened.agent_session_id))
+        prompt_task = asyncio.create_task(run_prompt(conn, prompt, blocks, handler, opened.agent_session_id))
 
         drained = False
         try:
-            async for event in self._consume_events(handler, session_id):
+            async for event in consume_events(handler, session_id):
                 yield event
             drained = True
         finally:
@@ -231,47 +240,6 @@ class AcpRuntime(BaseRuntime):
                     # BaseRuntime cleans up the process, matching CliRuntime
                     # behavior instead of degrading to a silent DONE.
                     raise
-
-    async def _run_prompt(
-        self, prompt: str, blocks: list[ImageBlock], handler: AcpCallbackHandler, agent_session_id: str
-    ) -> None:
-        """Run the ACP prompt (the text, then its images) and signal completion via the handler's queue."""
-        from acp.schema import ImageContentBlock, TextContentBlock
-
-        content: list[TextContentBlock | ImageContentBlock] = [TextContentBlock(type="text", text=prompt)]
-        content.extend(ImageContentBlock(type="image", data=block.data, mime_type=block.media_type) for block in blocks)
-        try:
-            response = await self._conn.prompt(  # type: ignore[union-attr]
-                prompt=content,
-                session_id=agent_session_id,
-            )
-            handler.mark_done(response.stop_reason)
-        except Exception as exc:
-            handler.mark_done(f"error:{type(exc).__name__}")
-            raise
-
-    @staticmethod
-    async def _consume_events(
-        handler: AcpCallbackHandler,
-        session_id: str,
-        *,
-        silence_seconds: float = KEEPALIVE_SECONDS,
-    ) -> AsyncGenerator[RuntimeEvent]:
-        """Consume RuntimeEvents from the handler's queue in real-time.
-
-        An agent that says nothing for ``silence_seconds`` (one long tool call) is reported as still working, so a
-        host that watches for activity does not take the quiet for a hang.
-        """
-        started = time.monotonic()
-        while True:
-            try:
-                event = await asyncio.wait_for(handler.event_queue.get(), timeout=silence_seconds)
-            except TimeoutError:
-                yield working_status(session_id, time.monotonic() - started)
-                continue
-            if event is None:
-                break
-            yield event
 
     async def _do_cancel(self, session_id: str) -> None:
         agent_session_id = self._sessions.agent_session(session_id)

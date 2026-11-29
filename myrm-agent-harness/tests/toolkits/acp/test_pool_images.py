@@ -35,6 +35,7 @@ def _pool_with_backend(supports_images: bool, captured: list[list[str] | None]) 
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         captured.append(images)
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")

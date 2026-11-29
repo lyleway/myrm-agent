@@ -60,7 +60,8 @@ def test_claude_parses_the_image_turn_command_line_of_every_permission_mode(
 ) -> None:
     binary = cli_binary("claude")
     block = ImageBlock(media_type="image/png", data="iVBORw0KGgo=")
-    with_images, stdin_text = claude.with_image_blocks(_launch(binary, mode), "what is this", [block])
+    with_images = claude.with_stream_input(_launch(binary, mode))
+    stdin_text = claude.image_message("what is this", [block])
     resumed = claude.with_resume(with_images, _UNKNOWN_ID)
     assert resumed is not None
 
@@ -75,7 +76,8 @@ def test_claude_parses_the_extra_folder_command_line_of_every_permission_mode(
     block = ImageBlock(media_type="image/png", data="iVBORw0KGgo=")
     # A folder with a space in its name, and the image turn on top: the heaviest command line a turn can have.
     with_roots = claude.with_additional_directories(_launch(binary, mode), ["/some where/else", "/another"])
-    with_images, stdin_text = claude.with_image_blocks(with_roots, "what is this", [block])
+    with_images = claude.with_stream_input(with_roots)
+    stdin_text = claude.image_message("what is this", [block])
     resumed = claude.with_resume(with_images, _UNKNOWN_ID)
     assert resumed is not None
 

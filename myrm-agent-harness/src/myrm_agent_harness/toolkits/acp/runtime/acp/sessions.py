@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without and which extra folders it runs with
+- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with and whether the agent just created it
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -65,6 +65,8 @@ class OpenedSession:
     mcp_left_out: tuple[str, ...] = ()
     # The extra folders the session runs with: all of the turn's, or none when the agent takes none.
     roots: tuple[str, ...] = ()
+    # A session the agent just created: it holds no conversation yet, so it is the one to give earlier messages.
+    fresh: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,7 +202,7 @@ class AgentSessions:
             self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace))
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
-        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, given)
+        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, given, fresh=True)
 
     async def _reopen(
         self,

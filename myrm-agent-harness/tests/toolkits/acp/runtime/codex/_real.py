@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.connection import AppServerConnection, server_environment
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
@@ -128,11 +129,19 @@ async def run_turn(
     broker: PermissionBroker | None = None,
     images: list[str] | None = None,
     roots: Sequence[str] | None = None,
+    history: HistoryProvider | None = None,
 ) -> list[RuntimeEvent]:
     return [
         event
         async for event in pool.run_turn(
-            NAME, prompt, session_id, workspace=str(workspace), permissions=broker, images=images, roots=roots
+            NAME,
+            prompt,
+            session_id,
+            workspace=str(workspace),
+            permissions=broker,
+            images=images,
+            roots=roots,
+            history=history,
         )
     ]
 

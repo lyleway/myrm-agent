@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator, Sequence
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env, truncate_response
 from myrm_agent_harness.toolkits.acp.types import (
@@ -171,6 +172,7 @@ class _ScriptedRuntime(BaseRuntime):
     def __init__(self, name: str, config: RuntimeConfig, backend_type: BackendType) -> None:
         super().__init__(name, config, backend_type, workspace=_WORKSPACE)
         self.cancel_calls: list[str] = []
+        self.history_seen: object | None = None
 
     def turn(self, session_id: str) -> AsyncGenerator[RuntimeEvent]:
         raise NotImplementedError
@@ -184,7 +186,9 @@ class _ScriptedRuntime(BaseRuntime):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
+        self.history_seen = history
         async for event in self.turn(session_id):
             yield event
 
@@ -196,6 +200,28 @@ def _error_of(events: list[RuntimeEvent]) -> AcpError:
     error = next(e for e in events if e.type == RuntimeEventType.ERROR).data["error"]
     assert isinstance(error, AcpError)
     return error
+
+
+class TestBaseRuntimeHistory:
+    @pytest.mark.asyncio
+    async def test_the_history_provider_reaches_the_turn_and_is_not_asked_by_the_wrapper(self) -> None:
+        asked: list[str] = []
+
+        def provider() -> Sequence[BriefTurn]:
+            asked.append("asked")
+            return []
+
+        class _Quiet(_ScriptedRuntime):
+            async def turn(self, session_id: str) -> AsyncGenerator[RuntimeEvent]:
+                yield create_event(RuntimeEventType.DONE, session_id)
+
+        rt = _Quiet("quiet", RuntimeConfig(backend_type="cli", command="x"), "cli")
+
+        async for _ in rt.run_turn("hello", "s1", history=provider):
+            pass
+
+        assert rt.history_seen is provider
+        assert asked == []
 
 
 class TestBaseRuntimeTimeout:

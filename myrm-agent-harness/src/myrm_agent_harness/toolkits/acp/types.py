@@ -8,6 +8,7 @@ depend on this module.
 [INPUT]
 - toolkits.acp.client_identity::ClientIdentity (POS: How a host introduces itself to the agents it delegates to)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
+- toolkits.acp.context_brief::HistoryProvider (POS: The earlier conversation a fresh agent session is given back; type-only)
 
 [OUTPUT]
 - RuntimeBackend: Runtime Backend abstract protocol
@@ -40,10 +41,13 @@ import time
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 # ---------------------------------------------------------------------------
 # Enums
@@ -243,6 +247,8 @@ class RuntimeConfig:
     account_home: str | None = None
     # Who the agent is told it is talking to; a host that embeds the harness names itself here.
     client: ClientIdentity = field(default_factory=ClientIdentity)
+    # The most (estimated) tokens of earlier conversation a fresh session is given back (``run_turn(history=...)``).
+    history_token_budget: int = 6_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,6 +331,7 @@ class RuntimeBackend(Protocol):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]: ...
 
     async def cancel(self, session_id: str) -> None: ...
@@ -360,6 +367,7 @@ class DelegationPool(Protocol):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]: ...
 
     async def cancel(self, name: str, session_id: str) -> None: ...
