@@ -1,18 +1,17 @@
-"""Generic filesystem path safety — dangerous roots, device names, boundary, safe join, coercion.
+"""Generic filesystem path safety — dangerous roots, device names, boundary, safe join.
 
 Mirrors `core.security.path.filesystem`; protection policy lives in `test_rules`.
 """
 
 import os
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
 from myrm_agent_harness.core.security.path import (
     BLOCKED_DEVICE_NAMES,
     DANGEROUS_PATHS,
-    coerce_filesystem_path,
     covers_dangerous_path,
     expand_home,
     is_blocked_device_path,
@@ -20,24 +19,6 @@ from myrm_agent_harness.core.security.path import (
     safe_join_path,
 )
 from myrm_agent_harness.core.security.path import filesystem as filesystem_module
-
-
-class TestCoerceFilesystemPath:
-    """Test coerce_filesystem_path() runtime type guard."""
-
-    def test_none_and_empty_string(self) -> None:
-        assert coerce_filesystem_path(None) is None
-        assert coerce_filesystem_path("") is None
-        assert coerce_filesystem_path("   ") is None
-
-    def test_str_and_path(self) -> None:
-        assert coerce_filesystem_path("/tmp/ws") == Path("/tmp/ws")
-        assert coerce_filesystem_path(Path("/tmp/ws")) == Path("/tmp/ws")
-
-    def test_rejects_magicmock_and_arbitrary_objects(self) -> None:
-        assert coerce_filesystem_path(MagicMock()) is None
-        assert coerce_filesystem_path(123) is None
-        assert coerce_filesystem_path(["/tmp/ws"]) is None
 
 
 class TestDangerousPaths:
@@ -216,7 +197,7 @@ class TestSafeJoinPathAndBoundary:
         with pytest.raises(ValueError, match="Path traversal detected"):
             safe_join_path("/safe/workspace", "../../etc/passwd")
 
-    def test_safe_join_path_symlink_escape(self, tmp_path) -> None:
+    def test_safe_join_path_symlink_escape(self, tmp_path: Path) -> None:
         import os
 
         from myrm_agent_harness.core.security.path import safe_join_path
