@@ -10,6 +10,7 @@
 - drive_chat_turn(): slash-pick the skill chip, optionally attach a file, type the request, press send; hooks run once the
   page is open (before the bridge attaches the chat), before sending, and while the page stays open after sending
 - TextAttachment: a small text file picked through the composer's real file input
+- agent_bound(): a ``before_send`` hook that waits until the page runs the chat on the given agent (its tools reached the page)
 - describe_page(): failure text for a turn the page sent: its requests, the stream events it saw, its open approvals
 - TRANSCRIPT_CHIP_JS: the sent message renders the skill as a chip, not as the raw ``[use skill]`` text
 
@@ -233,6 +234,22 @@ TRANSCRIPT_CHIP_JS = """(() => {
 
 def _call(js_function: str, argument: object) -> str:
     return f"({js_function})({json.dumps(argument)})"
+
+
+_AGENT_BOUND_JS = """((agentId) => {
+  const bound = window.__myrmChatStore?.getState?.()?.agentConfig?.agentId ?? null;
+  return { ready: bound === agentId, bound };
+})"""
+
+
+def agent_bound(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], None]:
+    """A ``before_send`` hook that waits until the page runs the chat on ``agent_id``: a message sent earlier runs on the defaults."""
+
+    def wait_until_bound(client: ChromeMcpClient, page: McpPage) -> None:
+        bound = wait_for_state(client, page, _call(_AGENT_BOUND_JS, agent_id), timeout_sec=90.0)
+        assert bound.get("ready") is True, bound
+
+    return wait_until_bound
 
 
 def drive_chat_turn(

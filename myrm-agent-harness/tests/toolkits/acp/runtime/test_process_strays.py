@@ -1,18 +1,27 @@
 """``ManagedProcess`` ends what the agent started in process groups of its own, which a group signal does not reach.
 
 Codex starts every MCP server in a group of its own and does not stop it when it is stopped itself, so the server of
-an agent that was stopped would run on with nobody to end it.
+an agent that was stopped would run on with nobody to end it. The stop lists those processes and signals them before
+it waits for anything: a thread pool that is busy or closed, or a stop cancelled as it begins, does not keep them
+alive. A walk of the process table or a signal to one of them that fails costs those processes, never the agent.
 """
 
 from __future__ import annotations
 
 import asyncio
+import errno
 import os
+import signal
 import sys
+import threading
 import time
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from pathlib import Path
+from unittest.mock import Mock
 
+import psutil
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime import process as process_module
@@ -35,24 +44,111 @@ async def _gone(pid: int) -> bool:
     return False
 
 
-async def test_a_child_in_a_group_of_its_own_is_ended_with_the_agent(tmp_path: Path) -> None:
-    marker = tmp_path / "child.pid"
+@asynccontextmanager
+async def _agent_with_stray(tmp_path: Path) -> AsyncIterator[tuple[ManagedProcess, int]]:
+    """A running agent and the pid of a child it started in a process group of its own.
+
+    Both are killed on the way out, so a stop that does not reach them leaves nothing sleeping for a minute.
+    """
+    marker = tmp_path / "pids"
     code = f"""
-import subprocess, time
+import os, subprocess, time
 child = subprocess.Popen(["sleep", "60"], start_new_session=True)
-open({str(marker)!r}, "w").write(str(child.pid))
+open({str(marker)!r}, "w").write(f"{{os.getpid()}} {{child.pid}}")
 print("ready", flush=True)
 time.sleep(60)
 """
-    async with _spawn(code, tmp_path) as agent:
-        async for _ in agent.lines():
-            break
-        child = int(marker.read_text())
-        assert os.getpgid(child) == child  # outside the agent's group, so a group signal cannot reach it
+    started: list[psutil.Process] = []
+    try:
+        async with _spawn(code, tmp_path) as agent:
+            async for _ in agent.lines():
+                break
+            agent_pid, child = (int(pid) for pid in marker.read_text().split())
+            started = [psutil.Process(agent_pid), psutil.Process(child)]
+            assert os.getpgid(child) == child  # outside the agent's group, so a group signal cannot reach it
+            yield agent, child
+    finally:
+        for process in started:
+            with suppress(psutil.Error):
+                process.kill()
+
+
+async def test_a_child_in_a_group_of_its_own_is_ended_with_the_agent(tmp_path: Path) -> None:
+    async with _agent_with_stray(tmp_path) as (agent, child):
+        await agent.terminate()
+
+        assert await _gone(child)
+
+
+@pytest.mark.asyncio(loop_scope="function")  # its own loop: the test swaps the default executor of the loop
+async def test_a_stop_is_not_held_up_by_a_default_executor_that_is_busy(tmp_path: Path) -> None:
+    loop = asyncio.get_running_loop()
+    loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+    release = threading.Event()
+    async with _agent_with_stray(tmp_path) as (agent, child):
+        loop.run_in_executor(None, release.wait)  # the only worker is taken until the test lets it go
+        try:
+            async with asyncio.timeout(3):
+                await agent.terminate()
+        finally:
+            release.set()
+
+        assert await _gone(child)
+
+
+@pytest.mark.asyncio(loop_scope="function")  # its own loop: the test closes the default executor of the loop
+async def test_a_stop_does_not_need_the_default_executor_to_be_open(tmp_path: Path) -> None:
+    executor = ThreadPoolExecutor(max_workers=1)
+    asyncio.get_running_loop().set_default_executor(executor)
+    async with _agent_with_stray(tmp_path) as (agent, child):
+        executor.shutdown()
 
         await agent.terminate()
 
-    assert await _gone(child)
+        assert await _gone(child)
+
+
+async def test_a_stop_cancelled_as_it_begins_has_already_signalled_the_agent_and_its_children(tmp_path: Path) -> None:
+    loop = asyncio.get_running_loop()
+    async with _agent_with_stray(tmp_path) as (agent, child):
+        # An eager task runs its first step inside ``ensure_future``. Cancelling the stop right after that is what a
+        # loop that shuts down does to a stop that has got no further.
+        loop.set_task_factory(asyncio.eager_task_factory)
+        try:
+            before = asyncio.all_tasks()
+            stopping = asyncio.ensure_future(agent.terminate())
+        finally:
+            loop.set_task_factory(None)
+        for task in asyncio.all_tasks() - before - {stopping}:
+            task.cancel()
+        await asyncio.gather(stopping, return_exceptions=True)
+
+        async with asyncio.timeout(3):
+            returncode = await agent.wait()
+
+        assert returncode == -signal.SIGTERM  # the SIGTERM of the first step: the cancelled stop never escalated
+        assert await _gone(child)
+
+
+@pytest.mark.parametrize("call", ["children", "send_signal"])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        OSError(errno.EMFILE, "Too many open files"),  # psutil reads /proc/<pid>/stat of every process on Linux
+        SystemError("returned a result with an exception set"),  # psutil on macOS, a process reaped mid-read
+    ],
+    ids=["os_error", "system_error"],
+)
+async def test_a_failing_walk_or_signal_costs_the_descendants_and_never_the_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str, failure: Exception
+) -> None:
+    async with _agent_with_stray(tmp_path) as (agent, _):
+        with monkeypatch.context() as patched:
+            patched.setattr(psutil.Process, call, Mock(side_effect=failure))
+
+            await agent.terminate()
+
+        assert agent.returncode == -signal.SIGTERM
 
 
 async def test_what_that_child_started_is_ended_too(tmp_path: Path) -> None:
