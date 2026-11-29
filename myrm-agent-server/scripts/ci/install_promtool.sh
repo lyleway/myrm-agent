@@ -11,7 +11,9 @@ WORK_DIR="${RUNNER_TEMP:-$(mktemp -d)}"
 RELEASE_DIR="prometheus-${PROMETHEUS_VERSION}.linux-amd64"
 ARCHIVE="${WORK_DIR}/${RELEASE_DIR}.tar.gz"
 
-curl -fsSL -o "${ARCHIVE}" \
+# A dropped TLS stream on the runner's network fails the whole job, so the download retries on any error;
+# the checksum below still guards the bytes that arrive.
+curl -fsSL --retry 5 --retry-all-errors --retry-delay 3 -o "${ARCHIVE}" \
   "https://github.com/prometheus/prometheus/releases/download/v${PROMETHEUS_VERSION}/${RELEASE_DIR}.tar.gz"
 echo "${PROMETHEUS_SHA256}  ${ARCHIVE}" | sha256sum -c -
 tar -xzf "${ARCHIVE}" -C "${WORK_DIR}" "${RELEASE_DIR}/promtool"
