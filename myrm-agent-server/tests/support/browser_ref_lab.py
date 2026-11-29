@@ -8,9 +8,10 @@
   the page's own scripts reported about the controls the browser hit
 
 [POS]
-Server pytest-only support of ``tests/api/agent/test_browser_native_refs_live_api_e2e.py``. The page has a name field with
-a save button and three rows whose buttons all read "Remove", so only an element ref (never a role and name) tells the
-rows apart; the page reports which control was really hit, which is what the test trusts instead of the model's words.
+Server pytest-only support of the live native-ref tests: ``tests/api/agent/test_browser_native_refs_live_api_e2e.py`` and
+``tests/e2e/test_browser_native_refs_approval_chrome_e2e.py``. The page has a name field with a save button and three rows
+whose buttons all read "Remove", so only an element ref (never a role and name) tells the rows apart; the page reports
+which control was really hit, which is what the tests trust instead of the model's words.
 """
 
 from __future__ import annotations
