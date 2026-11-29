@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { toast } from 'sonner';
+import { ApiError } from '@/lib/api';
 import { createTask } from '@/services/kanban';
 import { useKanbanAddTask } from '../useKanbanAddTask';
 
@@ -117,5 +118,121 @@ describe('useKanbanAddTask executor', () => {
     });
 
     expect(result.current.newTaskExternalAgent).toBe('');
+  });
+});
+
+describe('useKanbanAddTask repositories', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createTaskMock.mockResolvedValue({} as Awaited<ReturnType<typeof createTask>>);
+  });
+
+  function startTask(result: ReturnType<typeof setup>['result']) {
+    act(() => {
+      result.current.setAddingColumn('ready');
+      result.current.setNewTaskTitle('Rename the field');
+    });
+  }
+
+  it('sends the working folder and the further repositories as a clean list', async () => {
+    const { result } = setup();
+    startTask(result);
+    act(() => {
+      result.current.setNewTaskWorkspacePath('  /work/api  ');
+      result.current.setNewTaskBranch('feat/rename');
+      result.current.setNewTaskRepos(' /work/web \n\n/work/docs\r\n   \n');
+    });
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+
+    expect(createTaskMock).toHaveBeenCalledWith(
+      'board-1',
+      expect.objectContaining({
+        workspace_path: '/work/api',
+        branch: 'feat/rename',
+        extra_repos: ['/work/web', '/work/docs'],
+      }),
+    );
+  });
+
+  it('sends neither when nothing was typed, so a task keeps working in the board folder', async () => {
+    const { result } = setup();
+    startTask(result);
+    act(() => {
+      result.current.setNewTaskWorkspacePath('   ');
+      result.current.setNewTaskRepos(' \n \n');
+    });
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+
+    const [, body] = createTaskMock.mock.calls[0];
+    expect(body.workspace_path).toBeUndefined();
+    expect(body.extra_repos).toBeUndefined();
+  });
+
+  it('empties the folders with the rest of the form when a task is created or the form is cancelled', async () => {
+    const { result } = setup();
+    startTask(result);
+    act(() => {
+      result.current.setNewTaskWorkspacePath('/work/api');
+      result.current.setNewTaskRepos('/work/web');
+    });
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+    expect(result.current.newTaskWorkspacePath).toBe('');
+    expect(result.current.newTaskRepos).toBe('');
+
+    act(() => {
+      result.current.setNewTaskWorkspacePath('/work/api');
+      result.current.setNewTaskRepos('/work/web');
+      result.current.resetAddForm();
+    });
+    expect(result.current.newTaskWorkspacePath).toBe('');
+    expect(result.current.newTaskRepos).toBe('');
+  });
+
+  it.each([
+    ['extra_repos', 'overlapping_repos', 'repoIssue.overlapping'],
+    ['extra_repos', 'too_many', 'repoIssue.tooMany'],
+    ['extra_repos', 'needs_working_folder', 'repoIssue.needsFolder'],
+    ['extra_repos', 'not_a_directory', 'repoIssue.notADirectory'],
+    ['workspace_path', 'not_absolute', 'repoIssue.notAbsolute'],
+    ['extra_repos', 'too_broad', 'tooBroad'],
+    ['workspace_path', 'dangerous', 'dangerous'],
+  ])('says why a %s refusal (%s) was refused and keeps what was typed', async (field, issue, message) => {
+    createTaskMock.mockRejectedValue(new ApiError('refused', 40001, [{ field, issue }]));
+    const { result, onCreated } = setup();
+    startTask(result);
+    act(() => {
+      result.current.setNewTaskWorkspacePath('/work/api');
+      result.current.setNewTaskRepos('/work/web');
+    });
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith(message);
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(result.current.newTaskWorkspacePath).toBe('/work/api');
+    expect(result.current.newTaskRepos).toBe('/work/web');
+  });
+
+  it('keeps the generic message for a refusal that is not about a folder', async () => {
+    createTaskMock.mockRejectedValue(new ApiError('refused', 40001, [{ field: 'title', issue: 'too_many' }]));
+    const { result } = setup();
+    startTask(result);
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+
+    expect(toast.error).toHaveBeenCalledWith('addError');
   });
 });

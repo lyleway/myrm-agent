@@ -2,6 +2,7 @@
 
 [INPUT]
 app.api.kanban.http_common::router/get_kanban_service (POS: Kanban API 共享路由与 DTO 装配)
+app.api.kanban.extra_repos::resolve_extra_repos (POS: 新建任务时校验它横跨的其余仓库)
 app.api.kanban.routes.tasks_list::list_tasks (POS: 任务列表查询端点)
 app.api.kanban.routes.skill_ids::validate_extra_skill_ids (POS: 任务技能 id 存在性校验)
 app.api.kanban.routes.external_agent_gate::require_host_trust, require_host_trust_to_direct (POS: 外部 Agent 只对能以用户身份操作本机的连接开放：指定它，以及改写已在它上面的任务，含驳回理由）
@@ -26,6 +27,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
     TaskStatus,
 )
 
+from app.api.kanban.extra_repos import resolve_extra_repos
 from app.api.kanban.http_common import (
     _task_response_with_attachments,
     get_kanban_service,
@@ -139,6 +141,7 @@ async def create_task(board_id: str, body: TaskCreate, request: Request) -> Task
         workspace_path = resolve_optional_workspace_path(body.workspace_path)
     except WorkspacePathValidationError as exc:
         raise workspace_path_http_error(exc, field="workspace_path") from exc
+    extra_repos = resolve_extra_repos(body.extra_repos, working_folder=workspace_path or board.settings.default_workdir)
 
     try:
         task = await svc.add_task(
@@ -158,6 +161,7 @@ async def create_task(board_id: str, body: TaskCreate, request: Request) -> Task
             max_runtime_seconds=body.max_runtime_seconds,
             workspace_path=workspace_path,
             branch=body.branch,
+            extra_repos=extra_repos,
             goal_mode=body.goal_mode,
             goal_max_turns=body.goal_max_turns,
             require_approval=body.require_approval,

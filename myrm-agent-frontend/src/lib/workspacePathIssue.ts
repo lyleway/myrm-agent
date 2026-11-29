@@ -6,7 +6,7 @@
  * - workspacePathIssueMessageKey: which `common.workspacePathIssue.*` message explains a refused workspace folder
  *
  * [POS]
- * Folder pickers, the project folder dialogs, the board working folder and the cron allowed folders share one
+ * Folder pickers, the project folder dialogs, the board and task working folders and the cron allowed folders share one
  * reading of the backend's workspace refusal, so every entry that names a workspace words it the same way.
  */
 
@@ -20,6 +20,7 @@ const WORKSPACE_FIELDS: ReadonlySet<string> = new Set([
   'workspace_path',
   'default_workdir',
   'allowed_roots',
+  'extra_repos',
 ]);
 
 /** Backend `ErrorDetail.issue` values that have a dedicated message; any other refusal keeps the caller's generic one. */

@@ -173,6 +173,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         require_approval: bool = False,
         metadata_patch: dict[str, object] | None = None,
         external_agent: str | None = None,
+        extra_repos: list[str] | None = None,
     ) -> KanbanTask:
         return await run_add_task(
             self._store,
@@ -197,6 +198,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
             require_approval,
             metadata_patch,
             external_agent,
+            extra_repos,
             validate_agent_id=self._validate_agent_id,
             wake_dispatcher=self._wake_dispatcher,
         )

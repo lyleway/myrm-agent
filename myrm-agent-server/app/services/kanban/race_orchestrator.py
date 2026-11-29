@@ -22,7 +22,9 @@ dirty edits; loser branches are preserved, never force-deleted).
 Deliberately adds no harness machinery: parallelism comes from the existing
 dispatcher ``max_concurrent_tasks`` slots, isolation from per-task worktrees,
 and gating from IN_REVIEW approve/reject. V1 targets git-worktree tasks;
-like any other branched task, lanes resolve their worktree at dispatch time.
+like any other branched task, lanes resolve their worktree at dispatch time,
+in the folder of the task being raced. The lane diff review reads one
+repository, so a task spanning several is refused.
 """
 
 from __future__ import annotations
@@ -178,6 +180,11 @@ async def start_race(
             "race_requires_branch",
             "Racing needs git isolation: set a branch on the task first",
         )
+    if parent.extra_repos:
+        raise RaceError(
+            "race_single_repository",
+            "Racing compares the lanes' changes in one repository; this task spans several",
+        )
     n = len(lane_specs)
     if not MIN_LANES <= n <= MAX_LANES:
         raise RaceError(
@@ -228,6 +235,7 @@ async def start_race(
                 extra_skill_ids=list(parent.extra_skill_ids) or None,
                 completion_criteria=criteria,
                 max_runtime_seconds=parent.max_runtime_seconds,
+                workspace_path=parent.workspace_path,
                 branch=target_branch,
                 goal_mode=False,
                 require_approval=True,

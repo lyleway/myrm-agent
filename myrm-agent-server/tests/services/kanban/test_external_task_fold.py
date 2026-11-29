@@ -123,6 +123,25 @@ def test_a_cancelled_event_marks_the_turn_cancelled() -> None:
     assert _fold(_message("x")).cancelled is False
 
 
+def test_the_notice_that_the_agent_was_not_given_the_further_folders_is_noted() -> None:
+    notice = {"type": "tasks_steps", "step_key": "delegation_gemini_roots_not_attached", "status": "completed", "data": []}
+
+    assert _fold(notice).roots_withheld is True
+    assert _fold(_message("x"), _tool_started("claude: Read — a.py")).roots_withheld is False
+
+
+def test_the_notice_is_noted_whatever_comes_after_it() -> None:
+    notice = {"type": "tasks_steps", "step_key": "delegation_gemini_roots_not_attached", "status": "completed", "data": []}
+
+    assert _fold(notice, _tool_finished("gemini: Read — a.py"), _message("done")).roots_withheld is True
+
+
+def test_a_notice_that_is_not_about_the_further_folders_is_not_mistaken_for_it() -> None:
+    other = {"type": "tasks_steps", "step_key": "delegation_gemini_images_not_sent", "status": "completed", "data": []}
+
+    assert _fold(other).roots_withheld is False
+
+
 def test_the_first_tool_line_is_shown_at_once_and_a_new_one_only_after_the_interval() -> None:
     fold = _fold(_tool_started("claude: Read — a.py"))
     assert fold.take_progress(100.0) == "claude: Read — a.py"

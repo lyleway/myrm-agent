@@ -5,9 +5,10 @@
 - app.services.kanban.task_runner.external.run::run_on_external_agent (POS: what the runner hands an external task to)
 
 [OUTPUT]
-Pins the routing in ``KanbanTaskRunner.run``: an external task goes to the external run with the store, the task, its query
-and its workspace; the worker agent, the goal mapping and the completion gate are not involved; the envelope over the run is
-the task's own limit, or a long default, instead of the worker's short one; a run that overruns it is a timeout.
+Pins the routing in ``KanbanTaskRunner.run``: an external task goes to the external run with the store, the task, its query,
+its workspace and the folders of its further repositories; the worker agent, the goal mapping and the completion gate are not
+involved; the envelope over the run is the task's own limit, or a long default, instead of the worker's short one; a run that
+overruns it is a timeout.
 
 [POS]
 tests/services/kanban/test_task_runner_external.py
@@ -16,6 +17,7 @@ tests/services/kanban/test_task_runner_external.py
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from unittest.mock import AsyncMock, patch
@@ -43,11 +45,14 @@ def _task(*, external_agent: str | None = "claude", max_runtime_seconds: int | N
 
 
 @contextmanager
-def _surfaces(runner: KanbanTaskRunner, *, workspace: str | None = "/work/repo") -> Iterator[None]:
+def _surfaces(
+    runner: KanbanTaskRunner, *, workspace: str | None = "/work/repo", extra_workspaces: tuple[str, ...] = ()
+) -> Iterator[None]:
     with ExitStack() as stack:
         stack.enter_context(patch(f"{_RUNNER}.build_task_context", new=AsyncMock(return_value="context")))
         stack.enter_context(patch(f"{_RUNNER}.resolve_agent_profile", new=AsyncMock(return_value=None)))
         stack.enter_context(patch(f"{_RUNNER}.resolve_workspace", new=AsyncMock(return_value=workspace)))
+        stack.enter_context(patch(f"{_RUNNER}.resolve_extra_workspaces", new=AsyncMock(return_value=extra_workspaces)))
         stack.enter_context(patch(f"{_RUNNER}.build_multimodal_query", new=AsyncMock(return_value="query")))
         yield
 
@@ -67,9 +72,55 @@ async def test_an_external_task_is_run_on_its_agent_and_not_on_a_worker() -> Non
         outcome = await runner.run(task)
 
     assert outcome is done
-    external.assert_awaited_once_with(store, task, "query", workspace_root="/work/repo")
+    external.assert_awaited_once_with(store, task, "query", workspace_root="/work/repo", extra_roots=())
     worker.assert_not_awaited()
     completion_gate.assert_not_awaited()
+
+
+async def test_the_folders_of_the_further_repositories_of_a_task_reach_the_agent_it_runs_on() -> None:
+    store = InMemoryKanbanStore()
+    runner = KanbanTaskRunner(store)
+    task = _task()
+    done = TaskExecutionResult.success("Fixed the login bug.")
+
+    with (
+        _surfaces(runner, extra_workspaces=("/work/api", "/work/web")),
+        patch(f"{_RUNNER}.run_on_external_agent", new=AsyncMock(return_value=done)) as external,
+    ):
+        await runner.run(task)
+
+    external.assert_awaited_once_with(store, task, "query", workspace_root="/work/repo", extra_roots=("/work/api", "/work/web"))
+
+
+async def test_the_workspace_and_the_further_repositories_of_a_task_are_locked_while_it_runs() -> None:
+    runner = KanbanTaskRunner(InMemoryKanbanStore())
+    locked_during_the_run: list[set[str]] = []
+
+    async def run_on_agent(*_args: object, **_kwargs: object) -> TaskExecutionResult:
+        locked_during_the_run.append(set(runner._workspace_locks))
+        return TaskExecutionResult.success("ok")
+
+    with (
+        _surfaces(runner, extra_workspaces=("/work/api", "/work/web")),
+        patch(f"{_RUNNER}.run_on_external_agent", new=run_on_agent),
+    ):
+        await runner.run(_task())
+
+    assert locked_during_the_run == [{os.path.realpath(root) for root in ("/work/repo", "/work/api", "/work/web")}]
+    assert runner._workspace_locks == {}
+
+
+async def test_the_folders_of_the_further_repositories_of_a_task_reach_the_worker_agent_too() -> None:
+    runner = KanbanTaskRunner(InMemoryKanbanStore())
+
+    with (
+        _surfaces(runner, extra_workspaces=("/work/api",)),
+        patch.object(runner, "_execute_agent", new=AsyncMock(return_value=(False, "worker ran"))) as worker,
+    ):
+        await runner.run(_task(external_agent=None))
+
+    assert worker.await_args is not None
+    assert worker.await_args.kwargs["extra_roots"] == ("/work/api",)
 
 
 async def test_a_task_without_an_external_agent_is_still_run_on_a_worker() -> None:

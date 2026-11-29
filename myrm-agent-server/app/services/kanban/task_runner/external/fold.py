@@ -1,11 +1,11 @@
 """What one delegated turn amounted to, folded from its frontend events as they stream.
 
 [INPUT]
-- app.services.external_agents.delegation::guidance_kind (POS: the kind of guidance an error event carries)
+- app.services.external_agents.delegation::guidance_kind, roots_not_attached (POS: the kind of guidance an error event carries; the step saying the agent was not given the turn's extra folders)
 
 [OUTPUT]
 - TurnError: how a turn failed (the words to show, and the guidance kind when the user has steps to follow)
-- TurnFold: the closing words, token usage, error and stop of a turn, plus the line to show while it runs
+- TurnFold: the closing words, token usage, error and stop of a turn, whether the agent was given the task's further repositories, plus the line to show while it runs
 
 [POS]
 The task runner has no chat to render the turn into: it needs the answer the agent closed with, what the turn cost,
@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from app.services.external_agents.delegation import guidance_kind
+from app.services.external_agents.delegation import guidance_kind, roots_not_attached
 
 # The agent's tool lines come as "agent: Tool — what it does"; a progress note shows the start of one.
 _NOTE_CHARS = 160
@@ -45,6 +45,8 @@ class TurnFold:
         self._noted_at: float | None = None
         self.error: TurnError | None = None
         self.cancelled = False
+        # The agent could not be given the extra folders it was offered, so it worked in the main folder alone.
+        self.roots_withheld = False
 
     @property
     def summary(self) -> str:
@@ -64,6 +66,7 @@ class TurnFold:
                     self._closing.append(content)
                     self._text.append(content)
             case "tasks_steps":
+                self.roots_withheld = self.roots_withheld or roots_not_attached(event)
                 self._on_step(event)
             case "token_usage":
                 self._on_usage(event.get("data"))

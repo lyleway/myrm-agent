@@ -11,6 +11,7 @@ Kanban task mutation schemas. Task create/update/move, promotion, reclaim, revie
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -46,6 +47,13 @@ class TaskCreate(BaseModel):
         None,
         max_length=255,
         description="Git branch name. When set, creates an isolated worktree for this task.",
+    )
+    extra_repos: list[Annotated[str, Field(max_length=1024)]] = Field(
+        default_factory=list,
+        description=(
+            "Further repositories (absolute folders) the task spans besides its working folder. The agent works in all "
+            "of them, each in its own worktree when a branch is set. Chosen at creation and not changed afterwards."
+        ),
     )
     max_retries: int = Field(3, ge=0, le=20)
     depends_on: list[str] = Field(default_factory=list)

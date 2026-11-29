@@ -7,15 +7,16 @@
 - task_runner.external.fold::TurnFold (POS: what the turn amounted to)
 
 [OUTPUT]
-- UNANSWERED_REQUEST_BLOCK_REASON, SIGN_IN_NEEDED_BLOCK_REASON, UNAVAILABLE_BLOCK_REASON, DENIED_BLOCK_REASON: written to a task held for the user
+- UNANSWERED_REQUEST_BLOCK_REASON, SIGN_IN_NEEDED_BLOCK_REASON, UNAVAILABLE_BLOCK_REASON, DENIED_BLOCK_REASON, REPOS_NOT_OPENED_BLOCK_REASON: written to a task held for the user
 - blocked_for_user: a result that holds the task for the user with one of those reasons
 - external_outcome: the result of a turn that ran
 
 [POS]
 Interprets the end of one external agent turn. The completion gate of the agent worker does not apply: the agent has no
 ``kanban_complete`` to call, its closing words are the result. What only the user can cure (nobody answered a request,
-the agent is not signed in or not installed, the policy refuses it) holds the task for the user, since a retry would
-stop at the same place; every other failure is a failure and goes through the dispatcher's retry pipeline.
+the agent is not signed in or not installed, the policy refuses it, it cannot open the task's further repositories)
+holds the task for the user, since a retry would stop at the same place; every other failure is a failure and goes
+through the dispatcher's retry pipeline.
 """
 
 from __future__ import annotations
@@ -38,6 +39,9 @@ UNAVAILABLE_BLOCK_REASON: Final = "The external agent isn't available here; chec
 DENIED_BLOCK_REASON: Final = (
     "The security policy doesn't let tasks use this external agent; allow it in the security policy, then continue"
 )
+REPOS_NOT_OPENED_BLOCK_REASON: Final = (
+    "The external agent can't open this task's other repositories; choose another agent, then continue"
+)
 
 # A failure message is stored on the task and shown on its card, and a CLI may echo what it was given.
 _MAX_ERROR_CHARS = 1_000
@@ -47,8 +51,11 @@ def blocked_for_user(reason: str) -> TaskExecutionResult:
     return TaskExecutionResult.blocked(reason, block_kind=BlockKind.HUMAN)
 
 
-def external_outcome(fold: TurnFold, *, unanswered: bool) -> TaskExecutionResult:
-    """The result of a turn: an error outranks a request nobody answered, and both outrank a cancelled stream."""
+def external_outcome(fold: TurnFold, *, unanswered: bool, spans_repos: bool = False) -> TaskExecutionResult:
+    """The result of a turn: an error outranks a request nobody answered, and both outrank a cancelled stream.
+
+    A turn that finished in the main folder alone, for a task that spans further repositories, did not do the task.
+    """
     error = fold.error
     if error is not None:
         if error.kind in SIGN_IN_KINDS:
@@ -60,6 +67,8 @@ def external_outcome(fold: TurnFold, *, unanswered: bool) -> TaskExecutionResult
         return blocked_for_user(UNANSWERED_REQUEST_BLOCK_REASON)
     if fold.cancelled:
         return TaskExecutionResult.failure("The external agent run was cancelled")
+    if spans_repos and fold.roots_withheld:
+        return blocked_for_user(REPOS_NOT_OPENED_BLOCK_REASON)
     summary = fold.summary
     if not summary:
         return TaskExecutionResult.failure("The external agent returned no answer")

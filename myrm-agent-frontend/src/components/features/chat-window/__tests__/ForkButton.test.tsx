@@ -40,7 +40,7 @@ describe('ForkButton', () => {
     fireEvent.click(button());
     fireEvent.click(screen.getByRole('button', { name: 'Create Now' }));
 
-    await vi.waitFor(() => expect(hoisted.fork).toHaveBeenCalledWith('chat-7', 0, undefined, 'full_clone', undefined));
+    await vi.waitFor(() => expect(hoisted.fork).toHaveBeenCalledWith('chat-7', 0, undefined, { mode: 'full_clone' }));
   });
 
   it('starts every opening from a clean form', () => {

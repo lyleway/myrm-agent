@@ -8026,6 +8026,7 @@
     "raceTitle": "赛马",
     "raceSubtitle": "并行尝试多个方案，留下最佳结果。",
     "raceNeedsBranch": "请先为该任务设置 git 分支后再发起赛马。",
+    "raceSingleRepo": "赛马是在一个仓库里比较各车道的改动，这个任务横跨了多个仓库。",
     "raceErrorGeneric": "赛马操作未能完成，请稍后重试。",
     "raceErrorBadCount": "请选择 2 到 5 条赛道。",
     "raceErrorSlots": "看板并发已满，请先完成或归档其他任务，或在看板设置中提高并发数后重试。",
@@ -8204,6 +8205,22 @@
     "criteriaPlaceholder": "验收条件（可选）",
     "skillsPlaceholder": "选择技能（可选）",
     "branchPlaceholder": "Git 分支（可选，自动创建工作树）",
+    "workingFolderPlaceholder": "工作目录（可选，默认用看板的目录）",
+    "showRepos": "添加更多仓库",
+    "hideRepos": "收起仓库",
+    "reposPlaceholder": "每行一个文件夹",
+    "reposNeedFolder": "请先填写工作目录，或先为看板设置默认目录。",
+    "repoCount": "{count} 个仓库",
+    "repoIssue": {
+      "tooMany": "这个任务带的仓库太多了。",
+      "needsFolder": "请先填写工作目录，其余仓库是在它之外追加的。",
+      "overlapping": "有两个文件夹相同，或一个包含另一个。请只保留其中一个。",
+      "notADirectory": "有个文件夹不存在。",
+      "notAbsolute": "请填写每个文件夹的完整路径。"
+    },
+    "reposTitle": "横跨的仓库（{count}）",
+    "reposBoardFolder": "看板的工作目录",
+    "reposBranchHint": "每个仓库各自在一个 {branch} 工作树里工作。",
     "skillsLabel": "任务技能",
     "skillsSearch": "搜索技能...",
     "skillsEmpty": "没有匹配的技能",
@@ -8355,7 +8372,8 @@
       "externalAgentUnanswered": "外部 Agent 请求了权限，但没有人及时回应。你能回应时请继续任务，它会从停下的地方接着做。",
       "externalAgentSignInNeeded": "外部 Agent 需要你先登录，但任务在无人值守时运行。请先在它的设置里完成登录，再继续。",
       "externalAgentUnavailable": "这里用不了该外部 Agent。请先检查它的设置，再继续。",
-      "externalAgentDenied": "安全策略不允许任务使用这个外部 Agent。请先在安全策略中允许，再继续。"
+      "externalAgentDenied": "安全策略不允许任务使用这个外部 Agent。请先在安全策略中允许，再继续。",
+      "externalAgentReposNotOpened": "这个外部 Agent 打不开任务的其他仓库。请先换一个 Agent，再继续。"
     },
     "blockKind": {
       "human": "需要你处理",

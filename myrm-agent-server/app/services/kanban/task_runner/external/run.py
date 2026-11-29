@@ -59,6 +59,8 @@ from app.services.kanban.task_runner.external.prompt import with_completion_note
 from app.services.kanban.task_runner.usage import record_run_usage
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from myrm_agent_harness.api import KanbanStore
     from myrm_agent_harness.toolkits.acp.types import DelegationPool
     from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskExecutionResult
@@ -75,8 +77,12 @@ async def run_on_external_agent(
     query: str | list[dict[str, object]],
     *,
     workspace_root: str | None,
+    extra_roots: Sequence[str] = (),
 ) -> TaskExecutionResult:
-    """Run ``query`` on ``task.external_agent`` in ``workspace_root`` and return what the turn means for the task."""
+    """Run ``query`` on ``task.external_agent`` in ``workspace_root`` and return what the turn means for the task.
+
+    ``extra_roots`` are the folders of the task's further repositories, which the agent is given beside the workspace.
+    """
     agent = task.external_agent
     assert agent, "run_on_external_agent needs a task that names an external agent"
 
@@ -106,6 +112,7 @@ async def run_on_external_agent(
             agent,
             query,
             workspace=workspace_root or str(get_workspace_root()),
+            roots=extra_roots,
             locale=resolve_agent_params_locale(personal_settings=configs.personal_settings_dict or {}, channel=KANBAN_CHANNEL),
         )
     finally:
@@ -120,6 +127,7 @@ async def _run_turn(
     query: str | list[dict[str, object]],
     *,
     workspace: str,
+    roots: Sequence[str],
     locale: str,
 ) -> TaskExecutionResult:
     stop = CancellationToken(request_id=task.task_id)
@@ -138,6 +146,7 @@ async def _run_turn(
                 with_completion_note(delegation_prompt(staged.query)),
                 session_id=delegation_session_id(agent, task.task_id),
                 workspace=workspace,
+                roots=roots,
                 images=staged.paths,
                 permissions=watch,
                 cancel_token=stop,
@@ -150,7 +159,7 @@ async def _run_turn(
                         await _show_progress(store, task, note)
     finally:
         await record_run_usage(store, task.task_id, usage=fold.usage, cost_usd=None)
-    return external_outcome(fold, unanswered=watch.unanswered)
+    return external_outcome(fold, unanswered=watch.unanswered, spans_repos=bool(roots))
 
 
 async def _show_progress(store: KanbanStore, task: KanbanTask, note: str) -> None:

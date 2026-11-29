@@ -1,7 +1,7 @@
 """Tests for race orchestration (one task -> N lane children -> pick winner).
 
-Covers: start validation (branch/slots/count/confirm/live race), lane
-creation linkage, cost estimate fallback/history, and winner decision flow.
+Covers: start validation (branch/single repository/slots/count/confirm/live race), lane
+creation linkage and the folder they work in, cost estimate fallback/history, and winner decision flow.
 """
 
 from __future__ import annotations
@@ -72,6 +72,15 @@ async def test_start_rejects_missing_branch() -> None:
     with pytest.raises(RaceError) as exc:
         await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
     assert exc.value.code == "race_requires_branch"
+
+
+@pytest.mark.asyncio
+async def test_start_rejects_a_task_that_spans_several_repositories() -> None:
+    svc = _make_svc(_parent(workspace_path="/work/api", extra_repos=["/work/web"]))
+    with pytest.raises(RaceError) as exc:
+        await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
+    assert exc.value.code == "race_single_repository"
+    svc.add_task.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -190,6 +199,22 @@ async def test_start_creates_linked_lanes() -> None:
     assert first_kwargs["require_approval"] is True
     assert "be bold" in add_task_kwargs[1]["description"]
     assert outcome["estimate"]["lanes"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workspace_path", ["/work/api", None])
+async def test_lanes_work_in_the_folder_of_the_task_being_raced(workspace_path: str | None) -> None:
+    svc = _make_svc(_parent(workspace_path=workspace_path))
+    add_task_kwargs: list[dict[str, object]] = []
+
+    async def add_task(board_id: str, title: str, **kwargs: object) -> KanbanTask:
+        add_task_kwargs.append(kwargs)
+        return _lane(f"lane-{len(add_task_kwargs)}", TaskStatus.READY)
+
+    svc.add_task.side_effect = add_task
+    await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
+
+    assert [kwargs["workspace_path"] for kwargs in add_task_kwargs] == [workspace_path, workspace_path]
 
 
 @pytest.mark.asyncio

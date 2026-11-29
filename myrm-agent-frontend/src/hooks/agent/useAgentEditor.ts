@@ -11,7 +11,7 @@
  * Agent 编辑业务 Hook。集中管理基础信息、能力、安全、人格风格、Subagent 绑定和保存流程。
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useAuthStore from '@/store/useAuthStore';
 import useProviderStore from '@/store/useProviderStore';
@@ -29,9 +29,32 @@ import {
   createEmptyForm,
   formFromAgent,
   hasFormChanges,
+  type AgentEditorForm,
   type ConfigChange,
 } from './editor/form';
 import { buildCreatePayload, buildUpdatePayload } from './editor/payload';
+
+/** `?editType=` 深链可以直接打开的编辑对话框。 */
+const DEEP_LINK_DIALOGS: readonly ConfigCardType[] = ['skills', 'mcp', 'instruction'];
+
+/** 一次加载的结果；拉取与落地分开，落地时才判断它是否已被更新的加载取代。 */
+type LoadOutcome = { data: Agent; form: AgentEditorForm } | { error: unknown };
+
+async function fetchAgentForEditing(id: string): Promise<LoadOutcome> {
+  try {
+    const data = await getAgent(id);
+    return { data, form: formFromAgent(data) };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** 新建时表单以默认模型预填；表单与基线取同一份，预填不算未保存改动。 */
+function createInitialForm(isNew: boolean): AgentEditorForm {
+  const form = createEmptyForm();
+  const defaultModel = isNew ? useProviderStore.getState().defaultModelConfig?.baseModel?.primary : null;
+  return defaultModel ? { ...form, modelSelection: defaultModel } : form;
+}
 
 /**
  * 智能体编辑器Hook
@@ -68,15 +91,15 @@ export function useAgentEditor(agentId: string | null, isNew: boolean, t: (key: 
 
   // Agent数据
   const [agent, setAgent] = useState<Agent | null>(null);
-  const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [saveVersion, setSaveVersion] = useState(0);
 
   const isReadonly = agent?.is_built_in === true;
 
   // 表单与已保存基线；基线用来判断有无未保存改动
-  const [form, setForm] = useState(createEmptyForm);
-  const [baseline, setBaseline] = useState(createEmptyForm);
+  const [initialForm] = useState(() => createInitialForm(isNew));
+  const [form, setForm] = useState(initialForm);
+  const [baseline, setBaseline] = useState(initialForm);
   const set = useMemo(() => createFormSetters(setForm), []);
   // 指令是否沿用全局指令：只影响弹窗展示，不随智能体保存
   const [useGlobalInstruction, setUseGlobalInstruction] = useState(true);
@@ -99,53 +122,61 @@ export function useAgentEditor(agentId: string | null, isNew: boolean, t: (key: 
 
   const hasChanges = useMemo(() => hasFormChanges(form, baseline), [form, baseline]);
 
-  // 从URL恢复对话框
-  useEffect(() => {
-    const editType = searchParams.get('editType') as ConfigCardType | null;
-    if (editType && ['skills', 'mcp', 'instruction'].includes(editType)) {
-      setEditDialogType(editType);
+  // 深链：URL 带 `?editType=` 时打开对应的编辑对话框。对话框状态在 URL 变化的同一次渲染里调整，
+  // 不放进 effect，避免 URL 与界面之间多出一帧不一致的渲染。
+  const [appliedSearchParams, setAppliedSearchParams] = useState<typeof searchParams | null>(null);
+  if (appliedSearchParams !== searchParams) {
+    setAppliedSearchParams(searchParams);
+    const deepLinkDialog = DEEP_LINK_DIALOGS.find((type) => type === searchParams.get('editType'));
+    if (deepLinkDialog) {
+      setEditDialogType(deepLinkDialog);
       setEditDialogOpen(true);
     }
-  }, [searchParams]);
+  }
 
-  // 新建时预填默认模型
-  useEffect(() => {
-    if (!isNew) {
-      return;
-    }
-    const { defaultModelConfig } = useProviderStore.getState();
-    const sel = defaultModelConfig?.baseModel?.primary;
-    if (sel) {
-      set.modelSelection(sel);
-      setBaseline((prev) => ({ ...prev, modelSelection: sel }));
-    }
-  }, [isNew, set]);
+  // 加载：新建或没有 id 时无对象可加载。`settledId` 是最近一次加载结束（成功或失败）的智能体，
+  // 与加载目标不一致即处于加载中，目标变化的同一次渲染就进入加载态，不经过 effect。
+  const loadTarget = isNew || !agentId ? null : agentId;
+  const [settledId, setSettledId] = useState<string | null>(null);
+  const loading = loadTarget !== null && settledId !== loadTarget;
+  // 只认最近一次发起的加载：目标切换或手动重载时，较早发出的响应不得覆盖新的结果，也不得提前结束加载态。
+  const latestLoad = useRef(0);
 
-  // 加载智能体数据
+  const requestLoad = useCallback(
+    (id: string): Promise<void> => {
+      const seq = ++latestLoad.current;
+      return fetchAgentForEditing(id).then((outcome) => {
+        if (seq !== latestLoad.current) {
+          return;
+        }
+        if ('error' in outcome) {
+          console.error('Failed to load agent:', outcome.error);
+          toast({ title: t('agent.loadFailed'), variant: 'destructive' });
+        } else {
+          setAgent(outcome.data);
+          setForm(outcome.form);
+          setBaseline(outcome.form);
+        }
+        setSettledId(id);
+      });
+    },
+    [t],
+  );
+
+  // 手动重载（回滚、时光机恢复之后）：先清掉“已结束”标记让界面回到加载态，再取最新数据
   const reloadAgent = useCallback(async () => {
-    if (isNew || !agentId) {
-      setLoading(false);
+    if (loadTarget === null) {
       return;
     }
-
-    try {
-      setLoading(true);
-      const data = await getAgent(agentId);
-      const loaded = formFromAgent(data);
-      setAgent(data);
-      setForm(loaded);
-      setBaseline(loaded);
-    } catch (error) {
-      console.error('Failed to load agent:', error);
-      toast({ title: t('agent.loadFailed'), variant: 'destructive' });
-    } finally {
-      setLoading(false);
-    }
-  }, [agentId, isNew, t]);
+    setSettledId(null);
+    await requestLoad(loadTarget);
+  }, [loadTarget, requestLoad]);
 
   useEffect(() => {
-    void reloadAgent();
-  }, [reloadAgent]);
+    if (loadTarget !== null) {
+      void requestLoad(loadTarget);
+    }
+  }, [loadTarget, requestLoad]);
 
   const handleShowSystemPrompt = useCallback(async () => {
     if (!agentId || !agent) {

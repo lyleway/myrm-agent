@@ -22,9 +22,9 @@ pytestmark = pytest.mark.e2e
 
 
 def _make_ping_job() -> CronJob:
-    return CronJob(  # type: ignore[arg-type]
-        id="cron-trust-latch-ping",
-        name="TrustLatchPing",
+    return CronJob(
+        id="cron-live-ping",
+        name="LivePing",
         job_type=JobType.AGENT,
         schedule=Schedule(kind=ScheduleKind.CRON, expr="0 2 * * *"),
         status=JobStatus.ACTIVE,
@@ -35,7 +35,7 @@ def _make_ping_job() -> CronJob:
     )
 
 
-async def test_live_cron_run_with_trust_latch_params() -> None:
+async def test_live_cron_run_returns_model_output() -> None:
     runner = AgentJobRunner()
     result = await runner.run(_make_ping_job())
     assert result.success, f"cron run failed: {result.error}"
