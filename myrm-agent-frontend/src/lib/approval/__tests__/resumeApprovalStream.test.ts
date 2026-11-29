@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentBusyError, ApprovalAlreadyResolvedError, RiskBlockedError } from '@/store/chat/streamErrors';
+import type { AgentConfig } from '@/store/chat/types';
 import type { ToolApprovalRequest } from '@/store/chat/types/toolApproval';
 
 const mockCreateAISearchStream = vi.hoisted(() => vi.fn());
 const mockHandleMessageStream = vi.hoisted(() => vi.fn());
 const mockGetModelSelection = vi.hoisted(() => vi.fn());
+const mockResolveEffectiveAgentId = vi.hoisted(() => vi.fn());
+const chatSession = vi.hoisted(() => ({ agentConfig: null as AgentConfig | null }));
 
 vi.mock('@/services/chat', () => ({
   createAISearchStream: (...args: unknown[]) => mockCreateAISearchStream(...args),
@@ -19,13 +22,15 @@ vi.mock('@/store/chat/messageRequest', () => ({
   getLiteModelSelection: () => null,
   getFallbackModelSelection: () => null,
   getFallbackLiteModelSelection: () => null,
+  resolveEffectiveAgentId: (...args: unknown[]) => mockResolveEffectiveAgentId(...args),
 }));
 
 vi.mock('@/store/useChatStore', () => ({
   default: {
     getState: () => ({
+      chatId: 'chat-1',
       actionMode: 'agent',
-      agentConfig: null,
+      agentConfig: chatSession.agentConfig,
       abortController: null,
       messages: [],
       messageAppeared: false,
@@ -83,16 +88,60 @@ function emptyStreamResponse(): Response {
   return new Response('', { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 }
 
+function sentBody(): Record<string, unknown> {
+  const [body] = mockCreateAISearchStream.mock.calls[0] as [Record<string, unknown>];
+  return body;
+}
+
 function sentResumeValue(): unknown {
-  const [body] = mockCreateAISearchStream.mock.calls[0] as [{ resume_value: unknown }];
-  return body.resume_value;
+  return sentBody().resume_value;
 }
 
 describe('resumeApprovalStream', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    chatSession.agentConfig = null;
     mockGetModelSelection.mockReturnValue({ providerId: 'openai', model: 'test-model' });
+    mockResolveEffectiveAgentId.mockReturnValue(undefined);
     mockHandleMessageStream.mockResolvedValue({ added: false, recievedMessage: '' });
+  });
+
+  it('resumes as the agent the turn started under, so the resumed turn keeps the wiki and memory of that agent', async () => {
+    const agentConfig: AgentConfig = {
+      selectedSkillIds: [],
+      selectedMcpNames: [],
+      systemPrompt: '',
+      useGlobalInstruction: true,
+      agentId: 'agent-7',
+    };
+    chatSession.agentConfig = agentConfig;
+    mockResolveEffectiveAgentId.mockReturnValue('agent-7');
+    mockCreateAISearchStream.mockResolvedValue(emptyStreamResponse());
+
+    const { resumeApprovalStream } = await import('../resumeApprovalStream');
+    await resumeApprovalStream(buildRequest(), { decision: 'approve' }, 'resume failed');
+
+    expect(mockResolveEffectiveAgentId).toHaveBeenCalledWith('agent', agentConfig);
+    expect(sentBody().agent_id).toBe('agent-7');
+  });
+
+  it('names no agent when the turn ran under none', async () => {
+    mockCreateAISearchStream.mockResolvedValue(emptyStreamResponse());
+
+    const { resumeApprovalStream } = await import('../resumeApprovalStream');
+    await resumeApprovalStream(buildRequest(), { decision: 'approve' }, 'resume failed');
+
+    expect(sentBody()).not.toHaveProperty('agent_id');
+  });
+
+  it('names no agent for a card of another chat, whose agent the open chat cannot tell', async () => {
+    mockResolveEffectiveAgentId.mockReturnValue('agent-of-the-open-chat');
+    mockCreateAISearchStream.mockResolvedValue(emptyStreamResponse());
+
+    const { resumeApprovalStream } = await import('../resumeApprovalStream');
+    await resumeApprovalStream({ ...buildRequest(), chatId: 'chat-2' }, { decision: 'approve' }, 'resume failed');
+
+    expect(sentBody()).not.toHaveProperty('agent_id');
   });
 
   it('echoes the interrupt the card was announced for, so the answer settles that interrupt only', async () => {
