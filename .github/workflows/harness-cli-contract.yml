@@ -128,6 +128,7 @@ jobs:
           tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py
           tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_sessions.py
           tests/toolkits/acp/runtime/acp/test_real_acp_additional_directories.py
           tests/toolkits/acp/runtime/cli/test_real_cli_contract.py
           tests/toolkits/acp/runtime/cli/test_real_cli_failures.py
@@ -136,9 +137,11 @@ jobs:
           tests/toolkits/acp/runtime/cli/test_real_claude_turn_end.py
           tests/toolkits/acp/runtime/cli/test_real_claude_sub_agent.py
           tests/toolkits/acp/runtime/cli/test_real_claude_roots.py
+          tests/toolkits/acp/runtime/cli/test_real_claude_sessions.py
           tests/toolkits/acp/runtime/codex/test_real_codex_protocol_contract.py
           tests/toolkits/acp/runtime/codex/test_real_codex_app_server.py
           tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_sessions.py
           tests/toolkits/acp/test_real_http_mcp.py
 
   codex-floor:
@@ -201,6 +204,7 @@ jobs:
           tests/toolkits/acp/runtime/codex/test_real_codex_protocol_contract.py
           tests/toolkits/acp/runtime/codex/test_real_codex_app_server.py
           tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_sessions.py
 
   terminal-login:
     name: Terminal login on ${{ matrix.os }}

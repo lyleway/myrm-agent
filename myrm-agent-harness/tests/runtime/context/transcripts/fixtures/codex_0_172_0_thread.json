@@ -1,0 +1,104 @@
+{
+ "thread": {
+  "id": "01a226d9-9401-77b3-88eb-d4a4346423a1",
+  "environments": null,
+  "extra": null,
+  "sessionId": "01a226d9-9401-77b3-88eb-d4a4346423a1",
+  "forkedFromId": null,
+  "attachedToThreadId": null,
+  "parentThreadId": null,
+  "preview": "read the note please",
+  "ephemeral": false,
+  "section": null,
+  "sectionEnteredAt": null,
+  "projectId": null,
+  "historyMode": "paginated",
+  "modelProvider": "stub",
+  "model": "stub-model",
+  "reasoningEffort": null,
+  "createdAt": 1795948123,
+  "updatedAt": 1795948123,
+  "recencyAt": 1795948123,
+  "status": {
+   "type": "notLoaded"
+  },
+  "path": "/Users/dev/.home/.codex/sessions/2026/11/29/rollout-2026-11-29T18-28-43-01a226d9-9401-77b3-88eb-d4a4346423a1.jsonl",
+  "cwd": "/Users/dev/project",
+  "cliVersion": "0.172.0",
+  "originator": "myrm_agent_harness",
+  "source": "vscode",
+  "canAcceptDirectInput": null,
+  "threadSource": null,
+  "agentNickname": null,
+  "agentRole": null,
+  "gitInfo": null,
+  "name": null,
+  "daybreakEnabled": null,
+  "daybreakProgramPropagationEnrolled": null,
+  "turns": []
+ },
+ "turns": [
+  {
+   "id": "01a226d9-94ad-7310-afc8-e7344e4a2324",
+   "rootTurnId": "01a226d9-94ad-7310-afc8-e7344e4a2324",
+   "items": [
+    {
+     "type": "userMessage",
+     "id": "01a226d9-9505-7863-a8ba-02c9f761c67c",
+     "clientId": null,
+     "content": [
+      {
+       "type": "text",
+       "text": "read the note please",
+       "text_elements": []
+      }
+     ],
+     "startedAtMs": 1795948123399,
+     "completedAtMs": 1795948123399
+    },
+    {
+     "type": "commandExecution",
+     "id": "call_0",
+     "pluginId": null,
+     "scriptPath": null,
+     "command": "/bin/zsh -lc 'cat note.txt'",
+     "cwd": "/Users/dev/project",
+     "processId": "53498",
+     "source": "unifiedExecStartup",
+     "status": "completed",
+     "commandActions": [
+      {
+       "type": "read",
+       "command": "cat note.txt",
+       "name": "note.txt",
+       "path": "/Users/dev/project/note.txt"
+      }
+     ],
+     "aggregatedOutput": "hello from the note\n",
+     "exitCode": 0,
+     "durationMs": 0,
+     "startedAtMs": 1795948123489,
+     "completedAtMs": 1795948123489
+    },
+    {
+     "type": "agentMessage",
+     "moderation": null,
+     "id": "msg_2",
+     "text": "The note says hello.",
+     "phase": null,
+     "memoryCitation": null,
+     "delivery": null,
+     "questions": null,
+     "startedAtMs": 1795948123508,
+     "completedAtMs": 1795948123509
+    }
+   ],
+   "itemsView": "full",
+   "status": "completed",
+   "error": null,
+   "startedAt": 1795948123,
+   "completedAt": 1795948123,
+   "durationMs": 197
+  }
+ ]
+}

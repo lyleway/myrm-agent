@@ -2,13 +2,13 @@
 
 [INPUT]
 - app.services.migration.session_lane::SessionMigrationService
-- app.services.migration.source.source_payload_loaders_impl::load_claude, load_codex
+- app.services.migration.source.source_payload_loaders_impl::load_claude, load_hermes
 - app.database.models::Chat, Message
 
 [OUTPUT]
 - Verifies session preview creation
 - Verifies session confirmation and DB persistence into chats/messages
-- Verifies Claude/Codex filesystem discovery and transcript loading
+- Verifies Claude/Hermes filesystem discovery and transcript loading
 
 [POS]
 tests/services/migration/test_session_lane.py
@@ -34,7 +34,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database.models import Base, Chat, Message
 from app.services.migration.session_lane import SessionMigrationService
-from app.services.migration.source.source_payload_loaders_impl import load_claude, load_codex, load_hermes
+from app.services.migration.source.source_payload_loaders_impl import load_claude, load_hermes
 
 
 @pytest.fixture
@@ -171,56 +171,57 @@ async def test_session_migration_confirm(db_session: AsyncSession) -> None:
 
 
 def test_load_claude_with_sessions(tmp_path: Path) -> None:
-    session_file = tmp_path / "sessions" / "test_session.jsonl"
-    session_file.parent.mkdir(parents=True, exist_ok=True)
+    """A session where Claude Code keeps it (``projects/<folder>/<id>.jsonl``), in the entries it writes."""
+    session_file = tmp_path / "projects" / "-host-repo" / "9b2f0c44-6c1e-4d57-8a43-5a1d0f6e7c11.jsonl"
+    session_file.parent.mkdir(parents=True)
 
+    stamp = "2026-11-29T10:11:41.092Z"
     events = [
-        {"type": "user", "message": "Investigate memory leak", "timestamp": 1700000000.0, "cwd": "/host/repo"},
+        {
+            "type": "user",
+            "uuid": "u1",
+            "parentUuid": None,
+            "isSidechain": False,
+            "timestamp": stamp,
+            "cwd": "/host/repo",
+            "message": {"role": "user", "content": "Investigate memory leak"},
+        },
         {
             "type": "assistant",
-            "text": "Running profiler.",
-            "tool_uses": [{"id": "t1", "name": "Bash", "input": {"cmd": "valgrind"}}],
-            "timestamp": 1700000005.0,
+            "uuid": "a1",
+            "parentUuid": "u1",
+            "isSidechain": False,
+            "timestamp": stamp,
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {"type": "text", "text": "Running profiler."},
+                    {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "valgrind ./app"}},
+                ],
+            },
+        },
+        {
+            "type": "user",
+            "uuid": "u2",
+            "parentUuid": "a1",
+            "isSidechain": False,
+            "timestamp": stamp,
+            "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "no leaks"}]},
         },
     ]
-    with open(session_file, "w", encoding="utf-8") as f:
-        for ev in events:
-            f.write(json.dumps(ev) + "\n")
+    session_file.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
 
-    res = load_claude(tmp_path, [str(session_file)])
+    res = load_claude(tmp_path, [])
     assert "sessions" in res
     sessions = res["sessions"]
     assert isinstance(sessions, list) and len(sessions) == 1
-    assert "Investigate memory leak" in str(sessions[0].get("title", ""))
-
-
-def test_load_codex_with_sessions(tmp_path: Path) -> None:
-    session_file = tmp_path / "sessions" / "session_123.json"
-    session_file.parent.mkdir(parents=True, exist_ok=True)
-
-    data = {
-        "id": "codex-sess-1",
-        "title": "Codex Refactoring Session",
-        "created_at": 1700000000.0,
-        "turns": [
-            {
-                "role": "user",
-                "content": "Refactor auth middleware",
-            },
-            {
-                "role": "assistant",
-                "content": "Here is the refactored middleware.",
-            },
-        ],
-    }
-    with open(session_file, "w", encoding="utf-8") as f:
-        json.dump(data, f)
-
-    res = load_codex(tmp_path, [str(session_file)])
-    assert "sessions" in res
-    sessions = res["sessions"]
-    assert isinstance(sessions, list) and len(sessions) == 1
-    assert sessions[0].get("title") == "Codex Refactoring Session"
+    session = sessions[0]
+    assert session["title"] == "Investigate memory leak"
+    assert session["detected_workspace_hint"] == "/host/repo"
+    assert session["total_tool_calls"] == 1
+    answer = session["turns"][1]
+    assert answer["role"] == "assistant"
+    assert [(call["tool_name"], call["output"]) for call in answer["tool_calls"]] == [("Bash", "no leaks")]
 
 
 def test_load_hermes_with_sessions(tmp_path: Path) -> None:

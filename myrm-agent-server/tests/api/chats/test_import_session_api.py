@@ -55,28 +55,36 @@ async def client(test_db: AsyncSession) -> AsyncIterator[AsyncClient]:
 async def test_import_transcript_json_success(client: AsyncClient, test_db: AsyncSession) -> None:
     lines = [
         json.dumps({"type": "system", "content": "System instruction"}),
-        json.dumps({
-            "type": "user",
-            "message": {"content": "Fix null pointer in user_service.py"},
-        }),
-        json.dumps({
-            "type": "assistant",
-            "message": {
-                "content": [
-                    {"type": "text", "text": "I will check user_service.py now."},
-                    {"type": "tool_use", "name": "bash", "input": {"cmd": "git status"}},
-                ]
-            },
-        }),
-        json.dumps({
-            "type": "tool_result",
-            "name": "bash",
-            "content": "On branch main\nChanges not staged for commit:\n  modified: user_service.py\n",
-        }),
-        json.dumps({
-            "type": "assistant",
-            "message": {"content": "Fixed by adding defensive None check."},
-        }),
+        json.dumps(
+            {
+                "type": "user",
+                "message": {"content": "Fix null pointer in user_service.py"},
+            }
+        ),
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "I will check user_service.py now."},
+                        {"type": "tool_use", "name": "bash", "input": {"cmd": "git status"}},
+                    ]
+                },
+            }
+        ),
+        json.dumps(
+            {
+                "type": "tool_result",
+                "name": "bash",
+                "content": "On branch main\nChanges not staged for commit:\n  modified: user_service.py\n",
+            }
+        ),
+        json.dumps(
+            {
+                "type": "assistant",
+                "message": {"content": "Fixed by adding defensive None check."},
+            }
+        ),
     ]
     raw_payload = "\n".join(lines)
 
@@ -84,7 +92,6 @@ async def test_import_transcript_json_success(client: AsyncClient, test_db: Asyn
         "/api/chats/import-transcript",
         json={
             "raw_content": raw_payload,
-            "source_hint": "claude",
             "title_override": "Fix Null Pointer Bug",
         },
     )
@@ -160,10 +167,12 @@ async def test_import_transcript_invalid_format(client: AsyncClient) -> None:
 @pytest.mark.asyncio
 async def test_import_transcript_secret_scrubbing(client: AsyncClient, test_db: AsyncSession) -> None:
     lines = [
-        json.dumps({
-            "role": "user",
-            "content": "Connect with AWS key AKIAIOSFODNN7EXAMPLE and anthropic key sk-ant-api03-abcdef1234567890abcdef1234567890",
-        }),
+        json.dumps(
+            {
+                "role": "user",
+                "content": "Connect with AWS key AKIAIOSFODNN7EXAMPLE and anthropic key sk-ant-api03-abcdef1234567890abcdef1234567890",
+            }
+        ),
         json.dumps({"role": "assistant", "content": "Acknowledged. Establishing secure connection."}),
     ]
     resp = await client.post(
@@ -186,13 +195,13 @@ async def test_import_transcript_secret_scrubbing(client: AsyncClient, test_db: 
 async def test_import_transcript_multi_turns_and_tools(client: AsyncClient, test_db: AsyncSession) -> None:
     lines = [
         json.dumps({"role": "user", "content": "Turn 1 request"}),
-        json.dumps({
-            "role": "assistant",
-            "content": "Turn 1 thinking",
-            "tool_calls": [
-                {"id": "c1", "type": "function", "function": {"name": "curl", "arguments": "{}"}}
-            ],
-        }),
+        json.dumps(
+            {
+                "role": "assistant",
+                "content": "Turn 1 thinking",
+                "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "curl", "arguments": "{}"}}],
+            }
+        ),
         json.dumps({"role": "tool", "name": "curl", "content": "HTTP 200 OK\n" * 50}),
         json.dumps({"role": "assistant", "content": "Turn 1 answer"}),
         json.dumps({"role": "user", "content": "Turn 2 request"}),
@@ -211,4 +220,3 @@ async def test_import_transcript_multi_turns_and_tools(client: AsyncClient, test
     msg_res = await test_db.execute(msg_stmt)
     messages = list(msg_res.scalars().all())
     assert len(messages) == 4
-
