@@ -3,7 +3,7 @@
  * - Zustand create (POS: client-side workbench UI state management)
  *
  * [OUTPUT]
- * - WorkbenchTabId: ('files' | 'terminal')
+ * - WorkbenchTabId: ('files' | 'terminal' | 'worktrees')
  * - TerminalLogEntry: Terminal execution history model
  * - useWorkbenchStore: Zustand hook managing drawer visibility, size, active tab & terminal history
  *
@@ -15,7 +15,7 @@
 
 import { create } from 'zustand';
 
-export type WorkbenchTabId = 'files' | 'terminal';
+export type WorkbenchTabId = 'files' | 'terminal' | 'worktrees';
 export type WorkbenchPlacement = 'right' | 'bottom';
 
 export interface TerminalLogEntry {

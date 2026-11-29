@@ -2,7 +2,9 @@
  * Fork Dialog — confirmation dialog for forking conversation from a specific message.
  *
  * I: open, onOpenChange, chatId, messageIndex
- * O: renders Dialog; on confirm calls POST /fork then navigates to new chat
+ * O: renders Dialog; on confirm calls POST /fork then navigates to new chat. A regular branch of a chat that works in the
+ *    repository's own folder may ask for separate copies of its repositories; a branch of a chat that already works in
+ *    copies always gets copies of its own, so the dialog only says so.
  */
 
 'use client';
@@ -22,8 +24,12 @@ import {
 } from '@/components/primitives/dialog';
 import { Input } from '@/components/primitives/input';
 import { Label } from '@/components/primitives/label';
+import { Switch } from '@/components/primitives/switch';
 import { Textarea } from '@/components/primitives/textarea';
 import { forkConversation } from '@/services/fork-api';
+import { classifyWorktreeError } from '@/services/sessionWorktrees';
+import type { IsolationWire } from '@/services/sessionWorktreeTypes';
+import { useSessionWorktrees } from '@/hooks/session-worktrees/useSessionWorktrees';
 import { useToast } from '@/hooks/shared/useToast';
 import useChatStore from '@/store/useChatStore';
 
@@ -34,6 +40,18 @@ interface ForkDialogProps {
   messageIndex: number;
 }
 
+/** What to tell the person once the branch exists: where it works, when it works in copies of its own. */
+function successText(t: ReturnType<typeof useTranslations>, index: number, isolation: IsolationWire | null): string {
+  if (!isolation) {
+    return t('successDescription', { index });
+  }
+  if (isolation.worktrees.length === 0) {
+    return t('successNotIsolated', { index });
+  }
+  const uncommitted = Object.values(isolation.uncommitted_in_source).reduce((total, count) => total + count, 0);
+  return t('successIsolated', { index, count: isolation.worktrees.length, uncommitted });
+}
+
 export function ForkDialog({ open, onOpenChange, chatId, messageIndex }: ForkDialogProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -41,7 +59,12 @@ export function ForkDialog({ open, onOpenChange, chatId, messageIndex }: ForkDia
   const [title, setTitle] = useState('');
   const [forkMode, setForkMode] = useState<'full_clone' | 'acceptance_verifier'>('full_clone');
   const [acceptanceScope, setAcceptanceScope] = useState('');
+  const [isolateWorkspace, setIsolateWorkspace] = useState(false);
   const [isForking, setIsForking] = useState(false);
+  const { state: worktrees } = useSessionWorktrees(chatId);
+  // Until the copies are known the choice is not offered: forking must not wait for it.
+  const parentHasCopies = worktrees.status === 'ready' && worktrees.list.worktrees.length > 0;
+  const canChooseCopies = forkMode === 'full_clone' && worktrees.status === 'ready' && !parentHasCopies;
   // The server counts messages from 0; people count from 1.
   const messageNumber = messageIndex + 1;
 
@@ -63,20 +86,19 @@ export function ForkDialog({ open, onOpenChange, chatId, messageIndex }: ForkDia
     }
 
     setIsForking(true);
+    const wantsCopies = canChooseCopies && isolateWorkspace;
 
     try {
-      const response = await forkConversation(
-        chatId,
-        messageIndex,
-        title.trim() || undefined,
-        forkMode,
-        forkMode === 'acceptance_verifier' ? acceptanceScope.trim() || undefined : undefined,
-      );
+      const response = await forkConversation(chatId, messageIndex, title.trim() || undefined, {
+        mode: forkMode,
+        acceptanceScope: forkMode === 'acceptance_verifier' ? acceptanceScope.trim() || undefined : undefined,
+        isolateWorkspace: wantsCopies || undefined,
+      });
 
       if (response.success && response.data.new_chat_id) {
         toast({
           title: t('success'),
-          description: t('successDescription', { index: messageNumber }),
+          description: successText(t, messageNumber, response.data.isolation),
         });
 
         router.push(`/${response.data.new_chat_id}`);
@@ -87,7 +109,12 @@ export function ForkDialog({ open, onOpenChange, chatId, messageIndex }: ForkDia
     } catch (error) {
       toast({
         title: t('failed'),
-        description: error instanceof Error ? error.message : t('unknownError'),
+        description:
+          classifyWorktreeError(error) === 'fork-not-isolated'
+            ? t('copiesRefused')
+            : error instanceof Error
+              ? error.message
+              : t('unknownError'),
         variant: 'destructive',
       });
     } finally {
@@ -163,6 +190,29 @@ export function ForkDialog({ open, onOpenChange, chatId, messageIndex }: ForkDia
               maxLength={255}
             />
           </div>
+
+          {/* Separate copies: a choice for a regular branch of a chat that works in the repository's own folder */}
+          {canChooseCopies && (
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3">
+              <div className="grid gap-0.5">
+                <Label htmlFor="fork-isolate" className="text-sm font-medium">
+                  {t('isolateLabel')}
+                </Label>
+                <p className="text-xs leading-relaxed text-muted-foreground">{t('isolateHint')}</p>
+              </div>
+              <Switch
+                id="fork-isolate"
+                checked={isolateWorkspace}
+                onCheckedChange={setIsolateWorkspace}
+                disabled={isForking}
+              />
+            </div>
+          )}
+          {forkMode === 'full_clone' && parentHasCopies && (
+            <p className="rounded-lg border border-border/60 bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+              {t('isolatedParent')}
+            </p>
+          )}
 
           {/* Acceptance Scope (Only in acceptance_verifier mode) */}
           {forkMode === 'acceptance_verifier' && (

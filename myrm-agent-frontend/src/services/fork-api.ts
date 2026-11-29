@@ -5,6 +5,9 @@
  */
 
 import { apiRequest } from '@/lib/api';
+import type { IsolationWire } from './sessionWorktreeTypes';
+
+export type ForkMode = 'full_clone' | 'acceptance_verifier';
 
 /**
  * Fork conversation request parameters
@@ -12,8 +15,18 @@ import { apiRequest } from '@/lib/api';
 export interface ForkConversationRequest {
   message_index: number;
   new_title?: string;
-  fork_mode?: 'full_clone' | 'acceptance_verifier';
+  fork_mode?: ForkMode;
   acceptance_scope?: string;
+  isolate_workspace?: boolean;
+}
+
+export interface ForkOptions {
+  /** Defaults to a regular branch that keeps the whole conversation. */
+  mode?: ForkMode;
+  /** What an acceptance fork audits; ignored by a regular branch. */
+  acceptanceScope?: string;
+  /** Cut the branch copies of its own of the repositories the conversation works in (regular branches only). */
+  isolateWorkspace?: boolean;
 }
 
 /**
@@ -25,6 +38,8 @@ export interface ForkConversationResponse {
     new_chat_id: string;
     parent_chat_id: string;
     fork_point: number;
+    /** The copies the branch works in, when it has any. */
+    isolation: IsolationWire | null;
   };
 }
 
@@ -47,23 +62,26 @@ export interface ForkInfoResponse {
 }
 
 /**
- * Fork conversation from specific message index
+ * Fork conversation from specific message index.
+ * Silent: every caller words its own failure in the user's language, which the global toast would repeat in the server's English.
  */
 export async function forkConversation(
   chatId: string,
   messageIndex: number,
   newTitle?: string,
-  forkMode: 'full_clone' | 'acceptance_verifier' = 'full_clone',
-  acceptanceScope?: string,
+  options: ForkOptions = {},
 ): Promise<ForkConversationResponse> {
+  const request: ForkConversationRequest = {
+    message_index: messageIndex,
+    new_title: newTitle,
+    fork_mode: options.mode ?? 'full_clone',
+    acceptance_scope: options.acceptanceScope,
+    isolate_workspace: options.isolateWorkspace,
+  };
   return apiRequest<ForkConversationResponse>(`/chats/${chatId}/fork`, {
     method: 'POST',
-    body: JSON.stringify({
-      message_index: messageIndex,
-      new_title: newTitle,
-      fork_mode: forkMode,
-      acceptance_scope: acceptanceScope,
-    }),
+    body: JSON.stringify(request),
+    silent: true,
   });
 }
 

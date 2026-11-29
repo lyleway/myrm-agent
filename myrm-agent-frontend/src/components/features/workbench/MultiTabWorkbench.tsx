@@ -5,13 +5,14 @@
  * - useWorkbenchStore from @/store/useWorkbenchStore
  * - useChatStore from @/store/useChatStore (POS: the chat whose workspace the tabs work in)
  * - WorkbenchFiles, WorkbenchTerminal from ./tabs
+ * - SessionWorktreesPanel from @/components/features/session-worktrees (POS: the chat's separate copies of its repositories)
  * - useTranslations from next-intl (namespace: 'workbench')
  *
  * [OUTPUT]
  * - MultiTabWorkbench: Resizable right & bottom multi-tab auxiliary drawer shell
  *
  * [POS]
- * Auxiliary Workbench container orchestrator: files and terminal of the current chat's workspace.
+ * Auxiliary Workbench container orchestrator: files, terminal and separate copies of the current chat's workspace.
  * Terminal history resets whenever the chat changes. The Files page stays mounted, only hidden, while the
  * Terminal tab is up, so the opened folders, the search and a preview with edits are still there on return;
  * the drawer itself unmounts when closed, and the Files page's editor has kept any unsaved text for the next visit.
@@ -19,7 +20,17 @@
 
 import React, { useRef, useCallback, useEffect, useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { FolderTree, Terminal, X, PanelRight, PanelBottom, GripVertical, GripHorizontal } from 'lucide-react';
+import {
+  FolderGit2,
+  FolderTree,
+  Terminal,
+  X,
+  PanelRight,
+  PanelBottom,
+  GripVertical,
+  GripHorizontal,
+} from 'lucide-react';
+import { SessionWorktreesPanel } from '@/components/features/session-worktrees/SessionWorktreesPanel';
 import { isTextEntry } from '@/lib/utils/textEntry';
 import useChatStore from '@/store/useChatStore';
 import { useWorkbenchStore, type WorkbenchTabId } from '@/store/useWorkbenchStore';
@@ -114,6 +125,7 @@ export function MultiTabWorkbench() {
   const tabs: Array<{ id: WorkbenchTabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'files', label: t('tabFiles'), icon: FolderTree },
     { id: 'terminal', label: t('tabTerminal'), icon: Terminal },
+    { id: 'worktrees', label: t('tabWorktrees'), icon: FolderGit2 },
   ];
   const tabDomId = (id: WorkbenchTabId): string => `${idPrefix}-tab-${id}`;
   const panelDomId = (id: WorkbenchTabId): string => `${idPrefix}-panel-${id}`;
@@ -226,6 +238,11 @@ export function MultiTabWorkbench() {
         {chatId && activeTab === 'terminal' && (
           <div id={panelDomId('terminal')} role="tabpanel" aria-labelledby={tabDomId('terminal')} className="h-full">
             <WorkbenchTerminal key={chatId} chatId={chatId} />
+          </div>
+        )}
+        {chatId && activeTab === 'worktrees' && (
+          <div id={panelDomId('worktrees')} role="tabpanel" aria-labelledby={tabDomId('worktrees')} className="h-full">
+            <SessionWorktreesPanel key={chatId} chatId={chatId} />
           </div>
         )}
       </div>

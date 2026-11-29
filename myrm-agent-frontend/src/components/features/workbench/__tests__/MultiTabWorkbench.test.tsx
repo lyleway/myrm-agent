@@ -33,6 +33,12 @@ vi.mock('../tabs/WorkbenchTerminal', () => ({
   ),
 }));
 
+vi.mock('@/components/features/session-worktrees/SessionWorktreesPanel', () => ({
+  SessionWorktreesPanel: ({ chatId }: { chatId: string }) => (
+    <div data-testid="tab-worktrees-content">Copies of {chatId}</div>
+  ),
+}));
+
 // jsdom does not implement media playback; the spy stands in for the browser and records who was stopped.
 const stubPause = () => vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
 
@@ -62,13 +68,14 @@ describe('MultiTabWorkbench component', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('renders drawer shell, files and terminal tabs, and the active chat files content', () => {
+  it('renders drawer shell, files, terminal and copies tabs, and the active chat files content', () => {
     render(<MultiTabWorkbench />);
 
     expect(screen.getByRole('complementary', { name: 'workbenchAriaLabel' })).toBeDefined();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.getByRole('tab', { name: /tabFiles/i })).toBeDefined();
     expect(screen.getByRole('tab', { name: /tabTerminal/i })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /tabWorktrees/i })).toBeDefined();
 
     expect(screen.getByTestId('tab-files-content').textContent).toBe('Files of chat-1');
   });
@@ -81,6 +88,7 @@ describe('MultiTabWorkbench component', () => {
     expect(screen.getByText('noChat')).toBeDefined();
     expect(screen.queryByTestId('tab-files-content')).toBeNull();
     expect(screen.queryByTestId('tab-terminal-content')).toBeNull();
+    expect(screen.queryByTestId('tab-worktrees-content')).toBeNull();
   });
 
   it('drops the previous chat terminal history and remounts the tab when the chat changes', () => {
@@ -108,6 +116,38 @@ describe('MultiTabWorkbench component', () => {
     fireEvent.click(screen.getByRole('tab', { name: /tabFiles/i }));
     expect(useWorkbenchStore.getState().activeTab).toBe('files');
     expect(screen.getByTestId('tab-files-content')).toBeDefined();
+  });
+
+  it('shows the copies of the chat on the copies tab, and nothing of them before it is chosen', () => {
+    render(<MultiTabWorkbench />);
+    expect(screen.queryByTestId('tab-worktrees-content')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: /tabWorktrees/i }));
+
+    expect(useWorkbenchStore.getState().activeTab).toBe('worktrees');
+    expect(screen.getByTestId('tab-worktrees-content').textContent).toBe('Copies of chat-1');
+    expect(screen.getByRole('tabpanel')).toBe(screen.getByTestId('tab-worktrees-content').closest('[role="tabpanel"]'));
+    expect(screen.queryByTestId('tab-terminal-content')).toBeNull();
+  });
+
+  it('starts the copies page again for another chat instead of showing the last chat copies', () => {
+    render(<MultiTabWorkbench />);
+    fireEvent.click(screen.getByRole('tab', { name: /tabWorktrees/i }));
+
+    act(() => {
+      useChatStore.setState({ chatId: 'chat-2' });
+    });
+
+    expect(screen.getByTestId('tab-worktrees-content').textContent).toBe('Copies of chat-2');
+  });
+
+  it('stops what the Files page is playing when the copies tab comes up', () => {
+    render(<MultiTabWorkbench />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /tabWorktrees/i }));
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(pause.mock.contexts[0]).toBe(screen.getByTestId('preview-clip'));
   });
 
   it('keeps the Files page mounted, only hidden, while the Terminal tab is up', () => {
