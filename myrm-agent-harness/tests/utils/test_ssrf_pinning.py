@@ -1,6 +1,6 @@
 """Tests for SSRF validation with DNS pinning.
 
-Covers SSRFResult, validate_url_for_ssrf and async_validate_url_for_ssrf.
+Covers SSRFResult and async_validate_url_for_ssrf.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import pytest
 from myrm_agent_harness.core.security.guards.ssrf import (
     SSRFResult,
     async_validate_url_for_ssrf,
-    validate_url_for_ssrf,
 )
 from myrm_agent_harness.utils.url_utils import (
     is_blocked_ip,
@@ -180,91 +179,78 @@ class TestValidateSchemeAndHostname:
 
 
 # ---------------------------------------------------------------------------
-# validate_url_for_ssrf (sync) — returns SSRFResult with resolved_ips
+# async_validate_url_for_ssrf — returns SSRFResult with resolved_ips
 # ---------------------------------------------------------------------------
 
 _FAKE_ADDRS = [(socket.AF_INET, 0, 0, "", ("93.184.216.34", 0))]
 
 
 class TestValidateUrlForSSRF:
-    def test_public_url_returns_resolved_ips(self) -> None:
+    @pytest.mark.asyncio
+    async def test_public_url_returns_resolved_ips(self) -> None:
         with patch("socket.getaddrinfo", return_value=_FAKE_ADDRS):
-            result = validate_url_for_ssrf("https://example.com")
+            result = await async_validate_url_for_ssrf("https://example.com")
         assert result.safe is True
         assert result.resolved_ips == ("93.184.216.34",)
         assert result.hostname == "example.com"
 
-    def test_blocked_scheme(self) -> None:
-        result = validate_url_for_ssrf("ftp://evil.com")
+    @pytest.mark.asyncio
+    async def test_blocked_scheme(self) -> None:
+        result = await async_validate_url_for_ssrf("ftp://evil.com")
         assert result.safe is False
         assert "scheme" in result.error.lower()
 
-    def test_private_ip_literal(self) -> None:
-        result = validate_url_for_ssrf("http://10.0.0.1/secret")
+    @pytest.mark.asyncio
+    async def test_private_ip_literal(self) -> None:
+        result = await async_validate_url_for_ssrf("http://10.0.0.1/secret")
         assert result.safe is False
 
-    def test_dns_resolves_to_private(self) -> None:
+    @pytest.mark.asyncio
+    async def test_dns_resolves_to_private(self) -> None:
         private = [(socket.AF_INET, 0, 0, "", ("127.0.0.1", 0))]
         with patch("socket.getaddrinfo", return_value=private):
-            result = validate_url_for_ssrf("https://evil-rebind.com")
+            result = await async_validate_url_for_ssrf("https://evil-rebind.com")
         assert result.safe is False
         assert "127.0.0.1" in result.error
 
-    def test_dns_failure(self) -> None:
+    @pytest.mark.asyncio
+    async def test_dns_failure(self) -> None:
         with patch("socket.getaddrinfo", side_effect=socket.gaierror("no host")):
-            result = validate_url_for_ssrf("https://nonexistent.invalid")
+            result = await async_validate_url_for_ssrf("https://nonexistent.invalid")
         assert result.safe is False
         assert "DNS" in result.error
 
-    def test_ip_literal_safe(self) -> None:
-        result = validate_url_for_ssrf("http://8.8.8.8/dns")
+    @pytest.mark.asyncio
+    async def test_ip_literal_safe(self) -> None:
+        result = await async_validate_url_for_ssrf("http://8.8.8.8/dns")
         assert result.safe is True
         assert result.resolved_ips == ("8.8.8.8",)
 
-    def test_cgnat_ip_literal_blocked(self) -> None:
-        result = validate_url_for_ssrf("http://100.64.0.1/admin")
+    @pytest.mark.asyncio
+    async def test_cgnat_ip_literal_blocked(self) -> None:
+        result = await async_validate_url_for_ssrf("http://100.64.0.1/admin")
         assert result.safe is False
 
-    def test_fake_ip_literal_allowed(self) -> None:
-        result = validate_url_for_ssrf("http://198.18.0.1/proxy")
+    @pytest.mark.asyncio
+    async def test_fake_ip_literal_allowed(self) -> None:
+        result = await async_validate_url_for_ssrf("http://198.18.0.1/proxy")
         assert result.safe is True
         assert result.resolved_ips == ("198.18.0.1",)
 
-    def test_dns_resolves_to_cgnat_blocked(self) -> None:
+    @pytest.mark.asyncio
+    async def test_dns_resolves_to_cgnat_blocked(self) -> None:
         cgnat = [(socket.AF_INET, 0, 0, "", ("100.64.1.1", 0))]
         with patch("socket.getaddrinfo", return_value=cgnat):
-            result = validate_url_for_ssrf("https://internal.corp")
+            result = await async_validate_url_for_ssrf("https://internal.corp")
         assert result.safe is False
 
-    def test_multiple_ips_deduped(self) -> None:
+    @pytest.mark.asyncio
+    async def test_multiple_ips_deduped(self) -> None:
         multi = [
             (socket.AF_INET, 0, 0, "", ("1.2.3.4", 0)),
             (socket.AF_INET, 0, 0, "", ("1.2.3.4", 0)),
             (socket.AF_INET, 0, 0, "", ("5.6.7.8", 0)),
         ]
         with patch("socket.getaddrinfo", return_value=multi):
-            result = validate_url_for_ssrf("https://multi.example.com")
+            result = await async_validate_url_for_ssrf("https://multi.example.com")
         assert result.resolved_ips == ("1.2.3.4", "5.6.7.8")
-
-
-# ---------------------------------------------------------------------------
-# async_validate_url_for_ssrf
-# ---------------------------------------------------------------------------
-
-
-class TestAsyncValidateUrlForSSRF:
-    @pytest.mark.asyncio
-    async def test_public_url_async(self) -> None:
-        with patch(
-            "myrm_agent_harness.core.security.guards.ssrf._resolve_and_check_async",
-            return_value=SSRFResult(safe=True, hostname="example.com", resolved_ips=("93.184.216.34",)),
-        ):
-            result = await async_validate_url_for_ssrf("https://example.com")
-
-        assert result.safe is True
-        assert result.resolved_ips == ("93.184.216.34",)
-
-    @pytest.mark.asyncio
-    async def test_blocked_ip_async(self) -> None:
-        result = await async_validate_url_for_ssrf("http://127.0.0.1/secret")
-        assert result.safe is False
