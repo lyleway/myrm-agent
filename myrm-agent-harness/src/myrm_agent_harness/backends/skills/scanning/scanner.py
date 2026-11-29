@@ -10,6 +10,7 @@ from typing import Literal
 
 from myrm_agent_harness.backends.skills._content_memo import ContentMemo
 from myrm_agent_harness.backends.skills.scanning.ast_analyzer import AstScanFinding
+from myrm_agent_harness.backends.skills.scanning.line_search import line_matches
 from myrm_agent_harness.backends.skills.types.types_enums import SkillTrustRecommendation
 from myrm_agent_harness.backends.skills.types.types_security import SecurityScanSummary
 
@@ -224,7 +225,7 @@ def _scan_content(skill_name: str, content: str, file_extension: str) -> ScanRes
     for line_num, line in enumerate(lines, start=1):
         for threat_type, patterns in pattern_groups:
             for pattern, description, severity in patterns:
-                if pattern.search(line):
+                if line_matches(pattern, line):
                     result.findings.append(
                         ScanFinding(
                             threat_type=threat_type,
@@ -466,10 +467,9 @@ def format_scan_report(result: ScanResult) -> str:
 
         lines.append(f"[AST Analysis] ({len(result.ast_findings)} finding(s)):")
         for sev in ("critical", "high", "medium", "low", "info"):
-            findings = ast_by_severity.get(sev, [])
-            for af in findings:
-                loc = f"line {af.line_number}" if af.line_number else "unknown"
-                lines.append(f"  - [{sev.upper()}] {af.description} ({loc})")
+            for ast_finding in ast_by_severity.get(sev, []):
+                loc = f"line {ast_finding.line_number}" if ast_finding.line_number else "unknown"
+                lines.append(f"  - [{sev.upper()}] {ast_finding.description} ({loc})")
         lines.append("")
 
     if result.trust_recommendation == SkillTrustRecommendation.REJECT:
