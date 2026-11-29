@@ -17,12 +17,35 @@ from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.middlewares.tooling._tool_guards import run_post_call_guards
 from myrm_agent_harness.agent.middlewares.tooling.semantic_failure_sniffer import (
+    _DEFAULT_EXEMPT_TOOL_NAMES,
     SemanticFailureSniffResult,
     SemanticFailureType,
     elevate_semantic_failure_observation,
     should_skip_semantic_sniff,
     sniff_semantic_failure,
 )
+from myrm_agent_harness.core.security.tool_registry import BUILTIN_TOOL_NAMES
+from myrm_agent_harness.toolkits.web_fetch.web_fetch_agent_tools import create_web_fetch_tool
+from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
+from myrm_agent_harness.toolkits.web_search.web_search_agent_tools import create_web_search_tool
+
+_FAILURE_SHAPED_TEXT = '{"success": false, "code": 404, "message": "Item missing"}'
+
+
+async def _run_post_call(tool_name: str, content: str) -> ToolMessage:
+    with patch(
+        "myrm_agent_harness.agent.middlewares.tooling._tool_guards.post_call.emit_archive_restore_block_status",
+        new_callable=AsyncMock,
+    ):
+        return await run_post_call_guards(
+            result=ToolMessage(content=content, name=tool_name, tool_call_id="call_123"),
+            tool_name=tool_name,
+            tool_call_id="call_123",
+            tool_args={"id": "item_1"},
+            loop_guard=MagicMock(),
+            loop_verdict=MagicMock(),
+            steering_token=MagicMock(has_pending=False),
+        )
 
 
 class TestSemanticFailureSnifferExemptions:
@@ -35,7 +58,20 @@ class TestSemanticFailureSnifferExemptions:
         assert should_skip_semantic_sniff("file_edit_tool") is True
         assert should_skip_semantic_sniff("glob_tool") is True
         assert should_skip_semantic_sniff("grep_tool") is True
-        assert should_skip_semantic_sniff("diff_tool") is True
+
+    def test_every_default_exempt_name_is_a_registered_tool(self) -> None:
+        """A name no tool carries exempts nothing, so a renamed tool would lose its exemption unnoticed."""
+        unregistered = _DEFAULT_EXEMPT_TOOL_NAMES - BUILTIN_TOOL_NAMES
+
+        assert not unregistered, f"exempt names that no tool carries: {sorted(unregistered)}"
+
+    def test_web_tools_are_exempt_under_the_names_they_register(self) -> None:
+        """A fetched page or a search result is content: its text can look like a failure payload."""
+        fetch_tool = create_web_fetch_tool()
+        search_tool = create_web_search_tool(SearchServiceConfig(search_service="perplexity", api_key="test-key"))
+
+        assert should_skip_semantic_sniff(fetch_tool.name) is True
+        assert should_skip_semantic_sniff(search_tool.name) is True
 
     def test_prefix_exemptions(self) -> None:
         assert should_skip_semantic_sniff("test_order_flow") is True
@@ -144,30 +180,17 @@ class TestPostCallGuardsIntegration:
 
     @pytest.mark.asyncio
     async def test_post_call_elevates_pseudo_success(self) -> None:
-        raw_payload = '{"success": false, "code": 404, "message": "Item missing"}'
-        initial_msg = ToolMessage(content=raw_payload, name="mcp_query", tool_call_id="call_123")
-
-        mock_loop_guard = MagicMock()
-        mock_loop_verdict = MagicMock()
-        mock_steering_token = MagicMock(has_pending=False)
-
-        with (
-            patch(
-                "myrm_agent_harness.agent.middlewares.tooling._tool_guards.post_call.emit_archive_restore_block_status",
-                new_callable=AsyncMock,
-            ),
-        ):
-            elevated_msg = await run_post_call_guards(
-                result=initial_msg,
-                tool_name="mcp_query",
-                tool_call_id="call_123",
-                tool_args={"id": "item_1"},
-                loop_guard=mock_loop_guard,
-                loop_verdict=mock_loop_verdict,
-                steering_token=mock_steering_token,
-            )
+        elevated_msg = await _run_post_call("mcp_query", _FAILURE_SHAPED_TEXT)
 
         assert elevated_msg.status == "error"
         assert "[SYSTEM OBSERVATION ELEVATION" in str(elevated_msg.content)
         assert elevated_msg.additional_kwargs.get("error_category") == "non_retryable_business_error"
         assert elevated_msg.additional_kwargs.get("extracted_code") == 404
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("tool_name", ["web_fetch_tool", "web_search_tool"])
+    async def test_post_call_keeps_a_failure_shaped_web_result_as_content(self, tool_name: str) -> None:
+        kept_msg = await _run_post_call(tool_name, _FAILURE_SHAPED_TEXT)
+
+        assert kept_msg.status != "error"
+        assert kept_msg.content == _FAILURE_SHAPED_TEXT

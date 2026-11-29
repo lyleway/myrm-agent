@@ -18,23 +18,24 @@ from myrm_agent_harness.agent.middlewares.tooling import tool_executor
 from myrm_agent_harness.agent.middlewares.tooling.tool_executor import execute_with_retry
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, set_cancel_token
 
-# ``web_fetch`` and the file tools are exempt from sniffing, so the failures are reported by a tool that is not.
+# ``web_fetch_tool`` and the file tools are exempt from sniffing, so the failures are reported by a tool that is not.
 _TOOL = "mcp__crm__lookup"
 _TRANSIENT = '{"success": false, "code": 429, "message": "too many requests"}'
 _PERMANENT = '{"success": false, "code": 404, "message": "not found"}'
 
 
-def _request() -> MagicMock:
+def _request(tool: str = _TOOL) -> MagicMock:
     request = MagicMock()
-    request.tool_call = {"name": _TOOL, "id": "tc_1"}
+    request.tool_call = {"name": tool, "id": "tc_1"}
     return request
 
 
 class _Replies:
     """Answers the n-th call with the n-th reply; ``on_first_call`` runs while the first call is in flight."""
 
-    def __init__(self, *replies: str, on_first_call: Callable[[], None] | None = None) -> None:
+    def __init__(self, *replies: str, tool: str = _TOOL, on_first_call: Callable[[], None] | None = None) -> None:
         self.replies = replies
+        self.tool = tool
         self.on_first_call = on_first_call
         self.calls = 0
 
@@ -42,7 +43,7 @@ class _Replies:
         self.calls += 1
         if self.calls == 1 and self.on_first_call is not None:
             self.on_first_call()
-        return ToolMessage(content=self.replies[self.calls - 1], name=_TOOL, tool_call_id="tc_1")
+        return ToolMessage(content=self.replies[self.calls - 1], name=self.tool, tool_call_id="tc_1")
 
 
 @pytest.fixture
@@ -75,8 +76,10 @@ async def test_a_transient_business_failure_is_retried_once_after_a_backoff(even
     assert isinstance(result, ToolMessage)
     assert result.content == "ok"
     backoff.assert_awaited_once()
+    awaited = backoff.await_args
+    assert awaited is not None
     # 2 ** attempt plus up to one second of jitter.
-    assert 1.0 <= backoff.await_args.args[0] <= 2.0
+    assert 1.0 <= awaited.args[0] <= 2.0
     event_logger.log.assert_awaited_once_with(
         "TOOL_RETRY",
         {"tool_name": _TOOL, "attempt": 2, "reason": "semantic_retryable:Explicit failure flag 'success=False'"},
@@ -104,6 +107,19 @@ async def test_a_permanent_business_failure_is_returned_without_a_retry(event_lo
     assert handler.calls == 1
     assert isinstance(result, ToolMessage)
     assert result.content == _PERMANENT
+    event_logger.log.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["web_fetch_tool", "web_search_tool"])
+async def test_a_failure_shaped_web_result_is_content_and_is_not_retried(tool: str, event_logger: MagicMock) -> None:
+    handler = _Replies(_TRANSIENT, "ok", tool=tool)
+
+    result = await execute_with_retry(_request(tool), handler, tool, "tc_1", allowed_domains=None)
+
+    assert handler.calls == 1, "a page or a search result that reads like a 429 is not a failed call"
+    assert isinstance(result, ToolMessage)
+    assert result.content == _TRANSIENT
     event_logger.log.assert_not_awaited()
 
 

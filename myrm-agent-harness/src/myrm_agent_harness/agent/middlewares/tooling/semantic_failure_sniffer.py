@@ -32,7 +32,8 @@ _SUCCESS_CODES: frozenset[int | str] = frozenset(
     {0, 200, 201, 204, "0", "200", "201", "204", "OK", "SUCCESS", "ok", "success"}
 )
 
-# Tool names that naturally emit exit codes, tests, search terms, or browser traces and must not be sniffed
+# Registered tool names whose output is content, not a service reply: exit codes, file text, search results and fetched
+# pages can look like a failure payload with no call having failed, so they are never sniffed.
 _DEFAULT_EXEMPT_TOOL_NAMES: frozenset[str] = frozenset(
     {
         "bash_code_execute_tool",
@@ -42,13 +43,8 @@ _DEFAULT_EXEMPT_TOOL_NAMES: frozenset[str] = frozenset(
         "file_edit_tool",
         "glob_tool",
         "grep_tool",
-        "diff_tool",
-        "web_search",
-        "web_fetch",
-        "fetch_web_content",
-        "search_bm25",
-        "ask_question",
-        "clarification_ask_question",
+        "web_search_tool",
+        "web_fetch_tool",
     }
 )
 
