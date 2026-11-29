@@ -39,7 +39,6 @@ async def get_desktop_permissions(probe_capture: bool = False) -> JSONResponse:
     and deep-link URLs to the OS settings page where the user can grant access.
     Does NOT require an active desktop session — creates a temporary backend probe.
     """
-    session = None
     try:
         from myrm_agent_harness.api.security import (
             ScreenLockState,
@@ -49,8 +48,7 @@ async def get_desktop_permissions(probe_capture: bool = False) -> JSONResponse:
             create_computer_session,
         )
 
-        session = create_computer_session()
-        status = await session.check_permissions(probe_capture=probe_capture)
+        status = await create_computer_session().check_permissions(probe_capture=probe_capture)
         detector = get_default_screen_detector()
         screen_state = detector.get_state()
         return JSONResponse(
@@ -76,9 +74,6 @@ async def get_desktop_permissions(probe_capture: bool = False) -> JSONResponse:
                 "message": "Desktop permissions check failed",
             },
         )
-    finally:
-        if session is not None:
-            await session.close()
 
 
 @router.get("/screen-lock/status")

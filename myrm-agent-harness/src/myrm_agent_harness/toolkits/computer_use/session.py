@@ -15,7 +15,7 @@ single cohesive API surface. Agent tools interact exclusively with this class.
 
 [OUTPUT]
 - ComputerSession: high-level session manager
-- create_computer_session: factory: the native backend, wrapped for background input when cua-driver is installed
+- create_computer_session: factory: a ComputerSession on the platform's native backend
 
 [POS]
 Session lifecycle manager. One instance per agent-with-computer-use-enabled.
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 class ComputerSession(ComputerPermissionMixin):
     """High-level computer use session.
 
-    Lifecycle: create → take_screenshot → click_at/type_text/key_press/... → close
+    Lifecycle: create → take_screenshot → click_at/type_text/key_press/...
     """
 
     def __init__(
@@ -367,41 +367,12 @@ class ComputerSession(ComputerPermissionMixin):
         """Probe OS-level permissions required for desktop automation."""
         return await self._backend.check_permissions(probe_capture=probe_capture)
 
-    async def close(self) -> None:
-        """Release backend resources (e.g. cua-driver MCP subprocess)."""
-        close_fn = getattr(self._backend, "close", None)
-        if close_fn is not None:
-            try:
-                await close_fn()
-            except Exception as exc:
-                logger.warning("Backend close error (non-fatal): %s", exc)
-
 
 def create_computer_session(
     config: ComputerUseConfig | None = None,
 ) -> ComputerSession:
-    """Factory: a ComputerSession on the platform's native backend.
+    """Factory: a plain ComputerSession on the platform's native backend, as the permission probes use it.
 
-    If ``cua-driver`` is installed, the backend is wrapped with CuaDriverBackend for background (focus-free) input.
-    A wrapped backend hides the platform from the accessibility and guard dispatch, so a session that needs those
-    (DesktopSession, via ``create_desktop_session``) is built on ``create_native_backend`` instead.
+    The semantic desktop tools get their session from ``create_desktop_session`` instead.
     """
-    backend = _try_wrap_with_cua_driver(create_native_backend())
-    return ComputerSession(backend=backend, config=config)
-
-
-def _try_wrap_with_cua_driver(native_backend: ComputerBackend) -> ComputerBackend:
-    """Wrap *native_backend* with CuaDriverBackend if cua-driver is available."""
-    try:
-        from myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend import (
-            CuaDriverBackend,
-            is_cua_driver_available,
-        )
-
-        if is_cua_driver_available():
-            logger.info("cua-driver detected — enabling background input mode")
-            return CuaDriverBackend(fallback=native_backend)
-        logger.debug("cua-driver not found — using native input backend")
-    except ImportError:
-        logger.debug("mcp SDK not installed — cua-driver backend unavailable")
-    return native_backend
+    return ComputerSession(backend=create_native_backend(), config=config)

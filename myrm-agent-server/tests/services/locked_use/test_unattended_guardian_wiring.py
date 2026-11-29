@@ -11,12 +11,12 @@
 [OUTPUT]
 - 接线后锁屏态下的物理输入先触发按需解锁，屏幕解开后该输入照常落地
 - 门禁拒绝解锁时 Guardian 照常拒答，输入不落地
-- 帷幕窗口 title 落到桌面会话所持的原生截图后端（已装 cua-driver 时亦然）；排除通道缺失时仅在 macOS 记 WARNING
+- 帷幕窗口 title 落到桌面会话所持的原生截图后端；排除通道缺失时仅在 macOS 记 WARNING
 
 [POS]
 tool_setup 的装配测试只证明「回调被注册」；本文件让真实会话走完整条链路，证明注册的回调
 确实能让真实 Guardian 放行——harness 的回调协议与 server 函数签名在此处互相印证。
-排除通道同理：harness 侧单测证明后端链被正确解析，本文件证明 server 交出的正是契约 title。
+排除通道同理：harness 侧单测证明截图后端被正确解析，本文件证明 server 交出的正是契约 title。
 """
 
 from __future__ import annotations
@@ -88,14 +88,10 @@ class TestAttachedSessionOnDemandUnlock:
 
 class TestAttachedSessionCaptureExclusion:
     def test_the_curtain_title_reaches_the_backend_of_the_desktop_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """已装 cua-driver 时桌面会话仍持有原生后端（它自己截屏），帷幕 title 直接落到该后端。"""
+        """桌面会话持有原生后端（它自己截屏），帷幕 title 直接落到该后端。"""
         macos = MagicMock()
         macos.os_type = "macos"
         monkeypatch.setattr("myrm_agent_harness.toolkits.code_execution.platform.detect_platform", lambda: macos)
-        monkeypatch.setattr(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.is_cua_driver_available",
-            lambda: True,
-        )
         session = create_desktop_session()
 
         assert unattended.attach_desktop_session(session) is True

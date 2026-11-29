@@ -8,7 +8,7 @@
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | __init__.py | Facade | Exports `DesktopSession`, `create_desktop_session` | ✅ |
-| core.py | Core | `DesktopSession` aggregate root: owns the registry, the secrets the vault filled, the snapshot clock and the action lock, composes the mixins; `create_desktop_session` builds the session on the platform's own backend (`computer_use/backends/factory.py`), never on the cua-driver proxy | ✅ |
+| core.py | Core | `DesktopSession` aggregate root: owns the registry, the secrets the vault filled, the snapshot clock and the action lock, composes the mixins; `create_desktop_session` builds the session on the platform's own backend (`computer_use/backends/factory.py`) | ✅ |
 | host.py | Contract | `DesktopSessionHost`: typed host of the mixins (state + stubs of the methods they call on each other); type-checking only, `object` at runtime; `ViewUpdateCallback` | ✅ |
 | adopt.py | Core | `_adopt_capture`: the single write entry of the @dref registry (sensitive-app guard, masking of the controls that hold a vault-filled secret, then `DRefRegistry.adopt`, then the diff against what the model was last shown); `Adoption` | ✅ |
 | secrecy.py | Core | `FilledSecrets`: the secrets the vault filled into controls of the session; `redact` replaces them in a text (the backend errors a reply quotes), `mask` in every control value of a capture, wherever they occur in the value | ✅ |
