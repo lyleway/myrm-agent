@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import Protocol
 
 import pytest
@@ -89,7 +90,7 @@ def crawl(monkeypatch: pytest.MonkeyPatch) -> _Crawl:
 
 
 @pytest.fixture
-def evicted_session(tmp_path) -> Iterator[list[tuple[str, dict[str, object]]]]:
+def evicted_session(tmp_path: Path) -> Iterator[list[tuple[str, dict[str, object]]]]:
     """Real persistence under a temporary workspace; yields what the GUI was told."""
     announced: list[tuple[str, dict[str, object]]] = []
 
@@ -108,7 +109,7 @@ def evicted_session(tmp_path) -> Iterator[list[tuple[str, dict[str, object]]]]:
     spill_mod._evicted_callbacks_var.set(previous)
 
 
-def _stored_file(tmp_path, evicted_ref: str):
+def _stored_file(tmp_path: Path, evicted_ref: str) -> Path:
     return tmp_path / ".context" / "fetch_chat" / "evicted" / evicted_ref
 
 
@@ -162,7 +163,7 @@ async def test_inline_image_payloads_are_stripped_from_page_bodies(crawl: _Crawl
 
 @pytest.mark.asyncio
 async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted_envelope(
-    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path
+    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path: Path
 ) -> None:
     crawl([_doc(f"https://site{i}.test/page", _numbered_body(i, 600), f"Page {i}") for i in (1, 2, 3)])
 
@@ -192,7 +193,7 @@ async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted
 
 @pytest.mark.asyncio
 async def test_a_short_page_is_not_cut_for_the_sake_of_a_long_one(
-    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path
+    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path: Path
 ) -> None:
     crawl([_doc("https://short.test/a", "short page body"), _doc("https://long.test/b", _numbered_body(2, 3000))])
 
@@ -315,7 +316,7 @@ _GUTTER = re.compile(r"^ *(?P<line>\d+)\|(?P<text>.*)$")
 
 
 @pytest.fixture
-def file_reader(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseTool]:
+def file_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseTool]:
     """The real file_read_tool over a real local executor rooted at the temporary workspace."""
     monkeypatch.setenv("WORKSPACE_ROOT", str(tmp_path))
     WorkspacePathResolver._cached_workspace_root = None
@@ -363,7 +364,7 @@ async def test_every_omitted_line_the_guide_names_is_readable_in_full(
     crawl: _Crawl,
     evicted_session: list[tuple[str, dict[str, object]]],
     file_reader: BaseTool,
-    tmp_path,
+    tmp_path: Path,
     bodies: list[str],
     short_lines: bool,
 ) -> None:
