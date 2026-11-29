@@ -146,6 +146,7 @@ class CodexRuntime(BaseRuntime):
             supports_mcp=True,
             supports_streaming=True,
             supports_images=True,
+            supports_roots=True,
             supports_permission_requests=True,
         )
 
@@ -162,6 +163,7 @@ class CodexRuntime(BaseRuntime):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         self._stop_requested = False
@@ -171,7 +173,10 @@ class CodexRuntime(BaseRuntime):
         try:
             connection = await self._ensure_connection()
             policy = turn_policy(
-                self._config.permission_mode, can_ask=permissions is not None, workspace_write=self._workspace_write
+                self._config.permission_mode,
+                can_ask=permissions is not None,
+                workspace_write=self._workspace_write,
+                roots=roots or (),
             )
             thread_id, notice = await self._threads.open(connection.peer, session_id, mcp_servers or (), policy)
         except ProcessLaunchError as exc:

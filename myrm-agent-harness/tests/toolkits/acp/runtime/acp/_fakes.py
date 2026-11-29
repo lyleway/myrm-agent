@@ -4,6 +4,7 @@ the continuity notices of its events and an in-memory session store."""
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
@@ -71,10 +72,13 @@ async def run_turn(
     prompt: str = "look at this",
     session_id: str = "chat-1",
     agent: str = "mock",
+    roots: Sequence[str] | None = None,
 ) -> tuple[str, list[RuntimeEvent]]:
     text: list[str] = []
     events: list[RuntimeEvent] = []
-    async for event in pool.run_turn(agent, prompt, session_id=session_id, workspace=str(workspace), images=images):
+    async for event in pool.run_turn(
+        agent, prompt, session_id=session_id, workspace=str(workspace), images=images, roots=roots
+    ):
         events.append(event)
         if event.type == RuntimeEventType.TEXT_DELTA:
             text.append(str(event.data.get("content")))

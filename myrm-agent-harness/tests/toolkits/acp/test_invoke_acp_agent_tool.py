@@ -72,7 +72,7 @@ class TestDelegationWorkspace:
         pool = _make_pool({"claude": _cfg()})
         seen: list[tuple[str, str]] = []
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             seen.append((task, workspace))
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -87,6 +87,40 @@ class TestDelegationWorkspace:
         with pytest.raises(ValueError, match="absolute path"):
             create_invoke_acp_agent_tool(_make_pool(), workspace="repo")
 
+    @pytest.mark.asyncio
+    async def test_the_extra_folders_are_asked_for_at_every_call_and_go_to_the_pool_each_in_one_spelling(self) -> None:
+        pool = _make_pool({"claude": _cfg()})
+        seen: list[tuple[str, ...]] = []
+        granted = [["/work/second/", "/work/repo/", "/work/second"], ["/work/third"], []]
+
+        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+            seen.append(tuple(roots))
+            yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
+
+        pool.run_turn = capture
+        tool_func = create_invoke_acp_agent_tool(pool, workspace="/work/repo", roots=lambda: granted.pop(0))
+        for mode in ("persistent", "oneshot", "persistent"):
+            await tool_func.ainvoke({"agent_name": "claude", "task": "a", "mode": mode})
+
+        # A folder granted (or taken back) between two calls is in effect at the next one.
+        assert seen == [("/work/second",), ("/work/third",), ()]
+
+    @pytest.mark.asyncio
+    async def test_a_relative_extra_folder_fails_the_call_with_the_error_text_and_runs_no_turn(self) -> None:
+        pool = _make_pool({"claude": _cfg()})
+        turns: list[str] = []
+
+        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+            turns.append(name)
+            yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
+
+        pool.run_turn = capture
+        tool_func = create_invoke_acp_agent_tool(pool, workspace=_WORKSPACE, roots=lambda: ["second"])
+        result = await tool_func.ainvoke({"agent_name": "claude", "task": "a", "mode": "persistent"})
+
+        assert "root must be an absolute path" in result
+        assert turns == []
+
 
 class TestDelegationPermissions:
     @pytest.mark.asyncio
@@ -94,7 +128,7 @@ class TestDelegationPermissions:
         pool = _make_pool({"claude": _cfg()})
         seen: list[object] = []
 
-        async def capture(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def capture(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             seen.append(permissions)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -145,7 +179,14 @@ class TestCreateDelegateTool:
         pool = _make_pool({"claude": _cfg()})
 
         async def fake_run_turn(
-            name: str, task: str, session_id: str, *, workspace: str, mode: str = "persistent", permissions=None
+            name: str,
+            task: str,
+            session_id: str,
+            *,
+            workspace: str,
+            mode: str = "persistent",
+            roots=(),
+            permissions=None,
         ):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="response text")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -189,7 +230,9 @@ class TestCreateDelegateTool:
         pool = _make_pool({"claude": _cfg()})
         call_count = 0
 
-        async def fail_then_succeed(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fail_then_succeed(
+            name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None
+        ):
             nonlocal call_count
             call_count += 1
             if call_count == 1:
@@ -209,7 +252,7 @@ class TestCreateDelegateTool:
     async def test_retryable_error_exhausts_retries(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def always_fail(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def always_fail(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             exc = RuntimeError("always transient")
             exc.retryable = True  # type: ignore[attr-defined]
             raise exc
@@ -227,7 +270,7 @@ class TestRunTurnAndCollect:
     async def test_text_collection(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="hello ")
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="world")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -242,7 +285,7 @@ class TestRunTurnAndCollect:
     async def test_tool_start_counting(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="read")
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="done")
@@ -257,7 +300,7 @@ class TestRunTurnAndCollect:
         """A CLI without a native turn limit is stopped once its tool calls reach the configured limit."""
         pool = _make_pool({"codex": _cfg(max_turns=2, command="codex")})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="read")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="write")
@@ -271,7 +314,7 @@ class TestRunTurnAndCollect:
     async def test_usage_tracking(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=100, output_tokens=50)
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=200, output_tokens=100)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -288,7 +331,7 @@ class TestRunTurnAndCollect:
         """Non-fatal item warning must increment errors in meta and allow text to complete."""
         pool = _make_pool({"codex": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(
                 RuntimeEventType.STATUS_UPDATE,
                 session_id,
@@ -307,7 +350,7 @@ class TestRunTurnAndCollect:
     async def test_error_event_raises(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(
                 RuntimeEventType.ERROR,
                 session_id,
@@ -325,7 +368,7 @@ class TestRunTurnAndCollect:
         class FakeCancelToken:
             is_cancelled = True
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="partial")
 
         pool.run_turn = fake_run_turn
@@ -339,7 +382,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.REASONING_DELTA, session_id, content="thinking...")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -355,7 +398,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting", message="boot")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -371,7 +414,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="bash")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -387,7 +430,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -403,7 +446,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -418,7 +461,7 @@ class TestRunTurnAndCollect:
         pool = _make_pool({"claude": _cfg()})
         captured_sessions: list[str] = []
 
-        async def capture_session(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def capture_session(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             captured_sessions.append(session_id)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -437,7 +480,7 @@ class TestRunTurnAndCollect:
     async def test_text_delta_non_string_content_skipped(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content=None)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="real text")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -450,7 +493,7 @@ class TestRunTurnAndCollect:
     async def test_no_usage_when_zero_tokens(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="result")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -462,7 +505,7 @@ class TestRunTurnAndCollect:
     async def test_truncation_applied(self) -> None:
         pool = _make_pool({"claude": _cfg()})
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="x" * 100_000)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -477,7 +520,7 @@ class TestDelegateToolWithUsageEmit:
         pool = _make_pool({"claude": _cfg()})
         sink = AsyncMock()
 
-        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def fake_run_turn(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.USAGE_UPDATE, session_id, input_tokens=100, output_tokens=50)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="done")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")

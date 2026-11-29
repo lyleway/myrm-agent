@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pytest
 from myrm_agent_harness.api import AgentEventType
 from myrm_agent_harness.toolkits.acp.types import (
@@ -48,6 +50,23 @@ async def test_a_turn_without_images_hands_the_pool_none(images: list[str] | Non
     await stream_turn(pool, images=images)
 
     assert pool.turn_images == [None]
+
+
+async def test_the_extra_folders_of_the_turn_reach_the_pool() -> None:
+    pool = ScriptedPool(playing())
+
+    await stream_turn(pool, roots=["/state/second", "/state/third"])
+
+    assert pool.turn_roots == [["/state/second", "/state/third"]]
+
+
+@pytest.mark.parametrize("roots", [(), []], ids=["tuple", "list"])
+async def test_a_turn_without_extra_folders_hands_the_pool_none(roots: Sequence[str]) -> None:
+    pool = ScriptedPool(playing())
+
+    await stream_turn(pool, roots=roots)
+
+    assert pool.turn_roots == [None]
 
 
 class _Refuser:

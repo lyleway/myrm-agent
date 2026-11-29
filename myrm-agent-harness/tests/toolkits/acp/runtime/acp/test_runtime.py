@@ -15,6 +15,7 @@ from acp.schema import AgentCapabilities as AdvertisedCapabilities
 from acp.schema import (
     InitializeResponse,
     PromptCapabilities,
+    SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
     SessionCloseCapabilities,
     SessionResumeCapabilities,
@@ -293,16 +294,32 @@ class TestAcpRuntimeLifecycle:
                     load_session=True,
                     prompt_capabilities=PromptCapabilities(image=True),
                     session_capabilities=SessionCapabilities(
-                        close=SessionCloseCapabilities(), resume=SessionResumeCapabilities()
+                        close=SessionCloseCapabilities(),
+                        resume=SessionResumeCapabilities(),
+                        additional_directories=SessionAdditionalDirectoriesCapabilities(),
                     ),
                 ),
-                AgentCapabilities(image_prompts=True, load_session=True, resume_session=True, close_session=True),
+                AgentCapabilities(
+                    image_prompts=True,
+                    load_session=True,
+                    resume_session=True,
+                    close_session=True,
+                    additional_directories=True,
+                ),
             ),
             (AdvertisedCapabilities(load_session=True), AgentCapabilities(load_session=True)),
+            (
+                AdvertisedCapabilities(
+                    session_capabilities=SessionCapabilities(
+                        additional_directories=SessionAdditionalDirectoriesCapabilities()
+                    )
+                ),
+                AgentCapabilities(additional_directories=True),
+            ),
             (AdvertisedCapabilities(), AgentCapabilities()),
             (None, AgentCapabilities()),
         ],
-        ids=["everything", "load-only", "nothing-advertised", "no-capabilities"],
+        ids=["everything", "load-only", "additional-directories-only", "nothing-advertised", "no-capabilities"],
     )
     async def test_ensure_connection_records_what_the_agent_advertised(
         self, advertised: AdvertisedCapabilities | None, expected: AgentCapabilities
@@ -330,4 +347,4 @@ class TestAcpRuntimeLifecycle:
     async def test_open_session_without_connection(self) -> None:
         rt = AcpRuntime("acp", _make_config(), workspace=_WORKSPACE)
         with pytest.raises(RuntimeError):
-            await rt._open_session(MagicMock(), "s1", None)
+            await rt._open_session(MagicMock(), "s1", None, ())

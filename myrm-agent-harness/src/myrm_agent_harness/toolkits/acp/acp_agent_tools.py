@@ -9,7 +9,7 @@ interface via the unified RuntimePool.
 - myrm_agent_harness.toolkits.acp.delegate_report::STOP_NOTES, DelegateMeta, DelegateUsage, as_int, notice_step (POS: What a delegated turn reports)
 - myrm_agent_harness.toolkits.acp.runtime._base::truncate_response (POS: Base class for RuntimeBackend implementations.)
 - myrm_agent_harness.toolkits.acp.runtime.cli.claude::is_claude (POS: Launch knowledge of CliRuntime about the one CLI it knows)
-- myrm_agent_harness.toolkits.acp.types::MCP_NOT_ATTACHED_STATUS, AcpErrorCode, ContinuityStatus, RuntimeEventType, StopReason, delegation_session_id, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
+- myrm_agent_harness.toolkits.acp.types::MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS, AcpErrorCode, ContinuityStatus, RuntimeEventType, StopReason, delegation_session_id, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module)
 - myrm_agent_harness.toolkits.acp.types::DelegationPool, PermissionBroker (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module) [TYPE_CHECKING]
 - myrm_agent_harness.utils.runtime.cancellation::get_cancel_token (POS: Cancellation token mechanism. Provides request-level cancellation state management with graceful async cancellation support)
 - myrm_agent_harness.utils.runtime.cancel_hook::on_token_cancelled (POS: Cancellation bridge for streams that must be stopped from outside)
@@ -45,11 +45,13 @@ from myrm_agent_harness.toolkits.acp.runtime._base import truncate_response
 from myrm_agent_harness.toolkits.acp.runtime.cli.claude import is_claude
 from myrm_agent_harness.toolkits.acp.types import (
     MCP_NOT_ATTACHED_STATUS,
+    ROOTS_NOT_ATTACHED_STATUS,
     AcpErrorCode,
     ContinuityStatus,
     RuntimeEventType,
     StopReason,
     delegation_session_id,
+    normalize_roots,
     normalize_workspace,
 )
 from myrm_agent_harness.utils.runtime.cancel_hook import on_token_cancelled
@@ -57,6 +59,8 @@ from myrm_agent_harness.utils.runtime.cancellation import get_cancel_token
 from myrm_agent_harness.utils.runtime.progress_sink import ToolProgressSink, get_tool_progress_sink
 
 if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
     from langchain_core.tools import BaseTool
 
     from myrm_agent_harness.toolkits.acp.types import DelegationPool, PermissionBroker
@@ -73,6 +77,7 @@ def create_invoke_acp_agent_tool(
     pool: DelegationPool,
     *,
     workspace: str,
+    roots: Callable[[], Sequence[str]] | None = None,
     session_scope: str | None = None,
     permissions: PermissionBroker | None = None,
 ) -> BaseTool:
@@ -81,6 +86,9 @@ def create_invoke_acp_agent_tool(
     Args:
         pool: Pre-configured pool (a ``RuntimePool`` or any ``DelegationPool``) with registered backends.
         workspace: Absolute directory every delegated turn starts in; the host names it, the tool never infers it.
+        roots: Called at the start of every call for the absolute folders beside ``workspace`` the turn may work in
+            too (``run_turn``'s ``roots``). The host's grants change while a conversation goes on, so the set is
+            asked for at each call and never remembered; a relative folder fails that call with the error text.
         session_scope: Optional chat/session id for stable CLI resume keys.
         permissions: Who is asked, mid-turn, before a ``safe`` agent edits or runs something; without one such an
             agent may only read.
@@ -153,6 +161,7 @@ context and capabilities.
                     agent_name,
                     task,
                     workspace=workspace,
+                    roots=normalize_roots(workspace, roots() if roots is not None else ()),
                     mode=mode,
                     session_scope=session_scope,
                     permissions=permissions,
@@ -232,6 +241,7 @@ async def _run_turn_and_collect(
     task: str,
     *,
     workspace: str,
+    roots: Sequence[str] = (),
     mode: str,
     session_scope: str | None = None,
     permissions: PermissionBroker | None = None,
@@ -271,7 +281,13 @@ async def _run_turn_and_collect(
     async with (
         aclosing(
             pool.run_turn(
-                agent_name, task, session_id=session_id, workspace=workspace, mode=mode, permissions=permissions
+                agent_name,
+                task,
+                session_id=session_id,
+                workspace=workspace,
+                mode=mode,
+                roots=roots,
+                permissions=permissions,
             )
         ) as events,
         on_token_cancelled(cancel_token, lambda: pool.cancel(agent_name, session_id)),
@@ -354,7 +370,7 @@ async def _run_turn_and_collect(
                     continuity = ContinuityStatus.of(status)
                     if continuity is not None:
                         await sink.emit(notice_step(agent_name, continuity))
-                    elif status == MCP_NOT_ATTACHED_STATUS:
+                    elif status in (MCP_NOT_ATTACHED_STATUS, ROOTS_NOT_ATTACHED_STATUS):
                         await sink.emit(notice_step(agent_name, status))
                     else:
                         await sink.emit(

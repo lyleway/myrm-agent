@@ -532,6 +532,57 @@ async def test_allow_all_runs_in_the_sandbox_the_user_configured(tmp_path: Path,
     }
 
 
+async def test_allow_all_adds_the_extra_folders_of_the_turn_to_the_writable_roots(
+    tmp_path: Path, workspace: Path
+) -> None:
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    settings = {"writable_roots": ["/data"]}
+    server = ScriptedServer(tmp_path / "s", {"config": {"sandbox_workspace_write": settings}, "turns": [[complete()]]})
+    pool = server.pool(mode="allow_all")
+    try:
+        events = await run_turn(pool, workspace, roots=[str(extra)])
+    finally:
+        await pool.close_all()
+
+    (turn,) = server.received("turn/start")
+    assert turn["sandboxPolicy"]["writableRoots"] == ["/data", str(extra)]
+    assert ended_cleanly(events)
+    assert "roots_not_attached" not in _statuses(events)
+
+
+async def test_a_safe_turn_with_extra_folders_stays_read_only_and_asks_about_every_write(
+    tmp_path: Path, workspace: Path
+) -> None:
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    server = ScriptedServer(tmp_path / "s", {"turns": [[complete()]]})
+    pool = server.pool()
+    try:
+        await run_turn(pool, workspace, roots=[str(extra)])
+    finally:
+        await pool.close_all()
+
+    (turn,) = server.received("turn/start")
+    assert turn["sandboxPolicy"] == {"type": "readOnly", "networkAccess": False}
+
+
+async def test_the_folders_of_one_turn_are_not_carried_into_the_next(tmp_path: Path, workspace: Path) -> None:
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    server = ScriptedServer(tmp_path / "s", {"turns": [[complete()], [complete()]]})
+    pool = server.pool(mode="allow_all")
+    try:
+        await run_turn(pool, workspace, roots=[str(extra)])
+        await run_turn(pool, workspace)
+    finally:
+        await pool.close_all()
+
+    first, second = server.received("turn/start")
+    assert str(extra) in first["sandboxPolicy"]["writableRoots"]
+    assert str(extra) not in second["sandboxPolicy"]["writableRoots"]
+
+
 async def test_a_safe_turn_does_not_read_the_users_config(tmp_path: Path, workspace: Path) -> None:
     server = ScriptedServer(tmp_path / "s", {"turns": [[complete()]]})
     pool = server.pool()

@@ -12,6 +12,7 @@ import pytest
 from myrm_agent_harness.api import AgentEventType
 from myrm_agent_harness.toolkits.acp.types import (
     IMAGES_NOT_SENT_STATUS,
+    ROOTS_NOT_ATTACHED_STATUS,
     AcpErrorCode,
     ContinuityStatus,
     RuntimeEvent,
@@ -66,6 +67,22 @@ async def test_images_that_were_not_handed_to_the_agent_become_a_title_only_noti
         "data": [],
     }
     # Only the opening and closing lines of the status step: the notice is not one more update of it.
+    assert len(steps_of(events, "delegation_claude_status")) == 2
+
+
+async def test_extra_folders_that_were_not_handed_to_the_agent_become_a_title_only_notice() -> None:
+    pool = ScriptedPool(playing(scripted_event(RuntimeEventType.STATUS_UPDATE, status=ROOTS_NOT_ATTACHED_STATUS, roots=2)))
+
+    events = await stream_turn(pool, roots=["/work/second", "/work/third"])
+
+    (notice,) = steps_of(events, "delegation_claude_roots_not_attached")
+    assert notice == {
+        "type": STEPS,
+        "step_key": "delegation_claude_roots_not_attached",
+        "tool_name": "delegate:claude",
+        "status": "completed",
+        "data": [],
+    }
     assert len(steps_of(events, "delegation_claude_status")) == 2
 
 

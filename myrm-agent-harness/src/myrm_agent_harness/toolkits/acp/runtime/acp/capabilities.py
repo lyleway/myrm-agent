@@ -36,6 +36,9 @@ class AgentCapabilities:
     # ``mcpCapabilities.http``: a session may be given an MCP server to connect to over HTTP (stdio servers need no
     # advertisement: every agent takes them).
     mcp_http: bool = False
+    # ``sessionCapabilities.additionalDirectories``: a session may be opened or reopened with workspace folders beside
+    # its ``cwd``.
+    additional_directories: bool = False
 
     @classmethod
     def of(cls, response: InitializeResponse) -> AgentCapabilities:
@@ -52,4 +55,5 @@ class AgentCapabilities:
             resume_session=sessions is not None and sessions.resume is not None,
             close_session=sessions is not None and sessions.close is not None,
             mcp_http=mcp is not None and bool(mcp.http),
+            additional_directories=sessions is not None and sessions.additional_directories is not None,
         )

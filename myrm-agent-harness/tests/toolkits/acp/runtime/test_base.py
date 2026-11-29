@@ -182,6 +182,7 @@ class _ScriptedRuntime(BaseRuntime):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         async for event in self.turn(session_id):

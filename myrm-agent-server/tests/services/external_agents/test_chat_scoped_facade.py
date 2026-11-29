@@ -39,6 +39,7 @@ async def test_facade_cancel_does_not_deadlock_during_run_turn() -> None:
         mode: str = "persistent",
         mcp_servers: list | None = None,
         images: list[str] | None = None,
+        roots: object = None,
         permissions: object = None,
     ):
         entered.set()
@@ -82,6 +83,7 @@ async def test_a_facade_turn_stays_in_flight_until_the_pool_turn_has_stopped() -
         mode: str = "persistent",
         mcp_servers: list | None = None,
         images: list[str] | None = None,
+        roots: object = None,
         permissions: object = None,
     ):
         try:
@@ -136,6 +138,7 @@ def _build_turn_pool(label: str, ran_on: list[str]) -> MagicMock:
         mode: str = "persistent",
         mcp_servers=None,
         images=None,
+        roots=None,
         permissions=None,
     ):
         ran_on.append(label)
@@ -265,6 +268,27 @@ async def test_facade_hands_the_turn_images_to_the_pool() -> None:
         pass
 
     assert seen == [["/state/a.png"], None]
+
+
+@pytest.mark.asyncio
+async def test_facade_hands_the_turn_extra_folders_to_the_pool() -> None:
+    registry = ChatRuntimePoolRegistry(idle_seconds=3600.0)
+    seen: list[list[str] | None] = []
+    pool = _build_turn_pool("p", [])
+
+    async def run_turn(name: str, prompt: str, session_id: str, *, roots: list[str] | None = None, **_: object):
+        seen.append(roots)
+        yield MagicMock()
+
+    pool.run_turn = run_turn
+    facade = ChatScopedRuntimePoolFacade(pool, "chat-1", registry, "fp-a")
+
+    async for _ in facade.run_turn("claude", "hi", "s1", workspace=_WORKSPACE, roots=["/work/second"]):
+        pass
+    async for _ in facade.run_turn("claude", "hi", "s1", workspace=_WORKSPACE):
+        pass
+
+    assert seen == [["/work/second"], None]
 
 
 @pytest.mark.asyncio

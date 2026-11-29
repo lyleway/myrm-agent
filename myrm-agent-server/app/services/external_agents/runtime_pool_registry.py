@@ -291,6 +291,7 @@ class ChatScopedRuntimePoolFacade:
         mode: str = "persistent",
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         async with self._registry.track_turn(self._chat_scope_id):
@@ -307,6 +308,7 @@ class ChatScopedRuntimePoolFacade:
                     mode=mode,
                     mcp_servers=mcp_servers,
                     images=images,
+                    roots=roots,
                     permissions=permissions,
                 )
             ) as events:

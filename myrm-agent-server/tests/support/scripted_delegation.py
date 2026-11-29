@@ -50,6 +50,7 @@ class ScriptedPool:
         self.turns: list[tuple[str, str, str]] = []
         self.turn_workspaces: list[str] = []
         self.turn_images: list[list[str] | None] = []
+        self.turn_roots: list[Sequence[str] | None] = []
         self.turn_permissions: list[PermissionBroker | None] = []
         self.cancelled: list[tuple[str, str]] = []
         self.cancel_called = asyncio.Event()
@@ -71,11 +72,13 @@ class ScriptedPool:
         mode: str = "persistent",
         mcp_servers: object = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         self.turns.append((name, prompt, session_id))
         self.turn_workspaces.append(workspace)
         self.turn_images.append(images)
+        self.turn_roots.append(roots)
         self.turn_permissions.append(permissions)
         return self._turn(self)
 
@@ -105,6 +108,7 @@ async def stream_turn(
     token: CancellationToken | None = None,
     *,
     images: list[str] | None = None,
+    roots: Sequence[str] = (),
     permissions: PermissionBroker | None = None,
 ) -> list[SseEvent]:
     return [
@@ -115,6 +119,7 @@ async def stream_turn(
             "do it",
             session_id="claude-chat-1",
             workspace=WORKSPACE,
+            roots=roots,
             images=images,
             permissions=permissions,
             cancel_token=token,

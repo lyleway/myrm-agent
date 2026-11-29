@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier and which MCP servers it runs without
+- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without and how many extra folders
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -21,7 +21,10 @@ else ``session/load`` (the history it replays reaches the handler before the tur
 else a fresh session that says so. An agent that advertised
 neither has nothing to give back, and nothing is recorded for it. An MCP server is handed over when the session is
 opened and stays with it; an HTTP one the agent did not advertise it takes is left out and reported on every turn of
-that session.
+that session. The extra folders of a session are handed over the same way (``additionalDirectories``, only to an agent
+that advertised it) but a turn that names another set reopens the session with it, since ACP has no request that
+changes the folders of a live one and a folder the host stopped naming must stop being reachable; an agent that
+cannot reopen a session starts a new one, with a notice.
 """
 
 from __future__ import annotations
@@ -60,6 +63,8 @@ class OpenedSession:
     notice: ContinuityStatus | None = None
     # The names of the MCP servers the agent runs this session without.
     mcp_left_out: tuple[str, ...] = ()
+    # How many of the turn's extra folders the agent runs this session without (it takes none).
+    roots_left_out: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +103,17 @@ def acp_mcp_servers(mcp_servers: Sequence[McpServerConfig] | None, agent: AgentC
     return AcpMcpServers(servers or None, tuple(left_out))
 
 
+@dataclass(frozen=True, slots=True)
+class _Held:
+    """A session the running agent holds, and what it was opened with."""
+
+    agent_session_id: str
+    # The MCP servers it runs without.
+    mcp_left_out: tuple[str, ...]
+    # The extra folders it was opened with.
+    roots: frozenset[str]
+
+
 class AgentSessions:
     """The sessions of one runtime: the ones the running agent holds, and the record each conversation keeps."""
 
@@ -105,31 +121,28 @@ class AgentSessions:
         self._owner = owner
         self._workspace = workspace
         self._records = CliSessionBook(owner, session_store)
-        # Harness session id -> the ACP session of the running agent; an agent process holds only its own.
-        self._held: dict[str, str] = {}
-        # Harness session id -> the MCP servers its held session runs without.
-        self._left_out: dict[str, tuple[str, ...]] = {}
+        # Harness session id -> the session of the running agent; an agent process holds only its own.
+        self._held: dict[str, _Held] = {}
 
     def __contains__(self, session_id: object) -> bool:
         return session_id in self._held
 
     def agent_session(self, session_id: str) -> str | None:
         """The ACP session id the running agent holds for ``session_id``."""
-        return self._held.get(session_id)
+        held = self._held.get(session_id)
+        return held.agent_session_id if held else None
 
     def held(self) -> list[str]:
         """The ACP session ids the running agent holds."""
-        return list(self._held.values())
+        return [held.agent_session_id for held in self._held.values()]
 
     def agent_lost(self) -> None:
         """The agent process is gone and the sessions it held with it; the record of each conversation stays."""
         self._held.clear()
-        self._left_out.clear()
 
     def clear_memory(self) -> None:
         """The runtime is closed: nothing is kept in memory (a store still holds its records)."""
-        self._held.clear()
-        self._left_out.clear()
+        self.agent_lost()
         self._records.clear_memory()
 
     async def open(
@@ -138,15 +151,26 @@ class AgentSessions:
         session_id: str,
         agent: AgentCapabilities,
         mcp_servers: Sequence[McpServerConfig] | None,
+        roots: Sequence[str] = (),
     ) -> OpenedSession:
         """The ACP session of ``session_id``: the one the agent holds, the recorded one given back, or a fresh one.
+
+        ``roots`` are the extra folders of the turn: the session runs with exactly those (an agent that did not
+        advertise ``additionalDirectories`` runs without them, and the result counts how many). A held session
+        keeps the folders it was opened with, so another set opens the session again; what is held changes only
+        once that has worked, and a refused attempt leaves the held session as it was.
 
         Raises:
             acp.RequestError: the agent refused to open any session (a refused login among them).
         """
+        given = tuple(roots) if agent.additional_directories else ()
+        left_out = len(roots) - len(given)
         held = self._held.get(session_id)
+        superseded = False
         if held is not None:
-            return OpenedSession(held, mcp_left_out=self._left_out.get(session_id, ()))
+            if held.roots == frozenset(given):
+                return OpenedSession(held.agent_session_id, mcp_left_out=held.mcp_left_out, roots_left_out=left_out)
+            superseded = True
         mcp = acp_mcp_servers(mcp_servers, agent)
         servers = mcp.servers
         notice: ContinuityStatus | None = None
@@ -161,20 +185,23 @@ class AgentSessions:
             )
             notice, record = ContinuityStatus.WORKSPACE_CHANGED, None
         if record is not None:
-            reopened = await self._reopen(conn, record.cli_session_id, agent, servers)
+            reopened = await self._reopen(conn, record.cli_session_id, agent, servers, given)
             if reopened is not None:
-                self._held[session_id] = record.cli_session_id
-                self._left_out[session_id] = mcp.left_out
-                return replace(reopened, mcp_left_out=mcp.left_out)
+                self._held[session_id] = _Held(record.cli_session_id, mcp.left_out, frozenset(given))
+                return replace(reopened, mcp_left_out=mcp.left_out, roots_left_out=left_out)
             notice = ContinuityStatus.SESSION_EXPIRED
-        created = await conn.new_session(cwd=self._workspace, mcp_servers=servers)
-        self._held[session_id] = created.session_id
-        self._left_out[session_id] = mcp.left_out
+        elif superseded and notice is None:
+            # An agent that can give no conversation back (nothing was recorded) cannot carry it into new folders.
+            notice = ContinuityStatus.SESSION_EXPIRED
+        created = await conn.new_session(
+            cwd=self._workspace, additional_directories=list(given) or None, mcp_servers=servers
+        )
+        self._held[session_id] = _Held(created.session_id, mcp.left_out, frozenset(given))
         if agent.resume_session or agent.load_session:
             self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace))
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
-        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out)
+        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, left_out)
 
     async def _reopen(
         self,
@@ -182,19 +209,27 @@ class AgentSessions:
         agent_session_id: str,
         agent: AgentCapabilities,
         servers: list[AcpMcpServer] | None,
+        roots: tuple[str, ...],
     ) -> OpenedSession | None:
         """The agent's own continuation of ``agent_session_id``, or None when it cannot continue it."""
         from acp import RequestError
 
         try:
+            folders = list(roots) or None
             if agent.resume_session:
                 response = await conn.resume_session(
-                    session_id=agent_session_id, cwd=self._workspace, mcp_servers=servers
+                    session_id=agent_session_id,
+                    cwd=self._workspace,
+                    additional_directories=folders,
+                    mcp_servers=servers,
                 )
                 how = "resumed"
             elif agent.load_session:
                 response = await conn.load_session(
-                    session_id=agent_session_id, cwd=self._workspace, mcp_servers=servers
+                    session_id=agent_session_id,
+                    cwd=self._workspace,
+                    additional_directories=folders,
+                    mcp_servers=servers,
                 )
                 how = "loaded"
             else:

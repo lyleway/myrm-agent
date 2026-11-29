@@ -7,7 +7,7 @@ it is stored the moment the CLI announces it and replayed through the CLI's resu
 [INPUT]
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
 - toolkits.acp.runtime.cli.permission_bridge::PermissionBridge (POS: Loopback MCP endpoint through which Claude Code puts its permission prompts to the host)
@@ -66,6 +66,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     StopReason,
     create_event,
     mcp_not_attached_event,
+    roots_not_attached_event,
 )
 
 if TYPE_CHECKING:
@@ -151,6 +152,7 @@ class CliRuntime(BaseRuntime):
             supports_streaming=True,
             supports_tools=False,
             supports_images=self._is_claude,
+            supports_roots=self._is_claude,
             supports_permission_requests=self._is_claude,
         )
 
@@ -165,6 +167,7 @@ class CliRuntime(BaseRuntime):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         command = self._config.command
@@ -183,6 +186,13 @@ class CliRuntime(BaseRuntime):
             yield mcp_not_attached_event(session_id, [server.name for server in mcp_servers])
             mcp_servers = None
 
+        if roots and not self._is_claude:
+            # Only Claude Code reads extra folders from its command line; the pool withholds them from the others
+            # already, so this is a caller that went around it.
+            logger.warning("cli_runtime_roots_ignored backend=%s roots=%d reason=unsupported", self._name, len(roots))
+            yield roots_not_attached_event(session_id, len(roots))
+            roots = None
+
         cwd = self._workspace
         if images and not self._is_claude:
             # Same as MCP above: the pool already withholds what a backend did not declare it takes.
@@ -191,6 +201,8 @@ class CliRuntime(BaseRuntime):
             )
         env = {**(claude.ENV_DEFAULTS if self._is_claude else {}), **build_safe_env(self._config)}
         args = self._launch_args(command)
+        if roots:
+            args = claude.with_additional_directories(args, roots)
         if images and self._is_claude:
             blocks = await asyncio.to_thread(load_image_blocks, images)
             args, prompt = claude.with_image_blocks(args, prompt, blocks)

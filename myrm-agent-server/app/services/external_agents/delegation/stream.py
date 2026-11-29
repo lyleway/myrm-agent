@@ -14,7 +14,7 @@
 绕过 LangChain Agent 的外部 Agent 直连路由的事件翻译层。每次外部工具调用是一个带 tool_call_id 的独立步骤
 （开始与结果落在同一步）；子 Agent 做的工具调用带 parent_step_key 指向启动它的那次调用，前端把它们收在那一步之下。
 状态步骤的措辞由前端按当前语言给出，这里只带 CLI 自己给的内容（已运行时长、CLI 的警告原文）；
-会话没有被续接、图片没有直接交给外部 Agent、记忆没有交到外部 Agent 手里（它不支持，或宿主给了它却始终没连上）、
+会话没有被续接、图片没有直接交给外部 Agent、额外文件夹没有交到外部 Agent 手里、记忆没有交到外部 Agent 手里（它不支持，或宿主给了它却始终没连上）、
 回合在中途结束（停在轮数上限、输出被截断、Agent 拒绝继续），都是只有标题的已完成步骤。停止（令牌取消）经 pool.cancel
 终止外部进程，外部 Agent 静默时同样即时生效。失败时：用户能自己处置的（未登录、未安装、超时）给带处置步骤的
 错误事件（API Key 被拒时点名该 Agent 读取的环境变量），CLI 的原话改记 WARNING 日志（脱敏并截断）；其余保持 CLI 的原话。
@@ -32,6 +32,7 @@ from myrm_agent_harness.toolkits.acp.drivers import driver_for
 from myrm_agent_harness.toolkits.acp.types import (
     IMAGES_NOT_SENT_STATUS,
     MCP_NOT_ATTACHED_STATUS,
+    ROOTS_NOT_ATTACHED_STATUS,
     AcpError,
     AcpErrorCode,
     ContinuityStatus,
@@ -43,7 +44,7 @@ from app.services.external_agents.delegation.errors import delegate_error_event
 from app.services.external_agents.memory_grants import MEMORY_SERVER_NAME, memory_connected
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Mapping
+    from collections.abc import AsyncGenerator, Mapping, Sequence
 
     from myrm_agent_harness.toolkits.acp.types import DelegationPool, PermissionBroker, RuntimeEvent
     from myrm_agent_harness.utils import CancellationToken
@@ -226,7 +227,7 @@ class _TurnTranslator:
         continuity = ContinuityStatus.of(status)
         if continuity is not None:
             return self._notice(continuity)
-        if status == IMAGES_NOT_SENT_STATUS:
+        if status in (IMAGES_NOT_SENT_STATUS, ROOTS_NOT_ATTACHED_STATUS):
             return self._notice(status)
         if status == MCP_NOT_ATTACHED_STATUS:
             # The sentence is about the user's memory, so only the memory server being withheld is worth saying.
@@ -302,6 +303,7 @@ async def stream_direct_delegate(
     *,
     session_id: str,
     workspace: str,
+    roots: Sequence[str] = (),
     images: list[str] | None = None,
     permissions: PermissionBroker | None = None,
     cancel_token: CancellationToken | None = None,
@@ -309,6 +311,8 @@ async def stream_direct_delegate(
 ) -> AsyncGenerator[SseEvent]:
     """Run one turn of ``agent_name`` on ``pool`` in ``workspace`` and stream it as frontend events.
 
+    ``roots`` are the absolute folders beside ``workspace`` the agent may work in on this turn; an agent that cannot
+    be given them runs in ``workspace`` alone and the turn says so.
     ``images`` are the local files of the images attached to ``prompt``, for a CLI that takes them natively.
     ``permissions`` is who decides when the agent asks to do something (see ``ChatPermissionBroker``); without it the
     agent is refused everything but reading.
@@ -334,6 +338,7 @@ async def stream_direct_delegate(
                 prompt,
                 session_id=session_id,
                 workspace=workspace,
+                roots=roots or None,
                 images=images or None,
                 permissions=permissions,
             )

@@ -57,6 +57,33 @@ def test_allow_all_acts_in_the_workspace_sandbox_with_the_users_settings_and_ask
     }
 
 
+def test_allow_all_may_write_in_the_extra_folders_of_the_turn_after_the_ones_the_user_configured() -> None:
+    settings = WorkspaceWriteSettings(("/data",), True)
+
+    policy = turn_policy("allow_all", can_ask=True, workspace_write=settings, roots=("/extra", "/data", "/other"))
+
+    assert policy.sandbox_policy["writableRoots"] == ["/data", "/extra", "/other"]
+    assert policy.sandbox_policy["networkAccess"] is True
+    assert settings.writable_roots == ("/data",)
+
+
+@pytest.mark.parametrize("can_ask", [True, False])
+def test_a_safe_turn_gains_nothing_from_extra_folders_since_it_writes_nowhere_without_asking(can_ask: bool) -> None:
+    settings = WorkspaceWriteSettings(("/data",), True)
+
+    with_roots = turn_policy("safe", can_ask=can_ask, workspace_write=settings, roots=("/extra",))
+
+    assert with_roots == turn_policy("safe", can_ask=can_ask, workspace_write=settings)
+
+
+def test_a_turn_without_extra_folders_keeps_the_sandbox_the_user_wrote() -> None:
+    settings = WorkspaceWriteSettings(("/data",), True, True, False)
+
+    assert turn_policy("allow_all", can_ask=True, workspace_write=settings, roots=()) == turn_policy(
+        "allow_all", can_ask=True, workspace_write=settings
+    )
+
+
 def test_the_sandbox_settings_of_the_users_config_are_read_defensively() -> None:
     config = {
         "sandbox_workspace_write": {

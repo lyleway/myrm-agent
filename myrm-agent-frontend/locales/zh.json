@@ -3941,6 +3941,7 @@
     "delegation_max_tokens": "{agentName} 的回复已达长度上限，内容可能不完整，发送消息即可继续",
     "delegation_refusal": "{agentName} 拒绝继续处理此请求",
     "delegation_images_not_sent": "{agentName} 无法直接接收图片，只告知了图片所在的位置",
+    "delegation_roots_not_attached": "{agentName} 无法使用这个对话的额外文件夹，只在主工作文件夹中工作",
     "delegation_mcp_not_attached": "{agentName} 无法使用你的记忆：它不支持接入",
     "delegation_mcp_not_connected": "{agentName} 本次没有连上你的记忆",
     "system_step": "系统步骤",

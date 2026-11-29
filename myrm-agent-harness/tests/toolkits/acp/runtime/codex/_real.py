@@ -124,11 +124,12 @@ async def run_turn(
     session_id: str = "chat-1",
     broker: PermissionBroker | None = None,
     images: list[str] | None = None,
+    roots: Sequence[str] | None = None,
 ) -> list[RuntimeEvent]:
     return [
         event
         async for event in pool.run_turn(
-            NAME, prompt, session_id, workspace=str(workspace), permissions=broker, images=images
+            NAME, prompt, session_id, workspace=str(workspace), permissions=broker, images=images, roots=roots
         )
     ]
 

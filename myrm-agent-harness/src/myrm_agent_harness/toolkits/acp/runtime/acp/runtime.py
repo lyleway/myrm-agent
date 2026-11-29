@@ -5,7 +5,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 
 [INPUT]
 - toolkits.acp.mcp_servers::McpServerConfig, read_only_names (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.drivers::resolve_acp_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations.)
@@ -35,6 +35,10 @@ missing ACP SDK (the optional ``acp`` extra) ends the turn with a ``BACKEND_NOT_
 The MCP servers of a turn are handed over when the session is opened; an HTTP server goes only to an agent that
 advertised ``mcpCapabilities.http``, and a turn on a session that runs without a server opens with an
 ``mcp_not_attached`` status update naming it.
+
+The extra folders of a turn are handed over with the session (``additionalDirectories``), only to an agent that
+advertised it; a turn that names another set reopens the session with it (``sessions``), and one on a session that runs
+without folders it was given opens with a ``roots_not_attached`` status update.
 
 The images of a turn travel as image content blocks after the text, only to an agent that advertised
 ``promptCapabilities.image``; for any other agent the turn opens with an ``images_not_sent`` status
@@ -79,6 +83,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     create_event,
     images_not_sent_event,
     mcp_not_attached_event,
+    roots_not_attached_event,
 )
 
 if TYPE_CHECKING:
@@ -138,6 +143,7 @@ class AcpRuntime(BaseRuntime):
             supports_streaming=True,
             supports_tools=True,
             supports_images=True,
+            supports_roots=True,
             supports_permission_requests=True,
         )
 
@@ -154,6 +160,7 @@ class AcpRuntime(BaseRuntime):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         if not self.is_alive:
@@ -178,12 +185,14 @@ class AcpRuntime(BaseRuntime):
         if handler is None:
             msg = "Handler not initialized"
             raise RuntimeError(msg)
-        opened = await self._open_session(handler, session_id, mcp_servers)
+        opened = await self._open_session(handler, session_id, mcp_servers, roots or ())
         handler.begin_turn(permissions, session_id, read_only_names(mcp_servers))
         if opened.notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
         if opened.mcp_left_out:
             yield mcp_not_attached_event(session_id, opened.mcp_left_out)
+        if opened.roots_left_out:
+            yield roots_not_attached_event(session_id, opened.roots_left_out)
 
         blocks: list[ImageBlock] = []
         if images and self._agent.image_prompts:
@@ -366,13 +375,17 @@ class AcpRuntime(BaseRuntime):
         logger.info("acp_runtime_connected name=%s pid=%s capabilities=%s", self._name, process.pid, self._agent)
 
     async def _open_session(
-        self, handler: AcpCallbackHandler, session_id: str, mcp_servers: Sequence[McpServerConfig] | None
+        self,
+        handler: AcpCallbackHandler,
+        session_id: str,
+        mcp_servers: Sequence[McpServerConfig] | None,
+        roots: Sequence[str],
     ) -> OpenedSession:
         """The ACP session of ``session_id`` (opened, or given back from the agent's storage), in a mode that asks."""
         if self._conn is None:
             msg = "Cannot open a session: connection not established"
             raise RuntimeError(msg)
-        opened = await self._sessions.open(self._conn, session_id, self._agent, mcp_servers)
+        opened = await self._sessions.open(self._conn, session_id, self._agent, mcp_servers, roots)
         await self._require_ask_mode(opened)
         return opened
 

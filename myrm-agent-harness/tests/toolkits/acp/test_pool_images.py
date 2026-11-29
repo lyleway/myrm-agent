@@ -33,6 +33,7 @@ def _pool_with_backend(supports_images: bool, captured: list[list[str] | None]) 
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
     ):
         captured.append(images)

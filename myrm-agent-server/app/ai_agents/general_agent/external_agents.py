@@ -4,12 +4,13 @@
 - myrm_agent_harness.toolkits.acp (POS: 外部 Agent 委托协议框架)
 - app.config.deploy_mode (POS: 部署模式检测)
 - app.platform_utils.workspace_root::get_workspace_root (POS: 进程默认工作区，聊天没有声明工作区时的落点) [lazy]
+- myrm_agent_harness.agent.security.session_access::get_session_access_roots (POS: 这个聊天此刻持有的文件夹授权，随授权与收回实时变化) [lazy]
 - .external_agents_runtime_config (POS: 外部 Agent 配置归一化层)
 - app.services.external_agents.cli_session_store::ChatCliSessionStore (POS: chat 行持久化的外部 CLI 会话 id，服务重启后续接同一外部对话) [lazy]
 - app.services.external_agents.delegation::delegation_prompt, stage_images, stream_direct_delegate (POS: 外部 Agent 直连委托：用户回合 → CLI 提示词与图片文件、CLI 回合 → 前端 SSE 事件流) [lazy]
 
 [OUTPUT]
-- ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`），回合启动目录只来自它
+- ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`）与同一份额外文件夹（`_delegation_roots`），回合启动目录只来自前者，额外文件夹只来自聊天此刻持有的可写授权
 - should_mount_invoke_acp_agent_tool(): CLI Visual 内置 Agent 直接驱动外部 CLI，不给模型挂 invoke_acp_agent_tool
 - needs_runtime_pool(): factory 是否 eager 初始化 RuntimePool（与 stream lazy path 对齐）
 - BUILTIN_CLI_VISUAL_AGENT_ID: CLI Visual 内置 Agent 标识
@@ -27,6 +28,7 @@ ChatScopedRuntimePoolFacade 让 registry 知道哪些委托 turn 在途（同一
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import aclosing
 from typing import TYPE_CHECKING
 
@@ -170,6 +172,7 @@ class ExternalAgentsMixin:
                 delegate_tool = create_invoke_acp_agent_tool(
                     pool,
                     workspace=self._delegation_workspace(),
+                    roots=self._delegation_roots,
                     session_scope=chat_scope,
                     permissions=self._permission_broker(),
                 )
@@ -195,6 +198,20 @@ class ExternalAgentsMixin:
         from app.platform_utils.workspace_root import get_workspace_root
 
         return str(get_workspace_root())
+
+    def _delegation_roots(self) -> tuple[str, ...]:
+        """The folders beside the workspace a delegated turn may work in: the writable ones this chat holds right now.
+
+        Asked for at every turn and never kept, because the person grants and takes back folders while the
+        conversation goes on (an isolated chat holds its copies here). A folder handed to an agent is one it may write
+        in, so a folder granted read-only stays out of its reach: where the agent needs to read it, it asks.
+        """
+        from myrm_agent_harness.agent.security.session_access import get_session_access_roots
+
+        workspace = os.path.realpath(self._delegation_workspace())
+        return tuple(
+            root.path for root in get_session_access_roots() if root.writable and os.path.realpath(root.path) != workspace
+        )
 
     def _permission_broker(self) -> PermissionBroker:
         """Who decides when a delegated agent asks to do something: the person in this chat, through its approvals."""
@@ -245,6 +262,7 @@ class ExternalAgentsMixin:
                 delegation_prompt(staged.query, self.quote),
                 session_id=delegation_session_id(agent_name, _runtime_pool_scope_id(self)),
                 workspace=self._delegation_workspace(),
+                roots=self._delegation_roots(),
                 images=staged.paths,
                 permissions=self._permission_broker(),
                 cancel_token=cancel_token,

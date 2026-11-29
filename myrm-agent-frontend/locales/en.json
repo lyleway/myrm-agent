@@ -3941,6 +3941,7 @@
     "delegation_max_tokens": "{agentName} reached its reply length limit — the answer may be incomplete, send a message to continue",
     "delegation_refusal": "{agentName} declined to continue with this request",
     "delegation_images_not_sent": "{agentName} can't take images directly — it was only told where the image is",
+    "delegation_roots_not_attached": "{agentName} can't open this chat's extra folders — it is working in the main folder only",
     "delegation_mcp_not_attached": "{agentName} can't use your memory — it doesn't support connecting to it",
     "delegation_mcp_not_connected": "{agentName} did not connect to your memory this time",
     "system_step": "System Step",

@@ -130,6 +130,30 @@ class TestImages:
         assert new_args == args
 
 
+class TestAdditionalDirectories:
+    def test_each_folder_is_one_argument_that_cannot_swallow_what_follows_it(self) -> None:
+        # ``--add-dir`` written with a space takes every argument after it for a folder; the prompt of a run without
+        # ``-p`` on stdin is the last one.
+        args = claude.with_additional_directories(["claude", "-p"], ["/a b/c", "/d"])
+
+        assert args == ["claude", "-p", "--add-dir=/a b/c", "--add-dir=/d"]
+
+    def test_without_folders_the_arguments_are_the_same(self) -> None:
+        assert claude.with_additional_directories(["claude", "-p"], []) == ["claude", "-p"]
+
+    def test_the_given_list_is_not_changed(self) -> None:
+        args = ["claude", "-p"]
+
+        claude.with_additional_directories(args, ["/a"])
+
+        assert args == ["claude", "-p"]
+
+    def test_the_resume_flag_still_comes_last(self) -> None:
+        args = claude.with_resume(claude.with_additional_directories(["claude", "-p"], ["/a"]), _ID)
+
+        assert args == ["claude", "-p", "--add-dir=/a", "--resume", _ID]
+
+
 class TestPermissionBridge:
     def test_claude_is_pointed_at_the_tool_to_ask_and_the_config_that_connects_it(self) -> None:
         args = claude.with_permission_bridge(["claude", "-p"], "mcp__bridge__approve", "/tmp/bridge.json")

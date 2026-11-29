@@ -19,6 +19,7 @@ the client the way a real agent does, over the real SDK, and report what came ba
 ``/history`` -> ``[history] <the earlier prompts of the session, joined by "|">``;
 ``/story`` says "before", runs a tool call and then says "after", as an agent that speaks around a tool call does;
 ``/mcp`` -> ``[mcp] <the MCP servers the session was opened with, as JSON>``;
+``/roots`` -> ``[roots] <the additional directories the session was last opened or reopened with, as JSON>``;
 ``/stop <reason>`` ends the prompt with that ACP stop reason.
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
@@ -29,7 +30,8 @@ makes ``session/new`` answer the way an agent without a login does (JSON-RPC ``a
 with an unrelated JSON-RPC error.
 
 Session continuity: ``--state-file <path>`` keeps the sessions and their prompts on disk, so a restarted agent still knows
-them. ``--resume`` advertises ``sessionCapabilities.resume`` and ``--load`` advertises ``loadSession``; ``session/load``
+them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advertises
+``sessionCapabilities.additionalDirectories`` and ``--load`` advertises ``loadSession``; ``session/load``
 replays the stored prompts as updates first, ``session/resume`` does not. A session the agent does not know is answered
 with JSON-RPC ``resource_not_found``; ``--continue-needs-login`` answers both with ``auth_required`` instead.
 """
@@ -62,6 +64,7 @@ from acp.schema import (
     PromptCapabilities,
     PromptResponse,
     ResumeSessionResponse,
+    SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
     SessionMode,
     SessionModeState,
@@ -103,6 +106,7 @@ class MockAcpAgent:
         self._history: dict[str, list[str]] = {}
         self._modes: dict[str, str] = {}
         self._mcp_servers: dict[str, list[dict[str, Any]]] = {}
+        self._roots: dict[str, list[str]] = {}
         self._cancelled: set[str] = set()
         self._stop_reason: StopReason | None = None
         self._client_capabilities: ClientCapabilities | None = None
@@ -158,14 +162,17 @@ class MockAcpAgent:
         advertise_images = "--images" in sys.argv[1:]
         self._client_capabilities = client_capabilities
         self._client_info = client_info
-        sessions = SessionCapabilities(resume=SessionResumeCapabilities()) if "--resume" in sys.argv[1:] else None
+        sessions = SessionCapabilities(
+            resume=SessionResumeCapabilities() if "--resume" in sys.argv[1:] else None,
+            additional_directories=SessionAdditionalDirectoriesCapabilities() if "--roots" in sys.argv[1:] else None,
+        )
         return InitializeResponse(
             protocol_version=protocol_version,
             agent_capabilities=AgentCapabilities(
                 load_session="--load" in sys.argv[1:],
                 prompt_capabilities=PromptCapabilities(image=advertise_images),
                 mcp_capabilities=McpCapabilities(http="--mcp-http" in sys.argv[1:]),
-                session_capabilities=sessions,
+                session_capabilities=sessions if sessions.resume or sessions.additional_directories else None,
             ),
             agent_info=Implementation(name="mock-acp-agent", version="1.0.0"),
         )
@@ -174,6 +181,7 @@ class MockAcpAgent:
         self,
         cwd: str,
         mcp_servers: list[object] | None = None,
+        additional_directories: list[str] | None = None,
         **kwargs: Any,
     ) -> NewSessionResponse:
         if "--login-required" in sys.argv[1:]:
@@ -184,6 +192,7 @@ class MockAcpAgent:
         self._sessions[session_id] = cwd
         self._history[session_id] = []
         self._keep_mcp_servers(session_id, mcp_servers)
+        self._roots[session_id] = list(additional_directories or [])
         self._persist()
         mode = _flag_value("--mode")
         if mode is None:
@@ -196,10 +205,16 @@ class MockAcpAgent:
         return NewSessionResponse(session_id=session_id, modes=modes)
 
     async def load_session(
-        self, cwd: str, session_id: str, mcp_servers: list[object] | None = None, **kwargs: Any
+        self,
+        cwd: str,
+        session_id: str,
+        mcp_servers: list[object] | None = None,
+        additional_directories: list[str] | None = None,
+        **kwargs: Any,
     ) -> LoadSessionResponse:
         self._require_known(session_id)
         self._keep_mcp_servers(session_id, mcp_servers)
+        self._roots[session_id] = list(additional_directories or [])
         if self._conn is not None:
             # An agent that continues a stored session replays it to the client before it answers.
             for earlier in self._history[session_id]:
@@ -288,6 +303,8 @@ class MockAcpAgent:
             return await self._tell_around_a_tool_call(session_id)
         if verb == "/mcp":
             return f"[mcp] {json.dumps(self._mcp_servers.get(session_id, []), sort_keys=True)}"
+        if verb == "/roots":
+            return f"[roots] {json.dumps(self._roots.get(session_id, []))}"
         if verb == "/stop":
             self._stop_reason = cast(StopReason, rest)
             return f"[stop] {rest}"
@@ -347,10 +364,16 @@ class MockAcpAgent:
         return None
 
     async def resume_session(
-        self, cwd: str, session_id: str, mcp_servers: list[object] | None = None, **kwargs: Any
+        self,
+        cwd: str,
+        session_id: str,
+        mcp_servers: list[object] | None = None,
+        additional_directories: list[str] | None = None,
+        **kwargs: Any,
     ) -> ResumeSessionResponse:
         self._require_known(session_id)
         self._keep_mcp_servers(session_id, mcp_servers)
+        self._roots[session_id] = list(additional_directories or [])
         return ResumeSessionResponse()
 
     async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse:

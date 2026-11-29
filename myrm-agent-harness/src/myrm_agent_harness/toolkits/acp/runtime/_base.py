@@ -194,6 +194,7 @@ class BaseRuntime:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         """Execute a turn with timeout control and streaming truncation.
@@ -213,7 +214,12 @@ class BaseRuntime:
                 try:
                     async with aclosing(
                         self._do_run_turn(
-                            prompt, session_id, mcp_servers=mcp_servers, images=images, permissions=turn_permissions
+                            prompt,
+                            session_id,
+                            mcp_servers=mcp_servers,
+                            images=images,
+                            roots=roots,
+                            permissions=turn_permissions,
                         )
                     ) as events:
                         async for event in events:
@@ -313,6 +319,7 @@ class BaseRuntime:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         raise NotImplementedError
