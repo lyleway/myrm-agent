@@ -4,7 +4,9 @@ A block ends only at a fence of the same character that is at least as long and 
 block still lists the headings after it. A view that starts below line 1 cannot see what is open above its first line,
 so its scan starts at the cut. Reading every fence-looking line as a toggle turned the document inside out after a
 traceback's ``~~~~^^^^`` line: headings vanished and code comments were listed. Frontmatter ends at its closing rule;
-a first line of ``---`` without one is a thematic break, not YAML that runs to the end of the document.
+a first line of ``---`` without one is a thematic break, not YAML that runs to the end of the document. The heading
+syntax and the indented-code rule follow CommonMark too: the documents at the end carry the lines its reference parser
+reports.
 """
 
 import pytest
@@ -207,3 +209,39 @@ def test_an_indented_rule_is_not_a_frontmatter_rule() -> None:
 
 def test_a_first_line_of_more_than_three_dashes_is_not_frontmatter() -> None:
     assert _headings("----", "# Title", "---", "## After") == ["  - Line 2: # Title", "  - Line 4: ## After"]
+
+
+# Each document turns on one CommonMark rule. The expected lines are the headings the CommonMark reference parser
+# (markdown-it-py) reports for the same text.
+_COMMONMARK_DOCS = [
+    pytest.param(["   # three", "", "    # four"], ["  - Line 1: # three"], id="indent_3_heading_4_code"),
+    pytest.param(["####### seven", "###### six"], ["  - Line 2: ###### six"], id="atx_7_is_not_a_heading"),
+    pytest.param(["#tag", "# real"], ["  - Line 2: # real"], id="hash_tag_is_not_a_heading"),
+    pytest.param(
+        [f"  {_TICKS}", "# hidden", f"  {_TICKS}", "# shown"],
+        ["  - Line 4: # shown"],
+        id="indented_fence_hides_heading",
+    ),
+    pytest.param(
+        ["~~~~", "# hidden", "~~~", "# still hidden", "~~~~", "# shown"],
+        ["  - Line 6: # shown"],
+        id="tilde_fence_needs_equal_or_longer",
+    ),
+    pytest.param(
+        [_TICKS, "# hidden", f"{_TICKS} text", "# still hidden", f"{_TICKS} `x`", "# also hidden", _TICKS, "# shown"],
+        ["  - Line 8: # shown"],
+        id="closing_line_with_text_does_not_close",
+    ),
+    pytest.param(
+        [_TICKS, "# hidden", f"{_TICKS}   ", "# shown"], ["  - Line 4: # shown"], id="closing_line_with_spaces_closes"
+    ),
+    pytest.param(["``", "# heading", "``"], ["  - Line 2: # heading"], id="two_backticks_are_not_a_fence"),
+    pytest.param(["# Title    ", "text"], ["  - Line 1: # Title"], id="trailing_blanks_do_not_make_code"),
+]
+
+
+@pytest.mark.parametrize(("lines", "expected"), _COMMONMARK_DOCS)
+def test_the_outline_lists_the_headings_the_commonmark_reference_parser_lists(
+    lines: list[str], expected: list[str]
+) -> None:
+    assert _headings(*lines) == expected
