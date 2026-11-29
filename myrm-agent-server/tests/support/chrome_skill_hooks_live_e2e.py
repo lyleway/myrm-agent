@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - setup_skill_chat(): providers + agent owning the adopted hook skill (its declared shell permission granted) + empty chat
-- setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt + empty chat, no skill adopted
+- setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
 - setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools whose tool calls need no approval; an empty chat for it (as many as a test needs)
 - SkillChat: one probe (agent, chat, the folder hooks write into)
 - audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
@@ -258,10 +258,17 @@ def setup_skill_chat(
     )
 
 
-def setup_file_read_chat(tmp_path: Path, ledger: E2EResourceLedger, prefix: str, system_prompt: str) -> SkillChat:
-    """Providers, HITL pinned on, an agent that follows ``system_prompt``, and an empty chat for it; no skill is adopted.
+def setup_file_read_chat(
+    tmp_path: Path,
+    ledger: E2EResourceLedger,
+    prefix: str,
+    system_prompt: str,
+    *,
+    tools: tuple[str, ...] = ("code_execute",),
+) -> SkillChat:
+    """Providers, HITL pinned on, an agent that follows ``system_prompt`` with the given built-in tools, and an empty chat for it.
 
-    The probe's ``skill_name`` is empty, so turns on it are sent with ``invoke_skill=False``.
+    No skill is adopted: the probe's ``skill_name`` is empty, so turns on it are sent with ``invoke_skill=False``.
     """
     api_url = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
@@ -271,7 +278,7 @@ def setup_file_read_chat(tmp_path: Path, ledger: E2EResourceLedger, prefix: str,
     pin_private_hitl_mode(api_url)
 
     suffix = uuid.uuid4().hex[:8]
-    agent_id = _create_agent(api_url, suffix, yolo=False, system_prompt=system_prompt)
+    agent_id = _create_agent(api_url, suffix, yolo=False, system_prompt=system_prompt, tools=tools)
     ledger.register("agent", agent_id)
     chat_id = f"{prefix}{suffix}"
     _create_chat(api_url, chat_id, agent_id)
