@@ -67,6 +67,12 @@ _STATUSES_WITH_BODY = frozenset({"working", "warning"})
 _MEMORY_NOT_CONNECTED = "mcp_not_connected"
 
 
+def roots_not_attached(event: Mapping[str, object]) -> bool:
+    """Whether ``event`` is the step saying the agent was not given the extra folders of its turn."""
+    step_key = event.get("step_key")
+    return isinstance(step_key, str) and step_key.endswith(f"_{ROOTS_NOT_ATTACHED_STATUS}")
+
+
 class _Outcome(StrEnum):
     """How a delegated turn ended, as far as the stream could tell."""
 

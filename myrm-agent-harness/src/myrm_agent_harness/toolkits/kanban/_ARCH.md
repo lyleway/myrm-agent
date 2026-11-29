@@ -208,7 +208,10 @@ Protocol-first architecture with strict framework-business separation.
     only when the worktree is newly created (not on repeat resolutions, so frequent
     resolutions such as per-attach calls stay event-silent). On task archive, `cleanup_worktree()`
     runs `git worktree remove` to reclaim disk. This enables conflict-free parallel
-    coding by multiple agents on the same repository.
+    coding by multiple agents on the same repository. A task may also carry `extra_repos`
+    (further repository folders, fixed when the task is created); like `workspace_path` the
+    harness only stores and carries them — which folders count, how a worktree is made per
+    repository and how each one lands stay with the host.
 
 21. **Transient error smart backoff**: When `_apply_failure_pipeline` encounters a
     retriable error matching `_TRANSIENT_ERROR_RE` (429 rate-limit, 503 service

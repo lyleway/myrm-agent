@@ -8026,6 +8026,7 @@
     "raceTitle": "Race",
     "raceSubtitle": "Run several approaches in parallel and keep the best.",
     "raceNeedsBranch": "Set a git branch on this task to start a race.",
+    "raceSingleRepo": "A race compares changes in one repository, and this task spans several.",
     "raceErrorGeneric": "The race action could not be completed. Please try again.",
     "raceErrorBadCount": "Choose between 2 and 5 lanes.",
     "raceErrorSlots": "The board is at full capacity. Finish or archive other tasks, or raise the concurrency limit in board settings, then try again.",
@@ -8204,6 +8205,22 @@
     "criteriaPlaceholder": "Acceptance criteria (optional)",
     "skillsPlaceholder": "Select skills (optional)",
     "branchPlaceholder": "Git branch (optional, auto-creates worktree)",
+    "workingFolderPlaceholder": "Working folder (optional, defaults to the board folder)",
+    "showRepos": "Add more repositories",
+    "hideRepos": "Hide repositories",
+    "reposPlaceholder": "One folder per line",
+    "reposNeedFolder": "Set a working folder first, or give this board a default folder.",
+    "repoCount": "{count} repos",
+    "repoIssue": {
+      "tooMany": "This task spans too many repositories.",
+      "needsFolder": "Set a working folder first. The other repositories come in addition to it.",
+      "overlapping": "Two of these folders are the same or one holds the other. Keep only one of them.",
+      "notADirectory": "One of these folders does not exist.",
+      "notAbsolute": "Use the full path of each folder."
+    },
+    "reposTitle": "Repositories ({count})",
+    "reposBoardFolder": "The board's working folder",
+    "reposBranchHint": "Each repository works on its own {branch} worktree.",
     "skillsLabel": "Task Skills",
     "skillsSearch": "Search skills...",
     "skillsEmpty": "No matching skills",
@@ -8355,7 +8372,8 @@
       "externalAgentUnanswered": "The external agent asked for permission, but nobody answered in time. Continue the task when you can answer; it picks up where it stopped.",
       "externalAgentSignInNeeded": "The external agent needs you to sign in, but tasks run unattended. Sign in from its settings, then continue.",
       "externalAgentUnavailable": "The external agent isn't available here. Check its settings, then continue.",
-      "externalAgentDenied": "The security policy doesn't allow tasks to use this external agent. Allow it in the security policy, then continue."
+      "externalAgentDenied": "The security policy doesn't allow tasks to use this external agent. Allow it in the security policy, then continue.",
+      "externalAgentReposNotOpened": "The external agent can't open this task's other repositories. Choose another agent, then continue."
     },
     "blockKind": {
       "human": "Needs you",

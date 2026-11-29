@@ -26,6 +26,7 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from myrm_agent_harness.toolkits.acp.types import (
+    ROOTS_NOT_ATTACHED_STATUS,
     AcpErrorCode,
     PermissionRequest,
     PermissionVerdict,
@@ -50,6 +51,7 @@ from app.services.kanban.task_runner.external import gate as gate_module
 from app.services.kanban.task_runner.external import run as run_module
 from app.services.kanban.task_runner.external.outcome import (
     DENIED_BLOCK_REASON,
+    REPOS_NOT_OPENED_BLOCK_REASON,
     SIGN_IN_NEEDED_BLOCK_REASON,
     UNANSWERED_REQUEST_BLOCK_REASON,
     UNAVAILABLE_BLOCK_REASON,
@@ -134,8 +136,14 @@ def _usage(input_tokens: int, output_tokens: int) -> RuntimeEvent:
     return scripted_event(RuntimeEventType.USAGE_UPDATE, input_tokens=input_tokens, output_tokens=output_tokens)
 
 
-async def _run(store: SqlAlchemyKanbanStore, task: KanbanTask, *, workspace_root: str | None = _WORKSPACE) -> TaskExecutionResult:
-    return await run_module.run_on_external_agent(store, task, _QUERY, workspace_root=workspace_root)
+async def _run(
+    store: SqlAlchemyKanbanStore,
+    task: KanbanTask,
+    *,
+    workspace_root: str | None = _WORKSPACE,
+    extra_roots: tuple[str, ...] = (),
+) -> TaskExecutionResult:
+    return await run_module.run_on_external_agent(store, task, _QUERY, workspace_root=workspace_root, extra_roots=extra_roots)
 
 
 def _held_for_user(result: TaskExecutionResult, reason: str) -> None:
@@ -175,6 +183,46 @@ async def test_the_task_runs_on_its_agent_and_the_closing_words_are_its_result(
     assert "When you finish" in prompt
     assert pool.turn_workspaces == [_WORKSPACE]
     assert pool.closed == 1
+
+
+async def test_the_further_repositories_of_the_task_are_handed_to_the_agent(
+    setup: _Setup, store: SqlAlchemyKanbanStore, task: KanbanTask
+) -> None:
+    pool = setup.serve(ScriptedPool(playing(_text("Fixed both."))))
+
+    result = await _run(store, task, extra_roots=("/work/web", "/work/docs"))
+
+    assert result.is_success
+    assert pool.turn_workspaces == [_WORKSPACE]
+    assert pool.turn_roots == [("/work/web", "/work/docs")]
+
+
+async def test_a_task_of_one_repository_hands_the_agent_no_further_folders(
+    setup: _Setup, store: SqlAlchemyKanbanStore, task: KanbanTask
+) -> None:
+    pool = setup.serve(ScriptedPool(playing(_text("Done."))))
+
+    await _run(store, task)
+
+    assert pool.turn_roots == [None]
+
+
+async def test_an_agent_that_cannot_open_the_further_repositories_holds_the_task_for_the_user(
+    setup: _Setup, store: SqlAlchemyKanbanStore, task: KanbanTask
+) -> None:
+    setup.serve(
+        ScriptedPool(
+            playing(
+                scripted_event(RuntimeEventType.STATUS_UPDATE, status=ROOTS_NOT_ATTACHED_STATUS, roots=1),
+                _text("Fixed the API."),
+                scripted_event(RuntimeEventType.DONE),
+            )
+        )
+    )
+
+    result = await _run(store, task, extra_roots=("/work/web",))
+
+    _held_for_user(result, REPOS_NOT_OPENED_BLOCK_REASON)
 
 
 async def test_the_tokens_of_the_turn_and_its_last_tool_line_land_on_the_stored_task(

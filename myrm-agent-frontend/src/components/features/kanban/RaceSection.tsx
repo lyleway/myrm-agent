@@ -11,7 +11,8 @@
  * - RaceSection (default): 「赛马」区块：对同一任务并行起 2 到 5 条车道（可带指令变体、可各自交给不同的外部 Agent，需确认成本），查看各车道结果与改动文件差异，选定胜者
  *
  * [POS]
- * 任务抽屉里的赛马面板；只有 backlog / ready 且已有分支的任务能发起。有活跃车道时每 8 秒刷新，同时响应 kanban-task-updated 事件。
+ * 任务抽屉里的赛马面板；只有 backlog / ready、已有分支且只在一个仓库里工作的任务能发起（赛马在一个仓库里比较各车道的改动）。
+ * 有活跃车道时每 8 秒刷新，同时响应 kanban-task-updated 事件。
  */
 'use client';
 
@@ -38,6 +39,7 @@ const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
 const ERROR_KEY_BY_CODE: Record<string, string> = {
   race_requires_branch: 'raceNeedsBranch',
+  race_single_repository: 'raceSingleRepo',
   bad_lane_count: 'raceErrorBadCount',
   insufficient_slots: 'raceErrorSlots',
   race_in_progress: 'raceErrorInProgress',
@@ -203,7 +205,8 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
     lanes !== null &&
     lanes.length > 0 &&
     lanes.every((lane) => lane.status === 'completed' || lane.status === 'archived');
-  const canStart = Boolean(task.branch) && (task.status === 'backlog' || task.status === 'ready');
+  const spansRepos = (task.extra_repos?.length ?? 0) > 0;
+  const canStart = Boolean(task.branch) && !spansRepos && (task.status === 'backlog' || task.status === 'ready');
 
   return (
     <div className="px-4 py-3 border-b" data-testid="race-section">
@@ -256,7 +259,9 @@ export default function RaceSection({ boardId, task, onChanged, t }: RaceSection
 
       {!loading && lanes !== null && lanes.length === 0 && (
         <>
-          {!canStart && <p className="text-xs text-muted-foreground mt-2">{t('raceNeedsBranch')}</p>}
+          {!canStart && (
+            <p className="text-xs text-muted-foreground mt-2">{t(spansRepos ? 'raceSingleRepo' : 'raceNeedsBranch')}</p>
+          )}
           {canStart && (
             <div className="mt-2 space-y-2">
               <label className="flex items-center gap-2 text-xs">

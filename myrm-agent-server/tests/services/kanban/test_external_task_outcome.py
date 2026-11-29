@@ -7,6 +7,7 @@ from myrm_agent_harness.toolkits.kanban.types import BlockKind, TaskExecutionOut
 
 from app.services.kanban.task_runner.external.fold import TurnError, TurnFold
 from app.services.kanban.task_runner.external.outcome import (
+    REPOS_NOT_OPENED_BLOCK_REASON,
     SIGN_IN_NEEDED_BLOCK_REASON,
     UNANSWERED_REQUEST_BLOCK_REASON,
     UNAVAILABLE_BLOCK_REASON,
@@ -91,6 +92,42 @@ def test_a_cancelled_turn_is_a_failure() -> None:
 
     assert result.outcome is TaskExecutionOutcome.FAILURE
     assert result.message == "The external agent run was cancelled"
+
+
+def _withheld(text: str) -> TurnFold:
+    fold = _said(text)
+    fold.roots_withheld = True
+    return fold
+
+
+def test_a_turn_that_could_not_open_the_further_repositories_holds_a_task_that_spans_them_for_the_user() -> None:
+    _held_for_user(
+        external_outcome(_withheld("Fixed the API."), unanswered=False, spans_repos=True), REPOS_NOT_OPENED_BLOCK_REASON
+    )
+
+
+def test_a_task_of_one_repository_is_done_whatever_the_agent_could_open() -> None:
+    result = external_outcome(_withheld("Fixed the API."), unanswered=False)
+
+    assert result.is_success
+    assert result.message == "Fixed the API."
+
+
+def test_a_task_that_spans_repositories_is_done_when_the_agent_opened_them() -> None:
+    assert external_outcome(_said("Fixed both."), unanswered=False, spans_repos=True).is_success
+
+
+def test_an_error_a_request_nobody_answered_and_a_cancel_each_outrank_the_further_repositories() -> None:
+    failed = _failed("the CLI crashed")
+    failed.roots_withheld = True
+    cancelled = _withheld("partial work")
+    cancelled.cancelled = True
+
+    assert external_outcome(failed, unanswered=False, spans_repos=True).outcome is TaskExecutionOutcome.FAILURE
+    _held_for_user(
+        external_outcome(_withheld("partial work"), unanswered=True, spans_repos=True), UNANSWERED_REQUEST_BLOCK_REASON
+    )
+    assert external_outcome(cancelled, unanswered=False, spans_repos=True).outcome is TaskExecutionOutcome.FAILURE
 
 
 def test_the_failure_text_is_redacted_and_cut_before_it_is_stored_on_the_task() -> None:

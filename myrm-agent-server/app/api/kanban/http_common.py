@@ -135,6 +135,7 @@ async def _task_to_response(
         parent_task_id=task.parent_task_id,
         workspace_path=task.workspace_path,
         branch=task.branch,
+        extra_repos=task.extra_repos,
         retry_count=task.retry_count,
         max_retries=task.max_retries,
         consecutive_failures=task.consecutive_failures,

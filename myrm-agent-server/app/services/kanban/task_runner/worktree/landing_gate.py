@@ -4,7 +4,7 @@
 - myrm_agent_harness.api::KanbanStore (POS: Public protocol re-exports; KanbanStore defined in toolkits.kanban.protocols.)
 - myrm_agent_harness.toolkits.kanban.types (POS: Kanban domain types.)
 - app.services.kanban.worktree_landing::wait_parents_landed (POS: 等待进行中的父任务 merge 落地)
-- worktree.lifecycle::resolve_base_dir (POS: 任务所在仓库目录)
+- worktree.lifecycle::resolve_repos (POS: 任务所在的全部仓库目录)
 
 [OUTPUT]
 - PARENT_MERGE_FAILED_REASON, ACKNOWLEDGED_MERGE_FAILURE_KEY, hold_for_unlanded_parents
@@ -31,7 +31,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
     TaskStatus,
 )
 
-from app.services.kanban.task_runner.worktree.lifecycle import resolve_base_dir
+from app.services.kanban.task_runner.worktree.lifecycle import resolve_repos
 from app.services.kanban.worktree_landing import wait_parents_landed
 
 logger = logging.getLogger(__name__)
@@ -55,15 +55,15 @@ async def _newest_merge_failure(store: KanbanStore, task_id: str) -> int:
 async def hold_for_unlanded_parents(store: KanbanStore, task: KanbanTask) -> TaskExecutionResult | None:
     """Return the block that holds ``task`` back, or None when it may run.
 
-    Only completed parents with a branch in the task's own repository count: a parent without a branch never merges,
-    and a merge in another repository changes nothing the task builds on.
+    Only completed parents with a branch that share a repository with the task count: a parent without a branch never
+    merges, and a merge in repositories the task does not work in changes nothing it builds on.
     """
     await wait_parents_landed(store, task)
     parent_ids = await store.list_parents(task.task_id)
     if not parent_ids:
         return None
-    base_dir = await resolve_base_dir(store, task)
-    if base_dir is None:
+    repos = set(await resolve_repos(store, task))
+    if not repos:
         return None
 
     newest_failure = 0
@@ -71,7 +71,7 @@ async def hold_for_unlanded_parents(store: KanbanStore, task: KanbanTask) -> Tas
         parent = await store.get_task(parent_id)
         if parent is None or parent.status != TaskStatus.COMPLETED or not parent.branch:
             continue
-        if await resolve_base_dir(store, parent) != base_dir:
+        if repos.isdisjoint(await resolve_repos(store, parent)):
             continue
         newest_failure = max(newest_failure, await _newest_merge_failure(store, parent_id))
 
