@@ -5,7 +5,8 @@ Every way a run can end (EOF, an error, a cancelled task, an abandoned stream, a
 completion even when the task awaiting it is cancelled again, so a stopped run never leaves an agent behind.
 
 [INPUT]
-- utils.os_compat::get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
+- psutil (POS: lists the processes a stopped agent started, including those that left its process group)
+- utils.os_compat::IS_WIN, get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
 
 [OUTPUT]
 - ManagedProcess: a running agent process with ``start_prompt`` / ``send``, ``lines``, ``wait``, ``terminate`` and the facts a run is judged by
@@ -15,6 +16,8 @@ completion even when the task awaiting it is cancelled again, so a stopped run n
 [POS]
 Process ownership of every runtime that starts an agent: CliRuntime (one process per turn, fed one prompt) and
 CodexRuntime (one resident process, driven line by line). Knows nothing about the agent's output format or sessions.
+Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
+starts each MCP server in a group of its own, which a group signal does not reach).
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
 stream-json input is read only after its start hooks have run), and a prompt of several MB, an image, waits in the
 pipe until then. A run that waited for the write could neither stream nor be stopped in the meantime.
@@ -27,10 +30,12 @@ import contextlib
 import logging
 import os
 import signal
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
-from myrm_agent_harness.utils.os_compat import get_process_group_kwargs, kill_process_group
+import psutil
+
+from myrm_agent_harness.utils.os_compat import IS_WIN, get_process_group_kwargs, kill_process_group
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +55,23 @@ def _signal_group(pid: int, sig: int) -> None:
         kill_process_group(pid, sig)
     except OSError:
         logger.debug("managed_process_signal_failed pid=%d signal=%d", pid, sig, exc_info=True)
+
+
+def _descendants(pid: int) -> list[psutil.Process]:
+    """What ``pid`` started and still has. Listed while ``pid`` lives: once it is gone they re-parent to init."""
+    if IS_WIN:
+        return []  # ``taskkill /T`` ends the whole tree
+    try:
+        return psutil.Process(pid).children(recursive=True)
+    except psutil.Error:
+        return []
+
+
+def _signal_strays(strays: Sequence[psutil.Process], sig: int) -> None:
+    """Signal ``strays``; one that is already gone, or whose PID was reused, is not an error."""
+    for stray in strays:
+        with contextlib.suppress(psutil.Error):
+            stray.send_signal(sig)
 
 
 class ProcessLaunchError(Exception):
@@ -164,7 +186,9 @@ class ManagedProcess:
         return code
 
     async def terminate(self) -> None:
-        """Stop the process group: SIGTERM, then SIGKILL after a grace period. Safe to call repeatedly.
+        """Stop the process group and what the agent started outside it: SIGTERM, then SIGKILL after a grace period.
+
+        Safe to call repeatedly.
 
         The stop runs as its own task and is shielded from the caller, so cancelling the caller does not leave
         the process half-stopped.
@@ -190,15 +214,19 @@ class ManagedProcess:
 
     async def _terminate(self) -> None:
         pid = self._process.pid
+        strays = await asyncio.to_thread(_descendants, pid)
         _signal_group(pid, signal.SIGTERM)
+        _signal_strays(strays, signal.SIGTERM)
         try:
-            await asyncio.wait_for(self._process.wait(), _TERMINATE_GRACE_SECONDS)
-            return
+            await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
         except TimeoutError:
             logger.warning("managed_process_ignored_sigterm pid=%d", pid)
-        _signal_group(pid, _KILL)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(self._process.wait(), _TERMINATE_GRACE_SECONDS)
+            _signal_group(pid, _KILL)
+            _signal_strays(strays, _KILL)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
+        # The waits above are for the agent alone: what it started and did not obey SIGTERM is ended here.
+        _signal_strays(strays, _KILL)
 
     async def _drain_stderr(self) -> None:
         stderr = self._process.stderr

@@ -11,7 +11,7 @@ is answered by its own task, so a person taking minutes to decide never stops th
 [OUTPUT]
 - JsonRpcPeer: the connection: ``request``, ``notify``, ``notifications``, ``discard_notifications``, ``aclose``
 - Notification: one notification of the server
-- RpcError, RpcClosedError, RpcTimeoutError: the ways a request fails
+- RpcError, RpcClosedError, RpcTimeoutError: the ways a request fails; ``RPC_FAILURES`` names all three
 - ServerRequestHandler, NotificationObserver: what the owner supplies to answer the server and to watch it
 
 [POS]
@@ -61,6 +61,10 @@ class RpcClosedError(Exception):
 
 class RpcTimeoutError(Exception):
     """A request was not answered in time."""
+
+
+# What a request raises when the server did not carry it out; the runtime turns each into a failure of the turn.
+RPC_FAILURES = (RpcError, RpcClosedError, RpcTimeoutError)
 
 
 type ServerRequestHandler = Callable[[str, Mapping[str, object]], Awaitable[Mapping[str, object]]]

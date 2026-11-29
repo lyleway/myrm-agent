@@ -8,14 +8,17 @@ the notifications of another turn. What a real Codex does is covered by the ``te
 Scenario keys (all optional):
   processes      one scenario for each server process that is started, in order (the last repeats); the keys below
                  then go inside each of them
-  handshake      "ok" (default), "silent" (never answers ``initialize``) or "exit" (writes ``stderr`` and exits ``exit_code``)
+  handshake      "ok" (default) or "exit" (writes ``stderr`` and exits ``exit_code``)
+  silent         methods the server never answers, e.g. ["initialize", "thread/start"]; it stays alive and answers the rest
+  delays         seconds each method takes to be answered, e.g. {"initialize": 1.0}; nothing else is handled meanwhile
+  spawn_child    true: the server starts a program that outlives it unless the whole process group is stopped, the way
+                 a Codex that started an MCP server has; its pid is logged as ``{"child": pid}``
   server_version the version ``initialize`` says the server is (default "99.0.0", newer than any the host refuses)
   user_agent     the whole ``userAgent`` ``initialize`` answers with, instead of one built from ``server_version``
   login          "ok" (default) or "refuse" for ``account/login/start``
   config         the ``config`` that ``config/read`` answers with
   resume         "ok" (default): ``thread/resume`` loads the thread asked for; "unknown": it says it holds no such
                  thread; "fail": it fails for another reason
-  turn_start_delay  seconds ``turn/start`` takes to be answered
   turns          a list of turns, one per ``turn/start`` (the last one repeats); a turn is a list of steps:
     {"notify": {"method", "params"}}      send a notification
     {"ask": {"method", "params"}}         send a request of the server and log the answer
@@ -33,6 +36,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import subprocess
 import sys
 import threading
 import time
@@ -54,6 +58,8 @@ def pick_scenario() -> dict[str, object]:
 
 
 SCENARIO = pick_scenario()
+SILENT = frozenset(cast("list[str]", SCENARIO.get("silent", [])))
+DELAYS = cast("dict[str, float]", SCENARIO.get("delays", {}))
 
 incoming: queue.Queue[dict[str, object] | None] = queue.Queue()
 state = {"threads": 0, "turns": 0, "asked": 1000}
@@ -137,6 +143,9 @@ def run_turn(steps: list[dict[str, object]], ids: Mapping[str, str]) -> None:
 
 def handle(message: dict[str, object]) -> None:
     method, params = message.get("method"), message.get("params")
+    if method in SILENT:
+        return
+    time.sleep(DELAYS.get(str(method), 0))
     assert isinstance(params, dict) or params is None
     params = params or {}
     reply: Callable[[object], None] = lambda result: send({"id": message["id"], "result": result})  # noqa: E731
@@ -146,14 +155,13 @@ def handle(message: dict[str, object]) -> None:
                 sys.stderr.write(str(SCENARIO.get("stderr", "")))
                 sys.stderr.flush()
                 sys.exit(cast("int", SCENARIO.get("exit_code", 1)))
-            if SCENARIO.get("handshake") != "silent":
-                client = cast("dict[str, str]", params["clientInfo"])
-                version = SCENARIO.get("server_version", "99.0.0")
-                user_agent = SCENARIO.get(
-                    "user_agent",
-                    f"{client['name']}/{version} (Linux; x86_64) mock ({client['name']}; {client['version']})",
-                )
-                reply({"userAgent": user_agent, "codexHome": "/tmp", "platformFamily": "unix", "platformOs": "linux"})
+            client = cast("dict[str, str]", params["clientInfo"])
+            version = SCENARIO.get("server_version", "99.0.0")
+            user_agent = SCENARIO.get(
+                "user_agent",
+                f"{client['name']}/{version} (Linux; x86_64) mock ({client['name']}; {client['version']})",
+            )
+            reply({"userAgent": user_agent, "codexHome": "/tmp", "platformFamily": "unix", "platformOs": "linux"})
         case "account/login/start":
             if SCENARIO.get("login") == "refuse":
                 send({"id": message["id"], "error": {"code": -32600, "message": "The key is not valid"}})
@@ -184,7 +192,6 @@ def handle(message: dict[str, object]) -> None:
                 send({"id": message["id"], "error": steps[0]["refuse"]})
                 return
             ids = {"$thread": str(params["threadId"]), "$turn": f"turn-{state['turns']}"}
-            time.sleep(float(SCENARIO.get("turn_start_delay", 0)))  # type: ignore[arg-type]
             reply({"turn": {"id": ids["$turn"], "status": "inProgress", "items": []}})
             run_turn(steps, ids)
         case "turn/interrupt":
@@ -195,6 +202,14 @@ def handle(message: dict[str, object]) -> None:
 
 def main() -> None:
     log({"start": {"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(os.environ), "pid": os.getpid()}})
+    if SCENARIO.get("spawn_child"):
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(600)"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        log({"child": child.pid})
     threading.Thread(target=read_stdin, daemon=True).start()
     while True:
         message = incoming.get()
