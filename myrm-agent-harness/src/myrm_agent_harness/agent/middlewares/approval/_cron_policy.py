@@ -18,10 +18,10 @@
 A cron run has nobody to answer an ASK, so a declared capability set stands in for the approval. Four classes of
 call carry a risk no approval covers, whoever gave it (the declaration, a standing approval of the user, the
 reviewer): payment-like tool calls, shell commands that write to an integration the business layer registered, web
-requests sent after a credential file was read, and file paths outside the run's zones. Recognition is pattern based;
-``agent/security/SECURITY_SYSTEM.md`` is the one place that spells out what each class recognizes and what it exempts.
-``cron_never_class`` names them and ``resolve_cron_ask`` answers every other ask from
-the declaration. Reached through ``_cron_settle``, which batch_processor calls for each ask that would wait for a
+requests sent after a credential file was read, and files outside the run's zones (one a file tool or a wiki ingestion
+opens). Recognition is pattern based; ``agent/security/SECURITY_SYSTEM.md`` is the one place that spells out what each
+class recognizes and what it exempts. ``cron_never_class`` names them and ``resolve_cron_ask`` answers every other ask
+from the declaration. Reached through ``_cron_settle``, which batch_processor calls for each ask that would wait for a
 person and, at the end of a batch, for each call the allowlist or the reviewer approved.
 """
 
@@ -103,7 +103,7 @@ def cron_never_class(
             "Do not retry; finish the task without this call.",
         )
 
-    path_verdict = check_tool_path_policy(permission_type, tool_input, config, workspace_root)
+    path_verdict = check_tool_path_policy(permission_type, tool_input, config, workspace_root, tool_name=tool_name)
     if path_verdict is not None and path_verdict[0] != PermissionAction.ALLOW:
         path_reason = path_verdict[1]
         return _denied(
