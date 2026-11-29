@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 import pytest
 from myrm_agent_harness.api import AgentEventType
+from myrm_agent_harness.api.delegation import BriefTurn
 from myrm_agent_harness.toolkits.acp.types import (
     AuthMode,
     PermissionRequest,
@@ -89,6 +90,29 @@ async def test_a_turn_without_a_broker_hands_the_pool_none() -> None:
     await stream_turn(pool)
 
     assert pool.turn_permissions == [None]
+
+
+async def test_the_history_provider_of_the_turn_reaches_the_pool_unasked() -> None:
+    pool = ScriptedPool(playing())
+    asked: list[str] = []
+
+    def history() -> list[BriefTurn]:
+        asked.append("asked")
+        return []
+
+    await stream_turn(pool, history=history)
+
+    # Only the runtime knows whether the session starts fresh, so the stream never reads the provider itself.
+    assert pool.turn_histories == [history]
+    assert asked == []
+
+
+async def test_a_turn_without_a_history_provider_hands_the_pool_none() -> None:
+    pool = ScriptedPool(playing())
+
+    await stream_turn(pool)
+
+    assert pool.turn_histories == [None]
 
 
 async def test_a_turn_streams_its_text_and_reasoning_between_a_running_and_a_completed_status_step() -> None:

@@ -98,6 +98,7 @@ _DELEGATION_SURFACE = frozenset(
         "CliSessionStore",
         "ClientIdentity",
         "ContinuityStatus",
+        "HISTORY_RELAYED_STATUS",
         "HistoryProvider",
         "HttpMcpServer",
         "McpServerConfig",

@@ -44,6 +44,7 @@ async def execute_stream_pipeline(
     steering_token: "SteeringToken | None" = None,
     timezone: str | None = None,
     force_external_agent: str | None = None,
+    external_history: bool = False,
     extra_context: dict[str, object] | None = None,
 ) -> AsyncGenerator[dict[str, object], None]:
     """Process query and stream results.
@@ -52,6 +53,7 @@ async def execute_stream_pipeline(
         force_external_agent: If set, bypass the LLM and route the query
             directly to the named external agent via RuntimePool. An agent that is
             not available is reported as an error, never answered by another agent.
+        external_history: The user agreed to hand the chat's earlier messages to ``force_external_agent``.
     """
     message_id = message_id or str(uuid4())
     ch_label, ingress_label = resolve_general_agent_pipeline_labels(agent_wrapper.channel_name)
@@ -73,6 +75,8 @@ async def execute_stream_pipeline(
                 query,
                 force_external_agent,
                 cancel_token=cancel_token,
+                chat_history=chat_history,
+                history_consented=external_history,
             )
         ) as forced_events:
             async for event in forced_events:

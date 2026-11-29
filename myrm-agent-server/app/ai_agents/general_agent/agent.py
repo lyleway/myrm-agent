@@ -436,6 +436,7 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         steering_token: "SteeringToken | None" = None,
         timezone: str | None = None,
         force_external_agent: str | None = None,
+        external_history: bool = False,
         context: dict[str, object] | None = None,
     ) -> AsyncGenerator[dict[str, object], None]:
         from .stream_pipeline import execute_stream_pipeline
@@ -450,6 +451,7 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
             steering_token,
             timezone,
             force_external_agent,
+            external_history=external_history,
             extra_context=context,
         ):
             yield chunk

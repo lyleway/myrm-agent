@@ -298,6 +298,9 @@ class AgentRequest(BaseModel):
     reasoning_display_mode: Literal["off", "collapsed", "inline"] | None = None
     locale: str | None = None
     force_external_agent: str | None = None
+    # The user agreed to hand this chat's earlier messages to ``force_external_agent`` even though the chat never
+    # talked to it.
+    external_history: bool = False
     privacy_enabled: bool = False
     privacy_s2_action: str | None = None
     privacy_s3_action: str | None = None

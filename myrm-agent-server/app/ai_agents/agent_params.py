@@ -194,6 +194,7 @@ class GeneralAgentParams(BaseAgentParams):
     declared_allowed_roots: tuple[str, ...] = ()
     external_agents_config: list[dict[str, object]] | None = None
     force_external_agent: str | None = None
+    external_history: bool = False
     image_generation: ImageGenerationParams | None = None
     video_generation: VideoGenerationParams | None = None
     tts: TTSParams | None = None

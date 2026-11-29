@@ -57,6 +57,8 @@ export interface AgentConfig {
   fallbackModelSelection?: SingleModelSelection | null;
   safetyFallbackModelSelection?: SingleModelSelection | null;
   forceExternalAgent?: string;
+  /** 用户同意把「这个对话」更早的消息交给 `agent`（须与 `forceExternalAgent` 一致）；只在内存里、只对这一个对话有效。 */
+  externalHistoryConsent?: { chatId: string; agent: string };
   enabledBuiltinTools?: BuiltinToolId[];
   browserSource?: string;
   dialogPolicy?: 'smart' | 'auto_accept' | 'auto_dismiss' | 'wait_for_agent';

@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable, Sequence
 
 from myrm_agent_harness.api import AgentEventType
+from myrm_agent_harness.api.delegation import HistoryProvider
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -54,6 +55,7 @@ class ScriptedPool:
         self.turn_images: list[list[str] | None] = []
         self.turn_roots: list[Sequence[str] | None] = []
         self.turn_permissions: list[PermissionBroker | None] = []
+        self.turn_histories: list[HistoryProvider | None] = []
         self.cancelled: list[tuple[str, str]] = []
         self.cancel_called = asyncio.Event()
         self.closed = 0
@@ -77,12 +79,14 @@ class ScriptedPool:
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         self.turns.append((name, prompt, session_id))
         self.turn_workspaces.append(workspace)
         self.turn_images.append(images)
         self.turn_roots.append(roots)
         self.turn_permissions.append(permissions)
+        self.turn_histories.append(history)
         return self._turn(self)
 
     async def cancel(self, name: str, session_id: str) -> None:
@@ -116,6 +120,7 @@ async def stream_turn(
     images: list[str] | None = None,
     roots: Sequence[str] = (),
     permissions: PermissionBroker | None = None,
+    history: HistoryProvider | None = None,
 ) -> list[SseEvent]:
     return [
         event
@@ -128,6 +133,7 @@ async def stream_turn(
             roots=roots,
             images=images,
             permissions=permissions,
+            history=history,
             cancel_token=token,
         )
     ]

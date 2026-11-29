@@ -22,6 +22,7 @@ describe('getStepTitle delegation steps', () => {
   it.each([
     ['delegation_claude_session_expired', 'delegation_session_expired|claude'],
     ['delegation_claude_session_workspace_changed', 'delegation_session_workspace_changed|claude'],
+    ['delegation_claude_history_relayed', 'delegation_history_relayed|claude'],
     ['delegation_claude_images_not_sent', 'delegation_images_not_sent|claude'],
     ['delegation_claude_roots_not_attached', 'delegation_roots_not_attached|claude'],
     ['delegation_claude_mcp_not_attached', 'delegation_mcp_not_attached|claude'],
@@ -41,6 +42,9 @@ describe('getStepTitle delegation steps', () => {
     );
     expect(getStepTitle(delegationStep('delegation_code_review_turn_limit'), t)).toBe(
       'delegation_turn_limit|code_review',
+    );
+    expect(getStepTitle(delegationStep('delegation_my_status_history_relayed'), t)).toBe(
+      'delegation_history_relayed|my_status',
     );
     expect(getStepTitle(delegationStep('delegation_my_status_images_not_sent'), t)).toBe(
       'delegation_images_not_sent|my_status',

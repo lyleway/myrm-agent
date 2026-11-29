@@ -9,7 +9,7 @@
 - turn / call / parse_result / summary: the pieces a source holds
 - agent_of: an importable agent over a source
 - unique: a name no other test uses (the database is shared by the tests of a run)
-- create_chat / create_task: the chats and kanban tasks that hold a conversation, stored for real (tasks go on the ``board_id`` fixture)
+- create_chat / create_task: the chats (optionally forks of another) and kanban tasks that hold a conversation, stored for real (tasks go on the ``board_id`` fixture)
 - configure_agents / write_claude_session: the user's agents (no detection on this machine), and a session file written the way Claude Code writes it
 
 [POS]
@@ -44,7 +44,7 @@ from myrm_agent_harness.toolkits.kanban.types import KanbanTask
 from sqlalchemy import update
 
 from app.core.kanban.adapters.sqlalchemy_store import SqlAlchemyKanbanStore
-from app.database.models.chat import Chat
+from app.database.models.chat import Chat, ConversationFork
 from app.database.models.kanban import KanbanTaskModel
 from app.platform_utils import get_session_factory
 from app.services.external_agents.session_import import ImportableAgent
@@ -150,8 +150,12 @@ async def create_chat(
     trashed: bool = False,
     updated_at: datetime | None = None,
     raw_sessions: dict[str, object] | None = None,
+    fork_of: str | None = None,
 ) -> str:
-    """A stored chat; with ``agent`` and ``cli_session_id`` it continues that conversation, ``raw_sessions`` is the column as is."""
+    """A stored chat; with ``agent`` and ``cli_session_id`` it continues that conversation, ``raw_sessions`` is the column as is.
+
+    ``fork_of`` makes it a fork of that chat (which holds none of the parent's sessions, as a real fork).
+    """
     chat_id = chat_id or unique("chat")
     sessions = raw_sessions
     if agent is not None and cli_session_id is not None:
@@ -166,6 +170,9 @@ async def create_chat(
                 updated_at=updated_at or datetime.now(UTC),
             )
         )
+        await db.flush()
+        if fork_of is not None:
+            db.add(ConversationFork(child_chat_id=chat_id, parent_chat_id=fork_of))
         await db.commit()
     return chat_id
 
