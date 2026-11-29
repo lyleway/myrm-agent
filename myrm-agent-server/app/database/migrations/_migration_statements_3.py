@@ -200,4 +200,7 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The external CLI sessions of a task (see KanbanTaskModel.external_cli_sessions); a task that never ran on an
     # external agent has none.
     "ALTER TABLE kanban_tasks ADD COLUMN external_cli_sessions JSON",
+    # The further repositories a task spans (see KanbanTaskModel.extra_repos_json); every task made before it works in
+    # one repository, so its rows stay NULL and no row is rewritten.
+    "ALTER TABLE kanban_tasks ADD COLUMN extra_repos JSON",
 ]

@@ -8,6 +8,7 @@
 - delegation_prompt: 用户回合 → 外部 CLI 只收文本的提示词
 - stage_images, StagedImages: 回合里的图片 → CLI 读得到的本地文件（回合后删除）
 - stream_direct_delegate, SseEvent: harness RuntimeEvent 流 → 前端 SSE 事件流
+- roots_not_attached: 读回「额外文件夹没有交到外部 Agent 手里」的步骤，供没有用户在场的调用方（看板任务）据此把任务交给用户处置
 - delegate_error_event, agent_unavailable_event, delegate_denied_event, delegate_failed_event: 直连委托失败的用户指引
 - guidance_kind, SIGN_IN_KINDS, NOT_INSTALLED_KIND: 读回指引事件的种类，供没有用户在场的调用方（看板任务）把"要用户去登录或安装"的失败变成阻塞
 
@@ -28,7 +29,7 @@ from app.services.external_agents.delegation.errors import (
 from app.services.external_agents.delegation.gate import Denial, DenialCause, direct_turn_denial
 from app.services.external_agents.delegation.images import StagedImages, stage_images
 from app.services.external_agents.delegation.prompt import delegation_prompt
-from app.services.external_agents.delegation.stream import SseEvent, stream_direct_delegate
+from app.services.external_agents.delegation.stream import SseEvent, roots_not_attached, stream_direct_delegate
 
 __all__ = [
     "NOT_INSTALLED_KIND",
@@ -44,6 +45,7 @@ __all__ = [
     "delegation_prompt",
     "direct_turn_denial",
     "guidance_kind",
+    "roots_not_attached",
     "stage_images",
     "stream_direct_delegate",
 ]

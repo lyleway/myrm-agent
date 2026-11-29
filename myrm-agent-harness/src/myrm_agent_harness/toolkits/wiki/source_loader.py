@@ -13,14 +13,16 @@
 - SourceLoadError: a source that cannot become readable text; the message names the cause and is safe to show
 - fetch_url_markdown: the readable markdown of a URL
 - read_local_file: the text of a local file
-- looks_like_path: whether an ingestion source is spelled like a local file path, judged on its text alone
+- looks_like_path: whether an ingestion source is spelled like a local file path, judged on its text alone; the one predicate of the ingest tool's file branch, the MCP adapter's refusal and the permission engine's read check
 - resolve_local_source: the file a path-like source names (an error when no file is there), None for a URL or text
 
 [POS]
 Turns an ingestion source into text for the raw/ layer. It never invents content: a page that could not be
 fetched, a file no parser supports, bytes that are not text and text in an encoding that cannot be identified raise
 SourceLoadError, so nothing but real text is written to the knowledge base and compiled. A source spelled like a
-path is a file or an error and never text, so a path that names no file cannot end up as a one-line document.
+path is a file or an error and never text, so a path that names no file cannot end up as a one-line document. The
+permission engine judges a path-like source as the ``file_read`` of the file the tool opens
+(``agent.security.judged_paths.contained_read_paths``), so the verdict and the ingestion agree on which sources are files.
 """
 
 from __future__ import annotations

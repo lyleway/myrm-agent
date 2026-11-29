@@ -20,6 +20,8 @@ import logging
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from myrm_agent_harness.backends.skills.state_manager import SkillStateManager
 
 logger = logging.getLogger(__name__)
@@ -53,7 +55,7 @@ def _instance_name_from_skill_config(cfg: object) -> str | None:
 
 
 def serialize_agent_skill_configs(
-    skill_configs: dict[str, object] | None,
+    skill_configs: Mapping[str, object] | None,
 ) -> dict[str, dict[str, object]] | None:
     """Normalize Agent skill_configs to JSON-serializable dicts for DB persist."""
     if skill_configs is None:
@@ -88,7 +90,7 @@ def _pick_auto_instance(instances: list[str]) -> str | None:
 def resolve_skill_instance_bindings(
     *,
     target_skill_names: list[str],
-    skill_configs: dict[str, dict] | None,
+    skill_configs: Mapping[str, object] | None,
     skill_id_to_name: dict[str, str],
     state_manager: SkillStateManager,
 ) -> dict[str, str]:
@@ -140,7 +142,7 @@ def resolve_skill_instance_bindings(
 def resolve_runtime_skill_instance_bindings(
     *,
     runtime_skill_ids: list[str],
-    skill_configs: dict[str, dict] | None,
+    skill_configs: Mapping[str, object] | None,
     skill_id_to_name: dict[str, str],
     state_manager: SkillStateManager,
 ) -> dict[str, str]:
@@ -172,7 +174,7 @@ async def build_skill_id_to_name_map() -> dict[str, str]:
 
 async def validate_agent_skill_config_instances(
     *,
-    skill_configs: dict[str, object] | None,
+    skill_configs: Mapping[str, object] | None,
     state_manager: SkillStateManager | None = None,
     skill_id_to_name: dict[str, str] | None = None,
 ) -> None:

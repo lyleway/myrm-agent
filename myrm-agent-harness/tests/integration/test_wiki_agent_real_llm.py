@@ -25,14 +25,14 @@ from myrm_agent_harness.agent.skill_agent import SkillAgent
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
 from myrm_agent_harness.core.security.types import SecurityConfig
 from myrm_agent_harness.toolkits.llms.adapters.chat_model import TransportChatModel
-from myrm_agent_harness.toolkits.wiki import WikiCompiler, WikiQueryEngine, WikiStructure
+from myrm_agent_harness.toolkits.wiki import WikiQueryEngine, WikiStructure
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig
 from myrm_agent_harness.toolkits.wiki.core.types import QueryResult
-from myrm_agent_harness.toolkits.wiki.pipeline import raw_gate
 from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
-from myrm_agent_harness.toolkits.wiki.pipeline.raw_gate.types import RawGateCaller, RawPublishRequest, RawPublishResult
+from myrm_agent_harness.toolkits.wiki.pipeline.raw_gate.types import RawPublishResult
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 from tests.integration.llm_extraction.llm_creds import route_config_for
+from tests.support.wiki_ingest_probes import record_compile_queue, record_raw_gate_results
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(240)]
 
@@ -120,26 +120,13 @@ def engine_results(monkeypatch: pytest.MonkeyPatch) -> list[QueryResult]:
 @pytest.fixture
 def publications(monkeypatch: pytest.MonkeyPatch) -> list[RawPublishResult]:
     """Every answer the raw gate gave the ingest tool, in call order."""
-    results: list[RawPublishResult] = []
-    original = raw_gate.publish_raw
-
-    async def recording(
-        structure: WikiStructure, request: RawPublishRequest, *, caller: RawGateCaller
-    ) -> RawPublishResult:
-        result = await original(structure, request, caller=caller)
-        results.append(result)
-        return result
-
-    monkeypatch.setattr(raw_gate, "publish_raw", recording)
-    return results
+    return record_raw_gate_results(monkeypatch)
 
 
 @pytest.fixture
 def queued_files(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     """The raw files handed to the compile queue, instead of compiling them with a second model run."""
-    queued: list[Path] = []
-    monkeypatch.setattr(WikiCompiler, "enqueue_file", lambda self, file_path: queued.append(file_path))
-    return queued
+    return record_compile_queue(monkeypatch)
 
 
 @pytest.fixture

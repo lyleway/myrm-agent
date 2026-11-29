@@ -41,6 +41,7 @@ describe('blockedReasonText', () => {
     'externalAgentSignInNeeded',
     'externalAgentUnavailable',
     'externalAgentDenied',
+    'externalAgentReposNotOpened',
   ] as const)('shows the interface-language text for a task held because the external agent %s', (reason) => {
     expect(blockedReasonText(blockedReasons[reason], translate)).toBe(`translated:blockedReason.${reason}`);
   });

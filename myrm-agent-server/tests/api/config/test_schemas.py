@@ -5,7 +5,8 @@ import typing
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.config import ConfigKey, PersonalSettingsConfigValue
+from app.schemas.config import ConfigKey
+from app.schemas.personal_settings import PersonalSettingsConfigValue
 
 
 def test_whatsapp_credentials_in_config_key() -> None:

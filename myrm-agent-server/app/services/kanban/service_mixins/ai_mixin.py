@@ -69,6 +69,7 @@ class KanbanAiWorkflowMixin(KanbanServiceCore):
             require_approval: bool = False,
             metadata_patch: dict[str, object] | None = None,
             external_agent: str | None = None,
+            extra_repos: list[str] | None = None,
         ) -> KanbanTask: ...
 
     async def specify_task(

@@ -136,6 +136,13 @@ class KanbanTaskModel(Base):
         nullable=True,
         default=None,
     )
+    # The further repositories the task spans, as absolute folders; a task that works in one repository stores none.
+    extra_repos_json: Mapped[list[str] | None] = mapped_column(
+        "extra_repos",
+        JSON,
+        nullable=True,
+        default=None,
+    )
 
     max_runtime_seconds: Mapped[int | None] = mapped_column(
         Integer,

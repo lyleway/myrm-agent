@@ -11,7 +11,7 @@
 | `__init__.py` | 门面 | 导出全部类型、枚举、派生集合与 metadata 助手 | ✅ |
 | `enums.py` | 核心 | 任务状态、阻塞类型、优先级、运行/事件/执行结果枚举与派生集合 | ✅ |
 | `metadata.py` | 辅助 | 来源会话与完成意图的 metadata 键与读写；运行用量交接：宿主在运行结束时把 token 用量与费用（`KANBAN_RUN_TOKEN_USAGE_KEY` / `KANBAN_RUN_COST_USD_KEY`）写到库里的任务上，派发器收尾时用 `take_run_usage` 取走并记入这次运行（派发器读回的是库里的任务，写在传给 runner 的那个对象上的值到不了这里） | ✅ |
-| `models.py` | 类型 | 看板、任务、依赖边、声明、运行、事件与执行结果；任务的 `external_agent` 是宿主按名字注册的运行时，设置后宿主在那里运行任务而不是自己的 worker（此时 `agent_id` 与 `model_override` 不适用），名字的含义归宿主，harness 只携带 | ✅ |
+| `models.py` | 类型 | 看板、任务、依赖边、声明、运行、事件与执行结果；任务的 `external_agent` 是宿主按名字注册的运行时，设置后宿主在那里运行任务而不是自己的 worker（此时 `agent_id` 与 `model_override` 不适用），名字的含义归宿主，harness 只携带；任务的 `extra_repos` 是工作目录之外的其余仓库文件夹（创建时定下），同样只携带，含义归宿主 | ✅ |
 
 ## 依赖关系
 

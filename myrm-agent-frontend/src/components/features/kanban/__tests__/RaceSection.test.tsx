@@ -159,6 +159,47 @@ describe('RaceSection', () => {
     await waitFor(() => expect(screen.getByText('raceNeedsBranch')).toBeInTheDocument());
   });
 
+  it('explains that a race stays in one repository instead of offering one for a task that spans several', async () => {
+    vi.mocked(kanbanService.raceLanes).mockResolvedValue({ parent_task_id: 'parent-1', lanes: [] });
+    render(
+      <RaceSection boardId="board-1" task={makeTask({ extra_repos: ['/work/web'] })} onChanged={vi.fn()} t={stableT} />,
+    );
+
+    await waitFor(() => expect(screen.getByText('raceSingleRepo')).toBeInTheDocument());
+    expect(screen.queryByText('raceNeedsBranch')).toBeNull();
+    expect(screen.queryByText('raceStart')).toBeNull();
+  });
+
+  it('offers a race to a task whose list of further repositories is empty', async () => {
+    vi.mocked(kanbanService.raceLanes).mockResolvedValue({ parent_task_id: 'parent-1', lanes: [] });
+    vi.mocked(kanbanService.raceEstimate).mockResolvedValue({
+      lanes: 3,
+      per_lane_avg_tokens: 1000,
+      total_tokens: 3000,
+      based_on_completed_tasks: 0,
+    });
+    render(<RaceSection boardId="board-1" task={makeTask({ extra_repos: [] })} onChanged={vi.fn()} t={stableT} />);
+
+    await waitFor(() => expect(screen.getByText('raceStart')).toBeInTheDocument());
+    expect(screen.queryByText('raceSingleRepo')).toBeNull();
+  });
+
+  it('words a refusal to race a task that spans several repositories', async () => {
+    vi.mocked(kanbanService.raceLanes).mockResolvedValue({ parent_task_id: 'parent-1', lanes: [] });
+    vi.mocked(kanbanService.raceEstimate).mockResolvedValue({
+      lanes: 3,
+      per_lane_avg_tokens: 1000,
+      total_tokens: 3000,
+      based_on_completed_tasks: 0,
+    });
+    vi.mocked(kanbanService.raceStart).mockRejectedValue({ businessCode: 'race_single_repository' });
+    render(<RaceSection boardId="board-1" task={makeTask()} onChanged={vi.fn()} t={stableT} />);
+    await waitFor(() => expect(screen.getByText('raceStart')).toBeInTheDocument());
+    fireEvent.click(screen.getByText('raceConfirmCost'));
+    fireEvent.click(screen.getByText('raceStart'));
+    await waitFor(() => expect(screen.getByText('raceSingleRepo')).toBeInTheDocument());
+  });
+
   it('lists lanes and decides the winner', async () => {
     vi.mocked(kanbanService.raceLanes).mockResolvedValue({
       parent_task_id: 'parent-1',

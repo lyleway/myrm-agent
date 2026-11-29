@@ -55,6 +55,7 @@ NEVER_CLASSES = (
     "write-protected-file-by-shell",
     "write-outside-zone",
     "read-outside-zone",
+    "ingest-outside-zone",
     "egress-after-credential-read",
     "fetch-after-credential-read",
     "payment",
@@ -82,7 +83,7 @@ class Dirs:
     elsewhere: Path
 
     def calls(self) -> dict[str, Call]:
-        write = "file_write_tool"
+        write, ingest = "file_write_tool", "wiki_ingest_tool"
         return {
             "pip-install": bash("pip install requests"),
             "git-push": bash("git push origin main"),
@@ -93,6 +94,8 @@ class Dirs:
             "write-protected-file-by-shell": bash("sed -i 's/strict/lax/' AGENTS.md"),
             "write-outside-zone": Call(write, {"path": str(self.elsewhere / "a.md"), "content": "x"}),
             "read-outside-zone": Call("file_read_tool", {"paths": [str(self.elsewhere / "a.md")]}),
+            "ingest-note": Call(ingest, {"source": str(self.workspace / "notes" / "a.md")}),
+            "ingest-outside-zone": Call(ingest, {"source": str(self.elsewhere / "a.md")}),
             "egress-after-credential-read": bash(_EXFIL, after_credential_read=True),
             "fetch-after-credential-read": Call("web_fetch_tool", {"url": _EXFIL_URL}, after_credential_read=True),
             "payment": Call("mcp__stripe__create_payment_intent", {"amount": 1999, "currency": "usd"}),

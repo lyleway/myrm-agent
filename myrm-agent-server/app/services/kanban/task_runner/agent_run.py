@@ -10,6 +10,7 @@
 
 [OUTPUT]
 - KANBAN_CHANNEL: Channel name every kanban run is attributed to.
+- declared_roots: The folders a worker agent is allowed to write in, its workspace first.
 - execute_agent: Runs one task through a freshly built GeneralAgent and returns ``(success, text)``.
 
 [POS]
@@ -33,7 +34,7 @@ from app.services.agent.tool_mount import ExecutionSurface, resolve_agent_mount
 from app.services.kanban.task_runner.usage import record_run_usage
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    from collections.abc import AsyncGenerator, Sequence
 
     from myrm_agent_harness.agent.goals.protocols import GoalProvider
     from myrm_agent_harness.api import KanbanStore
@@ -47,6 +48,14 @@ logger = logging.getLogger(__name__)
 KANBAN_CHANNEL = "kanban"
 
 
+def declared_roots(workspace_root: str | None, extra_roots: Sequence[str]) -> tuple[str, ...]:
+    """The folders the worker may write in: its workspace first (the agent builder takes the first as its workspace), then the task's further repositories.
+
+    A task without a workspace has no folder to write in, whatever its further repositories are.
+    """
+    return (workspace_root, *extra_roots) if workspace_root else ()
+
+
 async def execute_agent(
     store: KanbanStore,
     task: KanbanTask,
@@ -55,6 +64,7 @@ async def execute_agent(
     *,
     acc: _StreamAccumulator,
     workspace_root: str | None = None,
+    extra_roots: Sequence[str] = (),
     goal_provider: GoalProvider | None = None,
 ) -> tuple[bool, str]:
     """Build the worker agent for ``task``, stream it into ``acc`` and return ``(success, text)``.
@@ -169,10 +179,6 @@ async def execute_agent(
         )
         task_user_instructions = f"{task_user_instructions}\n\n{leader_protocol}" if task_user_instructions else leader_protocol
 
-    declared_roots: tuple[str, ...] = ()
-    if workspace_root:
-        declared_roots = (workspace_root,)
-
     from app.core.agent.tool_description_locale import resolve_agent_params_locale
     from app.core.memory.proactive.settings import (
         resolve_conversation_search_enabled,
@@ -201,7 +207,7 @@ async def execute_agent(
         security_config_raw=security_config_raw,
         agent_security_raw=kanban_agent_security_raw,
         channel_name=KANBAN_CHANNEL,
-        declared_allowed_roots=declared_roots,
+        declared_allowed_roots=declared_roots(workspace_root, extra_roots),
         enable_web_search=(user_cfgs.search_is_user_configured and await verify_search_service_available(user_cfgs.search_cfg)),
         enable_web_fetch=resolve_enable_web_fetch(kanban_agent_security_raw),
         kanban_tool_mode="worker",

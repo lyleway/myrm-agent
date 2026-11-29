@@ -72,7 +72,7 @@ def _extract_text_to_type(operation: str) -> str:
     lower_op = norm_op.lower()
     for prefix in ("type:", "type ", "key:", "key ", "hotkey:", "hotkey "):
         if lower_op.startswith(prefix):
-            return norm_op[len(prefix):].strip()
+            return norm_op[len(prefix) :].strip()
     if ":" in norm_op and any(k in lower_op for k in ("type", "input", "write", "text", "key", "hotkey")):
         return norm_op.split(":", 1)[1].strip()
     return ""
@@ -236,16 +236,23 @@ class DesktopControlGate:
             if trust_key:
                 self._session_approved_keys.add(trust_key)
             DesktopApprovalRegistry.record_decision(
-                request_id="", trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="auto_granted", scope=ForegroundPermissionScope.always.value,
+                request_id="",
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="auto_granted",
+                scope=ForegroundPermissionScope.always.value,
             )
             return ForegroundPermissionResult(granted=True, scope=ForegroundPermissionScope.always)
 
         if require_app_approval and trust_key and self._is_denied(trust_key=trust_key, fingerprint=fingerprint):
             logger.info("Desktop approval denied by rule (app=%r op=%r fp=%s)", app_name, operation, fingerprint)
             DesktopApprovalRegistry.record_decision(
-                request_id="", trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="denied_by_rule",
+                request_id="",
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="denied_by_rule",
             )
             return ForegroundPermissionResult(granted=False)
 
@@ -295,39 +302,61 @@ class DesktopControlGate:
             app_id=app_id,
             fingerprint=fingerprint,
         )
-        await sink.emit({
-            "type": AgentEventType.DESKTOP_CONTROL_APPROVAL_REQUEST,
-            "data": {
-                "request_id": request_id, "reason": reason, "operation": operation,
-                "app_name": app_name, "window_title": window_title, "app_id": app_id,
-                "require_app_approval": require_app_approval, "timeout_seconds": timeout_seconds,
-                "fingerprint": fingerprint, "changed_since_last_grant": changed,
-            },
-        })
+        await sink.emit(
+            {
+                "type": AgentEventType.DESKTOP_CONTROL_APPROVAL_REQUEST,
+                "data": {
+                    "request_id": request_id,
+                    "reason": reason,
+                    "operation": operation,
+                    "app_name": app_name,
+                    "window_title": window_title,
+                    "app_id": app_id,
+                    "require_app_approval": require_app_approval,
+                    "timeout_seconds": timeout_seconds,
+                    "fingerprint": fingerprint,
+                    "changed_since_last_grant": changed,
+                },
+            }
+        )
 
         try:
             await asyncio.wait_for(pending.event.wait(), timeout=timeout_seconds)
         except TimeoutError:
             if pending.result is not None:
                 return self._settle_user_decision(
-                    pending=pending, request_id=request_id, trust_key=trust_key,
-                    fingerprint=fingerprint, operation=operation, app_name=app_name,
-                    app_id=app_id, require_app_approval=require_app_approval,
+                    pending=pending,
+                    request_id=request_id,
+                    trust_key=trust_key,
+                    fingerprint=fingerprint,
+                    operation=operation,
+                    app_name=app_name,
+                    app_id=app_id,
+                    require_app_approval=require_app_approval,
                     task_id=effective_task_id,
                 )
             DesktopApprovalRegistry._settle_timeout(request_id)
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="timeout",
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="timeout",
             )
             await emit_withdraw_card(sink, request_id=request_id)
             return ForegroundPermissionResult(granted=False)
 
         result = pending.result or ForegroundPermissionResult(granted=False)
         return self._settle_user_decision(
-            pending=pending, request_id=request_id, trust_key=trust_key,
-            fingerprint=fingerprint, operation=operation, app_name=app_name,
-            app_id=app_id, require_app_approval=require_app_approval, result=result,
+            pending=pending,
+            request_id=request_id,
+            trust_key=trust_key,
+            fingerprint=fingerprint,
+            operation=operation,
+            app_name=app_name,
+            app_id=app_id,
+            require_app_approval=require_app_approval,
+            result=result,
             task_id=effective_task_id,
         )
 
@@ -376,14 +405,22 @@ class DesktopControlGate:
                     )
                     asyncio.create_task(self._envelope_manager.emit_progress(envelope_task_id))
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="granted", scope=decided.scope.value,
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="granted",
+                scope=decided.scope.value,
             )
             return decided
         if pending.decided_by == "user" and trust_key:
             self._denied_session_keys.add(deny_key_for(trust_key=trust_key, fingerprint=fingerprint))
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="denied", reason=pending.deny_reason,
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="denied",
+                reason=pending.deny_reason,
             )
         return decided

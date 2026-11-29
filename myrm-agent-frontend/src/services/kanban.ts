@@ -110,6 +110,8 @@ export interface KanbanTask {
   parent_task_id?: string | null;
   workspace_path?: string | null;
   branch?: string | null;
+  /** Further repositories the task works in besides its working folder, in the order given at creation; fixed once the task exists. */
+  extra_repos?: string[];
   retry_count: number;
   max_retries: number;
   consecutive_failures: number;
@@ -272,6 +274,7 @@ export async function createTask(
     initial_status?: TaskStatus;
     workspace_path?: string;
     branch?: string;
+    extra_repos?: string[];
   },
 ): Promise<KanbanTask> {
   return apiRequest(`/kanban/boards/${boardId}/tasks`, { method: 'POST', body: JSON.stringify(data) });

@@ -142,6 +142,9 @@ class KanbanTask:
     # Workspace isolation — per-task git worktree for parallel coding tasks
     workspace_path: str | None = None
     branch: str | None = None
+    # Further repositories the task spans besides ``workspace_path``. The host decides what a repository is and how the
+    # task works in each; the harness only carries the list.
+    extra_repos: list[str] = field(default_factory=list)
 
     # Goal loop — autonomous multi-turn execution until objective is met
     goal_mode: bool = False
@@ -205,6 +208,7 @@ class KanbanTask:
             "parent_task_id": self.parent_task_id,
             "workspace_path": self.workspace_path,
             "branch": self.branch,
+            "extra_repos": self.extra_repos,
             "goal_mode": self.goal_mode,
             "goal_max_turns": self.goal_max_turns,
             "require_approval": self.require_approval,

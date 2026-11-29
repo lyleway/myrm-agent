@@ -4,6 +4,7 @@
 - myrm_agent_harness.agent.security.engine::evaluate_tool_call (POS: Layers 1–5 of the security architecture. Pure deterministic evaluation — no side effects, no I/O, trivially testable.)
 - myrm_agent_harness.core.security.tool_registry::resolve_permission_type (POS: tool safety registry: the permission type a tool call is judged under)
 - myrm_agent_harness.toolkits.browser.session::DownloadConfig (POS: download settings of a browser session: where files go, how much, and the policy for downloads a page starts)
+- myrm_agent_harness.toolkits.computer_use.types::ImageConstraints, GPT4V_IMAGE_CONSTRAINTS, CLAUDE_OPUS_47_IMAGE_CONSTRAINTS (POS: Shared type definitions consumed by all computer_use submodules.)
 
 [OUTPUT]
 - _should_mount_ask_question_tool: Return True when structured HITL clarification is safe and product-appropriate.
@@ -32,6 +33,7 @@ from pydantic import SecretStr
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.security.types import SecurityConfig
     from myrm_agent_harness.toolkits.browser.session import DownloadConfig
+    from myrm_agent_harness.toolkits.computer_use.types import ImageConstraints
 
     from app.ai_agents.agents import (
         VideoGenerationParams,
@@ -106,7 +108,7 @@ def _media_gateway(gateway_config: dict[str, object] | None) -> ToolGatewayConfi
     return None if gateway_config is None else ToolGatewayConfig.model_validate(gateway_config)
 
 
-def _select_image_constraints(model_name: str) -> object | None:
+def _select_image_constraints(model_name: str) -> ImageConstraints | None:
     """Select optimal ImageConstraints based on model family.
 
     Returns None to use defaults (Claude constraints).

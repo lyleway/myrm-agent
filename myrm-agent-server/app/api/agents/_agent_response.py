@@ -14,6 +14,7 @@ Agent 序列化共享层。被 agent.py / agent_portability.py / templates.py �
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal, cast, get_args
 
 from myrm_agent_harness.backends.profiles.types import AgentProfile
 
@@ -22,11 +23,17 @@ from app.database.dto import (
     AgentMemoryPolicyConfig,
     AgentResponse,
     AgentSessionPolicyConfig,
+    AgentTypeLiteral,
     CommandBindingConfig,
     ModelSelection,
+    SecurityPresetLiteral,
+    SkillConfig,
     normalize_workspace_policy,
 )
 from app.services.agent.agent_service import HIDDEN_SYSTEM_PROMPT
+
+_BusyInputMode = Literal["redirect", "steer", "queue"]
+_BUSY_INPUT_MODES: tuple[_BusyInputMode, ...] = get_args(_BusyInputMode)
 
 
 def _metadata_as_mapping(agent: AgentProfile) -> dict[str, object]:
@@ -55,6 +62,22 @@ def _meta_str_list_or_none(meta: dict[str, object], key: str) -> list[str] | Non
     if isinstance(v, list):
         return [str(x) for x in v]
     return None
+
+
+def _meta_float_or_none(meta: dict[str, object], key: str) -> float | None:
+    v = meta.get(key)
+    return float(v) if isinstance(v, (int, float, str)) else None
+
+
+def _meta_busy_input_mode(meta: dict[str, object]) -> _BusyInputMode | None:
+    v = meta.get("busy_input_mode")
+    return next((mode for mode in _BUSY_INPUT_MODES if mode == v), None)
+
+
+def _response_skill_configs(raw: dict[str, dict[str, object]] | None) -> dict[str, SkillConfig] | None:
+    if raw is None:
+        return None
+    return {skill_id: SkillConfig.model_validate(cfg) for skill_id, cfg in raw.items()}
 
 
 def _meta_dict_or_none(meta: dict[str, object], key: str) -> dict[str, object] | None:
@@ -135,6 +158,7 @@ def _to_agent_response(
     system_prompt = agent.system_prompt
     enabled_tools = _resolve_enabled_builtin_tools(agent)
 
+    # The metadata bag is untyped JSON: the casts below name the shape AgentResponse validates at construction.
     return AgentResponse(
         id=agent.id,
         user_id="local",
@@ -143,12 +167,12 @@ def _to_agent_response(
         avatar_url=agent.avatar,
         home_directory=_meta_str(metadata, "home_directory"),
         is_built_in=agent.built_in,
-        agent_type=metadata.get("agent_type", "individual") or "individual",
+        agent_type=cast(AgentTypeLiteral, metadata.get("agent_type", "individual") or "individual"),
         system_prompt=system_prompt if show_system_prompt else HIDDEN_SYSTEM_PROMPT,
         mcp_ids=_meta_str_list(metadata, "mcp_ids", default=[]),
-        mcp_tool_selections=_meta_dict_or_none(metadata, "mcp_tool_selections"),
+        mcp_tool_selections=cast(dict[str, list[str]] | None, _meta_dict_or_none(metadata, "mcp_tool_selections")),
         skill_ids=agent.skills or [],
-        skill_configs=agent.skill_configs,
+        skill_configs=_response_skill_configs(agent.skill_configs),
         enabled_builtin_tools=enabled_tools,
         browser_source=_meta_str(metadata, "browser_source"),
         dialog_policy=_meta_str(metadata, "dialog_policy"),
@@ -157,7 +181,7 @@ def _to_agent_response(
         suggestion_prompts=_meta_str_list_or_none(metadata, "suggestion_prompts"),
         model_selection=_build_model_selection(agent.model, metadata),
         security_overrides=_meta_dict_or_none(metadata, "security_overrides"),
-        default_security_preset=_meta_str(metadata, "default_security_preset"),
+        default_security_preset=cast(SecurityPresetLiteral | None, _meta_str(metadata, "default_security_preset")),
         subagent_ids=_meta_str_list(metadata, "subagent_ids", default=[]),
         max_iterations=agent.max_iterations,
         workspace_policy=normalize_workspace_policy(metadata.get("workspace_policy")),
@@ -165,9 +189,7 @@ def _to_agent_response(
         session_policy=_response_session_policy(metadata),
         engine_params=_meta_dict_or_none(metadata, "engine_params"),
         is_pareto_preset=bool(metadata.get("is_pareto_preset", False)),
-        cost_reduction_ratio=float(metadata["cost_reduction_ratio"])
-        if metadata.get("cost_reduction_ratio") is not None
-        else None,
+        cost_reduction_ratio=_meta_float_or_none(metadata, "cost_reduction_ratio"),
         openapi_services=_meta_list_or_empty(metadata, "openapi_services"),
         command_bindings=(
             [
@@ -184,11 +206,7 @@ def _to_agent_response(
             else None
         ),
         notify_targets=_meta_list_or_none(metadata, "notify_targets"),
-        busy_input_mode=(
-            _meta_str(metadata, "busy_input_mode")
-            if _meta_str(metadata, "busy_input_mode") in ("redirect", "steer", "queue")
-            else None
-        ),
+        busy_input_mode=_meta_busy_input_mode(metadata),
         cron_post_run_verify=bool(metadata.get("cron_post_run_verify", False)),
         allow_discovery=bool(metadata.get("allow_discovery", True)),
         created_at=agent.created_at or datetime.now(),

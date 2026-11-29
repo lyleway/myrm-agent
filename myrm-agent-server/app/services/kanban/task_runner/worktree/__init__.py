@@ -8,7 +8,7 @@
 - app.services.kanban.task_runner.worktree.workdir_gate (POS: 工作目录过宽时拦住任务的运行入口闸门)
 
 [OUTPUT]
-- resolve_base_dir, resolve_workspace, create_worktree, cleanup_worktree, merge_task_worktree
+- resolve_base_dir, resolve_repos, resolve_workspace, resolve_extra_workspaces, create_worktree, cleanup_worktree, merge_task_worktree
 - hold_for_unlanded_parents, hold_for_unusable_workdir
 - worktree_dir, _sanitize_git_branch, _worktree_branch_name (分支名消毒/唯一化，测试直接引用)
 
@@ -25,6 +25,8 @@ from app.services.kanban.task_runner.worktree.lifecycle import (
     create_worktree,
     merge_task_worktree,
     resolve_base_dir,
+    resolve_extra_workspaces,
+    resolve_repos,
     resolve_workspace,
     worktree_dir,
 )
@@ -39,6 +41,8 @@ __all__ = [
     "hold_for_unusable_workdir",
     "merge_task_worktree",
     "resolve_base_dir",
+    "resolve_extra_workspaces",
+    "resolve_repos",
     "resolve_workspace",
     "worktree_dir",
 ]

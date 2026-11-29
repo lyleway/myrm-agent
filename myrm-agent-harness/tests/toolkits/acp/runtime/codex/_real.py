@@ -7,6 +7,8 @@ server says, which the pool then runs over the transport the agent's contract na
 
 from __future__ import annotations
 
+import asyncio
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -18,6 +20,7 @@ from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
+    AcpErrorCode,
     CliSessionStore,
     PermissionBroker,
     PermissionMode,
@@ -153,9 +156,37 @@ def failure_of(event: RuntimeEvent) -> AcpError:
     return failure
 
 
+def error_code_of(events: list[RuntimeEvent]) -> AcpErrorCode:
+    """The code of the one error a failed turn ends with."""
+    (error,) = errors_of(events)
+    return failure_of(error).code
+
+
+def statuses_of(events: list[RuntimeEvent]) -> list[str]:
+    """The ``status`` of every status update of a turn, in order."""
+    return [str(e.data["status"]) for e in events if e.type is RuntimeEventType.STATUS_UPDATE]
+
+
 def failed_tool_results(events: list[RuntimeEvent]) -> list[RuntimeEvent]:
     return [e for e in events if e.type is RuntimeEventType.TOOL_RESULT and e.data["is_error"]]
 
 
 def ended_cleanly(events: list[RuntimeEvent]) -> bool:
     return not errors_of(events) and types_of(events)[-1] is RuntimeEventType.DONE
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def pid_gone(pid: int) -> bool:
+    """Whether process ``pid`` is gone, given a few seconds to be reaped."""
+    for _ in range(100):
+        if not pid_alive(pid):
+            return True
+        await asyncio.sleep(0.05)
+    return False

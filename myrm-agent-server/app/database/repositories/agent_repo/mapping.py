@@ -10,11 +10,34 @@ AgentRepository mixin: ORM agent -> AgentProfile conversion and engine-params pr
 
 from __future__ import annotations
 
+from typing import TypedDict, cast
+
 from myrm_agent_harness.backends.profiles.types import AgentProfile, CommandBinding
 
 from app.core.memory.adapters.policy import memory_policy_from_dict
 from app.database.dto import normalize_workspace_policy
 from app.database.models import Agent
+
+
+class _StoredCommandBinding(TypedDict, total=False):
+    """One ``command_bindings`` JSON row as ``UpdateMixin`` writes it; ``skill_id`` is the one-skill form of ``skill_ids``."""
+
+    command_name: str
+    skill_ids: list[str]
+    skill_id: str
+    description: str
+    aliases: list[str]
+    instruction: str
+
+
+def _binding_from_row(row: _StoredCommandBinding) -> CommandBinding:
+    return CommandBinding(
+        command_name=row["command_name"],
+        skill_ids=(tuple(row["skill_ids"]) if "skill_ids" in row else (row["skill_id"],) if "skill_id" in row else ()),
+        description=row.get("description", ""),
+        aliases=tuple(row.get("aliases", ())),
+        instruction=row.get("instruction", ""),
+    )
 
 
 class MappingMixin:
@@ -24,13 +47,7 @@ class MappingMixin:
         bindings: list[CommandBinding] | None = None
         if agent.command_bindings:
             bindings = [
-                CommandBinding(
-                    command_name=b["command_name"],
-                    skill_ids=(tuple(b["skill_ids"]) if "skill_ids" in b else (b["skill_id"],) if "skill_id" in b else ()),
-                    description=b.get("description", ""),
-                    aliases=tuple(b.get("aliases", ())),
-                    instruction=b.get("instruction", ""),
-                )
+                _binding_from_row(cast(_StoredCommandBinding, b))
                 for b in agent.command_bindings
                 if isinstance(b, dict) and "command_name" in b and ("skill_ids" in b or "skill_id" in b)
             ]
@@ -48,7 +65,7 @@ class MappingMixin:
                 master_key = MasterKeyProvider.get_master_key()
                 derived_key = ConfigCrypto.derive_key(master_key)
 
-                encrypted_token = gateway_config["auth_token"]
+                encrypted_token = str(gateway_config["auth_token"])
                 # Try to decrypt. If it fails, it might be plaintext (legacy)
                 try:
                     decrypted = ConfigCrypto.decrypt_value(encrypted_token, derived_key)

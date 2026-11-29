@@ -5,7 +5,7 @@ import { workspacePathIssueMessageKey } from '../workspacePathIssue';
 const refused = (field: string, issue: string) => new ApiError('refused', 40001, [{ field, issue }]);
 
 describe('workspacePathIssueMessageKey', () => {
-  it.each(['workspace_dir', 'workspace_path', 'default_workdir', 'allowed_roots'])(
+  it.each(['workspace_dir', 'workspace_path', 'default_workdir', 'allowed_roots', 'extra_repos'])(
     'maps a too-broad folder on the %s field',
     (field) => {
       expect(workspacePathIssueMessageKey(refused(field, 'too_broad'))).toBe('tooBroad');
