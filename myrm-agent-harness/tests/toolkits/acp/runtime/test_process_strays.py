@@ -131,6 +131,7 @@ async def test_a_stop_cancelled_as_it_begins_has_already_signalled_the_agent_and
         for task in asyncio.all_tasks() - before - {stopping}:
             task.cancel()
         await asyncio.gather(stopping, return_exceptions=True)
+        assert stopping.cancelled()  # the cancellation is passed on, never swallowed
 
         async with asyncio.timeout(3):
             returncode = await agent.wait()
@@ -157,6 +158,7 @@ async def test_a_stop_cancelled_in_its_grace_period_ends_what_ignores_the_sigter
         for task in asyncio.all_tasks() - before - {stopping}:
             task.cancel()
         await asyncio.gather(stopping, return_exceptions=True)
+        assert stopping.cancelled()  # the cancellation is passed on, never swallowed
 
         async with asyncio.timeout(3):
             returncode = await agent.wait()
@@ -171,8 +173,9 @@ async def test_a_stop_cancelled_in_its_grace_period_ends_what_ignores_the_sigter
     [
         OSError(errno.EMFILE, "Too many open files"),  # psutil reads /proc/<pid>/stat of every process on Linux
         SystemError("returned a result with an exception set"),  # psutil on macOS, a process reaped mid-read
+        psutil.NoSuchProcess(1),  # the process is gone by the time it is listed or signalled
     ],
-    ids=["os_error", "system_error"],
+    ids=["os_error", "system_error", "no_such_process"],
 )
 async def test_a_failing_walk_or_signal_costs_the_descendants_and_never_the_agent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str, failure: Exception
