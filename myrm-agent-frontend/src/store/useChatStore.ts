@@ -28,7 +28,7 @@ import {
   persistActiveChatNavigationSnapshot,
   resolveInstantChatSnapshot,
 } from './chat/chatSessionInit';
-import { processSuggestions, findAssistantMessageIndex, removeWaitingForTurnStep } from './chat/messageUtils';
+import { processSuggestions, findAssistantMessageIndex, settleStoppedRun } from './chat/messageUtils';
 import { disarmYoloForPreset, normalizeSecurityPreset } from './chat/securityPreset';
 import { postTurnInstruction } from './chat/turnInstruction';
 import { cancelChatTurn, selectChatGenerating } from './chat/serverTurn';
@@ -689,7 +689,7 @@ const useChatStore = create<ChatState>()(
               state.abortController = null;
               state.messageAppeared = true;
               if (currentSessionMessageId) {
-                state.messages = removeWaitingForTurnStep(state.messages, currentSessionMessageId);
+                state.messages = settleStoppedRun(state.messages, currentSessionMessageId);
               }
             });
             return;
@@ -716,7 +716,7 @@ const useChatStore = create<ChatState>()(
           state.abortController = null;
           state.messageAppeared = true;
           if (chatSessionMessageId) {
-            state.messages = removeWaitingForTurnStep(state.messages, chatSessionMessageId);
+            state.messages = settleStoppedRun(state.messages, chatSessionMessageId);
           }
         });
       },

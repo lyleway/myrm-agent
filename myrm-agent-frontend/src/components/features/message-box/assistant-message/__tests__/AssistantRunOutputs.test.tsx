@@ -22,10 +22,12 @@ vi.mock('@/components/features/chat-window/ExecutionPhaseStepper', () => ({
   ),
 }));
 vi.mock('@/components/features/chat-window/EvidenceStageHUD', () => ({
-  EvidenceStageHUD: () => <div data-testid="evidence-hud" />,
+  EvidenceStageHUD: (props: Props) => <div data-testid="evidence-hud" data-loading={String(props.loading)} />,
 }));
 vi.mock('@/components/features/message-box/progress-steps/ProgressSteps', () => ({
-  default: (props: { steps: unknown[] }) => <div data-testid="progress-steps" data-count={props.steps.length} />,
+  default: (props: { steps: unknown[]; loading: boolean }) => (
+    <div data-testid="progress-steps" data-count={props.steps.length} data-loading={String(props.loading)} />
+  ),
 }));
 vi.mock('@/components/features/message-box/SkillManageUndoHintCard', () => ({
   SkillManageUndoHintCard: () => <div data-testid="undo-hint" />,
@@ -141,6 +143,20 @@ describe('AssistantRunOutputs', () => {
     renderOutputs(phased, { loading: true });
     expect(screen.getByTestId('phase-stepper').getAttribute('data-loading')).toBe('false');
   });
+
+  it.each([
+    [true, true, 'true'],
+    [true, false, 'false'],
+    [false, true, 'false'],
+  ])(
+    'streams the evidence HUD and the step list only for the latest answer (chat loading %s, latest %s: %s)',
+    (loading, isLast, expected) => {
+      renderOutputs({ progressSteps: [{ step_key: 'searching' }] }, { loading, isLast });
+
+      expect(screen.getByTestId('evidence-hud').getAttribute('data-loading')).toBe(expected);
+      expect(screen.getByTestId('progress-steps').getAttribute('data-loading')).toBe(expected);
+    },
+  );
 
   it('lists the steps of the message, or the copy in its metadata', () => {
     renderOutputs({ progressSteps: [], metadata: { progressSteps: [{ step_key: 'a' }, { step_key: 'b' }] } });

@@ -29,6 +29,7 @@ vi.mock('../handlerDeps', () => ({
     PTC_NOTIFY: 'ptc_notify',
   },
   findAssistantMessageIndex: mockFindAssistantMessageIndex,
+  withRunCancelledStep: vi.fn((steps: unknown[] | undefined) => steps ?? []),
   getUserFriendlyError: vi.fn(async () => ({ message: 'Error', hint: undefined })),
   releaseInspectorControls: (chatId: string) => mockReleaseTurnInspectorControls(chatId),
   isStreamForOpenChat: vi.fn(() => true),

@@ -30,6 +30,7 @@ export {
   ensureAssistantStreamMessage,
   clearAssistantDraft,
   discardStreamedDraft,
+  withRunCancelledStep,
 } from '../../messageUtils';
 export {
   isMemoryRecallToolName,
