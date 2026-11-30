@@ -12,8 +12,10 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MINIMUM_SERVER_VERSION
-from myrm_agent_harness.toolkits.acp.types import AcpErrorCode
+from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig
 from tests.toolkits.acp._stores import RecordingStore
 from tests.toolkits.acp.runtime.codex._real import (
     ended_cleanly,
@@ -266,3 +268,41 @@ async def test_a_subscription_agent_logs_in_with_nothing(tmp_path: Path, workspa
 
     assert server.received("account/login/start") == []
     assert server.starts()[0]["argv"] == ["app-server"]
+
+
+# -- a command that cannot be started ----------------------------------------------------------------------------------
+
+
+async def test_a_batch_file_that_cannot_take_its_arguments_is_refused_and_not_reported_as_not_installed(
+    tmp_path: Path, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(windows_launch, "IS_WIN", True)
+    agent = tmp_path / "R&D" / "codex.cmd"
+    agent.parent.mkdir()
+    agent.write_text("@echo off\r\n", encoding="utf-8")
+    pool = RuntimePool(max_concurrent=1)
+    pool.register("codex", RuntimeConfig(backend_type="app_server", command=str(agent), timeout_seconds=30))
+    try:
+        events = await run_turn(pool, workspace)
+    finally:
+        await pool.close_all()
+
+    (error,) = errors_of(events)
+    failure = failure_of(error)
+    assert failure.code is AcpErrorCode.PROCESS_CRASHED
+    assert not failure.retryable
+    assert failure.message.startswith("codex.cmd is a batch file and cmd.exe would read '&'")
+
+
+async def test_a_command_that_is_not_installed_is_still_the_not_installed_guidance(
+    tmp_path: Path, workspace: Path
+) -> None:
+    pool = RuntimePool(max_concurrent=1)
+    pool.register("codex", RuntimeConfig(backend_type="app_server", command=str(tmp_path / "gone"), timeout_seconds=30))
+    try:
+        events = await run_turn(pool, workspace)
+    finally:
+        await pool.close_all()
+
+    (error,) = errors_of(events)
+    assert failure_of(error).code is AcpErrorCode.BACKEND_NOT_FOUND

@@ -8,7 +8,8 @@ name: Harness CLI contract
 # that refuses older ones, so what is tested and what is accepted cannot drift apart. The checks that need no model gate
 # everything, and so does the login a person runs in a terminal: each CLI's own login is started in a real terminal
 # as a named account on Linux, macOS and Windows and must reach its sign-in step without touching the user's home.
-# So does the first install: each agent is installed through the managed toolchain on Linux and macOS, on a PATH with
+# On Windows the launch is held too: the bare name of each CLI must start what its npm shim runs, and the characters
+# cmd.exe reads as commands must reach a program as they were given. So does the first install: each agent is installed through the managed toolchain on Linux and macOS, on a PATH with
 # no Node and no agent of its own, and must then be found and start.
 # The real turns need provider credentials:
 # they run where the repository has CONTRACT_*_API_KEY secrets (dedicated keys with a provider-side spend limit) and
@@ -321,6 +322,11 @@ jobs:
 
       - name: Run the terminal login contract
         run: uv run --no-sync pytest -m integration -q -ra --tb=short tests/toolkits/acp/test_real_cli_terminal_login.py
+
+      # The launch rules act only on Windows, where the CLIs installed above are npm shims they have to start.
+      - name: Run the Windows launch contract
+        if: runner.os == 'Windows'
+        run: uv run --no-sync pytest -m integration -q -ra -rP --tb=short tests/toolkits/acp/test_real_cli_windows_launch.py
 
   toolchain-install:
     name: First install on ${{ matrix.os }}
