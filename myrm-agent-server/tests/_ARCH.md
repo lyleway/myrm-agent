@@ -434,6 +434,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/approvals/test_registry_concurrency.py` | 集成 | 生产同构 SQLite（WAL + 延迟 BEGIN 升级写锁）上的并发定案：批准与拒绝同时、TTL 清理与点击同时，每条被扣留回复恰好定案并收尾一次，落败方读到已定案状态而不是 `database is locked`；其他写入不断提交时，续跑的浏览器接管结算每次都成功 |
 | `services/approvals/test_registry_digest_sync.py` | 集成 | 定案后运行摘要的待审批计数与审批一致：TTL 清理后没有运行的聊天（多个聊天各自）回到空闲，在跑的会话回到 running，没有聊天的审批不发起同步；续跑时结算浏览器接管审批后，暂停的运行回到 running 且待审批为 0；待审批计数、全局列表与背景成长列表对「什么算待审批」一致（无 thread 的后台成长草稿只出现在成长列表，不计数、不进全局列表） |
 | `services/approvals/test_registry_channel_push.py` | 集成 | 审批创建时推给 IM 会话对端的卡片：本机 Telegram 带批准/拒绝按钮，托管路由与点不动的渠道只带「打开应用」提示，按所有者语言出，会话键的纪元后缀不进对端地址，请求载荷（工具参数）不外泄；被扣留回复不推（只经通知分发器发给 owner）、网页会话与非待审批记录不推；推送失败不影响审批落库 |
+| `services/approvals/test_settled_payload.py` | 单元 | 外部 Agent 权限请求被人决定后的 payload（不碰数据库）：编辑并进普通字段且不改入参，`rule_offer` / `rule_granted` 写不进编辑，授予只在记录带提议且人采纳时记下，编辑种不出提议，理由去空白、截到上限、没有就不记 |
 | `core/notifications/test_approval_card.py` | 单元 | 审批通知卡片：草稿正文预览（截断/附件摘要/自动发送提示/剩余时间）不含内部标识与链接，仅发送留在本机的 Telegram 带批准/拒绝按钮（托管路由与其他渠道提示打开应用），按用户语言渲染 |
 | `channels/reliability/test_inbound_replay.py` | 集成 | 入站日志的重放保真：按生产路径（回合开始写日志条目 → SQLite → 网关启动恢复 → 路由闸门）走一遍，重放回来的消息与原消息逐字段相等（仅多出 `is_recovery` 标记）；交给真实的 `_handle_merged` 后，到达回合的消息仍带着附件、引用回复、群上下文、发送者与发送时间，日志条目被确认且不重复写；无聊天标识的消息仍无；控制面转发重放后仍带着它的身份；yolo 窗口不跨重启；本地文件已不存在的附件有 url 则保留 url、否则从附件里去掉并在正文里点名；无法解码的条目不拖垮其后的条目；另一种列结构的表在打开时重建，日志继续可用 |
 | `channels/reliability/test_inbound_replay_merging.py` | 集成 | 重放经过会话闸门的合并：同一聊天的两条重放合并成一个回合，回合带着两条日志条目，经真实闸门、`_handle_merged` 与 SQLite 日志走完后两个条目都被确认；重放与实时消息不合并，按到达顺序各占一个回合（两种先后顺序），实时消息不带条目 |
