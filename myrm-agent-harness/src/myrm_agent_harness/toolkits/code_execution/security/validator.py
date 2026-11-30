@@ -2,16 +2,15 @@
 
 All checks return a ``ValidationResult`` with structured error information.
 
-Path security is a whitelist of zones (``_get_allowed_paths``) with ``FORBIDDEN_PATHS`` refused wherever they lie.
-The permission engine judges the paths of the file tools; for a shell command it judges the threats it carries and
+Path security is a whitelist of zones (``path_zones.get_allowed_paths``) with ``FORBIDDEN_PATHS`` refused wherever they
+lie. The permission engine judges the paths of the file tools; for a shell command it judges the threats it carries and
 the protected instruction files it writes, not where the paths it names land. The path stage of ``validate_command``
 is therefore the zone gate of the local executor's bash channel.
 
 [INPUT]
-- core.paths::get_context_root (POS: Foundation-layer path roots)
-- core.security.path::is_within_boundary (POS: Path security domain, the single import surface for path protection rules)
 - security.blacklist::DANGEROUS_MODULES, DANGEROUS_MODULES_REASONS (POS: Security blacklists for code execution)
 - security.path_operands::path_operands, UNREAD_PATHS (POS: The paths of a bash command for the workspace whitelist and the read-only classifier)
+- security.path_zones::get_allowed_paths, is_forbidden_path, is_in_a_zone (POS: The zones a command or a file path may land in)
 - security.shell_command_analyzer::analyze_command, ThreatLevel (POS: Unified security analysis for shell commands)
 
 [OUTPUT]
@@ -24,50 +23,27 @@ is therefore the zone gate of the local executor's bash channel.
 Unified security validator for code execution.
 """
 
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-from myrm_agent_harness.core.paths import get_context_root
-from myrm_agent_harness.core.security.path import is_within_boundary
 from myrm_agent_harness.toolkits.code_execution.security.blacklist import (
     DANGEROUS_MODULES,
     DANGEROUS_MODULES_REASONS,
 )
 from myrm_agent_harness.toolkits.code_execution.security.path_operands import UNREAD_PATHS, path_operands
+from myrm_agent_harness.toolkits.code_execution.security.path_zones import (
+    get_allowed_paths,
+    is_forbidden_path,
+    is_in_a_zone,
+)
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     ThreatLevel,
 )
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     analyze_command as _analyze_shell_threats,
 )
-
-FORBIDDEN_PATHS: frozenset[str] = frozenset(
-    {
-        "~/.ssh",
-        "~/.gnupg",
-        "~/.gpg",
-        "~/.aws",
-        "~/.config/gcloud",
-        "~/.azure",
-        "/etc/shadow",
-        "/etc/passwd",
-        "/proc",
-        "/sys",
-    }
-)
-
-
-def _is_forbidden_path(path_str: str) -> bool:
-    """Check if a path falls under any FORBIDDEN_PATHS entry."""
-    normalized = os.path.realpath(os.path.expanduser(os.path.expandvars(path_str)))
-    for fp in FORBIDDEN_PATHS:
-        normalized_fp = os.path.realpath(os.path.expanduser(os.path.expandvars(fp)))
-        if is_within_boundary(normalized, normalized_fp):
-            return True
-    return False
 
 
 @dataclass
@@ -121,86 +97,6 @@ def is_module_allowed(module_name: str) -> bool:
 # Command validation
 # ============================================================
 
-# The one device file the path guard lets through by name: writes to it are dropped and reads return EOF, so
-# a redirect such as ``cmd > /dev/null 2>&1`` or ``cmd < /dev/null`` neither exposes nor changes anything.
-_DISCARD_DEVICE = Path("/dev/null")
-
-# Names under these roots can stand for an object of whichever process opens them: ``/dev/stderr`` is
-# ``/proc/self/fd/2`` and ``/proc/self/cwd`` is a working directory. Resolving one follows the descriptors of the
-# process that validates, not those of the command, so a test run that captures stderr into a file in /tmp would
-# find ``/dev/stderr`` inside the /tmp zone.
-_PROCESS_ROOTS = (Path("/dev"), Path("/proc"))
-
-
-def _get_allowed_paths(
-    workspace_path: Path | None = None,
-    additional_paths: list[Path] | None = None,
-) -> list[Path]:
-    """Build the list of allowed paths (strict session isolation).
-
-    Allows access to:
-    1. Current session workspace directory
-    2. Explicitly allowed additional paths (e.g. skill directories)
-    3. /workspace (container-isolated)
-    4. /tmp (temporary files)
-    5. The context root in effect, so an agent reading its own offloaded context is not blocked
-    6. /dev/null, the sink and empty source of shell redirections (no other device file)
-
-    Args:
-        workspace_path: Current session workspace directory.
-        additional_paths: Extra allowed paths.
-
-    Returns:
-        List of allowed paths.
-    """
-    allowed: list[Path] = []
-
-    if workspace_path:
-        allowed.append(workspace_path.resolve())
-
-    if additional_paths:
-        for path in additional_paths:
-            allowed.append(path.resolve())
-
-    allowed.append(Path("/workspace"))
-    allowed.append(Path("/tmp"))
-    allowed.append(Path(get_context_root()))
-    allowed.append(_DISCARD_DEVICE)
-
-    return allowed
-
-
-def _is_process_alias(resolved: Path, spelled: Path) -> bool:
-    """Whether ``spelled`` is a name under /dev or /proc that ``resolved`` has left, such as ``/dev/stderr``."""
-    named = Path(os.path.abspath(spelled))
-    return any(named.is_relative_to(root) and not resolved.is_relative_to(root) for root in _PROCESS_ROOTS)
-
-
-def _is_inside(resolved: Path, allowed: Path, spelled: Path) -> bool:
-    """Whether ``resolved``, where ``spelled`` leads, lies inside the ``allowed`` root.
-
-    The discard device is allowed by name: ``/dev/stdin`` resolves to it whenever the process's stdin is
-    /dev/null, and letting that alias through would make the verdict depend on how the process was started
-    instead of on the path the command names.
-    """
-    if allowed == _DISCARD_DEVICE and spelled.name != _DISCARD_DEVICE.name:
-        return False
-    try:
-        resolved.relative_to(allowed.resolve())
-    except ValueError:
-        return False
-    return True
-
-
-def _is_in_a_zone(resolved: Path, spelled: Path, zones: list[Path]) -> bool:
-    """Whether the name ``spelled``, which resolves to ``resolved``, lies inside one of the ``zones``.
-
-    An alias of the validating process's own descriptors is inside no zone wherever it points, for the same
-    reason the discard device passes by name: the verdict is about the name the command uses.
-    """
-    return not _is_process_alias(resolved, spelled) and any(_is_inside(resolved, zone, spelled) for zone in zones)
-
-
 _GLOB_CHARACTERS = re.compile(r"[*?]")
 
 
@@ -229,7 +125,7 @@ def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None
     A glob is judged by the directory in front of it. A relative path with ``..`` is resolved from *base*, the
     directory the command starts in (the process's own directory when None).
     """
-    if _is_forbidden_path(path_str):
+    if is_forbidden_path(path_str):
         return False
 
     try:
@@ -243,7 +139,7 @@ def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None
             return True
 
         spelled = path if base is None else base / path
-        return _is_in_a_zone(spelled.resolve(), spelled, allowed_paths)
+        return is_in_a_zone(spelled.resolve(), spelled, allowed_paths)
     except Exception:
         return False
 
@@ -345,7 +241,7 @@ def validate_command(
             return ValidationResult(is_safe=False, reason=UNREAD_PATHS, blocked_item="path expansion limit")
 
         if operands.paths:
-            allowed_paths = _get_allowed_paths(workspace_path, additional_paths)
+            allowed_paths = get_allowed_paths(workspace_path, additional_paths)
 
             for path in operands.paths:
                 mcp_reason = _mcp_virtual_path_blocked_reason(path)
@@ -403,7 +299,7 @@ def validate_path(
     path_str = str(path)
     path_obj = Path(path) if isinstance(path, str) else path
 
-    if _is_forbidden_path(path_str):
+    if is_forbidden_path(path_str):
         return ValidationResult(
             is_safe=False,
             reason=f"Access denied: {path}. Path is in a forbidden security zone.",
@@ -411,13 +307,13 @@ def validate_path(
         )
 
     if allowed_dirs is None:
-        allowed_dirs = _get_allowed_paths()
+        allowed_dirs = get_allowed_paths()
 
     if not path_obj.is_absolute() and ".." not in path_str:
         return ValidationResult(is_safe=True)
 
     try:
-        if _is_in_a_zone(path_obj.resolve(), path_obj, allowed_dirs):
+        if is_in_a_zone(path_obj.resolve(), path_obj, allowed_dirs):
             return ValidationResult(is_safe=True)
     except (OSError, RuntimeError, ValueError) as e:
         return ValidationResult(

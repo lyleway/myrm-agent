@@ -276,7 +276,7 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 
 ### 3.3 统一安全验证器
 
-**位置**：`toolkits/code_execution/security/validator.py`
+**位置**：`toolkits/code_execution/security/validator.py`（白名单目录、`FORBIDDEN_PATHS` 与落点判定在同目录的 `path_zones.py`）
 
 提供统一的 `ValidationResult` 返回类型和模块、命令、路径验证 API：
 

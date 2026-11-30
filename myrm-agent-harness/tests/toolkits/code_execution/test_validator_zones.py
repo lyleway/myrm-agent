@@ -18,9 +18,11 @@ from myrm_agent_harness.toolkits.code_execution import create_executor
 from myrm_agent_harness.toolkits.code_execution.executors.local.executor import LocalExecutor
 from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionContext
 from myrm_agent_harness.toolkits.code_execution.security import validator as validator_module
+from myrm_agent_harness.toolkits.code_execution.security.path_zones import (
+    get_allowed_paths,
+    is_in_a_zone,
+)
 from myrm_agent_harness.toolkits.code_execution.security.validator import (
-    _get_allowed_paths,
-    _is_in_a_zone,
     _is_path_allowed,
     validate_command,
     validate_path,
@@ -133,17 +135,17 @@ class TestWholeValidatorRefusesThem:
 class TestWhereAGlobAndADotDotLand:
     @pytest.mark.parametrize("path", ["/*", "/", "//", "/e*", "/etc/*", "/*/passwd"])
     def test_a_glob_in_front_of_the_root_or_a_system_directory_is_refused(self, path: str, places: Places) -> None:
-        assert not _is_path_allowed(path, _get_allowed_paths(workspace_path=places.workspace))
+        assert not _is_path_allowed(path, get_allowed_paths(workspace_path=places.workspace))
 
     @pytest.mark.parametrize("path", ["/tmp/*", "/tmp/a*/b", "*.py", "src/*"])
     def test_a_glob_below_a_zone_is_judged_by_the_directory_in_front_of_it(self, path: str, places: Places) -> None:
-        assert _is_path_allowed(path, _get_allowed_paths(workspace_path=places.workspace))
+        assert _is_path_allowed(path, get_allowed_paths(workspace_path=places.workspace))
 
     def test_dot_dot_is_resolved_from_the_workspace_not_from_the_process(
         self, places: Places, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.chdir(places.workspace.parent)
-        allowed = _get_allowed_paths(workspace_path=places.workspace)
+        allowed = get_allowed_paths(workspace_path=places.workspace)
 
         assert _is_path_allowed("sub/..", allowed, places.workspace)
         assert _is_path_allowed("../ws", allowed, places.workspace)
@@ -196,13 +198,13 @@ class TestANameOfTheValidatingProcessIsJudgedByTheName:
         "name", ["/dev/stderr", "/dev/stdout", "/dev/fd/2", "/proc/self/fd/2", "/proc/self/cwd/x", "/dev/../dev/stderr"]
     )
     def test_a_name_that_resolves_out_of_dev_or_proc_is_inside_no_zone(self, name: str, places: Places) -> None:
-        assert not _is_in_a_zone(places.workspace / "captured", Path(name), [places.workspace])
+        assert not is_in_a_zone(places.workspace / "captured", Path(name), [places.workspace])
 
     def test_a_name_that_stays_under_its_root_is_judged_by_where_it_lies(self) -> None:
         zone = Path("/dev/zone")
 
-        assert _is_in_a_zone(zone / "x", zone / "x", [zone])
-        assert not _is_in_a_zone(Path("/dev/fd/2"), Path("/dev/stderr"), [Path("/tmp")])
+        assert is_in_a_zone(zone / "x", zone / "x", [zone])
+        assert not is_in_a_zone(Path("/dev/fd/2"), Path("/dev/stderr"), [Path("/tmp")])
 
     @pytest.mark.parametrize("name", ["/dev/stderr", "/dev/fd/2"])
     def test_every_entry_point_refuses_a_descriptor_that_points_into_a_zone(
@@ -215,7 +217,7 @@ class TestANameOfTheValidatingProcessIsJudgedByTheName:
             return captured if os.path.normpath(self) == name else real_resolve(self, strict=strict)
 
         monkeypatch.setattr(Path, "resolve", descriptor_in_a_zone)
-        allowed = _get_allowed_paths(workspace_path=places.workspace)
+        allowed = get_allowed_paths(workspace_path=places.workspace)
 
         assert not validate_command(f"echo hi 2>{name}", workspace_path=places.workspace).is_safe
         assert not _is_path_allowed(name, allowed)
