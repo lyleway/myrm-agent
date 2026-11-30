@@ -42,8 +42,8 @@ from myrm_agent_harness.agent.middlewares.tooling._runtime_tool_governance impor
 from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
 from myrm_agent_harness.agent.skills.mcp.cache_policy import get_cache_buckets
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint, MCPIPCRequest
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import read_only_policy_error, script_file_policy_error
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint, MCPIPCRequest
 from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
 from myrm_agent_harness.agent.skills.runtime.registry import SkillRegistry
 from myrm_agent_harness.agent.sub_agents.builder import filter_tools

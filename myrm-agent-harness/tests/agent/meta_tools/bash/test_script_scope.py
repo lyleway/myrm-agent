@@ -1,0 +1,183 @@
+"""The scope the IPC server of an inline script starts with (PTC repair roadmap T1b).
+
+[INPUT]
+- myrm_agent_harness.agent.meta_tools.bash._executor.executor::BashExecutor (POS: builds the scope of the IPC server an execution starts)
+- myrm_agent_harness.core.context_vars (POS: the tool call id of the running call, and the calls a person approved)
+- tests.support.ptc_script_tool (POS: serves a tool under a skill name, writes the script that calls it)
+
+[OUTPUT]
+- Tests of the tool set the scope fixes from the script's code, and of the approval and call id it carries.
+
+[POS]
+The server enforces the scope it is given and the script cannot restate it, so this is where the approval stage's
+reading of the script and a person's approval reach the gates that run per call.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from unittest.mock import MagicMock, patch
+
+from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExecutor
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
+from myrm_agent_harness.core.context_vars import (
+    approve_script_call,
+    approved_script_calls_var,
+    current_tool_call_id_var,
+    scoped_value,
+)
+from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
+from tests.support.ptc_script_tool import connected_script_tool, script_calling
+
+_RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
+_PREPARE = "myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin"
+
+
+def _executor() -> BashExecutor:
+    return BashExecutor(MagicMock(), enable_skill_execution=False)
+
+
+class TestTheToolsTheCodeNames:
+    def test_they_are_the_prefixed_names_the_approval_stage_resolved(self) -> None:
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
+            names = BashExecutor._script_tools(script_calling("mcp_demo_skill", "list_items"))
+
+        assert names == frozenset({tool})
+
+    def test_an_import_alone_names_a_tool(self) -> None:
+        with (
+            connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as called,
+            connected_script_tool("mcp_other_skill", "other", "search", _RECORD, {}) as imported,
+        ):
+            names = BashExecutor._script_tools(
+                "from skills.mcp_demo_skill import _list_items\nfrom skills.mcp_other_skill import _search\n_list_items()\n"
+            )
+
+        assert names == frozenset({called, imported})
+
+    def test_the_whitespace_around_the_command_does_not_change_the_reading(self) -> None:
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
+            names = BashExecutor._script_tools(f"\n  {script_calling('mcp_demo_skill', 'list_items')}  \n")
+
+        assert names == frozenset({tool})
+
+    def test_a_program_the_host_cannot_read_whole_names_no_set_so_the_server_cannot_limit_it(self) -> None:
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}):
+            names = BashExecutor._script_tools(
+                "import os\nfrom skills.mcp_demo_skill import _list_items\nos.system('id')"
+            )
+
+        assert names is None
+
+    def test_a_skill_nobody_answers_to_names_no_tool(self) -> None:
+        assert BashExecutor._script_tools(script_calling("mcp_ghost_skill", "haunt")) == frozenset()
+
+
+class TestTheScopeOfARun:
+    def test_it_carries_the_id_of_the_call_that_runs_the_script(self) -> None:
+        token = current_tool_call_id_var.set("bash-7")
+        try:
+            scope = _executor()._caller_scope("s1", "/ws")
+        finally:
+            current_tool_call_id_var.reset(token)
+
+        assert scope.tool_call_id == "bash-7"
+
+    def test_it_says_a_person_approved_the_script_only_when_one_did(self) -> None:
+        executor = _executor()
+        with scoped_value(approved_script_calls_var, set()):
+            token = current_tool_call_id_var.set("bash-7")
+            try:
+                before = executor._caller_scope("s1", "/ws").script_approved
+                approve_script_call("bash-7")
+                after = executor._caller_scope("s1", "/ws").script_approved
+                current_tool_call_id_var.set("bash-8")
+                other_call = executor._caller_scope("s1", "/ws").script_approved
+            finally:
+                current_tool_call_id_var.reset(token)
+
+        assert (before, after, other_call) == (False, True, False)
+
+    def test_a_run_nobody_approved_anything_in_has_no_approval(self) -> None:
+        token = current_tool_call_id_var.set("bash-7")
+        try:
+            scope = _executor()._caller_scope("s1", "/ws")
+        finally:
+            current_tool_call_id_var.reset(token)
+
+        assert scope.script_approved is False
+
+
+@asynccontextmanager
+async def _serving(scopes: list[CallerScope]) -> AsyncIterator[None]:
+    endpoint = IPCEndpoint(socket_path="/tmp/e.sock", tcp_port=0, auth_token="tok", trace_nonce="nonce-1")
+
+    @asynccontextmanager
+    async def fake_endpoint(scope: CallerScope) -> AsyncIterator[IPCEndpoint]:
+        scopes.append(scope)
+        yield endpoint
+
+    with patch(f"{_PREPARE}.mcp_ipc_endpoint", fake_endpoint):
+        yield
+
+
+def _skill_executor(*, saved: bool) -> MagicMock:
+    skill_executor = MagicMock()
+    skill_executor.detect_skill_in_command.return_value = (not saved, None if saved else "demo")
+    skill_executor.detect_skill_in_script.return_value = (True, "demo")
+    prepared = MagicMock(prepared_code="x", user_code="x", mcp_config=[MagicMock()])
+    skill_executor.prepare_for_execution.return_value = prepared
+    skill_executor.prepare_script_for_execution.return_value = prepared
+    return skill_executor
+
+
+class TestTheServerOfAnExecution:
+    async def test_an_inline_script_starts_a_server_limited_to_the_tools_its_code_names(self) -> None:
+        executor = _executor()
+        executor._enable_skill_execution = True
+        executor._skill_executor = _skill_executor(saved=False)
+        scopes: list[CallerScope] = []
+        command = script_calling("mcp_demo_skill", "list_items")
+
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
+            async with _serving(scopes), AsyncExitStack() as stack:
+                await executor._prepare_execution(command, executor._caller_scope("s1", "/ws"), stack)
+
+        (scope,) = scopes
+        assert scope.script_tools == frozenset({tool})
+        assert scope.script_file is False
+
+    async def test_a_saved_script_starts_a_server_that_refuses_every_tool_and_names_no_set(self) -> None:
+        executor = _executor()
+        executor._enable_skill_execution = True
+        executor._skill_executor = _skill_executor(saved=True)
+        scopes: list[CallerScope] = []
+
+        with patch(f"{_PREPARE}.resolve_saved_script", return_value=MagicMock(source="import x")):
+            async with _serving(scopes), AsyncExitStack() as stack:
+                await executor._prepare_execution("python3 probe.py", executor._caller_scope("s1", "/ws"), stack)
+
+        (scope,) = scopes
+        assert scope.script_file is True
+        assert scope.script_tools is None
+
+    async def test_an_unreadable_inline_script_starts_a_server_with_no_set_and_no_approval(self) -> None:
+        executor = _executor()
+        executor._enable_skill_execution = True
+        executor._skill_executor = _skill_executor(saved=False)
+        scopes: list[CallerScope] = []
+
+        with scoped_value(approved_script_calls_var, set()):
+            token = current_tool_call_id_var.set("bash-7")
+            try:
+                async with _serving(scopes), AsyncExitStack() as stack:
+                    await executor._prepare_execution(
+                        "import os\nos.system('id')", executor._caller_scope("s1", "/ws"), stack
+                    )
+            finally:
+                current_tool_call_id_var.reset(token)
+
+        (scope,) = scopes
+        assert scope.script_tools is None
+        assert scope.script_approved is False

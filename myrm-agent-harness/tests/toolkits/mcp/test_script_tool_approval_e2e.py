@@ -33,7 +33,7 @@ import pytest_asyncio
 from langchain_core.messages import ToolCall
 
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
-from myrm_agent_harness.agent.security.ptc_verifier import extract_ptc_intent
+from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
 from myrm_agent_harness.agent.skills.mcp.core_generator import mcp_skill_generator
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
@@ -153,9 +153,9 @@ def test_every_generated_skill_is_recognized_as_a_script_skill(served: Served) -
         command = f'python -c "from skills.{skill.name} import _read_only; _read_only()"'
 
         assert SkillExecutor().detect_skill_in_command(command) == (True, skill.name)
-        intent = extract_ptc_intent(command)
-        assert intent is not None
-        assert intent[:2] == (skill.name, "read_only")
+        script = extract_ptc_script(command)
+        assert script is not None
+        assert script.tools == ((skill.name, "read_only"),)
 
 
 @pytest.mark.parametrize("server_index", [0, 1], ids=["first-skill", "skill-renamed-for-a-collision"])

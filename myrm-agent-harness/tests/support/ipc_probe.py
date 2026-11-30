@@ -1,7 +1,7 @@
 """The MCP IPC server's own request handler, with a recording stand-in for the proxy behind it.
 
 [INPUT]
-- myrm_agent_harness.agent.skills.mcp.ipc_proxy::MCPIPCServer, CallerScope (POS: PTC IPC backbone: wire types and the server)
+- myrm_agent_harness.agent.skills.mcp.ipc_proxy::MCPIPCServer, ipc_types::CallerScope (POS: PTC IPC backbone: the server and the scope it serves)
 - myrm_agent_harness.agent.skills.mcp.ipc_call_budget::CallBudget (POS: Admission control of the MCP IPC server, kept apart from the transport so the limits can be reasoned about (and tested) without a socket.)
 
 [OUTPUT]
@@ -20,7 +20,8 @@ import json
 from pathlib import Path
 
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 
 
 class RecordingService:

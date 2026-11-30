@@ -23,6 +23,8 @@ introducing forbidden dependencies (e.g. toolkits/ → agent/).
 - current_tool_call_id_var: The call the tool body is running inside (set by the tool-call middleware)
 - approval_notes_var: The human's notes on this run's approvals, keyed by tool call id
 - publish_approval_notes / stash_approval_note / claim_approval_note: the note hand-off
+- publish_approved_script_calls / approve_script_call / is_script_call_approved: which bash calls a person approved to
+  run a script that calls MCP tools
 - SourceIndexer / source_indexer_var: The run's source numbering. A tool numbers the sources of its result with it,
   so the number the model reads is the index of the card the stream issues for that source
 - scoped_value: Bind a ContextVar for a ``with`` block and restore what it held on exit
@@ -166,6 +168,31 @@ def claim_approval_note(call_id: str) -> str:
     if store is None:
         return ""
     return store.pop(call_id, "")
+
+
+# The bash calls whose script a person approved, by tool call id. The approval step writes an id when a person
+# approves a script that calls MCP tools; the bash tool reads it to tell the script's IPC server that a payment the
+# script makes was approved. A mutable set for the same reason as the notes: the approval and the tool run in
+# different copies of the context. Only a person's approval writes here: not the allowlist, not YOLO, not a reviewer.
+approved_script_calls_var: ContextVar[set[str] | None] = ContextVar("approved_script_calls", default=None)
+
+
+def publish_approved_script_calls() -> None:
+    """Open this run's set of approved script calls. Called once per run, before the graph streams."""
+    approved_script_calls_var.set(set())
+
+
+def approve_script_call(call_id: str) -> None:
+    """Record that a person approved the script of the bash call ``call_id``. A no-op outside a run."""
+    approved = approved_script_calls_var.get()
+    if approved is not None and call_id:
+        approved.add(call_id)
+
+
+def is_script_call_approved(call_id: str) -> bool:
+    """Whether a person approved the script of the bash call ``call_id``."""
+    approved = approved_script_calls_var.get()
+    return approved is not None and call_id in approved
 
 
 # Numbers a source for the model. Tools print a number in front of each source of their result before the stream

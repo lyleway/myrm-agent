@@ -1,21 +1,21 @@
-"""The prompt layer of a PTC script's first call: the route gate, write semantics, human-only refusal and spend guard.
+"""The prompt layer of a PTC script: the route gate, write semantics, human-only refusal and spend.
 
-A script is approved before it runs, and the approval stage reads its first call (``extract_ptc_intent``). That reading
-is a prompt layer, not the enforcement point: the IPC server judges every call of the script (``test_ipc_path_floor.py``,
-``test_ipc_spend_gate.py``). What it owes is not to ask a person about a call the server will refuse, not to read a
-command no server will ever see, and to keep the code of the ask it does put to a person. Every command here is a real
-script shape, run through the real engine, router, extractor and skill registry.
+A script is approved before it runs, and the approval stage reads every call its code makes (``extract_ptc_script``).
+That reading is a prompt layer, not the enforcement point: the IPC server judges every call of the script
+(``test_ipc_path_floor.py``, ``test_ipc_spend_gate.py``). What it owes is not to ask a person about a call the server
+will refuse, not to read a command no server will ever see, to keep the code of the ask it does put to a person, and to
+leave a payment with a person. Every command here is a real script shape, run through the real engine, router, reader
+and skill registry.
 
 [INPUT]
 - myrm_agent_harness.agent.middlewares.approval.batch_processor::evaluate_tool_batch (POS: approval verdicts and cards)
 - tests.support.ptc_script_tool (POS: serves a tool under a skill name, writes the script that calls it)
-- tests.support.floor_hits::floor_hit_count (POS: reads the counter of a guard's own decisions)
 
 [OUTPUT]
-- Tests of the route gate, the path verdict of the first call, and the spend DENY.
+- Tests of the route gate, the path verdict of the script's calls, and the payment that waits for a person.
 
 [POS]
-Guards the static half of PTC repair roadmap items R9 (route-aware path gate) and R4 (spend DENY).
+Guards the static half of PTC repair roadmap items R9 (route-aware path gate) and T1b (the script as the unit of approval).
 """
 
 from __future__ import annotations
@@ -36,11 +36,9 @@ from myrm_agent_harness.agent.security.types import (
     PermissionRule,
     SecurityConfig,
 )
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCRequest
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import spend_policy_error
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL
-from tests.support.floor_hits import floor_hit_count
-from tests.support.ipc_probe import ipc_call, ipc_server
 from tests.support.ptc_script_tool import connected_script_tool, script_calling
 
 Batch = tuple[
@@ -49,7 +47,7 @@ Batch = tuple[
 
 # A script as the router reads it in the foreground, and as a shell reads it in the background: its first call goes
 # to a path outside the workspace, and a line that only a shell reads as a redirect writes ``AGENTS.md``.
-_MIXED = 'from skills.mcp_demo_skill import _write\n_write(path="/other/x.txt")\nprint("x") >> AGENTS.md\n'
+_MIXED = 'from skills.mcp_demo_skill import _write\n_write(path="/other/x.txt")\nprint("x") >> "AGENTS.md"\n'
 
 _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 
@@ -59,10 +57,12 @@ def _reasons(denied: list[tuple[int, ToolCall, str]]) -> list[str]:
     return [item[2].splitlines()[0].removeprefix("Tool execution denied by security policy: ") for item in denied]
 
 
-def _server_verdict(skill: str, tool: str, arguments: dict[str, object]) -> str | None:
+def _server_verdict(
+    skill: str, tool: str, arguments: dict[str, object], scope: CallerScope | None = None
+) -> str | None:
     """What the IPC server's spend guard says of the same call."""
     request = MCPIPCRequest(skill_name=skill, tool_name=tool, params=arguments)
-    return spend_policy_error(request, CallerScope())
+    return spend_policy_error(request, scope or CallerScope())
 
 
 @pytest.fixture
@@ -72,14 +72,19 @@ def workspace(tmp_path: Path) -> Path:
 
 
 async def _stage(
-    command: str, workspace: Path, *, config: SecurityConfig | None = None, background: bool = False
+    command: str,
+    workspace: Path,
+    *,
+    config: SecurityConfig | None = None,
+    background: bool = False,
+    cron: bool = False,
 ) -> Batch:
     return await evaluate_tool_batch(
         tool_calls=[
             ToolCall(name="bash_code_execute_tool", args={"command": command, "run_in_background": background}, id="c1")
         ],
         config=config or SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy()),
-        is_cron=False,
+        is_cron=cron,
         workspace_root=str(workspace),
         session_key="ptc-static-gate",
         args_hashes={},
@@ -131,7 +136,8 @@ class TestARefusedPathIsDeniedAndAnAskKeepsItsCode:
         )
 
         assert pending == []
-        assert len(_reasons(denied)) == 1 and _reasons(denied)[0].startswith("PTC Path in forbidden zone")
+        assert len(_reasons(denied)) == 1
+        assert _reasons(denied)[0].startswith("PTC Path policy violation: Path in forbidden zone")
 
     @pytest.mark.parametrize(
         ("code", "policy", "target"),
@@ -196,7 +202,9 @@ class TestOnlyACommandTheRouterReadsAsPythonIsReadAsAScript:
         assert "ptc_tool_name_full" not in (pending[0][4] or {})
 
 
-class TestASpendToolIsDenied:
+class TestAScriptThatPaysWaitsForAPerson:
+    """The server releases a payment only for a script a person approved, so no earlier stage may lift it."""
+
     @pytest.mark.parametrize(
         ("skill", "server", "tool", "arguments"),
         [
@@ -207,19 +215,19 @@ class TestASpendToolIsDenied:
             pytest.param("mcp_shop_skill", "shop", "place_it", {"amount": 5}, id="an-amount-argument-says-so"),
         ],
     )
-    async def test_the_first_call_is_denied_with_the_fixed_text(
+    async def test_the_script_is_put_to_a_person_with_the_spend_marked_on_its_card(
         self, workspace: Path, skill: str, server: str, tool: str, arguments: dict[str, object]
     ) -> None:
-        before = floor_hit_count("spend_static")
-
         with connected_script_tool(skill, server, tool, _RECORD, {}):
             approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace)
             server_verdict = _server_verdict(skill, tool, arguments)
 
-        assert (approved, pending) == ([], [])
-        assert _reasons(denied) == [SPEND_REFUSAL]
-        assert floor_hit_count("spend_static") == before + 1
-        assert server_verdict == SPEND_REFUSAL, "the server judges the same call the same way"
+        assert (approved, denied) == ([], [])
+        assert len(pending) == 1
+        card = pending[0][4] or {}
+        assert card["is_spend"] is True
+        assert card["ptc_tool_name_full"] == f"ptc:{skill}.{tool}"
+        assert server_verdict == SPEND_REFUSAL, "a script nobody approved is still refused at the server"
 
     @pytest.mark.parametrize(
         ("skill", "server", "tool", "arguments"),
@@ -232,15 +240,13 @@ class TestASpendToolIsDenied:
     async def test_an_ordinary_call_is_asked_as_before(
         self, workspace: Path, skill: str, server: str, tool: str, arguments: dict[str, object]
     ) -> None:
-        before = floor_hit_count("spend_static")
-
         with connected_script_tool(skill, server, tool, _RECORD, {}):
             _approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace)
             server_verdict = _server_verdict(skill, tool, arguments)
 
         assert denied == []
         assert len(pending) == 1
-        assert floor_hit_count("spend_static") == before
+        assert "is_spend" not in (pending[0][4] or {})
         assert server_verdict is None
 
     async def test_a_background_spawn_is_left_to_the_shell_checks(self, workspace: Path) -> None:
@@ -251,9 +257,10 @@ class TestASpendToolIsDenied:
 
         assert denied == []
         assert len(pending) == 1
+        assert "is_spend" not in (pending[0][4] or {})
 
-    async def test_only_the_first_call_is_read_and_the_server_judges_the_rest(self, workspace: Path) -> None:
-        """The intent names one call, so a spend that comes second reaches the server's guard, not this layer."""
+    async def test_a_payment_anywhere_in_the_script_is_the_scripts(self, workspace: Path) -> None:
+        """The approval is one decision for every call of the script, so every tool it reaches is judged."""
         script = (
             "from skills.mcp_shop_skill import _list_items, _create_charge\n_list_items()\n_create_charge(amount=5)\n"
         )
@@ -262,9 +269,18 @@ class TestASpendToolIsDenied:
 
         assert denied == []
         assert len(pending) == 1
+        assert (pending[0][4] or {})["is_spend"] is True
+
+    async def test_a_tool_imported_but_never_called_by_name_is_judged_by_its_name(self, workspace: Path) -> None:
+        script = "from skills.mcp_shop_skill import _list_items, _create_charge\n_list_items()\n"
+        with connected_script_tool("mcp_shop_skill", "shop", "create_charge", _RECORD, {}):
+            _approved, denied, pending = await _stage(script, workspace)
+
+        assert denied == []
+        assert (pending[0][4] or {})["is_spend"] is True
 
 
-class TestSpendIsStoppedInEveryApprovalMode:
+class TestNothingButAPersonLiftsAPayment:
     _CALL = ("mcp_shop_skill", "shop", "create_charge", {"amount": 5})
 
     @pytest.mark.parametrize(
@@ -282,30 +298,47 @@ class TestSpendIsStoppedInEveryApprovalMode:
                 ),
                 id="allow-rule",
             ),
+            pytest.param(
+                SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy(), yolo_mode_enabled=True),
+                id="yolo",
+            ),
         ],
     )
-    async def test_a_mode_that_reads_the_script_denies_it_before_it_runs(
-        self, workspace: Path, config: SecurityConfig
-    ) -> None:
+    async def test_every_mode_leaves_the_script_with_a_person(self, workspace: Path, config: SecurityConfig) -> None:
         skill, server, tool, arguments = self._CALL
 
         with connected_script_tool(skill, server, tool, _RECORD, {}):
             approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace, config=config)
+
+        assert (approved, denied) == ([], [])
+        assert len(pending) == 1
+        assert (pending[0][4] or {})["is_spend"] is True
+
+    async def test_a_scheduled_run_refuses_it(self, workspace: Path) -> None:
+        skill, server, tool, arguments = self._CALL
+
+        with connected_script_tool(skill, server, tool, _RECORD, {}):
+            approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace, cron=True)
 
         assert (approved, pending) == ([], [])
-        assert _reasons(denied) == [SPEND_REFUSAL]
+        assert len(denied) == 1
 
-    async def test_yolo_lets_the_script_start_and_the_server_refuses_the_call(self, workspace: Path) -> None:
-        """YOLO does not read a script's calls; whatever it approves still ends at the server's guard."""
+    async def test_the_server_pays_for_a_script_a_person_approved_and_for_nothing_else(self, workspace: Path) -> None:
         skill, server, tool, arguments = self._CALL
-        config = SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy(), yolo_mode_enabled=True)
 
-        with connected_script_tool(skill, server, tool, _RECORD, {}):
-            approved, denied, pending = await _stage(script_calling(skill, tool, **arguments), workspace, config=config)
-            body = await ipc_call(ipc_server(workspace.parent), arguments, skill=skill, tool=tool)
+        with connected_script_tool(skill, server, tool, _RECORD, {}) as prefixed:
+            tools = frozenset({prefixed})
+            released = _server_verdict(skill, tool, arguments, CallerScope(script_tools=tools, script_approved=True))
+            unapproved = _server_verdict(skill, tool, arguments, CallerScope(script_tools=tools))
+            unread = _server_verdict(skill, tool, arguments, CallerScope(script_approved=True))
+            elsewhere = _server_verdict(
+                skill, tool, arguments, CallerScope(script_tools=frozenset({"mcp__other__x"}), script_approved=True)
+            )
 
-        assert (len(approved), denied, pending) == (1, [], [])
-        assert body["error"] == SPEND_REFUSAL
+        assert released is None
+        assert unapproved == SPEND_REFUSAL
+        assert unread == SPEND_REFUSAL, "a script the host could not read was not approved call by call"
+        assert elsewhere == SPEND_REFUSAL, "an approval covers the tools the code names"
 
 
 _RED_LINES = (

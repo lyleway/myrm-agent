@@ -42,7 +42,6 @@ FloorHit = Literal[
     "file_url_not_utf8",  # a canonical ``file:`` URL whose escapes are not strict UTF-8
     "file_url_edge_space",  # a canonical ``file:`` URL whose path loses characters when stripped
     "spend_ipc",  # a script's MCP call refused at the IPC server because its tool looks like a payment or transfer
-    "spend_static",  # the first call of a script refused at approval because its tool looks like a payment or transfer
 ]
 
 security_floor_hits_total = create_counter(

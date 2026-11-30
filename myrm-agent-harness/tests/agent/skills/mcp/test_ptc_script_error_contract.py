@@ -18,7 +18,7 @@ import pytest
 
 from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_client_code
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 

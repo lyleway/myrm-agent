@@ -59,10 +59,12 @@ _SPEND_TOOL_KEYWORDS = frozenset(
 # Argument names that mark a call as spending whatever the tool is called.
 _SPEND_ARG_KEYS = ("amount", "total_amount", "charge_amount", "price_cents", "unit_amount")
 
-# What a script's refused call is told. It names what the check goes by and what that leaves out, so a refusal is
-# not read as a promise that every tool moving money is known.
+# What a script's refused call is told. It says what releases a payment and names what the check goes by and what that
+# leaves out, so a refusal is not read as a promise that every tool moving money is known.
 SPEND_REFUSAL = (
-    "Spend guard: a script cannot call a tool that looks like a payment or transfer. A tool looks like one when "
+    "Spend guard: a script's call to a tool that looks like a payment or transfer runs only when a person approved "
+    "the script, naming the tool in its code, before it ran. An allowlist, YOLO mode, a reviewer and a scheduled run "
+    "are not a person. A tool looks like one when "
     f"its name holds {', '.join(sorted(_SPEND_TOOL_KEYWORDS))} or when it takes an argument named "
     f"{', '.join(_SPEND_ARG_KEYS)}. The check goes by those words alone: it also refuses tools that only read, "
     "and it does not recognise a tool that moves money under a name and arguments that avoid them."

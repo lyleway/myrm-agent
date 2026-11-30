@@ -9,7 +9,7 @@
 - .workspace_manager::WorkspaceManager (POS: Workspace Manager)
 - .skill_workspace_manager::SkillWorkspaceManager (POS: Skill Workspace Manager)
 - .prepare_mixin::PreparedExecution (POS: Code-type detection, skill staging, per-execution MCP IPC server startup, and Python execution preparation)
-- agent.skills.mcp.ipc_proxy::CallerScope (POS: PTC IPC backbone: wire types and the server)
+- agent.skills.mcp.ipc_types::CallerScope (POS: PTC IPC wire and scope types)
 - toolkits.code_execution.executors.base::CodeExecutor, ExecutionContext, ExecutionResult (POS: Code executor base classes)
 - toolkits.code_execution.executors.mcp_config::MCPConfigItem (POS: Plain data describing the MCP servers visible to one execution)
 - toolkits.code_execution::Workspace (POS: Workspace data models for code execution sessions)
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin import PreparedExecution
     from myrm_agent_harness.agent.meta_tools.bash._executor.skill_workspace_manager import SkillWorkspaceManager
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
-    from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+    from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
     from myrm_agent_harness.toolkits.code_execution import Workspace
     from myrm_agent_harness.toolkits.code_execution.executors.base import (
         CodeExecutor,

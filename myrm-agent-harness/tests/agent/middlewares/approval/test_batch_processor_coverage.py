@@ -384,7 +384,7 @@ class TestPTCPathPolicy:
 
         assert pending == []
         assert len(denied) == 1
-        assert "PTC Path in forbidden zone: /etc/passwd" in denied[0][2]
+        assert "PTC Path policy violation: Path in forbidden zone: /etc/passwd" in denied[0][2]
 
     @pytest.mark.asyncio
     async def test_ptc_path_within_workspace_still_asks(self):

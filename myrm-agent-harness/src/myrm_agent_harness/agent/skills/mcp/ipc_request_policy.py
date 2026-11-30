@@ -5,7 +5,7 @@ message when the request must be refused, else ``None``. The scope, never the re
 hold no server state, so they live apart from the connection handling in ``ipc_proxy``.
 
 [INPUT]
-- ipc_proxy.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to.
+- ipc_types.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to.
 - agent.security.path_floor::path_floor_refusal (POS: the verdict on every path a request's parameters name)
 - script_tool::resolve_script_tool (POS: the prefixed tool name a request reaches, as the proxy resolves it)
 - core.security.spend_governance::SPEND_REFUSAL, is_financial_or_spend_tool (POS: what marks a call as a payment or transfer, and how a refusal says so)
@@ -14,7 +14,8 @@ hold no server state, so they live apart from the connection handling in ``ipc_p
 [OUTPUT]
 - read_only_policy_error: Read-only sandbox scope for MCP calls made from scripts: only built-in tools may run.
 - script_file_policy_error: Limit for scripts started from a saved file, whose code the host never reviewed: only built-in tools may run.
-- spend_policy_error: Spend guard for MCP tools that look like a payment or transfer: refused in every approval mode.
+- script_tools_policy_error: Limit for a script the host read whole: only the tools its code names may run.
+- spend_policy_error: Spend guard for MCP tools that look like a payment or transfer: they run only for a script a person approved.
 - path_policy_error: The path floor for tool parameters naming a path, run off the event loop.
 - scope_gate_error: Employee/agent-scoped MCP discovery gate.
 - first_refusal: The first gate that refuses a request, with the name its refusal is logged under.
@@ -30,7 +31,7 @@ import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCRequest
+    from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 
 # How many path floors may run at once in a process. A floor is CPU and file-system work that a 10 MiB request can
 # stretch to seconds, so it runs in a worker thread, and a script that sends many requests at once must not take every
@@ -86,14 +87,38 @@ def script_file_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str 
     )
 
 
-def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
-    """Refuse a tool that looks like a payment or transfer, in every approval mode.
+def script_tools_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
+    """Keep a script the host read whole to the tools its code names.
 
-    The approval of a script covers the script, not the calls its code makes later, and a person is never asked at
-    this point, so a spend that no one has approved call by call cannot be told from one a person intended. The tool
-    is judged by the name the proxy would run (``mcp__{server}__{tool}``), which holds the server's name too; a name
-    that reaches no tool (the host's own script tools included, which no MCP skill answers to) is left to the proxy,
-    which refuses it before anything outside is touched.
+    The person approved that code, and every stage that judged it judged those tools. A request for another tool did
+    not come from the code as read: it is a hand-written socket call, or a skill function the reader did not follow.
+    A script the host could not read whole (``script_tools`` is ``None``) is limited by the other gates only, and a
+    name no MCP skill answers to (the host's own script tools included) is left to the proxy.
+
+    Returns an error message when blocked, else ``None``.
+    """
+    from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
+
+    if scope.script_tools is None:
+        return None
+    tool = resolve_script_tool(request.skill_name, request.tool_name)
+    if tool is None or tool in scope.script_tools:
+        return None
+    return (
+        f"MCP tool '{request.skill_name}.{request.tool_name}' is blocked: the script's code does not name it. "
+        "Import and call the tool from the script's own code."
+    )
+
+
+def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
+    """Refuse a tool that looks like a payment or transfer unless a person approved the script that calls it.
+
+    The approval of a script is one decision for every call its code makes, and only a person's approval of the
+    code, which names the tool, is a decision about the payment: the allowlist, YOLO mode, a reviewer and a
+    scheduled run each decide without one. The tool is judged by the name the proxy would run
+    (``mcp__{server}__{tool}``), which holds the server's name too; a name that reaches no tool (the host's own script
+    tools included, which no MCP skill answers to) is left to the proxy, which refuses it before anything outside is
+    touched.
     """
     from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
     from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL, is_financial_or_spend_tool
@@ -101,6 +126,8 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
 
     tool = resolve_script_tool(request.skill_name, request.tool_name)
     if tool is None or not is_financial_or_spend_tool(tool, request.params):
+        return None
+    if scope.script_approved and scope.script_tools is not None and tool in scope.script_tools:
         return None
     record_floor_hit("spend_ipc")
     return SPEND_REFUSAL
@@ -160,6 +187,7 @@ async def first_refusal(request: MCPIPCRequest, scope: CallerScope) -> tuple[str
     for name, gate in (
         ("read-only policy", read_only_policy_error),
         ("saved-script policy", script_file_policy_error),
+        ("script tools policy", script_tools_policy_error),
         ("spend guard", spend_policy_error),
     ):
         message = gate(request, scope)

@@ -12,7 +12,8 @@ from myrm_agent_harness.toolkits.mcp import MCPConfig
 from .core_generator import MCPSkillGenerator
 from .executor import SkillExecutionContext, SkillExecutor, skill_executor
 from .ipc_endpoint import mcp_ipc_endpoint
-from .ipc_proxy import CallerScope, IPCCallContext, IPCEndpoint, MCPIPCServer, get_ipc_call_context
+from .ipc_proxy import MCPIPCServer
+from .ipc_types import CallerScope, IPCCallContext, IPCEndpoint, get_ipc_call_context
 from .proxy_service import MCPInvokeResult, MCPSkillProxyService, get_mcp_skill_proxy_service, handle_mcp_invoke
 
 __all__ = [

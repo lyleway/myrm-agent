@@ -1,11 +1,11 @@
 """Unit tests for annotations.py: the hints an MCP server declares and the host's judgment of them.
 
 [INPUT]
-- myrm_agent_harness.toolkits.mcp.annotations (POS: declared_annotations, recorded_annotations, judge)
+- myrm_agent_harness.toolkits.mcp.annotations (POS: declared_annotations, recorded_annotations, judge, merge_claims)
 - mcp.types::Tool, ToolAnnotations (POS: the SDK objects a server's declarations arrive in)
 
 [OUTPUT]
-- Tests of the three-state reading of a declaration, the read-back from a converted tool, and every rule of ``judge``.
+- Tests of the three-state reading of a declaration, the read-back from a converted tool, every rule of ``judge`` and the merge of several tools' claim slots.
 
 [POS]
 Pins the one place a server's self-reported hints turn into host behavior: a claim may tighten, and only a clean
@@ -22,12 +22,13 @@ from typing import cast
 import pytest
 from mcp.types import Tool, ToolAnnotations
 
-from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
+from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
 from myrm_agent_harness.toolkits.mcp.annotations import (
     ANNOTATIONS_METADATA_KEY,
     DeclaredAnnotations,
     declared_annotations,
     judge,
+    merge_claims,
     recorded_annotations,
 )
 
@@ -200,3 +201,23 @@ def test_no_declaration_loosens_anything_but_parallel_scheduling() -> None:
         clean_read_only = declared.get("readOnlyHint") is True and declared.get("destructiveHint") is not True
         assert record.is_concurrent_safe == (clean_read_only and not host_serial), (declared, host_serial)
         assert record.is_destructive == (declared.get("destructiveHint") is True), declared
+
+
+@pytest.mark.parametrize(
+    ("slots", "merged"),
+    [
+        ([], {}),
+        ([{}, {}], {}),
+        ([{"destructiveHint": True}], {"destructiveHint": True}),
+        ([{"destructiveHint": True}, {"openWorldHint": True}], {"destructiveHint": True, "openWorldHint": True}),
+        ([{"openWorldHint": True}, {}, {"openWorldHint": True}], {"openWorldHint": True}),
+    ],
+)
+def test_merge_claims_keeps_a_claim_any_tool_makes(slots: list[dict[str, bool]], merged: dict[str, bool]) -> None:
+    assert merge_claims(cast("list[MCPAnnotations]", slots)) == merged
+
+
+def test_merge_claims_reads_a_one_shot_iterable_whole() -> None:
+    slots = iter(cast("list[MCPAnnotations]", [{"destructiveHint": True}, {"openWorldHint": True}]))
+
+    assert merge_claims(slots) == {"destructiveHint": True, "openWorldHint": True}

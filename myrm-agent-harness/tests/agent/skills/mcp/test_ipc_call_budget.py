@@ -25,7 +25,7 @@ from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import (
     CallBudget,
 )
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
 
 def _budget(**limits: int) -> CallBudget:

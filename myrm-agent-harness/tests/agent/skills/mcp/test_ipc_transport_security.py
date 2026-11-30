@@ -25,7 +25,8 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket semantics")
 
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from myrm_agent_harness.core.network.ipc_socket import execution_ipc_socket_path
 
 

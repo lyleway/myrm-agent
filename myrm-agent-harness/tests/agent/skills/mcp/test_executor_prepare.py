@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
 from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem

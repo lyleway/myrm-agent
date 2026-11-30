@@ -30,4 +30,4 @@ Where it runs: the IPC server calls it in a worker thread under a limit of 4 at 
 
 - `agent/security/checks.py` (`check_path_policy`, `zone_real_path`), `agent/security/approval_reason.py` (`is_human_only`), `agent/security/path_security.py` (path predicates and `opened_path`, `spelled_path`)
 - `core/security/tool_registry/file_args.py` (`host_file_paths`)
-- Called by `agent/skills/mcp/ipc_request_policy.py` (`path_policy_error`: a script's calls), `agent/security/path_rules.py` (`_mcp_path_verdict`: a model's direct calls) and `agent/middlewares/approval/batch_processor/decide/policy.py` (`HUMAN_ONLY_MESSAGE`: the static reading of a script's first call)
+- Called by `agent/skills/mcp/ipc_request_policy.py` (`path_policy_error`: a script's calls), `agent/security/path_rules.py` (`_mcp_path_verdict`: a model's direct calls) and `agent/middlewares/approval/script_paths.py` (`path_floor_refusal`, `HUMAN_ONLY_MESSAGE`: the static reading of the paths a script's calls name)

@@ -1,7 +1,8 @@
 """BashExecutor preparation, MCP IPC scope, and skill path helpers.
 
 [INPUT]
-- agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_proxy::CallerScope (POS: per-execution MCP IPC server and the run it serves)
+- agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_types::CallerScope (POS: per-execution MCP IPC server and the run it serves)
+- agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.script_tool::resolve_script_tools (POS: the tools a pure script's code names, resolved the way approval and the proxy resolve them)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
 - toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
 - toolkits.code_execution.saved_script::resolve_saved_script (POS: ``python file.py`` -> the workspace script it runs)
@@ -34,8 +35,10 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.constants import (
 from myrm_agent_harness.agent.meta_tools.bash._executor.error import (
     BashExecutionError,
 )
+from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
+from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tools
 from myrm_agent_harness.agent.skills.runtime.command_paths import (
     detect_skill_script_command,
     rewrite_skill_paths,
@@ -97,8 +100,10 @@ class BashExecutorPrepareMixin:
     def _caller_scope(self, session_id: str, workspace_root: str | None) -> CallerScope:
         """The run an MCP IPC server serves; the server enforces it, the script cannot restate it."""
         from myrm_agent_harness.agent.middlewares._session_context import get_agent_id
+        from myrm_agent_harness.core.context_vars import current_tool_call_id_var, is_script_call_approved
         from myrm_agent_harness.core.security.types import PathPolicy
 
+        call_id = current_tool_call_id_var.get()
         path_policy = self._path_policy
         if path_policy is None:
             logger.warning("No path policy reached the bash tool; the MCP path floor uses the default forbidden zones")
@@ -109,7 +114,19 @@ class BashExecutorPrepareMixin:
             workspace_root=workspace_root,
             readonly_workspace=self._is_read_only_scope(),
             path_policy=path_policy,
+            tool_call_id=call_id,
+            script_approved=is_script_call_approved(call_id),
         )
+
+    @staticmethod
+    def _script_tools(command: str) -> frozenset[str] | None:
+        """The prefixed names of the tools an inline script's code names; ``None`` when the host cannot read it whole.
+
+        The approval stages read the same command through the same reader, so the server limits the script to the
+        tools they judged.
+        """
+        script = extract_ptc_script(command.strip())
+        return None if script is None else frozenset(resolve_script_tools(script.tools).values())
 
     async def _prepare_execution(
         self,
@@ -144,8 +161,11 @@ class BashExecutorPrepareMixin:
 
             if is_skill and skill_name:
                 use_python_execution = True
-                if script is not None:
-                    scope = replace(scope, script_file=True)
+                scope = (
+                    replace(scope, script_file=True)
+                    if script is not None
+                    else replace(scope, script_tools=self._script_tools(command))
+                )
                 endpoint = await ipc_servers.enter_async_context(mcp_ipc_endpoint(scope))
                 logger.info(f" [MCP] Using IPC mode (socket: {endpoint.socket_path})")
 

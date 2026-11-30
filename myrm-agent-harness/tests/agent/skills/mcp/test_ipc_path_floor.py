@@ -20,7 +20,7 @@ from myrm_agent_harness.agent.security.types import PathPolicy
 from myrm_agent_harness.agent.skills.mcp import proxy_service as proxy_service_module
 from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_client_code
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from tests.support.ipc_probe import RecordingService, ipc_call, ipc_server
 
 _HUMAN_ONLY = (

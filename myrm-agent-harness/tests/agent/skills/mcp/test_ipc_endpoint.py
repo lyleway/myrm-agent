@@ -18,7 +18,8 @@ import pytest
 from myrm_agent_harness.agent.skills.mcp import ipc_endpoint as ipc_endpoint_module
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket transport")
 

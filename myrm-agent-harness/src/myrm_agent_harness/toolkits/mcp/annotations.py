@@ -16,6 +16,7 @@ and it loosens exactly one thing: letting tools of different servers run side by
 - declared_annotations: read the declarations off an SDK ``Tool``
 - recorded_annotations: read them back off a converted tool
 - judge: declarations → the host's safety record and the claims worth showing
+- merge_claims: the claim slots of several tools as one
 
 [POS]
 The single place a server's self-reported hints turn into host behavior; every other consumer reads the record
@@ -24,7 +25,7 @@ The single place a server's self-reported hints turn into host behavior; every o
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TypedDict, cast
 
 from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
@@ -93,3 +94,17 @@ def judge(declared: DeclaredAnnotations, *, host_serial: bool) -> tuple[SafetyMe
         claims["openWorldHint"] = True
     concurrent_safe = declared.get("readOnlyHint") is True and not destructive and not host_serial
     return SafetyMetadata(is_concurrent_safe=concurrent_safe, is_destructive=destructive), claims
+
+
+def merge_claims(slots: Iterable[MCPAnnotations]) -> MCPAnnotations:
+    """The claim slots of several tools as one: a claim any tool makes stays in the merged slot.
+
+    A script that calls several tools is approved as a whole, so its card shows what any of them warns about.
+    """
+    merged: MCPAnnotations = {}
+    for slot in slots:
+        if slot.get("destructiveHint"):
+            merged["destructiveHint"] = True
+        if slot.get("openWorldHint"):
+            merged["openWorldHint"] = True
+    return merged

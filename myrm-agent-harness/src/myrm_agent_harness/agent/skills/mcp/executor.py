@@ -9,7 +9,7 @@
 4. 返回预处理后的代码供 executor 执行
 
 [INPUT]
-- agent.skills.mcp.ipc_proxy::IPCEndpoint (POS: what the generated client needs to reach one IPC server)
+- agent.skills.mcp.ipc_types::IPCEndpoint (POS: what the generated client needs to reach one IPC server)
 - agent.skills.mcp.tool_name_utils::build_tool_name_map (POS: canonical MCP tool names → Python identifiers)
 - toolkits.code_execution::MCPConfigItem (POS: Code execution toolkit entry point. Aggregates execution configuration, executor implementations, workspace management, and factory functions for the Agent-in-Sandbox architecture.)
 - toolkits.code_execution.python_extractor::SKILL_IMPORT_RE, TOOLS_IMPORT_RE, detect_ptc_imports (POS: Python text helpers of the skill executor, the bash tool's guards and the execution syntax pre-check)
@@ -31,7 +31,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
 from myrm_agent_harness.agent.skills.mcp.tool_name_utils import build_tool_name_map
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem
 from myrm_agent_harness.toolkits.code_execution.python_extractor import (

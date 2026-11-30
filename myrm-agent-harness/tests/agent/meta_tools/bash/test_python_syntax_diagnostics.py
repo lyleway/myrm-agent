@@ -11,7 +11,7 @@ import pytest
 from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExecutionError, BashExecutor
 from myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin import PreparedExecution
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
 # Far longer than any script the model writes, so a line number counted from the top of the combined text is
 # unmistakable.

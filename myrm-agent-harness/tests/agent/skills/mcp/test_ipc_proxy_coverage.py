@@ -1,7 +1,8 @@
 """Unit tests for MCP IPC server lifecycle and guard edge cases.
 
 [INPUT]
-- myrm_agent_harness.agent.skills.mcp.ipc_proxy (POS: IPC server, caller scope)
+- myrm_agent_harness.agent.skills.mcp.ipc_proxy (POS: IPC server)
+- myrm_agent_harness.agent.skills.mcp.ipc_types (POS: caller scope, wire types)
 - myrm_agent_harness.agent.skills.mcp.ipc_request_policy (POS: authorization gates)
 
 [OUTPUT]
@@ -20,13 +21,14 @@ import pytest
 
 from myrm_agent_harness.agent.skills.mcp import ipc_request_policy
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCRequest, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import (
     first_refusal,
     path_policy_error,
     scope_gate_error,
     script_file_policy_error,
 )
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 
 
 def _server(tmp_path: Path, name: str) -> MCPIPCServer:

@@ -8,132 +8,57 @@ Agent-in-Sandbox 模式下，子进程通过 Unix Socket 与 Agent 主进程通�
 - 子进程（代码执行）：通过 Socket 文件与主进程通信
 - 路由：skill_name == "__builtin__" → BuiltinToolRegistry
          其他 → MCPSkillProxyService
-- 调用方范围：会话、agent、工作区、只读状态、是否保存脚本、路径区域由宿主在起服务端时固定（``CallerScope``），
-  不从请求里取——脚本可以直接写套接字，请求里的任何字段都不可信。
+- 调用方范围：会话、agent、工作区、只读状态、是否保存脚本、路径区域、脚本能调用的工具由宿主在起服务端时固定
+  （``CallerScope``），不从请求里取——脚本可以直接写套接字，请求里的任何字段都不可信。
 - 调用上下文：每个请求设置 ``IPCCallContext`` 到 ContextVar，
   让 ``notify`` 等内置 handler 取到 session_id /
   workspace_root，而无需污染全局或显式参数透传。
+- 观察：每个请求经 ``ScriptCallTrace`` 触发调用前后的 hook，并留下审计行。
 
 [INPUT]
-- (none)
+- ipc_types::CallerScope, IPCCallContext, MCPIPCRequest, MCPIPCResponse (POS: wire types and the scope of a server)
+- ipc_request_policy::first_refusal (POS: the per-request gates)
+- ipc_observer::ScriptCallTrace (POS: hook events and audit lines of a script's call)
+- ipc_call_budget::CallBudget (POS: the budget of tool calls a script and its session may make)
 
 [OUTPUT]
-- IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id).
-- get_ipc_call_context: ContextVar accessor for builtin handlers.
-- CallerScope: Whom the script's calls are made for; fixed by the host when the server starts.
-- IPCEndpoint: What the generated client needs to reach one server (path/port, token, marker nonce).
-- MCPIPCRequest / MCPIPCResponse: Wire types.
 - MCPIPCServer: Unix Socket server; routes requests to BuiltinToolRegistry or MCPSkillProxyService.
 
 [POS]
-PTC IPC backbone: wire types and the server. The caller's identity is the server's, not the request's;
+PTC IPC backbone: the server. The caller's identity is the server's, not the request's;
 ``ipc_endpoint`` ties a server's lifetime to one script execution.
 """
 
 import asyncio
 import contextlib
 import hmac
+import itertools
 import json
 import logging
 import os
 import secrets
-from contextvars import ContextVar
-from dataclasses import dataclass, field
 from pathlib import Path
-
-from pydantic import BaseModel
 
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import (
     CallBudget,
 )
+from myrm_agent_harness.agent.skills.mcp.ipc_observer import ScriptCallTrace
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import first_refusal
+from myrm_agent_harness.agent.skills.mcp.ipc_types import (
+    CallerScope,
+    IPCCallContext,
+    IPCEndpoint,
+    MCPIPCRequest,
+    MCPIPCResponse,
+    ipc_call_context_var,
+)
 from myrm_agent_harness.core.network.ipc_socket import (
     SOCKET_DIR_MODE,
     SOCKET_FILE_MODE,
 )
-from myrm_agent_harness.core.security.types import PathPolicy
 from myrm_agent_harness.utils import os_compat
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True, slots=True)
-class IPCCallContext:
-    """Per-call context for IPC handlers (notify/...).
-
-    Set by the IPC server before dispatching to a builtin handler. Read via
-    :func:`get_ipc_call_context`. Frozen so handlers cannot mutate it.
-    """
-
-    session_id: str | None
-    workspace_root: str | None
-    trace_id: str
-
-
-_ipc_call_context: ContextVar[IPCCallContext | None] = ContextVar("ipc_call_context", default=None)
-
-
-def get_ipc_call_context() -> IPCCallContext | None:
-    """Return the current IPC call context, or None if outside an IPC dispatch."""
-    return _ipc_call_context.get()
-
-
-@dataclass(frozen=True, slots=True)
-class CallerScope:
-    """Whom a server's calls are made for, fixed by the host when the server starts.
-
-    The script can write to the socket itself, so nothing in a request may say which session it
-    belongs to, which workspace it may touch, or whether the run is read-only: every policy and
-    budget decision reads these values from the server instead.
-    """
-
-    session_id: str | None = None
-    agent_id: str | None = None
-    """Agent identity for MCP scope-gate policy lookup; distinct from session_id."""
-    workspace_root: str | None = None
-    readonly_workspace: bool = False
-    """True when the run holds a read-only capability handle: the server then refuses every MCP tool.
-    Carried here, not read from the capability ContextVar, because the handler runs in the server's task,
-    which cannot observe the calling run's handle."""
-    script_file: bool = False
-    """True when the run is a saved script file: the host approved the command, never the file's code, so the
-    server refuses every MCP tool."""
-    path_policy: PathPolicy = field(default_factory=PathPolicy)
-    """The path zones the run's security configuration sets; the path floor judges every path a request names against
-    them. The default zones when none reached the host."""
-
-
-@dataclass(frozen=True, slots=True)
-class IPCEndpoint:
-    """How the generated in-script client reaches one IPC server and authenticates to it."""
-
-    socket_path: str
-    tcp_port: int
-    """Loopback port on the non-POSIX transport, else 0."""
-    auth_token: str
-    trace_nonce: str
-    """Authenticates in-script call markers on stdout: the host accepts only markers carrying it, so text
-    returned by a tool (a web page, an API payload) cannot forge a citation or cut a real marker short."""
-
-
-class MCPIPCRequest(BaseModel):
-    """PTC IPC 请求；调用方范围不在其中（见 ``CallerScope``），请求里多出的字段被忽略。"""
-
-    skill_name: str
-    tool_name: str
-    params: dict[str, object]
-    trace_id: str = ""
-    """Log correlation only; budgets are keyed by the server, which the script cannot re-key."""
-    auth_token: str | None = None
-    """Bearer token of this server; the server rejects requests that omit or fake it."""
-
-
-class MCPIPCResponse(BaseModel):
-    """MCP IPC 响应"""
-
-    success: bool
-    result: object | None = None
-    error: str | None = None
 
 
 class MCPIPCServer:
@@ -156,6 +81,7 @@ class MCPIPCServer:
         self._scope = scope
         self._budget = budget
         self._execution_id = secrets.token_hex(8)
+        self._call_sequence = itertools.count(1)
         self._server: asyncio.Server | None = None
         self._connections: set[asyncio.Task[None]] = set()
         self._running = False
@@ -311,6 +237,7 @@ class MCPIPCServer:
             JSON 格式的响应消息
         """
         tid = "-"
+        trace: ScriptCallTrace | None = None
         try:
             request_data = json.loads(message)
             request = MCPIPCRequest.model_validate(request_data)
@@ -329,56 +256,68 @@ class MCPIPCServer:
                 logger.warning(f"{log_prefix} Call budget exhausted (session={self._scope.session_id})")
                 return MCPIPCResponse(success=False, error=budget_error).model_dump_json()
 
+            trace = ScriptCallTrace(request, self._scope, next(self._call_sequence))
+            hook_error = await trace.before()
+            if hook_error is not None:
+                return MCPIPCResponse(success=False, error=hook_error).model_dump_json()
+
             refusal = await first_refusal(request, self._scope)
             if refusal is not None:
                 gate_name, gate_error = refusal
                 logger.warning(
                     f"{log_prefix} Blocked by {gate_name}: {request.skill_name}.{request.tool_name} - {gate_error}"
                 )
+                trace.refused(gate_name, gate_error)
                 return MCPIPCResponse(success=False, error=gate_error).model_dump_json()
 
             logger.info(f"{log_prefix} Request: {request.skill_name}.{request.tool_name}")
-
-            # Per-call context for builtin handlers (notify/...).
-            # ContextVar is task-local, so concurrent IPC clients stay isolated.
-            ctx_token = _ipc_call_context.set(
-                IPCCallContext(
-                    session_id=self._scope.session_id,
-                    workspace_root=self._scope.workspace_root,
-                    trace_id=tid,
-                )
-            )
-            try:
-                from myrm_agent_harness.agent.skills.mcp.builtin_registry import BUILTIN_SKILL_NAME
-
-                if request.skill_name == BUILTIN_SKILL_NAME:
-                    from myrm_agent_harness.agent.skills.mcp.builtin_registry import get_builtin_tool_registry
-
-                    registry = get_builtin_tool_registry()
-                    result = await registry.dispatch(request.tool_name, request.params, tid)
-                else:
-                    from myrm_agent_harness.agent.skills.mcp.proxy_service import get_mcp_skill_proxy_service
-
-                    service = get_mcp_skill_proxy_service()
-                    result = await service.invoke_tool(
-                        request.skill_name,
-                        request.tool_name,
-                        request.params,
-                        trace_id=tid,
-                        session_id=self._scope.session_id or "-",
-                    )
-            finally:
-                _ipc_call_context.reset(ctx_token)
-
-            response = MCPIPCResponse(success=True, result=result)
-            logger.info(f"{log_prefix} Success: {request.skill_name}.{request.tool_name}")
+            trace.allowed()
+            result = await self._dispatch(request, tid)
+            post_hook_error = await trace.succeeded(result)
+            if post_hook_error is not None:
+                response = MCPIPCResponse(success=False, error=post_hook_error)
+            else:
+                response = MCPIPCResponse(success=True, result=result)
+                logger.info(f"{log_prefix} Success: {request.skill_name}.{request.tool_name}")
 
         except Exception as e:
             error_msg = f"{type(e).__name__}: {e!s}"
             logger.error(f"[IPC:{tid}] Failed: {error_msg}")
+            if trace is not None:
+                await trace.failed(error_msg)
             response = MCPIPCResponse(success=False, error=error_msg)
 
         return response.model_dump_json()
+
+    async def _dispatch(self, request: MCPIPCRequest, tid: str) -> object:
+        """Run a request that passed every gate, under the call context the built-in handlers read."""
+        # Per-call context for builtin handlers (notify/...).
+        # ContextVar is task-local, so concurrent IPC clients stay isolated.
+        ctx_token = ipc_call_context_var.set(
+            IPCCallContext(
+                session_id=self._scope.session_id,
+                workspace_root=self._scope.workspace_root,
+                trace_id=tid,
+            )
+        )
+        try:
+            from myrm_agent_harness.agent.skills.mcp.builtin_registry import BUILTIN_SKILL_NAME
+
+            if request.skill_name == BUILTIN_SKILL_NAME:
+                from myrm_agent_harness.agent.skills.mcp.builtin_registry import get_builtin_tool_registry
+
+                return await get_builtin_tool_registry().dispatch(request.tool_name, request.params, tid)
+            from myrm_agent_harness.agent.skills.mcp.proxy_service import get_mcp_skill_proxy_service
+
+            return await get_mcp_skill_proxy_service().invoke_tool(
+                request.skill_name,
+                request.tool_name,
+                request.params,
+                trace_id=tid,
+                session_id=self._scope.session_id or "-",
+            )
+        finally:
+            ipc_call_context_var.reset(ctx_token)
 
     def _authorize(self, token: str | None) -> bool:
         """Constant-time bearer-token check.

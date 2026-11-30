@@ -6,7 +6,7 @@ usage ledger initialization.
 [INPUT]
 - agent.middlewares (POS: guard/state reset functions)
 - agent.security (POS: security guard reset functions, loop guard default round budget)
-- core.context_vars (POS: scoped_value, approval_session_var, access_grants_var, open_access_grants)
+- core.context_vars (POS: scoped_value, approval_session_var, access_grants_var, approved_script_calls_var, open_access_grants)
 - agent.background_worker (POS: idle task scheduling)
 - utils.token_economics (POS: UsageLedger)
 
@@ -39,6 +39,7 @@ from myrm_agent_harness.agent.security.guards.loop_guard import DEFAULT_ROUND_BU
 from myrm_agent_harness.core.context_vars import (
     access_grants_var,
     approval_session_var,
+    approved_script_calls_var,
     open_access_grants,
     scoped_value,
 )
@@ -194,9 +195,10 @@ def reset_all_guards(
 
     # Open the per-run store the human's approval notes are handed over in: a gate stashes the
     # note it read from the answer, the tool-call middleware claims it after the tool returned.
-    from myrm_agent_harness.core.context_vars import publish_approval_notes
+    from myrm_agent_harness.core.context_vars import publish_approval_notes, publish_approved_script_calls
 
     publish_approval_notes()
+    publish_approved_script_calls()
 
 
 @contextmanager
@@ -225,6 +227,7 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
         scope.enter_context(isolated_terminal_errors())
         scope.enter_context(isolated_run_state(scope_key))
         scope.enter_context(scoped_value(access_grants_var, access_grants_var.get()))
+        scope.enter_context(scoped_value(approved_script_calls_var, approved_script_calls_var.get()))
         yield
 
 
