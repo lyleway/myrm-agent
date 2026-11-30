@@ -7,7 +7,7 @@
  *
  * [OUTPUT]
  * Vitest: 会话 id 取 store 优先、回退 props；两个实时视图各收到自己的指令回调；切换会话关闭已打开的检查器面板；
- * 上下文检查器由全局事件打开；恢复对话框只在有 agent 时出现；撤销按钮只属于已保存的会话。
+ * 恢复对话框只在有 agent 时出现；撤销按钮只属于已保存的会话。
  *
  * [POS]
  * next/dynamic 按加载器源码替身为带属性探针的最小组件，真实 store 与 useClosePanelOnChatSwitch 保持不变。
@@ -51,14 +51,6 @@ vi.mock('next/dynamic', () => ({
           desktop live view
         </button>
       );
-    }
-    if (source.includes('ContextFootprintInspector')) {
-      return ({ open, onClose }: { open: boolean; onClose: () => void }) =>
-        open ? (
-          <button type="button" onClick={onClose}>
-            context inspector
-          </button>
-        ) : null;
     }
     if (source.includes('StartupRecoveryDialog')) {
       return ({
@@ -142,30 +134,6 @@ describe('ChatWindowSatellites wiring', () => {
     fireEvent.click(screen.getByText('desktop live view'));
     expect(onDesktopInspectorInstruction).toHaveBeenCalledExactlyOnceWith('click it', 'w3');
     expect(onInspectorInstruction).toHaveBeenCalledOnce();
-  });
-
-  describe('context footprint inspector', () => {
-    it('opens on the global event and closes from the panel', () => {
-      renderSatellites('chat-1');
-      expect(screen.queryByText('context inspector')).toBeNull();
-
-      act(() => {
-        window.dispatchEvent(new Event('myrm:open-context-inspector'));
-      });
-      fireEvent.click(screen.getByText('context inspector'));
-
-      expect(screen.queryByText('context inspector')).toBeNull();
-    });
-
-    it('stops listening for the event once unmounted', () => {
-      const removeListener = vi.spyOn(window, 'removeEventListener');
-      const { unmount } = renderSatellites('chat-1');
-
-      unmount();
-
-      expect(removeListener).toHaveBeenCalledWith('myrm:open-context-inspector', expect.any(Function));
-      removeListener.mockRestore();
-    });
   });
 
   describe('session-bound launchers', () => {
