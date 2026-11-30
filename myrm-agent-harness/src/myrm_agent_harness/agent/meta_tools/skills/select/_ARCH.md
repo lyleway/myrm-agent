@@ -50,6 +50,6 @@ Bound skills → resolve_catalog_display_skills() → get_metadata_summary()
 ## Key Dependencies
 
 - `backends.skills` (SkillBackend, SkillMetadata)
-- `agent.skills.runtime.registry` (get_metadata_summary)
+- `agent.skills.runtime.catalog_summary` (get_metadata_summary)
 - `agent.skill_agent` (SkillAgent._preload_explicit_skill — consumer of `get_skill_document`)
 - `agent.skill_agent.skill_reference` (`resolve_skill_reference` — unique resolution of a written skill name; imported lazily, the package eagerly imports the meta-tools)

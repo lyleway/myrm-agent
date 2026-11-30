@@ -1,7 +1,7 @@
 """A script's call to an MCP tool reaches the record the connection pool filed for it, over real stdio servers.
 
 Every link is the production one: the stdio server and the connection pool that files a record for each tool it
-lists, the skill generator that names and numbers the skills, the skill registry a script's import resolves through,
+lists, the skill generator that names and numbers the skills, the agent's MCP skill set a script's import resolves in,
 the approval stage that reads the record into the card, and the proxy that runs the call. Nothing stands in for a
 neighbour: a stand-in agrees with the link next to it on whatever key it is handed, while the real chain agrees only
 on the key it actually produces.
@@ -38,8 +38,7 @@ from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
 from myrm_agent_harness.agent.skills.mcp.core_generator import mcp_skill_generator
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
-from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, active_mcp_skills, mcp_skills_var
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.core.security.tool_registry import (
     MCPAnnotations,
@@ -105,13 +104,12 @@ async def _served_once(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterato
 
 @pytest.fixture
 def served(_served_once: Served) -> Iterator[Served]:
-    """The skills and records as the pool left them (``tests/conftest.py`` empties the registry between tests)."""
+    """The skills and records as the pool left them, the skills bound as the run's own for the test."""
     for name, (record, claims) in _served_once.filed.items():
         register_ptc_safety_metadata(name, record, claims)
-    for skill in _served_once.skills:
-        skill_registry.register(skill)
+    token = mcp_skills_var.set(McpSkillSet.of(_served_once.skills))
     yield _served_once
-    skill_registry.clear()
+    mcp_skills_var.reset(token)
 
 
 async def _card_context(skill: str, tool: str) -> dict[str, object]:
@@ -152,7 +150,7 @@ def test_every_generated_skill_is_recognized_as_a_script_skill(served: Served) -
     for skill in served.skills:
         command = f'python -c "from skills.{skill.name} import _read_only; _read_only()"'
 
-        assert SkillExecutor().detect_skill_in_command(command) == (True, skill.name)
+        assert SkillExecutor(active_mcp_skills()).detect_skill_in_command(command) == (True, skill.name)
         script = extract_ptc_script(command)
         assert script is not None
         assert script.tools == ((skill.name, "read_only"),)
@@ -169,17 +167,19 @@ async def test_a_script_call_reaches_the_claim_the_server_declared(
 
 
 async def test_approval_names_the_tool_the_proxy_runs(served: Served) -> None:
-    service = MCPSkillProxyService()
+    service = MCPSkillProxyService(active_mcp_skills())
 
     for skill in served.skills:
         assert skill.mcp is not None
-        assert resolve_script_tool(skill.name, "delete_it") == f"{mcp_tool_prefix(skill.mcp.server)}delete_it"
+        assert (
+            active_mcp_skills().resolve_tool(skill.name, "delete_it") == f"{mcp_tool_prefix(skill.mcp.server)}delete_it"
+        )
         assert "deleted" in str(await service.invoke_tool(skill.name, "delete_it", {}, session_id="script-tool-e2e"))
 
 
 async def test_a_call_to_a_tool_the_server_does_not_have_reaches_no_record(served: Served) -> None:
-    assert resolve_script_tool(served.skills[0].name, "not_a_tool") is None
-    assert resolve_script_tool("mcp_not_served_skill", "delete_it") is None
+    assert active_mcp_skills().resolve_tool(served.skills[0].name, "not_a_tool") is None
+    assert active_mcp_skills().resolve_tool("mcp_not_served_skill", "delete_it") is None
 
     assert "ptc_annotations" not in await _card_context(served.skills[0].name, "not_a_tool")
 

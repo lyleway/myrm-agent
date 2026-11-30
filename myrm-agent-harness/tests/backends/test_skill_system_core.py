@@ -1,6 +1,6 @@
 """Comprehensive tests for skill system core modules.
 
-Covers: security.py, selector.py, attenuator.py, _runtime.py, _utils.py, registry.py
+Covers: security.py, selector.py, attenuator.py, _runtime.py, _utils.py, catalog_summary.py
 """
 
 from __future__ import annotations
@@ -16,10 +16,7 @@ from myrm_agent_harness.agent.skills.runtime.attenuator import (
     READ_ONLY_TOOLS,
     attenuate_tools,
 )
-from myrm_agent_harness.agent.skills.runtime.registry import (
-    SkillRegistry,
-    get_metadata_summary,
-)
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 from myrm_agent_harness.backends.skills._runtime import (
     build_skill_metadata,
     check_requirements,
@@ -378,29 +375,10 @@ contract:
         assert fm.requires is None
 
 
-# ── registry.py ──────────────────────────────────────────────────────────
+# ── catalog_summary.py ───────────────────────────────────────────────────
 
 
-class TestSkillRegistry:
-    def test_register_and_get(self) -> None:
-        reg = SkillRegistry()
-        skill = _make_skill(name="test-skill")
-        reg.register(skill)
-        assert reg.get_skill("test-skill") is skill
-        assert reg.get_skill("nonexistent") is None
-
-    def test_list_skills(self) -> None:
-        reg = SkillRegistry()
-        reg.register(_make_skill(name="a"))
-        reg.register(_make_skill(name="b"))
-        assert len(reg.list_skills()) == 2
-
-    def test_clear(self) -> None:
-        reg = SkillRegistry()
-        reg.register(_make_skill(name="a"))
-        reg.clear()
-        assert len(reg.list_skills()) == 0
-
+class TestCatalogSummary:
     def test_empty_summary(self) -> None:
         summary = get_metadata_summary([])
         assert "No skills available" in summary

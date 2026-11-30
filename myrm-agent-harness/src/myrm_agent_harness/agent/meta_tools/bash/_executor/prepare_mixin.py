@@ -2,7 +2,7 @@
 
 [INPUT]
 - agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_types::CallerScope (POS: per-execution MCP IPC server and the run it serves)
-- agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.script_tool::resolve_script_tools (POS: the tools a pure script's code names, resolved the way approval and the proxy resolve them)
+- agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.skill_set::McpSkillSet (POS: the tools a pure script's code names, resolved in the agent's skills the way approval and the proxy resolve them)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
 - toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
 - toolkits.code_execution.saved_script::resolve_saved_script (POS: ``python file.py`` -> the workspace script it runs)
@@ -38,7 +38,6 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.error import (
 from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
-from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tools
 from myrm_agent_harness.agent.skills.runtime.command_paths import (
     detect_skill_script_command,
     rewrite_skill_paths,
@@ -54,6 +53,7 @@ from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolv
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
     from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
+    from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
     from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution import Workspace
     from myrm_agent_harness.toolkits.code_execution.executors.mcp_config import MCPConfigItem
@@ -80,6 +80,7 @@ class BashExecutorPrepareMixin:
         # Provided by BashExecutor and BashExecutorContextMixin.
         _enable_skill_execution: bool
         _skill_executor: SkillExecutor | None
+        _mcp_skills: McpSkillSet
         _workspace_manager: WorkspaceManager
         _path_policy: PathPolicy | None
 
@@ -116,17 +117,17 @@ class BashExecutorPrepareMixin:
             path_policy=path_policy,
             tool_call_id=call_id,
             script_approved=is_script_call_approved(call_id),
+            mcp_skills=self._mcp_skills,
         )
 
-    @staticmethod
-    def _script_tools(command: str) -> frozenset[str] | None:
+    def _script_tools(self, command: str) -> frozenset[str] | None:
         """The prefixed names of the tools an inline script's code names; ``None`` when the host cannot read it whole.
 
         The approval stages read the same command through the same reader, so the server limits the script to the
         tools they judged.
         """
         script = extract_ptc_script(command.strip())
-        return None if script is None else frozenset(resolve_script_tools(script.tools).values())
+        return None if script is None else frozenset(self._mcp_skills.resolve_tools(script.tools).values())
 
     async def _prepare_execution(
         self,

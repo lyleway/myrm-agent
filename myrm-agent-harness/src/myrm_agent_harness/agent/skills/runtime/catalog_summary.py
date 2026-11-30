@@ -1,24 +1,20 @@
-"""Skill Registry
-
-1. INPUT/OUTPUT/POS annotations
+"""The skill catalog the model reads: the ``<skills>`` XML and what each entry costs in tokens.
 
 [INPUT]
 - backends.skills.types::SkillMetadata (POS: skill metadata type definition)
 - agent.skills.runtime.function_index::fit_function_indexes / FUNCTION_INDEX_RULES (POS: ``<functions>`` lines of PTC-routed MCP entries and the rules for them)
 
 [OUTPUT]
-- SkillRegistry: Skill registry class (manages registration, lookup, updates)
-- skill_registry: Global skill registry singleton
+- L1_CATALOG_MAX_TOKENS / L1_HIDDEN_NAMES_MAX_TOKENS / MAX_SKILL_FILE_BYTES: the catalog's budgets
+- estimate_skill_entry_tokens(): exact token cost of one rendered entry
 - get_metadata_summary(): XML-format skill summary (embedded in first HumanMessage ``<bound_skills>``, not tool schema; the hidden skill names drive the dynamic listed/select vs search rules and the ``<hidden_skill_names>`` line; an MCP entry that lists its functions adds a ``<functions>`` line and the one ``<function_index_rules>`` block)
 
 [POS]
-Skill registry. Manages runtime caches and lookups, primarily for MCP-based skills.
-
+Catalog rendering. Pure functions of the skills the caller selected; it keeps no registry of skills.
 """
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from functools import lru_cache
 from xml.sax.saxutils import escape, quoteattr
@@ -26,8 +22,6 @@ from xml.sax.saxutils import escape, quoteattr
 from myrm_agent_harness.agent.skills.runtime.function_index import FUNCTION_INDEX_RULES, fit_function_indexes
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.utils.text_utils import get_token_count
-
-logger = logging.getLogger(__name__)
 
 L1_CATALOG_MAX_TOKENS = 2_000
 """L1 catalog token ceiling; wrapper/rules reserve lives in catalog_display."""
@@ -81,71 +75,6 @@ def _append_contract_summary(lines: list[str], skill: SkillMetadata) -> None:
         lines.append(f" <trap severity={quoteattr(trap.severity)}>{escape(_truncate_summary_text(trap_hint))}</trap>")
 
     lines.append(" </contract>")
-
-
-class SkillRegistry:
-    """Runtime skill cache and lookup registry.
-
-    Handles dynamic MCP skill registration and runtime skill lookup.
-    Storage-backed skills are loaded via SkillBackendProtocol, not registered here.
-    """
-
-    def __init__(self) -> None:
-        self._skills: dict[str, SkillMetadata] = {}
-        self._ipc_mcp_skill_cache: dict[str, SkillMetadata] = {}
-
-    def register(self, skill: SkillMetadata) -> None:
-        self._skills[skill.name] = skill
-        if skill.is_mcp_skill:
-            self._ipc_mcp_skill_cache[skill.name] = skill
-            source = f"mcp:{skill.mcp.server}" if skill.mcp else "mcp"
-        elif skill.is_storage_skill:
-            source = "storage"
-        else:
-            source = "unknown"
-        logger.info("Registered skill: %s (source=%s)", skill.name, source)
-
-    def get_skill(self, name: str) -> SkillMetadata | None:
-        return self._skills.get(name)
-
-    def get_mcp_skill_for_ipc(self, name: str) -> SkillMetadata | None:
-        """Resolve an MCP skill for PTC/IPC execution across subagent routing passes.
-
-        Prefers the active registry view; falls back to the IPC MCP skill cache
-        so an in-flight parent PTC call is never broken when a concurrent
-        MCP-less subagent invokes ``clear_mcp_skills()``.
-        """
-        active = self._skills.get(name)
-        if active is not None:
-            return active
-        return self._ipc_mcp_skill_cache.get(name)
-
-    def list_skills(self) -> list[SkillMetadata]:
-        return list(self._skills.values())
-
-    def list_mcp_skills(self) -> list[SkillMetadata]:
-        return [skill for skill in self._skills.values() if skill.is_mcp_skill]
-
-    def list_storage_skills(self) -> list[SkillMetadata]:
-        return [skill for skill in self._skills.values() if skill.is_storage_skill]
-
-    def clear_mcp_skills(self) -> None:
-        """Remove MCP-routed skills before a fresh routing pass.
-
-        Storage-backed skills registered here are preserved.
-        """
-        removed = [name for name, skill in self._skills.items() if skill.is_mcp_skill]
-        for name in removed:
-            del self._skills[name]
-        if removed:
-            logger.info("Cleared %d MCP skill(s) from registry: %s", len(removed), removed)
-
-    def clear(self) -> None:
-        self._skills.clear()
-        self._ipc_mcp_skill_cache.clear()
-
-
-skill_registry = SkillRegistry()
 
 
 def _routing_rules(hidden_skill_count: int) -> list[str]:
@@ -259,8 +188,6 @@ __all__ = [
     "L1_CATALOG_MAX_TOKENS",
     "L1_HIDDEN_NAMES_MAX_TOKENS",
     "MAX_SKILL_FILE_BYTES",
-    "SkillRegistry",
     "estimate_skill_entry_tokens",
     "get_metadata_summary",
-    "skill_registry",
 ]

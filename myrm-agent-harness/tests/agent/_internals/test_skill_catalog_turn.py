@@ -29,7 +29,7 @@ from myrm_agent_harness.agent._internals.turn_history import TurnHistory, resolv
 from myrm_agent_harness.agent.base_agent import BaseAgent
 from myrm_agent_harness.agent.skill_agent import SkillAgent
 from myrm_agent_harness.agent.skill_agent.context import get_bound_skills_receipt, reset_bound_skills_receipt
-from myrm_agent_harness.agent.skills.runtime.registry import L1_CATALOG_MAX_TOKENS, estimate_skill_entry_tokens
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import L1_CATALOG_MAX_TOKENS, estimate_skill_entry_tokens
 from myrm_agent_harness.agent.streaming.message_builder import build_messages
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.runtime.checkpointing.factory import create_checkpointer

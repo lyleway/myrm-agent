@@ -2,6 +2,7 @@
 
 [INPUT]
 - core.security.types::PathPolicy (POS: the path zones of a run's security configuration)
+- skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 
 [OUTPUT]
 - IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id).
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.core.security.types import PathPolicy
 
 
@@ -77,6 +79,9 @@ class CallerScope:
     script_approved: bool = False
     """True when a person approved this script call by call from its code (not the allowlist, not YOLO mode, not a
     reviewer). Only then may a payment the script makes go through."""
+    mcp_skills: McpSkillSet = NO_MCP_SKILLS
+    """The MCP skills of the agent the run belongs to: the only tools a request of this server can reach. Every name
+    a gate judges and every tool the proxy calls is resolved in this set."""
 
 
 @dataclass(frozen=True, slots=True)

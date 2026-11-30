@@ -12,6 +12,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExec
 from myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin import PreparedExecution
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS
 
 # Far longer than any script the model writes, so a line number counted from the top of the combined text is
 # unmistakable.
@@ -25,7 +26,7 @@ async def _endpoint(scope: CallerScope) -> AsyncIterator[IPCEndpoint]:
 
 
 def _skill_executor(monkeypatch: pytest.MonkeyPatch, code: str) -> SkillExecutor:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "detect_skill_in_command", lambda _command: (True, "demo_skill"))
     monkeypatch.setattr(executor, "_extract_python_code", lambda _command: code)
     monkeypatch.setattr(executor, "get_skill_mcp_config", lambda _name: [MagicMock()])

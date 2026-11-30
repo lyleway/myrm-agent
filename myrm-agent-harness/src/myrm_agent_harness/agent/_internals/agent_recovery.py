@@ -13,6 +13,7 @@ Shared recovery functions used by ``base_agent.py`` and ``streaming/recovery/str
 - truncate_oldest_rounds: Drop the oldest API-round groups from *messages* in-place.
 - rebuild_agent_with_llm: Rebuild agent graph with a different LLM for failover.
 - diagnose_llm_error: Diagnose an LLM error and return (enhanced_message, diagnostic_dict).
+- llm_endpoint_info: The model name and endpoint of an LLM, as the stream recovery and its diagnostics read them.
 
 [POS]
 Agent recovery strategies — context overflow and LLM failover.
@@ -213,6 +214,23 @@ def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> Compiled
 # ============================================================================
 # Error Diagnostics
 # ============================================================================
+
+
+def llm_endpoint_info(llm: BaseChatModel | None) -> dict[str, str | None] | None:
+    """The model name and endpoint of *llm* for error diagnostics; ``None`` when it names no model."""
+    if not llm:
+        return None
+    # `model_name` on a LangChain chat model may exist but be None; still prefer `model` when so.
+    model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+    if not model_name:
+        return None
+    # `base_url` is a compatibility alias; the canonical field is `api_base`.
+    api_base = getattr(llm, "api_base", None) or getattr(llm, "base_url", None)
+    return {
+        "model_name": str(model_name),
+        "api_base": str(api_base) if api_base else None,
+        "base_url": str(api_base) if api_base else None,
+    }
 
 
 def diagnose_llm_error(

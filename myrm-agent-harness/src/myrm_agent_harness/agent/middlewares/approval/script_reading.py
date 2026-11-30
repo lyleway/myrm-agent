@@ -4,7 +4,7 @@
 - agent.security.ptc_script::PtcScript, PTCArgumentValue, extract_ptc_script (POS: static reading of a pure PTC script)
 - agent.security.command_rules::command_text (POS: the one field of a command-bearing tool's input that the tool runs)
 - agent.security.tool_registry::resolve_permission_type / get_ptc_safety_metadata (POS: tool safety registry)
-- agent.skills.mcp.script_tool::resolve_script_tools (POS: the one place a script's skill import pair becomes the tool's prefixed name, shared with the proxy that runs the call)
+- agent.skills.mcp.skill_set::active_mcp_skills (POS: the skills of the run in progress, in which a script's skill import pair becomes the tool's prefixed name, the set the proxy that runs the call resolves in)
 - core.security.spend_governance::is_financial_or_spend_tool (POS: what marks a call as a payment or transfer)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
 - toolkits.mcp.annotations::merge_claims (POS: the single place a server's self-reported hints turn into host behavior)
@@ -68,7 +68,7 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
     from myrm_agent_harness.agent.security.command_rules import command_text
     from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
     from myrm_agent_harness.agent.security.tool_registry import get_ptc_safety_metadata, resolve_permission_type
-    from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tools
+    from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
     from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
     from myrm_agent_harness.toolkits.mcp.annotations import merge_claims
 
@@ -79,7 +79,7 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
     if script is None:
         return None
 
-    resolved = resolve_script_tools(script.tools)
+    resolved = active_mcp_skills().resolve_tools(script.tools)
     # What the servers claim about the tools, merged; ``None`` when no tool of the script has a record.
     annotations = [recorded[1] for tool in resolved.values() if (recorded := get_ptc_safety_metadata(tool)) is not None]
     claims = merge_claims(annotations) if annotations else None

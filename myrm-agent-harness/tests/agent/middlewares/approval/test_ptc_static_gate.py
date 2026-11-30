@@ -5,7 +5,7 @@ That reading is a prompt layer, not the enforcement point: the IPC server judges
 (``test_ipc_path_floor.py``, ``test_ipc_spend_gate.py``). What it owes is not to ask a person about a call the server
 will refuse, not to read a command no server will ever see, to keep the code of the ask it does put to a person, and to
 leave a payment with a person. Every command here is a real script shape, run through the real engine, router, reader
-and skill registry.
+and the skills the agent carries.
 
 [INPUT]
 - myrm_agent_harness.agent.middlewares.approval.batch_processor::evaluate_tool_batch (POS: approval verdicts and cards)
@@ -20,6 +20,7 @@ Guards the static half of PTC repair roadmap items R9 (route-aware path gate) an
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -38,6 +39,7 @@ from myrm_agent_harness.agent.security.types import (
 )
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import spend_policy_error
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
+from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
 from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL
 from tests.support.ptc_script_tool import connected_script_tool, script_calling
 
@@ -60,9 +62,9 @@ def _reasons(denied: list[tuple[int, ToolCall, str]]) -> list[str]:
 def _server_verdict(
     skill: str, tool: str, arguments: dict[str, object], scope: CallerScope | None = None
 ) -> str | None:
-    """What the IPC server's spend guard says of the same call."""
+    """What the IPC server's spend guard says of the same call, for an agent that carries the connected skills."""
     request = MCPIPCRequest(skill_name=skill, tool_name=tool, params=arguments)
-    return spend_policy_error(request, scope or CallerScope())
+    return spend_policy_error(request, replace(scope or CallerScope(), mcp_skills=active_mcp_skills()))
 
 
 @pytest.fixture

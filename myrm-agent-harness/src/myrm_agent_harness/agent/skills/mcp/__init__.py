@@ -10,26 +10,28 @@ MCP (Model Context Protocol) 是通用的工具提供能力，位于 toolkits/mc
 from myrm_agent_harness.toolkits.mcp import MCPConfig
 
 from .core_generator import MCPSkillGenerator
-from .executor import SkillExecutionContext, SkillExecutor, skill_executor
+from .executor import SkillExecutionContext, SkillExecutor
 from .ipc_endpoint import mcp_ipc_endpoint
 from .ipc_proxy import MCPIPCServer
 from .ipc_types import CallerScope, IPCCallContext, IPCEndpoint, get_ipc_call_context
-from .proxy_service import MCPInvokeResult, MCPSkillProxyService, get_mcp_skill_proxy_service, handle_mcp_invoke
+from .proxy_service import MCPSkillProxyService
+from .result_parsing import parse_mcp_result
+from .skill_set import NO_MCP_SKILLS, McpSkillSet, active_mcp_skills
 
 __all__ = [
     "CallerScope",
+    "NO_MCP_SKILLS",
     "IPCCallContext",
     "IPCEndpoint",
     "MCPConfig",
     "MCPIPCServer",
-    "MCPInvokeResult",
     "MCPSkillGenerator",
     "MCPSkillProxyService",
+    "McpSkillSet",
     "SkillExecutionContext",
     "SkillExecutor",
+    "active_mcp_skills",
     "get_ipc_call_context",
-    "get_mcp_skill_proxy_service",
-    "handle_mcp_invoke",
     "mcp_ipc_endpoint",
-    "skill_executor",
+    "parse_mcp_result",
 ]

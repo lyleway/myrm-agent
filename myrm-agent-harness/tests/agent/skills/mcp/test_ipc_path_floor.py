@@ -32,7 +32,7 @@ _HUMAN_ONLY = (
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
-    monkeypatch.setattr(proxy_service_module, "get_mcp_skill_proxy_service", lambda: recording)
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: recording)
     return recording
 
 

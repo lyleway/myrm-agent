@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
 
     from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
+    from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
     from myrm_agent_harness.agent.tool_management import ToolRegistry
     from myrm_agent_harness.agent.types import AgentRuntimeConfig
     from myrm_agent_harness.backends.skills.protocols import SkillBackend
@@ -72,6 +73,7 @@ class SkillAgentToolsMixin:
     write_backend: ScanningSkillWriteBackend | None
     state_manager: SkillStateManager | None
     skill_configs: dict[str, dict[str, object]] | None
+    mcp_skills: McpSkillSet
     _skill_env_map: dict[str, dict[str, str]] | None
     _default_skill_instances: dict[str, str]
     _file_access_mode: FileAccessMode
@@ -140,6 +142,7 @@ class SkillAgentToolsMixin:
             available_tool_groups=self._available_tool_groups,
             skill_instances=skill_instance_by_name or None,
             locale=prompt_locale,
+            mcp_skills=self.mcp_skills,
         )
 
         # Built from ``write_backend``, this is a built-in meta tool like the rest: ``no_builtin_tools`` leaves it out.

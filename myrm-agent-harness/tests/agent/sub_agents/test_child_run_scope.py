@@ -36,10 +36,11 @@ from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware im
 from myrm_agent_harness.agent.security.guards.context_budget import get_context_budget_guard
 from myrm_agent_harness.agent.security.guards.taint_tracker import TaintTracker
 from myrm_agent_harness.agent.security.guards.tool_turn_budget_guard import get_tool_turn_budget_guard
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, active_mcp_skills, mcp_skills_var
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentStatus
-from myrm_agent_harness.core.context_vars import approval_session_var
+from myrm_agent_harness.core.context_vars import approval_session_var, scoped_value
 from tests.agent.sub_agents.guard_state_probe import (
     CHILD_TURN,
     PARENT_TURN,
@@ -51,6 +52,19 @@ from tests.agent.sub_agents.guard_state_probe import (
 )
 
 pytestmark = pytest.mark.usefixtures("parent_run")
+
+
+def test_a_child_run_hands_the_mcp_skills_of_its_parent_back_as_it_found_them() -> None:
+    """The child binds its own agent's set at its entry; the parent's tool calls after the child finishes see theirs."""
+    parent_skills, child_skills = McpSkillSet.of([]), McpSkillSet.of([])
+
+    with scoped_value(mcp_skills_var, parent_skills):
+        with child_run_scope("task_child_1"):
+            mcp_skills_var.set(child_skills)
+
+            assert active_mcp_skills() is child_skills
+
+        assert active_mcp_skills() is parent_skills
 
 
 def test_a_child_run_leaves_the_parents_guard_state_as_it_found_it() -> None:

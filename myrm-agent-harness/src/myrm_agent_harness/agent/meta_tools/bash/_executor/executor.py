@@ -7,6 +7,7 @@
 - .context_mixin::BashExecutorContextMixin (POS: ExecutionContext build, logging, artifacts.)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - .constants::MCP_MIN_TIMEOUT (POS: MCP skill execution timeout floor.)
+- agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 
 [OUTPUT]
 - BashExecutor: Code execution orchestrator aggregate root
@@ -49,6 +50,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.skill_workspace_manager 
 from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import (
     WorkspaceManager,
 )
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.toolkits.code_execution import ExecutionConfig
 
 if TYPE_CHECKING:
@@ -70,9 +72,11 @@ class BashExecutor(
         self,
         executor: CodeExecutor,
         enable_skill_execution: bool = True,
+        mcp_skills: McpSkillSet = NO_MCP_SKILLS,
     ) -> None:
         self._executor = executor
         self._enable_skill_execution = enable_skill_execution
+        self._mcp_skills = mcp_skills
         self._skill_executor = None
 
         self._workspace_manager = WorkspaceManager()
@@ -85,9 +89,9 @@ class BashExecutor(
         self._path_policy: PathPolicy | None = None
 
         if enable_skill_execution:
-            from myrm_agent_harness.agent.skills.mcp.executor import skill_executor
+            from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 
-            self._skill_executor = skill_executor
+            self._skill_executor = SkillExecutor(mcp_skills)
 
     @property
     def config(self) -> ExecutionConfig:

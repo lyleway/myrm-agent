@@ -2,7 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.agent.skills.mcp::executor (POS: PTC detection, client assembly)
-- myrm_agent_harness.agent.skills.runtime::registry (POS: MCP skill metadata lookup)
+- myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 
 [OUTPUT]
 - Coverage for prepare_for_execution, saved-script detection and preparation, regex fallback, import rewrite,
@@ -23,7 +23,7 @@ import pytest
 
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem
 from myrm_agent_harness.toolkits.code_execution.saved_script import SavedScript, resolve_saved_script
@@ -40,7 +40,7 @@ def _mcp_skill(name: str, tools: list[str], config: list[dict[str, object]]) -> 
 
 
 def test_prepare_without_ptc_returns_original_command(monkeypatch: pytest.MonkeyPatch) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "detect_skill_in_command", lambda _command: (False, None))
 
     context = executor.prepare_for_execution("echo hi", _ENDPOINT)
@@ -51,7 +51,7 @@ def test_prepare_without_ptc_returns_original_command(monkeypatch: pytest.Monkey
 
 
 def test_prepare_with_ptc_but_no_python_returns_original(monkeypatch: pytest.MonkeyPatch) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "detect_skill_in_command", lambda _command: (True, "demo_skill"))
     monkeypatch.setattr(executor, "_extract_python_code", lambda _command: None)
 
@@ -62,7 +62,7 @@ def test_prepare_with_ptc_but_no_python_returns_original(monkeypatch: pytest.Mon
 
 
 def test_prepare_mcp_skill_uses_config_and_injected_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     config = [MCPConfigItem(name="demo", type="stdio", command="echo", args=[])]
     monkeypatch.setattr(executor, "detect_skill_in_command", lambda _command: (True, "demo_skill"))
     monkeypatch.setattr(executor, "_extract_python_code", lambda _command: "from skills.demo_skill import ping")
@@ -79,7 +79,7 @@ def test_prepare_mcp_skill_uses_config_and_injected_client(monkeypatch: pytest.M
 
 
 def test_prepare_builtin_does_not_look_up_mcp_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "detect_skill_in_command", lambda _command: (True, "__builtin__"))
     monkeypatch.setattr(executor, "_extract_python_code", lambda _command: "from tools.notify import notify")
     monkeypatch.setattr(
@@ -98,18 +98,18 @@ def test_prepare_builtin_does_not_look_up_mcp_config(monkeypatch: pytest.MonkeyP
 
 
 def test_detect_skill_in_command_without_python(monkeypatch: pytest.MonkeyPatch) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "_extract_python_code", lambda _command: None)
 
     assert executor.detect_skill_in_command("echo hi") == (False, None)
 
 
 def test_regex_fallback_detects_builtin_tools_import() -> None:
-    assert SkillExecutor()._detect_ptc_by_regex("from tools.notify import notify") == (True, "__builtin__")
+    assert SkillExecutor(NO_MCP_SKILLS)._detect_ptc_by_regex("from tools.notify import notify") == (True, "__builtin__")
 
 
 def test_rewrite_bare_skill_import_adds_prefix() -> None:
-    rewritten = SkillExecutor()._rewrite_skill_imports("from demo_skill import ping")
+    rewritten = SkillExecutor(NO_MCP_SKILLS)._rewrite_skill_imports("from demo_skill import ping")
 
     assert rewritten == "from skills.demo_skill import ping"
 
@@ -160,7 +160,7 @@ def test_generate_client_forwards_skill_functions_when_present(monkeypatch: pyte
 @pytest.fixture
 def serving(monkeypatch: pytest.MonkeyPatch) -> SkillExecutor:
     """An executor whose host serves ``demo_skill`` only."""
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     config = [MCPConfigItem(name="demo", type="stdio", command="echo", args=[])]
     monkeypatch.setattr(executor, "get_skill_mcp_config", lambda name: config if name == "demo_skill" else None)
     monkeypatch.setattr(executor, "_generate_mcp_client_code", lambda *args, **kwargs: "CLIENT")
@@ -236,7 +236,7 @@ def test_prepare_script_that_is_not_a_served_skill_call_is_left_untouched(
 def test_prepared_script_with_the_real_client_template_is_valid_python(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    executor = SkillExecutor()
+    executor = SkillExecutor(NO_MCP_SKILLS)
     monkeypatch.setattr(executor, "get_skill_mcp_config", lambda name: [] if name == "demo_skill" else None)
     script = _saved(tmp_path, "from skills.demo_skill import ping\nprint(__name__, __file__)\n")
 
@@ -259,15 +259,10 @@ def test_prepared_inline_code_supports_star_import_in_subprocess(import_stmt: st
         ["mcp__star__list_namespaces", "mcp__star__2d-plot"],
         [{"name": "star", "type": "stdio", "command": "echo", "args": []}],
     )
-    skill_registry.register(skill)
-    try:
-        context = SkillExecutor().prepare_for_execution(
-            f"python3 -c '{import_stmt}; print(list_namespaces.__name__, _2d_plot.__name__)'",
-            _ENDPOINT,
-        )
-    finally:
-        skill_registry._skills.pop(skill.name, None)
-        skill_registry._ipc_mcp_skill_cache.pop(skill.name, None)
+    context = SkillExecutor(McpSkillSet.of([skill])).prepare_for_execution(
+        f"python3 -c '{import_stmt}; print(list_namespaces.__name__, _2d_plot.__name__)'",
+        _ENDPOINT,
+    )
 
     assert context.is_skill is True
     proc = subprocess.run(
@@ -292,19 +287,12 @@ def test_prepared_inline_code_supports_multi_skill_star_imports_in_subprocess() 
         ["mcp__beta__run_query"],
         [{"name": "beta", "type": "stdio", "command": "echo", "args": []}],
     )
-    skill_registry.register(alpha)
-    skill_registry.register(beta)
-    try:
-        code = (
-            "from skills.mcp_star_alpha_skill import *\n"
-            "from mcp_star_beta_skill import *\n"
-            "print(list_pods.__name__, run_query.__name__)\n"
-        )
-        context = SkillExecutor().prepare_for_execution(f"python3 -c '{code}'", _ENDPOINT)
-    finally:
-        for name in (alpha.name, beta.name):
-            skill_registry._skills.pop(name, None)
-            skill_registry._ipc_mcp_skill_cache.pop(name, None)
+    code = (
+        "from skills.mcp_star_alpha_skill import *\n"
+        "from mcp_star_beta_skill import *\n"
+        "print(list_pods.__name__, run_query.__name__)\n"
+    )
+    context = SkillExecutor(McpSkillSet.of([alpha, beta])).prepare_for_execution(f"python3 -c '{code}'", _ENDPOINT)
 
     assert context.is_skill is True
     proc = subprocess.run(
@@ -324,13 +312,8 @@ def test_prepared_saved_script_supports_star_import_in_subprocess(tmp_path: Path
         ["mcp__saved__get_status"],
         [{"name": "saved", "type": "stdio", "command": "echo", "args": []}],
     )
-    skill_registry.register(skill)
-    try:
-        script = _saved(tmp_path, "from mcp_star_saved_skill import *\nprint(get_status.__name__)\n")
-        context = SkillExecutor().prepare_script_for_execution("python3 probe.py", script, _ENDPOINT)
-    finally:
-        skill_registry._skills.pop(skill.name, None)
-        skill_registry._ipc_mcp_skill_cache.pop(skill.name, None)
+    script = _saved(tmp_path, "from mcp_star_saved_skill import *\nprint(get_status.__name__)\n")
+    context = SkillExecutor(McpSkillSet.of([skill])).prepare_script_for_execution("python3 probe.py", script, _ENDPOINT)
 
     assert context.is_skill is True
     proc = subprocess.run(

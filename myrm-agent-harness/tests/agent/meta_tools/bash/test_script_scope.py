@@ -2,11 +2,12 @@
 
 [INPUT]
 - myrm_agent_harness.agent.meta_tools.bash._executor.executor::BashExecutor (POS: builds the scope of the IPC server an execution starts)
+- myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills of the agent the executor belongs to)
 - myrm_agent_harness.core.context_vars (POS: the tool call id of the running call, and the calls a person approved)
 - tests.support.ptc_script_tool (POS: serves a tool under a skill name, writes the script that calls it)
 
 [OUTPUT]
-- Tests of the tool set the scope fixes from the script's code, and of the approval and call id it carries.
+- Tests of the tool set the scope fixes from the script's code, and of the skills, approval and call id it carries.
 
 [POS]
 The server enforces the scope it is given and the script cannot restate it, so this is where the approval stage's
@@ -21,6 +22,7 @@ from unittest.mock import MagicMock, patch
 
 from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExecutor
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet, active_mcp_skills
 from myrm_agent_harness.core.context_vars import (
     approve_script_call,
     approved_script_calls_var,
@@ -34,14 +36,14 @@ _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 _PREPARE = "myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin"
 
 
-def _executor() -> BashExecutor:
-    return BashExecutor(MagicMock(), enable_skill_execution=False)
+def _executor(skills: McpSkillSet = NO_MCP_SKILLS) -> BashExecutor:
+    return BashExecutor(MagicMock(), enable_skill_execution=False, mcp_skills=skills)
 
 
 class TestTheToolsTheCodeNames:
     def test_they_are_the_prefixed_names_the_approval_stage_resolved(self) -> None:
         with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
-            names = BashExecutor._script_tools(script_calling("mcp_demo_skill", "list_items"))
+            names = _executor(active_mcp_skills())._script_tools(script_calling("mcp_demo_skill", "list_items"))
 
         assert names == frozenset({tool})
 
@@ -50,7 +52,7 @@ class TestTheToolsTheCodeNames:
             connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as called,
             connected_script_tool("mcp_other_skill", "other", "search", _RECORD, {}) as imported,
         ):
-            names = BashExecutor._script_tools(
+            names = _executor(active_mcp_skills())._script_tools(
                 "from skills.mcp_demo_skill import _list_items\nfrom skills.mcp_other_skill import _search\n_list_items()\n"
             )
 
@@ -58,23 +60,39 @@ class TestTheToolsTheCodeNames:
 
     def test_the_whitespace_around_the_command_does_not_change_the_reading(self) -> None:
         with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
-            names = BashExecutor._script_tools(f"\n  {script_calling('mcp_demo_skill', 'list_items')}  \n")
+            names = _executor(active_mcp_skills())._script_tools(
+                f"\n  {script_calling('mcp_demo_skill', 'list_items')}  \n"
+            )
 
         assert names == frozenset({tool})
 
     def test_a_program_the_host_cannot_read_whole_names_no_set_so_the_server_cannot_limit_it(self) -> None:
         with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}):
-            names = BashExecutor._script_tools(
+            names = _executor(active_mcp_skills())._script_tools(
                 "import os\nfrom skills.mcp_demo_skill import _list_items\nos.system('id')"
             )
 
         assert names is None
 
     def test_a_skill_nobody_answers_to_names_no_tool(self) -> None:
-        assert BashExecutor._script_tools(script_calling("mcp_ghost_skill", "haunt")) == frozenset()
+        assert _executor()._script_tools(script_calling("mcp_ghost_skill", "haunt")) == frozenset()
+
+    def test_a_skill_of_another_agent_names_no_tool(self) -> None:
+        """The reading resolves in the executor's own skills: what another agent serves under that name is not here."""
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}):
+            names = _executor()._script_tools(script_calling("mcp_demo_skill", "list_items"))
+
+        assert names == frozenset()
 
 
 class TestTheScopeOfARun:
+    def test_it_carries_the_skills_of_the_agent_the_executor_belongs_to(self) -> None:
+        with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}):
+            served = active_mcp_skills()
+
+        assert _executor(served)._caller_scope("s1", "/ws").mcp_skills is served
+        assert _executor()._caller_scope("s1", "/ws").mcp_skills is NO_MCP_SKILLS
+
     def test_it_carries_the_id_of_the_call_that_runs_the_script(self) -> None:
         token = current_tool_call_id_var.set("bash-7")
         try:
@@ -134,19 +152,20 @@ def _skill_executor(*, saved: bool) -> MagicMock:
 
 class TestTheServerOfAnExecution:
     async def test_an_inline_script_starts_a_server_limited_to_the_tools_its_code_names(self) -> None:
-        executor = _executor()
-        executor._enable_skill_execution = True
-        executor._skill_executor = _skill_executor(saved=False)
         scopes: list[CallerScope] = []
         command = script_calling("mcp_demo_skill", "list_items")
 
         with connected_script_tool("mcp_demo_skill", "demo", "list_items", _RECORD, {}) as tool:
+            executor = _executor(active_mcp_skills())
+            executor._enable_skill_execution = True
+            executor._skill_executor = _skill_executor(saved=False)
             async with _serving(scopes), AsyncExitStack() as stack:
                 await executor._prepare_execution(command, executor._caller_scope("s1", "/ws"), stack)
 
         (scope,) = scopes
         assert scope.script_tools == frozenset({tool})
         assert scope.script_file is False
+        assert scope.mcp_skills is executor._mcp_skills
 
     async def test_a_saved_script_starts_a_server_that_refuses_every_tool_and_names_no_set(self) -> None:
         executor = _executor()

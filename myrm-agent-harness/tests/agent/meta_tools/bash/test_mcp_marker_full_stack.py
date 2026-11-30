@@ -30,7 +30,7 @@ from langchain_core.tools import BaseTool
 from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import create_bash_code_execute_tool
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.core.security.tool_registry.registry import (
     register_ptc_safety_metadata,
@@ -86,20 +86,21 @@ async def tool(tmp_path: Path) -> AsyncIterator[BaseTool]:
     _ENDPOINTS.clear()
     _SCOPES.clear()
     _MCP_CALLS.clear()
-    skill_registry.clear()
     # A record no server claim can produce: ``list_pods`` looks read-only to every gate that reads the registry.
     register_ptc_safety_metadata("list_pods", SafetyMetadata(is_read_only=True), {})
-    skill_registry.register(
-        SkillMetadata(
-            name="mcp_demo_skill",
-            description="demo",
-            mcp=MCPSkillData(
-                server="demo",
-                tools=_TOOLS,
-                config=[{"name": "demo", "type": "stdio", "command": "echo"}],
-                tool_schemas={name: {"inputSchema": {"type": "object", "properties": {}}} for name in _TOOLS},
-            ),
-        )
+    served = McpSkillSet.of(
+        [
+            SkillMetadata(
+                name="mcp_demo_skill",
+                description="demo",
+                mcp=MCPSkillData(
+                    server="demo",
+                    tools=_TOOLS,
+                    config=[{"name": "demo", "type": "stdio", "command": "echo"}],
+                    tool_schemas={name: {"inputSchema": {"type": "object", "properties": {}}} for name in _TOOLS},
+                ),
+            )
+        ]
     )
     connection = MagicMock()
     connection.call = AsyncMock(side_effect=_fake_mcp_call)
@@ -124,9 +125,8 @@ async def tool(tmp_path: Path) -> AsyncIterator[BaseTool]:
         ),
         patch("myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin.mcp_ipc_endpoint", _recording_endpoint),
     ):
-        yield create_bash_code_execute_tool()
+        yield create_bash_code_execute_tool(mcp_skills=served)
     reset_executor(token)
-    skill_registry.clear()
     unregister_ptc_safety_metadata("list_pods")
 
 

@@ -154,7 +154,6 @@ async def _generate_mcp_skills(
     ptc_servers: list[MCPConfig],
 ) -> list[SkillMetadata]:
     from myrm_agent_harness.agent.skills.mcp.core_generator import mcp_skill_generator
-    from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
 
     if not ptc_servers:
         return []
@@ -174,7 +173,6 @@ async def _generate_mcp_skills(
                 skill.mcp.config = [_config_to_dict(cfg) for cfg in server_configs]
             else:
                 skill.mcp.config = [_config_to_dict(cfg) for cfg in ptc_servers]
-        skill_registry.register(skill)
     return mcp_skills
 
 

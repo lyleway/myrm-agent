@@ -93,29 +93,11 @@ async def test_route_mcp_servers_ptc_path() -> None:
             "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only",
             AsyncMock(return_value=[skill_meta]),
         ),
-        patch("myrm_agent_harness.agent.skills.runtime.registry.skill_registry.register") as register_mock,
     ):
         result = await route_mcp_servers([cfg])
 
     assert result.direct_tools == []
-    assert len(result.skills) == 1
-    register_mock.assert_called_once_with(skill_meta)
-
-
-@pytest.mark.asyncio
-async def test_route_mcp_servers_preserves_global_registry_for_session_isolation() -> None:
-    with patch("myrm_agent_harness.agent.skills.runtime.registry.skill_registry.clear_mcp_skills") as clear_mock:
-        manager = MagicMock()
-        manager.get_connection = AsyncMock(
-            return_value=_mock_connection({}),
-        )
-        with patch(
-            "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
-            AsyncMock(return_value=manager),
-        ):
-            await route_mcp_servers([])
-
-    clear_mock.assert_not_called()
+    assert result.skills == [skill_meta]
 
 
 @pytest.mark.asyncio
@@ -198,7 +180,6 @@ async def test_route_mcp_servers_aggregate_demotion() -> None:
             "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only",
             AsyncMock(return_value=[skill_meta]),
         ),
-        patch("myrm_agent_harness.agent.skills.runtime.registry.skill_registry.register"),
     ):
         result = await route_mcp_servers(
             [cfg_a, cfg_b],
@@ -256,7 +237,6 @@ async def test_route_mcp_servers_aggregate_over_budget_demotes_to_ptc() -> None:
             "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only",
             AsyncMock(return_value=[skill_meta]),
         ),
-        patch("myrm_agent_harness.agent.skills.runtime.registry.skill_registry.register"),
     ):
         result = await route_mcp_servers(
             [cfg_a, cfg_b],
@@ -321,7 +301,6 @@ async def test_route_mcp_servers_auto_mode_unaffected_by_direct_fc_fix() -> None
             "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only",
             AsyncMock(return_value=[skill_meta]),
         ),
-        patch("myrm_agent_harness.agent.skills.runtime.registry.skill_registry.register"),
     ):
         result = await route_mcp_servers([cfg], surface_mode=MCPSurfaceMode.AUTO)
 

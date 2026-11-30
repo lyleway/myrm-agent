@@ -13,6 +13,7 @@
 - ._tool.exit_semantics (POS: Exit-code semantic interpretation)
 - .._context_recovery::ensure_executor, restore_context_vars (POS: Executor ContextVar recovery)
 - agent.middlewares._session_context::EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY (POS: the run context key holding the run's SecurityConfig, whose path policy the MCP IPC path floor uses)
+- agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether a command runs as Python or in a shell)
 
 [OUTPUT]
@@ -93,6 +94,7 @@ from myrm_agent_harness.agent.meta_tools.bash._tool.tool_description import (
     resolve_bash_code_execute_tool_description,
 )
 from myrm_agent_harness.agent.middlewares._session_context import EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.core.security.types import SecurityConfig
 from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
@@ -122,8 +124,13 @@ def create_bash_code_execute_tool(
     skill_env_map: dict[str, dict[str, str]] | None = None,
     global_env: dict[str, str] | None = None,
     locale: str | None = None,
+    mcp_skills: McpSkillSet = NO_MCP_SKILLS,
 ) -> BaseTool:
-    """Create the bash code execution LangChain tool."""
+    """Create the bash code execution LangChain tool.
+
+    ``mcp_skills`` are the MCP skills a script run by this tool can import; the tool serves them to the scripts of
+    its own agent only.
+    """
 
     skill_paths = resolve_skill_storage_paths(skills or [])
     skill_oauth_issuers = {s.name: s.oauth_issuer for s in (skills or []) if s.oauth_issuer and s.name}
@@ -207,7 +214,7 @@ def create_bash_code_execute_tool(
 
             executor = ensure_executor(config)
             restore_context_vars(context, executor)
-            bash_executor = BashExecutor(executor=executor)
+            bash_executor = BashExecutor(executor=executor, mcp_skills=mcp_skills)
             if skill_oauth_issuers:
                 bash_executor.set_skill_oauth_issuers(skill_oauth_issuers)
             if skill_env_map:

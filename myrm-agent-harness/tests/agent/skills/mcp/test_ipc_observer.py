@@ -71,7 +71,7 @@ def hooks() -> Iterator[Hooks]:
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
-    monkeypatch.setattr(proxy_service_module, "get_mcp_skill_proxy_service", lambda: recording)
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: recording)
     return recording
 
 
@@ -107,9 +107,9 @@ class TestHookEvents:
         self, tmp_path: Path, service: RecordingService, hooks: Hooks
     ) -> None:
         hooks.on(HookEvent.PRE_TOOL_USE)
-        server = ipc_server(tmp_path, _SCOPE)
 
         with connected_script_tool("mcp_shop_skill", "shop", "list_items", _RECORD, {}):
+            server = ipc_server(tmp_path, _SCOPE)
             for _ in range(2):
                 await ipc_call(server, {}, skill="mcp_shop_skill", tool="list_items", trace_id="same")
 
@@ -183,7 +183,7 @@ class TestHookEvents:
             async def invoke_tool(self, *_: object, **__: object) -> None:
                 raise RuntimeError("server went away")
 
-        monkeypatch.setattr(proxy_service_module, "get_mcp_skill_proxy_service", lambda: Failing())
+        monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: Failing())
         hooks.on(HookEvent.POST_TOOL_USE_FAILURE)
         hooks.on(HookEvent.POST_TOOL_USE)
 
@@ -218,9 +218,9 @@ class TestAuditLines:
     async def test_every_call_is_audited_with_the_verdict_of_the_gates(
         self, tmp_path: Path, service: RecordingService, hooks: Hooks
     ) -> None:
-        server = ipc_server(tmp_path, _SCOPE)
 
         with connected_script_tool("mcp_shop_skill", "shop", "list_items", _RECORD, {}):
+            server = ipc_server(tmp_path, _SCOPE)
             await ipc_call(server, {"limit": 3}, skill="mcp_shop_skill", tool="list_items")
             await ipc_call(server, {"amount": 5}, skill="mcp_shop_skill", tool="list_items")
 

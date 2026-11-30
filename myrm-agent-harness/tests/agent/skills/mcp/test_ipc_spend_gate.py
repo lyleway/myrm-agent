@@ -23,6 +23,7 @@ from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_cl
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import spend_policy_error
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
+from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
 from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL
 from tests.support.floor_hits import floor_hit_count
 from tests.support.ipc_probe import RecordingService, ipc_call, ipc_server
@@ -34,7 +35,7 @@ _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
-    monkeypatch.setattr(proxy_service_module, "get_mcp_skill_proxy_service", lambda: recording)
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: recording)
     return recording
 
 
@@ -230,11 +231,11 @@ async def test_a_script_whose_second_call_spends_is_stopped_by_the_ipc_server(
     service: RecordingService, tmp_path: Path
 ) -> None:
     """No person approved the script call by call; the guard is the last word, in a mode that asks nothing."""
-    scope = CallerScope(session_id="chat_yolo", workspace_root=str(tmp_path))
     with (
         connected_script_tool("mcp_shop_skill", "shop", "list_items", _RECORD, {}),
         connected_script_tool("mcp_billing_skill", "billing", "refund_order", _RECORD, {}),
     ):
+        scope = CallerScope(session_id="chat_yolo", workspace_root=str(tmp_path), mcp_skills=active_mcp_skills())
         output, stderr = await _run_script(scope, _CALLS)
 
     assert "ok list_items" in output, stderr
@@ -257,6 +258,7 @@ async def test_a_script_a_person_approved_pays_through_the_ipc_server(
             workspace_root=str(tmp_path),
             script_tools=frozenset({listing, refund}),
             script_approved=True,
+            mcp_skills=active_mcp_skills(),
         )
         output, stderr = await _run_script(scope, _CALLS)
 

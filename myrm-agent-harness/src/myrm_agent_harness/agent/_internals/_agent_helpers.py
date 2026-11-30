@@ -7,6 +7,7 @@ usage ledger initialization.
 - agent.middlewares (POS: guard/state reset functions)
 - agent.security (POS: security guard reset functions, loop guard default round budget)
 - core.context_vars (POS: scoped_value, approval_session_var, access_grants_var, approved_script_calls_var, open_access_grants)
+- agent.skills.mcp.skill_set::mcp_skills_var (POS: the MCP skills of the run in progress, which a nested run hands back)
 - agent.background_worker (POS: idle task scheduling)
 - utils.token_economics (POS: UsageLedger)
 
@@ -36,6 +37,7 @@ from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.security.guards.loop_guard import DEFAULT_ROUND_BUDGET
+from myrm_agent_harness.agent.skills.mcp.skill_set import mcp_skills_var
 from myrm_agent_harness.core.context_vars import (
     access_grants_var,
     approval_session_var,
@@ -210,9 +212,9 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
     completion guard's turn state; nested runs that overlap would also count each other's tool calls as their
     own. The nested run's loop guard is filed in the session registry under ``scope_key``.
 
-    A nested run opens grants of its own (the policy it runs under names its own roots); the caller's are bound
-    back when it ends. Keep in step with ``reset_all_guards``: a guard that resets in place needs its isolated
-    counterpart here.
+    A nested run opens grants of its own (the policy it runs under names its own roots) and binds the skills of
+    its own agent; the caller's are bound back when it ends. Keep in step with ``reset_all_guards``: a guard
+    that resets in place needs its isolated counterpart here.
     """
     from myrm_agent_harness.agent.middlewares._session_context import isolated_terminal_errors
     from myrm_agent_harness.agent.middlewares.completion.completion_guard.state import isolated_run_state
@@ -228,6 +230,7 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
         scope.enter_context(isolated_run_state(scope_key))
         scope.enter_context(scoped_value(access_grants_var, access_grants_var.get()))
         scope.enter_context(scoped_value(approved_script_calls_var, approved_script_calls_var.get()))
+        scope.enter_context(scoped_value(mcp_skills_var, mcp_skills_var.get()))
         yield
 
 

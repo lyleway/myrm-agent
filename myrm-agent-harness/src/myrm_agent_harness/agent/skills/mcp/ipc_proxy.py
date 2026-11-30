@@ -307,9 +307,9 @@ class MCPIPCServer:
                 from myrm_agent_harness.agent.skills.mcp.builtin_registry import get_builtin_tool_registry
 
                 return await get_builtin_tool_registry().dispatch(request.tool_name, request.params, tid)
-            from myrm_agent_harness.agent.skills.mcp.proxy_service import get_mcp_skill_proxy_service
+            from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
 
-            return await get_mcp_skill_proxy_service().invoke_tool(
+            return await MCPSkillProxyService(self._scope.mcp_skills).invoke_tool(
                 request.skill_name,
                 request.tool_name,
                 request.params,

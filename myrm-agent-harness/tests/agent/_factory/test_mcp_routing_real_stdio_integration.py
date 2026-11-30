@@ -11,7 +11,6 @@ from myrm_agent_harness.agent._factory.mcp_routing import (
     compute_direct_threshold,
     route_mcp_servers,
 )
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
@@ -52,10 +51,8 @@ def _write_mega_mcp_server(script_path: Path, tool_count: int = _MEGA_TOOL_COUNT
 @pytest.fixture
 def _reset_manager() -> object:
     MCPConnectionManager._instance = None
-    skill_registry.clear()
     yield
     MCPConnectionManager._instance = None
-    skill_registry.clear()
 
 
 @pytest.mark.asyncio

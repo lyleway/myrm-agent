@@ -7,6 +7,7 @@ and helper functions that ``BaseAgent`` delegates to.
 - agent.meta_tools.file_ops.observers.snapshot_observer::set_current_message_id (POS: Binds per-turn assistant message id so file snapshots and cumulative diffs are isolated per user round.)
 - agent.artifacts::ArtifactContextManager (POS: context manager that owns the lifecycle of every artifact registry, so they are initialised and cleaned up together)
 - agent.event_log.logger::EventLogger (POS: Integration façade. Injected into BaseAgent via ``event_log_backend`` param. Async-buffered writes ensure zero impact on the event production hot path.)
+- agent.skills.mcp.skill_set::mcp_skills_var (POS: the MCP skills of the run in progress, which the approval stages read)
 - agent.streaming.source_tracker::SourceTracker (POS: per-run citation source tracker: stable numbering, resumed numbering across runs, deduplication)
 - agent.streaming.stream_executor::STREAM_DONE (POS: stream execution engine; STREAM_DONE is the end-of-stream sentinel object)
 - agent.streaming.types::AgentEventType (POS: event type enum for streaming agent responses)
@@ -50,6 +51,7 @@ from myrm_agent_harness.agent.middlewares.approval import (
     set_approval_session,
     set_event_logger,
 )
+from myrm_agent_harness.agent.skills.mcp.skill_set import mcp_skills_var
 from myrm_agent_harness.agent.streaming.source_tracker import SourceTracker
 from myrm_agent_harness.agent.streaming.stream_executor import (
     STREAM_DONE,
@@ -90,6 +92,7 @@ from ._agent_helpers import (
     reset_all_guards,
     schedule_post_run_idle_tasks,
 )
+from .agent_recovery import llm_endpoint_info
 from .context_budget import compute_context_budget_snapshot, resolve_context_budget_breakdown
 from .resume_addressing import address_resume_to_pending
 from .run_lifecycle import (
@@ -166,6 +169,8 @@ async def run_agent_loop(
         round_budget=round_budget,
         unattended_mode=unattended,
     )
+    # The approval stages read a script's tools from the run's own skills, the set its bash tool runs them from.
+    mcp_skills_var.set(agent_state.mcp_skills)
 
     # Align SnapshotStore / DiffCollector with this assistant turn (server message id).
     # Without this, ContextVar keeps the first auto-generated msg_* across runs and
@@ -533,20 +538,6 @@ async def run_agent_loop(
 
         assert agent_state._agent is not None
 
-        # Extract LLM metadata for precise error diagnostics
-        llm_info: dict[str, str | None] | None = None
-        if agent_state.llm:
-            # `model_name` on a LangChain chat model may exist but be None; still prefer `model` when so.
-            model_name = getattr(agent_state.llm, "model_name", None) or getattr(agent_state.llm, "model", None)
-            # `base_url` is a compatibility alias; the canonical field is `api_base`.
-            api_base = getattr(agent_state.llm, "api_base", None) or getattr(agent_state.llm, "base_url", None)
-            if model_name:
-                llm_info = {
-                    "model_name": str(model_name),
-                    "api_base": str(api_base) if api_base else None,
-                    "base_url": str(api_base) if api_base else None,
-                }
-
         ctx = StreamContext(
             agent=agent_state._agent,
             agent_input=agent_input,
@@ -561,7 +552,7 @@ async def run_agent_loop(
             output_queue=output_queue,
             event_logger=event_logger,
             drain_subagent_notifications=agent_state._subagent_manager.drain_notifications,
-            llm_info=llm_info,
+            llm_info=llm_endpoint_info(agent_state.llm),
             goal_provider=goal_provider,
             on_goal_terminal=on_goal_terminal,
             on_loop_restart=on_loop_restart,

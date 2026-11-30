@@ -5,9 +5,8 @@ message when the request must be refused, else ``None``. The scope, never the re
 hold no server state, so they live apart from the connection handling in ``ipc_proxy``.
 
 [INPUT]
-- ipc_types.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to.
+- ipc_types.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to; ``CallerScope.mcp_skills`` is the set every name a gate judges is resolved in.
 - agent.security.path_floor::path_floor_refusal (POS: the verdict on every path a request's parameters name)
-- script_tool::resolve_script_tool (POS: the prefixed tool name a request reaches, as the proxy resolves it)
 - core.security.spend_governance::SPEND_REFUSAL, is_financial_or_spend_tool (POS: what marks a call as a payment or transfer, and how a refusal says so)
 - observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 
@@ -97,11 +96,9 @@ def script_tools_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str
 
     Returns an error message when blocked, else ``None``.
     """
-    from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
-
     if scope.script_tools is None:
         return None
-    tool = resolve_script_tool(request.skill_name, request.tool_name)
+    tool = scope.mcp_skills.resolve_tool(request.skill_name, request.tool_name)
     if tool is None or tool in scope.script_tools:
         return None
     return (
@@ -120,11 +117,10 @@ def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None
     tools included, which no MCP skill answers to) is left to the proxy, which refuses it before anything outside is
     touched.
     """
-    from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
     from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL, is_financial_or_spend_tool
     from myrm_agent_harness.observability.metrics.security_metrics import record_floor_hit
 
-    tool = resolve_script_tool(request.skill_name, request.tool_name)
+    tool = scope.mcp_skills.resolve_tool(request.skill_name, request.tool_name)
     if tool is None or not is_financial_or_spend_tool(tool, request.params):
         return None
     if scope.script_approved and scope.script_tools is not None and tool in scope.script_tools:

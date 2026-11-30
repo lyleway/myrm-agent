@@ -58,7 +58,8 @@
 | `SkillMarketBackend` Protocol | `backends/skills/market_protocols.py` | Marketplace 抽象层 |
 | `SkillWriteBackend` Protocol | `backends/skills/creation_protocols.py` | 技能写入抽象层（save/delete） |
 | `SkillMetadata` 数据类 | `backends/skills/types/`（定义见 `types_metadata.py` 等） | 承载 trust、requires、tool 条件激活等字段 |
-| `SkillRegistry` | `agent/skills/runtime/registry.py` | 集成信任模型和状态管理；XML 摘要（`get_metadata_summary`）经 `xml.sax.saxutils.escape` / `quoteattr` 转义 |
+| 目录摘要 | `agent/skills/runtime/catalog_summary.py` | XML 摘要（`get_metadata_summary`）经 `xml.sax.saxutils.escape` / `quoteattr` 转义 |
+| `McpSkillSet` | `agent/skills/mcp/skill_set.py` | 一个 agent 的 MCP 技能的不可变快照：构建 agent 时由路由结果一次生成，按值交给 bash 工具、执行器、IPC 服务端与代理；审批阶段经 run 入口绑定的 `mcp_skills_var` 读同一份，同进程的两个 agent 即使有同名技能也互相看不到、覆盖不了 |
 | `LocalSkillBackend` | `backends/skills/local.py` | builtin 层（Trusted） |
 | `StorageSkillBackend` | `backends/skills/storage.py` | workspace 层（Trusted） |
 | `CompositeSkillBackend` | `backends/skills/composite.py` | 路由层 |
@@ -841,12 +842,12 @@ Scanner（编排器）
 | 本地后端 | `backends/skills/local.py` |
 | 存储后端 | `backends/skills/storage.py` |
 | 组合后端 | `backends/skills/composite.py` |
-| 技能注册表 | `agent/skills/runtime/registry.py` |
+| MCP 技能集合 | `agent/skills/mcp/skill_set.py` |
 | 文档加载 | `agent/meta_tools/skills/select/skill_document_loader.py` |
-| 元数据摘要（安全 XML） | `agent/skills/runtime/registry.py::get_metadata_summary` |
+| 元数据摘要（安全 XML） | `agent/skills/runtime/catalog_summary.py::get_metadata_summary` |
 | 信任衰减器 | `agent/skills/runtime/attenuator.py` |
 | 安全扫描器 | `backends/skills/scanning/scanner.py` |
-| 内容转义器 | `agent/skills/runtime/registry.py`（XML 转义） |
+| 内容转义器 | `agent/skills/runtime/catalog_summary.py`（XML 转义） |
 | 技能选择 | `agent/meta_tools/skills/select/skill_select_tool.py` |
 | 依赖检查器 | `backends/skills/prerequisites/` |
 | Frontmatter 验证器 | `backends/skills/_utils/`（`parse_skill_frontmatter`） |

@@ -6,6 +6,7 @@
 - skill_agent.review::SkillAgentReviewMixin (POS: Session-end review mixin for SkillAgent.)
 - skill_agent.tools::SkillAgentToolsMixin (POS: Tool building mixin for SkillAgent.)
 - skills::SkillMetadata (POS: Skill metadata type)
+- skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 - types::AgentRuntimeConfig (POS: Agent runtime config)
 - event_log.protocols::EventLogBackend (POS: Event log backend protocol)
 
@@ -30,6 +31,7 @@ from myrm_agent_harness.agent.base_agent import BaseAgent
 from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.skills import SkillMetadata
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
 from myrm_agent_harness.backends.skills.usage_recorder import begin_skill_run_usage, commit_skill_run_usage
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
@@ -146,6 +148,7 @@ class SkillAgent(
         task_workspace_root: str | None = None,
         available_tool_names: frozenset[str] | None = None,
         available_tool_groups: frozenset[str] | None = None,
+        mcp_skills: McpSkillSet = NO_MCP_SKILLS,
     ) -> None:
         super().__init__(
             llm=llm,
@@ -162,6 +165,7 @@ class SkillAgent(
             checkpointer=checkpointer,
             event_log_backend=event_log_backend,
             model_resolver=model_resolver,
+            mcp_skills=mcp_skills,
         )
 
         self.skill_configs = skill_configs

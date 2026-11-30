@@ -6,7 +6,8 @@
 
 [OUTPUT]
 - RecordingService: stands in for the MCP proxy; ``calls`` holds exactly the parameters that every gate let through
-- ipc_server: a server over a socket path in a directory, for a scope
+- ipc_server: a server over a socket path in a directory, for a scope; a scope that names no skills of its own serves the
+  skills the enclosing ``connected_script_tool`` blocks bind
 - ipc_call: one request through ``_process_request``, as the decoded response
 
 [POS]
@@ -17,11 +18,13 @@ see reach the service is a request every gate let through.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
 from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, active_mcp_skills
 
 
 class RecordingService:
@@ -36,8 +39,15 @@ class RecordingService:
 
 
 def ipc_server(directory: Path, scope: CallerScope | None = None) -> MCPIPCServer:
-    """A server whose socket would live in *directory*, serving calls made for *scope*."""
-    return MCPIPCServer(str(directory / "ipc.sock"), scope or CallerScope(session_id="s1"), CallBudget())
+    """A server whose socket would live in *directory*, serving calls made for *scope*.
+
+    A scope that names no skills of its own serves the skills bound where the server is built, so a test that serves a
+    tool with ``connected_script_tool`` builds the server inside that block.
+    """
+    scope = scope or CallerScope(session_id="s1")
+    if scope.mcp_skills is NO_MCP_SKILLS:
+        scope = replace(scope, mcp_skills=active_mcp_skills())
+    return MCPIPCServer(str(directory / "ipc.sock"), scope, CallBudget())
 
 
 async def ipc_call(

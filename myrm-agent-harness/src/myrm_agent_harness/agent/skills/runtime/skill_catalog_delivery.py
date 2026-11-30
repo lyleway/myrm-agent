@@ -1,7 +1,7 @@
 """Bound skill catalog delivery — a frozen baseline in the conversation plus tail updates.
 
 [INPUT]
-- agent.skills.runtime.registry::get_metadata_summary (POS: XML catalog body)
+- agent.skills.runtime.catalog_summary::get_metadata_summary (POS: XML catalog body)
 - agent.skills.runtime.catalog_display::resolve_catalog_display_skills (POS: inline SSOT)
 - langchain_core.messages::HumanMessage (POS: injection target)
 
@@ -44,7 +44,7 @@ from langchain_core.messages import BaseMessage, HumanMessage
 from myrm_agent_harness.agent.skills.runtime.catalog_display import (
     resolve_catalog_display_skills,
 )
-from myrm_agent_harness.agent.skills.runtime.registry import get_metadata_summary
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 
 if TYPE_CHECKING:

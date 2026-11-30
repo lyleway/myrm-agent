@@ -5,8 +5,7 @@ reach their tools through the IPC server instead, so the server gives each one t
 block or rewrite it, the audit line, and the post-call hooks that may turn its result into a failure.
 
 [INPUT]
-- ipc_types::CallerScope, MCPIPCRequest (POS: the run a server serves and the request under inspection)
-- script_tool::resolve_script_tool (POS: the prefixed tool name a request reaches, as the proxy resolves it)
+- ipc_types::CallerScope, MCPIPCRequest (POS: the run a server serves, with the skills a request is resolved in, and the request under inspection)
 - agent.hooks.executor::fire_hook / agent.hooks.types::HookEvent (POS: the lifecycle hooks the tool-call middleware fires)
 - agent.security.audit::record_decision (POS: security audit log)
 
@@ -25,8 +24,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
-
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, MCPIPCRequest
 
@@ -39,7 +36,7 @@ class ScriptCallTrace:
         self._scope = scope
         # The server counts the calls; the script's own ``trace_id`` is only a log label and may repeat.
         self.call_id = f"{scope.tool_call_id or 'script'}:{sequence}"
-        self.tool_name = resolve_script_tool(request.skill_name, request.tool_name) or (
+        self.tool_name = scope.mcp_skills.resolve_tool(request.skill_name, request.tool_name) or (
             f"{request.skill_name}.{request.tool_name}"
         )
 
