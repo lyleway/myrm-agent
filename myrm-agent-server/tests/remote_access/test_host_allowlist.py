@@ -29,3 +29,21 @@ def test_is_allowed_host_rejects_unlisted_public_host() -> None:
 def test_is_allowed_host_accepts_configured_tunnel_host() -> None:
     allowed = build_allowed_hosts("", tunnel_public_url="https://abc.trycloudflare.com")
     assert is_allowed_host("abc.trycloudflare.com", allowed)
+
+
+def test_the_relay_host_is_allowed_while_a_relay_is_in_use() -> None:
+    allowed = build_allowed_hosts("", relay_url="https://relay.example.com:8443")
+
+    assert is_allowed_host("relay.example.com:8443", allowed)
+    assert is_allowed_host("relay.example.com", allowed)
+
+
+def test_a_relay_on_a_local_name_is_allowed_only_once_it_is_named() -> None:
+    assert not is_allowed_host("relay.local", build_allowed_hosts(""))
+    assert is_allowed_host("relay.local", build_allowed_hosts("", relay_url="http://relay.local:8787"))
+
+
+def test_an_unlisted_host_stays_refused_with_a_relay_configured() -> None:
+    allowed = build_allowed_hosts("", relay_url="https://relay.example.com")
+
+    assert not is_allowed_host("evil.example.org", allowed)

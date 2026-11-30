@@ -62,7 +62,7 @@ async def test_send_interactive_progress_preserves_thread_id(stream_handler: Dum
 async def test_send_interactive_progress_adds_mobile_status_button(stream_handler: DummyRouter, mock_bus: AsyncMock) -> None:
     msg = _MSG
     progress = ProgressUpdate(label="Approve tool call?")
-    deep_link = "https://tunnel.example.com/mobile/status/chat-1?pair=token"
+    deep_link = "https://tunnel.example.com/mobile/status/chat-1#e2ee=key&pair=token"
 
     stream_handler._resolve_mobile_status_deep_link = AsyncMock(return_value=deep_link)
 

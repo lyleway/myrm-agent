@@ -17,6 +17,7 @@
 ## 追加规则
 
 - 版本号就是语句在整条清单里的下标，账本表 `_schema_migrations` / `_schema_indexes` 按它记录，所以只在末尾追加，已发布的语句不删、不改、不挪位；`tests/database/test_migration_list_append_only.py` 按 SHA-256 固定了两条清单里已发布的语句。
+- 往 `MIGRATION_STATEMENTS` 追加会抬高 schema 版本：启动时的版本闸门取这条清单的长度（`connection.py`），引擎默认把 `PRAGMA user_version` 同步成它，旧版本此后拒绝打开该库（fail-closed）；`INDEX_STATEMENTS` 的引擎不同步版本号。所以退役一张表的 `DROP TABLE` 追加在 `INDEX_STATEMENTS`，并排在所有仍提到该表的语句之后（`tests/database/test_procedural_rules_table_retired.py` 固定）：只为丢一张表就让旧版本打不开库不值得。
 - 新语句追加在最后一段（`_migration_statements_3.py`、`_index_statements_2.py`）的末尾；最后一段接近 400 行时新开下一个文件，并在 `__init__.py` 里按文件序号加入拼接。
 - 运行函数留在 `__init__.py`，不放进单独的文件：测试按名字替换 `MIGRATION_STATEMENTS` / `INDEX_STATEMENTS`（`monkeypatch.setattr(migrations, …)`），运行函数必须在同一个模块里读取它们。
 - 被测试按名字引用的一次性数据修复 SQL 写成常量放在 `_sql_constants.py`，清单里按位置引用同一个对象。
