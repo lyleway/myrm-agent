@@ -145,11 +145,14 @@ WebSearchError
 
 - **位置**：`toolkits/code_execution/executors/models.py`
 - **机制**：`ExecutionResult.__post_init__` 自动调用 `generate_error_hint()`，基于 `error_category` + `stderr` 正则提取生成精准修复建议
+- **分类依据**：`classify_execution_error` 先看退出码，再只读输出里顶格的行，回溯里缩进的栈帧和源码行不参与（`urlopen(url, timeout=3)` 这样的源码行不会被当成超时）。`ExecutionResult.network_open` 为真（沙箱放行了网络）时不判 `network_blocked`：这时被拒的连接、失败的解析只是命令自己的失败。Python 路径取本次运行的网络策略；bash 路径取常驻 shell 启动时的策略，策略没有任何沙箱执行时同样视为放行
 - **数据流**：`ExecutionResult.error_hint` → `BashExecutionError.error_hint` → `ToolError.user_hint` → `format_for_llm()`
 - **覆盖范围**：
   - `import`：提取模块名 → `_IMPORT_TO_PYPI` 映射 PyPI 包名 → `shutil.which("uv")` 命中时优先使用 uv（`uv pip install` vs `pip install`）
   - `not_found`：提取命令名 → 通用提示（`Command '<name>' not found. Install it or check the PATH.`）；不内置按平台的安装命令表
   - `permission_denied`：提取文件路径 → `chmod +x` 建议
+  - `sandbox_ro`：只读挂载（含受保护的 `.git/config`、`.git/hooks`）→ 要求把输出写进 `/workspace`
+  - `network_blocked`：沙箱不放行网络（审计钩子的 `Network access is blocked by sandbox policy` 即此类）→ 不要换 HTTP 库重试，改换思路
   - `timeout`：方向性建议（减少数据量/拆分任务）
   - `oom`：方向性建议（分批处理/减少内存）
 - **不覆盖**：syntax / unknown（Agent 直接读 stderr 更有效）

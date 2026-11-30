@@ -254,6 +254,7 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
                 execution_time=execution_time,
                 container_id=context.session_id,
                 generated_files=generated_files,
+                network_open=context.allow_network,
             )
 
             self.metrics.record(final_result, "python")
