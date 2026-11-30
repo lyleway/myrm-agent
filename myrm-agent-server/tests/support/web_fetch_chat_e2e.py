@@ -1,4 +1,4 @@
-"""Chrome LIVE E2E support: a real model reads pages through web_fetch_tool in the chat page, and what each turn left behind.
+"""Chrome LIVE E2E support: a model reads pages through web_fetch_tool in the chat page, and what each turn left behind.
 
 [INPUT]
 - tests.support.chrome_chat_page_observe (POS: the page has stopped streaming)
@@ -11,7 +11,8 @@
 [OUTPUT]
 - WebFetchChat: a new chat of an agent that holds web_fetch_tool (and, when given, a network blocklist of hosts it must
   never read); ``send`` puts one message through the real composer and returns the turn once its server run is stored and
-  the page has settled; ``backend_log`` is what the private backend logged since the chat opened
+  the page has settled; ``backend_log`` is what the private backend logged since the chat opened. The agent runs on the
+  model the process environment names (see tests.support.scripted_web_fetch_model for a scripted one)
 - WebFetchTurn: the stored turn (reply, web_fetch steps, the tool of each step that holds a stored full copy, citation
   sources) and the page's own account of it (the store's row of the reply, the links the reply shows, whatever the node's
   ``inspect`` read off the open page)
@@ -19,14 +20,17 @@
 - read_reply_row(): the page's account of the newest reply, read again (after a reload, for one)
 - panel_text(): the words of the unfolded progress panel
 - step_urls() / citation_chips(): the urls one stored step lists / the reply's links that are citation chips
+- split_delivery(): the pages a tool result delivered to the model, and its notice about the urls it could not read
+- assert_every_marker_resolves() / print_turn_evidence(): the citation audit of a reply / the turn's evidence lines
 
 [POS]
-Shared by tests/e2e/test_web_fetch_live_turn_chrome_e2e.py and test_web_fetch_chat_ui_chrome_e2e.py. Each turn is sent
-through the real composer; the stored turn is read through the product API, the page through its own store and DOM.
+Shared by the web_fetch chat nodes under tests/e2e/. Each turn is sent through the real composer; the stored turn is read
+through the product API, the page through its own store and DOM.
 """
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -55,6 +59,7 @@ EXAMPLE_PAGE_PROMPT = (
     "请务必调用 web_fetch_tool 读取 https://example.com/ 的页面标题与正文，"
     "并用中文一句话总结页面内容（回复中请保留原文标题 Example Domain），句末用【编号】标注来源。"
 )
+_FAILED_MARK = "Could not retrieve content from"  # the tool's own words for the urls it could not read
 _STORED_TURN_TIMEOUT_SEC = 300.0
 _PAGE_SETTLE_TIMEOUT_SEC = 90.0
 _FINISHED_STATUSES = ("complete", "error", "cancelled")
@@ -117,6 +122,28 @@ def citation_chips(page: dict[str, object], source_urls: list[str]) -> list[dict
     links = page.get("links")
     chips = [link for link in links if isinstance(link, dict)] if isinstance(links, list) else []
     return [chip for chip in chips if any(str(chip.get("href", "")).startswith(url) for url in source_urls)]
+
+
+def split_delivery(tool_text: str) -> tuple[str, str]:
+    """The pages a tool result delivered to the model, and its notice about the urls it could not read (empty when none)."""
+    pages, mark, failed = tool_text.partition(_FAILED_MARK)
+    return pages, mark + failed
+
+
+def assert_every_marker_resolves(turn: WebFetchTurn) -> dict[str, object]:
+    """The page audited the reply's citation markers against its source cards: none may be left without a card."""
+    audit = turn.page["citationAudit"]
+    assert isinstance(audit, dict), f"the page holds no citation audit of the reply: {turn.page!r}"
+    assert audit["unresolved"] == 0, f"the reply carries markers that match no source card: {audit} reply={turn.reply!r}"
+    return audit
+
+
+def print_turn_evidence(label: str, turn: WebFetchTurn) -> None:
+    """Print the turn's steps, sources, audit and reply under ``E2E_WEB_FETCH_<label>_*`` for the run log."""
+    print(f"E2E_WEB_FETCH_{label}_STEPS[{turn.chat_id}]: {json.dumps(turn.steps, ensure_ascii=False)[:900]}", flush=True)
+    print(f"E2E_WEB_FETCH_{label}_SOURCES[{turn.chat_id}]: {json.dumps(turn.page['sources'], ensure_ascii=False)}", flush=True)
+    print(f"E2E_WEB_FETCH_{label}_AUDIT[{turn.chat_id}]: {turn.page['citationAudit']}", flush=True)
+    print(f"E2E_WEB_FETCH_{label}_REPLY[{turn.chat_id}]: {turn.reply[:500]}", flush=True)
 
 
 def read_reply_row(client: ChromeMcpClient, page: McpPage, *, page_url: str | None = None) -> dict[str, object]:
