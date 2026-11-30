@@ -1,0 +1,152 @@
+{
+  "description": "Frames of the relay wire protocol (myrm-agent-relay <-> myrm-agent-server connector). Both implementations decode every 'frames' entry to the described frame, re-encode it to the same hex, and reject every 'malformed' entry.",
+  "subprotocol": "myrm-relay.v1",
+  "constants": {
+    "max_chunk": 65536,
+    "window": 262144,
+    "max_control_bytes": 65536
+  },
+  "frames": [
+    {
+      "name": "open_get",
+      "kind": "OPEN",
+      "stream": 1,
+      "json": {
+        "method": "GET",
+        "target": "/mobile/status/c1?view=live",
+        "headers": [
+          [
+            "accept",
+            "text/html"
+          ],
+          [
+            "x-e2ee-session",
+            "abc_DEF-123"
+          ]
+        ],
+        "peer": "203.0.113.7"
+      },
+      "hex": "01000000017b2268656164657273223a5b5b22616363657074222c22746578742f68746d6c225d2c5b22782d653265652d73657373696f6e222c226162635f4445462d313233225d5d2c226d6574686f64223a22474554222c2270656572223a223230332e302e3131332e37222c22746172676574223a222f6d6f62696c652f7374617475732f63313f766965773d6c697665227d"
+    },
+    {
+      "name": "open_non_ascii_header",
+      "kind": "OPEN",
+      "stream": 2,
+      "json": {
+        "method": "POST",
+        "target": "/api/v1/x",
+        "headers": [
+          [
+            "x-note",
+            "café ☃"
+          ]
+        ],
+        "peer": "::1"
+      },
+      "hex": "01000000027b2268656164657273223a5b5b22782d6e6f7465222c226361665c7530306539205c7532363033225d5d2c226d6574686f64223a22504f5354222c2270656572223a223a3a31222c22746172676574223a222f6170692f76312f78227d"
+    },
+    {
+      "name": "data",
+      "kind": "DATA",
+      "stream": 7,
+      "hex": "020000000700ff100a0d"
+    },
+    {
+      "name": "end",
+      "kind": "END",
+      "stream": 7,
+      "hex": "0300000007"
+    },
+    {
+      "name": "head",
+      "kind": "HEAD",
+      "stream": 7,
+      "json": {
+        "status": 200,
+        "headers": [
+          [
+            "content-type",
+            "text/event-stream"
+          ],
+          [
+            "set-cookie",
+            "NEXT_LOCALE=zh; Path=/"
+          ]
+        ]
+      },
+      "hex": "04000000077b2268656164657273223a5b5b22636f6e74656e742d74797065222c22746578742f6576656e742d73747265616d225d2c5b227365742d636f6f6b6965222c224e4558545f4c4f43414c453d7a683b20506174683d2f225d5d2c22737461747573223a3230307d"
+    },
+    {
+      "name": "reset",
+      "kind": "RESET",
+      "stream": 7,
+      "json": {
+        "code": "forbidden",
+        "message": "Not available over remote access"
+      },
+      "hex": "05000000077b22636f6465223a22666f7262696464656e222c226d657373616765223a224e6f7420617661696c61626c65206f7665722072656d6f746520616363657373227d"
+    },
+    {
+      "name": "credit",
+      "kind": "CREDIT",
+      "stream": 3,
+      "amount": 65536,
+      "hex": "060000000300010000"
+    },
+    {
+      "name": "max_stream_id",
+      "kind": "DATA",
+      "stream": 4294967295,
+      "hex": "02ffffffff78"
+    }
+  ],
+  "malformed": [
+    {
+      "name": "shorter_than_header",
+      "hex": "0100"
+    },
+    {
+      "name": "unknown_kind",
+      "hex": "0900000001"
+    },
+    {
+      "name": "kind_zero",
+      "hex": "0000000001"
+    },
+    {
+      "name": "open_not_json",
+      "hex": "01000000016e6f74206a736f6e",
+      "parse": "open"
+    },
+    {
+      "name": "open_missing_method",
+      "hex": "01000000017b2268656164657273223a5b5d2c2270656572223a2278222c22746172676574223a222f227d",
+      "parse": "open"
+    },
+    {
+      "name": "open_header_not_pair",
+      "hex": "01000000017b2268656164657273223a5b5b2261225d5d2c226d6574686f64223a22474554222c2270656572223a2278222c22746172676574223a222f227d",
+      "parse": "open"
+    },
+    {
+      "name": "head_status_out_of_range",
+      "hex": "04000000017b2268656164657273223a5b5d2c22737461747573223a39397d",
+      "parse": "head"
+    },
+    {
+      "name": "head_status_is_bool",
+      "hex": "04000000017b2268656164657273223a5b5d2c22737461747573223a747275657d",
+      "parse": "head"
+    },
+    {
+      "name": "reset_message_missing",
+      "hex": "05000000017b22636f6465223a2278227d",
+      "parse": "reset"
+    },
+    {
+      "name": "credit_wrong_size",
+      "hex": "06000000010000",
+      "parse": "credit"
+    }
+  ]
+}

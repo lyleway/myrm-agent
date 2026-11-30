@@ -107,6 +107,14 @@ async def _shutdown(app_instance: FastAPI) -> None:
     except Exception as e:
         logger.error("[Shutdown] Tunnel shutdown failed: %s", e)
 
+    try:
+        from app.remote_access.relay import get_relay_manager
+
+        await get_relay_manager().shutdown()
+        logger.info("[Shutdown] Relay connection closed")
+    except Exception as e:
+        logger.error("[Shutdown] Relay shutdown failed: %s", e)
+
     frontend_launcher = getattr(app_instance.state, "frontend_launcher", None)
     if frontend_launcher is not None:
         try:

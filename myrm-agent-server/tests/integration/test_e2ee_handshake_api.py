@@ -9,18 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config.settings import settings
-from app.remote_access.e2ee import (
-    E2EE_ALGORITHM,
-    E2EE_PROTOCOL_VERSION,
-    b64url_decode,
-    b64url_encode,
-    generate_keypair,
-    public_key_from_b64,
-)
+from app.remote_access.e2ee import b64url_decode, b64url_encode, generate_keypair, load_or_create_daemon_keypair
 from tests.support.e2ee_browser import E2EEBrowser
 from tests.support.minimal_app import build_minimal_app
 
-_PUBLIC_KEY = "/api/v1/remote-access/e2ee/public-key"
 _HANDSHAKE = "/api/v1/remote-access/e2ee/handshake"
 
 
@@ -31,22 +23,14 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
         yield test_client
 
 
-def _server_public_key(client: TestClient) -> bytes:
-    return public_key_from_b64(client.get(_PUBLIC_KEY).json()["data"]["publicKeyB64"])
-
-
-def test_public_key_names_the_protocol_and_its_version(client: TestClient) -> None:
-    response = client.get(_PUBLIC_KEY)
-
-    assert response.status_code == 200
-    data = response.json()["data"]
-    assert data["algorithm"] == E2EE_ALGORITHM == "Noise_NK_25519_ChaChaPoly_SHA256"
-    assert data["protocolVersion"] == E2EE_PROTOCOL_VERSION == 2
-    assert len(public_key_from_b64(data["publicKeyB64"])) == 32
+def test_the_daemon_does_not_hand_out_its_key_to_whoever_asks(client: TestClient) -> None:
+    # The key pins the desktop: a phone takes it from the pairing link's fragment, so an answer from the network would
+    # only let whatever sits on the path pose as the desktop.
+    assert client.get("/api/v1/remote-access/e2ee/public-key").status_code == 404
 
 
 def test_a_handshake_gives_the_browser_a_session_whose_id_travels_encrypted(client: TestClient) -> None:
-    handshake, hello = E2EEBrowser.begin(_server_public_key(client))
+    handshake, hello = E2EEBrowser.begin(load_or_create_daemon_keypair().public_key)
 
     response = client.post(_HANDSHAKE, json={"type": "e2ee_hello", "version": 2, "msg": b64url_encode(hello)})
 

@@ -5,8 +5,10 @@ import { E2EE_SESSION_UNKNOWN_CODE } from '@/lib/e2ee/protocol';
 import { sealedFetch } from '@/lib/e2ee/sealedFetch';
 import type { E2EESession } from '@/lib/e2ee/session';
 import { ensureE2EESession, getE2EESession, readServerPublicKey, renewE2EESession } from '@/lib/e2ee/sessionManager';
+import { readFragmentParam, removeFragmentParam } from '@/lib/urlFragment';
 
 const MOBILE_PAIR_STORAGE_KEY = 'mobile_pair_token';
+const PAIR_FRAGMENT = 'pair';
 const PAIR_REFRESH_LEAD_MS = 5 * 60 * 1000;
 const MIN_REFRESH_DELAY_MS = 30_000;
 
@@ -59,19 +61,12 @@ export function getMobilePairToken(): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const params = new URLSearchParams(window.location.search);
-  const fromUrl = params.get('pair');
-  if (fromUrl) {
-    storeMobilePairToken(fromUrl);
+  const fromLink = readFragmentParam(PAIR_FRAGMENT);
+  if (fromLink) {
+    storeMobilePairToken(fromLink);
     // The token belongs in this tab's storage, not in an address that can be copied or shared.
-    params.delete('pair');
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
-    );
-    return fromUrl;
+    removeFragmentParam(PAIR_FRAGMENT);
+    return fromLink;
   }
   return heldPairToken ?? readStoredPairToken();
 }
@@ -154,22 +149,14 @@ export function remoteFetchNow(url: string, init: RequestInit = {}): Promise<Res
   return fetch(url, withPlainPairHeader(init));
 }
 
-export function buildMobileHubUrl(
-  mobilePath: string,
-  tunnelPublicUrl: string,
-  ingressBaseUrl: string,
-  serverPublicKeyB64?: string,
-): string {
+/** The absolute link for a path the desktop issued; the path's own fragment (desktop key, pairing token) is kept. */
+export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, ingressBaseUrl: string): string {
   const base = tunnelPublicUrl || ingressBaseUrl || (typeof window !== 'undefined' ? window.location.origin : '');
   if (!base) {
     return mobilePath;
   }
   const normalizedPath = mobilePath.startsWith('/') ? mobilePath : `/${mobilePath}`;
-  const url = `${base.replace(/\/$/, '')}${normalizedPath}`;
-  if (!serverPublicKeyB64) {
-    return url;
-  }
-  return `${url.split('#')[0]}#e2ee=${encodeURIComponent(serverPublicKeyB64)}`;
+  return `${base.replace(/\/$/, '')}${normalizedPath}`;
 }
 
 async function mobileFetch(path: string, init: RequestInit = {}): Promise<Response> {
