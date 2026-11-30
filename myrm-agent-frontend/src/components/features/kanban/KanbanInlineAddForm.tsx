@@ -21,7 +21,7 @@
 
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import type { KanbanTask } from '@/services/kanban';
+import type { ExternalPermissionMode, KanbanTask } from '@/services/kanban';
 import type { AgentListItem } from '@/services/agent';
 import { TIMEOUT_PRESETS } from './kanban-styles';
 import KanbanAttachmentField from './KanbanAttachmentField';
@@ -48,6 +48,7 @@ interface KanbanInlineAddFormProps {
   goalMode: boolean;
   goalMaxTurns: number | null;
   externalAgent: string;
+  externalMode: ExternalPermissionMode;
   requireApproval: boolean;
   agents: AgentListItem[];
   enabledModels: KanbanModelOption[];
@@ -67,6 +68,7 @@ interface KanbanInlineAddFormProps {
   onGoalModeChange: (value: boolean) => void;
   onGoalMaxTurnsChange: (value: number | null) => void;
   onExternalAgentChange: (value: string) => void;
+  onExternalModeChange: (mode: ExternalPermissionMode) => void;
   onRequireApprovalChange: (value: boolean) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -88,6 +90,7 @@ export default function KanbanInlineAddForm({
   goalMode,
   goalMaxTurns,
   externalAgent,
+  externalMode,
   requireApproval,
   agents,
   enabledModels,
@@ -107,6 +110,7 @@ export default function KanbanInlineAddForm({
   onGoalModeChange,
   onGoalMaxTurnsChange,
   onExternalAgentChange,
+  onExternalModeChange,
   onRequireApprovalChange,
   onSubmit,
   onCancel,
@@ -253,11 +257,13 @@ export default function KanbanInlineAddForm({
         goalMode={goalMode}
         goalMaxTurns={goalMaxTurns}
         externalAgent={externalAgent}
+        externalMode={externalMode}
         onAgentIdChange={onAgentIdChange}
         onModelOverrideChange={onModelOverrideChange}
         onGoalModeChange={onGoalModeChange}
         onGoalMaxTurnsChange={onGoalMaxTurnsChange}
         onExternalAgentChange={onExternalAgentChange}
+        onExternalModeChange={onExternalModeChange}
       />
 
       {/* Human approval gate */}

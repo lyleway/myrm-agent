@@ -248,6 +248,15 @@ export default function KanbanTaskCard({
                 {task.external_agent}
               </span>
             )}
+            {task.external_permission_mode === 'allow_all' && (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full bg-warning/10 text-warning border border-warning/20 truncate max-w-[100px]"
+                title={t('executorExternalAutonomousTitle', { agent: task.external_agent ?? '' })}
+                data-testid="kanban-card-external-autonomous"
+              >
+                {t('externalModeAllowAll')}
+              </span>
+            )}
             {task.dep_count > 0 && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
                 {t('depBadge', { count: task.dep_count })}
