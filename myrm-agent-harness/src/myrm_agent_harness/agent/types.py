@@ -172,7 +172,6 @@ class AgentRuntimeSpec:
     skill_configs: dict[str, dict[str, object]] | None = None
     mcp_servers: list[MCPConfig] = field(default_factory=list)
     openapi_services: list[dict[str, object]] = field(default_factory=list)
-    mcp_surface_mode: str = "auto"
 
     # --- Runtime Policies ---
     workspace_binding: WorkspaceBinding | None = None

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -10,11 +9,9 @@ import pytest
 from myrm_agent_harness.agent._factory.mcp_routing import (
     MCPRoutingResult,
     demote_direct_servers_over_budget,
-    estimate_schema_tokens,
     estimate_single_tool_tokens,
     route_mcp_servers,
 )
-from myrm_agent_harness.agent._factory.mcp_surface import MCPSurfaceMode
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 
@@ -181,10 +178,7 @@ async def test_route_mcp_servers_aggregate_demotion() -> None:
             AsyncMock(return_value=[skill_meta]),
         ),
     ):
-        result = await route_mcp_servers(
-            [cfg_a, cfg_b],
-            surface_mode=MCPSurfaceMode.AUTO,
-        )
+        result = await route_mcp_servers([cfg_a, cfg_b])
 
     assert len(result.direct_tools) > 0
     assert len(result.skills) == 1
@@ -238,45 +232,15 @@ async def test_route_mcp_servers_aggregate_over_budget_demotes_to_ptc() -> None:
             AsyncMock(return_value=[skill_meta]),
         ),
     ):
-        result = await route_mcp_servers(
-            [cfg_a, cfg_b],
-            surface_mode=MCPSurfaceMode.AUTO,
-        )
+        result = await route_mcp_servers([cfg_a, cfg_b])
 
     assert len(result.direct_tools) > 0
     assert len(result.skills) == 1
 
 
 @pytest.mark.asyncio
-async def test_route_mcp_servers_direct_fc_overrides_per_server_threshold(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """DIRECT_FC mode forces all servers into direct path, even above per-server threshold."""
-    cfg = MCPConfig(name="large", type="stdio", command="echo")
-    tools = [_make_mock_tool(f"tool_{i}", schema_size=500) for i in range(30)]
-    threshold = 100
-    assert estimate_schema_tokens(tools) > threshold, "precondition: the server must exceed the direct threshold"
-    manager = MagicMock()
-    manager.get_connection = AsyncMock(return_value=_mock_connection({"large": tools}))
-
-    with (
-        patch("myrm_agent_harness.agent._factory.mcp_routing.compute_direct_threshold", return_value=threshold),
-        patch(
-            "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
-            AsyncMock(return_value=manager),
-        ),
-        caplog.at_level(logging.INFO, logger="myrm_agent_harness.agent._factory.mcp_routing"),
-    ):
-        result = await route_mcp_servers([cfg], surface_mode=MCPSurfaceMode.DIRECT_FC)
-
-    assert len(result.direct_tools) == 30
-    assert result.skills == []
-    assert "forced direct" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_route_mcp_servers_auto_mode_unaffected_by_direct_fc_fix() -> None:
-    """AUTO mode still routes large servers to PTC (regression guard)."""
+async def test_route_mcp_servers_routes_a_server_over_the_per_server_threshold_to_ptc() -> None:
+    """A server whose schema is over the per-server threshold becomes a PTC skill, not direct tools."""
     cfg = MCPConfig(name="large", type="stdio", command="echo")
     tools = [_make_mock_tool(f"tool_{i}", schema_size=500, param_props=5) for i in range(100)]
     manager = MagicMock()
@@ -302,7 +266,7 @@ async def test_route_mcp_servers_auto_mode_unaffected_by_direct_fc_fix() -> None
             AsyncMock(return_value=[skill_meta]),
         ),
     ):
-        result = await route_mcp_servers([cfg], surface_mode=MCPSurfaceMode.AUTO)
+        result = await route_mcp_servers([cfg])
 
     assert result.direct_tools == []
     assert len(result.skills) == 1

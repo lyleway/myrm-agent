@@ -16,8 +16,7 @@
 [POS]
 MCP schema-token routing for SkillAgent factory. Current outcomes (see
 ``TOOL_DESIGN_STRATEGY.md`` §2.5):
-- Direct FC (AUTO): per-server and aggregate within budget → native Turn1 FC with full schema
-- Direct FC (DIRECT_FC mode): forced direct regardless of per-server / aggregate thresholds
+- Direct FC: per-server and aggregate within budget → native Turn1 FC with full schema
 - MCP PTC: per-server schema over threshold OR aggregate overflow → skill_select + bash SOP
 """
 
@@ -31,10 +30,6 @@ from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
 
-from myrm_agent_harness.agent._factory.mcp_surface import (
-    MCPSurfaceMode,
-    parse_mcp_surface_mode,
-)
 from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     cache_config_from_values,
     get_cache_buckets,
@@ -77,9 +72,9 @@ Empirical derivation (12306 benchmark, 8 tools, 2077 schema tokens):
   → practical threshold = crossover × 0.4 safety margin ≈ 11K tokens
   → multiplier = 11K / 450 ≈ 25
 
-Below this threshold DIRECT_FC always wins because PTC's 3 extra turns
+Below this threshold direct function calling always wins because PTC's 3 extra turns
 (skill_select + file_read + planning) cause quadratic history accumulation
-that far exceeds the per-turn schema injection cost of DIRECT_FC."""
+that far exceeds the per-turn schema injection cost of direct function calling."""
 
 FALLBACK_PTC_OVERHEAD_TOKENS = 450
 """Estimated PTC overhead (skill_select_tool + skill_search_tool schema tokens)
@@ -252,17 +247,8 @@ def _wrap_direct_tool_with_cache(tool: BaseTool, cfg: MCPConfig) -> BaseTool:
     )
 
 
-async def route_mcp_servers(
-    mcp_servers: Sequence[MCPServerConfigProtocol],
-    *,
-    surface_mode: MCPSurfaceMode | str | None = MCPSurfaceMode.AUTO,
-) -> MCPRoutingResult:
+async def route_mcp_servers(mcp_servers: Sequence[MCPServerConfigProtocol]) -> MCPRoutingResult:
     """Route MCP servers into direct Turn1 tools or MCP PTC paths."""
-    resolved_surface = (
-        surface_mode
-        if isinstance(surface_mode, MCPSurfaceMode)
-        else parse_mcp_surface_mode(str(surface_mode) if surface_mode is not None else None)
-    )
     from myrm_agent_harness.toolkits.mcp.connection_manager import (
         get_mcp_connection_manager,
     )
@@ -274,7 +260,6 @@ async def route_mcp_servers(
 
     all_mcp_configs = cast("list[MCPConfig]", list(mcp_servers))
     manager = await get_mcp_connection_manager()
-    force_direct = resolved_surface == MCPSurfaceMode.DIRECT_FC
 
     conn_results = await asyncio.gather(
         *(manager.get_connection([cfg]) for cfg in all_mcp_configs),
@@ -295,7 +280,7 @@ async def route_mcp_servers(
 
         safety_records.update(judge_tools(server_tools, host_serial=getattr(cfg, "host_serial", False)))
         schema_tokens = estimate_schema_tokens(server_tools)
-        if schema_tokens <= direct_threshold or force_direct:
+        if schema_tokens <= direct_threshold:
             direct_bundles.append(
                 _DirectServerBundle(
                     config=cfg,
@@ -303,22 +288,13 @@ async def route_mcp_servers(
                     schema_tokens=schema_tokens,
                 )
             )
-            if force_direct and schema_tokens > direct_threshold:
-                logger.info(
-                    "MCP direct_fc override: server '%s' (%d tools, ~%d tokens, threshold=%d) → forced direct",
-                    cfg.name,
-                    len(server_tools),
-                    schema_tokens,
-                    direct_threshold,
-                )
-            else:
-                logger.info(
-                    "MCP hybrid: server '%s' (%d tools, ~%d tokens, threshold=%d) → direct candidate",
-                    cfg.name,
-                    len(server_tools),
-                    schema_tokens,
-                    direct_threshold,
-                )
+            logger.info(
+                "MCP hybrid: server '%s' (%d tools, ~%d tokens, threshold=%d) → direct candidate",
+                cfg.name,
+                len(server_tools),
+                schema_tokens,
+                direct_threshold,
+            )
         else:
             ptc_servers.append(cfg)
             logger.info(
@@ -329,15 +305,8 @@ async def route_mcp_servers(
                 direct_threshold,
             )
 
-    if resolved_surface == MCPSurfaceMode.DIRECT_FC:
-        kept_bundles = direct_bundles
-        logger.info(
-            "MCP direct_fc override: skipping aggregate demotion (%d direct candidate bundles)",
-            len(kept_bundles),
-        )
-    else:
-        kept_bundles, demoted_configs = demote_direct_servers_over_budget(direct_bundles)
-        ptc_servers.extend(demoted_configs)
+    kept_bundles, demoted_configs = demote_direct_servers_over_budget(direct_bundles)
+    ptc_servers.extend(demoted_configs)
 
     mcp_direct_tools: list[BaseTool] = []
     for bundle in kept_bundles:

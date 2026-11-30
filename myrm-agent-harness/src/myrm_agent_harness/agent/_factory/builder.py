@@ -165,10 +165,7 @@ async def create_skill_agent(
     mcp_direct_tools: list[BaseTool] = []
     mcp_tool_safety = NO_MCP_TOOL_SAFETY
     if spec.mcp_servers:
-        routing_result = await route_mcp_servers(
-            spec.mcp_servers,
-            surface_mode=spec.mcp_surface_mode,
-        )
+        routing_result = await route_mcp_servers(spec.mcp_servers)
         mcp_skills = routing_result.skills
         mcp_direct_tools = routing_result.direct_tools
         mcp_tool_safety = routing_result.safety

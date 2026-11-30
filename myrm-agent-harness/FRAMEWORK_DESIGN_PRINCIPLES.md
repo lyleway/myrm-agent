@@ -62,7 +62,7 @@
 
 | 类别 | 配置方式 | 示例 |
 |---|---|---|
-| Agent 行为 | API / YAML / Pydantic | `AgentConfig`、`LLMConfig`、技能开关、`mcp_surface_mode` |
+| Agent 行为 | API / YAML / Pydantic | `AgentConfig`、`LLMConfig`、技能开关 |
 | 基础设施路径 | 可选环境变量，由部署层注入 | `MYRM_DATA_DIR`、`MYRM_PERSISTENT_ROOT`、`MYRM_LOCALES_DIR`、`MYRM_GATEWAY_*` |
 
 框架不隐式读取 Agent 行为环境变量；`LLMConfig.from_env()` 仅在调用方显式调用时生效。
@@ -100,14 +100,13 @@ MCP / OpenAPI 工具溢出目前走两条路（`agent/_factory/mcp_routing.py`�
 | **Direct FC** | 单服 schema ≤ `compute_direct_threshold()`（`FALLBACK_PTC_OVERHEAD_TOKENS` 450 × `PTC_OVERHEAD_MULTIPLIER` 25 = **11,250 tok**），且所有 direct 服合计 ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**） | Turn1 给完整 JSON Schema，原生 `tool_call` |
 | **MCP PTC** | 单服超 11,250 **或** 合计超 15,000（超限时按 schema 从大到小整服降级） | `skill_select_tool` → 在 `bash_code_execute_tool` 里写 Python；细节文档 `/mcp/{skill}/<func>.md` 用 `file_read_tool` 按需读 |
 
-- `mcp_surface_mode=direct_fc` 强制 direct 并跳过合计降级（`agent/_factory/mcp_routing.py` 的 `MCP direct_fc override` 分支）。
 - Direct FC 的 schema 预处理：描述截断到 2048 字符、`$ref` 内联、key 规范化排序（保 prompt cache 前缀稳定）、非规范 key 重命名、深层 schema 扁平化为点号路径、调用时反向还原；工具名统一加 `mcp__{server}__{tool}` 前缀。
 - PTC 的三级渐进披露：L1 元数据 → L2 SKILL.md（带工具签名，超预算退化为仅列名）→ L3 单工具文档（`agent/skills/mcp/core_generator.py`）。
-- **不采用的形态**：`catalog_invoke` / `capability_invoke_tool` /「一个 invoke 工具代理所有 deferred MCP」/ RUNTIME 池 + Turn1 proxy gateway（盲调，准确性劣于 PTC）。`mcp_surface_mode=catalog_invoke` 会被解析成 `auto` 并打 WARNING（`agent/_factory/mcp_surface.py`）。
+- **不采用的形态**：`catalog_invoke` / `capability_invoke_tool` /「一个 invoke 工具代理所有 deferred MCP」/ RUNTIME 池 + Turn1 proxy gateway（盲调，准确性劣于 PTC）。
 - 阈值目前只有 11,250（单服）与 15,000（合计）两个。
 - 目前的工具暴露模型与动作空间就是上述两个结局；连接稳定性、OAuth、stdio 生命周期、重试属于实现细节，可独立演进。
 
-**门禁现状**：`tests/architecture/test_mcp_routing_two_outcomes.py`（4 个断言）跑在 `harness-test.yml` 的全量单测里；该文件未打 `architecture` marker，`harness-boundary.yml` 的 `-m "architecture and not slow"` 会把它 deselect（实测 4 deselected）。65 个架构测试文件中有 16 个处于同样状态。
+**门禁现状**：`tests/architecture/test_mcp_routing_two_outcomes.py`（5 个断言）跑在 `harness-test.yml` 的全量单测里；该文件未打 `architecture` marker，`harness-boundary.yml` 的 `-m "architecture and not slow"` 会把它 deselect（实测 5 deselected）。86 个架构测试文件中有 19 个处于同样状态（`-m architecture` 只收到其中 67 个文件）。
 
 ## 8. 已知偏离（规则已定，代码未达）
 

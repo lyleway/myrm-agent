@@ -290,11 +290,6 @@ class CustomAgentFactory:
         openapi_services: list[dict[str, object]] = (
             [item for item in raw_openapi if isinstance(item, dict)] if isinstance(raw_openapi, list) else []
         )
-        from app.services.agent.mcp_surface_mode import (
-            normalize_mcp_surface_engine_params,
-        )
-
-        mcp_surface_mode, engine_params = normalize_mcp_surface_engine_params(engine_params)
 
         mcp_servers = list(self._cached_mcp_configs)
         if mcp_servers:
@@ -315,7 +310,6 @@ class CustomAgentFactory:
             mcp_servers=cast("list[MCPConfig]", mcp_servers),
             openapi_services=openapi_services,
             engine_params=engine_params,
-            mcp_surface_mode=mcp_surface_mode,
             max_iterations=max_iterations,
             security_config=inherit_parent_security_config(parent_agent),
         )

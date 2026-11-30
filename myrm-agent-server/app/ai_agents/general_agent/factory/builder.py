@@ -22,10 +22,11 @@ if TYPE_CHECKING:
     from app.ai_agents.general_agent.agent import GeneralAgent
 
 from app.ai_agents.general_agent.factory.llms import initialize_agent_llms
+from app.ai_agents.general_agent.factory.mcp_configs import prepare_run_mcp_configs
 from app.ai_agents.general_agent.factory.middlewares import build_agent_middlewares
 from app.ai_agents.general_agent.factory.prompt import build_system_prompt
 from app.ai_agents.general_agent.factory.runtime import build_sandbox_runtime, load_channel_notify_tool
-from app.ai_agents.general_agent.factory.skills import load_skill_runtime
+from app.ai_agents.general_agent.factory.skills import load_skill_runtime, resolve_skill_state
 from app.ai_agents.general_agent.factory.support import (
     _build_session_cleanup_callback,
     _build_skill_review_callback,
@@ -186,7 +187,6 @@ async def build_general_agent(
     # 9. Call framework API
     from app.core.skills.creation.service import skill_creation_service
     from app.core.skills.marketplace.market_service import market_service
-    from app.core.skills.state_manager_instance import get_state_manager
 
     trusted_ids: list[str] | None = None
     resolved_env_map: dict[str, dict[str, str]] | None = None
@@ -197,75 +197,16 @@ async def build_general_agent(
     if _user_skill_cfg.skill_env_vars:
         resolved_env_map = await resolve_skill_env_map(skill_backend, _user_skill_cfg.skill_env_vars)
 
-    if agent_wrapper.agent_id and agent_wrapper.mcp_config:
-        try:
-            from app.services.agent.mcp_runtime_prepare import (
-                prepare_mcp_configs_for_runtime,
-            )
+    agent_wrapper.mcp_config = await prepare_run_mcp_configs(
+        agent_wrapper,
+        chat_id=effective_chat_id,
+        workspace_root=workspace_root,
+    )
 
-            agent_wrapper.mcp_config = await prepare_mcp_configs_for_runtime(
-                agent_wrapper.agent_id,
-                agent_wrapper.mcp_config,
-            )
-        except Exception as e:
-            logger.warning(
-                "Failed to prepare MCP configs for agent %s: %s",
-                agent_wrapper.agent_id,
-                e,
-            )
-
-    state_manager = None
-    default_skill_instances: dict[str, str] = {}
-    try:
-        from app.services.agent.skill_instance_resolver import (
-            resolve_runtime_skill_instance_bindings,
-        )
-
-        state_manager = get_state_manager()
-        if skill_backend and state_manager:
-            all_skills = await skill_backend.list_skills()
-            skill_id_to_name: dict[str, str] = {}
-            for skill in all_skills:
-                skill_id_to_name[skill.name] = skill.name
-                if skill.storage_skill_id:
-                    skill_id_to_name[skill.storage_skill_id] = skill.name
-
-            default_skill_instances = resolve_runtime_skill_instance_bindings(
-                runtime_skill_ids=runtime_skill_ids or [],
-                skill_configs=agent_wrapper.skill_configs,
-                skill_id_to_name=skill_id_to_name,
-                state_manager=state_manager,
-            )
-    except Exception as e:
-        logger.warning(f"Failed to initialize SkillStateManager for agent: {e}")
+    skill_state = await resolve_skill_state(agent_wrapper, skill_backend, runtime_skill_ids)
 
     from myrm_agent_harness.agent.types import WorkspaceBinding
     from myrm_agent_harness.api import AgentRuntimeSpec
-
-    workspace_root = agent_wrapper.declared_allowed_roots[0] if agent_wrapper.declared_allowed_roots else None
-
-    if workspace_root and agent_wrapper.mcp_config:
-        from app.ai_agents.general_agent.mcp_vault_handler import (
-            build_mcp_vault_handler,
-        )
-
-        vault_handler = build_mcp_vault_handler(workspace_root)
-        agent_wrapper.mcp_config = [
-            cfg.model_copy(update={"oversized_result_handler": vault_handler}) for cfg in agent_wrapper.mcp_config
-        ]
-
-    if agent_wrapper.mcp_config:
-        from app.services.agent.backends.mcp_elicitation_handler import (
-            build_mcp_elicitation_handler,
-        )
-
-        elicitation_handler = build_mcp_elicitation_handler(
-            agent_id=agent_wrapper.agent_id or "default",
-            chat_id=effective_chat_id,
-        )
-        agent_wrapper.mcp_config = [
-            cfg.model_copy(update={"elicitation_handler": elicitation_handler}) for cfg in agent_wrapper.mcp_config
-        ]
 
     workspace_mode = "chat"
     workspace_binding = (
@@ -287,10 +228,6 @@ async def build_general_agent(
     from app.ai_agents.general_agent.active_tool_groups import derive_active_tool_groups
 
     active_tool_groups = derive_active_tool_groups(agent_wrapper, enable_planning=enable_planning)
-
-    from app.services.agent.mcp_surface_mode import normalize_mcp_surface_engine_params
-
-    mcp_surface_mode, normalized_engine_params = normalize_mcp_surface_engine_params(agent_wrapper.engine_params)
 
     from app.ai_agents.extensions import SecurityPolicyExtension, SubagentManagementExtension
 
@@ -330,8 +267,7 @@ async def build_general_agent(
         prompt_locale=agent_wrapper.locale,
         channel_name=agent_wrapper.channel_name,
         security_config=security_ext._build_security_config(),
-        engine_params=normalized_engine_params,
-        mcp_surface_mode=mcp_surface_mode,
+        engine_params=agent_wrapper.engine_params,
     )
 
     # PTC dependency auto-injection: MCP/PTC skills require bash + file_read
@@ -385,8 +321,8 @@ async def build_general_agent(
         event_log_backend=agent_wrapper.event_log_backend,
         trusted_skill_ids=trusted_ids,
         skill_env_map=resolved_env_map,
-        state_manager=state_manager,
-        default_skill_instances=(default_skill_instances if default_skill_instances else None),
+        state_manager=skill_state.state_manager,
+        default_skill_instances=skill_state.default_skill_instances or None,
         global_env=global_env,
         on_skill_review_ready=_build_skill_review_callback(agent_wrapper),
         on_session_cleanup=_build_session_cleanup_callback(

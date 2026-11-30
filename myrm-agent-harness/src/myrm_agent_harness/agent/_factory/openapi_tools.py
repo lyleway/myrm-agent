@@ -2,7 +2,6 @@
 
 [INPUT]
 - agent._factory.mcp_routing::AGGREGATE_DIRECT_TOKEN_BUDGET, estimate_schema_tokens (POS: MCP hybrid direct/PTC routing and its token budget)
-- agent._factory.mcp_surface::MCPSurfaceMode, parse_mcp_surface_mode (POS: the surface mode an agent spec selects)
 - agent.config.exceptions::ConfigIncompleteError (POS: the user-facing error of an agent configuration that cannot work)
 - toolkits.openapi_bridge::OpenAPIBridge, OpenAPIServiceConfig (POS: turns an OpenAPI spec into tools)
 
@@ -11,7 +10,7 @@
 
 [POS]
 The OpenAPI half of SkillAgent assembly. An enabled service that yields no tool, or schemas over the Turn1 direct
-budget outside DIRECT_FC mode, stop the assembly with a ``ConfigIncompleteError`` the user can act on.
+budget, stop the assembly with a ``ConfigIncompleteError`` the user can act on.
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ async def load_openapi_direct_tools(spec: AgentRuntimeSpec) -> list[BaseTool]:
 
     Raises:
         ConfigIncompleteError: services are enabled but produced no tool, or their schemas exceed the Turn1 direct
-            budget while the surface mode is not DIRECT_FC.
+            budget.
     """
     openapi_direct_tools: list[BaseTool] = []
     if spec.openapi_services:
@@ -81,14 +80,9 @@ async def load_openapi_direct_tools(spec: AgentRuntimeSpec) -> list[BaseTool]:
                 AGGREGATE_DIRECT_TOKEN_BUDGET,
                 estimate_schema_tokens,
             )
-            from myrm_agent_harness.agent._factory.mcp_surface import (
-                MCPSurfaceMode,
-                parse_mcp_surface_mode,
-            )
 
             openapi_tokens = estimate_schema_tokens(openapi_all)
-            surface = parse_mcp_surface_mode(spec.mcp_surface_mode)
-            if surface != MCPSurfaceMode.DIRECT_FC and openapi_tokens > AGGREGATE_DIRECT_TOKEN_BUDGET:
+            if openapi_tokens > AGGREGATE_DIRECT_TOKEN_BUDGET:
                 raise ConfigIncompleteError(
                     user_friendly_message={
                         "en": (
@@ -112,12 +106,11 @@ async def load_openapi_direct_tools(spec: AgentRuntimeSpec) -> list[BaseTool]:
                     ],
                     error_code="openapi_direct_budget_exceeded",
                 )
-            else:
-                openapi_direct_tools = openapi_all
-                logger.info(
-                    "OpenAPI Bridge: generated %d direct tools (~%d tokens)",
-                    len(openapi_all),
-                    openapi_tokens,
-                )
+            openapi_direct_tools = openapi_all
+            logger.info(
+                "OpenAPI Bridge: generated %d direct tools (~%d tokens)",
+                len(openapi_all),
+                openapi_tokens,
+            )
 
     return openapi_direct_tools

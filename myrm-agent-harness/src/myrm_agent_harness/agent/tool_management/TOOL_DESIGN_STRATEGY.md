@@ -202,7 +202,7 @@ class ToolLayer(IntEnum):
 | **MCP PTC** | 单服超大 **或** aggregate 超标（最大服优先 demote） | `skill_select`（L2 携带工具签名）→ `bash_code_execute` Python；`file_read(/mcp/...)` 仅在签名被缩写或需要返回结构时按需读取 |
 | **OpenAPI direct** | 选中 endpoint 生成 schema ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**） | Turn1 direct tools |
 | **OpenAPI 拒绝** | enabled 但 0 tools 加载失败 | `ConfigIncompleteError`（`openapi_load_failed`）；检查 spec/认证/endpoint |
-| **OpenAPI 拒绝** | schema > `AGGREGATE_DIRECT_TOKEN_BUDGET`（非 `direct_fc`） | `ConfigIncompleteError`（`openapi_direct_budget_exceeded`）；Agent 设置减少 endpoint |
+| **OpenAPI 拒绝** | schema > `AGGREGATE_DIRECT_TOKEN_BUDGET` | `ConfigIncompleteError`（`openapi_direct_budget_exceeded`）；Agent 设置减少 endpoint |
 
 **不采用的形态及其问题（评估输入）**：
 
@@ -214,8 +214,6 @@ class ToolLayer(IntEnum):
 - 现有 **Direct** 或 **MCP PTC** 能否满足？若能，增量在哪里。
 - 是否牺牲参数 schema 可见性（盲调）？若是，准确性代价要实测。
 - 相对现状的收益是否有实测基准（见 §10.2）。
-
-**Profile 兼容**：`mcp_surface_mode=catalog_invoke` 解析为 `auto` 并打 WARNING（`mcp_surface.py`）。
 
 ---
 
