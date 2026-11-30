@@ -40,8 +40,8 @@ dependencies = [
   # --- 定时任务与加密 ---
   "apscheduler>=4.0.0a6,<4.1.0",        # 后台任务调度器 (lifecycle/schedulers.py)
   "defusedxml>=0.7.1",                  # 安全 XML 解析，防止 XXE/billion-laughs (wecom/wechat channels, RSS feeds, WebDAV listings)
-  "cryptography>=50.0.2",               # AES-256-GCM 加密 (credentials_store + wecom/crypto)
-  "PyNaCl>=1.6.2",                # Curve25519 + NaCl box (remote_access E2EE)
+  "cryptography>=50.0.2",               # AES-256-GCM 加密 (credentials_store + wecom/crypto)、E2EE 的 ChaCha20-Poly1305 (remote_access)
+  "PyNaCl>=1.6.2",                # X25519 (remote_access E2EE)、Discord 语音解密
   # --- 事件循环 ---
   "uvloop>=0.23.0; sys_platform != 'win32'", # 高性能事件循环 (uvicorn_runner.py)
   "orjson>=3.13.0",                     # 高性能 JSON (sse_helpers + streaming + login)

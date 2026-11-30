@@ -37,7 +37,8 @@ Mobile remote E2EE 域：手机经 Quick Tunnel 等公网入口访问桌面时�
 ## 模块依赖
 
 - 依赖 `app.config.settings`：keystore 持久化路径
-- 依赖 `PyNaCl`（libsodium 绑定）：X25519 与 ChaCha20-Poly1305 原语
+- 依赖 `PyNaCl`（libsodium 绑定）：X25519 与随机数
+- 依赖 `cryptography`（OpenSSL）：ChaCha20-Poly1305，握手载荷与传输帧同用。不用 libsodium 的实现，是因为 PyNaCl 自带的那份在 arm64（桌面 daemon 常在 Apple Silicon 上）只有约 45 MB/s，OpenSSL 的约 1.3 GB/s（32 KiB 数据 30 倍，1 MiB 36 倍，同一进程里先后实测），同样的密钥、随机数、关联数据与明文得到逐字节相同的密文，官方与共享向量照旧通过
 - 被 `app/middleware/e2ee.py` 消费（HTTP 层的打开与封装，留于 middleware 根）
 - 被 `app/api/remote_access/router.py` 与 `app/api/agents/general_agent/active_sessions.py` 消费
 
