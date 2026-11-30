@@ -1,6 +1,6 @@
 /**
- * [INPUT] @/store/useCronStore (POS: 暂停/恢复/触发/刷新), @/services/cron::duplicateCronJob (POS: 复制任务), @/lib/api::ApiError (POS: 以 HTTP 状态码区分「已在运行」与失败)
- * [OUTPUT] useCronJobActions: 任务卡片的暂停/恢复切换、立即运行（5 秒防连点；任务已在运行时服务端答 409，给出专门提示）、复制及 canResume 判定，失败统一 toast 提示
+ * [INPUT] @/store/useCronStore (POS: 暂停/恢复/触发/刷新), @/services/cron::duplicateCronJob (POS: 复制任务), @/lib/api::ApiError (POS: 以 HTTP 状态码区分「已在运行」与失败), @/lib/utils/timeUtils::parseServerTimestamp (POS: 把服务端不带偏移的 UTC 时间戳按 UTC 解析)
+ * [OUTPUT] useCronJobActions: 任务卡片的暂停/恢复切换、立即运行（5 秒防连点；任务已在运行时服务端答 409，给出专门提示）、复制及 canResume 判定（过期时间按 UTC 解析），失败统一 toast 提示
  * [POS] CronJobCard 的动作层。
  */
 
@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import { duplicateCronJob, type CronJob } from '@/services/cron';
 import useCronStore from '@/store/useCronStore';
 
@@ -31,7 +32,7 @@ export function useCronJobActions(job: CronJob) {
       return false;
     }
     // oxlint-disable-next-line react/purity -- the clock only decides whether the resume button is offered; the server checks the expiry again when the job is resumed
-    if (job.expires_at && new Date(job.expires_at).getTime() <= Date.now()) {
+    if (job.expires_at && parseServerTimestamp(job.expires_at).getTime() <= Date.now()) {
       return false;
     }
     if (job.max_fires !== null && job.max_fires !== undefined && job.fire_count >= job.max_fires) {

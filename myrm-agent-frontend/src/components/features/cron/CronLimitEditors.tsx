@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * [INPUT] ./CronDeliveryEditors::EditorProps (POS: 任务详情编辑器共用 props), @/services/cron::updateCronJob (POS: 任务字段更新)
- * [OUTPUT] CooldownEditor / MaxFiresEditor / ExpiresAtEditor / SkipIfActiveEditor / RunRetentionEditor: 冷却时间、最大执行次数、过期时间（保存前拒绝已过去的时间）、重叠跳过与运行记录保留的编辑器
+ * [INPUT] ./CronDeliveryEditors::EditorProps (POS: 任务详情编辑器共用 props), @/services/cron::updateCronJob (POS: 任务字段更新), @/lib/utils/timeUtils::parseServerTimestamp, toDatetimeLocalValue (POS: 服务端 UTC 时间戳与本地时间输入框文本互转)
+ * [OUTPUT] CooldownEditor / MaxFiresEditor / ExpiresAtEditor / SkipIfActiveEditor / RunRetentionEditor: 冷却时间、最大执行次数、过期时间（按浏览器本地时钟显示与保存，保存前拒绝已过去的时间）、重叠跳过与运行记录保留的编辑器
  * [POS] 任务详情里限定执行频率与生命周期的几项高级选项，各自保存到 per-job 字段。
  */
 
@@ -14,6 +14,7 @@ import type { EditorProps } from './CronDeliveryEditors';
 import { Button } from '@/components/primitives/button';
 import { Input } from '@/components/primitives/input';
 import { cn } from '@/lib/utils/classnameUtils';
+import { parseServerTimestamp, toDatetimeLocalValue } from '@/lib/utils/timeUtils';
 import { toast } from 'sonner';
 import { updateCronJob } from '@/services/cron';
 
@@ -154,16 +155,23 @@ export function MaxFiresEditor({ job, onUpdated }: EditorProps) {
   );
 }
 
+/**
+ * What the date input shows for a stored expiry: that instant on the viewer's own clock. The stored value is UTC,
+ * with or without an offset, while the input's text has none and is read in the viewer's zone when saved.
+ */
+const expiryInputText = (expiresAt: string | null | undefined): string =>
+  expiresAt ? toDatetimeLocalValue(parseServerTimestamp(expiresAt)) : '';
+
 export function ExpiresAtEditor({ job, onUpdated }: EditorProps) {
   const t = useTranslations('cron');
   const [enabled, setEnabled] = useState(job.expires_at != null);
-  const [value, setValue] = useState(job.expires_at?.slice(0, 16) ?? '');
+  const [value, setValue] = useState(expiryInputText(job.expires_at));
   const [saving, setSaving] = useState(false);
 
   useWhenChanged(job.expires_at, (expiresAt) => {
     setEnabled(expiresAt != null);
     if (expiresAt) {
-      setValue(expiresAt.slice(0, 16));
+      setValue(expiryInputText(expiresAt));
     }
   });
 

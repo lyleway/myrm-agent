@@ -1,12 +1,14 @@
 /**
  * [POS]
- * Wall-clock time helpers: compact run durations (mirroring the backend
- * `_format_duration`), IANA timezone, unix seconds, and locale-aware
- * message timestamp labels via Intl.DateTimeFormat (both app locales
- * natively; hourCycle h23 for the 24-hour clock).
+ * Wall-clock time helpers: server timestamps read as UTC, the text a
+ * `datetime-local` input holds for an instant, compact run durations
+ * (mirroring the backend `_format_duration`), IANA timezone, unix seconds,
+ * and locale-aware message timestamp labels via Intl.DateTimeFormat (both
+ * app locales natively; hourCycle h23 for the 24-hour clock).
  *
  * [OUTPUT]
  * - parseServerTimestamp
+ * - toDatetimeLocalValue
  * - formatDuration
  * - getCurrentTimestamp
  * - formatMessageTimestamp
@@ -57,6 +59,20 @@ const NAIVE_ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$
  */
 export function parseServerTimestamp(value: string): Date {
   return new Date(NAIVE_ISO_TIMESTAMP.test(value) ? `${value.replace(' ', 'T')}Z` : value);
+}
+
+/**
+ * The text a `datetime-local` input holds for an instant: its date and clock time to the minute, in the viewer's own
+ * zone. The input parses its text in that zone again (`new Date(text)`), so what is shown and saved unchanged is the
+ * same instant; `toISOString().slice(0, 16)` would show the UTC clock instead. Empty for an invalid date.
+ */
+export function toDatetimeLocalValue(moment: Date): string {
+  if (Number.isNaN(moment.getTime())) {
+    return '';
+  }
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
+  const date = `${pad(moment.getFullYear(), 4)}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`;
+  return `${date}T${pad(moment.getHours())}:${pad(moment.getMinutes())}`;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import type { CronJob, CronRun, JobStatus, PauseReason, RunStatus } from '@/services/cron';
 
 /** The stored name of the heartbeat, the one system job the application creates itself: the user never chose it. */
@@ -28,7 +29,7 @@ export function formatNextRun(
   if (!nextRunAt) {
     return '—';
   }
-  const diffMs = new Date(nextRunAt).getTime() - Date.now();
+  const diffMs = parseServerTimestamp(nextRunAt).getTime() - Date.now();
   if (diffMs < 0) {
     return t('overdue');
   }
@@ -199,7 +200,7 @@ export function formatTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(new Date(iso));
+  }).format(parseServerTimestamp(iso));
 }
 
 /** Render an ISO timestamp as a compact, localized relative time (e.g. "3h ago").
@@ -213,7 +214,7 @@ export function formatRelativeTime(
   locale: string,
   nowMs = Date.now(),
 ): string {
-  const then = new Date(iso).getTime();
+  const then = parseServerTimestamp(iso).getTime();
   if (Number.isNaN(then)) {
     return '';
   }
@@ -318,7 +319,7 @@ export function isCronOverdue(job: CronJob, nowMs = Date.now()): boolean {
   }
   const graceMs = Math.max(job.misfire_grace_seconds, 0) * 1000;
   const thresholdMs = Math.max(graceMs, CRON_OVERDUE_THRESHOLD_MS);
-  return nowMs - new Date(job.next_run_at).getTime() > thresholdMs;
+  return nowMs - parseServerTimestamp(job.next_run_at).getTime() > thresholdMs;
 }
 
 export function computeStats(jobs: CronJob[]) {

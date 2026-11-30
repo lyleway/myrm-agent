@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CronJob } from '@/services/cron.types';
 
@@ -28,7 +28,18 @@ import {
   SkipIfActiveEditor,
 } from '../CronLimitEditors';
 
+const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
+
+// The job columns hold UTC and the REST routes send them without an offset (`2031-01-15T02:30:00`). An editor that
+// shows those digits, or reads the typed text in another zone than it showed it in, moves the expiry by the viewer's
+// offset on every save, so the cases that depend on the zone run in three of them. The clock is that of 02:30 UTC.
+const ZONES = [
+  ['Asia/Shanghai', '2031-01-15T10:30'],
+  ['America/New_York', '2031-01-14T21:30'],
+  ['UTC', '2031-01-15T02:30'],
+] as const;
+const WIRE_FORMS = ['2031-01-15T02:30:00', '2031-01-15T02:30:00Z', '2031-01-15T02:30:00+00:00'] as const;
 
 const jobWith = (fields: Partial<CronJob>): CronJob =>
   ({ id: 'job-1', fire_count: 0, ...fields }) as unknown as CronJob;
@@ -51,6 +62,10 @@ const saveButton = (): HTMLButtonElement => screen.getByRole('button', { name: '
 describe('ExpiresAtEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('tells a time that has passed apart from a failed save, and never asks the backend', () => {
@@ -100,14 +115,50 @@ describe('ExpiresAtEditor', () => {
     expect(updateCronJob).toHaveBeenCalledWith('job-1', { expires_at: null });
   });
 
+  describe.each(ZONES)('in %s', (zone, clock) => {
+    beforeEach(() => {
+      vi.stubEnv('TZ', zone);
+    });
+
+    it.each(WIRE_FORMS)('shows the expiry %s on the clock of the viewer', (stored) => {
+      const { container } = render(<ExpiresAtEditor job={jobWith({ expires_at: stored })} onUpdated={vi.fn()} />);
+
+      expect(timeInput(container).value).toBe(clock);
+    });
+
+    it('saves what it shows as the instant the task already has', async () => {
+      vi.mocked(updateCronJob).mockResolvedValue(jobExpiringIn(7));
+      render(<ExpiresAtEditor job={jobWith({ expires_at: '2031-01-15T02:30:00' })} onUpdated={vi.fn()} />);
+
+      fireEvent.click(saveButton());
+
+      await waitFor(() =>
+        expect(updateCronJob).toHaveBeenCalledWith('job-1', { expires_at: '2031-01-15T02:30:00.000Z' }),
+      );
+    });
+
+    it('does not refuse as passed an expiry that is still ahead when it is saved unchanged', async () => {
+      vi.mocked(updateCronJob).mockResolvedValue(jobExpiringIn(1));
+      // A whole minute, which is all the input holds, so what it shows is exactly what is stored.
+      const ahead = new Date(Math.ceil((Date.now() + HOUR_MS) / 60_000) * 60_000);
+      render(<ExpiresAtEditor job={jobWith({ expires_at: ahead.toISOString().slice(0, 19) })} onUpdated={vi.fn()} />);
+
+      fireEvent.click(saveButton());
+
+      await waitFor(() => expect(updateCronJob).toHaveBeenCalledWith('job-1', { expires_at: ahead.toISOString() }));
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+  });
+
   it('follows the task when the expiry is changed or removed elsewhere', () => {
+    vi.stubEnv('TZ', 'Asia/Shanghai');
     const { container, rerender } = render(
-      <ExpiresAtEditor job={jobWith({ expires_at: '2031-01-01T00:00:00Z' })} onUpdated={vi.fn()} />,
+      <ExpiresAtEditor job={jobWith({ expires_at: '2031-01-01T00:00:00' })} onUpdated={vi.fn()} />,
     );
-    expect(timeInput(container).value).toBe('2031-01-01T00:00');
+    expect(timeInput(container).value).toBe('2031-01-01T08:00');
 
     rerender(<ExpiresAtEditor job={jobWith({ expires_at: '2032-06-15T08:30:00Z' })} onUpdated={vi.fn()} />);
-    expect(timeInput(container).value).toBe('2032-06-15T08:30');
+    expect(timeInput(container).value).toBe('2032-06-15T16:30');
 
     rerender(<ExpiresAtEditor job={jobWith({ expires_at: null })} onUpdated={vi.fn()} />);
     expect(toggle('cron.expiresAtLabel').getAttribute('aria-checked')).toBe('false');
