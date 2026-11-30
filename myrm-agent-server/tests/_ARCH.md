@@ -1094,7 +1094,8 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/webui/test_welcome_page.py` | 模块 | 局域网欢迎页：二维码地址在属性、脚本、可见文字三处各自的编码、主机名里的标记注入（脚本标签只有一对）、单一配色、文字与按钮底色 / 边缘 / 聚焦环对比度、颜色不写在行内或脚本里 |
 | `api/integrations/oauth/test_result_page.py` | 模块 | OAuth 结果页：五种结果的状态码、中英双语片段、无机制名词、视口与 noindex、错误描述转义且为空时不出元素、仅成功页自动关闭标签、无行内样式、正文与图标色在浅 / 深色下的对比度、色调集合固定 |
 | `architecture/_ARCH.md` | 模块 | 架构约束测试（含 migration 源闭包） |
-| `api/runs/test_router.py` | 模块 | Unified Runs Hub 聚合 API 单测（20 项：源合并、degraded、分页、timed_out） |
+| `api/runs/test_router.py` | 模块 | Unified Runs Hub 聚合 API 单测（源合并、degraded、分页、timed_out） |
+| `api/runs/test_stop_reason.py` | 模块 | 运行的停止原因：元数据里存的原因，以及状态与错误文字给出的 `timed_out`、`user_cancelled`、`error`；引用限额句子的错误文字也只得到 `error`，真实限额只来自事件落库的原因 |
 | `api/runs/test_router_failed_filter.py` | 模块 | Unified Runs Hub 的失败筛选：cron 源由真实的 `InMemoryCronStore` 作答（`status=error` 出错误与熔断，`circuit_break` 精确筛选只出熔断，`skipped` 只出跳过，cron 不存的状态不查 store）；kanban 源 `error` 出错误与超时、不含取消；shell 源按状态筛选；停止原因的存储形态解析为响应模型 |
 | `remote_access/` | 模块 | 远程访问 trust_zone / pairing / E2EE（Noise NK 握手、传输帧与重放窗口、会话表、请求体与响应的加解密）/ mobile_gate / host_allowlist / tailscale_guard 单测（23 文件） |
 | `tasks/test_task_worker.py` | 模块 | TaskWorker 行为（真实 store + 脚本化 executor）：失败分类（`MediaInputError` 永久、其下载子类 `MediaFetchError` 与未列名的 `ValueError` 可重试）且不重入队、超时、优先级再 FIFO、并发上限、补位不等最慢任务、`abort` 保持 `cancelled`、迟到结果不覆盖终态、未到重试时间的任务不被认领、启动/停止时遗留 `running` 置 `interrupted` |

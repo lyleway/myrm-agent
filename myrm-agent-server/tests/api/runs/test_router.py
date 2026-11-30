@@ -18,10 +18,6 @@ from app.api.runs.router import (
     _truncate,
 )
 from app.api.runs.schemas import UnifiedRunResponse
-from app.api.runs.stop_reason import (
-    extract_stop_reason_from_metadata,
-    stop_reason_from_error,
-)
 
 
 def _run(**kwargs: object) -> UnifiedRunResponse:
@@ -63,28 +59,6 @@ class TestHelpers:
         assert _kanban_task_to_run_status("blocked", "execution timed out") == "timed_out"
         assert _kanban_task_to_run_status("archived", None) == "cancelled"
         assert _kanban_task_to_run_status("unknown", "boom") == "error"
-
-    def test_extract_stop_reason_from_metadata(self) -> None:
-        metadata = {
-            "stopReason": {
-                "code": "iteration_limit_reached",
-                "category": "limit",
-                "message": "Iteration limit reached (50 iterations / 50 nodes)",
-                "detail": {"limit": 50, "nodes_completed": 50},
-            }
-        }
-        stop_reason = extract_stop_reason_from_metadata(metadata)
-        assert stop_reason is not None
-        assert stop_reason["code"] == "iteration_limit_reached"
-        assert stop_reason["category"] == "limit"
-
-    def test_stop_reason_from_error(self) -> None:
-        timed_out = stop_reason_from_error("execution timed out after 30s", "timed_out")
-        assert timed_out is not None
-        assert timed_out["code"] == "timed_out"
-        engine_limit = stop_reason_from_error("Tool call limit exceeded (max_tool_calls=1)", "error")
-        assert engine_limit is not None
-        assert engine_limit["code"] == "engine_limit_reached"
 
 
 class TestFetchCronRuns:
