@@ -152,7 +152,7 @@ async def _capture_page_state() -> tuple[str, str]:
         )
         return capture.tree, page.url
     except Exception as e:
-        logger.debug("Failed to capture page state for takeover trace: %s", e)
+        logger.warning("Takeover trace skipped, page state not captured: %s", e.__cause__ or e)
         return "", ""
 
 

@@ -293,7 +293,7 @@ page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个
 
 浮层判定、悬停子菜单、文档身份、视口与快照并行发出（`asyncio.gather`）。
 
-**不响应的 iframe**：浏览器逐个等 iframe 回答，直到调用超时（默认 10 s，`snapshot/aria_acquisition.py` 的 `_SNAPSHOT_TIMEOUT_MS`；调用方用 `timeout_ms` 给更短的期限）；一个跑着死循环、自己有渲染进程的 iframe 会让整页取树卡满期限，到期后浏览器照常返回其余部分的文本，里面没有它的内容（真实 Chromium 实测：无头与有头模式都在期限到时返回文本）。取树耗时不少于 5 s（`_SLOW_CAPTURE_S`）就记一条 warning（`ARIA capture took …s (limit 10s)`，括号里是这次调用的期限），因为返回的文本本身看不出少了一个 iframe；期限短于 5 s 的调用不会触到这条阈值。页面自己的框架不回答时没有什么可返回的，期限到时报错；崩溃的页面立即报错。server 的接管追踪（`app/api/webui/vnc_routes.py::_capture_page_state`）在用户接管与交还的响应里同步取一次页面状态，只要主框架的文字，所以只等 3 s（`_TRACE_CAPTURE_TIMEOUT_MS`），卡死的 iframe 不会让这两个响应等满 10 s；3 s 内取不到（例如节点极多的页面）时这次接管不写追踪事件。跨站 iframe 是否有自己的渲染进程取决于浏览器的站点隔离：同进程时 iframe 里的死循环会拖住整个标签页，那是页面卡死，见「卡死页面与 Stop 的恢复」。
+**不响应的 iframe**：浏览器逐个等 iframe 回答，直到调用超时（默认 10 s，`snapshot/aria_acquisition.py` 的 `_SNAPSHOT_TIMEOUT_MS`；调用方用 `timeout_ms` 给更短的期限）；一个跑着死循环、自己有渲染进程的 iframe 会让整页取树卡满期限，到期后浏览器照常返回其余部分的文本，里面没有它的内容（真实 Chromium 实测：无头与有头模式都在期限到时返回文本）。取树耗时不少于 5 s（`_SLOW_CAPTURE_S`）就记一条 warning（`ARIA capture took …s (limit 10s)`，括号里是这次调用的期限），因为返回的文本本身看不出少了一个 iframe；期限短于 5 s 的调用不会触到这条阈值。页面自己的框架不回答时没有什么可返回的，期限到时报错；崩溃的页面立即报错。server 的接管追踪（`app/api/webui/vnc_routes.py::_capture_page_state`）在用户接管与交还的响应里同步取一次页面状态，只要主框架的文字，所以只等 3 s（`_TRACE_CAPTURE_TIMEOUT_MS`），卡死的 iframe 不会让这两个响应等满 10 s；3 s 内取不到（例如节点极多的页面）时这次接管不写追踪事件，并记一条 warning（带浏览器给出的原因，日志里不加页面 URL）。跨站 iframe 是否有自己的渲染进程取决于浏览器的站点隔离：同进程时 iframe 里的死循环会拖住整个标签页，那是页面卡死，见「卡死页面与 Stop 的恢复」。
 
 **输出示例**（真实页面经本流水线得到，默认 `scope=content`）：
 

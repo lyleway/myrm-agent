@@ -1,7 +1,9 @@
-"""The takeover trace reads the page a person leaves behind through the harness snapshot, and never raises."""
+"""The takeover trace reads the page a person leaves behind through the harness snapshot, and never raises: a page that
+cannot be read gives an empty state and a warning that names why."""
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -12,6 +14,7 @@ from myrm_agent_harness.toolkits.browser.session import BrowserSession
 from app.api.webui.vnc_routes import _TRACE_CAPTURE_TIMEOUT_MS, _capture_page_state
 
 _TREE = '- button "Sign in" [ref=e5]'
+_TIMED_OUT = "Locator.aria_snapshot: Timeout 3000ms exceeded."
 
 
 def _session_on(page: SimpleNamespace | None) -> MagicMock:
@@ -68,12 +71,28 @@ async def test_nothing_to_capture_gives_empty_state(session: object | None) -> N
 
 
 @pytest.mark.asyncio
-async def test_a_page_that_cannot_be_read_gives_empty_state() -> None:
+@pytest.mark.parametrize(
+    ("failure", "reason"),
+    [
+        (AriaAcquisitionError("Failed to acquire ARIA tree", cause=TimeoutError(_TIMED_OUT)), _TIMED_OUT),
+        (RuntimeError("no gateway"), "no gateway"),
+    ],
+    ids=["a capture the browser gave up on", "a failure with no browser reason behind it"],
+)
+async def test_a_page_that_cannot_be_read_gives_empty_state_and_a_warning_with_the_reason(
+    failure: Exception, reason: str, caplog: pytest.LogCaptureFixture
+) -> None:
     page = SimpleNamespace(url="https://example.com/login")
-    capture = AsyncMock(side_effect=AriaAcquisitionError("Failed to acquire ARIA tree"))
+    capture = AsyncMock(side_effect=failure)
 
     with (
         patch("app.services.agent.gateway.get_agent_gateway", return_value=_gateway_with(_session_on(page))),
         patch("myrm_agent_harness.toolkits.browser.snapshot.capture_page_snapshot", capture),
+        caplog.at_level(logging.WARNING, logger="app.api.webui.vnc_routes"),
     ):
         assert await _capture_page_state() == ("", "")
+
+    assert [(record.levelno, record.getMessage()) for record in caplog.records] == [
+        (logging.WARNING, f"Takeover trace skipped, page state not captured: {reason}")
+    ]
+    assert "example.com" not in caplog.text
