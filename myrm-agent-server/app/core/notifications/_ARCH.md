@@ -45,6 +45,8 @@ and pushes human-readable notifications to user-configured IM channels
 Events not in `_EVENT_TEMPLATES` (e.g. `IDLE_STATUS`)
 are silently skipped — they are high-frequency or internal and not suitable for IM push.
 
+`SystemNotificationService.create_notification` only writes the notification row for the in-app list and publishes no event, so a row alone never reaches IM or Web Push. A publisher that wants both writes the row and then raises `SYSTEM_NOTIFICATION` itself (a finished batch does exactly that).
+
 ## Files
 
 | File | Role | Description | I/O/P |
