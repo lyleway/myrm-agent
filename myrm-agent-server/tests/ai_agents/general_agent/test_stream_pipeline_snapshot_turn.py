@@ -6,8 +6,8 @@
 
 [OUTPUT]
 - 有工作区的智能体：begin_turn 先于 agent.run，入参是工作区路径文本、本回合消息 id、智能体 id 与会话 id
-- 无工作区的智能体：不调用 begin_turn
-- begin_turn 抛错：回合照常运行，由回合的第一个动作补取快照
+- 无工作区的智能体：不调用 begin_turn，也不记警告（没有工作区是常态，不是故障）
+- begin_turn 抛错：回合照常运行，记一条警告，由回合的第一个动作补取快照
 
 [POS]
 快照随模型的第一次请求并行取，回合里的动作到时就绪或只等剩下的部分；
@@ -16,6 +16,7 @@ begin_turn 用的工作区文本与消息 id 必须和工具钩子上报的一�
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncGenerator, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -129,15 +130,24 @@ async def test_the_workspace_is_reported_as_the_executor_reports_it(tmp_path: Pa
     assert begin["agent_id"] == "default"
 
 
+def _start_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING and "turn snapshot" in r.getMessage()]
+
+
 @pytest.mark.asyncio
-async def test_an_agent_without_a_workspace_has_nothing_to_snapshot() -> None:
-    steps = await _run_once(roots=(), agent_id="agent-9")
+async def test_an_agent_without_a_workspace_has_nothing_to_snapshot(caplog: pytest.LogCaptureFixture) -> None:
+    """Having no workspace is the normal case for many agents: no call and no warning, every turn."""
+    with caplog.at_level(logging.WARNING):
+        steps = await _run_once(roots=(), agent_id="agent-9")
 
     assert [name for name, _ in steps] == ["run"]
+    assert _start_warnings(caplog) == []
 
 
 @pytest.mark.asyncio
-async def test_a_snapshot_that_cannot_start_does_not_stop_the_turn(tmp_path: Path) -> None:
-    steps = await _run_once(roots=(str(tmp_path / "workspace"),), agent_id=None, begin_error=OSError("disk gone"))
+async def test_a_snapshot_that_cannot_start_does_not_stop_the_turn(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING):
+        steps = await _run_once(roots=(str(tmp_path / "workspace"),), agent_id=None, begin_error=OSError("disk gone"))
 
     assert steps == [("run", {"message_id": "msg-1"})]
+    assert [m for m in _start_warnings(caplog) if "chat-snap" in m and "disk gone" in m]
