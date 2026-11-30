@@ -97,6 +97,10 @@ _SPECS: tuple[DriverSpec, ...] = (
         transport="acp",
         launch_args=("--acp", "--approval-mode", "default"),
         acp_ask_mode="default",
+        # An older Gemini cannot give a chat its conversation back: it answers ``session/load`` with an error, or
+        # answers it before it has replayed the whole history, so the rest reads as the reply to the next turn. The
+        # real-binary tests run against exactly this version in CI (``gemini-floor``).
+        minimum_version=(0, 68, 0),
         home_env_is_base=True,
         isolation_env=(("GEMINI_FORCE_FILE_STORAGE", "true"),),
         permission_flags=_APPROVAL_MODE_FLAGS,

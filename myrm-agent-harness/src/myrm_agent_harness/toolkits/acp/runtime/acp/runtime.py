@@ -15,6 +15,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 
@@ -34,8 +35,10 @@ The mode that asks is the contract's, or the config's ``ask_mode`` for an agent 
 neither, and one that reports no mode, cannot be held to ``safe`` and is refused too (``ask_mode``).
 A cancel answers the permission requests still waiting as cancelled, so the agent can end its prompt.
 A refused login (JSON-RPC ``auth_required``) ends the turn as ``AUTH_FAILED`` with the agent's own words.
-A silent agent (one long tool call) is reported as still working at a fixed interval, as ``CliRuntime`` does, and a
-missing ACP SDK (the optional ``acp`` extra) ends the turn with a ``BACKEND_NOT_FOUND`` error that says how to install it.
+A silent agent (one long tool call) is reported as still working at a fixed interval, as ``CliRuntime`` does. A turn that
+cannot start the agent ends with the error the refusal carries (``startup``): a missing ACP SDK (the optional ``acp``
+extra) is a ``BACKEND_NOT_FOUND`` error that says how to install it, an agent older than the floor of its contract is
+a ``PROCESS_CRASHED`` error that is not retryable and says which version is needed.
 
 The MCP servers of a turn are handed over when the session is opened; an HTTP server goes only to an agent that
 advertised ``mcpCapabilities.http``, and a turn on a session that runs without a server opens with an
@@ -71,6 +74,11 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabi
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions, OpenedSession
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, leave_transport
+from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
+    StartRefusedError,
+    require_acp_sdk,
+    require_supported_version,
+)
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock, load_image_blocks
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -100,20 +108,6 @@ logger = logging.getLogger(__name__)
 # `session/close` is advisory. Bounded so an agent that advertises it but never answers still reaches the
 # transport teardown (SDK-bounded terminate/kill) that actually stops the process.
 _CLOSE_SESSION_TIMEOUT_SECONDS = 4.0
-
-
-class _AcpSdkMissingError(Exception):
-    """The ACP SDK (the optional ``acp`` extra of the harness) is not installed."""
-
-
-def _require_acp_sdk() -> None:
-    try:
-        import acp  # noqa: F401
-    except ModuleNotFoundError as exc:
-        if exc.name != "acp":
-            raise
-        msg = "The ACP SDK is not installed; install it with: pip install 'myrm-agent-harness[acp]'"
-        raise _AcpSdkMissingError(msg) from exc
 
 
 class AcpRuntime(BaseRuntime):
@@ -177,13 +171,9 @@ class AcpRuntime(BaseRuntime):
             )
             try:
                 await self._ensure_connection()
-            except _AcpSdkMissingError as exc:
-                logger.warning("acp_sdk_missing name=%s", self._name)
-                yield create_event(
-                    RuntimeEventType.ERROR,
-                    session_id,
-                    error=AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(exc)),
-                )
+            except StartRefusedError as refusal:
+                logger.warning("acp_start_refused name=%s reason=%s", self._name, refusal.reason)
+                yield create_event(RuntimeEventType.ERROR, session_id, error=refusal.error)
                 return
 
         handler, conn = self._handler, self._conn
@@ -301,7 +291,7 @@ class AcpRuntime(BaseRuntime):
 
     async def _ensure_connection(self) -> None:
         """Spawn the external agent process and establish ACP connection."""
-        _require_acp_sdk()
+        require_acp_sdk()
         await self._stop_agent()
 
         from acp import PROTOCOL_VERSION, spawn_agent_process
@@ -343,6 +333,11 @@ class AcpRuntime(BaseRuntime):
             client_capabilities=client_capabilities(),
             client_info=Implementation(name=client.name, title=client.title, version=client.version),
         )
+        try:
+            require_supported_version(init_response, command_driver(command), self._name)
+        except StartRefusedError:
+            await self._stop_agent()  # no later turn finds a refused agent still running
+            raise
         self._agent = AgentCapabilities.of(init_response)
         logger.info("acp_runtime_connected name=%s pid=%s capabilities=%s", self._name, process.pid, self._agent)
 
