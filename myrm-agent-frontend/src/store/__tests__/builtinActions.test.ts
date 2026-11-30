@@ -1,5 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { buildBuiltinActions } from '@/store/builtinActions';
+
+const LANGUAGES = ['zh', 'en'] as const;
+
+function loadLocale(lang: (typeof LANGUAGES)[number]): Record<string, unknown> {
+  const source = readFileSync(resolve(process.cwd(), 'locales', `${lang}.json`), 'utf-8');
+  return JSON.parse(source) as Record<string, unknown>;
+}
+
+function lookupMessage(messages: Record<string, unknown>, key: string): unknown {
+  return key.split('.').reduce<unknown>((node, part) => {
+    return typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[part] : undefined;
+  }, messages);
+}
 
 describe('buildBuiltinActions', () => {
   const actions = buildBuiltinActions();
@@ -32,6 +47,7 @@ describe('buildBuiltinActions', () => {
     expect(actions.find((a) => a.name === 'model')?.aliases).toEqual(['switch-model']);
     expect(actions.find((a) => a.name === 'fork')?.aliases).toEqual(['branch']);
     expect(actions.find((a) => a.name === 'sandbox')?.aliases).toEqual(['worktree']);
+    expect(actions.find((a) => a.name === 'context')?.aliases).toEqual(['footprint', 'ctx']);
 
     const loop = actions.find((a) => a.name === 'loop');
     expect(loop?.argsHint).toBe('[--interval <time>] [--times <N>] [--until <cond>] <prompt> | status | stop');
@@ -85,7 +101,15 @@ describe('buildBuiltinActions', () => {
         'memo',
         'review-week',
         'design-image',
+        'context',
       ]),
     );
+  });
+
+  it.each(LANGUAGES)('every action description is a message in %s', (lang) => {
+    const messages = loadLocale(lang);
+    for (const action of actions) {
+      expect(lookupMessage(messages, action.description), `${action.name} description key`).toEqual(expect.any(String));
+    }
   });
 });

@@ -1,13 +1,14 @@
 """[INPUT]
 - .enums (POS: 看板枚举与派生集合)
 - .metadata (POS: metadata 约定)
-- .models (POS: 看板数据模型)
+- .models (POS: 看板、任务、依赖边数据模型)
+- .records (POS: 认领、运行、事件与执行结果记录)
 
 [OUTPUT]
 - 全部看板类型、枚举与 metadata 助手
 
 [POS]
-`myrm_agent_harness.toolkits.kanban.types` 的唯一门面；实现按枚举/metadata/模型分层。
+`myrm_agent_harness.toolkits.kanban.types` 的唯一门面；实现按枚举/metadata/模型/记录分层。
 """
 
 from myrm_agent_harness.toolkits.kanban.types.enums import (
@@ -35,11 +36,14 @@ from myrm_agent_harness.toolkits.kanban.types.metadata import (
 )
 from myrm_agent_harness.toolkits.kanban.types.models import (
     BoardSettings,
+    ExternalPermissionMode,
     KanbanBoard,
     KanbanTask,
     TaskAttachment,
-    TaskClaim,
     TaskEdge,
+)
+from myrm_agent_harness.toolkits.kanban.types.records import (
+    TaskClaim,
     TaskEvent,
     TaskExecutionResult,
     TaskRun,
@@ -54,6 +58,7 @@ __all__ = [
     "KANBAN_SOURCE_CHAT_METADATA_KEY",
     "BlockKind",
     "BoardSettings",
+    "ExternalPermissionMode",
     "KanbanBoard",
     "KanbanTask",
     "TaskAttachment",
