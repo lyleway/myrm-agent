@@ -9,13 +9,14 @@
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `router.py` | 路由 | `/api/v1/remote-access/*` REST 核心端点与子路由挂载 | ✅ |
-| `schemas.py` | 契约 | 远程访问请求/响应 Pydantic 模型（Pairing Token、E2EE 握手、tunnel 启动、远程新建会话、节点事件） | ✅ |
+| `relay.py` | 路由 | `/api/v1/remote-access/relay` 自托管中继设置（查看、保存、清除）；仅桌面主人可用 | ✅ |
+| `schemas.py` | 契约 | 远程访问请求/响应 Pydantic 模型（Pairing Token、E2EE 握手、tunnel 启动、中继设置、远程新建会话、节点事件） | ✅ |
 
 ## 端点
 
 - `GET /tailscale/status` — Tailscale 守护进程探测、IP、MagicDNS 域名与一键配置状态
 - `GET|POST /tunnel/*` — tunnel 状态与生命周期
-- `GET /e2ee/public-key` — daemon 公钥（QR URL fragment `#e2ee=`）
+- `GET|PUT|DELETE /relay` — 自托管中继：状态（连接状态、设备号、手机链接基址、失败原因）、保存地址与令牌（未提供的字段沿用已存的值，首次保存两者都要）、清除；令牌不回显
 - `POST /e2ee/handshake` — `e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426
 - `POST /pairing-token` — WebUI session 签发 Hub list token；list pair upgrade **存在 chat**（运行中或已完成，回收站排除）scoped token；支持 `browser_takeover` purpose 并返回 `mobilePath/mobileUrl`
 - `POST /pairing-token/refresh` — pair token 续期（Hub list / scoped 控制 / browser takeover），返回续期后的 `mobilePath/mobileUrl`
@@ -29,6 +30,7 @@
 
 - `app.remote_access.tunnel_manager` — CF quick tunnel
 - `app.remote_access.tailscale_service` — Tailscale 守护进程状态探测
+- `app.remote_access.relay` — 自托管中继管理者（子包见 `relay/_ARCH.md`）
 - `app.remote_access.pairing` — Pairing token
 - `app.remote_access.e2ee` — Noise NK 握手与会话（子包见 `e2ee/_ARCH.md`）
 - `app.remote_access.mobile_gate` — 远程路径鉴权（含 spawn-options/spawn 路径白名单与统一门禁 `require_remote_access_gate`）

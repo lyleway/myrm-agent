@@ -14,7 +14,8 @@
  * [POS]
  * Fully controlled: the drawer hook saves the change. A goal-mode task runs the built-in worker's own turn loop, so its
  * choice is locked; so is the choice of a connection that may not direct external agents (it can still see what runs
- * the task, and is told why it can't change it). Once an external agent is set the row says it brings its own model.
+ * the task, and is told why it can't change it). Once an external agent is set the row says it brings its own model, and,
+ * when the person gave it Full Autonomy at creation, that it acts without asking (shown only, never changed here).
  */
 
 import type { KanbanTask } from '@/services/kanban';
@@ -55,6 +56,11 @@ export function KanbanTaskExecutorRow({ task, onChange, t }: KanbanTaskExecutorR
       {chosen && (
         <p className="text-[10px] text-muted-foreground">
           {t(allowed ? 'executorExternalHint' : 'executorRemoteHint')}
+        </p>
+      )}
+      {chosen && task.external_permission_mode === 'allow_all' && (
+        <p className="text-[10px] text-warning" data-testid="kanban-task-external-autonomous">
+          {t('executorExternalAutonomous')}
         </p>
       )}
     </div>

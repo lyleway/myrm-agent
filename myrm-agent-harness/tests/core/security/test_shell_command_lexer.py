@@ -15,6 +15,8 @@ from myrm_agent_harness.core.security.shell_command_lexer import (
     _scan_words,
     has_word_expansion,
     iter_syntax_chars,
+    operand_text,
+    restore_operand_text,
     shell_words,
     split_command_spans,
     strip_comments,
@@ -289,3 +291,44 @@ class TestAgreesWithBash:
             assert shell_words(text) == expected, f"words differ for {text!r}"
             compared += 1
         assert compared > 30
+
+
+class TestOperandText:
+    """``operand_text`` sets the redirection operators apart and shields what a quote keeps literal."""
+
+    def test_a_command_without_operand_syntax_is_returned_as_it_is(self) -> None:
+        command = "ls -la src"
+        assert operand_text(command) is command
+
+    @pytest.mark.parametrize(
+        ("command", "spaced"),
+        [
+            ("cat<~/x", "cat <~/x"),
+            ("cat>~/x", "cat >~/x"),
+            ("echo a<b", "echo a <b"),
+            ("echo hi>>x", "echo hi > >x"),
+        ],
+    )
+    def test_a_redirection_operator_is_set_apart_from_the_word_before_it(self, command: str, spaced: str) -> None:
+        assert operand_text(command) == spaced
+
+    @pytest.mark.parametrize("command", ["echo '<div>'", 'echo "a > b"', r"echo \<x"])
+    def test_a_quoted_or_escaped_operator_stays_in_its_word(self, command: str) -> None:
+        assert operand_text(command) == command
+
+    @pytest.mark.parametrize(
+        "command",
+        ["cat '~/x'", 'cat "~/x"', "cat '{a,b}'", r"cat \{a,b\}", "echo '$HOME'", 'echo "a{b}"', "echo '$x,y'"],
+    )
+    def test_a_quoted_character_that_would_expand_is_shielded_and_restored(self, command: str) -> None:
+        shielded = operand_text(command)
+        words = shell_words(shielded) or []
+        assert not set("{}~$").intersection("".join(words))
+        assert restore_operand_text(shielded) == command
+
+    @pytest.mark.parametrize("command", ['echo "${HOME}/x"', "echo $HOME ~ {a,b}", "cat ${x}"])
+    def test_syntax_that_expands_is_left_live(self, command: str) -> None:
+        assert operand_text(command) == command
+
+    def test_an_unterminated_quote_shields_nothing(self) -> None:
+        assert operand_text("echo 'x ~ {a,b} <y") == "echo 'x ~ {a,b}  <y"

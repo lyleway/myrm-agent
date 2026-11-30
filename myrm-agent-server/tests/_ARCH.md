@@ -167,7 +167,8 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/instance_archive/test_policy.py` | 模块 | 路径分类：默认包含、显式排除、敌意条目拦截；扫描把无法列出的目录与无法读取的文件记为读不到，与已消失的文件区分 |
 | `services/instance_archive/test_restore_points.py` | 模块 | 恢复点：一致性快照、staging 校验、下次启动换入、拒绝更新版 schema 与被篡改快照 |
 | `services/instance_archive/test_sealed_row_shapes.py` | 模块 | 配置服务写入的各种形状（信封、裸密文、被再封一层的信封）的密钥行，在口令导出下都被携带、导入后目标密钥下恰好一层可读；真实写入器 → 重启清扫 → 导出 → 导入的完整往返 |
-| `services/instance_archive/test_schema_reconciliation.py` | 模块 | 把归档策略钉到真实 ORM schema，表/列改名（含配置审计历史表的列）或新增密钥列不会悄悄使策略失效；远程备份设置与语音设置按 PORTABLE_SECRET 携带 |
+| `services/instance_archive/test_schema_reconciliation.py` | 模块 | 把归档策略钉到真实 ORM schema，表/列改名（含配置审计历史表的列与看板任务的完全自主列）或新增密钥列不会悄悄使策略失效；远程备份设置与语音设置按 PORTABLE_SECRET 携带 |
+| `services/instance_archive/test_task_autonomy_scrub.py` | 模块 | 看板任务的完全自主不随归档走：导出与导入暂存两条共用 scrub 之后，每张卡回到先询问且保留它的外部 Agent 名，空值与手工构造的怪值也被改回，没有这一列的旧版本归档与没有任务表的库照常通过；暂存数出带完全自主的卡（只数恰为 `allow_all` 的）供导入报告 |
 | `services/instance_archive/test_config_history_scrub.py` | 模块 | 配置审计历史不比主行活得久：导出与导入暂存两条共用 scrub 之后，不随主行走的配置行（PORTABLE_SECRET / HOST_BOUND）的历史行全部消失、普通配置的历史保留，明文旧值连同空闲页都不在导出文件字节里，没有审计表的库照常处理；完整往返：远程备份设置只在口令下携带、导入后重新加密到目标密钥且不带来历史 |
 | `services/config/test_backup_sync_encryption.py` | 模块 | 远程备份设置按敏感配置落盘加密；加密之前保存的明文行迁移后读回原值；审计历史里敏感键的明文旧值被封存且仍可解密，已封与非敏感的历史不动、重复运行不改任何行、不加密的模式不动历史；需要加密却没有密钥时抛带配置名的 `EncryptionError` |
 | `services/config/test_config_key_classification.py` | 单元 | 每个公开 `ConfigKey` 要么在敏感名单里、要么在测试里明列的「不含密钥」清单里，新增配置键不表态即红；清单里不能混进已封存的键；本地模型端点的密钥行既封存、又在口令归档下携带 |
@@ -507,7 +508,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `support/chrome_api_queue.py` | 辅助 | E2E 点击前的「API 排队已排空」判定（时钟可注入）：Chrome 对同一主机最多 6 个并发连接且 SSE 长连接常驻占位，跨源 JSON 请求还要多一次预检，页面挂载并发会让新请求在队列里等过前端 30s 超时；用带预检的 GET 探针，连续 3 次在 3s 内完成且文档 `complete` 才视为排空 |
 | `support/chrome_memory_settings_e2e.py` | 辅助 | `/settings/memory` Chrome 开关 JS SSOT（memory citations + voice ACL E2E 共用） |
 | `support/chrome_conversation_rows.py` | 辅助 | 按 Web 接续链接打开会话的 Chrome E2E 共用的页面端脚本：`conversation_rows_hold_js` 等到会话视图的消息行里含齐给定文字，只数 `[data-message-id]` 行（侧栏与追赶卡片也会回显同一问题与回复预览，整页文字匹配在错路由上也会通过），结果带页面路径与行数，超时带各行开头与页面文字 |
-| `support/memory_labs.py` | 辅助 | `require_memory_labs(api_url)`：指挥中心的 Chrome E2E 用例开头调用，运行时没开 Memory Labs 就 `pytest.skip`。后端是否挂载 Labs 路由，看 `/openapi.json` 里有没有 `LABS_ONLY_ROUTE`（只在 `MYRM_MEMORY_LABS` 打开时挂载）；不读状态码，因为未挂载的 Labs 路由按相邻路由的不同答 404 或 405。前端是否渲染 Labs 面板，看测试进程里 `NEXT_PUBLIC_MEMORY_LABS` 是否为 `1`（启动命令的环境同时传给运行时与 pytest）。信息只点名缺的开关，并给出两个开关都开的完整启动命令；后端给的文档没有路由表时直接报错，不当作「没开」 |
+| `support/memory_labs.py` | 辅助 | `require_memory_labs(api_url)`：指挥中心的 Chrome E2E 用例开头调用，运行时没开 Memory Labs 就 `pytest.skip`。后端是否挂载 Labs 路由，看 `/openapi.json` 里有没有 `LABS_ONLY_ROUTE`（只在 `MYRM_MEMORY_LABS` 打开时挂载）；不读状态码，因为未挂载的 Labs 路由按相邻路由的不同答 404 或 405。前端是否渲染 Labs 面板，看测试进程里 `NEXT_PUBLIC_MEMORY_LABS` 是否为 `1`（启动命令的环境同时传给运行时与 pytest）。信息只点名缺的开关，并给出两个开关都开的完整启动命令；后端给的文档没有路由表时直接报错，不当作「没开」；这些用例在默认通道里跳过是有意的：把两个开关打开到所有 E2E 运行时会改变其余用例的产品配置（记忆页多挂一个面板与数个请求），要连带回归全部记忆 E2E，而让用例自己声明运行时开关需要计划器（共享设施）支持 |
 | `support/test_memory_labs.py` | 单元 | 三种缺开关的配置（都没开、只开后端、只开前端）各自只点名缺的开关并以完整启动命令结尾；两个都开则放行；后端文档没有路由表时报错而不是跳过 |
 | `support/evicted_drawer_selectors.py` | 辅助 | UECD Drawer Chrome E2E 共享选择器/探针 SSOT（`data-testid` 定位 + `/files/evicted` 分页参数断言 + `drawer_mount_wait_js` 等待 lazy drawer mount） |
 | `api/agent/utils.py` | 辅助 | Agent 测试共享工具（模型/搜索配置组装；`hide_sse_heartbeats`（同步 `TestClient`）与 `hide_sse_heartbeats_async`（`httpx.AsyncClient`）响应钩子共用同一状态机，让行解析器看不到 keep-alive 帧；`check_e2e_errors` 环境类错误 skip：账号、额度与服务端状态码，以及顶层 error 事件里供应商拒绝所配模型的 400、无法路由的模型 id） |

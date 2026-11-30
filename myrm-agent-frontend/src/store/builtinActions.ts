@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/services/commands/* (POS: /compact、/focus、/goal、/yolo、/freeze、/loop、/sandbox 的执行服务，按需加载)
+ * - @/lib/chat/contextPanelRequest::requestContextPanel (POS: /context 与上下文用量环之间的打开请求契约)
  *
  * [OUTPUT]
  * - buildBuiltinActions: 内置 Slash 命令注册表
@@ -10,6 +11,7 @@
  */
 
 import type { SlashAction } from '@/types/command';
+import { requestContextPanel } from '@/lib/chat/contextPanelRequest';
 import { showI18nToast } from '@/services/i18nToastService';
 import { toast } from 'sonner';
 
@@ -354,8 +356,9 @@ export function buildBuiltinActions(): SlashAction[] {
       aliases: ['footprint', 'ctx'],
       type: 'action',
       execute: async () => {
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('myrm:open-context-inspector'));
+        // The panel belongs to the usage ring, which shows only once a reply has used context and the setting is on.
+        if (!requestContextPanel()) {
+          showI18nToast('commands.builtin.contextUnavailable', undefined, { type: 'info' });
         }
         return { success: true, newInputValue: '' };
       },

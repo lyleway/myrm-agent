@@ -59,4 +59,5 @@ The resolver is injected: this module reads no store. `hooks/shared/useMcpServer
   socially irreversible set (`_IRREVERSIBLE_SOCIAL_TOOLS`, harness `core/security/spend_governance.py`) that exist. Keep the two lists in step.
   `channel_notify_tool` names its `destination` parameter as given in the scope note and the approval title; `artifact_publish`
   reads `scope.external_unknown` because its hosting target is an id nobody can read. A colon in a `target` never makes a call external.
+- `EXTERNAL_TOOLS` stays a front-end list instead of reading the backend's per-action `sociallyIrreversible` flag: the banner reads the flag at card level (`approvalFlags.ts`), but the `ApprovalScopeNoteLine` callers receive only a tool name and its arguments, and none carries the flag. Threading it through them would save maintaining a two-entry list, and the destination wording is written per tool anyway. Reopen when the backend list grows past three tools.
 - `#8 save_skill` preview UI：`SaveSkillApprovalPreview` + `saveSkillApproval.ts`；humanize 仅负责 headline/scope。

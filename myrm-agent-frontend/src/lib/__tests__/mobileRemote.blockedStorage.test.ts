@@ -55,12 +55,12 @@ describe('pair token when session storage refuses it', () => {
   it('takes the token from the address, removes it from the address and keeps it for the page', async () => {
     const control = stubSessionStorage();
     control.refuseWrites = true;
-    goTo('/mobile/status/c1?view=live&pair=tok#top');
+    goTo('/mobile/status/c1?view=live#pair=tok');
     const { getMobilePairToken } = await loadMobileRemote();
 
     expect(getMobilePairToken()).toBe('tok');
 
-    expect(address()).toBe('/mobile/status/c1?view=live#top');
+    expect(address()).toBe('/mobile/status/c1?view=live');
     expect(getMobilePairToken()).toBe('tok');
     expect(control.data.size).toBe(0);
   });
@@ -111,7 +111,7 @@ describe('pair token when session storage refuses it', () => {
 
   it('sends the held token with remote requests', async () => {
     stubSessionStorage().refuseWrites = true;
-    goTo('/mobile?pair=tok');
+    goTo('/mobile#pair=tok');
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
     vi.stubGlobal('fetch', fetchMock);
     const { getMobilePairToken, remoteFetch } = await loadMobileRemote();

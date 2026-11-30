@@ -250,6 +250,19 @@ async def test_children_of_a_task_on_an_external_agent_run_on_it_and_take_no_ass
 
 
 @pytest.mark.asyncio
+async def test_children_of_a_task_that_acts_unasked_ask_first() -> None:
+    task = _triage_task()
+    task.external_agent = "claude"
+    task.external_permission_mode = "allow_all"
+
+    (child,) = await _decomposed_children(task)
+
+    # The person let the agent act unasked on this card, not on the steps a model wrote from it.
+    assert child["external_agent"] == "claude"
+    assert child.get("external_permission_mode", "safe") == "safe"
+
+
+@pytest.mark.asyncio
 async def test_children_of_any_other_task_take_the_assignee_the_decomposer_chose() -> None:
     (child,) = await _decomposed_children(_triage_task())
 

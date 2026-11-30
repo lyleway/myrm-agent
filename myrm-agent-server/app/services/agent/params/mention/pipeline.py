@@ -1,5 +1,6 @@
 """[INPUT]
-- ...models::MentionReferenceRequest / MultimodalQuery (POS: request DTOs)
+- ..models::MentionReferenceRequest / MultimodalQuery (POS: request DTOs)
+- ..helpers::_append_text_to_query (POS: query text append that leaves the passed query untouched)
 - .context::MentionContext (POS: per-turn accumulation state)
 - .references::HANDLERS (POS: reference type → handler registry)
 - .xml (POS: XML fragment and inline budget primitives)
@@ -9,8 +10,9 @@
 - _inject_mentioned_files_into_query: append that block to the user query
 
 [POS]
-The @-mention pipeline. This is the only place that knows the dispatch order and the token budget;
-handlers only produce fragments and report their byte cost, so a policy change stays in one file.
+The @-mention pipeline. It owns the dispatch order, the per-message reference limit and the token-budget
+warnings; each handler judges the byte budget of its own fragment against the shared per-file and total
+limits (`xml._can_inline`) and reports the bytes it used.
 """
 
 from __future__ import annotations
@@ -18,10 +20,11 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from ..helpers import _append_text_to_query
 from ..models import MentionReferenceRequest, MultimodalQuery
 from .context import MentionContext
 from .references import HANDLERS
-from .xml import _xml_error
+from .xml import _xml_error, _xml_omitted
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +55,14 @@ async def _build_mention_reference_context(
             continue
         await handler(ref, context)
 
+    # Dropping the rest unannounced would let the model and the user take the answer for one built on every source.
+    omitted = mention_references[_MENTION_MAX_FILES:]
+    if omitted:
+        context.parts.append(_xml_omitted(_MENTION_MAX_FILES, [ref.label or ref.path or ref.type for ref in omitted]))
+        context.warnings.append(
+            f"Only the first {_MENTION_MAX_FILES} of {len(mention_references)} references were read; {len(omitted)} skipped"
+        )
+
     if not context.parts:
         return "", [], 0
 
@@ -59,9 +70,7 @@ async def _build_mention_reference_context(
     total_tokens = get_token_count(final_content)
 
     if total_tokens > hard_limit:
-        context.warnings.append(
-            f"Context size {total_tokens} tokens exceeds 50% limit ({hard_limit} tokens), some references may have been truncated"
-        )
+        context.warnings.append(f"Context size {total_tokens} tokens exceeds 50% limit ({hard_limit} tokens)")
     elif total_tokens > soft_limit:
         context.warnings.append(f"Warning: Context size {total_tokens} tokens exceeds 25% soft limit ({soft_limit} tokens)")
 
@@ -73,13 +82,4 @@ def _inject_mentioned_files_into_query(
     context: str,
 ) -> MultimodalQuery:
     """Append mentioned file context to the user query."""
-    if not context:
-        return query
-    if isinstance(query, str):
-        return query + context
-    for part in query:
-        if part.get("type") == "text" and isinstance(part.get("text"), str):
-            part["text"] = str(part["text"]) + context
-            return query
-    query.append({"type": "text", "text": context})
-    return query
+    return _append_text_to_query(query, context) if context else query

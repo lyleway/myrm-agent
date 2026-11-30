@@ -7,6 +7,7 @@
  * [INPUT]
  * - ./useRunnableExternalAgents (POS: the external agents this connection may give a task to)
  * - ./KanbanExecutorSelect (POS: the shared executor dropdown)
+ * - ./KanbanExternalModeField (POS: whether the chosen external agent asks before it acts or works on its own)
  * - @/services/agent::AgentListItem (POS: agents for the assignment dropdown)
  *
  * [OUTPUT]
@@ -15,12 +16,15 @@
  *
  * [POS]
  * An external agent brings its own model and runs its own turns, so once one is chosen the worker's agent, model and goal
- * mode no longer apply and are not shown. The executor choice appears only where there is an external agent to choose.
+ * mode no longer apply and are not shown; what the agent may do without asking is offered in their place. The executor
+ * choice appears only where there is an external agent to choose.
  */
 
 import { useTranslations } from 'next-intl';
 import type { AgentListItem } from '@/services/agent';
+import type { ExternalPermissionMode } from '@/services/kanban';
 import KanbanExecutorSelect from './KanbanExecutorSelect';
+import KanbanExternalModeField from './KanbanExternalModeField';
 import { COMPACT_FIELD_CLASS } from './kanban-styles';
 import { executorChoices, useRunnableExternalAgents } from './useRunnableExternalAgents';
 
@@ -38,11 +42,13 @@ interface KanbanExecutorFieldsProps {
   goalMode: boolean;
   goalMaxTurns: number | null;
   externalAgent: string;
+  externalMode: ExternalPermissionMode;
   onAgentIdChange: (value: string) => void;
   onModelOverrideChange: (value: string) => void;
   onGoalModeChange: (value: boolean) => void;
   onGoalMaxTurnsChange: (value: number | null) => void;
   onExternalAgentChange: (value: string) => void;
+  onExternalModeChange: (mode: ExternalPermissionMode) => void;
 }
 
 export default function KanbanExecutorFields({
@@ -53,11 +59,13 @@ export default function KanbanExecutorFields({
   goalMode,
   goalMaxTurns,
   externalAgent,
+  externalMode,
   onAgentIdChange,
   onModelOverrideChange,
   onGoalModeChange,
   onGoalMaxTurnsChange,
   onExternalAgentChange,
+  onExternalModeChange,
 }: KanbanExecutorFieldsProps) {
   const t = useTranslations('kanban');
   const choices = executorChoices(useRunnableExternalAgents().agents, externalAgent);
@@ -76,7 +84,10 @@ export default function KanbanExecutorFields({
       )}
 
       {externalAgent ? (
-        <p className="text-[10px] text-muted-foreground">{t('executorExternalHint')}</p>
+        <>
+          <p className="text-[10px] text-muted-foreground">{t('executorExternalHint')}</p>
+          <KanbanExternalModeField agent={externalAgent} value={externalMode} onChange={onExternalModeChange} />
+        </>
       ) : (
         <>
           {agents.length > 0 && (

@@ -1,7 +1,7 @@
 # video/
 
 ## Overview
-Video generation module — multi-provider video generation with failover. Generation is the async task path: `async_video_engine.py` enqueues, a worker runs `generator.py`.
+Video generation module — multi-provider video generation with failover. Generation is the async task path: `async_video_engine.py` enqueues, a worker runs `generator.py`. Sora is not a provider: its models are retired and the vendor names no replacement; reopen when it does or another video provider is added.
 
 ## File & Submodule Index
 

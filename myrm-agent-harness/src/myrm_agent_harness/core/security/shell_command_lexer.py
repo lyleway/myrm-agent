@@ -16,6 +16,7 @@ matcher cannot disagree about what a command line contains.
 - read_commands: Every command of a line with its words starting at the program that runs, whatever joins the commands (a separator glued to a word, ``then``, ``do``, a subshell's parentheses, a function definition's head, a ``case`` arm's label).
 - has_word_expansion: Whether ``$``, a backtick or brace expansion can rewrite the words before the command runs.
 - strip_comments: The command without comments and backslash-newline continuations, for tokenizers that do not know the shell's comment rule.
+- operand_text / restore_operand_text: The command prepared for reading the words that name files (a redirection target starts a word of its own, a quoted brace, comma, tilde or dollar sign is inert), and the inverse for the words read from it.
 
 [POS]
 Shared lexical layer of the shell command security checks. Pure functions without dependencies on the rest of the harness,
@@ -53,6 +54,15 @@ _QUOTING_OR_COMMENT: Final = re.compile(r"[\\'\"#$`]")  # shell_words: quotes, e
 _EXPANSION_HINT: Final = re.compile(r"[\\'\"#${`]")  # has_word_expansion: also an unterminated quote
 _COMMAND_CUT: Final = re.compile(r"[\\'\"#;&|\n\r]")  # split_command_spans: separators, quoting, comments
 _BLANK_RUN: Final = re.compile(r"[ \t\n\r]+")
+_OPERAND_HINT: Final = re.compile(r"[<>{},~$]")  # operand_text: redirections and the characters a quote makes inert
+
+# The shell expands braces, ``~`` and ``$`` in the text as written, so where a quote or an escape makes one of them
+# literal it is just a character. The words ``read_commands`` returns have lost their quotes, so ``operand_text``
+# swaps these characters, where they are literal, for private-use stand-ins that no expansion rule reads.
+_INERT_WHEN_QUOTED: Final = "{},~$"
+_STAND_INS: Final = "".join(chr(0xE000 + offset) for offset in range(len(_INERT_WHEN_QUOTED)))
+_TO_STAND_IN: Final = str.maketrans(_INERT_WHEN_QUOTED, _STAND_INS)
+_FROM_STAND_IN: Final = str.maketrans(_STAND_INS, _INERT_WHEN_QUOTED)
 
 
 class _Kind(Enum):
@@ -313,3 +323,49 @@ def strip_comments(command: str) -> str:
             cursor = index + len(text)
     pieces.append(command[cursor:])
     return "".join(pieces)
+
+
+def operand_text(command: str) -> str:
+    """Return *command* prepared for reading the words that name files.
+
+    Each unquoted ``<`` and ``>`` gets a blank in front, so the target of a redirection starts a word of its own
+    whatever it is glued to: ``cat<~/x`` and ``echo hi>~/x`` read as ``cat <~/x`` and ``echo hi >~/x``. A quoted or
+    escaped ``{``, ``}``, ``,``, ``~`` or ``$`` is swapped for a stand-in, because the shell expands only the
+    unquoted ones and the words ``read_commands`` returns do not show which were quoted;
+    ``restore_operand_text`` swaps them back once the words have been expanded. Text that ends inside a quote cannot
+    be told apart this way (bash may still run the lines after an apostrophe in a heredoc body), so there every ``<``
+    and ``>`` is set off and no character is made inert.
+    """
+    if not _OPERAND_HINT.search(command):
+        return command
+    operators: list[int] = []
+    quoted: list[int] = []
+    after_dollar = False
+    in_parameter = False  # the braces of ``"${HOME}"`` are parameter syntax, whatever quotes surround them
+    for index, char, kind in _atoms(command):
+        if kind is _Kind.SYNTAX:
+            if char == UNTERMINATED:
+                operators = [position for position, text in enumerate(command) if text in "<>"]
+                quoted = []
+                break
+            if char in "<>":
+                operators.append(index)
+        elif kind is _Kind.LITERAL and char in _INERT_WHEN_QUOTED:
+            if char == "{" and after_dollar:
+                in_parameter = True
+            elif char == "}" and in_parameter:
+                in_parameter = False
+            else:
+                quoted.append(index)
+        after_dollar = kind is _Kind.SYNTAX and char == "$"
+    chars = list(command)
+    for index in quoted:
+        chars[index] = chars[index].translate(_TO_STAND_IN)
+    for index in operators:
+        chars[index] = f" {chars[index]}"
+    return "".join(chars)
+
+
+def restore_operand_text(text: str) -> str:
+    """Return *text* with the stand-ins ``operand_text`` put in for quoted characters turned back."""
+    return text.translate(_FROM_STAND_IN)

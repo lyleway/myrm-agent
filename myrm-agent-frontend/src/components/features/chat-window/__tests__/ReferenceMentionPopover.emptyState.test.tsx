@@ -2,10 +2,6 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ReferenceMentionPopover } from '../ReferenceMentionPopover';
 
-vi.mock('@/store/useChatStore', () => ({
-  default: (selector: (state: { chatId: string }) => unknown) => selector({ chatId: 'chat-1' }),
-}));
-
 vi.mock('@/components/primitives/popover', () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

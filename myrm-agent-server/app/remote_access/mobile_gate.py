@@ -108,7 +108,6 @@ MOBILE_SPAWN_PATH = "/api/v1/remote-access/mobile/spawn"
 MOBILE_PAIRING_ISSUE_PATH = "/api/v1/remote-access/pairing-token"
 MOBILE_PAIRING_REFRESH_PATH = "/api/v1/remote-access/pairing-token/refresh"
 NODE_EVENTS_PATH = "/api/v1/remote-access/node/events"
-E2EE_PUBLIC_KEY_PATH = "/api/v1/remote-access/e2ee/public-key"
 E2EE_HANDSHAKE_PATH = "/api/v1/remote-access/e2ee/handshake"
 _AGENT_STREAM_PATH = "/api/v1/agents/agent-stream"
 _MOBILE_TAKEOVER_SNAPSHOT_SUFFIX = "/snapshot"
@@ -119,8 +118,8 @@ def is_mobile_takeover_snapshot_path(path: str) -> bool:
 
 
 def is_e2ee_bootstrap_path(path: str) -> bool:
-    """E2EE key fetch and handshake are allowed before pair tokens on remote-exposed paths."""
-    return path in (E2EE_PUBLIC_KEY_PATH, E2EE_HANDSHAKE_PATH)
+    """The E2EE handshake is allowed before pair tokens on remote-exposed paths: it is what creates the session."""
+    return path == E2EE_HANDSHAKE_PATH
 
 
 def is_mobile_remote_pairing_path(path: str) -> bool:
@@ -228,7 +227,6 @@ def require_mobile_pair_chat_access(request: object, chat_id: str | None) -> Non
 
 __all__ = [
     "E2EE_HANDSHAKE_PATH",
-    "E2EE_PUBLIC_KEY_PATH",
     "MOBILE_PAIRING_ISSUE_PATH",
     "MOBILE_PAIRING_REFRESH_PATH",
     "MOBILE_SESSIONS_PATH",

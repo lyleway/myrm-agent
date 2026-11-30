@@ -1,7 +1,7 @@
 """A file-tool call that carries ``verify_command`` is served, and the command it names never runs.
 
-No file tool takes a command, so the argument is ignored like any other undeclared one; a command put in an argument
-must not run under the file tool's permission verdict, which never reads the arguments.
+No file tool takes a command, so the reply says the argument had no effect, as it does for any other undeclared one; a
+command put in an argument must not run under the file tool's permission verdict, which never reads the arguments.
 
 Real chain: the file tools through a ``LocalExecutor`` on real files.
 """
@@ -47,6 +47,7 @@ async def test_an_edit_that_carries_verify_command_is_applied_and_the_command_ne
     )
 
     assert isinstance(result, str)
+    assert "verify_command is not a supported argument and had no effect" in result
     assert (workspace / "mod.txt").read_text(encoding="utf-8") == "beta\n"
     assert not marker.exists()
 
@@ -60,5 +61,6 @@ async def test_a_write_that_carries_verify_command_is_applied_and_the_command_ne
     )
 
     assert isinstance(result, str)
+    assert "verify_command is not a supported argument and had no effect" in result
     assert (workspace / "new.txt").read_text(encoding="utf-8") == "beta\n"
     assert not marker.exists()

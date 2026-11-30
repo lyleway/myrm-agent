@@ -13,7 +13,7 @@
  * Mobile PWA thin-client primary landing hub with dual-zone sessions, quick capture, and shell perception.
  */
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -53,8 +53,6 @@ export default function MobileSessionHub() {
   const t = useTranslations('mobileHub');
   const locale = useLocale();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const pairToken = searchParams.get('pair') ?? undefined;
 
   const { isStandalone } = useMobileViewportAdapter();
   const e2ee = useE2EEStatus();
@@ -83,7 +81,7 @@ export default function MobileSessionHub() {
     setLoading(true);
     setError(null);
     try {
-      const data = await remoteAccessService.getMobileSessions(pairToken);
+      const data = await remoteAccessService.getMobileSessions();
       setSessions(data.activeSessions ?? []);
       setRecentSessions(data.recentSessions ?? []);
       setSlots({ max: data.maxConcurrent ?? 0, available: data.availableSlots ?? 0 });
@@ -97,7 +95,7 @@ export default function MobileSessionHub() {
     } finally {
       setLoading(false);
     }
-  }, [pairToken, t]);
+  }, [t]);
 
   useEffect(() => scheduleMobilePairRefresh(), []);
 

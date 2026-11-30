@@ -1,10 +1,9 @@
 """Shared shell command parsing primitives.
 
-Both security guards reason about the same shell surface: the `myrm_tools`
-import guard and the path protection guard each need to see *inside* an inline
-``sh -c`` / ``bash -c`` script. Keeping the extraction in one place stops the two
-guards from drifting apart on quoting rules — a gap one of them would treat as a
-literal string and the other as executable code.
+The `myrm_tools` import guard and the destructive-command guard each need to see
+*inside* an inline ``sh -c`` / ``bash -c`` script. Keeping the extraction in one
+place stops the two guards from drifting apart on quoting rules — a gap one of
+them would treat as a literal string and the other as executable code.
 
 [INPUT]
 - (none — pure parsing module)

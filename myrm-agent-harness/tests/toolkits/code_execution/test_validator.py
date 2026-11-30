@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.code_execution.security.validator import (
-    _extract_paths,
     _extract_url_hosts,
     _get_allowed_paths,
     _is_forbidden_path,
@@ -68,37 +67,6 @@ class TestValidateModule:
     def test_is_module_allowed_convenience(self) -> None:
         assert is_module_allowed("json") is True
         assert is_module_allowed("subprocess") is False
-
-
-# ---------------------------------------------------------------------------
-# _extract_paths
-# ---------------------------------------------------------------------------
-
-
-class TestExtractPaths:
-    def test_absolute_path(self) -> None:
-        paths = _extract_paths("cat /etc/hostname")
-        assert any("/etc/hostname" in p for p in paths)
-
-    def test_home_tilde(self) -> None:
-        paths = _extract_paths("cat ~/notes.txt")
-        assert any("~" in p for p in paths)
-
-    def test_relative_dotdot(self) -> None:
-        paths = _extract_paths("cat ../../secret.txt")
-        assert any(".." in p for p in paths)
-
-    def test_traversal_mid_path(self) -> None:
-        paths = _extract_paths("rm -rf ./foo/../../../etc/passwd")
-        assert any(".." in p for p in paths)
-
-    def test_traversal_deep_mid_path(self) -> None:
-        paths = _extract_paths("cat subdir/../../secret.txt")
-        assert any(".." in p for p in paths)
-
-    def test_no_paths(self) -> None:
-        paths = _extract_paths("echo hello")
-        assert paths == []
 
 
 # ---------------------------------------------------------------------------
@@ -420,12 +388,6 @@ class TestIsPathAllowedExceptionFallback:
         ):
             result = _is_path_allowed("/some/path", allowed)
             assert result is False
-
-
-class TestExtractPathsBranch:
-    def test_path_with_empty_match_skipped(self) -> None:
-        paths = _extract_paths("echo /valid/path /another")
-        assert all(p.strip() for p in paths)
 
 
 class TestExtractUrlHostsBranch:
