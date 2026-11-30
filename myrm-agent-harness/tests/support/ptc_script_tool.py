@@ -11,9 +11,10 @@ tool a call is; a test that patches the lookup seam never would.
 
 [OUTPUT]
 - connected_script_tool: serve one tool of one server under a skill name, with its record registered
+- script_calling: the one-call script a model writes to reach a tool, as the bash tool receives it
 
 [POS]
-Pytest-only helper of the approval tests of PTC calls.
+Pytest-only helper of the tests of PTC calls (approval stage, IPC server).
 """
 
 from __future__ import annotations
@@ -30,6 +31,10 @@ from myrm_agent_harness.core.security.tool_registry import (
 )
 from myrm_agent_harness.toolkits.mcp.config import mcp_tool_prefix
 
+# The server's launch command: the proxy accepts the skill, and a call that got as far as starting the server would
+# fail to start it instead of running anything.
+_NO_SUCH_PROGRAM = "/nonexistent/mcp-server"
+
 
 @contextmanager
 def connected_script_tool(
@@ -41,7 +46,7 @@ def connected_script_tool(
         SkillMetadata(
             name=skill_name,
             description="demo",
-            mcp=MCPSkillData(server=server, tools=[tool_name], config=[]),
+            mcp=MCPSkillData(server=server, tools=[tool_name], config=[{"name": server, "command": _NO_SUCH_PROGRAM}]),
         )
     )
     register_ptc_safety_metadata(tool_name, record, claims)
@@ -49,3 +54,9 @@ def connected_script_tool(
         yield tool_name
     finally:
         skill_registry.clear()
+
+
+def script_calling(skill_name: str, function: str, **arguments: object) -> str:
+    """A one-call script as the model writes it: ``python -c`` importing the skill and calling its tool."""
+    call = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
+    return f'python -c "from skills.{skill_name} import _{function}; _{function}({call})"'

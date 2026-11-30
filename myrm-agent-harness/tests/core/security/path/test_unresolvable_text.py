@@ -197,8 +197,8 @@ class TestGatesBuiltOnTheHelpers:
 
 @_BY_TEXT
 @pytest.mark.asyncio
-async def test_a_default_mode_batch_asks_about_the_tool_instead_of_crashing(text: str, tmp_path: Path) -> None:
-    """An MCP write tool the engine cannot classify is read by its file arguments; such text must not abort the batch."""
+async def test_a_default_mode_batch_refuses_the_tool_instead_of_crashing(text: str, tmp_path: Path) -> None:
+    """An MCP call naming text no file can carry is refused by the path floor; it must not abort the batch."""
     calls = [ToolCall(type="tool_call", name="mcp__files__write_file", args={"path": text}, id="c1")]
     approved, denied, pending = await evaluate_tool_batch(
         calls,
@@ -212,6 +212,5 @@ async def test_a_default_mode_batch_asks_about_the_tool_instead_of_crashing(text
         None,
         is_interactive=True,
     )
-    assert (len(approved), len(denied), len(pending)) == (0, 0, 1)
-    extra_context = pending[0][4] or {}
-    assert not extra_context.get("protected_instruction")
+    assert (len(approved), len(denied), len(pending)) == (0, 1, 0)
+    assert "names no file" in denied[0][2]

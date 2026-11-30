@@ -38,8 +38,9 @@ class World:
     policy: PathPolicy
 
     def refusal(self, params: dict[str, object], policy: PathPolicy | None = None) -> str | None:
-        """The floor's verdict on a call with *params*, judged in this workspace."""
-        return path_floor_refusal(params, policy or self.policy, str(self.workspace))
+        """The message the floor refuses a call with *params* by, judged in this workspace."""
+        refusal = path_floor_refusal(params, policy or self.policy, str(self.workspace))
+        return None if refusal is None else refusal.message
 
     def keyed(self, text: str) -> str | None:
         """The verdict on *text* under a path key."""

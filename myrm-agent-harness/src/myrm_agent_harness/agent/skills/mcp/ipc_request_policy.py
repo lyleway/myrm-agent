@@ -7,10 +7,14 @@ hold no server state, so they live apart from the connection handling in ``ipc_p
 [INPUT]
 - ipc_proxy.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to.
 - agent.security.path_floor::path_floor_refusal (POS: the verdict on every path a request's parameters name)
+- script_tool::resolve_script_tool (POS: the prefixed tool name a request reaches, as the proxy resolves it)
+- core.security.spend_governance::SPEND_REFUSAL, is_financial_or_spend_tool (POS: what marks a call as a payment or transfer, and how a refusal says so)
+- observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 
 [OUTPUT]
 - read_only_policy_error: Read-only sandbox scope for MCP calls made from scripts: only built-in tools may run.
 - script_file_policy_error: Limit for scripts started from a saved file, whose code the host never reviewed: only built-in tools may run.
+- spend_policy_error: Spend guard for MCP tools that look like a payment or transfer: refused in every approval mode.
 - path_policy_error: The path floor for tool parameters naming a path, run off the event loop.
 - scope_gate_error: Employee/agent-scoped MCP discovery gate.
 - first_refusal: The first gate that refuses a request, with the name its refusal is logged under.
@@ -82,6 +86,26 @@ def script_file_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str 
     )
 
 
+def spend_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
+    """Refuse a tool that looks like a payment or transfer, in every approval mode.
+
+    The approval of a script covers the script, not the calls its code makes later, and a person is never asked at
+    this point, so a spend that no one has approved call by call cannot be told from one a person intended. The tool
+    is judged by the name the proxy would run (``mcp__{server}__{tool}``), which holds the server's name too; a name
+    that reaches no tool (the host's own script tools included, which no MCP skill answers to) is left to the proxy,
+    which refuses it before anything outside is touched.
+    """
+    from myrm_agent_harness.agent.skills.mcp.script_tool import resolve_script_tool
+    from myrm_agent_harness.core.security.spend_governance import SPEND_REFUSAL, is_financial_or_spend_tool
+    from myrm_agent_harness.observability.metrics.security_metrics import record_floor_hit
+
+    tool = resolve_script_tool(request.skill_name, request.tool_name)
+    if tool is None or not is_financial_or_spend_tool(tool, request.params):
+        return None
+    record_floor_hit("spend_ipc")
+    return SPEND_REFUSAL
+
+
 async def path_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
     """Refuse a request whose parameters name a path the run's path policy forbids, a protected file or a special file.
 
@@ -95,7 +119,8 @@ async def path_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str |
     if slots is None:
         slots = _floor_slots[loop] = asyncio.Semaphore(_FLOOR_CONCURRENCY)
     async with slots:
-        return await asyncio.to_thread(path_floor_refusal, request.params, scope.path_policy, scope.workspace_root)
+        refusal = await asyncio.to_thread(path_floor_refusal, request.params, scope.path_policy, scope.workspace_root)
+    return None if refusal is None else refusal.message
 
 
 def scope_gate_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
@@ -129,9 +154,14 @@ def scope_gate_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
 async def first_refusal(request: MCPIPCRequest, scope: CallerScope) -> tuple[str, str] | None:
     """The first gate that refuses *request*, as ``(gate name, message)``; ``None`` when every gate lets it through.
 
-    The cheap gates that read only the scope come first, then the path floor, then the agent scope gate.
+    The cheap gates that read only the scope or the tool's name come first, then the path floor, then the agent scope
+    gate.
     """
-    for name, gate in (("read-only policy", read_only_policy_error), ("saved-script policy", script_file_policy_error)):
+    for name, gate in (
+        ("read-only policy", read_only_policy_error),
+        ("saved-script policy", script_file_policy_error),
+        ("spend guard", spend_policy_error),
+    ):
         message = gate(request, scope)
         if message is not None:
             return name, message
