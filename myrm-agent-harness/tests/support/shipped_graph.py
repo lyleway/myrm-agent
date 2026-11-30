@@ -11,6 +11,8 @@
   holds the tools a test names, optionally behind middlewares of the test's own
 - shipped_session: the session context of a run that may use tools without asking
 - yolo_config: the security config of such a run
+- BOTH_CHAINS: ``parametrize`` of a test over ``engine``, the two chains a run can have: the default one, where the
+  replan middleware answers a failed tool call, and the one without it
 
 [POS]
 A test of the stack that is not about one middleware compiles the same graph a run does, so what it observes
@@ -25,6 +27,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+import pytest
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, AgentState
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -48,6 +51,12 @@ from myrm_agent_harness.agent.tool_management import ToolSource
 from myrm_agent_harness.agent.types import EngineParams
 from myrm_agent_harness.core.security.audit import reset_audit_log
 from myrm_agent_harness.core.security.guards.privacy_tracker import reset_privacy_tracker
+
+BOTH_CHAINS = pytest.mark.parametrize(
+    "engine",
+    [EngineParams(), EngineParams(enable_replan=False)],
+    ids=["with_replan", "without_replan"],
+)
 
 
 class ScriptedModel(BaseChatModel):

@@ -163,6 +163,8 @@ class TestProgramBehindCd:
             'cd /workspace && cd src && python3 -c "print(1)"',
             'cd src && cd /workspace && python3 -c "print(1)"',
             'cd link && python3 -c "print(1)"',
+            'cd a\x00b && python3 -c "print(1)"',
+            'cd \ud800 && python3 -c "print(1)"',
         ],
         ids=[
             "python-c",
@@ -175,6 +177,8 @@ class TestProgramBehindCd:
             "root-then-subdirectory",
             "subdirectory-then-root",
             "symlink-out-of-root",
+            "null-byte",
+            "lone-surrogate",
         ],
     )
     async def test_a_cd_that_leaves_the_root_refuses_the_program(self, tmp_path: Path, command: str) -> None:
@@ -186,9 +190,10 @@ class TestProgramBehindCd:
             await _prepare(self._executor(str(root)), command)
         assert refusal.value.phase == "preparation"
         assert refusal.value.error_category == "PYTHON_DIRECTORY_UNSUPPORTED"
-        assert "the Python wrapper always starts in the workspace root" in str(refusal.value)
-        assert refusal.value.error_hint is not None
-        assert "cd <dir> && python3 <file>.py" in refusal.value.error_hint
+        message = str(refusal.value)
+        assert "the Python wrapper always starts in the workspace root" in message
+        assert "os.chdir(" in message
+        assert "cd <dir> && python3 <file>.py" in message
 
     @pytest.mark.parametrize(
         "command",
