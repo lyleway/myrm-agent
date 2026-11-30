@@ -57,10 +57,10 @@ async def _get_file_snapshot_store() -> FileSnapshotProtocol:
 
 
 async def _get_snapshot_external_effects(store: FileSnapshotProtocol, snapshot_id: str) -> tuple[str, ...] | None:
-    """Retrieve external_effects from snapshot metadata via git log (best-effort).
+    """The external effects recorded with a snapshot, for the rollback warning (best-effort).
 
-    Uses the store's internal git log parsing to find metadata for a specific commit.
-    Falls back gracefully if the store implementation doesn't support metadata.
+    Every store answers ``get_snapshot_info``. A read that fails is logged and read as no effects: it must not fail a
+    restore that already succeeded.
     """
     try:
         snap_info = await store.get_snapshot_info(snapshot_id)
@@ -69,9 +69,7 @@ async def _get_snapshot_external_effects(store: FileSnapshotProtocol, snapshot_i
             if effects:
                 return tuple(effects)
     except Exception:
-        # Some store implementations don't expose snapshot metadata; the
-        # warning is best-effort, so missing effects is not an error.
-        logger.debug("Snapshot metadata unavailable (snapshot=%s)", snapshot_id)
+        logger.warning("Snapshot %s metadata unreadable, rollback warning skipped", snapshot_id, exc_info=True)
     return None
 
 

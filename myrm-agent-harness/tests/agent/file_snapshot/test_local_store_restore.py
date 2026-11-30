@@ -55,6 +55,22 @@ async def test_restore_creates_pre_rollback(store: LocalFileSnapshotStore, works
 
 
 @pytest.mark.asyncio
+async def test_restore_into_a_deleted_workspace_recreates_it_without_a_pre_rollback_snapshot(
+    store: LocalFileSnapshotStore, workspace: Path
+):
+    """A deleted workspace has nothing to take a safety snapshot of; the restore still brings the files back."""
+    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "baseline")
+    shutil.rmtree(workspace)
+
+    result = await store.restore(sid)
+
+    assert result.success is True
+    assert result.pre_rollback_snapshot_id is None
+    assert (workspace / "main.py").read_text() == "print('main')\n"
+    assert (workspace / "docs" / "readme.txt").read_text() == "readme content\n"
+
+
+@pytest.mark.asyncio
 async def test_restore_specific_files(store: LocalFileSnapshotStore, workspace: Path):
     sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "baseline")
     (workspace / "main.py").write_text("modified\n")
