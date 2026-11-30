@@ -1,3 +1,18 @@
+/**
+ * [INPUT]
+ * @/lib/api::fetchWithTimeout (POS: REST with a deadline)
+ *
+ * [OUTPUT]
+ * - Plan / PlanStep: the plan the server serves for a chat.
+ * - usePlanStore: the one plan on screen. `fetchPlan` keeps only the newest request's reply; `clearPlan` drops the
+ *   plan and voids any reply still on its way.
+ *
+ * [POS]
+ * The only writer of the plan on screen. A `plan_update` event, a chat switch, a stream reconnect and a history
+ * change (rewind, regenerate, sibling switch) all end in the same read of `GET /goals/{chatId}/plan`; the server's
+ * copy is shown as it is, so revisions are never compared.
+ */
+
 import { create } from 'zustand';
 import { fetchWithTimeout } from '@/lib/api';
 
