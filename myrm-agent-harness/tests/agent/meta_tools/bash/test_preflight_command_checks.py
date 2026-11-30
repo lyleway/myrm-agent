@@ -1,4 +1,4 @@
-"""Tests for the command-shape preflight checks in `preflight_checks.py`.
+"""Tests for the command-shape preflight checks in the `preflight_checks` package.
 
 Covers:
 - check_command_url_exfiltration: URL data exfiltration detection
@@ -19,9 +19,13 @@ from myrm_agent_harness.agent.meta_tools.bash._security.preflight_checks import 
     check_interactive_command,
     evaluate_high_impact_command,
 )
+from myrm_agent_harness.core.security.shell_wrapper_peel import MAX_COMMAND_READINGS
 from myrm_agent_harness.utils.errors import ToolError
 
 _SECRET = "api_key=sk-1234567890abcdef1234567890abcdef"
+
+# One more distinct inline script than the readings of a command line can hold.
+_UNREADABLE_LINE = "; ".join(f"sh -c 'echo {index}'" for index in range(MAX_COMMAND_READINGS + 1))
 
 
 class TestCheckCommandUrlExfiltration:
@@ -210,11 +214,68 @@ class TestCheckDestructiveCommands:
         check_destructive_commands(command)
 
     @pytest.mark.parametrize(
+        "command",
+        [
+            # Every spelling of a shell's inline script, however its options are arranged.
+            "bash -c 'git reset --hard'",
+            "bash -lc 'git reset --hard'",
+            "bash -o pipefail -c 'git clean -fd'",
+            "sh -ec 'rm -rf *'",
+            "zsh -c 'git checkout .'",
+            "/usr/bin/bash -lc 'git restore .'",
+            "env FOO=1 bash -lc 'rm -rf .'",
+            "docker exec ctr sh -lc 'git reset --hard'",
+            'bash -c "cd /repo && git reset --hard"',
+            "echo ok && bash -lc 'git reset --hard'",
+            # Scripts nested in scripts, and scripts a shell is handed in other ways.
+            "bash -lc \"sh -c 'git reset --hard'\"",
+            "eval 'git reset --hard'",
+            "trap 'git clean -fd' EXIT",
+            'echo "$(git reset --hard)"',
+            "echo `rm -rf *`",
+            # A line whose own quoting throws the masking off, and a group closer glued to the command.
+            "echo \"it's\"; git reset --hard; echo 'x'",
+            "(cd /repo && rm -rf *)",
+        ],
+    )
+    def test_blocks_destructive_commands_in_every_reading(self, command: str) -> None:
+        with pytest.raises(ToolError, match="destructive workspace command"):
+            check_destructive_commands(command)
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "bash -lc 'git status'",
+            "bash -lc 'rm -rf dist/'",
+            "bash script.sh",
+            "trap 'rm -rf \"$tmpdir\"' EXIT",
+            "bash -c 'echo \"git reset --hard\"'",
+            # Text that only names a script is not a script.
+            "echo \"run: bash -c 'git reset --hard'\"",
+            "git commit -m \"docs: bash -lc 'git reset --hard' is blocked\"",
+        ],
+    )
+    def test_allows_scripts_that_only_name_a_destructive_command(self, command: str) -> None:
+        check_destructive_commands(command)
+
+    def test_refuses_a_command_line_it_cannot_read_in_full(self) -> None:
+        with pytest.raises(ToolError, match="too large or too deeply nested") as exc_info:
+            check_destructive_commands(_UNREADABLE_LINE)
+        assert "destructive workspace command" not in str(exc_info.value)
+
+    def test_names_the_destructive_command_found_in_the_part_that_was_read(self) -> None:
+        with pytest.raises(ToolError, match="destructive workspace command"):
+            check_destructive_commands(f"{_UNREADABLE_LINE}; git reset --hard")
+
+    @pytest.mark.parametrize(
         ("command", "category"),
         [
             ("git reset --hard HEAD~1", "UNCOMMITTED_RESET"),
             ("git clean -fd", "UNCOMMITTED_RESET"),
             ("rm -rf /", "WORKSPACE_PURGE"),
+            ("bash -lc 'git reset --hard'", "UNCOMMITTED_RESET"),
+            ("sh -ec 'rm -rf *'", "WORKSPACE_PURGE"),
+            (_UNREADABLE_LINE, "UNREADABLE"),
             ("ls -la", "SAFE"),
             ("git status", "SAFE"),
         ],
