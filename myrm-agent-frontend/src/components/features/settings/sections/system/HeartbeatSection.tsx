@@ -31,6 +31,7 @@ import {
   MINUTE_OPTIONS,
   parseCronExpr,
 } from './heartbeatSchedule';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import { enableHeartbeat, disableHeartbeat, getHeartbeatStatus } from '@/services/heartbeat';
 import { isRiskHeldError } from '@/services/riskHeldToast';
 import useAgentStore from '@/store/useAgentStore';
@@ -464,7 +465,7 @@ const HeartbeatSection = memo(() => {
             {status.last_run_at && <HeartbeatLastRun at={status.last_run_at} status={status.last_status} />}
             {status.next_run_at && (
               <p>
-                {t('nextRun')}: {new Date(status.next_run_at).toLocaleString()}
+                {t('nextRun')}: {parseServerTimestamp(status.next_run_at).toLocaleString()}
               </p>
             )}
             <p>

@@ -3,6 +3,7 @@
 /**
  * [INPUT]
  * @/services/wiki/ima::ImaStatus (POS: counts, phase, job state)
+ * @/lib/utils/timeUtils::parseServerTimestamp (POS: reads the offset-less UTC times the server sends as UTC)
  * ./imaCopy::deriveImaSyncMode, imaProgress, imaSkippedCount, canImaSyncNow, imaAutoCompileKey, formatImaChars,
  *   imaUnreadableLibraries, hasImaUnreadableNotes, formatImaNames (POS: status → what the user sees)
  *
@@ -21,6 +22,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/primitives/button';
 import { Progress } from '@/components/primitives/progress';
 import { cn } from '@/lib/utils/classnameUtils';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import type { ImaStatus } from '@/services/wiki/ima';
 import type { ImaAction } from './useImaSync';
 import {
@@ -99,9 +101,11 @@ export default function ImaSyncPanel({
   const progress = imaProgress(status.counts);
   const showBar = isImaBackfilling(status) && status.counts.total > 0;
   const hasReport = imaAttentionCount(status.counts) + status.counts.partial + status.counts.remote_deleted > 0;
-  const lastRun = status.last_run_at ? new Date(status.last_run_at).toLocaleString(locale) : null;
+  const lastRun = status.last_run_at ? parseServerTimestamp(status.last_run_at).toLocaleString(locale) : null;
   const nextCheck =
-    mode === 'upToDate' && status.job.next_run_at ? new Date(status.job.next_run_at).toLocaleString(locale) : null;
+    mode === 'upToDate' && status.job.next_run_at
+      ? parseServerTimestamp(status.job.next_run_at).toLocaleString(locale)
+      : null;
   const unreadableLibraries = imaUnreadableLibraries(status);
   const toggleBusy = busy === 'pause' || busy === 'resume';
 
