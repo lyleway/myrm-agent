@@ -4,7 +4,7 @@
 - wiki.pipeline.cognitive_map.index_routing::IndexRouteEntry (POS: index-first 路由)
 
 [OUTPUT]
-- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取
+- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取；上下文末尾注明检索到但未读入的页
 
 [POS]
 `wiki/retrieval/query/` 的加载阶段；把检索候选变成可注入上下文的片段。
@@ -29,6 +29,20 @@ from .base import WikiQueryBase
 
 logger = get_agent_logger(__name__)
 
+# More unread pages than this are counted instead of named, so the note stays small whatever the page limit is.
+_UNREAD_PAGES_NAMED = 8
+
+
+def _unread_pages_note(read: int, retrieved: int, unread: list[str]) -> str:
+    """State which retrieved pages the context lacks, so a fact missing from it reads as unread rather than absent.
+
+    The note only reports; whether an answer needs a caveat is left to the reader of the context.
+    """
+    named = ", ".join(f"[[{name}]]" for name in unread[:_UNREAD_PAGES_NAMED])
+    unnamed = len(unread) - _UNREAD_PAGES_NAMED
+    suffix = f" (+{unnamed} more)" if unnamed > 0 else ""
+    return f"## Retrieved pages not read\nRead {read} of {retrieved} retrieved pages. Not read: {named}{suffix}"
+
 
 class WikiLoadingMixin(WikiQueryBase):
     """文章/目录 sidecar 加载与片段提取。"""
@@ -40,6 +54,8 @@ class WikiLoadingMixin(WikiQueryBase):
         query_config: WikiQueryConfig | None = None,
     ) -> tuple[str, list[SourceSnippet]]:
         """Load article content as context and extract citation snippets.
+
+        Retrieved pages the page limit or the context budget left unread are named in a closing note of the context.
 
         Returns:
             Tuple of (context_string, list_of_source_snippets).
@@ -79,9 +95,9 @@ class WikiLoadingMixin(WikiQueryBase):
 
         # Step 2: full article context (L2), bounded by count and hard char budget
         max_full_articles = max(1, min(len(article_paths), qc.max_full_articles))
-        loaded_articles = 0
+        loaded: list[Path] = []
         for path in article_paths:
-            if loaded_articles >= max_full_articles or remaining_chars <= 0:
+            if len(loaded) >= max_full_articles or remaining_chars <= 0:
                 break
             try:
                 content = path.read_text(encoding="utf-8")
@@ -109,7 +125,7 @@ class WikiLoadingMixin(WikiQueryBase):
                     block = f"{clipped}\n\n[... truncated by context budget]"
                 context_parts.append(block)
                 remaining_chars -= len(block)
-                loaded_articles += 1
+                loaded.append(path)
 
                 # 3. Extract snippet: first meaningful section or paragraph (≤500 chars)
                 snippet_text, section_name = self._extract_snippet(truth_content)
@@ -125,6 +141,12 @@ class WikiLoadingMixin(WikiQueryBase):
                 snippets.extend(self._claim_snippets_from_content(content, path))
             except Exception as e:
                 logger.warning(f"Failed to load {path}: {e}")
+
+        # An empty context stays empty so that callers can tell nothing was read.
+        unread = [self._concept_name_from_path(path) for path in article_paths if path not in loaded]
+        if unread and context_parts:
+            logger.info("wiki_query_pages_unread=%d loaded=%d", len(unread), len(loaded))
+            context_parts.append(_unread_pages_note(len(loaded), len(article_paths), unread))
 
         return "\n\n---\n\n".join(context_parts), snippets
 

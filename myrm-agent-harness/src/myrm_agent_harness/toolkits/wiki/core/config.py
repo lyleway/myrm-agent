@@ -139,7 +139,8 @@ class WikiQueryConfig:
         min_query_quality_score: Minimum quality score to trigger enhancement (0-1)
         max_context_articles: Maximum articles to load as context
         max_full_articles: Maximum L2 full articles loaded after directory-level context
-        max_context_chars: Hard cap for assembled query context
+        max_context_chars: Hard cap for the index, directory and page text of the query context; the closing note
+            naming retrieved pages that were not read comes on top
         sidecar_retrieval_enabled: Enable L0/L1 sidecar-first retrieval routing
         max_sidecar_directories: Maximum directories selected from sidecar retrieval
         index_first_enabled: Seed retrieval from wiki/index.md before sidecar/FTS

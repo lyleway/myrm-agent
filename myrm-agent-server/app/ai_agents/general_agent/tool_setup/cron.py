@@ -2,7 +2,7 @@
 - app.ai_agents.general_agent.tool_setup.base::ToolSetupBaseMixin (POS: 各工具族 mixin 共同继承，避免重复声明宿主属性。)
 
 [OUTPUT]
-- CronToolsMixin: Cron 工具。
+- CronToolsMixin: Cron 工具（描述语言取 `_tool_description_locale`）。
 
 [POS]
 ToolSetupMixin 的一个工具族；由 mixin.py 组合。
@@ -59,6 +59,8 @@ class CronToolsMixin(ToolSetupBaseMixin):
             from app.core.cron.blueprints import get_blueprints_for_tool_description
             from app.core.cron.blueprints.job_spec import fill_job_spec
 
+            # Blueprint text follows the agent's own language only; the tool description also falls back to the
+            # channel's default (a Feishu session without a language reads it in Chinese), so the two stay apart.
             agent_locale = getattr(self, "locale", None) or "en"
 
             cron_tools = create_cron_tools(
@@ -70,6 +72,7 @@ class CronToolsMixin(ToolSetupBaseMixin):
                 blueprint_catalog_provider=lambda: get_blueprints_for_tool_description(agent_locale),
                 delivery_resolver=resolve_cron_delivery,
                 default_delivery=self._resolve_cron_default_delivery(),
+                description_locale=self._tool_description_locale(),
             )
             tools.extend(cron_tools)
             logger.info("Loaded %d cron tools [Turn1 eager]", len(cron_tools))
