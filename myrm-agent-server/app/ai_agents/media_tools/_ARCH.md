@@ -83,6 +83,17 @@ Tool surface and results:
   library (at most three extra images); cancelling them would be a new failure path. Reopen on an incident.
 - **`edit` stays synchronous.** No `edit` timeout has been seen, and an async `edit` would add a second result shape.
   Reopen on an `edit` timeout incident.
+- **`size` is an open rule, not an enum.** Most image profiles declare no `allowed_sizes` (only SDXL does), so there is
+  no table to validate against or to generate an enum from. The tool text states the rule (both sides divisible by 16,
+  ratio at most 3:1), tells the model to send the nearest valid size instead of a size the user names, and shows that
+  once (`1920x1080 -> 1920x1088`): with the rule alone a chat model family still sent the user's literal size in many
+  first calls (1920x1080 in 14 of 20). The provider's own error covers whatever remains. Reopen when a profile brings a
+  closed size table.
+- **No pixel post-processing, no `aspect_ratio` / `resolution` parameters.** A model that wants 1920x1080 is told to
+  send the nearest legal size (1920x1088); scaling to literal pixels would be a feature nobody asked for, and a ratio
+  parameter with a transport-level geometry map is heavier than one sentence of rule. Reopen when users ask for
+  literal pixel sizes, or when the first-call size validity of a chat model family measures below 80% with the
+  sentence in place.
 - **Rejections are not classified by wording.** The image side has no typed refusal exception, so the permanent list
   holds only typed exceptions our own code raises (`MediaInputError`), never provider text; the `next_step` of a failed
   task lets the model judge. Reopen when a provider offers a stable typed refusal signal.
