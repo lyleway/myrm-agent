@@ -14,13 +14,15 @@ to the LLM for self-correction instead of crashing the agent loop.
 - ReplanMiddleware: Catches tool execution errors and triggers a replan loop.
 - ENGINE_LIMIT_KWARG: the ``additional_kwargs`` key under which a result names the run limit it reports
 - REPLAN_LIMIT_TYPE: the limit a result reports once a tool has failed more often than the loop allows
+- reset_replan_attempts: opens the per-tool failure counters of a run, one dict that every call of the run updates in place
+- get_replan_error_summary, get_max_consecutive_replan_errors: read-only views of those counters
 
 [POS]
 Dynamic replan loop: it answers a failed tool call before the executor reads the exception and counts failures per
-tool, so an unrelated success never resets a persistently failing tool's counter. The result's ``additional_kwargs``
-carry only the ``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the right side and,
-once a tool has failed too often, the limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit from that
-field and not from the error text.
+tool in one dict per run, so an unrelated success never resets a persistently failing tool's counter. The result's
+``additional_kwargs`` carry only the ``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the
+right side and, once a tool has failed too often, the limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit
+from that field and not from the error text.
 """
 
 import logging
@@ -63,8 +65,21 @@ def _failure_kwargs(error: Exception) -> dict[str, str]:
 
 
 def reset_replan_attempts() -> None:
-    """Reset the per-tool replan attempts counter."""
+    """Open the per-tool failure counters of a run: one dict, bound in the context the run executes in.
+
+    A tool call and a model call run in copies of that context, and a value bound in a copy ends with it, so the
+    next call would read the old one. Every reader and writer therefore updates this one dict in place.
+    """
     _per_tool_errors_var.set({})
+
+
+def _run_counters() -> dict[str, int]:
+    """The counters of the run in this context; bound here when no run has opened them."""
+    counters = _per_tool_errors_var.get()
+    if counters is None:
+        counters = {}
+        _per_tool_errors_var.set(counters)
+    return counters
 
 
 def get_replan_error_summary() -> dict[str, int]:
@@ -93,10 +108,9 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
         self.max_attempts = max_attempts
 
     def _handle_tool_success(self, tool_name: str) -> None:
-        counters = (_per_tool_errors_var.get() or {}).copy()
-        if tool_name in counters:
-            del counters[tool_name]
-            _per_tool_errors_var.set(counters)
+        counters = _per_tool_errors_var.get()
+        if counters:
+            counters.pop(tool_name, None)
 
     def _build_replan_error_message(
         self,
@@ -173,10 +187,9 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
         if isinstance(error, (GraphInterrupt, InterruptedError)):
             raise error
 
-        counters = (_per_tool_errors_var.get() or {}).copy()
+        counters = _run_counters()
         attempts = counters.get(tool_name, 0) + 1
         counters[tool_name] = attempts
-        _per_tool_errors_var.set(counters)
         return self._build_replan_error_message(
             request,
             tool_name=tool_name,

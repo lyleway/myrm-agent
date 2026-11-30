@@ -3,6 +3,7 @@
 [INPUT]
 - agent.middlewares.completion.completion_guard.state::publish_disclosure, pop_run_disclosure, current_run_state (POS: the registries the isolation fixture empties)
 - agent.meta_tools.file_ops.observers.snapshot_observer::scoped_message_id (POS: binds a turn's message id)
+- agent.middlewares.replan_middleware::reset_replan_attempts, get_replan_error_summary (POS: the per-run failure counters the isolation fixture unbinds)
 - tests.support.run_guard_isolation (POS: the plugin whose budget-guard check an inner pytest session loads)
 
 [OUTPUT]
@@ -12,7 +13,8 @@
 
 [POS]
 Pins ``_isolate_run_guard_registries`` through the behaviour it protects: the ``post_run_events`` call of one test
-must not carry the ``deliverable_tier`` a guard test published with no message bound. Pins
+must not carry the ``deliverable_tier`` a guard test published with no message bound. Pins ``_isolate_replan_counters``
+the same way: the tool a test counted failures of is not counted as failing in the test after it. Pins
 ``_budget_guards_stay_out_of_the_main_context`` on an inner session, whose process the guard it catches cannot leak out of.
 """
 
@@ -31,6 +33,11 @@ from myrm_agent_harness.agent.middlewares.completion.completion_guard.state impo
     current_run_state,
     pop_run_disclosure,
     publish_disclosure,
+)
+from myrm_agent_harness.agent.middlewares.replan_middleware import (
+    _per_tool_errors_var,
+    get_replan_error_summary,
+    reset_replan_attempts,
 )
 
 _TURN = "turn-leaked"
@@ -58,11 +65,13 @@ def _nothing_left_behind() -> None:
     assert current_run_state().rejections == 0
     with scoped_message_id(_TURN):
         assert current_run_state().rejections == 0
+    assert get_replan_error_summary() == {}
 
 
 class TestGuardRegistriesBetweenTests:
     """The three tests are one chain and only mean something in file order, which pytest keeps: the first leaves a
-    disclosure and a rejection count on the unbound slot and on a bound turn, the two after it must not meet them."""
+    disclosure and a rejection count on the unbound slot and on a bound turn and two failures of a tool in the replan
+    counters of a run it opened, the two after it must not meet them."""
 
     def test_a_sync_test_leaves_state_on_the_unbound_slot_and_on_a_turn(self) -> None:
         publish_disclosure(deliverable_tier={"tier": "claimed"})
@@ -70,6 +79,10 @@ class TestGuardRegistriesBetweenTests:
         with scoped_message_id(_TURN):
             publish_disclosure(staged_artifacts=[{"path": "draft.md"}])
             current_run_state().rejections = 2
+        reset_replan_attempts()
+        counters = _per_tool_errors_var.get()
+        assert counters is not None
+        counters["bash"] = 2
 
     @pytest.mark.asyncio
     async def test_an_async_test_after_it_starts_empty(self) -> None:
