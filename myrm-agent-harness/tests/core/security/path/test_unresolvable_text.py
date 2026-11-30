@@ -42,6 +42,7 @@ from myrm_agent_harness.core.security.path import (
     is_oversized_path,
     is_protected_instruction_file,
     is_sensitive_file,
+    is_special_file,
     is_within_boundary,
     network_path_refusal,
     opened_path,
@@ -96,6 +97,7 @@ _ONE_TEXT: tuple[Callable[[str], object], ...] = (
     is_oversized_path,
     is_protected_instruction_file,
     is_sensitive_file,
+    is_special_file,
     network_path_refusal,
     normalise_path_pattern,
 )

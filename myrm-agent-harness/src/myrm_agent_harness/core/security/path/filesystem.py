@@ -20,6 +20,7 @@ so tooling that only needs to resolve a path safely does not pull protection pol
 - is_network_or_nt_path(path) -> bool — network share or NT-namespace spelling, judged on the text alone (no filesystem call)
 - network_path_refusal(path) -> str — the refusal text every gate gives a path ``is_network_or_nt_path`` flags
 - expand_home(path) -> str — a bare leading ``~`` expanded to the user's home, every other spelling unchanged
+- is_special_file(path, *, follow_symlinks) -> bool — whether the path is a character or block device, a FIFO or a socket on disk
 - is_blocked_device_path(path) -> bool — pre-IO check: device names, device and network namespaces, then lstat and realpath
 
 [POS]
@@ -44,6 +45,7 @@ __all__ = (
     "is_blocked_device_path",
     "is_dangerous_path",
     "is_network_or_nt_path",
+    "is_special_file",
     "is_within_boundary",
     "network_path_refusal",
     "safe_join_path",
@@ -287,6 +289,20 @@ def covers_dangerous_path(path: str) -> bool:
         return False
 
 
+def is_special_file(path: str, *, follow_symlinks: bool = False) -> bool:
+    """Whether *path* is a character or block device, a FIFO or a socket that exists on disk.
+
+    ``lstat`` by default, so a link to such a file is the link; with ``follow_symlinks`` the link is followed, which
+    is how a spelling that crosses a link before a ``..`` (``lnk/../pipe``) reaches the file. Text no file can be named
+    by is no special file.
+    """
+    try:
+        mode = (os.stat if follow_symlinks else os.lstat)(path).st_mode
+    except (OSError, ValueError):
+        return False
+    return stat.S_ISCHR(mode) or stat.S_ISBLK(mode) or stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
+
+
 def is_blocked_device_path(path: str) -> bool:
     """Check if *path* refers to a blocked character/block/special device, a Windows device or a network share.
 
@@ -321,18 +337,20 @@ def is_blocked_device_path(path: str) -> bool:
             if seg and seg.partition(":")[0].split(".")[0].rstrip(" ").upper() in BLOCKED_DEVICE_NAMES:
                 return True
 
-    # 4. OS filesystem stat mode verification (if path exists on disk, check non-regular special file types)
     try:
-        st = os.lstat(os.path.expanduser(cleaned))
-        mode = st.st_mode
-        if stat.S_ISCHR(mode) or stat.S_ISBLK(mode) or stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode):
-            return True
+        expanded = os.path.expanduser(cleaned)
     except (OSError, ValueError):
-        pass
+        # No file is named by such text (a NUL byte, a lone surrogate), so it is none of the files checked below.
+        return False
 
-    # 5. Check normalised realpath against dangerous roots if Unix device root is present
+    # 4. OS filesystem stat mode verification (if path exists on disk, check non-regular special file types)
+    if is_special_file(expanded):
+        return True
+
+    # 5. The canonical path against the special filesystem roots; the roots are resolved on every call because one
+    #    may have become a link since import, and both sides are canonical, so the test compares text.
     try:
-        real_p = os.path.realpath(os.path.expanduser(cleaned))
-        return any(is_within_boundary(real_p, root) for root in _POSIX_SPECIAL_FILESYSTEM_ROOTS)
-    except Exception:
+        real_p = os.path.realpath(expanded)
+        return any(is_canonical_subpath(real_p, os.path.realpath(root)) for root in _POSIX_SPECIAL_FILESYSTEM_ROOTS)
+    except (OSError, ValueError):
         return False
