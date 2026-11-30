@@ -46,7 +46,7 @@ def env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> SimpleNamespace:
     )
     monkeypatch.setattr("app.core.channel_bridge.agent_executor.deliverable.resolve_chat_workspace_root", env.root)
     monkeypatch.setattr("app.core.channel_bridge.locale_provider.resolve_user_locale", env.locale)
-    monkeypatch.setattr("app.remote_access.mobile_deep_link.resolve_web_handoff_components", env.handoff)
+    monkeypatch.setattr("app.remote_access.web_deep_link.resolve_web_handoff_components", env.handoff)
     return env
 
 

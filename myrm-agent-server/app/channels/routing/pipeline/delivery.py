@@ -10,7 +10,7 @@
 - channels.types.notification::with_final_notify (POS: final-reply notification flag)
 - channels.i18n::channel_t, get_text, resolve_message_locale (POS: localized channel copy)
 - channels.types.session::METADATA_STORED_CHAT_KEY (POS: the reply metadata key naming the stored chat a reply was produced in)
-- remote_access.mobile_deep_link::resolve_web_handoff_components (POS: channel-to-frontend deep links; the browser handoff button row of a chat)
+- remote_access.web_deep_link::resolve_web_handoff_components (POS: channel-to-frontend deep links; the browser handoff button row of a chat)
 
 [OUTPUT]
 - RouterDeliveryMixin: ``_setup_message_effects`` (deferred placeholder, typing, cleanup registration), ``_deliver_agent_result`` (silent filter, web handoff button, TTS, draft review hold, placeholder edit or new message, data-plane record), ``_create_outbound_draft`` (held reply as an approval), ``_cleanup_effects``, ``_register_cleanup`` (TTL janitor closure), ``_resolve_live_placeholder_id`` and ``_attach_web_handoff``
@@ -315,7 +315,7 @@ class RouterDeliveryMixin:
         if not isinstance(stored_chat_id, str) or not stored_chat_id:
             return result
         try:
-            from app.remote_access.mobile_deep_link import resolve_web_handoff_components
+            from app.remote_access.web_deep_link import resolve_web_handoff_components
 
             handoff_rows = await resolve_web_handoff_components(stored_chat_id, locale=resolve_message_locale(msg))
         except Exception:
