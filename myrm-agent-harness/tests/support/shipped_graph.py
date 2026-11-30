@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 from langchain.agents import create_agent
-from langchain.agents.middleware import AgentMiddleware, AgentState
+from langchain.agents.middleware import AgentMiddleware, AgentState, InputAgentState, OutputAgentState
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -87,12 +87,12 @@ def shipped_agent(
     script: list[AIMessage],
     tools: Sequence[BaseTool],
     *,
-    checkpointer: BaseCheckpointSaver | None = None,
+    checkpointer: BaseCheckpointSaver[str] | None = None,
     without: Sequence[str] = (),
     engine: EngineParams | None = None,
     registered: Sequence[BaseTool] = (),
     ahead: Sequence[AgentMiddleware[AgentState[object], None, object]] = (),
-) -> tuple[ScriptedModel, CompiledStateGraph]:
+) -> tuple[ScriptedModel, CompiledStateGraph[AgentState[object], None, InputAgentState, OutputAgentState[object]]]:
     """The agent's own middleware stack in a graph, minus the middlewares named in *without*.
 
     The stack's probes read what its registry holds (which tools the run has). A run registers the tools it hands
