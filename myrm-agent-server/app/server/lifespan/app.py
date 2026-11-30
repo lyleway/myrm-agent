@@ -65,7 +65,7 @@ async def optimized_lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
                                             runner wiring)
         Then, in order:                    Channel Routes → MCP Memory Endpoint → Memory Extract Retry Worker →
                                             Branch Watcher → Unattended Curtain Watcher → Usage-Limit Wake Daemon →
-                                            Wake Schedule Reporter → Channel Budget Guards
+                                            Wake Schedule Reporter → Relay Reconnect → Channel Budget Guards
         Phase 3  (Background - Async):     Orphaned Goals (started once the socket is bound), then, once the first
                                             screen has loaded: Warmup (schedulers, browser pool,
                                             tokenizer, risk rules, vector cache and more; see ``warmup``) ‖
@@ -75,7 +75,8 @@ async def optimized_lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
 
     Shutdown (see ``shutdown``):
         1. Cancel the background starts that have not fired; stop the curtain watcher and the wake daemons
-        2. Drain the agent gateway; stop the tunnel, the frontend server and the periodic background tasks
+        2. Drain the agent gateway; stop the tunnel, the relay connection, the frontend server and the periodic
+           background tasks
         3. Stop in parallel: Cron ‖ Channel Gateway ‖ Kanban Dispatchers ‖ Browser Pool ‖ Checkpointer ‖
            Schedulers ‖ Workers ‖ MCP Endpoint ‖ the remaining components
         4. Close the model transport, then the database (WAL checkpoint, engine dispose, backup)
@@ -258,6 +259,14 @@ async def optimized_lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
         await get_wake_schedule_reporter().start()
     except Exception as e:
         logger.error("[Startup] Wake schedule reporter failed to start: %s", e)
+
+    # Phones reach this desktop through the user's own relay; the saved link must work again right after a restart.
+    try:
+        from app.remote_access.relay import get_relay_manager
+
+        await get_relay_manager().restore()
+    except Exception as e:
+        logger.error("[Startup] Relay connection failed to restore: %s", e)
 
     # Initialize per-channel budget guards from persisted policies
     try:

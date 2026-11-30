@@ -11,6 +11,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from app.api.remote_access.relay import router as relay_router
 from app.api.remote_access.schemas import (
     PAIRING_PURPOSES,
     E2EEHelloRequest,
@@ -22,7 +23,6 @@ from app.api.remote_access.schemas import (
 from app.config.settings import settings
 from app.core.utils.response_utils import success_response
 from app.remote_access.e2ee import (
-    E2EE_ALGORITHM,
     E2EE_PROTOCOL_VERSION,
     E2EECryptoError,
     b64url_decode,
@@ -53,18 +53,7 @@ from app.services.agent.gateway import get_agent_gateway
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-@router.get("/e2ee/public-key")
-async def e2ee_public_key() -> JSONResponse:
-    keypair = load_or_create_daemon_keypair()
-    return success_response(
-        data={
-            "publicKeyB64": keypair.public_key_b64,
-            "algorithm": E2EE_ALGORITHM,
-            "protocolVersion": E2EE_PROTOCOL_VERSION,
-        }
-    )
+router.include_router(relay_router, prefix="/relay")
 
 
 @router.post("/e2ee/handshake")

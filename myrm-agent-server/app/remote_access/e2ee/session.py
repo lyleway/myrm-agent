@@ -22,10 +22,9 @@ from dataclasses import dataclass
 
 from app.remote_access.e2ee.crypto import E2EECryptoError, b64url_decode, b64url_encode, new_session_id
 from app.remote_access.e2ee.frames import FRAME_VERSION, FrameContext, FrameKind, FrameReceiver, FrameSender
-from app.remote_access.e2ee.noise import PROTOCOL_NAME, Handshake, Role
+from app.remote_access.e2ee.noise import Handshake, Role
 
 E2EE_PROTOCOL_VERSION = FRAME_VERSION
-E2EE_ALGORITHM = PROTOCOL_NAME.decode("ascii")
 E2EE_SESSION_TTL_SECONDS = 60 * 60
 E2EE_MAX_SESSIONS = 256
 E2EE_SESSION_HEADER = "X-E2EE-Session"
@@ -134,7 +133,6 @@ def get_e2ee_session_store() -> E2EESessionStore:
 
 
 __all__ = [
-    "E2EE_ALGORITHM",
     "E2EE_CONTENT_TYPE",
     "E2EE_MAX_SESSIONS",
     "E2EE_PAIR_CIPHERTEXT_HEADER",

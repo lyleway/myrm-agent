@@ -26,6 +26,21 @@ export type PairingTokenResponse = {
   mobileUrl?: string;
 };
 
+export type RelayLinkState = 'off' | 'connecting' | 'connected' | 'failed';
+
+export type RelayStatus = {
+  state: RelayLinkState;
+  configured: boolean;
+  baseUrl: string;
+  deviceId: string;
+  /** Where a phone's link starts; empty unless the relay is connected right now. */
+  linkBase: string;
+  error: string;
+};
+
+/** Omitted fields keep their saved value; a first save needs both the address and the token. */
+export type RelaySettingsUpdate = { baseUrl?: string; token?: string; enabled?: boolean };
+
 export const remoteAccessService = {
   async getTunnelStatus(): Promise<TunnelStatus> {
     return apiRequest<TunnelStatus>('/remote-access/tunnel/status');
@@ -33,6 +48,27 @@ export const remoteAccessService = {
 
   async getTailscaleStatus(): Promise<TailscaleStatus> {
     return apiRequest<TailscaleStatus>('/remote-access/tailscale/status');
+  },
+
+  // The relay card words every failure itself (and polls the status), so none of these raise the global error toast.
+  async getRelayStatus(): Promise<RelayStatus> {
+    return apiRequest<RelayStatus>('/remote-access/relay', { silent: true });
+  },
+
+  async configureRelay(update: RelaySettingsUpdate): Promise<RelayStatus> {
+    return apiRequest<RelayStatus>('/remote-access/relay', {
+      method: 'PUT',
+      silent: true,
+      body: JSON.stringify({
+        base_url: update.baseUrl ?? null,
+        token: update.token ?? null,
+        enabled: update.enabled ?? null,
+      }),
+    });
+  },
+
+  async clearRelay(): Promise<RelayStatus> {
+    return apiRequest<RelayStatus>('/remote-access/relay', { method: 'DELETE', silent: true });
   },
 
   async startTunnel(localPort?: number): Promise<TunnelStatus> {
@@ -72,12 +108,11 @@ export const remoteAccessService = {
     });
   },
 
-  async getMobileSessions(_pairToken?: string): Promise<ActiveSessionsResponse> {
+  async getMobileSessions(): Promise<ActiveSessionsResponse> {
     if (isMobileRemoteSurface()) {
       return mobileApiRequest<ActiveSessionsResponse>('/api/v1/remote-access/mobile/sessions');
     }
-    const query = _pairToken ? `?pair=${encodeURIComponent(_pairToken)}` : '';
-    return apiRequest<ActiveSessionsResponse>(`/remote-access/mobile/sessions${query}`);
+    return apiRequest<ActiveSessionsResponse>('/remote-access/mobile/sessions');
   },
 
   async getSpawnOptions(): Promise<SpawnOptionsResponse> {
@@ -100,10 +135,6 @@ export const remoteAccessService = {
       method: 'POST',
       body: JSON.stringify(body),
     });
-  },
-
-  async getE2EEPublicKey(): Promise<{ publicKeyB64: string }> {
-    return apiRequest<{ publicKeyB64: string }>('/remote-access/e2ee/public-key');
   },
 };
 
