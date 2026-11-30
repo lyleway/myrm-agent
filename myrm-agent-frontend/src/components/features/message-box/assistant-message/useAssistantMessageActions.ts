@@ -11,14 +11,14 @@
  *
  * [POS]
  * Turn-control side effects of an assistant message: asking the server to redo the latest turn and re-sending its
- * query, and cancelling a running request together with the waiting step it left in the transcript.
+ * query, and cancelling a running request and settling its run in the transcript (`settleStoppedRun`).
  */
 
 import type { Message } from '@/store/chat/types';
 import useChatStore from '@/store/useChatStore';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import { refreshCompactionAfterHistoryChange } from '@/store/chat/compactionAfterHistoryChange';
-import { removeWaitingForTurnStep } from '@/store/chat/messageUtils';
+import { settleStoppedRun } from '@/store/chat/messageUtils';
 import { stripDatetimeTag } from '@/lib/utils/messageUtils';
 import { cancelAgentRequest, regenerateLastTurn } from '@/services/chat';
 import { recordQualityOutcomeNegative } from '@/services/wiki/evidenceMetrics';
@@ -75,10 +75,10 @@ export function useAssistantMessageActions({
       const abortController = useChatStore.getState().abortController;
       await cancelAgentRequest(message.messageId);
       abortController?.abort(); // 关闭 SSE 连接
-      // 锁等待期间取消：pump 可能还没走到 waiting_for_turn_clear 就退出了，
-      // 前端残留的等待进度步骤在此同步清除，避免 UI 残留卡死。
+      // 关闭事件流后，服务端随后发出的取消 / 完成事件不会再到达页面：等待步骤的清除与「已取消」标记在此同步完成，
+      // 否则这一轮在页面上既没有取消提示，也可能残留等待锁的进度步骤。
       useChatStore.getState().setMessages((state) => {
-        state.messages = removeWaitingForTurnStep(state.messages, message.messageId);
+        state.messages = settleStoppedRun(state.messages, message.messageId);
       });
     } catch (error) {
       console.error('Cancel failed:', error);

@@ -161,21 +161,25 @@ describe('useAssistantMessageActions cancel', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
-  it('cancels the request, closes the stream and drops the waiting step it left behind', async () => {
+  it('cancels the request, closes the stream, drops the waiting step and marks the run cancelled', async () => {
     mocks.cancelAgentRequest.mockResolvedValue(undefined);
 
     await mountActions().handleCancel();
 
     expect(mocks.cancelAgentRequest).toHaveBeenCalledWith('a1');
     expect(mocks.abort).toHaveBeenCalledTimes(1);
-    const dropWaitingStep = mocks.setMessages.mock.calls[0][0] as (draft: { messages: Message[] }) => void;
+    const settleRun = mocks.setMessages.mock.calls[0][0] as (draft: { messages: Message[] }) => void;
     const draft = {
       messages: [
         message('a1', 'assistant', { progressSteps: [{ step_key: 'waiting_for_turn' }, { step_key: 'searching' }] }),
       ],
     };
-    dropWaitingStep(draft);
-    expect(draft.messages[0].progressSteps).toEqual([{ step_key: 'searching' }]);
+    settleRun(draft);
+    expect(draft.messages[0].progressSteps).toEqual([
+      { step_key: 'searching' },
+      expect.objectContaining({ step_key: 'agent_cancelled', status: 'cancelled' }),
+    ]);
+    expect(draft.messages[0].completionStatus).toBe('cancelled');
   });
 
   it('leaves the stream and the transcript alone when the server refuses to cancel', async () => {

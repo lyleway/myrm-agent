@@ -22,7 +22,8 @@ vi.mock('@/services/chat', async (importOriginal) => {
   };
 });
 
-vi.mock('@/services/i18nToastService', () => ({
+vi.mock('@/services/i18nToastService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/i18nToastService')>()),
   showI18nToast: vi.fn(),
 }));
 

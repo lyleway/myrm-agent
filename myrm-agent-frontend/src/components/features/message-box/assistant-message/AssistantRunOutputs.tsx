@@ -15,7 +15,8 @@
  * [POS]
  * Run outputs of one assistant message: analysis status, progress and phase, consensus and council panels, artifacts,
  * images, recordings, MCP apps, and the generated-media / scheduled-job / kanban cards. It renders into the column of
- * the bubble as siblings of the answer block, so it returns a fragment and adds no wrapper of its own.
+ * the bubble as siblings of the answer block, so it returns a fragment and adds no wrapper of its own. Only the latest
+ * answer takes the chat's streaming state (stepper, HUD, step list and consensus panel); an earlier one renders at rest.
  */
 
 import { useTranslations } from 'next-intl';
@@ -69,6 +70,8 @@ export function AssistantRunOutputs({
   const cronJobResult = readCronJobResult(message);
   const kanbanTasksCreated = readKanbanTasksCreated(message);
   const mediaGenerated = readMediaGenerated(message);
+  // `loading` is chat-wide: only the latest answer is the one streaming, an earlier one stays at rest.
+  const streaming = loading && isLast;
 
   return (
     <>
@@ -91,19 +94,19 @@ export function AssistantRunOutputs({
 
       {/* 进度步骤与执行阶段 HUD */}
       <div className="space-y-1.5">
-        {(message.phaseExecution || (loading && isLast)) && (
+        {(message.phaseExecution || streaming) && (
           <ExecutionPhaseStepper
             phaseExecution={message.phaseExecution}
             phaseHistory={message.phaseHistory}
-            loading={loading && isLast}
+            loading={streaming}
             isApprovalPending={approvalPending}
           />
         )}
         {progressSteps.length > 0 && (
           <>
-            <EvidenceStageHUD steps={progressSteps} loading={loading} />
-            <ProgressSteps messageId={message.messageId} steps={progressSteps} loading={loading} />
-            {messageHasSkillManageUndo(progressSteps) && !(loading && isLast) ? (
+            <EvidenceStageHUD steps={progressSteps} loading={streaming} />
+            <ProgressSteps messageId={message.messageId} steps={progressSteps} loading={streaming} />
+            {messageHasSkillManageUndo(progressSteps) && !streaming ? (
               <SkillManageUndoHintCard messageId={message.messageId} />
             ) : null}
           </>
@@ -113,7 +116,7 @@ export function AssistantRunOutputs({
       {message.consensusRefs && message.consensusRefs.length > 0 && (
         <ConsensusThinkingPanel
           refs={message.consensusRefs}
-          isStreaming={isLast && loading && !message.content}
+          isStreaming={streaming && !message.content}
           totalExpected={message.consensusRefsExpected}
         />
       )}

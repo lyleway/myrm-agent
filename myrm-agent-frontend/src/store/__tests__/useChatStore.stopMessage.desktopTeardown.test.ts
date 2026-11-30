@@ -32,7 +32,8 @@ vi.mock('@/services/chat', () => ({
   cancelActiveChatAgent: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/services/i18nToastService', () => ({
+vi.mock('@/services/i18nToastService', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/i18nToastService')>()),
   showI18nToast: vi.fn(),
 }));
 
