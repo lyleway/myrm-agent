@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -38,7 +38,7 @@ class TestCreateJobNewFields:
 
     @pytest.mark.asyncio
     async def test_custom_values(self):
-        dt = datetime(2026, 12, 31, tzinfo=UTC)
+        dt = datetime.now(UTC) + timedelta(days=30)
         fa = FailureAlertConfig(after=5, cooldown_seconds=600)
         mgr = make_manager()
         job = await mgr.create_job(

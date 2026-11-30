@@ -125,7 +125,7 @@ class CronManager(CronQueryMixin, CronUpdateMixin, CronValidationMixin):
     ) -> CronJob:
         """Create a job. ``system`` is for the jobs the application creates itself: they alone take a reserved name."""
         self._validate_name(name, system=system)
-        self._validate_create(job_type, schedule, prompt, command, pre_condition_script)
+        self._validate_create(job_type, schedule, prompt, command, pre_condition_script, expires_at)
 
         if triggers:
             triggers = self._ensure_webhook_credentials(triggers)

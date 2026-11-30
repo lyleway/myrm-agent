@@ -24,9 +24,9 @@ from app.schemas.responses import BusinessCode, ErrorDetail
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 
 
-def takes_rule_offer(request: Request, record: ApprovalRecord, *, approving: bool, allow_always: bool) -> bool:
+def takes_rule_offer(request: Request, record: ApprovalRecord, decision: str, allow_always: bool) -> bool:
     """Whether approving ``record`` also takes up its standing rule; raises 409 for a connection that may not create one."""
-    if not (approving and allow_always and record.action_type == EXTERNAL_AGENT_PERMISSION):
+    if not (decision == "approve" and allow_always and record.action_type == EXTERNAL_AGENT_PERMISSION):
         return False
     if not zone_trusts_host_tools(trust_zone_of(request)):
         raise StandardHTTPException(

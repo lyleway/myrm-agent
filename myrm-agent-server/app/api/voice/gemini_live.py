@@ -254,7 +254,7 @@ _ALWAYS_AVAILABLE_TOOLS: list[GeminiFunctionDeclaration] = [
                 },
                 "schedule_time": {
                     "type": "string",
-                    "description": "Optional ISO 8601 absolute datetime string (e.g. '2026-08-21T15:30:00Z') if exact time is specified.",
+                    "description": "Optional ISO 8601 absolute datetime string (e.g. 'YYYY-MM-DDTHH:MM:SSZ') if exact time is specified.",
                 },
             },
             "required": ["content"],

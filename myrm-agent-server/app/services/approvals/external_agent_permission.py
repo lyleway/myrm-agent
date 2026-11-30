@@ -9,6 +9,7 @@
 - NO_ANSWER_MESSAGE: what an agent is told when nobody answered its request in time
 - DECISION_NOTE_KEY, DECISION_NOTE_CHARS, note_of: the reason a person gave for refusing, kept on the approval and passed to the agent
 - RULE_OFFER_KEY, RULE_GRANTED_KEY, rule_granted: the standing rule a request offered, and whether the person took the offer with their approval
+- settled_payload: the payload of a request once a person has decided it (their edits, reason and grant on top of what the request carried)
 - verdict_of: the verdict a settled request's status (and note) stands for
 - PendingPermissionAnswers: the requests a running turn is waiting on; ``settle`` hands a decided record's verdict to its waiter
 - pending_permission_answers: the process-wide instance
@@ -38,6 +39,7 @@ DECISION_NOTE_CHARS = 1_000
 # step writes it and only where an offer was made.
 RULE_OFFER_KEY = "rule_offer"
 RULE_GRANTED_KEY = "rule_granted"
+_NOT_EDITABLE = frozenset({RULE_OFFER_KEY, RULE_GRANTED_KEY})
 
 
 class PendingPermissionAnswers:
@@ -80,6 +82,23 @@ def note_of(record: ApprovalRecord) -> str | None:
 def rule_granted(record: ApprovalRecord | None) -> bool:
     """Whether the person took the standing-rule offer of ``record`` when they approved it."""
     return record is not None and (record.payload or {}).get(RULE_GRANTED_KEY) is True
+
+
+def settled_payload(
+    payload: dict[str, object], edited: dict[str, object] | None, *, comment: str | None, grant: bool
+) -> dict[str, object]:
+    """``payload`` of a request a person has just decided, with their edits, their reason and their grant on it.
+
+    The offer is what the request made and the grant is what the person said, so no edit can set either; the grant
+    lands only where an offer was made.
+    """
+    settled = {**payload, **{key: value for key, value in (edited or {}).items() if key not in _NOT_EDITABLE}}
+    note = (comment or "").strip()[:DECISION_NOTE_CHARS]
+    if note:
+        settled[DECISION_NOTE_KEY] = note
+    if grant and RULE_OFFER_KEY in settled:
+        settled[RULE_GRANTED_KEY] = True
+    return settled
 
 
 def verdict_of(status: str, note: str | None = None) -> PermissionVerdict:
