@@ -8,7 +8,7 @@
 
 **Agent Security net_fetch**：`agent_bridge/` 与 `realtime.py`（tool-exec 代理）均通过 `resolve_enable_web_fetch(profile.security_overrides)` 设置 `enable_web_fetch`，与 Web/Channel/Cron 入口一致。
 
-**Background work & Reminders**：`run_background_task` / `cancel_background_task` / `get_background_tasks_status` / `steer_background_task` 四个后台任务工具，以及 `set_reminder` / `cancel_reminder` / `list_reminders` 三个提醒工具在 OpenAI Realtime 和 Gemini Live 中均注册为 always-available。工具执行统一经 `realtime-tool-exec` 端点短路处理，分别委托 `ChannelBackgroundTaskHandler` 操作 Kanban 及 `CronManager`（JobType.REMINDER）操作 Cron SSOT；`run_background_task` 要求 `chat_id` 非空，否则返回 error；完成/到期通知由 `webui_voice_work_notifier.py` 与 `core/cron/notifier.py`（提醒运行结果以 `voice_background_task_done` 发布）闭环。
+**Background work & Reminders**：`run_background_task` / `cancel_background_task` / `get_background_tasks_status` / `steer_background_task` 四个后台任务工具，以及 `set_reminder` / `cancel_reminder` / `list_reminders` 三个提醒工具在 OpenAI Realtime 和 Gemini Live 中均注册为 always-available；`set_reminder` 的 `schedule_time` 在两份目录里的说明逐字相同，只写格式 `YYYY-MM-DDTHH:MM:SSZ`、不写日期（`tests/api/voice/test_reminder_time_example.py`）。工具执行统一经 `realtime-tool-exec` 端点短路处理，分别委托 `ChannelBackgroundTaskHandler` 操作 Kanban 及 `CronManager`（JobType.REMINDER）操作 Cron SSOT；`run_background_task` 要求 `chat_id` 非空，否则返回 error；完成/到期通知由 `webui_voice_work_notifier.py` 与 `core/cron/notifier.py`（提醒运行结果以 `voice_background_task_done` 发布）闭环。
 
 **测试**：`tests/api/voice/test_voice_memory_context.py`（SSOT 矩阵）、`tests/api/voice/test_voice_memory_acl_api_integration.py`（HTTP token/tool-exec）、`tests/e2e/test_voice_memory_acl_chrome_e2e.py`（Settings UI → `personalSettings` READ E2E）。
 
