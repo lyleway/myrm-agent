@@ -17,6 +17,15 @@ describe('contextPanelRequest', () => {
     unregister();
   });
 
+  it('reports the request as unanswered where there is no window to dispatch on', () => {
+    vi.stubGlobal('window', undefined);
+    try {
+      expect(requestContextPanel()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is unanswered again once the panel unregisters', () => {
     const open = vi.fn();
     onContextPanelRequest(open)();
