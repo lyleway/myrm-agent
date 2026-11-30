@@ -197,14 +197,18 @@ class BackendDetector:
         return [DetectedBackend(name=item.name, path=item.path) for item in backends]
 
     def _find_executable(self, name: str) -> str | None:
-        """Find an executable by name using multiple strategies."""
+        """Find an executable by name using multiple strategies.
+
+        A directory the user may not read holds nothing and the search goes on: ``os.path.isfile`` is false for every
+        error of the lookup, where ``Path.is_file`` raises for a refused one and would fail the detection of every CLI.
+        """
         found = shutil.which(name)
         if found:
             return found
 
         for base_path in _common_paths():
             candidate = base_path / name
-            if candidate.is_file() and _is_executable(candidate):
+            if os.path.isfile(candidate) and _is_executable(candidate):
                 return str(candidate)
 
         npm_global = self._find_npm_global(name)
@@ -220,7 +224,7 @@ class BackendDetector:
             return None
         npm_bin = Path(npm_prefix).parent
         candidate = npm_bin / name
-        if candidate.is_file() and _is_executable(candidate):
+        if os.path.isfile(candidate) and _is_executable(candidate):
             return str(candidate)
         return None
 

@@ -3,7 +3,7 @@
 
 [OUTPUT]
 - _xml_part / _xml_metadata / _xml_error: the three `<mentioned_file>` fragment shapes
-- _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit and telling the model to report them as unread
+- _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit and telling the model to report them as unread; when more were omitted than it names, the notice also states the total and how many are listed
 - _format_size / _can_inline: the inline budget every reference handler shares
 - _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES / _MENTION_OMITTED_LABELS_SHOWN
 
@@ -18,7 +18,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 _MENTION_MAX_INLINE_BYTES = 100 * 1024  # 100KB per file
 _MENTION_MAX_TOTAL_BYTES = 500 * 1024  # 500KB total
-_MENTION_OMITTED_LABELS_SHOWN = 20  # the count stays exact; the list only has to let the model name what is missing
+_MENTION_OMITTED_LABELS_SHOWN = 20  # bounds the block's size; names past it are covered by the total the notice states
 
 
 def _format_size(size_bytes: int) -> str:
@@ -46,10 +46,20 @@ def _xml_error(path: str, message: str) -> str:
 
 
 def _xml_omitted(limit: int, labels: list[str]) -> str:
-    shown = "\n".join(escape(label) for label in labels[:_MENTION_OMITTED_LABELS_SHOWN])
-    # The model reads the block as data: given only the names it rarely says that those references went unread.
-    notice = (
-        f"These references were not read because a message carries at most {limit}. "
-        "Tell the user which of them were skipped and do not answer as if they had been included."
-    )
-    return f'<omitted_references limit="{limit}" omitted="{len(labels)}">\n{notice}\n{shown}\n</omitted_references>'
+    listed = labels[:_MENTION_OMITTED_LABELS_SHOWN]
+    # The model reads the block as data: given only the names it rarely says that those references went unread, and it
+    # usually reports the names it can see rather than the `omitted` attribute, so a list that stops short needs the
+    # total in the sentence.
+    if len(labels) > len(listed):
+        notice = (
+            f"{len(labels)} references were not read because a message carries at most {limit}; "
+            f"only the first {len(listed)} are listed below. "
+            "Tell the user how many were skipped and which of them are listed, and do not answer as if they had been included."
+        )
+    else:
+        notice = (
+            f"These references were not read because a message carries at most {limit}. "
+            "Tell the user which of them were skipped and do not answer as if they had been included."
+        )
+    names = "\n".join(escape(label) for label in listed)
+    return f'<omitted_references limit="{limit}" omitted="{len(labels)}">\n{notice}\n{names}\n</omitted_references>'

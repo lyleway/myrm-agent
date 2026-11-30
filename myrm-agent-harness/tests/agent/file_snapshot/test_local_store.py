@@ -191,14 +191,8 @@ async def test_cleanup_removes_old(store: LocalFileSnapshotStore, workspace: Pat
 
 
 # ------------------------------------------------------------------
-# edge cases: missing workspace / metadata / copy failures
+# edge cases: metadata / copy failures (workspaces a snapshot refuses: test_local_store_admission)
 # ------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_take_snapshot_missing_workspace(store: LocalFileSnapshotStore, tmp_path: Path):
-    sid = await store.take_snapshot(str(tmp_path / "gone"), SnapshotTrigger.MANUAL, "test")
-    assert sid.startswith("fs_")
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@
 
 A snapshot is taken at the start of every turn, so "unchanged" has to be a decision the store can trust: a stale
 yes hides a change from every restore point, a stale no only costs one more copy. The doubt window, the file set
-and the size and mtime of each file therefore all have to match before a scan counts as the stored tree.
+and the size, mtime and ctime of each file therefore all have to match before a scan counts as the stored tree.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ from myrm_agent_harness.agent.file_snapshot.local_store_files import (
 
 _CREATED_AT = 1_000_000.0
 _LONG_BEFORE = _CREATED_AT - 3600
-_MANIFEST_FILE = {"size": 4, "mtime": _LONG_BEFORE}
+_CTIME_NS = 1_700_000_000_000_000_000
+_MANIFEST_FILE = {"size": 4, "mtime": _LONG_BEFORE, "ctime_ns": _CTIME_NS}
 
 
 def _manifest(files: dict[str, dict[str, float]] | None = None, created_at: object = _CREATED_AT) -> dict[str, object]:
@@ -33,7 +34,7 @@ def _manifest(files: dict[str, dict[str, float]] | None = None, created_at: obje
 
 
 def _scan(**overrides: FileState) -> dict[str, FileState]:
-    return {"a.txt": FileState(4, _LONG_BEFORE)} | overrides
+    return {"a.txt": FileState(4, _LONG_BEFORE, _CTIME_NS)} | overrides
 
 
 def test_a_scan_that_equals_the_manifest_is_unchanged() -> None:
@@ -43,10 +44,11 @@ def test_a_scan_that_equals_the_manifest_is_unchanged() -> None:
 @pytest.mark.parametrize(
     ("current", "why"),
     [
-        (_scan(**{"b.txt": FileState(1, _LONG_BEFORE)}), "a file was added"),
+        (_scan(**{"b.txt": FileState(1, _LONG_BEFORE, _CTIME_NS)}), "a file was added"),
         ({}, "a file was removed"),
-        (_scan(**{"a.txt": FileState(5, _LONG_BEFORE)}), "the size differs"),
-        (_scan(**{"a.txt": FileState(4, _LONG_BEFORE + 1)}), "the mtime differs"),
+        (_scan(**{"a.txt": FileState(5, _LONG_BEFORE, _CTIME_NS)}), "the size differs"),
+        (_scan(**{"a.txt": FileState(4, _LONG_BEFORE + 1, _CTIME_NS)}), "the mtime differs"),
+        (_scan(**{"a.txt": FileState(4, _LONG_BEFORE, _CTIME_NS + 1)}), "only the ctime differs"),
     ],
 )
 def test_any_difference_from_the_manifest_is_a_change(current: dict[str, FileState], why: str) -> None:
@@ -57,16 +59,16 @@ def test_any_difference_from_the_manifest_is_a_change(current: dict[str, FileSta
 def test_a_file_written_near_the_snapshot_is_never_trusted(age_s: float) -> None:
     """An equal timestamp proves nothing for a file written within the clock's granularity of the snapshot."""
     near = _CREATED_AT - age_s
-    manifest = _manifest({"a.txt": {"size": 4, "mtime": near}})
+    manifest = _manifest({"a.txt": {"size": 4, "mtime": near, "ctime_ns": _CTIME_NS}})
 
-    assert not unchanged_since({"a.txt": FileState(4, near)}, manifest)
+    assert not unchanged_since({"a.txt": FileState(4, near, _CTIME_NS)}, manifest)
 
 
 def test_a_file_written_just_outside_the_doubt_window_is_trusted() -> None:
     outside = _CREATED_AT - 2.5
-    manifest = _manifest({"a.txt": {"size": 4, "mtime": outside}})
+    manifest = _manifest({"a.txt": {"size": 4, "mtime": outside, "ctime_ns": _CTIME_NS}})
 
-    assert unchanged_since({"a.txt": FileState(4, outside)}, manifest)
+    assert unchanged_since({"a.txt": FileState(4, outside, _CTIME_NS)}, manifest)
 
 
 @pytest.mark.parametrize(
@@ -78,9 +80,11 @@ def test_a_file_written_just_outside_the_doubt_window_is_trusted() -> None:
         {"created_at": "yesterday", "files": {"a.txt": dict(_MANIFEST_FILE)}},
         {"created_at": _CREATED_AT, "files": ["a.txt"]},
         {"created_at": _CREATED_AT, "files": {"a.txt": "4 bytes"}},
+        {"created_at": _CREATED_AT, "files": {"a.txt": {"size": 4, "mtime": _LONG_BEFORE}}},
     ],
 )
 def test_a_manifest_that_cannot_be_read_is_never_trusted(manifest: dict[str, object]) -> None:
+    """The last manifest recorded no ctime: it cannot vouch for a tree, so the tree is copied once more."""
     assert not unchanged_since(_scan(), manifest)
 
 
@@ -95,12 +99,12 @@ def test_a_scan_holds_what_a_snapshot_holds(tmp_path: Path) -> None:
     assert set(scan_workspace(tmp_path)) == {os.path.join("src", "app.py")}
 
 
-def test_a_scan_records_the_size_and_mtime_of_each_file(tmp_path: Path) -> None:
+def test_a_scan_records_the_size_mtime_and_ctime_of_each_file(tmp_path: Path) -> None:
     target = tmp_path / "a.txt"
     target.write_text("four")
     os.utime(target, (_LONG_BEFORE, _LONG_BEFORE))
 
-    assert scan_workspace(tmp_path) == {"a.txt": FileState(4, _LONG_BEFORE)}
+    assert scan_workspace(tmp_path) == {"a.txt": FileState(4, _LONG_BEFORE, target.stat().st_ctime_ns)}
 
 
 def test_a_file_above_the_size_limit_never_reads_as_added(tmp_path: Path) -> None:
@@ -114,15 +118,16 @@ def test_a_file_above_the_size_limit_never_reads_as_added(tmp_path: Path) -> Non
 
 
 def test_changes_since_names_deleted_modified_and_added_files(tmp_path: Path) -> None:
+    """The mtime alone decides: kept.txt records a ctime that is not its own, as after a restore, and is not modified."""
     kept = tmp_path / "kept.txt"
     kept.write_text("same")
     os.utime(kept, (_LONG_BEFORE, _LONG_BEFORE))
     (tmp_path / "edited.txt").write_text("edited")
     (tmp_path / "added.txt").write_text("added")
     recorded: dict[str, RecordedFile] = {
-        "kept.txt": {"size": 4, "mtime": _LONG_BEFORE},
-        "edited.txt": {"size": 6, "mtime": _LONG_BEFORE},
-        "gone.txt": {"size": 3, "mtime": _LONG_BEFORE},
+        "kept.txt": {"size": 4, "mtime": _LONG_BEFORE, "ctime_ns": _CTIME_NS},
+        "edited.txt": {"size": 6, "mtime": _LONG_BEFORE, "ctime_ns": _CTIME_NS},
+        "gone.txt": {"size": 3, "mtime": _LONG_BEFORE, "ctime_ns": _CTIME_NS},
     }
 
     changes = changes_since(tmp_path, recorded)

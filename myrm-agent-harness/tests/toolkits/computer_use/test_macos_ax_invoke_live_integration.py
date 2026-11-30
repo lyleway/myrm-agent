@@ -74,16 +74,23 @@ class FixtureApp:
                 continue
         raise AssertionError(f"the fixture app never said {line!r}")
 
-    def _wait_for_window(self) -> None:
-        """System Events lists the window a moment after the app says it is ready."""
-        script = f'tell application "System Events" to return count of windows of process "{self.name}"'
+    def _wait_for_system_events(self, expression: str, expected: str) -> None:
+        """System Events follows the process by a moment: it lists the window after the app says it is ready and keeps
+        listing the process after it has exited."""
+        script = f'tell application "System Events" to return {expression}'
         deadline = time.monotonic() + _STARTUP_SECONDS
         while time.monotonic() < deadline:
             shown = subprocess.run(["osascript", "-e", script], capture_output=True, encoding="utf-8", timeout=20)
-            if shown.returncode == 0 and shown.stdout.strip() == "1":
+            if shown.returncode == 0 and shown.stdout.strip() == expected:
                 return
             time.sleep(0.2)
-        raise AssertionError("System Events never listed the fixture window")
+        raise AssertionError(f"System Events never answered {expected!r} to: {expression}")
+
+    def _wait_for_window(self) -> None:
+        self._wait_for_system_events(f'count of windows of process "{self.name}"', "1")
+
+    def wait_until_gone(self) -> None:
+        self._wait_for_system_events(f'exists process "{self.name}"', "false")
 
     def command(self, *words: str) -> None:
         assert self._process.stdin is not None
@@ -126,6 +133,8 @@ class FixtureApp:
         return reported
 
     def close(self) -> None:
+        if self._process.poll() is not None:
+            return  # a test that ended the app has nothing left to quit
         try:
             assert self._process.stdin is not None
             self._process.stdin.write("quit\n")
@@ -232,6 +241,62 @@ def test_a_title_with_a_separator_and_non_ascii_text_is_still_found(app: Fixture
 
     assert result.success
     assert app.received() == ["click A|B发送"]
+
+
+# What real applications write into a title: none holds an ASCII space, which the fixture's commands split on.
+_TITLES = [
+    "\U0001f44d",  # an emoji, two UTF-16 units
+    "Save\u2026",  # the ellipsis macOS puts after a command that asks for more
+    "Don\u2019t",  # the curly apostrophe of the system dialogs
+    "A\u00a0B",  # a no-break space
+    "Cafe\u0301",  # an accent written as a combining mark, not as a precomposed letter
+    'say"hi"\\',  # the two characters a script literal has to escape
+]
+
+
+def test_a_title_in_any_script_is_found_again_exactly(app: FixtureApp) -> None:
+    """The check reads a title back the way the snapshot did: one it could not would leave its control stale for good."""
+    current = "Cancel"
+    for title in _TITLES:
+        app.command("rename", current, title)
+        current = title
+
+        result = app.invoke(app.element("AXButton", title))
+
+        assert result.success, title
+        assert app.received() == [f"click {title}"], title
+
+
+def test_a_title_that_differs_only_by_case_is_another_control(app: FixtureApp) -> None:
+    """AppleScript ignores case unless told to consider it, and the identity check tells it to."""
+    cancel = app.element("AXButton", "Cancel")
+    app.command("rename", "Cancel", "CANCEL")
+
+    result = app.invoke(cancel)
+
+    assert result.failure is AxFailure.STALE
+    assert app.received() == []
+
+
+def test_a_field_that_holds_a_document_is_still_found(app: FixtureApp) -> None:
+    """An unnamed field is named by its value, so a field holding a document is named by the whole document."""
+    document = "A" * 200_000
+    assert app.invoke(app.element("AXTextField", "draft"), "fill", document).success
+
+    result = app.invoke(app.element("AXTextField", document), "fill", "x")
+
+    assert result.success
+
+
+def test_an_application_that_has_quit_is_stale(app: FixtureApp) -> None:
+    """The system names a process that is gone only by an error number, and the number alone gives the class."""
+    send = app.element("AXButton", "Send")
+    app.close()
+    app.wait_until_gone()
+
+    result = app.invoke(send)
+
+    assert result.failure is AxFailure.STALE
 
 
 def test_a_secure_field_has_no_press_action_and_is_not_clicked(app: FixtureApp) -> None:

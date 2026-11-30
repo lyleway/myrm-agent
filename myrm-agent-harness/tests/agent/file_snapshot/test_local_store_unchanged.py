@@ -6,6 +6,7 @@ workspace each time and push the restore points that matter out of the twenty th
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -110,7 +111,7 @@ async def test_a_file_written_just_before_the_snapshot_is_copied_again_at_the_ne
     assert second != first
 
 
-async def test_the_manifest_records_the_size_and_mtime_of_each_file(
+async def test_the_manifest_records_the_size_mtime_and_ctime_of_each_file(
     store: LocalFileSnapshotStore, workspace: Path
 ) -> None:
     snapshot_id = await _snapshot(store, workspace)
@@ -118,7 +119,47 @@ async def test_the_manifest_records_the_size_and_mtime_of_each_file(
     snap_dir = store._find_snapshot_dir(snapshot_id)
     assert snap_dir is not None
     recorded = json.loads((snap_dir / "manifest.json").read_text())["files"]
-    assert recorded["main.py"] == {"size": len("main.py\n"), "mtime": _SETTLED}
+    assert recorded["main.py"] == {
+        "size": len("main.py\n"),
+        "mtime": _SETTLED,
+        "ctime_ns": (workspace / "main.py").stat().st_ctime_ns,
+    }
+
+
+async def test_a_rewrite_that_keeps_the_size_and_the_mtime_makes_a_new_snapshot(
+    store: LocalFileSnapshotStore, workspace: Path
+) -> None:
+    """``rsync -t``, ``cp -p`` and editors that keep the mtime put the old size and mtime back; the ctime still moves."""
+    first = await _snapshot(store, workspace)
+    await asyncio.sleep(0.05)  # a rewrite inside the file system's timestamp tick would keep the ctime as well
+    main = workspace / "main.py"
+    main.write_text("MAIN.PY\n")  # as long as "main.py\n"
+    os.utime(main, (_SETTLED, _SETTLED))
+
+    second = await _snapshot(store, workspace)
+
+    assert second != first
+    snap_dir = store._find_snapshot_dir(second)
+    assert snap_dir is not None
+    assert (snap_dir / "files" / "main.py").read_text() == "MAIN.PY\n"
+
+
+async def test_a_manifest_without_ctime_is_copied_once_more_and_trusted_afterwards(
+    store: LocalFileSnapshotStore, workspace: Path
+) -> None:
+    first = await _snapshot(store, workspace)
+    snap_dir = store._find_snapshot_dir(first)
+    assert snap_dir is not None
+    manifest = json.loads((snap_dir / "manifest.json").read_text())
+    for recorded in manifest["files"].values():
+        del recorded["ctime_ns"]
+    (snap_dir / "manifest.json").write_text(json.dumps(manifest))
+
+    second = await _snapshot(store, workspace)
+    third = await _snapshot(store, workspace)
+
+    assert second != first
+    assert third == second
 
 
 async def test_a_write_between_the_scan_and_the_copy_shows_as_a_change_afterwards(

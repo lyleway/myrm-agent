@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -73,6 +74,35 @@ class TestUpdateEdgeCases:
     async def test_update_nonexistent_job(self, tool) -> None:
         result = await tool.ainvoke({"action": "update", "job_id": "nope"})
         assert "not found" in result
+
+    @pytest.mark.asyncio
+    async def test_update_of_a_job_removed_meanwhile_is_reported_as_not_found(
+        self, tool, manager: CronManager, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        job = await manager.create_job(
+            name="test",
+            job_type=JobType.AGENT,
+            schedule=Schedule(kind=ScheduleKind.INTERVAL, interval_ms=300_000),
+            prompt="check",
+        )
+        # The job is deleted between the lookup that finds it and the write that edits it.
+        monkeypatch.setattr(manager, "update_job", AsyncMock(return_value=None))
+        result = await tool.ainvoke({"action": "update", "job_id": job.id, "prompt": "new prompt"})
+        assert result == f"Task {job.id} not found."
+
+    @pytest.mark.asyncio
+    async def test_update_invalid_session_mode(self, tool, manager: CronManager) -> None:
+        job = await manager.create_job(
+            name="test",
+            job_type=JobType.AGENT,
+            schedule=Schedule(kind=ScheduleKind.INTERVAL, interval_ms=300_000),
+            prompt="check",
+        )
+        result = await tool.ainvoke({"action": "update", "job_id": job.id, "session_mode": "weekly"})
+        assert "Invalid session_mode 'weekly'" in result
+        stored = await manager.get_job(job.id)
+        assert stored is not None
+        assert stored.session_target == job.session_target
 
     @pytest.mark.asyncio
     async def test_update_invalid_expires_after(self, tool, manager: CronManager) -> None:

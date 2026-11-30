@@ -5,7 +5,8 @@
 
 [OUTPUT]
 - Pins that references past the limit are named to the model with an instruction to tell the user which
-  were skipped, reported once, and that the token-budget warnings only claim what actually happened
+  were skipped (and, when the list of names stops short, how many), reported once, and that the token-budget
+  warnings only claim what actually happened
 
 [POS]
 The pipeline reads at most `_MENTION_MAX_FILES` references per message. What it cannot read must stay
@@ -70,16 +71,36 @@ async def test_references_at_the_limit_report_nothing_omitted(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
-async def test_omitted_list_is_capped_while_the_count_stays_exact(tmp_path: Path) -> None:
+@pytest.mark.parametrize("beyond_the_list", [1, 10])
+async def test_a_partial_name_list_states_the_total_and_the_listed_count(tmp_path: Path, beyond_the_list: int) -> None:
     shown = mention_xml._MENTION_OMITTED_LABELS_SHOWN
-    omitted = shown + 10
+    omitted = shown + beyond_the_list
 
     context, _warnings, _tokens = await mention._build_mention_reference_context(
         _note_refs(tmp_path, _LIMIT + omitted), str(tmp_path)
     )
 
+    omitted_block = context.split("<omitted_references", 1)[1]
     assert f'omitted="{omitted}"' in context
-    assert context.split("<omitted_references", 1)[1].count("note_") == shown
+    assert omitted_block.count("note_") == shown
+    # The model usually reports the names it can see, so the sentence itself has to carry the total.
+    assert f"{omitted} references were not read" in omitted_block
+    assert f"only the first {shown} are listed" in omitted_block
+    assert omitted_block.index("Tell the user how many were skipped") < omitted_block.index(f"note_{_LIMIT}.txt")
+
+
+@pytest.mark.asyncio
+async def test_a_complete_name_list_is_not_reported_as_partial(tmp_path: Path) -> None:
+    shown = mention_xml._MENTION_OMITTED_LABELS_SHOWN
+
+    context, _warnings, _tokens = await mention._build_mention_reference_context(
+        _note_refs(tmp_path, _LIMIT + shown), str(tmp_path)
+    )
+
+    omitted_block = context.split("<omitted_references", 1)[1]
+    assert omitted_block.count("note_") == shown
+    assert "These references were not read" in omitted_block
+    assert "are listed" not in omitted_block
 
 
 @pytest.mark.asyncio

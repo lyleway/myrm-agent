@@ -8,11 +8,15 @@ would make interceptor-created snapshots invisible in Git environments.
 from __future__ import annotations
 
 from importlib import import_module
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 from httpx import ASGITransport
+from myrm_agent_harness.agent.file_snapshot.local_store import LocalFileSnapshotStore
+from myrm_agent_harness.agent.file_snapshot.restore_inbox import drain_restore_notifications
+from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 
 from tests.support.minimal_app import build_minimal_app
 
@@ -142,3 +146,35 @@ async def test_create_file_snapshot_propagates_store_error(
         )
 
     assert response.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_restore_with_the_file_copy_store_warns_the_agent_of_external_effects(
+    async_client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    """The file-copy store (used where git is absent) answers get_snapshot_info too, so the warning is not dropped."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "app.py").write_text("v1\n")
+    store = LocalFileSnapshotStore(storage_path=tmp_path / "local")
+    snapshot_id = await store.take_snapshot(
+        str(workspace), SnapshotTrigger.EXECUTE_TERMINAL, metadata={"external_effects": ["database"]}
+    )
+    (workspace / "app.py").write_text("v2\n")
+    drain_restore_notifications()
+
+    with patch(
+        "myrm_agent_harness.agent.file_snapshot.create_file_snapshot_store",
+        new_callable=AsyncMock,
+        return_value=store,
+    ):
+        response = await async_client.post(
+            "/api/v1/checkpoint/file-snapshot/restore",
+            json={"snapshot_id": snapshot_id},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    notice = drain_restore_notifications()
+    assert notice is not None
+    assert "database changes" in notice
