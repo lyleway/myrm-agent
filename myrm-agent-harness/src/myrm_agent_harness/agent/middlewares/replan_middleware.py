@@ -7,6 +7,7 @@ to the LLM for self-correction instead of crashing the agent loop.
 - agent.errors.fault_side::FaultSide, classify_tool_fault_side (POS: Deterministic fault-side attribution.  Pure functions — no I/O, no side effects.)
 - agent.resilience.error_recovery::ErrorSelfCorrectionGovernor (POS: Harness resilience engine to self-heal runtime errors and avoid catastrophic failures.)
 - agent.security.guards.loop_guard.suggestions.core::get_tool_suggestion (POS: Core functions and static suggestions for loop detection.)
+- agent.middlewares.terminal_errors::register_config_or_auth_error (POS: files the family category of a typed configuration, credential or launch failure for the circuit breaker)
 - core.security.model_directed_notes::SELF_CORRECTION_OPEN, ENGINE_LIMIT_OPEN (POS: the openings of the notes the replan loop appends to a tool error, so a person is shown only what precedes them)
 - utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
@@ -18,8 +19,9 @@ to the LLM for self-correction instead of crashing the agent loop.
 - get_replan_error_summary, get_max_consecutive_replan_errors: read-only views of those counters
 
 [POS]
-Dynamic replan loop: it answers a failed tool call before the executor reads the exception and counts failures per
-tool in one dict per run, so an unrelated success never resets a persistently failing tool's counter. The result's
+Dynamic replan loop: it answers a failed tool call before the executor reads the exception, so it counts failures per
+tool in one dict per run (an unrelated success never resets a persistently failing tool's counter) and files a typed
+configuration, credential or launch failure for the circuit breaker, which the executor never gets to file. The result's
 ``additional_kwargs`` carry only the ``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the
 right side and, once a tool has failed too often, the limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit
 from that field and not from the error text.
@@ -36,6 +38,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
 from myrm_agent_harness.agent.errors.fault_side import FaultSide, classify_tool_fault_side
+from myrm_agent_harness.agent.middlewares.terminal_errors import register_config_or_auth_error
 from myrm_agent_harness.core.security.model_directed_notes import ENGINE_LIMIT_OPEN, SELF_CORRECTION_OPEN
 from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 
@@ -187,6 +190,7 @@ class ReplanMiddleware(AgentMiddleware[Any, Any]):
         if isinstance(error, (GraphInterrupt, InterruptedError)):
             raise error
 
+        register_config_or_auth_error(error, tool_name)
         counters = _run_counters()
         attempts = counters.get(tool_name, 0) + 1
         counters[tool_name] = attempts

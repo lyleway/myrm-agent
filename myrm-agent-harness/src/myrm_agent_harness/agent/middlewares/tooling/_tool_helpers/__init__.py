@@ -12,16 +12,12 @@
 """
 
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.helpers import (
-    _CONFIG_OR_AUTH_FAMILY_BROWSER,
-    _CONFIG_OR_AUTH_FAMILY_SEARCH,
     NON_RETRYABLE_ERRORS,
-    TERMINAL_CONFIG_OR_AUTH,
     apply_validation_result,
     check_semantic_failure_retryable,
     check_tool_params_pii,
     check_tool_result_pii,
     check_trust_attenuation,
-    classify_terminal_error,
     format_tool_error,
     is_non_retryable,
     is_semantic_business_error,
@@ -41,16 +37,12 @@ from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.truncation impor
 
 __all__ = [
     "NON_RETRYABLE_ERRORS",
-    "TERMINAL_CONFIG_OR_AUTH",
-    "_CONFIG_OR_AUTH_FAMILY_BROWSER",
-    "_CONFIG_OR_AUTH_FAMILY_SEARCH",
     "apply_validation_result",
     "build_hook_failure_result",
     "check_semantic_failure_retryable",
     "check_tool_params_pii",
     "check_tool_result_pii",
     "check_trust_attenuation",
-    "classify_terminal_error",
     "emit_archive_restore_block_status",
     "emit_hook_failure_event",
     "extract_text_content",

@@ -128,10 +128,7 @@ async def test_tool_execution_middleware_pipeline_redaction() -> None:
     async def _failing_handler(call_req: object = None, **kwargs: object) -> str:
         raise RuntimeError(f"Sandbox runner crashed with token {_TEST_SECRET_GITHUB}")
 
-    with (
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None),
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors", return_value=set()),
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         try:
             tool_msg = await execute_with_retry(
                 req,

@@ -29,11 +29,11 @@
 
 ```
 工具抛出异常（ToolError / BrowserError / WebSearchError / Exception）
-    ↓  默认配置（EngineParams.enable_replan 为真）下 ReplanMiddleware 先接住（位于拦截器之内）：模型读到 str(e)，不经 format_for_llm()；见 ../middlewares/MIDDLEWARE_SYSTEM.md
+    ↓  默认配置（EngineParams.enable_replan 为真）下 ReplanMiddleware 先接住（位于拦截器之内）：模型读到 str(e)，不经 format_for_llm()；终端错误只登记类型化的配置、鉴权、启动失败（`register_config_or_auth_error`）；见 ../middlewares/MIDDLEWARE_SYSTEM.md
 tool_interceptor_middleware  ← 外层，执行器 execute_with_retry 在这里；除 Timeout 外的各步只在异常到得了执行器时运行（未挂 Replan，如评测执行器）
     │ Timeout 保护（asyncio.timeout）：bash/browser 120s, file 30s, 默认 60s；有无 Replan 都生效
     │ 智能重试（max_retries=1）：仅对瞬态错误，bash 不重试（不幂等）；错误历史记录：每次尝试的 attempt/error/elapsed_ms
-    │ format_tool_error(): 调用 format_for_llm() 协议；ToolError 分支：ToolMessage 带 error_category 与 error_hint（即 user_hint），network_blocked / sandbox_ro 登记终端错误
+    │ format_tool_error(): 调用 format_for_llm() 协议；ToolError 分支：ToolMessage 带 error_category 与 error_hint（即 user_hint）；终端错误登记（`register_terminal_error`，执行器的异常分支与 handle_execution_error 调用）：ToolError 声明的 network_blocked / sandbox_ro，以及类型化的配置、鉴权、启动失败
     │ 构建 ToolMessage(status="error", content=格式化后的错误文本)
     ↓
 event_handlers._handle_tool_result()  ← 事件转换层

@@ -230,10 +230,7 @@ async def test_a_wait_of_the_limit_comes_back_in_one_call_before_the_executor_de
     request = MagicMock()
     request.tool_call = {"name": BASH_PROCESS_TOOL_NAME, "id": "tc-1", "args": arguments}
     started = time.monotonic()
-    with (
-        patch(f"{_EXECUTOR}.get_event_logger", return_value=None),
-        patch(f"{_EXECUTOR}.get_terminal_errors", return_value=set()),
-    ):
+    with patch(f"{_EXECUTOR}.get_event_logger", return_value=None):
         message = await execute_with_retry(request, _handler, BASH_PROCESS_TOOL_NAME, "tc-1", allowed_domains=None)
 
     elapsed = time.monotonic() - started

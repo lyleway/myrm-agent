@@ -23,7 +23,7 @@ Verifies the full real path (no mocks on the guard chain itself):
    are site problems, not Myrm infrastructure).
 
 [INPUT]
-- agent.middlewares.tooling._tool_helpers::classify_terminal_error
+- agent.middlewares.terminal_errors::classify_terminal_error
 - agent.middlewares.tooling._tool_execution_lifecycle::handle_execution_error
 - agent.middlewares.tooling._circuit_breaker::check_circuit_breaker
 - agent.middlewares._session_context::reset_terminal_errors
@@ -43,11 +43,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from langchain_core.messages import ToolMessage
 
-from myrm_agent_harness.agent.middlewares.tooling._circuit_breaker import check_circuit_breaker
-from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
+from myrm_agent_harness.agent.middlewares.terminal_errors import (
     TERMINAL_CONFIG_OR_AUTH,
     classify_terminal_error,
 )
+from myrm_agent_harness.agent.middlewares.tooling._circuit_breaker import check_circuit_breaker
 from myrm_agent_harness.agent.security.terminal_error_registry import (
     TerminalErrorRegistry,
 )

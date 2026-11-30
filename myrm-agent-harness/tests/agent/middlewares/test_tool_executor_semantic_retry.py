@@ -50,10 +50,7 @@ class _Replies:
 def event_logger() -> Iterator[MagicMock]:
     logger = MagicMock()
     logger.log = AsyncMock()
-    with (
-        patch.object(tool_executor, "get_event_logger", return_value=logger),
-        patch.object(tool_executor, "get_terminal_errors", return_value=set()),
-    ):
+    with patch.object(tool_executor, "get_event_logger", return_value=logger):
         yield logger
 
 
