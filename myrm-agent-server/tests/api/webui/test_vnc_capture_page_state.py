@@ -9,7 +9,7 @@ import pytest
 from myrm_agent_harness.toolkits.browser.exceptions import AriaAcquisitionError
 from myrm_agent_harness.toolkits.browser.session import BrowserSession
 
-from app.api.webui.vnc_routes import _capture_page_state
+from app.api.webui.vnc_routes import _TRACE_CAPTURE_TIMEOUT_MS, _capture_page_state
 
 _TREE = '- button "Sign in" [ref=e5]'
 
@@ -39,7 +39,14 @@ async def test_returns_the_tree_and_url_of_the_active_page() -> None:
         tree, url = await _capture_page_state()
 
     assert (tree, url) == (_TREE, "https://example.com/login")
-    capture.assert_awaited_once_with(page, scope="interactive", compact=True, include_iframes=False, max_tokens=1500)
+    capture.assert_awaited_once_with(
+        page,
+        scope="interactive",
+        compact=True,
+        include_iframes=False,
+        max_tokens=1500,
+        timeout_ms=_TRACE_CAPTURE_TIMEOUT_MS,
+    )
 
 
 @pytest.mark.asyncio

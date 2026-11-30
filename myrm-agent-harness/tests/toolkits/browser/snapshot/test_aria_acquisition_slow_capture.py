@@ -40,6 +40,13 @@ class TestSlowCapture:
         assert message.startswith("ARIA capture took ")
         assert "(limit 10s)" in message
 
+    async def test_the_log_names_the_limit_the_caller_set(self, caplog: pytest.LogCaptureFixture) -> None:
+        with caplog.at_level(logging.WARNING, logger=aria_acquisition.logger.name):
+            await capture_scripted(ScriptedPage(self._TEXT, snapshot_delay_s=0.1), timeout_ms=3_000)
+
+        [message] = self._warnings(caplog)
+        assert "(limit 3s)" in message
+
     async def test_a_quick_capture_is_not_logged(self, caplog: pytest.LogCaptureFixture) -> None:
         with caplog.at_level(logging.WARNING, logger=aria_acquisition.logger.name):
             capture = await capture_scripted(ScriptedPage(self._TEXT))

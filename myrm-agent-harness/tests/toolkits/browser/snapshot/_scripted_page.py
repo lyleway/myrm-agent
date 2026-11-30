@@ -105,6 +105,7 @@ async def capture_scripted(
     include_bbox: bool = False,
     include_iframes: bool = True,
     max_tokens: int = 0,
+    timeout_ms: int | None = None,
 ) -> PageCapture:
     return await capture_page_snapshot(
         cast("Page", page),
@@ -114,4 +115,5 @@ async def capture_scripted(
         include_bbox=include_bbox,
         include_iframes=include_iframes,
         max_tokens=max_tokens,
+        timeout_ms=timeout_ms,
     )

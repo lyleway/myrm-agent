@@ -44,6 +44,24 @@ class TestDepth:
         assert page.snapshots == []
 
 
+class TestDeadline:
+    async def test_the_caller_sets_how_long_the_browser_may_take(self) -> None:
+        page = ScriptedPage("- document [ref=e1]")
+
+        await capture_scripted(page, timeout_ms=3_000)
+
+        assert page.snapshots[0][1]["timeout"] == 3_000
+
+    @pytest.mark.parametrize("timeout_ms", [0, -1])
+    async def test_a_deadline_that_is_not_positive_is_refused_before_the_page_is_asked(self, timeout_ms: int) -> None:
+        page = ScriptedPage("- document [ref=e1]")
+
+        with pytest.raises(ValueError, match="timeout_ms"):
+            await capture_scripted(page, timeout_ms=timeout_ms)
+
+        assert page.snapshots == []
+
+
 class TestFrames:
     _TEXT = '- iframe [ref=e1]:\n  - button "In frame" [ref=f1e1]\n- button "Outside" [ref=e2]'
 
