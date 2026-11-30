@@ -433,6 +433,8 @@ include = [
   "*/myrm_agent_harness/toolkits/code_execution/security/*",
   "*/myrm_agent_harness/toolkits/code_execution/env_probe.py",
   "*/myrm_agent_harness/toolkits/code_execution/platform.py",
+  "*/myrm_agent_harness/toolkits/code_execution/python_program.py",
+  "*/myrm_agent_harness/toolkits/code_execution/saved_script.py",
   "*/myrm_agent_harness/infra/sqlite_backup.py",
   "*/myrm_agent_harness/infra/tracing/*",
   "*/myrm_agent_harness/backends/skills/*",

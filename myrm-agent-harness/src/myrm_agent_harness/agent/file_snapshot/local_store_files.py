@@ -1,13 +1,16 @@
-"""Blocking file work of the file-copy snapshot store: the files a snapshot holds, what changed since, the copy back.
+"""Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what
+changed since, the copy back.
 
 [INPUT]
 - core.security.path::is_sensitive_file (POS: path security domain)
 - .types::FileChange (POS: One file's change between a snapshot and the workspace)
 
 [OUTPUT]
-DEFAULT_EXCLUDES, MAX_FILE_SIZE: the directories and the file size a snapshot leaves out.
-FileState, RecordedFile, scan_workspace: the files a snapshot would hold with the size and mtime each has now,
-    and the size and mtime a manifest recorded for one.
+DEFAULT_EXCLUDES, MAX_FILE_SIZE, MAX_FILE_COUNT: the directories, the file size and the file count a snapshot is
+    limited to.
+resolve_workspace: the directory a snapshot is taken of, or the reason it is refused.
+FileState, RecordedFile, scan_workspace: the files a snapshot would hold with the size, mtime and ctime each has now,
+    and the size, mtime and ctime a manifest recorded for one.
 unchanged_since: whether a scan equals the tree a stored manifest describes.
 changes_since: the deleted, modified and added files of a workspace against a manifest.
 copy_back: put the files a snapshot holds back over the workspace's.
@@ -67,6 +70,10 @@ DEFAULT_EXCLUDES: frozenset[str] = frozenset(
 # Max file size to snapshot (10 MB)
 MAX_FILE_SIZE = 10 * 1024 * 1024
 
+# Max number of files one snapshot holds: a workspace beyond it is refused, because scanning and copying it on every
+# turn would stall the turn it is meant to protect.
+MAX_FILE_COUNT = 50_000
+
 # A timestamp equal to the stored one proves nothing for a file written within the clock's granularity of the snapshot
 # (2 s on FAT): the file may have changed again with the same size under the same stamp.
 _TIMESTAMP_DOUBT_S = 2.0
@@ -75,15 +82,42 @@ _TIMESTAMP_DOUBT_S = 2.0
 class FileState(NamedTuple):
     size: int
     mtime: float
+    ctime_ns: int
 
 
 class RecordedFile(TypedDict):
     size: int
     mtime: float
+    ctime_ns: int
 
 
-def scan_workspace(workspace: Path) -> dict[str, FileState]:
-    """Every file a snapshot of ``workspace`` holds, keyed by its path relative to ``workspace``."""
+def _home_directory() -> Path | None:
+    try:
+        return Path.home().resolve()
+    except RuntimeError:  # the user running the process has no home directory
+        return None
+
+
+def resolve_workspace(working_dir: str) -> Path:
+    """The directory ``working_dir`` names; ``ValueError`` when a snapshot of it must be refused.
+
+    A missing directory has nothing to snapshot. The filesystem root and the home directory are not workspaces of a
+    turn: copying one would carry every file of the machine, or of the user, into snapshot storage.
+    """
+    workspace = Path(working_dir).expanduser().resolve()
+    if not workspace.is_dir():
+        raise ValueError(f"Workspace does not exist: {working_dir}")
+    if workspace == Path(workspace.anchor) or workspace == _home_directory():
+        raise ValueError(f"Refusing to snapshot root or home directory: {workspace}")
+    return workspace
+
+
+def scan_workspace(workspace: Path, max_files: int | None = None) -> dict[str, FileState]:
+    """Every file a snapshot of ``workspace`` holds, keyed by its path relative to ``workspace``.
+
+    With ``max_files`` the scan stops with ``ValueError`` at the first file beyond it, so a workspace too large to
+    snapshot is never walked to its end.
+    """
     found: dict[str, FileState] = {}
     for root, dirs, files in os.walk(workspace):
         # Filter excluded directories in-place
@@ -103,15 +137,19 @@ def scan_workspace(workspace: Path) -> dict[str, FileState]:
             except OSError:
                 continue
             if stat.st_size <= MAX_FILE_SIZE:
-                found[rel_path] = FileState(stat.st_size, stat.st_mtime)
+                found[rel_path] = FileState(stat.st_size, stat.st_mtime, stat.st_ctime_ns)
+                if max_files is not None and len(found) > max_files:
+                    raise ValueError(f"Workspace exceeds file count limit ({max_files})")
     return found
 
 
 def unchanged_since(current: Mapping[str, FileState], manifest: Mapping[str, object]) -> bool:
     """Whether ``current`` is the tree ``manifest`` describes.
 
-    The files are the same, each has the stored size and mtime, and none was written close enough to the snapshot
-    for an equal timestamp to hide a later write.
+    The files are the same, each has the stored size, mtime and ctime, and none was written close enough to the
+    snapshot for an equal timestamp to hide a later write. The kernel stamps ctime on every write, also on one that
+    puts the old size and mtime back (``rsync -t``, ``cp -p``, an editor that keeps mtime), so ctime catches what the
+    other two cannot. A manifest that recorded no ctime never matches: the tree is copied once more.
     """
     recorded = manifest.get("files")
     created_at = manifest.get("created_at")
@@ -122,13 +160,17 @@ def unchanged_since(current: Mapping[str, FileState], manifest: Mapping[str, obj
         meta = recorded[rel_path]
         if not isinstance(meta, dict) or state.mtime >= doubtful_from:
             return False
-        if meta.get("size") != state.size or meta.get("mtime") != state.mtime:
+        if (meta.get("size"), meta.get("mtime"), meta.get("ctime_ns")) != state:
             return False
     return True
 
 
 def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list[FileChange]:
-    """The deleted, modified and added files of ``workspace`` against the files a snapshot recorded."""
+    """The deleted, modified and added files of ``workspace`` against the files a snapshot recorded.
+
+    A file reads as modified by its mtime alone: a restore writes the recorded mtime back under a new ctime, so ctime
+    would report every restored file as modified.
+    """
     changes: list[FileChange] = []
     for rel_path, meta in recorded.items():
         current = workspace / rel_path

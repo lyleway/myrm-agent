@@ -1,9 +1,8 @@
 """No module of web_fetch may load the browser toolkit or a browser-driver package when it is imported.
 
-The tiers that need a real browser live in the ``myrm-fetch-engine`` add-on. A module-level import of
-``toolkits.browser`` (or of a driver package) anywhere in web_fetch would put 127 browser modules, and through
-them the driver packages, back on the import path of every web_fetch user. The package imports some of its modules
-lazily, so the probe imports all of them, not only what ``import web_fetch`` pulls in.
+A module-level import of ``toolkits.browser`` (or of a driver package) anywhere in web_fetch would put the whole
+browser toolkit, and through it the driver packages, on the import path of every web_fetch user. The package imports
+some of its modules lazily, so the probe imports all of them, not only what ``import web_fetch`` pulls in.
 
 [INPUT]
 - toolkits.web_fetch (POS: the package whose import chains are measured)

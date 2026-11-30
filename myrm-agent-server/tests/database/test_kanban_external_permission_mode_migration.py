@@ -1,9 +1,11 @@
 """A database made before a task's external agent could be let act unasked gains the column additively: every task it
 holds keeps asking, no row is rewritten and the migration can run again, whether the database is the live one or a
-restored older backup. A database whose ledger skipped the column statement gets the column from ``INDEX_STATEMENTS``."""
+restored older backup. A database whose ledger skipped the column statement gets the column from ``INDEX_STATEMENTS``;
+the repeat that finds the column already there is skipped, and the starts after it report nothing."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -152,3 +154,16 @@ async def test_create_indexes_leaves_a_database_that_has_the_column_untouched(
         model = await session.get(KanbanTaskModel, "t1")
         assert model is not None
         assert model.external_permission_mode == "allow_all"
+
+
+async def test_the_start_after_the_repeat_was_skipped_reports_nothing(
+    database: AsyncEngine, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The repeat finds the column already there and is skipped; the ledger keeps its checksum behind a mark.
+    await _create_indexes(database, monkeypatch, _FULL_INDEX_LIST[:_REPEATED_AT])
+    await _create_indexes(database, monkeypatch, _FULL_INDEX_LIST)
+
+    with caplog.at_level(logging.WARNING, logger="myrm_agent_harness.utils.db.migration_engine"):
+        await _create_indexes(database, monkeypatch, _FULL_INDEX_LIST)
+
+    assert "has been modified after being applied" not in caplog.text

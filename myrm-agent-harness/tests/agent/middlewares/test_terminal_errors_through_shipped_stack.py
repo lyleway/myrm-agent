@@ -10,6 +10,7 @@ of the run.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -85,7 +86,7 @@ async def _run(script: list[AIMessage], tools: list[BaseTool], engine: EnginePar
 
 
 @pytest.fixture(autouse=True)
-def _clean_session(tmp_path: Path):
+def _clean_session(tmp_path: Path) -> Iterator[None]:
     with shipped_session(tmp_path):
         yield
 

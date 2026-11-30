@@ -8,6 +8,7 @@ rules against the real npm shims in ``test_real_cli_windows_launch.py``.
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -18,6 +19,7 @@ from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import StartRefusedError, launch_argv
 from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode
+from tests.support.refused_lookups import refuse_lookups
 
 # The shims npm 10 writes, as they are on disk (``{target}``: what the shim runs, relative to the shim): for a command
 # whose file is a node script, and for one that is a program of its own (Claude Code ships an executable).
@@ -163,6 +165,16 @@ class TestWhereACommandIsFound:
 
         assert _launch("agent", [], {"PATH": f'"{tmp_path / "with space"}"', "PATHEXT": _PATHEXT}) == [str(shim)]
 
+    def test_a_directory_of_path_the_file_system_refuses_is_skipped(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        refused, readable = tmp_path / "refused", tmp_path / "readable"
+        _file(refused / "agent.exe")
+        shim = _file(readable / "agent.cmd")
+        refuse_lookups(monkeypatch, refused)
+
+        assert _launch("agent", ["--x"], _env(refused, readable)) == [str(shim), "--x"]
+
 
 class TestABatchFile:
     def test_started_with_arguments_cmd_exe_leaves_alone_it_is_started_as_itself(self, tmp_path: Path) -> None:
@@ -294,6 +306,47 @@ class TestAnNpmShim:
         assert _launch("agent", _SAFE, _env(bin_dir, tmp_path))[0] == str(shim)
         with pytest.raises(LaunchRefusedError):
             _launch("agent", ["a&b"], _env(bin_dir, tmp_path))
+
+    def test_a_script_the_file_system_refuses_makes_it_a_batch_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bin_dir = tmp_path / "prefix"
+        script = bin_dir / "node_modules" / "pkg" / "cli.js"
+        shim = _npm_shim(bin_dir, "agent", "node_modules\\pkg\\cli.js", script)
+        _file(tmp_path / "node.exe")
+        refuse_lookups(monkeypatch, script.parent)
+
+        assert _launch("agent", _SAFE, _env(bin_dir, tmp_path))[0] == str(shim)
+
+    def test_a_shim_the_file_system_refuses_to_read_is_a_batch_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bin_dir = tmp_path / "prefix"
+        shim = _npm_shim(bin_dir, "agent", "node_modules\\pkg\\cli.js", bin_dir / "node_modules" / "pkg" / "cli.js")
+        _file(tmp_path / "node.exe")
+        read_text = Path.read_text
+
+        def refuse_the_shim(path: Path, encoding: str | None = None, errors: str | None = None) -> str:
+            if path == shim:
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+            return read_text(path, encoding, errors)
+
+        monkeypatch.setattr(Path, "read_text", refuse_the_shim)
+
+        assert _launch("agent", _SAFE, _env(bin_dir, tmp_path))[0] == str(shim)
+        with pytest.raises(LaunchRefusedError):
+            _launch("agent", ["a&b"], _env(bin_dir, tmp_path))
+
+    def test_a_node_beside_the_shim_that_the_file_system_refuses_is_not_the_one_it_runs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bin_dir = tmp_path / "prefix"
+        _npm_shim(bin_dir, "agent", "node_modules\\pkg\\cli.js", bin_dir / "node_modules" / "pkg" / "cli.js")
+        beside = _file(bin_dir / "node.exe")
+        on_path = _file(tmp_path / "node.exe")
+        refuse_lookups(monkeypatch, beside)
+
+        assert _launch("agent", [], _env(bin_dir, tmp_path))[0] == str(on_path)
 
 
 class TestAnNpmShimOfANativeProgram:

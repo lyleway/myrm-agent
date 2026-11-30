@@ -7,11 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.core.backend_detector import (
-    BackendDetector,
-    DetectedBackend,
-    _is_executable,
-)
+from myrm_agent_harness.toolkits.acp.core.backend_detector import BackendDetector, DetectedBackend
 from myrm_agent_harness.toolkits.acp.drivers import known_backends
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning:unittest.mock")
@@ -161,101 +157,6 @@ class TestBackendDetectorDetect:
         assert first is not second
 
 
-class TestFindExecutable:
-    def test_finds_via_which(self) -> None:
-        detector = BackendDetector()
-        with patch("shutil.which", return_value="/usr/bin/claude"):
-            result = detector._find_executable("claude")
-        assert result == "/usr/bin/claude"
-
-    def test_falls_back_to_common_paths(self, tmp_path: Path) -> None:
-        """Test fallback to common paths when shutil.which returns None.
-
-        Uses subprocess isolation to avoid cross-test shutil.which state leakage
-        that occurs when claude CLI is installed on the system.
-        """
-        import subprocess
-        import sys
-
-        fake_bin = tmp_path / "claude"
-        fake_bin.touch()
-        fake_bin.chmod(0o755)
-
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                f"""
-import shutil
-shutil.which = lambda *a, **kw: None
-
-from myrm_agent_harness.toolkits.acp.core.backend_detector import BackendDetector
-import myrm_agent_harness.toolkits.acp.core.backend_detector as _mod
-from pathlib import Path
-
-_mod._common_paths = lambda: (Path("{tmp_path}"),)
-detector = BackendDetector()
-result = detector._find_executable("claude")
-print(result or "NONE")
-""",
-            ],
-            capture_output=True,
-            text=True,
-        )
-        assert result.returncode == 0, f"Subprocess failed: {result.stderr}"
-        assert result.stdout.strip() == str(fake_bin)
-
-    def test_falls_back_to_npm_global(self) -> None:
-        detector = BackendDetector()
-        with (
-            patch(
-                "shutil.which",
-                side_effect=lambda n: "/usr/bin/npm" if n == "npm" else None,
-            ),
-            patch(
-                "myrm_agent_harness.toolkits.acp.core.backend_detector._common_paths",
-                return_value=(),
-            ),
-            patch.object(detector, "_find_npm_global", return_value="/usr/lib/node/claude"),
-        ):
-            result = detector._find_executable("claude")
-        assert result == "/usr/lib/node/claude"
-
-    def test_returns_none_when_not_found(self) -> None:
-        detector = BackendDetector()
-        with (
-            patch("shutil.which", return_value=None),
-            patch(
-                "myrm_agent_harness.toolkits.acp.core.backend_detector._common_paths",
-                return_value=(),
-            ),
-            patch.object(detector, "_find_npm_global", return_value=None),
-        ):
-            assert detector._find_executable("nonexistent") is None
-
-
-class TestFindNpmGlobal:
-    def test_returns_none_when_npm_not_installed(self) -> None:
-        detector = BackendDetector()
-        with patch("shutil.which", return_value=None):
-            assert detector._find_npm_global("claude") is None
-
-    def test_finds_in_npm_bin(self, tmp_path: Path) -> None:
-        detector = BackendDetector()
-        npm_bin = tmp_path / "bin"
-        npm_bin.mkdir()
-        fake_npm = npm_bin / "npm"
-        fake_npm.touch()
-        fake_npm.chmod(0o755)
-        fake_claude = npm_bin / "claude"
-        fake_claude.touch()
-        fake_claude.chmod(0o755)
-
-        with patch("shutil.which", return_value=str(fake_npm)):
-            result = detector._find_npm_global("claude")
-        assert result == str(fake_claude)
-
-
 class TestGetVersion:
     """``_get_version`` runs the real executable, so the cases are real scripts."""
 
@@ -305,20 +206,6 @@ class TestGetVersion:
             probes.append(self._cli(directory, body))
 
         assert await BackendDetector()._versions(probes) == ["v", "v", "v"]
-
-
-class TestIsExecutable:
-    def test_executable_file(self, tmp_path: Path) -> None:
-        f = tmp_path / "script"
-        f.touch()
-        f.chmod(0o755)
-        assert _is_executable(f) is True
-
-    def test_non_executable_file(self, tmp_path: Path) -> None:
-        f = tmp_path / "data"
-        f.touch()
-        f.chmod(0o644)
-        assert _is_executable(f) is False
 
 
 class TestCacheCrossConversion:

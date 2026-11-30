@@ -1,4 +1,4 @@
-"""Chrome E2E (Lane-B): web_fetch normal-mode settings card.
+"""Chrome E2E (Lane-B): the web_fetch remote-fallback settings card.
 
 The live agent turn that reads a page through web_fetch_tool is ``test_web_fetch_live_turn_chrome_e2e.py``.
 """

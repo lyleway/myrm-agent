@@ -1,15 +1,16 @@
 """Retrieval toolkit — embedding, BM25, fusion, rerank and chunk splitting.
 
 [INPUT]
+- .bm25.tokenizer::preload_tokenizer (POS: BM25 tokenizer start-up preload)
 - .bm25_retrieval::bm25_retrieval (POS: BM25 sparse search)
 - .cjk_tokenizer::tokenize_cjk_bigram, build_cjk_* (POS: CJK tokenization for FTS and BM25)
-- .embedding::EmbeddingService (POS: vector embedding service)
+- .embedding::EmbeddingService, get_embedding_service (POS: vector embedding service)
 - .fusion_strategies::fuse_rrf_deterministic, RankedList, FusedHit, RecallDebug, SourceRank, SourceDebugStats (POS: rank fusion)
-- .reranker::RerankerService (POS: reranking service)
+- .reranker::RerankerService, RerankerConfig, get_reranker_service (POS: reranking service)
 - .splitter::TextChunker (POS: token-aware text splitter)
 
 [OUTPUT]
-- EmbeddingService, RerankerService, RerankerConfig, TextChunker, bm25_retrieval, CJK tokenizers, deterministic RRF fusion types
+- EmbeddingService, get_embedding_service, RerankerService, RerankerConfig, get_reranker_service, TextChunker, bm25_retrieval, preload_tokenizer, CJK tokenizers, deterministic RRF fusion types
 
 [POS]
 Retrieval toolkit public facade re-exporting key entrypoints; every attribute is imported on first access.

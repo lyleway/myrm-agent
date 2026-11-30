@@ -7,7 +7,7 @@ workspace file versioning and rollback capabilities.
 
 from __future__ import annotations
 
-from typing import Any, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from .types import FileDiff, FileSnapshotInfo, RestoreResult, SnapshotId, SnapshotTrigger
 
@@ -31,7 +31,7 @@ class FileSnapshotProtocol(Protocol):
         working_dir: str,
         trigger: SnapshotTrigger,
         description: str = "",
-        metadata: dict[str, Any] | None = None,
+        metadata: dict[str, object] | None = None,
     ) -> SnapshotId:
         """Take a snapshot of the current workspace state.
 
@@ -43,10 +43,14 @@ class FileSnapshotProtocol(Protocol):
             working_dir: Directory to snapshot
             trigger: What triggered the snapshot
             description: Optional human-readable description
-            metadata: Optional key-value metadata stored in commit trailer
+            metadata: Optional key-value metadata stored with the snapshot
 
         Returns:
             Snapshot ID for later reference; the latest snapshot's ID when the workspace has not changed since it
+
+        Raises:
+            ValueError: The workspace is missing, is the filesystem root or the home directory, or holds more files
+                than a snapshot may.
         """
         ...
 
@@ -57,7 +61,8 @@ class FileSnapshotProtocol(Protocol):
     ) -> RestoreResult:
         """Restore workspace to a snapshot state.
 
-        Automatically takes a pre-rollback snapshot before restoring.
+        Takes a pre-rollback snapshot before restoring and reports its ID in the result; a workspace that cannot be
+        snapshotted is restored without one.
 
         Args:
             snapshot_id: Snapshot to restore
@@ -92,6 +97,17 @@ class FileSnapshotProtocol(Protocol):
 
         Returns:
             List of snapshot info, newest first
+        """
+        ...
+
+    async def get_snapshot_info(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
+        """What was recorded with one snapshot: its trigger, description and metadata.
+
+        Args:
+            snapshot_id: Snapshot to look up
+
+        Returns:
+            The snapshot's info, or None when the snapshot is unknown
         """
         ...
 

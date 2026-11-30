@@ -19,7 +19,7 @@ in agent.context_management.infra, so we accept them via callback injection
 - stored_copy_capacity: how much text a stored copy holds, or None when no store is registered
 
 [POS]
-Toolkit-layer persistence helper for web_fetch_tool full-content mode only.
+Toolkit-layer persistence helper for the saved copy of what web_fetch_tool reads.
 """
 
 from __future__ import annotations

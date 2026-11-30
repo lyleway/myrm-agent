@@ -8,7 +8,7 @@ Shared runtime infrastructure for the ACP toolkit — cross-cutting mechanisms c
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | __init__.py | Package | Package marker with module overview; no public re-exports. | ✅ |
-| backend_detector.py | Core | Automatic detection of CLI agent backends (process-level dual cache + soft TTL + optional `refresh` bypass); versions and login states are asked concurrently, each through `probe.py`. | ✅ |
+| backend_detector.py | Core | Automatic detection of CLI agent backends (process-level dual cache + soft TTL + optional `refresh` bypass); a directory the user may not read holds nothing and never fails the detection; versions and login states are asked concurrently, each through `probe.py`. | ✅ |
 | probe.py | Core | `run_probe`: ask a CLI a short question (`--version`, `auth status`) with an exact environment, bounded in time and output, stdin closed, the whole process tree killed at the deadline. | ✅ |
 
 ## Module Dependencies

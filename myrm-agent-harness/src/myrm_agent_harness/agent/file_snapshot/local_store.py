@@ -5,13 +5,14 @@ Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snap
 
 [INPUT]
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
-- .local_store_files::scan_workspace, unchanged_since, changes_since, copy_back (POS: Blocking file work of the file-copy store: the files a snapshot holds, what changed since, the copy back)
+- .local_store_files::MAX_FILE_COUNT, resolve_workspace, scan_workspace, unchanged_since, changes_since, copy_back (POS: Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what changed since, the copy back)
 
 [OUTPUT]
 LocalFileSnapshotStore: file-copy snapshot store whose copy loop and diff walk both
 skip credential paths, so a snapshot never carries secrets out of the workspace.
-A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, and the
-file work of taking, restoring, diffing, listing, deleting and cleaning up snapshots runs in a worker thread.
+A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, a workspace
+it must not copy (missing, the filesystem root or home directory, too many files) is refused with ValueError, and the
+file work of taking, restoring, diffing, listing, reading, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
 Local filesystem-based file snapshot store. Copies the workspace excluding
@@ -28,12 +29,19 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
-from .local_store_files import RecordedFile, changes_since, copy_back, scan_workspace, unchanged_since
+from .local_store_files import (
+    MAX_FILE_COUNT,
+    RecordedFile,
+    changes_since,
+    copy_back,
+    resolve_workspace,
+    scan_workspace,
+    unchanged_since,
+)
 from .types import (
     FileDiff,
     FileSnapshotInfo,
@@ -91,11 +99,15 @@ class LocalFileSnapshotStore:
         working_dir: str,
         trigger: SnapshotTrigger,
         description: str = "",
-        metadata: dict[str, Any] | None = None,
+        metadata: dict[str, object] | None = None,
     ) -> SnapshotId:
         """Take a snapshot of the current workspace state.
 
         A workspace that has not changed since the latest snapshot is not copied again: that snapshot is returned.
+
+        Raises:
+            ValueError: The workspace is missing, is the filesystem root or the home directory, or holds more than
+                ``MAX_FILE_COUNT`` files.
         """
         return await asyncio.to_thread(self._take_snapshot_blocking, working_dir, trigger, description, metadata)
 
@@ -104,27 +116,23 @@ class LocalFileSnapshotStore:
         working_dir: str,
         trigger: SnapshotTrigger,
         description: str,
-        metadata: dict[str, Any] | None,
+        metadata: dict[str, object] | None,
     ) -> SnapshotId:
         # Taken before the scan: a file written after this instant never reads as already captured.
         created_at = time.time()
-        snapshot_id = f"fs_{uuid.uuid4().hex[:12]}_{int(created_at)}"
-        workspace = Path(working_dir).expanduser().resolve()
-        if not workspace.exists():
-            logger.warning("Workspace does not exist: %s", working_dir)
-            return snapshot_id
-
-        current = scan_workspace(workspace)
+        workspace = resolve_workspace(working_dir)
+        current = scan_workspace(workspace, MAX_FILE_COUNT)
         latest = self._latest_snapshot(working_dir)
         if latest is not None and unchanged_since(current, latest[1]):
             logger.debug("No changes since snapshot %s for %s, skipping", latest[0], working_dir)
             return latest[0]
 
+        snapshot_id = f"fs_{uuid.uuid4().hex[:12]}_{int(created_at)}"
         snap_dir = self._snapshot_dir(working_dir, snapshot_id)
         files_dir = snap_dir / "files"
         files_dir.mkdir(parents=True, exist_ok=True)
         try:
-            # The manifest keeps the size and mtime the scan saw: a write after the scan then shows as a change.
+            # The manifest keeps the size, mtime and ctime the scan saw: a write after the scan then shows as a change.
             copied: dict[str, RecordedFile] = {}
             for rel_path, state in current.items():
                 dst = files_dir / rel_path
@@ -134,7 +142,7 @@ class LocalFileSnapshotStore:
                 except OSError as e:
                     logger.debug("Skipping file %s: %s", rel_path, e)
                     continue
-                copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime)
+                copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime, ctime_ns=state.ctime_ns)
 
             manifest: dict[str, object] = {
                 "snapshot_id": snapshot_id,
@@ -203,7 +211,8 @@ class LocalFileSnapshotStore:
     ) -> RestoreResult:
         """Restore workspace to a snapshot state.
 
-        Takes a pre-rollback snapshot before restoring.
+        Takes a pre-rollback snapshot before restoring; a workspace that cannot be snapshotted (deleted, or grown
+        past the file limit) is restored without one.
         """
         plan = await asyncio.to_thread(self._load_restore_plan, snapshot_id)
         if isinstance(plan, str):
@@ -211,11 +220,15 @@ class LocalFileSnapshotStore:
 
         # Take pre-rollback snapshot (empty description: the PRE_ROLLBACK
         # trigger already conveys its meaning in the UI; no internal IDs here)
-        pre_rollback_id = await self.take_snapshot(
-            plan.working_dir,
-            SnapshotTrigger.PRE_ROLLBACK,
-            description="",
-        )
+        pre_rollback_id: SnapshotId | None = None
+        try:
+            pre_rollback_id = await self.take_snapshot(
+                plan.working_dir,
+                SnapshotTrigger.PRE_ROLLBACK,
+                description="",
+            )
+        except ValueError as e:
+            logger.warning("Restoring %s without a pre-rollback snapshot: %s", snapshot_id, e)
 
         wanted = set(files) if files else None
         paths = [rel_path for rel_path in plan.recorded_files if wanted is None or rel_path in wanted]
@@ -275,32 +288,39 @@ class LocalFileSnapshotStore:
         if not ws_dir.exists():
             return []
 
-        snapshots: list[FileSnapshotInfo] = []
-        for snap_dir in ws_dir.iterdir():
-            if not snap_dir.is_dir():
-                continue
-            manifest_path = snap_dir / "manifest.json"
-            if not manifest_path.exists():
-                continue
-            try:
-                with open(manifest_path, encoding="utf-8") as f:
-                    manifest = json.load(f)
-                snapshots.append(
-                    FileSnapshotInfo(
-                        snapshot_id=manifest["snapshot_id"],
-                        working_dir=manifest["working_dir"],
-                        trigger=SnapshotTrigger.from_stored(manifest["trigger"]),
-                        created_at=manifest["created_at"],
-                        file_count=manifest.get("file_count", 0),
-                        description=manifest.get("description", ""),
-                        metadata=manifest.get("metadata", {}),
-                    )
-                )
-            except Exception as e:
-                logger.warning("Failed to read snapshot manifest %s: %s", snap_dir, e)
-
+        snapshots = [info for snap_dir in ws_dir.iterdir() if (info := self._read_info(snap_dir)) is not None]
         snapshots.sort(key=lambda s: s.created_at, reverse=True)
         return snapshots[:limit]
+
+    async def get_snapshot_info(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
+        """What was recorded with one snapshot; None when it is unknown or its manifest is unreadable."""
+        return await asyncio.to_thread(self._get_snapshot_info_blocking, snapshot_id)
+
+    def _get_snapshot_info_blocking(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
+        snap_dir = self._find_snapshot_dir(snapshot_id)
+        return self._read_info(snap_dir) if snap_dir else None
+
+    @staticmethod
+    def _read_info(snap_dir: Path) -> FileSnapshotInfo | None:
+        """The snapshot a directory holds; None when it holds no manifest or an unreadable one."""
+        manifest_path = snap_dir / "manifest.json"
+        if not snap_dir.is_dir() or not manifest_path.exists():
+            return None
+        try:
+            with open(manifest_path, encoding="utf-8") as f:
+                manifest = json.load(f)
+            return FileSnapshotInfo(
+                snapshot_id=manifest["snapshot_id"],
+                working_dir=manifest["working_dir"],
+                trigger=SnapshotTrigger.from_stored(manifest["trigger"]),
+                created_at=manifest["created_at"],
+                file_count=manifest.get("file_count", 0),
+                description=manifest.get("description", ""),
+                metadata=manifest.get("metadata", {}),
+            )
+        except Exception as e:
+            logger.warning("Failed to read snapshot manifest %s: %s", snap_dir, e)
+            return None
 
     async def delete_snapshot(self, snapshot_id: SnapshotId) -> bool:
         """Delete a specific snapshot."""

@@ -57,7 +57,8 @@ class TestSpawn:
     ) -> None:
         monkeypatch.setattr(windows_launch, "IS_WIN", False)
         self._program(tmp_path, "agent.exe")
-        env = {**os.environ, "PATH": os.pathsep.join([str(tmp_path), os.environ["PATH"]]), "PATHEXT": ".EXE"}
+        # Only tmp_path is on PATH: a program called ``agent`` that the host happens to have must not be found.
+        env = {**os.environ, "PATH": str(tmp_path), "PATHEXT": ".EXE"}
 
         with pytest.raises(ProcessLaunchError, match="CLI executable not found: agent"):
             async with spawn_managed_process(["agent"], env=env, cwd=str(tmp_path)):
