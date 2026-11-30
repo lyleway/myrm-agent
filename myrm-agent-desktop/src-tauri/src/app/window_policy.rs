@@ -9,17 +9,22 @@
 //! - AppWindows: 应用窗口的现状（该窗口的应用有无托盘项、一共开着几个应用窗口）
 //! - on_close_requested: 按窗口标签、「关闭到托盘」设置与应用窗口现状给出处置
 //! - destroyed_stops_app: 该窗口被销毁时是否意味着应用退出
+//! - is_user_window: 窗口是否是用户还在用的从属窗口（会话窗与已安装应用的窗口）
+//! - drops_dock_icon: 主窗口藏进托盘后，macOS 是否该退成 Accessory（Dock 图标消失）
 //!
 //! [POS]
 //! 「关闭到托盘」与「窗口销毁即停机」承诺的是主窗口：设置文案只说"关闭主窗口时应用将在后台继续运行"。
 //! 会话窗、宠物层、应用窗、帷幕与审批高亮都是按需建、用完即销的从属窗口，被关闭就是被关闭——
 //! 若被拦成永不销毁的隐藏窗，会把 macOS 切成 Accessory（主窗口仍开着，Dock 图标却消失）；
 //! 若销毁被当作应用退出，会把前后端一并停掉。
-//! 唯一的例外是有托盘项的应用窗口：用户授权了它常驻，关闭只是藏起来（不碰 macOS 的激活策略，
-//! 主窗口的 Dock 图标不受影响），真正退出走托盘菜单的「退出应用」。
+//! 唯一的例外是有托盘项的应用窗口：用户授权了它常驻，关闭只是藏起来（主窗口开着时 Dock 图标不受影响），
+//! 真正退出走托盘菜单的「退出应用」。
 //! 主窗口在「关闭到托盘」关着时的关闭就是退出主进程，应用窗口因此一并消失，所以此时要先走退出确认。
+//! 主窗口藏进托盘时 macOS 退成 Accessory 会带走 Dock 图标与 Cmd+Tab 条目：此时若还有会话窗或应用窗开着，
+//! 它们仍在屏幕上却没有路回去，所以 Dock 图标留到最后一个这样的窗口消失为止。
 
 use crate::commands::app_surface::artifact_id_of;
+use crate::commands::session_window::is_session_label;
 
 const MAIN_WINDOW_LABEL: &str = "main";
 
@@ -69,9 +74,26 @@ pub(super) fn destroyed_stops_app(label: &str) -> bool {
     label == MAIN_WINDOW_LABEL
 }
 
+/// 用户还在用的从属窗口：会话窗与已安装应用的窗口。宠物层、帷幕与审批高亮是系统叠层，不算。
+// 只有 macOS 有 Dock，其他平台没有调用方。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(super) fn is_user_window(label: &str) -> bool {
+    is_session_label(label) || artifact_id_of(label).is_some()
+}
+
+/// 主窗口藏进托盘后，macOS 是否该退成 Accessory（Dock 图标与 Cmd+Tab 条目消失）。
+/// 主窗口或任一用户窗口还在用（可见或最小化）时 Dock 图标必须留着，否则这些窗口没有路回去。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(super) fn drops_dock_icon(main_in_use: bool, user_windows_in_use: usize) -> bool {
+    !main_in_use && user_windows_in_use == 0
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{destroyed_stops_app, on_close_requested, AppWindows, CloseAction};
+    use super::{
+        destroyed_stops_app, drops_dock_icon, is_user_window, on_close_requested, AppWindows,
+        CloseAction,
+    };
 
     const SECONDARY_LABELS: [&str; 7] = [
         "pet-surface",
@@ -156,6 +178,32 @@ mod tests {
                 "{label}"
             );
         }
+    }
+
+    #[test]
+    fn only_session_and_app_windows_count_as_windows_the_user_is_using() {
+        for label in ["session-42", "app-7"] {
+            assert!(is_user_window(label), "{label}");
+        }
+        for label in [
+            "main",
+            "pet-surface",
+            "privacy-curtain-1-0",
+            "visual-approval-overlay-0",
+            "session-",
+            "app-",
+        ] {
+            assert!(!is_user_window(label), "{label}");
+        }
+    }
+
+    #[test]
+    fn the_dock_icon_goes_only_when_nothing_the_user_is_using_is_left() {
+        assert!(drops_dock_icon(false, 0));
+        // 主窗口藏着、会话窗或应用窗还开着：Dock 图标是它们回去的唯一路。
+        assert!(!drops_dock_icon(false, 1));
+        assert!(!drops_dock_icon(true, 0));
+        assert!(!drops_dock_icon(true, 2));
     }
 
     #[test]

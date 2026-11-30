@@ -15,6 +15,13 @@ fn session_window_label(session_id: &str) -> String {
     format!("{SESSION_WINDOW_PREFIX}{session_id}")
 }
 
+/// 窗口标签是否属于会话窗。
+pub fn is_session_label(label: &str) -> bool {
+    label
+        .strip_prefix(SESSION_WINDOW_PREFIX)
+        .is_some_and(|id| !id.is_empty())
+}
+
 /// 会话窗口页面地址：产品页来源上的 `/<session_id>?mode=focused`。发布版的 `WebviewUrl::App`
 /// 会回落到壳页（壳页不自行跳转，Rust 也只导航主窗口），必须给出完整来源；会话 ID 经百分号编码，
 /// 逃不出所在路径段。

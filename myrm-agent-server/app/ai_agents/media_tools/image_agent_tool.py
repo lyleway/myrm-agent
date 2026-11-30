@@ -5,7 +5,7 @@
 - myrm_agent_harness.toolkits.llms.media_inputs::resolve_media_inputs (POS: the single reference resolver)
 - myrm_agent_harness.utils.mime_types::sniff_image_mime (POS: image container detection)
 - app.ai_agents.media_tools.input_policy::build_media_input_policy, keep_image_size (POS: reference-resolution policy and its size-keeping variant)
-- app.ai_agents.media_tools.result_announcement::announce_result (POS: tells the chat stream what generate and edit answered)
+- myrm_agent_harness.utils.runtime.progress_sink::announce_tool_result (POS: tells the chat stream what generate and edit answered)
 - app.ai_agents.media_tools.task_results (POS: shared error, started-tasks and status results)
 - app.ai_agents.media_tools.workspace_export::WorkspaceExporter (POS: copies a result's media into the workspace)
 - app.tasks.task_payload_crypto::seal_task_payload_secrets (POS: payload secret sealing)
@@ -39,10 +39,10 @@ from myrm_agent_harness.toolkits.llms.image.models import ImageGenerationConfig
 from myrm_agent_harness.toolkits.llms.media_inputs import MediaInputError, resolve_media_inputs
 from myrm_agent_harness.toolkits.llms.media_task_types import TASK_TYPE_IMAGE_GENERATE
 from myrm_agent_harness.utils.mime_types import sniff_image_mime
+from myrm_agent_harness.utils.runtime.progress_sink import announce_tool_result
 from pydantic import BaseModel, Field
 
 from app.ai_agents.media_tools.input_policy import build_media_input_policy, keep_image_size
-from app.ai_agents.media_tools.result_announcement import announce_result
 from app.ai_agents.media_tools.task_results import (
     MAX_WAIT_SECONDS,
     WAIT_SECONDS_DESCRIPTION,
@@ -198,7 +198,7 @@ def create_image_generation_tool(
             )
             for _ in range(n)
         ]
-        return await announce_result(
+        return await announce_tool_result(
             _TOOL_NAME,
             started_tasks_result(
                 TASK_TYPE_IMAGE_GENERATE,
@@ -242,7 +242,7 @@ def create_image_generation_tool(
             image_mime=sniff_image_mime(image),
             image_size_bytes=len(image),
         )
-        return await announce_result(_TOOL_NAME, await exporter.complete_json(answer) if exporter is not None else answer)
+        return await announce_tool_result(_TOOL_NAME, await exporter.complete_json(answer) if exporter is not None else answer)
 
     @tool(_TOOL_NAME, args_schema=ImageToolInput)
     async def image_tool(

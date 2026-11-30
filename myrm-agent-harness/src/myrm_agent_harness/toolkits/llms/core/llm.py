@@ -57,9 +57,9 @@ from myrm_agent_harness.toolkits.llms.transport import speaks_openai_body
 
 logger = logging.getLogger(__name__)
 
-# Explicit cache (Claude/Qwen): controlled by Pipeline ExplicitCacheProcessor
+# Explicit cache (Claude): controlled by Pipeline ExplicitCacheProcessor
 # via dynamic cache_control injection in message additional_kwargs.
-# OpenAI/DeepSeek/Gemini: rely on API auto-prefix cache, no explicit processing needed.
+# OpenAI/DeepSeek/Gemini/Qwen: rely on API auto-prefix cache, no explicit processing needed.
 
 _LOCAL_FIRST_EVENT_TIMEOUT = 300.0
 _LOCAL_INTER_CHUNK_TIMEOUT = 600.0
@@ -204,8 +204,8 @@ def create_chat_model(
 ) -> "TransportChatModel":
     """Unified factory for creating TransportChatModel instances across all providers.
 
-    Explicit cache (Claude/Qwen) is controlled by ExplicitCacheProcessor.
-    Implicit cache (OpenAI/DeepSeek/Gemini) relies on API auto-prefix cache.
+    Explicit cache (Claude) is controlled by ExplicitCacheProcessor.
+    Implicit cache (OpenAI/DeepSeek/Gemini/Qwen) relies on API auto-prefix cache.
 
     Args:
         model: Model identifier (e.g. "gpt-4o", "claude-3-opus").

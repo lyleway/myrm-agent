@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - lc_tool_call_to_openai_tool_call(): convert LangChain ToolCall to OpenAI format
-- convert_message_to_dict(): convert a LangChain message to the OpenAI dict format while preserving explicit message names (replays the signed thinking blocks an assistant message carries)
+- convert_message_to_dict(): convert a LangChain message to the OpenAI dict format while preserving explicit message names (replays the signed thinking blocks an assistant message carries; hands the message's prompt-cache marker to the wire as a ``cache_control`` copy)
 - convert_dict_to_message(): convert DictFormat message to LangChain BaseMessage (preserves reasoning_content for reasoning models and the signed thinking blocks of Anthropic-family answers; routes unsafe/truncated tool args to invalid_tool_calls, never to dispatchable tool_calls; HTML-decodes tool args only when asked, for xAI Grok)
 - _extract_citations(): extract unified citation format from provider annotations
 
@@ -145,6 +145,12 @@ def convert_message_to_dict(message: BaseMessage, *, wire_protocol: str | None =
         message_dict["name"] = message_name
     elif "name" in message.additional_kwargs:
         message_dict["name"] = message.additional_kwargs["name"]
+    # The context pipeline's cache breakpoint for this message. It is the one hand-over between the pipeline and the
+    # wires: each wire places it where its API reads a breakpoint, or drops it. A copy, so no wire can edit the
+    # pipeline's marker.
+    cache_marker = message.additional_kwargs.get("cache_control")
+    if isinstance(cache_marker, Mapping):
+        message_dict["cache_control"] = dict(cache_marker)
     return message_dict
 
 

@@ -60,6 +60,9 @@ from myrm_agent_harness.toolkits.browser.session.takeover import BrowserSessionT
 from myrm_agent_harness.toolkits.llms.adapters.chat_model import TransportChatModel
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_mixin import TransportChatModelAsyncMixin
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_stream_mixin import TransportChatModelAsyncStreamMixin
+from myrm_agent_harness.toolkits.llms.adapters.chat_model.cache_marker_recovery import (
+    TransportChatModelCacheMarkerMixin,
+)
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.message_mixin import TransportChatModelMessageMixin
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.sync_mixin import TransportChatModelSyncMixin
 
@@ -141,6 +144,13 @@ def test_chat_lite_llm_mixin_order_before_base_chat_model() -> None:
 def test_chat_lite_llm_async_methods_resolve_to_their_mixins(method: str, expected_owner: type[object]) -> None:
     owner = next(c for c in TransportChatModel.__mro__ if method in c.__dict__)
     assert owner is expected_owner
+
+
+@pytest.mark.architecture
+@pytest.mark.parametrize("method", ["_recover_cache_markers", "_drop_refused_cache_markers"])
+def test_chat_model_cache_marker_methods_resolve_to_their_mixin(method: str) -> None:
+    owner = next(c for c in TransportChatModel.__mro__ if method in c.__dict__)
+    assert owner is TransportChatModelCacheMarkerMixin
 
 
 _EXPECTED_SUBAGENT_EXECUTOR_MIXIN_MRO: tuple[type[object], ...] = (
