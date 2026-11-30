@@ -140,6 +140,20 @@ async def test_a_refused_key_ends_the_search_as_a_credential_failure(
     assert not context.retryable
 
 
+@pytest.mark.parametrize("provider", sorted(REFUSALS))
+async def test_the_model_is_told_the_key_was_refused_and_that_trying_again_will_not_help(
+    provider: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _network(monkeypatch, _answer(*REFUSALS[provider]))
+
+    with pytest.raises(AllQueriesFailedError) as raised:
+        await WebSearcher(_config(provider)).multi_query_parallel_search(["q"], 3)
+
+    told = raised.value.format_for_llm()
+    assert "Search service authentication failed" in told
+    assert "This error is not retryable" in told
+
+
 async def test_a_chain_whose_every_hop_refused_the_key_is_settled(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[str] = []
 
