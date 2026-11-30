@@ -1,8 +1,8 @@
 /**
- * The plan panel describes the plan of the chat the user has open.
+ * The plan panel describes the plan of the chat the user has open, and a turn's end leaves it alone.
  *
- * Real scenario: a goal turn runs in chat A while the user reads chat B. A's MESSAGE_END must not wipe the plan
- * steps B is showing. The terminal event clears the plan only of the chat that owns the ending turn.
+ * The plan is the list the agent reads again on its next turn, so MESSAGE_END keeps it on the panel whichever chat's
+ * turn ends: the panel changes only when the server serves a new plan, and the end of a turn asks for none.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +34,7 @@ vi.mock('@/lib/api', () => ({
   fetchWithTimeout: vi.fn(async () => ({ ok: true, json: async () => ({ plan: null }) })),
 }));
 
+import { fetchWithTimeout } from '@/lib/api';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import useChatStore from '@/store/useChatStore';
 import type { StreamHandlerState } from '../../types';
@@ -92,22 +93,24 @@ function streamOf(streamChatId: string): StreamCtx {
 
 describe('completionEvents plan scope', () => {
   beforeEach(() => {
+    vi.mocked(fetchWithTimeout).mockClear();
     usePlanStore.setState({ plan: makeActivePlan(), isLoading: false });
     useChatStore.setState({ chatId: OPEN_CHAT });
   });
 
-  it('clears the plan when the turn of the open chat ends', async () => {
+  it('keeps the unfinished plan when the turn of the open chat ends, and asks the server for nothing', async () => {
     await completionEvents(streamOf(OPEN_CHAT));
     await vi.dynamicImportSettled();
 
-    expect(usePlanStore.getState().plan).toBeNull();
+    expect(usePlanStore.getState().plan).toEqual(makeActivePlan());
+    expect(fetchWithTimeout).not.toHaveBeenCalled();
   });
 
   it('leaves the plan of the open chat alone when a background turn ends', async () => {
     await completionEvents(streamOf(BACKGROUND_CHAT));
     await vi.dynamicImportSettled();
 
-    expect(usePlanStore.getState().plan).not.toBeNull();
-    expect(usePlanStore.getState().plan?.goal).toBe('Plan of the open chat');
+    expect(usePlanStore.getState().plan).toEqual(makeActivePlan());
+    expect(fetchWithTimeout).not.toHaveBeenCalled();
   });
 });

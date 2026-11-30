@@ -1,8 +1,10 @@
 /**
  * The plan panel and the open chat describe the chat the user has open.
  *
- * Real scenario: a goal turn runs in chat A while the user reads chat B. A's terminal event (ERROR / AGENT_CANCELLED)
- * must not wipe the plan B is showing, and A's context overflow must not reset B's conversation.
+ * A turn that ends with ERROR or AGENT_CANCELLED leaves the plan on the panel, whichever chat it belongs to: the plan is
+ * what the agent reads on its next turn, and the end of a turn asks the server for no other. Real scenario for the
+ * open conversation: a goal turn runs in chat A while the user reads chat B, and A's context overflow must not reset
+ * B's conversation.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +16,11 @@ vi.mock('@/lib/inspector/releaseTurnInspectorControls', () => ({
   releaseTurnInspectorControls: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock('@/lib/api', () => ({
+  fetchWithTimeout: vi.fn(async () => ({ ok: true, json: async () => ({ plan: null }) })),
+}));
+
+import { fetchWithTimeout } from '@/lib/api';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import useChatStore from '@/store/useChatStore';
 import type { StreamHandlerState } from '../../types';
@@ -76,16 +83,21 @@ const terminalEvents = [
 
 describe('agentControlEvents plan scope', () => {
   beforeEach(() => {
+    vi.mocked(fetchWithTimeout).mockClear();
     usePlanStore.setState({ plan: makeActivePlan(), isLoading: false });
     useChatStore.setState({ chatId: OPEN_CHAT });
   });
 
-  it.each(terminalEvents)('clears the plan when the open chat ends with %s', async (_name, data) => {
-    await agentControlEvents(streamOf(OPEN_CHAT, data));
-    await vi.dynamicImportSettled();
+  it.each(terminalEvents)(
+    'keeps the unfinished plan when the open chat ends with %s, and asks the server for nothing',
+    async (_name, data) => {
+      await agentControlEvents(streamOf(OPEN_CHAT, data));
+      await vi.dynamicImportSettled();
 
-    expect(usePlanStore.getState().plan).toBeNull();
-  });
+      expect(usePlanStore.getState().plan).toEqual(makeActivePlan());
+      expect(fetchWithTimeout).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(terminalEvents)(
     'leaves the plan of the open chat alone when a background chat ends with %s',
@@ -93,7 +105,8 @@ describe('agentControlEvents plan scope', () => {
       await agentControlEvents(streamOf(BACKGROUND_CHAT, data));
       await vi.dynamicImportSettled();
 
-      expect(usePlanStore.getState().plan?.goal).toBe('Plan of the open chat');
+      expect(usePlanStore.getState().plan).toEqual(makeActivePlan());
+      expect(fetchWithTimeout).not.toHaveBeenCalled();
     },
   );
 });
@@ -103,7 +116,6 @@ describe('agentControlEvents context overflow reset scope', () => {
 
   beforeEach(() => {
     initializeChat.mockClear();
-    usePlanStore.setState({ plan: makeActivePlan(), isLoading: false });
     useChatStore.setState({ chatId: OPEN_CHAT, initializeChat });
   });
 

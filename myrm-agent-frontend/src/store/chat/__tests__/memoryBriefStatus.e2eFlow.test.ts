@@ -8,7 +8,6 @@ import type { StreamCtx } from '../messageStream/streamContext';
 
 const getChatDetailMock = vi.hoisted(() => vi.fn());
 const getMessagesMock = vi.hoisted(() => vi.fn());
-const clearActivePlanMock = vi.hoisted(() => vi.fn());
 const setAgentConfigMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/services/chat', () => ({
@@ -94,14 +93,12 @@ vi.mock('../messageStream/handlers/handlerDeps', () => ({
   useConfigStore: {
     getState: () => ({ enableCompletionSound: false, enableWebNotifications: false }),
   },
-  usePlanStore: { getState: () => ({ clearActivePlan: clearActivePlanMock }) },
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })),
   },
   playCompletionSound: vi.fn(() => false),
   dispatchPetSurfaceAwayCompletion: vi.fn(),
   releaseInspectorControls: vi.fn(),
-  isStreamForOpenChat: vi.fn(() => true),
   resolveStreamChatId: (state: { chatId?: string; messages?: Array<{ chatId?: string }> }) =>
     state.chatId?.trim() || state.messages?.[0]?.chatId?.trim() || '',
 }));

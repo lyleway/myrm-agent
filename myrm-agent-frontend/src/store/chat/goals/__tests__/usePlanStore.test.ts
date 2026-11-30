@@ -40,33 +40,7 @@ describe('usePlanStore', () => {
     });
   });
 
-  describe('clearActivePlan', () => {
-    it('clears plan when steps contain pending items', () => {
-      usePlanStore.setState({ plan: makePlan(['completed', 'pending']) });
-      usePlanStore.getState().clearActivePlan();
-      expect(usePlanStore.getState().plan).toBeNull();
-    });
-
-    it('clears plan when steps contain in_progress items', () => {
-      usePlanStore.setState({ plan: makePlan(['in_progress', 'completed']) });
-      usePlanStore.getState().clearActivePlan();
-      expect(usePlanStore.getState().plan).toBeNull();
-    });
-
-    it('preserves plan when all steps are completed/skipped', () => {
-      const plan = makePlan(['completed', 'skipped', 'completed']);
-      usePlanStore.setState({ plan });
-      usePlanStore.getState().clearActivePlan();
-      expect(usePlanStore.getState().plan).toEqual(plan);
-    });
-
-    it('is no-op when plan is null', () => {
-      usePlanStore.getState().clearActivePlan();
-      expect(usePlanStore.getState().plan).toBeNull();
-    });
-  });
-
-  describe('fetchPlan stale response guard', () => {
+  describe('fetchPlan', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
 
     beforeEach(async () => {
@@ -190,82 +164,16 @@ describe('usePlanStore', () => {
       expect(usePlanStore.getState().plan).toBeNull();
       expect(usePlanStore.getState().isLoading).toBe(false);
     });
-  });
 
-  describe('updateStepStatus', () => {
-    it('updates matching step status', () => {
-      usePlanStore.setState({
-        plan: makePlan(['pending', 'pending']),
-      });
+    it('shows the plan the server serves even when its revision is lower than the one on screen', async () => {
+      // A rollback or a deleted plan file restarts the numbering, so a lower revision is then the newer truth.
+      usePlanStore.setState({ plan: { ...makePlan(['in_progress']), revision: 5 } });
+      const restarted = { ...makePlan(['pending']), revision: 1 };
+      fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ plan: restarted }) });
 
-      usePlanStore.getState().updateStepStatus('step_0', 'completed');
-      expect(usePlanStore.getState().plan?.steps[0].status).toBe('completed');
-      expect(usePlanStore.getState().plan?.steps[1].status).toBe('pending');
-    });
+      await usePlanStore.getState().fetchPlan('chat-1');
 
-    it('does nothing when plan is null', () => {
-      usePlanStore.getState().updateStepStatus('step_0', 'completed');
-      expect(usePlanStore.getState().plan).toBeNull();
-    });
-
-    it('does nothing for non-matching step id when no revision is passed', () => {
-      usePlanStore.setState({ plan: makePlan(['pending']) });
-      usePlanStore.getState().updateStepStatus('nonexistent', 'completed');
-      expect(usePlanStore.getState().plan?.steps.some((s) => s.step_id === 'nonexistent')).toBe(true);
-    });
-
-    it('discards updates when incoming revision is older than store revision', () => {
-      const planWithRev = { ...makePlan(['in_progress']), revision: 5 };
-      usePlanStore.setState({ plan: planWithRev });
-
-      usePlanStore.getState().updateStepStatus('step_0', 'pending', 3);
-      expect(usePlanStore.getState().plan?.steps[0].status).toBe('in_progress');
-      expect(usePlanStore.getState().plan?.revision).toBe(5);
-    });
-
-    it('accepts updates when incoming revision is newer or equal', () => {
-      const planWithRev = { ...makePlan(['in_progress']), revision: 5 };
-      usePlanStore.setState({ plan: planWithRev });
-
-      usePlanStore.getState().updateStepStatus('step_0', 'completed', 6);
-      expect(usePlanStore.getState().plan?.steps[0].status).toBe('completed');
-      expect(usePlanStore.getState().plan?.revision).toBe(6);
-    });
-  });
-
-  describe('setPlan revision guard', () => {
-    it('discards stale plan with lower revision', () => {
-      const currentPlan = { ...makePlan(['in_progress']), revision: 3 };
-      const stalePlan = { ...makePlan(['pending']), revision: 1 };
-
-      usePlanStore.setState({ plan: currentPlan });
-      usePlanStore.getState().setPlan(stalePlan);
-
-      expect(usePlanStore.getState().plan).toEqual(currentPlan);
-    });
-
-    it('accepts newer plan with higher revision', () => {
-      const currentPlan = { ...makePlan(['in_progress']), revision: 3 };
-      const newerPlan = { ...makePlan(['completed']), revision: 4 };
-
-      usePlanStore.setState({ plan: currentPlan });
-      usePlanStore.getState().setPlan(newerPlan);
-
-      expect(usePlanStore.getState().plan).toEqual(newerPlan);
-    });
-
-    it('upserts new step when updateStepStatus receives unseen step_id', () => {
-      const planWithRev = { ...makePlan(['completed']), revision: 1 };
-      usePlanStore.setState({ plan: planWithRev });
-
-      usePlanStore.getState().updateStepStatus('step_new', 'in_progress', 2, 'Dynamically discovered subtask');
-      const updatedPlan = usePlanStore.getState().plan;
-      expect(updatedPlan?.revision).toBe(2);
-      expect(updatedPlan?.steps).toHaveLength(2);
-      const newStep = updatedPlan?.steps.find((s) => s.step_id === 'step_new');
-      expect(newStep).toBeDefined();
-      expect(newStep?.status).toBe('in_progress');
-      expect(newStep?.description).toBe('Dynamically discovered subtask');
+      expect(usePlanStore.getState().plan).toEqual(restarted);
     });
   });
 });
