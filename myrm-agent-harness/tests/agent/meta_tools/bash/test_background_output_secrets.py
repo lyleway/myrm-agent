@@ -183,9 +183,6 @@ async def test_a_key_block_cut_before_its_end_does_not_reach_the_model(jobs: lis
     assert not any(part in shown for part in _BODY)
 
 
-# This shape reaches the model today: neither the redaction engine nor the guardrail has a rule for it. The test states
-# what must hold; it fails as an unexpected pass the day a rule masks the shape, and the marker is then removed.
-@pytest.mark.xfail(strict=True, reason="no redaction rule covers this shape")
 @pytest.mark.asyncio
 async def test_the_end_of_a_key_block_whose_opening_line_left_the_window_does_not_reach_the_model(
     jobs: list[FakeProc],

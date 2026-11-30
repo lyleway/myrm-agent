@@ -3,15 +3,16 @@
 A key is found by what marks it, not by the name of a field, and it is masked whole whatever its length.  Four shapes
 carry a marker: an armored block (PEM, and the PGP block, which has the same two marker lines), a PuTTY key file
 (``Private-Lines: <n>`` and the lines under it), an age secret key (``AGE-SECRET-KEY-1`` and 58 characters), and the
-base64 of a PEM file (what a kubeconfig keeps in ``client-key-data``, or ``base64 key.pem`` prints).  Each shape is
-one forward scan of the text, so the cost is linear and no chunk window of ``bounded_replace`` is involved: no
-window boundary can cut a key.
+base64 of a PEM file (what a kubeconfig keeps in ``client-key-data``, or ``base64 key.pem`` prints).  A text that
+starts inside an armored block, the ``tail`` of a key file or the end of a long output, shows the last lines of the
+body and the end marker; those lines are masked too.  Each shape is one scan of the text, so the cost is linear and no
+chunk window of ``bounded_replace`` is involved: no window boundary can cut a key.
 
 [INPUT]
 - (none) — standard library only
 
 [OUTPUT]
-- ``_redact_private_keys(text)`` — mask every private key of a text, in each of the four shapes
+- ``_redact_private_keys(text)`` — mask every private key of a text, in each of its shapes
 - ``_redact_pem_block(block)`` — mask the body of one armored block and keep its two marker lines
 
 [POS]
@@ -65,6 +66,8 @@ def _apply_edits(text: str, edits: Iterable[_Edit]) -> str:
 # head of a long output, a window of a log or a file) has the header and the body but no end marker.
 _BLOCK_HEADER_RE = re.compile(r"-----BEGIN[A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 _BLOCK_FOOTER_RE = re.compile(r"-----END[A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
+# A line of an armored body: base64, or the ``=`` and four characters of the checksum a PGP block ends with.
+_ARMOR_BODY_LINE_RE = re.compile(r"=?[A-Za-z0-9+/]+={0,2}")
 
 _AGE_MARKER = "AGE-SECRET-KEY-1"
 _AGE_KEY_RE = re.compile(_AGE_MARKER + r"[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}")
@@ -95,6 +98,28 @@ def _armored_block_edits(text: str) -> Iterator[_Edit]:
             return
         yield header.start(), footer.end(), _redact_pem_block(text[header.start() : footer.end()])
         pos = footer.end()
+
+
+def _tail_edits(text: str) -> Iterator[_Edit]:
+    """The body lines above an end marker whose header is not in the text; the marker stays.
+
+    A text that starts inside a key shows the last lines of the body, then the end marker on a line of its own.  The
+    lines of base64 (or the checksum line of a PGP block) right above such a marker are that body.  The end marker of
+    a block masked above it has the mask above it, which is no base64, so it takes nothing.
+    """
+    for footer in _BLOCK_FOOTER_RE.finditer(text):
+        line_start = text.rfind("\n", 0, footer.start()) + 1
+        line_end = text.find("\n", footer.end())
+        if text[line_start : len(text) if line_end == -1 else line_end].strip(" \t\r") != footer.group():
+            continue
+        top = line_start
+        while top > 0:
+            above = text.rfind("\n", 0, top - 1) + 1
+            if _ARMOR_BODY_LINE_RE.fullmatch(text[above : top - 1].removesuffix("\r")) is None:
+                break
+            top = above
+        if top < line_start:
+            yield top, line_start, f"{_KEY_BODY_MASK}\n"
 
 
 def _base64_lines_end(text: str, pos: int, limit: int) -> int:
@@ -166,6 +191,7 @@ def _redact_private_keys(text: str) -> str:
     """
     if "PRIVATE KEY" in text:
         text = _apply_edits(text, _armored_block_edits(text))
+        text = _apply_edits(text, _tail_edits(text))
     if _AGE_MARKER in text:
         text = _AGE_KEY_RE.sub(f"AGE-SECRET-KEY-{_KEY_BODY_MASK}", text)
     if _PUTTY_MARKER in text:
