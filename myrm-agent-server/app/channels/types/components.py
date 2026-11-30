@@ -6,7 +6,7 @@
 [OUTPUT]
 - ActionButton, QuickReply, SelectMenu, ComponentRow: Interactive components
 - ToolStep: Tool execution step
-- render_components_as_text, render_quick_replies_as_text: Plain-text fallback rendering (English and Chinese locales)
+- render_components_as_text, render_quick_replies_as_text: Plain-text fallback rendering (English and Chinese locales; ``links=False`` leaves link buttons out for a route whose text is read aloud)
 - METADATA_SYSTEM_LINKS_KEY: Outbound metadata key naming the links a text fallback wrote into the content
 
 [POS]
@@ -107,7 +107,7 @@ class ToolStep:
     detail: str | None = None
 
 
-def render_components_as_text(components: tuple[ComponentRow, ...], *, locale: str = "en") -> str:
+def render_components_as_text(components: tuple[ComponentRow, ...], *, locale: str = "en", links: bool = True) -> str:
     """Render interactive components as plain-text fallback.
 
     Used by routes that cannot show native interactive components. A link button becomes
@@ -120,6 +120,8 @@ def render_components_as_text(components: tuple[ComponentRow, ...], *, locale: s
         locale: Language code for text rendering ("en" or "zh"). Defaults to "en"
             for framework-level internationalization compliance. Business layer can
             override via ``OutboundMessage.metadata["locale"]``.
+        links: Write link buttons. ``False`` for a route whose text is read aloud, where a link is noise:
+            link buttons then write nothing, like a button that only carries an ``action_id``.
 
     Returns:
         Formatted text listing the links and options; empty when nothing in the rows can be shown as text.
@@ -128,7 +130,7 @@ def render_components_as_text(components: tuple[ComponentRow, ...], *, locale: s
     for row in components:
         for comp in row:
             if isinstance(comp, ActionButton):
-                if comp.url:
+                if comp.url and links:
                     lines.append(f"• {comp.label} → {comp.url}")
             elif isinstance(comp, SelectMenu):
                 opts = ", ".join(o.label for o in comp.options)

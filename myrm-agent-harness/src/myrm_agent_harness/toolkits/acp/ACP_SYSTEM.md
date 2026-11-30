@@ -531,7 +531,7 @@ acp/
 9. **依赖面小**：标准库 + 可选依赖 `agent-client-protocol` + 可选 Node 工具链
 10. **并发受控**：RuntimePool Semaphore
 11. **框架/业务可替换**：RuntimeBackend、CliSessionStore 等 Protocol 注入点明确
-12. **全链路取消，不留孤儿**：CancellationToken 通过 ContextVar 传播，用户取消 → `cancel_hook` 在一个轮询周期内触发 → pool.cancel() → backend.cancel() → 进程组终止（SIGTERM → 宽限 → SIGKILL），不依赖外部 Agent 是否还在输出（含提示词尚未被 CLI 读走的时候，见「委派取消传播」）；回合生成器由 aclosing 收尾，超时、异常与消费方提前放弃同样停掉存活进程
+12. **全链路取消，不留孤儿**：CancellationToken 通过 ContextVar 传播，用户取消 → `cancel_hook` 在一个轮询周期内触发 → pool.cancel() → backend.cancel() → 进程组终止（SIGTERM → 宽限 → SIGKILL），不依赖外部 Agent 是否还在输出（含提示词尚未被 CLI 读走的时候，见「委派取消传播」）；回合生成器由 aclosing 收尾，超时、异常与消费方提前放弃同样停掉存活进程；停止在宽限期内再被取消（事件循环关闭就是这样）时，所有停止阶梯（`ManagedProcess`、ACP 停滞 agent 经 `toolkits/code_execution/session/process_tree.py::kill_process_tree` 的有界停止、Node 工具链安装的 `toolchains/manager.py::_stop_group`）立即补发 SIGKILL，忽略 SIGTERM 的进程不留下，`kill_process_tree` 列后代与等幸存者也不占默认线程池，线程池忙或已关闭时停止照样发出
 13. **双层 Max Turns 安全护栏**：Layer 1（CLI 原生上限）让支持的 CLI 自行停止并如实报告，Layer 2（delegate_tool 工具调用计数）只兜底没有原生上限的后端
 14. **Agent 能力描述**：description 注入 tool description，帮助 LLM 在多 Agent 场景下做出正确的委派决策
 15. **MCP 注入能力守卫**：`supports_mcp` 在 `RuntimePool` 层统一校验，避免向不支持的 ACP 后端注入 MCP 导致 session 崩溃；直接调用 `CliRuntime` 与入站 ACP Server（`agent/acp`）的 host MCP 均显式告警，防御路径零静默降级；没有交出的 Server 一律以 `mcp_not_attached` 状态更新告知宿主
@@ -541,7 +541,6 @@ acp/
 - ACP 的拒绝没有携带理由的位置，人写的拒绝理由只有 Claude Code 收得到
 - 宿主进程自身被强杀时，已启动的外部 CLI 进程不在清理保证内
 - 会话续接与原生轮次上限只覆盖 Claude（Codex 的续接走线程）；其他 CLI 按配置原样启动
-- 停止的宽限期内再被取消（事件循环关闭就是这样）时，只有 `ManagedProcess` 的停止立即补发 SIGKILL；ACP 停滞 agent 的有界停止（`runtime/acp/stalled_agent.py::end_agent` 经 `toolkits/code_execution/session/process_tree.py::kill_process_tree`）与 Node 工具链安装的停止（`toolchains/manager.py::_stop_group`）不补发，忽略 SIGTERM 的进程会留下（用忽略 SIGTERM 的子进程实测：宽限期内取消停止后子进程仍在，不取消则宽限期后被 SIGKILL 结束）
 - 停止的宽限期内被取消时立即补发 SIGKILL，也截断了服从 SIGTERM 但收尾慢的 Agent：收尾要 1.5 s 的假 Agent，事件循环在停止开始 0.5 s 后关闭，被立即结束、收尾没做完（不补发 SIGKILL 时它在 3.4 s 内自行收尾完成）；换来的是忽略 SIGTERM 的 Agent 与脱离进程组的子进程不再留下（不补发时 2/2 留下，补发时 0/2）。没有再加宽限：宽限要在宿主关闭路径上多等、长度没有依据，立即 SIGKILL 的关闭时间有上界；Codex 的 rollout 被 SIGKILL 后能否 `thread/resume` 没有测过，没有证据说明截断会损坏数据，也没有证据说明宽限必要
 - 根进程先于停止退出（包括 CLI 崩溃）时，`ManagedProcess.terminate` 因它已退出直接返回，它留在进程组里的后台后代不再收到信号：用退出前在后台留下一个 `sleep` 的假 Agent 实测，`close()` 后 `sleep` 仍在，3/3；根进程还活着的对照 0/3；真实 CLI 是否留下没有量
 

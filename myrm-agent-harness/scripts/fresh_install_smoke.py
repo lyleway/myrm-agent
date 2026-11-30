@@ -6,14 +6,14 @@ the wrong extra, a module the wheel leaves out, or an import that works only bec
 This installs the wheel the way a user of the framework does and delegates through its public surface
 (``myrm_agent_harness.api.delegation``) twice. Without extras: the surface imports, a turn to a CLI agent streams its
 answer, and a turn to an ACP agent says which extra to install. With the ``acp`` extra: the stub agent's answer
-streams and the turn ends, the agent is told which host is talking to it, and the host's own permission broker decides
-whether the agent's edit happens.
+streams and the turn ends, the agent is told which host is talking to it, the host's own permission broker decides
+whether the agent's edit happens, and the delegation example of the README runs as written against the stub agent.
 
 Usage:
     uv build --wheel --out-dir dist-smoke && python scripts/fresh_install_smoke.py dist-smoke/*.whl
 
 [INPUT]
-- argv: the wheel; ``uv`` on PATH; ``tests/toolkits/acp/_mock_acp_agent.py`` (the stub agent)
+- argv: the wheel; ``uv`` on PATH; ``tests/toolkits/acp/_mock_acp_agent.py`` (the stub agent); ``README.md``
 
 [OUTPUT]
 - main(): exit 0 when both phases behave; otherwise the failing phase and what its driver printed
@@ -33,6 +33,7 @@ from pathlib import Path
 
 _HARNESS_ROOT = Path(__file__).resolve().parent.parent
 _STUB_AGENT = _HARNESS_ROOT / "tests" / "toolkits" / "acp" / "_mock_acp_agent.py"
+_README = _HARNESS_ROOT / "README.md"
 _DRIVER = Path(__file__).with_name("fresh_install_smoke_driver.py")
 _STEP_TIMEOUT_SECONDS = 600
 
@@ -71,7 +72,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if installed.returncode != 0:
                 print(f"fresh-install smoke: installing {requirement} failed\n{installed.stderr}", file=sys.stderr)
                 return 1
-            driven = _run([python, "-I", _DRIVER, phase, _STUB_AGENT], workdir)
+            driven = _run([python, "-I", _DRIVER, phase, _STUB_AGENT, _README], workdir)
             if driven.returncode != 0:
                 print(f"fresh-install smoke: {phase} failed\n{driven.stdout}{driven.stderr}", file=sys.stderr)
                 return 1
