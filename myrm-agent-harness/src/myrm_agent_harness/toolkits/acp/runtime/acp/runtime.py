@@ -388,6 +388,11 @@ class AcpRuntime(BaseRuntime):
         raise RuntimeError(reason)
 
     def _classify_failure(self, exc: Exception) -> AcpError | None:
+        if isinstance(exc, ConnectionError):
+            # The SDK fails the request in flight this way when the agent's stdio closes under it: the process is gone,
+            # and the next turn starts it again (``is_alive`` is false), as it does for a CLI or app server that crashed.
+            message = f"Agent '{self._name}' stopped while it was working: {exc}"
+            return AcpError(AcpErrorCode.PROCESS_CRASHED, message, retryable=True)
         try:
             from acp import RequestError
         except ImportError:
