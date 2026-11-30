@@ -39,22 +39,23 @@ pub fn quit_copy(zh: bool, app_windows: usize) -> QuitCopy {
         QuitCopy {
             title: "退出 MyrmAgent",
             message: format!(
-                "退出后，{app_windows} 个应用窗口将关闭，它们的托盘项与快捷键也会消失。"
+                "退出后，{app_windows} 个应用窗口将关闭，对应的托盘项与快捷键也会消失。"
             ),
             quit: "退出",
             cancel: "取消",
         }
     } else {
-        let (count, noun) = if app_windows == 1 {
-            ("1".to_string(), "app window")
+        // The pronoun and noun after "along with" must agree with the window count.
+        let message = if app_windows == 1 {
+            "Quitting closes 1 app window, along with its tray item and shortcuts.".to_string()
         } else {
-            (app_windows.to_string(), "app windows")
+            format!(
+                "Quitting closes {app_windows} app windows, along with their tray items and shortcuts."
+            )
         };
         QuitCopy {
             title: "Quit MyrmAgent",
-            message: format!(
-                "Quitting closes {count} {noun}, along with their tray items and shortcuts."
-            ),
+            message,
             quit: "Quit",
             cancel: "Cancel",
         }
@@ -127,6 +128,18 @@ mod tests {
         assert!(quit_copy(true, 3).message.contains("3 个应用窗口"));
         assert!(quit_copy(false, 3).message.contains("3 app windows"));
         assert!(quit_copy(false, 1).message.contains("1 app window,"));
+    }
+
+    #[test]
+    fn the_english_message_agrees_in_number_with_the_window_count() {
+        assert_eq!(
+            quit_copy(false, 1).message,
+            "Quitting closes 1 app window, along with its tray item and shortcuts."
+        );
+        assert_eq!(
+            quit_copy(false, 2).message,
+            "Quitting closes 2 app windows, along with their tray items and shortcuts."
+        );
     }
 
     #[test]
