@@ -14,11 +14,10 @@ the native program), and any other batch file only with arguments that ``cmd.exe
 - LaunchRefusedError: a batch file that cannot be given its arguments as they are
 
 [POS]
-The one step between a configured command and CreateProcess, shared by every runtime that starts an agent. Off Windows
-it returns the command line unchanged. An npm shim is recognised only when the file is exactly what npm writes for a
-node script or for a native program, and what it runs is there, so a shim of any other shape is judged as the batch
-file it is. A path the file system refuses to answer for counts as not there, so an unreadable directory of PATH never
-keeps a command in a later one from starting.
+The one step between a configured command and CreateProcess, shared by every runtime that starts an agent: off Windows
+the command line is unchanged, and on Windows an npm shim is recognised only when it is exactly what npm writes and what
+it runs is there, so a shim of any other shape is judged as the batch file it is. A path the file system refuses to
+answer for counts as not there, so an unreadable directory of PATH never keeps a command in a later one from starting.
 """
 
 from __future__ import annotations

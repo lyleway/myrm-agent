@@ -7,7 +7,8 @@
 
 [OUTPUT]
 - refuse_lookups: from now on ``os.stat`` raises ``PermissionError(EACCES)`` for the given paths and for everything
-  below them, and ``os.path.isfile`` / ``isdir`` answer through it on every host
+  below them (a bytes path is judged by its text, a file descriptor is never refused), and ``os.path.isfile`` /
+  ``isdir`` answer through it on every host
 
 [POS]
 Lets a test pin "an entry the user may not read is skipped, not raised" on every host, without file modes: a user with
@@ -31,11 +32,16 @@ def refuse_lookups(monkeypatch: pytest.MonkeyPatch, *paths: Path) -> None:
     real_stat = os.stat
 
     def stat(
-        path: str | os.PathLike[str], *, dir_fd: int | None = None, follow_symlinks: bool = True
+        path: int | str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        *,
+        dir_fd: int | None = None,
+        follow_symlinks: bool = True,
     ) -> os.stat_result:
-        text = os.fspath(path)
-        if any(text == entry or text.startswith(entry + os.sep) for entry in refused):
-            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), text)
+        # A file descriptor names no path, so nothing about it can be refused.
+        if not isinstance(path, int):
+            text = os.fsdecode(path)
+            if any(text == entry or text.startswith(entry + os.sep) for entry in refused):
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), text)
         return real_stat(path, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
 
     monkeypatch.setattr(os, "stat", stat)

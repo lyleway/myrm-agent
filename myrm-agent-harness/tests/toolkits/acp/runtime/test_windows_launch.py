@@ -8,6 +8,7 @@ rules against the real npm shims in ``test_real_cli_windows_launch.py``.
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -316,6 +317,25 @@ class TestAnNpmShim:
         refuse_lookups(monkeypatch, script.parent)
 
         assert _launch("agent", _SAFE, _env(bin_dir, tmp_path))[0] == str(shim)
+
+    def test_a_shim_the_file_system_refuses_to_read_is_a_batch_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        bin_dir = tmp_path / "prefix"
+        shim = _npm_shim(bin_dir, "agent", "node_modules\\pkg\\cli.js", bin_dir / "node_modules" / "pkg" / "cli.js")
+        _file(tmp_path / "node.exe")
+        read_text = Path.read_text
+
+        def refuse_the_shim(path: Path, encoding: str | None = None, errors: str | None = None) -> str:
+            if path == shim:
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+            return read_text(path, encoding, errors)
+
+        monkeypatch.setattr(Path, "read_text", refuse_the_shim)
+
+        assert _launch("agent", _SAFE, _env(bin_dir, tmp_path))[0] == str(shim)
+        with pytest.raises(LaunchRefusedError):
+            _launch("agent", ["a&b"], _env(bin_dir, tmp_path))
 
     def test_a_node_beside_the_shim_that_the_file_system_refuses_is_not_the_one_it_runs(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
