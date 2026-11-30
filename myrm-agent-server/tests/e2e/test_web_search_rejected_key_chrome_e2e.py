@@ -28,7 +28,7 @@ from tests.support.chrome_skill_hooks_composer import agent_bound, drive_chat_tu
 from tests.support.chrome_skill_hooks_live_e2e import new_agent_chat, setup_auto_approving_agent  # noqa: E402
 from tests.support.chrome_skill_hooks_observe import stored_messages  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
-from tests.support.refusing_search_provider import KEY, RefusingSearchProvider  # noqa: E402
+from tests.support.search_provider_standins import KEY, RefusingSearchProvider  # noqa: E402
 from tests.support.web_fetch_chat_e2e import panel_text, read_reply_row  # noqa: E402
 
 _SYSTEM_PROMPT = "You are a helpful assistant. Use web_search_tool when asked to look something up."

@@ -174,6 +174,30 @@ async def test_a_chain_whose_every_hop_refused_the_key_is_settled(monkeypatch: p
     assert is_config_or_auth_context(raised.value.primary_context)
 
 
+async def test_a_refused_key_hands_the_search_to_the_next_provider_which_serves_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The refusal ends only its own hop: the chain goes on and the next provider's answer is the search result."""
+    asked: list[str] = []
+    served = {"items": [{"title": "Served", "link": "https://example.com/served", "snippet": "second provider"}]}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.host)
+        if request.url.host == _BRAVE_HOST:
+            return _answer(*REFUSALS["brave"])(request)
+        return httpx.Response(200, json=served, request=request)
+
+    _network(monkeypatch, answer)
+    hops = [_config("brave"), _config("google_pse")]
+    searcher = WebSearcher(SearchServiceConfig(search_service="brave", api_key="brave-key", provider_chain=hops))
+
+    [(_, documents, failure)] = await searcher.multi_query_parallel_search(["q"], 3)
+
+    assert asked == [_BRAVE_HOST, "www.googleapis.com"]
+    assert failure is None
+    assert [document.metadata.get("url") for document in documents] == ["https://example.com/served"]
+
+
 @pytest.mark.parametrize(
     ("provider", "status", "body"),
     [

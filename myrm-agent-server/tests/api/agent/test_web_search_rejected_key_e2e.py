@@ -2,7 +2,7 @@
 
 [INPUT]
 - POST /api/v1/agents/agent-stream with the BASIC model (POS: the whole server path, real provider calls, the real web_search tool)
-- tests.support.refusing_search_provider (POS: a Brave-shaped search API on loopback that refuses the key the user saved)
+- tests.support.search_provider_standins (POS: a Brave-shaped search API on loopback that refuses the key the user saved)
 
 [OUTPUT]
 - test_a_model_whose_search_key_is_refused_does_not_ask_the_provider_again: the provider is asked once for each question of the model's first search and never after it
@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 
 from tests.api.agent.utils import check_e2e_errors
 from tests.support.real_model_workspace_turns import new_chat, perform_agent_stream, tool_message_texts
-from tests.support.refusing_search_provider import KEY, RefusingSearchProvider, route_search_through
+from tests.support.search_provider_standins import KEY, RefusingSearchProvider, route_search_through
 from tests.support.test_secrets import resolve_test_env
 
 pytestmark = [
