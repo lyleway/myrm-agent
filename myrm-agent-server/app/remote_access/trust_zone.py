@@ -5,7 +5,8 @@ alone. Reverse proxies and Cloudflare Tunnel terminate locally (127.0.0.1) while
 the request is effectively public — ``AdmissionPath.PUBLIC_INGRESS`` captures that.
 
 [POS]
-Resolve AdmissionPath / TrustZone from request headers and ingress URL.
+Resolve AdmissionPath / TrustZone from request headers and ingress URL. A request the relay connector forwarded
+(``RELAY``) is remote-exposed whatever Host or forwarding headers it carries.
 """
 
 from __future__ import annotations
@@ -34,6 +35,12 @@ _CHANNEL_PROVIDER_WEBHOOK_V1_RE = re.compile(
 )
 
 
+# Set by this machine's relay connector on every request it forwards to the local WebUI. The relay's reported phone
+# address and its host are untrusted text, so the marker (not a header heuristic) is what classifies the request.
+RELAY_INGRESS_HEADER = "x-myrm-ingress"
+RELAY_INGRESS_VALUE = "relay"
+
+
 class AdmissionPath(str, Enum):
     """How the HTTP/WebSocket request reached agent-server."""
 
@@ -41,6 +48,7 @@ class AdmissionPath(str, Enum):
     LAN_DIRECT = "lan_direct"
     TAILSCALE_DIRECT = "tailscale_direct"
     PUBLIC_INGRESS = "public_ingress"
+    RELAY = "relay"
     REMOTE_BIND = "remote_bind"
     CHANNEL = "channel"
     SANDBOX_CP = "sandbox_cp"
@@ -142,6 +150,12 @@ def _is_local_forwarded_header(value: str) -> bool:
     return True
 
 
+def _is_relayed(headers: Mapping[str, str]) -> bool:
+    return any(
+        key.lower() == RELAY_INGRESS_HEADER and value.strip().lower() == RELAY_INGRESS_VALUE for key, value in headers.items()
+    )
+
+
 def _is_nextjs_local_dev_proxy(headers: Mapping[str, str]) -> bool:
     """Loopback requests with only local X-Forwarded-Host (Next.js dev rewrite)."""
     forwarded_host_local = False
@@ -184,6 +198,11 @@ def resolve_admission_path(
         return AdmissionPath.CHANNEL
 
     loopback = is_loopback_ip(client_ip)
+    # Before every host and forwarding heuristic below: a relay on a private address, or a phone address the relay
+    # reports as 127.0.0.1, must not read as the local machine.
+    if loopback and _is_relayed(headers):
+        return AdmissionPath.RELAY
+
     private_net = is_private_network_ip(client_ip)
     tailscale_peer = is_tailscale_ip(client_ip)
     public_host = is_public_host(host_header)

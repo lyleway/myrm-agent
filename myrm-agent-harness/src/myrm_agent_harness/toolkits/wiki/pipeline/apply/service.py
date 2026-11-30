@@ -3,6 +3,7 @@
 [INPUT]
 - ..handlers.apply_mutation_to_content (POS: narrow-write transforms)
 - ..publication.route_concept_publication (POS: deterministic publish routing gate)
+- ..publication.vault_lock (POS: per-vault lock shared with draft approval)
 - ..core.structure::WikiStructure (POS: vault paths)
 - ..retrieval.indexer::WikiIndexer (POS: FTS/Qdrant upsert)
 
@@ -16,9 +17,6 @@ staged as pending drafts for human review (fail-closed publish gate).
 """
 
 from __future__ import annotations
-
-import asyncio
-from pathlib import Path
 
 from myrm_agent_harness.toolkits.wiki.core.canonical_registry import (
     build_canonical_index,
@@ -46,10 +44,10 @@ from myrm_agent_harness.toolkits.wiki.pipeline.publication import (
     PublicationDecision,
     PublicationOrigin,
     route_concept_publication,
+    vault_lock,
 )
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 
-_VAULT_LOCKS: dict[str, asyncio.Lock] = {}
 _SETTINGS_ONLY_OPS = frozenset({WikiApplyOp.REPLACE_FULL_DOCUMENT})
 _CHAT_FORBIDDEN_OPS = frozenset(
     {
@@ -58,15 +56,6 @@ _CHAT_FORBIDDEN_OPS = frozenset(
         WikiApplyOp.APPEND_TIMELINE,
     }
 )
-
-
-def _vault_lock(base_dir: Path) -> asyncio.Lock:
-    key = str(base_dir.resolve())
-    lock = _VAULT_LOCKS.get(key)
-    if lock is None:
-        lock = asyncio.Lock()
-        _VAULT_LOCKS[key] = lock
-    return lock
 
 
 def _read_existing_content(structure: WikiStructure, concept_name: str) -> str | None:
@@ -95,7 +84,7 @@ async def apply_wiki_mutation(
             "Chat wiki capture must use POST /wiki/compound; direct publish is forbidden.",
         )
 
-    async with _vault_lock(structure.base_dir):
+    async with vault_lock(structure.base_dir):
         canonical_index = build_canonical_index(structure)
         concept_name = request.concept_name.strip()
 

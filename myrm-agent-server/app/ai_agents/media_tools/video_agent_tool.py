@@ -2,7 +2,7 @@
 - myrm_agent_harness.toolkits.llms.video.video_engine::VideoGenerationTools (POS: provider listing)
 - myrm_agent_harness.toolkits.llms.video.async_video_engine::AsyncVideoGenerationTools (POS: video task enqueue)
 - myrm_agent_harness.toolkits.llms.video::VideoGenerationConfig, get_registry (POS: engine config and provider registry)
-- app.ai_agents.media_tools.result_announcement::announce_result (POS: tells the chat stream what generate answered)
+- myrm_agent_harness.utils.runtime.progress_sink::announce_tool_result (POS: tells the chat stream what generate answered)
 - app.ai_agents.media_tools.task_results (POS: shared error, started-tasks and status results)
 - app.ai_agents.media_tools.video_schema::build_video_input_schema (POS: provider-pruned tool input model)
 - app.ai_agents.media_tools.workspace_export::WorkspaceExporter (POS: copies a result's media into the workspace)
@@ -30,8 +30,8 @@ from langchain_core.tools import BaseTool, tool
 from myrm_agent_harness.toolkits.llms.media_task_types import TASK_TYPE_VIDEO_GENERATE
 from myrm_agent_harness.toolkits.llms.video import VideoGenerationConfig, VideoGenerationTools, get_registry
 from myrm_agent_harness.toolkits.llms.video.async_video_engine import AsyncVideoGenerationTools
+from myrm_agent_harness.utils.runtime.progress_sink import announce_tool_result
 
-from app.ai_agents.media_tools.result_announcement import announce_result
 from app.ai_agents.media_tools.task_results import (
     media_task_status_result,
     media_task_store,
@@ -121,7 +121,7 @@ def create_video_generation_tool(
             agent_id=agent_id,
             chat_id=chat_id,
         )
-        return await announce_result(
+        return await announce_tool_result(
             _TOOL_NAME,
             started_tasks_result(
                 TASK_TYPE_VIDEO_GENERATE,

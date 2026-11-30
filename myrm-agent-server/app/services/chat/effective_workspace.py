@@ -16,8 +16,8 @@
 Single resolution order for chat workspace directories: the chat's own isolated copy, then project bind path,
 then chat.workspace_dir, then optional JIT chat_{id} sandbox. The isolated copy comes first because it is the
 chat's answer to the project folder it was cut from: a project-bound chat would otherwise never work in it. A stored
-path that is or contains a protected root (home, ``/``) is skipped, so data bound before the workspace path policy
-existed cannot hand the sandbox write access to it. The checks that read the file system run on a worker thread,
+path that is or contains a protected root (home, ``/``) is skipped whenever it is read, so a persisted value never
+hands the sandbox write access to it, whatever wrote it. The checks that read the file system run on a worker thread,
 because the callers are request handlers whose event loop serves every other chat.
 """
 

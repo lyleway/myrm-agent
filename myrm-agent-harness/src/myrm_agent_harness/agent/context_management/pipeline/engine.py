@@ -145,7 +145,7 @@ def create_default_pipeline(
     10. PostCompactionRereadProcessor — re-read recently modified files after compaction
     11. NormalizeProcessor — content normalization (clean empty lines, newlines)
     12. MediaResolverProcessor — resolve URL references to base64 (just before LLM call)
-    13. ExplicitCacheProcessor — explicit cache (Claude/Qwen only, auto-detected)
+    13. ExplicitCacheProcessor — explicit cache (Claude only, auto-detected)
 
     External data security isolation is handled by the tool layer (content_boundary module),
     not duplicated in the pipeline layer.

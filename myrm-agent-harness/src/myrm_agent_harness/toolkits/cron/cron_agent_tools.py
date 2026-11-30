@@ -17,6 +17,7 @@ lives in ``cron_agent_params.py`` and the per-action work in ``cron_agent_action
 - toolkits.cron.cron_agent_timezone::resolve_timezone (POS: cron_manage_tool 的时区契约)
 - toolkits.cron.manager_port::CronManagerPort (POS: the manager operations the cron agent tools and the heartbeat call)
 - toolkits.cron.types::DeliveryConfig (POS: cron 数据模型)
+- utils.runtime.progress_sink::announce_tool_result (POS: pushes a tool's result into the chat stream as its tool_end)
 
 [OUTPUT]
 - enter_cron_execution_context: Mark the current async context as running inside a cron job execution.
@@ -25,6 +26,7 @@ lives in ``cron_agent_params.py`` and the per-action work in ``cron_agent_action
 
 [POS]
 Agent tool for scheduled task management: the ``cron_manage`` tool declaration, the cron-execution guard and blueprint / CSV argument resolution.
+An ``add`` or an ``update`` also announces its reply to the chat stream: the message's task card is read from it.
 """
 
 from __future__ import annotations
@@ -57,12 +59,18 @@ from myrm_agent_harness.toolkits.cron.cron_agent_actions import (
 from myrm_agent_harness.toolkits.cron.cron_agent_params import _parse_csv_tuple
 from myrm_agent_harness.toolkits.cron.cron_agent_timezone import resolve_timezone
 from myrm_agent_harness.toolkits.cron.types import DeliveryConfig
+from myrm_agent_harness.utils.runtime.progress_sink import announce_tool_result
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.cron.manager_port import CronManagerPort
 
 _IN_CRON_EXECUTION: ContextVar[bool] = ContextVar("_in_cron_execution", default=False)
 _CRON_EXECUTION_MUTATING_ACTIONS = frozenset({"add", "update", "remove", "run", "pause", "resume"})
+
+# The chat store and the stream collector read the task card from the ``tool_end`` announced under this name.
+_CRON_TOOL = "cron_manage_tool"
+# The card shows the record of a task that was just added or updated; the other actions answer with other shapes.
+_CARD_ACTIONS = frozenset({"add", "update"})
 
 
 def enter_cron_execution_context() -> Token[bool]:
@@ -121,7 +129,7 @@ def create_cron_tools(
 
     tool_description = resolve_cron_tool_description(description_locale)
 
-    @tool("cron_manage_tool", description=tool_description)
+    @tool(_CRON_TOOL, description=tool_description)
     async def cron_manage(
         action: Literal["add", "list", "update", "remove", "run", "pause", "resume", "blueprints"],
         prompt: str = "",
@@ -273,6 +281,7 @@ def create_cron_tools(
         handler = dispatch.get(action)
         if not handler:
             return f"Unknown action: {action}"
-        return await handler()
+        reply = await handler()
+        return await announce_tool_result(_CRON_TOOL, reply) if action in _CARD_ACTIONS else reply
 
     return [cron_manage]

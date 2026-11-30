@@ -44,9 +44,10 @@ def build_allowed_hosts(
     public_ingress_base_url: str,
     *,
     tunnel_public_url: str = "",
+    relay_url: str = "",
 ) -> frozenset[str]:
     allowed = {"localhost", "127.0.0.1", "::1"}
-    for url in (public_ingress_base_url, tunnel_public_url):
+    for url in (public_ingress_base_url, tunnel_public_url, relay_url):
         hostname = _hostname_from_url(url)
         if hostname:
             allowed.add(hostname)
@@ -111,11 +112,12 @@ class HostAllowlistMiddleware(BaseHTTPMiddleware):
         if trust_zone == TrustZone.REMOTE_EXPOSED.value and is_public_host(host_header):
             return await call_next(request)
 
+        from app.remote_access.relay import get_relay_manager
         from app.remote_access.tunnel_manager import get_tunnel_manager
 
         public_url = await get_public_ingress_base_url()
         tunnel_url = get_tunnel_manager().status().public_url
-        allowed = build_allowed_hosts(public_url, tunnel_public_url=tunnel_url)
+        allowed = build_allowed_hosts(public_url, tunnel_public_url=tunnel_url, relay_url=get_relay_manager().relay_url())
         if is_allowed_host(host_header, allowed):
             return await call_next(request)
 

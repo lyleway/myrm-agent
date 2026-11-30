@@ -4,6 +4,8 @@
 - core.security.path::is_sensitive_file, is_evidence_readonly_file (POS: single source of truth for sensitive-file and read-only-evidence rules, shared with the file tools)
 - core.security.path.pattern::first_matching_pattern (POS: shared path-pattern matcher)
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
+- core.security.shell_operands::script_operands, Operands (POS: Shared reading of the file-naming words of a shell script)
+- toolkits.code_execution.security.shell_command_readings::command_readings (POS: The texts the shell command rule tables are matched against, bounded)
 - agent.middlewares._session_context::get_protected_paths (POS: ContextVar for Goal-scoped protected patterns)
 - utils.errors::ToolError (POS: Agent tool error with format_for_llm protocol)
 
@@ -17,10 +19,12 @@ writes only, mirroring the ``VIEW`` bypass in the file-tool validators, so readi
 source file or a report stays possible. Write intent is derived from the command
 itself (write commands, redirect targets, copy/sync destinations, tar direction,
 output flags, script interpreters) rather than from a fixed verb list, because the
-same verb reads in one position and writes in another. Inline ``sh -c`` / ``bash -c``
-scripts are unwrapped and rescanned, and commit messages and ``echo``/``printf``
-literals are stripped first, so neither a protected path hidden one quoting level
-down nor prose that merely names a credential decides the outcome.
+same verb reads in one position and writes in another. The words are read the way the
+shell reads them (``core.security.shell_operands``: quotes, escapes, redirections and
+braces resolved), from the command line and from every script it hands to a shell
+(``sh -c``, ``eval``, ``$(...)``), and commit messages and ``echo``/``printf`` literals
+are stripped first, so neither a protected path hidden one quoting level down nor prose
+that merely names a credential decides the outcome.
 """
 
 from __future__ import annotations
@@ -29,10 +33,11 @@ import logging
 import re
 from collections.abc import Iterator, Sequence
 
-from myrm_agent_harness.agent.meta_tools.bash._security.shell_parse import extract_shell_c_payload
 from myrm_agent_harness.core.security.path import is_evidence_readonly_file, is_sensitive_file
 from myrm_agent_harness.core.security.path.pattern import first_matching_pattern
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.core.security.shell_operands import Operands, script_operands
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import command_readings
 
 logger = logging.getLogger(__name__)
 
@@ -42,17 +47,9 @@ _SENSITIVE_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Shell metacharacters that end one command word. A path operand is delimited by
-# one of these, so splitting on them yields the same words the shell would.
-_SHELL_WORD_SEPARATORS = re.compile(r"[\s\"'|<>;()`&]")
-
 # A word carrying a URI scheme names a remote resource, not a file on this
 # machine, so its path component is out of scope for the local file rules.
 _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*://")
-
-# ``sh -c "sh -c '...'"`` nests arbitrarily deep in principle; the cap keeps the
-# unwrap loop bounded on a self-referential payload.
-_MAX_NESTED_SHELL_DEPTH = 4
 
 # Commands that can change a file. Only these make the immutable and
 # Goal-scoped rules below apply; a command that merely names a protected path
@@ -149,36 +146,6 @@ def _strip_benign_text_literals_for_sensitive_check(command: str) -> str:
     return cleaned
 
 
-def _iter_command_words(command: str) -> Iterator[str]:
-    """Yield each shell word of *command* that could name a filesystem path.
-
-    Splits on shell metacharacters so that redirections (``>``, ``>>``) and
-    pipes separate words the same way the shell does. Quoted spans keep their
-    contents together, so a path written as ``"vault/secrets.json"`` survives
-    as one word instead of being cut at the quote.
-    """
-    word: list[str] = []
-    quote: str | None = None
-    for char in command:
-        if quote is not None:
-            if char == quote:
-                quote = None
-            else:
-                word.append(char)
-            continue
-        if char in "\"'":
-            quote = char
-            continue
-        if _SHELL_WORD_SEPARATORS.search(char):
-            if word:
-                yield "".join(word)
-                word.clear()
-            continue
-        word.append(char)
-    if word:
-        yield "".join(word)
-
-
 def _is_protected_path_word(word: str) -> bool:
     """Return True when *word* names a credential or key file on this machine.
 
@@ -228,15 +195,14 @@ def _is_tar_write(words: Sequence[str]) -> bool:
     return False
 
 
-def _is_write_command(script: str) -> bool:
-    """Return True when *script* can modify a file on disk.
+def _is_write_command(script: str, words: Sequence[str]) -> bool:
+    """Return True when *script*, whose commands run with *words*, can modify a file on disk.
 
     Three shapes count: a command name that writes (``cp``, ``rm``, ``tee``, …),
     a redirection or in-place edit operator, and a copy/sync tool whose final
     operand is a destination. Anything else — ``ls``, ``cat``, ``grep``, and a
     read-only ``tar c`` — only reads, so the immutable-path rules do not apply.
     """
-    words = list(_iter_command_words(script))
     if not words:
         return False
     if words[0] in _WRITE_COMMANDS or any(word in _WRITE_COMMANDS for word in words):
@@ -295,29 +261,22 @@ def _matches_immutable_path(word: str) -> bool:
     return first_matching_pattern(word, get_protected_paths()) is not None
 
 
-def _find_sensitive_path(command: str) -> str | None:
+def _find_sensitive_path(command: str, scripts: Sequence[tuple[str, Operands]]) -> str | None:
     """Return the first sensitive path *command* touches, else None.
 
-    Inline ``sh -c`` / ``bash -c`` scripts are unwrapped and rescanned so a
-    protected path cannot be hidden one quoting level down. The bare-credential
-    alternation is kept as a second opinion: it recognises filenames such as
-    ``id_rsa`` that carry no dot or separator, which the path-shaped test above
-    cannot see.
+    *scripts* pairs each command line to judge (the line itself and every script it hands to a shell, so a protected
+    path cannot be hidden one quoting level down) with its operands. Credentials are looked for in every word,
+    heredoc text included; the immutable rules only in the words of a command that writes. The bare-credential
+    alternation is kept as a second opinion: it recognises filenames such as ``id_rsa`` that carry no dot or
+    separator, which the path-shaped test above cannot see.
     """
-    scripts = [command]
-    for _ in range(_MAX_NESTED_SHELL_DEPTH):
-        nested = [payload for payload in map(extract_shell_c_payload, scripts) if payload]
-        if not nested:
-            break
-        scripts.extend(nested)
-
-    for script in scripts:
-        for word in _iter_command_words(script):
+    for script, operands in scripts:
+        for word in (*operands.words, *operands.data_words):
             if _is_protected_path_word(word):
                 return word
-        if not _is_write_command(script):
+        if not _is_write_command(script, operands.words):
             continue
-        for word in _iter_command_words(script):
+        for word in operands.words:
             for operand in _operand_candidates(word):
                 if _matches_immutable_path(operand):
                     return operand
@@ -332,11 +291,12 @@ def check_sensitive_paths(command: str) -> None:
     Credentials are refused whether the command reads or writes them. Evidence
     directories and the active Goal's protected paths are refused for writes
     only, mirroring the ``VIEW`` bypass in the file-tool validators, so reading
-    a source file or a report stays possible. Inline ``sh -c`` / ``bash -c``
-    scripts are unwrapped and rescanned, and commit messages and
+    a source file or a report stays possible. The command and every script it
+    hands to a shell are read word by word, and commit messages and
     ``echo``/``printf`` literals are stripped first, so neither a protected path
     hidden one quoting level down nor prose that merely names a credential
-    decides the outcome.
+    decides the outcome. A command too large or too deeply nested to be read in
+    full is refused, never judged on the part that was read.
 
     Raises:
         ToolError: If the command would touch a protected file.
@@ -345,7 +305,16 @@ def check_sensitive_paths(command: str) -> None:
 
     eval_cmd = _strip_benign_text_literals_for_sensitive_check(command)
 
-    if sensitive_path := _find_sensitive_path(eval_cmd):
+    readings = command_readings(eval_cmd)
+    scripts = [(script, script_operands(script)) for script in readings.lines]
+    if not (readings.complete and all(operands.complete for _, operands in scripts)):
+        logger.warning(f" Unreadable command refused: {command_preview(command, 100)}")
+        raise ToolError(
+            "Command blocked (security): it is too large or too deeply nested to check for protected files.",
+            user_hint="Split it into smaller commands and write each path out.",
+        )
+
+    if sensitive_path := _find_sensitive_path(eval_cmd, scripts):
         logger.warning(f" Sensitive path access detected: {command_preview(command, 100)}")
         raise ToolError(
             f"Command blocked (security): '{sensitive_path}' is a protected file.",

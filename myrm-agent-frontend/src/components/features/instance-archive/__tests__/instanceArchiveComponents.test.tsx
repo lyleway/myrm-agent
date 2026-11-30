@@ -56,6 +56,7 @@ const report = (overrides: Partial<ImportReport> = {}): ImportReport => ({
   executable: {},
   reentry: [],
   paused_jobs: 0,
+  autonomous_tasks_reset: 0,
   missing_paths: 0,
   unreadable_count: 0,
   identity_dropped: false,

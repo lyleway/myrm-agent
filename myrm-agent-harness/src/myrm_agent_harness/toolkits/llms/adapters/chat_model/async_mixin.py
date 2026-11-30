@@ -84,6 +84,7 @@ class TransportChatModelAsyncMixin:
         _wire_for: Callable[..., WireProtocol]
         _chat_messages: Callable[..., list[dict[str, Any]]]
         _recover_output_cap: Callable[..., bool]
+        _recover_cache_markers: Callable[..., bool]
         _inject_prompt_routing_key: Callable[..., None]
         _record_non_stream_usage: Callable[..., None]
         _astream: Callable[..., Any]
@@ -273,6 +274,9 @@ class TransportChatModelAsyncMixin:
                             f" Gateway rejected params {stripped}, retrying without them (attempt {attempt + 1})"
                         )
                         continue
+
+                if attempt < max_attempts - 1 and self._recover_cache_markers(e, message_dicts):
+                    continue
 
                 if attempt < max_attempts - 1 and self._recover_output_cap(e, params):
                     continue

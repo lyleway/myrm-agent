@@ -24,6 +24,10 @@ Detailed design: [MIDDLEWARE_SYSTEM.md](../MIDDLEWARE_SYSTEM.md)
 | `proactive_pack_middleware.py` | Core | Per-turn knowledge pack: renders the snippets the server passes in the run context (`PROACTIVE_PACK_CONTEXT_KEY`) as one untrusted-data block, memoized per turn so every model call of the tool loop sends the same bytes, and appends it to the tail of the final HumanMessage; follows the memory switches (no manager or `RecallMode.TOOLS` skips); nothing is persisted to the thread. | ✅ |
 | `ephemeral_delta_middleware.py` | Core | Human-tail injection via `toolkits.memory.ephemeral_delta` SSOT store; runs after `memory_context_middleware`. | ✅ |
 
+## Known limits
+
+- The rule block's single precedence sentence (a newer rule wins, a user-endorsed one first) raises how often a changed preference beats the old rule but does not guarantee it: with the real model and rules stored directly, 44% → 97% for two conflicting rules, 68% → 99% through the agent's tool flow with per-rule approval, and 81% → 83% (no significant change) for a held-out topic under per-rule approval. It also has two measured costs: a special-case rule kept next to a newer generic one was followed 31 of 60 times instead of 59 of 60, and a one-off exception next to a freshly saved habit rule was followed 50% of the time against 72% for the earlier block, run in the same period (p = 0.066, not significant). Both are trade-offs of a rule list with no keyword or priority field, so do not describe the block as one that always makes the latest preference win.
+
 ## Key Dependencies
 
 - `agent.memory` — memory manager

@@ -5,6 +5,7 @@
 - ..core.frontmatter_contract (POS: session frontmatter + metadata)
 - ..core.claims_contract (POS: structured claims merge)
 - ..pending.WikiPendingEditsManager (POS: HITL stage SSOT)
+- ..publication.read_page_fingerprint (POS: the page a staged draft will replace)
 
 [OUTPUT]
 - build_chat_compound_draft: assemble pending markdown from Q&A + trust signals
@@ -37,6 +38,7 @@ from myrm_agent_harness.toolkits.wiki.core.section_contract import (
 )
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
+from myrm_agent_harness.toolkits.wiki.pipeline.publication import read_page_fingerprint
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
 
 CHAT_COMPOUND_PROVENANCE = "chat-compound"
@@ -189,10 +191,12 @@ async def stage_chat_compound(
             f"Chat message already staged as pending edit {existing_id}",
         )
 
+    concept_name = request.concept_name.strip()
     draft = build_chat_compound_draft(structure, request)
     edit_id = await pending_mgr.stage_pending_edit(
-        request.concept_name.strip(),
+        concept_name,
         draft,
+        base_fingerprint=read_page_fingerprint(structure, concept_name),
         provenance=CHAT_COMPOUND_PROVENANCE,
     )
-    return ChatCompoundResult(pending_edit_id=edit_id, concept_name=request.concept_name.strip())
+    return ChatCompoundResult(pending_edit_id=edit_id, concept_name=concept_name)

@@ -13,6 +13,7 @@ vi.mock(
   async () => (await import('./accessCardTestKit')).entitlementGateMock,
 );
 vi.mock('../TailscaleAccessCard', async () => (await import('./accessCardTestKit')).tailscaleCardMock);
+vi.mock('../RelayAccessCard', async () => (await import('./accessCardTestKit')).relayCardMock);
 vi.mock('@/store/useConfigStore', async () => (await import('./accessCardTestKit')).configStoreMock);
 vi.mock('@/hooks/pwa/usePWAInstall', async () => (await import('./accessCardTestKit')).pwaInstallMock);
 vi.mock('@/services/system', async () => (await import('./accessCardTestKit')).systemServiceMock);
@@ -48,8 +49,14 @@ describe('AccessCard', () => {
       expect(screen.getByText(`http://localhost:${PORT}`)).toBeInTheDocument();
       expect(screen.queryByText('access.lan.title')).not.toBeInTheDocument();
       expect(screen.queryByText('access.ingress.title')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('relay-card')).not.toBeInTheDocument();
       expect(doubles.getLocalNetwork).not.toHaveBeenCalled();
       expect(doubles.getTunnelStatus).not.toHaveBeenCalled();
+    });
+
+    it('offers the self-hosted relay next to the other ways in when running locally', () => {
+      renderCard();
+      expect(screen.getByTestId('relay-card')).toBeInTheDocument();
     });
 
     it('follows the port of the page in the browser', async () => {

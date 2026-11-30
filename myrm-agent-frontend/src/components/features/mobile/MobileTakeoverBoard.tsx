@@ -13,7 +13,7 @@
  * - /mobile/takeover/[chatId] 页面主体，承接签名链接参数并触发 takeover resume。
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Activity, ArrowLeft, CheckCircle2, ExternalLink, Maximize2, XCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -67,7 +67,6 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
   const takeoverMessageId = searchParams.get('mid')?.trim() ?? '';
   const takeoverReason = clampQueryParam(searchParams.get('reason'), TAKEOVER_REASON_MAX_CHARS);
   const takeoverPageUrl = clampQueryParam(searchParams.get('page'), TAKEOVER_PAGE_URL_MAX_CHARS);
-  const pairToken = searchParams.get('pair')?.trim() ?? '';
 
   const pending = useBrowserTakeoverStore((state) => state.pending);
   const reason = useBrowserTakeoverStore((state) => state.reason);
@@ -158,14 +157,7 @@ export default function MobileTakeoverBoard({ chatId }: { chatId: string }) {
     };
   }, [lightboxSrc]);
 
-  const statusBoardUrl = useMemo(() => {
-    const params = new URLSearchParams();
-    if (pairToken) {
-      params.set('pair', pairToken);
-    }
-    const query = params.toString();
-    return `/mobile/status/${chatId}${query ? `?${query}` : ''}`;
-  }, [chatId, pairToken]);
+  const statusBoardUrl = `/mobile/status/${chatId}`;
 
   const effectiveReason = reason || takeoverReason || t('takeoverExtensionHint');
   const effectivePageUrl = pageUrl || takeoverPageUrl;

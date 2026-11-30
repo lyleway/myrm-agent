@@ -12,9 +12,9 @@ Real business flow, no mocks and no API shortcut for the chat turns themselves:
     -> the page reloaded behind the card and not yet knowing which agent the chat runs on still resumes the run as the
        agent of the chat: the file reaches that agent's wiki.
 
-The raw file count of the chat's agent is the product's own account of what that agent's wiki took in
-(``GET /api/v1/wiki/stats?agent_id=``: a wiki is kept per agent), read before the turn, while the card waits and after the
-answer.
+What the chat's agent's wiki took in is read from the raw files of that wiki (a wiki is kept per agent;
+``GET /api/v1/wiki/stats?agent_id=`` says where), before the turn, while the card waits and after the answer. The archives
+the agent writes of its own long replies are not files that were asked for, so they are left out.
 
 Formal run::
 
@@ -97,10 +97,29 @@ def _write_credentials_file(root: Path) -> Path:
     return config
 
 
-def _raw_files(agent_id: str) -> int:
+def _wiki_dir(agent_id: str) -> Path:
+    """Where the product keeps the wiki of one agent: it keeps one per agent."""
     stats = http_json("GET", f"{get_e2e_api_url()}/api/v1/wiki/stats?agent_id={agent_id}")
     assert isinstance(stats, dict), stats
-    return int(stats["total_raw_files"])
+    return Path(str(stats["wiki_path"]))
+
+
+def _raw_files(probe: SkillChat) -> int:
+    """How many files the wiki of the chat's agent took in, leaving out the archives of the chat's own turns.
+
+    The agent also writes a long reply of a turn into its wiki on its own (``turn_<chat id>_<hash>.md``), whenever the
+    model happens to write enough and whenever the background write happens to land, so the bare raw file count says
+    nothing about what an ingest call did.
+    """
+    archive = f"turn_{probe.chat_id}_"
+    raw = _wiki_dir(probe.agent_id) / "raw"
+    return sum(1 for path in raw.rglob("*") if path.is_file() and not path.name.startswith(archive))
+
+
+def _held_raw_files(probe: SkillChat) -> tuple[Path, list[str]]:
+    """The folder of every agent's wiki and the raw files below it: where an ingested file went."""
+    wikis = _wiki_dir(probe.agent_id).parent
+    return wikis, sorted(str(path.relative_to(wikis)) for path in wikis.glob("*/raw/**/*") if path.is_file())
 
 
 def _why_nothing_was_ingested(probe: SkillChat) -> str:
@@ -110,10 +129,7 @@ def _why_nothing_was_ingested(probe: SkillChat) -> str:
     account of it; the raw files of every agent's wiki say where an ingested file went.
     """
     api_url = get_e2e_api_url()
-    stats = http_json("GET", f"{api_url}/api/v1/wiki/stats?agent_id={probe.agent_id}")
-    assert isinstance(stats, dict), stats
-    wikis = Path(str(stats["wiki_path"])).parent
-    held = sorted(str(path.relative_to(wikis)) for path in wikis.glob("*/raw/**/*") if path.is_file())
+    wikis, held = _held_raw_files(probe)
     log = backend_log_since(api_url, probe.log_offset, limit=400)
     errors = [line[:400] for line in log.splitlines() if re.search(r" - ERROR - |ingest|raw_gate|PATH_MOVED", line, re.I)]
     return (
@@ -121,6 +137,16 @@ def _why_nothing_was_ingested(probe: SkillChat) -> str:
         f"--- what the model relayed of the tool's answer ---\n{completed_assistant_replies(stored_messages(probe.chat_id, api_url))}\n"
         f"--- raw files of every agent's wiki under {wikis} ---\n{held[:80]}\n"
         f"--- backend log lines about it ---\n{errors[-20:]}"
+    )
+
+
+def _what_reached_the_wiki(probe: SkillChat) -> str:
+    """Failure text for a refused file whose agent's wiki grew anyway: what the wikis hold and what the chat did."""
+    wikis, held = _held_raw_files(probe)
+    transcript = transcript_text(probe.chat_id, get_e2e_api_url())
+    return (
+        f"--- raw files of every agent's wiki under {wikis} (this agent: {probe.agent_id}) ---\n{held[:80]}\n"
+        f"--- calls of {_INGEST_TOOL} in the chat: {transcript.count(_INGEST_TOOL)} ---\n{transcript[:2500]}"
     )
 
 
@@ -183,17 +209,17 @@ def test_a_file_outside_the_chat_folders_waits_for_approval_and_is_ingested_once
 ) -> None:
     note = _write_note(short_root)
     probe = _setup(tmp_path, e2e_resource_ledger)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
 
     def approve(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
         _assert_card_says(client, page, _OUTSIDE_REASON, note)
-        assert _raw_files(probe.agent_id) == raw_before, "the file reached the wiki while the card was still waiting for the user"
+        assert _raw_files(probe) == raw_before, "the file reached the wiki while the card was still waiting for the user"
         approve_cards_until_reply(client, page, probe, DONE_TOKEN, timeout_sec=240.0, tolerate_closing_note=True)
 
     _ask_to_ingest(probe, str(note), approve)
 
-    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+    assert _raw_files(probe) == raw_before + 1, _why_nothing_was_ingested(probe)
 
 
 @pytest.mark.chrome_e2e(
@@ -210,7 +236,7 @@ def test_a_file_outside_the_chat_folders_stays_out_of_the_wiki_when_rejected(
 ) -> None:
     note = _write_note(short_root)
     probe = _setup(tmp_path, e2e_resource_ledger)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
 
     def reject(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
@@ -219,7 +245,7 @@ def test_a_file_outside_the_chat_folders_stays_out_of_the_wiki_when_rejected(
 
     _ask_to_ingest(probe, str(note), reject)
 
-    assert _raw_files(probe.agent_id) == raw_before, "the rejected file reached the wiki"
+    assert _raw_files(probe) == raw_before, "the rejected file reached the wiki"
 
 
 @pytest.mark.chrome_e2e(
@@ -233,18 +259,18 @@ def test_a_file_outside_the_chat_folders_stays_out_of_the_wiki_when_rejected(
 @pytest.mark.timeout(600)
 def test_a_file_in_a_system_folder_is_refused_without_a_card(tmp_path: Path, e2e_resource_ledger: E2EResourceLedger) -> None:
     probe = _setup(tmp_path, e2e_resource_ledger)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
     path = f"{_FORBIDDEN_FOLDER}/e2e-wiki-probe-{uuid.uuid4().hex[:8]}.md"
 
     def wait_for_the_refusal(client: ChromeMcpClient, page: McpPage) -> None:
-        wait_for_reply_without_card(client, page, probe, DONE_TOKEN)
+        wait_for_reply_without_card(client, page, probe)
 
     _ask_to_ingest(probe, path, wait_for_the_refusal)
 
     transcript = transcript_text(probe.chat_id, get_e2e_api_url())
     assert _INGEST_TOOL in transcript, "the model never called the ingest tool, so nothing was refused"
     assert "forbidden zone" in transcript, f"the refusal did not name the forbidden folder: {transcript[:1500]}"
-    assert _raw_files(probe.agent_id) == raw_before, "a file in a system folder reached the wiki"
+    assert _raw_files(probe) == raw_before, f"a file in a system folder reached the wiki\n{_what_reached_the_wiki(probe)}"
 
 
 @pytest.mark.chrome_e2e(
@@ -261,7 +287,7 @@ def test_a_file_in_the_chat_folder_is_asked_about_without_blaming_a_folder_and_i
 ) -> None:
     note = _write_note(short_root)
     probe = _in_folder_chat(tmp_path, e2e_resource_ledger, short_root)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
 
     def approve(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
@@ -270,7 +296,7 @@ def test_a_file_in_the_chat_folder_is_asked_about_without_blaming_a_folder_and_i
 
     _ask_to_ingest(probe, str(note), approve)
 
-    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+    assert _raw_files(probe) == raw_before + 1, _why_nothing_was_ingested(probe)
 
 
 @pytest.mark.chrome_e2e(
@@ -287,7 +313,7 @@ def test_a_credentials_file_in_the_chat_folder_says_so_on_its_card_and_stays_out
 ) -> None:
     config = _write_credentials_file(short_root)
     probe = _in_folder_chat(tmp_path, e2e_resource_ledger, short_root)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
 
     def reject(client: ChromeMcpClient, page: McpPage) -> None:
         wait_for_approval_card(client, page)
@@ -296,7 +322,7 @@ def test_a_credentials_file_in_the_chat_folder_says_so_on_its_card_and_stays_out
 
     _ask_to_ingest(probe, str(config), reject)
 
-    assert _raw_files(probe.agent_id) == raw_before, "the rejected credentials file reached the wiki"
+    assert _raw_files(probe) == raw_before, "the rejected credentials file reached the wiki"
 
 
 @pytest.mark.chrome_e2e(
@@ -313,7 +339,7 @@ def test_a_run_resumed_by_a_page_that_forgot_the_chat_agent_ingests_into_the_wik
 ) -> None:
     note = _write_note(short_root)
     probe = _setup(tmp_path, e2e_resource_ledger)
-    raw_before = _raw_files(probe.agent_id)
+    raw_before = _raw_files(probe)
     chat_url = f"{get_e2e_ui_url().rstrip('/')}{probe.ui_path}"
 
     def reload_then_approve(client: ChromeMcpClient, page: McpPage) -> None:
@@ -326,4 +352,4 @@ def test_a_run_resumed_by_a_page_that_forgot_the_chat_agent_ingests_into_the_wik
 
     _ask_to_ingest(probe, str(note), reload_then_approve)
 
-    assert _raw_files(probe.agent_id) == raw_before + 1, _why_nothing_was_ingested(probe)
+    assert _raw_files(probe) == raw_before + 1, _why_nothing_was_ingested(probe)

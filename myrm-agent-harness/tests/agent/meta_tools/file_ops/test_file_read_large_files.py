@@ -101,15 +101,19 @@ class TestStreamPage:
     async def test_the_tool_has_no_chunk_size_and_one_the_model_still_sends_changes_nothing(
         self, workspace: Path
     ) -> None:
-        """A chunk size the model still sends (0 or negative) is ignored: it neither empties the page nor reads the whole
-        file into memory."""
+        """A chunk size the model still sends (0 or negative) is named in the reply and changes nothing else: it neither
+        empties the page nor reads the whole file into memory."""
         tool = create_file_read_tool()
         assert "chunk_size_mb" not in tool.args
         assert "chunk_size_mb" not in tool.description
 
         page = await _read({"paths": ["big.log"], "mode": "stream"})
+        note = (
+            "Note: chunk_size_mb is not a supported argument and had no effect. "
+            "file_read_tool accepts: paths, mode, parse_mode, reason."
+        )
         for stray in (0, -1, 1):
-            assert await _read({"paths": ["big.log"], "mode": "stream", "chunk_size_mb": stray}) == page
+            assert await _read({"paths": ["big.log"], "mode": "stream", "chunk_size_mb": stray}) == f"{page}\n\n{note}"
 
 
 class TestReadFileChunked:

@@ -15,7 +15,7 @@ Capabilities:
 - Session Notes: real-time structured notes, zero-API-call compression substitute;
   DB persistence + lazy loading
 - Summarize: structured summary for oversized contexts (irreversible, Session Notes fallback)
-- Explicit Cache: inject cache_control markers for Claude/Qwen (auto-detected)
+- Explicit Cache: inject cache_control markers for Claude (auto-detected)
 - Summary persistence bridge: passes summaries to business layer via SummaryPersistCallback
 - Archive checkpoint bridge: optional `ArchiveCheckpointStore` + notifier wired into `ArchiveSummaryService`
 

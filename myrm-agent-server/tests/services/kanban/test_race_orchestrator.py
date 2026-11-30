@@ -406,6 +406,15 @@ class TestExternalLanes:
         assert [lane["agent_id"] for lane in lanes] == [None, None]
 
     @pytest.mark.asyncio
+    async def test_a_lane_asks_first_even_when_the_parent_acts_unasked(self) -> None:
+        parent = _parent(external_agent="codex", external_permission_mode="allow_all")
+
+        lanes = await _lane_inputs(parent, LaneSpec(), LaneSpec(external_agent="claude"))
+
+        assert [lane["external_agent"] for lane in lanes] == ["codex", "claude"]
+        assert [lane.get("external_permission_mode", "safe") for lane in lanes] == ["safe", "safe"]
+
+    @pytest.mark.asyncio
     async def test_a_lane_that_picks_a_worker_leaves_an_external_parent_behind(self) -> None:
         lanes = await _lane_inputs(_parent(external_agent="codex"), LaneSpec(agent_id="agent-a"), LaneSpec())
 

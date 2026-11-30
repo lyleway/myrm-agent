@@ -11,6 +11,7 @@ import { toast } from '@/lib/utils/toast';
 import { API_BASE_URL } from '@/lib/api';
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 import { shouldResumeDrawerApproval } from '@/lib/approval/buildDrawerResumeValue';
+import { isRemoteRuleRefusal } from '@/lib/approval/externalAgentPermission';
 import { resumeDrawerApprovalStream } from '@/lib/approval/resumeDrawerApprovalStream';
 import { isRiskHeldError } from '@/services/riskHeldToast';
 import { ApprovalAlreadyResolvedError } from '@/store/chat/streamErrors';
@@ -64,6 +65,11 @@ export function ApprovalDrawer() {
       });
 
       if (!response.ok) {
+        if (await isRemoteRuleRefusal(response)) {
+          // The request was not decided: it stays open, and the person can still allow it once.
+          toast.warning(tToolApproval('externalAgentPermission.rule.remote'));
+          return;
+        }
         throw new Error(`Failed to resolve approval: ${response.status}`);
       }
 

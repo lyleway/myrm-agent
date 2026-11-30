@@ -2,6 +2,7 @@
 [INPUT]
 myrm_agent_harness.toolkits.filesystem_suggest::suggest_workspace_paths (POS: Workspace path suggestion ranker)
 app.services.chat.chat_service::ChatService (POS: Chat metadata and workspace resolver)
+app.services.chat.effective_workspace::resolve_effective_chat_workspace (POS: SSOT workspace path of a chat for the agent and the UI)
 app.core.storage::files_service (POS: Stored file metadata service)
 app.services.wiki.vault::resolve_wiki_vault_path (POS: Wiki vault path resolver)
 myrm_agent_harness.toolkits.wiki.core.structure::WikiStructure (POS: Wiki file system structure manager)

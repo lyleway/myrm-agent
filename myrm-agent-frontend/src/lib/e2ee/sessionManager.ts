@@ -1,3 +1,5 @@
+import { readFragmentParam } from '@/lib/urlFragment';
+
 import { E2EEHandshakeError } from './errors';
 import { performHandshake } from './handshake';
 import type { E2EESession } from './session';
@@ -42,7 +44,7 @@ export function readServerPublicKey(): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const fromLink = new URLSearchParams(window.location.hash.replace(/^#/, '')).get(SERVER_KEY_FRAGMENT);
+  const fromLink = readFragmentParam(SERVER_KEY_FRAGMENT);
   if (fromLink) {
     rememberServerKey(fromLink);
     return fromLink;

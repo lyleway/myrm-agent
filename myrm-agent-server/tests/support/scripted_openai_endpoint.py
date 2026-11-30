@@ -1,5 +1,5 @@
 """@input: http.server, json, threading (stdlib)
-@output: ChatRequest, Reply, ScriptedOpenAIEndpoint
+@output: MODEL_ID, ChatRequest, Reply, ScriptedOpenAIEndpoint
 @pos: [T] localhost OpenAI-compatible endpoint whose replies a test scripts, so a real agent runs against a deterministic model.
 """
 
@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 _EMBEDDING_DIM = 1536
-_MODEL = "scripted-model"
+MODEL_ID = "scripted-model"
 
 
 @dataclass(frozen=True)
@@ -111,7 +111,7 @@ class ScriptedOpenAIEndpoint:
         raw = body.get("input")
         count = len(raw) if isinstance(raw, list) else 1
         data = [{"object": "embedding", "index": i, "embedding": [0.0] * _EMBEDDING_DIM} for i in range(count)]
-        return {"object": "list", "data": data, "model": _MODEL, "usage": {"prompt_tokens": 1, "total_tokens": 1}}
+        return {"object": "list", "data": data, "model": MODEL_ID, "usage": {"prompt_tokens": 1, "total_tokens": 1}}
 
     def _chat(self, handler: BaseHTTPRequestHandler, body: dict[str, object]) -> None:
         request = _chat_request(body)
@@ -128,7 +128,7 @@ class ScriptedOpenAIEndpoint:
         )
         finish = "tool_calls" if tool_call else "stop"
         usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
-        base: dict[str, object] = {"id": "chatcmpl-scripted", "created": 0, "model": _MODEL}
+        base: dict[str, object] = {"id": "chatcmpl-scripted", "created": 0, "model": MODEL_ID}
         if not body.get("stream"):
             message: dict[str, object] = {"role": "assistant", "content": None if tool_call else reply.text}
             if tool_call:

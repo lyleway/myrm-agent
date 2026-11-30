@@ -20,8 +20,8 @@ demotion/promotion and reasoning_content stamping live here to keep the hot path
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
@@ -71,6 +71,10 @@ class TransportChatModelMessageMixin:
     model_name: str | None
     api_base: str | None
     custom_llm_provider: str | None
+
+    if TYPE_CHECKING:
+        # Provided by TransportChatModelCacheMarkerMixin on the aggregate root.
+        _drop_refused_cache_markers: Callable[..., None]
 
     @property
     def _client_params(self) -> dict[str, Any]:
@@ -214,6 +218,8 @@ class TransportChatModelMessageMixin:
         self._stamp_missing_reasoning_content(message_dicts)
         self._sanitize_image_urls(message_dicts)
         self._sanitize_outbound_wire_messages(message_dicts)
+        # An endpoint that refused cache markers once does not get them again, so the retry is paid once.
+        self._drop_refused_cache_markers(message_dicts)
         replace_lone_surrogates(message_dicts)
         apply_outbound_message_guard(message_dicts)
         return message_dicts, params

@@ -3,7 +3,7 @@
 [INPUT]
 - myrm_agent_harness.toolkits.web_search.providers.web_searcher::WebSearcher, SearchServiceConfig (POS: Web search orchestrator) [WebSearcher lazy, SearchServiceConfig type only]
 - myrm_agent_harness.toolkits.web_search.providers.search_service_factory::credential_scope_digest (POS: Provider wiring for WebSearcher)
-- myrm_agent_harness.toolkits.web_search.core.error_handling::is_quota_or_rate_limit_error, is_persistent_quota_depleted_error (POS: Search error classification)
+- myrm_agent_harness.toolkits.web_search.core.error_handling::is_quota_or_rate_limit_error, is_persistent_quota_depleted_error, chain_failure_context (POS: Search error classification)
 - myrm_agent_harness.toolkits.web_search.core.exceptions::AllQueriesFailedError, SearchAPIError (POS: Web Search exception hierarchy)
 - myrm_agent_harness.toolkits.web_search.core.common::SearchResult (POS: Shared data models for web search results) [type only]
 
@@ -31,6 +31,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    chain_failure_context,
     is_persistent_quota_depleted_error,
     is_quota_or_rate_limit_error,
 )
@@ -179,7 +180,7 @@ async def search_provider_chain(
         raise SearchAPIError("Search provider chain is empty")
 
     tracker = quota_tracker if quota_tracker is not None else default_quota_tracker
-    last_error: Exception | None = None
+    failures: list[Exception] = []
     deadline = time.monotonic() + _CHAIN_WALL_CLOCK_SECONDS
 
     # Filter or reorder based on tracker status to avoid calling known-depleted providers
@@ -231,7 +232,7 @@ async def search_provider_chain(
                     time_range=time_range,
                 )
         except Exception as exc:
-            last_error = exc
+            failures.append(exc)
 
             # Update tracker state based on error severity
             if is_persistent_quota_depleted_error(exc):
@@ -256,9 +257,11 @@ async def search_provider_chain(
     if empty_provider is not None:
         return [], empty_provider
 
-    if last_error is None:
-        message = "All search providers in chain failed"
-    else:
-        # A timeout carries no text; the exception type keeps the failure reason readable downstream.
-        message = str(last_error) or type(last_error).__name__
-    raise AllQueriesFailedError(message) from last_error
+    if not failures:
+        raise AllQueriesFailedError("All search providers in chain failed")
+    last_error = failures[-1]
+    # A timeout carries no text; the exception type keeps the failure reason readable downstream.
+    message = str(last_error) or type(last_error).__name__
+    # The context lets whoever stops the run's further searches tell a chain every hop of which was turned away by its
+    # credential from one that failed for a reason a later search may not meet again.
+    raise AllQueriesFailedError(message, primary_context=chain_failure_context(failures, len(chain))) from last_error

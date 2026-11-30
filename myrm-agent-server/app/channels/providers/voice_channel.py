@@ -11,7 +11,8 @@ Outbound: text → ConversationRelay WebSocket → TTS → caller
 - VoiceCallChannel: Twilio ConversationRelay bidirectional voice Channel
 
 [POS]
-Voice/phone call channel. Twilio ConversationRelay WebSocket protocol.
+Voice/phone call channel. Twilio ConversationRelay WebSocket protocol; its text is read aloud, so it declares
+``spoken`` and the outbound downgrade writes no link into it.
 Framework layer is WebSocket-library-agnostic — business layer injects receive/send functions.
 """
 
@@ -61,6 +62,7 @@ class VoiceCallChannel(BaseChannel):
     )
     capabilities = ChannelCapabilities(
         text=True,
+        spoken=True,
         max_text_length=_MAX_TEXT_LENGTH,
         message_ids=False,
     )

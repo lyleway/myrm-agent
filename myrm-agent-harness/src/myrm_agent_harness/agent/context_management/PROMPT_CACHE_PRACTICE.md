@@ -369,7 +369,7 @@ Resume 从不解析历史，线程原样续接，遥测记为 `history_mode=resu
 | 模型 | 是否处理 | 原因 |
 |------|---------|------|
 | Anthropic Claude | ✅ | 需要显式 `cache_control` |
-| 阿里云 Qwen/DashScope | ✅ | 需要显式 `cache_control` |
+| 阿里云 Qwen/DashScope | ❌ | 走 OpenAI 兼容线，该线不发消息级断点，打了也到不了线上 |
 | OpenAI GPT | ❌ | 自动前缀缓存 |
 | DeepSeek | ❌ | 自动前缀缓存 |
 | Google Gemini | ❌ | 自动前缀缓存 |
@@ -378,9 +378,10 @@ Resume 从不解析历史，线程原样续接，遥测记为 `history_mode=resu
 
 ```python
 def _needs_explicit_caching(self, model_name: str) -> bool:
+    if not model_name:
+        return False
     model_lower = model_name.lower()
-    prefixes = ("anthropic/", "claude-", "qwen", "dashscope/", "openai/qwen")
-    return any(model_lower.startswith(p) for p in prefixes)
+    return any(s in model_lower for s in ("anthropic", "claude"))
 ```
 
 ### 3.2 四种断点策略
@@ -406,7 +407,7 @@ def _needs_explicit_caching(self, model_name: str) -> bool:
 
 ### 3.3 智能断点保留
 
-Anthropic/阿里云限制最多 4 个断点。当对话超长时，生成的断点可能超过 4 个。
+Anthropic 限制最多 4 个断点。当对话超长时，生成的断点可能超过 4 个。
 
 保留策略：
 
@@ -858,15 +859,17 @@ ExplicitCacheProcessor                    模型传输层（toolkits/llms/transp
   │  = {"type": "ephemeral", "ttl": "1h"}   │  ← Anthropic 直连/Vertex 时
   │  = {"type": "ephemeral"}                 │  ← 代理/未知端点时（默认 5min）
   │                                         │
-  └─────────────────────────────────────────→ API 请求中携带 cache_control
-                                              （Anthropic Messages 线路写入 content block；
-                                              OpenAI 线路只在声明支持的服务商保留，其余剥离）
+  └─ convert_message_to_dict ──────────────→ 消息字典携带 cache_control（一份拷贝）
+                                              ├─ Anthropic Messages 线：写到该消息最后一个能承载标记的 content block
+                                              ├─ Bedrock Converse 线：消息内容之后补 cachePoint（只有工具调用的助手消息没有内容可跟，该标记不发）
+                                              └─ OpenAI 兼容线：消息级标记一律丢弃
+                                                 （content 部件级标记仍按服务商规则保留或剥离）
 ```
 
 `llm.py` 中的注释明确了设计决策：
 
 ```python
-# 显式缓存（Claude/Qwen）完全由 Pipeline 的 ExplicitCacheProcessor 控制
+# 显式缓存（Claude）完全由 Pipeline 的 ExplicitCacheProcessor 控制
 # 传输层只透传标记，不自行注入断点
 # 这样可以实现更智能的多断点策略
 ```
@@ -1179,9 +1182,9 @@ MCP 本身不直接改 SystemMessage；常见 ``system prompt changed`` 来自 p
 **可能原因**：
 
 1. **模型不支持 Prompt Cache**
-   - 检查：模型是否为 Claude/Qwen 系列（需要显式 cache_control）或 OpenAI/Gemini/DeepSeek（支持自动前缀缓存）
+   - 检查：模型是否为 Claude 系列（需要显式 cache_control）或 OpenAI/Gemini/DeepSeek/Qwen（隐式前缀缓存）
    - 解决：
-     - 对于 Claude/Qwen：检查日志中是否有 `📊 [ExplicitCache] Breakpoints` 消息，确认断点已注入
+     - 对于 Claude：检查日志（INFO 级别）中是否有 `📊 [ExplicitCache] Breakpoints` 消息，确认断点已注入；经 OpenAI 兼容线访问的 Claude（如 OpenRouter）不发消息级断点，命中率取决于该网关自己的缓存
      - 对于 OpenAI 等：确认使用最新版本的 API（如 `gpt-4o-2024-08-06`），旧版本可能不支持
 
 2. **首次调用（创建缓存）**
@@ -1283,7 +1286,7 @@ MCP 本身不直接改 SystemMessage；常见 ``system prompt changed`` 来自 p
 当前参数（`ExplicitCacheProcessor` 构造函数）：
 - `safe_block_interval=15`：每 15 blocks 设置保护性断点
 - `min_message_gap=6`：断点间最小消息数（fallback 策略）
-- `max_breakpoints=4`：最大断点数（Anthropic/阿里云限制）
+- `max_breakpoints=4`：最大断点数（Anthropic 限制）
 
 **调优方向**：
 

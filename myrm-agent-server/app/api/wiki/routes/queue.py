@@ -13,7 +13,7 @@
 - retry_queue_failed_all: Reset all failed jobs back to pending.
 - resume_compile_circuit: Resume compile worker after a circuit pause.
 - get_pending_edits: Get stats and one page of pending Wiki edits (HITL); stats stay exact.
-- approve_pending_edit: Approve a pending edit and merge it to the wiki.
+- approve_pending_edit: Approve a pending edit and merge it to the wiki; a refused approval leaves the draft pending (409 `stale_base`: the page changed after the draft was written; 422 `stale_pending`: source files changed; 422 `invalid_frontmatter`: no valid page type).
 - reject_pending_edit: Reject a pending edit.
 - repair_wiki_frontmatter_types: Repair missing or invalid frontmatter `type` across concept and raw markdown files.
 - repair_wiki_publication: Grandfather missing publish_status; preserve intentional draft/blocked pages and reindex.
@@ -149,6 +149,7 @@ async def approve_pending_edit(
         FrontmatterValidationError,
     )
     from myrm_agent_harness.toolkits.wiki.pipeline.publication import (
+        PageChangedSinceDraftError,
         StalePendingApprovalError,
     )
 
@@ -168,6 +169,15 @@ async def approve_pending_edit(
             status_code=422,
             detail={
                 "code": "stale_pending",
+                "message": str(exc),
+            },
+        ) from exc
+    except PageChangedSinceDraftError as exc:
+        # The draft stays pending: approving it would replace an edit made after the draft was written.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "stale_base",
                 "message": str(exc),
             },
         ) from exc

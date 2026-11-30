@@ -13,7 +13,7 @@
 | `base.py` | 核心 | DeclarativeBase 基类 | ✅ |
 | `api_key.py` | 域模块 | APIKey（OpenAI 兼容 API Key 模型） | ✅ |
 | `batch_directory.py` | 域模块 | BatchDirectoryProjectModel（Batch 目录并行 prompt 项目） | ✅ |
-| `chat.py` | 域模块 | Chat（含 `history_sync_token`：上一轮完成时 agent 检查点线程所对应的对话摘要，NULL 表示线程不可信、下一轮重建）, Message, ConversationFork, InterruptedTurnMarker（crash auto-continue write-ahead marker）；系统通知行的 `extra_data` 标记键 `SYSTEM_NOTICE_EXTRA_KEYS`（后台任务完成、语音任务完成），写入方与重试读取同一份定义；`NOT_WAKEUP_NOTICE`：后台完成通知行（`wakeup_notice` 标记）之外的 SQL 条件，统计「人说了什么」的查询共用 | ✅ |
+| `chat.py` | 域模块 | Chat（含 `history_sync_token`：上一轮完成时 agent 检查点线程所对应的对话摘要，NULL 表示线程不可信、下一轮重建；`external_agent_permission_rules`：聊天里外部 Agent 的常驻权限规则，只由规则存储写）, Message, ConversationFork, InterruptedTurnMarker（crash auto-continue write-ahead marker）；系统通知行的 `extra_data` 标记键 `SYSTEM_NOTICE_EXTRA_KEYS`（后台任务完成、语音任务完成），写入方与重试读取同一份定义；`NOT_WAKEUP_NOTICE`：后台完成通知行（`wakeup_notice` 标记）之外的 SQL 条件，统计「人说了什么」的查询共用 | ✅ |
 | `commitment.py` | 域模块 | CommitmentModel（隐式承诺/跟进追踪） | ✅ |
 | `agent.py` | 域模块 | Agent (含 tool_gateway_config, cron_post_run_verify, busy_input_mode 列), AgentSecret, AgentProfileSnapshot（WebUI rollback SSOT） | ✅ |
 | `agent_history.py` | 域模块 | AgentProfileHistory（乐观锁 version 审计 + Prompt 浏览，非 rollback SSOT） | ✅ |
@@ -39,7 +39,7 @@
 | `assessment_import_metric.py` | 域模块 | AssessmentImportMetricEvent（评估导入漏斗观测事件：attempt/success/fail/dropped，含 `surface`、`trigger`、`failure_reason` 口径） | ✅ |
 | `project.py` | 域模块 | Project（会话项目分组及工作区，含 workspace_path/description/goal_summary/default_agent_id 字段） | ✅ |
 | `milestone.py` | 域模块 | Milestone（项目里程碑，阶段性目标追踪和状态流转） | ✅ |
-| `kanban.py` | 域模块 | KanbanBoardModel, KanbanTaskModel（看板/任务 ORM，含 project_id/milestone_id 关联和 attachment_ids_json；`external_agent` 是任务交给的外部 Agent 名，`external_cli_sessions` 是该 Agent 的 CLI 会话记录，只由 CLI 会话存储写） | ✅ |
+| `kanban.py` | 域模块 | KanbanBoardModel, KanbanTaskModel（看板/任务 ORM，含 project_id/milestone_id 关联和 attachment_ids_json；`external_agent` 是任务交给的外部 Agent 名，`external_permission_mode` 是人在创建任务时给这个 Agent 定下的放行档位（`safe` 或 `allow_all`，不可空，默认 `safe`），`external_cli_sessions` 是该 Agent 的 CLI 会话记录，只由 CLI 会话存储写） | ✅ |
 | `widget_kv.py` | 域模块 | WidgetKVEntry（沙箱 widget iframe KV 持久化存储） | ✅ |
 | `daily_wrap.py` | 域模块 | DailyWrapCache（AI 生成的每日战报缓存） | ✅ |
 | `expert_summon_metric.py` | 域模块 | ExpertSummonMetricEvent（专家召唤漏斗观测事件：曝光/搜索/召唤尝试与结果/路由应用/首条发送/丢样，含 `surface`、`trigger`、`from_search`、`used_use_case` 口径字段） | ✅ |
