@@ -293,7 +293,7 @@ page.locator(':root').aria_snapshot(mode="ai")     # 一次取回整页，每个
 
 浮层判定、悬停子菜单、文档身份、视口与快照并行发出（`asyncio.gather`）。
 
-**不响应的 iframe**（`snapshot/stalled_frames.py`）：浏览器逐个等 iframe 回答，直到调用超时（10 s）；一个跑着死循环、自己有渲染进程的 iframe 会让整页取树卡满 10 s（取回的文本里没有它的内容）。取树 1 s 还没回来时，逐帧探测谁不回答（0.5 s 内跑不了一条脚本）；不回答的 iframe 在持有它的页面里临时设为 `visibility: hidden`（不用 `aria-hidden`：AI 快照保留画着的元素），整页重取一次，随后把原来的样式放回去，额外耗时约 1.5 s，只有 1 s 内取不完的页面才会走到这里。页面自己的框架不回答时没有什么可隐藏的，仍在 10 s 后报错；崩溃的页面立即报错。跨站 iframe 是否有自己的渲染进程取决于浏览器的站点隔离：同进程时 iframe 里的死循环会拖住整个标签页，那是页面卡死，见「卡死页面与 Stop 的恢复」。
+**不响应的 iframe**：浏览器逐个等 iframe 回答，直到调用超时（10 s，`snapshot/aria_acquisition.py` 的 `_SNAPSHOT_TIMEOUT_MS`）；一个跑着死循环、自己有渲染进程的 iframe 会让整页取树卡满 10 s，到期后浏览器照常返回其余部分的文本，里面没有它的内容（真实 Chromium 实测：无头与有头模式都在期限到时返回文本）。取树耗时不少于 5 s（`_SLOW_CAPTURE_S`）就记一条 warning（`ARIA capture took …s (limit 10s)`），因为返回的文本本身看不出少了一个 iframe。页面自己的框架不回答时没有什么可返回的，10 s 后报错；崩溃的页面立即报错。跨站 iframe 是否有自己的渲染进程取决于浏览器的站点隔离：同进程时 iframe 里的死循环会拖住整个标签页，那是页面卡死，见「卡死页面与 Stop 的恢复」。
 
 **输出示例**（真实页面经本流水线得到，默认 `scope=content`）：
 

@@ -65,7 +65,7 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
         include_iframes: bool = Field(
             default=True,
             description="Include iframe content (auto-traverses all iframes). "
-            "Disable to skip iframes for faster snapshots. Automatically disabled when selector is set.",
+            "Disable to leave iframe content out of the snapshot. Automatically disabled when selector is set.",
         )
         max_depth: int | None = Field(
             default=None,
