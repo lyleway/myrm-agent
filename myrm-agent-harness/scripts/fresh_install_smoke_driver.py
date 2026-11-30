@@ -33,6 +33,7 @@ from myrm_agent_harness.api.delegation import (
 
 _EXTRA_HINT = "myrm-agent-harness[acp]"
 _HOST = ClientIdentity(name="fresh-install-smoke", title="Fresh Install Smoke", version="9.9.9")
+_ASK_MODE = "default"
 # The smallest CLI a host can delegate to: one event line carrying the prompt it was given as its last argument.
 _FAKE_CLI = (
     'import json, sys\nprint(json.dumps({"type": "assistant", "content": "[cli] " + sys.argv[-1]}), flush=True)\n'
@@ -70,9 +71,15 @@ async def _turn(
     return text, events
 
 
-def _acp(stub_agent: Path) -> RuntimeConfig:
+def _acp(stub_agent: Path, *, ask_mode: str | None = _ASK_MODE) -> RuntimeConfig:
+    """The stub agent is no agent the framework knows: a host runs it in ``safe`` by declaring the mode in which it asks."""
     return RuntimeConfig(
-        backend_type="acp", command=sys.executable, args=[str(stub_agent)], timeout_seconds=60, client=_HOST
+        backend_type="acp",
+        command=sys.executable,
+        args=[str(stub_agent), "--mode", _ASK_MODE],
+        timeout_seconds=60,
+        client=_HOST,
+        ask_mode=ask_mode,
     )
 
 
@@ -102,6 +109,14 @@ async def _acp_answer_streams(stub_agent: Path, workspace: Path) -> str | None:
     return _ended(events) or (None if "[echo] ping" in text else f"the stub agent's answer did not stream: {text!r}")
 
 
+async def _agent_outside_the_contract_needs_an_ask_mode(stub_agent: Path, workspace: Path) -> str | None:
+    _, events = await _turn(_acp(stub_agent, ask_mode=None), "ping", workspace)
+    errors = [str(event.data.get("error")) for event in events if event.type == RuntimeEventType.ERROR]
+    if not errors:
+        return f"an agent that declares no ask_mode ran in safe: {[event.type for event in events]}"
+    return None if "ask_mode" in errors[0] else f"the refusal does not name ask_mode: {errors[0]}"
+
+
 async def _agent_is_told_who_the_host_is(stub_agent: Path, workspace: Path) -> str | None:
     text, _ = await _turn(_acp(stub_agent), "/client", workspace)
     told = json.loads(text.removeprefix("[client] ")) if text.startswith("[client] ") else text
@@ -128,7 +143,12 @@ async def _hosts_verdict_decides_the_edit(stub_agent: Path, workspace: Path) -> 
 
 _PHASES: dict[str, tuple[_Check, ...]] = {
     "extra-missing": (_acp_names_its_extra, _cli_turn_needs_no_extra),
-    "stub-turn": (_acp_answer_streams, _agent_is_told_who_the_host_is, _hosts_verdict_decides_the_edit),
+    "stub-turn": (
+        _acp_answer_streams,
+        _agent_outside_the_contract_needs_an_ask_mode,
+        _agent_is_told_who_the_host_is,
+        _hosts_verdict_decides_the_edit,
+    ),
 }
 
 

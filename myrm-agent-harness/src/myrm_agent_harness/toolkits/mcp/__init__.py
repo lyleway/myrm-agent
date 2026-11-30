@@ -43,6 +43,7 @@ from .env_guard import is_dangerous_env_key, sanitize_mcp_env
 from .oauth import (
     MCPOAuthConfig,
     MCPOAuthProvider,
+    MCPOAuthRefreshFailure,
     MCPOAuthToken,
     MCPOAuthTokenStore,
     build_authorization_url,
@@ -67,6 +68,7 @@ __all__ = [
     "MCPConnectionManager",
     "MCPOAuthConfig",
     "MCPOAuthProvider",
+    "MCPOAuthRefreshFailure",
     "MCPOAuthToken",
     "MCPOAuthTokenStore",
     "MCPResponseError",

@@ -20,21 +20,19 @@ def get_all_refs_proxy(refs: dict[str, RefInfo]) -> MappingProxyType[str, RefInf
 @pytest.fixture
 def refs_100() -> dict[str, RefInfo]:
     """100 refs for benchmarking."""
-    return {f"e{i}": RefInfo(role="button", name=f"Action {i}", nth=None, bbox=None, position=None) for i in range(100)}
+    return {f"e{i}": RefInfo(role="button", name=f"Action {i}", bbox=None, position=None) for i in range(100)}
 
 
 @pytest.fixture
 def refs_500() -> dict[str, RefInfo]:
     """500 refs for benchmarking."""
-    return {f"e{i}": RefInfo(role="button", name=f"Action {i}", nth=None, bbox=None, position=None) for i in range(500)}
+    return {f"e{i}": RefInfo(role="button", name=f"Action {i}", bbox=None, position=None) for i in range(500)}
 
 
 @pytest.fixture
 def refs_1000() -> dict[str, RefInfo]:
     """1000 refs for benchmarking."""
-    return {
-        f"e{i}": RefInfo(role="button", name=f"Action {i}", nth=None, bbox=None, position=None) for i in range(1000)
-    }
+    return {f"e{i}": RefInfo(role="button", name=f"Action {i}", bbox=None, position=None) for i in range(1000)}
 
 
 def test_get_all_refs_copy_100(benchmark, refs_100: dict[str, RefInfo]) -> None:

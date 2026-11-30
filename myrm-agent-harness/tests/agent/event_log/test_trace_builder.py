@@ -1212,14 +1212,13 @@ class TestTasksStepsProgress:
 
     @pytest.mark.asyncio
     async def test_plan_steps_without_tool_name_ignored(self) -> None:
-        """Todo/progress plan steps (is_plan, no tool_name) are not tool calls."""
+        """Todo/progress steps (a tasks_steps event with no tool_name) are not tool calls."""
         events = [
             _event(1, "session_start"),
             _event(
                 2,
                 "tasks_steps",
                 step_key="progress_root",
-                is_plan=True,
                 status="in_progress",
                 data=[{"text": "Task progress"}],
             ),

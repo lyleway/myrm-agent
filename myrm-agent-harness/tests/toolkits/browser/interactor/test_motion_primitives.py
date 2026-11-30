@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig, HumanizeMode
-from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.session.interactor_scroll_mixin import (
     _SCROLL_MEASURE_JS,
     _parse_scroll_params,
 )
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 from tests.toolkits.browser.interactor._support import careful_interactor
 
 # =============================================================================
@@ -28,7 +28,7 @@ def _wheel_deltas(mock_page: MagicMock) -> list[int]:
 @pytest.mark.asyncio
 async def test_scroll_deliver_fast_single_wheel(mock_page: MagicMock) -> None:
     """FAST delivers the whole delta as one wheel event (zero humanization cost)."""
-    interactor = Interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.FAST))
+    interactor = make_interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.FAST))
 
     await interactor._scroll_deliver(300)
 
@@ -38,7 +38,7 @@ async def test_scroll_deliver_fast_single_wheel(mock_page: MagicMock) -> None:
 @pytest.mark.asyncio
 async def test_scroll_deliver_default_wheel_burst(mock_page: MagicMock) -> None:
     """DEFAULT splits the delta into a burst of small wheel notches."""
-    interactor = Interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.DEFAULT))
+    interactor = make_interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.DEFAULT))
 
     await interactor._scroll_deliver(300)
 
@@ -50,7 +50,7 @@ async def test_scroll_deliver_default_wheel_burst(mock_page: MagicMock) -> None:
 @pytest.mark.asyncio
 async def test_scroll_deliver_careful_notch_rhythm(mock_page: MagicMock) -> None:
     """CAREFUL delivers notches summing to the delta and settles without overshoot."""
-    interactor = Interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.CAREFUL))
+    interactor = make_interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(HumanizeMode.CAREFUL))
 
     with patch("random.random", return_value=0.5):  # no overshoot branch
         await interactor._scroll_deliver(300)
@@ -64,7 +64,7 @@ async def test_scroll_deliver_careful_notch_rhythm(mock_page: MagicMock) -> None
 async def test_scroll_deliver_zero_delta_noop(mock_page: MagicMock) -> None:
     """Zero delta emits no wheel events in any mode."""
     for mode in (HumanizeMode.FAST, HumanizeMode.DEFAULT, HumanizeMode.CAREFUL):
-        interactor = Interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(mode))
+        interactor = make_interactor(mock_page, {}, humanize=HumanizeConfig.from_mode(mode))
         mock_page.mouse.wheel = AsyncMock()
         await interactor._scroll_deliver(0)
         mock_page.mouse.wheel.assert_not_called()
@@ -93,7 +93,7 @@ def test_scroll_burst_break_ms_fast_returns_zero() -> None:
 @pytest.mark.asyncio
 async def test_scroll_noop_reason_smooth_scroll_settles(mock_page: MagicMock) -> None:
     """Smooth scroll: the container moves after the settle delay, no reason given."""
-    interactor = Interactor(mock_page, {})
+    interactor = make_interactor(mock_page, {})
     state_a = {"top": 0.0, "height": 2000.0, "client": 720.0}
     state_b = {"top": 100.0, "height": 2000.0, "client": 720.0}
     states = iter([state_a, state_b])

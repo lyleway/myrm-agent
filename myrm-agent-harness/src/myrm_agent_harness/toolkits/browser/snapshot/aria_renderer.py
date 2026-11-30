@@ -1,137 +1,117 @@
 """ARIA tree renderer (Layer 4).
 
-Formats EnhancedNode tree into text output (YAML or compact format).
-Separates data from presentation (MVC principle).
-
-
 [INPUT]
-- toolkits.browser.snapshot.aria_types::EnhancedNode, SnapshotMeta (POS: Core data types and utility functions for the ARIA Snapshot architecture.)
-- utils.tree_truncator::truncate_aria_tree (POS: Budget-aware truncation of ARIA accessibility trees by token budget and semantic weight, keeping every retained node structurally intact.)
+- toolkits.browser.snapshot.aria_budget::BudgetLine, fit_to_budget (POS: which printed lines a token budget keeps)
+- toolkits.browser.snapshot.aria_roles::CURSOR_POINTER_ATTR (POS: the pointer-cursor attribute the browser reports)
+- toolkits.browser.snapshot.aria_types::EnhancedNode (POS: pipeline data types)
 
 [OUTPUT]
-- text: YAML or compact formatted string
-- SnapshotMeta: ref count and token estimation
-- truncate_snapshot: truncate snapshot text to a token budget
+- render_aria_text: EnhancedNode tree -> the text the model reads, and whether the token budget cut it
 
 [POS]
-Layer 4 of the four-layer ARIA snapshot architecture.
-Converts structured data to text representation for LLM consumption.
-Includes post-processing utilities like text truncation.
+Layer 4 of the ARIA snapshot pipeline. The text is the browser's own notation (`- button "Delete" [ref=e16]`): a
+line always carries role, name and states; a ref appears only on addressable nodes; an element an open layer covers
+is prefixed `[blocked]` and has no ref. `compact` leaves out the lines that say nothing (no name, no text, no ref)
+and keeps the nesting of the rest. `max_tokens` keeps the lines the model needs most (the page's own content and
+every ref before navigation and footers) and ends the text with a line that says how many it left out.
 """
 
 from __future__ import annotations
 
-from .aria_types import EnhancedNode, SnapshotMeta
+import json
 
-_CHARS_PER_TOKEN = 4
+from .aria_budget import (
+    CHARS_PER_TOKEN,
+    DEFAULT_SECTION_WEIGHT,
+    BudgetLine,
+    fit_to_budget,
+    line_weight,
+    section_weight,
+)
+from .aria_roles import CURSOR_POINTER_ATTR
+from .aria_types import EnhancedNode
+
+_OMITTED_NOTICE = (
+    "(... {count} more lines omitted to fit max_tokens={max_tokens}; use selector to read a region in full)"
+)
 
 
-def render_to_yaml(
-    nodes: list[EnhancedNode],
-    *,
-    compact: bool = False,
-) -> tuple[str, SnapshotMeta]:
-    """Render EnhancedNode tree to YAML or compact format.
+def _is_filler(enhanced: EnhancedNode) -> bool:
+    """A line that carries nothing the model can read or act on."""
+    node = enhanced.node
+    return not (
+        enhanced.ref_id
+        or enhanced.is_blocked
+        or enhanced.hover_hint
+        or node.name
+        or node.text_raw is not None
+        or node.props
+        or node.role == "text"
+    )
 
-    Args:
-        nodes: EnhancedNode tree from aria_enhancer.
-        compact: Use compact single-line format (e0:role at top-left).
 
-    Returns:
-        (text, metadata) where:
-        - text: Formatted string for LLM consumption
-        - metadata: SnapshotMeta with ref_count and estimated_tokens
+def _format_line(enhanced: EnhancedNode, depth: int) -> str:
+    node = enhanced.node
+    parts = ["  " * depth, "- "]
+    if enhanced.is_blocked:
+        parts.append("[blocked] ")
+    parts.append(node.role)
+    if node.name:
+        parts.append(f" {json.dumps(node.name, ensure_ascii=False)}")
+    parts.extend(f" [{attr}]" for attr in node.attrs if attr != CURSOR_POINTER_ATTR)
+    if enhanced.ref_id:
+        parts.append(f" [ref={enhanced.ref_id}]")
+    if CURSOR_POINTER_ATTR in node.attrs:
+        parts.append(f" [{CURSOR_POINTER_ATTR}]")
+    if enhanced.position:
+        parts.append(f" {enhanced.position}")
+    if enhanced.hover_hint:
+        parts.append(f" {enhanced.hover_hint}")
+    if node.text_raw is not None:
+        parts.append(f": {node.text_raw}")
+    elif enhanced.children or node.props:
+        parts.append(":")
+    return "".join(parts)
 
-    Notes:
-        - YAML format: `- role "name" [ref=e0] at top-left`
-        - Compact format: `e0:role at top-left`
-        - Indentation preserves tree hierarchy in YAML mode
-    """
-    lines: list[str] = []
-    ref_count = 0
 
-    def _render_node(node: EnhancedNode) -> None:
-        """Recursively render a single node."""
-        nonlocal ref_count
+def _collect(nodes: list[EnhancedNode], compact: bool) -> list[BudgetLine]:
+    """The lines the tree prints in page order, each knowing which printed line it sits under."""
+    lines: list[BudgetLine] = []
 
-        role = node.node.role
-        name = node.node.name
-        indent_str = "  " * node.node.indent
-        position_suffix = f" {node.position}" if node.position else ""
-        hover_suffix = f" {node.hover_hint}" if node.hover_hint else ""
-        blocked_prefix = "[blocked] " if node.is_blocked else ""
-
-        if node.ref_id:
-            ref_count += 1
-            if compact:
-                lines.append(f"{blocked_prefix}{node.ref_id}:{role}{position_suffix}{hover_suffix}")
-            else:
-                # Reconstruct attributes string
-                attrs = node.node.attributes
-                rest = " ".join(f"[{k}={v}]" for k, v in attrs.items()) if attrs else ""
-                rest = f" {rest}" if rest else ""
-                lines.append(
-                    f'{indent_str}- {blocked_prefix}{role} "{name}" [ref={node.ref_id}]{position_suffix}{hover_suffix}{rest}'
-                )
-        else:
-            # Non-ref element
-            if compact:
-                # Compact mode: show as 'role "name"' without ref
-                if name:
-                    lines.append(f'{blocked_prefix}{role} "{name}"{hover_suffix}')
-            else:
-                # Reconstruct original YAML line
-                attrs = node.node.attributes
-                rest = " ".join(f"[{k}={v}]" for k, v in attrs.items()) if attrs else ""
-                rest = f" {rest}" if rest else ""
-                if name:
-                    lines.append(f'{indent_str}- {blocked_prefix}{role} "{name}"{hover_suffix}{rest}')
-                else:
-                    lines.append(f'{indent_str}- {blocked_prefix}{role} ""{hover_suffix}{rest}')
-
-        # Recursively render children
-        for child in node.children:
-            _render_node(child)
+    def visit(enhanced: EnhancedNode, depth: int, parent: int, section: float) -> None:
+        section = section_weight(enhanced.node.role, section)
+        child_depth, child_parent = depth, parent
+        if not (compact and _is_filler(enhanced)):
+            rows = [_format_line(enhanced, depth)]
+            rows.extend(f"{'  ' * (depth + 1)}- /{key}: {value}" for key, value in enhanced.node.props)
+            lines.append(BudgetLine("\n".join(rows), parent, line_weight(section, bool(enhanced.ref_id))))
+            child_depth, child_parent = depth + 1, len(lines) - 1
+        for child in enhanced.children:
+            visit(child, child_depth, child_parent, section)
 
     for node in nodes:
-        _render_node(node)
-
-    text = "\n".join(lines)
-    estimated_tokens = max(len(text) // _CHARS_PER_TOKEN, 0) if text else 0
-    meta = SnapshotMeta(ref_count=ref_count, estimated_tokens=estimated_tokens)
-
-    return text, meta
+        visit(node, 0, -1, DEFAULT_SECTION_WEIGHT)
+    return lines
 
 
-def truncate_snapshot(text: str, max_tokens: int) -> tuple[str, bool]:
-    """Legacy string-based fallback truncation."""
-    if max_tokens <= 0:
-        return text, False
+def render_aria_text(nodes: list[EnhancedNode], *, compact: bool = False, max_tokens: int = 0) -> tuple[str, bool]:
+    """Render the enhanced tree as text.
 
-    lines = text.split("\n")
-    tokens_used = 0
-    for i, line in enumerate(lines):
-        tokens_used += max(len(line) // _CHARS_PER_TOKEN, 1)
-        if tokens_used > max_tokens:
-            remaining = len(lines) - i
-            kept = "\n".join(lines[:i])
-            return f"{kept}\n(... {remaining} more lines, truncated at ~{max_tokens} tokens)", True
-    return text, False
+    Args:
+        nodes: EnhancedNode tree from the enhancer.
+        compact: Leave out lines with no name, text or ref; the rest keeps its nesting.
+        max_tokens: Token budget (0 = unlimited); text over budget keeps the lines the model needs most, in page
+            order, and ends with a line that counts the ones left out.
 
-
-def smart_truncate_snapshot(
-    nodes: list[EnhancedNode], max_tokens: int, compact: bool = False
-) -> tuple[str, SnapshotMeta, bool]:
+    Returns:
+        (text, truncated): the text and whether the budget cut it.
     """
-    Intelligently truncate the ARIA snapshot tree to fit within max_tokens.
-    Returns (rendered_yaml, metadata, was_truncated).
-    """
-    if max_tokens <= 0:
-        yaml_text, meta = render_to_yaml(nodes, compact=compact)
-        return yaml_text, meta, False
-
-    from myrm_agent_harness.utils.tree_truncator import truncate_aria_tree
-
-    truncated_nodes, was_truncated = truncate_aria_tree(nodes, max_tokens)
-    yaml_text, meta = render_to_yaml(truncated_nodes, compact=compact)
-    return yaml_text, meta, was_truncated
+    lines = _collect(nodes, compact)
+    if max_tokens > 0:
+        kept = fit_to_budget(lines, max_tokens * CHARS_PER_TOKEN)
+        if not all(kept):
+            shown = [line.text for line, keep in zip(lines, kept, strict=True) if keep]
+            omitted = sum(line.text.count("\n") + 1 for line, keep in zip(lines, kept, strict=True) if not keep)
+            shown.append(_OMITTED_NOTICE.format(count=omitted, max_tokens=max_tokens))
+            return "\n".join(shown), True
+    return "\n".join(line.text for line in lines), False

@@ -94,7 +94,7 @@ class TestParseAxOutputFiltering:
 class TestInvokeAxElementPlainError:
     def test_nonzero_returncode_returns_stderr_and_is_not_known_undelivered(self) -> None:
         with _patch_run(_completed("", returncode=1, stderr="boom")):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", role="AXButton", name="Send")
         assert result.success is False
         assert result.error == "boom"
         assert result.failure is AxFailure.UNKNOWN

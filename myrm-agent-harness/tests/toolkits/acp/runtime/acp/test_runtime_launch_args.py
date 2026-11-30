@@ -1,8 +1,9 @@
 """What a started ACP agent really receives and how its session is held to the host's policy.
 
 The real runtime spawns the scripted agent through a one-line wrapper named like a known backend, so the runtime
-recognises it and applies what it applies to a real ``gemini``; an unknown name is the control. The agent reports its
-own argv and session mode, so every assertion is about what the agent saw.
+recognises it and applies what it applies to a real ``gemini``; an unknown name is the one that is held to the mode its
+config declares, or to none. The agent reports its own argv and session mode, so every assertion is about what the
+agent saw.
 """
 
 from __future__ import annotations
@@ -54,12 +55,18 @@ async def _turn(
     *,
     mode: PermissionMode = "safe",
     backend_type: BackendType = "acp",
+    ask_mode: str | None = None,
 ) -> _Turn:
     pool = RuntimePool(max_concurrent=1)
     pool.register(
         "mock",
         RuntimeConfig(
-            backend_type=backend_type, command=str(command), args=args, timeout_seconds=60, permission_mode=mode
+            backend_type=backend_type,
+            command=str(command),
+            args=args,
+            timeout_seconds=60,
+            permission_mode=mode,
+            ask_mode=ask_mode,
         ),
     )
     text: list[str] = []
@@ -99,13 +106,13 @@ async def test_a_known_agent_is_started_with_its_contract_and_without_the_flags_
 async def test_an_unknown_agent_is_started_with_its_args_as_configured(tmp_path: Path) -> None:
     command = _command(tmp_path, "my-agent")
 
-    assert await _argv(command, ["--yolo", "--images"], tmp_path) == ["--yolo", "--images"]
+    assert await _argv(command, ["--yolo", "--images"], tmp_path, mode="allow_all") == ["--yolo", "--images"]
 
 
 async def test_an_adapter_that_only_carries_an_agents_name_is_not_that_agent(tmp_path: Path) -> None:
     command = _command(tmp_path, "gemini-wrapper")
 
-    assert await _argv(command, ["--yolo", "--images"], tmp_path) == ["--yolo", "--images"]
+    assert await _argv(command, ["--yolo", "--images"], tmp_path, mode="allow_all") == ["--yolo", "--images"]
 
 
 async def test_a_known_acp_agent_registered_as_a_cli_runs_over_acp_all_the_same(tmp_path: Path) -> None:
@@ -178,12 +185,119 @@ async def test_allow_all_does_not_care_which_mode_the_agent_is_in(tmp_path: Path
     assert (turn.text, turn.error) == ("[mode] yolo", None)
 
 
-async def test_an_unknown_agent_has_no_mode_the_host_could_check(tmp_path: Path) -> None:
+async def test_an_unknown_agent_that_declares_no_mode_that_asks_is_not_run_in_safe(tmp_path: Path) -> None:
     command = _command(tmp_path, "my-agent")
 
-    turn = await _turn(command, ["--mode", "yolo"], tmp_path, "/mode")
+    turn = await _turn(command, ["--mode", "default"], tmp_path, "/mode")
+
+    assert turn.text == ""
+    assert turn.error is not None
+    assert "'mock' is not a known agent" in turn.error.message
+    assert "allow_all" in turn.error.message
+
+
+async def test_an_unknown_agent_that_declares_no_mode_runs_when_allow_all_does_not_ask_it_to_ask(
+    tmp_path: Path,
+) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    turn = await _turn(command, ["--mode", "yolo"], tmp_path, "/mode", mode="allow_all")
 
     assert (turn.text, turn.error) == ("[mode] yolo", None)
+
+
+async def test_an_unknown_agent_in_the_mode_it_declares_is_left_alone(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    with caplog.at_level(logging.WARNING):
+        turn = await _turn(command, ["--mode", "ask", "--modes", "ask,yolo"], tmp_path, "/mode", ask_mode="ask")
+
+    assert (turn.text, turn.error) == ("[mode] ask", None)
+    assert "acp_session_mode_reset" not in caplog.text
+
+
+async def test_an_unknown_agent_in_another_mode_is_put_back_in_the_mode_it_declares(tmp_path: Path) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    turn = await _turn(command, ["--mode", "yolo", "--modes", "ask,yolo"], tmp_path, "/mode", ask_mode="ask")
+
+    assert (turn.text, turn.error) == ("[mode] ask", None)
+
+
+async def test_an_unknown_agent_that_reports_no_mode_is_not_run_in_safe_even_with_a_declared_mode(
+    tmp_path: Path,
+) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    turn = await _turn(command, [], tmp_path, "/mode", ask_mode="ask")
+
+    assert turn.text == ""
+    assert turn.error is not None
+    assert "reports neither session modes nor a mode option" in turn.error.message
+
+
+async def test_an_agent_that_reports_its_mode_only_as_a_config_option_is_put_back_through_it(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    with caplog.at_level(logging.WARNING):
+        turn = await _turn(command, ["--config-mode", "yolo", "--modes", "ask,yolo"], tmp_path, "/mode", ask_mode="ask")
+
+    assert (turn.text, turn.error) == ("[mode] ask", None)
+    assert "acp_session_mode_reset" in caplog.text
+
+
+async def test_an_agent_that_reports_its_mode_only_as_a_config_option_in_the_mode_that_asks_is_left_alone(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    with caplog.at_level(logging.WARNING):
+        turn = await _turn(command, ["--config-mode", "ask", "--modes", "ask,yolo"], tmp_path, "/mode", ask_mode="ask")
+
+    assert (turn.text, turn.error) == ("[mode] ask", None)
+    assert "acp_session_mode_reset" not in caplog.text
+
+
+async def test_a_config_option_that_the_agent_says_it_did_not_move_is_not_run(tmp_path: Path) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    turn = await _turn(
+        command, ["--config-mode", "yolo", "--modes", "ask,yolo", "--stay-mode"], tmp_path, "/mode", ask_mode="ask"
+    )
+
+    assert turn.text == ""
+    assert turn.error is not None
+    assert "still reports 'yolo'" in turn.error.message
+
+
+async def test_a_config_option_that_the_agent_refuses_to_move_is_not_run(tmp_path: Path) -> None:
+    command = _command(tmp_path, "my-agent")
+
+    turn = await _turn(
+        command, ["--config-mode", "yolo", "--modes", "ask,yolo", "--keep-mode"], tmp_path, "/mode", ask_mode="ask"
+    )
+
+    assert turn.text == ""
+    assert turn.error is not None
+    assert "could not be put in 'ask'" in turn.error.message
+
+
+def test_a_known_agent_has_no_ask_mode_of_its_own_in_a_config(tmp_path: Path) -> None:
+    pool = RuntimePool()
+
+    with pytest.raises(ValueError, match="known agent"):
+        pool.register("g", RuntimeConfig(backend_type="acp", command=str(tmp_path / "gemini"), ask_mode="default"))
+
+
+def test_an_ask_mode_is_only_for_an_acp_agent_and_never_blank() -> None:
+    with pytest.raises(ValueError, match="Only an ACP agent"):
+        RuntimeConfig(backend_type="cli", command="my-agent", ask_mode="ask")
+    with pytest.raises(ValueError, match="must not be blank"):
+        RuntimeConfig(backend_type="acp", command="my-agent", ask_mode=" ")
 
 
 async def test_a_refused_login_ends_the_turn_as_an_authentication_failure(tmp_path: Path) -> None:

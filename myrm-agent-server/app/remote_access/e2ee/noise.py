@@ -26,8 +26,9 @@ import hmac
 from dataclasses import dataclass
 from enum import Enum
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 from nacl import bindings
-from nacl.exceptions import CryptoError
 from nacl.exceptions import RuntimeError as NaClRuntimeError
 
 from app.remote_access.e2ee.crypto import E2EECryptoError
@@ -60,14 +61,16 @@ class TransportKeys:
     responder_to_initiator: bytes
 
 
+# The AEAD is OpenSSL's, not libsodium's: the libsodium PyNaCl ships seals at about 45 MB/s on arm64 (an Apple Silicon
+# desktop is where this daemon runs), OpenSSL's at about 1.3 GB/s, and the output is the same bytes.
 def aead_seal(key: bytes, counter: int, ad: bytes, plaintext: bytes) -> bytes:
-    return bindings.crypto_aead_chacha20poly1305_ietf_encrypt(plaintext, ad, _nonce(counter), key)
+    return ChaCha20Poly1305(key).encrypt(_nonce(counter), plaintext, ad)
 
 
 def aead_open(key: bytes, counter: int, ad: bytes, ciphertext: bytes) -> bytes:
     try:
-        return bindings.crypto_aead_chacha20poly1305_ietf_decrypt(ciphertext, ad, _nonce(counter), key)
-    except CryptoError as exc:
+        return ChaCha20Poly1305(key).decrypt(_nonce(counter), ciphertext, ad)
+    except InvalidTag as exc:
         raise E2EECryptoError("Decryption failed") from exc
 
 

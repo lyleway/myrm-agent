@@ -3,7 +3,7 @@
  * Chat SSE event handler slice (agentControlEvents).
  */
 
-import { showI18nToast, translateI18nKey } from '@/services/i18nToastService';
+import { showI18nToast } from '@/services/i18nToastService';
 import type { StreamCtx, StreamTurn } from '../streamContext';
 import { done } from '../streamContext';
 import * as H from './handlerDeps';
@@ -61,40 +61,23 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
     });
 
     actions.setLoading(false);
-    if (H.isStreamForOpenChat(ctx.state)) {
-      H.usePlanStore.getState().clearActivePlan();
-    }
     H.releaseInspectorControls(H.resolveStreamChatId(ctx.state));
     return done(ctx);
   }
 
   if (data.type === H.AgentEventType.AGENT_CANCELLED) {
     const reason = (typeof data.data === 'object' ? data.data?.reason : undefined) || 'user_cancelled';
-    const cancelText =
-      reason === 'user_cancelled'
-        ? translateI18nKey('progressSteps.runCancelled', 'Cancelled')
-        : translateI18nKey('progressSteps.runTerminated', 'Terminated');
 
     actions.setMessages((state) => {
-      const cancelStep = {
-        step_key: 'agent_cancelled',
-        items: [{ text: cancelText }],
-        status: 'cancelled' as const,
-      };
       const messageIndex = H.findAssistantMessageIndex(state.messages, data.messageId);
       if (messageIndex !== -1) {
-        if (!state.messages[messageIndex].progressSteps) {
-          state.messages[messageIndex].progressSteps = [];
-        }
-        state.messages[messageIndex].progressSteps.push(cancelStep);
+        const message = state.messages[messageIndex];
+        message.progressSteps = H.withRunCancelledStep(message.progressSteps, reason);
       }
     });
     actions.setLoading(false);
     // Release the processing lock on cancellation
     H.useToolApprovalStore.getState().unmarkProcessing(data.messageId);
-    if (H.isStreamForOpenChat(ctx.state)) {
-      H.usePlanStore.getState().clearActivePlan();
-    }
     H.releaseInspectorControls(H.resolveStreamChatId(ctx.state));
     return done(ctx);
   }

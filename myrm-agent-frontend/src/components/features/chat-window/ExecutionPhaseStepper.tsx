@@ -11,6 +11,8 @@
  *
  * [POS]
  * Visualizes the 3 macro phases and 6 active lanes of the production agent execution lifecycle (Nodes 1-30).
+ * Only a run that streams or waits for the user animates its current phase and lane; a halted run shows the phase
+ * it reached at rest.
  */
 
 import React, { memo, useState, useMemo } from 'react';
@@ -75,6 +77,9 @@ export const ExecutionPhaseStepper = memo<ExecutionPhaseStepperProps>(
 
     const activeLane = isApprovalPending ? 'user' : activePayload?.active_lane || 'agent';
     const isCompleted = activePayload?.phase === 'completed' || (!effectiveStreaming && activePhaseIndex >= 3);
+    // A run that neither streams nor waits for the user has halted (stopped, ended early, loaded from history):
+    // its current phase and lane must not keep animating as if work were going on.
+    const isLive = effectiveStreaming || isApprovalPending;
 
     const getLaneColor = (lane: string): string => {
       switch (lane) {
@@ -102,7 +107,7 @@ export const ExecutionPhaseStepper = memo<ExecutionPhaseStepperProps>(
       <div
         className={cn(
           'my-2 rounded-xl border border-border/40 bg-card/60 backdrop-blur-sm p-3 text-xs shadow-xs transition-all',
-          isCompleted ? 'border-emerald-500/30 bg-emerald-500/5' : 'border-primary/20',
+          isCompleted ? 'border-emerald-500/30 bg-emerald-500/5' : isLive && 'border-primary/20',
           className,
         )}
       >
@@ -112,6 +117,7 @@ export const ExecutionPhaseStepper = memo<ExecutionPhaseStepperProps>(
             {PHASES.map((phase, idx) => {
               const isPast = activePhaseIndex > phase.index;
               const isCurrent = activePhaseIndex === phase.index && !isCompleted;
+              const isRunning = isCurrent && isLive;
 
               return (
                 <React.Fragment key={phase.key}>
@@ -128,14 +134,16 @@ export const ExecutionPhaseStepper = memo<ExecutionPhaseStepperProps>(
                       'flex items-center gap-1.5 px-2 py-1 rounded-md font-medium transition-all whitespace-nowrap',
                       isCompleted || isPast
                         ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                        : isCurrent
+                        : isRunning
                           ? 'text-primary bg-primary/10 ring-1 ring-primary/30 font-semibold'
-                          : 'text-muted-foreground/70 bg-muted/30',
+                          : isCurrent
+                            ? 'text-foreground/80 bg-muted/50 ring-1 ring-border/60 font-semibold'
+                            : 'text-muted-foreground/70 bg-muted/30',
                     )}
                   >
                     {isCompleted || isPast ? (
                       <IconCheckCircle className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                    ) : isCurrent ? (
+                    ) : isRunning ? (
                       <IconLoader className="h-3.5 w-3.5 text-primary animate-spin shrink-0" />
                     ) : (
                       <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[10px] bg-muted/60 text-muted-foreground shrink-0">
@@ -167,15 +175,17 @@ export const ExecutionPhaseStepper = memo<ExecutionPhaseStepperProps>(
                 <span>{t('waitingApproval')}</span>
               </div>
             ) : (
-              <div
-                className={cn(
-                  'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border animate-pulse',
-                  getLaneColor(activeLane),
-                )}
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                <span>{t(`lanes.${activeLane}`)}</span>
-              </div>
+              isLive && (
+                <div
+                  className={cn(
+                    'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border animate-pulse',
+                    getLaneColor(activeLane),
+                  )}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  <span>{t(`lanes.${activeLane}`)}</span>
+                </div>
+              )
             )}
 
             {phaseHistory.length > 0 && (

@@ -11,10 +11,10 @@ Agent 执行进度步骤 UI：折叠/展开 Task Steps 树、多态 step 渲染�
 | `ProgressSteps.tsx`            | 核心 | 进度步骤面板外壳：展开 / 折叠状态、面板与动画（`slide-up`、`animate-rotate-step` 用 `:global` 声明，子组件共用）、加载中滚动到底、带被 evict 输出的步骤自动展开、详情弹窗（`data-testid=progress-steps-toggle/panel` 供 Chrome E2E 稳定定位）；撤销提示卡发出的展开事件在撤销入口落在被折叠的中段时一并展开中段；折叠摘要与步骤树由下列组件渲染 | ✅                             |
 | `CollapsedStepSummary.tsx`     | 组件 | 折叠摘要：最新步骤（有图像分析时取最近一次）的宏观阶段、错误分类徽标与进度；进行中时附带终端最后一行；有被 evict 输出的步骤时保留完整输出入口 | ✅                             |
 | `StepTreeList.tsx`             | 组件 | 展开面板的顶层步骤列表：按 `foldRoots` 折叠中段，给出「展开 N 个中间步骤」与「收起」入口 | ✅                             |
-| `ProgressStepNode.tsx`         | 组件 | 步骤树节点（递归）：状态圆点、头部、正文（原因、错误框、产出、归档恢复与撤销入口、压缩丢弃清单、终端）与子节点；有子节点的计划节点只显示头部与子节点；`StepNodeContext` 是整棵树共享的渲染上下文 | ✅                             |
+| `ProgressStepNode.tsx`         | 组件 | 步骤树节点（递归）：状态圆点、头部、正文（原因、错误框、产出、归档恢复与撤销入口、压缩丢弃清单、终端）与子节点；`StepNodeContext` 是整棵树共享的渲染上下文 | ✅                             |
 | `StepNodeHeader.tsx`           | 组件 | 节点头部行：图标、标题（MCP 工具步骤的标题经 `serverName` 显示用户给服务器起的名字）、错误分类与责任方徽标、耗时、详情入口、进度百分比与进度条 | ✅                             |
 | `StepErrorPanel.tsx`           | 组件 | 节点错误框：错误原文（链接化）、诊断建议与恢复操作；被拒绝的调用按警告配色 | ✅                             |
-| `StepOutput.tsx`               | 组件 | 节点产出：`StepItemsView` 按 items 形态选择渲染器（计划节点与委派工具行不重复渲染），`StepTerminal` 输出终端与被 evict 的完整输出入口 | ✅                             |
+| `StepOutput.tsx`               | 组件 | 节点产出：`StepItemsView` 按 items 形态选择渲染器（委派工具行不重复渲染），`StepTerminal` 输出终端与被 evict 的完整输出入口 | ✅                             |
 | `StepHeading.tsx`              | 组件 | 步骤图标与标题行（agent 徽标、智能降级徽标），展开节点与折叠摘要共用 | ✅                             |
 | `StepTimeline.tsx`             | 组件 | 时间线构件：随状态变色的圆点（进行中旋转）与竖向连接线 | ✅                             |
 | `stepTone.ts`                  | 辅助 | 步骤「状态 → 颜色」的唯一来源：视觉状态判定与文字色；文字一律用 `text-destructive-text`，填充令牌 `destructive` 只用于背景与边框 | ✅                             |

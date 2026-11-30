@@ -1,6 +1,7 @@
 """Semantic line-level diff for ARIA snapshot text with Myers optimization.
 
-Normalizes ref prefixes (e.g. ``e3:``) and inline IDs before comparing so that
+Compares the lines as rendered (a ref is the browser's own handle on an element, so an element keeps its ref
+and an unchanged line stays identical; a re-created element shows up as changed with its new ref) so that
 unchanged ARIA content is folded, while interactive element additions/removals
 are reported explicitly. Incorporates Identical Inputs Fast Path, adaptive full
 snapshot fallback for large page shifts, and ancestor container breadcrumb preservation.
@@ -19,16 +20,16 @@ import dataclasses
 import difflib
 import hashlib
 import logging
-import re
 import time
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 
 logger = logging.getLogger(__name__)
 
-_REF_PREFIX_RE = re.compile(r"^(?:f\d+_)?e\d+[:\s]")
 _DIFF_FOLD_THRESHOLD = 3
 _MAX_UNCHANGED_DISPLAY = 10
 _MAX_LINE_CHARS = 500
@@ -70,14 +71,14 @@ class SnapshotDiffEngine:
     def __init__(self) -> None:
         self._prev_normalized: list[str] = []
         self._prev_original: list[str] = []
-        self._prev_ref_map: dict[tuple[str, str], tuple[str, str]] = {}
+        self._prev_refs: dict[str, tuple[str, str]] = {}
         self._prev_hash: str = ""
         self._normalization_cache: dict[str, str] = {}
 
     def reset(self) -> None:
         self._prev_normalized.clear()
         self._prev_original.clear()
-        self._prev_ref_map.clear()
+        self._prev_refs.clear()
         self._prev_hash = ""
         self._normalization_cache.clear()
 
@@ -88,10 +89,7 @@ class SnapshotDiffEngine:
         if line not in self._normalization_cache:
             if len(self._normalization_cache) >= _MAX_NORMALIZATION_CACHE_SIZE:
                 self._normalization_cache.clear()
-            stripped = line.lstrip()
-            indent = line[: len(line) - len(stripped)]
-            norm_body = _REF_PREFIX_RE.sub("", stripped)
-            norm = indent + norm_body.lstrip()
+            norm = line
             if len(norm) > _MAX_LINE_CHARS:
                 norm = f"{norm[:_MAX_LINE_CHARS]} ...[truncated]"
             self._normalization_cache[line] = norm
@@ -104,23 +102,19 @@ class SnapshotDiffEngine:
     def _compute_hash(text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    @staticmethod
     def _track_interactive_changes(
-        self, prev_refs: dict[tuple[str, str], tuple[str, str]], current_refs: dict[str, RefInfo]
+        prev_refs: dict[str, tuple[str, str]], current_refs: dict[str, RefInfo]
     ) -> tuple[list[str], list[str], list[str]]:
-        current_ref_sigs = {(r.role, r.name) for r in current_refs.values()}
-
+        """Sort refs into new, removed and unchanged by the ref itself, which is the element's identity: a label can
+        change with the element's text, and several elements can share a role and a label."""
         new_interactive = [
-            f'{ref_id} ({info.role} "{info.name}")'
-            for ref_id, info in current_refs.items()
-            if (info.role, info.name) not in prev_refs
+            f'{ref_id} ({info.role} "{info.name}")' for ref_id, info in current_refs.items() if ref_id not in prev_refs
         ]
-
         removed_interactive = [
-            f'({role} "{name}")' for (role, name) in prev_refs if (role, name) not in current_ref_sigs
+            f'({role} "{name}")' for ref_id, (role, name) in prev_refs.items() if ref_id not in current_refs
         ]
-
-        unchanged_interactive = [ref_id for ref_id, info in current_refs.items() if (info.role, info.name) in prev_refs]
-
+        unchanged_interactive = [ref_id for ref_id in current_refs if ref_id in prev_refs]
         return new_interactive, removed_interactive, unchanged_interactive
 
     def _calculate_fold_threshold(self, max_tokens: int, estimated_tokens: int) -> int:
@@ -146,7 +140,7 @@ class SnapshotDiffEngine:
 
     def _render_diff(
         self,
-        opcodes: list[tuple[str, int, int, int, int]],
+        opcodes: Sequence[tuple[str, int, int, int, int]],
         prev_lines: list[str],
         current_lines: list[str],
         interactive_changes: tuple[list[str], list[str], list[str]],
@@ -201,6 +195,20 @@ class SnapshotDiffEngine:
 
         return "\n".join(diff_lines), added_count, removed_count, unchanged_count
 
+    def _identical_output(self, current_tree: str, chars_per_token: int) -> DiffOutput:
+        """The answer for a snapshot that reads like the baseline: a notice and the refs that stay actionable."""
+        diff_lines = ["--- Snapshot diff ---", _IDENTICAL_NOTICE]
+        unchanged_refs = list(self._prev_refs)[:_MAX_UNCHANGED_DISPLAY]
+        if unchanged_refs:
+            diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
+        diff_text = "\n".join(diff_lines)
+        return DiffOutput(
+            diff_text=diff_text,
+            is_identical=True,
+            unchanged=len(self._prev_original),
+            tokens_saved=max(0, (len(current_tree) - len(diff_text)) // chars_per_token),
+        )
+
     def compute_diff(
         self, current_tree: str, current_refs: dict[str, RefInfo], max_tokens: int, chars_per_token: int
     ) -> DiffOutput:
@@ -210,55 +218,21 @@ class SnapshotDiffEngine:
 
         # 1. Identical Fast Path (0ms, 0 token waste)
         if self._prev_hash and current_hash == self._prev_hash:
-            unchanged_refs = [ref_id for ref_id, _role in self._prev_ref_map.values()][:_MAX_UNCHANGED_DISPLAY]
-            diff_lines = [
-                "--- Snapshot diff ---",
-                _IDENTICAL_NOTICE,
-            ]
-            if unchanged_refs:
-                diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
-            diff_text = "\n".join(diff_lines)
-            tokens_saved = max(0, (len(current_tree) - len(diff_text)) // chars_per_token)
-            return DiffOutput(
-                diff_text=diff_text,
-                is_identical=True,
-                additions=0,
-                removals=0,
-                unchanged=len(self._prev_original),
-                is_fallback_full=False,
-                tokens_saved=tokens_saved,
-            )
+            return self._identical_output(current_tree, chars_per_token)
 
         current_lines = current_tree.split("\n")
         current_normalized = self._normalize_lines(current_lines)
 
-        # Fast path 2: Normalized lines identical (e.g. only ref IDs shifted)
+        # Fast path 2: Normalized lines identical (lines longer than the comparison limit differ only past it)
         if self._prev_normalized and current_normalized == self._prev_normalized:
-            unchanged_refs = [ref_id for ref_id, _role in self._prev_ref_map.values()][:_MAX_UNCHANGED_DISPLAY]
-            diff_lines = [
-                "--- Snapshot diff ---",
-                _IDENTICAL_NOTICE,
-            ]
-            if unchanged_refs:
-                diff_lines.append(f"--- Unchanged interactive: {', '.join(unchanged_refs)} ---")
-            diff_text = "\n".join(diff_lines)
-            tokens_saved = max(0, (len(current_tree) - len(diff_text)) // chars_per_token)
-            return DiffOutput(
-                diff_text=diff_text,
-                is_identical=True,
-                additions=0,
-                removals=0,
-                unchanged=len(self._prev_original),
-                is_fallback_full=False,
-                tokens_saved=tokens_saved,
-            )
+            return self._identical_output(current_tree, chars_per_token)
 
         matcher = difflib.SequenceMatcher(None, self._prev_normalized, current_normalized)
         opcodes = matcher.get_opcodes()
 
         estimated_tokens = len(current_tree) // chars_per_token
         fold_threshold = self._calculate_fold_threshold(max_tokens, estimated_tokens)
-        interactive_changes = self._track_interactive_changes(self._prev_ref_map, current_refs)
+        interactive_changes = self._track_interactive_changes(self._prev_refs, current_refs)
 
         diff_text, added_count, removed_count, unchanged_count = self._render_diff(
             opcodes, self._prev_original, current_lines, interactive_changes, fold_threshold
@@ -304,16 +278,9 @@ class SnapshotDiffEngine:
             tokens_saved=tokens_saved,
         )
 
-    def generate_diff(
-        self, current_tree: str, current_refs: dict[str, RefInfo], max_tokens: int, chars_per_token: int
-    ) -> str:
-        """Backward-compatible string output delegating to compute_diff."""
-        output = self.compute_diff(current_tree, current_refs, max_tokens, chars_per_token)
-        return output.diff_text
-
     def update_baseline(self, aria_tree: str, refs: dict[str, RefInfo]) -> None:
         lines = aria_tree.split("\n")
         self._prev_original = lines
         self._prev_normalized = [self._normalize_line(line) for line in lines]
-        self._prev_ref_map = {(r.role, r.name): (ref_id, r.role) for ref_id, r in refs.items()}
+        self._prev_refs = {ref_id: (r.role, r.name) for ref_id, r in refs.items()}
         self._prev_hash = self._compute_hash(aria_tree)

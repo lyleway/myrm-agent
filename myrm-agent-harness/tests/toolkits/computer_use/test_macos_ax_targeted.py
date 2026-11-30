@@ -483,6 +483,6 @@ class TestInspectForegroundBranches:
             "subprocess.run",
             return_value=mock_result,
         ):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", role="AXButton", name="Send")
         assert not result.success
         assert result.error == "Some AX failure"

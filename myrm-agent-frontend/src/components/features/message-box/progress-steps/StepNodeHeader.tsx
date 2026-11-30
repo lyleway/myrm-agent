@@ -44,7 +44,6 @@ export function StepNodeHeader({ step, state, t, tHumanize, serverName, onViewDe
           className={cn(
             'text-sm font-normal transition-colors duration-200',
             stepTitleTone(state, 'text-foreground group-hover:text-foreground/90'),
-            step.is_plan && 'font-semibold',
           )}
         />
         {step.error_category && (

@@ -19,8 +19,9 @@ export type ExternalAgentType = 'cli' | 'acp' | 'app_server';
 /**
  * External Agent permission mode.
  *
- * - `safe`: the agent may not change anything without the user's say-so (a known agent asks the user; a command the
- *   app does not know keeps its own permission behaviour).
+ * - `safe`: the agent may not change anything without the user's say-so (a known agent asks the user; a custom ACP
+ *   command asks in the mode its `askMode` names and is refused without one; any other command the app does not know
+ *   keeps its own permission behaviour).
  * - `allow_all`: the agent acts unattended.
  */
 export type ExternalAgentPermissionMode = 'allow_all' | 'safe';
@@ -54,6 +55,11 @@ export interface ExternalAgentConfig {
    * subscription never mix. Absent: the login the CLI already has on this machine.
    */
   account?: string;
+  /**
+   * For a custom ACP command (one that is not a known agent): the name of the session mode in which the agent asks
+   * before it acts. `safe` holds the agent to that mode and refuses to run it without one.
+   */
+  askMode?: string;
   /**
    * The user chose to let this agent read their memory and knowledge base, never to change them. Only an explicit
    * `true` is a consent; absent is no.

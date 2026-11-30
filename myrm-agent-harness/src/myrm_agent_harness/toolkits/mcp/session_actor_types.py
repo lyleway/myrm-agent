@@ -5,8 +5,8 @@
 
 [OUTPUT]
 - MCPElicitationHandler, MCPActorResolver: type aliases
-- _TransientStartError, _ServeOutcome, _ToolCall, _ResourceRead, _SHUTDOWN, _REFRESH_SIGNAL
-- _is_auth_error, _describe_error, _extract_instructions
+- _TransientStartError, _ServeOutcome, _ToolCall, _ResourceRead, _SHUTDOWN, _REFRESH_SIGNAL, _RECONNECT_SIGNAL
+- _describe_error, _extract_instructions
 - build_elicitation_callback, build_notification_handler, read_mcp_resource
 
 [POS]
@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum
@@ -63,16 +62,8 @@ class _ResourceRead:
 
 _SHUTDOWN = object()
 _REFRESH_SIGNAL = object()
-
-_AUTH_ERROR_PATTERN = re.compile(
-    r"\b401\b|unauthorized|invalid_token|token.?expired|unauthenticated",
-    re.IGNORECASE,
-)
-
-
-def _is_auth_error(detail: str) -> bool:
-    """Heuristic: return True if the error description indicates an auth/token failure."""
-    return _AUTH_ERROR_PATTERN.search(detail) is not None
+# Queued behind the calls already submitted: the session reconnects once they are served.
+_RECONNECT_SIGNAL = object()
 
 
 def _describe_error(exc: Exception) -> str:

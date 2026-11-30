@@ -35,10 +35,7 @@ def _request() -> MagicMock:
 
 @pytest.fixture(autouse=True)
 def _quiet_session_context() -> Iterator[None]:
-    with (
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None),
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors", return_value=set()),
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         yield
 
 

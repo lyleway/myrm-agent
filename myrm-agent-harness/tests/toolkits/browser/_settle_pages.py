@@ -34,7 +34,10 @@ from tests.toolkits.browser._redirect_servers import Reply, page, serve
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
-_REF = re.compile(r"\b(e\d+)\b")  # the first element ref of a snapshot of any page here
+_REF = re.compile(
+    r"\[ref=((?:f\d+)?e\d+)\]"
+)  # a ref of the browser's snapshot text; a later document carries an `f<N>` prefix
+_IFRAME_LINE = re.compile(r"^(\s*)- iframe\b")
 
 
 def _after(text: str, seconds: float) -> Reply:
@@ -93,12 +96,30 @@ async def _ask(session: BrowserSession, arguments: Mapping[str, object]) -> str:
     return answer
 
 
-async def act(session: BrowserSession, **arguments: object) -> str:
-    """Run one interact action the way the agent does, on the first element of the page unless ``ref`` says."""
+def first_ref(snapshot: str, *, in_iframe: bool = False) -> str | None:
+    """The first ref of the snapshot text, or of the first iframe's content when ``in_iframe``."""
+    lines = snapshot.splitlines()
+    if in_iframe:
+        start = next((i for i, line in enumerate(lines) if _IFRAME_LINE.match(line)), None)
+        if start is None:
+            return None
+        indent = len(lines[start]) - len(lines[start].lstrip())
+        nested: list[str] = []
+        for line in lines[start + 1 :]:
+            if len(line) - len(line.lstrip()) <= indent:
+                break
+            nested.append(line)
+        lines = nested
+    return next((found.group(1) for line in lines if (found := _REF.search(line))), None)
+
+
+async def act(session: BrowserSession, *, in_iframe: bool = False, **arguments: object) -> str:
+    """Run one interact action the way the agent does, on the first element of the page (of an iframe when
+    ``in_iframe``) unless ``ref`` says."""
     snapshot, _ = await session.snapshot()
-    match = _REF.search(str(snapshot))
-    assert match, f"no ref in the snapshot: {snapshot!r}"
-    return await _ask(session, {"ref": match.group(1), **arguments})
+    ref = first_ref(str(snapshot), in_iframe=in_iframe)
+    assert ref, f"no ref in the snapshot: {snapshot!r}"
+    return await _ask(session, {"ref": ref, **arguments})
 
 
 async def click_center(session: BrowserSession, tab: Page) -> str:

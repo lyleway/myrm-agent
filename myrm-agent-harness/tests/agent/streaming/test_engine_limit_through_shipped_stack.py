@@ -16,6 +16,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 
 from myrm_agent_harness.agent.middlewares._session_context import set_security_config
+from myrm_agent_harness.agent.middlewares.replan_middleware import reset_replan_attempts
 from myrm_agent_harness.agent.security.types import PIIAction, PrivacyPolicy
 from myrm_agent_harness.agent.streaming.event_handlers import process_updates_chunk
 from myrm_agent_harness.agent.streaming.types import AgentEventType
@@ -44,6 +45,7 @@ def _call(number: int, tool_name: str, **args: str | int) -> AIMessage:
 
 
 async def _events(script: list[AIMessage], engine: EngineParams) -> list[dict[str, object]]:
+    reset_replan_attempts()  # a run opens the counters of its tools' failures before its graph streams
     _, agent = shipped_agent(script, [flaky, step], engine=engine)
     stats = AgentRunStatistics()
     events: list[dict[str, object]] = []
@@ -80,6 +82,16 @@ async def test_the_failure_that_exhausts_the_replan_loop_reports_the_limit() -> 
     events = await _events(script, EXHAUSTED_AT_THE_FIRST_FAILURE)
 
     assert _limits(events) == ["max_replan_attempts"]
+
+
+async def test_the_failure_after_the_configured_replan_attempts_reports_the_limit() -> None:
+    """The count of a tool's failures is kept from call to call, so a limit above the first failure is reached."""
+    script = [_call(1, "flaky", reason="boom"), _call(2, "flaky", reason="boom"), AIMessage(content="done")]
+
+    events = await _events(script, EngineParams(max_replan_attempts=1))
+
+    assert _limits(events) == ["max_replan_attempts"]
+    assert len(_error_steps(events)) == 2
 
 
 async def test_the_limit_is_still_reported_when_the_privacy_policy_rewrites_the_failed_result() -> None:

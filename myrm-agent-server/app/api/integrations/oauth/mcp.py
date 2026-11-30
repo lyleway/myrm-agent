@@ -31,6 +31,7 @@ import time
 import httpx
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, JSONResponse
+from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 from myrm_agent_harness.toolkits.mcp.oauth import (
     MCPOAuthConfig,
     MCPOAuthToken,
@@ -53,23 +54,20 @@ _MAX_PENDING = 50
 _EXPIRY_SECONDS = 600
 
 
-async def _refresh_connection_pool_auth(server_name: str, token: MCPOAuthToken) -> None:
-    """Hot-update auth headers in the MCP connection pool after re-authorization.
+def _refresh_connection_pool_auth(server_name: str) -> None:
+    """Make the warm sessions of *server_name* reconnect with the token the user just granted.
 
-    Ensures existing warm sessions pick up the fresh token immediately,
-    so the next tool call uses the new credentials without requiring
-    a full connection rebuild or page refresh.
+    A pooled session presents the credentials it connected with, so the new token (possibly of another
+    account) counts only once the session reconnects. The token is already stored, which is what the
+    reconnect reads; a failure here must not fail the authorization the user just completed.
     """
+    pool = MCPConnectionManager.peek_instance()
+    if pool is None:
+        return
     try:
-        from myrm_agent_harness.toolkits.mcp.connection_manager import (
-            MCPConnectionManager,
-        )
-
-        if MCPConnectionManager._instance is not None:
-            headers = {"Authorization": f"{token.token_type} {token.access_token}"}
-            MCPConnectionManager._instance.refresh_server_auth(server_name, headers)
+        pool.refresh_server_auth(server_name)
     except Exception:
-        logger.debug("Connection pool auth refresh skipped for '%s'", server_name, exc_info=True)
+        logger.warning("Could not reconnect the MCP sessions of '%s' after re-authorization", server_name, exc_info=True)
 
 
 def _evict_expired_pending() -> None:
@@ -221,7 +219,7 @@ async def handle_mcp_oauth_callback(
 
             _successful_auth[state] = time.time()
 
-            await _refresh_connection_pool_auth(server_name, token)
+            _refresh_connection_pool_auth(server_name)
             logger.info("MCP OAuth completed for '%s'", server_name)
             return oauth_result_response(OAuthOutcome.SUCCESS)
 
@@ -242,9 +240,18 @@ async def check_mcp_oauth_state_status(state: str) -> JSONResponse:
 
 @router.get("/status")
 async def get_mcp_oauth_status() -> JSONResponse:
-    """Return OAuth connection status for all MCP servers."""
-    store = get_mcp_oauth_token_store()
-    statuses = await store.get_all_statuses()
+    """Return OAuth connection status for all MCP servers.
+
+    A server needs re-authorization when its stored token can no longer be renewed, or when the connection
+    pool saw it refuse the credentials it was given (an HTTP 401), including a server that has no token
+    left at all.
+    """
+    statuses = await get_mcp_oauth_token_store().get_all_statuses()
+    pool = MCPConnectionManager.peek_instance()
+    if pool is not None:
+        for name in pool.servers_needing_authorization():
+            entry = statuses.setdefault(name, {"connected": False, "reauth_required": True, "scope": None})
+            entry["reauth_required"] = True
     return success_response(data=statuses)
 
 

@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
 from tests.support.minimal_app import build_minimal_app
 
@@ -148,7 +149,10 @@ class TestCallbackEndpoint:
         }
         return state
 
-    def test_callback_exchanges_code_successfully(self, client: TestClient) -> None:
+    def _complete_authorization(
+        self, client: TestClient, store: AsyncMock, pool: MCPConnectionManager | MagicMock | None = None
+    ) -> httpx.Response:
+        """Run a successful code exchange whose token is saved to *store*, with *pool* as the process-wide pool."""
         state = self._setup_pending()
 
         mock_resp = MagicMock()
@@ -161,12 +165,10 @@ class TestCallbackEndpoint:
             "scope": "read",
         }
 
-        mock_store = AsyncMock()
-        mock_store.save_token_with_config = AsyncMock()
-
         with (
             patch("app.api.integrations.oauth.mcp.httpx.AsyncClient") as mock_client_cls,
-            patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=mock_store),
+            patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=store),
+            patch.object(MCPConnectionManager, "peek_instance", return_value=pool),
         ):
             mock_client = AsyncMock()
             mock_client.post = AsyncMock(return_value=mock_resp)
@@ -174,15 +176,43 @@ class TestCallbackEndpoint:
             mock_client.__aexit__ = AsyncMock(return_value=False)
             mock_client_cls.return_value = mock_client
 
-            resp = client.get(
+            return client.get(
                 f"{API_PREFIX}/callback",
                 params={"code": "auth-code-abc", "state": state},
             )
+
+    def test_callback_exchanges_code_successfully(self, client: TestClient) -> None:
+        mock_store = AsyncMock()
+        mock_store.save_token_with_config = AsyncMock()
+
+        resp = self._complete_authorization(client, mock_store)
 
         assert resp.status_code == 200
         assert "Authorization complete" in resp.text
         assert "window.close" in resp.text
         mock_store.save_token_with_config.assert_called_once()
+
+    def test_callback_makes_the_pool_reconnect_the_server_after_the_token_is_saved(self, client: TestClient) -> None:
+        order: list[str] = []
+        mock_store = AsyncMock()
+        mock_store.save_token_with_config = AsyncMock(side_effect=lambda *_: order.append("saved"))
+        pool = MagicMock()
+        pool.refresh_server_auth.side_effect = lambda name: order.append(f"reconnect:{name}")
+
+        resp = self._complete_authorization(client, mock_store, pool)
+
+        assert resp.status_code == 200
+        assert order == ["saved", "reconnect:my-mcp"], "the reconnect reads the token, so it must follow the save"
+
+    def test_callback_still_succeeds_when_the_pool_cannot_reconnect(self, client: TestClient) -> None:
+        mock_store = AsyncMock()
+        pool = MagicMock()
+        pool.refresh_server_auth.side_effect = RuntimeError("pool is shutting down")
+
+        resp = self._complete_authorization(client, mock_store, pool)
+
+        assert resp.status_code == 200
+        assert "Authorization complete" in resp.text
 
     def test_callback_invalid_state(self, client: TestClient) -> None:
         resp = client.get(
@@ -277,32 +307,52 @@ class TestCallbackEndpoint:
 class TestStatusEndpoint:
     """GET /status — retrieve OAuth status for all servers."""
 
-    def test_status_returns_empty_when_no_tokens(self, client: TestClient) -> None:
+    @staticmethod
+    def _get_status(
+        client: TestClient, stored: dict[str, dict[str, object]], pool: MCPConnectionManager | None
+    ) -> dict[str, dict[str, object]]:
         mock_store = AsyncMock()
-        mock_store.get_all_statuses = AsyncMock(return_value={})
-
-        with patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=mock_store):
+        mock_store.get_all_statuses = AsyncMock(return_value=stored)
+        with (
+            patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=mock_store),
+            patch.object(MCPConnectionManager, "peek_instance", return_value=pool),
+        ):
             resp = client.get(f"{API_PREFIX}/status")
-
         assert resp.status_code == 200
-        assert resp.json()["data"] == {}
+        return resp.json()["data"]
 
-    def test_status_returns_server_info(self, client: TestClient) -> None:
-        mock_store = AsyncMock()
-        mock_store.get_all_statuses = AsyncMock(
-            return_value={
-                "mcp-1": {"connected": True, "expired": False, "scope": "read"},
-                "mcp-2": {"connected": True, "expired": True, "scope": None},
-            }
-        )
+    def test_status_returns_empty_when_no_tokens(self, client: TestClient) -> None:
+        assert self._get_status(client, {}, None) == {}
 
-        with patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=mock_store):
-            resp = client.get(f"{API_PREFIX}/status")
+    def test_status_returns_the_stored_token_state_when_no_pool_exists(self, client: TestClient) -> None:
+        stored = {
+            "mcp-1": {"connected": True, "reauth_required": False, "scope": "read"},
+            "mcp-2": {"connected": True, "reauth_required": True, "scope": None},
+        }
 
-        data = resp.json()["data"]
-        assert data["mcp-1"]["connected"] is True
-        assert data["mcp-1"]["expired"] is False
-        assert data["mcp-2"]["expired"] is True
+        assert self._get_status(client, stored, None) == stored
+
+    def test_status_flags_servers_the_pool_saw_refuse_the_credentials(self, client: TestClient) -> None:
+        pool = MCPConnectionManager()
+        pool.auth_state_for("mcp-1").observe(401)
+        pool.auth_state_for("mcp-2").observe(401)
+        pool.auth_state_for("mcp-3").observe(200)
+        stored = {"mcp-1": {"connected": True, "reauth_required": False, "scope": "read"}}
+
+        data = self._get_status(client, stored, pool)
+
+        assert data["mcp-1"] == {"connected": True, "reauth_required": True, "scope": "read"}
+        # A server whose token was already dropped has no stored entry but still needs the user.
+        assert data["mcp-2"] == {"connected": False, "reauth_required": True, "scope": None}
+        assert "mcp-3" not in data
+
+    def test_status_stops_flagging_a_server_once_it_accepted_the_credentials_again(self, client: TestClient) -> None:
+        pool = MCPConnectionManager()
+        pool.auth_state_for("mcp-1").observe(401)
+        pool.auth_state_for("mcp-1").observe(200)
+        stored = {"mcp-1": {"connected": True, "reauth_required": False, "scope": None}}
+
+        assert self._get_status(client, stored, pool)["mcp-1"]["reauth_required"] is False
 
 
 class TestDeleteEndpoint:

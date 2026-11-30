@@ -10,6 +10,8 @@ Contract asserted:
   endpoint serves;
 * the panel shows the last event's plan to the user before the turn ends, and an earlier event's plan too when the
   model wrote more than once;
+* the panel still lists the last event's plan once the turn ended, with no reload in between (the plan has unfinished
+  steps, and the next turn reads it);
 * the plan endpoint serves the last event's plan, and a reloaded chat shows it again.
 
 Formal run::

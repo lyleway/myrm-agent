@@ -2,7 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.toolkits.acp.core.backend_detector::BackendDetector (POS: CLI backend detection)
-- myrm_agent_harness.toolkits.acp.drivers::effective_transport, cli_launch_args (POS: The transport and baseline launch args a known agent's contract names; a stored choice cannot override the transport)
+- myrm_agent_harness.toolkits.acp.drivers::command_driver, effective_transport, cli_launch_args (POS: The agent a command is, the transport and the baseline launch args its contract names; a stored choice cannot override the transport)
 - myrm_agent_harness.toolkits.acp.types::RuntimeConfig, BackendType (POS: ACP runtime config contract and the kinds of backend the harness can run)
 - myrm_agent_harness.toolkits.acp.auth::is_valid_account_name (POS: Whether a name is one an account can have)
 - app.config.deploy_mode::is_local_mode (POS: deploy mode guard)
@@ -13,8 +13,8 @@
 - app.services.external_agents.memory_grants::memory_server_for (POS: The MCP server entry that gives an external agent the memory of a Myrm agent) [lazy]
 
 [OUTPUT]
-- _auth_mode / _permission_mode / _share_memory / _cfg_int / _turn_timeout: Config parsing helpers (the memory of the user is shared with an agent only when its config says ``shareMemory: true``, exactly; a deployment that keeps no subscription logins resolves every auth mode to api_key; an unknown permission mode fails closed to safe; the turn timeout defaults to 30 min and stays under the Gateway ceiling)
-- _config_fingerprint: Stable hash aligned with RuntimeConfig-relevant fields (the account an agent runs as included, and whose memory it is given)
+- _auth_mode / _permission_mode / _ask_mode / _share_memory / _cfg_int / _turn_timeout: Config parsing helpers (the memory of the user is shared with an agent only when its config says ``shareMemory: true``, exactly; a deployment that keeps no subscription logins resolves every auth mode to api_key; an unknown permission mode fails closed to safe; only a custom ACP agent has an ``askMode``, the session mode the user says it asks in; the turn timeout defaults to 30 min and stays under the Gateway ceiling)
+- _config_fingerprint: Stable hash aligned with RuntimeConfig-relevant fields (the account an agent runs as and its ask mode included, and whose memory it is given)
 - _resolve_external_agent_cfgs: Resolve explicit config or local auto-detect
 - _register_backends_on_pool: Register normalized runtime configs into RuntimePool (the directory a turn runs in is the turn's, not the config's; the kinds of backend the harness defines are the ones accepted; an agent the deployment does not run is skipped, and so is left out of the fingerprint; an agent runs in the home of its account, or in the one a deployment without subscription logins gives every agent; an agent that shares memory is handed the read-only memory server of the Myrm agent the pool belongs to)
 - runtime_configs: The runtime config of every usable agent by name, with no MCP server mounted (what reads an agent's saved sessions needs the agent as it is run, not a pool; the agents it yields are the ones a pool registers)
@@ -73,6 +73,19 @@ def _permission_mode(cfg: dict[str, object]) -> PermissionMode:
         case other:
             logger.warning("Unknown external agent permissionMode %r; using 'safe'", other)
             return "safe"
+
+
+def _ask_mode(cfg: dict[str, object], command: str, backend_type: str) -> str | None:
+    """The session mode the user says a custom ACP agent asks the host in, or ``None``.
+
+    A known agent's mode is its contract's, and only an ACP agent has one: a stored value for any other is not passed on.
+    """
+    from myrm_agent_harness.toolkits.acp.drivers import command_driver
+
+    raw = cfg.get("askMode")
+    if backend_type != "acp" or command_driver(command) is not None or not isinstance(raw, str):
+        return None
+    return raw.strip() or None
 
 
 def _share_memory(cfg: dict[str, object]) -> bool:
@@ -149,6 +162,7 @@ class _NormalizedRuntimeCfg:
     timeout_seconds: int
     max_response_chars: int
     permission_mode: PermissionMode
+    ask_mode: str | None
     auth_mode: AuthMode
     max_turns: int
     description: str
@@ -180,10 +194,11 @@ def _normalize_runtime_cfg(cfg: dict[str, object]) -> _NormalizedRuntimeCfg | No
         logger.warning("Skipping external agent '%s': %s", name, exc)
         return None
 
+    # A known agent runs over the transport its contract names, whatever was stored for it.
+    backend_type = effective_transport(str(command), str(cfg.get("type", "cli")))
     return _NormalizedRuntimeCfg(
         name=str(name),
-        # A known agent runs over the transport its contract names, whatever was stored for it.
-        backend_type=effective_transport(str(command), str(cfg.get("type", "cli"))),
+        backend_type=backend_type,
         command=str(command),
         args=args,
         env=_normalized_env(cfg),
@@ -191,6 +206,7 @@ def _normalize_runtime_cfg(cfg: dict[str, object]) -> _NormalizedRuntimeCfg | No
         timeout_seconds=_turn_timeout(cfg),
         max_response_chars=_cfg_int(cfg, "maxResponseChars", 50_000),
         permission_mode=_permission_mode(cfg),
+        ask_mode=_ask_mode(cfg, str(command), backend_type),
         auth_mode=_auth_mode(cfg),
         max_turns=_cfg_int(cfg, "maxTurns", 25),
         description=str(cfg.get("description", "")),
@@ -228,6 +244,7 @@ def _config_fingerprint(agent_cfgs: list[dict[str, object]], *, memory_agent_id:
                 "timeout": runtime_cfg.timeout_seconds,
                 "maxResponseChars": runtime_cfg.max_response_chars,
                 "permissionMode": runtime_cfg.permission_mode,
+                "askMode": runtime_cfg.ask_mode,
                 "maxTurns": runtime_cfg.max_turns,
                 "description": runtime_cfg.description,
                 "memory": _memory_owner(runtime_cfg, memory_agent_id),
@@ -354,6 +371,7 @@ def _runtime_config(agent: _UsableAgent, mcp_servers: tuple[McpServerConfig, ...
         timeout_seconds=cfg.timeout_seconds,
         max_response_chars=cfg.max_response_chars,
         permission_mode=cfg.permission_mode,
+        ask_mode=cfg.ask_mode,
         auth_mode=cfg.auth_mode,
         max_turns=cfg.max_turns,
         description=cfg.description,

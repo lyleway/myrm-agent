@@ -159,12 +159,11 @@ describe('useGlobalEvents: events relayed to the window', () => {
     expect(events().map((event) => event.type)).toEqual(['approval_resolved', 'approval_resolved']);
   });
 
-  it('memory_operation, locator_healed, mcp and oauth events delegate to their toasts', () => {
+  it('memory_operation, mcp and oauth events delegate to their toasts', () => {
     mountGlobalEvents();
     const events = recordWindowEvents();
 
     emit('memory_operation', { op: 'saved' });
-    emit('locator_healed', { selector: '#a' });
     emit('mcp_auth_required', { server: 'gh' });
     emit('oauth_reauth_required', { provider: 'google' });
 
@@ -172,14 +171,10 @@ describe('useGlobalEvents: events relayed to the window', () => {
       { op: 'saved' },
       { t: expect.any(Function), router: mocks.router },
     );
-    expect(mocks.showLocatorHealedToast).toHaveBeenCalledWith({ selector: '#a' }, { t: expect.any(Function) });
     const reauthDeps = { ...COMMON_DEPS, router: mocks.router, toast: expect.any(Object) };
     expect(mocks.showMcpAuthRequiredToast).toHaveBeenCalledWith({ server: 'gh' }, reauthDeps);
     expect(mocks.showOAuthReauthRequiredToast).toHaveBeenCalledWith({ provider: 'google' }, reauthDeps);
-    expect(events()).toEqual([
-      { type: 'memory_operation', detail: { op: 'saved' } },
-      { type: 'locator_healed', detail: { selector: '#a' } },
-    ]);
+    expect(events()).toEqual([{ type: 'memory_operation', detail: { op: 'saved' } }]);
   });
 
   it('kanban_task_updated delegates to the kanban toast and relays the update', () => {

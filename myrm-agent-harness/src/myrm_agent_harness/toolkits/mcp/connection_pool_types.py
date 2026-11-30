@@ -47,7 +47,7 @@ class MCPServerState(Enum):
     - CONNECTING: startup or reconnecting in progress
     - UNCONFIGURED: server not configured or inactive
     - OFFLINE: configured but idle / not started
-    - AUTH_REQUIRED: credentials missing or auth expired
+    - AUTH_REQUIRED: the server's latest response refused our credentials (HTTP 401)
     - ERROR: failed to start or circuit breaker active
     """
 
@@ -129,6 +129,14 @@ class MCPStartupBackoff:
     def record_success(self, config_hash: str) -> None:
         """Clear backoff state for *config_hash* after a successful startup."""
         self._entries.pop(config_hash, None)
+
+    def cooldown_for_server(self, server_name: str) -> tuple[float, str] | None:
+        """Remaining cooldown seconds and last error of a connection holding *server_name*, or None if none cools down."""
+        for entry in self._entries.values():
+            remaining = entry.cooldown_until - time.monotonic()
+            if server_name in entry.server_names and remaining > 0:
+                return remaining, entry.last_error
+        return None
 
     def clear_server(self, server_name: str) -> None:
         """Clear backoff entries involving *server_name* (e.g. on auth refresh)."""
@@ -269,12 +277,12 @@ class MCPConnection:
             "error_rate": f"{self.metrics.error_count / max(1, self.metrics.use_count) * 100:.1f}%",
         }
 
-    def refresh_server_auth(self, server_name: str, new_headers: dict[str, str]) -> bool:
-        """Hot-update auth headers for a specific server's session actor."""
+    def refresh_server_auth(self, server_name: str) -> bool:
+        """Have a server's session reconnect with its credentials as they are now; False when it has no session."""
         actor = self._resolve_actor(server_name)
         if actor is None:
             return False
-        actor.update_auth_headers(new_headers)
+        actor.request_reconnect()
         return True
 
     def get_server_state(self, server_name: str) -> MCPServerState:
@@ -284,10 +292,9 @@ class MCPConnection:
         actor = self._resolve_actor(server_name)
         if actor is None:
             return MCPServerState.UNCONFIGURED
+        if actor.auth_state.required:
+            return MCPServerState.AUTH_REQUIRED
         if not actor.is_healthy():
-            start_err = getattr(actor, "_start_error", None)
-            if start_err and "auth" in str(start_err).lower():
-                return MCPServerState.AUTH_REQUIRED
             return MCPServerState.ERROR
         return MCPServerState.CONNECTED
 

@@ -6,6 +6,7 @@
 - langgraph.types::Command
 - agent.middlewares.tooling._tool_helpers (POS: Stateless helper functions for tool_interceptor_middleware)
 - agent.middlewares._session_context (POS: Middleware session context)
+- agent.middlewares.terminal_errors::register_terminal_error (POS: files the terminal category of a tool exception for the circuit breaker)
 - agent.streaming.types::AgentEventType (POS: Agent event type definitions)
 - utils.errors::ToolError (POS: Framework-level tool errors)
 - core.security.redact::redact_sensitive_text (POS: Public facade of the redaction domain)
@@ -38,10 +39,8 @@ from langchain.agents.middleware import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from myrm_agent_harness.agent.middlewares._session_context import (
-    get_event_logger,
-    get_terminal_errors,
-)
+from myrm_agent_harness.agent.middlewares._session_context import get_event_logger
+from myrm_agent_harness.agent.middlewares.terminal_errors import register_terminal_error
 from myrm_agent_harness.agent.middlewares.tooling._request_stop import request_stopped
 from myrm_agent_harness.agent.middlewares.tooling._tool_execution_lifecycle import report_tool_cancelled
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
@@ -280,9 +279,7 @@ async def execute_with_retry(
                 if isinstance(e, ToolError):
                     category = e.error_category
                     hint = e.user_hint or None
-                    if category in ("network_blocked", "sandbox_ro"):
-                        get_terminal_errors().add(category)
-                        logger.info(f" Circuit breaker registered terminal error: {category}")
+                    register_terminal_error(e, tool_name)
                     if tool_execution_failed_total is not None:
                         tool_execution_failed_total.labels(
                             tool_name=tool_name, error_type=category or "tool_error"

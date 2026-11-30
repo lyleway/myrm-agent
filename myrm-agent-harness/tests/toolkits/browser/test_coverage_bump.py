@@ -2,10 +2,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.enhancers.dom_enhancer_loader import (
-    get_dom_enhancer_script,
-)
 from myrm_agent_harness.toolkits.browser.session.ref_metrics import RefNotFoundMetrics
+from myrm_agent_harness.toolkits.browser.spa_tracker.loader import (
+    get_spa_tracker_script,
+)
 from myrm_agent_harness.toolkits.browser.wait import (
     WaitMetrics,
     WaitStrategy,
@@ -28,9 +28,9 @@ def test_interactor_metrics_properties():
     metrics.to_dict()
 
 
-def test_dom_enhancer_loader():
-    script = get_dom_enhancer_script()
-    assert "window.__myrm_enhancer_initialized" in script
+def test_spa_tracker_loader():
+    script = get_spa_tracker_script()
+    assert "window.__myrm_spa_tracker_initialized" in script
 
 
 def test_record_wait_metrics_spa_stable():
@@ -51,18 +51,18 @@ async def test_wait_for_page_ready_spa_stable():
     assert metrics.strategy == WaitStrategy.SPA_STABLE
 
 
-def test_dom_enhancer_loader_exception(monkeypatch):
+def test_spa_tracker_loader_exception(monkeypatch):
     from pathlib import Path
 
-    import myrm_agent_harness.toolkits.browser.enhancers.dom_enhancer_loader as loader
+    import myrm_agent_harness.toolkits.browser.spa_tracker.loader as loader
 
-    loader._read_dom_enhancer.cache_clear()
+    loader._read_tracker.cache_clear()
     with monkeypatch.context() as unreadable:
         unreadable.setattr(Path, "read_text", MagicMock(side_effect=Exception("mocked error")))
-        assert loader.get_dom_enhancer_script() == ""
+        assert loader.get_spa_tracker_script() == ""
 
-    # A failed read must not be remembered: later browser contexts in the same process still get the enhancer.
-    assert "window.__myrm_enhancer_initialized" in loader.get_dom_enhancer_script()
+    # A failed read must not be remembered: later browser contexts in the same process still get the tracker.
+    assert "window.__myrm_spa_tracker_initialized" in loader.get_spa_tracker_script()
 
 
 def test_record_wait_metrics_other_strategies():

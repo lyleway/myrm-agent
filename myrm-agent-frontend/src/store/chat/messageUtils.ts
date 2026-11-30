@@ -1,10 +1,12 @@
 /**
  * [POS]
- * chat store 消息工具函数集：assistant 消息查找/占位创建、restart 协议草稿清空
- * （`clearAssistantDraft` / `discardStreamedDraft`）、UI artifact 定位与建议生成
+ * chat store 消息工具函数集：assistant 消息查找/占位创建、用户 Stop 后的本地收尾（`settleStoppedRun`：
+ * 清 `waiting_for_turn` 步骤并标记已取消；已取消步骤由服务端取消事件与本地 Stop 共用 `withRunCancelledStep`）、
+ * restart 协议草稿清空（`clearAssistantDraft` / `discardStreamedDraft`）、UI artifact 定位与建议生成
  * （回合停在等用户决定时不生成，见 `isTurnWaitingForUser`）。
  */
-import { Message } from '@/store/chat/types';
+import { Message, ProgressItem } from '@/store/chat/types';
+import { translateI18nKey } from '@/services/i18nToastService';
 import useBrowserTakeoverStore from '../useBrowserTakeoverStore';
 import useConfigStore from '../useConfigStore';
 import useDesktopControlApprovalStore from '../useDesktopControlApprovalStore';
@@ -51,6 +53,65 @@ export const removeWaitingForTurnStep = (messages: Message[], messageId: string)
   const changed = next.some((msg, index) => msg !== messages[index]);
   return changed ? next : messages;
 };
+
+const USER_CANCELLED_REASON = 'user_cancelled';
+
+/** Step key of the «run cancelled» entry, written by the server's cancel event and by a local Stop alike. */
+export const RUN_CANCELLED_STEP_KEY = 'agent_cancelled';
+
+/** «Cancelled» for the user's own Stop, «Terminated» for any other reason the harness gives. */
+const buildRunCancelledStep = (reason: string): ProgressItem => ({
+  step_key: RUN_CANCELLED_STEP_KEY,
+  items: [
+    {
+      text:
+        reason === USER_CANCELLED_REASON
+          ? translateI18nKey('progressSteps.runCancelled', 'Cancelled')
+          : translateI18nKey('progressSteps.runTerminated', 'Terminated'),
+    },
+  ],
+  status: 'cancelled',
+});
+
+/**
+ * Progress steps with the «run cancelled» entry appended once. A list that already has it comes back as it is, so
+ * the server's cancel event, a local Stop and a replayed event never stack two entries on one run.
+ */
+export const withRunCancelledStep = (steps: ProgressItem[] | undefined, reason: string): ProgressItem[] => {
+  const current = steps ?? [];
+  return current.some((step) => step.step_key === RUN_CANCELLED_STEP_KEY)
+    ? current
+    : [...current, buildRunCancelledStep(reason)];
+};
+
+/**
+ * Mark the run of a message as cancelled: the cancelled step and the `cancelled` completion status.
+ *
+ * A Stop aborts the event stream at once, so the cancel and completion events the server sends afterwards never
+ * reach the page; this writes what they would have. A message that already has a completion status finished before
+ * the Stop and is left alone. Returns a new array, the same one when nothing changes.
+ */
+export const markRunCancelled = (messages: Message[], messageId: string): Message[] => {
+  const index = findAssistantMessageIndex(messages, messageId);
+  const target = index === -1 ? undefined : messages[index];
+  if (!target || target.completionStatus) {
+    return messages;
+  }
+  const next = [...messages];
+  next[index] = {
+    ...target,
+    progressSteps: withRunCancelledStep(target.progressSteps, USER_CANCELLED_REASON),
+    completionStatus: 'cancelled',
+  };
+  return next;
+};
+
+/**
+ * Everything the transcript owes the run the user just stopped: its `waiting_for_turn` step goes (the pump may have
+ * exited before it could clear it) and the run is marked cancelled.
+ */
+export const settleStoppedRun = (messages: Message[], messageId: string): Message[] =>
+  markRunCancelled(removeWaitingForTurnStep(messages, messageId), messageId);
 
 /**
  * Ensure an assistant placeholder exists for stream events that may arrive before MESSAGE.

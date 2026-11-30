@@ -166,6 +166,8 @@
 | `ToolApprovalExpiryWatcher.tsx` | 组件/模块 | 工具审批过期 watcher：到期按 `timeoutBehavior` 自动应答（同一批次的成员一并送达），应答确已送达才提示（每个批次一条）；没送达则卡片保留、由 hook 报错 | ✅ |
 | `WorkspaceDirPicker.tsx` | 组件 | 会话工作目录的唯一入口，渲染在输入框与操作栏之间的一行（桌面与手机同一位置）：未绑定时显示「会话目录」并说明只在该会话目录内工作，已绑定显示紧凑路径；Popover 内路径输入+Enter 导航、子目录过滤（>8 项）、最近使用 LRU 5（`lib/directoryBrowseRecent.ts`：弹层打开时才读存储，存储拒绝写入不影响选目录；Windows 路径按 `\` 紧凑显示）、返回上级按钮有名称、Tauri 桌面端原生 OS picker（`@tauri-apps/plugin-dialog`）、一键初始化办公目录（只创建缺失目录）；选目录先写入本地 store 再 PATCH，会话尚未落库时 404 视为成功（目录随首条消息提交），服务端拒绝的目录按原因提示并回滚本地状态 | ✅ |
 | `EvidenceStageHUD.tsx` | 组件 | "Evidence Before Claims" 执行阶段 HUD：Prepared/Executing/Observed/Verified 四态派生流转与证据快照抽屉；步骤错误/警告按 `getDisplayStatus` 派生（用户拒绝、审批超时记为警告阶段）；证据卡的结果与责任方用界面语言的词（`getStatusLabelKey`、`faultSides`），拒绝类调用写「用户已拒绝 / 审批超时」而不是状态码 | ✅ |
+| `ExecutionPhaseStepper.tsx` | 组件 | 3 阶段 6 通道的执行阶段步进器与实时遥测面板（由 `AssistantRunOutputs` 渲染）：走过的阶段打勾，右侧徽标依次为已完成、等待审批、流式中的当前通道；只有回合在流式或等着用户审批时，当前阶段才旋转、通道徽标才脉动，已停下的回合（用户 Stop、提前结束、读自历史）静止呈现并仍标出走到的阶段与节点，不画通道徽标；展开可看阶段历史 | ✅ |
+| `__tests__/ExecutionPhaseStepper.test.tsx` | 测试 | 阶段步进器：无载荷不渲染、规划期三个阶段、通道徽标与历史展开、完成徽标；流式中旋转与脉动、已停下的回合静止（无旋转、无脉动、无通道徽标，仍标出走到的阶段与节点）、没给流式标志时按 loading、等着审批时没有流也保持动画 | ✅ |
 | `goals/` | 目录 | Goal 控制面 | 见下表 |
 | `mobile/` | 目录 | 移动端 Command Center 壳层与状态面板（MobileStatusBoard 等） | 见 [mobile/_ARCH.md](mobile/_ARCH.md) |
 | `catchup/` | 目录 | 会话 catch-up 收件箱 UI（`GET /catchup` 列出用户离开期间有动静的会话，在场水位线由 `hooks/chat/usePresenceReadMark` 盖章） | 见 [catchup/_ARCH.md](catchup/_ARCH.md) |
@@ -204,12 +206,12 @@
 
 ## goals/
 
-| 文件                   | 地位 | 职责                                                              | I/O/P |
-| ---------------------- | ---- | ----------------------------------------------------------------- | ----- |
-| `GoalControlPlane.tsx` | 核心 | Goal 运行时 todo 侧栏（xl+ 显示；移动端用聊天气泡 ProgressSteps） | ✅    |
-| `GoalQueueSection.tsx` | 核心 | Goal 队列区块                                                     | ✅    |
-| `GoalStatusCard.tsx`   | 核心 | 单 Goal 状态卡片                                                  | ✅    |
-| `goal-icons.tsx`       | 辅助 | Goal 图标集                                                       | ✅    |
+| 文件                   | 地位 | 职责                                                                                                                                       | I/O/P |
+| ---------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `GoalControlPlane.tsx` | 核心 | Goal 运行时 todo 侧栏（≥lg 且 `goals_system` 特性门开启时显示；移动端的计划在状态板 `MobileStatusBoard` 里，用同一个 `GoalPlanStepsList`） | ✅    |
+| `GoalQueueSection.tsx` | 核心 | Goal 队列区块                                                                                                                              | ✅    |
+| `GoalStatusCard.tsx`   | 核心 | 单 Goal 状态卡片                                                                                                                           | ✅    |
+| `goal-icons.tsx`       | 辅助 | Goal 图标集                                                                                                                                | ✅    |
 
 ## mobile/
 

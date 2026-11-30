@@ -229,12 +229,6 @@ export async function completionEvents(ctx: StreamCtx): Promise<StreamTurn | nul
     // Release the processing lock when message ends successfully
     H.useToolApprovalStore.getState().unmarkProcessing(data.messageId);
 
-    // Clear stale plan steps that are still pending/in_progress after turn ends. The plan panel shows the open
-    // chat's plan only, so a background turn's end must not wipe it.
-    if (H.isStreamForOpenChat(state)) {
-      H.usePlanStore.getState().clearActivePlan();
-    }
-
     // Passive progression milestone detection
     void import('@/lib/progression/tryMarkMilestone').then(({ tryMarkMilestone }) => {
       tryMarkMilestone('first_chat');

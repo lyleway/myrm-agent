@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - capture_ax_snapshot: AX tree capture with targeted app support, auto-unminimize and foreground fallback
-- invoke_ax_element: AX element invocation with targeted app support
+- invoke_ax_element: AX element invocation with targeted app support, acting only on the element whose role and name the capture reported
 - inspect_foreground: the frontmost app's name, window title and bundle id, blank where they cannot be read
 - read_foreground_meta: the frontmost app's name, window title and bundle id from one osascript read, without walking the tree
 

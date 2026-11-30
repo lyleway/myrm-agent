@@ -38,7 +38,6 @@ export async function toolsProgressEvents(ctx: StreamCtx): Promise<StreamTurn | 
     const stepItem = {
       step_key: data.step_key,
       parent_step_key: data.parent_step_key,
-      is_plan: data.is_plan,
       tool_name: data.tool_name,
       tool_call_id: data.tool_call_id,
       agent_instance: data.agent_instance,

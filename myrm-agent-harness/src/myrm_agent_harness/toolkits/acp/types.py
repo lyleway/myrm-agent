@@ -21,7 +21,7 @@ depend on this module.
 - MCP_NOT_ATTACHED_STATUS, mcp_not_attached_event: the status_update naming the MCP servers a host offered a turn that the agent was not given
 - ROOTS_NOT_ATTACHED_STATUS, roots_not_attached_event: the status_update telling that the extra folders a host offered a turn were not handed to the agent
 - BackendType, RESIDENT_BACKEND_TYPES: how a backend is run (ACP, a CLI process per turn, Codex's app server) and which of those keep one resident process
-- RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account and the identity the host announces to the agent are)
+- RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account, the identity the host announces to the agent and the session mode in which an agent outside the contract asks are)
 - normalize_workspace, normalize_roots: the one check a workspace and the extra folders of a turn go through before a runtime or the pool uses them
 - delegation_session_id: the one name of an agent's persistent conversation in a scope, whichever entry the turn comes through
 - CliSessionRecord: an agent-native session id bound to the working directory that created it
@@ -249,6 +249,17 @@ class RuntimeConfig:
     client: ClientIdentity = field(default_factory=ClientIdentity)
     # The most (estimated) tokens of earlier conversation a fresh session is given back (``run_turn(history=...)``).
     history_token_budget: int = 6_000
+    # For an ACP agent outside the contract: the session mode in which it puts what it may not do to the host, which
+    # ``safe`` holds its session to. Without it such an agent cannot be run in ``safe``; a known agent has none here.
+    ask_mode: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.ask_mode is not None and self.backend_type != "acp":
+            msg = "Only an ACP agent has an ask_mode"
+            raise ValueError(msg)
+        if self.ask_mode is not None and not self.ask_mode.strip():
+            msg = "An ask_mode must not be blank"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True, slots=True)

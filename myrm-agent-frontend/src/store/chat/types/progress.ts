@@ -20,7 +20,6 @@ export type RecoveryAction = {
 export type ProgressItem = {
   step_key: string; // 步骤标识符（用于 i18n）
   parent_step_key?: string; // 父步骤标识符（用于树形结构）
-  is_plan?: boolean; // 是否为计划节点
   tool_name?: string; // 工具名称（工具调用场景）
   tool_call_id?: string; // 工具调用唯一标识符（用于精准匹配并发心跳）
   reason?: string; // 执行理由（工具调用场景）

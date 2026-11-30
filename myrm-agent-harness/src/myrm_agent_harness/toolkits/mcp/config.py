@@ -39,8 +39,11 @@ class MCPAuthProvider(Protocol):
     Framework-level Protocol — business layer injects concrete implementations
     (e.g. OAuth 2.0 + PKCE, API key, custom token exchange).
 
-    The provider is called once before each MCP connection attempt.
-    Returned headers are merged into the HTTP request headers.
+    A pooled HTTP session asks the provider as each request goes out, so a credential that rotates or is revoked
+    reaches the next request without a reconnect, and a refusal (HTTP 401) makes the session ask again at once.
+    Answers are reused for a few seconds, so ``get_auth_headers`` has to be cheap while its credential is unchanged.
+    A one-off connection (tool enumeration, a settings check) asks once. The headers returned override the config's
+    static ``headers`` of the same name; leave a header out of the answer when its value cannot be produced right now.
     """
 
     async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
@@ -118,7 +121,8 @@ class MCPConfig(BaseModel):
         description=(
             "HTTP headers for SSE/streamable_http connections. "
             "Values may contain secret references (e.g. {{secret:KEY_NAME}}) "
-            "that the business layer resolves via MCPAuthProvider before connecting."
+            "that the MCPAuthProvider resolves as each request goes out; "
+            "with a provider, a reference it does not resolve is left off the request."
         ),
     )
     extra_params: dict[str, object] | None = Field(default=None, description="Additional parameters for client")
@@ -348,7 +352,7 @@ def mcp_config_to_runtime_dict(cfg: object) -> dict[str, object]:
     TLS/mTLS, timeout, and runtime handler callbacks so PTC execution reuses
     the warm pooled session without cache misses or credential loss.
     """
-    data: dict[str, object] = {
+    return {
         "name": getattr(cfg, "name", ""),
         "type": getattr(cfg, "type", "stdio"),
         "url": getattr(cfg, "url", None),
@@ -375,10 +379,6 @@ def mcp_config_to_runtime_dict(cfg: object) -> dict[str, object]:
         "oversized_result_handler": getattr(cfg, "oversized_result_handler", None),
         "elicitation_handler": getattr(cfg, "elicitation_handler", None),
     }
-    injected_headers = getattr(cfg, "_injected_auth_headers", None)
-    if injected_headers is not None:
-        data["_injected_auth_headers"] = injected_headers
-    return data
 
 
 __all__ = [

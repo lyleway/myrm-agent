@@ -33,19 +33,12 @@ describe('StepNodeHeader title', () => {
     expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('Read The Docs');
   });
 
-  it('names a plan step by its own text and sets it in bold', () => {
-    renderHeader(makeStep({ is_plan: true, items: [{ text: 'Research the topic' }] }));
-
-    const title = screen.getByRole('heading', { level: 4 });
-    expect(title).toHaveTextContent('Research the topic');
-    expect(title).toHaveClass('font-semibold');
-    expect(title).not.toHaveClass('font-normal');
-  });
-
-  it('sets a step that is not a plan in the regular weight', () => {
+  it('sets the title in the regular weight', () => {
     renderHeader(makeStep());
 
-    expect(screen.getByRole('heading', { level: 4 })).toHaveClass('font-normal');
+    const title = screen.getByRole('heading', { level: 4 });
+    expect(title).toHaveClass('font-normal');
+    expect(title).not.toHaveClass('font-semibold');
   });
 
   it('names an MCP tool step by the server the user configured, not by the id in its tool name', () => {

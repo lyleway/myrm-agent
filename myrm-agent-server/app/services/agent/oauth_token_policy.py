@@ -4,7 +4,7 @@
 - stdlib only (base64, hashlib, json, math)
 
 [OUTPUT]
-- TOKEN_REFRESH_LEAD_S / DEFAULT_TOKEN_TTL_S: shared freshness constants
+- TOKEN_REFRESH_LEAD_S / DEFAULT_TOKEN_TTL_S / TRANSIENT_REFRESH_COOLDOWN_S: shared freshness and retry constants
 - jwt_expiry / resolve_expires_at: expiry of a freshly issued access token
 - credential_expiry / is_refresh_due: expiry of a stored credential entry
 - is_renewable: whether a stored credential can renew its own access token
@@ -12,9 +12,9 @@
 - refresh_token_fingerprint: non-reversible identity of a refresh token
 
 [POS]
-Shared by the OAuth refresher, the xAI device-code login and the LLM token custody
-module so they agree on when an access token is stale and which refresh failures can
-heal by retrying. No I/O, no module state.
+Shared by the OAuth refresher, the MCP OAuth token store, the xAI device-code login and
+the LLM token custody module so they agree on when an access token is stale and which
+refresh failures can heal by retrying. No I/O, no module state.
 """
 
 from __future__ import annotations
@@ -32,6 +32,10 @@ TOKEN_REFRESH_LEAD_S = 300
 
 # Assumed lifetime when neither the token response nor the token itself states one.
 DEFAULT_TOKEN_TTL_S = 3600
+
+# After a transient refresh failure the issuer is left alone this long, so an outage is hit once
+# per window instead of once per call. Fixed on purpose: an outage has no schedule to back off along.
+TRANSIENT_REFRESH_COOLDOWN_S = 30.0
 
 RefreshFailureKind = Literal["terminal", "transient"]
 

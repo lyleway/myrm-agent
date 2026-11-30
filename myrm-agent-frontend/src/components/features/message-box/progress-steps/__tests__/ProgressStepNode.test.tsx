@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ProgressItem } from '@/store/chat/types';
 import { ProgressStepNode, StepNodes, type StepNodeContext } from '../ProgressStepNode';
 import type { TreeNode } from '../treeUtils';
 import { BARE_DESTRUCTIVE_TEXT, makeContext, makeNode, makeStep } from './progressStepsKit';
@@ -17,17 +16,6 @@ function renderNode(node: TreeNode, options: { depth?: number; ctx?: StepNodeCon
   const { depth = 0, ctx = makeContext() } = options;
   return render(<ProgressStepNode node={node} depth={depth} ctx={ctx} />);
 }
-
-/** A plan step with a reason, an error and output, to tell its body from its header. */
-const planWithBody = (): ProgressItem =>
-  makeStep({
-    step_key: 'plan',
-    is_plan: true,
-    reason: 'Because the plan says so',
-    status: 'error',
-    error: ERROR,
-    stdout: 'plan output',
-  });
 
 describe('ProgressStepNode body', () => {
   it('draws the header, reason, error and output of a step', () => {
@@ -81,30 +69,11 @@ describe('ProgressStepNode in flight', () => {
   });
 });
 
-describe('ProgressStepNode plans and children', () => {
+describe('ProgressStepNode children', () => {
   const child = (key: string, index: number, children: TreeNode[] = []) =>
     makeNode(makeStep({ step_key: key }), index, children);
 
-  it('draws only the header and the children of a plan that has children', () => {
-    renderNode(makeNode(planWithBody(), 0, [child('child_one', 1)]));
-
-    expect(screen.getByRole('heading', { name: 'Plan' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Child One' })).toBeInTheDocument();
-    expect(screen.queryByText('Because the plan says so')).not.toBeInTheDocument();
-    expect(screen.queryByText(ERROR)).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('items-view')).toHaveLength(1);
-    expect(screen.getAllByTestId('terminal')).toHaveLength(1);
-  });
-
-  it('draws the whole body of a plan that has no children', () => {
-    renderNode(makeNode(planWithBody()));
-
-    expect(screen.getByText('Because the plan says so')).toBeInTheDocument();
-    expect(screen.getByText(ERROR)).toBeInTheDocument();
-    expect(screen.getByTestId('terminal')).toBeInTheDocument();
-  });
-
-  it('draws the body of a step that is not a plan together with its children', () => {
+  it('draws the body of a step together with its children', () => {
     renderNode(makeNode(makeStep({ reason: 'Own reason' }), 0, [child('child_one', 1)]));
 
     expect(screen.getByText('Own reason')).toBeInTheDocument();
