@@ -191,7 +191,8 @@ def is_protected_instruction_file(path: str) -> bool:
         return True
     try:
         resolved = str(Path(path).resolve())
-    except OSError:
+    except (OSError, ValueError):
+        # A NUL byte or a lone surrogate names no file: ``check_path_policy`` refuses such text before any rule reads it.
         return False
     if resolved == path:
         return False

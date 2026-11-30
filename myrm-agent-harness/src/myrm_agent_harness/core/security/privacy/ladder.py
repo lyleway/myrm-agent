@@ -110,7 +110,11 @@ class PrivacyLadderValidator:
         custom_ignore_dirs: tuple[str, ...] = DEFAULT_IGNORE_DIR_PATTERNS,
         custom_ignore_files: tuple[str, ...] = DEFAULT_IGNORE_FILE_PATTERNS,
     ) -> None:
-        self.workspace_root = Path(workspace_root).resolve()
+        try:
+            self.workspace_root = Path(workspace_root).resolve()
+        except (OSError, ValueError) as exc:
+            # The root comes from configuration; a NUL byte or lone surrogate in it is a configuration error.
+            raise ValueError(f"workspace_root cannot be resolved: {exc}") from exc
         self.session_id = session_id.strip() if session_id else None
         self.ignore_dirs = custom_ignore_dirs
         self.ignore_files = custom_ignore_files
@@ -160,7 +164,20 @@ class PrivacyLadderValidator:
         # --- LEVEL 3: Workspace Boundary & Symlink Escape ---
         # Note: If path is relative, resolve against workspace_root
         p = Path(target_path)
-        abs_p = (self.workspace_root / p).resolve() if not p.is_absolute() else p.resolve()
+        try:
+            abs_p = (self.workspace_root / p).resolve() if not p.is_absolute() else p.resolve()
+        except (OSError, ValueError):
+            # A NUL byte or lone surrogate names no file, so nothing can be shown to lie inside the workspace.
+            return PrivacyLadderScanResult(
+                verdict=PrivacyScanVerdict.FAIL_CLOSED,
+                violations=[
+                    PrivacyLadderViolation(
+                        level=PrivacyLadderLevel.WORKSPACE_LEVEL,
+                        path=raw_str,
+                        reason=f"Path {raw_str!r} cannot be resolved",
+                    )
+                ],
+            )
 
         if not is_within_boundary(abs_p, self.workspace_root):
             violations.append(

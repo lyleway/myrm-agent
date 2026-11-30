@@ -299,7 +299,7 @@ def compute_script_content_hash(target_path: str) -> str | None:
             while chunk := f.read(65536):
                 hasher.update(chunk)
         return hasher.hexdigest()
-    except (OSError, PermissionError) as exc:
+    except (OSError, ValueError) as exc:
         logger.debug("Failed computing script hash for %s: %s", target_path, exc)
         return None
 
