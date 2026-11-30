@@ -6,8 +6,8 @@ Orchestrates query enhancement through modular components:
 
 [POS]
 Adds recall for queries the caller wrote without the "concept/translation/synonym" format.
-The caller's text is never rewritten: tokenization of camelCase, versions, URLs and
-hyphenated names stays with ``preprocess_text``, which sees it as typed.
+The expander never rewrites the caller's text: the engine has already spelled out the words inside
+identifiers, and versions, URLs and hyphenated names stay with ``preprocess_text``, which sees them as typed.
 """
 
 from __future__ import annotations
