@@ -21,7 +21,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.mcp import connection_manager as cm_module
-from myrm_agent_harness.toolkits.mcp.client import MCPClientManager
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import (
     ConnectionStatus,
@@ -84,10 +83,7 @@ def _spawning(*, fail_for: frozenset[str] = frozenset()) -> Iterator[list[_Spawn
             if self.server_name in fail_for:
                 raise RuntimeError(f"{self.server_name} refused to start")
 
-    with (
-        patch.object(MCPClientManager, "_inject_auth_headers_into_config", AsyncMock()),
-        patch("myrm_agent_harness.toolkits.mcp.session_actor.MCPSessionActor", _Spawned),
-    ):
+    with patch("myrm_agent_harness.toolkits.mcp.session_actor.MCPSessionActor", _Spawned):
         yield spawned
 
 

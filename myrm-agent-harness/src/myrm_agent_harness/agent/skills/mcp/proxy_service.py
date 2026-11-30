@@ -310,12 +310,7 @@ class MCPSkillProxyService:
         mcp_config: list[MCPConfig] = []
         for cfg in mcp_config_raw:
             if isinstance(cfg, dict):
-                cfg_copy = dict(cfg)
-                injected_headers = cfg_copy.pop("_injected_auth_headers", None)
-                instance = MCPConfig(**cfg_copy)  # type: ignore[arg-type]
-                if injected_headers is not None:
-                    object.__setattr__(instance, "_injected_auth_headers", injected_headers)
-                mcp_config.append(instance)
+                mcp_config.append(MCPConfig(**cfg))  # type: ignore[arg-type]
             elif isinstance(cfg, MCPConfig):
                 mcp_config.append(cfg)
         return mcp_config

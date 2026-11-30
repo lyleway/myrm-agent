@@ -80,12 +80,16 @@ def test_http_tls_filters_and_callbacks_are_preserved() -> None:
     assert runtime["extra_params"] == {"cwd": "/tmp"}
 
 
-def test_injected_auth_headers_only_appear_when_resolved() -> None:
-    cfg = MCPConfig(name="auth_srv", type="sse", url="https://mcp.example/sse")
+def test_the_auth_provider_travels_but_a_credential_snapshot_does_not() -> None:
+    class Provider:
+        async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
+            return {"Authorization": "Bearer live"}
 
-    assert "_injected_auth_headers" not in mcp_config_to_runtime_dict(cfg)
+    provider = Provider()
+    cfg = MCPConfig(name="auth_srv", type="sse", url="https://mcp.example/sse", auth_provider=provider)
+    object.__setattr__(cfg, "_injected_auth_headers", {"Authorization": "Bearer stale"})
 
-    cfg._injected_auth_headers = {"Authorization": "Bearer tok_123"}  # type: ignore[attr-defined]
     runtime = mcp_config_to_runtime_dict(cfg)
 
-    assert runtime["_injected_auth_headers"] == {"Authorization": "Bearer tok_123"}
+    assert runtime["auth_provider"] is provider
+    assert "_injected_auth_headers" not in runtime

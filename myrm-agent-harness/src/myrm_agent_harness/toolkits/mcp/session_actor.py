@@ -38,7 +38,6 @@ from .session_actor_tools import (
     check_actor_stdio_security_gates,
     enforce_actor_runtime_posture,
     make_actor_proxy_tool,
-    refresh_actor_auth_headers,
     refresh_actor_tools,
     resolve_actor_tool,
     serve_actor_queue,
@@ -150,11 +149,13 @@ class MCPSessionActor:
         return self._last_activity
 
     def request_reconnect(self) -> None:
-        """Reconnect with the credentials the auth provider gives now, once the calls already queued are served.
+        """Reconnect once the calls already queued are served, so the session starts again under the credentials now.
 
-        A session presents its credentials as of its last connect, so after a re-authorization (possibly as another
-        account) only a reconnect makes the new ones count. The refusal the old credentials met is forgotten: the
-        next response says whether the new ones are accepted.
+        The requests of a running session already carry what the auth provider answers (``auth_flow`` reuses an answer
+        for a few seconds). What only a reconnect does is end the server-side session opened under the old credentials
+        (after a re-authorization as another account its tools and state belong to the old one) and start the new one
+        with an empty answer cache. The refusal the old credentials met is forgotten: the next response says whether
+        the new ones are accepted.
         """
         self.auth_state.reset()
         self._queue.put_nowait(_RECONNECT_SIGNAL)
@@ -252,8 +253,6 @@ class MCPSessionActor:
 
         while not self._closed:
             await self._close_http_client()
-            if reconnect_failures > 0:
-                await self._refresh_auth_headers(conn)
             outcome: _ServeOutcome | None = None
             connected_at = 0.0
             try:
@@ -410,9 +409,6 @@ class MCPSessionActor:
         )
         self._fail_pending(RuntimeError(f"MCP session '{self.server_name}' reconnect exhausted: {detail}"))
         self.auth_state.announce()
-
-    async def _refresh_auth_headers(self, conn: dict[str, object]) -> None:
-        await refresh_actor_auth_headers(self, conn)
 
     @staticmethod
     def _reconnect_backoff(attempt: int) -> float:

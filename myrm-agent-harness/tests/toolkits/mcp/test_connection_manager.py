@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.mcp import placeholders
-from myrm_agent_harness.toolkits.mcp.client import MCPClientManager
 from myrm_agent_harness.toolkits.mcp.connection_manager import (
     ConnectionMetrics,
     ConnectionStatus,
@@ -407,15 +406,7 @@ class TestSpawnBoundaryStdioLaunch:
             async def close(self) -> None:
                 return None
 
-        with (
-            patch.object(
-                MCPClientManager, "_inject_auth_headers_into_config", AsyncMock()
-            ),
-            patch(
-                "myrm_agent_harness.toolkits.mcp.session_actor.MCPSessionActor",
-                _Capture,
-            ),
-        ):
+        with patch("myrm_agent_harness.toolkits.mcp.session_actor.MCPSessionActor", _Capture):
             await manager._create_connection([cfg], manager._make_config_hash([cfg]))
         return captured
 

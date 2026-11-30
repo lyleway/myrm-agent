@@ -5,7 +5,7 @@
 - config::mcp_tool_name, mcp_tool_prefix (POS: MCP Configuration — server prefix and the model-visible tool name)
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
-- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth state)
+- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider and auth state)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 
 [OUTPUT]
@@ -15,7 +15,6 @@
 - make_actor_proxy_tool: builds schema-identical SafeStructuredTool with transparent cross-TTL rebinding
 - check_actor_stdio_security_gates: enforces WorkspaceTrustGate and OSV malware checks before stdio spawn
 - build_actor_client_target: builds transport context manager (stdio / sse / streamable_http with TLS & SSRF guard)
-- refresh_actor_auth_headers: re-fetches auth headers on reconnect
 - serve_actor_queue: serves queued calls one at a time on the warm session; a caller that gives up cancels its in-flight request
 
 [POS]
@@ -28,7 +27,7 @@ import asyncio
 import contextlib
 import logging
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
 
@@ -269,31 +268,6 @@ def build_actor_client_target(
             cwd=str(cwd) if cwd else None,
         )
     )
-
-
-async def refresh_actor_auth_headers(actor: MCPSessionActor, conn: dict[str, object]) -> None:
-    """Re-fetch auth headers from the provider and update *conn* in place."""
-    if actor._auth_provider is None:
-        return
-    transport = str(conn.get("transport", "")).lower()
-    if transport not in ("sse", "streamable_http"):
-        return
-    try:
-        url = str(conn.get("url", ""))
-        headers = await actor._auth_provider.get_auth_headers(actor.server_name, url)
-        if headers:
-            raw_headers = conn.get("headers")
-            existing: dict[str, str] = dict(raw_headers) if isinstance(raw_headers, dict) else {}
-            existing.update(headers)
-            conn["headers"] = cast(dict[str, object], existing)
-            actor._connection["headers"] = cast(dict[str, object], existing)
-            logger.info("MCP session '%s' auth headers refreshed for reconnect", actor.server_name)
-    except Exception:
-        logger.debug(
-            "Auth header refresh failed for MCP session '%s', proceeding with existing headers",
-            actor.server_name,
-            exc_info=True,
-        )
 
 
 _CALLER_GONE = object()
