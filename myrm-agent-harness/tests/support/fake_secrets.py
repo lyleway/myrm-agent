@@ -2,13 +2,15 @@
 
 [INPUT]
 - body (POS: the caller-chosen part of the credential after the provider prefix)
-- seed (POS: any text the generated hex key is derived from)
+- seed (POS: any text the generated hex key is derived from; the number a key body is drawn from)
+- chars, width (POS: the length of a private-key body in base64 characters, and the length of each of its lines)
 
 [OUTPUT]
 - openai_style_key(body): fake ``sk-`` key (a ``proj-`` or ``ant-`` infix belongs to the body)
 - github_token(body): fake GitHub personal access token
 - jwt_shaped(header_body, payload_body, signature): fake JWT
 - hex_secret(seed, length): hex string that reads like a random key and is derived from ``seed``
+- key_body_lines(chars, width, seed): the lines of a fake private-key body, random base64 drawn from ``seed``
 
 [POS]
 The one place that assembles credential-shaped fakes for the harness tests. The credential-literal guard
@@ -19,7 +21,9 @@ time and test source never holds a whole token.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import random
 
 # Joined from two literals so this file never holds a contiguous provider prefix either.
 _OPENAI_STYLE_PREFIX = "sk" + "-"
@@ -45,3 +49,9 @@ def jwt_shaped(header_body: str, payload_body: str, signature: str) -> str:
 def hex_secret(seed: str, length: int = 32) -> str:
     """Return ``length`` (at most 64) hex characters derived from ``seed``, the way a random hex key reads."""
     return hashlib.sha256(seed.encode()).hexdigest()[:length]
+
+
+def key_body_lines(chars: int, width: int, seed: int) -> list[str]:
+    """Return the lines of a fake private-key body: ``chars`` random base64 characters cut into lines of ``width``."""
+    body = base64.b64encode(random.Random(seed).randbytes(chars)).decode()[:chars]
+    return [body[start : start + width] for start in range(0, chars, width)]

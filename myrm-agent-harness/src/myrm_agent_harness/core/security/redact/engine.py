@@ -109,6 +109,26 @@ def _redact_pem_block(block: str) -> str:
     return f"{lines[0]}\n...redacted...\n{lines[-1]}"
 
 
+# The complete-block rule needs both markers. A text cut inside a key (an error sampled from the head of a long output,
+# a window of a log or a file) keeps the header and the body but not the end marker.
+_PEM_HEADER_RE = re.compile(r"-----BEGIN[A-Z ]*PRIVATE KEY-----")
+_PEM_FOOTER_RE = re.compile(r"-----END[A-Z ]*PRIVATE KEY-----")
+
+
+def _redact_unterminated_private_key(text: str) -> str:
+    """Mask a private key whose end marker is not in ``text``, from its header to the end of the text.
+
+    Runs after the complete-block rule, so a header with an end marker behind it belongs to a block that is already
+    masked. The text after a lone header is not told apart from key body, so a prose line after it is masked too: a
+    key cut anywhere inside its body must not show a line of it.
+    """
+    last_footer = max((m.start() for m in _PEM_FOOTER_RE.finditer(text)), default=-1)
+    for header in _PEM_HEADER_RE.finditer(text):
+        if header.end() > last_footer:
+            return f"{text[: header.end()]}\n...redacted..."
+    return text
+
+
 def _mask_control_split_tokens(text: str) -> str:
     """Mask tokens whose body is split by control/zero-width characters.
 
@@ -200,7 +220,8 @@ def redact_sensitive_text(text: str, *, source_code: bool = False) -> str:
     - Form-urlencoded body pair-wise redaction (no parameter swallowing)
     - YAML/colon config redaction (unquoted + quoted values)
     - ENV assignment redaction with word-boundary key validation
-    - PEM block special handling to preserve header/footer (OPT-3)
+    - PEM block special handling to preserve header/footer (OPT-3); a key whose end marker is missing is masked from
+      its header to the end of the text
     - URL query parameter redaction (OPT-2)
     - CLI flag redaction (OPT-5)
     - Telegram Bot URL redaction (OPT-6)
@@ -234,6 +255,7 @@ def redact_sensitive_text(text: str, *, source_code: bool = False) -> str:
 
     # PEM block special handling: preserve header/footer for debugging (OPT-3)
     text = _replace_pattern_bounded(text, _PRIVATE_KEY_RE, lambda m: _redact_pem_block(m.group(0)))
+    text = _redact_unterminated_private_key(text)
 
     text = _replace_pattern_bounded(text, _DB_CONNSTR_RE, _redact_db_connstr)
 
