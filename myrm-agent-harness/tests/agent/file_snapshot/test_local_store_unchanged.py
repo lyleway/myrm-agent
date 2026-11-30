@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import shutil
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -126,12 +127,15 @@ async def test_the_manifest_records_the_size_mtime_and_ctime_of_each_file(
     }
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="CPython reports the creation time as ctime there; a rewrite keeps it"
+)
 async def test_a_rewrite_that_keeps_the_size_and_the_mtime_makes_a_new_snapshot(
     store: LocalFileSnapshotStore, workspace: Path
 ) -> None:
     """``rsync -t``, ``cp -p`` and editors that keep the mtime put the old size and mtime back; the ctime still moves."""
     first = await _snapshot(store, workspace)
-    await asyncio.sleep(0.05)  # a rewrite inside the file system's timestamp tick would keep the ctime as well
+    await asyncio.sleep(0.05)  # a rewrite inside the file system's timestamp tick would keep the ctime too
     main = workspace / "main.py"
     main.write_text("MAIN.PY\n")  # as long as "main.py\n"
     os.utime(main, (_SETTLED, _SETTLED))

@@ -147,9 +147,10 @@ def unchanged_since(current: Mapping[str, FileState], manifest: Mapping[str, obj
     """Whether ``current`` is the tree ``manifest`` describes.
 
     The files are the same, each has the stored size, mtime and ctime, and none was written close enough to the
-    snapshot for an equal timestamp to hide a later write. The kernel stamps ctime on every write, also on one that
-    puts the old size and mtime back (``rsync -t``, ``cp -p``, an editor that keeps mtime), so ctime catches what the
-    other two cannot. A manifest that recorded no ctime never matches: the tree is copied once more.
+    snapshot for an equal timestamp to hide a later write. On Linux and macOS ctime is the inode change time, which the
+    kernel stamps on every write, also on one that puts the old size and mtime back (``rsync -t``, ``cp -p``, an editor
+    that keeps mtime), so it catches what the other two cannot; on Windows CPython reports the creation time instead,
+    and size and mtime alone decide. A manifest that recorded no ctime never matches: the tree is copied once more.
     """
     recorded = manifest.get("files")
     created_at = manifest.get("created_at")
@@ -168,8 +169,8 @@ def unchanged_since(current: Mapping[str, FileState], manifest: Mapping[str, obj
 def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list[FileChange]:
     """The deleted, modified and added files of ``workspace`` against the files a snapshot recorded.
 
-    A file reads as modified by its mtime alone: a restore writes the recorded mtime back under a new ctime, so ctime
-    would report every restored file as modified.
+    A file reads as modified by its mtime alone: where ctime is the inode change time, a restore writes the recorded
+    mtime back under a new ctime, so ctime would report every restored file as modified.
     """
     changes: list[FileChange] = []
     for rel_path, meta in recorded.items():
