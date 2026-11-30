@@ -181,7 +181,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 
 ### 4.17 桌面语义控制工具（启用 Computer Use 时加载）
 
-`create_desktop_tools()` 定义 3 个工具（`harness/toolkits/computer_use/desktop_agent_tools.py:72/150/204`）：
+`create_desktop_tools()` 定义 3 个工具（`harness/toolkits/computer_use/desktop_agent_tools.py:97/175/229`）：
 
 | # | 工具名 | Token (tiktoken) | 来源文件 | 说明 |
 |---|--------|------------------:|----------|------|

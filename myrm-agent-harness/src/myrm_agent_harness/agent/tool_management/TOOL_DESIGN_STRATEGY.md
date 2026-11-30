@@ -225,7 +225,7 @@ class ToolLayer(IntEnum):
 
 **差异化认知负载管理**
 
-证据来源: [myrm-agent-server/app/api/agents/agent.py:644-651](myrm-agent-server/app/api/agents/agent.py)
+证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:241-246](myrm-agent-server/app/api/agents/agent_extras.py)（`evaluate_action_space` 逐个技能累加成本）
 
 ### 3.2 核心技能 (Core Skills)
 - **特征**: 常驻在模型 Prompt 中
@@ -269,7 +269,7 @@ if not is_core:
     cost = int(cost * 0.5)  # 外围工具因按需加载，常驻认知负载减半
 ```
 
-证据来源: [myrm-agent-server/app/api/agents/agent.py:648-650](myrm-agent-server/app/api/agents/agent.py)
+证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:243-245](myrm-agent-server/app/api/agents/agent_extras.py)
 
 ---
 
@@ -277,7 +277,7 @@ if not is_core:
 
 ### 4.1 核心引擎: ActionSpaceProfiler
 
-证据来源: [action_space.py:17-108](action_space.py)
+证据来源: [action_space.py:20-112](action_space.py)
 
 **ASCS (Action Space Complexity Score)**: 量化大模型的动作空间复杂度
 
@@ -317,15 +317,17 @@ noise_level = min(100, round((total_score / max_safe_score) * 100))
 accuracy_level = 100 - noise_level
 ```
 
-证据来源: [myrm-agent-server/app/api/agents/agent.py:660-662](myrm-agent-server/app/api/agents/agent.py)
+证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:253-255](myrm-agent-server/app/api/agents/agent_extras.py)
 
 ### 4.4 警告阈值
 
+阈值由服务端给出：`is_high = noise_level > 50`、`is_critical = noise_level >= 80`（`agent_extras.py:264-265`）；`noise_level` 与 `accuracy_level` 都是整数。
+
 | 等级 | 阈值 | 准确度 | 提示 |
 |------|-----:|-------:|------|
-| 绿色 ✨ | noise_level ≤ 50 | > 50% | "极佳决策准确率：动作空间极度精简，Agent 能发挥最高级别的零幻觉调用" |
-| 黄色 ⚖️ | 50 < noise_level < 80 | 20-50% | "能力与准确率平衡：工具较多，部分相似功能可能导致模型混淆" |
-| 红色 ⚠️ | noise_level ≥ 80 | < 20% | "准确率暴跌风险：工具过度泛滥！模型面临极严重的幻觉风险，请清理" |
+| 绿色 ✨ | noise_level ≤ 50 | ≥ 50% | "极佳决策准确率：动作空间极度精简，Agent 能发挥最高级别的零幻觉调用" |
+| 黄色 ⚖️ | 50 < noise_level < 80 | 21-49% | "能力与准确率平衡：工具较多，部分相似功能可能导致模型混淆" |
+| 红色 ⚠️ | noise_level ≥ 80 | ≤ 20% | "准确率暴跌风险：工具过度泛滥！模型面临极严重的幻觉风险，请清理" |
 
 ---
 
@@ -333,30 +335,34 @@ accuracy_level = 100 - noise_level
 
 ### 5.1 闲置技能检测
 
-证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/AgentConfigEditDialog.tsx:327-334](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/AgentConfigEditDialog.tsx)
+证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:141-150](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)
 
 **检测逻辑**:
 ```typescript
-const staleCoreSkills = useMemo(() => {
-  return localSkillIds.filter((id) => {
-    const isCore = localSkillConfigs?.[id]?.is_core ?? true;
-    if (!isCore) return false;
-    const skill = enabledSkills?.find((s) => s.id === id);
-    return skill?.usage_stats?.lifecycle_status === 'stale';
-  });
-}, [localSkillIds, localSkillConfigs, enabledSkills]);
+const staleCoreSkills = useMemo(
+  () =>
+    skillIds.filter((id) => {
+      if (!(skillConfigs[id]?.is_core ?? false)) {
+        return false;
+      }
+      return enabledSkills.find((skill) => skill.id === id)?.usage_stats?.lifecycle_status === 'stale';
+    }),
+  [skillIds, skillConfigs, enabledSkills],
+);
 ```
 
-**判定标准**: 30 天未调用的核心技能 → `lifecycle_status = 'stale'`
+**判定标准**: Curator 把连续 `stale_after_days`（默认 30）天没有使用的技能标为 `lifecycle_status = 'stale'`（`CuratorConfig`，可配置）；雷达只统计其中显式配置为核心的技能，没有配置项的技能按非核心处理。
 
 ### 5.2 一键净化功能
 
-**智能降级**: 自动将闲置的核心技能降级为外围技能
+证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:152-175](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)、[myrm-agent-server/app/api/skills/curator.py:214-219](myrm-agent-server/app/api/skills/curator.py)
 
-**效果**: 
-- 释放 50% 认知负载
-- 提升准确度
-- 技能仍可用，只是变为按需加载
+**实际动作**: 手动触发一次 Curator 清扫（`POST /skills/curator/run`，`run_curator_sweep(force=True)`）：按 `CuratorConfig` 的阈值把长期未用的技能标为 `stale`、闲置更久的归档（默认 30 天标 `stale`、90 天归档）。创建不足 7 天、已固定、被 Agent 档案 / cron / 看板绑定的技能不动，保护开启时已安装的技能也不动。清扫不读写 `is_core`，不会把核心技能降级为外围技能。
+
+**效果**:
+- `stale` 技能在归档前仍然可用
+- 已归档的技能被本地技能后端列举时跳过（`backends/skills/local.py:132-134`）
+- 完成后提示「已清理 N 项过期，归档 M 项」
 
 ---
 
@@ -455,16 +461,17 @@ def get_tool_layer(tool_name: str) -> ToolLayer:
 
 ### 9.1 实时准确度预测雷达
 
-证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/AgentConfigEditDialog.tsx:375-410](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/AgentConfigEditDialog.tsx)
+证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/ActionSpaceAccuracyRadar.tsx:28-157](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/ActionSpaceAccuracyRadar.tsx)、[myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:93-135](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)
 
 **位置**: Agent 配置编辑面板
 
 **功能**:
-- 实时调用后端 `/agents/evaluate-action-space`
-- 500ms debounce 防抖
+- 实时调用后端 `/user-agents/evaluate-action-space`
+- 500ms debounce 防抖；请求体不变不重复请求，草稿变化时中止较早发出的请求
 - 动态计算准确度百分比
 - 三色进度条可视化（绿/黄/红）
 - 实时文案反馈
+- 可选展示 Turn1 技能目录预览（内联条目数、仅列名字的条目数、被预算挤掉的核心技能数、目录 token、搜索是否挂载）
 
 ### 9.2 智能管家提醒
 
@@ -555,8 +562,8 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 | 工具层级定义 | [tool_layers.py](tool_layers.py) | CORE/HIGH_PRIORITY/EXTENDED/EXTERNAL 四层架构 |
 | 动作空间计算 | [action_space.py](action_space.py) | ASCS 计算引擎 |
 | Token 清单 | [DEFAULT_AGENT_TOKEN_INVENTORY.md](DEFAULT_AGENT_TOKEN_INVENTORY.md) | 完整 Token 预算明细 |
-| 前端准确度雷达 | `myrm-agent-frontend/.../AgentConfigEditDialog.tsx` | 实时准确度预测 UI |
-| 后端评估接口 | `myrm-agent-server/.../agent.py` | `/agents/evaluate-action-space` |
+| 前端准确度雷达 | `myrm-agent-frontend/.../agent-config-panel/ActionSpaceAccuracyRadar.tsx` | 实时准确度预测 UI |
+| 后端评估接口 | `myrm-agent-server/.../agent_extras.py` | `/user-agents/evaluate-action-space` |
 
 ---
 
