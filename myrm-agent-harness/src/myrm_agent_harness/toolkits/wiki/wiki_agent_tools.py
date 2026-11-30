@@ -272,6 +272,7 @@ def create_wiki_agent_tools(
                 result.answer,
                 result.source_snippets,
                 structure=structure,
+                coverage=result.coverage,
             )
 
             # Moderate-confidence advisory header (answer-level; snippet-level claim

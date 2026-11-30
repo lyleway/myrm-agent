@@ -12,7 +12,7 @@
 - toolkits.memory.agent_surface.memory_search_policy::MemorySearchBackends (POS: corpus ACL with the optional wiki and sessions backends)
 - toolkits.memory.agent_surface.tool_result_sources::pack_tool_result_with_sources (POS: pack/unpack metadata.sources for corpus results)
 - toolkits.memory.conversation_search.format_output::format_conversation_search_response (POS: renders sessions hits and the empty-result reply, window note included)
-- toolkits.wiki.retrieval.source_citations::build_wiki_query_sources (POS: shared citation builder of the wiki query tool and the wiki corpus)
+- toolkits.wiki.retrieval.source_citations::build_wiki_query_sources, format_unread_pages_note (POS: shared citation builder and unread-pages note of the wiki query tool and the wiki corpus)
 - utils.context_format::wrap_with_external_sources_tag (POS: security boundary around external source text)
 
 [OUTPUT]
@@ -293,6 +293,7 @@ async def search_wiki_corpus(
         return "Wiki search is not available."
     from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import (
         build_wiki_query_sources,
+        format_unread_pages_note,
     )
 
     result = await _run_with_timeout(
@@ -317,7 +318,9 @@ async def search_wiki_corpus(
         wrap_with_external_sources_tag,
     )
 
-    return pack_tool_result_with_sources(wrap_with_external_sources_tag(answer, source="LLM-Wiki"), wiki_sources)
+    unread_note = format_unread_pages_note(result.coverage)
+    context = f"{answer}\n\n{unread_note}" if unread_note else answer
+    return pack_tool_result_with_sources(wrap_with_external_sources_tag(context, source="LLM-Wiki"), wiki_sources)
 
 
 async def search_sessions_corpus(

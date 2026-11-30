@@ -125,6 +125,27 @@ async def test_wiki_query_adds_no_unread_note_when_every_retrieved_page_was_read
     assert "Retrieved pages not read" not in result["content"]
 
 
+@pytest.mark.asyncio
+async def test_wiki_query_files_back_only_the_text_it_read_from_pages(
+    wiki_tools: list[BaseTool],
+    wiki_structure: WikiStructure,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A filed-back answer becomes source material of the next compile, so the unread-pages note stays out of it."""
+    # How a query's confidence is scored is not under test; the answer only has to be archive-grade.
+    monkeypatch.setattr(WikiQueryEngine, "_derive_query_confidence", staticmethod(lambda **_kwargs: 0.9))
+    query_tool = next(tool for tool in wiki_tools if tool.name == "wiki_query_tool")
+    await _index_zebra_pages(wiki_structure, 5)
+
+    result = await query_tool.ainvoke({"question": "zebra herds"})
+
+    (archive,) = wiki_structure.raw_dir.glob("query_archive_*.md")
+    archived = archive.read_text(encoding="utf-8")
+    assert "Retrieved pages not read" in result["content"]
+    assert "Zebras migrate in herd 0." in archived
+    assert "Retrieved pages not read" not in archived
+
+
 @pytest.fixture
 def direct_mock_tools(wiki_structure: WikiStructure) -> DirectMockTools:
     """Create tools with directly mocked compiler/query for error path testing."""

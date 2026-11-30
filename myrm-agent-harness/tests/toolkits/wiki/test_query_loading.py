@@ -1,11 +1,10 @@
 """What a question's answer is built from: page text within the context budget, directory summaries, and image hits.
 
-The retrieved pages an answer was not built from are named in its context, so a gap reads as "not read", not as "not in
-the vault".
+The retrieved pages an answer was not built from are reported as coverage next to it, so a gap reads as "not read", not
+as "not in the vault"; the answer itself holds page text only.
 """
 
 import logging
-import re
 from pathlib import Path
 from unittest.mock import AsyncMock
 
@@ -14,6 +13,7 @@ from langchain_core.messages import AIMessage
 
 from myrm_agent_harness.toolkits.wiki.core.config import WikiConfig, WikiQueryConfig
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
+from myrm_agent_harness.toolkits.wiki.core.types import WikiQueryCoverage
 from myrm_agent_harness.toolkits.wiki.pipeline.cognitive_map.index_routing import IndexRouteEntry
 from myrm_agent_harness.toolkits.wiki.retrieval.asset_index import AssetSearchHit
 from myrm_agent_harness.toolkits.wiki.retrieval.query import WikiQueryEngine
@@ -51,23 +51,15 @@ def _asset_hits(*hits: AssetSearchHit) -> AsyncMock:
     return AsyncMock(search=AsyncMock(return_value=list(hits)))
 
 
-_UNREAD_HEADING = "## Retrieved pages not read"
-
-
-def _unread_pages(context: str) -> list[str]:
-    """The page names a context lists as retrieved but not read; empty when it has no such note."""
-    if _UNREAD_HEADING not in context:
-        return []
-    return re.findall(r"\[\[([^\]]+)\]\]", context.split(_UNREAD_HEADING, 1)[1])
-
-
 @pytest.mark.asyncio
 async def test_a_page_longer_than_the_context_budget_is_cut_at_a_word_and_marked(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     page = _write(structure, "long-page", "zebra " * 400)
 
-    context, snippets = await engine._load_articles_context([page], [], WikiQueryConfig(max_context_chars=500))
+    context, snippets, _coverage = await engine._load_articles_context(
+        [page], [], WikiQueryConfig(max_context_chars=500)
+    )
 
     assert context.endswith("[... truncated by context budget]")
     assert len(context) < 600
@@ -75,19 +67,20 @@ async def test_a_page_longer_than_the_context_budget_is_cut_at_a_word_and_marked
 
 
 @pytest.mark.asyncio
-async def test_retrieved_pages_beyond_the_article_limit_are_named_as_not_read(
+async def test_retrieved_pages_beyond_the_article_limit_are_reported_as_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     pages = [_write(structure, f"herd-{index}", "zebra") for index in range(5)]
 
-    context, snippets = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=3))
+    context, snippets, coverage = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=3))
 
     assert [snippet.article_name for snippet in snippets] == ["herd-0", "herd-1", "herd-2"]
-    assert context.endswith(f"{_UNREAD_HEADING}\nRead 3 of 5 retrieved pages. Not read: [[herd-3]], [[herd-4]]")
+    assert coverage == WikiQueryCoverage(read=3, unread_pages=("herd-3", "herd-4"))
+    assert "herd-3" not in context
 
 
 @pytest.mark.asyncio
-async def test_retrieved_pages_the_context_budget_leaves_no_room_for_are_named_as_not_read(
+async def test_retrieved_pages_the_context_budget_leaves_no_room_for_are_reported_as_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     pages = [
@@ -96,63 +89,61 @@ async def test_retrieved_pages_the_context_budget_leaves_no_room_for_are_named_a
         _write(structure, "narrow-b", "ox"),
     ]
 
-    context, snippets = await engine._load_articles_context(pages, [], WikiQueryConfig(max_context_chars=500))
+    context, snippets, coverage = await engine._load_articles_context(pages, [], WikiQueryConfig(max_context_chars=500))
 
     assert "[... truncated by context budget]" in context
     assert [snippet.article_name for snippet in snippets] == ["wide"]
-    assert context.endswith(f"{_UNREAD_HEADING}\nRead 1 of 3 retrieved pages. Not read: [[narrow-a]], [[narrow-b]]")
+    assert coverage == WikiQueryCoverage(read=1, unread_pages=("narrow-a", "narrow-b"))
 
 
 @pytest.mark.asyncio
-async def test_retrieved_pages_the_index_block_leaves_no_room_for_are_named_as_not_read(
+async def test_retrieved_pages_the_index_block_leaves_no_room_for_are_reported_as_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     pages = [_write(structure, "herd-0", "zebra"), _write(structure, "herd-1", "zebra")]
     index_matches = [(IndexRouteEntry(link_name="herds", summary="zebra " * 120), 1.0)]
 
-    context, snippets = await engine._load_articles_context(
+    _context, snippets, coverage = await engine._load_articles_context(
         pages, index_matches, WikiQueryConfig(max_context_chars=500)
     )
 
     assert [snippet.article_name for snippet in snippets] == ["index"]
-    assert context.endswith(f"{_UNREAD_HEADING}\nRead 0 of 2 retrieved pages. Not read: [[herd-0]], [[herd-1]]")
+    assert coverage == WikiQueryCoverage(read=0, unread_pages=("herd-0", "herd-1"))
 
 
 @pytest.mark.asyncio
-async def test_a_context_that_read_every_retrieved_page_has_no_note(
+async def test_a_context_that_read_every_retrieved_page_reports_none_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     pages = [_write(structure, "herd-0", "zebra"), _write(structure, "herd-1", "zebra")]
 
-    context, _snippets = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=3))
+    _context, _snippets, coverage = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=3))
 
-    assert _UNREAD_HEADING not in context
+    assert coverage == WikiQueryCoverage(read=2)
 
 
 @pytest.mark.asyncio
-async def test_the_note_names_a_bounded_number_of_pages_and_counts_the_rest(
-    structure: WikiStructure, engine: WikiQueryEngine
-) -> None:
+async def test_the_coverage_names_every_unread_page(structure: WikiStructure, engine: WikiQueryEngine) -> None:
     pages = [_write(structure, f"herd-{index:02d}", "zebra") for index in range(12)]
 
-    context, _snippets = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=1))
+    _context, _snippets, coverage = await engine._load_articles_context(pages, [], WikiQueryConfig(max_full_articles=1))
 
-    assert _unread_pages(context) == [f"herd-{index:02d}" for index in range(1, 9)]
-    assert "Read 1 of 12 retrieved pages." in context
-    assert context.endswith("(+3 more)")
+    assert coverage.read == 1
+    assert coverage.retrieved == 12
+    assert coverage.unread_pages == tuple(f"herd-{index:02d}" for index in range(1, 12))
 
 
 @pytest.mark.asyncio
-async def test_a_retrieved_page_that_cannot_be_read_is_named_as_not_read(
+async def test_a_retrieved_page_that_cannot_be_read_is_reported_as_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     missing = structure.get_concept_file_path("gone")
     readable = _write(structure, "herd", "zebra")
 
-    context, snippets = await engine._load_articles_context([missing, readable], [], WikiQueryConfig())
+    _context, snippets, coverage = await engine._load_articles_context([missing, readable], [], WikiQueryConfig())
 
     assert [snippet.article_name for snippet in snippets] == ["herd"]
-    assert context.endswith(f"{_UNREAD_HEADING}\nRead 1 of 2 retrieved pages. Not read: [[gone]]")
+    assert coverage == WikiQueryCoverage(read=1, unread_pages=("gone",))
 
 
 @pytest.mark.asyncio
@@ -168,7 +159,7 @@ async def test_the_number_of_unread_pages_is_logged(
 
 
 @pytest.mark.asyncio
-async def test_every_page_a_question_retrieved_is_either_read_or_named_as_not_read(
+async def test_every_page_a_question_retrieved_is_either_read_or_reported_as_unread(
     structure: WikiStructure, engine: WikiQueryEngine
 ) -> None:
     for index in range(5):
@@ -185,8 +176,11 @@ async def test_every_page_a_question_retrieved_is_either_read_or_named_as_not_re
     }
     assert len(retrieved) == 5
     assert len(read) == 3
-    assert set(_unread_pages(result.answer)) == retrieved - read
-    assert "Read 3 of 5 retrieved pages." in result.answer
+    assert result.coverage is not None
+    assert result.coverage.read == 3
+    assert set(result.coverage.unread_pages) == retrieved - read
+    assert "not read" not in result.answer
+    assert not any(name in result.answer for name in result.coverage.unread_pages)
 
 
 @pytest.mark.asyncio
@@ -251,6 +245,7 @@ async def test_a_question_with_only_image_hits_is_answered_from_the_images(
     assert "## Related images" in result.answer
     assert "A zebra drinking (wiki/assets/zebra.png)" in result.answer
     assert result.related_articles == []
+    assert result.coverage is None
     assert [(snippet.hit_kind, snippet.article_name) for snippet in result.source_snippets] == [("asset", "zebra.png")]
 
 
@@ -266,6 +261,7 @@ async def test_image_hits_are_added_to_the_pages_that_answer_the_question(
     result = await engine.query("zebra herds")
 
     assert [Path(article).stem for article in result.related_articles] == ["zebra-herd"]
+    assert result.coverage == WikiQueryCoverage(read=1)
     assert "## Related images" in result.answer
     assert [snippet.article_name for snippet in result.source_snippets if snippet.hit_kind == "asset"] == ["zebra-herd"]
 

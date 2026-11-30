@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -13,7 +14,7 @@ from myrm_agent_harness.toolkits.memory.agent_surface.tool_result_sources import
     unpack_corpus_tool_result,
 )
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
-from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, SourceSnippet
+from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, SourceSnippet, WikiQueryCoverage
 
 
 @pytest.mark.asyncio
@@ -89,6 +90,39 @@ async def test_search_wiki_corpus_empty_answer_fallback() -> None:
     assert content == "No relevant wiki content found."
 
 
+@pytest.mark.asyncio
+async def test_search_wiki_corpus_tells_the_model_which_retrieved_pages_it_did_not_read() -> None:
+    result = QueryResult(
+        question="herds",
+        answer="Zebras migrate in herds.",
+        related_articles=[],
+        coverage=WikiQueryCoverage(read=3, unread_pages=("giraffe-herd", "gnu-herd")),
+    )
+    backends = MemorySearchBackends(query_wiki=AsyncMock(return_value=result))
+
+    content, _ = unpack_corpus_tool_result(await search_wiki_corpus(backends, "herds"))
+
+    assert "Zebras migrate in herds.\n\n## Retrieved pages not read\nRead 3 of 5 retrieved pages." in content
+    assert "Not read: [[giraffe-herd]], [[gnu-herd]]" in content
+    assert content.index("Retrieved pages not read") < content.index("<<<END_UNTRUSTED_DATA")
+
+
+@pytest.mark.asyncio
+async def test_search_wiki_corpus_adds_no_unread_note_when_every_retrieved_page_was_read() -> None:
+    result = QueryResult(
+        question="herds",
+        answer="Zebras migrate in herds.",
+        related_articles=[],
+        coverage=WikiQueryCoverage(read=2),
+    )
+    backends = MemorySearchBackends(query_wiki=AsyncMock(return_value=result))
+
+    content, _ = unpack_corpus_tool_result(await search_wiki_corpus(backends, "herds"))
+
+    assert "Zebras migrate in herds." in content
+    assert "Retrieved pages not read" not in content
+
+
 _PRICING_SNIPPET = SourceSnippet(
     article_path="/concepts/pricing.md",
     article_name="pricing",
@@ -142,7 +176,7 @@ async def test_an_empty_answer_cites_nothing() -> None:
 
 
 @pytest.mark.asyncio
-async def test_search_wiki_corpus_metadata_includes_resource_uri_with_wiki_structure(tmp_path) -> None:
+async def test_search_wiki_corpus_metadata_includes_resource_uri_with_wiki_structure(tmp_path: Path) -> None:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     raw_file = structure.raw_dir / "notes.md"
