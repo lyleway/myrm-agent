@@ -239,6 +239,9 @@ class LocalBashMixin:
             container_id=context.session_id,
             generated_files=generated_files,
             exit_code=session_result.exit_code,
+            # The policy the shell started under counts, not this command's, and a policy no sandbox enforces keeps
+            # nothing off the network.
+            network_open=session.config.allow_network or not session.is_sandboxed,
         )
         self.metrics.record(final_result, "bash")
         return final_result
