@@ -112,7 +112,7 @@
 - `KanbanSection` 深链 `?source_chat=&board_id=` 时自动进入 Board 视图（非 Board 列表）；`?status=` 没带 `board_id`（或 `board_id` 对应的 board 已不存在）时，并发读取各 board 的任务统计，选中首个含该状态任务的 board；深链（`board_id`/`status`）无视 project filter 全量拉取 board，确保跨项目待审任务可达，浏览模式（无深链参数）保持 project scope
 - Chat 卡片、Drawer 链接与全局任务提示（完成/阻塞/失败的 toast 操作和系统通知点击，带 `status` 直达该列）经 `buildKanbanBoardDeepLink`（`@/lib/kanban/kanbanChatBoard.ts`）统一生成
 
-## API 客户端映射（`@/services/kanban.ts`）
+## API 客户端映射（`@/services/kanban`，分片见 [services/kanban/_ARCH.md](../../../services/kanban/_ARCH.md)）
 
 | UI 组件                                     | 主要 API                                                    |
 | ------------------------------------------- | ----------------------------------------------------------- |

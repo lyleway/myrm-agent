@@ -5,7 +5,8 @@
 
 [OUTPUT]
 - SearchRequest: one provider HTTP request (method, URL, headers, JSON body or query)
-- SearchAdapter: how one provider builds its request from the unified query and reads its answer
+- SearchAdapter: how one provider builds its request from the unified query, reads its answer and recognises the
+  error answer that turns the key away
 - ADAPTERS: adapters keyed by provider slug (perplexity, tavily, exa_ai, parallel_ai, google_pse, dataforseo,
   firecrawl, searxng, brave, serper)
 
@@ -15,6 +16,8 @@ maps the unified parameters (``max_results``, ``search_domain_filter``, ``countr
 parameters onto the provider's request, ``parse`` maps its answer onto ``{title, url, snippet, date}`` rows. A
 caller's parameter never overrides a field the unified parameters already set, and a parameter a provider does not
 know is passed through untouched, so provider-specific options reach the provider without this module knowing them.
+A provider that turns a key away with anything but a 401 or 403 (Brave answers 422, Google 400) adds a third function,
+``is_key_rejection``, because those statuses name a bad request in general and only its own error body tells the key.
 """
 
 from __future__ import annotations
@@ -49,10 +52,17 @@ class SearchRequest:
     params: dict[str, object] = field(default_factory=dict)
 
 
+def _no_key_rejection(_: Mapping[str, object]) -> bool:
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class SearchAdapter:
     build: Callable[[str, int, Unified, str | None, str | None], SearchRequest]
     parse: Callable[[Mapping[str, object], SearchRequest], list[Row]]
+    # Whether a non-2xx answer (its JSON body) says the provider does not accept the key. A provider that answers 401
+    # or 403 needs none: the status already says so.
+    is_key_rejection: Callable[[Mapping[str, object]], bool] = _no_key_rejection
 
 
 def _list(value: object) -> list[object]:
@@ -80,6 +90,12 @@ def _domains(unified: Unified) -> list[str]:
 
 def _country(unified: Unified) -> str | None:
     return _opt_text(unified.get("country"))
+
+
+def _error_detail(answer: Mapping[str, object]) -> Mapping[str, object]:
+    """The ``error`` object of an error answer; empty when the answer holds none."""
+    detail = answer.get("error")
+    return detail if isinstance(detail, Mapping) else {}
 
 
 def _merge(fields: dict[str, object], unified: Unified) -> dict[str, object]:
@@ -246,6 +262,11 @@ def _google_pse_parse(payload: Mapping[str, object], _: SearchRequest) -> list[R
     return [_row(r.get("title"), r.get("link"), r.get("snippet")) for r in _dicts(payload.get("items"))]
 
 
+def _google_pse_key_rejection(answer: Mapping[str, object]) -> bool:
+    """Google answers an unknown key with HTTP 400; only the ``API_KEY_INVALID`` reason tells that from a bad query."""
+    return any(d.get("reason") == "API_KEY_INVALID" for d in _dicts(_error_detail(answer).get("details")))
+
+
 # --- DataForSEO ----------------------------------------------------------------------------------------------
 
 
@@ -368,6 +389,11 @@ def _brave_parse(payload: Mapping[str, object], request: SearchRequest) -> list[
     return rows
 
 
+def _brave_key_rejection(answer: Mapping[str, object]) -> bool:
+    """Brave answers an unknown token with HTTP 422; the status alone does not blame the token, ``error.code`` does."""
+    return _error_detail(answer).get("code") == "SUBSCRIPTION_TOKEN_INVALID"
+
+
 # --- Serper --------------------------------------------------------------------------------------------------
 
 
@@ -396,10 +422,10 @@ ADAPTERS: Final[dict[str, SearchAdapter]] = {
     "tavily": SearchAdapter(_tavily_build, _tavily_parse),
     "exa_ai": SearchAdapter(_exa_build, _exa_parse),
     "parallel_ai": SearchAdapter(_parallel_build, _parallel_parse),
-    "google_pse": SearchAdapter(_google_pse_build, _google_pse_parse),
+    "google_pse": SearchAdapter(_google_pse_build, _google_pse_parse, _google_pse_key_rejection),
     "dataforseo": SearchAdapter(_dataforseo_build, _dataforseo_parse),
     "firecrawl": SearchAdapter(_firecrawl_build, _firecrawl_parse),
     "searxng": SearchAdapter(_searxng_build, _searxng_parse),
-    "brave": SearchAdapter(_brave_build, _brave_parse),
+    "brave": SearchAdapter(_brave_build, _brave_parse, _brave_key_rejection),
     "serper": SearchAdapter(_serper_build, _serper_parse),
 }

@@ -107,7 +107,7 @@ class BtwTaskNotifier:
         components: tuple[tuple[object, ...], ...] = ()
         if task_id:
             try:
-                from app.remote_access.mobile_deep_link import (
+                from app.remote_access.web_deep_link import (
                     resolve_web_handoff_components,
                 )
                 from app.services.chat.chat_service import ChatService

@@ -51,7 +51,7 @@ def classify_terminal_error(e: Exception) -> str | None:
     authentication failure that no amount of parameter variation can fix, otherwise ``None``.
 
     These errors are structurally distinct from retryable failures:
-    - ``SearchConfigError`` — missing/invalid provider configuration (no API key).
+    - ``SearchConfigError`` — missing/invalid provider configuration: no API key, or a key the provider turned away.
     - A search failure whose context records HTTP 401/403 or a configuration error — the provider rejects the
       credentials, or none was set. The failure is a provider's ``SearchAPIError``, or the ``AllQueriesFailedError`` a
       chain or a batch of queries ends with, which carries the context that decided it.

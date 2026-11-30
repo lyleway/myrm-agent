@@ -20,6 +20,8 @@ Kanban Task 路由层。负责请求校验、错误映射和 service 调用装�
 
 from __future__ import annotations
 
+from typing import TypedDict
+
 from fastapi import HTTPException, Request
 from myrm_agent_harness.toolkits.kanban.types import (
     BlockKind,
@@ -94,6 +96,23 @@ def _metadata_texts(metadata: dict[str, object] | None) -> list[str]:
         elif isinstance(item, list):
             pending.extend(item)
     return texts
+
+
+class _TaskChanges(TypedDict, total=False):
+    """The ``KanbanService.update_task`` keywords an edit sets; a key left out leaves that field as it is."""
+
+    title: str | None
+    description: str | None
+    priority: TaskPriority | None
+    completion_criteria: str | list[dict[str, str | int]] | None
+    agent_id: str | None
+    model_override: str | None
+    external_agent: str | None
+    extra_skill_ids: list[str] | None
+    max_runtime_seconds: int | None
+    result: str | None
+    metadata: dict[str, object] | None
+    require_approval: bool | None
 
 
 @router.post("/boards/{board_id}/tasks", response_model=TaskResponse, status_code=201)
@@ -211,14 +230,14 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request) -> TaskR
             pass
 
     try:
-        kwargs: dict[str, object] = {
+        changes: _TaskChanges = {
             "title": body.title,
             "description": body.description,
             "priority": priority,
             "completion_criteria": body.completion_criteria,
         }
         if "agent_id" in body.model_fields_set:
-            kwargs["agent_id"] = body.agent_id
+            changes["agent_id"] = body.agent_id
         if "model_override" in body.model_fields_set:
             value = body.model_override
             if value:
@@ -226,22 +245,22 @@ async def update_task(task_id: str, body: TaskUpdate, request: Request) -> TaskR
                 err = validate_model_override(user_cfgs.providers_dict, value)
                 if err:
                     raise HTTPException(400, err)
-            kwargs["model_override"] = value or None
+            changes["model_override"] = value or None
         if "external_agent" in body.model_fields_set:
-            kwargs["external_agent"] = body.external_agent or None
+            changes["external_agent"] = body.external_agent or None
         if "extra_skill_ids" in body.model_fields_set:
             if body.extra_skill_ids:
                 await _validate_extra_skill_ids(body.extra_skill_ids)
-            kwargs["extra_skill_ids"] = body.extra_skill_ids
+            changes["extra_skill_ids"] = body.extra_skill_ids
         if "max_runtime_seconds" in body.model_fields_set:
-            kwargs["max_runtime_seconds"] = body.max_runtime_seconds
+            changes["max_runtime_seconds"] = body.max_runtime_seconds
         if body.result is not None:
-            kwargs["result"] = body.result
+            changes["result"] = body.result
         if body.metadata is not None:
-            kwargs["metadata"] = body.metadata
+            changes["metadata"] = body.metadata
         if "require_approval" in body.model_fields_set:
-            kwargs["require_approval"] = body.require_approval
-        task = await svc.update_task(task_id, **kwargs)  # type: ignore[arg-type]
+            changes["require_approval"] = body.require_approval
+        task = await svc.update_task(task_id, **changes)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if task is None:

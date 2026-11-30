@@ -82,8 +82,6 @@ class RouterStreamHost(Protocol):
 
     def _resolve_live_placeholder_id(self, state_key: str) -> str | None: ...
 
-    async def _resolve_mobile_status_deep_link(self, chat_id: str) -> str | None: ...
-
     async def _send_interactive_progress(
         self,
         msg: InboundMessage,
