@@ -10,8 +10,8 @@ overlapping chunks and each chunk is matched on its own.
 - ``_replace_pattern_bounded(text, pattern, replacer)`` — ``pattern.sub`` that stays linear on a long text
 
 [POS]
-Leaf helper of the redaction domain; ``engine.py``, ``header_patterns.py`` and ``command_patterns.py`` apply their
-patterns through it.
+Leaf helper of the redaction domain; ``engine.py``, ``command_line.py``, ``header_patterns.py`` and
+``command_patterns.py`` apply their patterns through it.
 """
 
 from __future__ import annotations
