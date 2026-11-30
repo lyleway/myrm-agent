@@ -28,7 +28,7 @@ line, so they cost no more than its length.
 [OUTPUT]
 - MAX_READING_CHARS: The most characters the readings beside the line itself may add up to.
 - UNREAD_EVIDENCE: The bounds a line that does not fit ran into, as the threat evidence words them.
-- CommandReadings: The texts to judge for a command line, and whether every text it needs is among them.
+- CommandReadings: The texts to judge for a command line, whether every text it needs is among them, and which of them are whole command lines (``lines``).
 - command_readings: The readings of a command line, the line as written first.
 
 [POS]
@@ -61,6 +61,17 @@ class CommandReadings(NamedTuple):
 
     texts: tuple[str, ...]
     complete: bool
+    # How many of ``texts``, from the first, are whole command lines: the line as written, then each script.
+    line_count: int
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The line as written and each command line it hands to a shell, without the commands apart.
+
+        For a check that reads the words of a command line itself, where the commands apart would only repeat words
+        and show a heredoc body or a quoted text as if it ran.
+        """
+        return self.texts[: self.line_count]
 
 
 def _statements(text: str) -> list[str]:
@@ -149,9 +160,10 @@ def command_readings(command: str) -> CommandReadings:
                     continue
                 room -= len(script)
                 if len(readings) >= MAX_COMMAND_READINGS or room < 0:
-                    return CommandReadings(tuple(readings), complete=False)
+                    return CommandReadings(tuple(readings), complete=False, line_count=len(readings))
                 readings[script] = None
                 pending.append(script)
+    line_count = len(readings)
     for statements in reversed(parsed):
         for statement in statements:
             for text in (statement, _without_closers(statement)):
@@ -159,6 +171,6 @@ def command_readings(command: str) -> CommandReadings:
                     continue
                 room -= len(text)
                 if room < 0:
-                    return CommandReadings(tuple(readings), complete=False)
+                    return CommandReadings(tuple(readings), complete=False, line_count=line_count)
                 readings[text] = None
-    return CommandReadings(tuple(readings), complete=True)
+    return CommandReadings(tuple(readings), complete=True, line_count=line_count)

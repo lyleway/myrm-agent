@@ -2,14 +2,16 @@
 
 All checks return a ``ValidationResult`` with structured error information.
 
-Path security uses FORBIDDEN_PATHS as a last line of defense.
-The primary path policy enforcement happens in the Permission Engine layer;
-this validator provides defense-in-depth for the local code executor.
+Path security is a whitelist of zones (``_get_allowed_paths``) with ``FORBIDDEN_PATHS`` refused wherever they lie.
+The permission engine judges the paths of the file tools; for a shell command it judges the threats it carries and
+the protected instruction files it writes, not where the paths it names land. The path stage of ``validate_command``
+is therefore the zone gate of the local executor's bash channel.
 
 [INPUT]
 - core.paths::get_context_root (POS: Foundation-layer path roots)
 - core.security.path::is_within_boundary (POS: Path security domain, the single import surface for path protection rules)
 - security.blacklist::DANGEROUS_MODULES, DANGEROUS_MODULES_REASONS (POS: Security blacklists for code execution)
+- security.path_operands::path_operands, UNREAD_PATHS (POS: The paths of a bash command for the workspace whitelist and the read-only classifier)
 - security.shell_command_analyzer::analyze_command, ThreatLevel (POS: Unified security analysis for shell commands)
 
 [OUTPUT]
@@ -34,6 +36,7 @@ from myrm_agent_harness.toolkits.code_execution.security.blacklist import (
     DANGEROUS_MODULES,
     DANGEROUS_MODULES_REASONS,
 )
+from myrm_agent_harness.toolkits.code_execution.security.path_operands import UNREAD_PATHS, path_operands
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     ThreatLevel,
 )
@@ -118,25 +121,6 @@ def is_module_allowed(module_name: str) -> bool:
 # Command validation
 # ============================================================
 
-# Regex to extract paths from commands (supports ~, $HOME, absolute, and .. relative paths)
-_PATH_PATTERN = re.compile(
-    r"""
-    (?:^|\s)                    # start or whitespace
-    (
-        ~(?:/[^\s;|&><"']*)?    # ~ or ~/xxx
-        |
-        \$HOME(?:/[^\s;|&><"']*)? # $HOME or $HOME/xxx
-        |
-        /[^\s;|&><"']+          # absolute path
-        |
-        \.\.(?:/[^\s;|&><"']*)?  # relative path starting with ..
-        |
-        [^\s;|&><"']*(?:/\.\.)[^\s;|&><"']*  # any path containing /.. (traversal)
-    )
-    """,
-    re.VERBOSE,
-)
-
 # The one device file the path guard lets through by name: writes to it are dropped and reads return EOF, so
 # a redirect such as ``cmd > /dev/null 2>&1`` or ``cmd < /dev/null`` neither exposes nor changes anything.
 _DISCARD_DEVICE = Path("/dev/null")
@@ -196,7 +180,21 @@ def _is_inside(resolved: Path, allowed: Path, spelled: Path) -> bool:
     return True
 
 
-def _is_path_allowed(path_str: str, allowed_paths: list[Path]) -> bool:
+_GLOB_CHARACTERS = re.compile(r"[*?]")
+
+
+def _glob_free_directory(path_str: str) -> str:
+    """Return what is certain about where *path_str* lands: the path up to the component that holds a glob.
+
+    ``/etc/*`` lands in ``/etc`` and ``/*`` in the root directory, which is ``/`` and not the empty path of a
+    relative ``*.py``; the component with the glob is not a directory yet, so it is dropped.
+    """
+    glob = _GLOB_CHARACTERS.search(path_str)
+    directory = path_str if glob is None else path_str[: path_str.rfind("/", 0, glob.start()) + 1]
+    return directory.rstrip("/") or ("/" if directory.startswith("/") else "")
+
+
+def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None = None) -> bool:
     """Check if a path is within allowed zones (whitelist + forbidden check).
 
     Rules:
@@ -205,35 +203,27 @@ def _is_path_allowed(path_str: str, allowed_paths: list[Path]) -> bool:
     3. Absolute or .. path → must resolve inside an allowed directory. ``Path.resolve`` is non-strict,
        so paths that do not exist yet still resolve; comparing resolved forms (never a walked-up
        ancestor) is what keeps ``/evil/x`` out.
+
+    A glob is judged by the directory in front of it. A relative path with ``..`` is resolved from *base*, the
+    directory the command starts in (the process's own directory when None).
     """
     if _is_forbidden_path(path_str):
         return False
 
     try:
-        # Strip trailing glob patterns like * or *.py before resolving
-        clean_path_str = re.sub(r"[\*\?].*$", "", path_str).rstrip("/")
-        if not clean_path_str:
+        directory = _glob_free_directory(path_str)
+        if not directory:
             return True
 
-        path = Path(clean_path_str)
+        path = Path(directory)
 
-        if not path.is_absolute() and ".." not in clean_path_str:
+        if not path.is_absolute() and ".." not in directory:
             return True
 
-        resolved = path.resolve()
+        resolved = (path if base is None else base / path).resolve()
         return any(_is_inside(resolved, allowed, path) for allowed in allowed_paths)
     except Exception:
         return False
-
-
-def _extract_paths(command: str) -> list[str]:
-    """Extract file paths from a command string."""
-    paths: list[str] = []
-    for match in _PATH_PATTERN.finditer(command):
-        path = match.group(1).strip()
-        if path:
-            paths.append(path)
-    return paths
 
 
 # Regex to extract URLs from commands (curl/wget etc.)
@@ -327,14 +317,15 @@ def validate_command(
                 blocked_item=threat.evidence,
             )
 
-    normalized_cmd = " ".join(command.split())
     if check_paths:
-        paths = _extract_paths(normalized_cmd)
+        operands = path_operands(command)
+        if not operands.complete:
+            return ValidationResult(is_safe=False, reason=UNREAD_PATHS, blocked_item="path expansion limit")
 
-        if paths:
+        if operands.paths:
             allowed_paths = _get_allowed_paths(workspace_path, additional_paths)
 
-            for path in paths:
+            for path in operands.paths:
                 mcp_reason = _mcp_virtual_path_blocked_reason(path)
                 if mcp_reason is not None:
                     return ValidationResult(
@@ -342,7 +333,7 @@ def validate_command(
                         reason=mcp_reason,
                         blocked_item=path,
                     )
-                if not _is_path_allowed(path, allowed_paths):
+                if not _is_path_allowed(path, allowed_paths, workspace_path):
                     return ValidationResult(
                         is_safe=False,
                         reason=f"Access denied: {path}. Only current session workspace is accessible.",
@@ -351,7 +342,7 @@ def validate_command(
 
     # Host whitelist check for network access
     if allowed_hosts is not None:
-        url_hosts = _extract_url_hosts(normalized_cmd)
+        url_hosts = _extract_url_hosts(" ".join(command.split()))
 
         if url_hosts:
             for host in url_hosts:

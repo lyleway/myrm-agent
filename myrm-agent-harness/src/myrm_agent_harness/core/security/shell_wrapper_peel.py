@@ -306,7 +306,8 @@ def shell_script(words: Sequence[str], start: int) -> str | None:
 
     None means the form is not such a one, or names a script file whose text this layer cannot read. A shell
     that gets no ``-c`` reads a file or a standard input stream, and ``eval`` joins its arguments, so the
-    returned text is what the shell itself would parse next.
+    returned text is what the shell itself would parse next. The script is the first word after the options,
+    wherever ``-c`` stands among them: ``bash -lc``, ``bash -o pipefail -c``, ``bash -c -l``.
     """
     rest = _assignment_end(words, start)
     if rest >= len(words):
@@ -320,17 +321,18 @@ def shell_script(words: Sequence[str], start: int) -> str | None:
     if base not in SHELLS:
         return None
     index = rest + 1
-    while index < len(words):
+    command_string = False
+    while index < len(words) and words[index].startswith(("-", "+")):
         token = words[index]
-        if token == "--" or not token.startswith("-") or token == "-":
-            return None
-        if token.startswith("--"):
-            index += 1
-            continue
-        if "c" in token[1:]:
-            return words[index + 1] if index + 1 < len(words) else None
         index += 1
-    return None
+        if token in ("-", "--"):
+            break
+        if token.startswith("--"):
+            index += int(token in ("--rcfile", "--init-file"))  # these take the next word as their value
+            continue
+        command_string = command_string or (token[0] == "-" and "c" in token)
+        index += sum(token.count(setting) for setting in "oO")  # ``-o pipefail``, ``-O extglob``
+    return words[index] if command_string and index < len(words) else None
 
 
 def substitution_bodies(text: str) -> list[str]:
