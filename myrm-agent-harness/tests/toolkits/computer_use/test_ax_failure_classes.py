@@ -1,9 +1,10 @@
 """Failure classes of a native AX action: what each platform invoker proves about delivery.
 
 Covers:
-- macOS: a vanished object or list index is STALE; a refused fill is UNSUPPORTED while a failed click is UNKNOWN (its
-  script has a second attempt); a timeout, a killed script and an unexpected answer are UNKNOWN; a missing
-  permission or Apple-events authorization and an action the invoker has no verb for are UNSUPPORTED
+- macOS: a vanished object or list index and an element that is not the one the capture listed are STALE; a refused
+  fill, an element without a press action, a missing permission or Apple-events authorization and an action the
+  invoker has no verb for are UNSUPPORTED; a failed click is UNKNOWN (the press may have run before the error), as
+  are a timeout, a killed script and an unexpected answer
 - Linux: a missing AT-SPI, an action the element lacks and a missing editable text interface are UNSUPPORTED;
   a desktop without applications is STALE
 - Linux: every verb of the tool vocabulary is delivered as its class, a text entry or an activation
@@ -27,6 +28,8 @@ from myrm_agent_harness.toolkits.computer_use.perception.macos_ax.invoke import 
 from myrm_agent_harness.toolkits.computer_use.types import DESKTOP_TEXT_ACTIONS, DesktopInteractAction
 
 _GONE = "0:6: execution error: 不能获得“item 5 of {1, 2, 3}”。 (-1728)"
+# What the capture reported for the element the macOS script is asked to act on.
+_SEND = {"role": "AXButton", "name": "Send"}
 
 
 def _script_run(stdout: str = "", returncode: int = 0, stderr: str = ""):
@@ -70,42 +73,56 @@ class TestMacOsScriptFailures:
         self, action: str, stderr: str, returncode: int, expected: AxFailure
     ) -> None:
         with _script_run(returncode=returncode, stderr=stderr):
-            result = invoke_ax_element("1", action, "text")
+            result = invoke_ax_element("1", action, "text", **_SEND)
 
         assert result.success is False
         assert result.failure is expected
 
     def test_a_missing_accessibility_permission_names_the_permission(self) -> None:
         with _script_run(returncode=1, stderr='"osascript" is not allowed assistive access.'):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", **_SEND)
 
         assert result.error == "Accessibility permission required on macOS"
         assert result.failure is AxFailure.UNSUPPORTED
 
     def test_a_timeout_may_have_delivered_the_action(self) -> None:
         with patch("subprocess.run", side_effect=subprocess.TimeoutExpired(cmd="osascript", timeout=10)):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", **_SEND)
 
         assert result.error == "AX invoke timed out"
         assert result.failure is AxFailure.UNKNOWN
 
     def test_an_unexpected_answer_may_have_delivered_the_action(self) -> None:
         with _script_run(stdout="done"):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", **_SEND)
 
         assert result.success is False
         assert result.failure is AxFailure.UNKNOWN
 
+    @pytest.mark.parametrize(
+        ("stdout", "expected"),
+        [("STALE\n", AxFailure.STALE), ("UNSUPPORTED\n", AxFailure.UNSUPPORTED)],
+        ids=["another-element-at-the-position", "no-press-action"],
+    )
+    def test_an_answer_given_before_anything_was_sent_is_classified_by_what_it_proves(
+        self, stdout: str, expected: AxFailure
+    ) -> None:
+        with _script_run(stdout=stdout):
+            result = invoke_ax_element("1", "click", **_SEND)
+
+        assert result.success is False
+        assert result.failure is expected
+
     def test_a_verb_without_a_script_is_unsupported_and_runs_nothing(self) -> None:
         with patch("subprocess.run") as run:
-            result = invoke_ax_element("1", "scroll")
+            result = invoke_ax_element("1", "scroll", **_SEND)
 
         run.assert_not_called()
         assert result.failure is AxFailure.UNSUPPORTED
 
     def test_a_delivered_action_carries_no_failure(self) -> None:
         with _script_run(stdout="OK\n"):
-            result = invoke_ax_element("1", "click")
+            result = invoke_ax_element("1", "click", **_SEND)
 
         assert result.success is True
         assert result.failure is None

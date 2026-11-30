@@ -350,6 +350,21 @@ class TestARefusedVisionScreenshot:
         assert _the_line(caplog) == {"event": "vision_capture", "outcome": "refused", "reason": "sensitive_app"}
         assert "1Password" not in _logged_text(caplog)
 
+    async def test_an_application_no_read_can_name_is_counted(
+        self, backend: MagicMock, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        backend.__class__.__name__ = "MacOSBackend"
+        session = DesktopSession(backend=backend, config=ComputerUseConfig())
+        nobody = {"app_name": "", "window_title": "", "app_id": ""}
+
+        with (
+            patch(f"{_PACKAGE}.vision.inspect_backend", return_value=nobody),
+            patch(f"{_PACKAGE}.vision.read_foreground_identity", AsyncMock(return_value=("", "", ""))),
+        ):
+            await session.desktop_vision_capture()
+
+        assert _the_line(caplog) == {"event": "vision_capture", "outcome": "refused", "reason": "unidentified_app"}
+
     async def test_a_screenshot_that_is_taken_is_not_counted(
         self, backend: MagicMock, caplog: pytest.LogCaptureFixture
     ) -> None:

@@ -5,14 +5,15 @@
 - perception.ax_result::{AxFailure, AxInvokeResult} (POS: typed outcome of a native action)
 
 [OUTPUT]
-- invoke_ax_element: AX element invocation with targeted app support; a failure says whether anything may have been delivered
+- invoke_ax_element: AX element invocation with targeted app support, acting only on the element whose role and name the capture reported; a failure says whether anything may have been delivered
 
 [POS]
-Invoke half of the macOS AX backend; the element is addressed by the backend key a capture produced.
+Invoke half of the macOS AX backend; the element is addressed by the backend key a capture produced, which is an index into a list the script counts again, so the script checks the role and name of what it finds there before it acts.
 """
 
 from __future__ import annotations
 
+import errno
 import re
 import subprocess
 
@@ -27,6 +28,13 @@ _ELEMENT_GONE = frozenset({"-1728", "-1719"})
 _NOT_PERMITTED = frozenset({"-25211", "-1743"})
 _ERROR_NUMBER = re.compile(r"\((-?\d+)\)\s*$")
 
+# What a script that ran to its end answers besides ``OK``. Both are answered before anything is sent to the element,
+# so each proves that nothing was delivered; any other text is an answer nobody expects.
+_VERDICTS: dict[str, tuple[AxFailure, str]] = {
+    "STALE": (AxFailure.STALE, "The element at that position is not the one the snapshot found"),
+    "UNSUPPORTED": (AxFailure.UNSUPPORTED, "The element has no press action"),
+}
+
 
 def _permission_denied(stderr: str) -> bool:
     return "不允许辅助访问" in stderr or "not allowed assistive" in stderr.lower()
@@ -35,8 +43,8 @@ def _permission_denied(stderr: str) -> bool:
 def _classify_script_error(stderr: str, returncode: int, ax_action: str) -> AxFailure:
     """What a failed script run proves about delivery.
 
-    A value that could not be set was not set, so a failed fill leaves the element as it was. A failed click may
-    already have fallen through to the script's second attempt, so it proves nothing.
+    A value that could not be set was not set, so a failed fill leaves the element as it was. A failed click proves
+    nothing: the press may have run before the application answered with the error.
     """
     number = match.group(1) if (match := _ERROR_NUMBER.search(stderr)) else ""
     if number in _NOT_PERMITTED:
@@ -53,7 +61,16 @@ def invoke_ax_element(
     action: str,
     text: str = "",
     app_name: str | None = None,
+    *,
+    role: str,
+    name: str,
 ) -> AxInvokeResult:
+    """One action on the element a capture keyed *backend_key*, if it is still the one named by *role* and *name*.
+
+    The key is a position in a list the script counts again, and a position shifts whenever an element appears or
+    goes above it, so the script reads the role and name of what it finds there the way the capture did and answers
+    ``STALE`` without sending anything when they differ.
+    """
     normalized_action = action.lower()
     if normalized_action in {"dblclick", "double_click"}:
         normalized_action = "click"
@@ -78,13 +95,19 @@ def invoke_ax_element(
     invoke_script = _build_ax_invoke_script(target_app=app_name) if app_name else _AX_INVOKE_SCRIPT
     try:
         result = subprocess.run(
-            ["osascript", "-e", invoke_script, ax_action, backend_key, text],
+            ["osascript", "-e", invoke_script, ax_action, backend_key, text, role, name],
             capture_output=True,
             text=True,
             timeout=10,
         )
     except subprocess.TimeoutExpired:
         return AxInvokeResult.failed(AxFailure.UNKNOWN, "AX invoke timed out")
+    except OSError as exc:
+        # The kernel refused the launch, so the script never ran. The arguments of one process hold about a megabyte,
+        # and the name of a control that is a whole document does not fit; any other launch failure is not classified.
+        if exc.errno != errno.E2BIG:
+            raise
+        return AxInvokeResult.failed(AxFailure.UNSUPPORTED, "The element's name or text is too long for the AX script")
 
     if result.returncode != 0:
         stderr = result.stderr.strip()
@@ -93,6 +116,10 @@ def invoke_ax_element(
         failure = _classify_script_error(stderr, result.returncode, ax_action)
         return AxInvokeResult.failed(failure, stderr or "AX invoke failed")
 
-    if result.stdout.strip() != "OK":
-        return AxInvokeResult.failed(AxFailure.UNKNOWN, result.stdout.strip() or "AX invoke failed")
-    return AxInvokeResult.delivered(f"AX {ax_action} succeeded")
+    verdict = result.stdout.strip()
+    if verdict == "OK":
+        return AxInvokeResult.delivered(f"AX {ax_action} succeeded")
+    if verdict in _VERDICTS:
+        failure, message = _VERDICTS[verdict]
+        return AxInvokeResult.failed(failure, message)
+    return AxInvokeResult.failed(AxFailure.UNKNOWN, verdict or "AX invoke failed")
