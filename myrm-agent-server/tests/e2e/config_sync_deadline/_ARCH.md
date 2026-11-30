@@ -26,7 +26,7 @@ Every timing assertion rests on page-clock moments from the shim and on the stam
 
 ## Unit Tests
 
-`../../unit/config_sync_deadline/` covers every module without a browser: the Python halves with a faked page, backend and process table (`test_fault_shim.py`, `test_card_session.py`, `test_card_session_cancelled_wait.py`, `test_scenario.py`, `test_assertions.py`), the freeze against real child processes and a real listener (`test_backend_freeze.py`, which needs `lsof`), and the shim's JavaScript run in Node against a stub `fetch` (`test_fault_shim_script.py`, which needs `node` on `PATH`). Run them with `./myrm-dev test -n0 --cov=tests.e2e.config_sync_deadline --cov-branch --cov-report=term-missing myrm-agent/myrm-agent-server/tests/unit/config_sync_deadline`.
+`../../unit/config_sync_deadline/` covers every module without a browser: the Python halves with a faked page, backend and process table (`test_fault_shim.py`, `test_card_session.py`, `test_card_session_cancelled_wait.py`, `test_scenario.py`, `test_assertions.py`), the freeze against real child processes and a real listener (`test_backend_freeze.py`, which needs `lsof`), the shim's JavaScript run in Node against a stub `fetch` (`test_fault_shim_script.py`, which needs `node` on `PATH`), and the entry files' sources, read for the run markers they type (`test_entry_markers.py`: the audit log keeps every applied write, so two scenarios that type one marker count each other's row, and the page shim only recognises a marker of lowercase letters and digits). Run them with `./myrm-dev test -n0 --cov=tests.e2e.config_sync_deadline --cov-branch --cov-report=term-missing myrm-agent/myrm-agent-server/tests/unit/config_sync_deadline`.
 
 ## Dependencies
 
