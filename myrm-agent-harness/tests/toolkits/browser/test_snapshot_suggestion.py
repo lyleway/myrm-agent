@@ -1,144 +1,73 @@
-"""Unit tests for simplified suggestion logic in SnapshotManager"""
+"""The tip that tells the model how to make a large snapshot cheaper.
 
-from unittest.mock import MagicMock
+A region (`selector`) and `compact` shrink the text; `scope` only decides which elements get a ref, so it is never
+offered as a way to save tokens.
+"""
 
-from myrm_agent_harness.toolkits.browser.session.snapshot_manager import SnapshotManager
+from __future__ import annotations
+
+import pytest
+
+from myrm_agent_harness.toolkits.browser.session.snapshot_suggestion import generate_snapshot_suggestion
 
 
-class TestSimplifiedSuggestion:
-    """测试简化后的建议逻辑"""
+def _tip(ref_count: int, estimated_tokens: int, *, compact: bool = False, selector: str = "") -> str:
+    return generate_snapshot_suggestion(
+        ref_count=ref_count, estimated_tokens=estimated_tokens, current_compact=compact, current_selector=selector
+    )
 
-    def test_suggest_browser_inspect_for_large_pages(self):
-        """测试大页面建议使用 browser_inspect"""
-        manager = SnapshotManager(MagicMock())
 
-        # 大页面，无 selector → 建议用 browser_inspect
-        suggestion = manager._generate_suggestion(
-            ref_count=500, estimated_tokens=3000, current_scope="content", current_compact=False, current_selector=""
-        )
+class TestLargePage:
+    def test_a_large_page_without_a_region_points_to_browser_inspect_and_compact(self) -> None:
+        tip = _tip(500, 3000)
 
-        assert "browser_inspect()" in suggestion
-        assert "3000 tokens" in suggestion
-        assert "%" not in suggestion  # 建议只陈述机制，不承诺未经测量的节省比例
-        assert "Quick fix" in suggestion  # 验证多选项
+        assert "browser_inspect()" in tip
+        assert "Quick fix: compact=True" in tip
+        assert "3000 tokens" in tip
 
-    def test_suggest_scope_for_large_refs(self):
-        """测试大 refs 建议 scope='interactive'"""
-        manager = SnapshotManager(MagicMock())
+    def test_the_tip_states_the_mechanism_and_promises_no_saving(self) -> None:
+        assert "%" not in _tip(500, 3000)
+        assert "%" not in _tip(250, 1500)
 
-        # 大 refs，已有 selector，但 scope 不是 interactive
-        suggestion = manager._generate_suggestion(
-            ref_count=250,
-            estimated_tokens=1500,
-            current_scope="content",
-            current_compact=False,
-            current_selector="main",
-        )
+    def test_browser_inspect_comes_before_compact_when_both_apply(self) -> None:
+        tip = _tip(300, 3000)
 
-        assert "scope='interactive'" in suggestion
-        assert "250 refs" in suggestion
-        assert "%" not in suggestion  # 建议只陈述机制，不承诺未经测量的节省比例
-        assert "Alternative" in suggestion  # 验证多选项
+        assert "browser_inspect()" in tip
 
-    def test_suggest_compact_for_large_refs(self):
-        """测试大 refs 建议 compact=True"""
-        manager = SnapshotManager(MagicMock())
+    def test_a_page_already_read_through_a_region_is_not_sent_to_browser_inspect(self) -> None:
+        assert "browser_inspect()" not in _tip(300, 3000, selector="main")
 
-        # 大 refs，scope 已是 interactive，但未开启 compact
-        suggestion = manager._generate_suggestion(
-            ref_count=250,
-            estimated_tokens=1500,
-            current_scope="interactive",
-            current_compact=False,
-            current_selector="",
-        )
 
-        assert "compact=True" in suggestion
-        assert "%" not in suggestion  # 建议只陈述机制，不承诺未经测量的节省比例
+class TestManyRefs:
+    def test_many_refs_without_compact_point_to_compact(self) -> None:
+        tip = _tip(250, 1500)
 
-    def test_no_suggestion_for_fully_optimized_page(self):
-        """测试完全优化的页面无建议"""
-        manager = SnapshotManager(MagicMock())
+        assert "compact=True" in tip
+        assert "fewer tokens" in tip
 
-        # 已经使用了 selector + scope='interactive'
-        suggestion = manager._generate_suggestion(
-            ref_count=500,
-            estimated_tokens=1200,
-            current_scope="interactive",
-            current_compact=False,
-            current_selector="main",
-        )
+    def test_a_region_does_not_silence_the_compact_tip(self) -> None:
+        assert "compact=True" in _tip(500, 1200, selector="main")
 
-        # 仍然会建议 compact，因为 refs>200
-        assert "compact=True" in suggestion
+    def test_nothing_is_suggested_once_compact_is_on(self) -> None:
+        assert _tip(500, 1200, compact=True, selector="main") == ""
 
-    def test_no_suggestion_when_all_optimized(self):
-        """测试所有优化参数都已应用时无建议"""
-        manager = SnapshotManager(MagicMock())
 
-        # selector + scope='interactive' + compact=True
-        suggestion = manager._generate_suggestion(
-            ref_count=500,
-            estimated_tokens=1200,
-            current_scope="interactive",
-            current_compact=True,
-            current_selector="main",
-        )
+@pytest.mark.parametrize(
+    ("ref_count", "estimated_tokens", "compact", "selector"),
+    [(500, 3000, False, ""), (250, 1500, False, ""), (300, 3000, False, "main")],
+)
+def test_scope_is_never_offered_as_a_way_to_save_tokens(
+    ref_count: int, estimated_tokens: int, compact: bool, selector: str
+) -> None:
+    assert "scope" not in _tip(ref_count, estimated_tokens, compact=compact, selector=selector)
 
-        assert suggestion == ""
 
-    def test_no_suggestion_for_small_page(self):
-        """测试小页面无建议"""
-        manager = SnapshotManager(MagicMock())
+class TestThresholds:
+    def test_a_small_page_gets_no_tip(self) -> None:
+        assert _tip(50, 500) == ""
 
-        # 小页面（refs<200, tokens<2000）
-        suggestion = manager._generate_suggestion(
-            ref_count=50, estimated_tokens=500, current_scope="content", current_compact=False, current_selector=""
-        )
+    def test_the_thresholds_themselves_do_not_trigger(self) -> None:
+        assert _tip(200, 2000) == ""
 
-        assert suggestion == ""
-
-    def test_suggestion_priority_order(self):
-        """测试建议优先级（browser_inspect > scope > compact）"""
-        manager = SnapshotManager(MagicMock())
-
-        # 满足所有条件，应优先建议 browser_inspect
-        suggestion = manager._generate_suggestion(
-            ref_count=300, estimated_tokens=3000, current_scope="content", current_compact=False, current_selector=""
-        )
-
-        assert "browser_inspect()" in suggestion
-        # 新格式中 browser_inspect 建议会包含 scope='interactive' 作为 Quick fix
-        assert "Quick fix" in suggestion
-
-    def test_no_suggestion_when_selector_used(self):
-        """测试使用 selector 时不建议 browser_inspect"""
-        manager = SnapshotManager(MagicMock())
-
-        # 已有 selector，即使 tokens 很大也不建议 inspect
-        suggestion = manager._generate_suggestion(
-            ref_count=300,
-            estimated_tokens=3000,
-            current_scope="content",
-            current_compact=False,
-            current_selector="main",
-        )
-
-        assert "browser_inspect()" not in suggestion
-
-    def test_suggestion_for_edge_case_thresholds(self):
-        """测试边界值（refs=200, tokens=2000）"""
-        manager = SnapshotManager(MagicMock())
-
-        # 刚好到达阈值
-        suggestion_at_threshold = manager._generate_suggestion(
-            ref_count=200, estimated_tokens=2000, current_scope="content", current_compact=False, current_selector=""
-        )
-        # refs=200 不应触发 scope 建议，tokens=2000 不应触发 inspect 建议
-        assert suggestion_at_threshold == ""
-
-        # 超过阈值
-        suggestion_above = manager._generate_suggestion(
-            ref_count=201, estimated_tokens=2001, current_scope="content", current_compact=False, current_selector=""
-        )
-        assert "browser_inspect()" in suggestion_above
+    def test_one_step_past_the_thresholds_does(self) -> None:
+        assert "browser_inspect()" in _tip(201, 2001)

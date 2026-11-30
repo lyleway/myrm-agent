@@ -46,12 +46,12 @@ class RefActionMixin:
     if TYPE_CHECKING:
 
         async def _assert_not_password_field(self, locator: Locator, verb: str) -> None: ...
-        async def _bezier_click(self, locator: Locator, ref: str, healed_msg: str) -> str: ...
+        async def _bezier_click(self, locator: Locator, ref: str) -> str: ...
         async def _bezier_move_to(self, locator: Locator) -> bool: ...
         async def _scroll_cursor_target(self, locator: Locator) -> tuple[float, float]: ...
         async def _scroll_move_cursor(self, x: float, y: float) -> None: ...
         async def _scroll_with_report(self, x: float, y: float, delta: int, suffix: str) -> str: ...
-        async def _scroll_to_bottom_loop(self, locator: Locator, params: dict[str, int], healed_msg: str) -> str: ...
+        async def _scroll_to_bottom_loop(self, locator: Locator, params: dict[str, int]) -> str: ...
 
     async def _perform_ref_action(
         self,
@@ -59,7 +59,6 @@ class RefActionMixin:
         ref: str,
         text: str,
         locator: Locator,
-        healed_msg: str,
     ) -> str:
         """Perform one ref verb on the resolved locator and describe the outcome.
 
@@ -68,15 +67,15 @@ class RefActionMixin:
         """
         if action == "click":
             if self._humanize.enable_bezier_mouse:
-                return await self._bezier_click(locator, ref, healed_msg)
+                return await self._bezier_click(locator, ref)
             delay = click_delay(self._humanize)
             await locator.click(delay=delay, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Clicked {ref}{healed_msg}"
+            return f"Clicked {ref}"
 
         elif action == "dblclick":
             delay = click_delay(self._humanize)
             await locator.dblclick(delay=delay, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Double-clicked {ref}{healed_msg}"
+            return f"Double-clicked {ref}"
 
         elif action == "type":
             await self._assert_not_password_field(locator, "typing")
@@ -84,13 +83,13 @@ class RefActionMixin:
             delay_per_char = type_delay(self._humanize)
             typing_timeout = max(INTERACTION_TIMEOUT_MS, len(text) * delay_per_char + 5000)
             await locator.type(text, delay=delay_per_char, timeout=typing_timeout)
-            return f"Typed '{text}' into {ref}{healed_msg}"
+            return f"Typed '{text}' into {ref}"
 
         elif action == "fill":
             await self._assert_not_password_field(locator, "filling")
 
             await locator.fill(text, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Filled {ref} with '{text}'{healed_msg}"
+            return f"Filled {ref} with '{text}'"
 
         elif action == "fill_credential":
             from myrm_agent_harness.core.security.credential_vault import (
@@ -111,11 +110,11 @@ class RefActionMixin:
                 raise ValueError(f"Failed to retrieve credential for label '{text}': {e}") from e
 
             await locator.fill(secret_text, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Filled credential '{text}' into {ref}{healed_msg} [CREDENTIAL_FILLED]"
+            return f"Filled credential '{text}' into {ref} [CREDENTIAL_FILLED]"
 
         elif action == "press":
             await locator.press(text, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Pressed '{text}' on {ref}{healed_msg}"
+            return f"Pressed '{text}' on {ref}"
 
         elif action == "hover":
             if self._humanize.enable_bezier_mouse:
@@ -123,11 +122,11 @@ class RefActionMixin:
                     await locator.hover(timeout=INTERACTION_TIMEOUT_MS)
             else:
                 await locator.hover(timeout=INTERACTION_TIMEOUT_MS)
-            return f"Hovered over {ref}{healed_msg}"
+            return f"Hovered over {ref}"
 
         elif action == "focus":
             await locator.focus(timeout=INTERACTION_TIMEOUT_MS)
-            return f"Focused {ref}{healed_msg}"
+            return f"Focused {ref}"
 
         elif action == "select":
             # Recorded multi-select steps join option values with "; " —
@@ -135,7 +134,7 @@ class RefActionMixin:
             # match a single blob that no option equals.
             values: str | list[str] = [v.strip() for v in text.split(";")] if ";" in text else text
             await locator.select_option(values, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Selected '{text}' in {ref}{healed_msg}"
+            return f"Selected '{text}' in {ref}"
 
         elif action == "scroll":
             try:
@@ -145,14 +144,14 @@ class RefActionMixin:
 
             target_x, target_y = await self._scroll_cursor_target(locator)
             await self._scroll_move_cursor(target_x, target_y)
-            return await self._scroll_with_report(target_x, target_y, delta, healed_msg)
+            return await self._scroll_with_report(target_x, target_y, delta, "")
 
         elif action == "scroll_to_bottom":
-            return await self._scroll_to_bottom_loop(locator, _parse_scroll_params(text), healed_msg)
+            return await self._scroll_to_bottom_loop(locator, _parse_scroll_params(text))
 
         elif action == "upload_file":
             await locator.set_input_files(text, timeout=INTERACTION_TIMEOUT_MS)
-            return f"Uploaded file to {ref}: {text}{healed_msg}"
+            return f"Uploaded file to {ref}: {text}"
 
         elif action == "drag":
             parts = text.split(",")
@@ -165,14 +164,14 @@ class RefActionMixin:
                 raise ValueError(f"Drag requires numeric 'x,y', got: {text}") from exc
 
             await locator.drag_to(self._page.locator("body"), target_position={"x": x, "y": y})
-            return f"Dragged {ref} to ({x}, {y}){healed_msg}"
+            return f"Dragged {ref} to ({x}, {y})"
 
         elif action == "check":
             await locator.check(timeout=INTERACTION_TIMEOUT_MS)
-            return f"Checked {ref}{healed_msg}"
+            return f"Checked {ref}"
 
         elif action == "uncheck":
             await locator.uncheck(timeout=INTERACTION_TIMEOUT_MS)
-            return f"Unchecked {ref}{healed_msg}"
+            return f"Unchecked {ref}"
 
         return f"Unknown action: {action}"

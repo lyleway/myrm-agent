@@ -149,8 +149,11 @@ _BROWSER_ACTIVE_JS = """(() => {
 # the scale: top/left must equal viewport_y/viewport_x (200/100=2), NOT absolute
 # y/x (500/100=5); height/width must equal 32/80=0.4. This proves the overlay uses
 # viewport-relative coordinates.
+# The overlay button is located by its `title` ("[nth] [refId] role: name"), which is
+# not localized; its aria-label follows the UI language (en / zh) and would make the
+# selector depend on the browser's Accept-Language.
 _OVERLAY_GEOMETRY_JS = """(() => {
-  const btn = document.querySelector('button[aria-label^="Select element addToCart"]');
+  const btn = document.querySelector('button[title*="[addToCart]"]');
   if (!btn) return { ready: false, reason: 'no-overlay-button' };
   const style = window.getComputedStyle(btn);
   const parse = (v) => parseFloat(v);

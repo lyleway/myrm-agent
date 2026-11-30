@@ -17,6 +17,7 @@ Keeping them in one module prevents the three copies from drifting apart
 -- AGENT_STRUCTURAL_KEYS: agent frontmatter keys owned by the format (everything else is client data).
 -- MAX_*: capacity ceilings shared by import, export and persistence.
 -- DocumentTooLargeError / ensure_document_size: refusal of a document over its decode ceiling, raised before any decoder reads it.
+-- FrontmatterBudget: the YAML header characters one package parse may decode in total; each header spends from it before it is decoded.
 
 [POS]
 Framework-level, client-agnostic plugin packaging rules (no I/O, no persistence).
@@ -46,9 +47,11 @@ MAX_TOTAL_TEMPLATE_BYTES = 5 * 1024 * 1024
 
 # Decode ceilings: the time and memory a loader takes grow with the text it reads, and the archive limits alone let one
 # document take most of the archive. A document over its ceiling is refused before any decoder reads it. plugin.json and
-# mcp.json count bytes; the YAML header of a SKILL.md or an agent file counts characters.
+# mcp.json count bytes; the YAML header of a SKILL.md or an agent file counts characters. The ceiling of one header does
+# not bound the headers of a package together, so one parse also spends from a total.
 MAX_PLUGIN_JSON_BYTES = 1 * 1024 * 1024
 MAX_FRONTMATTER_CHARS = 64 * 1024
+MAX_FRONTMATTER_TOTAL_CHARS = 1 * 1024 * 1024
 
 _EXCLUDED_SEGMENTS = frozenset({".git", ".venv", "__pycache__", "node_modules", ".DS_Store", "__MACOSX"})
 
@@ -134,3 +137,20 @@ def ensure_document_size(label: str, size: int, limit: int, unit: str) -> None:
     """Raise ``DocumentTooLargeError`` naming ``label`` when ``size`` is over ``limit`` (both counted in ``unit``)."""
     if size > limit:
         raise DocumentTooLargeError(f"{label} is larger than {limit:,} {unit} (it has {size:,})")
+
+
+class FrontmatterBudget:
+    """The YAML header characters one package parse may decode in total (``MAX_FRONTMATTER_TOTAL_CHARS``).
+
+    Every header stays under its own ceiling, yet many of them add up to seconds of CPU on one request: the parser
+    creates one budget per package and each header spends from it before it is decoded.
+    """
+
+    def __init__(self, limit: int = MAX_FRONTMATTER_TOTAL_CHARS) -> None:
+        self._limit = limit
+        self._spent = 0
+
+    def spend(self, size: int) -> None:
+        """Count a header of ``size`` characters; raise ``DocumentTooLargeError`` when the package is over its total."""
+        self._spent += size
+        ensure_document_size("The front matter of the package", self._spent, self._limit, "characters in total")

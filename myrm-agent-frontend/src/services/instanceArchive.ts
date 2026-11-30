@@ -75,6 +75,8 @@ export interface ImportReport {
   executable: Record<string, number>;
   reentry: string[];
   paused_jobs: number;
+  /** Board tasks that had Full Autonomy: a backup never carries it, so they come back asking first. */
+  autonomous_tasks_reset: number;
   missing_paths: number;
   /** Items the export could not read: the backup lacks them, so restoring removes the app's own copies. */
   unreadable_count: number;

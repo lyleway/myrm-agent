@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode
 from pydantic import BaseModel
 
 from .diagnostics import DiagnosticSummaryResponse
@@ -36,6 +37,7 @@ class TaskResponse(BaseModel):
     agent_id: str | None = None
     model_override: str | None = None
     external_agent: str | None = None
+    external_permission_mode: ExternalPermissionMode = "safe"
     parent_task_id: str | None = None
     workspace_path: str | None = None
     branch: str | None = None

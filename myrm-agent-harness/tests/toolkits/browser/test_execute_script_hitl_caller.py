@@ -101,15 +101,15 @@ async def test_the_steps_a_script_takes_reach_the_session(mock_session: MagicMoc
 
 
 @pytest.mark.asyncio
-async def test_refs_reach_the_script_as_role_name_and_nth(mock_session: MagicMock) -> None:
-    mock_session.get_all_refs.return_value = {"e1": RefInfo(role="button", name="Save", nth=2)}
+async def test_refs_reach_the_script_as_role_and_name(mock_session: MagicMock) -> None:
+    mock_session.get_all_refs.return_value = {"e1": RefInfo(role="button", name="Save")}
     tool = create_execute_script_tool(mock_session)
 
     result = await tool.ainvoke({"script": "print(refs['e1'])"})
 
     assert "'role': 'button'" in result
     assert "'name': 'Save'" in result
-    assert "'nth': 2" in result
+    assert "nth" not in result
 
 
 @pytest.mark.asyncio

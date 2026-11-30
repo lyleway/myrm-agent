@@ -16,9 +16,11 @@
 
 [POS]
 Support module of ``test_skill_manage_undo_live_api_e2e.py`` and ``test_learn_command_live_api_e2e.py``;
-``test_profiles_activate_live_api_e2e.py`` takes only ``isolated_backend_url``. The harness completion guard reads
-freshness words (live, latest, current, ...) in the request as a demand for web evidence, which a skill-only agent
-can never produce; the request and system-prompt wording stays free of them so a turn ends on its own.
+``test_profiles_activate_live_api_e2e.py`` takes only ``isolated_backend_url``, and
+``test_browser_native_refs_live_api_e2e.py`` takes ``isolated_backend_url``, ``requires_live_model`` and ``data``.
+The harness completion guard reads freshness words (live, latest, current, ...) in the request as a demand for web
+evidence, which a skill-only agent can never produce; the request and system-prompt wording stays free of them so a
+turn ends on its own.
 """
 
 from __future__ import annotations
@@ -198,11 +200,11 @@ def stream_turn(
                 continue
             if isinstance(event, dict):
                 events.append(event)
-    print(f"E2E_MODEL_USED: {', '.join(_models_used(events)) or 'unreported'}")
+    print(f"E2E_MODEL_USED: {', '.join(models_used(events)) or 'unreported'}")
     return events
 
 
-def _models_used(events: list[dict[str, object]]) -> list[str]:
+def models_used(events: list[dict[str, object]]) -> list[str]:
     """The model names the server billed the turn to, as its closing ``message_end`` event reports them."""
     names: set[str] = set()
     for event in events:

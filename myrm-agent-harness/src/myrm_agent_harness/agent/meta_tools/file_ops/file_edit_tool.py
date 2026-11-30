@@ -8,6 +8,7 @@
 - agent.meta_tools._context_recovery::ensure_executor (POS: Executor ContextVar recovery)
 - langchain.tools::tool (POS: LangChain 工具装饰器)
 - pydantic::BaseModel, Field (POS: 参数验证)
+- unsupported_arguments::FileToolInput, name_unsupported_arguments (POS: 输入模型保留未声明参数；回复里点名它们)
 
 [OUTPUT]
 - StrReplaceEditInput, FileEditInput: 文件编辑输入参数模型
@@ -21,7 +22,7 @@ File edit tool. Batch atomic search-and-replace via edits[] with whitespace-tole
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
@@ -34,7 +35,8 @@ from myrm_agent_harness.utils.locale import is_chinese
 from .constants import REASON_FIELD_DESCRIPTION
 from .core import FileOperationService, OperationContext, OperationType, StrReplaceEdit
 from .core.batch_str_replace import EditFailureKind, EditMatchError
-from .core.file_edit_normalizer import normalize_edits_payload
+from .core.file_edit_normalizer import FLAT_EDIT_KEYS, normalize_edits_payload
+from .unsupported_arguments import FileToolInput, name_unsupported_arguments
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -64,8 +66,10 @@ class StrReplaceEditInput(BaseModel):
     new_str: str = Field(default="", description="Replacement text; empty string deletes.")
 
 
-class FileEditInput(BaseModel):
+class FileEditInput(FileToolInput):
     """文件编辑工具输入参数"""
+
+    alias_names: ClassVar[frozenset[str]] = FLAT_EDIT_KEYS
 
     # The parameter descriptions are the English schema every locale sends; only the tool description is localized.
     path: str = Field(description="File path.")
@@ -135,6 +139,7 @@ def create_file_edit_tool(
         description=resolve_file_edit_tool_description(locale),
         args_schema=FileEditInput,
     )
+    @name_unsupported_arguments("file_edit_tool", FileEditInput)
     async def file_edit_func(
         path: str,
         edits: list[StrReplaceEditInput],

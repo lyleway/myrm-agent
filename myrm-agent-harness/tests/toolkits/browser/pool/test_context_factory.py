@@ -5,24 +5,26 @@ settings, that module-level constants are never mutated (shallow copy safety),
 that a context refuses downloads unless its owner asks for them, that every
 context except one in the user's own browser verifies certificates unless the
 operator opted out or its owner asks otherwise, that a context in the user's
-own browser (through the extension) asks for no override, and that the page scripts
-of a context are registered as init scripts.
+own browser (through the extension) asks for no override, that the page scripts
+of a context are registered as init scripts, and that a browser unaware of a permission still opens the context.
 """
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser.enhancers import get_dom_enhancer_script
 from myrm_agent_harness.toolkits.browser.pool import ContextType, EmulationConfig, RoundRobinProxyPool
+from myrm_agent_harness.toolkits.browser.pool import context_factory as context_factory_module
 from myrm_agent_harness.toolkits.browser.pool.context_factory import (
     _DEFAULT_CONTEXT_OPTIONS,
     ContextFactory,
     _sync_accept_language,
 )
 from myrm_agent_harness.toolkits.browser.pool.stealth import get_stealth_script
+from myrm_agent_harness.toolkits.browser.spa_tracker import get_spa_tracker_script
 
 
 class TestDownloadDefault:
@@ -143,7 +145,7 @@ class TestPageScripts:
             (ContextType.STEALTH, True, False),
         ],
     )
-    async def test_the_enhancer_is_registered_in_every_context_and_stealth_only_in_stealth_ones(
+    async def test_the_spa_tracker_is_registered_in_every_context_and_stealth_only_in_stealth_ones(
         self, context_type: ContextType, extension_attached: bool, stealth_registered: bool
     ) -> None:
         context = MagicMock()
@@ -153,9 +155,42 @@ class TestPageScripts:
 
         await ContextFactory().create_context(browser, context_type.value, extension_attached=extension_attached)
 
-        expected = [get_dom_enhancer_script(), *([get_stealth_script()] if stealth_registered else [])]
+        expected = [get_spa_tracker_script(), *([get_stealth_script()] if stealth_registered else [])]
         assert [call.args[0] for call in context.add_init_script.await_args_list] == expected
         context.route.assert_not_called()
+
+
+class TestUnknownPermission:
+    """A browser that does not know a permission still opens the context, without that permission."""
+
+    @staticmethod
+    def _browser(*failures: Exception) -> MagicMock:
+        context = MagicMock()
+        context.add_init_script = AsyncMock()
+        browser = MagicMock()
+        browser.new_context = AsyncMock(side_effect=[*failures, context])
+        return browser
+
+    async def test_the_context_opens_without_the_permission_the_browser_does_not_know(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        browser = self._browser(Exception("Unknown permission: clipboard-read"))
+        emulation = EmulationConfig(permissions=("clipboard-read", "clipboard-write", "geolocation"))
+
+        with caplog.at_level(logging.WARNING, logger=context_factory_module.logger.name):
+            await ContextFactory().create_context(browser, ContextType.AGENT.value, emulation=emulation)
+
+        assert browser.new_context.await_count == 2
+        assert browser.new_context.await_args.kwargs["permissions"] == ["geolocation"]
+        assert "Browser doesn't support clipboard-read permission, retrying without it" in caplog.text
+
+    async def test_any_other_failure_is_raised_as_it_is(self) -> None:
+        browser = self._browser(RuntimeError("Browser has been closed"))
+
+        with pytest.raises(RuntimeError, match="Browser has been closed"):
+            await ContextFactory().create_context(browser, ContextType.AGENT.value)
+
+        assert browser.new_context.await_count == 1
 
 
 class TestSyncAcceptLanguage:

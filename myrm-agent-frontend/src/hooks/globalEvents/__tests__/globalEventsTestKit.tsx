@@ -29,7 +29,6 @@ const hoisted = vi.hoisted(() => ({
   voiceJobFinish: vi.fn(),
   showMessageDeadLetteredToast: vi.fn(),
   showMemoryOperationToasts: vi.fn(),
-  showLocatorHealedToast: vi.fn(),
   showKanbanTaskToast: vi.fn(),
   showSkillLearnedToast: vi.fn(),
   showSkillEvolvedToast: vi.fn(),
@@ -101,7 +100,6 @@ vi.mock('@/hooks/globalEvents/messageDeadLetteredToast', () => ({
 vi.mock('@/hooks/globalEvents/memoryOperationToasts', () => ({
   showMemoryOperationToasts: hoisted.showMemoryOperationToasts,
 }));
-vi.mock('@/hooks/globalEvents/locatorHealedToast', () => ({ showLocatorHealedToast: hoisted.showLocatorHealedToast }));
 vi.mock('@/hooks/globalEvents/kanbanTaskToast', () => ({ showKanbanTaskToast: hoisted.showKanbanTaskToast }));
 vi.mock('@/hooks/globalEvents/skillGrowthToasts', () => ({
   showSkillLearnedToast: hoisted.showSkillLearnedToast,

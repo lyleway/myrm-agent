@@ -14,6 +14,7 @@ Run with: pytest -m e2e tests/toolkits/browser/test_browser_tools_e2e.py
 from __future__ import annotations
 
 import asyncio
+import re
 
 import pytest
 
@@ -140,7 +141,7 @@ async def test_tool_snapshot_content(browser_session: BrowserSession) -> None:
     # Verify ARIA tree contains elements
     assert "button" in result.lower() or "heading" in result.lower()
     # Verify refs are present
-    assert "e0" in result or "e1" in result
+    assert re.search(r"\[ref=(?:f\d+)?e\d+\]", result)
 
 
 @pytest.mark.e2e
@@ -199,7 +200,7 @@ async def test_tool_interact_click(browser_session: BrowserSession) -> None:
     # Get snapshot to find ref
     snapshot_result = await browser_snapshot.ainvoke({"scope": "content", "diff": False})
 
-    # Extract first button ref (should be e0 or similar)
+    # Extract the first button ref
     refs = extract_ref_ids(snapshot_result, role_filter="button")
     if not refs:
         refs = extract_ref_ids(snapshot_result)

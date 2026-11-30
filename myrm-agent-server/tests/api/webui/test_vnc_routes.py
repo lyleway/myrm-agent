@@ -188,6 +188,46 @@ class TestOnTakeoverEnd:
         ):
             await _on_takeover_end("no backend")
 
+    @pytest.mark.asyncio
+    async def test_skips_the_event_when_the_page_cannot_be_read_afterwards(self) -> None:
+        vnc_routes._pre_takeover_snapshot = "aria: heading 'Page'"
+        vnc_routes._pre_takeover_url = "https://example.com"
+        vnc_routes._takeover_start_time = 1000.0
+        mock_gateway = MagicMock()
+
+        with (
+            patch.object(vnc_routes, "_capture_page_state", new_callable=AsyncMock, return_value=("", "")),
+            patch("app.services.agent.gateway.get_agent_gateway", return_value=mock_gateway),
+        ):
+            await _on_takeover_end("browser closed")
+
+        mock_gateway.get_active_event_log_backend.assert_not_called()
+        assert vnc_routes._pre_takeover_snapshot == ""
+
+    @pytest.mark.asyncio
+    async def test_a_backend_that_fails_is_logged_and_never_raised(self, caplog: pytest.LogCaptureFixture) -> None:
+        vnc_routes._pre_takeover_snapshot = "aria: heading 'Page'"
+        vnc_routes._pre_takeover_url = "https://example.com"
+        vnc_routes._takeover_start_time = 1000.0
+        backend = AsyncMock()
+        backend.append.side_effect = RuntimeError("disk full")
+        mock_gateway = MagicMock()
+        mock_gateway.get_active_event_log_backend.return_value = ("sess-1", backend)
+
+        with (
+            caplog.at_level("WARNING", logger=vnc_routes.logger.name),
+            patch.object(
+                vnc_routes,
+                "_capture_page_state",
+                new_callable=AsyncMock,
+                return_value=("aria: heading 'New'", "https://example.com/new"),
+            ),
+            patch("app.services.agent.gateway.get_agent_gateway", return_value=mock_gateway),
+        ):
+            await _on_takeover_end("navigated")
+
+        assert "Failed to write takeover trace event: disk full" in caplog.text
+
 
 class TestTakeoverTraceCarriesNoCredential:
     """The trace is written beside the events the logger redacts, so it is redacted before it is written."""

@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser import BrowserSession, enhancers
+from myrm_agent_harness.toolkits.browser import BrowserSession, spa_tracker
 from myrm_agent_harness.toolkits.browser.session.download import DownloadResult
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._download_doubles import kept_files
@@ -169,10 +169,10 @@ class TestDownloadsThePageStartsItself:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # An init script puts patchright's document pipeline in front of the browser: it reads each document response
-        # to its end before handing it over, so a body that stalls never reaches the browser. Leaving the enhancer out
+        # to its end before handing it over, so a body that stalls never reaches the browser. Leaving the tracker out
         # leaves this session without an init script. Deleting waits for a download to finish: only cancelling gets
         # rid of a body that never does.
-        monkeypatch.setattr(enhancers, "get_dom_enhancer_script", lambda: "")
+        monkeypatch.setattr(spa_tracker, "get_spa_tracker_script", lambda: "")
         delay_verdicts(monkeypatch, _LATE_VERDICT_S)
         stalled_secret = replace(
             attachment("secret.txt", _STALLED_BODY), declared_length=_STALLED_BODY_LENGTH, hold_open_s=_STALL_S

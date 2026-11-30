@@ -7,7 +7,8 @@
 
 [OUTPUT]
 Pins that nothing between the run and the subprocess is mocked: the pool, the turn stream and the session store on the task
-row are the production ones, so what the CLI was given is read from what the stand-in recorded.
+row are the production ones, so what the CLI was given is read from what the stand-in recorded: the permission mode it was
+started in is the one fixed on the task (``safe`` unless its person let it act unasked), never the one Settings give it.
 
 [POS]
 tests/services/kanban/test_external_task_chain.py
@@ -67,7 +68,8 @@ def workspace(tmp_path: Path) -> Path:
 
 
 @pytest.fixture(autouse=True)
-def _the_users_agent(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> None:
+def _the_users_agent(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """The user's configuration, which a test may change before it runs the task."""
     configs = SimpleNamespace(
         security_config_dict=None,
         external_agents_dict={
@@ -90,6 +92,7 @@ def _the_users_agent(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -
         return configs
 
     monkeypatch.setattr(run_module, "load_user_configs", load_user_configs)
+    return configs
 
 
 async def test_the_cli_is_started_in_the_workspace_with_the_task_and_how_to_finish_it(
@@ -114,6 +117,33 @@ async def test_the_cli_is_started_asking_before_it_acts_whatever_mode_settings_g
     argv = fake_claude.only_call()["argv"]
     assert argv[argv.index("--permission-mode") + 1] == "default"
     assert "bypassPermissions" not in argv
+
+
+async def test_the_cli_is_started_without_asking_when_its_person_let_it_act_on_this_task(
+    fake_claude: FakeClaude, store: SqlAlchemyKanbanStore, task: KanbanTask, workspace: Path
+) -> None:
+    task.external_permission_mode = "allow_all"
+
+    await run_module.run_on_external_agent(store, task, _QUERY, workspace_root=str(workspace))
+
+    argv = fake_claude.only_call()["argv"]
+    assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
+
+
+async def test_the_mode_of_the_task_is_the_one_that_counts_not_the_one_settings_give_the_agent(
+    fake_claude: FakeClaude,
+    store: SqlAlchemyKanbanStore,
+    task: KanbanTask,
+    workspace: Path,
+    _the_users_agent: SimpleNamespace,
+) -> None:
+    _the_users_agent.external_agents_dict["agents"][0]["permissionMode"] = "safe"
+    task.external_permission_mode = "allow_all"
+
+    await run_module.run_on_external_agent(store, task, _QUERY, workspace_root=str(workspace))
+
+    argv = fake_claude.only_call()["argv"]
+    assert argv[argv.index("--permission-mode") + 1] == "bypassPermissions"
 
 
 async def test_the_next_run_of_the_task_resumes_the_conversation_the_task_row_remembers(

@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-from myrm_agent_harness.toolkits.browser import enhancers
+from myrm_agent_harness.toolkits.browser import spa_tracker
 from myrm_agent_harness.toolkits.browser.wait import settle_after_action
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._download_integration import open_session
@@ -150,7 +150,7 @@ class TestWhatIsNotWaitedFor:
             assert await shown(tab) == "idle"
 
     async def test_a_document_the_tracker_was_not_delivered_to(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(enhancers, "get_dom_enhancer_script", lambda: "")
+        monkeypatch.setattr(spa_tracker, "get_spa_tracker_script", lambda: "")
         async with opened(LOAD) as (_, tab):
             assert await tab.evaluate("window.__myrm_spa_state === undefined", **_MAIN_WORLD) is True
 

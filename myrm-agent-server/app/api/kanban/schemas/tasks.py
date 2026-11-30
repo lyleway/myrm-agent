@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode
 from pydantic import BaseModel, Field
 
 
@@ -36,6 +37,14 @@ class TaskCreate(BaseModel):
         description=(
             "Run this task on an external agent of the user (by its name in Settings) instead of the built-in "
             "worker; it brings its own model, so it excludes agent_id, model_override and goal_mode. Sub-tasks inherit it."
+        ),
+    )
+    external_permission_mode: ExternalPermissionMode = Field(
+        "safe",
+        description=(
+            "What the external agent may do without asking the user: 'safe' asks first (the default), 'allow_all' lets it "
+            "act on its own and needs external_agent. Chosen here and nowhere else: another external agent starts at "
+            "'safe' again, and sub-tasks, race lanes and tasks a model writes do not inherit it."
         ),
     )
     workspace_path: str | None = Field(
@@ -121,7 +130,10 @@ class TaskUpdate(BaseModel):
     external_agent: str | None = Field(
         None,
         max_length=255,
-        description="Replace the external agent the task runs on. Pass null to run on the built-in worker again.",
+        description=(
+            "Replace the external agent the task runs on. Pass null to run on the built-in worker again. "
+            "A different agent starts asking before it acts (external_permission_mode back to 'safe')."
+        ),
     )
     extra_skill_ids: list[str] | None = Field(
         None,

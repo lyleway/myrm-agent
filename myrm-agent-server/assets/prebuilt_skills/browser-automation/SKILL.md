@@ -35,7 +35,7 @@ contract:
       mitigation: "Resnapshot after navigation or major UI updates; recover stale refs once, then refresh"
       severity: high
     - description: "Using main viewport coordinates for deep cross-origin iframe canvas apps"
-      mitigation: "If target canvas is hosted inside an iframe (e.g. f1_e2), ensure viewport coordinates account for iframe offset"
+      mitigation: "If target canvas is hosted inside an iframe, ensure viewport coordinates account for iframe offset"
       severity: medium
   verification_steps:
     - step_id: interaction_verified
@@ -86,7 +86,7 @@ Before interacting, examine the page snapshot structure to select the optimal tr
 
 Use for standard web pages where inputs and clickable controls are native HTML elements with clear ARIA refs.
 
-1. **Snapshot**: Call `browser_snapshot_tool` to obtain element refs (`e0`, `e1`, `f1_e2`).
+1. **Snapshot**: Call `browser_snapshot_tool` to obtain element refs (`e16`, `f2e5`).
 2. **Interact**: Call `browser_interact_tool` with the targeted `ref` and `action` (`click`, `fill`, `select`, `check`).
 3. **Verify**: Provide `verify_goal` (e.g. `'Search results dropdown visible'`) to automatically verify the action visually, or take a fresh snapshot if the layout shifts.
 

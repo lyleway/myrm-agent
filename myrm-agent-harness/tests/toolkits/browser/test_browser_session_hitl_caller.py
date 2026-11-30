@@ -12,7 +12,7 @@ from myrm_agent_harness.utils.runtime.user_control import UserControl
 
 
 def _ref(name: str = "Delete Repository") -> RefInfo:
-    return RefInfo(role="button", name=name, nth=None)
+    return RefInfo(role="button", name=name)
 
 
 def _make_session() -> BrowserSession:

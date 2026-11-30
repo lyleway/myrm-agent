@@ -19,7 +19,7 @@ from myrm_agent_harness.toolkits.browser.tools.semantic_dom_hitl import (
 )
 from myrm_agent_harness.utils.runtime.user_control import planned_against
 
-_REFS: dict[str, dict[str, str | int | None]] = {"e1": {"role": "button", "name": "OK", "nth": 0}}
+_REFS: dict[str, dict[str, str]] = {"e1": {"role": "button", "name": "OK"}}
 _CANARY = "canary-value-do-not-leak"
 _HOST_SECRET = "host-secret-do-not-leak"
 
@@ -274,7 +274,7 @@ class TestAScriptThatMustStop:
                     tool_name="browser_execute_script_tool",
                     action=action,
                     ref=ref,
-                    ref_info=RefInfo(role="button", name="Delete account", nth=None),
+                    ref_info=RefInfo(role="button", name="Delete account"),
                 )
                 return blocked or f"ok {action} {ref}"
 

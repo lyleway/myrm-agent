@@ -83,7 +83,8 @@ class ImageToolInput(BaseModel):
     size: str | None = Field(
         default=None,
         description=(
-            "Image size as WIDTHxHEIGHT, both sides divisible by 16 and aspect ratio at most 3:1 "
+            "Image size as WIDTHxHEIGHT. Both sides must be divisible by 16, so send the nearest valid size instead "
+            "of a size the user names (1920x1080 -> 1920x1088), and keep the aspect ratio at most 3:1 "
             "(e.g. '1536x1024', '2048x1152'). Never pass aspect ratios such as '16:9'."
         ),
     )

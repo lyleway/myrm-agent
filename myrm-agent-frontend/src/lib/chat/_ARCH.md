@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-聊天域共享的前端纯逻辑：会话引导、跨视图拖拽载荷契约、智能路由归因文案映射、「最新回合回答」判定、后台完成通知行的读取、生成媒体的登记读写，以及代用户填写输入框后的光标落点。
+聊天域共享的前端纯逻辑：会话引导、跨视图拖拽载荷契约、智能路由归因文案映射、「最新回合回答」判定、后台完成通知行的读取、生成媒体的登记读写，代用户填写输入框后的光标落点，以及 `/context` 指令向用量环请求打开面板的契约。
 
 ## 文件清单
 
@@ -16,6 +16,7 @@
 | `wakeupNotice.ts`       | 核心 | 服务端为已结算后台任务追加的用户行（`metadata.wakeup_notice`）的唯一读法：`parseWakeupNoticeKind` 解出种类（followup / degraded / suppressed，其余为 undefined），`isInertWakeupNotice` 判定没起回合的种类                                                                                                                                                                                                                                                                     | ✅    |
 | `mediaGenerated.ts`     | 核心 | 生成媒体卡片的唯一数据来源：`mediaGeneratedEntriesOf` 把一次媒体工具（`image_tool` / `video_tool` / `tts_generate`）的结构化结果登记为条目（异步生成登记任务 `{kind, task_id}`，同步编辑与语音登记已落库的 `media://` 引用；`status` / `list` / 错误不登记），`readMediaGeneratedEntries` 读回消息 metadata 或断线重连快照里的条目（丢弃形状不合法的项），`mergeMediaGeneratedEntries` 去重并入；与服务端 `collect_media_generated` 同受 `shared/config/media_generation_contract.json` 约束 | ✅    |
 | `focusMessageInput.ts`  | 辅助 | 把光标移到输入框末尾；所有代用户填写输入框的动作（恢复并继续、编辑此图）共用，因为它们离输入框很远，所以按文档查找输入框而不是传入                                                                                                                                                                                                                                                                                                                                             | ✅    |
+| `contextPanelRequest.ts` | 核心 | `/context` 指令与上下文用量环之间的打开请求契约：`requestContextPanel` 发出可取消的窗口事件，屏幕上的环经 `onContextPanelRequest` 登记监听、接住请求并取消事件，所以返回 true 表示面板已被打开，false 表示当前没有可打开的环（命令据此提示）                                                                                                                                                                                                                                                     | ✅    |
 
 ## 依赖
 

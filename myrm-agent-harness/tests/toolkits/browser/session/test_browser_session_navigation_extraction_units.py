@@ -15,8 +15,8 @@ from myrm_agent_harness.toolkits.browser.session.browser_session_extraction_mixi
     BrowserSessionExtractionMixin,
 )
 from myrm_agent_harness.toolkits.browser.session.browser_session_navigation_mixin import (
+    _NAVIGATE_INTERACTIVE_SUMMARY_MAX_CHARS,
     _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES,
-    _NAVIGATE_INTERACTIVE_SUMMARY_MAX_TOKENS,
     BrowserSessionNavigationMixin,
 )
 from myrm_agent_harness.toolkits.browser.session.snapshot_result import SnapshotResult
@@ -60,28 +60,40 @@ class _DummyExtractSession(BrowserSessionExtractionMixin):
 
 
 @pytest.mark.asyncio
-async def test_navigation_interactive_summary_budget_and_lines():
-    """Verify adaptive summary uses 1500 tokens budget and caps at 100 lines."""
-    assert _NAVIGATE_INTERACTIVE_SUMMARY_MAX_TOKENS == 1500
+async def test_navigation_interactive_summary_keeps_ref_lines_within_the_caps():
+    """Only lines with a ref are listed (no token budget on the tree), capped by line count and by characters."""
+    assert _NAVIGATE_INTERACTIVE_SUMMARY_MAX_CHARS == 6000
     assert _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES == 100
 
-    # 120 lines of interactive refs
-    many_lines = "\n".join([f"- [ref=e{i}] Button {i}" for i in range(120)])
+    # 120 interactive lines, each followed by a line without a ref (a heading, a property line)
+    many_lines = "\n".join(f'  - button "Button {i}" [ref=e{i}]:\n    - /url: /page/{i}' for i in range(120))
     session = _DummyNavSession(many_lines)
 
     res = await session._append_navigate_interactive_summary("Navigated to https://example.com")
 
-    # Checked that max_tokens was passed to snapshot
-    assert len(session.snapshot_calls) == 1
-    assert session.snapshot_calls[0]["max_tokens"] == 1500
-    assert session.snapshot_calls[0]["scope"] == "interactive"
-    assert session.snapshot_calls[0]["compact"] is True
-
-    # Check that output contains first 100 lines and truncation note
-    assert "- [ref=e0] Button 0" in res
-    assert "- [ref=e99] Button 99" in res
-    assert "- [ref=e100] Button 100" not in res
+    assert session.snapshot_calls == [
+        {"scope": "interactive", "compact": True, "diff": False, "update_baseline": False}
+    ]
+    assert '\n- button "Button 0" [ref=e0]\n' in res
+    assert '\n- button "Button 99" [ref=e99]\n' in res
+    assert "Button 100" not in res
+    assert "/url:" not in res
     assert "... (20 more refs; use browser_snapshot for full tree)" in res
+
+
+@pytest.mark.asyncio
+async def test_navigation_interactive_summary_stops_at_the_character_cap():
+    """Long lines reach the character cap before the line cap."""
+    long_name = "x" * 400
+    lines = "\n".join(f'- link "{long_name}{i}" [ref=e{i}]' for i in range(50))
+    session = _DummyNavSession(lines)
+
+    res = await session._append_navigate_interactive_summary("Navigated")
+
+    listed = [line for line in res.splitlines() if "[ref=e" in line]
+    assert 0 < len(listed) < 50
+    assert sum(len(line) + 1 for line in listed) <= _NAVIGATE_INTERACTIVE_SUMMARY_MAX_CHARS
+    assert f"{50 - len(listed)} more refs" in res
 
 
 @pytest.mark.asyncio
