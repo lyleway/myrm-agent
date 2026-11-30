@@ -54,7 +54,7 @@ LLM tools: **54** (Harness 49: CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36; External 
 
 ### 2.1 四层架构设计
 
-证据来源: [tool_layers.py:30-40](tool_layers.py)
+证据来源: [tool_layers.py:33-48](tool_layers.py)
 
 ```python
 class ToolLayer(IntEnum):
@@ -423,25 +423,24 @@ Turn1 默认 bind 的 13 个工具分层（数量以 `tool_layers.py` 注册表�
 
 ## 八、MCP 工具特殊处理
 
-### 8.1 强制路由到 EXTENDED 层
+### 8.1 强制路由到 EXTERNAL 层
 
-证据来源: [tool_layers.py:102-116](tool_layers.py)
+证据来源: [tool_layers.py:178-191](tool_layers.py)
 
 **设计原则**: 保护大模型 Prompt Prefix Cache
 
 ```python
 def get_tool_layer(tool_name: str) -> ToolLayer:
     """获取工具层级
-    
-    [核心架构约束]:保护大模型 Prompt Prefix Cache
-    所有动态挂载的外部工具(特别是 MCP 提供的工具,如 github_search 等)
-    必须强制路由到 EXTENDED 层级(Prompt尾部).
-    这能确保前部巨大的 System Prompt 和核心通用工具不被打乱,前缀缓存保持稳定.
-    
+
+    [核心架构约束]: 保护大模型 Prompt Prefix Cache
+    harness SSOT 工具使用 CORE/HIGH_PRIORITY/EXTENDED; 框架外工具(MCP direct / OpenAPI /
+    server vendor / 一切未登记名)使用 EXTERNAL, 排序上永远位于 harness 三层之后.
+
     Returns:
-        工具层级,未注册的工具(含所有 MCP 工具)默认为 EXTENDED(放在最后)
+        工具层级; 未在 harness ``_TOOL_LAYERS`` 或 server bootstrap 登记的工具默认为 EXTERNAL
     """
-    return _TOOL_LAYERS.get(tool_name, ToolLayer.EXTENDED)
+    return _TOOL_LAYERS.get(tool_name, ToolLayer.EXTERNAL)
 ```
 
 ### 8.2 高成本估算

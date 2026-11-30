@@ -357,7 +357,7 @@ Token 明细（tiktoken o200k_base）：
 |----|----------|--------|
 | harness | `tests/architecture/test_prompt_token_budget_gate.py` | Turn-1 默认工具集 ≤ **6,500**（宿主无关口径当前 **4,776**，余量 1,724：bash 计入静态 659、不计宿主 OS hint；live hint 另锁 ≤ 180（OS 与 toolchain 约 100，沙箱的 VNC 行 57）。口径=描述+wrapper，**不含参数 schema**）；`AGENT_CORE_RULES` ≤ 301（实测 286 + 5%）/ `SECURITY_BOUNDARY_SYSTEM_RULES` ≤ 314（实测 299 + 5%）/ `DATETIME_SYSTEM_RULES` ≤ 120；SystemMessage 哈希跨调用恒定 |
 | harness | `tests/scripts/test_measure_turn1_token_inventory.py` | 逐工具描述 token 与 §二/§三 表格一致（漂移即失败并指出工具名）；`bash_code_execute` 的宿主相关 OS hint 单独扣减，上限判定同样以静态 659 计，故 macOS 与 Linux CI 结果一致 |
-| server | `tests/ai_agents/test_prompt_integrity.py:152-175`（`cl100k_base`，仅英文 CORE） | CORE full ≤ **2,000** |
+| server | `tests/ai_agents/test_prompt_integrity.py:151-174`（`cl100k_base`，仅英文 CORE） | CORE full ≤ **2,000** |
 | server | `tests/architecture/test_first_turn_static_prompt_budget.py`（`o200k_base`） | 静态首轮 system 消息（CORE + 时间规则 + 核心行为规则 + web_chat 渠道提示（为空），所有模型相同）按面与 zh-CN / en 封顶，上限为固定值，比当前实测高 3.7%–4.5%（通用 full：zh-CN **1,217**（实测 1,171）/ en **1,022**（实测 986）；快速搜索：zh-CN **2,316**（实测 2,217）/ en **1,570**（实测 1,508）；深度搜索：zh-CN **2,426**（实测 2,322）/ en **1,661**（实测 1,594））；`<widget_capability>` ≤ **366**（实测 348）。与上表 `messages[0]` 同一组分量，按拼接后的整段计数，与分量求和相差几个 token |
 
 

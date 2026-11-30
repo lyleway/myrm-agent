@@ -12,8 +12,8 @@ or at a separator, so a value written on one line is whole in a window unless th
 - ``_replace_pattern_bounded(text, pattern, replacer)`` — ``pattern.sub`` that stays linear on a long text
 
 [POS]
-Leaf helper of the redaction domain; ``engine.py``, ``command_line.py``, ``header_patterns.py`` and
-``command_patterns.py`` apply their patterns through it.
+Bounded regex replacement, the ReDoS guard of every redaction pass; a leaf helper of the redaction domain that
+``engine.py``, ``command_line.py``, ``header_patterns.py`` and ``command_patterns.py`` apply their patterns through.
 """
 
 from __future__ import annotations
