@@ -10,7 +10,7 @@
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包导出 | — |
 | `router.py` | 路由 | 统一审批入口：`GET /approvals`、`POST /{id}/resolve`、挂载 `test_routes` / `batch` / `credentials` 子路由 | ✅ |
-| `rule_offer.py` | 辅助 | `takes_rule_offer(request, record, approving=, allow_always=)`：批准外部 Agent 的权限请求时附带 `allow_always`，即采纳该请求提议的常驻规则；只有受信连接（`zone_trusts_host_tools(trust_zone_of(request))`）可以，其余连接在决定该请求之前就以 409（`BusinessCode.RESOURCE_CONFLICT`，详情 `field=reason` / `issue=remote`）被拒，请求保持待答，人仍可「仅此一次」放行；不回 403，因为前端把任何 403 当作登录失效。不是该类型、不是批准、没带 `allow_always` 时返回 `False` | ✅ |
+| `rule_offer.py` | 辅助 | `takes_rule_offer(request, record, decision, allow_always)`：批准外部 Agent 的权限请求时附带 `allow_always`，即采纳该请求提议的常驻规则；只有受信连接（`zone_trusts_host_tools(trust_zone_of(request))`）可以，其余连接在决定该请求之前就以 409（`BusinessCode.RESOURCE_CONFLICT`，详情 `field=reason` / `issue=remote`）被拒，请求保持待答，人仍可「仅此一次」放行；不回 403，因为前端把任何 403 当作登录失效。不是该类型、不是批准、没带 `allow_always` 时返回 `False` | ✅ |
 | `credentials.py` | 路由 | `POST /credentials`、`POST /credentials/wipe`：为审批卡所示的一条命令（`chat_id` + `command`）内存暂存一次性凭据，摘要与会话键与执行器侧同源，无密文落地与回显 | ✅ |
 | `test_routes.py` | 路由 | local/test-only 调试与 E2E 辅助端点：`POST /test/seed-mock`、`/test/seed-hardened-mock`、`/test/cleanup-hardened-mock`（`is_local_mode()` 守卫，非 local 返回 404） | ✅ |
 | `knowledge_patch.py` | 辅助 | 知识补丁审批通过后的 Wiki/Procedural 规则写入处理 | ✅ |

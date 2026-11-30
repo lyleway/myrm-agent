@@ -127,20 +127,18 @@ class TestCanonicalPathContainmentGuard:
 
         policy = PathPolicy()
         # Reading a symlink pointing outside allowed roots must require user approval (ASK)
-        action, reason = check_path_policy(
-            str(link_in_ws), policy, workspace_root=str(ws), require_write=False
-        )
+        action, reason = check_path_policy(str(link_in_ws), policy, workspace_root=str(ws), require_write=False)
         assert action == PermissionAction.ASK
         assert "outside allowed zones" in reason
 
     def test_validator_forbidden_path_containment(self, tmp_path: Path) -> None:
-        """Verify validator._is_forbidden_path correctly detects forbidden path boundaries."""
-        from myrm_agent_harness.toolkits.code_execution.security.validator import _is_forbidden_path
+        """Verify path_zones.is_forbidden_path correctly detects forbidden path boundaries."""
+        from myrm_agent_harness.toolkits.code_execution.security.path_zones import is_forbidden_path
 
-        assert _is_forbidden_path("/etc/passwd") is True
-        assert _is_forbidden_path("/etc/shadow") is True
+        assert is_forbidden_path("/etc/passwd") is True
+        assert is_forbidden_path("/etc/shadow") is True
         # Path with similar prefix but outside forbidden directory
-        assert _is_forbidden_path("/etc/passwd_not_real") is False
+        assert is_forbidden_path("/etc/passwd_not_real") is False
 
     def test_acp_callback_safe_path_containment(self, tmp_path: Path) -> None:
         """Verify acp.callback._resolve_safe_path blocks traversal and symlink escapes."""
@@ -182,6 +180,7 @@ class TestCanonicalPathContainmentGuard:
 
         assert is_under_disabled_skill_root(inside_path, [disabled_root]) is True
         assert is_under_disabled_skill_root(outside_path, [disabled_root]) is False
+
 
 class TestContentNotPathDisambiguation:
     """Test is_content_not_path() and safe isolation of text/code content from path checks."""

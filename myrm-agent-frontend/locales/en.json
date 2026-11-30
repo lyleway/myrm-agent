@@ -7572,6 +7572,7 @@
     "expiresAtDesc": "Job will auto-disable after this time",
     "expiresAtUpdated": "Expiration updated",
     "expiresAtCleared": "Expiration removed",
+    "expiresAtPast": "That time has already passed. Choose a time in the future.",
     "expiresAtNever": "Never",
     "sessionTargetLabel": "Session Mode",
     "sessionTargetDesc": "Choose whether each run uses an isolated session or the main conversation session",

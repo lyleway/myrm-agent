@@ -191,9 +191,7 @@ async def resolve_approval(
     existing_record = await ApprovalRegistry.get_approval(approval_id)
     if not existing_record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
-    remember = takes_rule_offer(
-        request, existing_record, approving=normalized_decision == "approve", allow_always=bool(req.allow_always)
-    )
+    remember = takes_rule_offer(request, existing_record, normalized_decision, bool(req.allow_always))
 
     # JIT Dual Verification Gate Assertion: Prevent TOCTOU asset tampering before approval resolution
     if normalized_decision == "approve" and isinstance(existing_record.payload, dict):

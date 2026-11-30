@@ -378,7 +378,7 @@ Protocol-first architecture with strict framework-business separation.
 | `retry.py` | `retry_failed_task` — the single manual-retry implementation (reset, CAS to READY, audit event, double-submit lock) shared by the dispatcher and the orchestrator tool |
 | `dispatcher_zombie.py` | Zombie detection, heartbeat monitoring, scheduled wakeup, and startup orphan rescue mixin (its loop sleeps end on stop) |
 | `diagnostics.py` | Task diagnostic framework — DTOs, DiagnosticRule Protocol, DiagnosticEngine |
-| `kanban_agent_tools.py` | Facade — `create_kanban_tools` factory, shared helpers (`_parse_until`, `get_worker_lifecycle_guidance`), routes to worker/orchestrator sub-modules |
+| `kanban_agent_tools.py` | Facade — `create_kanban_tools` factory, shared helpers (`_parse_until`; `_until_example`, the future time an unreadable `until` is answered with; `get_worker_lifecycle_guidance`), routes to worker/orchestrator sub-modules |
 | `_worker_tools.py` | Worker-scoped LLM tools (6 tools: show/complete/block/heartbeat/comment/attach) with ownership enforcement |
 | `_add_task_tool.py` | `build_add_task_tool`: the `kanban_add_task` LLM tool (idempotency key, dependencies, per-task skills and model); announces every reply to the chat stream through `announce_tool_result`, which is where the message's task card and the error mark on a refused call's step are read from |
 | `_orchestrator_tools.py` | Orchestrator-scoped LLM tools (6 tools: add_task/list_tasks/unblock/cancel_task/retry_task/revise_plan) for task lifecycle management; `add_task` comes from `_add_task_tool.py` |

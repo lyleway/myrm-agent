@@ -1,7 +1,7 @@
 """Integration tests for MCP vault handler injection chain.
 
 Verifies the full injection path:
-factory.py → MCPServerConfig.model_copy → session_actor → process_session_tools
+factory.py → MCPServerConfig.model_copy → oversized_handler_scope (set per call by the caller) → process_session_tools
 
 Key paths tested WITHOUT mocking:
 - build_mcp_vault_handler creates a real handler that writes to ArtifactVault
@@ -80,48 +80,15 @@ class TestVaultHandlerInjectionChain:
         assert tail_text[-30:] in result
         assert "chars omitted" in result
 
-    def test_handler_with_process_session_tools(self, tmp_path: Path) -> None:
-        """Verify oversized_result_handler flows through process_session_tools."""
-        from unittest.mock import MagicMock
-
-        from langchain_core.tools import BaseTool
-        from myrm_agent_harness.toolkits.mcp.agent import MCPAgent
-
-        from app.ai_agents.general_agent.mcp_vault_handler import build_mcp_vault_handler
-
-        handler = build_mcp_vault_handler(str(tmp_path))
-
-        big_output = "Z" * 150_000
-
-        async def big_fn(*args: object, **kwargs: object) -> str:
-            return big_output
-
-        tool = MagicMock(spec=BaseTool)
-        tool.name = "big_tool"
-        tool.description = "Returns large data"
-        tool.coroutine = big_fn
-        tool.metadata = {}
-
-        processed = MCPAgent.process_session_tools(
-            [tool],
-            server_name="test_srv",
-            tool_include=None,
-            tool_exclude=None,
-            execute_timeout=30.0,
-            max_output_chars=100_000,
-            oversized_result_handler=handler,
-        )
-
-        assert len(processed) == 1
-
     @pytest.mark.asyncio
     async def test_wrapped_tool_vaults_oversized_result(self, tmp_path: Path) -> None:
-        """Full chain: process_session_tools → invoke → vault spill → verify stored."""
+        """Full chain: process_session_tools → handler scope → invoke → vault spill → verify stored."""
         from unittest.mock import MagicMock
 
         from langchain_core.tools import BaseTool
         from myrm_agent_harness.agent.artifacts.vault import ArtifactVault
         from myrm_agent_harness.toolkits.mcp.agent import MCPAgent
+        from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 
         from app.ai_agents.general_agent.mcp_vault_handler import build_mcp_vault_handler
 
@@ -144,10 +111,10 @@ class TestVaultHandlerInjectionChain:
             tool_exclude=None,
             execute_timeout=30.0,
             max_output_chars=100_000,
-            oversized_result_handler=handler,
         )
 
-        result = await processed[0].coroutine()
+        with oversized_handler_scope(handler):
+            result = await processed[0].coroutine()
         assert isinstance(result, str)
         assert "vault://" in result
         assert "file_read_tool" in result
@@ -206,6 +173,7 @@ class TestVaultHandlerNegativePaths:
 
         from langchain_core.tools import BaseTool
         from myrm_agent_harness.toolkits.mcp.agent import MCPAgent
+        from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 
         from app.ai_agents.general_agent.mcp_vault_handler import build_mcp_vault_handler
 
@@ -227,10 +195,10 @@ class TestVaultHandlerNegativePaths:
             tool_exclude=None,
             execute_timeout=30.0,
             max_output_chars=100_000,
-            oversized_result_handler=handler,
         )
 
-        result = await processed[0].coroutine()
+        with oversized_handler_scope(handler):
+            result = await processed[0].coroutine()
         assert isinstance(result, str)
         assert "small result" in result
         assert "vault://" not in result

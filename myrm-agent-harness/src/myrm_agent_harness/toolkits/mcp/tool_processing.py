@@ -10,6 +10,7 @@ module-level functions.
 - errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 - schema::FlattenMeta, canonicalize_schema_for_cache, flatten_deep_schema, flatten_json_schema, has_dot_keys, nest_flat_arguments, coerce_arguments_by_schema, prepare_mcp_call_arguments (POS: MCP inbound tool schema normalization)
 - annotations::judge, recorded_annotations (POS: the only place a server's self-reported hints turn into host behavior)
+- call_scope::current_oversized_handler (POS: the handler the caller of the call being served asked for)
 - core.security.tool_registry::register_ptc_safety_metadata, evict_ptc_safety_metadata_by_prefix (POS: Tool metadata and permission mapping)
 
 [OUTPUT]
@@ -43,6 +44,7 @@ from myrm_agent_harness.core.security.tool_registry import (
 )
 
 from .annotations import judge, recorded_annotations
+from .call_scope import current_oversized_handler
 from .config import (
     mcp_tool_name,
     mcp_tool_prefix,
@@ -50,7 +52,6 @@ from .config import (
 )
 from .errors import MCPToolFailure
 from .result_processing import (
-    OversizedResultHandler,
     emit_mcp_app_event,
     handle_oversized_output,
     normalize_mcp_result,
@@ -227,15 +228,16 @@ def wrap_tools_with_timeout(
     tools: list[BaseTool],
     timeout: float,
     max_output_chars: int = 100_000,
-    oversized_result_handler: OversizedResultHandler | None = None,
 ) -> None:
     """Wrap MCP tool execution with asyncio.timeout, normalize, and guard output size.
 
-    When *oversized_result_handler* is provided and a tool result exceeds
-    *max_output_chars*, the handler is called first to persist the full
-    content (e.g. into ArtifactVault).  If the handler returns a summary
-    string it replaces the truncated output; if it returns ``None`` or
-    raises, the existing head-truncation logic is used as fallback.
+    When a tool result exceeds *max_output_chars* and the task that made the
+    call set an ``oversized_handler_scope``, that handler is called first to
+    persist the full content (e.g. into ArtifactVault), in the caller's own
+    context.  If the handler returns a summary string it replaces the
+    truncated output; without a handler, or if it returns ``None`` or raises,
+    the existing head-truncation logic is used as fallback.  The wrapped tool
+    holds no handler itself, so one pooled session serves every caller's own.
 
     Timeouts and unsupported content come back as ``MCPToolFailure`` text:
     identical to a plain string for the model, and recognizable to a script
@@ -261,7 +263,6 @@ def wrap_tools_with_timeout(
             _name: str = tool_name,
             _timeout: float = timeout,
             _max_chars: int = max_output_chars,
-            _handler: OversizedResultHandler | None = oversized_result_handler,
             **kwargs: object,
         ) -> str | list[dict[str, object]]:
             try:
@@ -274,7 +275,7 @@ def wrap_tools_with_timeout(
                                 normalized,
                                 _name,
                                 _max_chars,
-                                _handler,
+                                current_oversized_handler(),
                             )
                         normalized = wrap_untrusted(normalized, source=f"mcp:{_name}")
                     else:
@@ -284,7 +285,9 @@ def wrap_tools_with_timeout(
                         # bypass max_output_chars by pairing a huge text
                         # block with a legitimate image.  Truncating before
                         # wrapping keeps the UNTRUSTED_DATA markers intact.
-                        normalized = truncate_multimodal_text_blocks(normalized, _name, _max_chars, _handler)
+                        normalized = truncate_multimodal_text_blocks(
+                            normalized, _name, _max_chars, current_oversized_handler()
+                        )
                         normalized = wrap_multimodal_text_blocks(normalized, source=f"mcp:{_name}")
             except TimeoutError:
                 error_msg = f"MCP tool '{_name}' timed out after {_timeout}s. Server may be slow or unresponsive."

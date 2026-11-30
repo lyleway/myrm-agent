@@ -2,11 +2,11 @@
 
 /**
  * [INPUT] ./CronDeliveryEditors::EditorProps (POS: 任务详情编辑器共用 props), @/services/cron::updateCronJob (POS: 任务字段更新)
- * [OUTPUT] CooldownEditor / MaxFiresEditor / ExpiresAtEditor / SkipIfActiveEditor / RunRetentionEditor: 冷却时间、最大执行次数、过期时间、重叠跳过与运行记录保留的编辑器
+ * [OUTPUT] CooldownEditor / MaxFiresEditor / ExpiresAtEditor / SkipIfActiveEditor / RunRetentionEditor: 冷却时间、最大执行次数、过期时间（保存前拒绝已过去的时间）、重叠跳过与运行记录保留的编辑器
  * [POS] 任务详情里限定执行频率与生命周期的几项高级选项，各自保存到 per-job 字段。
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Timer, Hash, CalendarClock, Archive, ShieldCheck } from 'lucide-react';
 import { EditorToggle } from './EditorToggle';
@@ -17,12 +17,25 @@ import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from 'sonner';
 import { updateCronJob } from '@/services/cron';
 
+/**
+ * Applies `apply` when `source` differs from the previous render's, so an editor's state follows its task while
+ * keeping what the user typed until the task itself changes. It runs during render rather than in an effect: the
+ * new value lands in the same commit as the change, so no frame paints the old one.
+ */
+function useWhenChanged<T>(source: T, apply: (next: T) => void): void {
+  const [seen, setSeen] = useState(source);
+  if (!Object.is(seen, source)) {
+    setSeen(source);
+    apply(source);
+  }
+}
+
 export function CooldownEditor({ job, onUpdated }: EditorProps) {
   const t = useTranslations('cron');
   const [value, setValue] = useState(job.cooldown_seconds);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => setValue(job.cooldown_seconds), [job.cooldown_seconds]);
+  useWhenChanged(job.cooldown_seconds, setValue);
 
   const handleSave = async () => {
     setSaving(true);
@@ -68,12 +81,12 @@ export function MaxFiresEditor({ job, onUpdated }: EditorProps) {
   const [value, setValue] = useState(job.max_fires ?? 100);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    setEnabled(job.max_fires != null);
-    if (job.max_fires != null) {
-      setValue(job.max_fires);
+  useWhenChanged(job.max_fires, (limit) => {
+    setEnabled(limit != null);
+    if (limit != null) {
+      setValue(limit);
     }
-  }, [job.max_fires]);
+  });
 
   const handleToggle = async () => {
     if (enabled) {
@@ -147,12 +160,12 @@ export function ExpiresAtEditor({ job, onUpdated }: EditorProps) {
   const [value, setValue] = useState(job.expires_at?.slice(0, 16) ?? '');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    setEnabled(job.expires_at != null);
-    if (job.expires_at) {
-      setValue(job.expires_at.slice(0, 16));
+  useWhenChanged(job.expires_at, (expiresAt) => {
+    setEnabled(expiresAt != null);
+    if (expiresAt) {
+      setValue(expiresAt.slice(0, 16));
     }
-  }, [job.expires_at]);
+  });
 
   const handleToggle = async () => {
     if (enabled) {
@@ -176,9 +189,16 @@ export function ExpiresAtEditor({ job, onUpdated }: EditorProps) {
     if (!value) {
       return;
     }
+    const expiresAt = new Date(value);
+    // The backend refuses an expiry that has passed (the task would end before it ever ran); naming it here keeps the
+    // generic failure message for the saves that fail for another reason.
+    if (expiresAt.getTime() <= Date.now()) {
+      toast.error(t('expiresAtPast'));
+      return;
+    }
     setSaving(true);
     try {
-      await updateCronJob(job.id, { expires_at: new Date(value).toISOString() });
+      await updateCronJob(job.id, { expires_at: expiresAt.toISOString() });
       onUpdated();
       toast.success(t('expiresAtUpdated'));
     } catch {
@@ -222,7 +242,7 @@ export function SkipIfActiveEditor({ job, onUpdated }: EditorProps) {
   const [enabled, setEnabled] = useState(job.skip_if_active);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => setEnabled(job.skip_if_active), [job.skip_if_active]);
+  useWhenChanged(job.skip_if_active, setEnabled);
 
   const handleToggle = async () => {
     const next = !enabled;
@@ -259,7 +279,7 @@ export function RunRetentionEditor({ job, onUpdated }: EditorProps) {
   const [value, setValue] = useState(job.run_retention_days);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => setValue(job.run_retention_days), [job.run_retention_days]);
+  useWhenChanged(job.run_retention_days, setValue);
 
   const handleSave = async () => {
     setSaving(true);

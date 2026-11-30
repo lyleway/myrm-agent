@@ -7572,6 +7572,7 @@
     "expiresAtDesc": "任务将在此时间后自动停用",
     "expiresAtUpdated": "过期时间已更新",
     "expiresAtCleared": "过期时间已移除",
+    "expiresAtPast": "该时间已经过去，请选择一个未来的时间。",
     "expiresAtNever": "永不",
     "sessionTargetLabel": "会话模式",
     "sessionTargetDesc": "选择每次执行使用独立会话还是主对话会话",

@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from myrm_agent_harness.core.context_vars import user_timezone_var
 from myrm_agent_harness.toolkits.cron.blueprint_job_spec import BlueprintJobSpec
+from myrm_agent_harness.toolkits.cron.cron_agent_timezone import iso_example, parse_local_datetime
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
 from myrm_agent_harness.toolkits.cron.types import CronJob, Schedule, ScheduleKind
 from tests.support.cron_manager_stack import ManagerStack, make_manager_stack
@@ -335,3 +337,26 @@ class TestACronExpressionKeepsTheMinimumGap:
         out = await _call(stack, action="add", prompt="spam", every_minutes=1, recurring_confirmed=True)
 
         assert out == "every_minutes must be >= 5. For one-time tasks use 'at' instead."
+
+
+class TestTheExampleAMalformedTimeIsAnsweredWith:
+    NOW = datetime(2031, 6, 15, 9, 0, 30, 999_999, tzinfo=UTC)
+
+    def test_it_is_the_moment_a_day_ahead_in_both_spellings(self) -> None:
+        assert iso_example(self.NOW) == "'2031-06-16T09:00:30' or '2031-06-16T09:00:30+00:00'"
+
+    def test_a_clock_in_another_zone_is_read_as_the_same_instant(self) -> None:
+        shanghai_evening = datetime(2031, 6, 15, 23, 30, tzinfo=ZoneInfo(SHANGHAI))  # 15:30 UTC
+
+        assert iso_example(shanghai_evening) == "'2031-06-16T15:30:00' or '2031-06-16T15:30:00+00:00'"
+
+    @pytest.mark.parametrize("zone", [None, SHANGHAI, NEW_YORK, "Pacific/Kiritimati", "Etc/GMT+12"])
+    def test_both_spellings_are_in_the_future_whatever_zone_reads_them(self, zone: str | None) -> None:
+        for spelling in iso_example(self.NOW).split(" or "):
+            assert parse_local_datetime(spelling.strip("'"), zone) > self.NOW + timedelta(hours=9)
+
+    def test_the_refusal_of_an_unreadable_time_carries_the_example(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"not an ISO 8601 date-time; use '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}' or "
+        ):
+            parse_local_datetime("tomorrow at nine", None)

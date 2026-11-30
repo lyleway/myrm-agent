@@ -5,7 +5,7 @@
 - app.database.factory::acquire_write_lock (POS: 事务起始处获取 SQLite 写锁，供读后写的工作单元使用)
 - app.services.approvals.outbound_draft::finalize_outbound_draft (POS: 被扣留回复定案后的发送/释放/收尾)
 - app.services.approvals.chat_peer_card::push_approval_card_to_chat_peer (POS: 把审批卡推给 IM 会话的对端)
-- app.services.approvals.external_agent_permission::ACTION_TYPE, RULE_OFFER_KEY, RULE_GRANTED_KEY, pending_permission_answers (POS: 外部 Agent 权限请求的决定交还给等待它的回合，及其常驻规则的提议与授予)
+- app.services.approvals.external_agent_permission::ACTION_TYPE, pending_permission_answers, settled_payload (POS: 外部 Agent 权限请求的决定交还给等待它的回合，及决定后的 payload（编辑、理由、常驻规则的授予）)
 - app.services.skills.growth.constants::GROWTH_ACTION_TYPES, is_background_growth_approval (POS: growth draft 分流 SSOT)
 - app.core.notifications.approval_card::build_approval_card (POS: 审批卡文案，按发送路由决定是否带按钮)
 - app.core.channel_bridge.locale_provider::resolve_user_locale (POS: 所有者的语言偏好)
@@ -22,7 +22,7 @@ outbound_draft 不推：它只由所有者决定，所有者收到的是通知�
 outbound_draft 的定案（WebUI/IM 按钮/`/draft`/批量/TTL）统一在此收口：状态提交后调用 finalize_outbound_draft。
 外部 Agent 的权限请求（external_agent_permission）同样在此收口：任何入口决定后，把裁决交给等待它的回合并广播 APPROVAL_RESOLVED，
 让别的设备上打开的审批卡关闭；回合先结束（停止、超时）的请求由 withdraw 关闭。
-批准时 `remember=True` 且该请求提议过常驻规则（payload 带 rule_offer），才在 payload 记下 rule_granted：授予只来自这一步，
+决定后的 payload（编辑、理由、常驻规则的授予）由 `settled_payload` 定：授予只来自批准时 `remember=True` 且该请求提议过规则，
 edited_payload 写不进 rule_offer / rule_granted（仲裁器读回 rule_granted 才落规则）。
 定案是读后写（resolve_approval、TTL 清理），事务起始先取 SQLite 写锁：并发的定案只有一方生效，另一方等待后读到已定案状态
 （resolve_approval 返回 None），不会重复发送；等锁最多一个 busy_timeout，超时才以 "database is locked" 失败。续跑时结算的浏览器接管审批同样逐条走 resolve_approval。
@@ -40,13 +40,7 @@ from app.database.factory import acquire_write_lock
 from app.database.models.approval import ApprovalRecord
 from app.services.approvals.chat_peer_card import push_approval_card_to_chat_peer
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
-from app.services.approvals.external_agent_permission import (
-    DECISION_NOTE_CHARS,
-    DECISION_NOTE_KEY,
-    RULE_GRANTED_KEY,
-    RULE_OFFER_KEY,
-    pending_permission_answers,
-)
+from app.services.approvals.external_agent_permission import pending_permission_answers, settled_payload
 from app.services.approvals.outbound_draft import finalize_outbound_draft
 from app.services.event.app_event_bus import AppEvent, AppEventType, get_event_bus
 from app.services.skills.growth.constants import GROWTH_ACTION_TYPES, is_background_growth_approval
@@ -229,21 +223,13 @@ class ApprovalRegistry:
             record.status = "APPROVED" if decision == "approve" else "REJECTED"
             record.resolved_at = datetime.now(timezone.utc)
 
-            is_agent_permission = record.action_type == EXTERNAL_AGENT_PERMISSION
-            if edited_payload and is_agent_permission:
-                # The offer is what the request made and the grant is what the person said; neither is an edit's to set.
-                edited_payload = {k: v for k, v in edited_payload.items() if k not in (RULE_OFFER_KEY, RULE_GRANTED_KEY)}
-            if edited_payload:
+            if record.action_type == EXTERNAL_AGENT_PERMISSION:
+                record.payload = settled_payload(
+                    record.payload, edited_payload, comment=comment, grant=remember and record.status == "APPROVED"
+                )
+            elif edited_payload:
                 # Merge the edited fields into the original payload
-                new_payload = dict(record.payload)
-                new_payload.update(edited_payload)
-                record.payload = new_payload
-
-            note = (comment or "").strip()[:DECISION_NOTE_CHARS]
-            if note and is_agent_permission:
-                record.payload = {**record.payload, DECISION_NOTE_KEY: note}
-            if remember and is_agent_permission and record.status == "APPROVED" and RULE_OFFER_KEY in record.payload:
-                record.payload = {**record.payload, RULE_GRANTED_KEY: True}
+                record.payload = {**record.payload, **edited_payload}
 
             await db.commit()
             await db.refresh(record)

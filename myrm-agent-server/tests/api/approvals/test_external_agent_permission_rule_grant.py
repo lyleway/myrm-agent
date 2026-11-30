@@ -158,15 +158,15 @@ def test_only_taking_the_offer_of_an_agents_permission_request_is_judged_by_wher
     """One test for the table: each case would otherwise pay the database fixture of this directory."""
     remote = _request("remote_exposed")
 
-    assert not takes_rule_offer(remote, _record("tool_call"), approving=True, allow_always=True)
-    assert not takes_rule_offer(remote, _record(ACTION_TYPE), approving=True, allow_always=False)
-    assert not takes_rule_offer(remote, _record(ACTION_TYPE), approving=False, allow_always=True)
+    assert not takes_rule_offer(remote, _record("tool_call"), decision="approve", allow_always=True)
+    assert not takes_rule_offer(remote, _record(ACTION_TYPE), decision="approve", allow_always=False)
+    assert not takes_rule_offer(remote, _record(ACTION_TYPE), decision="deny", allow_always=True)
 
 
 def test_a_standing_allow_is_given_over_the_persons_own_machine_and_refused_over_any_other_connection() -> None:
-    assert takes_rule_offer(_request("local_trusted"), _record(ACTION_TYPE), approving=True, allow_always=True)
+    assert takes_rule_offer(_request("local_trusted"), _record(ACTION_TYPE), decision="approve", allow_always=True)
 
     for zone in ("remote_exposed", "no_such_zone", None):
         with pytest.raises(StandardHTTPException) as refused:
-            takes_rule_offer(_request(zone), _record(ACTION_TYPE), approving=True, allow_always=True)
+            takes_rule_offer(_request(zone), _record(ACTION_TYPE), decision="approve", allow_always=True)
         assert refused.value.status_code == 409, zone
