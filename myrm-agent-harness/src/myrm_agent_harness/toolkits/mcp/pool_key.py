@@ -54,11 +54,10 @@ KEYED_FIELDS: Final[tuple[str, ...]] = (
 # Objects built anew for every chat: keying on which object it is would stop all sharing, and the session keeps the
 # one of the chat that created it. Whether one is set still decides what the session is: a provider takes over the
 # ``{{secret:..}}`` headers (``static_headers``) and is asked for the credentials of every request, a handler decides
-# what becomes of an oversized result or a question from the server. A session made by a caller that sets none (for
-# example a background sync) must not be handed to a chat that sets them, nor the other way round.
+# what becomes of a question from the server. A session made by a caller that sets none (for example a background
+# sync) must not be handed to a chat that sets them, nor the other way round.
 KEYED_BY_PRESENCE: Final[tuple[str, ...]] = (
     "auth_provider",
-    "oversized_result_handler",
     "elicitation_handler",
 )
 
@@ -69,6 +68,9 @@ UNKEYED_FIELDS: Final[Mapping[str, str]] = {
     ),
     "cache_ttl_seconds": "Result-cache policy of the tool wrapper in front of the session; the session never reads it.",
     "cacheable_tools": "Result-cache policy of the tool wrapper in front of the session; the session never reads it.",
+    "oversized_result_handler": (
+        "Resolved per call from the context of the caller (``call_scope``); the session never holds one."
+    ),
 }
 
 _HTTP_TYPES: Final = frozenset({"sse", "streamable_http"})

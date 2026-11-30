@@ -240,7 +240,10 @@ class MCPConfig(BaseModel):
     oversized_result_handler: object | None = Field(
         default=None,
         exclude=True,
-        description="Callback to persist oversized MCP tool outputs (business layer injects)",
+        description=(
+            "Callback to persist the oversized MCP tool outputs of the calls made with this config "
+            "(business layer injects); applied per call, never held by the shared session"
+        ),
     )
     elicitation_handler: object | None = Field(
         default=None,

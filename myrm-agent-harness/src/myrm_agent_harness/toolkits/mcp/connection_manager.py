@@ -286,7 +286,6 @@ class MCPConnectionManager:
                 host_serial=getattr(cfg, "host_serial", False),
                 keepalive_interval=getattr(cfg, "keepalive_interval", None),
                 auth_provider=getattr(cfg, "auth_provider", None),
-                oversized_result_handler=getattr(cfg, "oversized_result_handler", None),
                 elicitation_handler=getattr(cfg, "elicitation_handler", None),
                 actor_resolver=self._make_actor_resolver(config, cfg.name),
                 auth_state=self.auth_state_for(cfg.name),

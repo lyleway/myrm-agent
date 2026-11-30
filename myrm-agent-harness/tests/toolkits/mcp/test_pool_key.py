@@ -61,7 +61,6 @@ _KEYED: dict[str, tuple[dict[str, object], dict[str, object]]] = {
 # Each per-chat object: two different objects of it.
 _PER_CHAT_OBJECTS: dict[str, tuple[object, object]] = {
     "auth_provider": (_Provider(), _Provider()),
-    "oversized_result_handler": (_handler_a, _handler_b),
     "elicitation_handler": (_handler_a, _handler_b),
 }
 
@@ -71,6 +70,7 @@ _UNKEYED: dict[str, dict[str, object]] = {
     "required_secrets": {"required_secrets": ["TOKEN"]},
     "cache_ttl_seconds": {"cache_ttl_seconds": 60},
     "cacheable_tools": {"cacheable_tools": ["read"]},
+    "oversized_result_handler": {"oversized_result_handler": _handler_a},
 }
 
 
