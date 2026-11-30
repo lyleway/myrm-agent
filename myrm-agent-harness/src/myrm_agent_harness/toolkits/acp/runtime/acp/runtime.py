@@ -15,7 +15,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, and the agent is not older than the host speaks to)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, launch_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.acp.stalled_agent::cancel_session, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
 
@@ -38,7 +38,8 @@ A refused login (JSON-RPC ``auth_required``) ends the turn as ``AUTH_FAILED`` wi
 A silent agent (one long tool call) is reported as still working at a fixed interval, as ``CliRuntime`` does. A turn that
 cannot start the agent ends with the error the refusal carries (``startup``): a missing ACP SDK (the optional ``acp``
 extra) is a ``BACKEND_NOT_FOUND`` error that says how to install it, an agent older than the floor of its contract is
-a ``PROCESS_CRASHED`` error that is not retryable and says which version is needed.
+a ``PROCESS_CRASHED`` error that is not retryable and says which version is needed, and so is a Windows batch file
+that cannot be given an argument as it is.
 
 The MCP servers of a turn are handed over when the session is opened; an HTTP server goes only to an agent that
 advertised ``mcpCapabilities.http``, and a turn on a session that runs without a server opens with an
@@ -76,6 +77,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_C
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, leave_transport
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
+    launch_argv,
     require_acp_sdk,
     require_supported_version,
 )
@@ -314,10 +316,10 @@ class AcpRuntime(BaseRuntime):
         # AcpCallbackHandler implements the acp.Client callbacks used here
         # (permission/session/file); terminal & elicitation callbacks are never
         # invoked because the connection declares terminal=False.
+        argv = launch_argv(command, launch.args, safe_env)
         ctx = spawn_agent_process(
             self._handler,  # type: ignore[arg-type]
-            command,
-            *launch.args,
+            *argv,
             env=safe_env,
             cwd=self._workspace,
         )

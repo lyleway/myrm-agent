@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.acp.runtime import windows_launch
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig, RuntimeEventType
 from tests.toolkits.acp._stores import RecordingStore
@@ -70,6 +71,24 @@ class TestLaunch:
         assert [e.data["error"].code for e in errors] == [AcpErrorCode.BACKEND_NOT_FOUND]
         assert errors[0].data["error"].message == f"CLI executable not found: {command}"
         assert types_of(events)[-1] is RuntimeEventType.ERROR
+
+    @pytest.mark.asyncio
+    async def test_a_batch_file_that_would_read_the_prompt_as_commands_is_refused_with_its_reason(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(windows_launch, "IS_WIN", True)
+        agent = tmp_path / "agent.cmd"
+        agent.write_text("@echo off\r\n", encoding="utf-8")
+        runtime = CliRuntime("t", RuntimeConfig(backend_type="cli", command=str(agent)), workspace=str(tmp_path))
+
+        events = await run_turn(runtime, prompt="hi & echo pwned > pwned.txt")
+
+        (error,) = [e.data["error"] for e in errors_of(events)]
+        assert error.code is AcpErrorCode.PROCESS_CRASHED
+        assert error.retryable is False
+        assert error.message.startswith("agent.cmd is a batch file and cmd.exe would read '&', '>'")
+        assert types_of(events)[-1] is RuntimeEventType.ERROR
+        assert not (tmp_path / "pwned.txt").exists()
 
     @pytest.mark.asyncio
     async def test_a_missing_working_directory_is_not_taken_for_a_missing_cli(
