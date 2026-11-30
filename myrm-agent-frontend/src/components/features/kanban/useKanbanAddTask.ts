@@ -12,6 +12,7 @@
  * [POS]
  * 看板新增任务表单逻辑层。管理标题/描述/依赖/技能/超时/工作目录/其余仓库等表单状态，封装提交和重置操作。
  * 交给外部 Agent 的任务由它自带的模型与回合运行，所以提交时不带 Agent、模型、目标模式与额外技能。
+ * 该 Agent 无人询问地做事（完全自主）只在创建时随任务提交一次，且只对用户选定的那个 Agent 有效：换一个 Agent 就回到先询问。
  * 服务端拒绝某个文件夹时，提示直接说明原因（过宽、受保护、不存在、重复、太多、缺工作目录），表单内容保留。
  */
 'use client';
@@ -19,7 +20,7 @@
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import type { TaskStatus } from '@/services/kanban';
+import type { ExternalPermissionMode, TaskStatus } from '@/services/kanban';
 import { createTask } from '@/services/kanban';
 import { isRiskHeldError } from '@/services/riskHeldToast';
 import { parseRepoLines, repoIssueMessageKey } from '@/lib/kanban/kanbanRepos';
@@ -50,9 +51,16 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
   const [newTaskRepos, setNewTaskRepos] = useState('');
   const [newTaskGoalMode, setNewTaskGoalMode] = useState(false);
   const [newTaskGoalMaxTurns, setNewTaskGoalMaxTurns] = useState<number | null>(null);
-  const [newTaskExternalAgent, setNewTaskExternalAgent] = useState('');
+  const [newTaskExternalAgent, setExternalAgent] = useState('');
+  const [newTaskExternalMode, setNewTaskExternalMode] = useState<ExternalPermissionMode>('safe');
   const [newTaskRequireApproval, setNewTaskRequireApproval] = useState(false);
   const [newTaskAttachments, setNewTaskAttachments] = useState<KanbanAttachment[]>([]);
+
+  // Full Autonomy was agreed to for one particular agent, so choosing another one starts over at asking first.
+  const setNewTaskExternalAgent = useCallback((name: string) => {
+    setExternalAgent(name);
+    setNewTaskExternalMode('safe');
+  }, []);
 
   const toggleDep = (taskId: string) => {
     setSelectedDeps((prev) => (prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]));
@@ -75,7 +83,8 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     setNewTaskRepos('');
     setNewTaskGoalMode(false);
     setNewTaskGoalMaxTurns(null);
-    setNewTaskExternalAgent('');
+    setExternalAgent('');
+    setNewTaskExternalMode('safe');
     setNewTaskRequireApproval(false);
     setNewTaskAttachments([]);
   }, []);
@@ -106,6 +115,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
         agent_id: onExternalAgent ? undefined : newTaskAgentId || undefined,
         model_override: onExternalAgent ? undefined : newTaskModelOverride || undefined,
         external_agent: newTaskExternalAgent || undefined,
+        external_permission_mode: onExternalAgent && newTaskExternalMode === 'allow_all' ? 'allow_all' : undefined,
         max_runtime_seconds: newTaskMaxRuntime ?? undefined,
         goal_mode: onExternalAgent ? undefined : newTaskGoalMode || undefined,
         goal_max_turns: onExternalAgent ? undefined : (newTaskGoalMaxTurns ?? undefined),
@@ -147,6 +157,7 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     newTaskGoalMode,
     newTaskGoalMaxTurns,
     newTaskExternalAgent,
+    newTaskExternalMode,
     newTaskRequireApproval,
     newTaskAttachments,
     selectedDeps,
@@ -191,6 +202,8 @@ export function useKanbanAddTask({ boardId, onCreated }: UseKanbanAddTaskOptions
     setNewTaskGoalMaxTurns,
     newTaskExternalAgent,
     setNewTaskExternalAgent,
+    newTaskExternalMode,
+    setNewTaskExternalMode,
     newTaskRequireApproval,
     setNewTaskRequireApproval,
     newTaskAttachments,

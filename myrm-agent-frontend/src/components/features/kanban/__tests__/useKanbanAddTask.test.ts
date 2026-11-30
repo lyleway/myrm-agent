@@ -121,6 +121,95 @@ describe('useKanbanAddTask executor', () => {
   });
 });
 
+describe('useKanbanAddTask permission mode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    createTaskMock.mockResolvedValue({} as Awaited<ReturnType<typeof createTask>>);
+  });
+
+  function startExternalTask(result: ReturnType<typeof setup>['result']) {
+    act(() => {
+      result.current.setAddingColumn('ready');
+      result.current.setNewTaskTitle('Fix the retry');
+      result.current.setNewTaskExternalAgent('claude');
+    });
+  }
+
+  async function submit(result: ReturnType<typeof setup>['result']) {
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+    return createTaskMock.mock.calls[0][1];
+  }
+
+  it('sends no mode for an external agent task, so the server keeps asking first', async () => {
+    const { result } = setup();
+    startExternalTask(result);
+
+    expect(result.current.newTaskExternalMode).toBe('safe');
+    expect((await submit(result)).external_permission_mode).toBeUndefined();
+  });
+
+  it('sends Full Autonomy once it was chosen for the external agent', async () => {
+    const { result } = setup();
+    startExternalTask(result);
+    act(() => result.current.setNewTaskExternalMode('allow_all'));
+
+    expect(await submit(result)).toEqual(
+      expect.objectContaining({ external_agent: 'claude', external_permission_mode: 'allow_all' }),
+    );
+  });
+
+  it('starts over at asking first when another agent is chosen, because the person agreed for one agent only', () => {
+    const { result } = setup();
+    startExternalTask(result);
+    act(() => result.current.setNewTaskExternalMode('allow_all'));
+
+    act(() => result.current.setNewTaskExternalAgent('gemini'));
+
+    expect(result.current.newTaskExternalAgent).toBe('gemini');
+    expect(result.current.newTaskExternalMode).toBe('safe');
+  });
+
+  it('never sends Full Autonomy for a task that goes to the built-in worker', async () => {
+    const { result } = setup();
+    act(() => {
+      result.current.setAddingColumn('ready');
+      result.current.setNewTaskTitle('Fix the retry');
+      result.current.setNewTaskExternalMode('allow_all');
+    });
+
+    expect((await submit(result)).external_permission_mode).toBeUndefined();
+  });
+
+  it('keeps the choice when the server refuses the task, and asks first again once a task has been created', async () => {
+    createTaskMock.mockRejectedValueOnce(new Error('403'));
+    const { result } = setup();
+    startExternalTask(result);
+    act(() => result.current.setNewTaskExternalMode('allow_all'));
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+    expect(result.current.newTaskExternalMode).toBe('allow_all');
+
+    await act(async () => {
+      await result.current.handleAddTask();
+    });
+    expect(result.current.newTaskExternalMode).toBe('safe');
+  });
+
+  it('asks first again when the form is cancelled', () => {
+    const { result } = setup();
+    startExternalTask(result);
+    act(() => result.current.setNewTaskExternalMode('allow_all'));
+
+    act(() => result.current.resetAddForm());
+
+    expect(result.current.newTaskExternalMode).toBe('safe');
+  });
+});
+
 describe('useKanbanAddTask repositories', () => {
   beforeEach(() => {
     vi.clearAllMocks();

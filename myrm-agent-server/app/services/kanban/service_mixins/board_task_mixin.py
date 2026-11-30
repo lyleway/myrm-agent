@@ -29,6 +29,7 @@ from myrm_agent_harness.toolkits.kanban.protocols import (
 from myrm_agent_harness.toolkits.kanban.types import (
     BlockKind,
     BoardSettings,
+    ExternalPermissionMode,
     KanbanBoard,
     KanbanTask,
     TaskEdge,
@@ -174,6 +175,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         metadata_patch: dict[str, object] | None = None,
         external_agent: str | None = None,
         extra_repos: list[str] | None = None,
+        external_permission_mode: ExternalPermissionMode = "safe",
     ) -> KanbanTask:
         return await run_add_task(
             self._store,
@@ -199,6 +201,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
             metadata_patch,
             external_agent,
             extra_repos,
+            external_permission_mode,
             validate_agent_id=self._validate_agent_id,
             wake_dispatcher=self._wake_dispatcher,
         )

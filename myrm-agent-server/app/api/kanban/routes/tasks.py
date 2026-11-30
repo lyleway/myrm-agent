@@ -153,6 +153,7 @@ async def create_task(board_id: str, body: TaskCreate, request: Request) -> Task
             agent_id=body.agent_id,
             model_override=model_override,
             external_agent=body.external_agent,
+            external_permission_mode=body.external_permission_mode,
             max_retries=body.max_retries,
             depends_on=body.depends_on or None,
             extra_skill_ids=body.extra_skill_ids or None,

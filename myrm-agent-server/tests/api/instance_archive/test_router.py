@@ -131,6 +131,7 @@ def test_full_http_flow_from_export_to_queued_swap(client_for, source_state: Pat
         "executable",
         "reentry",
         "paused_jobs",
+        "autonomous_tasks_reset",
         "missing_paths",
         "unreadable_count",
         "identity_dropped",
@@ -138,6 +139,7 @@ def test_full_http_flow_from_export_to_queued_swap(client_for, source_state: Pat
     }  # the frontend `ImportReport` type
     assert report["created_at"] and report["counts"]["cron_jobs"] == 1
     assert report["paused_jobs"] == 1
+    assert report["autonomous_tasks_reset"] == 0
     assert report["unreadable_count"] == 0
     assert report["executable"]["scheduled_commands"] == 1
     assert client.get(base).json()["state"] == "staged"

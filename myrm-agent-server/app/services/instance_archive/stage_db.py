@@ -16,7 +16,9 @@ Runs at stage time while the live app is up, so grafting uses the current live
 schema. The archive is untrusted input: the scrub is re-applied here and every
 rule is enforced again regardless of what the exporter claimed. Result: the
 target's security posture and machine-bound secrets survive an import, imported
-scheduled jobs come up paused, and carried secrets are re-keyed to the target.
+scheduled jobs come up paused, imported board tasks come up asking first (the
+report counts those that had Full Autonomy), and carried secrets are re-keyed
+to the target.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from app.services.instance_archive.table_policy import (
     column_names,
     config_needs_reentry,
     config_row_policy,
+    count_autonomous_tasks,
     count_rows,
     delete_all_rows,
     open_sealed_config,
@@ -89,6 +92,7 @@ class StagedDbResult:
     executable: dict[str, int]
     reentry: tuple[str, ...]
     paused_jobs: int
+    autonomous_tasks_reset: int  # board tasks that had Full Autonomy; the scrub puts them back to asking first
     missing_paths: int
     identity_dropped: bool
     config_key_carried: bool
@@ -236,6 +240,7 @@ def prepare_staged_db(staged_db: Path, ctx: StageContext) -> StagedDbResult:
         _verify(conn, ctx.max_schema_version)
         existing = table_names(conn)
         incognito_chat_ids = web_incognito_chat_ids(conn)
+        autonomous_tasks_reset = count_autonomous_tasks(conn)
         scrub_sensitive_surface(conn)
         reentry = [f"table:{t}" for t, n in delete_all_rows(conn, SECRET_TABLES).items() if n]
         delete_all_rows(conn, HOST_BOUND_TABLES)
@@ -279,6 +284,7 @@ def prepare_staged_db(staged_db: Path, ctx: StageContext) -> StagedDbResult:
         executable={"scheduled_commands": scheduled_commands, "mcp_stdio_servers": mcp_commands},
         reentry=tuple(reentry),
         paused_jobs=paused_jobs,
+        autonomous_tasks_reset=autonomous_tasks_reset,
         missing_paths=missing_paths,
         identity_dropped=identity_dropped,
         config_key_carried=config_key_carried,

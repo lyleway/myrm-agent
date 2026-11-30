@@ -22,6 +22,7 @@ const report = (overrides: Partial<ImportReport> = {}): ImportReport => ({
   executable: {},
   reentry: [],
   paused_jobs: 0,
+  autonomous_tasks_reset: 0,
   missing_paths: 0,
   unreadable_count: 0,
   identity_dropped: false,
@@ -73,6 +74,18 @@ describe('ImportReportView', () => {
     renderReview(report());
 
     expect(screen.queryByText(/^incomplete/)).not.toBeInTheDocument();
+  });
+
+  it('says, with the number, that board tasks went back to asking first', () => {
+    renderReview(report({ autonomous_tasks_reset: 2 }));
+
+    expect(screen.getByText('autonomousTasksReset:2')).toBeInTheDocument();
+  });
+
+  it('stays quiet about board tasks when none had Full Autonomy', () => {
+    renderReview(report());
+
+    expect(screen.queryByText(/^autonomousTasksReset/)).not.toBeInTheDocument();
   });
 
   it('leaves the date out rather than showing a broken one', () => {

@@ -13,6 +13,8 @@
 Task lifecycle operations: add, update, delete, and bulk update with event publishing. A task runs either on the
 built-in worker (``agent_id``, ``model_override``, ``goal_mode`` shape that worker) or on an external agent of the user
 (``external_agent``, which brings its own model and loop), never both; the pairing is checked here, where every writer passes.
+How much that agent may do without asking (``external_permission_mode``) is fixed when the task is made, needs an
+external agent, and starts over at ``safe`` whenever the task is handed to another one.
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from collections.abc import Awaitable, Callable
 
 from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
 from myrm_agent_harness.toolkits.kanban.types import (
+    ExternalPermissionMode,
     KanbanTask,
     TaskEventKind,
     TaskPriority,
@@ -59,6 +62,13 @@ def _checked_external_agent(
     return name
 
 
+def _checked_permission_mode(mode: ExternalPermissionMode, *, external_agent: str | None) -> ExternalPermissionMode:
+    """``mode`` when it can apply: letting an agent act unasked means nothing on a task that names none."""
+    if mode != "safe" and external_agent is None:
+        raise ValueError("external_permission_mode needs an external_agent")
+    return mode
+
+
 async def add_task(
     store: SqlAlchemyKanbanStore,
     dispatchers: dict[str, KanbanDispatcher],
@@ -83,6 +93,7 @@ async def add_task(
     metadata_patch: dict[str, object] | None = None,
     external_agent: str | None = None,
     extra_repos: list[str] | None = None,
+    external_permission_mode: ExternalPermissionMode = "safe",
     *,
     validate_agent_id: ValidateAgentId,
     wake_dispatcher: WakeDispatcher,
@@ -90,6 +101,7 @@ async def add_task(
     external_agent = _checked_external_agent(
         external_agent, agent_id=agent_id, model_override=model_override, goal_mode=goal_mode
     )
+    external_permission_mode = _checked_permission_mode(external_permission_mode, external_agent=external_agent)
     if agent_id is not None:
         await validate_agent_id(agent_id)
 
@@ -127,6 +139,7 @@ async def add_task(
         agent_id=agent_id,
         model_override=model_override,
         external_agent=external_agent,
+        external_permission_mode=external_permission_mode,
         parent_task_id=parent_task_id,
         workspace_path=workspace_path,
         branch=branch,
@@ -212,7 +225,7 @@ async def update_task(
         if external_agent != task.external_agent:
             task.consecutive_failures = 0
             task.error = ""
-        task.external_agent = external_agent
+        task.set_external_agent(external_agent)
     # The pairing is judged on what the task will be, whichever of the fields the caller touched.
     task.external_agent = _checked_external_agent(
         task.external_agent, agent_id=task.agent_id, model_override=task.model_override, goal_mode=task.goal_mode

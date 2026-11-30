@@ -71,6 +71,8 @@ export default function KanbanColumnAddFooter({
     setNewTaskGoalMaxTurns,
     newTaskExternalAgent,
     setNewTaskExternalAgent,
+    newTaskExternalMode,
+    setNewTaskExternalMode,
     newTaskRequireApproval,
     setNewTaskRequireApproval,
     newTaskAttachments,
@@ -107,6 +109,7 @@ export default function KanbanColumnAddFooter({
           goalMode={newTaskGoalMode}
           goalMaxTurns={newTaskGoalMaxTurns}
           externalAgent={newTaskExternalAgent}
+          externalMode={newTaskExternalMode}
           requireApproval={newTaskRequireApproval}
           agents={agents}
           enabledModels={enabledModels}
@@ -126,6 +129,7 @@ export default function KanbanColumnAddFooter({
           onGoalModeChange={setNewTaskGoalMode}
           onGoalMaxTurnsChange={setNewTaskGoalMaxTurns}
           onExternalAgentChange={setNewTaskExternalAgent}
+          onExternalModeChange={setNewTaskExternalMode}
           onRequireApprovalChange={setNewTaskRequireApproval}
           onSubmit={handleAddTask}
           onCancel={resetAddForm}
