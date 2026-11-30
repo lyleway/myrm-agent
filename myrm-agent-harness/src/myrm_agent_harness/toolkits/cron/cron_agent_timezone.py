@@ -11,7 +11,7 @@ being edited, else the requester's zone, else UTC. A time that carries its own o
 [OUTPUT]
 - resolve_timezone: explicit zone, else inherited, else the requester's, as (error, zone name or None for UTC)
 - parse_local_datetime: ISO 8601 text to an aware datetime; a time without offset is read in the zone
-- iso_example: the two spellings of a time a day ahead that a refused ``at`` is answered with
+- iso_example: a time a day ahead in the zone, without and with an offset, that a refused ``at`` is answered with
 - zone_fields: the ``timezone`` and ``next_run_local`` entries of a task's JSON result
 
 [POS]
@@ -29,15 +29,15 @@ from myrm_agent_harness.core.context_vars import request_timezone
 from myrm_agent_harness.toolkits.cron.engine.parser import validate_timezone
 
 
-def iso_example(now: datetime | None = None) -> str:
-    """Two valid spellings of a time a day ahead, without and with an offset, for the reply to a malformed time.
+def iso_example(zone: str | None = None, *, now: datetime | None = None) -> str:
+    """Two spellings of the same time a day ahead, without and with an offset, for the reply to a malformed time.
 
     Taken from the clock because a date written into the text is a past one a few weeks later, and a model copies it.
-    A day ahead is still in the future when the time is read in any zone.
+    The offset-free spelling is *zone*'s own wall clock (UTC when None), so it exists even on a day clocks skip an hour.
     """
-    ahead = ((now or datetime.now(UTC)) + timedelta(days=1)).astimezone(UTC).replace(microsecond=0)
-    with_offset = ahead.isoformat()
-    return f"'{with_offset.removesuffix('+00:00')}' or '{with_offset}'"
+    ahead = ((now or datetime.now(UTC)) + timedelta(days=1)).replace(microsecond=0)
+    local = ahead.astimezone(ZoneInfo(zone) if zone else UTC)
+    return f"'{local.replace(tzinfo=None).isoformat()}' or '{local.isoformat()}'"
 
 
 def resolve_timezone(explicit: str, *, inherited: str | None = None) -> tuple[str | None, str | None]:
@@ -63,7 +63,7 @@ def parse_local_datetime(text: str, zone: str | None) -> datetime:
     try:
         parsed = datetime.fromisoformat(text.strip())
     except ValueError:
-        raise ValueError(f"not an ISO 8601 date-time; use {iso_example()}") from None
+        raise ValueError(f"not an ISO 8601 date-time; use {iso_example(zone)}") from None
     if parsed.tzinfo is not None:
         return parsed
     if zone is None:
