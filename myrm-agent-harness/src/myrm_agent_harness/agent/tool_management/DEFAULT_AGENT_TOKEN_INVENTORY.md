@@ -172,7 +172,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 
 | # | 工具名 | Token (tiktoken) | 来源文件 | 说明 |
 |---|--------|------------------:|----------|------|
-| 64 | kanban_add_task | 250 | `harness/toolkits/kanban/_orchestrator_tools.py` | 添加新任务（depends_on/优先级/技能/幂等） |
+| 64 | kanban_add_task | 250 | `harness/toolkits/kanban/_add_task_tool.py` | 添加新任务（depends_on/优先级/技能/幂等） |
 | 65 | kanban_list_tasks | 122 | `harness/toolkits/kanban/_orchestrator_tools.py` | 列出任务；可选 `include_stats`；`task_id` 单查 |
 | 66 | kanban_unblock | 111 | `harness/toolkits/kanban/_orchestrator_tools.py` | 解除 BLOCKED 任务 |
 | 67 | kanban_cancel_task | 75 | `harness/toolkits/kanban/_orchestrator_tools.py` | 取消任务（移入 ARCHIVED；运行中任务同时停止 worker） |
