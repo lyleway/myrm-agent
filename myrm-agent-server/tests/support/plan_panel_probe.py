@@ -3,7 +3,8 @@
 One real turn leaves a timeline in the page: every ``plan_update`` stream event, every change of the rows the plan
 panel lists (with whether the turn had ended by then), every read of the plan endpoint with what it answered, and every
 change of the open chat. The judgment here pairs the events with the panel, so a run proves that each plan the stream
-announced reached the user's panel before the turn ended, not only that the server stored it.
+announced reached the user's panel before the turn ended, and that the last one is still listed once the turn ended,
+not only that the server stored it.
 """
 
 from __future__ import annotations
@@ -260,16 +261,25 @@ def shown_in_turn(event: PlanEvent, panel: list[PanelRow]) -> PanelRow | None:
     return next((row for row in panel if row.at_ms >= event.at_ms and not row.ended and row.steps == event.steps), None)
 
 
+def settled_panel(turn: Turn) -> PanelRow | None:
+    """The panel as the page left it: the newest record, provided the turn had already ended by then."""
+    last = turn.panel[-1] if turn.panel else None
+    return last if last is not None and last.ended else None
+
+
 def timeline(turn: Turn) -> str:
-    """One line for the run log: which events reached the panel in time and how long each took."""
+    """One line for the run log: which events reached the panel in time, how long each took, whether the last stayed."""
     shown = [shown_in_turn(event, turn.panel) for event in turn.events]
     latencies = [None if row is None else row.at_ms - event.at_ms for event, row in zip(turn.events, shown, strict=True)]
+    settled = settled_panel(turn)
+    kept = settled is not None and bool(turn.events) and settled.steps == turn.events[-1].steps
     reads = [(read.at_ms, read.done_ms, read.status, read.revision) for read in turn.plan_reads]
     opened = [(chat.at_ms, chat.chat_id) for chat in turn.open_chats]
     return (
         f"chat={turn.chat_id} events={len(turn.events)} revisions={[event.revision for event in turn.events]} "
         f"event_at_ms={[event.at_ms for event in turn.events]} shown_in_turn={[row is not None for row in shown]} "
-        f"event_to_panel_ms={latencies} plan_reads(at,done,status,revision)={reads} open_chats={opened} width={turn.width}"
+        f"event_to_panel_ms={latencies} kept_after_turn={kept} plan_reads(at,done,status,revision)={reads} "
+        f"open_chats={opened} width={turn.width}"
     )
 
 
@@ -289,6 +299,18 @@ def check_turn(turn: Turn, plan: dict[str, object]) -> list[str]:
     )
     assert all(row.visible for row in shown if row is not None), (
         f"the panel listed the plan out of the user's sight (width={turn.width}): {shown}"
+    )
+
+    # The plan stays after the turn: nothing refreshes the page between the terminal event and this record, and an
+    # unfinished plan is the one the next turn still reads.
+    settled = settled_panel(turn)
+    assert settled is not None, f"the recorder never saw the turn end: {timeline(turn)} panel={turn.panel[-4:]}"
+    assert settled.steps == events[-1].steps, (
+        f"the panel no longer lists the last plan once the turn ended: {timeline(turn)} "
+        f"last_plan={events[-1].steps} panel_after_turn={settled}"
+    )
+    assert settled.visible, (
+        f"the panel listed the plan out of the user's sight once the turn ended (width={turn.width}): {settled}"
     )
 
     if len(events) < 2:

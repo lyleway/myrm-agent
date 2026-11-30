@@ -2,10 +2,22 @@
 
 from __future__ import annotations
 
+import socket
 from unittest.mock import patch
 
-from myrm_agent_harness.core.security.guards.ssrf import check_url, resolve_and_check
+import pytest
+
+from myrm_agent_harness.core.security.guards.ssrf import SSRFResult, async_validate_url_for_ssrf
 from myrm_agent_harness.utils.url_utils import is_blocked_ip
+
+_PUBLIC = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+
+
+def _answers(*addresses: str):
+    """``socket.getaddrinfo`` answering every name with the given addresses (the loop resolves through it)."""
+    return patch(
+        "socket.getaddrinfo", return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, 0)) for a in addresses]
+    )
 
 
 class TestIsBlockedIp:
@@ -97,109 +109,88 @@ class TestIsBlockedIp:
         assert is_blocked_ip("::ffff:8.8.8.8") is False
 
 
-class TestCheckUrl:
-    def test_valid_https(self) -> None:
-        v = check_url("https://example.com/path")
-        assert v.allowed is True
+class TestUrlPolicy:
+    """Scheme, host and address-literal rules of the one async validator."""
 
-    def test_valid_http(self) -> None:
-        v = check_url("http://example.com")
-        assert v.allowed is True
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://example.com/path",
+            "http://example.com",
+            "https://api.openai.com/v1/chat",
+            "http://198.18.0.1/proxy",  # fake-IP proxy range is exempt
+        ],
+    )
+    async def test_public_targets_are_safe(self, url: str) -> None:
+        with patch("socket.getaddrinfo", return_value=_PUBLIC):
+            assert (await async_validate_url_for_ssrf(url)).safe is True
 
-    def test_blocked_scheme_ftp(self) -> None:
-        v = check_url("ftp://example.com")
-        assert v.allowed is False
-        assert "scheme" in v.reason.lower()
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("url", ["ftp://example.com", "file:///etc/passwd", "javascript:alert(1)"])
+    async def test_scheme_outside_the_allowlist_is_blocked(self, url: str) -> None:
+        result = await async_validate_url_for_ssrf(url)
+        assert result.safe is False
+        assert "scheme" in result.error.lower()
 
-    def test_blocked_scheme_file(self) -> None:
-        v = check_url("file:///etc/passwd")
-        assert v.allowed is False
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://192.168.1.1/admin",
+            "http://127.0.0.1:8080",
+            "http://100.64.0.1/admin",  # CGNAT
+            "http://224.0.0.1/",  # multicast
+            "http://240.0.0.1/",  # reserved
+        ],
+    )
+    async def test_non_public_address_literals_are_blocked(self, url: str) -> None:
+        result = await async_validate_url_for_ssrf(url)
+        assert result.safe is False
+        assert "non-public" in result.error
 
-    def test_blocked_scheme_javascript(self) -> None:
-        v = check_url("javascript:alert(1)")
-        assert v.allowed is False
+    @pytest.mark.asyncio
+    async def test_missing_hostname_is_blocked(self) -> None:
+        result = await async_validate_url_for_ssrf("http://")
+        assert result.safe is False
+        assert "hostname" in result.error.lower()
 
-    def test_private_ip_in_url(self) -> None:
-        v = check_url("http://192.168.1.1/admin")
-        assert v.allowed is False
-        assert "private" in v.reason.lower() or "internal" in v.reason.lower()
-
-    def test_loopback_in_url(self) -> None:
-        v = check_url("http://127.0.0.1:8080")
-        assert v.allowed is False
-
-    def test_allowed_internal_host(self) -> None:
-        v = check_url("http://127.0.0.1:8080", allowed_internal_hosts=frozenset({"127.0.0.1"}))
-        assert v.allowed is True
-
-    def test_no_hostname(self) -> None:
-        v = check_url("http://")
-        assert v.allowed is False
-        assert "hostname" in v.reason.lower()
-
-    def test_domain_name_passes(self) -> None:
-        v = check_url("https://api.openai.com/v1/chat")
-        assert v.allowed is True
-
-    def test_malformed_url(self) -> None:
-        v = check_url("http://[invalid")
-        assert v.allowed is True or v.allowed is False  # should not crash
-
-    def test_cgnat_ip_blocked(self) -> None:
-        v = check_url("http://100.64.0.1/admin")
-        assert v.allowed is False
-        assert "private" in v.reason.lower() or "internal" in v.reason.lower()
-
-    def test_multicast_ip_blocked(self) -> None:
-        v = check_url("http://224.0.0.1/")
-        assert v.allowed is False
-
-    def test_fake_ip_allowed(self) -> None:
-        v = check_url("http://198.18.0.1/proxy")
-        assert v.allowed is True
-
-    def test_reserved_ip_blocked(self) -> None:
-        v = check_url("http://240.0.0.1/")
-        assert v.allowed is False
+    @pytest.mark.asyncio
+    async def test_malformed_url_is_judged_not_raised(self) -> None:
+        assert isinstance(await async_validate_url_for_ssrf("http://[invalid"), SSRFResult)
 
 
-class TestResolveAndCheck:
-    def test_allowed_internal_host_bypass(self) -> None:
-        v = resolve_and_check("localhost", allowed_internal_hosts=frozenset({"localhost"}))
-        assert v.allowed is True
+class TestResolution:
+    """What the validator makes of the addresses a name resolves to."""
 
-    @patch("socket.getaddrinfo", side_effect=__import__("socket").gaierror("mock DNS failure"))
-    def test_dns_failure(self, mock_getaddrinfo: object) -> None:
-        v = resolve_and_check("nonexistent.invalid")
-        assert v.allowed is False
-        assert "dns" in v.reason.lower()
+    @pytest.mark.asyncio
+    async def test_dns_failure_is_blocked(self) -> None:
+        with patch("socket.getaddrinfo", side_effect=socket.gaierror("mock DNS failure")):
+            result = await async_validate_url_for_ssrf("https://nonexistent.invalid")
+        assert result.safe is False
+        assert "dns" in result.error.lower()
 
-    @patch("socket.getaddrinfo", return_value=[(2, 1, 6, "", ("93.184.216.34", 0))])
-    def test_public_domain(self, mock_getaddrinfo: object) -> None:
-        v = resolve_and_check("example.com")
-        assert v.allowed is True
+    @pytest.mark.asyncio
+    async def test_public_resolution_is_safe_and_keeps_every_address(self) -> None:
+        with _answers("93.184.216.34", "1.1.1.1"):
+            result = await async_validate_url_for_ssrf("https://example.com")
+        assert result.safe is True
+        assert result.resolved_ips == ("93.184.216.34", "1.1.1.1")
 
-    @patch("socket.getaddrinfo")
-    def test_resolves_to_private_ip(self, mock_getaddrinfo: object) -> None:
-        mock_getaddrinfo.return_value = [  # type: ignore[attr-defined]
-            (2, 1, 6, "", ("192.168.1.1", 0)),
-        ]
-        v = resolve_and_check("evil.com")
-        assert v.allowed is False
-        assert "private" in v.reason.lower() or "internal" in v.reason.lower()
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("address", ["192.168.1.1", "100.64.0.1"])
+    async def test_a_name_resolving_to_a_non_public_address_is_blocked(self, address: str) -> None:
+        with _answers(address):
+            result = await async_validate_url_for_ssrf("https://evil.com")
+        assert result.safe is False
+        assert "Blocked resolved IP" in result.error
 
-    @patch("socket.getaddrinfo")
-    def test_resolves_to_cgnat_blocked(self, mock_getaddrinfo: object) -> None:
-        mock_getaddrinfo.return_value = [  # type: ignore[attr-defined]
-            (2, 1, 6, "", ("100.64.0.1", 0)),
-        ]
-        v = resolve_and_check("evil.com")
-        assert v.allowed is False
+    @pytest.mark.asyncio
+    async def test_one_non_public_answer_among_public_ones_blocks_the_name(self) -> None:
+        with _answers("93.184.216.34", "10.0.0.7"):
+            assert (await async_validate_url_for_ssrf("https://mixed.example.com")).safe is False
 
-    @patch("socket.getaddrinfo")
-    def test_resolves_to_fake_ip_allowed(self, mock_getaddrinfo: object) -> None:
-        mock_getaddrinfo.return_value = [  # type: ignore[attr-defined]
-            (2, 1, 6, "", ("198.18.0.1", 0)),
-        ]
-        v = resolve_and_check("proxy-domain.com")
-        assert v.allowed is True
+    @pytest.mark.asyncio
+    async def test_fake_ip_resolution_is_allowed(self) -> None:
+        with _answers("198.18.0.1"):
+            assert (await async_validate_url_for_ssrf("https://proxy-domain.com")).safe is True

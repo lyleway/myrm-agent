@@ -272,7 +272,6 @@ class TestCheckDesktopPermissionsHealth:
         )
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(return_value=mock_status)
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -286,7 +285,6 @@ class TestCheckDesktopPermissionsHealth:
         assert report.status == "pass"
         assert report.code == "OK_DESKTOP_PERMISSIONS"
         mock_session.check_permissions.assert_awaited_once_with(probe_capture=True)
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_local_capture_probe_false_warns(self):
@@ -302,7 +300,6 @@ class TestCheckDesktopPermissionsHealth:
         )
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(return_value=mock_status)
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -318,7 +315,6 @@ class TestCheckDesktopPermissionsHealth:
         assert report.meta_data is not None
         assert report.meta_data.get("screen_recording_capturable") is False
         assert report.meta_data.get("capture_ready") is False
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_local_capture_unprobed_none_warns(self):
@@ -335,7 +331,6 @@ class TestCheckDesktopPermissionsHealth:
         )
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(return_value=mock_status)
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -351,7 +346,6 @@ class TestCheckDesktopPermissionsHealth:
         assert report.meta_data is not None
         assert report.meta_data.get("screen_recording_capturable") is None
         assert report.meta_data.get("capture_ready") is False
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_local_missing_permissions_warns(self):
@@ -367,7 +361,6 @@ class TestCheckDesktopPermissionsHealth:
         )
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(return_value=mock_status)
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -387,7 +380,6 @@ class TestCheckDesktopPermissionsHealth:
         assert report.meta_data.get("settings_deeplinks") == {
             "accessibility": accessibility_deeplink,
         }
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_local_screen_recording_missing_warns(self):
@@ -402,7 +394,6 @@ class TestCheckDesktopPermissionsHealth:
         )
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(return_value=mock_status)
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -416,7 +407,6 @@ class TestCheckDesktopPermissionsHealth:
         assert report.status == "warn"
         assert report.code == "WARN_DESKTOP_PERMISSIONS_MISSING"
         assert "Screen Recording" in report.message
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_create_session_failure_returns_fail(self):
@@ -436,12 +426,11 @@ class TestCheckDesktopPermissionsHealth:
         assert "harness unavailable" in (report.detail or "")
 
     @pytest.mark.asyncio
-    async def test_check_permissions_failure_closes_session(self):
+    async def test_check_permissions_failure_reports_a_failed_probe(self):
         from myrm_agent_harness.observability.diagnostics.probes import check_desktop_permissions_health
 
         mock_session = MagicMock()
         mock_session.check_permissions = AsyncMock(side_effect=OSError("AX probe crash"))
-        mock_session.close = AsyncMock()
 
         with (
             patch.dict(os.environ, {"DEPLOY_MODE": "local"}, clear=False),
@@ -454,7 +443,6 @@ class TestCheckDesktopPermissionsHealth:
 
         assert report.status == "fail"
         assert report.code == "ERR_DESKTOP_PERMISSIONS_PROBE"
-        mock_session.close.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_registered_in_diagnostics(self):

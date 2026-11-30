@@ -18,6 +18,7 @@
 | `migration.py` | 核心 | 配置加密迁移：明文→密文自动升级；`seal_stored_configs` 是启动时的整体入口（一个会话里先封配置行、再封审计历史、最后迁移本地模型密钥） | ✅ |
 | `key_consolidation.py` | 核心 | 合并分裂的 providers 子键（defaultModelConfig/customModelInfo）到 providers bundle；providers 行因密钥丢失读不出（`unreadable`）时整体跳过，不覆盖也不删子键 | ✅ |
 | `retired_audio_settings.py` | 核心 | 启动迁移：把仍保存着已停用音频选项的行改写掉——`voice` 行里 `ttsProvider=openai` 改为 `edge` 并去掉该提供商专属的模型/音色/密钥/Base URL（音色名 Edge 不认），`sttModel=whisper-1` 去掉，让 `channels/voice/stt/models.py` 里各提供商的默认模型接管（只有 OpenAI 兼容服务器认这个名字）；`personalSettings` 里 `webTtsProvider=openai` 改为 `browser`。幂等（没有停用值的行不写），读不出（`unreadable`）的行不碰，写入带 `expected_version` | ✅ |
+| `web_fetch_escalation_keys.py` | 核心 | 启动迁移：`webFetchEscalation` 行若按字段名存（`jina_api_key`、`session_cap`、`firecrawl.inherit_from_search` 等），改写成设置页读写的别名（`jinaApiKey`、`sessionCap`、`firecrawl.inheritFromSearch` 等），值原样保留——否则设置页读不到、下一次编辑把空值写回。幂等（已按别名存的行不写），读不出（`unreadable`）或模型不接受的行不碰，写入带 `expected_version` | ✅ |
 | `onboarding.py` | 核心 | 首次配置 onboarding：检查状态、标记完成、推荐 provider、probe 本地模型与搜索（SearXNG） | ✅ |
 | `searxng_setup.py` | 辅助 | 本地 SearXNG 启动（Docker Compose，local/tauri deploy only）+ 启动后轮询探测可用性 | ✅ |
 

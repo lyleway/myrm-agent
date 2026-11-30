@@ -9,10 +9,10 @@ app.database.models.kanban::KanbanBoardModel/KanbanTaskModel (POS: Kanban domain
 
 [OUTPUT]
 board_to_domain / board_to_model / apply_board_to_model / task_to_domain /
-task_to_model / apply_task_to_model / stored_block_details / status_change_values / get_attachment_ids / set_attachment_ids
+task_to_model / apply_task_to_model / stored_block_details / status_change_values / stored_permission_mode / get_attachment_ids / set_attachment_ids
 
 [POS]
-Kanban ORM Model <-> Domain Entity 双向映射适配层。持久化与域模型的字段级转换枢纽。阻塞的原因、类型与到点时间只对阻塞态任务落库：写整个任务对象的路径用 ``stored_block_details``，只改状态的 UPDATE 用 ``status_change_values``，两者是同一条规则。
+Kanban ORM Model <-> Domain Entity 双向映射适配层。持久化与域模型的字段级转换枢纽。阻塞的原因、类型与到点时间只对阻塞态任务落库：写整个任务对象的路径用 ``stored_block_details``，只改状态的 UPDATE 用 ``status_change_values``，两者是同一条规则。外部 Agent 的放行档位读回时按「只有 ``allow_all`` 这个词才放行」处理（``stored_permission_mode``），库里任何别的值都按询问。
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from datetime import datetime
 from myrm_agent_harness.toolkits.kanban.types import (
     BlockKind,
     BoardSettings,
+    ExternalPermissionMode,
     KanbanBoard,
     KanbanTask,
     TaskPriority,
@@ -92,6 +93,11 @@ def apply_board_to_model(b: KanbanBoard, m: KanbanBoardModel) -> None:
 # ---------------------------------------------------------------------------
 
 
+def stored_permission_mode(stored: str) -> ExternalPermissionMode:
+    """The mode a row stores, read fail-closed: only the exact word ``allow_all`` lets an agent act unasked."""
+    return "allow_all" if stored == "allow_all" else "safe"
+
+
 def task_to_domain(m: KanbanTaskModel) -> KanbanTask:
     return KanbanTask(
         task_id=m.id,
@@ -102,9 +108,12 @@ def task_to_domain(m: KanbanTaskModel) -> KanbanTask:
         priority=TaskPriority(m.priority),
         agent_id=m.agent_id,
         model_override=m.model_override,
+        external_agent=m.external_agent,
+        external_permission_mode=stored_permission_mode(m.external_permission_mode),
         parent_task_id=m.parent_task_id,
         workspace_path=m.workspace_path,
         branch=m.branch,
+        extra_repos=m.extra_repos_json or [],
         max_runtime_seconds=m.max_runtime_seconds,
         goal_mode=m.goal_mode,
         goal_max_turns=m.goal_max_turns,
@@ -160,9 +169,12 @@ def task_to_model(t: KanbanTask) -> KanbanTaskModel:
         priority=t.priority.value,
         agent_id=t.agent_id,
         model_override=t.model_override,
+        external_agent=t.external_agent,
+        external_permission_mode=t.external_permission_mode,
         parent_task_id=t.parent_task_id,
         workspace_path=t.workspace_path,
         branch=t.branch,
+        extra_repos_json=t.extra_repos or None,
         max_runtime_seconds=t.max_runtime_seconds,
         goal_mode=t.goal_mode,
         goal_max_turns=t.goal_max_turns,
@@ -192,9 +204,12 @@ def apply_task_to_model(t: KanbanTask, m: KanbanTaskModel) -> None:
     m.priority = t.priority.value
     m.agent_id = t.agent_id
     m.model_override = t.model_override
+    m.external_agent = t.external_agent
+    m.external_permission_mode = t.external_permission_mode
     m.parent_task_id = t.parent_task_id
     m.workspace_path = t.workspace_path
     m.branch = t.branch
+    m.extra_repos_json = t.extra_repos or None
     m.max_runtime_seconds = t.max_runtime_seconds
     m.goal_mode = t.goal_mode
     m.goal_max_turns = t.goal_max_turns

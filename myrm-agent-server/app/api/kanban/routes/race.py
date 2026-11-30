@@ -3,6 +3,7 @@
 [INPUT]
 - app.services.kanban.race_orchestrator (POS: Race fan-out / decide logic.)
 - app.api.kanban.schemas (POS: Race request/response models.)
+- app.api.kanban.routes.external_agent_gate::require_host_trust (POS: 外部 Agent 只对能以用户身份操作本机的连接开放)
 
 [OUTPUT]
 - Estimate, start, lanes and decide endpoints on the shared kanban router.
@@ -13,13 +14,14 @@ Thin HTTP layer over race_orchestrator. V1 is git-worktree tasks only.
 
 from __future__ import annotations
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
 from app.api.kanban.http_common import (
     _task_to_response,
     get_kanban_service,
     router,
 )
+from app.api.kanban.routes.external_agent_gate import require_host_trust
 from app.api.kanban.schemas import (
     RaceDecideRequest,
     RaceDecideResponse,
@@ -40,6 +42,7 @@ from app.services.kanban.race_orchestrator import (
     get_lane_file_contents,
     get_race_lanes,
     pick_race_winner,
+    run_tokens,
     start_race,
 )
 
@@ -48,7 +51,7 @@ def _race_error_to_http(exc: RaceError) -> HTTPException:
     status = 409
     if exc.code in ("unknown_task", "unknown_board", "not_a_lane"):
         status = 404
-    if exc.code in ("bad_lane_count",):
+    if exc.code in ("bad_lane_count", "bad_lane_executor"):
         status = 400
     return HTTPException(status, detail={"code": exc.code, "message": str(exc)})
 
@@ -69,7 +72,9 @@ async def race_estimate(board_id: str, task_id: str, lanes: int = 3) -> RaceEsti
     response_model=RaceStartResponse,
     status_code=201,
 )
-async def race_start(board_id: str, task_id: str, body: RaceStartRequest) -> RaceStartResponse:
+async def race_start(board_id: str, task_id: str, body: RaceStartRequest, request: Request) -> RaceStartResponse:
+    if any(lane.external_agent for lane in body.lanes):
+        require_host_trust(request)
     svc = get_kanban_service()
     try:
         outcome = await start_race(
@@ -80,6 +85,7 @@ async def race_start(board_id: str, task_id: str, body: RaceStartRequest) -> Rac
                 LaneSpec(
                     agent_id=lane.agent_id,
                     model_override=lane.model_override,
+                    external_agent=lane.external_agent,
                     instruction_variant=lane.instruction_variant,
                     title_suffix=lane.title_suffix,
                 )
@@ -109,20 +115,18 @@ async def race_lanes(board_id: str, task_id: str) -> RaceLanesResponse:
         raise _race_error_to_http(exc) from None
     responses: list[RaceLaneResponse] = []
     for lane in lanes:
-        total_tokens = 0
         try:
             runs = await svc.list_runs(lane.task_id)
         except Exception:
             runs = []
-        for run in runs:
-            usage = run.token_usage or {}
-            total_tokens += sum(value for value in usage.values() if isinstance(value, int))
+        total_tokens = sum(run_tokens(run) for run in runs)
         responses.append(
             RaceLaneResponse(
                 task_id=lane.task_id,
                 title=lane.title,
                 status=lane.status.value,
                 agent_id=lane.agent_id,
+                external_agent=lane.external_agent,
                 branch=lane.branch,
                 result=lane.result,
                 total_tokens=total_tokens,

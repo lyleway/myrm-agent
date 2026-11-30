@@ -180,12 +180,12 @@ def source_ref(hit: ConversationSearchHit, *, is_expanded: bool = False) -> dict
     return {key: value for key, value in ref.items() if value is not None}
 
 
-# A multi-line secret is only masked when the redactor sees it whole, so the text is redacted with this much raw
-# lookahead past the visible limit before it is cut. The rest is never read, so the cost does not grow with the text.
+# The text is redacted with this much raw lookahead past the visible limit before it is cut, so a credential that
+# starts before the limit and ends within the lookahead is seen whole. The rest is never read, so the cost does not
+# grow with the text.
 _REDACT_LOOKAHEAD_CHARS = 16_000
-# The window edge can cut a secret as well, leaving its start unmasked at the end of the redacted window. That stretch
-# is dropped unseen. It is longer than a PEM RSA-8192 private key (about 6.5k chars); a block longer than the guard can
-# still leave its start visible.
+# The window edge can cut a credential as well, leaving its start unmasked at the end of the redacted window. That
+# stretch is dropped unseen. A private key cut there is masked to the end of the window, whatever its length.
 _WINDOW_EDGE_GUARD_CHARS = 8_000
 
 

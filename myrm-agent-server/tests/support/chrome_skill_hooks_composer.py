@@ -9,7 +9,10 @@
 [OUTPUT]
 - drive_chat_turn(): slash-pick the skill chip, optionally attach a file, type the request, press send; hooks run once the
   page is open (before the bridge attaches the chat), before sending, and while the page stays open after sending
+- send_composer_text(): type a message into the composer of the chat that is already open and press the real send button (the
+  next message of a page that stays open)
 - TextAttachment: a small text file picked through the composer's real file input
+- agent_bound(): a ``before_send`` hook that waits until the page runs the chat on the given agent (its tools reached the page)
 - describe_page(): failure text for a turn the page sent: its requests, the stream events it saw, its open approvals
 - TRANSCRIPT_CHIP_JS: the sent message renders the skill as a chip, not as the raw ``[use skill]`` text
 
@@ -235,6 +238,54 @@ def _call(js_function: str, argument: object) -> str:
     return f"({js_function})({json.dumps(argument)})"
 
 
+_AGENT_BOUND_JS = """((agentId) => {
+  const bound = window.__myrmChatStore?.getState?.()?.agentConfig?.agentId ?? null;
+  return { ready: bound === agentId, bound };
+})"""
+
+
+def agent_bound(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], None]:
+    """A ``before_send`` hook that waits until the page runs the chat on ``agent_id``: a message sent earlier runs on the defaults."""
+
+    def wait_until_bound(client: ChromeMcpClient, page: McpPage) -> None:
+        bound = wait_for_state(client, page, _call(_AGENT_BOUND_JS, agent_id), timeout_sec=90.0)
+        assert bound.get("ready") is True, bound
+
+    return wait_until_bound
+
+
+def send_composer_text(client: ChromeMcpClient, page: McpPage, user_text: str, *, skill_name: str | None = None) -> str:
+    """Type ``user_text`` into the composer of the open chat and press the real send button; returns the wire message.
+
+    The composer, not a test shortcut, builds the wire. ``skill_name`` is the skill whose chip the message must carry;
+    without it the message must carry none.
+    """
+    client.evaluate(page, _USE_AGENT_MODE_JS, timeout_sec=15.0)
+    client.evaluate(page, _TRACE_INPUT_JS, timeout_sec=15.0)
+    typed = client.evaluate(page, _call(TYPE_JS, user_text), timeout_sec=15.0)
+    assert isinstance(typed, dict) and typed.get("ok") is True, typed
+    if "://" in user_text:
+        wait_for_state(client, page, _DISMISS_LINK_PROMPT_JS, timeout_sec=15.0)
+    try:
+        ready = wait_for_state(client, page, _call(_SEND_READY_JS, user_text), timeout_sec=30.0)
+    except AssertionError as failure:
+        pytest.fail(f"{failure}\ncomposer was typed into: {typed}\n{describe_page(client, page)}")
+    wire = str(ready.get("wire", ""))
+    if skill_name is not None:
+        assert wire.startswith(f"[use {skill_name}]"), ready
+    else:
+        assert "[use " not in wire, ready
+    # Zero unless the page re-created the chat view (and the composer in it) between typing and pressing send.
+    recreated = client.evaluate(page, "window.__MYRM_E2E_HYDRATIONS_SINCE_TYPING__?.() ?? null", timeout_sec=15.0)
+    sent = client.evaluate(page, _CLICK_SEND_JS, timeout_sec=15.0)
+    assert isinstance(sent, dict) and sent.get("ok") is True, sent
+    print(f"E2E_COMPOSER_RECREATIONS_SINCE_TYPING: {recreated}", flush=True)
+    print(f"E2E_WIRE_MESSAGE: {wire[:400]}", flush=True)
+    if len(wire) > 400:
+        print(f"E2E_WIRE_MESSAGE_LENGTH: {len(wire)} chars", flush=True)
+    return wire
+
+
 def drive_chat_turn(
     ui_url: str,
     probe: SkillChat,
@@ -309,30 +360,7 @@ def drive_chat_turn(
                     f"--- backend log since the file was picked ---\n{backend_log_since(get_e2e_api_url(), log_offset)}"
                 )
 
-        # Type the request and press the real send button: the composer, not a test shortcut, builds the wire.
-        client.evaluate(page, _USE_AGENT_MODE_JS, timeout_sec=15.0)
-        client.evaluate(page, _TRACE_INPUT_JS, timeout_sec=15.0)
-        typed = client.evaluate(page, _call(TYPE_JS, user_text), timeout_sec=15.0)
-        assert isinstance(typed, dict) and typed.get("ok") is True, typed
-        if "://" in user_text:
-            wait_for_state(client, page, _DISMISS_LINK_PROMPT_JS, timeout_sec=15.0)
-        try:
-            ready = wait_for_state(client, page, _call(_SEND_READY_JS, user_text), timeout_sec=30.0)
-        except AssertionError as failure:
-            pytest.fail(f"{failure}\ncomposer was typed into: {typed}\n{describe_page(client, page)}")
-        wire = str(ready.get("wire", ""))
-        if invoke_skill:
-            assert wire.startswith(f"[use {skill_name}]"), ready
-        else:
-            assert "[use " not in wire, ready
-        # Zero unless the page re-created the chat view (and the composer in it) between typing and pressing send.
-        recreated = client.evaluate(page, "window.__MYRM_E2E_HYDRATIONS_SINCE_TYPING__?.() ?? null", timeout_sec=15.0)
-        sent = client.evaluate(page, _CLICK_SEND_JS, timeout_sec=15.0)
-        assert isinstance(sent, dict) and sent.get("ok") is True, sent
-        print(f"E2E_COMPOSER_RECREATIONS_SINCE_TYPING: {recreated}", flush=True)
-        print(f"E2E_WIRE_MESSAGE: {wire[:400]}", flush=True)
-        if len(wire) > 400:
-            print(f"E2E_WIRE_MESSAGE_LENGTH: {len(wire)} chars", flush=True)
+        wire = send_composer_text(client, page, user_text, skill_name=skill_name if invoke_skill else None)
         try:
             wait_user_message_persisted(
                 chat_id,

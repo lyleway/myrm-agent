@@ -1,7 +1,17 @@
-import { describe, it, expect } from 'vitest';
-import { formatDuration, getCurrentTimestamp, formatMessageTimestamp, parseServerTimestamp } from '../timeUtils';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import {
+  formatDuration,
+  getCurrentTimestamp,
+  formatMessageTimestamp,
+  parseServerTimestamp,
+  toDatetimeLocalValue,
+} from '../timeUtils';
 
 describe('timeUtils', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   describe('parseServerTimestamp', () => {
     it('reads an offset-less timestamp as UTC, with or without fractional seconds', () => {
       expect(parseServerTimestamp('2026-10-15T10:30:00').toISOString()).toBe('2026-10-15T10:30:00.000Z');
@@ -16,6 +26,36 @@ describe('timeUtils', () => {
 
     it('stays invalid for text that is not a timestamp', () => {
       expect(Number.isNaN(parseServerTimestamp('not-a-date').getTime())).toBe(true);
+    });
+  });
+
+  describe('toDatetimeLocalValue', () => {
+    // One instant in three zones: text built from the UTC digits, or from a fixed offset, is wrong in all but one.
+    it.each([
+      ['Asia/Shanghai', '2031-01-15T10:30'],
+      ['America/New_York', '2031-01-14T21:30'],
+      ['UTC', '2031-01-15T02:30'],
+    ] as const)('shows 2031-01-15 02:30:45 UTC as the clock of %s, to the minute', (timeZone, text) => {
+      vi.stubEnv('TZ', timeZone);
+
+      expect(toDatetimeLocalValue(new Date('2031-01-15T02:30:45Z'))).toBe(text);
+    });
+
+    it('zero-pads every field', () => {
+      vi.stubEnv('TZ', 'UTC');
+
+      expect(toDatetimeLocalValue(new Date('2031-03-04T05:06:00Z'))).toBe('2031-03-04T05:06');
+    });
+
+    it('is read back as the same instant by the input, which parses its text in the same zone', () => {
+      vi.stubEnv('TZ', 'Asia/Shanghai');
+      const instant = new Date('2031-01-15T02:30:00Z');
+
+      expect(new Date(toDatetimeLocalValue(instant)).getTime()).toBe(instant.getTime());
+    });
+
+    it('is empty for a time that is not valid, so the input shows nothing', () => {
+      expect(toDatetimeLocalValue(new Date('not-a-date'))).toBe('');
     });
   });
 

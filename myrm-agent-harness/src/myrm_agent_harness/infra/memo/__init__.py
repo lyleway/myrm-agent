@@ -8,7 +8,7 @@
 - MemoEntry: one recorded model call
 - MemoKey: the identity of one model call inside one turn
 - compute_memo_key: build a MemoKey from the call's inputs
-- context_fingerprint: fingerprint of the request's messages and output-affecting parameters
+- context_fingerprint: fingerprint of the request's messages (prompt-cache markers excluded) and output-affecting parameters
 - MemoLedger: persistent store of model-call outcomes
 - LlmCallScope: the turn-scoped memo scope
 - MemoAttempt: the memo state of one model call attempt

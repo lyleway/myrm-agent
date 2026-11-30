@@ -9,26 +9,18 @@
 
 [POS]
 app/api/chats/chat/import_session.py
-Enables zero-friction one-click import of external conversation transcripts (Claude Code, Codex, Hermes)
+Enables zero-friction one-click import of a pasted or uploaded conversation transcript (JSONL or plain text)
 directly from chat sidebar or creation dialog with strict Prompt Cache affinity.
 """
 
 from __future__ import annotations
 
-import io
-import logging
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from myrm_agent_harness.runtime.context.transcripts import (
-    ClaudeTranscriptParser,
-    CleanTranscriptReducer,
-    CodexTranscriptParser,
-    HermesTranscriptParser,
-    TranscriptParseResult,
-)
+from myrm_agent_harness.runtime.context.transcripts import CleanTranscriptReducer
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,11 +28,10 @@ from app.database.connection import get_db
 from app.database.models import Chat, Message
 from app.services.workspace.workspace_path_policy import (
     WorkspacePathValidationError,
+    resolve_recorded_workspace,
     resolve_workspace_path,
     workspace_path_http_error,
 )
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="", tags=["chat-import"])
 
@@ -49,7 +40,6 @@ class ImportTranscriptRequest(BaseModel):
     """Payload for importing a raw transcript string."""
 
     raw_content: str = Field(..., description="Raw JSON or JSONL transcript string")
-    source_hint: str | None = Field(None, description="Optional platform hint: claude, codex, hermes")
     target_workspace: str | None = Field(None, description="Optional target workspace directory")
     target_agent_id: str | None = Field(None, description="Optional target agent id")
     title_override: str | None = Field(None, description="Optional custom title for the imported session")
@@ -68,42 +58,6 @@ class ImportTranscriptResponse(BaseModel):
     reduction_ratio: float
 
 
-def _detect_and_parse_high_fidelity(
-    raw_content: str,
-    source_hint: str | None,
-    default_session_id: str,
-) -> TranscriptParseResult | None:
-    """Attempt high-fidelity parser if payload matches vendor signature."""
-    raw_stripped = raw_content.strip()
-    hint = (source_hint or "").lower().strip()
-
-    if hint in {"claude", "claude_code"} or "tool_use" in raw_stripped or "<thinking>" in raw_stripped:
-        try:
-            res = ClaudeTranscriptParser().parse_stream(io.StringIO(raw_content), default_session_id=default_session_id)
-            if res.turns:
-                return res
-        except Exception as e:
-            logger.debug("Claude high-fidelity parse failed, falling back: %s", e)
-
-    if hint in {"codex", "codex_cli"} or '"role": "developer"' in raw_stripped:
-        try:
-            res = CodexTranscriptParser().parse_stream(io.StringIO(raw_content), default_session_id=default_session_id)
-            if res.turns:
-                return res
-        except Exception as e:
-            logger.debug("Codex high-fidelity parse failed, falling back: %s", e)
-
-    if hint in {"hermes"} or "hermes" in raw_stripped[:200].lower():
-        try:
-            res = HermesTranscriptParser().parse_stream(io.StringIO(raw_content), default_session_id=default_session_id)
-            if res.turns:
-                return res
-        except Exception as e:
-            logger.debug("Hermes high-fidelity parse failed, falling back: %s", e)
-
-    return None
-
-
 @router.post("/import-transcript", response_model=ImportTranscriptResponse)
 async def import_transcript_json(
     req: ImportTranscriptRequest,
@@ -118,7 +72,6 @@ async def import_transcript_json(
 
     return await _process_import(
         raw_content=req.raw_content,
-        source_hint=req.source_hint,
         target_workspace=req.target_workspace,
         target_agent_id=req.target_agent_id,
         title_override=req.title_override,
@@ -130,7 +83,6 @@ async def import_transcript_json(
 async def import_transcript_file(
     db: Annotated[AsyncSession, Depends(get_db)],
     file: UploadFile = File(...),
-    source_hint: Annotated[str | None, Form()] = None,
     target_workspace: Annotated[str | None, Form()] = None,
     target_agent_id: Annotated[str | None, Form()] = None,
     title_override: Annotated[str | None, Form()] = None,
@@ -146,7 +98,6 @@ async def import_transcript_file(
 
     return await _process_import(
         raw_content=raw_content,
-        source_hint=source_hint,
         target_workspace=target_workspace,
         target_agent_id=target_agent_id,
         title_override=title_override or file.filename,
@@ -167,19 +118,11 @@ def _import_workspace_dir(target_workspace: str | None, transcript_cwd: str | No
         except WorkspacePathValidationError as exc:
             raise workspace_path_http_error(exc, field="target_workspace") from exc
 
-    recorded = (transcript_cwd or "").strip()
-    if not recorded:
-        return None
-    try:
-        return resolve_workspace_path(recorded, require_directory=True)
-    except WorkspacePathValidationError as exc:
-        logger.warning("Ignoring transcript cwd as workspace (%s): %s", exc.issue.value, recorded)
-        return None
+    return resolve_recorded_workspace(transcript_cwd)
 
 
 async def _process_import(
     raw_content: str,
-    source_hint: str | None,
     target_workspace: str | None,
     target_agent_id: str | None,
     title_override: str | None,

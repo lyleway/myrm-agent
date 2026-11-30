@@ -14,9 +14,11 @@
 Sends the request an adapter built and turns the answer into ``SearchResult`` rows. A provider failure surfaces as
 an exception that carries ``status_code`` and the body text, so the search retry loop and the quota / rate-limit
 classifier read it the same way for every provider; timeouts and dropped connections become the standard
-``TimeoutError`` / ``ConnectionError`` the loop already treats as retryable. Only the credential passed in is
-used: no provider key is read from the environment. A redirect is an error, not a hop: the request carries the
-provider credential in headers, so an answer that points elsewhere must not be followed with it.
+``TimeoutError`` / ``ConnectionError`` the loop already treats as retryable. An answer the adapter recognises as the
+provider turning the key away without a 401 or 403 is a ``SearchConfigError`` instead, because no status says what
+that answer is. Only the credential passed in is used: no provider key is read from the environment. A redirect is
+an error, not a hop: the request carries the provider credential in headers, so an answer that points elsewhere must
+not be followed with it.
 """
 
 from __future__ import annotations
@@ -93,7 +95,7 @@ class RestSearch:
         except httpx.TransportError as exc:
             raise ConnectionError(f"{provider} search connection failed: {type(exc).__name__}: {exc}") from exc
         if not response.is_success:
-            raise SearchHTTPError(provider, response.status_code, response.text)
+            raise self._failure(response)
         try:
             payload = response.json()
         except ValueError as exc:
@@ -101,3 +103,22 @@ class RestSearch:
         if not isinstance(payload, dict):
             raise ValueError(f"{provider} search answered with an unexpected JSON payload")
         return payload
+
+    def _failure(self, response: httpx.Response) -> SearchHTTPError | SearchConfigError:
+        """The error a non-2xx answer is: a refused key is a configuration error, anything else an HTTP error."""
+        if ADAPTERS[self.search_provider].is_key_rejection(_json_object(response.text)):
+            return SearchConfigError.key_rejected(self.search_provider)
+        return SearchHTTPError(self.search_provider, response.status_code, response.text)
+
+
+def _json_object(text: str) -> Mapping[str, object]:
+    """The JSON object ``text`` holds; empty when it holds none, as an error page often is not JSON.
+
+    A body nested deeper than the parser's recursion limit raises ``RecursionError``, not ``ValueError``; it holds no
+    object either, and reading an error body must never hide the status the answer came with.
+    """
+    try:
+        value = json.loads(text)
+    except (ValueError, RecursionError):
+        return {}
+    return value if isinstance(value, dict) else {}

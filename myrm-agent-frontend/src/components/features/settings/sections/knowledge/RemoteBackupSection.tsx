@@ -2,6 +2,7 @@
 
 /**
  * [INPUT]
+ * - @/hooks/settings/useStoredConfig::useStoredConfig (POS: the saved `backupSync` settings, once the manager knows them)
  * - ./remote-backup/useRemoteBackup::useRemoteBackup (POS: settings being edited, cloud backups listed, schedule status, actions)
  * - ./remote-backup/RemoteBackupStatus::RemoteBackupStatus (POS: last completed backup and why the schedule is failing)
  * - ./remote-backup/RemoteConnectionFields::RemoteConnectionFields (POS: provider and connection details)
@@ -9,7 +10,7 @@
  * - ./remote-backup/RemoteFileList::RemoteFileList (POS: backups in the cloud storage with restore and delete)
  *
  * [OUTPUT]
- * - RemoteBackupSection (default): the Cloud Sync page of the Memory Center
+ * - RemoteBackupSection (default): the Cloud Sync page of the Memory Center, shown once the saved settings are known
  *
  * [POS]
  * Backs up the memories of the default agent and the shared ones to the user's own WebDAV or S3-compatible storage.
@@ -21,6 +22,8 @@ import { useTranslations } from 'next-intl';
 import { CheckCircle, CircleNotch, CloudArrowUp, FloppyDisk, PlugsConnected, XCircle } from '@phosphor-icons/react';
 import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
+import type { BackupSyncConfigValue } from '@/services/config';
 import { RemoteBackupStatus } from './remote-backup/RemoteBackupStatus';
 import { RemoteConnectionFields } from './remote-backup/RemoteConnectionFields';
 import { RemoteFileList } from './remote-backup/RemoteFileList';
@@ -28,8 +31,15 @@ import { RemoteSchedulePanel } from './remote-backup/RemoteSchedulePanel';
 import { useRemoteBackup } from './remote-backup/useRemoteBackup';
 
 export default function RemoteBackupSection() {
+  const stored = useStoredConfig('backupSync');
+  // The card starts from the saved settings and renders once the manager knows them: opened on defaults, a save would
+  // write them over the saved connection.
+  return stored === undefined ? null : <RemoteBackupPanel stored={stored} />;
+}
+
+function RemoteBackupPanel({ stored }: { stored: BackupSyncConfigValue | null }) {
   const t = useTranslations('settings.remoteBackup');
-  const remote = useRemoteBackup();
+  const remote = useRemoteBackup(stored);
   const { config, edit, connection, testing, backingUp } = remote;
 
   return (

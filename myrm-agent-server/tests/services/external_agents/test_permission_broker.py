@@ -3,24 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import pytest_asyncio
 from myrm_agent_harness.toolkits.acp.types import PermissionRequest, PermissionVerdict
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database.models.approval import ApprovalRecord
-from app.database.models.base import Base
-from app.services.approvals.external_agent_permission import ACTION_TYPE, NO_ANSWER_MESSAGE, pending_permission_answers
+from app.services.approvals.external_agent_permission import ACTION_TYPE, NO_ANSWER_MESSAGE
 from app.services.approvals.registry import ApprovalRegistry
-from app.services.event.app_event_bus import AppEventType
 from app.services.external_agents.permission_broker import ChatPermissionBroker, permission_payload
 from tests.support.fake_secrets import github_token
+from tests.support.permission_broker_stack import asked, resolved_events
 
 _TOKEN = github_token("a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
 _WORKSPACE = "/work/repo"
@@ -111,73 +105,44 @@ class TestPermissionPayload:
         assert "command" not in payload
         assert payload["tool_input"] == {"command": ["ls", "-la"]}
 
+    def test_a_turn_nobody_watches_says_what_it_is_working_on(self) -> None:
+        payload = permission_payload(_request(), _WORKSPACE, "Fix the login bug")
 
-@pytest_asyncio.fixture
-async def session_factory(tmp_path: Path) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'approvals.db'}")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield async_sessionmaker(engine, expire_on_commit=False)
-    await engine.dispose()
+        assert payload["subject"] == "Fix the login bug"
 
+    @pytest.mark.parametrize("subject", [None, ""])
+    def test_a_chat_turn_has_no_subject(self, subject: str | None) -> None:
+        assert "subject" not in permission_payload(_request(), _WORKSPACE, subject)
 
-@pytest.fixture
-def bus(session_factory: async_sessionmaker[AsyncSession]) -> Iterator[MagicMock]:
-    @asynccontextmanager
-    async def get_session() -> AsyncIterator[AsyncSession]:
-        async with session_factory() as session:
-            yield session
+    def test_the_subject_is_redacted_and_bounded_like_everything_else_shown(self) -> None:
+        payload = permission_payload(_request(), _WORKSPACE, f"Deploy with sk-ant-api03-{'a' * 40} {'t' * 5_000}")
 
-    bus = MagicMock()
-    with (
-        patch("app.services.approvals.registry.get_session", get_session),
-        patch("app.services.approvals.chat_peer_card.get_session", get_session),
-        patch("app.services.approvals.registry.get_event_bus", return_value=bus),
-        patch.object(ApprovalRegistry, "_sync_copilot_pending", AsyncMock()),
-    ):
-        yield bus
-    assert pending_permission_answers.waiting_count == 0, "a decision left its request waiting"
-
-
-@pytest.fixture
-def created() -> Iterator[list[ApprovalRecord]]:
-    """The approvals the broker opens, in order."""
-    create = ApprovalRegistry.create_approval
-    records: list[ApprovalRecord] = []
-
-    async def spy(**kwargs: object) -> ApprovalRecord:
-        record = await create(**kwargs)
-        records.append(record)
-        return record
-
-    with patch.object(ApprovalRegistry, "create_approval", spy):
-        yield records
+        assert "sk-ant-api03" not in str(payload["subject"])
+        assert len(str(payload["subject"])) <= 201
 
 
 def _broker(ttl_seconds: float = 30.0) -> ChatPermissionBroker:
     return ChatPermissionBroker(agent_id="agent-1", chat_id="chat-1", workspace=_WORKSPACE, ttl_seconds=ttl_seconds)
 
 
-async def _asked(decision: asyncio.Task[PermissionVerdict]) -> ApprovalRecord:
-    """The approval the broker opened for the request ``decision`` is deciding."""
-    async with asyncio.timeout(5):
-        while pending_permission_answers.waiting_count == 0:
-            assert not decision.done(), "the broker answered before anybody decided"
-            await asyncio.sleep(0.01)
-    (record,) = await ApprovalRegistry.list_pending()
-    return record
-
-
-def _resolved_events(bus: MagicMock) -> list[dict[str, object]]:
-    return [event.data for (event,), _ in bus.publish.call_args_list if event.event_type == AppEventType.APPROVAL_RESOLVED]
-
-
 @pytest.mark.usefixtures("bus")
 class TestDecide:
+    async def test_the_approval_of_a_task_names_the_task_the_agent_is_working_on(self) -> None:
+        broker = ChatPermissionBroker(
+            agent_id="agent-1", chat_id="task-1", workspace=_WORKSPACE, ttl_seconds=30, subject="Fix the login bug"
+        )
+        decision = asyncio.create_task(broker.decide(_request()))
+
+        record = await asked(decision)
+
+        assert record.payload["subject"] == "Fix the login bug"
+        await ApprovalRegistry.resolve_approval(record.id, "deny")
+        await decision
+
     async def test_a_request_becomes_a_pending_approval_of_the_chat(self) -> None:
         decision = asyncio.create_task(_broker(ttl_seconds=30).decide(_request(paths=("/work/repo/a.txt",))))
 
-        record = await _asked(decision)
+        record = await asked(decision)
 
         assert (record.action_type, record.agent_id, record.chat_id, record.status) == (
             ACTION_TYPE,
@@ -201,7 +166,7 @@ class TestDecide:
     async def test_what_runs_or_removes_things_is_high_risk(self, kind: str, severity: str) -> None:
         decision = asyncio.create_task(_broker().decide(_request(kind=kind)))
 
-        record = await _asked(decision)
+        record = await asked(decision)
 
         assert record.severity == severity
         await ApprovalRegistry.resolve_approval(record.id, "deny")
@@ -209,7 +174,7 @@ class TestDecide:
 
     async def test_an_approval_lets_the_turn_carry_on(self) -> None:
         decision = asyncio.create_task(_broker().decide(_request()))
-        record = await _asked(decision)
+        record = await asked(decision)
 
         await ApprovalRegistry.resolve_approval(record.id, "approve")
 
@@ -217,7 +182,7 @@ class TestDecide:
 
     async def test_a_denial_refuses_the_request(self) -> None:
         decision = asyncio.create_task(_broker().decide(_request()))
-        record = await _asked(decision)
+        record = await asked(decision)
 
         await ApprovalRegistry.resolve_approval(record.id, "deny")
 
@@ -228,18 +193,18 @@ class TestDecide:
 
         assert verdict == PermissionVerdict(allowed=False, message=NO_ANSWER_MESSAGE)
         assert (await ApprovalRegistry.get_approval(created[0].id)).status == "TIMEOUT"
-        assert [(event["action"], event["decision"]) for event in _resolved_events(bus)] == [("withdrawn", "TIMEOUT")]
+        assert [(event["action"], event["decision"]) for event in resolved_events(bus)] == [("withdrawn", "TIMEOUT")]
 
     async def test_a_turn_that_ends_withdraws_its_request(self, bus: MagicMock) -> None:
         decision = asyncio.create_task(_broker().decide(_request()))
-        record = await _asked(decision)
+        record = await asked(decision)
 
         decision.cancel()
         with pytest.raises(asyncio.CancelledError):
             await decision
 
         assert (await ApprovalRegistry.get_approval(record.id)).status == "CANCELLED"
-        assert [(event["action"], event["decision"]) for event in _resolved_events(bus)] == [("withdrawn", "CANCELLED")]
+        assert [(event["action"], event["decision"]) for event in resolved_events(bus)] == [("withdrawn", "CANCELLED")]
 
     async def test_an_answer_given_while_the_request_was_still_being_announced_is_not_lost(self) -> None:
         create = ApprovalRegistry.create_approval

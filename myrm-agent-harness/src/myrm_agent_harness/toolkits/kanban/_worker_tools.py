@@ -9,7 +9,7 @@ intentionally unrestricted for cross-task coordination).
 - .types::TaskStatus, TaskEventKind, BlockKind, KanbanTask, KANBAN_COMPLETION_INTENT_KEY (POS: Kanban domain types.)
 - .protocols::KanbanStore (POS: Protocols for the kanban toolkit.)
 - .dispatcher::KanbanDispatcher (POS: Event-driven multi-task scheduler.)
-- .kanban_agent_tools::_parse_until, KanbanTaskAttachFn (POS: Facade and shared helpers.)
+- .kanban_agent_tools::_parse_until, _until_example, KanbanTaskAttachFn (POS: Facade and shared helpers.)
 
 [OUTPUT]
 - build_worker_tools: Factory that returns 6 worker-scoped tools.
@@ -29,6 +29,7 @@ from langchain_core.tools import BaseTool, tool
 from myrm_agent_harness.toolkits.kanban.kanban_agent_tools import (
     KanbanTaskAttachFn,
     _parse_until,
+    _until_example,
 )
 from myrm_agent_harness.toolkits.kanban.types import (
     KANBAN_COMPLETION_INTENT_KEY,
@@ -149,7 +150,7 @@ def build_worker_tools(
 
         Args:
             reason: Clear reason for the blockage (required).
-            until: Optional ISO-8601 datetime or duration (e.g. '30m', '2h', '1d', '2026-06-01T04:00:00Z')
+            until: Optional ISO-8601 datetime or duration (e.g. '30m', '2h', '1d', 'YYYY-MM-DDTHH:MM:SSZ')
                 for auto-unblock. When set, the system automatically unblocks the task
                 when the time arrives. Omit for human-intervention blocks.
             task_id: Defaults to your assigned task.
@@ -174,7 +175,7 @@ def build_worker_tools(
                 return json.dumps(
                     {
                         "error": f"Invalid 'until' format: {until!r}. "
-                        "Use ISO-8601 (e.g. '2026-06-01T04:00:00Z') or duration (e.g. '30m', '2h', '1d').",
+                        f"Use ISO-8601 (e.g. '{_until_example()}') or duration (e.g. '30m', '2h', '1d').",
                     }
                 )
         block_kind = BlockKind.SCHEDULED if scheduled_until else BlockKind.HUMAN

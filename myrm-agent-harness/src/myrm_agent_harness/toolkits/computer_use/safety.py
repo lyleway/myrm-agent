@@ -69,7 +69,8 @@ _DANGEROUS_TYPE_PATTERNS: tuple[re.Pattern[str], ...] = (
 
 
 def canonicalize_key_combo(keys: str) -> frozenset[str]:
-    # Split on "+" and "-" (cua-driver accepts hyphenated combos; a bare "-" token must not bypass blocks).
+    # Split on "+" and "-" so a hyphenated spelling of a blocked combination ("cmd-q") is matched too and a bare "-"
+    # token cannot slip past the block list.
     parts = [p.strip().lower() for p in re.split(r"\s*[+\-]\s*", keys) if p.strip()]
     return frozenset(_KEY_ALIASES.get(part, part) for part in parts)
 

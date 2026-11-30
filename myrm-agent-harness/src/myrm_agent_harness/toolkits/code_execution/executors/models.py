@@ -138,6 +138,8 @@ class ExecutionResult:
     generated_files: list[str] = field(default_factory=list)
     exit_code: int | None = None
     """Originating OS process exit code (if applicable)."""
+    network_open: bool | None = None
+    """Whether the sandbox let the command reach the network; ``None`` when the executor does not know."""
 
     def __post_init__(self) -> None:
         from myrm_agent_harness.toolkits.code_execution.executors.common.executor_utils import (
@@ -179,6 +181,7 @@ _ERROR_PATTERNS: list[tuple[str, list[str]]] = [
     (
         "network_blocked",
         [
+            "Network access is blocked by sandbox policy",
             "urllib.error.URLError",
             "ConnectionRefusedError",
             "NewConnectionError",
@@ -200,8 +203,23 @@ _ERROR_PATTERNS: list[tuple[str, list[str]]] = [
 ]
 
 
+def _margin_lines(text: str) -> str:
+    """The lines of ``text`` that start at the margin.
+
+    A traceback indents its frame lines and the source line under each, and a source line names what it calls
+    (``urlopen(url, timeout=3)``) rather than how the call failed; the exception that ends the traceback sits at the
+    margin.
+    """
+    return "\n".join(line for line in text.split("\n") if not line.startswith((" ", "\t")))
+
+
 def classify_execution_error(result: ExecutionResult) -> str | None:
-    """Classify an execution error into a structured category."""
+    """Classify an execution error into a structured category.
+
+    The category comes from the exit code, else from the lines of the output that start at the margin.
+    ``network_blocked`` is ruled out where the sandbox let the network through: a refused connection or a failed
+    lookup is then an ordinary failure of the command.
+    """
     if result.success:
         return None
 
@@ -213,8 +231,10 @@ def classify_execution_error(result: ExecutionResult) -> str | None:
         if result.exit_code == 127:
             return "not_found"
 
-    combined = " ".join(filter(None, [result.error, result.stderr, result.stdout[:500]]))
+    combined = _margin_lines("\n".join(filter(None, [result.error, result.stderr, result.stdout[:500]])))
     for category, patterns in _ERROR_PATTERNS:
+        if category == "network_blocked" and result.network_open:
+            continue
         if any(pattern in combined for pattern in patterns):
             return category
 

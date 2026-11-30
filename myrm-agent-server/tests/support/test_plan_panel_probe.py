@@ -86,7 +86,9 @@ def test_a_run_whose_plans_all_reached_the_panel_in_time_has_nothing_left_to_ask
     turn = _turn(_two_writes(), [_row(180, _FIRST), _row(950, _SECOND), _row(2000, _SECOND, ended=True)])
 
     assert check_turn(turn, _plan(2, _SECOND)) == []
-    assert "shown_in_turn=[True, True]" in timeline(turn)
+    line = timeline(turn)
+    assert "shown_in_turn=[True, True]" in line
+    assert "kept_after_turn=True" in line
 
 
 def test_the_timeline_tells_when_each_plan_was_read_and_what_the_endpoint_served() -> None:
@@ -95,16 +97,17 @@ def test_the_timeline_tells_when_each_plan_was_read_and_what_the_endpoint_served
     assert "event_at_ms=[100, 900]" in line
     assert "plan_reads(at,done,status,revision)=[(120, 150, 200, 1), (950, 990, 200, 2)]" in line
     assert "open_chats=[(0, 'chat-1')]" in line
+    assert "kept_after_turn=False" in line
 
 
 def test_a_single_write_is_handed_back_for_another_attempt() -> None:
-    turn = _turn([PlanEvent(100, 1, _FIRST)], [_row(180, _FIRST)])
+    turn = _turn([PlanEvent(100, 1, _FIRST)], [_row(180, _FIRST), _row(2000, _FIRST, ended=True)])
 
     assert check_turn(turn, _plan(1, _FIRST)) == ["the model wrote the plan 1 time(s)"]
 
 
 def test_an_earlier_plan_that_never_reached_the_panel_is_handed_back_for_another_attempt() -> None:
-    turn = _turn(_two_writes(), [_row(950, _SECOND)])
+    turn = _turn(_two_writes(), [_row(950, _SECOND), _row(2000, _SECOND, ended=True)])
 
     [problem] = check_turn(turn, _plan(2, _SECOND))
 
@@ -144,6 +147,36 @@ def test_a_last_plan_shown_only_after_the_turn_ended_fails_the_run() -> None:
         check_turn(turn, _plan(2, _SECOND))
 
     assert "plan_reads(at,done,status,revision)=" in str(failure.value)
+
+
+def test_a_plan_the_panel_dropped_when_the_turn_ended_fails_the_run() -> None:
+    dropped = [_row(180, _FIRST), _row(950, _SECOND), _row(1990, []), _row(2000, [], ended=True)]
+
+    with pytest.raises(AssertionError, match="no longer lists the last plan once the turn ended") as failure:
+        check_turn(_turn(_two_writes(), dropped), _plan(2, _SECOND))
+
+    assert "kept_after_turn=False" in str(failure.value)
+
+
+def test_a_plan_the_panel_swapped_for_an_older_one_when_the_turn_ended_fails_the_run() -> None:
+    swapped = [_row(180, _FIRST), _row(950, _SECOND), _row(2000, _FIRST, ended=True)]
+
+    with pytest.raises(AssertionError, match="no longer lists the last plan once the turn ended"):
+        check_turn(_turn(_two_writes(), swapped), _plan(2, _SECOND))
+
+
+def test_a_dump_taken_before_the_turn_ended_proves_nothing_about_what_stays() -> None:
+    before_the_end = [_row(180, _FIRST), _row(950, _SECOND)]
+
+    with pytest.raises(AssertionError, match="never saw the turn end"):
+        check_turn(_turn(_two_writes(), before_the_end), _plan(2, _SECOND))
+
+
+def test_a_plan_listed_out_of_the_user_s_sight_once_the_turn_ended_fails_the_run() -> None:
+    hidden = [_row(180, _FIRST), _row(950, _SECOND), _row(2000, _SECOND, visible=False, ended=True)]
+
+    with pytest.raises(AssertionError, match="out of the user's sight once the turn ended"):
+        check_turn(_turn(_two_writes(), hidden), _plan(2, _SECOND))
 
 
 def test_a_panel_that_listed_the_plan_before_the_event_arrived_is_not_credited() -> None:

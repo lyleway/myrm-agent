@@ -31,6 +31,7 @@ security/
 ├── privacy_policy_sync.py  # 把已保存的隐私设置发布为 harness 进程级策略（启动时 + 每次个人设置保存后）
 ├── session_overlay.py   # 请求级安全覆盖：会话预设（限制层；只读预设的权限键由框架层 read_only_permissions 给出）+ 会话授权（YOLO、审批窗口）+ 远程准入（限制层）+ /learn 标记，每轮重载已保存配置后重放
 ├── client_address.py    # client_ip：限流、锁定与 IP 名单共用的客户端地址，不读 X-Forwarded-For
+├── host_trust.py        # 连接能否被交给本机自己的工具（交互终端、会话工作区的 setup 命令与交付）：与 agent 自己的 shell 工具同一条规则
 ├── integration_write_patterns.py # 业务层 shell 命令分析集成写模式（委托框架层注册）
 ├── auth/                # 认证原语子包（identity、public paths、session helpers）
 └── share/               # 分享链接安全子包（HMAC 签名、隐私头、失效页、解锁 cookie、密码门）
@@ -57,6 +58,7 @@ security/
 | `privacy_policy_sync.py` | `sync_privacy_policy` / `apply_privacy_policy_from_db`：把已保存的设置发布给 harness（`set_process_privacy_policy`），使标题/建议/离线压缩/会议纪要等不经过 agent 主循环的模型调用由 harness 出站闸门统一脱敏。启动时调用一次，`ConfigService` 每次写入 `personalSettings` 后再调用，无需逐调用点脱敏 |
 | `session_overlay.py` | 请求级安全覆盖：`SESSION_PRESETS` / `apply_session_preset`（会话预设 hitl / accept_edits / explore；预设的权限键作为一个限制层追加到已保存配置的 `restrictions`（框架层 `with_restriction`），与已保存的权限各自裁决、取更严的那个：已保存的拒绝与询问不会被预设放宽，已保存的白名单也不会被预设变宽；accept_edits 的限制层是一组询问与拒绝（shell、代码执行、浏览器脚本 / 上传 / 下载 / 填表、技能与定时任务管理、MCP、外部 Agent），并打开自动审核模式；explore 的权限键就是框架层 `read_only_permissions()`，这里不另抄一份，`/learn` 回合里它去掉 `skill_manage`，交由已保存配置裁决）与 `SecurityOverlaySpec`（预设、会话授权、远程准入、/learn 标记的可序列化数据，随 `GeneralAgentParams` 下发到 `GeneralAgent`；会话授权是渠道里 `/yolo on [秒]` 的 `YoloGrant`（开启时刻 + 时限，写入后以服务端的 `yolo_mode_*` 键取代已保存的 YOLO 计时）与委派任务的审批窗口 `approval_window_seconds`；叠加顺序为预设 → 会话授权 → 远程准入，远程准入关闭 YOLO 的优先级高于授权）。渠道回合与 converter 请求时 `apply` 一次；每轮 `sync_wrapper_security_from_store` 重载已保存的 securityConfig 后再 `apply` 一次，限制层只追加在重载出来的副本上，每轮只有一份；已保存配置因此不会放宽、也不会冲掉本次请求的覆盖 |
 | `client_address.py` | `client_ip(connection)`：限流、锁定与 IP 名单共用的唯一客户端地址来源，取 ASGI 服务器解析后的 `client`，传输层没有对端时为 `unknown`。`X-Forwarded-For` / `X-Real-IP` 是访客可写的文本，应用代码一律不读；uvicorn 只对 `FORWARDED_ALLOW_IPS`（默认 `127.0.0.1`，禁填 `*`）里的对端应用 `X-Forwarded-For` 并改写 `client`，所以配置过的反代被采信、伪造的头被忽略。反代没有列入时所有访客共用反代地址，限流变严而不是被绕过；`tests/architecture/test_client_ip_single_source.py` 禁止其余应用代码读这些头 |
+| `host_trust.py` | `zone_trusts_host_tools(trust_zone)`：连接能否被交给本机自己的工具（交互终端、会话工作区的 setup 命令、用用户 git 账号交付）的唯一判据，与 agent 自己的 shell 工具遵守同一条规则：区域缺失、未知或框架层 `RequestTrustContext` 判为不给 shell 工具的一律拒绝（上下文类型把缺失读作本机，所以缺失要在询问之前拒绝）；`trust_zone_of(connection)`：认证中间件记在请求或 WebSocket `state` 上的区域，没记则为 `None`，一个功能因此不可能对 agent 自己的工具已关闭的连接开放。 |
 | `auth/`（子包） | 认证原语子包，含 `control_plane_guard.py`（CP 鉴权、内部端点 Origin/Host 门禁、Fail-Closed 本地回环检查）等 |
 | `share/`（子包） | 分享链接安全子域，含 8 个模块：`share_hmac.py`（HMAC-SHA256 签名层 + token_fingerprint / token_log_id）、`share_links.py`（分享链接形态的唯一定义）、`share_attempt_guard.py`（密码门暴力破解锁定）、`share_locale.py`（访客语言协商）、`share_headers.py`（隐私头常量）、`share_status_page.py`（失效页/JSON 404 分流）、`share_unlock.py`（解锁 cookie 机制）、`share_password_page.py`（密码门页面）。`share/__init__.py` 为聚合门面，统一 re-export。 |
 | `integration_write_patterns.py` | 业务层 shell 命令分析的集成写模式：委托框架层 `register_integration_write_patterns` 注册 |

@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import {
   Globe,
   Cable,
@@ -29,14 +28,9 @@ import { SelectableCard } from './AgentConfigSelectableCard';
 import { CuPermissionInline } from './CuPermissionInline';
 import { MediaCredentialInline } from './MediaCredentialInline';
 import { KanbanConfigSection } from './KanbanConfigSection';
+import { ExternalCliConfigSection } from './ExternalCliConfigSection';
 import { useFeatureEntitlements } from '@/hooks/billing/useFeatureEntitlements';
 import { isLocalMode, isSandbox } from '@/lib/deploy-mode';
-import { getConfigSyncManager } from '@/services/config';
-import {
-  getExternalAgentAuthStatus,
-  resolveExternalCliReadiness,
-  type ExternalCliReadiness,
-} from '@/services/external-agents';
 
 export interface BuiltinToolsPanelProps {
   localBuiltinTools: BuiltinToolId[];
@@ -195,80 +189,6 @@ export const BuiltinToolsPanel = ({
     </div>
   );
 };
-
-function ExternalCliConfigSection({
-  tPanel,
-  onBackendReady,
-}: {
-  tPanel: (key: string) => string;
-  onBackendReady?: (ready: boolean | null) => void;
-}) {
-  const localOnly = isLocalMode();
-  const [readiness, setReadiness] = useState<ExternalCliReadiness | null>(null);
-
-  useEffect(() => {
-    const cancellation = new AbortController();
-    onBackendReady?.(null);
-    (async () => {
-      try {
-        const agents = getConfigSyncManager().get('externalAgents')?.agents ?? [];
-        const statuses = await getExternalAgentAuthStatus();
-        const resolved = resolveExternalCliReadiness(agents, statuses, localOnly);
-        if (!cancellation.signal.aborted) {
-          setReadiness(resolved);
-          onBackendReady?.(resolved !== 'not_configured');
-        }
-      } catch {
-        if (!cancellation.signal.aborted) {
-          // Detection unavailable: claim neither state, so no misleading hint is shown.
-          setReadiness(null);
-          onBackendReady?.(null);
-        }
-      }
-    })();
-    return () => cancellation.abort();
-  }, [localOnly, onBackendReady]);
-
-  return (
-    <div className="space-y-3 p-3 rounded-xl bg-muted/30 border border-border/50">
-      <p className="text-xs text-muted-foreground leading-relaxed">{tPanel('externalCliSetupHint')}</p>
-      {!localOnly && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" />
-          {tPanel('externalCliLocalOnlyHint')}
-        </p>
-      )}
-      {readiness === 'not_configured' && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" />
-          {tPanel('externalCliNoBackendHint')}
-        </p>
-      )}
-      {readiness === 'unavailable' && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" />
-          {tPanel('externalCliUnavailableHint')}
-        </p>
-      )}
-      {readiness === 'blocked' && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1.5">
-          <AlertCircle size={12} className="mt-0.5 shrink-0" />
-          {tPanel('externalCliBlockedHint')}
-        </p>
-      )}
-      {readiness === 'ready' && localOnly && (
-        <p className="text-xs text-muted-foreground leading-relaxed">{tPanel('externalCliPermissionHint')}</p>
-      )}
-      <Link
-        href="/settings/developer"
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:text-primary/80 transition-colors"
-      >
-        <Terminal size={12} />
-        {tPanel('externalCliOpenSettings')}
-      </Link>
-    </div>
-  );
-}
 
 function BrowserConfigSection({
   localAutoRestoreDomains,

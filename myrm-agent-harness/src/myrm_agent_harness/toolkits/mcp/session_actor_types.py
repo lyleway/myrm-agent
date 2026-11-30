@@ -2,11 +2,12 @@
 
 [INPUT]
 - mcp.types (POS: MCP SDK notification and elicitation types)
+- call_scope::snapshot_caller_context (POS: the context a queued call is served in)
 
 [OUTPUT]
 - MCPElicitationHandler, MCPActorResolver: type aliases
-- _TransientStartError, _ServeOutcome, _ToolCall, _ResourceRead, _SHUTDOWN, _REFRESH_SIGNAL
-- _is_auth_error, _describe_error, _extract_instructions
+- _TransientStartError, _ServeOutcome, _ToolCall, _ResourceRead, _SHUTDOWN, _REFRESH_SIGNAL, _RECONNECT_SIGNAL
+- _describe_error, _extract_instructions
 - build_elicitation_callback, build_notification_handler, read_mcp_resource
 
 [POS]
@@ -16,12 +17,14 @@ Internal support module for ``session_actor.py``.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
-import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
+
+from .call_scope import snapshot_caller_context
 
 if TYPE_CHECKING:
     from .session_actor import MCPSessionActor
@@ -46,11 +49,15 @@ class _ServeOutcome(Enum):
 
 @dataclass(slots=True)
 class _ToolCall:
-    """A queued tool invocation awaiting execution on the warm session."""
+    """A queued tool invocation awaiting execution on the warm session.
+
+    It is made by the calling task and keeps a copy of that task's context: the call is served in it.
+    """
 
     tool_name: str
     params: dict[str, object]
     future: asyncio.Future[object]
+    caller: contextvars.Context = field(default_factory=snapshot_caller_context)
 
 
 @dataclass(slots=True)
@@ -63,16 +70,8 @@ class _ResourceRead:
 
 _SHUTDOWN = object()
 _REFRESH_SIGNAL = object()
-
-_AUTH_ERROR_PATTERN = re.compile(
-    r"\b401\b|unauthorized|invalid_token|token.?expired|unauthenticated",
-    re.IGNORECASE,
-)
-
-
-def _is_auth_error(detail: str) -> bool:
-    """Heuristic: return True if the error description indicates an auth/token failure."""
-    return _AUTH_ERROR_PATTERN.search(detail) is not None
+# Queued behind the calls already submitted: the session reconnects once they are served.
+_RECONNECT_SIGNAL = object()
 
 
 def _describe_error(exc: Exception) -> str:

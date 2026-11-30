@@ -140,9 +140,6 @@ class AgentBase(BaseModel):
         default=None,
         description="What to do with a new user message while the agent is busy: redirect/steer/queue",
     )
-    trusted_desktop_apps: list[dict[str, str]] = Field(
-        default_factory=list, description="无人值守运行预信任的桌面应用 [{name, app_id?}]"
-    )
 
 
 class AgentCreate(AgentBase):
@@ -254,9 +251,6 @@ class AgentUpdate(BaseModel):
     busy_input_mode: Literal["redirect", "steer", "queue"] | None = Field(
         default=None,
         description="What to do with a new user message while the agent is busy: redirect/steer/queue. None=不修改。",
-    )
-    trusted_desktop_apps: list[dict[str, str]] | None = Field(
-        default=None, description="无人值守运行预信任的桌面应用 [{name, app_id?}]。None=不修改。"
     )
 
 

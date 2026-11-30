@@ -8,13 +8,16 @@
  *   deployment runs give the add form
  * - PERMISSION_MODE_OPTIONS, permissionHintKey, normalizePermissionMode: the permission modes on offer and what each
  *   means for the agent being edited
+ * - autonomyLimit, AutonomyLimit: what Full Autonomy leaves standing for an agent (nothing, its own sandbox, or the host
+ *   answering allow to each request), or null when the choice means nothing for it
+ * - needsAskMode: whether the agent is a custom ACP command, the one kind whose asking mode the user has to name
  * - knownBackendOfCommand, backendKeyFromCommand: command → the known agent it is, command → the agent its login belongs to
  * - isValidAccountName, accountBackend, detachAccount: the account names the server accepts, the agent an account applies
  *   to, and the agents left after an account is removed
  * - memoryNeedsTrustedFolder: whether the agent only uses shared memory in folders it has been told to trust
  * - contractTransport: the transport a known agent's contract fixes for a command
  * - ExternalAgentDraft, EnvRow, toDraft, newEnvRow, envRowProblems, effectiveAuthMode, cleanAgent: the editable
- *   form of an agent and the rules for turning it back into what is stored
+ *   form of an agent and the rules for turning it back into what is stored (an `askMode` only where one is needed)
  *
  * [POS]
  * Pure data and rules of the external agent editor; no React, so every rule is unit-testable. Which agents are known
@@ -165,12 +168,28 @@ export const PERMISSION_MODE_OPTIONS: { value: ExternalAgentPermissionMode; labe
 ];
 
 /**
- * The hint under the permission select: what `safe` means for this agent. An agent that talks to the app over ACP or its
- * own app server asks the user; a command-line agent asks only when its contract sets the flags that make it ask, which
- * every known agent driven as a command line does; a command we do not know has no flags to set, so it keeps its own
+ * Whether the agent is an ACP command the app does not know. `safe` holds a known agent to the mode its contract names;
+ * for any other ACP command only the user can say which of its modes asks, so the form has to ask for it.
+ */
+export const needsAskMode = (type: ExternalAgentType, command: string, known: KnownAgents): boolean =>
+  type === 'acp' && knownBackendOfCommand(command, known) === null;
+
+/**
+ * The hint under the permission select: what `safe` means for this agent. An agent that talks to the app over its own
+ * app server, or over ACP as a known agent, asks the user; a custom ACP command asks in the mode the user named and is
+ * refused without one; a command-line agent asks only when its contract sets the flags that make it ask, which every
+ * known agent driven as a command line does; a command we do not know has no flags to set, so it keeps its own
  * behaviour.
  */
-export function permissionHintKey(type: ExternalAgentType, command: string, known: KnownAgents): string {
+export function permissionHintKey(
+  type: ExternalAgentType,
+  command: string,
+  known: KnownAgents,
+  askMode?: string,
+): string {
+  if (needsAskMode(type, command, known)) {
+    return askMode?.trim() ? 'permissionHintAskDeclared' : 'permissionHintAskNeedsMode';
+  }
   if (type === 'acp' || type === 'app_server') {
     return 'permissionHintAsk';
   }
@@ -178,6 +197,25 @@ export function permissionHintKey(type: ExternalAgentType, command: string, know
   return known.find((agent) => agent.backend === backend)?.transport === 'cli'
     ? 'permissionHintAsk'
     : 'permissionHintUnrestricted';
+}
+
+/**
+ * What Full Autonomy leaves standing for an agent, by how it is driven: `host` (an ACP agent: every request it makes is
+ * answered with allow), `sandbox` (an app-server agent: it never asks but works inside its own workspace sandbox) or
+ * `none` (a known command-line agent: it acts without asking and nothing of ours limits it). null: a command we do not
+ * know and cannot restrict keeps its own behaviour in either mode, so the choice means nothing for it.
+ */
+export type AutonomyLimit = 'host' | 'sandbox' | 'none';
+
+export function autonomyLimit(type: ExternalAgentType, command: string, known: KnownAgents): AutonomyLimit | null {
+  if (permissionHintKey(type, command, known) === 'permissionHintUnrestricted') {
+    return null;
+  }
+  const transport = contractTransport(command, known) ?? type;
+  if (transport === 'acp') {
+    return 'host';
+  }
+  return transport === 'app_server' ? 'sandbox' : 'none';
 }
 
 /** Coerce a stored mode to one on offer; a name of an older vocabulary falls back to `safe` (fail-closed). */
@@ -248,7 +286,8 @@ export function effectiveAuthMode(
  * The agent as it is stored: trimmed text, the transport its contract fixes (`contractTransport`) in place of a
  * stale choice, no blank arguments, a permission mode its type can honour (otherwise switching type could persist
  * a mode the form never showed), the auth mode the deployment supports, an `account` only where one can be chosen
- * (`accountBackend`), `shareMemory` only as the explicit `true` of a consent, and an `env` only when it has entries.
+ * (`accountBackend`), an `askMode` only where one is needed (`needsAskMode`), `shareMemory` only as the explicit
+ * `true` of a consent, and an `env` only when it has entries.
  * The environment lines must have passed `envRowProblems`.
  */
 export function cleanAgent(
@@ -256,7 +295,7 @@ export function cleanAgent(
   known: KnownAgents,
   subscriptionLoginAllowed = true,
 ): ExternalAgentConfig {
-  const { envRows, account, shareMemory, ...rest } = draft;
+  const { envRows, account, askMode, shareMemory, ...rest } = draft;
   const env = Object.fromEntries(envRows.filter((row) => !isBlankRow(row)).map((row) => [row.name.trim(), row.value]));
   const cleaned: ExternalAgentConfig = {
     ...rest,
@@ -271,6 +310,9 @@ export function cleanAgent(
   }
   if (account && accountBackend(cleaned.command, draft.authMode, subscriptionLoginAllowed, known) !== null) {
     cleaned.account = account;
+  }
+  if (askMode?.trim() && needsAskMode(cleaned.type, cleaned.command, known)) {
+    cleaned.askMode = askMode.trim();
   }
   if (shareMemory === true) {
     cleaned.shareMemory = true;

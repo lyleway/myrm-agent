@@ -21,7 +21,6 @@ afterEach(() => {
 describe('StepItemsView', () => {
   it.each([
     ['no items', makeStep()],
-    ['a plan', makeStep({ is_plan: true, items: [{ text: 'Plan the work' }] })],
     [
       'a delegated tool call, which is its own title',
       makeStep({ step_key: 'delegation_claude_tool', items: [{ text: 'claude: Read - note.txt' }] }),

@@ -394,69 +394,12 @@ def invoke_ax_element(
     return AxInvokeResult.delivered(f"AT-SPI {normalized} succeeded")
 
 
-_DBUS_AUTOMATABLE_APPS: frozenset[str] = frozenset(
-    {
-        "nautilus",
-        "Files",
-        "Thunderbird",
-        "LibreOffice",
-        "gedit",
-        "GNOME Terminal",
-        "Rhythmbox",
-        "Totem",
-        "Evince",
-        "Eye of GNOME",
-        "Firefox",
-        "GIMP",
-        "Inkscape",
-        "VLC",
-        "Kate",
-        "Konsole",
-        "WPS Office",
-        "Okular",
-        "Dolphin",
-        "KCalc",
-    }
-)
-
-_SNAPSHOT_RECOMMENDATION_BASE = (
-    "Call desktop_snapshot_tool(scope='foreground') before desktop_interact_tool. "
-    "To act on a background app, use desktop_snapshot_tool(scope='target', app_name='<app name>')."
-)
-
-
-def _native_api_hint(app_name: str) -> str:
-    """Return a routing hint if the app supports D-Bus/CLI automation."""
-    for known in _DBUS_AUTOMATABLE_APPS:
-        if known.lower() in app_name.lower():
-            return (
-                f" This app ('{app_name}') supports D-Bus or CLI automation. "
-                "For data retrieval or bulk actions, bash_code_execute_tool with dbus-send/gdbus or CLI flags is faster than GUI interaction."
-            )
-    return ""
-
-
-def inspect_foreground() -> dict[str, str | int | bool]:
+def inspect_foreground() -> dict[str, str]:
+    """The frontmost window as ``app_name``, ``window_title`` and ``app_id``; blank where it cannot be read."""
     try:
-        snapshot = capture_ax_snapshot("foreground")
-    except AXTreeEmptyError as exc:
+        meta = capture_ax_snapshot("foreground").meta
+    except AXTreeEmptyError:
         # The sensitive-app guard keys on this name, so an unreadable AT-SPI tree must not erase the app identity.
         wm_class, title = read_foreground_meta()
-        return {
-            "app_name": wm_class or title,
-            "window_title": title,
-            "interactive_estimate": 0,
-            "needs_permission": False,
-            "recommendation": str(exc),
-        }
-
-    base_rec = _SNAPSHOT_RECOMMENDATION_BASE
-    native_hint = _native_api_hint(snapshot.meta.app_name)
-    return {
-        "app_name": snapshot.meta.app_name,
-        "window_title": snapshot.meta.window_title,
-        "app_id": snapshot.meta.app_id,
-        "interactive_estimate": snapshot.meta.ref_count,
-        "needs_permission": False,
-        "recommendation": base_rec + native_hint,
-    }
+        return {"app_name": wm_class or title, "window_title": title, "app_id": ""}
+    return {"app_name": meta.app_name, "window_title": meta.window_title, "app_id": meta.app_id}

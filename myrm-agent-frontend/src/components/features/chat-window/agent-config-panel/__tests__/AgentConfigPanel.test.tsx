@@ -74,7 +74,7 @@ vi.mock('@/hooks/chat/useChatTurnPrewarm', () => ({
 }));
 vi.mock('@/services/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/config')>()),
-  getConfigSyncManager: () => ({ get: () => undefined }),
+  getConfigSyncManager: () => ({ get: () => null, ensureKeyLoaded: async () => true }),
 }));
 vi.mock('../AgentConfigCards', () => ({
   default: (props: CardsProps) => {

@@ -8,12 +8,13 @@
  *
  * [POS]
  * The server keeps the run parked at an approval in a pooled unit (agent, executor, browser session) that it finds by
- * chat, agent id and a fingerprint of the build configuration, and it takes all three from the resume request. A resume
- * that leaves out what the interrupted turn was sent with lands on a new unit: the browser tab the approved action
- * names is gone, and a tool the new agent lacks is rejected as an invalid tool. The live chat state cannot stand in for
- * the turn's request: binding the chat's agent after the turn replaces the tools the user switched on, and the user can
- * change models and settings while the approval waits. Turns on the workflow lane are not kept, their resume belongs to
- * the workflow engine.
+ * chat, agent id and a fingerprint of the build configuration. It takes the chat and the configuration from the resume
+ * request, and the agent id from the chat row when the row stores an agent (a stored agent wins over the one the request
+ * names). A resume that leaves out what the interrupted turn was sent with lands on a new unit: the browser tab the
+ * approved action names is gone, and a tool the new agent lacks is rejected as an invalid tool. The live chat state
+ * cannot stand in for the turn's request: binding the chat's agent after the turn replaces the tools the user switched
+ * on, and the user can change models and settings while the approval waits. Turns on the workflow lane are not kept,
+ * their resume belongs to the workflow engine.
  */
 
 import type { StreamRequestBody } from '@/services/chat';

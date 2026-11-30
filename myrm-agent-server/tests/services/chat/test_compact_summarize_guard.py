@@ -1,7 +1,8 @@
 """The progress-aware guard around the compaction's model call.
 
-A model that keeps producing output is left alone however long it takes; one that goes silent, or that runs past the
-total ceiling, is cut off and stopped, so a compaction never hangs the chat that asked for it.
+A model that keeps producing output is not cut off for silence, however long it takes; one that goes silent, or that
+runs past the total ceiling even while it streams, is cut off and stopped, so a compaction never hangs the chat that
+asked for it.
 """
 
 from __future__ import annotations

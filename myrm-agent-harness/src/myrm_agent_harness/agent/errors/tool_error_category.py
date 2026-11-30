@@ -1,11 +1,12 @@
 """Canonical tool error categories for structured error classification.
 
-Unifies all tool-related error_category strings into a single StrEnum.
-StrEnum values match the frontend i18n keys (progressSteps.errorCategories.*),
-ensuring backend classification and frontend display stay in sync.
+Re-exports ``ToolErrorCategory`` from ``utils.errors``: a ``str`` enum, not a ``StrEnum``, because its members
+are attached to results as they are. Its values are the frontend i18n keys (progressSteps.errorCategories.*).
+A ``ToolError`` can still declare a plain string outside it (``version_conflict`` and ``masked_writeback`` in
+``file_integrity_guard``), which the front end has no label for.
 
 [INPUT]
-- (none)
+- utils.errors::ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
 [OUTPUT]
 - ToolErrorCategory: Canonical error category for tool execution and guard errors.

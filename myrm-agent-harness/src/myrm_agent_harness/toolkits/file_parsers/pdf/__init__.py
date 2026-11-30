@@ -11,7 +11,7 @@
     (Text / Hybrid / Image strategy + OCR fallback)
   - pdf_smart: SmartPDFParser adapter (registered as the default ``get_parser(".pdf")``)
   - pdf_bookmarks: bookmark extraction and generic-title quality gate
-  - pdf_font_heading: font-based heading detection for bookmark-less PDFs
+  - pdf_font_heading: font-based heading detection for bookmark-less PDFs, collected page by page during the parse
   - pdf_numbering: clause-numbering detection with precision guards
   - pdf_heading_pipeline: heading fusion and in-place placement
   - pdf_cross_page: cross-page table stitching
@@ -39,8 +39,8 @@ from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_cross_page import (
 )
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading import (
     DetectedHeading,
+    FontHeadingCollector,
     FontHeadingConfig,
-    detect_headings_by_font,
 )
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_heading_pipeline import (
     build_numbering_cues,
@@ -61,6 +61,7 @@ from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_smart import SmartPDFParse
 
 __all__ = [
     "DetectedHeading",
+    "FontHeadingCollector",
     "FontHeadingConfig",
     "NumberingHeading",
     "NumberingHeadingConfig",
@@ -71,7 +72,6 @@ __all__ = [
     "SmartPDFParser",
     "bookmarks_are_degenerate",
     "build_numbering_cues",
-    "detect_headings_by_font",
     "detect_numbering_headings",
     "extract_bookmarks",
     "extract_heuristic_tables_from_words",

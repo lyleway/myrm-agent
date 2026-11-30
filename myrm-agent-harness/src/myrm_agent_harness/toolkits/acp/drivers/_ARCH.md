@@ -14,7 +14,7 @@ Framework-level and business-free: a host that embeds the harness gets the same 
 | __init__.py | Package | Public surface of the driver registry. | ✅ |
 | launch.py | Core | The command line of a known agent: `resolve_cli_args` (permission mode → flags of a CLI agent), `resolve_acp_args` (the entry args of an ACP agent, every approval-skipping flag dropped and reported) and `resolve_app_server_args` (the subcommand of an app-server agent plus the configuration overrides it understands, everything else dropped and reported). The only place the permission facts of a contract reach a command line. | ✅ |
 | registry.py | Core | The known agents: `_SPECS` holds one `DriverSpec` each, in the order agents are detected and listed, and the lookups resolve a name (`driver_for`) or an exact executable (`command_driver`, `effective_transport`) to its contract (`all_drivers`, `known_backends`, `cli_launch_args`). The entries are checked as the module is imported (`_index`): two entries of one backend, two agents that start under one name, and an agent whose starting name carries another backend's name (so that it would be found as that backend) fail the import, not the first start. | ✅ |
-| spec.py | Core | The shape of the contract. `DriverSpec` holds, per agent: what it is called (`title`, the name an agent added from it starts with, the `description` the model is given) and the `npm_package` that installs it, credential paths, the commands that log in (`login_command(remote=…)`: the flow for a browser on this machine or on another), log out and report the login, who runs the login (`LoginStrategy`: the host for a browser or device-code flow, the user in a terminal), api-key env, the transport it is driven over (`cli` with its baseline launch args, `acp` with its entry args and the session mode that asks the host, or `app_server` with the subcommand that starts its own server), the permission facts (`PermissionFlags`: the flags the host owns, taken out of a config's args with the value of the one that takes it, and for a CLI agent the args of each permission mode) and whether the agent connects to no MCP server in a folder it has not been told to trust. Names how the CLI is relocated into a home of its own (`isolated_env`, `relocation_vars`). A spec that contradicts itself cannot be built (`__post_init__`). | ✅ |
+| spec.py | Core | The shape of the contract. `DriverSpec` holds, per agent: what it is called (`title`, the name an agent added from it starts with, the `description` the model is given) and the `npm_package` that installs it, credential paths, the commands that log in (`login_command(remote=…)`: the flow for a browser on this machine or on another), log out and report the login (every login is the CLI's own, which the user runs in a terminal), api-key env, the transport it is driven over (`cli` with its baseline launch args, `acp` with its entry args, the session mode that asks the host and, when an older one cannot be spoken to, the `minimum_version` it must say in `initialize`, or `app_server` with the subcommand that starts its own server), the permission facts (`PermissionFlags`: the flags the host owns, taken out of a config's args with the value of the one that takes it, and for a CLI agent the args of each permission mode) and whether the agent connects to no MCP server in a folder it has not been told to trust. Names how the CLI is relocated into a home of its own (`isolated_env`, `relocation_vars`). A spec that contradicts itself cannot be built (`__post_init__`). | ✅ |
 
 ## Design notes
 - **The contract names the transport**: `DriverSpec.transport` says how a known agent is driven. Claude Code is
@@ -71,8 +71,9 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   turn: a CLI or ACP agent without permission flags, an app-server agent with them, a CLI agent that does not map
   every permission mode exactly once or whose mode starts with a flag the host does not own (a configured flag would
   repeat it), an ACP agent without the session mode in which it asks, an ACP or app-server agent without the launch
-  args that start it, a blank title, name, description or package, and a backend that is not the bare lowercase name of
-  its executable. A bad entry stops the import of the harness, not a user's turn.
+  args that start it, a minimum version on an agent that is not driven over ACP, a blank title, name, description or
+  package, and a backend that is not the bare lowercase name of its executable. A bad entry stops the import of the
+  harness, not a user's turn.
 - **Admission rules live in tests**: the registry cannot know which suites exercise an agent, so tests hold the rest
   of the checklist. `tests/toolkits/acp/test_login_state.py` requires the parser table of `auth/login_state.py` and
   the agents with a `login_probe` to be the same set; `tests/toolkits/acp/runtime/acp/test_real_agent_admission.py`
@@ -80,6 +81,11 @@ Framework-level and business-free: a host that embeds the harness gets the same 
   answer on record (`acp_contract.py`); `tests/toolkits/acp/test_contract_workflow.py` requires the contract workflow
   to install and require the binary of every agent, to run every real-binary test file there is, and to run a real turn
   of each agent through the runtime built for it (a real-binary test no job runs skips everywhere and proves nothing).
-- **The protocol floor is not a fact of an agent**: `toolkits/acp/runtime/codex/protocol.py::MINIMUM_SERVER_VERSION` is the oldest
-  app server whose protocol the runtime speaks, measured against the real binary, and the `codex-floor` CI job reads it
-  from there. It stays with the protocol, so `DriverSpec` carries no minimum version.
+- **The oldest version an ACP agent is spoken to is a fact of the agent; the app server's is a fact of its protocol**:
+  every ACP agent is driven by the same runtime, so what a version of one is too old for belongs to that agent and is
+  its `DriverSpec.minimum_version` (ACP agents only: a CLI agent has no handshake that says its version).
+  `toolkits/acp/runtime/acp/startup.py::require_supported_version` judges it against the version the agent says in
+  `initialize`, and the `gemini-floor` CI job reads it from the registry. Codex has a runtime of its own, so its floor
+  stays with the protocol that runtime speaks (`toolkits/acp/runtime/codex/protocol.py::MINIMUM_SERVER_VERSION`, read by
+  `codex-floor`).
+  Either floor is the oldest version the real-binary tests run against, measured, not assumed.

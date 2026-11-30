@@ -460,9 +460,9 @@ class TestKanbanCompletionVerifier:
         result = await verifier.verify(task, "done")
         assert result.passed is False
         assert len(result.comments) == 1
-        assert result.comments[0].severity == ReviewSeverity.CRITICAL
-        assert "Command failed: test -f /missing.csv" in result.comments[0].message
-        assert result.comments[0].fix_suggestion is not None
+        assert result.comments[0]["severity"] == ReviewSeverity.CRITICAL.value
+        assert "Command failed: test -f /missing.csv" in str(result.comments[0]["message"])
+        assert result.comments[0]["fix_suggestion"]
 
     @pytest.mark.asyncio
     @patch(
@@ -488,11 +488,18 @@ class TestKanbanCompletionVerifier:
         assert result.passed is False
         assert result.reason == "Missing error handling"
         assert len(result.comments) == 2
-        assert result.comments[0].severity == ReviewSeverity.CRITICAL
-        assert result.comments[0].target_path == "app/main.py"
-        assert result.comments[0].line_range == "20-30"
-        assert result.comments[0].fix_suggestion == "Wrap in try-except"
-        assert result.comments[1].severity == ReviewSeverity.WARNING
+        assert result.comments[0] == {
+            "severity": ReviewSeverity.CRITICAL.value,
+            "message": "Unhandled exception in verifier",
+            "target_path": "app/main.py",
+            "line_range": "20-30",
+            "fix_suggestion": "Wrap in try-except",
+        }
+        assert result.comments[1] == {
+            "severity": ReviewSeverity.WARNING.value,
+            "message": "Variable unused",
+            "target_path": "app/main.py",
+        }
 
 
 # --------------- _trim_result_for_judge tests ---------------

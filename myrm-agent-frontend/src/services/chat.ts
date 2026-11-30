@@ -641,6 +641,8 @@ export interface StreamRequestBody {
   enable_advanced_retrieval?: boolean;
   agent_config?: AgentConfigPayload;
   force_external_agent?: string;
+  /** 同意把本对话更早的消息交给 `force_external_agent` 指定的外部 Agent（对话里从未用过它时才需要）。 */
+  external_history?: boolean;
   privacy_enabled?: boolean;
   privacy_s2_action?: string;
   privacy_s3_action?: string;

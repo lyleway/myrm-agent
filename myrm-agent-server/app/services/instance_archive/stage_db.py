@@ -16,7 +16,9 @@ Runs at stage time while the live app is up, so grafting uses the current live
 schema. The archive is untrusted input: the scrub is re-applied here and every
 rule is enforced again regardless of what the exporter claimed. Result: the
 target's security posture and machine-bound secrets survive an import, imported
-scheduled jobs come up paused, and carried secrets are re-keyed to the target.
+scheduled jobs come up paused, imported board tasks come up asking first (the
+report counts those that had Full Autonomy), and carried secrets are re-keyed
+to the target.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from app.services.instance_archive.table_policy import (
     column_names,
     config_needs_reentry,
     config_row_policy,
+    count_autonomous_tasks,
     count_rows,
     delete_all_rows,
     open_sealed_config,
@@ -60,6 +63,8 @@ _PATH_COLUMNS = (
     ("kanban_boards", "default_workdir"),
     ("kanban_tasks", "workspace_path"),
 )
+# Columns that hold a JSON array of such folders.
+_PATH_LIST_COLUMNS = (("kanban_tasks", "extra_repos"),)
 
 
 class StageRejected(ValueError):
@@ -87,6 +92,7 @@ class StagedDbResult:
     executable: dict[str, int]
     reentry: tuple[str, ...]
     paused_jobs: int
+    autonomous_tasks_reset: int  # board tasks that had Full Autonomy; the scrub puts them back to asking first
     missing_paths: int
     identity_dropped: bool
     config_key_carried: bool
@@ -205,15 +211,26 @@ def _live_counts(conn: sqlite3.Connection) -> dict[str, int]:
         return {}
 
 
+def _folders_of_json_array(raw: object) -> list[str]:
+    """The strings of a JSON array column; any other content (the archive is untrusted input) names no folder."""
+    if not isinstance(raw, str):
+        return []
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return []
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
 def _missing_paths(conn: sqlite3.Connection) -> int:
     existing = table_names(conn)
     missing: set[str] = set()
-    for table, column in _PATH_COLUMNS:
+    for table, column in (*_PATH_COLUMNS, *_PATH_LIST_COLUMNS):
         if table not in existing or column not in column_names(conn, table):
             continue
         for (value,) in conn.execute(f'SELECT DISTINCT "{column}" FROM "{table}" WHERE "{column}" IS NOT NULL'):
-            if isinstance(value, str) and os.path.isabs(value) and not os.path.exists(value):
-                missing.add(value)
+            folders = _folders_of_json_array(value) if (table, column) in _PATH_LIST_COLUMNS else [value]
+            missing.update(f for f in folders if isinstance(f, str) and os.path.isabs(f) and not os.path.exists(f))
     return len(missing)
 
 
@@ -223,6 +240,7 @@ def prepare_staged_db(staged_db: Path, ctx: StageContext) -> StagedDbResult:
         _verify(conn, ctx.max_schema_version)
         existing = table_names(conn)
         incognito_chat_ids = web_incognito_chat_ids(conn)
+        autonomous_tasks_reset = count_autonomous_tasks(conn)
         scrub_sensitive_surface(conn)
         reentry = [f"table:{t}" for t, n in delete_all_rows(conn, SECRET_TABLES).items() if n]
         delete_all_rows(conn, HOST_BOUND_TABLES)
@@ -266,6 +284,7 @@ def prepare_staged_db(staged_db: Path, ctx: StageContext) -> StagedDbResult:
         executable={"scheduled_commands": scheduled_commands, "mcp_stdio_servers": mcp_commands},
         reentry=tuple(reentry),
         paused_jobs=paused_jobs,
+        autonomous_tasks_reset=autonomous_tasks_reset,
         missing_paths=missing_paths,
         identity_dropped=identity_dropped,
         config_key_carried=config_key_carried,

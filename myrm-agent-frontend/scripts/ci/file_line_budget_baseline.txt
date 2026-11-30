@@ -8,7 +8,6 @@ src/components/features/artifacts/ArtifactPortal.tsx
 src/components/features/artifacts/PublishModal.tsx
 src/components/features/artifacts/renderers/MediaPreview.tsx
 src/components/features/artifacts/renderers/architecture/ArchitecturePreview.tsx
-src/components/features/chat-window/agent-config-panel/BuiltinToolsPanel.tsx
 src/components/features/chat-window/playbook/ModelOrchestrationPlaybookDialog.tsx
 src/components/features/chat-window/subagent/SubagentDashboard.tsx
 src/components/features/chat-window/subagent/SubagentTree.tsx
@@ -25,7 +24,6 @@ src/components/features/eval-lab/hooks/useCasesEval.ts
 src/components/features/eval-lab/tabs/ReportTab.tsx
 src/components/features/growth/GrowthDashboard.tsx
 src/components/features/kanban/KanbanBoardView.tsx
-src/components/features/kanban/KanbanInlineAddForm.tsx
 src/components/features/kanban/KanbanPipelineWizard.tsx
 src/components/features/kanban/KanbanTaskDrawerDetails.tsx
 src/components/features/kanban/RaceSection.tsx
@@ -84,14 +82,12 @@ src/components/features/theme-studio/ThemeStudioGalleryPanel.tsx
 src/components/features/theme-studio/ThemeStudioSection.tsx
 src/components/features/workspace/ReviewPanel.tsx
 src/components/layout/NavBar.tsx
-src/hooks/agent/useAgentEditor.ts
 src/hooks/message-input/useMessageInput.ts
 src/hooks/settings/useMCPConfig.ts
 src/hooks/voice/useGeminiLiveVoice.ts
 src/hooks/voice/useSpeechInput.ts
 src/hooks/voice/useVoiceAgentBridge.ts
 src/hooks/voice/useVoiceSession.ts
-src/lib/api.ts
 src/lib/deploy-mode.ts
 src/lib/widget-theme-bridge.ts
 src/services/channels/providersMessaging.ts
@@ -99,7 +95,6 @@ src/services/chat.ts
 src/services/cron.types.ts
 src/services/enterprise-org.ts
 src/services/expertSummonMetrics.ts
-src/services/kanban.ts
 src/services/llm-config.ts
 src/services/memory/archive.ts
 src/services/memory/commandCenter.ts

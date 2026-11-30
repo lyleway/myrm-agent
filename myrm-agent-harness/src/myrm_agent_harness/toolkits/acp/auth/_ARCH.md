@@ -15,7 +15,6 @@ whether the deployment may keep a user's subscription login at all.
 | accounts.py | Core | Named accounts: one login of a CLI in a home of its own. `AccountStore(root)` keeps `<root>/<backend>/<name>` (the directory tree is the whole registry, a link in an account's place is never followed) with `create` / `ensure` / `get` / `list` / `delete`, and `api_key_home(backend)`: a stable per-agent home under `<root>/_api_key/` for runs that bill an API key, never logged in to and never listed. A name is a lower-case slug (`[a-z0-9][a-z0-9_-]{0,31}`) because it is a path component and a URL segment. `Account.env()` is the environment that reaches the account, for probes, login and import. | ✅ |
 | credential_store.py | Core | Detect / clear subscription credentials. It never writes one: a login is made by the CLI itself, so the host holds none it could mishandle, and a deployment that must not keep subscription logins can still see and remove ones left earlier. | ✅ |
 | launch_env.py | Core | `cli_base_env`: the environment every launch of a CLI starts from (core variables, the variables that relocate the CLI's own login home, the managed Node on PATH for a CLI the isolated toolchain installed); shared by turns and probes so a probe sees what a turn will see. `account_env`: the variables that put a known CLI in the home of the account it runs as, applied after everything else a launch is given. | ✅ |
-| login_session.py | Core | Drive the login of a `BROWSER_OAUTH` CLI (Codex) and stream structured AuthEvents: links and codes become PROMPT events (colour codes stripped, the CLI's own callback address never offered as a link), SUCCESS only when the CLI exits cleanly and reports a login, ERROR carries the CLI's last words. | ✅ |
 | logout.py | Core | `log_out`: ask the CLI to log itself out (`logout_args`), then remove the credential files, and return the state the CLI reports afterwards. | ✅ |
 | terminal_login.py | Core | `terminal_login`: the login of a CLI as a person types it in a terminal. `TerminalLogin` holds the CLI as the terminal will find it, its login arguments, the variables that keep the login in an account's home and a directory the CLI needs on `PATH`, and spells them for POSIX shells, PowerShell and cmd.exe (`render`, `commands`: a shell that cannot spell a path is left out). Starts nothing. | ✅ |
 | login_state.py | Core | `probe_login` / `resolve_login_state`: the login state a CLI reports about itself (`claude auth status`, `codex login status`), the credential file only as the fallback. | ✅ |
@@ -49,19 +48,9 @@ whether the deployment may keep a user's subscription login at all.
   out), codex on stderr (exit 0 / 1). The runtime still never blocks a turn on the answer: the
   CLI's own not-logged-in error surfaces as `AUTH_FAILED` carrying the CLI's own words, and
   visibility is delivered by status badges (`resolve_login_state`, `BackendDetector.detect_with_auth`).
-- **A login is done when the CLI says so**: success needs a clean exit and a CLI that reports a login
-  (`resolve_login_state`; the credential file only for a CLI with no status command). The file cannot be the judge:
-  Claude Code on macOS keeps its login in the Keychain and leaves no file, and a file left from before says nothing
-  about the attempt that just ended. A failed login ends with the CLI's own last words (a refused connection, a
-  workspace that forbids it). What the user sees is cleaned first: Codex colours
-  its output even into a pipe and ignores `NO_COLOR`, which put escape sequences into the link and the code; its link
-  and its code arrive on separate lines, so a consumer keeps the latest of each; a code is two groups of four or five
-  characters and is looked for outside links, whose query holds upper-case runs of its own; and the address of the
-  CLI's own callback server (`http://localhost:1455`) is not a page for the user to open.
 - **Two browsers, two flows**: `codex login` serves its callback on the CLI's machine, which only a browser on that
   machine reaches; the CLI itself says to use `codex login --device-auth` on a remote or headless machine. `remote_login_args`
-  names that flow and `CliLoginSession(remote=True)` runs it for a user whose browser is elsewhere. A flow that cannot
-  start surfaces the CLI's own words.
+  names that flow and `terminal_login(remote=True)` spells it for a user whose browser is elsewhere.
 - **Logout is the CLI's too**: deleting credential files cannot remove a login kept elsewhere, so `log_out` asks the
   CLI first (`claude auth logout`, `codex logout`), with the environment of its home and without the operator's provider
   keys, then removes the files (the whole login of gemini and qwen, which have no logout command).
@@ -69,10 +58,10 @@ whether the deployment may keep a user's subscription login at all.
   Measured against the real binaries (`tests/toolkits/acp/test_real_cli_login_flow.py`): each command a contract runs
   is still one the CLI accepts (the login the user types in a terminal included), and each CLI's own logout leaves a
   home with no login.
-- **A login the host would have to relay is the user's to run**: `claude auth login --claudeai` prints a link and asks
-  for the code its page shows, and Gemini and Qwen have no login command at all (their interface asks on the first start).
-  Driving them from the host would put the user's code and the login it opens through the host, so they are
-  `LoginStrategy.TERMINAL` and the host only describes the command (`terminal_login`): the CLI as the terminal will find
+- **Every login is the user's to run, in a terminal**: `claude auth login --claudeai` prints a link and asks for the
+  code its page shows, `codex login` serves a callback and prints a link, and Gemini and Qwen have no login command at
+  all (their interface asks on the first start). Driving them from the host would put the user's code and the login it
+  opens through the host, so the host only describes the command (`terminal_login`): the CLI as the terminal will find
   it (its name when a terminal finds this very file under it, its path otherwise, with the managed Node ahead on `PATH`
   for a CLI the isolated toolchain installed), the variables that keep the login in an account's home
   (`DriverSpec.isolated_env`), spelled for POSIX shells, PowerShell and cmd.exe. The host then asks the CLI who is

@@ -63,6 +63,27 @@ def zero_run_zip(
     return buffer.getvalue()
 
 
+def padded_member_lie(
+    name: str, content: bytes, unpacked_bytes: int, *, siblings: Mapping[str, bytes] | None = None
+) -> bytes:
+    """An archive whose ``name`` member reads as ``content`` by its headers (size and CRC-32 agree) while its stream goes
+    on to ``unpacked_bytes`` bytes, the rest of them zeros: what a reader that trusts the declared size accepts, and a
+    reader that inflates the stream allocates in full.
+    """
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for sibling, sibling_content in (siblings or {}).items():
+            archive.writestr(sibling, sibling_content)
+        with archive.open(name, "w") as member:
+            member.write(content)
+            remaining = unpacked_bytes - len(content)
+            while remaining > 0:
+                step = min(remaining, len(_ZEROS_BLOCK))
+                member.write(_ZEROS_BLOCK[:step])
+                remaining -= step
+    return claim_only_prefix(buffer.getvalue(), name, len(content))
+
+
 def epub_bomb(unpacked_bytes: int) -> bytes:
     """An archive every sniffer takes for an EPUB, one XHTML item of which inflates to ``unpacked_bytes``."""
     return zero_run_zip(unpacked_bytes, name="OEBPS/chapter.xhtml", siblings=_EPUB_MARKERS)

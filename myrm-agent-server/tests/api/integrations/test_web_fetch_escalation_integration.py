@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 from myrm_agent_harness.toolkits.web_fetch.escalation.context import get_bound_escalation_providers
+from sqlalchemy import delete
 
 from app.database.connection import get_session, init_database
 from app.database.models import ConfigAuditLog, UserConfig
@@ -18,12 +19,6 @@ from app.services.web_fetch.escalation.registry import build_escalation_provider
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app("config", preset="integrations")
-
-
-def _session_cap(value: dict[str, object]) -> int:
-    cap = value.get("sessionCap", value.get("session_cap"))
-    assert cap is not None
-    return int(cap)
 
 
 @pytest.fixture
@@ -36,26 +31,23 @@ def client() -> Iterator[TestClient]:
 
 
 @pytest.fixture(autouse=True)
-async def cleanup_config_db() -> Iterator[None]:
+async def cleanup_config_db() -> AsyncIterator[None]:
     # Earlier suites dispose the engine and delete the shared database file, so the schema cannot be assumed.
     await init_database()
     async with get_session() as session:
-        await session.execute(ConfigAuditLog.__table__.delete())
-        await session.execute(UserConfig.__table__.delete())
+        await session.execute(delete(ConfigAuditLog))
+        await session.execute(delete(UserConfig))
         await session.commit()
     yield
     async with get_session() as session:
-        await session.execute(ConfigAuditLog.__table__.delete())
-        await session.execute(UserConfig.__table__.delete())
+        await session.execute(delete(ConfigAuditLog))
+        await session.execute(delete(UserConfig))
         await session.commit()
 
 
 def _put_web_fetch_config(client: TestClient, **overrides: object) -> None:
-    value = WebFetchEscalationConfigValue(
-        enabled=True,
-        jina_api_key=None,
-        firecrawl={"inherit_from_search": True, "api_key": None},
-        session_cap=5,
+    value = WebFetchEscalationConfigValue.model_validate(
+        {"enabled": True, "jinaApiKey": None, "firecrawl": {"inheritFromSearch": True, "api_key": None}, "sessionCap": 5}
     )
     payload = value.model_dump(by_alias=True)
     payload.update(overrides)
@@ -151,7 +143,7 @@ class TestWebFetchEscalationConfigIntegration:
         assert get.status_code == 200, get.text
         value = get.json()["value"]
         assert value["enabled"] is False
-        assert _session_cap(value) == 5
+        assert value["sessionCap"] == 5
 
     def test_config_sync_includes_web_fetch_escalation(self, client: TestClient) -> None:
         sync_payload = {
@@ -176,7 +168,7 @@ class TestWebFetchEscalationConfigIntegration:
         stored = client.get("/api/v1/config/webFetchEscalation")
         assert stored.status_code == 200
         assert stored.json()["value"]["enabled"] is True
-        assert _session_cap(stored.json()["value"]) == 3
+        assert stored.json()["value"]["sessionCap"] == 3
 
 
 @pytest.mark.integration

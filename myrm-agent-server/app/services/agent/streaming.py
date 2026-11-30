@@ -183,6 +183,7 @@ async def _ai_agent_service_stream_inner(
                 steering_token=steering_token,
                 timezone=params.timezone,
                 force_external_agent=params.force_external_agent,
+                external_history=params.external_history,
                 context=extra_context,
             ):
                 if isinstance(event, dict):

@@ -52,6 +52,11 @@ def extract_stop_reason_from_metadata(metadata: dict[str, object] | None) -> dic
 
 
 def stop_reason_from_error(error: str | None, status: RunStatus) -> dict[str, object] | None:
+    """The stop reason an error text and a status give: a timeout, a cancel or a plain error.
+
+    The text never names an engine limit: a tool or an upstream error can quote a limit sentence, and a real limit
+    reaches a run as the ``stopReason`` its ``engine_limit_reached`` event stored.
+    """
     if status == "timed_out":
         return {
             "code": "timed_out",
@@ -69,12 +74,6 @@ def stop_reason_from_error(error: str | None, status: RunStatus) -> dict[str, ob
     error_text = error.strip()
     if not error_text:
         return None
-    if "tool call limit exceeded" in error_text.lower() or "max_replan_attempts exceeded" in error_text.lower():
-        return {
-            "code": "engine_limit_reached",
-            "category": "limit",
-            "message": error_text,
-        }
     return {
         "code": "error",
         "category": "error",

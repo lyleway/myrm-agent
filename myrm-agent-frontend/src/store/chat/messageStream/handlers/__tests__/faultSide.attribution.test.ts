@@ -21,7 +21,6 @@ vi.mock('../handlerDeps', () => ({
   resolveStreamChatId: (state: { chatId?: string; messages?: Array<{ chatId?: string }> }) =>
     state.chatId?.trim() || state.messages?.[0]?.chatId?.trim() || '',
   getUserFriendlyError: vi.fn(async () => ({ message: 'failed', hint: undefined })),
-  usePlanStore: { getState: () => ({ clearActivePlan: vi.fn() }) },
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })),
   },

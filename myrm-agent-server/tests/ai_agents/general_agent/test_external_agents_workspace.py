@@ -1,25 +1,20 @@
 """Both ways into a delegated turn start the external CLI in the chat's workspace, and in no other directory.
 
-The chain is real down to the subprocess: the stored project and chat, the converter that resolves them into the roots a
-turn declares, ``ExternalAgentsMixin`` -> ``RuntimePool`` -> ``CliRuntime`` -> a stand-in ``claude`` that records the
-directory it was started in, the prompt it was given and the session it was told to resume.
+The chain is real down to the subprocess (see ``tests.support.delegating_claude``): the stored project and chat, the
+converter that resolves them into the roots a turn declares, ``ExternalAgentsMixin`` -> ``RuntimePool`` -> ``CliRuntime``
+-> a stand-in ``claude`` that records the directory it was started in, the prompt it was given and the session it was
+told to resume.
 """
 
 from __future__ import annotations
 
-import json
-import stat
 import sys
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.ai_agents.general_agent.external_agents import ExternalAgentsMixin
 from app.config.settings import get_settings
 from app.database.models.chat import Chat
 from app.platform_utils import get_session_factory
@@ -27,119 +22,24 @@ from app.services.agent.params.converter import convert_to_general_agent_params
 from app.services.agent.params.models import AgentRequest
 from app.services.agent.params.workspace_resolve import default_chat_workspace_path
 from app.services.chat.chat_service import ChatService
-from app.services.external_agents.runtime_pool_registry import get_chat_runtime_pool_registry
 from app.services.project.project_service import ProjectService
 from tests.api.agent.utils import get_model_selection
+from tests.support.delegating_claude import (
+    ENTRIES,
+    TASK,
+    AgentBuilder,
+    FakeClaude,
+    the_user_addresses_the_agent,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in CLI is a POSIX shebang script")
 
-_FAKE_CLAUDE = """\
-#!__PYTHON__
-import json, os, sys, uuid
 
-here = os.path.dirname(os.path.abspath(__file__))
-prompt = sys.stdin.read()
-resume = sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else None
-with open(os.path.join(here, "calls.jsonl"), "a") as handle:
-    handle.write(json.dumps({"cwd": os.getcwd(), "prompt": prompt, "resume": resume}) + "\\n")
-session_id = resume or str(uuid.uuid4())
-print(json.dumps({"type": "system", "subtype": "init", "session_id": session_id}), flush=True)
-print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "ok"}]}}), flush=True)
-print(json.dumps({"type": "result", "session_id": session_id}), flush=True)
-"""
-
-_TASK = "do it"
-
-Entry = Callable[[ExternalAgentsMixin, list[object]], Awaitable[None]]
-
-
-class AgentBuilder(Protocol):
-    """Builds an agent whose only external agent is the stand-in; ``chat_id`` puts its pool in the chat's scope."""
-
-    async def __call__(
-        self, roots: tuple[str, ...], *, chat_id: str | None = None
-    ) -> tuple[ExternalAgentsMixin, list[object]]: ...
-
-
-@dataclass
-class _FakeClaude:
-    command: Path
-
-    def calls(self) -> list[dict[str, str | None]]:
-        log = self.command.parent / "calls.jsonl"
-        return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-
-    def only_call(self) -> dict[str, str | None]:
-        calls = self.calls()
-        assert len(calls) == 1, calls
-        return calls[0]
-
-
-@pytest.fixture
-def fake_claude(tmp_path: Path) -> _FakeClaude:
-    command = tmp_path / "bin" / "claude"
-    command.parent.mkdir()
-    command.write_text(_FAKE_CLAUDE.replace("__PYTHON__", sys.executable))
-    command.chmod(command.stat().st_mode | stat.S_IEXEC)
-    return _FakeClaude(command)
-
-
-@pytest.fixture
-async def delegating_agent(fake_claude: _FakeClaude) -> AsyncIterator[AgentBuilder]:
-    """A factory of agents whose only external agent is the stand-in; every pool it built is closed afterwards."""
-    agents: list[ExternalAgentsMixin] = []
-
-    async def build(roots: tuple[str, ...], *, chat_id: str | None = None) -> tuple[ExternalAgentsMixin, list[object]]:
-        mixin = ExternalAgentsMixin.__new__(ExternalAgentsMixin)
-        mixin.external_agents_config = [
-            {
-                "name": "claude",
-                "type": "cli",
-                "command": str(fake_claude.command),
-                "args": ["-p", "--output-format", "stream-json"],
-                "permissionMode": "safe",
-                "timeout": 20,
-            }
-        ]
-        mixin.chat_id = chat_id
-        mixin._runtime_pool_scope_id = chat_id
-        mixin._runtime_pool = None
-        mixin._runtime_pool_from_registry = False
-        mixin._owned_runtime_pool = None
-        mixin.agent_id = "general"
-        mixin.locale = "en"
-        mixin.quote = None
-        mixin.declared_allowed_roots = roots
-        tools: list[object] = []
-        await mixin._do_setup_external_agents(tools, mount_invoke_acp_agent_tool=True)
-        agents.append(mixin)
-        return mixin, tools
-
-    yield build
-    for mixin in agents:
-        if mixin._owned_runtime_pool is not None:
-            await mixin._owned_runtime_pool.close_all()
-    await get_chat_runtime_pool_registry().close_all()
-
-
-async def _the_user_addresses_the_agent(mixin: ExternalAgentsMixin, _tools: list[object]) -> None:
-    async for _ in mixin._direct_delegate_stream("claude", _TASK):
-        pass
-
-
-async def _the_model_calls_the_tool(_mixin: ExternalAgentsMixin, tools: list[object]) -> None:
-    tool = next(t for t in tools if getattr(t, "name", None) == "invoke_acp_agent_tool")
-    await tool.ainvoke({"agent_name": "claude", "task": _TASK, "mode": "persistent"})  # type: ignore[attr-defined]
-
-
-_ENTRIES: dict[str, Entry] = {"direct": _the_user_addresses_the_agent, "tool": _the_model_calls_the_tool}
-
-
-@pytest.mark.parametrize("entry", sorted(_ENTRIES))
+@pytest.mark.parametrize("entry", sorted(ENTRIES))
 async def test_both_entries_start_the_cli_in_the_chats_workspace_and_hand_it_the_task_as_written(
     entry: str,
     delegating_agent: AgentBuilder,
-    fake_claude: _FakeClaude,
+    fake_claude: FakeClaude,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -151,19 +51,19 @@ async def test_both_entries_start_the_cli_in_the_chats_workspace_and_hand_it_the
     monkeypatch.chdir(elsewhere)
     mixin, tools = await delegating_agent((str(chat_workspace),))
 
-    await _ENTRIES[entry](mixin, tools)
+    await ENTRIES[entry](mixin, tools)
 
     call = fake_claude.only_call()
     assert call["cwd"] == str(chat_workspace.resolve())
     # The CLI reads its prompt from stdin, which ends the line.
-    assert (call["prompt"] or "").rstrip("\n") == _TASK
+    assert call["prompt"].rstrip("\n") == TASK
 
 
-@pytest.mark.parametrize("entry", sorted(_ENTRIES))
+@pytest.mark.parametrize("entry", sorted(ENTRIES))
 async def test_a_chat_with_no_declared_workspace_delegates_in_the_process_workspace(
     entry: str,
     delegating_agent: AgentBuilder,
-    fake_claude: _FakeClaude,
+    fake_claude: FakeClaude,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -172,7 +72,7 @@ async def test_a_chat_with_no_declared_workspace_delegates_in_the_process_worksp
     monkeypatch.chdir(process_workspace)
     mixin, tools = await delegating_agent(())
 
-    await _ENTRIES[entry](mixin, tools)
+    await ENTRIES[entry](mixin, tools)
 
     assert fake_claude.only_call()["cwd"] == str(process_workspace.resolve())
 
@@ -222,13 +122,13 @@ async def _roots_declared_for(chat_id: str, *, picked: Path | None = None) -> tu
     return params.declared_allowed_roots
 
 
-async def _delegated_from(delegating_agent: AgentBuilder, fake_claude: _FakeClaude, roots: tuple[str, ...]) -> Path:
+async def _delegated_from(delegating_agent: AgentBuilder, fake_claude: FakeClaude, roots: tuple[str, ...]) -> Path:
     """The one directory both entries started the CLI in; the test fails when they disagree."""
     mixin, tools = await delegating_agent(roots)
-    for entry in sorted(_ENTRIES):
-        await _ENTRIES[entry](mixin, tools)
+    for entry in sorted(ENTRIES):
+        await ENTRIES[entry](mixin, tools)
     started_in = [call["cwd"] for call in fake_claude.calls()]
-    assert len(started_in) == len(_ENTRIES), started_in
+    assert len(started_in) == len(ENTRIES), started_in
     assert len(set(started_in)) == 1, started_in
     return Path(str(started_in[0]))
 
@@ -242,7 +142,7 @@ def server_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_the_project_folder_decides_where_a_chat_of_the_project_delegates_even_over_a_folder_the_chat_had_before(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude, tmp_path: Path
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     project_folder, earlier_choice = tmp_path / "project", tmp_path / "earlier-choice"
     project_folder.mkdir()
@@ -256,7 +156,7 @@ async def test_the_project_folder_decides_where_a_chat_of_the_project_delegates_
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_the_folder_picked_for_a_chat_decides_where_it_delegates(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude, tmp_path: Path
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     picked = tmp_path / "picked"
     picked.mkdir()
@@ -269,7 +169,7 @@ async def test_the_folder_picked_for_a_chat_decides_where_it_delegates(
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_a_project_with_no_folder_leaves_the_decision_to_the_folder_picked_for_the_chat(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude, tmp_path: Path
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     picked = tmp_path / "picked"
     picked.mkdir()
@@ -282,7 +182,7 @@ async def test_a_project_with_no_folder_leaves_the_decision_to_the_folder_picked
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_a_chat_with_no_folder_at_all_delegates_in_its_own_sandbox(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude
 ) -> None:
     chat_id = await _store_chat()
 
@@ -295,7 +195,7 @@ async def test_a_chat_with_no_folder_at_all_delegates_in_its_own_sandbox(
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_a_folder_named_by_the_first_turn_of_a_chat_that_does_not_exist_yet_is_where_it_delegates(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude, tmp_path: Path
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     picked = tmp_path / "picked-before-the-chat-existed"
     picked.mkdir()
@@ -307,7 +207,7 @@ async def test_a_folder_named_by_the_first_turn_of_a_chat_that_does_not_exist_ye
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_a_stored_folder_that_covers_protected_locations_is_not_where_a_chat_delegates(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude
 ) -> None:
     # The folder holding the application's state is one the sandbox refuses to be handed, whoever stored it.
     too_broad = Path(get_settings().database.state_dir).parent
@@ -322,7 +222,7 @@ async def test_a_stored_folder_that_covers_protected_locations_is_not_where_a_ch
 
 @pytest.mark.usefixtures("server_elsewhere")
 async def test_a_folder_picked_in_the_middle_of_a_chat_is_where_its_next_turn_starts_and_the_old_session_is_left_alone(
-    delegating_agent: AgentBuilder, fake_claude: _FakeClaude, tmp_path: Path
+    delegating_agent: AgentBuilder, fake_claude: FakeClaude, tmp_path: Path
 ) -> None:
     first, second = tmp_path / "first", tmp_path / "second"
     first.mkdir()
@@ -331,7 +231,7 @@ async def test_a_folder_picked_in_the_middle_of_a_chat_is_where_its_next_turn_st
 
     async def a_turn_of_the_chat() -> None:
         mixin, tools = await delegating_agent(await _roots_declared_for(chat_id), chat_id=chat_id)
-        await _the_user_addresses_the_agent(mixin, tools)
+        await the_user_addresses_the_agent(mixin, tools)
 
     await a_turn_of_the_chat()
     await a_turn_of_the_chat()

@@ -285,13 +285,14 @@ class KanbanDispatcherMixin(KanbanServiceCore):
 
         The stale-RUNNING reset runs once before this, which is why each dispatcher skips its own per-board
         rescue query. The gate is evaluated here only, when there is at least one board to start; a
-        dispatcher re-checks it on every wake cycle through the memoised `dispatch_allowed`.
+        dispatcher re-checks it on every wake cycle, for each READY task, through the memoised `task_dispatchable`
+        (a task that runs on an external agent needs no model, so a server with no provider still runs those).
 
         A shutdown ends the start between two steps (the wait, the board listing, one dispatcher start): the
         waits wake at once and no further board is started, while a step in flight completes, so no database
         call is cancelled.
         """
-        from app.services.kanban.dispatch_gate import dispatch_allowed
+        from app.services.kanban.dispatch_gate import dispatch_allowed, task_dispatchable
 
         if start_after_seconds > 0 and await _sleep_unless_stopped(self._boot_stop, start_after_seconds):
             return
@@ -313,7 +314,7 @@ class KanbanDispatcherMixin(KanbanServiceCore):
                 board.board_id,
                 runner,
                 rescue_orphans=False,
-                dispatch_allowed=dispatch_allowed if gated else None,
+                dispatch_allowed=task_dispatchable if gated else None,
                 board=board,
             )
             if dispatcher is not None:

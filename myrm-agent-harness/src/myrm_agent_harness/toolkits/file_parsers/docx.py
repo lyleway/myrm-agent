@@ -8,7 +8,7 @@ Uses python-docx for parsing DOCX files with support for:
 - Structure mode: JSON metadata with paragraph IDs, styles, table cell map (row/col/value) for incremental edits and form filling
 
 [INPUT]
-- (none)
+- docx_styles::ParagraphStyleNames (POS: paragraph style names resolved once per document instead of once per paragraph)
 
 [OUTPUT]
 - DocxParser: Word document parser using python-docx
@@ -32,6 +32,7 @@ from myrm_agent_harness.toolkits.file_parsers.docx_embedded_assets import (
     extract_docx_embedded_images,
     find_docx_embed_ids,
 )
+from myrm_agent_harness.toolkits.file_parsers.docx_styles import ParagraphStyleNames
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ class DocxParser(FileParser):
     ) -> str:
         """Build Markdown content from document."""
         blocks: list[str] = []
+        style_names = ParagraphStyleNames(doc.styles)  # type: ignore[attr-defined]
 
         for element in doc.element.body:  # type: ignore[attr-defined]
             tag = element.tag
@@ -99,7 +101,7 @@ class DocxParser(FileParser):
                 para = Paragraph(element, doc)
                 text = para.text.strip()
                 embed_ids = find_docx_embed_ids(element)
-                style_name = para.style.name if para.style and para.style.name else ""
+                style_name = style_names.of(element) or ""
                 if text:
                     if style_name.startswith("Heading"):
                         level_str = style_name.replace("Heading", "").strip()
@@ -139,6 +141,7 @@ class DocxParser(FileParser):
     ) -> str:
         """Return JSON structural metadata for the document."""
         elements: list[dict[str, object]] = []
+        style_names = ParagraphStyleNames(doc.styles)  # type: ignore[attr-defined]
 
         for element_idx, element in enumerate(doc.element.body):  # type: ignore[attr-defined]
             tag = element.tag
@@ -149,9 +152,9 @@ class DocxParser(FileParser):
                     para_id = f"_idx_{element_idx}"
 
                 text = para.text.strip()
-                style_name = para.style.name if para.style and para.style.name else "Normal"
+                style_name = style_names.of(element) or "Normal"
 
-                has_images = bool(element.findall(f".//{qn('w:drawing')}"))  # type: ignore[operator, arg-type]
+                has_images = bool(element.findall(f".//{qn('w:drawing')}"))  # type: ignore[operator]
 
                 para_info: dict[str, object] = {
                     "type": "paragraph",
@@ -236,8 +239,8 @@ class DocxParser(FileParser):
         for row in table.rows:  # type: ignore[attr-defined]
             cells: list[str] = []
             seen_tc: set[int] = set()
-            for cell in row.cells:  # type: ignore[attr-defined]
-                tc_id = id(cell._tc)  # type: ignore[attr-defined]
+            for cell in row.cells:
+                tc_id = id(cell._tc)
                 if tc_id in seen_tc:
                     cells.append("")
                 else:

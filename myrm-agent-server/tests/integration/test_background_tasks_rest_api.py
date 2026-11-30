@@ -15,6 +15,7 @@ from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import (
     create_bash_code_execute_tool,
 )
 from myrm_agent_harness.api.hooks import (
+    configure_background_job_store,
     get_background_registry,
     set_global_background_job_finish_handler,
 )
@@ -48,9 +49,10 @@ async def _stop_running_jobs() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _clear_registry() -> AsyncIterator[None]:
+async def _clear_registry(tmp_path: Path) -> AsyncIterator[None]:
     registry = get_background_registry()
     registry._entries.clear()
+    configure_background_job_store(tmp_path / "background_jobs.db")  # the host's ledger, which the server sets at startup
     set_global_background_job_finish_handler(ServerBackgroundJobFinishHandler())
     yield
     await _stop_running_jobs()

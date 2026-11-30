@@ -1,18 +1,14 @@
 import { getBackendUrl } from '@/lib/utils/apiConfig';
-import {
-  decodeUrlBase64,
-  decryptJsonPayload,
-  E2EEHandshakeRequiredError,
-  e2eeRequestHeaders,
-  encryptJsonBody,
-  encryptPairToken,
-  ensureE2EEHandshake,
-  loadStoredE2EESession,
-  readServerPublicKeyFromLocation,
-  type E2EEClientSession,
-} from '@/lib/e2ee/client';
+import { decodeUrlBase64 } from '@/lib/e2ee/base64';
+import { E2EEHandshakeError } from '@/lib/e2ee/errors';
+import { E2EE_SESSION_UNKNOWN_CODE } from '@/lib/e2ee/protocol';
+import { sealedFetch } from '@/lib/e2ee/sealedFetch';
+import type { E2EESession } from '@/lib/e2ee/session';
+import { ensureE2EESession, getE2EESession, readServerPublicKey, renewE2EESession } from '@/lib/e2ee/sessionManager';
+import { readFragmentParam, removeFragmentParam } from '@/lib/urlFragment';
 
 const MOBILE_PAIR_STORAGE_KEY = 'mobile_pair_token';
+const PAIR_FRAGMENT = 'pair';
 const PAIR_REFRESH_LEAD_MS = 5 * 60 * 1000;
 const MIN_REFRESH_DELAY_MS = 30_000;
 
@@ -65,19 +61,12 @@ export function getMobilePairToken(): string | undefined {
   if (typeof window === 'undefined') {
     return undefined;
   }
-  const params = new URLSearchParams(window.location.search);
-  const fromUrl = params.get('pair');
-  if (fromUrl) {
-    storeMobilePairToken(fromUrl);
+  const fromLink = readFragmentParam(PAIR_FRAGMENT);
+  if (fromLink) {
+    storeMobilePairToken(fromLink);
     // The token belongs in this tab's storage, not in an address that can be copied or shared.
-    params.delete('pair');
-    const query = params.toString();
-    window.history.replaceState(
-      null,
-      '',
-      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
-    );
-    return fromUrl;
+    removeFragmentParam(PAIR_FRAGMENT);
+    return fromLink;
   }
   return heldPairToken ?? readStoredPairToken();
 }
@@ -94,78 +83,84 @@ export function storeMobilePairToken(token: string): void {
   }
 }
 
-export async function ensureMobileE2EE(): Promise<E2EEClientSession | null> {
-  const existing = loadStoredE2EESession();
-  if (existing) {
-    return existing;
-  }
-  const serverPublicKeyB64 = readServerPublicKeyFromLocation();
-  if (!serverPublicKeyB64) {
-    return null;
-  }
-  const session = await ensureE2EEHandshake(getBackendUrl());
-  if (!session) {
-    throw new E2EEHandshakeRequiredError();
-  }
-  return session;
+/** The page's secure session, opened on first use; `null` when the page was not opened from a link that carries a desktop key. */
+export function ensureMobileE2EE(): Promise<E2EESession | null> {
+  return ensureE2EESession(getBackendUrl());
 }
 
-export function withMobilePairHeaders(headers: Record<string, string> = {}): Record<string, string> {
+/** Plain-mode requests (no desktop key in the link) identify the page by its pair token in a header. */
+function withPlainPairHeader(init: RequestInit): RequestInit {
   const pair = getMobilePairToken();
-  const session = loadStoredE2EESession();
-  const merged = { ...headers };
-  if (session) {
-    Object.assign(merged, e2eeRequestHeaders(session));
-  }
   if (!pair) {
-    return merged;
+    return init;
   }
-  if (session) {
-    merged['X-E2EE-Pair-Token'] = encryptPairToken(session, pair);
-    return merged;
-  }
-  if (readServerPublicKeyFromLocation()) {
-    throw new E2EEHandshakeRequiredError();
-  }
-  return { ...merged, 'X-Pair-Token': pair };
+  const given = init.headers;
+  const headers =
+    given instanceof Headers
+      ? Object.fromEntries(given.entries())
+      : Array.isArray(given)
+        ? Object.fromEntries(given)
+        : { ...given };
+  return { ...init, headers: { ...headers, 'X-Pair-Token': pair } };
 }
 
-export function buildMobileHubUrl(
-  mobilePath: string,
-  tunnelPublicUrl: string,
-  ingressBaseUrl: string,
-  serverPublicKeyB64?: string,
-): string {
+/** The desktop answers a session it no longer knows with a plain 409 that names this code. */
+async function isSessionUnknown(response: Response): Promise<boolean> {
+  if (response.status !== 409) {
+    return false;
+  }
+  try {
+    return ((await response.clone().json()) as { code?: unknown }).code === E2EE_SESSION_UNKNOWN_CODE;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `fetch` for a page that may be a paired phone. With a desktop key in the link the request is sealed end to end
+ * (a desktop that restarted and forgot the session is handshaken with again, once); without one it is a plain
+ * request that carries the pair token as a header. A page that has a key never falls back to the plain form.
+ */
+export async function remoteFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const session = await ensureMobileE2EE();
+  if (!session) {
+    return fetch(url, withPlainPairHeader(init));
+  }
+  const pairToken = getMobilePairToken();
+  const answer = await sealedFetch(session, url, init, { pairToken });
+  if (!(await isSessionUnknown(answer))) {
+    return answer;
+  }
+  return sealedFetch(await renewE2EESession(session, getBackendUrl()), url, init, { pairToken });
+}
+
+/**
+ * `remoteFetch` for a page that is closing: it goes out in the same task, so it can only use a session that is
+ * already open, and a page that has a desktop key but no session yet sends nothing rather than something unsealed.
+ */
+export function remoteFetchNow(url: string, init: RequestInit = {}): Promise<Response> {
+  const session = getE2EESession();
+  if (session) {
+    return sealedFetch(session, url, init, { pairToken: getMobilePairToken() });
+  }
+  if (readServerPublicKey()) {
+    return Promise.reject(new E2EEHandshakeError('failed', 'No secure session is open yet'));
+  }
+  return fetch(url, withPlainPairHeader(init));
+}
+
+/** The absolute link for a path the desktop issued; the path's own fragment (desktop key, pairing token) is kept. */
+export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, ingressBaseUrl: string): string {
   const base = tunnelPublicUrl || ingressBaseUrl || (typeof window !== 'undefined' ? window.location.origin : '');
   if (!base) {
     return mobilePath;
   }
   const normalizedPath = mobilePath.startsWith('/') ? mobilePath : `/${mobilePath}`;
-  const url = `${base.replace(/\/$/, '')}${normalizedPath}`;
-  if (!serverPublicKeyB64) {
-    return url;
-  }
-  return `${url.split('#')[0]}#e2ee=${encodeURIComponent(serverPublicKeyB64)}`;
+  return `${base.replace(/\/$/, '')}${normalizedPath}`;
 }
 
 async function mobileFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  await ensureMobileE2EE();
-  const headers = withMobilePairHeaders(
-    init.headers instanceof Headers
-      ? Object.fromEntries(init.headers.entries())
-      : ((init.headers as Record<string, string> | undefined) ?? {}),
-  );
-  const session = loadStoredE2EESession();
-  let body = init.body;
-  if (session && typeof body === 'string' && body.length > 0) {
-    body = encryptJsonBody(session, body);
-  }
-  return fetch(`${getBackendUrl()}${path}`, {
-    ...init,
-    headers,
-    body,
-    credentials: 'include',
-  });
+  return remoteFetch(`${getBackendUrl()}${path}`, { ...init, credentials: 'include' });
 }
 
 export async function mobileApiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -174,15 +169,10 @@ export async function mobileApiRequest<T>(path: string, init: RequestInit = {}):
     throw new Error(`Mobile API failed: ${response.status}`);
   }
   const payload = (await response.json()) as unknown;
-  const session = loadStoredE2EESession();
-  const decoded =
-    session && payload && typeof payload === 'object' && 'c' in (payload as Record<string, unknown>)
-      ? decryptJsonPayload(session, payload)
-      : payload;
-  if (decoded && typeof decoded === 'object' && 'data' in decoded) {
-    return (decoded as { data: T }).data;
+  if (payload && typeof payload === 'object' && 'data' in payload) {
+    return (payload as { data: T }).data;
   }
-  return decoded as T;
+  return payload as T;
 }
 
 export async function mobileRemotePost<T>(path: string, body: Record<string, unknown>): Promise<T> {

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -66,7 +66,7 @@ class TestUpdateJobPatch:
 
     @pytest.mark.asyncio
     async def test_set_expires_at(self, mgr: CronManager):
-        dt = datetime(2027, 6, 15, tzinfo=UTC)
+        dt = datetime.now(UTC) + timedelta(days=30)
         job = make_job(expires_at=None)
         result = await self._do_update(mgr, job, CronJobPatch(expires_at=dt))
         assert result.expires_at == dt

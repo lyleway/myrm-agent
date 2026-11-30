@@ -16,7 +16,7 @@
 
 [POS]
 app/services/migration/session_lane.py
-Transforms external assistant transcripts (Claude Code, Codex, etc.) into native
+Transforms external assistant transcripts (Claude Code, Hermes, etc.) into native
 Chat and Message entities, preserving sandbox paths and prompt cache affinity.
 """
 

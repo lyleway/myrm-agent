@@ -2,15 +2,16 @@
 
 [INPUT]
 - core.context_vars::user_timezone_var (POS: the zone the request carries)
-- toolkits.cron.blueprint_job_spec::BlueprintFiller, BlueprintJobSpec (POS: the blueprint a model may name)
+- toolkits.cron.blueprint_job_spec::BlueprintJobSpec (POS: the blueprint a model may name)
 - toolkits.cron.cron_agent_tools::create_cron_tools (POS: the tool under test)
+- toolkits.cron.delivery::WebhookDelivery (POS: the delivery a task's webhook address gets, with no application adapter)
 - tests.support.cron_manager_stack::ManagerStack, make_manager_stack (POS: a real manager over the in-memory store)
 
 [OUTPUT]
 - World: the tool a model calls and the store it writes to, with `call`, `add`, `accepted_job` and `refused`
 - OkRunner: a runner whose every run succeeds
 - one check coroutine per promise (`one_schedule`, `cron_gap_floor`, `run_is_a_trial`, ...): runs the behavior the
-  sentence promises and asserts it
+  sentence promises and asserts it, over the tool, the manager, the scheduler and the generic webhook delivery
 - SHANGHAI / NEW_YORK / MEETING / MEETING_UTC / MODEL / ACTIONS: the values the checks and the claim table share
 
 [POS]
@@ -21,12 +22,17 @@ in both languages, this module holds what each sentence must be true of.
 from __future__ import annotations
 
 import json
+import re
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from myrm_agent_harness.core.context_vars import user_timezone_var
 from myrm_agent_harness.toolkits.cron.blueprint_job_spec import BlueprintFiller, BlueprintJobSpec
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
+from myrm_agent_harness.toolkits.cron.delivery import WebhookDelivery
 from myrm_agent_harness.toolkits.cron.types import (
     CronJob,
     JobResult,
@@ -92,6 +98,11 @@ async def recurring_needs_confirmation(w: World) -> None:
     for schedule in ({"cron_expr": "0 9 * * *"}, {"every_minutes": 30}):
         await w.refused(**schedule)
         await w.accepted_job(**schedule, **_RECURRING)
+    # The gate reads the schedule the task ends up with, whoever chose it: a reminder's, or a blueprint's own.
+    await w.refused(reminder=True, cron_expr="0 9 * * *")
+    w.filler = _morning_blueprint
+    await w.refused(blueprint="morning")
+    assert (await w.accepted_job(blueprint="morning", **_RECURRING)).schedule.kind == ScheduleKind.CRON
 
 
 async def command_excludes_prompt(w: World) -> None:
@@ -103,9 +114,26 @@ async def reminder_takes_a_prompt_only(w: World) -> None:
     assert (await w.accepted_job(reminder=True, at=MEETING)).job_type == JobType.REMINDER
 
 
+async def reminder_takes_any_one_schedule(w: World) -> None:
+    reminders = [
+        await w.accepted_job(reminder=True, at=MEETING),
+        await w.accepted_job(reminder=True, **_DAILY),
+        await w.accepted_job(reminder=True, every_minutes=60, **_RECURRING),
+    ]
+    assert {job.job_type for job in reminders} == {JobType.REMINDER}
+    assert [job.schedule.kind for job in reminders] == [ScheduleKind.ONCE, ScheduleKind.CRON, ScheduleKind.INTERVAL]
+
+
+_MORNING = Schedule(kind=ScheduleKind.CRON, expr="0 8 * * *")
+
+
+def _morning_blueprint(_blueprint_id: str, _values: dict[str, str], _tz: str | None) -> BlueprintJobSpec:
+    """A blueprint that brings its own recurring schedule."""
+    return BlueprintJobSpec(schedule=_MORNING, prompt="brief", name="brief")
+
+
 async def blueprint_brings_its_schedule(w: World) -> None:
-    schedule = Schedule(kind=ScheduleKind.CRON, expr="0 8 * * *")
-    w.filler = lambda blueprint_id, values, tz: BlueprintJobSpec(schedule=schedule, prompt="brief", name="brief")
+    w.filler = _morning_blueprint
     assert "sets its own schedule" in await w.refused(blueprint="morning", every_minutes=30, **_RECURRING)
     assert (await w.accepted_job(blueprint="morning", **_RECURRING)).schedule.expr == "0 8 * * *"
 
@@ -130,6 +158,15 @@ async def cron_gap_floor(w: World) -> None:
 async def at_is_in_the_future(w: World) -> None:
     await w.refused(at="2020-01-01T10:00:00")
     await w.accepted_job(at=MEETING)
+    # The example a malformed time is answered with is itself a time that is still ahead.
+    reply = await w.refused(at="tomorrow at ten")
+    examples = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[+-]\d{2}:\d{2})?", reply)
+    assert len(examples) == 2, reply
+    assert all(_aware(datetime.fromisoformat(example)) > datetime.now(UTC) for example in examples), reply
+
+
+def _aware(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 async def tz_reads_every_wall_clock_time(w: World) -> None:
@@ -178,6 +215,12 @@ async def expires_after(w: World) -> None:
         assert job.expires_at is not None
         assert abs((job.expires_at - datetime.now(UTC)).total_seconds() - days * 86_400) < 60
     assert (await w.accepted_job(expires_after="2031-06-15T09:00:00+08:00", **_DAILY)).expires_at == MEETING_UTC
+    # A task that expires before it can run is refused, on creation and on edit, whichever way the time is written.
+    for passed in ("2020-01-01T00:00:00", "2020-01-01T00:00:00+08:00", "0d"):
+        assert "expires_at" in await w.refused(expires_after=passed, **_DAILY)
+    job = await w.accepted_job(**_DAILY)
+    reply = await w.call(action="update", job_id=job.id, expires_after="2020-01-01T00:00:00")
+    assert _SUCCESS not in reply and (await w.stack.stored(job.id)).expires_at is None
 
 
 async def run_is_a_trial(w: World) -> None:
@@ -235,3 +278,31 @@ async def context_from(w: World) -> None:
     source = await w.accepted_job(**_DAILY)
     assert (await w.accepted_job(context_from=source.id, **_DAILY)).context_from == (source.id,)
     await w.refused(context_from="does-not-exist", **_DAILY)
+
+
+async def update_answers_success_only_for_a_change(w: World) -> None:
+    job = await w.accepted_job(**_DAILY)
+    before = deepcopy(await w.stack.stored(job.id))
+    # What ``update`` does not read, or nothing at all, changes nothing and must not be reported as done.
+    for ignored in ({"webhook_url": "https://hooks.example.com/run"}, {"active_start": "09:00"}, {"tz": NEW_YORK}, {}):
+        reply = await w.call(action="update", job_id=job.id, **ignored)
+        assert _SUCCESS not in reply, reply
+        assert await w.stack.stored(job.id) == before
+    assert _SUCCESS in await w.call(action="update", job_id=job.id, prompt="a new instruction")
+    assert (await w.stack.stored(job.id)).prompt == "a new instruction"
+
+
+async def webhook_receives_the_result_without_a_text_field(w: World) -> None:
+    """An address the application has no adapter for gets one generic JSON body, which has no top-level ``text``.
+
+    The Feishu/Lark adapter that does send ``text`` is the application's, and its routing is checked in the server tests.
+    """
+    url = "https://hooks.example.com/run"
+    job = await w.accepted_job(webhook_url=url, **_DAILY)
+    assert (job.delivery.channel, job.delivery.target) == ("webhook", url)
+    secure_request = "myrm_agent_harness.core.security.http.secure_fetch.secure_request"
+    with patch(secure_request, new_callable=AsyncMock, return_value=SimpleNamespace(status_code=200, text="")) as post:
+        await WebhookDelivery().deliver(job, JobResult(success=True, output="the report"))
+    assert post.await_args is not None
+    payload = json.loads(post.await_args.kwargs["content"])
+    assert payload["output"] == "the report" and "text" not in payload

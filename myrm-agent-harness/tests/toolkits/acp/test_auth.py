@@ -1,7 +1,7 @@
 """Tests for the ACP subscription auth subsystem.
 
 Covers credential detection/clear and auth_mode-aware environment sanitization. The registry of known agents is in
-``drivers/``; the interactive login session is in ``test_login_session``.
+``drivers/``; the login a user runs in a terminal is in ``test_terminal_login``.
 """
 
 from __future__ import annotations

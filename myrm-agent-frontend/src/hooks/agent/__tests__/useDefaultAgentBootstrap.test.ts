@@ -114,6 +114,81 @@ describe('useDefaultAgentBootstrap', () => {
     expect(setAgentConfig).not.toHaveBeenCalled();
   });
 
+  it('binds the general agent without dropping the external agent the conversation was sent to', async () => {
+    // Set before the chat page mounted and the agent list loaded, e.g. by continuing an imported session.
+    mockChatState.agentConfig = {
+      selectedSkillIds: [],
+      skillConfigs: {},
+      selectedMcpNames: [],
+      systemPrompt: '',
+      useGlobalInstruction: true,
+      forceExternalAgent: 'claude-work',
+    };
+
+    renderHook(() => useDefaultAgentBootstrap(setAgentConfig));
+
+    await waitFor(() => expect(setAgentConfig).toHaveBeenCalledTimes(1));
+    expect(setAgentConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ agentId: 'builtin-general', forceExternalAgent: 'claude-work' }),
+    );
+  });
+
+  it('keeps the answer on sharing the conversation together with the external agent it was given for', async () => {
+    mockChatState.agentConfig = {
+      selectedSkillIds: [],
+      skillConfigs: {},
+      selectedMcpNames: [],
+      systemPrompt: '',
+      useGlobalInstruction: true,
+      forceExternalAgent: 'claude-work',
+      externalHistoryConsent: { chatId: 'chat-1', agent: 'claude-work' },
+    };
+
+    renderHook(() => useDefaultAgentBootstrap(setAgentConfig));
+
+    await waitFor(() => expect(setAgentConfig).toHaveBeenCalledTimes(1));
+    expect(setAgentConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        forceExternalAgent: 'claude-work',
+        externalHistoryConsent: { chatId: 'chat-1', agent: 'claude-work' },
+      }),
+    );
+  });
+
+  it('does not invent a consent for an external agent that was chosen without one', async () => {
+    mockChatState.agentConfig = {
+      selectedSkillIds: [],
+      skillConfigs: {},
+      selectedMcpNames: [],
+      systemPrompt: '',
+      useGlobalInstruction: true,
+      forceExternalAgent: 'claude-work',
+    };
+
+    renderHook(() => useDefaultAgentBootstrap(setAgentConfig));
+
+    await waitFor(() => expect(setAgentConfig).toHaveBeenCalledTimes(1));
+    expect(setAgentConfig.mock.calls[0]?.[0]).not.toHaveProperty('externalHistoryConsent');
+  });
+
+  it('keeps an external agent chosen while the agent list was loading', async () => {
+    mockAgentState.fetchAgents.mockImplementation(async () => {
+      mockChatState.agentConfig = {
+        selectedSkillIds: [],
+        skillConfigs: {},
+        selectedMcpNames: [],
+        systemPrompt: '',
+        useGlobalInstruction: true,
+        forceExternalAgent: 'codex',
+      };
+    });
+
+    renderHook(() => useDefaultAgentBootstrap(setAgentConfig));
+
+    await waitFor(() => expect(setAgentConfig).toHaveBeenCalledTimes(1));
+    expect(setAgentConfig).toHaveBeenCalledWith(expect.objectContaining({ forceExternalAgent: 'codex' }));
+  });
+
   it.each(['builtin-general', 'general'])(
     'accepts %s as the general agent, with the fallback icon when it has no avatar',
     async (id) => {

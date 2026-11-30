@@ -11,7 +11,7 @@
 - WindowsAxSnapshot: Windows accessibility snapshot container with metadata and refs
 - capture_ax_snapshot: Windows UI Automation tree capture with targeted window resolution and auto-restore
 - invoke_ax_element: Element action execution via UIA pattern invocation or SendKeys
-- inspect_foreground: Frontmost window inspection with COM/PowerShell native routing hints
+- inspect_foreground: the frontmost window's application name, title and app id, blank where they cannot be read
 
 [POS]
 Windows platform accessibility perception and element invocation via UI Automation.
@@ -353,82 +353,10 @@ def invoke_ax_element(
     return AxInvokeResult.delivered(f"UIA {normalized} succeeded")
 
 
-_COM_AUTOMATABLE_APPS: frozenset[str] = frozenset(
-    {
-        "Microsoft Excel",
-        "Microsoft Word",
-        "Microsoft PowerPoint",
-        "Microsoft Outlook",
-        "Microsoft Access",
-        "Microsoft Visio",
-        "File Explorer",
-        "Windows Terminal",
-        "Command Prompt",
-        "PowerShell",
-        "Notepad",
-        "WordPad",
-        "Calculator",
-        "Adobe Photoshop",
-        "Adobe Illustrator",
-        "Adobe Acrobat",
-        "Adobe InDesign",
-        "AutoCAD",
-        "WPS",
-        "WPS Office",
-        "Firefox",
-        "Arc",
-        "Obsidian",
-        "Discord",
-        "Visual Studio Code",
-        "Cursor",
-        "Total Commander",
-    }
-)
-
-_SNAPSHOT_RECOMMENDATION_BASE = (
-    "Call desktop_snapshot_tool(scope='foreground') before desktop_interact_tool. "
-    "To act on a background app, use desktop_snapshot_tool(scope='target', app_name='<app name>')."
-)
-
-
-def _native_api_hint(app_name: str) -> str:
-    """Return a routing hint if the app supports COM/PowerShell automation."""
-    for known in _COM_AUTOMATABLE_APPS:
-        if known.lower() in app_name.lower():
-            return (
-                f" This app ('{app_name}') supports COM/PowerShell automation. "
-                "For data retrieval or bulk actions, bash_code_execute_tool with PowerShell is faster and more reliable than GUI interaction."
-            )
-    return ""
-
-
-def inspect_foreground() -> dict[str, str | int | bool]:
+def inspect_foreground() -> dict[str, str]:
+    """The frontmost window as ``app_name``, ``window_title`` and ``app_id``; blank where it cannot be read."""
     try:
-        snapshot = capture_ax_snapshot("foreground")
-    except AXTreeEmptyError as exc:
-        return {
-            "app_name": "",
-            "window_title": "",
-            "interactive_estimate": 0,
-            "needs_permission": False,
-            "recommendation": f"UIA tree unavailable ({exc}). Use desktop_vision_tool fallback.",
-        }
-    except AXPermissionRequiredError:
-        return {
-            "app_name": "",
-            "window_title": "",
-            "interactive_estimate": 0,
-            "needs_permission": True,
-            "recommendation": "Grant accessibility permissions, then call desktop_snapshot_tool.",
-        }
-
-    base_rec = _SNAPSHOT_RECOMMENDATION_BASE
-    native_hint = _native_api_hint(snapshot.meta.app_name)
-    return {
-        "app_name": snapshot.meta.app_name,
-        "window_title": snapshot.meta.window_title,
-        "app_id": snapshot.meta.app_id,
-        "interactive_estimate": snapshot.meta.ref_count,
-        "needs_permission": False,
-        "recommendation": base_rec + native_hint,
-    }
+        meta = capture_ax_snapshot("foreground").meta
+    except (AXTreeEmptyError, AXPermissionRequiredError):
+        return {"app_name": "", "window_title": "", "app_id": ""}
+    return {"app_name": meta.app_name, "window_title": meta.window_title, "app_id": meta.app_id}

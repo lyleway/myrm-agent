@@ -4,6 +4,7 @@
  * - @/store/useProviderStore (POS: 模型与 Provider 注册表)
  * - @/lib/model-binding (POS: 模型选择解析)
  * - @/store/useFeatureGateStore (POS: 功能门控状态)
+ * - @/services/i18nToastService::showI18nToast (POS: 分支创建结果的 i18n toast)
  * - ThinkingIntensityButton::useGlobalIntensity (POS: 思考强度选择器及其响应式全局状态)
  *
  * [OUTPUT]
@@ -21,6 +22,7 @@ import useChatStore from '@/store/useChatStore';
 import useProviderStore from '@/store/useProviderStore';
 import { useShallow } from 'zustand/react/shallow';
 import { resolveActiveModelSelection } from '@/lib/model-binding';
+import { showI18nToast } from '@/services/i18nToastService';
 import { useFeatureGateStore } from '@/store/useFeatureGateStore';
 import {
   INTENSITY_OPTIONS,
@@ -102,10 +104,9 @@ export function useMobileSheetEntries({ onClose }: UseMobileSheetEntriesOptions)
     }
     onClose();
     try {
-      const [{ forkConversation }, { default: workspaceStore }, { showI18nToast }] = await Promise.all([
+      const [{ forkConversation }, { default: workspaceStore }] = await Promise.all([
         import('@/services/fork-api'),
         import('@/store/useWorkspaceStore'),
-        import('@/services/i18nToastService'),
       ]);
       const response = await forkConversation(chatId, messages.length - 1);
       if (response.success && response.data.new_chat_id) {
@@ -116,6 +117,7 @@ export function useMobileSheetEntries({ onClose }: UseMobileSheetEntriesOptions)
       }
     } catch (e) {
       console.error('[MobileFork]', e);
+      showI18nToast('commands.builtin.forkFailed', undefined, { type: 'error' });
     }
   }, [chatId, messages.length, loading, onClose]);
 

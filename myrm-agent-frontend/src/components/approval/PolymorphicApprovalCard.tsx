@@ -16,6 +16,7 @@ import {
   SpendProtectionBanner,
 } from './polymorphic-card/ApprovalBanners';
 import { ApprovalContent } from './polymorphic-card/ApprovalContent';
+import { ExternalAgentRuleDialog } from './polymorphic-card/ExternalAgentRuleDialog';
 import { ApprovalMetaBar } from './polymorphic-card/ApprovalMetaBar';
 import { deriveApprovalFlags } from './polymorphic-card/approvalFlags';
 import type { ApprovalResolveHandler } from './polymorphic-card/types';
@@ -50,6 +51,8 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
   });
   const [destructiveConfirmed, setDestructiveConfirmed] = useState(false);
   const isSubagentApproval = approval.action_type === 'subagent_approval';
+  // An external agent's request offers "always allow" only when it qualifies for a standing rule.
+  const ruleOffer = approval.action_type === 'external_agent_permission' ? approval.payload?.ruleOffer : undefined;
   const flags = useMemo(() => deriveApprovalFlags(approval.payload), [approval.payload]);
   const shell = useShellEdit({
     approvalId: approval.approval_id,
@@ -79,6 +82,11 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
       guidance: comment || undefined,
     });
   }, [allowAlwaysDuration, allowAlwaysScope, comment, onResolve]);
+
+  const handleConfirmRule = useCallback(async () => {
+    setShowAlwaysAllowConfirm(false);
+    await onResolve('approve', comment, undefined, { allow_always: true });
+  }, [comment, onResolve]);
 
   const subagentTaskId = approval.payload?.subagent_task_id || approval.subagent_task_id;
 
@@ -143,7 +151,7 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
         destructiveConfirmed={destructiveConfirmed}
         isSubmitting={isSubmitting}
         canEditShell={shell.singleShellToolCall !== null}
-        canAllowAlways={isSubagentApproval && !flags.hasAnyHideAllowAlways}
+        canAllowAlways={(isSubagentApproval && !flags.hasAnyHideAllowAlways) || ruleOffer !== undefined}
         onResolve={onResolve}
         onEdit={shell.startEditing}
         onAllowAlways={() => setShowAlwaysAllowConfirm(true)}
@@ -161,6 +169,17 @@ export function PolymorphicApprovalCard({ approval, onResolve, isSubmitting }: P
           toolName={primaryToolName}
           shellCommand={shell.shellCommand}
           onConfirm={handleConfirmAlwaysAllow}
+          isLoading={isSubmitting}
+        />
+      )}
+
+      {ruleOffer && (
+        <ExternalAgentRuleDialog
+          open={showAlwaysAllowConfirm}
+          onOpenChange={setShowAlwaysAllowConfirm}
+          agent={approval.payload?.agent ?? ''}
+          offer={ruleOffer}
+          onConfirm={() => void handleConfirmRule()}
           isLoading={isSubmitting}
         />
       )}

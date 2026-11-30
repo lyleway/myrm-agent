@@ -193,16 +193,19 @@ class TestNestedTableOracleAndPerformance:
             expected = {id(t) for t in root.find_all("table") if t.find("tr") is not None}
             assert got == expected
 
-    @pytest.mark.timeout(10)
+    @pytest.mark.timeout(120)
     def test_deeply_nested_tables_convert_in_linear_time(self) -> None:
-        """4,000 层嵌套表格在线性时间内转换完成，不会触发 O(N^2) 停摆。"""
+        """4,000 层嵌套表格在线性时间内转换完成，不会触发 O(N^2) 停摆。
+
+        量的是进程的 CPU 时间：机器忙只会让测试晚结束，不会让被测代码变慢；超时标记只防死循环。
+        """
         import time
 
         depth = 4000
         html = "<table><tr><td>c" * depth + "x" + "</td></tr></table>" * depth
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         converted = _convert(html)
-        elapsed = time.perf_counter() - t0
+        elapsed = time.process_time() - t0
 
         assert converted.count("| c |") == depth - 1
         assert "| cx |" in converted

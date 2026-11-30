@@ -5,6 +5,7 @@
 - config::mcp_tool_name, mcp_tool_prefix (POS: MCP Configuration — server prefix and the model-visible tool name)
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
+- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider and auth state)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 
 [OUTPUT]
@@ -14,7 +15,6 @@
 - make_actor_proxy_tool: builds schema-identical SafeStructuredTool with transparent cross-TTL rebinding
 - check_actor_stdio_security_gates: enforces WorkspaceTrustGate and OSV malware checks before stdio spawn
 - build_actor_client_target: builds transport context manager (stdio / sse / streamable_http with TLS & SSRF guard)
-- refresh_actor_auth_headers: re-fetches auth headers on reconnect
 - serve_actor_queue: serves queued calls one at a time on the warm session; a caller that gives up cancels its in-flight request
 
 [POS]
@@ -27,7 +27,7 @@ import asyncio
 import contextlib
 import logging
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
 
@@ -102,7 +102,6 @@ async def refresh_actor_tools(actor: MCPSessionActor, session: object) -> None:
             actor._tool_exclude,
             actor._execute_timeout,
             actor._max_output_chars,
-            actor._oversized_result_handler,
             actor._host_serial,
         )
         new_names = {tool.name for tool in processed}
@@ -239,36 +238,10 @@ def build_actor_client_target(
     actor: MCPSessionActor, conn: dict[str, object]
 ) -> AbstractAsyncContextManager[TransportStreams]:
     """Build the transport target for ``mcp.ClientSession`` from the connection config dict."""
-    transport = conn.get("transport", "stdio")
-    if transport in ("sse", "streamable_http"):
-        url = conn.get("url")
-        if not url:
-            raise ValueError(f"MCP server '{actor.server_name}': HTTP transport requires 'url'")
-        url_str = str(url)
-        raw_headers = conn.get("headers")
-        headers: dict[str, str] = dict(raw_headers) if isinstance(raw_headers, dict) else {}
-        from .client import MCPClientManager
+    if conn.get("transport", "stdio") in ("sse", "streamable_http"):
+        from .session_actor_http import build_actor_http_target
 
-        has_tls = MCPClientManager.has_custom_tls(conn)
-        if transport == "sse":
-            from mcp.client.sse import sse_client
-
-            ssl_ctx = MCPClientManager._build_ssl_context_from_dict(actor.server_name, conn) if has_tls else None
-            sse_factory = MCPClientManager.build_sse_client_factory(url_str, ssl_context=ssl_ctx)
-            return sse_client(url_str, headers=headers or None, httpx_client_factory=sse_factory)
-        if headers or has_tls:
-            ssl_ctx = MCPClientManager._build_ssl_context_from_dict(actor.server_name, conn) if has_tls else None
-            if ssl_ctx is not None:
-                http_client = MCPClientManager.build_streamable_http_client(headers, url=url_str, ssl_context=ssl_ctx)
-            else:
-                http_client = MCPClientManager.build_streamable_http_client(headers, url=url_str)
-            actor._http_client = http_client
-            from mcp.client.streamable_http import streamable_http_client
-
-            return streamable_http_client(url_str, http_client=http_client)
-        from mcp.client.streamable_http import streamable_http_client
-
-        return streamable_http_client(url_str)
+        return build_actor_http_target(actor, conn)
 
     from mcp import StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -296,31 +269,6 @@ def build_actor_client_target(
     )
 
 
-async def refresh_actor_auth_headers(actor: MCPSessionActor, conn: dict[str, object]) -> None:
-    """Re-fetch auth headers from the provider and update *conn* in place."""
-    if actor._auth_provider is None:
-        return
-    transport = str(conn.get("transport", "")).lower()
-    if transport not in ("sse", "streamable_http"):
-        return
-    try:
-        url = str(conn.get("url", ""))
-        headers = await actor._auth_provider.get_auth_headers(actor.server_name, url)
-        if headers:
-            raw_headers = conn.get("headers")
-            existing: dict[str, str] = dict(raw_headers) if isinstance(raw_headers, dict) else {}
-            existing.update(headers)
-            conn["headers"] = cast(dict[str, object], existing)
-            actor._connection["headers"] = cast(dict[str, object], existing)
-            logger.info("MCP session '%s' auth headers refreshed for reconnect", actor.server_name)
-    except Exception:
-        logger.debug(
-            "Auth header refresh failed for MCP session '%s', proceeding with existing headers",
-            actor.server_name,
-            exc_info=True,
-        )
-
-
 _CALLER_GONE = object()
 
 
@@ -330,14 +278,15 @@ async def _invoke_for_caller(actor: MCPSessionActor, call: _ToolCall) -> object:
     Awaited inline, a cancelled caller would leave the actor busy until the remote call ended and the server would keep
     working on a result nobody wants. As a task, the caller's cancellation reaches the MCP SDK, which sends
     ``notifications/cancelled`` and frees the session for the next call. Cancelling the owner task itself still
-    propagates, so shutdown behaves as before. Returns ``_CALLER_GONE`` when the caller left.
+    propagates, so shutdown behaves as before. The task runs in a copy of the caller's context, not in the owner's,
+    which belongs to whoever started the session. Returns ``_CALLER_GONE`` when the caller left.
     """
 
     def _cancel_when_caller_leaves(future: asyncio.Future[object]) -> None:
         if future.cancelled():
             worker.cancel()
 
-    worker = asyncio.ensure_future(actor._invoke(call.tool_name, call.params))
+    worker = asyncio.create_task(actor._invoke(call.tool_name, call.params), context=call.caller.copy())
     call.future.add_done_callback(_cancel_when_caller_leaves)
     try:
         await asyncio.wait({worker})
@@ -362,6 +311,7 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
     are ordered against cache clearing.
     """
     from .session_actor_types import (
+        _RECONNECT_SIGNAL,
         _REFRESH_SIGNAL,
         _SHUTDOWN,
         _ResourceRead,
@@ -387,6 +337,8 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
 
             if item is _SHUTDOWN:
                 return _ServeOutcome.SHUTDOWN
+            if item is _RECONNECT_SIGNAL:
+                return _ServeOutcome.RECONNECT
             if item is _REFRESH_SIGNAL:
                 await actor._refresh_tools(session)
                 continue

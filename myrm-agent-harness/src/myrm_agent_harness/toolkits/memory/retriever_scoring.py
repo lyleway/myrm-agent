@@ -19,6 +19,8 @@ score. Mixed into MemoryRetriever, which owns the configuration and the signal c
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from myrm_agent_harness.toolkits.memory.config import RetrievalConfig
 from myrm_agent_harness.toolkits.memory.signals import (
     SignalCalculator,
@@ -50,10 +52,13 @@ class RetrievalScoringMixin:
         query_context: object | None = None,
         *,
         exact_hit: bool = False,
+        now: datetime | None = None,
     ) -> float:
         """Apply context-aware scoring boost with hybrid enhancements.
 
-        An exact-fact candidate whose identifier the query names (``exact_hit``) scores 1.0 outright.
+        An exact-fact candidate whose identifier the query names (``exact_hit``) scores 1.0 outright. ``now`` is the
+        one instant the candidates of a pass are all judged against; a pass that lets each candidate read the clock
+        itself would rank memories created milliseconds apart by when the scorer happened to reach them.
 
         Enhancements:
         - Geometric scoring (relevance/recency/importance/preference/rating/type prior/confidence)
@@ -63,16 +68,16 @@ class RetrievalScoringMixin:
         if exact_hit:
             return 1.0
 
-        geometric = self._geometric_score(base, result)
+        geometric = self._geometric_score(base, result, now)
         keyword_boost = self._keyword_overlap_boost(result, query_tokens)
-        temporal_boost = self._temporal_proximity_boost(result)
+        temporal_boost = self._temporal_proximity_boost(result, now)
         pattern_boost = self._pattern_matching_boost(result, query_context) if query_context else 0.0
         # Clamp to the documented [0, 1] contract: the RRF base is already normalised to
         # 1.0, so a zero boost plus float rounding (e.g. 1.0000000045) would otherwise
         # violate ``MemorySearchResult.score`` and abort the entire retrieval stream.
         return min(1.0, geometric * (1.0 + keyword_boost + temporal_boost + pattern_boost))
 
-    def _geometric_score(self, semantic_score: float, result: MemorySearchResult) -> float:
+    def _geometric_score(self, semantic_score: float, result: MemorySearchResult, now: datetime | None = None) -> float:
         """Weighted geometric mean scoring with type-aware signal fusion.
 
         Formula: final = semantic^w0 * recency^w1 * type_prior^w2 * importance^w3 * preference^w4 * rating^w5
@@ -84,6 +89,7 @@ class RetrievalScoringMixin:
         Args:
             semantic_score: Base semantic similarity from RRF
             result: Memory search result with metadata
+            now: Instant the recency signal measures age to (defaults to the time of the call)
 
         Returns:
             Final score modulated by context signals
@@ -115,10 +121,11 @@ class RetrievalScoringMixin:
                 mem,
                 gravity=self._config.gravity_power,
                 time_scale_hours=self._config.gravity_time_scale_hours,
+                now=now,
             )
         else:
             half_life = get_default_half_life(mem_type)
-            recency = self._signal_calc.recency_factor(mem, half_life)
+            recency = self._signal_calc.recency_factor(mem, half_life, now)
 
         importance = self._signal_calc.importance_factor(mem)
         preference = self._signal_calc.preference_factor(mem)
@@ -169,10 +176,10 @@ class RetrievalScoringMixin:
         overlap_ratio = overlap_count / len(query_tokens)
         return self._config.keyword_overlap_weight * overlap_ratio
 
-    def _temporal_proximity_boost(self, result: MemorySearchResult) -> float:
+    def _temporal_proximity_boost(self, result: MemorySearchResult, now: datetime | None = None) -> float:
         """Calculate temporal proximity boost.
 
-        Boosts memories created recently (within threshold_hours).
+        Boosts memories created recently (within threshold_hours of ``now``, which defaults to the time of the call).
 
         Returns:
             Boost factor in [0, temporal_boost_weight]
@@ -181,7 +188,7 @@ class RetrievalScoringMixin:
             return 0.0
 
         proximity = self._signal_calc.temporal_proximity_factor(
-            result.memory, threshold_hours=self._config.temporal_boost_threshold_hours
+            result.memory, reference_time=now, threshold_hours=self._config.temporal_boost_threshold_hours
         )
         return self._config.temporal_boost_weight * proximity
 

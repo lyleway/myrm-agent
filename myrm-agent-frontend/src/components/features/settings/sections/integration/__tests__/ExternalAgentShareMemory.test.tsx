@@ -18,7 +18,7 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }));
 vi.mock('@/services/config', () => ({
-  getConfigSyncManager: () => ({ get: () => mocks.saved, set: mocks.set }),
+  getConfigSyncManager: () => ({ get: () => mocks.saved ?? null, ensureKeyLoaded: async () => true, set: mocks.set }),
 }));
 vi.mock('@/services/external-agents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/external-agents')>()),

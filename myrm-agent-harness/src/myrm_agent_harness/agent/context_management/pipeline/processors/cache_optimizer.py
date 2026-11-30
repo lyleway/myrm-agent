@@ -1,10 +1,10 @@
 """Explicit cache processor.
 
-Adds provider cache-control markers for Anthropic and Qwen-compatible models.
-The processor runs after context reduction so breakpoints match the final
-message list. It uses endpoint-aware TTL selection: direct Anthropic, Vertex,
-and the ``anthropic/`` route use 1h; proxy or unknown endpoints use the
-default ephemeral cache policy.
+Adds cache-control markers for Claude models: the Anthropic and Bedrock wires
+place each one where their API reads a breakpoint. The processor runs after
+context reduction so breakpoints match the final message list. It uses
+endpoint-aware TTL selection: direct Anthropic, Vertex, and the ``anthropic/``
+route use 1h; proxy or unknown endpoints use the default ephemeral cache policy.
 
 [INPUT]
 - langchain_core.messages::BaseMessage (POS: LangChain message base class)
@@ -40,9 +40,11 @@ class ExplicitCacheProcessor(BaseProcessor):
     """显式缓存处理器（官方最佳实践）
 
      适用范围：只处理需要显式 cache_control 标记的模型
-    -  Anthropic Claude 系列
-    -  阿里云 Qwen/DashScope 系列
+    -  Anthropic Claude 系列（含 Bedrock 上的 Claude）
+
+     不处理：
     -  OpenAI/DeepSeek/Gemini（使用自动前缀缓存，无需显式标记）
+    -  Qwen/DashScope（走不发消息级断点的 OpenAI 兼容线，打了也到不了线上）
 
     基于 Anthropic 官方文档的 Prompt Caching 最佳实践：
     https://platform.claude.com/docs/en/build-with-claude/prompt-caching
@@ -69,7 +71,7 @@ class ExplicitCacheProcessor(BaseProcessor):
         self,
         safe_block_interval: int = 15,  # 每 15 blocks 设置一个保护性断点
         min_message_gap: int = 6,  # 断点间最小消息数（fallback 策略）
-        max_breakpoints: int = 4,  # Anthropic/阿里云限制
+        max_breakpoints: int = 4,  # Anthropic 限制
     ):
         """初始化缓存优化器
 
@@ -83,7 +85,7 @@ class ExplicitCacheProcessor(BaseProcessor):
                 - Fallback：当 tokens 不足但消息数满足时，仍保留断点
                 - 场景：短消息密集对话，依然需要保护断点防止超出 lookback window
                 - 有效范围：1-10
-            max_breakpoints: 最大断点数，默认 4（Anthropic/阿里云限制）
+            max_breakpoints: 最大断点数，默认 4（Anthropic 限制）
                 - 有效范围：1-4
 
         Raises:
@@ -100,9 +102,7 @@ class ExplicitCacheProcessor(BaseProcessor):
             raise ValueError(f"min_message_gap 必须是 1-10 之间的整数，当前值: {min_message_gap}")
 
         if not isinstance(max_breakpoints, int) or not 1 <= max_breakpoints <= 4:
-            raise ValueError(
-                f"max_breakpoints 必须是 1-4 之间的整数（Anthropic/阿里云限制），当前值: {max_breakpoints}"
-            )
+            raise ValueError(f"max_breakpoints 必须是 1-4 之间的整数（Anthropic 限制），当前值: {max_breakpoints}")
 
         self.safe_block_interval = safe_block_interval
         self.min_message_gap = min_message_gap
@@ -115,9 +115,7 @@ class ExplicitCacheProcessor(BaseProcessor):
     async def should_process(self, context: ProcessorContext) -> bool:
         """检测是否需要显式缓存处理
 
-        只处理需要显式 cache_control 标记的模型：
-        - Anthropic Claude
-        - 阿里云 Qwen/DashScope
+        只处理需要显式 cache_control 标记的模型：Anthropic Claude（含 Bedrock 上的 Claude）。
         """
         # 检测模型是否需要显式 cache_control
         model_name_raw = context.metadata.get("model_name", "")
@@ -134,7 +132,7 @@ class ExplicitCacheProcessor(BaseProcessor):
         breakpoints = self._calculate_breakpoints(context)
 
         if not breakpoints:
-            logger.warning(" [ExplicitCache] 无需设置断点")
+            logger.info(" [ExplicitCache] 无需设置断点")
             return context
 
         # 2. 在消息中注入 cache_control
@@ -154,7 +152,7 @@ class ExplicitCacheProcessor(BaseProcessor):
         if turn_count > 1 and total_tokens > 0:
             expected_hit_rate_pct = int((expected_cacheable_tokens / total_tokens) * 100)
 
-        logger.warning(
+        logger.info(
             f" [ExplicitCache] "
             f"Breakpoints: {len(breakpoints)} at {breakpoints} | "
             f"Messages: {msg_count} | Turns: {turn_count} | "
@@ -181,14 +179,15 @@ class ExplicitCacheProcessor(BaseProcessor):
     def _needs_explicit_caching(self, model_name: str) -> bool:
         """判断模型是否需要显式缓存控制
 
-        Anthropic 和阿里云需要显式 cache_control 标记。
-        OpenAI/DeepSeek 使用自动前缀缓存，不需要显式标记。
+        Claude 需要显式 cache_control 标记，Anthropic 与 Bedrock 两条线会把它放到各自 API 读取断点的位置。
+        OpenAI/DeepSeek 使用自动前缀缓存，不需要显式标记；Qwen/DashScope 走 OpenAI 兼容线，
+        该线不发消息级断点，打了也到不了线上，所以不在此列。
         """
         if not model_name:
             return False
 
         model_lower = model_name.lower()
-        return any(s in model_lower for s in ("anthropic", "claude", "qwen", "dashscope"))
+        return any(s in model_lower for s in ("anthropic", "claude"))
 
     def _calculate_breakpoints(self, context: ProcessorContext) -> list[int]:
         """计算缓存断点位置（官方最佳实践）

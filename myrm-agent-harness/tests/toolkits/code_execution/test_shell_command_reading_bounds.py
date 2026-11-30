@@ -129,3 +129,12 @@ def test_a_command_the_line_as_written_masks_is_a_reading_of_its_own() -> None:
     readings = command_readings(_MASKED_PAYLOAD)
     assert readings.complete
     assert "rm -rf ~" in readings.texts
+
+
+def test_the_lines_are_the_whole_command_lines_among_the_readings() -> None:
+    readings = command_readings("echo a\nsh -c 'echo b; echo c'")
+    assert readings.lines == ("echo a\nsh -c 'echo b; echo c'", "echo b; echo c")
+
+
+def test_a_line_that_hands_nothing_to_a_shell_is_its_own_only_line() -> None:
+    assert command_readings("echo a; echo b").lines == ("echo a; echo b",)

@@ -14,6 +14,7 @@ vi.mock('@/services/config', () => ({
   getConfigSyncManager: () => ({
     get: (key: string) => configStore.records[key],
     set: vi.fn(),
+    ensureKeyLoaded: async () => true,
   }),
 }));
 
@@ -43,7 +44,7 @@ describe.each([
     apiRequestMock.mockResolvedValue({ status: 'connected', message: 'Connected in 42ms' });
     render(<Card />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'testConnection' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'testConnection' }));
 
     expect(apiRequestMock).toHaveBeenCalledWith(endpoint, { method: 'POST', silent: true });
     expect(await screen.findByText('Connected in 42ms')).toBeInTheDocument();
@@ -53,7 +54,7 @@ describe.each([
     apiRequestMock.mockResolvedValue({ status: 'failed', error: 'Handshake refused' });
     render(<Card />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'testConnection' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'testConnection' }));
 
     expect(await screen.findByText('Handshake refused')).toBeInTheDocument();
   });
@@ -62,7 +63,7 @@ describe.each([
     apiRequestMock.mockRejectedValue(new ApiError('Authentication required', 401));
     render(<Card />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'testConnection' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'testConnection' }));
 
     expect(await screen.findByText('Authentication required')).toBeInTheDocument();
   });

@@ -12,11 +12,10 @@ Pure-mock, headless-safe: the Quartz window query and the input primitives are s
 from __future__ import annotations
 
 from collections.abc import Callable, Coroutine, Iterator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend import CuaDriverBackend
 from myrm_agent_harness.toolkits.computer_use.backends.macos import backend as macos_mod
 from myrm_agent_harness.toolkits.computer_use.backends.macos import input as macos_input
 from myrm_agent_harness.toolkits.computer_use.types import ActionResult
@@ -116,21 +115,6 @@ async def test_keyboard_actions_are_not_guarded(input_stub: MagicMock, overlay_l
     assert (await backend.key("ctrl+c")).success is True
     assert (await backend.type_text("hello")).success is True
     overlay_lookup.assert_not_called()
-
-
-async def test_cua_driver_fallback_cannot_click_through_the_overlay(
-    input_stub: MagicMock, overlay_lookup: MagicMock
-) -> None:
-    """When cua-driver fails, the native fallback's HID click is refused like any other."""
-    cua = CuaDriverBackend(fallback=_backend())
-    cua._ensure_session = AsyncMock(side_effect=RuntimeError("cua-driver down"))  # type: ignore[method-assign]
-
-    result = await cua.click(10, 20)
-
-    assert result.success is False
-    assert result.error is not None
-    assert result.error.startswith("Safety:")
-    input_stub.click.assert_not_called()
 
 
 def test_has_input_target_follows_the_task_scoped_target() -> None:

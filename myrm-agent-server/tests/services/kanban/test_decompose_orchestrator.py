@@ -13,6 +13,7 @@ from myrm_agent_harness.toolkits.kanban.protocols import DecomposeChildSpec
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskStatus
 
 from app.services.kanban.decompose import run_apply_decompose
+from app.services.kanban.decompose.orchestrator import run_apply_no_fanout
 
 
 def _triage_task(model_override: str | None = None) -> KanbanTask:
@@ -213,3 +214,82 @@ async def test_child_with_source_chat_keeps_metadata_plus_criteria() -> None:
     assert patch is not None
     assert patch["source_chat_id"] == "chat-123"
     assert patch["completion_criteria"] == [{"type": "semantic", "criteria": "Item A"}]
+
+
+async def _decomposed_children(task: KanbanTask) -> list[dict[str, object]]:
+    """What each child of ``task`` is created with when the decomposer proposes one child, assigned to ``agent-a``."""
+    add_calls: list[dict[str, object]] = []
+
+    async def add_task_fn(**kwargs: object) -> KanbanTask:
+        add_calls.append(kwargs)
+        return _make_child(f"c{len(add_calls)}")
+
+    outcome = await run_apply_decompose(
+        task.task_id,
+        children=[DecomposeChildSpec(title="T1", body="B1", assignee="agent-a")],
+        rationale="split",
+        prompt_tokens=None,
+        completion_tokens=None,
+        store=_make_store(task),
+        add_task_fn=add_task_fn,
+        wake_dispatcher=AsyncMock(),
+        publish_event=AsyncMock(),
+    )
+    assert outcome.ok
+    return add_calls
+
+
+@pytest.mark.asyncio
+async def test_children_of_a_task_on_an_external_agent_run_on_it_and_take_no_assignee() -> None:
+    task = _triage_task()
+    task.external_agent = "claude"
+
+    (child,) = await _decomposed_children(task)
+
+    assert (child["external_agent"], child["agent_id"]) == ("claude", None)
+
+
+@pytest.mark.asyncio
+async def test_children_of_a_task_that_acts_unasked_ask_first() -> None:
+    task = _triage_task()
+    task.external_agent = "claude"
+    task.external_permission_mode = "allow_all"
+
+    (child,) = await _decomposed_children(task)
+
+    # The person let the agent act unasked on this card, not on the steps a model wrote from it.
+    assert child["external_agent"] == "claude"
+    assert child.get("external_permission_mode", "safe") == "safe"
+
+
+@pytest.mark.asyncio
+async def test_children_of_any_other_task_take_the_assignee_the_decomposer_chose() -> None:
+    (child,) = await _decomposed_children(_triage_task())
+
+    assert (child["external_agent"], child["agent_id"]) == (None, "agent-a")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("external_agent", "assigned"), [("claude", None), (None, "agent-a")])
+async def test_a_task_specified_without_fanout_is_assigned_only_where_an_assignee_means_something(
+    external_agent: str | None, assigned: str | None
+) -> None:
+    task = _triage_task()
+    task.external_agent = external_agent
+    store = _make_store(task)
+
+    outcome = await run_apply_no_fanout(
+        task.task_id,
+        new_title=None,
+        new_body=None,
+        new_assignee="agent-a",
+        rationale="one task",
+        prompt_tokens=None,
+        completion_tokens=None,
+        store=store,
+        wake_dispatcher=AsyncMock(),
+        publish_event=AsyncMock(),
+    )
+
+    assert outcome.ok
+    assert task.agent_id == assigned

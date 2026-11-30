@@ -67,6 +67,7 @@ describe('scanE2eChannelSites: what counts as a channel reference', () => {
       const a = window.__TAURI__;
       const b = window.__threeStats;
       const c = 'e2ee_key_exchange';
+      const tag = 'myrm-e2ee/2';
       const cron = fetch(\`/cron/\${id}/test-delivery\`);
       const token = '__myrm_local_no_auth__';
       const d = <div data-testid="chat-input" />;
@@ -335,6 +336,7 @@ describe('findChannelTextLines', () => {
       `window.matchMedia('(prefers-color-scheme: dark)');`,
       `const sentinel = '__myrm_local_no_auth__';`,
       `const word = 'e2ee_key_exchange';`,
+      `const tag = 'myrm-e2ee/2';`,
     ];
 
     expect(findChannelTextLines(source.join('\n'))).toEqual([]);

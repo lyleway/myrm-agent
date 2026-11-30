@@ -2,7 +2,7 @@
 - pydantic BaseModel / Field (POS: 请求/响应模型基类)
 
 [OUTPUT]
-TaskCreate, TaskUpdate, TaskMoveRequest, PromoteRequest, UnmetParent, PromoteResponse, ReclaimRequest, ApproveTaskRequest, RejectTaskRequest, BulkActionRequest, BulkActionItemResult, BulkActionResponse
+TaskCreate, TaskUpdate, TaskMoveRequest, PromoteRequest, UnmetParent, PromoteResponse, ReclaimRequest, ApproveTaskRequest, RejectTaskRequest, BulkActionRequest, BulkActionItemResult, BulkActionResponse, ExternalAgentAvailability
 
 [POS]
 Kanban task mutation schemas. Task create/update/move, promotion, reclaim, review and bulk lifecycle bodies.
@@ -11,7 +11,9 @@ Kanban task mutation schemas. Task create/update/move, promotion, reclaim, revie
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode
 from pydantic import BaseModel, Field
 
 
@@ -29,6 +31,22 @@ class TaskCreate(BaseModel):
             "profile default for this task only; sub-tasks inherit it."
         ),
     )
+    external_agent: str | None = Field(
+        None,
+        max_length=255,
+        description=(
+            "Run this task on an external agent of the user (by its name in Settings) instead of the built-in "
+            "worker; it brings its own model, so it excludes agent_id, model_override and goal_mode. Sub-tasks inherit it."
+        ),
+    )
+    external_permission_mode: ExternalPermissionMode = Field(
+        "safe",
+        description=(
+            "What the external agent may do without asking the user: 'safe' asks first (the default), 'allow_all' lets it "
+            "act on its own and needs external_agent. Chosen here and nowhere else: another external agent starts at "
+            "'safe' again, and sub-tasks, race lanes and tasks a model writes do not inherit it."
+        ),
+    )
     workspace_path: str | None = Field(
         None,
         max_length=1024,
@@ -38,6 +56,13 @@ class TaskCreate(BaseModel):
         None,
         max_length=255,
         description="Git branch name. When set, creates an isolated worktree for this task.",
+    )
+    extra_repos: list[Annotated[str, Field(max_length=1024)]] = Field(
+        default_factory=list,
+        description=(
+            "Further repositories (absolute folders) the task spans besides its working folder. The agent works in all "
+            "of them, each in its own worktree when a branch is set. Chosen at creation and not changed afterwards."
+        ),
     )
     max_retries: int = Field(3, ge=0, le=20)
     depends_on: list[str] = Field(default_factory=list)
@@ -101,6 +126,14 @@ class TaskUpdate(BaseModel):
         None,
         max_length=255,
         description="Replace the per-task model override. Pass null to inherit the agent profile default.",
+    )
+    external_agent: str | None = Field(
+        None,
+        max_length=255,
+        description=(
+            "Replace the external agent the task runs on. Pass null to run on the built-in worker again. "
+            "A different agent starts asking before it acts (external_permission_mode back to 'safe')."
+        ),
     )
     extra_skill_ids: list[str] | None = Field(
         None,
@@ -264,3 +297,9 @@ class BulkActionResponse(BaseModel):
     total: int
     succeeded: int
     failed: int
+
+
+class ExternalAgentAvailability(BaseModel):
+    """Whether this connection may run a task on an external agent: a client offers the choice only when it may."""
+
+    available: bool

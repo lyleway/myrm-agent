@@ -1,5 +1,5 @@
 import nacl from 'tweetnacl';
-import { decodeUrlBase64 } from '@/lib/e2ee/client';
+import { decodeUrlBase64 } from '@/lib/e2ee/base64';
 
 /**
  * Compute a human-readable fingerprint from a raw public key using SHA-512.

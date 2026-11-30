@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from langchain_core.messages import ToolMessage
 
+from myrm_agent_harness.agent.middlewares._session_context import get_terminal_errors
 from myrm_agent_harness.agent.middlewares.tooling.tool_executor import (
     execute_with_retry,
 )
@@ -23,16 +24,10 @@ def _make_request(tool_name: str = "my_tool", tool_call_id: str = "tc_1") -> Mag
 
 @pytest.fixture()
 def _no_event_logger() -> Any:
-    """Patch session context to return no event logger and empty terminal errors."""
-    with (
-        patch(
-            "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger",
-            return_value=None,
-        ),
-        patch(
-            "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors",
-            return_value=set(),
-        ),
+    """Patch session context to return no event logger."""
+    with patch(
+        "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger",
+        return_value=None,
     ):
         yield
 
@@ -232,7 +227,6 @@ class TestExecuteWithRetryMetrics:
     async def test_tool_error_metric_and_terminal_register(self) -> None:
         """A network_blocked ToolError increments the counter and registers the terminal category."""
         failed = MagicMock()
-        terminal_errors: set[str] = set()
 
         def handler(req: MagicMock) -> ToolMessage:
             raise ToolError(
@@ -244,9 +238,6 @@ class TestExecuteWithRetryMetrics:
         with patch(
             "myrm_agent_harness.observability.metrics.agent_metrics.tool_execution_failed_total",
             failed,
-        ), patch(
-            "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors",
-            return_value=terminal_errors,
         ):
             result = await execute_with_retry(
                 _make_request(),
@@ -256,7 +247,7 @@ class TestExecuteWithRetryMetrics:
                 allowed_domains=None,
             )
         assert "blocked" in result.content
-        assert "network_blocked" in terminal_errors
+        assert "network_blocked" in get_terminal_errors().get_all()
         failed.labels.assert_called_once_with(tool_name="my_tool", error_type="network_blocked")
 
 
@@ -402,10 +393,6 @@ class TestExecuteWithRetryErrors:
                 return_value=event_logger,
             ),
             patch(
-                "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors",
-                return_value=set(),
-            ),
-            patch(
                 "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_tool_timeout",
                 return_value=0.01,
             ),
@@ -435,10 +422,6 @@ class TestExecuteWithRetryErrors:
                 return_value=event_logger,
             ),
             patch(
-                "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors",
-                return_value=set(),
-            ),
-            patch(
                 "myrm_agent_harness.agent.middlewares.tooling.tool_executor.asyncio.sleep",
                 new_callable=AsyncMock,
             ),
@@ -451,25 +434,20 @@ class TestExecuteWithRetryErrors:
 
     @pytest.mark.asyncio
     async def test_tool_error_with_terminal_category_registers(self) -> None:
-        terminal_errors: set[str] = set()
         err = ToolError(
             message="blocked",
             diagnostic_info={"error_category": "sandbox_ro"},
         )
         handler = AsyncMock(side_effect=err)
-        with patch(
-            "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors",
-            return_value=terminal_errors,
-        ):
-            result = await execute_with_retry(
-                _make_request(),
-                handler,
-                "file_tool",
-                "tc_1",
-                allowed_domains=None,
-            )
-            assert isinstance(result, ToolMessage)
-            assert "sandbox_ro" in terminal_errors
+        result = await execute_with_retry(
+            _make_request(),
+            handler,
+            "file_tool",
+            "tc_1",
+            allowed_domains=None,
+        )
+        assert isinstance(result, ToolMessage)
+        assert "sandbox_ro" in get_terminal_errors().get_all()
 
     @pytest.mark.asyncio
     async def test_bash_guardrail_tool_error_propagates_category(self) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import signal
 import sys
 import threading
@@ -31,12 +32,18 @@ def fake_pywinpty(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def path_dir(tmp_path: Path) -> Path:
+def program(tmp_path: Path) -> Path:
+    """The program the tests start, alone in a directory. Windows finds a program by its extension (PATHEXT)."""
+    path = tmp_path / ("shell.exe" if os.name == "nt" else "shell")
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    return path
+
+
+@pytest.fixture
+def path_dir(program: Path) -> Path:
     """A directory on PATH that holds the program the tests start."""
-    program = tmp_path / "shell"
-    program.write_text("#!/bin/sh\n")
-    program.chmod(0o755)
-    return tmp_path
+    return program.parent
 
 
 async def _open(path_dir: Path) -> tuple[WindowsTerminal, FakePtyProcess]:
@@ -50,10 +57,13 @@ async def _until(condition: Callable[[], bool]) -> None:
             await asyncio.sleep(0.01)
 
 
-async def test_the_command_starts_in_the_directory_with_the_environment_and_the_window_size(path_dir: Path) -> None:
+async def test_the_command_starts_in_the_directory_with_the_environment_and_the_window_size(
+    path_dir: Path, program: Path
+) -> None:
     terminal, pty = await _open(path_dir)
 
-    assert pty.argv == [str(path_dir / "shell"), "--flag"], (
+    # Windows spells the extension as PATHEXT does and ignores case.
+    assert [os.path.normcase(pty.argv[0]), *pty.argv[1:]] == [os.path.normcase(str(program)), "--flag"], (
         "the command is resolved through the PATH of the environment"
     )
     assert pty.cwd == str(WORK_DIR)

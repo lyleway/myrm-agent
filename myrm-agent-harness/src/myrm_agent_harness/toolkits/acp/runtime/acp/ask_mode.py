@@ -1,0 +1,116 @@
+"""The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to.
+
+[INPUT]
+- acp (POS: ACP SDK; optional extra, imported when a report is read)
+
+[OUTPUT]
+- ReportedMode: the mode a session is in as its agent reports it, the modes it offers and the request that changes it
+- SessionReport: what an agent reports of a session it has just opened or given back, and the mode it reports there
+- hold_to_ask_mode: put a session in the mode in which its agent asks the host, or say why the agent cannot be run in ``safe``
+
+[POS]
+What ``safe`` rests on for an ACP agent: the session is in the mode in which the agent puts what it may not do to the
+host. An agent reports that mode as session modes (``modes``) or as a ``mode`` option among its config options
+(``configOptions``); the agent's own report is the only authority on what it will do. A session the host has no mode to
+hold the agent to (an agent that is neither in the contract nor declared one), or one the agent reports no mode for,
+cannot be held to ``safe`` at all, so it is refused instead of run on the agent's own say-so.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from acp import ClientSideConnection
+    from acp.schema import SessionConfigOptionBoolean, SessionConfigOptionSelect, SessionModeState
+
+    type ConfigOption = SessionConfigOptionSelect | SessionConfigOptionBoolean
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ReportedMode:
+    """The mode an agent says a session is in, the modes it offers and where it keeps the mode."""
+
+    current: str
+    offered: frozenset[str]
+    # The config option that holds the mode; ``None``: the agent reports session modes.
+    option: str | None = None
+
+    async def put(self, conn: ClientSideConnection, agent_session_id: str, mode: str) -> str | None:
+        """Ask the agent to put the session in ``mode``; the mode it reports afterwards, ``None`` when its reply says none."""
+        if self.option is None:
+            await conn.set_session_mode(session_id=agent_session_id, mode_id=mode)
+            return None
+        reply = await conn.set_config_option(config_id=self.option, session_id=agent_session_id, value=mode)
+        now = _mode_option(reply.config_options)
+        return now.current if now is not None else None
+
+
+@dataclass(frozen=True, slots=True)
+class SessionReport:
+    """What an agent reports of a session it has just opened or given back."""
+
+    modes: SessionModeState | None = None
+    config_options: Sequence[ConfigOption] | None = None
+
+    @property
+    def mode(self) -> ReportedMode | None:
+        """The mode the session is in: as session modes, else as the select option of category ``mode``; ``None`` for neither."""
+        if self.modes is not None:
+            return ReportedMode(self.modes.current_mode_id, frozenset(mode.id for mode in self.modes.available_modes))
+        return _mode_option(self.config_options)
+
+
+def _mode_option(options: Sequence[ConfigOption] | None) -> ReportedMode | None:
+    for option in options or ():
+        if option.type == "select" and option.category == "mode":
+            return ReportedMode(option.current_value, frozenset(_values(option)), option.id)
+    return None
+
+
+def _values(option: SessionConfigOptionSelect) -> Iterator[str]:
+    """Every value a select option offers, the ones inside its groups too."""
+    from acp.schema import SessionConfigSelectGroup
+
+    for entry in option.options:
+        if isinstance(entry, SessionConfigSelectGroup):
+            yield from (inner.value for inner in entry.options)
+        else:
+            yield entry.value
+
+
+async def hold_to_ask_mode(
+    conn: ClientSideConnection, agent_session_id: str, report: SessionReport, expected: str | None, agent: str
+) -> str | None:
+    """Put the session in ``expected``, the mode in which ``agent`` asks the host; why it cannot be run, or ``None`` once it is there.
+
+    ``expected`` is what the contract (or the config) says about the agent, ``None`` when nothing does: the agent's
+    report has then nothing to be held to. The launch args ask for that mode, but the agent's own settings or a trust
+    rule can still leave the session in one that acts without asking.
+    """
+    if expected is None:
+        return (
+            f"Agent '{agent}' is not a known agent and declares no session mode in which it asks the host (ask_mode), "
+            "so it cannot be held to 'safe': run it with permission mode 'allow_all', or declare that mode"
+        )
+    mode = report.mode
+    if mode is None:
+        return f"Agent '{agent}' reports neither session modes nor a mode option, so it cannot be told whether it asks before it acts"
+    if mode.current == expected:
+        return None
+    problem = f"Agent '{agent}' reports session mode '{mode.current}', in which it need not ask the host"
+    if expected not in mode.offered:
+        return f"{problem}, and offers no mode '{expected}' to leave it for"
+    try:
+        now = await mode.put(conn, agent_session_id, expected)
+    except Exception as exc:
+        return f"{problem}, and could not be put in '{expected}': {exc}"
+    if now is not None and now != expected:
+        return f"{problem}, and still reports '{now}' after being asked to leave it for '{expected}'"
+    logger.warning("acp_session_mode_reset name=%s from=%s to=%s", agent, mode.current, expected)
+    return None

@@ -114,6 +114,22 @@ class KanbanTaskModel(Base):
         nullable=True,
         default=None,
     )
+    external_agent: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        default=None,
+    )
+    # What that agent may do without asking, fixed by the person when the task is made: ``safe`` or ``allow_all``.
+    # A task made before the column existed keeps asking.
+    external_permission_mode: Mapped[str] = mapped_column(
+        String(16),
+        default="safe",
+        server_default="safe",
+        nullable=False,
+    )
+    # Harness session id -> the external CLI's own session id and the directory it was made in, so a task that runs
+    # again resumes the agent's conversation. Not part of the domain task: only the CLI session store writes it.
+    external_cli_sessions: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True, default=None)
     parent_task_id: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("kanban_tasks.id", ondelete="SET NULL"), nullable=True
     )
@@ -125,6 +141,13 @@ class KanbanTaskModel(Base):
     )
     branch: Mapped[str | None] = mapped_column(
         String(255),
+        nullable=True,
+        default=None,
+    )
+    # The further repositories the task spans, as absolute folders; a task that works in one repository stores none.
+    extra_repos_json: Mapped[list[str] | None] = mapped_column(
+        "extra_repos",
+        JSON,
         nullable=True,
         default=None,
     )
@@ -173,14 +196,14 @@ class KanbanTaskModel(Base):
     result: Mapped[str] = mapped_column(Text, default="", nullable=False)
     error: Mapped[str] = mapped_column(Text, default="", nullable=False)
 
-    metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
-    extra_skill_ids_json: Mapped[list | None] = mapped_column(
+    metadata_json: Mapped[dict[str, object] | None] = mapped_column("metadata", JSON, nullable=True)
+    extra_skill_ids_json: Mapped[list[str] | None] = mapped_column(
         "extra_skill_ids",
         JSON,
         nullable=True,
         default=None,
     )
-    attachment_ids_json: Mapped[list | None] = mapped_column(
+    attachment_ids_json: Mapped[list[str] | None] = mapped_column(
         "attachment_ids",
         JSON,
         nullable=True,
@@ -227,8 +250,8 @@ class KanbanTaskRunModel(Base):
     outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     error: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    metadata_json: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
-    token_usage_json: Mapped[dict | None] = mapped_column("token_usage", JSON, nullable=True)
+    metadata_json: Mapped[dict[str, object] | None] = mapped_column("metadata", JSON, nullable=True)
+    token_usage_json: Mapped[dict[str, int] | None] = mapped_column("token_usage", JSON, nullable=True)
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -250,7 +273,7 @@ class KanbanTaskEventModel(Base):
         index=True,
     )
     kind: Mapped[str] = mapped_column(String(30), nullable=False)
-    payload_json: Mapped[dict | None] = mapped_column("payload", JSON, nullable=True)
+    payload_json: Mapped[dict[str, object] | None] = mapped_column("payload", JSON, nullable=True)
     run_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

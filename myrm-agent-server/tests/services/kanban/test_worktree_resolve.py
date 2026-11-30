@@ -4,10 +4,10 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from myrm_agent_harness.api.git_workspace import WorktreeCreateError, WorktreeErrorReason
 from myrm_agent_harness.toolkits.kanban.stores import InMemoryKanbanStore
 from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask, TaskEventKind
 
-from app.core.utils.git_worktree import WorktreeCreateError, WorktreeErrorReason
 from app.services.kanban.task_runner.worktree import resolve_workspace, worktree_dir
 
 

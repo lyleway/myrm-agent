@@ -356,6 +356,7 @@ async def test_do_setup_ephemeral_pool_without_chat_scope() -> None:
     mock_create.assert_called_once_with(
         mock_pool,
         workspace="/workspace/root",
+        roots=mixin._delegation_roots,
         session_scope=None,
         permissions=ChatPermissionBroker(agent_id="agent-9", chat_id=None, workspace="/workspace/root"),
     )
@@ -402,6 +403,7 @@ async def test_do_setup_passes_chat_scope_to_delegate_tool() -> None:
     mock_create.assert_called_once_with(
         mock_pool,
         workspace="/workspace/chat-scope-1",
+        roots=mixin._delegation_roots,
         session_scope="chat-scope-1",
         # The approvals belong to the chat as stored; only the pool's scope is the trimmed id.
         permissions=ChatPermissionBroker(agent_id="default", chat_id=" chat-scope-1 ", workspace="/workspace/chat-scope-1"),

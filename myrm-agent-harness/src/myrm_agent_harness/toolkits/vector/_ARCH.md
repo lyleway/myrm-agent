@@ -17,3 +17,7 @@ Vector Store Toolkit — unified async vector storage and retrieval.
 | Submodule | Description |
 |-----------|-------------|
 | qdrant/ | Qdrant Vector Store — built-in implementation. |
+
+## Known limits
+
+- `ensure_collection` is declared on the memory `VectorStoreProtocol` and implemented by the Qdrant store, but it is not on the abstract `VectorStore`, so the wiki indexers (`toolkits/wiki/retrieval/indexer.py`, `asset_index.py`) probe for it with `hasattr`. It stays off the abstract class on purpose: a new abstract method breaks every subclass outside this tree and in tests for a gain that is only tidier types. Add it when a second backend has to create collections through the abstract class.

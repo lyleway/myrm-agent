@@ -45,9 +45,10 @@ export interface E2eChannelSite {
 const GLOBAL_NAME = /^(?:__MYRM|__myrm|__wikiMarkdownEditor$)/;
 /**
  * 文本里的通道标识：同一批全局名、事件名与绑定前缀、脚本 id 与脚本地址，出现在文本的任何位置都算。
- * `__myrm_local_no_auth__` 这类产品哨兵值在 `__myrm` 后接下划线，不在其中。
+ * `__myrm_local_no_auth__` 这类产品哨兵值在 `__myrm` 后接下划线，不在其中；`myrm-e2ee/…` 是端到端加密协议的产品标识
+ * （`e2ee` 不是 `e2e`），也不在其中。
  */
-const CHANNEL_TOKEN = /__MYRM_|__myrm[A-Z]|__wikiMarkdownEditor|myrm[-_]e2e|e2e-runtime-bootstrap/;
+const CHANNEL_TOKEN = /__MYRM_|__myrm[A-Z]|__wikiMarkdownEditor|myrm[-_]e2e(?!e)|e2e-runtime-bootstrap/;
 /** 存储键只认 `e2e_` 开头：词中间的 `e2e_` 不是键，`e2ee_…` 之类的产品词也不是。 */
 const STORAGE_KEY = /^e2e_/;
 /** 静态资源是整份原样发布的文本，没有「守卫之后」可言；存储键前缀在这里也算。 */

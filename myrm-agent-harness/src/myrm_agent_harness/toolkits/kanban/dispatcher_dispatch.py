@@ -3,14 +3,16 @@
 [INPUT]
 - .types::BlockKind, TaskStatus, TaskTimeoutError, TaskExecutionResult (POS: Kanban domain types.)
 - .protocols::KanbanStore, TaskRunner (POS: Protocols for the kanban toolkit.)
+- .dispatch_gate::DispatchGate (POS: The question asked before a READY task is claimed.)
 
 [OUTPUT]
 - KanbanDispatcherDispatchMixin: dispatch loop (claim → execute), wake handling, per-task bookkeeping guard.
 
 [POS]
-Dispatch loop half of KanbanDispatcher. The loop asks the injected dispatch gate before claiming, so a
-server with no usable model configuration leaves READY tasks queued instead of failing them in a burst
-at boot; execution bookkeeping failures are absorbed into one log line per task. Stopping the dispatcher
+Dispatch loop half of KanbanDispatcher. The loop asks the injected dispatch gate about each READY task before
+claiming it, so a task the host cannot run right now (a server with no usable model configuration for a task that
+needs one) stays queued instead of failing in a burst at boot, while the tasks it can run go on; execution
+bookkeeping failures are absorbed into one log line per task. Stopping the dispatcher
 ends the loops at an iteration boundary (never inside a store call) with cancellation as a bounded fallback.
 Mixin host must provide the state and handlers declared in the class body.
 """
@@ -19,11 +21,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.kanban.types import (
     BlockKind,
+    KanbanTask,
     TaskEventKind,
     TaskExecutionResult,
     TaskStatus,
@@ -34,13 +36,11 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from myrm_agent_harness.toolkits.kanban.dispatch_gate import DispatchGate
     from myrm_agent_harness.toolkits.kanban.protocols import KanbanStore, TaskRunner
-    from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask
+    from myrm_agent_harness.toolkits.kanban.types import KanbanBoard
 
 logger = get_agent_logger(__name__)
-
-# Returns True when a task may be claimed right now (server: a usable model configuration exists).
-DispatchGate = Callable[[], Awaitable[bool]]
 
 # How long a loop gets to reach its next iteration boundary once the dispatcher is stopped, and again after the
 # cancellation fallback, before it is abandoned.
@@ -101,21 +101,23 @@ class KanbanDispatcherDispatchMixin:
                 # claim are not lost — the next wait() returns immediately.
                 self._wake_event.clear()
 
-                if self._dispatch_allowed is not None and not await self._dispatch_allowed():
-                    # No usable model configuration: leaving READY tasks untouched is the point —
-                    # claiming them would fail every task and write 390 failure rows on every boot.
-                    await self._wait_for_wake(settings.heartbeat_interval_seconds)
-                    continue
-
                 running_count = len(await self._store.list_running_tasks(self._board.board_id))
                 available_slots = settings.max_concurrent_tasks - running_count
 
                 if available_slots > 0 and self._running:
                     ready_tasks = await self._store.list_ready_tasks(self._board.board_id)
-                    for task in ready_tasks[:available_slots]:
+                    attempts = 0
+                    for task in ready_tasks:
                         if not self._running:
                             # Stopped while claiming: take no further work, the loop ends at this boundary.
                             break
+                        if attempts >= available_slots:
+                            break
+                        if self._dispatch_allowed is not None and not await self._dispatch_allowed(task):
+                            # The host cannot run this task now: leaving it READY is the point — claiming it
+                            # would fail it, and a board of them wrote 390 failure rows on every boot.
+                            continue
+                        attempts += 1
                         claimed = await self._store.claim_task(task.task_id, self._worker_id)
                         if claimed:
                             t = asyncio.create_task(

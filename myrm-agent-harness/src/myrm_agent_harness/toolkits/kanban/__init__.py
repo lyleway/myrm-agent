@@ -16,6 +16,7 @@ Provides:
 - get_worker_lifecycle_guidance: pure function for worker system prompt injection
 
 [INPUT]
+- .dispatch_gate::DispatchGate (POS: The question asked before a READY task is claimed.)
 - .dispatcher::KanbanDispatcher (POS: Event-driven multi-task scheduler.)
 - .kanban_agent_tools::create_kanban_tools (POS: Agent tools for kanban task management.)
 - .protocols (POS: Protocols for the kanban toolkit.)
@@ -23,7 +24,7 @@ Provides:
 - .types (POS: Kanban domain types.)
 
 [OUTPUT]
-- KanbanDispatcher, KanbanStore, TaskRunner: core components
+- KanbanDispatcher, KanbanStore, TaskRunner, DispatchGate: core components
 - InMemoryKanbanStore: built-in reference store
 - Domain types: KanbanBoard, KanbanTask, TaskEdge, TaskStatus, TaskPriority,
   BoardSettings, TaskClaim, TaskRun, TaskRunOutcome, TaskEvent, TaskEventKind
@@ -47,6 +48,7 @@ from myrm_agent_harness.toolkits.kanban.diagnostics import (
     TaskDiagnostic,
     TaskDiagnosticSeverity,
 )
+from myrm_agent_harness.toolkits.kanban.dispatch_gate import DispatchGate
 from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
 from myrm_agent_harness.toolkits.kanban.kanban_agent_tools import (
     KanbanToolMode,
@@ -86,6 +88,7 @@ __all__ = [
     "DiagnosticContext",
     "DiagnosticEngine",
     "DiagnosticRule",
+    "DispatchGate",
     "InMemoryKanbanStore",
     "KanbanBoard",
     "KanbanDispatcher",

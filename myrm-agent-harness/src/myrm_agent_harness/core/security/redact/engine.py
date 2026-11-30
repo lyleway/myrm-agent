@@ -11,6 +11,7 @@ defense layer complementing ``sanitize_env`` (source removal).
 - command_patterns::_redact_command_credentials (POS: Command-line rules of the runtime redactor)
 - header_patterns::_redact_secret_headers (POS: Header rules of the runtime redactor)
 - patterns::_PREFIX_RE and the other compiled regexes and replacers (POS: Compiled regex patterns, keyword guard and shared value-masking helpers of the runtime redactor)
+- private_keys::_redact_private_keys (POS: Private-key rules of the redactor: every shape in which a private key reaches a text)
 - structured_fields::_redact_json_field, structured_fields::_redact_json_number_member, structured_fields::_redact_json_escaped_field, structured_fields::_redact_repr_diagnostic_line, structured_fields::is_secret_field_name, structured_fields::_mask_field_value (POS: structured-field detectors of the redaction engine)
 - url_credentials::_DB_CONNSTR_RE, url_credentials::_URL_USERINFO_RE, url_credentials::_URL_BARE_TOKEN_RE and their replacers (POS: URL credential regexes and replacers of the runtime redactor)
 
@@ -49,7 +50,6 @@ from .patterns import (
     _ENV_ASSIGN_RE,
     _JWT_RE,
     _PREFIX_RE,
-    _PRIVATE_KEY_RE,
     _TELEGRAM_BOT_RE,
     _TOKEN_BODY_CHARS,
     _URL_QUERY_RE,
@@ -59,6 +59,7 @@ from .patterns import (
     _redact_form_body,
     _redact_yaml_assignment,
 )
+from .private_keys import _redact_private_keys
 from .structured_fields import (
     _JSON_ESCAPED_FIELD_RE,
     _JSON_FIELD_RE,
@@ -90,23 +91,6 @@ def set_redact_enabled(enabled: bool) -> None:
     """Configure secret redaction at startup. Enabled by default."""
     global _REDACT_ENABLED
     _REDACT_ENABLED = enabled
-
-
-def _redact_pem_block(block: str) -> str:
-    """Redact PEM block while preserving header/footer for debugging.
-
-    Example:
-        Input:  -----BEGIN RSA PRIVATE KEY-----
-                MIIEowIBAAKCAQEA...
-                -----END RSA PRIVATE KEY-----
-        Output: -----BEGIN RSA PRIVATE KEY-----
-                ...redacted...
-                -----END RSA PRIVATE KEY-----
-    """
-    lines = [line for line in block.splitlines() if line.strip()]
-    if len(lines) < 2:
-        return "***"
-    return f"{lines[0]}\n...redacted...\n{lines[-1]}"
 
 
 def _mask_control_split_tokens(text: str) -> str:
@@ -200,7 +184,9 @@ def redact_sensitive_text(text: str, *, source_code: bool = False) -> str:
     - Form-urlencoded body pair-wise redaction (no parameter swallowing)
     - YAML/colon config redaction (unquoted + quoted values)
     - ENV assignment redaction with word-boundary key validation
-    - PEM block special handling to preserve header/footer (OPT-3)
+    - Private keys masked whole, whatever their length (OPT-3): a PEM or PGP block keeps its header and footer lines,
+      and one whose end marker is missing is masked from its header to the end of the text; a PuTTY key file, an age
+      secret key and the base64 of a PEM file are masked by their own markers
     - URL query parameter redaction (OPT-2)
     - CLI flag redaction (OPT-5)
     - Telegram Bot URL redaction (OPT-6)
@@ -232,8 +218,8 @@ def redact_sensitive_text(text: str, *, source_code: bool = False) -> str:
         lambda m: f"{m.group(1)}{m.group(2) or ''}{_mask_token(m.group(3))}",
     )
 
-    # PEM block special handling: preserve header/footer for debugging (OPT-3)
-    text = _replace_pattern_bounded(text, _PRIVATE_KEY_RE, lambda m: _redact_pem_block(m.group(0)))
+    # Private keys in every shape; an armored block keeps its header and footer for debugging (OPT-3)
+    text = _redact_private_keys(text)
 
     text = _replace_pattern_bounded(text, _DB_CONNSTR_RE, _redact_db_connstr)
 

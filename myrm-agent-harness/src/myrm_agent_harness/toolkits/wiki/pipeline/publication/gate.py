@@ -1,6 +1,7 @@
 """Deterministic publication routing gate for concept writes.
 
 [INPUT]
+- .draft_base::read_page_fingerprint (POS: the page a staged draft is bound to)
 - .publish::ArticlePublishOutcome, publish_concept_article (POS: WPG publish funnel)
 - ..core.frontmatter_contract::assert_valid_wiki_frontmatter (POS: fail-fast frontmatter contract)
 - ..pending::WikiPendingEditsManager (POS: HITL staging; lazy import to avoid import cycle)
@@ -25,6 +26,7 @@ from typing import TYPE_CHECKING
 from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import (
     assert_valid_wiki_frontmatter,
 )
+from myrm_agent_harness.toolkits.wiki.pipeline.publication.draft_base import read_page_fingerprint
 from myrm_agent_harness.toolkits.wiki.pipeline.publication.publish import (
     ArticlePublishOutcome,
     publish_concept_article,
@@ -76,6 +78,10 @@ async def route_concept_publication(
     LLM origins stage a pending draft for human review; human origins publish
     directly through the WPG funnel. Staged content is validated up front so
     callers get immediate feedback instead of approve-time surprises.
+
+    A staged draft is bound to the page as it is on disk when the gate runs, so
+    a caller routes right after reading the page it edits (the apply service
+    holds the vault lock across both).
     """
     if evaluate_publication_decision(origin) is PublicationDecision.STAGE_PENDING:
         assert_valid_wiki_frontmatter(content)
@@ -86,6 +92,7 @@ async def route_concept_publication(
         pending_edit_id = await WikiPendingEditsManager(structure, indexer=indexer).stage_pending_edit(
             concept_name,
             content,
+            base_fingerprint=read_page_fingerprint(structure, concept_name),
             source_files=source_files,
             provenance=provenance,
         )

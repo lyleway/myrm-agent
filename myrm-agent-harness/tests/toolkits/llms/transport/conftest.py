@@ -10,6 +10,8 @@ import pytest
 from myrm_agent_harness.toolkits.llms.transport import http
 from myrm_agent_harness.utils.token_economics.tracker import TokenTracker, init_token_tracker, reset_token_tracker
 
+from .golden_canned import canned_answer
+from .golden_recorder import Record, install_request_recorder
 from .provider_double import Provider
 
 
@@ -48,3 +50,11 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
     monkeypatch.setattr(http, "_sync_client", lambda proxy: httpx.Client(transport=httpx.MockTransport(respond)))
     monkeypatch.setattr(http, "_async_client", lambda proxy: httpx.AsyncClient(transport=httpx.MockTransport(respond)))
     return fake
+
+
+@pytest.fixture
+def sent_requests(monkeypatch: pytest.MonkeyPatch) -> list[Record]:
+    """Every request that reaches the network layer, recorded and answered in the protocol it addresses."""
+    for region in ("AWS_REGION_NAME", "AWS_REGION", "AWS_DEFAULT_REGION"):  # the region of Bedrock's default endpoint
+        monkeypatch.delenv(region, raising=False)
+    return install_request_recorder(monkeypatch, canned_answer)

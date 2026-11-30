@@ -2,13 +2,15 @@
 
 [INPUT]
 - argv: HARDENED_GIT_CONFIG / HARDENED_GIT_ENV / hardened_git_argv / hardened_git_argv_async / require_own_repository (POS: the hardened argv and the check that runs before a caller writes into a repository)
+- network: NETWORK_GIT_ENV / NETWORK_TRANSPORTS (POS: the profile of a command the user started that must reach a remote)
 - query: GitHardeningError (POS: the refusal every check raises)
 
 [OUTPUT]
 - GitHardeningError: a repository's config cannot be neutralised safely, or its layout is not its directory's own, so git must not run
 - HARDENED_GIT_CONFIG: ``-c`` overrides that switch off the programs git and git-lfs take from fixed configuration keys, the network and signing
 - HARDENED_GIT_ENV: environment for commands that write the tree, so a credential request fails instead of prompting
-- hardened_git_argv / hardened_git_argv_async: full ``git`` argv for one command in one repository
+- hardened_git_argv / hardened_git_argv_async: full ``git`` argv for one command in one repository; ``transports`` opens the named ones for a command the user started
+- NETWORK_TRANSPORTS / NETWORK_GIT_ENV: the transports a user-started command may open, and the environment that makes a credential request fail instead of prompting
 - require_own_repository: refuse a directory no hardened command could run in
 
 [POS]
@@ -58,6 +60,10 @@ credential store is never asked (``core.sshCommand`` is ``false`` and not empty:
 the ``ssh`` found on PATH), and ``HARDENED_GIT_ENV`` makes git fail instead of prompting on a terminal. What remains
 is one unauthenticated request to a host the repository names. ``GIT_LFS_SKIP_SMUDGE`` is deliberately not set: it
 also replaces content git-lfs already holds locally with pointer files.
+
+A command the user started that must reach a remote (a push) opts in through ``transports``: ``network`` opens just
+the named transports and puts back the credential helpers and ssh command of the user's own system and global
+configuration, never the repository's; ``NETWORK_GIT_ENV`` makes a credential request fail instead of prompting.
 """
 
 from .argv import (
@@ -67,11 +73,14 @@ from .argv import (
     hardened_git_argv_async,
     require_own_repository,
 )
+from .network import NETWORK_GIT_ENV, NETWORK_TRANSPORTS
 from .query import GitHardeningError
 
 __all__ = [
     "HARDENED_GIT_CONFIG",
     "HARDENED_GIT_ENV",
+    "NETWORK_GIT_ENV",
+    "NETWORK_TRANSPORTS",
     "GitHardeningError",
     "hardened_git_argv",
     "hardened_git_argv_async",

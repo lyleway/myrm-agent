@@ -6,7 +6,7 @@
  * - lib/diff/DiffViewer::DiffViewer (POS: lib/diff 层的共享 Diff 可视化组件)
  *
  * [OUTPUT]
- * - ReviewDiffRow: 单文件差异行（头部 + 展开详情），rawDiff 懒计算
+ * - ReviewDiffRow: 单文件差异行（头部 + 展开详情，A/M/D/R 徽标），rawDiff 懒计算
  * - ReviewFileDiff: 单文件差异数据类型（含会话聚合的消息归属）
  * - reviewRowKey: 行稳定身份（消息序号 + 路径）
  *
@@ -24,6 +24,7 @@ import { DiffViewer } from '@/lib/diff/DiffViewer';
 
 export interface ReviewFileDiff {
   path: string;
+  /** `create`, `delete` or `rename`; anything else reads as a modification. */
   operation: string;
   original: string | null;
   current: string | null;
@@ -53,6 +54,13 @@ interface ReviewDiffRowProps {
 
 const MAX_VISIBLE_DIFF_LINES = 300;
 
+const BADGES: Record<string, { letter: string; className: string }> = {
+  create: { letter: 'A', className: 'bg-green-500/10 text-green-600 dark:text-green-400' },
+  delete: { letter: 'D', className: 'bg-destructive/10 text-destructive-text' },
+  rename: { letter: 'R', className: 'bg-primary/10 text-primary' },
+};
+const MODIFIED_BADGE = { letter: 'M', className: 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400' };
+
 function buildRawDiff(diff: ReviewFileDiff): string {
   if (diff.isBinary || diff.truncated) {
     return '';
@@ -64,6 +72,7 @@ const ReviewDiffRow: React.FC<ReviewDiffRowProps> = memo(
   ({ diff, rowKey, expanded, longExpanded, copied, onToggle, onToggleLong, onCopy }) => {
     const t = useTranslations('multiPane');
     const fileName = diff.path.split('/').pop() || diff.path;
+    const badge = BADGES[diff.operation] ?? MODIFIED_BADGE;
 
     const rawDiff = useMemo(() => (expanded ? buildRawDiff(diff) : ''), [expanded, diff]);
     const diffLineCount = useMemo(() => (rawDiff ? rawDiff.split('\n').length : 0), [rawDiff]);
@@ -79,15 +88,8 @@ const ReviewDiffRow: React.FC<ReviewDiffRowProps> = memo(
             aria-expanded={expanded}
           >
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <span
-              className={cn(
-                'text-xs px-1.5 py-0.5 rounded font-mono shrink-0',
-                diff.operation === 'create'
-                  ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                  : 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400',
-              )}
-            >
-              {diff.operation === 'create' ? 'A' : 'M'}
+            <span className={cn('text-xs px-1.5 py-0.5 rounded font-mono shrink-0', badge.className)}>
+              {badge.letter}
             </span>
             <span className="text-muted-foreground truncate">{diff.path.replace(fileName, '')}</span>
             <span className="font-medium shrink-0 truncate max-w-[140px] sm:max-w-none" title={diff.path}>

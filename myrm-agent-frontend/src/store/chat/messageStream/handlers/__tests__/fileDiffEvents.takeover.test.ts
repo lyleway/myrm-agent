@@ -71,7 +71,7 @@ describe('fileDiffEvents browser takeover', () => {
     fetchWithTimeout.mockResolvedValue({ ok: true });
     createPairingToken.mockResolvedValue({
       token: 'pair-token',
-      mobilePath: '/mobile/takeover/chat-42?pair=pair-token',
+      mobilePath: '/mobile/takeover/chat-42#e2ee=KEY&pair=pair-token',
     });
   });
 
@@ -204,13 +204,16 @@ describe('fileDiffEvents browser takeover', () => {
 
     await vi.waitFor(() => {
       expect(createPairingToken).toHaveBeenCalledWith('chat-42', 'browser_takeover');
-      expect(useBrowserTakeoverStore.getState().liveAssistUrl).toContain('/mobile/takeover/chat-42?pair=pair-token');
+      expect(useBrowserTakeoverStore.getState().liveAssistUrl).toContain('/mobile/takeover/chat-42');
     });
-    expect(useBrowserTakeoverStore.getState().liveAssistUrl).toContain('mid=msg-45');
+    // The context goes in the query, before the fragment that carries the desktop key and the pairing token.
+    const link = new URL(useBrowserTakeoverStore.getState().liveAssistUrl);
+    expect(link.searchParams.get('mid')).toBe('msg-45');
+    expect(link.hash).toBe('#e2ee=KEY&pair=pair-token');
   });
 
   it('uses backend-provided takeover live link without issuing fallback token', async () => {
-    const backendLink = 'https://remote.example/mobile/takeover/chat-42?pair=server-token&mid=msg-46';
+    const backendLink = 'https://remote.example/mobile/takeover/chat-42?mid=msg-46#e2ee=KEY&pair=server-token';
     const { ctx } = buildCtx({
       type: AgentEventType.BROWSER_TAKEOVER_REQUESTED,
       messageId: 'msg-46',

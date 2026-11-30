@@ -7,7 +7,8 @@
 | 文件 | 职责 |
 |------|------|
 | `streaming.py` | SSE envelope 与标准响应头（`Cache-Control: no-cache, no-transform`：转发 `/api/v1` 的 Next.js 服务器会 gzip 它能压的响应，安静的 attach 流会被缓冲到空闲超时才出数据，`no-transform` 让它不压） |
-| `config.py` | 配置同步 API 模型（含 `personalSettings.reasoningDisplayMode`：off/collapsed/inline、`personalSettings.autoContinueInterruptedTurns`：崩溃自动续跑开关、`personalSettings.themeProfiles` Theme Recipe 校验、`personalSettings.imageGeneration` / `videoGeneration`：用户在设置页选的图像、视频工具（缺省为空，不补默认模型）；`PersonalSettingsConfigValue` 没声明的键保存时不会存下来，设置页要持久化的键必须声明在这里） |
+| `config.py` | 配置同步 API 模型：`ConfigKey`、请求与记录信封（`ConfigSetRequest`、`ConfigRecord`、`ConfigSyncRequest` 等）、搜索服务、安全看板、云浏览器、代理、验证码、网页抓取升级的值模型，以及把配置键对应到值模型的 `OMNI_CONFIG_MODELS` 注册表（`personalSettings` 的值模型在 `personal_settings.py`） |
+| `personal_settings.py` | `personalSettings` 的值模型 `PersonalSettingsConfigValue` 与表单元数据（`x-ui-section`：`preferences`、`notifications` 两节由设置页的 Schema 表单渲染，其余节各有自己的控件或暂无控件）：没声明的键保存时不会存下来，设置页要持久化的键必须声明在这里（`tests/architecture/test_config_value_keys_parity.py` 逐个核对）；含 `personalSettings.reasoningDisplayMode`：off/collapsed/inline、`autoContinueInterruptedTurns`：崩溃自动续跑开关、`themeProfiles` Theme Recipe 校验、`imageGeneration` / `videoGeneration`：用户在设置页选的图像、视频工具（缺省为空，不补默认模型）、记忆压缩前召回的开关与预算、空闲审批提醒与提示音、`privacyRouting`：隐私路由偏好（不收 `localApiKey`：密钥只存封存行 `privacyRoutingSecret`）、`sessionPolicy`：IM 渠道的默认会话重置策略（渠道桥读它，没有设置页入口，只能经配置路由写入） |
 | `theme_profile.py` | Theme Engine Recipe Pydantic 模型（`file:` assetRef、`themeProfiles` 校验） |
 | `control_plane/` | 子包 | Server↔CP 遥测契约，按数据族分 4 个模块（context_events / context_snapshot / coercion / telemetry）：上下文压缩/重取/归档恢复快照、Memory Brief 与 Guardian 遥测信封。见 [control_plane/_ARCH.md](control_plane/_ARCH.md) | ✅ |
 | `memory/command_center/` | Memory Command Center 响应模型 |

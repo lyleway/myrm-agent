@@ -13,10 +13,13 @@ tools, memory, security).
 - myrm_agent_harness.api.hooks::deferral_wait_s (POS: Waitable provider usage-limit window of an LLM error.)
 - app.services.agent.goals.goal_registry::GoalRegistry (POS: Registry of the goal providers of running turns; a goal-mode run registers its provider and gives it back.)
 - task_runner.stream::build_multimodal_query, _StreamAccumulator (POS: Multimodal query assembly; the accumulator of a run's stream, which tells whether it stopped for an approval.)
-- task_runner.worktree::resolve_workspace, cleanup_worktree, merge_task_worktree, hold_for_unlanded_parents, hold_for_unusable_workdir (POS: Git worktree isolation and the run-entry gates on parents' failed merges and on a too-broad working folder.)
+- task_runner.worktree::resolve_workspace, resolve_extra_workspaces, cleanup_worktree, merge_task_worktree, hold_for_unlanded_parents, hold_for_unusable_workdir (POS: Git worktree isolation across the task's repositories and the run-entry gates on parents' failed merges and on a too-broad working folder.)
 - task_runner.profile::resolve_agent_profile (POS: Agent profile resolution.)
-- task_runner.agent_run::execute_agent, KANBAN_CHANNEL (POS: Worker agent build and stream draining for one task.)
+- task_runner.agent_run::execute_agent (POS: Worker agent build and stream draining for one task.)
+- task_runner.background::register_background_tokens, unregister_background_tokens (POS: The control tokens a persistent background task's run is stopped and steered with.)
 - task_runner.outcomes::map_goal_outcome, resolve_run_outcome (POS: What a finished run means for its task.)
+- task_runner.external::run_on_external_agent (POS: The run of a task that names an external agent, in place of the worker agent.)
+- task_runner.wait_note::wait_note (POS: The line a task shows while it waits for a shared working folder.)
 
 [OUTPUT]
 - KanbanTaskRunner: Concrete TaskRunner with goal-mode support, per-workspace
@@ -37,7 +40,7 @@ import asyncio
 import logging
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -45,7 +48,7 @@ from myrm_agent_harness.api import KanbanStore
 from myrm_agent_harness.api.hooks import deferral_wait_s
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Sequence
 
     from myrm_agent_harness.agent.goals.protocols import GoalProvider
 from myrm_agent_harness.toolkits.kanban.context_builder import build_task_context
@@ -59,7 +62,9 @@ from myrm_agent_harness.toolkits.kanban.types import (
 from app.core.agent.run_activity import track_background_agent_run
 from app.core.channel_bridge.persistent_background import is_persistent_background
 from app.services.agent.goals.goal_registry import GoalRegistry
-from app.services.kanban.task_runner.agent_run import KANBAN_CHANNEL, execute_agent
+from app.services.kanban.task_runner.agent_run import execute_agent
+from app.services.kanban.task_runner.background import register_background_tokens, unregister_background_tokens
+from app.services.kanban.task_runner.external import run_on_external_agent
 from app.services.kanban.task_runner.outcomes import map_goal_outcome, resolve_run_outcome
 from app.services.kanban.task_runner.profile import (
     _ResolvedProfile,
@@ -70,11 +75,13 @@ from app.services.kanban.task_runner.stream import (
     _StreamAccumulator,
     build_multimodal_query,
 )
+from app.services.kanban.task_runner.wait_note import wait_note
 from app.services.kanban.task_runner.worktree import (
     cleanup_worktree,
     hold_for_unlanded_parents,
     hold_for_unusable_workdir,
     merge_task_worktree,
+    resolve_extra_workspaces,
     resolve_workspace,
 )
 
@@ -82,10 +89,10 @@ logger = logging.getLogger(__name__)
 
 _DEFAULT_TIMEOUT_SECONDS = 600
 _BACKGROUND_TASK_TIMEOUT_SECONDS = 3600
+# Far above the worker's: a turn on an external agent is a whole coding session, and the time a person takes to answer
+# one of its requests passes inside it.
+_EXTERNAL_TASK_TIMEOUT_SECONDS = 4 * 3600
 _USAGE_LIMIT_BLOCK_REASON = "Waiting for the model usage limit to reset; resumes automatically"
-
-_WAIT_NOTE_EN = "Waiting for another task to finish using this working directory…"
-_WAIT_NOTE_ZH = "正在等待其他任务释放此工作目录…"
 
 __all__ = ["KanbanTaskRunner", "_ResolvedProfile", "_classify_content_type"]
 
@@ -113,27 +120,40 @@ class KanbanTaskRunner:
         context = await build_task_context(self._store, task.task_id)
         profile = await resolve_agent_profile(task.agent_id)
         workspace_root = await resolve_workspace(self._store, task)
-        context = self._augment_context(task, context, workspace_root)
+        extra_roots = await resolve_extra_workspaces(self._store, task)
+        context = self._augment_context(task, context, workspace_root, extra_roots)
         query_input = await build_multimodal_query(task, context)
 
         is_background_task = is_persistent_background(task.metadata)
         default_timeout = _BACKGROUND_TASK_TIMEOUT_SECONDS if is_background_task else self._timeout_seconds
+        if task.external_agent:
+            default_timeout = _EXTERNAL_TASK_TIMEOUT_SECONDS
         effective_timeout = task.max_runtime_seconds or default_timeout
 
         goal_provider = await self._setup_goal_provider(task) if task.goal_mode else None
 
-        self._register_background_tokens(task)
+        register_background_tokens(task)
         t0 = time.monotonic()
         acc = _StreamAccumulator()
-        async with self._workspace_lock(task, workspace_root):
+        async with self._workspaces_lock(task, (workspace_root, *extra_roots)):
             try:
                 with track_background_agent_run():
+                    if task.external_agent:
+                        # The agent has no ``kanban_complete`` to call: its closing words are the result, so neither the
+                        # goal mapping nor the completion gate below applies.
+                        return await asyncio.wait_for(
+                            run_on_external_agent(
+                                self._store, task, query_input, workspace_root=workspace_root, extra_roots=extra_roots
+                            ),
+                            timeout=effective_timeout,
+                        )
                     result = await asyncio.wait_for(
                         self._execute_agent(
                             task,
                             query_input,
                             profile,
                             workspace_root,
+                            extra_roots=extra_roots,
                             goal_provider=goal_provider,
                             acc=acc,
                         ),
@@ -171,7 +191,7 @@ class KanbanTaskRunner:
                 logger.warning("Kanban task %s failed: %s", task.task_id[:8], exc)
                 return False, str(exc)
             finally:
-                self._unregister_background_tokens(task)
+                unregister_background_tokens(task)
                 if goal_provider:
                     GoalRegistry.unregister(f"kanban:{task.task_id}", goal_provider)
 
@@ -180,16 +200,19 @@ class KanbanTaskRunner:
         task: KanbanTask,
         context: str,
         workspace_root: str | None,
+        extra_roots: Sequence[str] = (),
     ) -> str:
         """Append execution-environment hints to the worker context.
 
-        Every kanban agent learns its workspace root; business layers can
-        additionally inject task-specific instructions through the
+        Every kanban agent learns its workspace root, and the folders of the task's further repositories;
+        business layers can additionally inject task-specific instructions through the
         ``context_annotations`` metadata key (a list of strings).
         """
         additions: list[str] = []
         if workspace_root:
             additions.append(f"Workspace root: {workspace_root}")
+        if extra_roots:
+            additions.append(f"Further repositories of this task (work in them as well): {', '.join(extra_roots)}")
         annotations = task.metadata.get("context_annotations") if task.metadata else None
         if isinstance(annotations, list):
             additions.extend(str(item) for item in annotations if item)
@@ -197,36 +220,17 @@ class KanbanTaskRunner:
             return context
         return f"{context}\n\n## Execution environment\n" + "\n".join(additions)
 
-    def _register_background_tokens(self, task: KanbanTask) -> None:
-        if not is_persistent_background(task.metadata):
-            return
-        try:
-            from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
-            from myrm_agent_harness.utils.runtime.steering import SteeringToken
+    @asynccontextmanager
+    async def _workspaces_lock(self, task: KanbanTask, roots: Sequence[str | None]) -> AsyncIterator[None]:
+        """Hold the lock of every folder of ``roots``.
 
-            from app.core.channel_bridge.setup import get_background_task_handler
-
-            handler = get_background_task_handler()
-            if handler:
-                handler.register_runtime_tokens(
-                    task.task_id,
-                    CancellationToken(),
-                    SteeringToken(),
-                )
-        except Exception:
-            logger.debug("Could not register background tokens for %s", task.task_id[:8])
-
-    def _unregister_background_tokens(self, task: KanbanTask) -> None:
-        if not is_persistent_background(task.metadata):
-            return
-        try:
-            from app.core.channel_bridge.setup import get_background_task_handler
-
-            handler = get_background_task_handler()
-            if handler:
-                handler.unregister_runtime_tokens(task.task_id)
-        except Exception:
-            logger.debug("Could not unregister background tokens for %s", task.task_id[:8])
+        The folders are taken in one fixed order, so two tasks sharing several of them cannot each hold one and wait
+        for the other's.
+        """
+        async with AsyncExitStack() as stack:
+            for key in sorted({os.path.realpath(root) for root in roots if root}):
+                await stack.enter_async_context(self._workspace_lock(task, key))
+            yield
 
     @asynccontextmanager
     async def _workspace_lock(
@@ -250,7 +254,7 @@ class KanbanTaskRunner:
             self._workspace_locks[key] = lock
 
         if lock.locked():
-            note = await self._wait_note()
+            note = await wait_note()
             try:
                 await self._store.update_heartbeat(task.task_id, note=note)
             except Exception:
@@ -263,23 +267,6 @@ class KanbanTaskRunner:
             lock.release()
             if not lock.locked():
                 self._workspace_locks.pop(key, None)
-
-    async def _wait_note(self) -> str:
-        """Pick a locale-appropriate wait note for the blocked task."""
-        try:
-            from app.core.agent.tool_description_locale import (
-                resolve_agent_params_locale,
-            )
-            from app.core.channel_bridge.config_loader import load_user_configs
-
-            user_cfgs = await load_user_configs()
-            locale = resolve_agent_params_locale(
-                personal_settings=user_cfgs.personal_settings_dict or {},
-                channel=KANBAN_CHANNEL,
-            )
-        except Exception:
-            locale = "en"
-        return _WAIT_NOTE_ZH if locale.startswith("zh") else _WAIT_NOTE_EN
 
     async def cleanup_worktree(self, task: KanbanTask) -> bool:
         return await cleanup_worktree(self._store, task)
@@ -385,6 +372,7 @@ class KanbanTaskRunner:
         workspace_root: str | None = None,
         goal_provider: GoalProvider | None = None,
         *,
+        extra_roots: Sequence[str] = (),
         acc: _StreamAccumulator,
     ) -> tuple[bool, str]:
         return await execute_agent(
@@ -393,6 +381,7 @@ class KanbanTaskRunner:
             context,
             profile,
             workspace_root=workspace_root,
+            extra_roots=extra_roots,
             goal_provider=goal_provider,
             acc=acc,
         )

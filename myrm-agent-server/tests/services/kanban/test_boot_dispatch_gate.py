@@ -1,8 +1,8 @@
-"""Boot gate: a server with no usable model configuration must not claim queued tasks.
+"""Boot gate: a server with no usable model configuration must not claim the queued tasks that need a model.
 
 Without the gate every dispatcher would claim its READY tasks at boot and each claim would fail for the
-same reason, writing one failure row per task and contending on the database (`database is locked`). These tests
-pin the gate.
+same reason, writing one failure row per task and contending on the database (`database is locked`). The gate is
+asked per task: a task that runs on an external agent needs no model and still runs. These tests pin the gate.
 """
 
 from __future__ import annotations
@@ -40,13 +40,21 @@ class _Runner:
         return True, "ok"
 
 
-def _task(task_id: str, status: TaskStatus = TaskStatus.READY) -> KanbanTask:
+def _task(
+    task_id: str,
+    status: TaskStatus = TaskStatus.READY,
+    *,
+    model_override: str | None = None,
+    external_agent: str | None = None,
+) -> KanbanTask:
     return KanbanTask(
         task_id=task_id,
         board_id=BOARD.board_id,
         title=f"Task {task_id}",
         status=status,
         priority=TaskPriority.NORMAL,
+        model_override=model_override,
+        external_agent=external_agent,
     )
 
 
@@ -63,7 +71,7 @@ async def test_closed_gate_keeps_every_ready_task_queued() -> None:
     store = await _store_with_tasks()
     runner = _Runner()
 
-    async def never() -> bool:
+    async def never(task: KanbanTask) -> bool:
         return False
 
     dispatchers: dict[str, object] = {}
@@ -84,7 +92,7 @@ async def test_open_gate_runs_the_tasks() -> None:
     store = await _store_with_tasks()
     runner = _Runner()
 
-    async def always() -> bool:
+    async def always(task: KanbanTask) -> bool:
         return True
 
     dispatchers: dict[str, object] = {}
@@ -146,37 +154,108 @@ async def test_gate_blocks_only_when_no_provider_is_configured() -> None:
     dispatch_gate.reset_cache()
 
 
+def _no_default_model(*_args: object, **_kwargs: object) -> None:
+    raise ConfigIncompleteError(
+        user_friendly_message={"en": "no default model"},
+        technical_details="no default",
+        resolution_steps=[],
+        error_code="default_model_not_configured",
+    )
+
+
+def _no_provider(*_args: object, **_kwargs: object) -> None:
+    raise ConfigIncompleteError(
+        user_friendly_message={"en": "no provider"},
+        technical_details="no provider",
+        resolution_steps=[],
+        error_code="provider_not_configured",
+    )
+
+
 @pytest.mark.asyncio
-async def test_missing_default_model_blocks_only_when_an_unpinned_task_exists() -> None:
+async def test_missing_default_model_holds_only_the_tasks_that_do_not_pin_a_model() -> None:
     """A task that pins its own model resolves without a default; one that does not, does not."""
     from types import SimpleNamespace
 
     configs = SimpleNamespace(providers_dict={"providers": [{"id": "openai", "isEnabled": True}]})
 
-    def resolver_raising(*_args: object, **_kwargs: object) -> None:
-        raise ConfigIncompleteError(
-            user_friendly_message={"en": "no default model"},
-            technical_details="no default",
-            resolution_steps=[],
-            error_code="default_model_not_configured",
-        )
-
     with (
         patch("app.core.channel_bridge.config_loader.load_user_configs", return_value=configs),
-        patch("app.core.channel_bridge.model_resolver.resolve_model_config", side_effect=resolver_raising),
-        patch.object(dispatch_gate, "_unplanned_task_exists", return_value=False),
-    ):
-        dispatch_gate.reset_cache()
-        assert await dispatch_gate.dispatch_allowed() is True
-
-    with (
-        patch("app.core.channel_bridge.config_loader.load_user_configs", return_value=configs),
-        patch("app.core.channel_bridge.model_resolver.resolve_model_config", side_effect=resolver_raising),
-        patch.object(dispatch_gate, "_unplanned_task_exists", return_value=True),
+        patch("app.core.channel_bridge.model_resolver.resolve_model_config", side_effect=_no_default_model),
     ):
         dispatch_gate.reset_cache()
         assert await dispatch_gate.dispatch_allowed() is False
+        assert await dispatch_gate.task_dispatchable(_task("plain")) is False
+        assert await dispatch_gate.task_dispatchable(_task("pinned", model_override="openai/gpt-4o-mini")) is True
+        assert await dispatch_gate.task_dispatchable(_task("external", external_agent="claude")) is True
     dispatch_gate.reset_cache()
+
+
+@pytest.mark.asyncio
+async def test_a_task_on_an_external_agent_runs_on_a_server_with_no_provider() -> None:
+    """The agent brings its own login: a user with only a CLI subscription has no provider and still runs tasks."""
+    from types import SimpleNamespace
+
+    configs = SimpleNamespace(providers_dict={"providers": []})
+
+    with (
+        patch("app.core.channel_bridge.config_loader.load_user_configs", return_value=configs),
+        patch("app.core.channel_bridge.model_resolver.resolve_model_config", side_effect=_no_provider),
+    ):
+        dispatch_gate.reset_cache()
+        assert await dispatch_gate.task_dispatchable(_task("plain")) is False
+        assert await dispatch_gate.task_dispatchable(_task("pinned", model_override="openai/gpt-4o-mini")) is False
+        assert await dispatch_gate.task_dispatchable(_task("external", external_agent="claude")) is True
+    dispatch_gate.reset_cache()
+
+
+@pytest.mark.asyncio
+async def test_an_external_agent_task_does_not_read_the_configuration() -> None:
+    with patch("app.core.channel_bridge.config_loader.load_user_configs") as loader:
+        dispatch_gate.reset_cache()
+        assert await dispatch_gate.task_dispatchable(_task("external", external_agent="claude")) is True
+    loader.assert_not_called()
+    dispatch_gate.reset_cache()
+
+
+@pytest.mark.asyncio
+async def test_the_per_task_gate_lets_the_external_task_run_while_the_worker_task_stays_queued() -> None:
+    """One board, no provider: the dispatcher claims the external-agent task and leaves the other READY."""
+    from types import SimpleNamespace
+
+    store = InMemoryKanbanStore()
+    await store.save_board(BOARD)
+    await store.save_task(_task("worker"))
+    await store.save_task(_task("external", external_agent="claude"))
+    runner = _Runner()
+    configs = SimpleNamespace(providers_dict={"providers": []})
+
+    with (
+        patch("app.core.channel_bridge.config_loader.load_user_configs", return_value=configs),
+        patch("app.core.channel_bridge.model_resolver.resolve_model_config", side_effect=_no_provider),
+    ):
+        dispatch_gate.reset_cache()
+        dispatchers: dict[str, object] = {}
+        await start_dispatcher(
+            store,
+            dispatchers,
+            BOARD.board_id,
+            runner,
+            dispatch_allowed=dispatch_gate.task_dispatchable,  # type: ignore[arg-type]
+        )
+        for _ in range(80):
+            if runner.calls:
+                break
+            await asyncio.sleep(0.02)
+        await asyncio.sleep(0.2)
+        await shutdown_dispatchers(dispatchers)  # type: ignore[arg-type]
+    dispatch_gate.reset_cache()
+
+    assert runner.calls == ["external"]
+    held = await store.get_task("worker")
+    assert held is not None
+    assert held.status == TaskStatus.READY
+    assert held.consecutive_failures == 0
 
 
 @pytest.mark.asyncio

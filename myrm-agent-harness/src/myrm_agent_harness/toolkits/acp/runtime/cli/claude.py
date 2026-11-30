@@ -1,4 +1,4 @@
-"""Claude Code's command line — how a turn is resumed, limited, streamed, given images, MCP servers and made to ask the host.
+"""Claude Code's command line — how a turn is resumed, limited, streamed, given images, folders, MCP servers and made to ask the host.
 
 Claude resumes with a ``--resume <id>`` flag, has a native turn limit, takes an attached image as a base64 block in
 its stream-json input, reads the MCP servers of a host from a ``--mcp-config`` file and hands its permission prompts to
@@ -16,7 +16,8 @@ other command as configured.
 - is_session_id: whether a string has the shape of a Claude session id
 - is_resuming / with_resume: the configured args already resume / the args continuing a session
 - with_max_turns / with_partial_messages: Claude's own turn limit and text-as-written streaming
-- with_image_blocks: the args and stdin prompt carrying a turn's images
+- with_stream_input / image_message: the args that read stream-json input, and the stdin line carrying a turn's images
+- with_additional_directories: the args naming the extra folders a turn may work in
 - mcp_config_file / with_mcp_servers: the ``--mcp-config`` file of a turn's MCP servers, and the args that name it
 - with_permission_bridge: the args sending Claude's permission prompts to the host
 
@@ -85,24 +86,37 @@ def with_partial_messages(args: list[str]) -> list[str]:
     return [*args, "--include-partial-messages"]
 
 
-def with_image_blocks(args: list[str], prompt: str, blocks: Sequence[ImageBlock]) -> tuple[list[str], str]:
-    """Claude takes images as base64 blocks of one user message in ``--input-format stream-json``.
+def with_stream_input(args: list[str]) -> list[str]:
+    """``args`` reading their input as stream-json messages (``--input-format``), unchanged when they say how already.
 
-    The message is the stdin line: the images first, then the prompt as its text block (left out when blank).
-    Only a turn with images switches the input format; a plain turn keeps the plain-text prompt. An ``@`` file
-    mention is not used: the CLI silently drops a mentioned image above 256 KiB.
+    Only a turn with images switches the input format; a plain turn keeps the plain-text prompt.
     """
-    if not blocks:
-        return args, prompt
+    return args if "--input-format" in args else [*args, "--input-format", "stream-json"]
+
+
+def image_message(prompt: str, blocks: Sequence[ImageBlock]) -> str:
+    """The stdin line of a turn with images: one stream-json user message of base64 blocks.
+
+    The images come first, then the prompt as its text block (left out when blank). An ``@`` file mention is not
+    used: the CLI silently drops a mentioned image above 256 KiB.
+    """
     content: list[dict[str, object]] = [
         {"type": "image", "source": {"type": "base64", "media_type": block.media_type, "data": block.data}}
         for block in blocks
     ]
     if prompt.strip():
         content.append({"type": "text", "text": prompt})
-    message = {"type": "user", "message": {"role": "user", "content": content}}
-    flag = [] if "--input-format" in args else ["--input-format", "stream-json"]
-    return [*args, *flag], json.dumps(message)
+    return json.dumps({"type": "user", "message": {"role": "user", "content": content}})
+
+
+def with_additional_directories(args: list[str], roots: Sequence[str]) -> list[str]:
+    """``args`` naming ``roots`` as working directories beside the one the turn starts in.
+
+    One ``--add-dir=<folder>`` per folder: written with a space, the flag takes every argument after it as a folder, so a
+    prompt passed as the last argument (a run without ``-p`` on stdin) would be taken for one. The CLI tells the model
+    about each folder and ignores a path that is not a directory, so one removed since the host named it costs nothing.
+    """
+    return [*args, *(f"--add-dir={root}" for root in roots)]
 
 
 def with_permission_bridge(args: list[str], tool: str, config_path: str) -> list[str]:

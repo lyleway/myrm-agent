@@ -8,6 +8,7 @@ depend on this module.
 [INPUT]
 - toolkits.acp.client_identity::ClientIdentity (POS: How a host introduces itself to the agents it delegates to)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
+- toolkits.acp.context_brief::HistoryProvider (POS: The earlier conversation a fresh agent session is given back; type-only)
 
 [OUTPUT]
 - RuntimeBackend: Runtime Backend abstract protocol
@@ -18,9 +19,10 @@ depend on this module.
 - StopReason: how an agent ended a turn (the ``stop_reason`` of ``done``), in the vocabulary of ACP, and the notice each unfinished ending earns
 - IMAGES_NOT_SENT_STATUS, images_not_sent_event: the status_update telling that a turn's images were not handed to the agent
 - MCP_NOT_ATTACHED_STATUS, mcp_not_attached_event: the status_update naming the MCP servers a host offered a turn that the agent was not given
+- ROOTS_NOT_ATTACHED_STATUS, roots_not_attached_event: the status_update telling that the extra folders a host offered a turn were not handed to the agent
 - BackendType, RESIDENT_BACKEND_TYPES: how a backend is run (ACP, a CLI process per turn, Codex's app server) and which of those keep one resident process
-- RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account and the identity the host announces to the agent are)
-- normalize_workspace: the one check a workspace goes through before a turn, runtime or pool uses it
+- RuntimeConfig: Runtime configuration (the working directory is not part of it: a delegated turn names its workspace; the home of a named account, the identity the host announces to the agent and the session mode in which an agent outside the contract asks are)
+- normalize_workspace, normalize_roots: the one check a workspace and the extra folders of a turn go through before a runtime or the pool uses them
 - delegation_session_id: the one name of an agent's persistent conversation in a scope, whichever entry the turn comes through
 - CliSessionRecord: an agent-native session id bound to the working directory that created it
 - CliSessionStore: protocol a host implements to keep agent session records across process restarts
@@ -39,10 +41,13 @@ import time
 from collections.abc import AsyncGenerator, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Literal, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 # ---------------------------------------------------------------------------
 # Enums
@@ -140,6 +145,11 @@ IMAGES_NOT_SENT_STATUS = "images_not_sent"
 # lack what the server would have given.
 MCP_NOT_ATTACHED_STATUS = "mcp_not_attached"
 
+# The ``status_update`` status of a turn whose extra folders (``run_turn(roots=...)``) were not handed to the agent: its
+# backend, or the ACP agent itself, takes only the folder it starts in. The update counts them, so a host tells its
+# user that the agent cannot reach them instead of letting an answer silently lack their files.
+ROOTS_NOT_ATTACHED_STATUS = "roots_not_attached"
+
 # ``safe``: the agent reads freely and asks before anything else (an edit, a command, a download); where nobody can
 # answer it, it may only read. ``allow_all``: the agent acts without asking.
 PermissionMode = Literal["safe", "allow_all"]
@@ -196,6 +206,9 @@ class BackendCapabilities:
     supports_tools: bool = True
     # Image files can be attached to a turn (``run_turn(images=...)``); a backend without it is told nothing about them.
     supports_images: bool = False
+    # Extra folders can be attached to a turn (``run_turn(roots=...)``), beside the one it starts in; a backend without
+    # it is told nothing about them.
+    supports_roots: bool = False
     # In ``safe`` mode the backend puts what it may not do on its own to the turn's ``PermissionBroker``; a backend
     # without it can only refuse, so there ``safe`` means read-only.
     supports_permission_requests: bool = False
@@ -234,6 +247,19 @@ class RuntimeConfig:
     account_home: str | None = None
     # Who the agent is told it is talking to; a host that embeds the harness names itself here.
     client: ClientIdentity = field(default_factory=ClientIdentity)
+    # The most (estimated) tokens of earlier conversation a fresh session is given back (``run_turn(history=...)``).
+    history_token_budget: int = 6_000
+    # For an ACP agent outside the contract: the session mode in which it puts what it may not do to the host, which
+    # ``safe`` holds its session to. Without it such an agent cannot be run in ``safe``; a known agent has none here.
+    ask_mode: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.ask_mode is not None and self.backend_type != "acp":
+            msg = "Only an ACP agent has an ask_mode"
+            raise ValueError(msg)
+        if self.ask_mode is not None and not self.ask_mode.strip():
+            msg = "An ask_mode must not be blank"
+            raise ValueError(msg)
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,7 +340,9 @@ class RuntimeBackend(Protocol):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]: ...
 
     async def cancel(self, session_id: str) -> None: ...
@@ -348,7 +376,9 @@ class DelegationPool(Protocol):
         mode: str = "persistent",
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]: ...
 
     async def cancel(self, name: str, session_id: str) -> None: ...
@@ -386,6 +416,24 @@ def normalize_workspace(workspace: str) -> str:
     return os.path.normpath(workspace)
 
 
+def normalize_roots(workspace: str, roots: Sequence[str]) -> tuple[str, ...]:
+    """The extra folders of a turn as normalized absolute paths, in the order given.
+
+    The folder the turn starts in and a folder named twice are left out: neither widens what the agent may reach.
+
+    Raises:
+        ValueError: a root is not an absolute path (the same rule as ``normalize_workspace``).
+    """
+    normalized: dict[str, None] = {}
+    for root in roots:
+        if not os.path.isabs(root):
+            msg = f"root must be an absolute path, got {root!r}"
+            raise ValueError(msg)
+        normalized[os.path.normpath(root)] = None
+    normalized.pop(os.path.normpath(workspace), None)
+    return tuple(normalized)
+
+
 def delegation_session_id(agent_name: str, session_scope: str | None = None) -> str:
     """The session id of the persistent conversation with ``agent_name`` in one scope (a chat).
 
@@ -407,6 +455,11 @@ def create_event(
 def images_not_sent_event(session_id: str, images: int) -> RuntimeEvent:
     """The notice that the ``images`` image files of a turn were not handed to the agent."""
     return create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=IMAGES_NOT_SENT_STATUS, images=images)
+
+
+def roots_not_attached_event(session_id: str, roots: int) -> RuntimeEvent:
+    """The notice that the ``roots`` extra folders of a turn were not handed to the agent."""
+    return create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=ROOTS_NOT_ATTACHED_STATUS, roots=roots)
 
 
 def mcp_not_attached_event(session_id: str, servers: Sequence[str]) -> RuntimeEvent:

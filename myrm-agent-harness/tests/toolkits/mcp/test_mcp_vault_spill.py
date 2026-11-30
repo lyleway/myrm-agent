@@ -2,7 +2,7 @@
 
 Covers:
 - handle_oversized_output: handler call, fallback, exception handling
-- wrap_tools_with_timeout: vault spill integration with handler parameter
+- wrap_tools_with_timeout: vault spill through the handler the calling task set with oversized_handler_scope
 - OversizedResultHandler type alias export
 """
 
@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 from langchain_core.tools import BaseTool
 
+from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 from myrm_agent_harness.toolkits.mcp.result_processing import (
     OversizedResultHandler,
     handle_oversized_output,
@@ -74,7 +75,7 @@ class TestHandleOversizedOutput:
 
 
 class TestWrapToolsVaultSpill:
-    """Test wrap_tools_with_timeout with oversized_result_handler."""
+    """Test wrap_tools_with_timeout with the handler of the calling task's oversized_handler_scope."""
 
     @staticmethod
     def _make_tool(name: str, coroutine: object) -> BaseTool:
@@ -98,14 +99,9 @@ class TestWrapToolsVaultSpill:
             return f"vaulted:{t}:{len(c)}"
 
         tool = self._make_tool("big_mcp", big_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=mock_handler,
-        )
-        result = await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(mock_handler):
+            result = await tool.coroutine()
         assert handler_called
         assert "vaulted:big_mcp:150000" in result
 
@@ -122,14 +118,9 @@ class TestWrapToolsVaultSpill:
             return "should not be called"
 
         tool = self._make_tool("small_mcp", small_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=mock_handler,
-        )
-        result = await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(mock_handler):
+            result = await tool.coroutine()
         assert not handler_called
         assert "small result" in result
 
@@ -144,14 +135,9 @@ class TestWrapToolsVaultSpill:
             raise ValueError("vault error")
 
         tool = self._make_tool("fail_mcp", big_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=failing_handler,
-        )
-        result = await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(failing_handler):
+            result = await tool.coroutine()
         assert "[Output truncated" in result
 
     @pytest.mark.asyncio
@@ -164,7 +150,6 @@ class TestWrapToolsVaultSpill:
         tool = self._make_tool("trunc_mcp", big_fn)
         wrap_tools_with_timeout(
             [tool],
-            "srv",
             timeout=5.0,
             max_output_chars=100_000,
         )
@@ -199,14 +184,9 @@ class TestBoundaryConditions:
             return "vaulted"
 
         tool = self._make_tool("exact", exact_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=spy_handler,
-        )
-        result = await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(spy_handler):
+            result = await tool.coroutine()
         assert not handler_called
         assert "UNTRUSTED_DATA" in result
 
@@ -226,14 +206,9 @@ class TestBoundaryConditions:
             return "vaulted"
 
         tool = self._make_tool("over", over_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=spy_handler,
-        )
-        await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(spy_handler):
+            await tool.coroutine()
         assert handler_called
 
     @pytest.mark.asyncio
@@ -251,14 +226,9 @@ class TestBoundaryConditions:
             return "vaulted"
 
         tool = self._make_tool("empty", empty_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=spy_handler,
-        )
-        await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(spy_handler):
+            await tool.coroutine()
         assert not handler_called
 
     @pytest.mark.asyncio
@@ -273,14 +243,9 @@ class TestBoundaryConditions:
             return f"vaulted:{len(c)}"
 
         tool = self._make_tool("unicode", unicode_fn)
-        wrap_tools_with_timeout(
-            [tool],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=handler,
-        )
-        result = await tool.coroutine()
+        wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(handler):
+            result = await tool.coroutine()
         assert "vaulted:120000" in result
 
     def test_handler_returns_empty_string_accepted(self) -> None:
@@ -311,15 +276,10 @@ class TestBoundaryConditions:
 
         tool_a = self._make_tool("tool_a", big_a)
         tool_b = self._make_tool("tool_b", big_b)
-        wrap_tools_with_timeout(
-            [tool_a, tool_b],
-            "srv",
-            timeout=5.0,
-            max_output_chars=100_000,
-            oversized_result_handler=log_handler,
-        )
-        result_a = await tool_a.coroutine()
-        result_b = await tool_b.coroutine()
+        wrap_tools_with_timeout([tool_a, tool_b], timeout=5.0, max_output_chars=100_000)
+        with oversized_handler_scope(log_handler):
+            result_a = await tool_a.coroutine()
+            result_b = await tool_b.coroutine()
         assert "vaulted:tool_a" in result_a
         assert "vaulted:tool_b" in result_b
         assert len(call_log) == 2

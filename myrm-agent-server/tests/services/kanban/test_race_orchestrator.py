@@ -1,7 +1,7 @@
 """Tests for race orchestration (one task -> N lane children -> pick winner).
 
-Covers: start validation (branch/slots/count/confirm/live race), lane
-creation linkage, cost estimate fallback/history, and winner decision flow.
+Covers: start validation (branch/single repository/slots/count/confirm/live race), lane
+creation linkage and the folder they work in, cost estimate fallback/history, and winner decision flow.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskRun, TaskStatus
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode, KanbanTask, TaskRun, TaskStatus
 
 from app.services.kanban.race_orchestrator import (
     LaneSpec,
@@ -19,21 +19,37 @@ from app.services.kanban.race_orchestrator import (
     estimate_race_cost,
     get_race_lanes,
     pick_race_winner,
+    run_tokens,
     start_race,
 )
 
 
-def _parent(**overrides: object) -> KanbanTask:
-    kwargs: dict[str, object] = {
-        "task_id": "parent-1",
-        "board_id": "board-1",
-        "title": "Fix retry",
-        "description": "Make it idempotent",
-        "status": TaskStatus.BACKLOG,
-        "branch": "feature/retry",
-    }
-    kwargs.update(overrides)
-    return KanbanTask(**kwargs)  # type: ignore[arg-type]
+def _parent(
+    *,
+    task_id: str = "parent-1",
+    status: TaskStatus = TaskStatus.BACKLOG,
+    branch: str | None = "feature/retry",
+    agent_id: str | None = None,
+    model_override: str | None = None,
+    external_agent: str | None = None,
+    external_permission_mode: ExternalPermissionMode = "safe",
+    workspace_path: str | None = None,
+    extra_repos: list[str] | None = None,
+) -> KanbanTask:
+    return KanbanTask(
+        task_id=task_id,
+        board_id="board-1",
+        title="Fix retry",
+        description="Make it idempotent",
+        status=status,
+        branch=branch,
+        agent_id=agent_id,
+        model_override=model_override,
+        external_agent=external_agent,
+        external_permission_mode=external_permission_mode,
+        workspace_path=workspace_path,
+        extra_repos=extra_repos or [],
+    )
 
 
 def _lane(task_id: str, status: TaskStatus) -> KanbanTask:
@@ -71,6 +87,15 @@ async def test_start_rejects_missing_branch() -> None:
     with pytest.raises(RaceError) as exc:
         await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
     assert exc.value.code == "race_requires_branch"
+
+
+@pytest.mark.asyncio
+async def test_start_rejects_a_task_that_spans_several_repositories() -> None:
+    svc = _make_svc(_parent(workspace_path="/work/api", extra_repos=["/work/web"]))
+    with pytest.raises(RaceError) as exc:
+        await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
+    assert exc.value.code == "race_single_repository"
+    svc.add_task.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -187,8 +212,26 @@ async def test_start_creates_linked_lanes() -> None:
     assert first_kwargs["agent_id"] == "agent-a"
     assert first_kwargs["branch"] == "feature/retry"
     assert first_kwargs["require_approval"] is True
-    assert "be bold" in add_task_kwargs[1]["description"]
+    description = add_task_kwargs[1]["description"]
+    assert isinstance(description, str)
+    assert "be bold" in description
     assert outcome["estimate"]["lanes"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workspace_path", ["/work/api", None])
+async def test_lanes_work_in_the_folder_of_the_task_being_raced(workspace_path: str | None) -> None:
+    svc = _make_svc(_parent(workspace_path=workspace_path))
+    add_task_kwargs: list[dict[str, object]] = []
+
+    async def add_task(board_id: str, title: str, **kwargs: object) -> KanbanTask:
+        add_task_kwargs.append(kwargs)
+        return _lane(f"lane-{len(add_task_kwargs)}", TaskStatus.READY)
+
+    svc.add_task.side_effect = add_task
+    await start_race(svc, "board-1", "parent-1", [LaneSpec(), LaneSpec()], confirm_cost=True)
+
+    assert [kwargs["workspace_path"] for kwargs in add_task_kwargs] == [workspace_path, workspace_path]
 
 
 @pytest.mark.asyncio
@@ -211,12 +254,34 @@ async def test_estimate_uses_completed_history() -> None:
             task_id="done-1",
             worker_id="w",
             started_at=datetime.now(UTC),
-            token_usage={"total": 1000},
+            token_usage={"input_tokens": 400, "output_tokens": 600, "total_tokens": 1000},
         )
     ]
     estimate = await estimate_race_cost(svc, "board-1", 2)
     assert estimate.per_lane_avg_tokens == 1000
     assert estimate.based_on_completed_tasks == 1
+
+
+def _run(usage: dict[str, int] | None) -> TaskRun:
+    return TaskRun(run_id="r", task_id="t", worker_id="w", started_at=datetime.now(UTC), token_usage=usage)
+
+
+@pytest.mark.parametrize(
+    ("usage", "tokens"),
+    [
+        pytest.param(
+            {"input_tokens": 400, "output_tokens": 600, "total_tokens": 1000}, 1000, id="total-is-not-summed-with-its-parts"
+        ),
+        pytest.param({"input_tokens": 400, "output_tokens": 600}, 1000, id="parts-without-a-total"),
+        pytest.param({"input_tokens": 400, "output_tokens": 600, "total_tokens": 0}, 1000, id="empty-total-falls-back-to-parts"),
+        pytest.param({"input_tokens": -5, "output_tokens": 600}, 600, id="negative-part-ignored"),
+        pytest.param({"cost": 3}, 0, id="unknown-keys-are-not-tokens"),
+        pytest.param({}, 0, id="empty"),
+        pytest.param(None, 0, id="no-usage"),
+    ],
+)
+def test_a_runs_tokens_are_what_it_reported(usage: dict[str, int] | None, tokens: int) -> None:
+    assert run_tokens(_run(usage)) == tokens
 
 
 @pytest.mark.asyncio
@@ -277,7 +342,7 @@ async def test_lane_changes_parses_numstat() -> None:
         "lane-1": lane,
     }.get(task_id)
 
-    async def fake_git(base_dir: str, args: tuple[str, ...]):
+    async def fake_git(base_dir: str, args: tuple[str, ...]) -> SimpleNamespace:
         assert base_dir == "/repo"
         return SimpleNamespace(returncode=0, stdout="10\t2\tsrc/a.py\n0\t0\t../evil.py\n")
 
@@ -320,3 +385,62 @@ async def test_get_race_lanes_filters_race_children() -> None:
     svc.store.list_tasks.return_value = [lane, other]
     lanes = await get_race_lanes(svc, "board-1", "parent-1")
     assert [t.task_id for t in lanes] == ["lane-w"]
+
+
+async def _lane_inputs(parent: KanbanTask, *specs: LaneSpec) -> list[dict[str, object]]:
+    """What each lane's task is created with, for a race of ``specs`` over ``parent``."""
+    svc = _make_svc(parent)
+    created: list[dict[str, object]] = []
+
+    async def add_task(board_id: str, title: str, **kwargs: object) -> KanbanTask:
+        created.append(kwargs)
+        return _lane(f"lane-{len(created)}", TaskStatus.READY)
+
+    svc.add_task.side_effect = add_task
+    await start_race(svc, "board-1", "parent-1", list(specs), confirm_cost=True)
+    return created
+
+
+class TestExternalLanes:
+    @pytest.mark.asyncio
+    async def test_a_lane_on_an_external_agent_leaves_the_parents_worker_behind(self) -> None:
+        parent = _parent(agent_id="agent-main", model_override="anthropic/claude-sonnet-4")
+
+        lanes = await _lane_inputs(parent, LaneSpec(external_agent="claude"), LaneSpec())
+
+        assert (lanes[0]["agent_id"], lanes[0]["model_override"], lanes[0]["external_agent"]) == (None, None, "claude")
+        assert (lanes[1]["agent_id"], lanes[1]["model_override"], lanes[1]["external_agent"]) == (
+            "agent-main",
+            "anthropic/claude-sonnet-4",
+            None,
+        )
+
+    @pytest.mark.asyncio
+    async def test_a_lane_with_no_pick_of_its_own_runs_where_an_external_parent_runs(self) -> None:
+        lanes = await _lane_inputs(_parent(external_agent="codex"), LaneSpec(), LaneSpec(external_agent="claude"))
+
+        assert [lane["external_agent"] for lane in lanes] == ["codex", "claude"]
+        assert [lane["agent_id"] for lane in lanes] == [None, None]
+
+    @pytest.mark.asyncio
+    async def test_a_lane_asks_first_even_when_the_parent_acts_unasked(self) -> None:
+        parent = _parent(external_agent="codex", external_permission_mode="allow_all")
+
+        lanes = await _lane_inputs(parent, LaneSpec(), LaneSpec(external_agent="claude"))
+
+        assert [lane["external_agent"] for lane in lanes] == ["codex", "claude"]
+        assert [lane.get("external_permission_mode", "safe") for lane in lanes] == ["safe", "safe"]
+
+    @pytest.mark.asyncio
+    async def test_a_lane_that_picks_a_worker_leaves_an_external_parent_behind(self) -> None:
+        lanes = await _lane_inputs(_parent(external_agent="codex"), LaneSpec(agent_id="agent-a"), LaneSpec())
+
+        assert (lanes[0]["agent_id"], lanes[0]["external_agent"]) == ("agent-a", None)
+        assert (lanes[1]["agent_id"], lanes[1]["external_agent"]) == (None, "codex")
+
+    @pytest.mark.parametrize("worker", [{"agent_id": "agent-a"}, {"model_override": "anthropic/claude-sonnet-4"}])
+    def test_a_lane_cannot_name_an_external_agent_and_a_worker_setting(self, worker: dict[str, str]) -> None:
+        with pytest.raises(RaceError) as exc:
+            LaneSpec(external_agent="claude", **worker)
+
+        assert exc.value.code == "bad_lane_executor"

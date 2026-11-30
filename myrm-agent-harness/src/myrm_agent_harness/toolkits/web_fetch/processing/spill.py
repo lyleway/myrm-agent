@@ -10,9 +10,11 @@ in agent.context_management.infra, so we accept them via callback injection
 [INPUT]
 - processing.full_content_delivery::ReadRange, clamp_read_ranges (POS: Omitted-line ranges of the stored copy and their clamp to a capped copy)
 - core.evicted_limits::MAX_STORED_CHARS (POS: how much text one evicted file keeps)
+- core.context_vars::current_tool_call_id_var (POS: the call the tool body runs inside, set around every tool dispatch)
 
 [OUTPUT]
-- StoredFullText, store_full_text, emit_web_fetch_evicted_ref
+- StoredFullText, store_full_text
+- emit_web_fetch_evicted_ref: announces a stored copy to the GUI, naming the tool and the call it came from
 - set_evicted_content_callbacks (injection point for agent layer)
 - stored_copy_capacity: how much text a stored copy holds, or None when no store is registered
 
@@ -28,10 +30,13 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 
+from myrm_agent_harness.core.context_vars import current_tool_call_id_var
 from myrm_agent_harness.core.evicted_limits import MAX_STORED_CHARS
 from myrm_agent_harness.toolkits.web_fetch.processing.full_content_delivery import ReadRange, clamp_read_ranges
 
 logger = logging.getLogger(__name__)
+
+_TOOL_NAME = "web_fetch_tool"
 
 
 class PersistedFile(Protocol):
@@ -142,11 +147,18 @@ async def emit_web_fetch_evicted_ref(
     total_lines: int | None = None,
     storage_truncated: bool = False,
 ) -> None:
-    """Notify the GUI that full fetch content is available in the evicted drawer."""
+    """Notify the GUI that full fetch content is available in the evicted drawer.
+
+    The event names this tool and the call it runs for: the run's stream files a stored copy on the step of that call,
+    and a tool body does not see its call id in the run config, only in ``current_tool_call_id_var``. An event that
+    names neither is filed on no web_fetch step.
+    """
     cbs = _evicted_callbacks_var.get()
     if cbs is not None:
         await cbs.emit_ref(
             evicted_ref,
+            tool_name=_TOOL_NAME,
+            tool_call_id=current_tool_call_id_var.get() or None,
             stored_chars=stored_chars,
             total_lines=total_lines,
             storage_truncated=storage_truncated,

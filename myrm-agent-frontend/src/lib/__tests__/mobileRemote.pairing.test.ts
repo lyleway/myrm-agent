@@ -9,9 +9,10 @@ import {
   scheduleMobilePairRefresh,
   storeMobilePairToken,
 } from '../mobileRemote';
-import { BACKEND, jsonResponse, kit, NOW, pairToken, tokenExpiringIn } from './mobileRemoteKit';
+import { BACKEND, jsonResponse, NOW, pairToken, plainPage, tokenExpiringIn } from './mobileRemoteKit';
 
-vi.mock('@/lib/e2ee/client', async () => (await import('./mobileRemoteKit')).e2eeClientMock());
+vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
+vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
 vi.mock('@/lib/utils/apiConfig', async () => (await import('./mobileRemoteKit')).apiConfigMock());
 
 const STORAGE_KEY = 'mobile_pair_token';
@@ -30,7 +31,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   goTo('/mobile');
-  kit.loadStoredE2EESession.mockReturnValue(null);
+  plainPage();
   vi.stubGlobal('fetch', fetchMock);
 });
 
@@ -63,19 +64,36 @@ describe('getMobilePairToken', () => {
     expect(getMobilePairToken()).toBeUndefined();
   });
 
-  it('takes the token from the address, keeps it for this tab and removes it from the address', () => {
-    goTo('/mobile/status/c1?view=live&pair=tok#top');
+  it('takes the token from the address fragment, keeps it for this tab and removes only it from the address', () => {
+    goTo('/mobile/status/c1?view=live#e2ee=KEY&pair=tok');
     const entries = window.history.length;
 
     expect(getMobilePairToken()).toBe('tok');
 
     expect(stored()).toBe('tok');
-    expect(address()).toBe('/mobile/status/c1?view=live#top');
+    expect(address()).toBe('/mobile/status/c1?view=live#e2ee=KEY');
     expect(window.history.length).toBe(entries);
   });
 
+  it('keeps a desktop key that needs percent-decoding intact while removing the token', () => {
+    goTo('/mobile#pair=tok&e2ee=a%2Bb%2Fc%3D');
+
+    getMobilePairToken();
+
+    expect(address()).toBe('/mobile#e2ee=a%2Bb%2Fc%3D');
+  });
+
+  it('does not take a token from the query: a link keeps it where no server or relay sees it', () => {
+    goTo('/mobile/status/c1?pair=tok');
+
+    expect(getMobilePairToken()).toBeUndefined();
+
+    expect(stored()).toBeNull();
+    expect(address()).toBe('/mobile/status/c1?pair=tok');
+  });
+
   it('leaves a bare path when the token was the only parameter', () => {
-    goTo('/mobile?pair=tok');
+    goTo('/mobile#pair=tok');
 
     getMobilePairToken();
 
@@ -83,7 +101,7 @@ describe('getMobilePairToken', () => {
   });
 
   it('keeps asking the stored token once the address no longer carries it', () => {
-    goTo('/mobile?pair=tok');
+    goTo('/mobile#pair=tok');
     getMobilePairToken();
 
     expect(getMobilePairToken()).toBe('tok');
@@ -92,7 +110,7 @@ describe('getMobilePairToken', () => {
 
   it('prefers the token in the address over the stored one and replaces it', () => {
     storeMobilePairToken('old');
-    goTo('/mobile?pair=new');
+    goTo('/mobile#pair=new');
 
     expect(getMobilePairToken()).toBe('new');
     expect(stored()).toBe('new');
@@ -108,10 +126,10 @@ describe('getMobilePairToken', () => {
 
   it('ignores an empty token in the address', () => {
     storeMobilePairToken('stored-token');
-    goTo('/mobile?pair=');
+    goTo('/mobile#pair=');
 
     expect(getMobilePairToken()).toBe('stored-token');
-    expect(address()).toBe('/mobile?pair=');
+    expect(address()).toBe('/mobile#pair=');
   });
 
   it('has no token without a window', () => {

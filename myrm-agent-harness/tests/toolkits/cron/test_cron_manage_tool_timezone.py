@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, tzinfo
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from myrm_agent_harness.core.context_vars import user_timezone_var
 from myrm_agent_harness.toolkits.cron.blueprint_job_spec import BlueprintJobSpec
+from myrm_agent_harness.toolkits.cron.cron_agent_timezone import iso_example, parse_local_datetime
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
 from myrm_agent_harness.toolkits.cron.types import CronJob, Schedule, ScheduleKind
 from tests.support.cron_manager_stack import ManagerStack, make_manager_stack
@@ -335,3 +337,61 @@ class TestACronExpressionKeepsTheMinimumGap:
         out = await _call(stack, action="add", prompt="spam", every_minutes=1, recurring_confirmed=True)
 
         assert out == "every_minutes must be >= 5. For one-time tasks use 'at' instead."
+
+
+class _FrozenClock(datetime):
+    """``datetime`` whose ``now()`` is the instant in ``FROZEN`` (the day before New York's clocks skip an hour)."""
+
+    FROZEN = datetime(2027, 3, 13, 2, 30, tzinfo=UTC)
+
+    @classmethod
+    def now(cls, tz: tzinfo | None = None) -> _FrozenClock:
+        return cls.fromtimestamp(cls.FROZEN.timestamp(), tz)
+
+
+class TestTheExampleAMalformedTimeIsAnsweredWith:
+    NOW = datetime(2031, 6, 15, 9, 0, 30, 999_999, tzinfo=UTC)
+    A_DAY_AHEAD = datetime(2031, 6, 16, 9, 0, 30, tzinfo=UTC)
+
+    def test_it_is_the_moment_a_day_ahead_in_both_spellings(self) -> None:
+        assert iso_example(now=self.NOW) == "'2031-06-16T09:00:30' or '2031-06-16T09:00:30+00:00'"
+
+    def test_a_clock_in_another_zone_is_read_as_the_same_instant(self) -> None:
+        shanghai_evening = datetime(2031, 6, 15, 23, 30, tzinfo=ZoneInfo(SHANGHAI))  # 15:30 UTC
+
+        assert iso_example(now=shanghai_evening) == "'2031-06-16T15:30:00' or '2031-06-16T15:30:00+00:00'"
+
+    def test_it_is_written_in_the_zone_that_reads_it(self) -> None:
+        assert iso_example(SHANGHAI, now=self.NOW) == "'2031-06-16T17:00:30' or '2031-06-16T17:00:30+08:00'"
+
+    @pytest.mark.parametrize("zone", [None, SHANGHAI, NEW_YORK, "Pacific/Kiritimati", "Etc/GMT+12"])
+    def test_both_spellings_are_the_same_future_instant_in_the_zone_that_reads_them(self, zone: str | None) -> None:
+        for spelling in iso_example(zone, now=self.NOW).split(" or "):
+            assert parse_local_datetime(spelling.strip("'"), zone) == self.A_DAY_AHEAD
+
+    @pytest.mark.parametrize("zone", [NEW_YORK, "Europe/London", "Australia/Lord_Howe", SHANGHAI])
+    def test_the_offset_free_spelling_is_a_time_the_zone_has_on_every_day_of_the_year(self, zone: str) -> None:
+        # A UTC wall clock read in a zone can be a time its clocks skip; the zone's own wall clock never is.
+        start = datetime(2031, 1, 1, tzinfo=UTC)
+        for half_hours in range(2 * 24 * 365):
+            now = start + timedelta(minutes=30 * half_hours)
+            for spelling in iso_example(zone, now=now).split(" or "):
+                assert parse_local_datetime(spelling.strip("'"), zone) - now >= timedelta(hours=23)
+
+    def test_the_refusal_of_an_unreadable_time_carries_the_example(self) -> None:
+        with pytest.raises(
+            ValueError, match=r"not an ISO 8601 date-time; use '\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}' or "
+        ):
+            parse_local_datetime("tomorrow at nine", None)
+
+    def test_the_refusal_names_a_time_the_requesters_zone_has_on_the_day_its_clocks_skip_an_hour(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A day ahead of this clock is 02:30 UTC, a time inside New York's gap.
+        monkeypatch.setattr("myrm_agent_harness.toolkits.cron.cron_agent_timezone.datetime", _FrozenClock)
+
+        with pytest.raises(ValueError, match="not an ISO 8601 date-time") as refused:
+            parse_local_datetime("tomorrow at nine", NEW_YORK)
+
+        for spelling in str(refused.value).split("'")[1::2]:
+            assert parse_local_datetime(spelling, NEW_YORK) == _FrozenClock.FROZEN + timedelta(days=1)

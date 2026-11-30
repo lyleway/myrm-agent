@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { AccessCard } from '../AccessCard';
 import {
   INGRESS_URL,
+  LINK_FRAGMENT,
   PORT,
   RUNNING,
   STOPPED,
@@ -22,6 +24,7 @@ vi.mock(
   async () => (await import('./accessCardTestKit')).entitlementGateMock,
 );
 vi.mock('../TailscaleAccessCard', async () => (await import('./accessCardTestKit')).tailscaleCardMock);
+vi.mock('../RelayAccessCard', async () => (await import('./accessCardTestKit')).relayCardMock);
 vi.mock('@/store/useConfigStore', async () => (await import('./accessCardTestKit')).configStoreMock);
 vi.mock('@/hooks/pwa/usePWAInstall', async () => (await import('./accessCardTestKit')).pwaInstallMock);
 vi.mock('@/services/system', async () => (await import('./accessCardTestKit')).systemServiceMock);
@@ -135,7 +138,7 @@ describe('AccessCard public ingress', () => {
       renderCard();
       expect(await screen.findByText('access.tunnel.e2eeBadge')).toBeInTheDocument();
       expect(await screen.findByText('fingerprint:SERVER_KEY')).toBeInTheDocument();
-      expect(screen.getByText('NaCl Box (Curve25519)')).toBeInTheDocument();
+      expect(screen.getByText(E2EE_ALGORITHM)).toBeInTheDocument();
     });
   });
 
@@ -151,7 +154,7 @@ describe('AccessCard public ingress', () => {
       doubles.getTunnelStatus.mockResolvedValue(RUNNING);
       renderCard();
       const qr = await screen.findByAltText('access.tunnel.hubQrAlt');
-      const hubUrl = `${RUNNING.publicUrl}/m/pair#e2ee=SERVER_KEY`;
+      const hubUrl = `${RUNNING.publicUrl}/m/pair${LINK_FRAGMENT}`;
       expect(qr).toHaveAttribute('src', `/webui/qrcode.png?url=${encodeURIComponent(hubUrl)}`);
       expect(doubles.createPairingToken).toHaveBeenCalledTimes(1);
     });
@@ -166,15 +169,29 @@ describe('AccessCard public ingress', () => {
 
     it('is copied on the saved ingress address while no tunnel runs', async () => {
       await shareHubLink();
-      const hubUrl = `${INGRESS_URL}/m/pair`;
+      const hubUrl = `${INGRESS_URL}/m/pair${LINK_FRAGMENT}`;
       expect(doubles.writeToClipboard).toHaveBeenCalledWith(hubUrl);
       expect(doubles.toastSuccess).toHaveBeenCalledWith('access.tunnel.shareCopied');
-      expect(doubles.getE2EEPublicKey).not.toHaveBeenCalled();
       expect(screen.getByAltText('access.tunnel.hubQrAlt')).toHaveAttribute(
         'src',
         `/webui/qrcode.png?url=${encodeURIComponent(hubUrl)}`,
       );
       expect(screen.getByText('access.tunnel.hubScanHint')).toBeInTheDocument();
+    });
+
+    it('is the link the desktop answers with when it names one: it knows which address a phone can reach', async () => {
+      const issued = `https://relay.example.com/d/device-1/m/pair${LINK_FRAGMENT}`;
+      doubles.createPairingToken.mockResolvedValue({
+        token: 'pairing-token',
+        mobilePath: '/m/pair',
+        mobileUrl: issued,
+      });
+      await shareHubLink();
+      expect(doubles.writeToClipboard).toHaveBeenCalledWith(issued);
+      expect(screen.getByAltText('access.tunnel.hubQrAlt')).toHaveAttribute(
+        'src',
+        `/webui/qrcode.png?url=${encodeURIComponent(issued)}`,
+      );
     });
 
     it('reports a failed pairing request', async () => {

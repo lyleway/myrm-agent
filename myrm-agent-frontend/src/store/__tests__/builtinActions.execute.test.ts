@@ -25,10 +25,19 @@ vi.mock('@/store/useChatStore', () => ({
 
 vi.mock('@/services/i18nToastService', () => ({
   showI18nToast: (...args: unknown[]) => showI18nToastMock(...args),
+  translateI18nKey: (key: string) => key,
 }));
 
 vi.mock('@/services/chat', () => ({
   focusFlushChat: vi.fn(),
+}));
+
+// /sandbox asks the server to copy the chat's repositories; here the chat has none to copy.
+vi.mock('@/services/sessionWorktrees', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/sessionWorktrees')>()),
+  isolateChat: vi
+    .fn()
+    .mockResolvedValue({ worktrees: [], created: [], skipped: [], uncommittedInSource: {}, setup: {} }),
 }));
 
 vi.mock('@/services/contextCompaction', async (importOriginal) => ({

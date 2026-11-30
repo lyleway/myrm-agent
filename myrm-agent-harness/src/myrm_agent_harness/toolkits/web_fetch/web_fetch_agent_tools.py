@@ -14,7 +14,8 @@ Contains:
 - utils.errors::ToolError
 
 [OUTPUT]
-- create_web_fetch_tool: Create web fetch meta-tool
+- create_web_fetch_tool: Create web fetch meta-tool; a call returns ``{"content", "metadata": {"sources"}}``, the page
+  text and the sources of its cards, and nothing else
 
 [POS]
 Web fetch meta-tool: one input, ``(urls, reason)``, and one behaviour, reading the known URLs in full. The user's
@@ -31,8 +32,6 @@ from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-    from myrm_agent_harness.toolkits.web_fetch.processing.spill import StoredFullText
 
 from myrm_agent_harness.core.context_vars import source_indexer_var
 from myrm_agent_harness.toolkits.web_fetch._url_gate import validate_urls
@@ -143,10 +142,7 @@ async def _fetch_full_content(
 
     if not success_results:
         return _full_content_result(
-            all_failed_content(failed_urls, failure_reasons=failure_reasons or None),
-            sources=[],
-            truncated=False,
-            raw_chars=0,
+            all_failed_content(failed_urls, failure_reasons=failure_reasons or None), sources=[]
         )
 
     sources: list[dict[str, object]] = []
@@ -186,32 +182,12 @@ async def _fetch_full_content(
             storage_truncated=stored.storage_truncated,
         )
     content += delivery.source_notice + delivery.failure_notice
-    return _full_content_result(
-        content,
-        sources=sources,
-        truncated=delivery.truncated,
-        raw_chars=delivery.raw_chars,
-        stored=stored,
-    )
+    return _full_content_result(content, sources=sources)
 
 
-def _full_content_result(
-    content: str,
-    *,
-    sources: list[dict[str, object]],
-    truncated: bool,
-    raw_chars: int,
-    stored: StoredFullText | None = None,
-) -> dict[str, object]:
-    return {
-        "content": content,
-        "metadata": {
-            "sources": sources,
-            "truncated": truncated,
-            "raw_chars": raw_chars,
-        },
-        "evicted_ref": stored.evicted_ref if stored else None,
-        "evicted_stored_chars": stored.stored_chars if stored else None,
-        "evicted_total_lines": stored.total_lines if stored else None,
-        "evicted_storage_truncated": stored.storage_truncated if stored else False,
-    }
+def _full_content_result(content: str, *, sources: list[dict[str, object]]) -> dict[str, object]:
+    """The page text and the sources of its cards, and nothing else, so that the model reads the text itself.
+
+    The tool interceptor lifts ``metadata.sources`` out of the result; any other key would stay in what the model reads.
+    """
+    return {"content": content, "metadata": {"sources": sources}}

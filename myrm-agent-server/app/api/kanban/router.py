@@ -14,6 +14,7 @@ from app.api.kanban.http_common import router
 from app.api.kanban.routes import (  # noqa: F401
     boards,
     bulk,
+    external_agents,
     race,
     specify,
     task_meta,

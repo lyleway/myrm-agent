@@ -1,10 +1,10 @@
 """[INPUT]
 - .base::WikiQueryBase (POS: 共享状态)
-- wiki.core.types::SourceSnippet (POS: 检索结果片段)
+- wiki.core.types::SourceSnippet / WikiQueryCoverage (POS: 检索结果片段与已读/未读页覆盖)
 - wiki.pipeline.cognitive_map.index_routing::IndexRouteEntry (POS: index-first 路由)
 
 [OUTPUT]
-- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取
+- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取；一并报告检索到但未读入的页
 
 [POS]
 `wiki/retrieval/query/` 的加载阶段；把检索候选变成可注入上下文的片段。
@@ -19,7 +19,7 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from ...core.config import WikiQueryConfig
 from ...core.structure import WikiStructure
-from ...core.types import SourceSnippet
+from ...core.types import SourceSnippet, WikiQueryCoverage
 from ...pipeline.cognitive_map.index_routing import (
     INDEX_ROUTING_SECTION,
     IndexRouteEntry,
@@ -38,11 +38,12 @@ class WikiLoadingMixin(WikiQueryBase):
         article_paths: list[Path],
         index_matches: list[tuple[IndexRouteEntry, float]],
         query_config: WikiQueryConfig | None = None,
-    ) -> tuple[str, list[SourceSnippet]]:
+    ) -> tuple[str, list[SourceSnippet], WikiQueryCoverage]:
         """Load article content as context and extract citation snippets.
 
         Returns:
-            Tuple of (context_string, list_of_source_snippets).
+            Tuple of (context_string, list_of_source_snippets, coverage). The coverage names the retrieved pages that
+            the page limit, the context budget or an unreadable file left out of the context.
         """
         qc = query_config or self._query_config
         context_parts: list[str] = []
@@ -79,9 +80,9 @@ class WikiLoadingMixin(WikiQueryBase):
 
         # Step 2: full article context (L2), bounded by count and hard char budget
         max_full_articles = max(1, min(len(article_paths), qc.max_full_articles))
-        loaded_articles = 0
+        loaded: list[Path] = []
         for path in article_paths:
-            if loaded_articles >= max_full_articles or remaining_chars <= 0:
+            if len(loaded) >= max_full_articles or remaining_chars <= 0:
                 break
             try:
                 content = path.read_text(encoding="utf-8")
@@ -109,7 +110,7 @@ class WikiLoadingMixin(WikiQueryBase):
                     block = f"{clipped}\n\n[... truncated by context budget]"
                 context_parts.append(block)
                 remaining_chars -= len(block)
-                loaded_articles += 1
+                loaded.append(path)
 
                 # 3. Extract snippet: first meaningful section or paragraph (≤500 chars)
                 snippet_text, section_name = self._extract_snippet(truth_content)
@@ -126,7 +127,11 @@ class WikiLoadingMixin(WikiQueryBase):
             except Exception as e:
                 logger.warning(f"Failed to load {path}: {e}")
 
-        return "\n\n---\n\n".join(context_parts), snippets
+        unread = tuple(self._concept_name_from_path(path) for path in article_paths if path not in loaded)
+        if unread:
+            logger.info("wiki_query_pages_unread=%d loaded=%d", len(unread), len(loaded))
+
+        return "\n\n---\n\n".join(context_parts), snippets, WikiQueryCoverage(read=len(loaded), unread_pages=unread)
 
     def _load_directory_sidecars(
         self,

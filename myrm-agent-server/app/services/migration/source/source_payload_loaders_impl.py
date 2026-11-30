@@ -145,8 +145,6 @@ def load_hermes(root: Path, file_paths: list[str]) -> dict[str, object]:
 
 
 def load_codex(root: Path, file_paths: list[str]) -> dict[str, object]:
-    from myrm_agent_harness.runtime.context.transcripts import CodexTranscriptParser
-
     from .._loader_utils import read_json
     from ..obsidian_vault_hints import collect_codex_obsidian_vault_hints
 
@@ -173,32 +171,6 @@ def load_codex(root: Path, file_paths: list[str]) -> dict[str, object]:
     vault_hints = collect_codex_obsidian_vault_hints(settings_data, discovery_root=root)
     if vault_hints:
         result["obsidian_vault_hints"] = vault_hints
-
-    # Discover and parse Codex sessions
-    codex_sessions: list[dict[str, object]] = []
-    parser = CodexTranscriptParser()
-    session_files: list[Path] = [
-        Path(fp) for fp in file_paths if fp.endswith(".json") and "session" in fp.lower() and Path(fp).is_file()
-    ]
-    if not session_files and root.is_dir():
-        for cand_dir in [root / "sessions", root]:
-            if cand_dir.is_dir():
-                for p in cand_dir.glob("*.json"):
-                    if p.is_file() and p.name not in ("config.json", "settings.json"):
-                        session_files.append(p)
-    seen_paths: set[Path] = set()
-    for sf in session_files:
-        if sf in seen_paths:
-            continue
-        seen_paths.add(sf)
-        try:
-            parsed_res = parser.parse_file(sf)
-            if parsed_res.turns:
-                codex_sessions.append(serialize_transcript(parsed_res))
-        except Exception:
-            continue
-    if codex_sessions:
-        result["sessions"] = codex_sessions
 
     return result
 

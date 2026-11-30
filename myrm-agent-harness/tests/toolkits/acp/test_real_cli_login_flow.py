@@ -6,8 +6,9 @@ The harness depends on a few facts about the CLIs' own commands, and each is hel
   a terminal, is one the CLI still has;
 - a CLI's own logout removes the login a home holds, and ``log_out`` leaves no login anywhere the CLI looks.
 
-The two flows of Codex are not run: ``codex login`` opens a browser and ``codex login --device-auth`` asks OpenAI for a
-code, so what they print is replayed from recordings in ``test_login_session`` and their flags are judged here.
+The two flows of Codex are not run here: ``codex login`` opens a browser and ``codex login --device-auth`` asks OpenAI
+for a code, so their flags are judged here, and the first one's prompt is reached in a terminal by
+``test_real_cli_terminal_login``.
 
 Run with ``-m integration``. A CLI that is not installed skips its tests, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names it.
 """

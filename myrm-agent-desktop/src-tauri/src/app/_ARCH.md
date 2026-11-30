@@ -21,12 +21,12 @@ Tauri 应用组装层：插件注册、全局快捷键分发、`setup` 钩子、
 
 | 文件 | 职责 |
 |------|------|
-| `mod.rs` | `run()`：Builder 链（单实例 / 窗口状态 → `chain` 的产品插件与页面协议 → 全局快捷键）、基于 `command_registry_macro.in` 的 `generate_handler`、退出优雅停机 |
+| `mod.rs` | `run()`：Builder 链（单实例 / 窗口状态 → `chain` 的产品插件与页面协议 → 全局快捷键 → 应用托盘菜单的点击分发）、基于 `command_registry_macro.in` 的 `generate_handler`、退出优雅停机 |
 | `chain.rs` | 产品插件链（`with_product_plugins`）与页面自定义协议（`with_page_protocols`：帷幕看板 `myrm-curtain`、审批高亮 `myrm-overlay`）的共享装配，对 `Runtime` 泛型：`run()` 与进程内测试走同一条链。单实例、窗口状态、全局快捷键依赖真实桌面会话，留在 `run()`。测试用真实 `generate_context!()` 起一个 `MockRuntime` 应用，证明发布配置被每个插件接受（插件配置多为 `deny_unknown_fields`，错键即启动 panic——并有一条故意放入错键的反例证明该测试会失败），并校验 `plugins.shell.open` 链接白名单 |
 | `autostart.rs` | 系统登录项（开机自启）的唯一写入口 `sync_login_item`，启动、保存设置、重置设置三处共用。开发构建（`debug_assertions`）一律不读不写：登录项登记的是当前运行的二进制路径、且只在条目缺失时才写，开发构建抢先登记会让之后安装的正式版也改不回来；发布构建只在条目与开关不一致时才写。策略与系统调用之间隔一个 `LoginItem` trait，测试用记录调用的替身覆盖开发构建零调用、发布构建按开关启停、已一致不重写、读取失败不动、写入被拒只尝试一次，不触碰真实系统；另用产品插件链起一个 `MockRuntime` 应用，证明 `sync_login_item` 与产品注册的 autostart 插件状态接得上（请求值取自当前状态，任何构建下都不会改动测试机器的真实登录项） |
-| `setup.rs` | `on_setup` / `on_window_event`：配置、产品页来源 `ProductOrigin` 与 ACL 能力注册（配置载入后、任何产品页发起 IPC 之前）、Sidecar 自启（Next 始终；Python 在 Remote 跟随态 defer）、托盘、隐私帷幕 watcher spawn；启动失败 emit `backend-start-failed` / `frontend-start-failed`；后端启动成功后经 `runtime::spawn_backend_monitors` 统一挂载 watchdog+wake。`on_window_event` 把「关闭到托盘」「有托盘项的应用窗口只藏起来」「应用窗口还开着时的退出确认」与「销毁即优雅停机」交给 `window_policy` 判定；应用窗口销毁时归还它在托盘与全局快捷键上登记的内容 |
+| `setup.rs` | `on_setup` / `on_window_event`：配置、产品页来源 `ProductOrigin` 与 ACL 能力注册（配置载入后、任何产品页发起 IPC 之前）、Sidecar 自启（Next 始终；Python 在 Remote 跟随态 defer）、托盘、隐私帷幕 watcher spawn；启动失败 emit `backend-start-failed` / `frontend-start-failed`；后端启动成功后经 `runtime::spawn_backend_monitors` 统一挂载 watchdog+wake。`on_window_event` 把「关闭到托盘」「有托盘项的应用窗口只藏起来」「应用窗口还开着时的退出确认」与「销毁即优雅停机」交给 `window_policy` 判定；应用窗口销毁时归还它在托盘与全局快捷键上登记的内容；macOS 上主窗口藏进托盘、或会话窗与应用窗消失后，`settle_dock_icon` 按还在用的窗口重新决定激活策略（有窗口还在用就保留 Dock 图标，没有才退成 Accessory） |
 | `quit_gate.rs` | 退出确认：托盘「退出」、macOS 菜单「Quit」/Cmd+Q（`menu.rs` 的自定义退出项，系统预置的退出项直接 `terminate:`、进程不经确认就没了）与主窗口在「关闭到托盘」关着时的关闭都经 `request_quit`；没有应用窗口就直接优雅停机，有就弹一次确认（文案含应用窗口数，含藏在托盘里的），确认后才退出；对话框文案随进程环境选中英；应用显式 `app.exit(code)`、Dock 菜单「Quit」与系统关机登出不经确认（后两者走 `NSApp terminate:`，应用拦不下） |
-| `window_policy.rs` | 应用级窗口策略的纯决策：「关闭到托盘」与「销毁即停机」只管辖主窗口，设置文案只承诺主窗口。会话窗、宠物层、应用窗、帷幕与审批高亮被关闭就是被关闭——被拦成隐藏窗会把 macOS 切成 Accessory（主窗口仍开着，Dock 图标却消失），销毁被当作应用退出会把前后端一并停掉。唯一例外是有托盘项的应用窗口（用户授权了它常驻）：关闭只是藏起来，不碰激活策略；主窗口在「关闭到托盘」关着时的关闭就是退出主进程，应用窗口会一并消失，所以此时先走退出确认 |
+| `window_policy.rs` | 应用级窗口策略的纯决策：「关闭到托盘」与「销毁即停机」只管辖主窗口，设置文案只承诺主窗口。会话窗、宠物层、应用窗、帷幕与审批高亮被关闭就是被关闭——被拦成隐藏窗会把 macOS 切成 Accessory（主窗口仍开着，Dock 图标却消失），销毁被当作应用退出会把前后端一并停掉。唯一例外是有托盘项的应用窗口（用户授权了它常驻）：关闭只是藏起来（主窗口开着时 Dock 图标不受影响）；主窗口在「关闭到托盘」关着时的关闭就是退出主进程，应用窗口会一并消失，所以此时先走退出确认；主窗口藏进托盘时是否退成 Accessory 也在这里判定（`is_user_window`、`drops_dock_icon`）：还有会话窗或应用窗在用就保留 Dock 图标，否则它们仍在屏幕上却没有路回去 |
 | `shortcut_handler.rs` | 全局快捷键事件分发：先看是不是某个已安装应用占用的组合（是就把事件发给该应用的窗口），再走 Myrm 自身的四个入口 |
 | `linux_gpu.rs` | Linux NVIDIA + Wayland WebKitGTK 兼容 |
 | `menu.rs` | 原生应用主菜单与 Edit 快捷键桥接（macOS AppKit / Win32 Responder Chain）；macOS 的「Quit」是自定义项（Cmd+Q），点击经 `quit_gate`，不用系统预置退出项 |

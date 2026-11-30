@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockClearActivePlan = vi.fn();
-
 vi.mock('@/store/chat/goals/useGoalStore', () => ({
   useGoalStore: { getState: () => ({ setActiveGoal: vi.fn() }) },
 }));
@@ -25,7 +23,6 @@ vi.mock('../handlerDeps', () => ({
   ),
   normalizeGoalState: vi.fn(),
   releaseInspectorControls: vi.fn(),
-  isStreamForOpenChat: vi.fn(() => true),
   resolveStreamChatId: (state: { chatId?: string; messages?: Array<{ chatId?: string }> }) =>
     state.chatId?.trim() || state.messages?.[0]?.chatId?.trim() || '',
   useChatStore: {
@@ -34,7 +31,6 @@ vi.mock('../handlerDeps', () => ({
   useConfigStore: {
     getState: () => ({ enableCompletionSound: false, enableWebNotifications: false }),
   },
-  usePlanStore: { getState: () => ({ clearActivePlan: mockClearActivePlan }) },
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })),
   },
@@ -90,7 +86,6 @@ function makeCtx(state: TestState): StreamCtx {
 describe('completionEvents memory brief status', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    mockClearActivePlan.mockReset();
   });
 
   it('stores memory_brief_status on assistant message after MESSAGE_END', async () => {

@@ -24,7 +24,6 @@ import logging
 import os
 import time
 import weakref
-from collections.abc import Collection
 from pathlib import Path
 
 from myrm_agent_harness.api.security import get_default_screen_detector
@@ -73,7 +72,7 @@ def _extract_text_to_type(operation: str) -> str:
     lower_op = norm_op.lower()
     for prefix in ("type:", "type ", "key:", "key ", "hotkey:", "hotkey "):
         if lower_op.startswith(prefix):
-            return norm_op[len(prefix):].strip()
+            return norm_op[len(prefix) :].strip()
     if ":" in norm_op and any(k in lower_op for k in ("type", "input", "write", "text", "key", "hotkey")):
         return norm_op.split(":", 1)[1].strip()
     return ""
@@ -91,20 +90,16 @@ class DesktopControlGate:
         auto_grant: bool = False,
         default_timeout_seconds: float = _DEFAULT_TIMEOUT_SEC,
         register_live: bool = True,
-        preapproved_trust_keys: Collection[str] | None = None,
-        unattended_fail_fast: bool = False,
         envelope_manager: DesktopEnvelopeManager | None = None,
         task_id: str = "",
     ) -> None:
         self._workspace_root = Path(workspace_root) if workspace_root else None
         self._auto_grant = auto_grant
         self._default_timeout = default_timeout_seconds
-        self._unattended_fail_fast = unattended_fail_fast
         self._task_id = task_id.strip()
         self._envelope_manager = envelope_manager if envelope_manager is not None else DesktopEnvelopeManager()
         self._session_approved_keys: set[str] = set()
         self._always_approved_keys: set[str] = set()
-        self._run_scoped_keys: set[str] = set()
         self._denied_session_keys: set[str] = set()
         self._denied_persistent_keys: set[str] = set()
         self._last_grants: dict[str, tuple[str, float]] = {}
@@ -112,10 +107,6 @@ class DesktopControlGate:
         self._load_persisted_apps()
         root = str(self._workspace_root) if self._workspace_root is not None else None
         self._denied_persistent_keys = load_denied_keys(workspace_root=root)
-        if preapproved_trust_keys:
-            seeded = {str(key).strip() for key in preapproved_trust_keys if str(key).strip()}
-            self._run_scoped_keys.update(seeded)
-            self._session_approved_keys.update(seeded)
         if register_live:
             DesktopControlGate._live_gates.add(self)
 
@@ -245,16 +236,23 @@ class DesktopControlGate:
             if trust_key:
                 self._session_approved_keys.add(trust_key)
             DesktopApprovalRegistry.record_decision(
-                request_id="", trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="auto_granted", scope=ForegroundPermissionScope.always.value,
+                request_id="",
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="auto_granted",
+                scope=ForegroundPermissionScope.always.value,
             )
             return ForegroundPermissionResult(granted=True, scope=ForegroundPermissionScope.always)
 
         if require_app_approval and trust_key and self._is_denied(trust_key=trust_key, fingerprint=fingerprint):
             logger.info("Desktop approval denied by rule (app=%r op=%r fp=%s)", app_name, operation, fingerprint)
             DesktopApprovalRegistry.record_decision(
-                request_id="", trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="denied_by_rule",
+                request_id="",
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="denied_by_rule",
             )
             return ForegroundPermissionResult(granted=False)
 
@@ -287,24 +285,6 @@ class DesktopControlGate:
                 scope=ForegroundPermissionScope.once,
             )
 
-        if require_app_approval and self._run_scoped_keys:
-            trust_key = resolve_trust_key(app_name=app_name, app_id=app_id)
-            if trust_key and trust_key in self._run_scoped_keys:
-                return ForegroundPermissionResult(
-                    granted=True,
-                    scope=ForegroundPermissionScope.once,
-                )
-
-        if self._unattended_fail_fast:
-            # Unattended runs (e.g. cron) have no human to answer the approval
-            # card: deny immediately instead of burning the full approval timeout.
-            logger.warning(
-                "Desktop approval fast-denied (unattended, app=%r op=%r code=DESKTOP_APPROVAL_UNATTENDED_DENIED)",
-                app_name,
-                operation,
-            )
-            return ForegroundPermissionResult(granted=False)
-
         sink = get_tool_progress_sink()
         if sink is None:
             return ForegroundPermissionResult(granted=False)
@@ -322,39 +302,61 @@ class DesktopControlGate:
             app_id=app_id,
             fingerprint=fingerprint,
         )
-        await sink.emit({
-            "type": AgentEventType.DESKTOP_CONTROL_APPROVAL_REQUEST,
-            "data": {
-                "request_id": request_id, "reason": reason, "operation": operation,
-                "app_name": app_name, "window_title": window_title, "app_id": app_id,
-                "require_app_approval": require_app_approval, "timeout_seconds": timeout_seconds,
-                "fingerprint": fingerprint, "changed_since_last_grant": changed,
-            },
-        })
+        await sink.emit(
+            {
+                "type": AgentEventType.DESKTOP_CONTROL_APPROVAL_REQUEST,
+                "data": {
+                    "request_id": request_id,
+                    "reason": reason,
+                    "operation": operation,
+                    "app_name": app_name,
+                    "window_title": window_title,
+                    "app_id": app_id,
+                    "require_app_approval": require_app_approval,
+                    "timeout_seconds": timeout_seconds,
+                    "fingerprint": fingerprint,
+                    "changed_since_last_grant": changed,
+                },
+            }
+        )
 
         try:
             await asyncio.wait_for(pending.event.wait(), timeout=timeout_seconds)
         except TimeoutError:
             if pending.result is not None:
                 return self._settle_user_decision(
-                    pending=pending, request_id=request_id, trust_key=trust_key,
-                    fingerprint=fingerprint, operation=operation, app_name=app_name,
-                    app_id=app_id, require_app_approval=require_app_approval,
+                    pending=pending,
+                    request_id=request_id,
+                    trust_key=trust_key,
+                    fingerprint=fingerprint,
+                    operation=operation,
+                    app_name=app_name,
+                    app_id=app_id,
+                    require_app_approval=require_app_approval,
                     task_id=effective_task_id,
                 )
             DesktopApprovalRegistry._settle_timeout(request_id)
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="timeout",
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="timeout",
             )
             await emit_withdraw_card(sink, request_id=request_id)
             return ForegroundPermissionResult(granted=False)
 
         result = pending.result or ForegroundPermissionResult(granted=False)
         return self._settle_user_decision(
-            pending=pending, request_id=request_id, trust_key=trust_key,
-            fingerprint=fingerprint, operation=operation, app_name=app_name,
-            app_id=app_id, require_app_approval=require_app_approval, result=result,
+            pending=pending,
+            request_id=request_id,
+            trust_key=trust_key,
+            fingerprint=fingerprint,
+            operation=operation,
+            app_name=app_name,
+            app_id=app_id,
+            require_app_approval=require_app_approval,
+            result=result,
             task_id=effective_task_id,
         )
 
@@ -403,14 +405,22 @@ class DesktopControlGate:
                     )
                     asyncio.create_task(self._envelope_manager.emit_progress(envelope_task_id))
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="granted", scope=decided.scope.value,
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="granted",
+                scope=decided.scope.value,
             )
             return decided
         if pending.decided_by == "user" and trust_key:
             self._denied_session_keys.add(deny_key_for(trust_key=trust_key, fingerprint=fingerprint))
             DesktopApprovalRegistry.record_decision(
-                request_id=request_id, trust_key=trust_key, fingerprint=fingerprint,
-                operation=operation, decision="denied", reason=pending.deny_reason,
+                request_id=request_id,
+                trust_key=trust_key,
+                fingerprint=fingerprint,
+                operation=operation,
+                decision="denied",
+                reason=pending.deny_reason,
             )
         return decided

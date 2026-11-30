@@ -1,9 +1,10 @@
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { AbstractIntlMessages } from 'next-intl';
 import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
+import type { AgentListItem } from '@/services/agent';
 import blockedReasons from '@shared/config/kanban_blocked_reasons.json';
 import zh from '../../../../../locales/zh.json';
 import { TaskDetailsSection } from '../KanbanTaskDrawerDetails';
@@ -12,6 +13,13 @@ const stableT = (key: string) => key;
 
 vi.mock('../KanbanMarkdown', () => ({
   default: ({ children }: { children: string }) => <span>{children}</span>,
+}));
+
+const runnable = vi.hoisted(() => ({ value: { allowed: true, agents: [] as string[] } }));
+
+vi.mock('../useRunnableExternalAgents', async () => ({
+  ...(await vi.importActual<typeof import('../useRunnableExternalAgents')>('../useRunnableExternalAgents')),
+  useRunnableExternalAgents: () => runnable.value,
 }));
 
 vi.mock('@/services/kanban', () => ({
@@ -79,6 +87,7 @@ function renderSection(
       assignedAgent={null}
       agents={[]}
       handleAgentChange={() => {}}
+      handleExecutorChange={() => {}}
       enabledModels={[]}
       editingModel={false}
       setEditingModel={() => {}}
@@ -264,5 +273,107 @@ describe('TaskDetailsSection inline editors', () => {
 
     await userEvent.keyboard(' ');
     expect(setEditingCriteria).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('TaskDetailsSection executor', () => {
+  const writer = { id: 'writer', name: 'Writer' } as AgentListItem;
+  const model = { providerId: 'openai', providerName: 'OpenAI', model: 'gpt-5' };
+  const builtInControls = { agents: [writer], enabledModels: [model] };
+
+  beforeEach(() => {
+    runnable.value = { allowed: true, agents: [] };
+  });
+
+  it('offers no executor choice while there is no external agent to choose and none is set', () => {
+    renderSection(makeTask(), vi.fn(), false, builtInControls);
+
+    expect(screen.queryByTestId('kanban-task-executor-select')).toBeNull();
+    expect(screen.getByTestId('kanban-task-agent-select')).toBeTruthy();
+  });
+
+  it('hands a task to an external agent, and back to the built-in agent with an empty choice', async () => {
+    runnable.value = { allowed: true, agents: ['claude', 'codex'] };
+    const handleExecutorChange = vi.fn();
+    renderSection(makeTask(), vi.fn(), false, { handleExecutorChange });
+
+    const select = screen.getByTestId('kanban-task-executor-select') as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(['', 'claude', 'codex']);
+
+    await userEvent.selectOptions(select, 'codex');
+    expect(handleExecutorChange).toHaveBeenLastCalledWith('codex');
+
+    cleanup();
+    renderSection(makeTask({ external_agent: 'codex' }), vi.fn(), false, { handleExecutorChange });
+    await userEvent.selectOptions(screen.getByTestId('kanban-task-executor-select'), '');
+    expect(handleExecutorChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('hides what only the built-in agent uses once a task runs on an external agent, and says why', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask({ external_agent: 'claude' }), vi.fn(), false, builtInControls);
+
+    expect((screen.getByTestId('kanban-task-executor-select') as HTMLSelectElement).value).toBe('claude');
+    expect(screen.getByText('executorExternalHint')).toBeTruthy();
+    expect(screen.queryByTestId('kanban-task-agent-select')).toBeNull();
+    expect(screen.queryByRole('button', { name: /modelLabel/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /skillsLabel/ })).toBeNull();
+  });
+
+  it('says, without offering to change it, that the external agent of a task acts without asking', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask({ external_agent: 'claude', external_permission_mode: 'allow_all' }));
+
+    expect(screen.getByTestId('kanban-task-external-autonomous').textContent).toBe('executorExternalAutonomous');
+    expect(screen.queryByTestId('kanban-create-external-mode')).toBeNull();
+  });
+
+  it.each([
+    ['asks first', { external_agent: 'claude', external_permission_mode: 'safe' as const }],
+    ['was made before the choice existed', { external_agent: 'claude' }],
+  ])('says nothing of acting without asking for a task whose agent %s', (_, overrides) => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask(overrides));
+
+    expect(screen.queryByTestId('kanban-task-external-autonomous')).toBeNull();
+  });
+
+  it('keeps the built-in agent controls for a task that does not run on an external agent', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask(), vi.fn(), false, builtInControls);
+
+    expect(screen.getByTestId('kanban-task-agent-select')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /modelLabel/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /skillsLabel/ })).toBeTruthy();
+    expect(screen.queryByText('executorExternalHint')).toBeNull();
+  });
+
+  it('still lists the agent a task runs on after the agent was disabled in Settings', () => {
+    runnable.value = { allowed: true, agents: ['codex'] };
+    renderSection(makeTask({ external_agent: 'claude' }));
+
+    const select = screen.getByTestId('kanban-task-executor-select') as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(['', 'claude', 'codex']);
+    expect(select.value).toBe('claude');
+  });
+
+  it('locks the choice of a goal mode task, which only the built-in agent can run', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask({ goal_mode: true }));
+
+    const select = screen.getByTestId('kanban-task-executor-select') as HTMLSelectElement;
+    expect(select.disabled).toBe(true);
+    expect(select.title).toBe('executorGoalModeHint');
+  });
+
+  it('shows but locks the agent of a connection that may not direct external agents, and says why', () => {
+    runnable.value = { allowed: false, agents: [] };
+    renderSection(makeTask({ external_agent: 'claude' }));
+
+    const select = screen.getByTestId('kanban-task-executor-select') as HTMLSelectElement;
+    expect(select.value).toBe('claude');
+    expect(select.disabled).toBe(true);
+    expect(screen.getByText('executorRemoteHint')).toBeTruthy();
+    expect(screen.queryByText('executorExternalHint')).toBeNull();
   });
 });

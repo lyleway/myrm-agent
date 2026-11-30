@@ -11,7 +11,6 @@ Provides MCP tool fetching capabilities:
 - Content block coercion: ensures only LLM-safe types (text, image) reach the API — ``file``, ``audio``, and unknown blocks are gracefully degraded to text, preventing 400 errors and session history poisoning
 - Content boundary defense: applies ``wrap_untrusted()`` to MCP string results and to the text blocks of multimodal results, so third-party server data reaches the model inside a content boundary; failure messages the framework generates itself (timeout, unsupported content, re-authorization) are not wrapped
 - Upstream fault tolerance: catches adapter-layer exceptions, returning ``redact_sensitive_text``-sanitized error messages instead of crashing
-- Auth error detection: catches ``httpx2.HTTPStatusError(401)`` from the MCP transport, returns a clear re-authorization message, and emits ``MCPAuthExpiredEvent``
 - Extracts MCP structured_content from artifacts as supplementary text blocks
 - Detects ext-apps ``_meta.ui.resourceUri`` and emits MCP App view events via progress_sink
 
@@ -24,12 +23,9 @@ Pure result/post-processing logic lives in sibling modules:
 - tool_converter::convert_mcp_tools (POS: MCP tool → LangChain BaseTool converter)
 - tool_processing::apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, prefix_tool_names (POS: MCP tool post-processing)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
-- runtime.events::get_event_bus (wired via auth_notify at runtime import)
-- runtime.events.system_events::MCPAuthExpiredEvent (published by runtime handler)
 
 [OUTPUT]
-- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, auth error detection, ext-apps metadata emission, and oversized output vault spill (via injectable OversizedResultHandler callback)
-- OversizedResultHandler: type alias for the vault-spill callback signature
+- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, ext-apps metadata emission, and oversized output vault spill (via the handler the calling task set with ``oversized_handler_scope``)
 
 [POS]
 MCP tool discovery layer (not harness Agent runtime). Orchestrates multi-server tool discovery with parallel fetching,
@@ -38,7 +34,6 @@ server-prefix isolation (mcp__{server}__{tool} naming), per-server tool filterin
 (file/audio/unknown types gracefully degraded to text for LLM API safety),
 content boundary defense (wrap_untrusted on string results and multimodal text blocks against prompt injection),
 upstream fault tolerance (catches NotImplementedError/ValueError),
-auth error detection (httpx2 401 → MCPAuthExpiredEvent + clear re-auth message),
 multimodal result normalization (ImageContent passthrough + structured_content
 extraction), ext-apps UI metadata detection and SSE event emission, and safety
 metadata registration. `process_session_tools()` is the single post-processing
@@ -61,7 +56,6 @@ if TYPE_CHECKING:
     from mcp.client._transport import TransportStreams
 
 from .client import MCPClientManager, MCPServerConfigProtocol
-from .result_processing import OversizedResultHandler
 from .structured_tool import SafeStructuredTool
 from .tool_processing import (
     apply_tool_filter,
@@ -115,7 +109,6 @@ class MCPAgent:
         tool_exclude: list[str] | None,
         execute_timeout: float,
         max_output_chars: int = 100_000,
-        oversized_result_handler: OversizedResultHandler | None = None,
         host_serial: bool = False,
     ) -> list[BaseTool]:
         """Apply the full post-processing chain to tools bound to a live session.
@@ -127,13 +120,13 @@ class MCPAgent:
 
         Pipeline order:
         filter (uses original names) → prefix → description limit →
-        sanitize (schema) → timeout + output guard (with optional vault spill) → annotations.
+        sanitize (schema) → timeout + output guard (vault spill via the calling task's handler scope) → annotations.
         """
         tools = apply_tool_filter(tools, server_name, tool_include, tool_exclude)
         prefix_tool_names(tools, server_name)
         enforce_description_limits(tools)
         sanitize_tools(tools)
-        wrap_tools_with_timeout(tools, server_name, execute_timeout, max_output_chars, oversized_result_handler)
+        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars)
         register_tool_annotations(tools, host_serial)
         return tools
 

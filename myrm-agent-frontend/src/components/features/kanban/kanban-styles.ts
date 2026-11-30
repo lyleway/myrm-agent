@@ -105,6 +105,10 @@ export const DIAGNOSTIC_SEVERITY_STYLES: Record<string, { badge: string; text: s
   },
 };
 
+/** The compact control the inline task forms and the drawer share (dropdowns and short inputs). */
+export const COMPACT_FIELD_CLASS =
+  'text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary';
+
 export const TIMEOUT_PRESETS = [
   { value: 60, labelKey: 'timeout1m' },
   { value: 300, labelKey: 'timeout5m' },

@@ -1,10 +1,10 @@
-"""Cache breakpoint validation — Anthropic/阿里云 cache_control 断点验证.
+"""Cache breakpoint validation — Anthropic cache_control 断点验证.
 
 Validates breakpoints against provider constraints:
 1. Dedup and sort
 2. Filter invalid indices
 3. Token distance enforcement (≥ 1024 tokens between breakpoints)
-4. Max breakpoints limit (≤ 4 per Anthropic/阿里云)
+4. Max breakpoints limit (≤ 4 per Anthropic)
 
 All functions are pure — no side effects, no I/O.
 
@@ -47,7 +47,7 @@ def filter_invalid(breakpoints: list[int], messages: list[BaseMessage]) -> list[
 def enforce_max_breakpoints(breakpoints: list[int], messages: list[BaseMessage], max_breakpoints: int) -> list[int]:
     """限制断点数量不超过提供商限制
 
-    Anthropic/阿里云限制：最多 4 个断点。
+    Anthropic 限制：最多 4 个断点。
 
     智能保留策略：
     - 第一个（System）：永远保留 → 缓存系统提示词

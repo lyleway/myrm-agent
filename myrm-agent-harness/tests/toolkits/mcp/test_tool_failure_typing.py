@@ -8,7 +8,7 @@ proxy can only do if the wrapper says which return values are failures.
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain_core.messages import ToolMessage
@@ -22,16 +22,8 @@ def _wrapped(name: str, coroutine: object, *, timeout: float = 5.0) -> BaseTool:
     tool = MagicMock(spec=BaseTool)
     tool.name = name
     tool.coroutine = coroutine
-    wrap_tools_with_timeout([tool], "srv", timeout=timeout)
+    wrap_tools_with_timeout([tool], timeout=timeout)
     return tool
-
-
-def _http_401() -> Exception:
-    import httpx2
-
-    response = MagicMock()
-    response.status_code = 401
-    return httpx2.HTTPStatusError("401 Unauthorized", request=MagicMock(), response=response)
 
 
 class TestFailuresAreMarked:
@@ -56,13 +48,16 @@ class TestFailuresAreMarked:
         assert "returned unsupported content" in result
 
     @pytest.mark.asyncio
-    async def test_a_lost_authorization_is_a_failure(self) -> None:
-        tool = _wrapped("mcp__auth_server__read", AsyncMock(side_effect=_http_401()))
-        with patch("myrm_agent_harness.toolkits.mcp.tool_processing._emit_auth_expired_for_tool"):
-            result = await tool.coroutine()
+    @pytest.mark.parametrize("status", [401, 500])
+    async def test_an_http_error_is_left_to_the_session_that_owns_the_credentials(self, status: int) -> None:
+        import httpx2
 
-        assert isinstance(result, MCPToolFailure)
-        assert "requires re-authorization" in result
+        response = MagicMock()
+        response.status_code = status
+        error = httpx2.HTTPStatusError(str(status), request=MagicMock(), response=response)
+
+        with pytest.raises(httpx2.HTTPStatusError):
+            await _wrapped("mcp__srv__read", AsyncMock(side_effect=error)).coroutine()
 
     @pytest.mark.asyncio
     async def test_a_result_that_looks_like_a_failure_is_still_a_result(self) -> None:

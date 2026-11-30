@@ -2,11 +2,14 @@
  * [INPUT]
  * - @/lib/deploy-mode (POS: 前端部署模式与基础地址解析层)
  * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
- * - @/services/riskHeldToast::showRiskHeldRefusal (POS: 被风控规则拦下的文字的统一提示)
+ * - @/lib/api-error::ApiError, inferRetriable, inferSeverity (POS: API 错误模型层)
+ * - @/lib/api-error-toast::showApiError (POS: API 错误提示层)
+ * - @/lib/mobileRemote::remoteFetch, remoteFetchNow (POS: 远程通道传输：远程页面上加解密请求与响应，本机页面原样 fetch)
  *
  * [OUTPUT]
  * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
- * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；错误 toast 对 `risk_held` 拒绝改用本地化的风控提示）
+ * - ApiError / ErrorSeverity / showApiError: 重新导出错误模型（`@/lib/api-error`）与错误提示（`@/lib/api-error-toast`），调用方只认本入口。
+ * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；`apiRequest` 抛出的 `ApiError` 自带 `replayRequest`，错误 toast 的重试按钮重放的就是这个错误自己的请求）
  *
  * [POS]
  * 前端 API 接入层。统一封装请求基址、超时、错误归一化、存储 URL 拼接以及安全拦截（全局强登出），避免脏配置污染请求链路。
@@ -14,14 +17,12 @@
 import { buildAuthLoginPath } from '@/lib/auth-redirect';
 import { ensureLocalBackendReady, markLocalBackendUnreachable } from '@/lib/backend-health';
 import { getApiUrl } from '@/lib/api-url';
+import { ApiError, inferRetriable, inferSeverity } from '@/lib/api-error';
+import { showApiError } from '@/lib/api-error-toast';
 import { isLocalMode, resolveE2eApiBase, shouldRedirectToLoginOnAuthFailure } from '@/lib/deploy-mode';
 import { BACKEND_UNREACHABLE_CODE, resolveBackendUnreachableMessage } from '@/lib/local-backend-dev';
 import { clearAuthToken } from '@/lib/guest';
-import { withMobilePairHeaders } from '@/lib/mobileRemote';
-import { toast } from '@/lib/utils/toast';
-import { translateI18nKey } from '@/services/i18nToastService';
-import { showRiskHeldRefusal } from '@/services/riskHeldToast';
-import { redactErrorMessage } from '@/lib/utils/error-handling';
+import { remoteFetch, remoteFetchNow } from '@/lib/mobileRemote';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
 
 const AUTH_LOGIN_PATH = buildAuthLoginPath();
@@ -37,165 +38,8 @@ function redirectToLoginAfterAuthFailure(): void {
 }
 
 export { API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl } from '@/lib/api-url';
-
-/**
- * 错误严重程度
- */
-export type ErrorSeverity = 'low' | 'medium' | 'high' | 'critical';
-
-/**
- * API错误类
- */
-export class ApiError extends Error {
-  /** Structured detail payload from the backend 4xx/5xx response. */
-  public data?: Record<string, unknown>;
-
-  constructor(
-    message: string,
-    public code: number = 50001,
-    public details: Array<{ field?: string; issue: string }> = [],
-    public traceId?: string,
-    public businessCode?: string,
-    public severity?: ErrorSeverity,
-    public retriable?: boolean,
-    public retryAfter?: number,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-/**
- * 根据HTTP状态码和BusinessCode推断错误严重程度
- * @param httpCode - HTTP状态码
- * @param businessCode - 业务错误码（可选，数字或字符串）
- * @returns ErrorSeverity
- */
-function inferSeverity(httpCode: number, businessCode?: number | string): ErrorSeverity {
-  // 优先根据BusinessCode精准判断
-  if (businessCode !== undefined) {
-    const code = Number(businessCode);
-
-    // Critical: 认证和权限错误
-    if (code === 40101 || code === 40301 || code === 53003) {
-      return 'critical';
-    }
-
-    // High: 数据库错误、外部服务错误、AI错误
-    if (code >= 51000 && code < 52000) {
-      return 'high';
-    } // 所有数据库错误 (51xxx)
-    if (code >= 52000 && code < 53000) {
-      return 'high';
-    } // 外部服务错误 (52xxx)
-    if (code === 53001 || code === 53002 || code === 53004) {
-      return 'high';
-    } // AI错误
-    if (code === 42901 || code === 50008) {
-      return 'high';
-    } // 限流和超时
-
-    // Medium: 客户端输入错误、资源错误
-    if (code === 40001 || code === 40401 || code === 40901) {
-      return 'medium';
-    }
-
-    // Low: 其他
-    return 'low';
-  }
-
-  // 备选：根据HTTP状态码推断
-  if (httpCode === 401 || httpCode === 403) {
-    return 'critical';
-  }
-  if (httpCode >= 500) {
-    return 'high';
-  }
-  if (httpCode === 429 || httpCode === 408) {
-    return 'high';
-  }
-  if (httpCode >= 400) {
-    return 'medium';
-  }
-  return 'low';
-}
-
-/**
- * 判断错误是否可重试
- * 基于HTTP状态码和BusinessCode判断
- * @param httpCode - HTTP状态码
- * @param businessCode - 业务错误码（可选，数字或字符串）
- * @returns boolean
- */
-function inferRetriable(httpCode: number, businessCode?: number | string): boolean {
-  // 优先根据BusinessCode精准判断
-  if (businessCode !== undefined) {
-    const code = Number(businessCode);
-
-    // 明确可重试的BusinessCode
-    if (code === 51005) {
-      return true;
-    } // DB_STORAGE_BUSY
-    if (code === 51004) {
-      return true;
-    } // DB_TIMEOUT_ERROR
-    if (code === 53002) {
-      return true;
-    } // AI_RATE_LIMIT_ERROR
-    if (code === 53004) {
-      return true;
-    } // AI_TIMEOUT_ERROR
-    if (code === 42901) {
-      return true;
-    } // RATE_LIMIT_ERROR
-    if (code === 50008) {
-      return true;
-    } // TIMEOUT_ERROR
-    if (code === 50003) {
-      return true;
-    } // SERVICE_UNAVAILABLE
-    if (code === 52001) {
-      return true;
-    } // EXTERNAL_SERVICE_ERROR
-    if (code === 52002) {
-      return true;
-    } // SEARCH_SERVICE_ERROR
-    if (code === 52003) {
-      return true;
-    } // FILE_SERVICE_ERROR
-
-    // 明确不可重试的BusinessCode
-    if (code === 40101 || code === 40301) {
-      return false;
-    } // AUTH/PERMISSION错误
-    if (code === 40401 || code === 40901) {
-      return false;
-    } // 资源不存在/冲突
-    if (code === 40001) {
-      return false;
-    } // 验证错误
-    if (code === 51003) {
-      return false;
-    } // DB_INTEGRITY_ERROR
-    if (code === 53003) {
-      return false;
-    } // AI_AUTH_ERROR
-  }
-
-  // 备选：根据HTTP状态码推断
-  if (httpCode === 408 || httpCode === 429) {
-    return true;
-  } // Timeout, Rate Limit
-  if (httpCode === 502 || httpCode === 503 || httpCode === 504) {
-    return true;
-  } // Gateway errors
-  if (httpCode === 500) {
-    return true;
-  } // Internal Server Error
-
-  // 其他错误不可重试
-  return false;
-}
+export { ApiError, type ErrorSeverity } from '@/lib/api-error';
+export { showApiError } from '@/lib/api-error-toast';
 
 function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefined): RequestInit {
   const incomingHeaders =
@@ -206,7 +50,7 @@ function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefin
     // 强制禁用 Next.js 缓存，防止在开发模式下缓存 502/ECONNREFUSED 错误
     cache: 'no-store',
     ...options,
-    headers: withMobilePairHeaders(incomingHeaders),
+    headers: incomingHeaders,
     signal,
     // 默认携带 credentials 以确保 SSE 和普通请求都发送认证 cookie。
     // SHPOIB E2E: private :180xx auth is loopback-trusted; omit cookies on cross-origin SSE.
@@ -220,7 +64,9 @@ function withRequestDefaults(options: RequestInit, signal: AbortSignal | undefin
  * 请求必须同步发出：标签页关闭时，`fetchWithTimeout` 先 await 的就绪探测之后的代码可能永远不会执行。
  */
 export const fetchOnPageExit = (endpoint: string, options: RequestInit = {}): void => {
-  fetch(getApiUrl(endpoint), { ...withRequestDefaults(options, undefined), keepalive: true }).catch(() => undefined);
+  remoteFetchNow(getApiUrl(endpoint), { ...withRequestDefaults(options, undefined), keepalive: true }).catch(
+    () => undefined,
+  );
 };
 
 /**
@@ -249,7 +95,7 @@ export const fetchWithTimeout = async (
   const combinedSignal = signals.length > 0 ? AbortSignal.any(signals) : undefined;
 
   try {
-    const response = await fetch(url, withRequestDefaults(options, combinedSignal));
+    const response = await remoteFetch(url, withRequestDefaults(options, combinedSignal));
 
     // 全局 401/403 强制登出拦截 (底层 Fetch 拦截)
     if (response.status === 401) {
@@ -374,9 +220,6 @@ export const apiRequest = async <T = unknown>(
   options: RequestInit & { silent?: boolean; timeout?: number } = {},
 ): Promise<T> => {
   const { silent, timeout, ...fetchOptions } = options;
-
-  // 保存请求上下文用于重试
-  lastRequestContext = { endpoint, options: fetchOptions };
 
   try {
     await assertLocalBackendReadyForRequest();
@@ -509,142 +352,16 @@ export const apiRequest = async <T = unknown>(
 
     return responseData.data || responseData;
   } catch (error) {
-    // 全局错误拦截和显示
-    if (!silent && error instanceof ApiError) {
-      showApiError(error);
+    if (error instanceof ApiError) {
+      // The error owns the request that raised it, so a retry replays this request and not whichever one ran last
+      // (polls and parallel calls keep running while the toast is open). The replay drops `silent`: its own
+      // failure has to report itself.
+      error.replayRequest = () => apiRequest(endpoint, { ...fetchOptions, timeout });
+      // 全局错误拦截和显示
+      if (!silent) {
+        showApiError(error);
+      }
     }
     throw error;
   }
-};
-
-/**
- * 存储最后一次请求的上下文，用于重试
- */
-let lastRequestContext: {
-  endpoint: string;
-  options: RequestInit;
-} | null = null;
-
-/**
- * 重试最后一次请求
- */
-export const retryLastRequest = async (): Promise<unknown> => {
-  if (lastRequestContext) {
-    return apiRequest(lastRequestContext.endpoint, lastRequestContext.options);
-  }
-  return Promise.reject(new Error('没有可重试的请求'));
-};
-
-interface ErrorDedupGate {
-  shouldShow(error: ApiError): boolean;
-}
-
-const ALWAYS_SHOW_ERROR: ErrorDedupGate = {
-  shouldShow: () => true,
-};
-
-function displayApiErrorToast(error: unknown, duration: number | undefined, dedupGate: ErrorDedupGate): void {
-  if (error instanceof ApiError) {
-    // A held text is refused every time the user sends it, so its notice is never deduplicated.
-    if (showRiskHeldRefusal(error.data)) {
-      return;
-    }
-
-    if (!dedupGate.shouldShow(error)) {
-      return;
-    }
-
-    const message = redactErrorMessage(error.message);
-    let description = message;
-
-    if (error.details.length > 0) {
-      const details = error.details
-        .map((detail) => {
-          const fieldStr = detail.field ? `${detail.field}: ` : '';
-          return `${fieldStr}${redactErrorMessage(detail.issue)}`;
-        })
-        .join('; ');
-      description = `${message}\n${translateI18nKey('common.apiErrorDetails')}: ${details}`;
-    }
-
-    if (error.traceId) {
-      description += `\n${translateI18nKey('common.apiErrorTraceId')}: ${error.traceId}`;
-    }
-
-    const severity = error.severity || 'medium';
-    let finalDuration = duration;
-
-    if (!finalDuration) {
-      switch (severity) {
-        case 'critical':
-          finalDuration = Infinity;
-          break;
-        case 'high':
-          finalDuration = 10000;
-          break;
-        case 'medium':
-          finalDuration = 5000;
-          break;
-        case 'low':
-          return;
-      }
-    }
-
-    const toastAction = error.retriable
-      ? {
-          label: translateI18nKey('common.retry'),
-          onClick: () => {
-            retryLastRequest().catch((retryError) => {
-              console.warn('重试失败:', retryError);
-            });
-          },
-        }
-      : undefined;
-
-    if (severity === 'critical' || severity === 'high') {
-      toast.error(description, {
-        duration: finalDuration,
-        action: toastAction,
-      });
-    } else if (severity === 'medium') {
-      toast.warning(description, {
-        duration: finalDuration,
-        action: toastAction,
-      });
-    }
-    return;
-  }
-
-  if (error instanceof Error) {
-    toast({
-      title: translateI18nKey('common.errorTitle'),
-      description: redactErrorMessage(error.message),
-      duration: duration || 5000,
-      variant: 'destructive',
-    });
-    return;
-  }
-
-  toast({
-    title: translateI18nKey('common.errorTitle'),
-    description: translateI18nKey('common.unknownError'),
-    duration: duration || 5000,
-    variant: 'destructive',
-  });
-}
-
-/**
- * 显示API错误提示
- * @param error - 错误对象
- * @param duration - 显示时长（毫秒），默认根据severity自动判断
- */
-export const showApiError = (error: unknown, duration?: number): void => {
-  void import('./utils/error-handling')
-    .then(({ errorManager }) => {
-      displayApiErrorToast(error, duration, errorManager);
-    })
-    .catch((importError) => {
-      console.warn('Failed to load errorManager, showing error without dedup:', importError);
-      displayApiErrorToast(error, duration, ALWAYS_SHOW_ERROR);
-    });
 };

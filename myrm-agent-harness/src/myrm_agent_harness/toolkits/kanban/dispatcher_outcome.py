@@ -2,7 +2,7 @@
 
 [INPUT]
 - kanban.types::BlockKind, KanbanTask, TaskEventKind, TaskRunOutcome, TaskStatus (POS: domain types)
-- kanban.types::clear_completion_intent, has_completion_intent (POS: completion-intent metadata helpers)
+- kanban.types::clear_completion_intent, has_completion_intent, take_run_usage (POS: completion-intent metadata helpers; the usage a run left on the stored task)
 - kanban.protocols::KanbanStore, CompletionVerifier (POS: persistence and verification protocols)
 
 [OUTPUT]
@@ -28,6 +28,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
     TaskStatus,
     clear_completion_intent,
     has_completion_intent,
+    take_run_usage,
 )
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -130,10 +131,7 @@ class KanbanDispatcherOutcomeMixin:
                 await self._handle_failure(task_id, reason, run_id)
                 return
 
-        usage = task.metadata.pop("last_token_usage", None) if isinstance(task.metadata, dict) else None
-        cost = task.metadata.pop("last_cost_usd", None) if isinstance(task.metadata, dict) else None
-        run_token_usage = usage if isinstance(usage, dict) else None
-        run_cost_usd = float(cost) if isinstance(cost, (int, float)) else None
+        run_token_usage, run_cost_usd = take_run_usage(task.metadata)
 
         if task.require_approval:
             task.status = TaskStatus.IN_REVIEW
@@ -218,10 +216,7 @@ class KanbanDispatcherOutcomeMixin:
         if metadata_patch:
             task.metadata = {**task.metadata, **metadata_patch}
 
-        usage = task.metadata.pop("last_token_usage", None) if isinstance(task.metadata, dict) else None
-        cost = task.metadata.pop("last_cost_usd", None) if isinstance(task.metadata, dict) else None
-        run_token_usage = usage if isinstance(usage, dict) else None
-        run_cost_usd = float(cost) if isinstance(cost, (int, float)) else None
+        run_token_usage, run_cost_usd = take_run_usage(task.metadata)
 
         await self._store.save_task(task)
         await self._store.complete_run(

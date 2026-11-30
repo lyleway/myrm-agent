@@ -2,11 +2,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
 import {
   bulkAction,
+  createTask,
+  getBoardSummary,
   listTasks,
   moveTask,
   retryTask,
@@ -50,22 +52,25 @@ vi.mock('@/store/useProviderStore', () => ({
   __esModule: true,
 }));
 
+const EMPTY_SUMMARY = vi.hoisted(() => ({
+  board: {},
+  task_counts: {},
+  total_tasks: 0,
+  dispatcher_active: false,
+  by_agent: [],
+  oldest_ready_age_seconds: null,
+  stale_running_count: 0,
+}));
+
 vi.mock('@/services/kanban', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/kanban')>()),
   listTasks: vi.fn(),
-  getBoardSummary: vi.fn().mockResolvedValue({
-    board: {},
-    task_counts: {},
-    total_tasks: 0,
-    dispatcher_active: false,
-    by_agent: [],
-    oldest_ready_age_seconds: null,
-    stale_running_count: 0,
-  }),
+  getBoardSummary: vi.fn().mockResolvedValue(EMPTY_SUMMARY),
   listBoardEdges: vi.fn().mockResolvedValue({ items: [], total: 0 }),
   moveTask: vi.fn(),
   retryTask: vi.fn(),
   bulkAction: vi.fn(),
+  createTask: vi.fn(),
 }));
 
 const BOARD: KanbanBoard = {
@@ -299,5 +304,172 @@ describe('KanbanBoardView bulk selection', () => {
 
     await waitFor(() => expect(bar()).toHaveTextContent('1 selected'));
     expect(screen.queryByText('Alpha ready')).toBeNull();
+  });
+});
+
+describe('KanbanBoardView add task across repositories', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createTask).mockResolvedValue(READY);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.mocked(getBoardSummary).mockResolvedValue(EMPTY_SUMMARY as never);
+  });
+
+  /** Opens the add form of the Ready column on a board whose settings are the given ones. */
+  async function openAddForm(settings: Partial<KanbanBoard['settings']> = {}) {
+    vi.mocked(listTasks).mockResolvedValue({ items: [READY], total: 1 });
+    const user = userEvent.setup();
+    render(<KanbanBoardView board={{ ...BOARD, settings: { ...BOARD.settings, ...settings } }} onBack={vi.fn()} />);
+    await screen.findByText('Fresh draft');
+    await user.click(screen.getByTestId('kanban-add-task-ready'));
+    return user;
+  }
+
+  it('creates a task that works in a folder of its own and in further repositories', async () => {
+    const user = await openAddForm();
+
+    await user.type(screen.getByPlaceholderText('Task title'), 'Rename the field');
+    await user.type(screen.getByTestId('kanban-create-working-folder'), '/work/api');
+    await user.click(screen.getByTestId('kanban-create-repos-toggle'));
+    await user.type(screen.getByTestId('kanban-create-repos'), '/work/web{Enter}/work/docs');
+    await user.type(screen.getByPlaceholderText('Task title'), '{Enter}');
+
+    await waitFor(() =>
+      expect(createTask).toHaveBeenCalledWith(
+        'board-1',
+        expect.objectContaining({
+          title: 'Rename the field',
+          workspace_path: '/work/api',
+          extra_repos: ['/work/web', '/work/docs'],
+        }),
+      ),
+    );
+    expect(toast.success).toHaveBeenCalledWith('Task added');
+    await waitFor(() => expect(screen.queryByTestId('kanban-create-working-folder')).toBeNull());
+  });
+
+  it('keeps further repositories closed to a task with no folder when the board has no default folder', async () => {
+    const user = await openAddForm();
+
+    await user.click(screen.getByTestId('kanban-create-repos-toggle'));
+    expect(screen.getByTestId('kanban-create-repos')).toBeDisabled();
+    expect(screen.getByTestId('kanban-create-repos-needs-folder')).toHaveTextContent(
+      'Set a working folder first, or give this board a default folder.',
+    );
+
+    await user.type(screen.getByTestId('kanban-create-working-folder'), '/work/api');
+    expect(screen.getByTestId('kanban-create-repos')).toBeEnabled();
+    expect(screen.queryByTestId('kanban-create-repos-needs-folder')).toBeNull();
+  });
+
+  it('takes further repositories for a task that works in the default folder of the board', async () => {
+    const user = await openAddForm({ default_workdir: '/work/api' });
+
+    await user.click(screen.getByTestId('kanban-create-repos-toggle'));
+    await user.type(screen.getByTestId('kanban-create-repos'), '/work/web');
+    await user.type(screen.getByPlaceholderText('Task title'), 'Rename the field{Enter}');
+
+    await waitFor(() => expect(createTask).toHaveBeenCalledTimes(1));
+    const [, body] = vi.mocked(createTask).mock.calls[0];
+    expect(body.workspace_path).toBeUndefined();
+    expect(body.extra_repos).toEqual(['/work/web']);
+  });
+
+  it('goes by the default folder the board summary reports, which is newer than the board the page was opened with', async () => {
+    vi.mocked(getBoardSummary).mockResolvedValue({
+      ...EMPTY_SUMMARY,
+      board: { settings: { default_workdir: '/work/fresh' } },
+    } as never);
+    const user = await openAddForm();
+
+    await user.click(screen.getByTestId('kanban-create-repos-toggle'));
+
+    await waitFor(() => expect(screen.getByTestId('kanban-create-repos')).toBeEnabled());
+  });
+
+  it('says why the server refused the repositories and keeps what was typed', async () => {
+    vi.mocked(createTask).mockRejectedValue(
+      new ApiError('refused', 40001, [{ field: 'extra_repos', issue: 'overlapping_repos' }]),
+    );
+    const user = await openAddForm({ default_workdir: '/work/api' });
+
+    await user.click(screen.getByTestId('kanban-create-repos-toggle'));
+    await user.type(screen.getByTestId('kanban-create-repos'), '/work/api/sub');
+    await user.type(screen.getByPlaceholderText('Task title'), 'Rename the field{Enter}');
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Two of these folders are the same or one holds the other. Keep only one of them.',
+      ),
+    );
+    expect(screen.getByTestId('kanban-create-repos')).toHaveValue('/work/api/sub');
+    expect(screen.getByPlaceholderText('Task title')).toHaveValue('Rename the field');
+  });
+
+  it('shows on the card how many repositories a task spans, the working folder included', async () => {
+    const spanning = {
+      ...makeTask('t-span', 'Rename the field', 'ready'),
+      workspace_path: '/work/api',
+      extra_repos: ['/work/web', '/work/docs'],
+    };
+    vi.mocked(listTasks).mockResolvedValue({ items: [spanning], total: 1 });
+    render(<KanbanBoardView board={BOARD} onBack={vi.fn()} />);
+
+    const chip = await screen.findByTestId('kanban-card-repos');
+
+    expect(chip).toHaveTextContent('3 repos');
+    expect(chip).toHaveAttribute('title', '/work/api\n/work/web\n/work/docs');
+  });
+
+  it('attaches a file pasted into any field of the form', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ file_id: 'f9', filename: 'shot.png', content_type: 'image/png' }),
+      })),
+    );
+    await openAddForm();
+
+    fireEvent.paste(screen.getByPlaceholderText('Task title'), {
+      clipboardData: { items: [{ kind: 'file', getAsFile: () => new File(['x'], 'shot.png', { type: 'image/png' }) }] },
+    });
+
+    expect(await screen.findByText('shot.png')).toBeInTheDocument();
+  });
+
+  it('attaches the files picked in the form to the task, and a removed one is left out', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ file_id: 'f1', filename: 'spec.pdf', content_type: 'application/pdf' }),
+      })),
+    );
+    const user = await openAddForm();
+
+    await user.type(screen.getByPlaceholderText('Task title'), 'Rename the field');
+    await user.upload(
+      screen.getByTestId('kanban-create-attachment-input'),
+      new File(['x'], 'spec.pdf', { type: 'application/pdf' }),
+    );
+    expect(await screen.findByText('spec.pdf')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove attachment' }));
+    expect(screen.queryByText('spec.pdf')).toBeNull();
+
+    await user.upload(
+      screen.getByTestId('kanban-create-attachment-input'),
+      new File(['x'], 'spec.pdf', { type: 'application/pdf' }),
+    );
+    await screen.findByText('spec.pdf');
+    await user.type(screen.getByPlaceholderText('Task title'), '{Enter}');
+
+    await waitFor(() =>
+      expect(createTask).toHaveBeenCalledWith('board-1', expect.objectContaining({ attachment_ids: ['f1'] })),
+    );
   });
 });

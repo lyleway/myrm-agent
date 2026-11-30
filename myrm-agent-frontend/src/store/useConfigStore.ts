@@ -357,13 +357,6 @@ const useConfigStore = create<ConfigState>()((set, get) => ({
     syncMCPServers(newConfigs);
   },
 
-  toggleMCPConfig: (index) => {
-    const state = get();
-    const newConfigs = mcpManager.toggleMCPConfig(state.mcpConfigs, index);
-    set({ mcpConfigs: newConfigs });
-    syncMCPServers(newConfigs);
-  },
-
   // ============ 搜索服务配置管理 ============
 
   setSearchServiceConfigs: (configs) => {

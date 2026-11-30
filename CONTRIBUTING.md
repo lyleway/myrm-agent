@@ -127,7 +127,7 @@ Forbidden patterns (see `myrm-agent-harness/.../toolkits/_ARCH.md` and `TOOL_DES
 
 These domains use matching names under both layers:
 
-`approvals` · `artifact_apps` · `audit` · `batch_directory` · `browser_recording` · `budget` · `channels` · `checkpoint` · `companion` · `compounding_playbook` · `config` · `connect` · `context` · `cron` · `extension` · `external_agents` · `faq` · `features` · `files` · `instance_archive` · `integrations` · `kanban` · `memory` · `migration` · `ops` · `plugins` · `progression` · `providers` · `risk` · `security` · `skill_optimization` · `skills` · `ssh_vault` · `statistics` · `system` · `theme` · `webhook` · `webui` · `wiki` · `workflow_templates` · `workspace`
+`approvals` · `artifact_apps` · `audit` · `batch_directory` · `browser_recording` · `budget` · `channels` · `checkpoint` · `companion` · `compounding_playbook` · `config` · `connect` · `context` · `cron` · `extension` · `external_agents` · `faq` · `features` · `files` · `instance_archive` · `integrations` · `kanban` · `memory` · `migration` · `ops` · `plugins` · `progression` · `providers` · `risk` · `security` · `skill_optimization` · `skills` · `ssh_vault` · `statistics` · `system` · `terminal` · `theme` · `webhook` · `webui` · `wiki` · `workflow_templates` · `workspace`
 
 ### Intentional name pairs (most common confusion)
 
@@ -138,6 +138,7 @@ These domains use matching names under both layers:
 | `projects/` | `project/` | Project CRUD and chat assignment |
 | `events/` | `event/` | Agent runtime event persistence |
 | `background_tasks/` | `background/` | Long-running worker jobs (UI panel) |
+| `session_worktrees/` | `workspace/` (`workspace/session_worktree/`) | A chat's own git copies of its repositories: list, diff, commit, push, pull request, remove |
 | `credentials/` | `integrations/` (+ `config/`) | OAuth / MCP credential slots |
 | `api_keys/` | `config/` | API key storage and rotation |
 | `system/` · `health/` | `infra/` | Ops, shutdown, sleep inhibition |

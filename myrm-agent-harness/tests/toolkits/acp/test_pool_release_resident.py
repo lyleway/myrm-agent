@@ -33,7 +33,7 @@ class _FakeBackend:
         self._close_error = close_error
 
     async def run_turn(
-        self, prompt: str, session_id: str, *, mcp_servers=None, images=None, permissions=None
+        self, prompt: str, session_id: str, *, mcp_servers=None, images=None, roots=None, permissions=None, history=None
     ) -> AsyncIterator[RuntimeEvent]:
         return
         yield  # pragma: no cover - makes this an async generator

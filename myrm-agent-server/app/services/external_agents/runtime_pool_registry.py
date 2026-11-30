@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING, TypeAlias
 from app.services.external_agents.memory_grants import get_memory_grants
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.api.delegation import HistoryProvider
     from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
     from myrm_agent_harness.toolkits.acp.types import PermissionBroker, RuntimeConfig, RuntimeEvent
@@ -291,7 +292,9 @@ class ChatScopedRuntimePoolFacade:
         mode: str = "persistent",
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         async with self._registry.track_turn(self._chat_scope_id):
             self._pool = await self._registry.ensure_tracked(self._chat_scope_id, self._config_fingerprint, self._pool)
@@ -307,7 +310,9 @@ class ChatScopedRuntimePoolFacade:
                     mode=mode,
                     mcp_servers=mcp_servers,
                     images=images,
+                    roots=roots,
                     permissions=permissions,
+                    history=history,
                 )
             ) as events:
                 async for event in events:

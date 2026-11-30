@@ -2,9 +2,12 @@
 
 A shell's OS sandbox is fixed when it starts, so a shell is kept per run identity, workspace mode and set of granted
 directories: when the grants change the next command starts a shell under the new sandbox and the old one is closed.
-A command may name a granted directory only when an OS sandbox is there to hold it to the grant, because the command
-validator reads paths, not read from write. One shell serves a run identity, so the first commands of a run that
-arrive together (its parallel sub-agents) start it once: the registry check and the start run under a per-identity lock.
+A command that runs in the old shell is cut off with it only when a grant was taken away or made read-only, because that
+command still holds the access; when the new grants keep every old one, the shell is retired instead and closes after
+that command. A command may name a granted directory only when an OS sandbox is there to hold it to the grant, because
+the command validator reads paths, not read from write. One shell serves a run identity, so the first commands of a run
+that arrive together (its parallel sub-agents) start it once: the registry check and the start run under a
+per-identity lock.
 
 [INPUT]
 - core.context_vars::standing_access_roots (POS: The directories granted beside the workspace that outlast one call)
@@ -16,8 +19,9 @@ arrive together (its parallel sub-agents) start it once: the registry check and 
 [OUTPUT]
 - shell_grants: The granted roots a shell of this run may use, none without an enforcing sandbox
 - grant_command_paths: Those roots as the paths the command validator lets a command name
-- get_or_create_bash_session: The healthy shell for a context, started once when there is none; a shell it replaces is closed
-- close_bash_sessions: Close and forget every shell
+- get_or_create_bash_session: The healthy shell for a context, started once when there is none; a shell it replaces is
+  closed, or retired when a command runs in it and the grants only grew
+- close_bash_sessions: Close and forget every shell, the retired ones included
 
 [POS]
 Shell lifecycle for ``LocalExecutor``; the executor keeps the registry and the start locks, this module decides which
@@ -74,14 +78,34 @@ def _grants_signature(grants: tuple[AccessRoot, ...]) -> str:
     return hashlib.blake2s(shape.encode(), digest_size=4).hexdigest()
 
 
+def _keeps_every_grant(new: tuple[AccessRoot, ...], old: tuple[AccessRoot, ...]) -> bool:
+    """Whether ``new`` still grants every directory ``old`` did, writable where it was writable."""
+    granted = {grant.path: grant.writable for grant in new}
+    return all(grant.path in granted and (granted[grant.path] or not grant.writable) for grant in old)
+
+
 def _start_lock(start_locks: WeakValueDictionary[str, asyncio.Lock], identity: str) -> asyncio.Lock:
     """The lock of one run identity's shell; it lives while someone holds or awaits it, so idle identities leave none."""
     return start_locks.get(identity) or start_locks.setdefault(identity, asyncio.Lock())
 
 
+def _retire(retiring: set[asyncio.Task[None]], session: LocalPersistentSession) -> None:
+    """Let ``session`` close behind its running command; the registry keeps the wait so a shutdown can end it."""
+    task = session.retire()
+    retiring.add(task)
+
+    def forget(done: asyncio.Task[None]) -> None:
+        retiring.discard(done)
+        if not done.cancelled() and (error := done.exception()) is not None:
+            logger.warning(f" [LocalExecutor] Failed to close retired session {session.config.session_id}: {error}")
+
+    task.add_done_callback(forget)
+
+
 async def get_or_create_bash_session(
     sessions: dict[str, LocalPersistentSession],
     start_locks: WeakValueDictionary[str, asyncio.Lock],
+    retiring: set[asyncio.Task[None]],
     context: ExecutionContext,
     env: dict[str, str],
     *,
@@ -94,7 +118,9 @@ async def get_or_create_bash_session(
     writable run's under the same session id, and a change of the granted directories starts a new shell. A shell
     the registry drops (its grants changed, or it is gone or unhealthy) is closed first, and the close is not
     abandoned when this caller is cancelled while it waits: a command still queued on it, or still starting its shell,
-    is refused by the closed session and runs on the shell that replaced it (see ``execute_bash``).
+    is refused by the closed session and runs on the shell that replaced it (see ``execute_bash``). The one shell not
+    closed first is a shell with a command in it whose grants the new ones keep (a directory was only added or made
+    writable): it is retired, so that command finishes and nothing queued behind it runs under the old sandbox.
     Callers of one identity pass through ``start_locks`` one at a time, so the check and the start are one step:
     shells started side by side would all but the last be dropped from ``sessions`` while their processes keep
     running, and two callers that both find the shell unhealthy would both restart it. The check never waits for a
@@ -112,8 +138,13 @@ async def get_or_create_bash_session(
 
     async with _start_lock(start_locks, identity):
         for stale_key in [key for key in sessions if key != session_key and key.partition(_GRANTS_MARK)[0] == identity]:
-            logger.info(f" [LocalExecutor] Granted directories changed, closing Bash session: {stale_key}")
-            await sessions.pop(stale_key).close()
+            stale = sessions.pop(stale_key)
+            if stale.in_use and _keeps_every_grant(grants, stale.config.granted_roots):
+                logger.info(f" [LocalExecutor] Granted directories grew, retiring Bash session: {stale_key}")
+                _retire(retiring, stale)
+            else:
+                logger.info(f" [LocalExecutor] Granted directories changed, closing Bash session: {stale_key}")
+                await stale.close()
 
         if session_key in sessions:
             session = sessions[session_key]
@@ -143,8 +174,14 @@ async def get_or_create_bash_session(
         return session
 
 
-async def close_bash_sessions(sessions: dict[str, LocalPersistentSession]) -> None:
-    """Close every shell and forget it; one that fails to close does not keep the others open."""
+async def close_bash_sessions(sessions: dict[str, LocalPersistentSession], retiring: set[asyncio.Task[None]]) -> None:
+    """Close every shell and forget it, a retired one with the command it still runs; one that fails to close does not
+    keep the others open."""
+    if retiring:
+        waiting = list(retiring)
+        for task in waiting:
+            task.cancel()
+        await asyncio.gather(*waiting, return_exceptions=True)
     if not sessions:
         return
     logger.info(f" [LocalExecutor] Cleaning up {len(sessions)} Bash sessions")

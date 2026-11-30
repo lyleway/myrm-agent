@@ -43,20 +43,13 @@ class ComputerToolsMixin(ToolSetupBaseMixin):
             workspace_root = self.declared_allowed_roots[0] if getattr(self, "declared_allowed_roots", ()) else None
             auto_grant = is_sandbox() and is_computer_use_deploy_supported() and not is_local_mode()
             execution_mode = ExecutionMode.background_strict if is_local_mode() else ExecutionMode.background_best_effort
-            run_trust_keys = tuple(getattr(self, "desktop_preapproved_trust_keys", ()) or ())
-            run_fail_fast = bool(getattr(self, "desktop_unattended_fail_fast", False))
             agent_task_id = str(getattr(self, "session_id", None) or getattr(self, "task_id", None) or "").strip()
-            gate = DesktopControlGate(
-                workspace_root=workspace_root,
-                auto_grant=auto_grant,
-                preapproved_trust_keys=run_trust_keys,
-                unattended_fail_fast=run_fail_fast,
-                task_id=agent_task_id,
+            gate = DesktopControlGate(workspace_root=workspace_root, auto_grant=auto_grant, task_id=agent_task_id)
+            config = (
+                ComputerUseConfig(execution_mode=execution_mode, image_constraints=constraints)
+                if constraints
+                else ComputerUseConfig(execution_mode=execution_mode)
             )
-            config_kwargs: dict[str, object] = {"execution_mode": execution_mode}
-            if constraints:
-                config_kwargs["image_constraints"] = constraints
-            config = ComputerUseConfig(**config_kwargs)
             session = create_desktop_session(config=config, permission_callback=gate)
             from app.services.locked_use.unattended import attach_desktop_session
 

@@ -63,6 +63,7 @@ def _pass_the_gates_before_the_reservation(monkeypatch: pytest.MonkeyPatch) -> N
     orchestrator = "app.services.agent.stream_session.orchestrator"
     monkeypatch.setattr(f"{orchestrator}.check_stream_risk", AsyncMock(return_value=None))
     monkeypatch.setattr(f"{orchestrator}.prevalidate_archive_restore_actions", AsyncMock(return_value=None))
+    monkeypatch.setattr(f"{orchestrator}.bind_resumed_agent", AsyncMock(return_value=None))
     monkeypatch.setattr(f"{orchestrator}._count_pending_approvals", AsyncMock(return_value=0))
 
 

@@ -7,6 +7,7 @@ outside. Releasing the pool's resident backends ends the agent process, as an id
 
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -43,6 +44,56 @@ async def _say(
     pool: RuntimePool, prompt: str, workspace: Path, session_id: str = "chat-1"
 ) -> tuple[str, list[RuntimeEvent]]:
     return await run_turn(pool, [], workspace=workspace, prompt=prompt, session_id=session_id)
+
+
+class TestAContinuedSessionIsHeldToAskingToo:
+    """What ``safe`` rests on is checked on every session the agent opens, the ones it gives back included."""
+
+    @pytest.mark.parametrize("agent_args", [["--resume"], ["--load"]])
+    async def test_a_session_given_back_in_a_mode_that_never_asks_is_put_back_in_the_mode_that_asks(
+        self, workspace: Path, state: list[str], agent_args: list[str], caplog: pytest.LogCaptureFixture
+    ) -> None:
+        store = MemorySessionStore()
+        first = make_pool(*agent_args, *state, session_store=store)
+        try:
+            await _say(first, "one", workspace)
+        finally:
+            await first.close_all()
+
+        second = make_pool(*agent_args, *state, session_store=store, reported_mode="yolo")
+        try:
+            with caplog.at_level(logging.WARNING):
+                text, events = await _say(second, "/mode", workspace)
+        finally:
+            await second.close_all()
+
+        assert text == "[mode] default"
+        assert continuity_notices(events) == []
+        assert "acp_session_mode_reset name=mock from=yolo to=default" in caplog.text
+
+    @pytest.mark.parametrize("agent_args", [["--resume"], ["--load"]])
+    async def test_a_session_given_back_in_a_mode_the_agent_will_not_leave_ends_the_turn(
+        self, workspace: Path, state: list[str], agent_args: list[str]
+    ) -> None:
+        store = MemorySessionStore()
+        first = make_pool(*agent_args, *state, session_store=store)
+        try:
+            await _say(first, "one", workspace)
+        finally:
+            await first.close_all()
+
+        second = make_pool(*agent_args, *state, "--keep-mode", session_store=store, reported_mode="yolo")
+        try:
+            text, events = await _say(second, "/history", workspace)
+        finally:
+            await second.close_all()
+
+        errors = [event.data["error"] for event in events if event.type is RuntimeEventType.ERROR]
+        assert text == ""
+        assert [error.message for error in errors] == [  # type: ignore[attr-defined]
+            "Agent 'mock' failed: RuntimeError: Agent 'mock' reports session mode 'yolo', in which it need not ask the "
+            "host, and could not be put in 'default': Invalid params"
+        ]
 
 
 class TestContinuingAConversation:

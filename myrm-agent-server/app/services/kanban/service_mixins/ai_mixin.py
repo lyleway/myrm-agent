@@ -41,7 +41,7 @@ from app.services.kanban.specify import (
 )
 
 if TYPE_CHECKING:
-    from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskPriority, TaskStatus
+    from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode, KanbanTask, TaskPriority, TaskStatus
 
 
 class KanbanAiWorkflowMixin(KanbanServiceCore):
@@ -68,6 +68,9 @@ class KanbanAiWorkflowMixin(KanbanServiceCore):
             goal_max_turns: int | None = None,
             require_approval: bool = False,
             metadata_patch: dict[str, object] | None = None,
+            external_agent: str | None = None,
+            extra_repos: list[str] | None = None,
+            external_permission_mode: ExternalPermissionMode = "safe",
         ) -> KanbanTask: ...
 
     async def specify_task(

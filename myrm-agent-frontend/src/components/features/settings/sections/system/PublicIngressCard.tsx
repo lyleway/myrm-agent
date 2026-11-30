@@ -3,12 +3,13 @@
 /**
  * [INPUT]
  * - @/store/useConfigStore (POS: Client config store holding the public ingress base URL)
- * - @/services/remoteAccess::remoteAccessService (POS: Tunnel status and start/stop, pairing token, E2EE public key)
+ * - @/services/remoteAccess::remoteAccessService (POS: Tunnel status and start/stop, pairing token)
  * - @/services/system::systemService (POS: Ingress URL lookup and ingress health probe)
  * - @/services/webui-auth::fetchWebuiProtection (POS: Live WebUI password-protection state from the server)
  * - @/lib/deploy-mode::getDocsUrl, isTauriRuntime (POS: Runtime detection and docs URL helper)
- * - @/lib/mobileRemote::buildMobileHubUrl (POS: Mobile Hub link carrying the pair path, tunnel origin and E2EE key)
- * - @/lib/e2ee/client::E2EE_ALGORITHM, @/lib/e2ee/fingerprint::computeE2EEFingerprintFromB64 (POS: E2EE details)
+ * - @/lib/mobileRemote::buildMobileHubUrl (POS: Absolute Mobile Hub link for an issued path)
+ * - @/lib/urlFragment::fragmentParamOf (POS: The desktop key the issued link carries in its fragment)
+ * - @/lib/e2ee/protocol::E2EE_ALGORITHM, @/lib/e2ee/fingerprint::computeE2EEFingerprintFromB64 (POS: E2EE details)
  * - @/lib/utils/urlUtils::isValidPublicIngressBaseUrl (POS: HTTPS-only check for the ingress address)
  * - @/hooks/pwa/usePWAInstall (POS: PWA install prompt state)
  *
@@ -21,15 +22,16 @@
  * browser trusts the server's live answer, the desktop shell the stored setting.
  */
 
-import { memo, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { IconGlobe } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { usePWAInstall } from '@/hooks/pwa/usePWAInstall';
 import { getDocsUrl, isTauriRuntime } from '@/lib/deploy-mode';
-import { E2EE_ALGORITHM } from '@/lib/e2ee/client';
+import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { computeE2EEFingerprintFromB64 } from '@/lib/e2ee/fingerprint';
 import { buildMobileHubUrl } from '@/lib/mobileRemote';
+import { fragmentParamOf } from '@/lib/urlFragment';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';
 import { toast } from '@/lib/utils/toast';
 import { isValidPublicIngressBaseUrl } from '@/lib/utils/urlUtils';
@@ -56,11 +58,12 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus | null>(null);
   const [tunnelBusy, setTunnelBusy] = useState(false);
   const [mobileHubUrl, setMobileHubUrl] = useState('');
-  const [e2eePublicKeyB64, setE2eePublicKeyB64] = useState<string | null>(null);
   const localeIsZh = locale.startsWith('zh');
   const passwordProtectionEnabled = isTauriRuntime() ? requirePassword : (serverRequirePassword ?? requirePassword);
   const docsTunnelUrl = getDocsUrl('/guides/tunnel', locale);
   const mobileHubQrSrc = mobileHubUrl ? `/webui/qrcode.png?url=${encodeURIComponent(mobileHubUrl)}` : '';
+  // The link is the one place that names the key the phone will encrypt to, so the fingerprint shown is the link's.
+  const e2eePublicKeyB64 = useMemo(() => fragmentParamOf(mobileHubUrl, 'e2ee') ?? null, [mobileHubUrl]);
 
   useEffect(() => {
     if (isTauriRuntime()) {
@@ -141,22 +144,20 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     }
   };
 
+  // The desktop knows which address a phone can reach (relay, tunnel or ingress) and answers with the whole link;
+  // without one the link is built on the address this page was opened from.
+  const issueHubUrl = useCallback(async (): Promise<string> => {
+    const issued = await remoteAccessService.createPairingToken();
+    return (
+      issued.mobileUrl ||
+      buildMobileHubUrl(issued.mobilePath, tunnelStatus?.publicUrl ?? '', publicIngressBaseUrl ?? '')
+    );
+  }, [tunnelStatus?.publicUrl, publicIngressBaseUrl]);
+
   const handleShareMobileLink = async () => {
     try {
-      const [{ mobilePath }, e2eeKey] = await Promise.all([
-        remoteAccessService.createPairingToken(),
-        tunnelStatus?.state === 'running' ? remoteAccessService.getE2EEPublicKey() : Promise.resolve(null),
-      ]);
-      const hubUrl = buildMobileHubUrl(
-        mobilePath,
-        tunnelStatus?.publicUrl ?? '',
-        publicIngressBaseUrl ?? '',
-        e2eeKey?.publicKeyB64,
-      );
+      const hubUrl = await issueHubUrl();
       setMobileHubUrl(hubUrl);
-      if (e2eeKey?.publicKeyB64) {
-        setE2eePublicKeyB64(e2eeKey.publicKeyB64);
-      }
       writeToClipboard(hubUrl);
       toast.success(t('access.tunnel.shareCopied'));
     } catch {
@@ -169,30 +170,17 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
       return;
     }
     let cancelled = false;
-    void remoteAccessService.createPairingToken().then(async ({ mobilePath }) => {
-      if (cancelled) {
-        return;
-      }
-      let serverKey: string | undefined;
-      if (tunnelStatus?.state === 'running') {
-        try {
-          const keyPayload = await remoteAccessService.getE2EEPublicKey();
-          serverKey = keyPayload.publicKeyB64;
-        } catch {
-          serverKey = undefined;
+    issueHubUrl()
+      .then((hubUrl) => {
+        if (!cancelled) {
+          setMobileHubUrl(hubUrl);
         }
-      }
-      if (serverKey) {
-        setE2eePublicKeyB64(serverKey);
-      }
-      setMobileHubUrl(
-        buildMobileHubUrl(mobilePath, tunnelStatus.publicUrl ?? '', publicIngressBaseUrl ?? '', serverKey),
-      );
-    });
+      })
+      .catch((error: unknown) => console.warn('Failed to issue the mobile link:', error));
     return () => {
       cancelled = true;
     };
-  }, [passwordProtectionEnabled, tunnelStatus?.state, tunnelStatus?.publicUrl, publicIngressBaseUrl, mobileHubUrl]);
+  }, [passwordProtectionEnabled, tunnelStatus?.state, mobileHubUrl, issueHubUrl]);
 
   return (
     <div id="public-ingress" className="p-6 rounded-2xl bg-card border border-border space-y-4">

@@ -11,7 +11,9 @@ Reference: bytedance/agentkit-samples skills/byted-web-search/scripts/web_search
 - VolcengineDoubaoSearch: native search client for slug volcengine_doubao
 
 [POS]
-Native search provider adapter alongside rest_search.py (not a separate toolkit).
+Native search provider adapter alongside rest_search.py (not a separate toolkit). The service reports most failures
+in an error envelope under HTTP 200, so an envelope that says the key is unknown is the one answer that turns the key
+away without a 401 or 403; it surfaces as a ``SearchConfigError`` like every other refused key.
 """
 
 from __future__ import annotations
@@ -27,11 +29,12 @@ from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
     build_search_error_context,
 )
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError
+from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError, SearchConfigError
 
 logger = logging.getLogger(__name__)
 
 _API_KEY_URL = "https://open.feedcoopapi.com/search_api/web_search"
+_KEY_REJECTED_CODE = "invalid_api_key"
 _TRAFFIC_TAG_HEADER = "X-Traffic-Tag"
 _TRAFFIC_TAG_VALUE = "myrm_web_search"
 _MAX_WEB_COUNT = 50
@@ -134,6 +137,7 @@ class VolcengineDoubaoSearch:
                 attempt_index=0,
                 error_code=str(response.status_code),
             )
+            ctx = replace(ctx, status_code=response.status_code)
             raise SearchAPIError(
                 f"Volcengine search failed with HTTP {response.status_code}",
                 context=ctx,
@@ -167,6 +171,8 @@ class VolcengineDoubaoSearch:
         if isinstance(error, dict):
             code = str(error.get("Code", ""))
             message = str(error.get("Message", ""))
+            if code == _KEY_REJECTED_CODE:
+                raise SearchConfigError.key_rejected("volcengine_doubao")
             ctx = build_search_error_context(
                 Exception(f"API Error [{code}]: {message}"),
                 query=str(body.get("Query", "")),

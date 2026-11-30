@@ -21,6 +21,7 @@ import pytest
 from myrm_agent_harness.toolkits.mcp.oauth import (
     MCPOAuthConfig,
     MCPOAuthProvider,
+    MCPOAuthRefreshFailure,
     MCPOAuthToken,
     build_authorization_url,
     generate_pkce_pair,
@@ -204,7 +205,7 @@ class TestMCPOAuthProvider:
         store.get_token = AsyncMock(return_value=None)
         store.save_token = AsyncMock()
         store.delete_token = AsyncMock()
-        store.refresh_token_exchange = AsyncMock(return_value=None)
+        store.refresh_token_exchange = AsyncMock(return_value=MCPOAuthRefreshFailure("transient"))
         return store
 
     @pytest.fixture
@@ -272,7 +273,7 @@ class TestMCPOAuthProvider:
         mock_store.refresh_token_exchange.assert_called_once_with("test-mcp", oauth_config, "refresh-xyz")
 
     @pytest.mark.asyncio
-    async def test_expired_token_with_refresh_failure_deletes(
+    async def test_expired_token_with_rejected_refresh_deletes(
         self, provider: MCPOAuthProvider, mock_store: AsyncMock
     ) -> None:
         expired_token = MCPOAuthToken(
@@ -281,23 +282,7 @@ class TestMCPOAuthProvider:
             expires_at=time.time() - 100,
         )
         mock_store.get_token.return_value = expired_token
-        mock_store.refresh_token_exchange.return_value = None
-
-        headers = await provider.get_auth_headers("test-mcp", "https://mcp.example.com")
-        assert headers == {}
-        mock_store.delete_token.assert_called_once_with("test-mcp")
-
-    @pytest.mark.asyncio
-    async def test_refresh_exception_returns_empty_and_deletes(
-        self, provider: MCPOAuthProvider, mock_store: AsyncMock
-    ) -> None:
-        expired_token = MCPOAuthToken(
-            access_token="expired",
-            refresh_token="crash-refresh",
-            expires_at=time.time() - 100,
-        )
-        mock_store.get_token.return_value = expired_token
-        mock_store.refresh_token_exchange.side_effect = RuntimeError("network error")
+        mock_store.refresh_token_exchange.return_value = MCPOAuthRefreshFailure("terminal", "invalid_grant")
 
         headers = await provider.get_auth_headers("test-mcp", "https://mcp.example.com")
         assert headers == {}

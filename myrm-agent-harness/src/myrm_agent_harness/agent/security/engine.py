@@ -4,23 +4,22 @@
   PermissionRuleset, SecurityConfig (its restrictions: the layers judged beside the ruleset)
   approval_reason::ApprovalReasonCode, CodedReason (POS: the unlisted-domain ASK carries a stable code)
   core.security.domain_match::host_matches (POS: one reading of the domain entries of a network list)
-  judged_paths::judged_file_paths (POS: every file a file tool may open: the typed ones and the respelling of a read)
+  judged_paths::judged_file_paths, contained_read_paths (POS: every file a file tool may open: the typed ones and the respelling of a read; the files a tool of another permission opens)
   path_rules::ACTION_SEVERITY, PATH_CHECKED_PERMISSIONS, canonical_forms, check_tool_path_policy (POS: the zone verdict and the canonical places of a call's files)
   core.security.path::FOLDS_CASE (POS: whether the host's default volumes ignore case; a refusing or asking file rule then covers any casing)
   core.security.tool_registry::URL_BEARING_PERMISSIONS, url_arg_error, url_arg_hosts (POS: the tools that take URLs, the canonical hosts of the URLs it names, and why a URL has no canonical form)
 
 [OUTPUT]
 - evaluate(): resolve action for a (permission, target) pair via last-match-wins
-- evaluate_tool_call(): deterministic evaluation (Layers 1–5)
-  (capability → shell_command_analyzer → command_denylist → URL scheme check → URL syntax check
-   → domain blocklist → domain HITL → path_policy → target-aware ruleset and restriction layers → risk_classifier fallback).
-  A URL with no canonical form is denied before any list reads its host; the blocklist and the rule targets
-  cover every URL a network tool names; a domain outside the allowlist asks only when the browser navigates there,
-  with a CodedReason.
-  A command-bearing tool is judged command by command (see command_rules.py) when a
-  pattern rule could tell the commands of the line apart. A file is judged by the rules that name a place as typed
-  and where it lies, so no spelling of it dodges them. The ruleset and each restriction layer are judged on their
-  own and the strictest verdict stands, so no layer can loosen another.
+- evaluate_tool_call(): deterministic evaluation (Layers 1–5): capability → shell_command_analyzer → command_denylist
+  → URL scheme check → URL syntax check → domain blocklist → domain HITL → path_policy → target-aware ruleset and
+  restriction layers → risk_classifier fallback. A URL with no canonical form is denied before any list reads its
+  host; the blocklist and the rule targets cover every URL a network tool names; a domain outside the allowlist asks
+  only when the browser navigates there, with a CodedReason. A command-bearing tool is judged command by command (see
+  command_rules.py) when a pattern rule could tell the commands of the line apart. A file is judged by the rules that
+  name a place as typed and where it lies, so no spelling of it dodges them; a tool that opens a file under another
+  permission (the wiki ingestion of a path) is also judged as the ``file_read`` of that file. The ruleset and each
+  restriction layer are judged on their own and the strictest verdict stands, so no layer can loosen another.
 - check_capability(): test (permission, target) against a CapabilitySet
 - merge(): combine multiple rulesets
 - extract_url_domains(): the hostnames of a browser navigation, which the person can approve per domain
@@ -42,7 +41,7 @@ from myrm_agent_harness.agent.security.command_rules import (
     command_text,
     judge_command,
 )
-from myrm_agent_harness.agent.security.judged_paths import judged_file_paths
+from myrm_agent_harness.agent.security.judged_paths import contained_read_paths, judged_file_paths
 from myrm_agent_harness.agent.security.path_rules import (
     ACTION_SEVERITY,
     PATH_CHECKED_PERMISSIONS,
@@ -257,6 +256,21 @@ def _ruleset_decisions(
     return decisions
 
 
+def _layer_decisions(
+    permission: str,
+    targets: tuple[str, ...],
+    places: tuple[str, ...],
+    config: SecurityConfig,
+    tool_name: str | None,
+) -> list[tuple[PermissionAction, bool]]:
+    """What the ruleset and each restriction layer say, each judged on its own so that none loosens another."""
+    return [
+        decision
+        for ruleset in (config.ruleset, *config.restrictions)
+        for decision in _ruleset_decisions(permission, targets, places, ruleset, tool_name)
+    ]
+
+
 def evaluate_tool_call(
     permission: str,
     tool_input: dict[str, object],
@@ -278,15 +292,17 @@ def evaluate_tool_call(
     enabling per-MCP-tool rules in the permission ruleset.
 
     Evaluation order:
-    1. Capability Fence → not granted → DENY
+    1. Capability Fence → not granted → DENY (``file_read`` too, for a file the tool opens under its own permission)
     2a. Shell Command Analyzer → BLOCK → DENY, ESCALATE → ASK
     2a.5. Command Denylist → user-defined fnmatch globs → DENY (YOLO-proof)
     2b. URL Scheme Check → non-http(s) → DENY
     2b2. Domain Blocklist → any URL of a network tool on the blocklist → DENY
     2c. Domain HITL → browser navigation to a domain not in the allowlist → ASK (when enabled)
-    3. Path Policy → forbidden/allowed/workspace check (file_read/file_write); a shell command's write to a protected instruction file → ASK
+    3. Path Policy → forbidden/allowed/workspace check (file_read/file_write, and the file a wiki ingestion opens);
+       a shell command's write to a protected instruction file → ASK
     4. Permission ruleset and each restriction layer with target resolution → last-match-wins within each; a file
-       is judged as typed and where it lies (``canonical_forms``), the strictest verdict standing
+       is judged as typed and where it lies (``canonical_forms``), the strictest verdict standing; the rules of
+       ``file_read`` judge the file a wiki ingestion opens
     5. Risk classifier fallback → SAFE shell commands → ALLOW (shell_exec/code_interpreter)
     6. Fallback → ASK
 
@@ -299,6 +315,11 @@ def evaluate_tool_call(
 
     if not check_capability(permission, "*", config.capabilities):
         return PermissionAction.DENY, f"Capability not granted: {permission}"
+
+    # A tool that opens a file under its own permission is also the ``file_read`` of that file.
+    reads = contained_read_paths(tool_name, tool_input)
+    if reads and not check_capability("file_read", "*", config.capabilities):
+        return PermissionAction.DENY, "Capability not granted: file_read"
 
     threat_action, threat_reason = check_shell_threats(permission, tool_input)
     if threat_action is not None:
@@ -324,11 +345,9 @@ def evaluate_tool_call(
     # A rule that names a place matches the text it is given, yet a call can type one file in many ways, so the
     # rules judge where the file lies too. A blanket rule names no place and has already judged the typed text.
     places = canonical_forms(targets, workspace_root) if permission in PATH_CHECKED_PERMISSIONS else ()
-    decisions = [
-        decision
-        for ruleset in (config.ruleset, *config.restrictions)
-        for decision in _ruleset_decisions(permission, targets, places, ruleset, tool_name)
-    ]
+    decisions = _layer_decisions(permission, targets, places, config, tool_name)
+    if reads:
+        decisions += _layer_decisions("file_read", tuple(reads), canonical_forms(reads, workspace_root), config, None)
     result_action = max((action for action, _ in decisions), key=ACTION_SEVERITY.__getitem__)
     # The classifier may relax an ASK only when every verdict at that severity leaves it room to: an ASK from a
     # pattern rule never does, whichever ruleset it came from.
@@ -346,11 +365,8 @@ def evaluate_tool_call(
         if domain_action is not None:
             return domain_action, domain_reason
 
-    path_verdict = check_tool_path_policy(permission, tool_input, config, workspace_root)
-    if path_verdict is not None and path_verdict[0] in (
-        PermissionAction.DENY,
-        PermissionAction.ASK,
-    ):
+    path_verdict = check_tool_path_policy(permission, tool_input, config, workspace_root, tool_name=tool_name)
+    if path_verdict is not None and path_verdict[0] in (PermissionAction.DENY, PermissionAction.ASK):
         return path_verdict
 
     if result_action == PermissionAction.ASK and classifier_may_allow and permission in COMMAND_BEARING_PERMISSIONS:

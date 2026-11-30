@@ -3,11 +3,12 @@
 [INPUT]
 - layout: lexical_layout / require_resolved_layout (POS: proof that the repository git would use is the directory's own)
 - query: GitHardeningError / query_git (POS: one short ``git config`` listing per hardened command)
+- network: network_config (POS: the overrides that open a user-started command's transports and restore the user's credential helpers)
 
 [OUTPUT]
 - HARDENED_GIT_CONFIG: ``-c`` overrides that switch off the programs git and git-lfs take from fixed configuration keys, the network and signing
 - HARDENED_GIT_ENV: environment for commands that write the tree, so a credential request fails instead of prompting
-- hardened_git_argv / hardened_git_argv_async: full ``git`` argv for one command in one repository
+- hardened_git_argv / hardened_git_argv_async: full ``git`` argv for one command in one repository; ``transports`` opens the named ones for a command the user started
 - require_own_repository: refuse, before the caller writes anything of its own, a directory no hardened command could run in
 
 [POS]
@@ -20,10 +21,11 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
 
 from .layout import LexicalLayout, lexical_layout, require_resolved_layout
+from .network import network_config
 from .query import GitHardeningError, query_git
 
 _TRANSPORTS = ("file", "ssh", "http", "https", "git", "ext")
@@ -172,11 +174,15 @@ def hardened_git_argv(
     repo_dir: str | os.PathLike[str],
     env: Mapping[str, str] | None = None,
     config: Sequence[str] = (),
+    transports: Collection[str] = (),
 ) -> list[str]:
     """Full ``git`` argv running *args* (a subcommand and its arguments) in *repo_dir* with every repository-selected
     program and every transport switched off.
 
     *config* carries the caller's own ``key=value`` settings (a commit identity); it cannot override a hardened key.
+    *transports* is for a command the user started that must reach a remote: it opens just those transports (see
+    ``network``) and costs one more short ``git config`` query. Raises ``ValueError`` for a transport ``network``
+    does not offer.
     Costs one short ``git config`` query unless the subcommand only reads objects (a submodule checkout, a repository
     that sets ``core.worktree`` or a bare repository costs one ``git rev-parse`` more). Raises ``GitHardeningError``
     (an ``OSError``) when the repository's configuration cannot be neutralised or the repository is not the
@@ -189,9 +195,10 @@ def hardened_git_argv(
         if not separator or key in _HARDENED_KEYS:
             raise ValueError(f"config must be a key=value that is not hardened: {item!r}")
     directory = os.path.realpath(os.fspath(repo_dir))
+    fixed = network_config(HARDENED_GIT_CONFIG, transports, directory, env) if transports else HARDENED_GIT_CONFIG
     program_overrides = [] if args[0] in _OBJECT_READ_SUBCOMMANDS else _program_overrides(args, directory, env)
     argv = ["git"]
-    for override in (*HARDENED_GIT_CONFIG, *program_overrides, *config):
+    for override in (*fixed, *program_overrides, *config):
         argv.extend(("-c", override))
     argv.extend(("-C", directory))
     argv.append(args[0])
@@ -206,9 +213,12 @@ async def hardened_git_argv_async(
     repo_dir: str | os.PathLike[str],
     env: Mapping[str, str] | None = None,
     config: Sequence[str] = (),
+    transports: Collection[str] = (),
 ) -> list[str]:
     """``hardened_git_argv`` without blocking the event loop."""
-    return await asyncio.to_thread(hardened_git_argv, args, repo_dir=repo_dir, env=env, config=config)
+    return await asyncio.to_thread(
+        hardened_git_argv, args, repo_dir=repo_dir, env=env, config=config, transports=transports
+    )
 
 
 def require_own_repository(repo_dir: str | os.PathLike[str], *, env: Mapping[str, str] | None = None) -> None:

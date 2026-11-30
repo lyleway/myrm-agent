@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -18,9 +19,19 @@ from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig, mcp_config_to_runtime_dict
 
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+
+class _Provider:
+    """An MCP auth provider; the proxy service only has to carry it."""
+
+    async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
+        return {"Authorization": "Bearer live"}
+
 
 @pytest.fixture(autouse=True)
-def _clear_skill_registry() -> None:
+def _clear_skill_registry() -> Iterator[None]:
     skill_registry.clear()
     get_cache_buckets().clear()
     yield
@@ -356,24 +367,22 @@ class TestMCPSkillProxyServiceInvoke:
         assert len(configs) == 1
         assert isinstance(configs[0], MCPConfig)
 
+        assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [MCPConfig(name="test-server", type="stdio", command="echo")]
         configs_model = service._convert_skill_meta_config(mcp_skill_meta)
         assert configs_model[0].command == "echo"
 
-    def test_convert_skill_meta_config_keeps_injected_auth_headers(self, mcp_skill_meta: SkillMetadata) -> None:
-        """OAuth headers injected at connect time ride in the runtime dict and must survive the rebuild for PTC."""
-        source = MCPConfig(name="test-server", type="stdio", command="echo")
-        source._injected_auth_headers = {"Authorization": "Bearer tok"}  # type: ignore[attr-defined]
+    def test_convert_skill_meta_config_keeps_the_auth_provider(self, mcp_skill_meta: SkillMetadata) -> None:
+        """A pooled session asks the provider as its requests go out, so the provider must survive the rebuild for PTC."""
+        provider = _Provider()
+        source = MCPConfig(name="test-server", type="sse", url="https://mcp.example/sse", auth_provider=provider)
+        object.__setattr__(source, "_injected_auth_headers", {"Authorization": "Bearer stale"})
+        assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [mcp_config_to_runtime_dict(source)]
 
         rebuilt = MCPSkillProxyService()._convert_skill_meta_config(mcp_skill_meta)[0]
 
-        assert rebuilt.command == "echo"
-        assert rebuilt._injected_auth_headers == {"Authorization": "Bearer tok"}  # type: ignore[attr-defined]
-
-    def test_convert_skill_meta_config_without_injected_headers_adds_none(self, mcp_skill_meta: SkillMetadata) -> None:
-        rebuilt = MCPSkillProxyService()._convert_skill_meta_config(mcp_skill_meta)[0]
-
+        assert rebuilt.auth_provider is provider
         assert not hasattr(rebuilt, "_injected_auth_headers")
 
     def test_convert_skill_meta_config_missing_raises(self) -> None:

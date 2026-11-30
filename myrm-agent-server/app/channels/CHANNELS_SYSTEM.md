@@ -192,13 +192,13 @@ wechat_d4e5f6   ← 额外实例 2
 
 `downgrade_components()` 在发送前自动转换渠道不支持的交互组件与媒体为纯文本 fallback：
 
-1. **能力检测**：读取 `ChannelCapabilities`（`buttons` / `quick_replies` / `select_menus` / `media` / `file_upload`）
+1. **能力检测**：读取 `ChannelCapabilities`（`buttons` / `quick_replies` / `select_menus` / `media` / `file_upload` / `spoken`）
 2. **按行降级**：
-   - `ActionButton` → 有 `url` 时为 `"• {label} → {url}"`；只有 `action_id` 的按钮没有文字等价物（没有任何处理器会解析由回调 id 推出的命令），整个按钮省略；要给文字渠道留可输入的替代，用显式的 `QuickReply(required=True)`
+   - `ActionButton` → 有 `url` 时为 `"• {label} → {url}"`；只有 `action_id` 的按钮没有文字等价物（没有任何处理器会解析由回调 id 推出的命令），整个按钮省略；要给文字渠道留可输入的替代，用显式的 `QuickReply(required=True)`。正文被朗读的渠道（`spoken`，语音通话）也不写链接：链接会被逐字符念出来，链接按钮按没有文字等价物处理，整个省略，也不记系统链接；同一行里的选择菜单照常写成选项行
    - `SelectMenu` → `"• {placeholder}: option1, option2, ..."`
    - `QuickReply` (required=True) → `"1 {label}\n2 {label2}\n\n↩ 回复数字选择"`（英文说明为 `↩ Reply with a number to select`）
    - `QuickReply` (required=False) → 静默丢弃（避免杂乱）
-   - 媒体（渠道不支持 `media`）与文档（渠道不支持 `file_upload`）→ 有 `url` 时追加 `"[Image: {url}]"` 形式的文字行（类型名取 `MediaType` 的值并首字母大写），只有本地路径时追加「未发送附件」提示（`attachment_omitted_note`），两者都没有的直接去掉
+   - 媒体（渠道不支持 `media`）与文档（渠道不支持 `file_upload`）→ 有 `url` 时追加 `"[Image: {url}]"` 形式的文字行（类型名取 `MediaType` 的值并首字母大写），只有本地路径时追加「未发送附件」提示（`attachment_omitted_note`），两者都没有的直接去掉；正文被朗读的渠道（`spoken`）连媒体的地址也不写，有 `url` 的媒体同样只追加「未发送附件」提示，提示里的名称取文件名，没有文件名则取类型名，不取 `url`
 3. **国际化**：通过 `get_locale_from_metadata()` 归一化 locale（中文区分 `zh-CN` 与 `zh-TW`），catalog 渲染按引擎回退链取文案（`zh-TW` → `zh` → `zh-Hant` → `zh-CN` → `en`，随捆绑目录落到 `zh-CN`；默认 en，业务层经 `metadata["locale"]` 注入）
 4. **日志记录**：INFO级别记录降级事件，格式：`Downgrading components/media for channel 'whatsapp': buttons, quick_replies(2) → text fallback`（被降级的媒体计为 `media(N)`）
 5. **文本追加**：将 fallback 文本追加到 `msg.content` 末尾，用 `\n\n` 分隔；写进正文的链接按钮的链接（选择菜单与按钮同行时，也记其中按钮的链接）另记在出站元数据 `metadata[METADATA_SYSTEM_LINKS_KEY]`（`types/components.py`；此前已记的保留并合并）。它们是系统自己的链接而不是回复引用的出处，出站内容门（§7.5）据此不探测，「在网页继续」按钮降成的文字链接因此不会被标成死链
@@ -455,6 +455,7 @@ MessageBus 出站管线（队列 publish_outbound 与直发 send_now 共用同�
 - 渠道 `send()` 只有正常返回才算送达，任何失败必须抛 `ChannelSendError`，不得吞错返回 `None`。
 - 渠道能力 `message_ids`（默认 True）声明是否回传平台消息 id：True 的渠道对含文本的消息返回 `None` 视为未确认（`DeliveryUnconfirmedError`，进入 DLQ，不重试）；纯媒体消息豁免（Slack/Telegram/MSTeams 此时合法返回 `None`）；不回传 id 的渠道声明 `message_ids=False`，`None` 即成功。声明为 False 的有 DingTalk、IRC、VoiceCall、WeChat iLink、WeChat 公众号、企业微信智能机器人、企业微信应用、Webhook。
 - 部分送达：平台已接收文本但附件失败时抛 `ChannelSendError(accepted=True, failed_attachments=(…))`；总线不重试、不整条重放，仅把失败附件落 DLQ（`undelivered_part`），并向收件人发一条本地化说明（`partial_failure_note`）。`send_now` 仍向调用方抛出该异常。
+- 死信重投（`outbound_failure.py`）：DLQ 记录的 `retry_count` 是已经重投的次数。重投经 `_dlq_enqueue` 回到出站队列时，在消息 metadata 的 `_dlq_replays` 上加 1；重投再失败生成的新记录据此续数，所以默认依次等 5 分钟、1 小时、6 小时各重投一次（共 3 次，`max_retries`），仍失败即为永久失败：记 `retry_count=max_retries` 并触发一次 `on_permanent_failure`，此后不再自动重投。对永久失败记录手动重试只做一次尝试，再失败会重新通知。
 - Provider 发送规则（完整表见 `providers/_ARCH.md`）：先发文本再逐个发附件，一个附件失败不阻塞其余（`attempt_attachments` / `deliver_attachments`，LINE 单次请求且媒体在前）；失败汇总为一次 `ChannelSendError.for_attachments`，已有内容送达则 `accepted=True` 并具名 `failed_attachments`，否则按失败性质决定重试。仅"重试不可能改变结果"的失败判永久（类型不支持、本地文件缺失或为空、无可用来源、平台校验拒绝；`ChannelSendError.from_http_status` 对 4xx 同理），URL 下载失败与网络错误按临时失败重试。附件不得静默丢弃；永久失败由总线剥离媒体并发本地化说明。`tests/channels/providers/test_send_contract.py` 以 AST 守卫 `message_ids` 声明与 `send()` 内不吞错。
 - 多段文本：逐段单独成请求的 Provider 经 `deliver_chunks` 投递，首段失败由总线重试整条，后续段单独重试，仍失败则以 `ChannelSendError.for_text_chunks`（`accepted=True`）上报部分送达，已送达的段不会被重发；`tests/channels/providers/test_chunk_delivery_contract.py` 要求渲染出多段的 Provider 文件调用该函数，并禁止在遍历渲染或分片结果的循环里 `await`（不得另写手写投递路径），各发送路径的行为由 Provider 自己的投递测试固定。
 - 渲染出口：`renderer._format` 在把文本交给各渠道转换器之前清洗一次（`text_utils.scrub_unsendable_chars`）：去掉 NUL（转换器用它分隔代码块占位符），相邻的高、低代理码点合成它们编码的字符，落单的代理码点换成 U+FFFD；落单的代理码点编码不成 UTF-8 或 UTF-16，会让按字节或按 UTF-16 度量长度的分片代码（Telegram、飞书）抛 `UnicodeEncodeError`。占位符策略在渲染之前度量回复，`utf16_len` 对代理码点同样容错。Telegram 富文本分片 `split_markdown_rich` 不产生纯空白段，空文本得到空列表，`_try_send_rich` 无段可发时返回 `None`，调用方走 HTML 路径；Slack 的 `md_to_slack_mrkdwn` 按 CommonMark 读围栏（3 到 10 个反引号开启，不短于开启长度的裸反引号行关闭，波浪线围栏不当作代码块），围栏内的文本原样保留。
@@ -470,7 +471,7 @@ MessageBus 出站管线（队列 publish_outbound 与直发 send_now 共用同�
 
 **出站敏感附件闸**：附件来源（交付物扫描、工具产物、Agent 回复）都不检查文件是什么，IM 聊天又没有确认环节，所以 `prepare_outbound` 的第一步 `withhold_sensitive_attachments`（`core/outbound_attachment_guard.py`）拒发密钥/凭据类本地文件：复用 harness `is_sensitive_file`（大小写不敏感、fail-closed），同时检查符号链接目标；`.key` 仅在文件是 ZIP（Keynote）时放行；系统生成的 `ephemeral` 临时文件与 URL 附件不检查。被拦附件从消息中移除，正文追加本地化说明（`attachment_withheld_note`，中英两语），WARNING 日志只记录文件名。它是安全带而非分类器：按文件名匹配，改名后的密钥会漏过；`config.json`、`*.db` 等误伤按 fail-closed 接受。闸在能力降级之前，收件人看到的是真实原因而非"不支持附件"。
 
-**网页接力按钮（「在网页继续」）**：非 web 渠道的回复在送出前由路由器的投递段（`RouterDeliveryMixin._deliver_agent_result` → `_attach_web_handoff`）追加一个 `web:continue_chat` 链接按钮，指向这条回复所属的聊天（`{公网地址}/{聊天 id}`；公网地址取自 `resolve_public_link_base()`，在线隧道优先，其次公网 Ingress，两者都没有就不挂按钮；挂载出错只记 DEBUG，不阻塞回复）。聊天 id 只认回复自己带的 `metadata[METADATA_STORED_CHAT_KEY]`（`types/session.py`）：只有回合知道它跑在哪个会话（别名路由到的智能体、续跑审批所属的会话），路由器不推断。写入方是产出回复的一方：执行器的流式回复（`execute_finalize`）、回合有了聊天之后的失败回复（`execute_errors.in_stored_chat`）、没有消息问起的跟进回复（`deliver_followup`；唤醒回合的回复经 `ChannelWakeReplyReturner` 走它，回合先落库再交出回复，落库出错只记日志，回复照常送出，按钮仍指向该唤醒回合的聊天）。FAQ 命中的回答与回合在有聊天之前就失败的回复没有聊天可指，不带按钮，入站消息只决定按钮的语言。按钮与其他组件一样经 `prepare_outbound`：渠道不支持按钮就降成正文里的文字链接（记为系统链接，见 §3.3 与 §7.5）；占位消息被替换时按钮随编辑一起送出（见上文占位符编辑）。不经路由器的发送方——`/btw` 后台任务完成通知（`btw_notifier`）、目标终态通知（`goal_terminal_notifier`）、cron 交付物（`channel_deliverables`）——各自调用同一个 `resolve_web_handoff_components` 挂按钮。
+**网页接力按钮（「在网页继续」）**：非 web 渠道的回复在送出前由路由器的投递段（`RouterDeliveryMixin._deliver_agent_result` → `_attach_web_handoff`）追加一个 `web:continue_chat` 链接按钮，指向这条回复所属的聊天（`{公网地址}/{聊天 id}`；公网地址取自 `resolve_public_link_base()`，在线隧道优先，其次公网 Ingress，两者都没有就不挂按钮；挂载出错只记 DEBUG，不阻塞回复）。聊天 id 只认回复自己带的 `metadata[METADATA_STORED_CHAT_KEY]`（`types/session.py`）：只有回合知道它跑在哪个会话（别名路由到的智能体、续跑审批所属的会话），路由器不推断。写入方是产出回复的一方：执行器的流式回复（`execute_finalize`）、回合有了聊天之后的失败回复（`execute_errors.in_stored_chat`）、没有消息问起的跟进回复（`deliver_followup`；唤醒回合的回复经 `ChannelWakeReplyReturner` 走它，回合先落库再交出回复，落库出错只记日志，回复照常送出，按钮仍指向该唤醒回合的聊天）。FAQ 命中的回答与回合在有聊天之前就失败的回复没有聊天可指，不带按钮，入站消息只决定按钮的语言。按钮与其他组件一样经 `prepare_outbound`：渠道不支持按钮就降成正文里的文字链接（记为系统链接，见 §3.3 与 §7.5），正文被朗读的语音通话渠道（`spoken`）则整个省略，不把链接念给来电者；占位消息被替换时按钮随编辑一起送出（见上文占位符编辑）。不经路由器的发送方——`/btw` 后台任务完成通知（`btw_notifier`）、目标终态通知（`goal_terminal_notifier`）、cron 交付物（`channel_deliverables`）——各自调用同一个 `resolve_web_handoff_components` 挂按钮。
 
 ### 6.3 流式输出
 
@@ -581,7 +582,7 @@ StreamCoordinator
 | Webhook | HTTP POST | — | ✅ | — | — | — |
 | Chat | 内存队列 | ✅ | ✅ | ✅ | ✅ | — |
 
-> ✅ = 原生支持, ⬇️ = 自动降级为文本
+> ✅ = 原生支持, ⬇️ = 自动降级为文本；Voice 的文本被朗读（`spoken`），降级不写任何链接：链接按钮整个省略，媒体只留「未发送附件」提示
 
 ---
 

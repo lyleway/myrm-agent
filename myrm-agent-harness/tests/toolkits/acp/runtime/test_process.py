@@ -25,12 +25,12 @@ def _python(code: str) -> list[str]:
     return [sys.executable, "-c", textwrap.dedent(code)]
 
 
-def _spawn(code: str, *, stdin_text: str | None = None):
+def _spawn(code: str, *, stdin_text: str | None = None) -> contextlib.AbstractAsyncContextManager[ManagedProcess]:
     return spawn_managed_process(_python(code), env=_ENV, cwd=os.getcwd(), stdin_text=stdin_text)
 
 
 async def _collect(process: ManagedProcess) -> list[str]:
-    return [line async for line in process.lines()]
+    return [line async for line in process.lines() if line is not None]  # no idle tick is asked for, so none arrives
 
 
 def _alive(pid: int) -> bool:
@@ -158,11 +158,11 @@ class TestPrompt:
         assert process._prompt_writer is not None and process._prompt_writer.done()
 
     @pytest.mark.asyncio
-    async def test_leaving_ends_a_prompt_write_that_a_leaked_stdin_keeps_blocked(
+    async def test_leaving_ends_a_prompt_write_that_a_process_out_of_the_stops_reach_keeps_blocked(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A tool process that left the group (own session) and kept stdin open outlives the CLI; the write must not."""
-        monkeypatch.setattr(process_module, "_TERMINATE_GRACE_SECONDS", 0.5)
+        """A process the stop does not list holds stdin open after the CLI left; the write must not outlive the turn."""
+        monkeypatch.setattr(process_module, "_descendants", lambda pid: [])
         pid_file = tmp_path / "grandchild.pid"
         code = f"""
             import subprocess, time
@@ -174,11 +174,11 @@ class TestPrompt:
         try:
             async with asyncio.timeout(15):
                 async with _spawn(code, stdin_text="x" * 2_000_000) as process:
-                    while not pid_file.exists():
+                    while not pid_file.exists() or not pid_file.read_text().strip():
                         await asyncio.sleep(0.05)
                     grandchild = int(pid_file.read_text())
 
-            assert process._prompt_writer is not None and process._prompt_writer.done()
+            assert process._prompt_writer is not None and process._prompt_writer.cancelled()
         finally:
             if grandchild:
                 with contextlib.suppress(ProcessLookupError):
@@ -422,7 +422,7 @@ _ECHO_UPPER = """
 """
 
 
-def _interactive(code: str):
+def _interactive(code: str) -> contextlib.AbstractAsyncContextManager[ManagedProcess]:
     return spawn_managed_process(_python(code), env=_ENV, cwd=os.getcwd(), interactive=True)
 
 

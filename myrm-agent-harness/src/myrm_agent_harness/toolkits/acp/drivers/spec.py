@@ -4,7 +4,6 @@
 - toolkits.acp.types::PermissionMode (POS: Core type definitions for the ACP runtime system)
 
 [OUTPUT]
-- LoginStrategy: Who runs a CLI's interactive login: the host, which relays what the CLI prints, or the user in a terminal.
 - Transport: How a known agent is driven: as a CLI process, over ACP, or over its own app server.
 - PermissionFlags: The flags of a command line that choose what an agent may do without asking, and how they are taken out of a config's args.
 - DriverSpec: Per-agent contract: what it is called, how it is installed, driven, logged in to and made to ask.
@@ -22,7 +21,6 @@ import os
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -34,15 +32,6 @@ Transport = Literal["cli", "acp", "app_server"]
 
 # A backend is the bare lowercase name of its executable: what a command is found by once its path and extension are gone.
 _BACKEND_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
-
-
-class LoginStrategy(StrEnum):
-    """Who runs the interactive subscription login of a CLI backend."""
-
-    # The host runs the CLI's login and relays the link or the device code it prints.
-    BROWSER_OAUTH = "browser_oauth"
-    # The user runs the CLI's own login in a terminal; the host shows the command and then asks the CLI who is logged in.
-    TERMINAL = "terminal"
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +90,6 @@ class DriverSpec:
     home_env: str  # env var that relocates the CLI home dir
     home_dir: str  # default home subdir under $HOME (e.g. ".codex")
     credential_files: tuple[str, ...]  # candidate credential filenames within the home dir
-    login_strategy: LoginStrategy
     # Args appended to the command to start login; empty: the CLI asks to sign in when it starts.
     login_args: tuple[str, ...]
     logout_args: tuple[str, ...] | None  # args that make the CLI remove its own login, wherever it keeps it
@@ -113,7 +101,12 @@ class DriverSpec:
     transport: Transport = "cli"
     launch_args: tuple[str, ...] = ()
     # The session mode an ACP agent reports once it asks the host; anything else in ``safe`` mode is not left standing.
+    # An agent outside the contract has its host declare that mode as ``RuntimeConfig.ask_mode``.
     acp_ask_mode: str | None = None
+    # The oldest version of an ACP agent the host speaks to, as the agent says it in ``initialize``; an older one is
+    # refused when a turn starts it. Every ACP agent is driven by the same runtime, so what a version is too old for is a
+    # fact of the agent and is kept here; Codex's floor stays with its own protocol.
+    minimum_version: tuple[int, int, int] | None = None
     # The args that make the CLI report its own login state; empty: it has no such command.
     login_probe: tuple[str, ...] = ()
     # The login for a browser on another machine than the CLI: a loopback callback cannot reach it from there, so the
@@ -172,6 +165,11 @@ class DriverSpec:
                 problems.append("an ACP agent needs the session mode it reports once it asks the host (acp_ask_mode)")
         elif self.acp_ask_mode is not None:
             problems.append("only an ACP agent has an acp_ask_mode")
+        if self.transport != "acp" and self.minimum_version is not None:
+            problems.append(
+                "only an ACP agent has a minimum_version: an app server's floor stays with its protocol, "
+                "and a CLI agent has no handshake that says its version"
+            )
         if self.transport != "cli" and not self.launch_args:
             problems.append("an ACP or app-server agent needs the launch_args that start it that way")
         return problems

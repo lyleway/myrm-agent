@@ -10,11 +10,12 @@ module-level functions.
 - errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 - schema::FlattenMeta, canonicalize_schema_for_cache, flatten_deep_schema, flatten_json_schema, has_dot_keys, nest_flat_arguments, coerce_arguments_by_schema, prepare_mcp_call_arguments (POS: MCP inbound tool schema normalization)
 - annotations::judge, recorded_annotations (POS: the only place a server's self-reported hints turn into host behavior)
+- call_scope::current_oversized_handler (POS: the handler the caller of the call being served asked for)
 - core.security.tool_registry::register_ptc_safety_metadata, evict_ptc_safety_metadata_by_prefix (POS: Tool metadata and permission mapping)
 
 [OUTPUT]
 - apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, evict_tool_annotations, prefix_tool_names
-- wrap_tools_with_timeout (with auth-error detection + MCPAuthExpiredEvent notification; failures it renders as text are ``MCPToolFailure``)
+- wrap_tools_with_timeout (timeout, result normalization, output-size guard; failures it renders as text are ``MCPToolFailure``)
 
 [POS]
 MCP tool post-processing. Applies config-time least-privilege filtering, caps
@@ -43,6 +44,7 @@ from myrm_agent_harness.core.security.tool_registry import (
 )
 
 from .annotations import judge, recorded_annotations
+from .call_scope import current_oversized_handler
 from .config import (
     mcp_tool_name,
     mcp_tool_prefix,
@@ -50,7 +52,6 @@ from .config import (
 )
 from .errors import MCPToolFailure
 from .result_processing import (
-    OversizedResultHandler,
     emit_mcp_app_event,
     handle_oversized_output,
     normalize_mcp_result,
@@ -223,62 +224,26 @@ def prefix_tool_names(tools: list[BaseTool], server_name: str) -> None:
         tool.name = mcp_tool_name(server_name, tool.name)
 
 
-def _is_mcp_auth_error(exc: Exception) -> bool:
-    """Return True if *exc* is an HTTP 401 from the MCP transport layer.
-
-    MCP SDK v2 uses httpx2 internally, so the transport raises
-    ``httpx2.HTTPStatusError``.  We also check ``httpx.HTTPStatusError``
-    for defensive compatibility (e.g. custom transports that still use httpx).
-    """
-    status_error_types: list[type] = []
-    try:
-        from httpx2 import HTTPStatusError as Httpx2StatusError
-
-        status_error_types.append(Httpx2StatusError)
-    except ImportError:
-        pass
-    try:
-        from httpx import HTTPStatusError as HttpxStatusError
-
-        status_error_types.append(HttpxStatusError)
-    except ImportError:
-        pass
-    if not status_error_types:
-        return False
-    if not isinstance(exc, tuple(status_error_types)):
-        return False
-    response = getattr(exc, "response", None)
-    return getattr(response, "status_code", None) == 401
-
-
-def _emit_auth_expired_for_tool(server_name: str, error_detail: str) -> None:
-    """Fire MCP auth-expiry notification so the toast/SSE chain can notify the user."""
-    from myrm_agent_harness.toolkits.mcp.auth_notify import notify_mcp_auth_expired
-
-    notify_mcp_auth_expired(server_name, error_detail)
-
-
 def wrap_tools_with_timeout(
     tools: list[BaseTool],
-    server_name: str,
     timeout: float,
     max_output_chars: int = 100_000,
-    oversized_result_handler: OversizedResultHandler | None = None,
 ) -> None:
     """Wrap MCP tool execution with asyncio.timeout, normalize, and guard output size.
 
-    When *oversized_result_handler* is provided and a tool result exceeds
-    *max_output_chars*, the handler is called first to persist the full
-    content (e.g. into ArtifactVault).  If the handler returns a summary
-    string it replaces the truncated output; if it returns ``None`` or
-    raises, the existing head-truncation logic is used as fallback.
+    When a tool result exceeds *max_output_chars* and the task that made the
+    call set an ``oversized_handler_scope``, that handler is called first to
+    persist the full content (e.g. into ArtifactVault), in the caller's own
+    context.  If the handler returns a summary string it replaces the
+    truncated output; without a handler, or if it returns ``None`` or raises,
+    the existing head-truncation logic is used as fallback.  The wrapped tool
+    holds no handler itself, so one pooled session serves every caller's own.
 
-    Timeouts, unsupported content and lost authorization come back as
-    ``MCPToolFailure`` text: identical to a plain string for the model, and
-    recognizable to a script caller that needs an error rather than a result.
-    A lost authorization names the server by *server_name*, the name its owner
-    gave it, not by the identity inside the tool name: the text is relayed to
-    the user, and the notice carries the same name as the session's own.
+    Timeouts and unsupported content come back as ``MCPToolFailure`` text:
+    identical to a plain string for the model, and recognizable to a script
+    caller that needs an error rather than a result. A lost authorization is
+    not decided here: the session knows from the transport's responses that
+    its server refuses the credentials (``MCPAuthState.guard_call``).
     """
     from myrm_agent_harness.core.security.detection.content_boundary import (
         wrap_untrusted,
@@ -296,10 +261,8 @@ def wrap_tools_with_timeout(
             *args: object,
             _orig: Any = original_coroutine,
             _name: str = tool_name,
-            _server: str = server_name,
             _timeout: float = timeout,
             _max_chars: int = max_output_chars,
-            _handler: OversizedResultHandler | None = oversized_result_handler,
             **kwargs: object,
         ) -> str | list[dict[str, object]]:
             try:
@@ -312,7 +275,7 @@ def wrap_tools_with_timeout(
                                 normalized,
                                 _name,
                                 _max_chars,
-                                _handler,
+                                current_oversized_handler(),
                             )
                         normalized = wrap_untrusted(normalized, source=f"mcp:{_name}")
                     else:
@@ -322,7 +285,9 @@ def wrap_tools_with_timeout(
                         # bypass max_output_chars by pairing a huge text
                         # block with a legitimate image.  Truncating before
                         # wrapping keeps the UNTRUSTED_DATA markers intact.
-                        normalized = truncate_multimodal_text_blocks(normalized, _name, _max_chars, _handler)
+                        normalized = truncate_multimodal_text_blocks(
+                            normalized, _name, _max_chars, current_oversized_handler()
+                        )
                         normalized = wrap_multimodal_text_blocks(normalized, source=f"mcp:{_name}")
             except TimeoutError:
                 error_msg = f"MCP tool '{_name}' timed out after {_timeout}s. Server may be slow or unresponsive."
@@ -332,15 +297,6 @@ def wrap_tools_with_timeout(
                 error_msg = f"MCP tool '{_name}' returned unsupported content: {exc}"
                 logger.warning(error_msg)
                 return MCPToolFailure(redact_sensitive_text(error_msg))
-            except Exception as exc:
-                if _is_mcp_auth_error(exc):
-                    logger.warning("MCP tool '%s' failed with auth error (401)", _name)
-                    _emit_auth_expired_for_tool(_server, str(exc))
-                    return MCPToolFailure(
-                        f"MCP server '{_server}' requires re-authorization. "
-                        f"Ask the user to re-authorize the connection, then ask me to retry."
-                    )
-                raise
 
             # ext-apps emission runs outside the call-timeout budget so a
             # slow progress sink can never turn a healthy tool call into a

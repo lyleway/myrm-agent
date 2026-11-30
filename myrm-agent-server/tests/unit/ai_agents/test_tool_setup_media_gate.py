@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from unittest.mock import patch
 
 import pytest
+from myrm_agent_harness.core.config.gateway import ToolGatewayConfig
 from myrm_agent_harness.toolkits.llms.image import ImageGenerationConfig
 from myrm_agent_harness.toolkits.llms.tts import TTSConfig
 from myrm_agent_harness.toolkits.llms.video import VideoGenerationConfig
@@ -20,6 +21,17 @@ from app.ai_agents.general_agent.tool_setup import (
 )
 
 _GATEWAY = {"use_gateway": True, "auth_token": "t", "gateway_url": "https://g"}
+_GATEWAY_URL = "https://gateway.example.com"
+_ROUTED = ToolGatewayConfig(use_gateway=True, gateway_url=_GATEWAY_URL, auth_token="token")
+# Personal settings keep the gateway block camelCase like the rest of their JSON; the agent's saved config is snake_case.
+_SAVED_GATEWAYS = pytest.mark.parametrize(
+    "saved",
+    [
+        {"use_gateway": True, "gateway_url": _GATEWAY_URL, "auth_token": "token"},
+        {"useGateway": True, "gatewayUrl": _GATEWAY_URL, "authToken": "token"},
+    ],
+    ids=["snake_case", "camelCase"],
+)
 
 
 def _mixin(**attrs: object) -> ToolSetupMixin:
@@ -33,19 +45,19 @@ def _mixin(**attrs: object) -> ToolSetupMixin:
 
 def _image_tools(**params: object) -> list[object]:
     tools: list[object] = []
-    _mixin(image_generation_params=ImageGenerationParams(**params))._setup_image_generation_tools(tools)
+    _mixin(image_generation_params=ImageGenerationParams.model_validate(params))._setup_image_generation_tools(tools)
     return tools
 
 
 def _video_tools(**params: object) -> list[object]:
     tools: list[object] = []
-    _mixin(video_generation_params=VideoGenerationParams(**params))._setup_video_generation_tools(tools)
+    _mixin(video_generation_params=VideoGenerationParams.model_validate(params))._setup_video_generation_tools(tools)
     return tools
 
 
 def _tts_tools(**params: object) -> list[object]:
     tools: list[object] = []
-    _mixin(tts_params=TTSParams(**params))._setup_tts_tools(tools)
+    _mixin(tts_params=TTSParams.model_validate(params))._setup_tts_tools(tools)
     return tools
 
 
@@ -137,6 +149,22 @@ def test_image_tool_is_mounted_for_a_selected_model(credentials: dict[str, objec
     assert [getattr(tool, "name", None) for tool in tools] == ["image_tool"]
 
 
+@_SAVED_GATEWAYS
+def test_image_engine_routes_through_the_gateway_the_credential_gate_accepted(saved: dict[str, object]) -> None:
+    captured: list[ImageGenerationConfig] = []
+
+    def capture(config: ImageGenerationConfig, **_: object) -> object:
+        captured.append(config)
+        return object()
+
+    with patch("app.ai_agents.media_tools.create_image_generation_tool", side_effect=capture):
+        tools = _image_tools(model="gpt-image-2.6-sunburst", gateway_config=saved)
+
+    assert len(tools) == 1
+    (config,) = captured
+    assert config.gateway_config == _ROUTED
+
+
 def test_image_fallbacks_outside_the_catalog_are_dropped_and_the_engine_persists_edits() -> None:
     captured: list[ImageGenerationConfig] = []
 
@@ -196,6 +224,30 @@ def test_video_tool_is_mounted_when_only_a_fallback_has_a_key() -> None:
     )
 
     assert [getattr(tool, "name", None) for tool in tools] == ["video_tool"]
+
+
+@_SAVED_GATEWAYS
+def test_video_engine_and_its_fallbacks_route_through_the_gateway_the_credential_gate_accepted(
+    saved: dict[str, object],
+) -> None:
+    captured: list[VideoGenerationConfig] = []
+
+    def capture(config: VideoGenerationConfig, **_: object) -> object:
+        captured.append(config)
+        return object()
+
+    with patch("app.ai_agents.media_tools.create_video_generation_tool", side_effect=capture):
+        tools = _video_tools(
+            provider="volcengine",
+            model="seedance-2-0",
+            gateway_config=saved,
+            fallback_providers=[{"provider": "gemini", "model": "veo-3.1-fast-generate-preview", "api_key": "fb-key"}],
+        )
+
+    assert len(tools) == 1
+    (config,) = captured
+    assert config.gateway_config == _ROUTED
+    assert [fallback.gateway_config for fallback in config.fallback_configs] == [_ROUTED]
 
 
 def test_video_fallbacks_the_registry_does_not_serve_are_dropped() -> None:
@@ -266,6 +318,22 @@ def test_tts_engine_gets_the_selection_and_a_persist_callback() -> None:
     (config,) = captured
     assert (config.provider, config.model, config.voice) == ("volcengine", "seed-tts-2.0", "zh_female_vv")
     assert config.media_callback is not None
+
+
+@_SAVED_GATEWAYS
+def test_tts_engine_routes_through_the_gateway_the_credential_gate_accepted(saved: dict[str, object]) -> None:
+    captured: list[TTSConfig] = []
+
+    def capture(config: TTSConfig, *, allowed_roots: Sequence[str]) -> object:
+        captured.append(config)
+        return object()
+
+    with patch("app.ai_agents.media_tools.create_tts_tool", side_effect=capture):
+        tools = _tts_tools(provider="elevenlabs", model="eleven_flash_v2_5", voice="21m00Tcm4TlvDq8ikWAM", gateway_config=saved)
+
+    assert len(tools) == 1
+    (config,) = captured
+    assert config.gateway_config == _ROUTED
 
 
 def test_tts_tool_gets_the_workspace_the_agent_declares() -> None:

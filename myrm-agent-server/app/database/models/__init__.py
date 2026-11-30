@@ -23,6 +23,7 @@ from .chat import (
     InterruptedTurnMarker,
     Message,
 )
+from .chat_worktree import ChatWorktree
 from .commitment import CommitmentModel
 from .config import ConfigAuditLog, UserConfig
 from .cron import CronInflightModel, CronJobModel, CronRunModel, MonitorStateModel
@@ -87,6 +88,7 @@ __all__ = [
     "Message",
     "ConversationFork",
     "InterruptedTurnMarker",
+    "ChatWorktree",
     # Agent
     "Agent",
     "AgentSecret",

@@ -184,6 +184,7 @@ class TestProcessStream:
                 steering_token=steering_token,
                 timezone="Asia/Shanghai",
                 force_external_agent="codex",
+                external_history=True,
                 context={"extra": 1},
             )
         ]
@@ -192,6 +193,21 @@ class TestProcessStream:
         assert received == [
             (
                 (agent, "hi", None, "m-1", "c-1", cancel_token, steering_token, "Asia/Shanghai", "codex"),
-                {"extra_context": {"extra": 1}},
+                {"extra_context": {"extra": 1}, "external_history": True},
             )
         ]
+
+    async def test_a_turn_does_not_share_the_chat_with_the_agent_it_is_forced_onto_unless_asked_to(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        received: list[dict[str, object]] = []
+
+        async def pipeline(*_args: object, **kwargs: object) -> AsyncGenerator[dict[str, object], None]:
+            received.append(kwargs)
+            yield {"type": "chunk"}
+
+        monkeypatch.setattr("app.ai_agents.general_agent.stream_pipeline.execute_stream_pipeline", pipeline)
+
+        _ = [chunk async for chunk in _agent().process_stream("hi", force_external_agent="codex")]
+
+        assert [call["external_history"] for call in received] == [False]

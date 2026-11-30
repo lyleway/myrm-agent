@@ -130,14 +130,6 @@ export default function KanbanBoardView({ board, onBack }: KanbanBoardViewProps)
     fetchAgents();
   }, [fetchAgents]);
 
-  // Reset only when the board changes, not when resetAddForm's identity changes.
-  const resetBoardScopedState = useEffectEvent(() => {
-    addTask.resetAddForm();
-  });
-  useEffect(() => {
-    resetBoardScopedState();
-  }, [board.board_id]);
-
   const columnTasks = useMemo(() => {
     const filteredTasks = filterTasksByResponsibility(tasks, responsibilityFilter);
     const grouped: Record<TaskStatus, KanbanTask[]> = {
@@ -170,6 +162,15 @@ export default function KanbanBoardView({ board, onBack }: KanbanBoardViewProps)
   const [specifyAllLoading, setSpecifyAllLoading] = useState(false);
 
   const addTask = useKanbanAddTask({ boardId: board.board_id, onCreated: fetchTasks });
+  const boardHasWorkingFolder = Boolean((summaryData?.board?.settings ?? board.settings)?.default_workdir);
+
+  // Reset only when the board changes, not when resetAddForm's identity changes.
+  const resetBoardScopedState = useEffectEvent(() => {
+    addTask.resetAddForm();
+  });
+  useEffect(() => {
+    resetBoardScopedState();
+  }, [board.board_id]);
 
   const getEnabledModels = useProviderStore(useShallow((state) => state.getEnabledModels));
   const kanbanEnabledModels = useMemo(() => getEnabledModels(), [getEnabledModels]);
@@ -322,6 +323,7 @@ export default function KanbanBoardView({ board, onBack }: KanbanBoardViewProps)
                           allTasks={tasks}
                           agents={agents}
                           enabledModels={kanbanEnabledModels}
+                          boardHasWorkingFolder={boardHasWorkingFolder}
                         />
                       ) : undefined
                     }

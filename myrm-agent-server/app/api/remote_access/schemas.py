@@ -34,11 +34,21 @@ class PairingTokenResponse(BaseModel):
 
 class E2EEHelloRequest(BaseModel):
     type: str = Field(default="e2ee_hello", min_length=1, max_length=32)
-    key: str = Field(min_length=16, max_length=256)
+    # A browser of the previous protocol sends neither field and is told to upgrade.
+    version: int | None = Field(default=None, ge=0, le=1000)
+    msg: str | None = Field(default=None, min_length=16, max_length=1024)
 
 
 class TunnelStartRequest(BaseModel):
     local_port: int | None = Field(default=None, ge=1, le=65535)
+
+
+class RelayConfigureRequest(BaseModel):
+    """Omitted fields keep their saved value; a first save needs both the address and the token."""
+
+    base_url: str | None = Field(default=None, max_length=512)
+    token: str | None = Field(default=None, max_length=512)
+    enabled: bool | None = None
 
 
 class MobileSpawnRequest(BaseModel):

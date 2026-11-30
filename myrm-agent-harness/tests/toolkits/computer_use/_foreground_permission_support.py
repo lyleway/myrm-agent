@@ -28,12 +28,7 @@ def _realistic_png_bytes() -> bytes:
 
 FAKE_SCREENSHOT = _realistic_png_bytes()
 
-NON_SENSITIVE_FG_INFO: dict[str, str | int | bool] = {
-    "app_name": "Safari",
-    "window_title": "Example Page",
-    "interactive_estimate": 5,
-    "needs_permission": False,
-}
+NON_SENSITIVE_FG_INFO: dict[str, str] = {"app_name": "Safari", "window_title": "Example Page", "app_id": ""}
 
 
 def assert_control_blocked(result: str | list[object]) -> str:

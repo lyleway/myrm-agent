@@ -13,7 +13,6 @@
 
 import { resolveE2eApiBase } from '@/lib/deploy-mode';
 import { fetchWithTimeout } from '@/lib/api';
-import { ensureMobileE2EE, withMobilePairHeaders } from '@/lib/mobileRemote';
 import { FatalNetworkError, isRetryableHttpStatus } from '@/lib/utils/networkResilience';
 import { finalizeAgentStreamTurn } from '@/store/chat/chatAgentSessionRestore';
 import type { ChatState } from '@/store/chat/types';
@@ -141,12 +140,11 @@ export const attachForHitlRecovery = async (
   const attachAbort = new AbortController();
 
   try {
-    await ensureMobileE2EE();
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-    const headers = withMobilePairHeaders({
+    const headers = {
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    });
+    };
 
     const response = await fetchWithTimeout(
       `/agents/chat/${normalized}/attach`,
@@ -239,12 +237,11 @@ export const attachToChat = async (
   });
 
   try {
-    await ensureMobileE2EE();
     const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-    const headers = withMobilePairHeaders({
+    const headers = {
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    });
+    };
 
     const response = await fetchWithTimeout(
       `/agents/chat/${chatId}/attach`,

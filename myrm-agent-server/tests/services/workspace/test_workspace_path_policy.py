@@ -15,6 +15,7 @@ from app.services.workspace.workspace_path_policy import (
     is_workspace_root_grantable,
     require_grantable_roots,
     resolve_optional_workspace_path,
+    resolve_recorded_workspace,
     resolve_workspace_path,
     workspace_path_http_error,
 )
@@ -91,6 +92,36 @@ class TestResolveWorkspacePath:
     def test_allow_broad_only_waives_the_breadth_check(self) -> None:
         assert resolve_workspace_path(HOME, require_directory=True, allow_broad=True) == os.path.realpath(HOME)
         assert _issue(os.path.join(HOME, ".ssh"), allow_broad=True) is WorkspacePathIssue.DANGEROUS
+
+
+class TestResolveRecordedWorkspace:
+    """The folder a transcript records is dropped when it cannot be a workspace, never refused."""
+
+    def test_an_existing_folder_is_canonicalized(self, tmp_path: Path) -> None:
+        assert resolve_recorded_workspace(f" {tmp_path} ") == os.path.realpath(tmp_path)
+
+    @pytest.mark.parametrize("raw", [None, "", "   "])
+    def test_no_folder_recorded_is_none_and_is_not_a_folder_that_was_dropped(
+        self, raw: str | None, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        assert resolve_recorded_workspace(raw) is None
+        assert caplog.text == ""
+
+    def test_a_folder_that_is_gone_is_dropped_and_logged(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+        gone = str(tmp_path / "moved")
+
+        assert resolve_recorded_workspace(gone) is None
+        assert gone in caplog.text
+
+    @pytest.mark.parametrize("raw", ["relative/dir", HOME, "/", os.path.join(HOME, ".ssh")])
+    def test_a_folder_no_workspace_can_be_is_dropped(self, raw: str) -> None:
+        assert resolve_recorded_workspace(raw) is None
+
+    def test_a_file_is_dropped(self, tmp_path: Path) -> None:
+        target = tmp_path / "notes.txt"
+        target.write_text("x", encoding="utf-8")
+
+        assert resolve_recorded_workspace(str(target)) is None
 
 
 class TestIsWorkspaceRootGrantable:

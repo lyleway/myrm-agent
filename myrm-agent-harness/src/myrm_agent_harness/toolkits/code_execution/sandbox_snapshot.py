@@ -101,11 +101,20 @@ class SandboxBootstrapSnapshot:
         return self.git_branch is not None
 
 
-def _run_quick_command(cmd: Sequence[str], timeout: float = 1.0, *, merge_stderr: bool = False) -> tuple[int, str]:
+# The bootstrap snapshot is built on the way to the first model call, so a probe that does not answer in this long is left
+# out instead of waited for. A module constant so a test of "does this binary answer" can lift the deadline.
+_QUICK_COMMAND_TIMEOUT_SECONDS = 1.0
+
+
+def _run_quick_command(
+    cmd: Sequence[str], timeout: float | None = None, *, merge_stderr: bool = False
+) -> tuple[int, str]:
     """Run a fast subprocess command with a strict timeout; ``merge_stderr`` is for a tool that reports on stderr.
 
     The output is decoded leniently: a branch or path that is not valid UTF-8 shows as ``U+FFFD`` instead of raising.
     """
+    if timeout is None:
+        timeout = _QUICK_COMMAND_TIMEOUT_SECONDS
     try:
         proc = subprocess.run(
             list(cmd),
@@ -131,9 +140,7 @@ def _probe_git_state(workspace: Path) -> tuple[str | None, bool | None]:
     if not shutil.which("git"):
         return "detected (git cli missing)", None
 
-    rc_branch, branch_out = _run_quick_command(
-        ["git", "-C", str(workspace), "rev-parse", "--abbrev-ref", "HEAD"], timeout=1.0
-    )
+    rc_branch, branch_out = _run_quick_command(["git", "-C", str(workspace), "rev-parse", "--abbrev-ref", "HEAD"])
     if rc_branch != 0 or not branch_out:
         branch_out = "HEAD"
 
@@ -141,7 +148,7 @@ def _probe_git_state(workspace: Path) -> tuple[str | None, bool | None]:
         status_cmd = hardened_git_argv(("status", "--porcelain"), repo_dir=workspace)
     except OSError:
         return branch_out, None
-    rc_status, status_out = _run_quick_command(status_cmd, timeout=1.0)
+    rc_status, status_out = _run_quick_command(status_cmd)
     is_dirty = bool(status_out) if rc_status == 0 else None
 
     return branch_out, is_dirty

@@ -248,15 +248,16 @@ describe('messageRequest - privacy routing contract', () => {
 });
 
 describe('messageRequest - force external agent delegation', () => {
-  it('serializes force_external_agent when agentConfig.forceExternalAgent is set', async () => {
+  /** The body of the request one turn of `chatId` sends under `agentConfig`. */
+  async function requestBodyOf(chatId: string, agentConfig: AgentConfig | null): Promise<Record<string, unknown>> {
     const createAISearchStreamMock = createAISearchStream as ReturnType<typeof vi.fn>;
     createAISearchStreamMock.mockClear();
     createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
 
     const state = {
-      chatId: 'chat-force-ext',
+      chatId,
       actionMode: 'agent',
-      agentConfig: { forceExternalAgent: 'echo-cli' } as AgentConfig,
+      agentConfig,
       abortController: new AbortController(),
       loading: false,
       loadingOlder: false,
@@ -296,60 +297,45 @@ describe('messageRequest - force external agent delegation', () => {
     await createMessageRequest('delegate to external cli', 'msg-force-ext', state, null);
 
     const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
-    expect(requestBody).toMatchObject({
-      action_mode: 'agent',
-      force_external_agent: 'echo-cli',
-    });
+    return requestBody;
+  }
+
+  it('serializes force_external_agent when agentConfig.forceExternalAgent is set', async () => {
+    const body = await requestBodyOf('chat-force-ext', { forceExternalAgent: 'echo-cli' } as AgentConfig);
+
+    expect(body).toMatchObject({ action_mode: 'agent', force_external_agent: 'echo-cli' });
+    expect(body).not.toHaveProperty('external_history');
+  });
+
+  it.each([
+    ['the chat and the agent it was given for', { chatId: 'chat-force-ext', agent: 'echo-cli' }, true],
+    ['another chat', { chatId: 'some-other-chat', agent: 'echo-cli' }, false],
+    ['another agent', { chatId: 'chat-force-ext', agent: 'codex' }, false],
+  ])('sends external_history only for the consent given for %s', async (_case, consent, sent) => {
+    const body = await requestBodyOf('chat-force-ext', {
+      forceExternalAgent: 'echo-cli',
+      externalHistoryConsent: consent,
+    } as AgentConfig);
+
+    expect(body).toMatchObject({ force_external_agent: 'echo-cli' });
+    expect('external_history' in body).toBe(sent);
+    if (sent) {
+      expect(body).toMatchObject({ external_history: true });
+    }
+  });
+
+  it('does not send a consent once the external agent is off', async () => {
+    const body = await requestBodyOf('chat-force-ext', {
+      externalHistoryConsent: { chatId: 'chat-force-ext', agent: 'echo-cli' },
+    } as AgentConfig);
+
+    expect(body).not.toHaveProperty('force_external_agent');
+    expect(body).not.toHaveProperty('external_history');
   });
 
   it('omits force_external_agent when forceExternalAgent is unset', async () => {
-    const createAISearchStreamMock = createAISearchStream as ReturnType<typeof vi.fn>;
-    createAISearchStreamMock.mockClear();
-    createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
+    const body = await requestBodyOf('chat-no-force-ext', null);
 
-    const state = {
-      chatId: 'chat-no-force-ext',
-      actionMode: 'agent',
-      agentConfig: null,
-      abortController: new AbortController(),
-      loading: false,
-      loadingOlder: false,
-      messages: [],
-      compactedSummary: null,
-      compactedBeforeId: null,
-      workspaceDir: null,
-      files: [],
-      visionFrames: [],
-      hideAttachList: false,
-      hasUsedImagesInCurrentChat: false,
-      mentionReferences: [],
-      clearMentionReferences: vi.fn(),
-      removeMentionReferencesByTypes: vi.fn(),
-      isGoalMode: false,
-      goalBudgetTokens: null,
-      goalBudgetUsd: null,
-      goalMaxTimeSeconds: null,
-      goalMaxTurns: null,
-      goalProtectedPaths: null,
-      goalLoopOnPause: false,
-      goalConvergenceWindow: null,
-      goalAcceptanceCriteria: null,
-      goalConstraints: null,
-      currentSessionMessageId: null,
-      messageAppeared: false,
-      isMessagesLoaded: true,
-      hasMoreMessages: false,
-      nextCursor: null,
-      notFound: false,
-      loadError: false,
-      newChatCreated: false,
-      currentBuiltinTools: [],
-      searchDepth: 'normal' as const,
-    } as unknown as ChatActionsState;
-
-    await createMessageRequest('normal agent request', 'msg-no-force-ext', state, null);
-
-    const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
-    expect(requestBody).not.toHaveProperty('force_external_agent');
+    expect(body).not.toHaveProperty('force_external_agent');
   });
 });

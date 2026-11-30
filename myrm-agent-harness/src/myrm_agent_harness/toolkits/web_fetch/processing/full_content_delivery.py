@@ -104,16 +104,11 @@ class FullContentDelivery:
     visible_text: str
     stored_text: str | None
     read_ranges: tuple[ReadRange, ...]
-    raw_chars: int
     # Trusted guidance naming the pages whose source was cut short; empty when none was.
     source_notice: str = ""
     # Trusted guidance for the failed URLs by the kind they were classified as (blocked: stop retrying, not found:
     # find another source, needs JavaScript: ask before opening a browser); empty when none has guidance.
     failure_notice: str = ""
-
-    @property
-    def truncated(self) -> bool:
-        return self.stored_text is not None
 
 
 def plan_full_content(
@@ -191,7 +186,6 @@ def _layout(
         visible_text=_join_blocks(headers, visible_bodies) + failures,
         stored_text=stored_text,
         read_ranges=tuple(ranges),
-        raw_chars=len(stored_text),
     )
 
 
@@ -218,10 +212,7 @@ def all_failed_content(
 
 
 def _in_full(headers: Sequence[str], bodies: Sequence[str], failures: str) -> FullContentDelivery:
-    pages_text = _join_blocks(headers, bodies)
-    return FullContentDelivery(
-        visible_text=pages_text + failures, stored_text=None, read_ranges=(), raw_chars=len(pages_text)
-    )
+    return FullContentDelivery(visible_text=_join_blocks(headers, bodies) + failures, stored_text=None, read_ranges=())
 
 
 def _join_blocks(headers: Sequence[str], bodies: Sequence[str]) -> str:

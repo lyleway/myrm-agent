@@ -221,3 +221,99 @@ def test_manage_webhook_topics_auth_loopback_when_unprotected(
     identity = resolve_identity_from_http_scope(scope)
     assert identity.admission_path == AdmissionPath.LOOPBACK_DIRECT.value
     assert identity.user_id == "local-user"
+
+
+_RELAY_MARKER = {"x-myrm-ingress": "relay"}
+
+
+@pytest.mark.parametrize(
+    ("host", "forwarded"),
+    [
+        ("192.168.1.5:8787", {"x-forwarded-for": "203.0.113.9", "x-forwarded-host": "192.168.1.5:8787"}),
+        ("10.0.0.2", {"x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost"}),
+        ("localhost:8787", {"x-forwarded-for": "127.0.0.1", "x-forwarded-host": "127.0.0.1"}),
+        ("box.tail1234.ts.net", {"x-forwarded-for": "198.51.100.4"}),
+        ("relay.example.com", {"x-forwarded-for": "198.51.100.4"}),
+        ("127.0.0.1:25808", {}),
+    ],
+)
+def test_a_request_the_relay_connector_forwarded_is_remote_exposed_whatever_host_and_forwarding_headers_say(
+    host: str, forwarded: dict[str, str]
+) -> None:
+    path = resolve_admission_path(
+        path="/mobile",
+        client_ip="127.0.0.1",
+        host_header=host,
+        headers={**forwarded, **_RELAY_MARKER},
+    )
+
+    assert path == AdmissionPath.RELAY
+    assert admission_path_to_trust_zone(path) == TrustZone.REMOTE_EXPOSED
+
+
+def test_the_same_request_without_the_marker_is_what_a_loopback_dev_proxy_looks_like() -> None:
+    path = resolve_admission_path(
+        path="/mobile",
+        client_ip="127.0.0.1",
+        host_header="10.0.0.2",
+        headers={"x-forwarded-for": "127.0.0.1", "x-forwarded-host": "localhost"},
+    )
+
+    assert admission_path_to_trust_zone(path) == TrustZone.LOCAL_TRUSTED
+
+
+@pytest.mark.parametrize("headers", [{"X-Myrm-Ingress": "relay"}, {"x-myrm-ingress": " Relay "}])
+def test_the_marker_is_read_without_regard_to_case_or_padding(headers: dict[str, str]) -> None:
+    path = resolve_admission_path(path="/mobile", client_ip="127.0.0.1", host_header="10.0.0.2", headers=headers)
+
+    assert path == AdmissionPath.RELAY
+
+
+@pytest.mark.parametrize("value", ["local", "", "relay2", "true"])
+def test_any_other_marker_value_classifies_nothing(value: str) -> None:
+    path = resolve_admission_path(
+        path="/mobile", client_ip="127.0.0.1", host_header="127.0.0.1:25808", headers={"x-myrm-ingress": value}
+    )
+
+    assert path == AdmissionPath.LOOPBACK_DIRECT
+
+
+def test_the_marker_counts_only_from_the_loopback_hop_that_this_machines_connector_uses() -> None:
+    path = resolve_admission_path(
+        path="/mobile", client_ip="192.168.1.50", host_header="192.168.1.10:25808", headers=_RELAY_MARKER
+    )
+
+    assert path == AdmissionPath.LAN_DIRECT
+
+
+def test_a_managed_sandbox_and_platform_webhooks_keep_their_own_classification() -> None:
+    assert (
+        resolve_admission_path(path="/mobile", client_ip="127.0.0.1", host_header="x", headers=_RELAY_MARKER, is_sandbox=True)
+        == AdmissionPath.SANDBOX_CP
+    )
+    assert (
+        resolve_admission_path(
+            path="/api/channels/telegram/webhook", client_ip="127.0.0.1", host_header="x", headers=_RELAY_MARKER
+        )
+        == AdmissionPath.CHANNEL
+    )
+
+
+def test_a_relayed_request_is_not_signed_in_as_the_local_user() -> None:
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/v1/agents",
+        "client": ("127.0.0.1", 54321),
+        "headers": [
+            (b"host", b"192.168.1.5:8787"),
+            (b"x-forwarded-for", b"127.0.0.1"),
+            (b"x-forwarded-host", b"localhost"),
+            (b"x-myrm-ingress", b"relay"),
+        ],
+    }
+    identity = resolve_identity_from_http_scope(scope)
+
+    assert identity.admission_path == AdmissionPath.RELAY.value
+    assert identity.trust_zone == TrustZone.REMOTE_EXPOSED.value
+    assert identity.user_id is None

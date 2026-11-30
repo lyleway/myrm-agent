@@ -1,8 +1,8 @@
-"""create_desktop_session holds the platform's own backend, also where a cua-driver proxy would be installed.
+"""create_desktop_session builds the session on the platform's own backend.
 
 The accessibility capture, the foreground identity and the sensitive-application guards route on the
-backend's own class. A desktop session built on the cua-driver proxy therefore reads as an unsupported
-platform: its snapshot fails and its guards see no application at all.
+backend's own class, so a session on any other class reads as an unsupported platform: its snapshot
+fails and its guards see no application at all.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.computer_use import create_desktop_session
-from myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend import CuaDriverBackend
 from myrm_agent_harness.toolkits.computer_use.backends.linux.backend import LinuxBackend
 from myrm_agent_harness.toolkits.computer_use.perception import linux_ax
 from myrm_agent_harness.toolkits.computer_use.session import create_computer_session
@@ -21,28 +20,21 @@ from myrm_agent_harness.toolkits.computer_use.types import ComputerUseConfig
 
 
 @pytest.fixture
-def cua_driver_installed() -> Iterator[None]:
-    """A Linux host with the cua-driver binary on PATH."""
+def linux_host() -> Iterator[None]:
+    """The factories see a Linux host."""
     linux = MagicMock()
     linux.os_type = "linux"
-    with (
-        patch("myrm_agent_harness.toolkits.code_execution.platform.detect_platform", return_value=linux),
-        patch(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.is_cua_driver_available",
-            return_value=True,
-        ),
-    ):
+    with patch("myrm_agent_harness.toolkits.code_execution.platform.detect_platform", return_value=linux):
         yield
 
 
-@pytest.mark.usefixtures("cua_driver_installed")
-def test_a_desktop_session_holds_the_native_backend() -> None:
-    assert isinstance(create_computer_session()._backend, CuaDriverBackend)
-
+@pytest.mark.usefixtures("linux_host")
+def test_both_factories_hold_the_native_backend() -> None:
+    assert type(create_computer_session()._backend) is LinuxBackend
     assert type(create_desktop_session()._backend) is LinuxBackend
 
 
-@pytest.mark.usefixtures("cua_driver_installed")
+@pytest.mark.usefixtures("linux_host")
 def test_config_and_callbacks_reach_the_session() -> None:
     config = ComputerUseConfig()
     permission_callback = AsyncMock()
@@ -58,9 +50,9 @@ def test_config_and_callbacks_reach_the_session() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.usefixtures("cua_driver_installed")
+@pytest.mark.usefixtures("linux_host")
 async def test_the_sensitive_application_guard_sees_the_front_application() -> None:
-    """With cua-driver installed, a screenshot is still refused while a password manager is in front."""
+    """A screenshot is refused while a password manager is in front."""
     session = create_desktop_session()
     front = {"app_name": "1Password", "window_title": "", "app_id": ""}
 

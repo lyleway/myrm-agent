@@ -16,8 +16,8 @@ from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer 
     ThreatLevel,
     analyze_command,
     has_block_threat,
-    is_destructive_command,
 )
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import command_readings
 
 # One command of each kind the rule tables judge, so a form the reading cannot see through hides none of them.
 _BLOCKED_BASES = (
@@ -223,9 +223,7 @@ _QUOTED_FORMS = ("echo '{d}'", "git commit -m 'never run {d}'", "grep -rn '{d}' 
 @pytest.mark.parametrize("base", _BLOCKED_BASES + _ESCALATED_BASES)
 def test_dangerous_text_quoted_behind_a_prefix_is_no_threat(base: str, prefix: str, form: str) -> None:
     """A prefix hands control to the command behind it, so the quoted text of that command stays text."""
-    command = f"{prefix} {form.format(d=base)}"
-    assert analyze_command(command) == ()
-    assert not is_destructive_command(command)
+    assert analyze_command(f"{prefix} {form.format(d=base)}") == ()
 
 
 @pytest.mark.parametrize(
@@ -305,33 +303,31 @@ def test_a_shell_script_behind_a_long_chain_of_evals_is_still_read() -> None:
 
 
 @pytest.mark.parametrize(
-    "command",
+    ("command", "reading"),
     [
-        "sh -c 'rm -rf build'",
-        'bash -c "git reset --hard"',
-        "eval 'git clean -fd'",
-        "sudo bash -c 'mv a b'",
-        "(rm -rf build)",
-        "(cd d && git reset)",
-        "trap 'rm -rf build' EXIT",
-        "echo ok;rm -rf build",
+        ("sh -c 'rm -rf build'", "rm -rf build"),
+        ('bash -c "git reset --hard"', "git reset --hard"),
+        ("eval 'git clean -fd'", "git clean -fd"),
+        ("sudo bash -c 'mv a b'", "mv a b"),
+        ("(cd d && git reset)", "git reset"),
+        ("trap 'rm -rf build' EXIT", "rm -rf build"),
+        ("echo ok;rm -rf build", "rm -rf build"),
     ],
 )
-def test_a_destructive_command_is_found_behind_a_wrapper(command: str) -> None:
-    assert is_destructive_command(command)
+def test_the_command_a_wrapper_hands_to_the_shell_is_a_reading_of_its_own(command: str, reading: str) -> None:
+    readings = command_readings(command)
+    assert readings.complete
+    assert reading in readings.texts
 
 
 @pytest.mark.parametrize(
     "command",
     [
         "echo 'rm -rf build'",
-        "sh -c 'echo hi'",
-        "sudo ls",
-        "git status; git log --oneline",
         "env echo 'rm -rf build'",
         "timeout 30 grep -rn 'rm -rf /' scripts/",
         "nice git log --grep='git reset --hard'",
     ],
 )
-def test_a_harmless_command_is_not_destructive_behind_a_wrapper(command: str) -> None:
-    assert not is_destructive_command(command)
+def test_the_quoted_text_of_an_argument_is_no_reading_of_its_own(command: str) -> None:
+    assert command_readings(command).texts == (command,)

@@ -195,7 +195,7 @@ async def test_the_auto_detach_return_shows_the_unfinished_line_after_the_output
     info = rig.registry.get(72010)
     assert info is not None
 
-    content = str(build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry)["content"])
+    content = str((await build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry))["content"])
 
     assert "detached as background job" in content
     assert content.index("Partial output:\nBuilding...") < content.index(
@@ -211,7 +211,7 @@ async def test_the_auto_detach_return_of_a_job_with_no_unfinished_line_has_no_su
     info = rig.registry.get(72011)
     assert info is not None
 
-    content = str(build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry)["content"])
+    content = str((await build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry))["content"])
 
     assert "Partial output:\nBuilding..." in content
     assert "Unfinished last line" not in content
@@ -224,7 +224,7 @@ async def test_the_auto_detach_return_of_a_job_that_ended_inside_the_window_is_u
     proc.finish(0)
     info = await rig.exited(72012)
 
-    payload = build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry)
+    payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=rig.registry)
 
     assert cast(dict[str, object], payload["metadata"])["completed_in_yield_window"] is True
     assert "done\nfinal" in str(payload["content"])

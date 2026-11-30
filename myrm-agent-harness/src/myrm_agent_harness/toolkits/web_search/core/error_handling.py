@@ -8,19 +8,29 @@
 - is_persistent_quota_depleted_error: Detect persistent account quota exhaustion vs transient rate limits; a 402 counts
   whether the exception carries it or a wrapping SearchAPIError holds it in its context
 - is_retryable_search_error: Return True when a failed search attempt may succeed after backoff.
-- build_search_error_context: Build structured context for a single failed search attempt.
+- build_search_error_context: Build structured context for a single failed search attempt; a wrapped SearchAPIError
+  keeps the status its own context recorded
+- is_config_or_auth_context: Whether a context records a rejected credential (401, 403) or a configuration error (a
+  missing key, or a key an adapter recognised as turned away)
+- failure_context: The context a SearchAPIError or an AllQueriesFailedError carries
+- batch_failure_context: The context standing for a batch of queries that all failed under one credential
+- chain_failure_context: The context standing for a provider chain none of whose hops answered
 
 [POS]
-Search failure classification and ErrorContext construction.
+Search failure classification and ErrorContext construction. A failure no retry can fix is recognised from the context
+of the error a search ends with, so every aggregation of failures hands that context on.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterable, Sequence
 
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
+    AllQueriesFailedError,
     ErrorContext,
     SearchAPIError,
+    SearchConfigError,
 )
 
 _QUOTA_RATE_LIMIT_MARKERS: frozenset[str] = frozenset(
@@ -148,8 +158,14 @@ def build_search_error_context(
     attempt_index: int,
     error_code: str | None = None,
 ) -> ErrorContext:
-    """Build structured context for a single failed search attempt."""
+    """Build structured context for a single failed search attempt.
+
+    A provider adapter may raise a ``SearchAPIError`` of its own, which keeps the HTTP status in its context rather
+    than on the exception, so the wrapping context takes the status from there.
+    """
     status = _status_from_exception(exc)
+    if status is None and isinstance(exc, SearchAPIError):
+        status = exc.context.status_code
     body = _response_body_snippet(exc)
     retryable = is_retryable_search_error(exc)
     metadata: dict[str, str] = {
@@ -163,4 +179,59 @@ def build_search_error_context(
         response_body=body,
         retryable=retryable,
         metadata=metadata,
+    )
+
+
+_CREDENTIAL_REJECTED_STATUSES: frozenset[int] = frozenset({401, 403})
+
+
+def is_config_or_auth_context(context: ErrorContext | None) -> bool:
+    """Whether a failure's context records one no retry can fix: a rejected credential or a configuration error.
+
+    A missing key never reaches a server, so it has no status; ``build_search_error_context`` records the class of the
+    exception it wrapped as the error code, and that names it here. A provider that turns a key away with something
+    other than a 401 or 403 (Brave answers 422, Google 400, the Volcengine search API an error envelope under HTTP 200)
+    has its adapter raise the same ``SearchConfigError``, so this predicate reads no provider's wire format.
+    """
+    if context is None:
+        return False
+    return context.status_code in _CREDENTIAL_REJECTED_STATUSES or context.error_code == SearchConfigError.__name__
+
+
+def failure_context(error: BaseException) -> ErrorContext | None:
+    """The structured context a search failure carries: its own, or the one an aggregate kept for its failures."""
+    if isinstance(error, SearchAPIError):
+        return error.context
+    if isinstance(error, AllQueriesFailedError):
+        return error.primary_context
+    return None
+
+
+def batch_failure_context(errors: Iterable[BaseException]) -> ErrorContext | None:
+    """The context standing for a batch of queries that all failed under one credential.
+
+    A rejected credential or a configuration error fails every query of the batch alike, so it decides the batch even
+    when another query failed first for an unrelated reason. Without one, the first failure's context stands.
+    """
+    contexts = [context for error in errors if (context := failure_context(error)) is not None]
+    for context in contexts:
+        if is_config_or_auth_context(context):
+            return context
+    return contexts[0] if contexts else None
+
+
+def chain_failure_context(errors: Sequence[BaseException], hop_count: int) -> ErrorContext | None:
+    """The context standing for a provider chain none of whose hops answered.
+
+    The chain is settled only when every one of its ``hop_count`` hops was tried and each was turned away by its
+    credential or its configuration: neither a retry nor a later search fixes that, so the last hop's context stands.
+    A hop that failed for another reason, was benched, or was never reached may still answer, so the context then comes
+    from the latest failure no credential explains, and from nothing when there is none.
+    """
+    contexts = [failure_context(error) for error in errors]
+    if len(contexts) == hop_count and all(is_config_or_auth_context(context) for context in contexts):
+        return contexts[-1]
+    return next(
+        (context for context in reversed(contexts) if context is not None and not is_config_or_auth_context(context)),
+        None,
     )

@@ -9,7 +9,6 @@ import { AgentOpenAPIServicesTab } from './AgentOpenAPIServicesTab';
 import { AgentSubagentBinding } from './AgentSubagentBinding';
 import { AgentSharedContextBinding } from './AgentSharedContextBinding';
 import { AgentNotifyTargets } from './AgentNotifyTargets';
-import { AgentTrustedDesktopApps } from './AgentTrustedDesktopApps';
 import { AgentLoadoutSummary } from '@/components/features/loadout/AgentLoadoutSummary';
 import { agentSharedContextBindingAnchor } from '@/components/features/loadout/loadoutDeepLinks';
 import { AgentBrowserConfigSection } from './AgentBrowserConfigSection';
@@ -79,8 +78,6 @@ export interface AgentCapabilitiesTabProps {
     dismissSubagentRebindHint: () => void;
     notifyTargets: NotifyTarget[];
     setNotifyTargets: (val: NotifyTarget[]) => void;
-    trustedDesktopApps: { name: string; app_id?: string }[];
-    setTrustedDesktopApps: (val: { name: string; app_id?: string }[]) => void;
   };
   commandBindings: AgentCommandBindingsState;
   agentId: string | null;
@@ -124,12 +121,6 @@ export function AgentCapabilitiesTab({ editor, commandBindings, agentId, isNew }
       />
 
       <DeliveryAssuranceSection editor={editor} t={t} />
-
-      <AgentTrustedDesktopApps
-        apps={editor.trustedDesktopApps}
-        onChange={editor.setTrustedDesktopApps}
-        readonly={editor.isReadonly}
-      />
 
       <BusyInputModeSection editor={editor} t={t} />
 

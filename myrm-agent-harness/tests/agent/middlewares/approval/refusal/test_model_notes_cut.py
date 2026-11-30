@@ -17,7 +17,8 @@ def test_every_hint_is_cut_from_a_person_refusal(cause: DenialCause, breach: str
     hint = denial_hint(cause, breach, count, 3, unattended=unattended)
 
     assert hint, "a refusal always carries a note for the model"
-    assert user_facing_text(refusal + hint) == refusal
+    text = refusal + hint
+    assert user_facing_text(text, len(text)) == refusal
 
 
 @pytest.mark.parametrize("cause", [None, *DenialCause])
@@ -27,4 +28,4 @@ def test_a_policy_denial_with_its_diagnostic_is_cut_to_the_reason(cause: DenialC
     message = build_auto_review_denial_message("bash_code_execute_tool", "rm -rf is not allowed", hint)
 
     assert "Diagnostic ID" in message and "Instruction:" in message
-    assert user_facing_text(message) == "Tool execution denied by security policy: rm -rf is not allowed"
+    assert user_facing_text(message, len(message)) == "Tool execution denied by security policy: rm -rf is not allowed"

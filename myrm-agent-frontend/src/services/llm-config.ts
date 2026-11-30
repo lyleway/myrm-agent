@@ -575,7 +575,7 @@ export interface MCPOAuthStartResponse {
   state: string;
 }
 
-export type MCPOAuthStatusMap = Record<string, { connected: boolean; expired: boolean; scope: string | null }>;
+export type MCPOAuthStatusMap = Record<string, { connected: boolean; reauth_required: boolean; scope: string | null }>;
 
 export const startMCPOAuth = async (params: {
   server_name: string;

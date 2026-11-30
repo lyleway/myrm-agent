@@ -1,4 +1,5 @@
-"""The pin of a file call: the files it opened when it was judged, and the check that it still opens only those."""
+"""The pin of a call that opens files (a file tool, a wiki ingestion of a path): what it opened when it was judged, and
+the check that it still opens only that."""
 
 from __future__ import annotations
 
@@ -32,6 +33,10 @@ def _read(call_id: str | None, *paths: str) -> ToolCall:
 def _pin(workspace: str, *paths: str) -> PathPin:
     pins = build_path_pins([_read("c1", *paths)], workspace)
     return pins["c1"]
+
+
+def _ingest(call_id: str | None, source: str, **extra: object) -> ToolCall:
+    return ToolCall(type="tool_call", name="wiki_ingest_tool", args={"source": source, **extra}, id=call_id)
 
 
 class TestBuildPathPins:
@@ -119,3 +124,35 @@ class TestPathMoved:
         (Path(workspace) / "notes.txt").symlink_to(".env")
 
         assert not path_moved(pin, "file_read_tool", {"paths": [".env"]}, workspace)
+
+
+class TestAFileAnIngestionOpensIsPinnedToo:
+    def test_an_ingestion_of_a_path_is_pinned_to_the_file_it_opens(self, workspace: str) -> None:
+        pin = build_path_pins([_ingest("i1", "plan.md")], workspace)["i1"]
+
+        assert pin["typed"] == ["plan.md"]
+        assert pin["opened"] == [f"{workspace}/plan.md"]
+
+    def test_an_ingestion_of_a_url_or_a_text_opens_no_file_and_is_not_pinned(self, workspace: str) -> None:
+        calls = [_ingest("u1", "https://example.com/a.md", filename=".env"), _ingest("t1", "remember the milk")]
+
+        assert build_path_pins(calls, workspace) == {}
+
+    def test_an_ingestion_that_opens_what_it_was_judged_on_has_not_moved(self, workspace: str) -> None:
+        pin = build_path_pins([_ingest("i1", "plan.md")], workspace)["i1"]
+
+        assert not path_moved(pin, "wiki_ingest_tool", {"source": "plan.md"}, workspace)
+
+    @POSIX_ONLY
+    def test_a_path_that_a_link_has_since_redirected_has_moved(self, workspace: str) -> None:
+        pin = build_path_pins([_ingest("i1", "notes.txt")], workspace)["i1"]
+        (Path(workspace) / "notes.txt").symlink_to(".env")
+
+        assert path_moved(pin, "wiki_ingest_tool", {"source": "notes.txt"}, workspace)
+
+    @POSIX_ONLY
+    def test_a_source_the_person_edited_is_not_held_to_the_judged_file(self, workspace: str) -> None:
+        pin = build_path_pins([_ingest("i1", "notes.txt")], workspace)["i1"]
+        (Path(workspace) / "notes.txt").symlink_to(".env")
+
+        assert not path_moved(pin, "wiki_ingest_tool", {"source": "./.env"}, workspace)

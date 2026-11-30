@@ -57,7 +57,12 @@ async def _move(svc: KanbanService, task_id: str, params: dict[str, str]) -> str
 
 async def _reassign(svc: KanbanService, task_id: str, params: dict[str, str]) -> str | None:
     # The UI sends "" for "Unassigned"; the store unassigns on None and would resolve "" as an agent id.
-    task = await svc.update_task(task_id, agent_id=params.get("agent_id") or None)
+    agent_id = params.get("agent_id") or None
+    if agent_id:
+        # Handing a task to one of the user's agents ends its run on an external agent, as a move with an assignee does.
+        task = await svc.update_task(task_id, agent_id=agent_id, external_agent=None)
+    else:
+        task = await svc.update_task(task_id, agent_id=None)
     return _NOT_FOUND if task is None else None
 
 

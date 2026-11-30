@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ExternalAgentAuthEvent } from '@/services/external-agents';
+import type { ExternalAgentInstallEvent } from '@/services/external-agents';
 
 const stableT = (key: string, values?: Record<string, string>) => (values ? `${key}:${values.backend}` : key);
 
@@ -20,17 +20,17 @@ import ExternalAgentInstallDialog from '../ExternalAgentInstallDialog';
 
 /** An install stream scripted by the test: push events, then end or fail it. */
 function scriptedStream() {
-  const queue: ExternalAgentAuthEvent[] = [];
+  const queue: ExternalAgentInstallEvent[] = [];
   let wake: (() => void) | null = null;
   let finished = false;
   let failure: Error | null = null;
   let signal: AbortSignal | undefined;
 
-  async function* stream(_backend: string, abortSignal?: AbortSignal): AsyncGenerator<ExternalAgentAuthEvent> {
+  async function* stream(_backend: string, abortSignal?: AbortSignal): AsyncGenerator<ExternalAgentInstallEvent> {
     signal = abortSignal;
     for (;;) {
       if (queue.length) {
-        yield queue.shift() as ExternalAgentAuthEvent;
+        yield queue.shift() as ExternalAgentInstallEvent;
       } else if (failure) {
         throw failure;
       } else if (finished) {
@@ -45,7 +45,7 @@ function scriptedStream() {
   const poke = () => wake?.();
   return {
     stream,
-    push: (event: ExternalAgentAuthEvent) => {
+    push: (event: ExternalAgentInstallEvent) => {
       queue.push(event);
       poke();
     },
@@ -99,9 +99,7 @@ describe('ExternalAgentInstallDialog', () => {
     script.push({ type: 'progress', message: 'working' });
     await screen.findByText('working');
 
-    view.rerender(
-      <ExternalAgentInstallDialog open onOpenChange={vi.fn()} backend="claude" onInstalled={vi.fn()} />,
-    );
+    view.rerender(<ExternalAgentInstallDialog open onOpenChange={vi.fn()} backend="claude" onInstalled={vi.fn()} />);
 
     expect(mocks.install).toHaveBeenCalledTimes(1);
     expect(script.signal?.aborted).toBe(false);

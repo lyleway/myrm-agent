@@ -11,7 +11,7 @@
 - .article_evidence::build_source_evidence, source_budget_chars (POS: the numbered source text an article is written from)
 - .compiler_provenance::provenance_from_raw_sources, restore_provenance_metadata (POS: provenance preservation)
 - .pending::WikiPendingEditsManager (POS: drafts awaiting approval)
-- .publication::ArticlePublishOutcome, publish_concept_article (POS: validated publish plus search index upsert)
+- .publication::ArticlePublishOutcome, fingerprint_page_text, publish_concept_article (POS: validated publish plus search index upsert, fingerprint of the page a draft is written against)
 - .resilience::FailureResolution, resolve_blocked_publish, resolve_embed_failure, resolve_llm_failure (POS: failure classification)
 - utils.chat_utils::extract_answer_text (POS: LLM answer extraction)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed)
@@ -57,7 +57,7 @@ from myrm_agent_harness.utils.runtime.cancellation import reraise_if_cancelled
 from .article_evidence import build_source_evidence, source_budget_chars
 from .compiler_provenance import provenance_from_raw_sources, restore_provenance_metadata
 from .pending import WikiPendingEditsManager
-from .publication import ArticlePublishOutcome, publish_concept_article
+from .publication import ArticlePublishOutcome, fingerprint_page_text, publish_concept_article
 from .resilience import (
     FailureResolution,
     resolve_blocked_publish,
@@ -217,8 +217,12 @@ async def generate_article(
     """
     article_path = structure.get_concept_file_path(concept.name)
     existing_content = ""
+    # The page this article is written against: generating it takes long enough for somebody to save the page, and
+    # the draft must not replace such an edit when it is approved.
+    base_fingerprint: str | None = None
     if article_path.exists():
         existing_content = article_path.read_text(encoding="utf-8")
+        base_fingerprint = fingerprint_page_text(existing_content)
 
     purpose_context = ""
     purpose_path = structure.get_purpose_path()
@@ -280,6 +284,7 @@ async def generate_article(
         await pending_mgr.stage_pending_edit(
             concept.name,
             article_content,
+            base_fingerprint=base_fingerprint,
             source_files=concept.source_files,
             provenance=WikiProvenance.COMPILED,
         )

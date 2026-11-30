@@ -27,12 +27,13 @@ const KINDS: Record<string, { icon: LucideIcon; labelKey: string }> = {
 };
 
 /**
- * Review body of an external agent asking to act: who asks, what kind of action, the command or headline it gives, the
- * files it names and the workspace it runs in. What the agent passed along stays one tap away.
+ * Review body of an external agent asking to act: who asks and what it is working on when no chat shows it, what kind
+ * of action, the command or headline it gives, the files it names and the workspace it runs in. What the agent passed
+ * along stays one tap away.
  */
 export function ExternalAgentPermissionContent({ approval }: { approval: ApprovalPayload }) {
   const t = useTranslations('toolApproval.externalAgentPermission');
-  const { agent, kind, title, command, paths, workspace, tool_input: toolInput } = approval.payload ?? {};
+  const { agent, kind, title, command, paths, workspace, subject, tool_input: toolInput } = approval.payload ?? {};
   const { icon: Icon, labelKey } = KINDS[kind ?? ''] ?? KINDS.other;
   const summary = command ?? title;
   // A command is already shown above; the rest of what the agent passed along (a file's new text, a URL) stays one tap away.
@@ -50,6 +51,12 @@ export function ExternalAgentPermissionContent({ approval }: { approval: Approva
           <p className="mt-0.5 text-xs text-muted-foreground">{t(labelKey)}</p>
         </div>
       </div>
+
+      {subject && (
+        <p className="break-words text-xs text-muted-foreground">
+          {t('subject')}: <span className="font-medium text-foreground">{subject}</span>
+        </p>
+      )}
 
       {summary && (
         <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-muted p-3 font-mono text-xs">

@@ -88,7 +88,7 @@ Deep provider adapters (e.g. `llms/**/google_provider.py`) are excluded.
 | Category | Toolkits | Role |
 |----------|----------|------|
 | **Core** | `code_execution/`, `storage/`, `llms/`, `memory/`, `mcp/`, `vector/`, `retriever/` | Runtime primitives: sandbox, LLM, persistence, MCP |
-| **Workspace** | `browser/`, `computer_use/`, `filesystem_suggest/`, `context_bundle/`, `file_parsers/`, `terminal/`, `wiki/` | Files, browser, desktop, terminal, @-mention path suggest |
+| **Workspace** | `browser/`, `computer_use/`, `filesystem_suggest/`, `context_bundle/`, `file_parsers/`, `git_workspace/`, `terminal/`, `wiki/` | Files, browser, desktop, terminal, git worktrees and their delivery, @-mention path suggest |
 | **Integration** | `acp/`, `openapi_bridge/`, `web_fetch/`, `web_search/` | External APIs, agent protocols |
 | **Collaboration & Media** | `kanban/`, `tasks/`, `cron/` | Job-like systems — see matrix below; `tasks/` = chat-bound async media queue ([TASK_QUEUE_SYSTEM.md](tasks/TASK_QUEUE_SYSTEM.md)) |
 
@@ -170,6 +170,7 @@ Does your code need to import anything from agent/?
 | cron/ | Scheduled task framework — scheduling engine, CRUD manager, built-in strategies. |
 | context_bundle/ | Unified context bundle — volume layout, facade, index registration. |
 | file_parsers/ | File format parsers — PDF, DOCX, Excel, text, and structured data extraction. |
+| git_workspace/ | Git worktrees for sessions and tasks — worktrees, commits, merges, review reads, the preparation of a new worktree and the delivery of a branch (push, pull request), every command through the hardened git argv. |
 | kanban/ | Durable multi-task scheduling — heartbeat, zombie detection, run/event audit trail. |
 | llms/ | LLM manager and adapters — 100+ provider support, citation extraction, image/video/tts generation and vision understanding (`llms/vision/`). |
 | mcp/ | MCP protocol support — client management, tool fetching, connection pooling. |

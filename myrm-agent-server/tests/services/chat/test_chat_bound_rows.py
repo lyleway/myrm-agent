@@ -29,6 +29,10 @@ ERASED_BY_ANOTHER_ROUTE = {
     "conversation_recall_segments": "ConversationRecallIndexService.delete_chat, ON DELETE CASCADE from chats",
     "memory_extract_retries": "chat_disposal.forget_chat_memories clears the retry queue; the safe purge empties it",
     "channel_messages": "keyed by the channel's own conversation id, not a chat id; only the safe purge wipes it",
+    "chat_worktrees": (
+        "chat_disposal.remove_chat_worktrees commits what a copy changed to its branch, removes the git worktree and "
+        "then its row; a copy that cannot be saved keeps its row for the next sweep, which has to find it"
+    ),
 }
 
 

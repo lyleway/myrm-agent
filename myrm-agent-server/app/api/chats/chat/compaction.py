@@ -1,3 +1,23 @@
+"""A chat's context: manual compaction, the compaction summary and archive, pinned files, snapshot bookmarks.
+
+[INPUT]
+- app.services.chat.compact.run::start_compact_run, get_compact_run (POS: the manual compaction run registry; a run outlives the request that starts it)
+- app.services.chat.chat_service::ChatService (POS: chat metadata and the stored compaction summary)
+- app.services.chat.compact_service::get_archived_messages (POS: read access to the messages a compaction archived)
+- app.services.chat.context_branch_fork::ContextBranchForkService (POS: forks a new chat from a snapshot bookmark)
+- myrm_agent_harness.runtime.context.session.session_context_pins (POS: the files pinned for a chat)
+- myrm_agent_harness.runtime.context.context_branches (POS: the snapshot bookmarks of a chat)
+
+[OUTPUT]
+- POST /{chat_id}/compact: accept a manual compaction (202) and name its run
+- GET /{chat_id}/compact/runs/{run_id}: the run's state, and its result or failure once it has ended; 404 for a run the registry does not hold or one of another chat
+- PUT /{chat_id}/compaction/summary, GET /{chat_id}/archive: overwrite the compaction summary, read the archived messages
+- GET/PUT/POST /{chat_id}/context/pins, GET/POST /{chat_id}/context/branches, POST /{chat_id}/context/branches/{branch_id}/fork: pinned files, snapshot bookmarks, a new chat forked from a bookmark
+
+[POS]
+The HTTP surface of a chat's context. A compaction has a model summarise the whole history and outlasts what a proxy lets one request wait, so its route only starts the run and the page asks for it by id; the other routes are short reads and writes.
+"""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException

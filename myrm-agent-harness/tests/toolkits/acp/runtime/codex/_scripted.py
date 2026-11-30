@@ -25,6 +25,7 @@ from myrm_agent_harness.toolkits.acp.types import (
 
 NAME = "codex"
 _MOCK = Path(__file__).with_name("_mock_app_server.py")
+_COMMAND_APPROVAL = "item/commandExecution/requestApproval"
 
 type Step = dict[str, object]
 
@@ -77,6 +78,14 @@ class ScriptedServer:
         """What each server process was started with (argv, cwd, environment), in order."""
         return [entry["start"] for entry in self.log() if "start" in entry]  # type: ignore[misc]
 
+    def pids(self) -> list[int]:
+        """The pid of every server process that was started, in order."""
+        return [int(str(start["pid"])) for start in self.starts()]
+
+    def children(self) -> list[int]:
+        """The pid of the program each server process started with ``spawn_child``, in order."""
+        return [int(str(entry["child"])) for entry in self.log() if "child" in entry]
+
     def received(self, method: str) -> list[dict[str, object]]:
         """The params of every request or notification of ``method`` the server received, in order."""
         return [
@@ -107,3 +116,8 @@ def ask(method: str, **params: object) -> Step:
 
 def complete(status: str = "completed", error: Mapping[str, object] | None = None) -> Step:
     return {"complete": {"status": status, "error": error}}
+
+
+def command_request() -> Step:
+    """The server asking the host to approve a command."""
+    return ask(_COMMAND_APPROVAL, itemId="cmd-1", command="/bin/zsh -lc 'rm -rf build'", cwd="/w", reason="clean up")

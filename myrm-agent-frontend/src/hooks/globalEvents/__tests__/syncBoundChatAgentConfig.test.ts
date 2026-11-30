@@ -42,6 +42,31 @@ describe('syncBoundChatAgentConfig', () => {
     });
   });
 
+  it('hands the saved Busy Input Behavior to the bound chat and clears it when the agent no longer saves one', async () => {
+    mocks.getAgentMock.mockResolvedValue({ skill_ids: [], busy_input_mode: 'queue' });
+    await syncBoundChatAgentConfig('agent-a');
+    expect(mocks.updateAgentConfigMock).toHaveBeenLastCalledWith({ selectedSkillIds: [], busyInputMode: 'queue' });
+
+    // A cleared mode must reach the store as an explicit undefined: a missing key would leave the old mode in place.
+    mocks.getAgentMock.mockResolvedValue({ skill_ids: [], busy_input_mode: null });
+    await syncBoundChatAgentConfig('agent-a');
+    expect(mocks.updateAgentConfigMock.mock.lastCall?.[0]).toStrictEqual({
+      selectedSkillIds: [],
+      busyInputMode: undefined,
+    });
+  });
+
+  it('skips when the chat moved to another agent while the profile was loading', async () => {
+    mocks.getAgentMock.mockImplementation(async () => {
+      mocks.agentConfig = { agentId: 'other-agent', selectedSkillIds: [] };
+      return { skill_ids: ['new-skill'], busy_input_mode: 'queue' };
+    });
+
+    await syncBoundChatAgentConfig('agent-a');
+
+    expect(mocks.updateAgentConfigMock).not.toHaveBeenCalled();
+  });
+
   it('skips when no chat agent is bound', async () => {
     mocks.agentConfig = null;
 

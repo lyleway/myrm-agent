@@ -3,7 +3,7 @@
 Every path-based protection rule in the framework (sensitive files, protected
 instruction files, evidence directories, Goal-scoped write protection) resolves
 its patterns through this module. One matcher means one verdict: the
-pre-write interceptor and the post-hoc integrity check can no longer disagree
+pre-write interceptor and the post-hoc integrity check cannot disagree
 about whether a given file is protected.
 
 Why a dedicated matcher instead of :mod:`fnmatch` or :func:`glob.glob`:
@@ -112,6 +112,11 @@ _PATTERN_CACHE_SIZE: int = 2048
 # Regex fragment for ``**/``: zero or more complete directory segments.
 _RECURSIVE_DIR = "(?:[^/]+/)*"
 
+# Lead-in that lets a relative pattern start at any segment boundary: it consumes zero or more leading segments, each
+# up to and including its ``/``. Empty segments count (``a//b`` has one), because the boundaries a pattern may start
+# at are the start of the path and the position after every ``/``.
+_ANY_DEPTH_LEAD_IN = "(?:[^/]*/)*"
+
 
 def _normalise_separators(value: str) -> str:
     """Collapse Windows separators and duplicate slashes to a POSIX-style path."""
@@ -196,6 +201,25 @@ def compile_path_pattern(pattern: str, *, case_sensitive: bool = True) -> re.Pat
     return re.compile("".join(parts), flags)
 
 
+@lru_cache(maxsize=_PATTERN_CACHE_SIZE)
+def _compile_aligned(pattern: str, case_sensitive: bool) -> re.Pattern[str]:
+    """Compile a normalised *pattern* so that one ``fullmatch`` decides it at every depth.
+
+    A match retried on each segment-aligned suffix of the path would cost time quadratic in the number of segments,
+    and the path is text a model typed. Prefixing the compiled pattern with a lead-in that may consume any number of
+    leading segments gives one pass the same verdict.
+
+    The pattern's own leading ``**/`` is absorbed into the lead-in: kept, it would nest two unbounded groups, and
+    the match would backtrack through every way of splitting the leading segments between them.
+    ``compile_path_pattern`` folds consecutive ``**/`` into one group, so a single ``removeprefix`` absorbs all of
+    them. An absolute pattern is anchored to the whole path and takes no lead-in.
+    """
+    base = compile_path_pattern(pattern, case_sensitive=case_sensitive)
+    if pattern.startswith("/"):
+        return base
+    return re.compile(_ANY_DEPTH_LEAD_IN + base.pattern.removeprefix(_RECURSIVE_DIR), base.flags)
+
+
 def normalise_path_pattern(pattern: str) -> str:
     """Return the canonical single-slash form of a pattern, for display."""
     normalised = _normalise_separators(pattern).strip()
@@ -235,22 +259,8 @@ def path_matches_pattern(path: str | Path, pattern: str, *, case_sensitive: bool
     if not normalised_path:
         return False
 
-    normalised_pattern = normalise_path_pattern(pattern)
-    matcher = compile_path_pattern(normalised_pattern, case_sensitive=case_sensitive)
-    if matcher.fullmatch(normalised_path):
-        return True
-
-    if normalised_pattern.startswith("/"):
-        return False
-
-    # Relative pattern: retry on each segment-aligned suffix so that a pattern
-    # written without a leading ``**/`` still applies inside subdirectories.
-    separator = normalised_path.find("/")
-    while separator != -1:
-        if matcher.fullmatch(normalised_path[separator + 1 :]):
-            return True
-        separator = normalised_path.find("/", separator + 1)
-    return False
+    matcher = _compile_aligned(normalise_path_pattern(pattern), case_sensitive)
+    return matcher.fullmatch(normalised_path) is not None
 
 
 def first_matching_pattern(path: str | Path, patterns: Sequence[str], *, case_sensitive: bool = False) -> str | None:

@@ -1,19 +1,18 @@
 """Generic filesystem path safety primitives.
 
 Dangerous system roots, Windows device names and network-share spellings, the home spelling,
-boundary enforcement, traversal-safe joining and runtime path coercion. This module knows nothing
+boundary enforcement and traversal-safe joining. This module knows nothing
 about *which files a product protects* — that policy lives in the sibling `rules` module,
 so tooling that only needs to resolve a path safely does not pull protection policy into scope.
 
 [INPUT]
-- (none — stdlib only: os, platform, stat, pathlib)
+- path.containment::is_canonical_subpath (POS: Prefix containment of paths that are already canonical — resolves nothing)
+- path.path_coercion::is_content_not_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
+- (otherwise stdlib only: os, platform, stat, pathlib)
 
 [OUTPUT]
 - DANGEROUS_PATHS: frozenset[str] — normalised dangerous root paths; FOLDS_CASE: bool — whether the host's default volumes ignore case
 - BLOCKED_DEVICE_NAMES: frozenset[str] — Windows reserved device names (enforced on Windows only)
-- MAX_PATH_LENGTH: int — maximum allowed path length (4096 bytes)
-- is_content_not_path(value) -> bool — disambiguates multiline/oversized text from filesystem path
-- coerce_filesystem_path(value) -> Path | None — runtime path coercion; rejects unittest.mock objects and text content
 - is_within_boundary(target, boundary) -> bool — boundary check immune to symlink escape
 - safe_join_path(base_dir, user_input) -> Path — secure path resolution against traversal
 - is_dangerous_path(path) -> bool — unified check function (path inside a dangerous root; case-folded on macOS/Windows)
@@ -34,16 +33,16 @@ import platform
 import stat
 from pathlib import Path
 
+from myrm_agent_harness.core.security.path.containment import is_canonical_subpath
+from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path
+
 __all__ = (
     "BLOCKED_DEVICE_NAMES",
     "DANGEROUS_PATHS",
     "FOLDS_CASE",
-    "MAX_PATH_LENGTH",
-    "coerce_filesystem_path",
     "covers_dangerous_path",
     "expand_home",
     "is_blocked_device_path",
-    "is_content_not_path",
     "is_dangerous_path",
     "is_network_or_nt_path",
     "is_within_boundary",
@@ -245,8 +244,6 @@ def safe_join_path(base_dir: str | Path, user_input: str | Path) -> Path:
     base_path_obj = Path(base_dir).absolute()
 
     # 获取虚拟绝对最终路径
-    import os
-
     final_virtual_path = Path(os.path.normpath(base_path_obj / user_path))
 
     try:
@@ -263,56 +260,6 @@ def safe_join_path(base_dir: str | Path, user_input: str | Path) -> Path:
 
 
 # ---------------------------------------------------------------------------
-# Path coercion and content disambiguation (runtime type guard)
-# ---------------------------------------------------------------------------
-
-MAX_PATH_LENGTH: int = 4096
-
-
-def is_content_not_path(value: object) -> bool:
-    """Return True if *value* is clearly multiline/oversized text content rather than a path.
-
-    Defends against bugs where memory plugins or URI guards misclassify code snippets,
-    Markdown text, or multiline strings as filesystem paths, preventing OS Errno 36
-    (File name too long) and false-positive security alerts.
-    """
-    if not isinstance(value, str):
-        return False
-    if len(value) > MAX_PATH_LENGTH:
-        return True
-    if "\n" in value or "\r" in value:
-        return True
-    return "```" in value
-
-
-def _is_unittest_mock(value: object) -> bool:
-    """True when *value* is a unittest.mock object (implements os.PathLike via __fspath__)."""
-    return getattr(type(value), "__module__", "") == "unittest.mock"
-
-
-def coerce_filesystem_path(value: object) -> Path | None:
-    """Coerce a runtime value to a filesystem path, or return None if invalid.
-
-    Only ``str``, ``Path``, and non-mock ``os.PathLike`` are accepted. Rejects
-    MagicMock, multiline text, oversized content, and other non-path objects.
-    """
-    if value is None:
-        return None
-    if _is_unittest_mock(value):
-        return None
-    if isinstance(value, Path):
-        return value
-    if isinstance(value, str):
-        stripped = value.strip()
-        if not stripped or is_content_not_path(stripped):
-            return None
-        return Path(stripped)
-    if isinstance(value, os.PathLike):
-        return Path(value)
-    return None
-
-
-# ---------------------------------------------------------------------------
 # Check functions
 # ---------------------------------------------------------------------------
 
@@ -320,14 +267,15 @@ def coerce_filesystem_path(value: object) -> Path | None:
 def is_dangerous_path(path: str) -> bool:
     """Check if *path* falls under any dangerous root.
 
-    Uses canonical boundary guard — stricter than
-    substring matching and immune to partial-name false positives.
+    The path and each root are resolved once and compared as canonical text, a whole segment at a time, so a
+    partial-name sibling such as ``/etcetera`` is no match. The roots are resolved on every call and not kept: a root
+    that became a link after import must be followed to the place it now leads.
     """
     if not path or not path.strip() or is_content_not_path(path):
         return False
     try:
         normalised = _fold(os.path.realpath(os.path.expanduser(path)))
-        return any(is_within_boundary(normalised, _fold(dp)) for dp in DANGEROUS_PATHS)
+        return any(is_canonical_subpath(normalised, _fold(os.path.realpath(root))) for root in DANGEROUS_PATHS)
     except Exception:
         return False
 

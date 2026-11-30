@@ -18,12 +18,12 @@ page and this server lets one request wait (Next's rewrite 30 s, a customer's ng
 therefore only starts the run and names it, and the page asks for that run by its id until it ends.
 Runs are kept by id, the newest ``COMPACT_RUN_HISTORY`` of them: a page reads the run it started even after another
 request for the same chat started a later one, and what is kept does not grow with the compactions callers start. A
-request for a chat whose run is still going joins that run, because a second compaction of one chat would only wait on
-the first one's lock. A run still going is never dropped. The registry lives in memory, like the memory reindex and wiki
-maintenance runs: this server is one process, and a run the registry no longer knows (after a restart) is one the page
-reads as failed. The run holds its task, the event loop keeps only a weak reference to one, and gives it up when it
-ends. The per-chat compaction lock stays in the service, so the idle and pre-reply compactions that take it answer a run
-with ``concurrent_compaction_in_progress`` exactly as they answered a request.
+request for a chat whose run is still going joins that run and so gets that compaction's outcome: the service turns a
+second compaction of the chat away with ``concurrent_compaction_in_progress`` and no outcome. A run still going is never
+dropped. The registry lives in memory, like the memory reindex and wiki maintenance runs: this server is one process, and
+a run the registry no longer knows (after a restart) is one the page reads as failed. The run holds its task, the event
+loop keeps only a weak reference to one, and gives it up when it ends. The per-chat compaction lock stays in the
+service: a run that finds an idle or pre-reply compaction holding it ends with that same reason.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ class CompactRunState(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class CompactRunFailure:
-    """Why a run failed, as the request would have been answered while it still waited: status, business code, message."""
+    """Why a run failed: the HTTP status, business code and message of the error the failure maps to."""
 
     status_code: int
     code: int

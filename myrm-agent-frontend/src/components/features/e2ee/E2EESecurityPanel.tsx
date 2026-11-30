@@ -4,13 +4,14 @@ import { memo } from 'react';
 import { ShieldCheck, ShieldX } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/primitives/popover';
+import type { E2EEHandshakeFailure } from '@/lib/e2ee/errors';
 
 type E2EESecurityPanelProps = {
   established: boolean;
   fingerprint: string | null;
   algorithm: string;
   sessionIdPrefix: string | null;
-  error: string | null;
+  error: E2EEHandshakeFailure | null;
 };
 
 /**
@@ -22,15 +23,13 @@ const E2EESecurityPanel = memo<E2EESecurityPanelProps>(
     const t = useTranslations('e2ee');
 
     if (error) {
+      // An outdated page cannot open the connection the desktop now requires; reloading fetches the matching page.
+      const message = error === 'upgrade_required' ? t('upgradeRequired') : t('handshakeFailed');
       return (
-        <div
-          className="flex items-center gap-1.5 text-destructive-text"
-          role="status"
-          aria-label={t('handshakeFailed')}
-        >
+        <output className="flex items-center gap-1.5 text-destructive-text" aria-label={message}>
           <ShieldX className="h-4 w-4" />
-          <span className="text-[10px] font-medium">{t('handshakeFailed')}</span>
-        </div>
+          <span className="text-[10px] font-medium">{message}</span>
+        </output>
       );
     }
 

@@ -6,9 +6,11 @@
   disclosure payload, keyed by the bound message id, or by one shared slot when none is bound)
 - agent.security.guards.context_budget::_budget_guard_var, agent.security.guards.tool_turn_budget_guard::_tool_turn_budget_guard_var
   (POS: the two budget guards a run counts its tool results and tool calls in, one per context)
+- agent.middlewares.replan_middleware::_per_tool_errors_var (POS: the dict a run counts each tool's failures in, bound by ``reset_replan_attempts``)
 
 [OUTPUT]
 - _isolate_run_guard_registries: autouse fixture; every test starts, and ends, with these registries empty
+- _isolate_replan_counters: autouse fixture; every test starts, and ends, with no replan counters bound in the main context
 - _budget_guards_stay_out_of_the_main_context: autouse fixture; a test that leaves a budget guard in the context it ran in errors at its own teardown
 - held_budget_guards: the budget guards installed in the current context, ``None`` where there is none
 
@@ -23,6 +25,10 @@ The budget guards are not emptied between tests, because a run of a user install
 creates its own in a copy of the context that is dropped afterwards, so a result meets an empty budget. A sync test that
 asks for one (``get_context_budget_guard``) installs it in the context every later test of the worker starts from, where
 the tool calls of later graph tests share it and count their results into it until it truncates each one to a stub.
+
+The replan counters are emptied for the opposite reason: every tool call of a run counts a failure into the one dict the
+run bound, so a dict a test leaves bound in the main context is the one every later test's tool calls count into, and the
+failure of a tool in one test is the second or third failure of the same tool in the next.
 """
 
 from __future__ import annotations
@@ -48,6 +54,15 @@ def _isolate_run_guard_registries() -> Iterator[None]:
         patch.dict(state._run_states, clear=True),
         patch.dict(state._run_disclosures, clear=True),
     ):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _isolate_replan_counters() -> Iterator[None]:
+    from myrm_agent_harness.agent.middlewares.replan_middleware import _per_tool_errors_var
+    from myrm_agent_harness.core.context_vars import scoped_value
+
+    with scoped_value(_per_tool_errors_var, None):
         yield
 
 

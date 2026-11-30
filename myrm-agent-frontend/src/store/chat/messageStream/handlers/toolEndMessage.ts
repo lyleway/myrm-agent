@@ -115,7 +115,7 @@ export function applyToolEndToMessage(message: Message, data: ToolEndStreamEvent
     }
   }
 
-  if (data.tool_name === 'cron_manage' && data.result) {
+  if (data.tool_name === 'cron_manage_tool' && data.result) {
     const resultObj = readJsonObject(data.result);
     if (resultObj?.status === 'success') {
       message.metadata = { ...message.metadata, cron_job_result: resultObj };

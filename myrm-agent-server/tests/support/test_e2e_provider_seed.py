@@ -47,6 +47,40 @@ def test_resolve_e2e_llm_endpoints_keeps_configured_urls_when_probe_ok(
     )
 
 
+def test_resolve_e2e_llm_endpoints_follows_a_model_set_in_the_process_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "tests.support.test_secrets.load_test_secrets",
+        lambda: TestSecrets(
+            raw={
+                "BASIC_API_KEY": "k-basic",
+                "BASIC_BASE_URL": "http://localhost:20128/v1",
+                "BASIC_MODEL": "openai-like/retired-model",
+            }
+        ),
+    )
+    monkeypatch.setenv("BASIC_MODEL", "openai-like/live-model")
+    monkeypatch.delenv("BASIC_API_KEY", raising=False)
+    monkeypatch.delenv("BASIC_BASE_URL", raising=False)
+    monkeypatch.setattr(
+        "tests.support.e2e_provider_seed.probe_openai_compatible_base",
+        lambda _url, timeout_sec=3.0: True,
+    )
+    probed: list[str] = []
+
+    def probe(_url: str, _key: str, model: str) -> bool:
+        probed.append(model)
+        return True
+
+    monkeypatch.setattr("tests.support.e2e_provider_seed.probe_llm_api_key", probe)
+
+    resolved = resolve_e2e_llm_endpoints()
+
+    assert resolved.basic_model == resolved.lite_model == "openai-like/live-model"
+    assert probed == ["openai-like/live-model"]
+
+
 def test_resolve_e2e_llm_endpoints_raises_when_local_gateway_down(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -171,3 +205,49 @@ def test_probe_llm_api_key_once_injects_opencode_session(
     headers_lower = {k.lower(): v for k, v in captured_headers.items()}
     assert headers_lower.get("x-opencode-session") == "e2e-preflight-session"
     assert headers_lower.get("user-agent") == "Myrm-E2E/1.0"
+
+
+def _upstream_that_answers_after(latency_sec: float, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Make the chat probe talk to an upstream whose answer takes ``latency_sec``; the waits the probe allowed, per attempt."""
+    import time
+    import urllib.request
+
+    allowed: list[float] = []
+
+    class Answer:
+        status = 200
+
+        def __enter__(self) -> Answer:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    def urlopen(_request: urllib.request.Request, *, timeout: float) -> Answer:
+        allowed.append(timeout)
+        if timeout < latency_sec:
+            raise TimeoutError("the upstream has not answered yet")
+        return Answer()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    return allowed
+
+
+def test_probe_llm_api_key_waits_for_a_slow_upstream_that_does_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A free upstream took 18 seconds for a one-word prompt on a loaded host: that is a working model, not a refusal."""
+    from tests.support.e2e_provider_seed import probe_llm_api_key
+
+    allowed = _upstream_that_answers_after(18.2, monkeypatch)
+
+    assert probe_llm_api_key("https://llm.example.test/v1", "sk-test", "openai-like/example-model") is True
+    assert allowed == [30.0]
+
+
+def test_probe_llm_api_key_gives_up_on_an_upstream_that_never_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support.e2e_provider_seed import probe_llm_api_key
+
+    allowed = _upstream_that_answers_after(float("inf"), monkeypatch)
+
+    assert probe_llm_api_key("https://llm.example.test/v1", "sk-test", "openai-like/example-model") is False
+    assert allowed == [30.0, 30.0, 30.0]

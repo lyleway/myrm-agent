@@ -85,17 +85,6 @@ def _no_cli_detected() -> MagicMock:
 
 
 class TestSandboxRefusesSubscriptionLogin:
-    def test_login_is_refused_and_no_cli_is_started(self, client, sandbox) -> None:
-        with patch("myrm_agent_harness.toolkits.acp.auth.CliLoginSession") as session:
-            resp = client.post(
-                f"{_API}/auth/login",
-                json={"command": "codex", "backend": "codex"},
-            )
-
-        assert resp.status_code == 403
-        assert "hosted deployments" in resp.json()["detail"]
-        session.assert_not_called()
-
     @pytest.mark.parametrize("backend", ["codex", "claude", "gemini", "qwen"])
     def test_terminal_login_is_refused_and_nothing_is_made(self, client, sandbox, tmp_path, backend: str) -> None:
         resp = client.post(f"{_API}/auth/terminal-login", json={"backend": backend, "account": "work"})

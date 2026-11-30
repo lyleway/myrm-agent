@@ -4,13 +4,13 @@
 - channels.core.outbound_attachment_guard::withhold_sensitive_attachments (POS: key/credential attachment guard)
 - channels.i18n::channel_t, get_locale_from_metadata (POS: channel-scoped localized text)
 - channels.types::OutboundMessage, ChannelCapabilities, CorrelationContext, MediaType, METADATA_SYSTEM_LINKS_KEY (POS: channel message value types)
-- services.risk.detection::get_detection_service (POS: stateful risk detection engine with compiled regex cache)
+- services.risk.detection::get_detection_service, RiskMatch (POS: stateful risk detection engine with compiled regex cache; the match record it returns)
 
 [OUTPUT]
 - set_correlation_context / get_correlation_context: implicit routing lineage across async tasks
 - apply_correlation_context: corrects drifted routes from the active lineage
 - prepare_outbound: sensitive-attachment guard + capability downgrade + risk gate, the one preparation step shared by every outbound path
-- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
+- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support, writing no link or media URL on a ``spoken`` route; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
 - apply_outbound_risk_gate: content safety detection before send (reuses RiskDetectionService)
 - delivery_unconfirmed: whether a ``send()`` result proves delivery on the channel's declared contract
 - undelivered_part / partial_failure_note: the attachments-only remainder and in-band note after a partial delivery
@@ -18,9 +18,10 @@
 [POS]
 Pure message transformations shared by the outbound paths. Outbound messages are auto-downgraded
 before dispatch for channels lacking interactive component support: components are rendered as
-text appended to content; quick_replies only downgrade ``required=True`` items, silently dropping
-non-required ones. Callers pass the capabilities of the route actually used (control-plane egress
-is text-only), never the channel object, so the downgrade stays independent of provider instances.
+text appended to content (no link or media URL on a ``spoken`` route, whose text is read aloud);
+quick_replies only downgrade ``required=True`` items, silently dropping non-required ones. Callers
+pass the capabilities of the route actually used (control-plane egress is text-only), never the
+channel object, so the downgrade stays independent of provider instances.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import contextvars
 import dataclasses
 import logging
 import uuid
+from typing import TYPE_CHECKING
 
 from app.channels.core.outbound_attachment_guard import withhold_sensitive_attachments
 from app.channels.i18n import channel_t, get_locale_from_metadata
@@ -39,12 +41,16 @@ from app.channels.types import (
     ChannelCapabilities,
     ComponentRow,
     CorrelationContext,
+    MediaAttachment,
     MediaType,
     OutboundMessage,
     SelectMenu,
     render_components_as_text,
     render_quick_replies_as_text,
 )
+
+if TYPE_CHECKING:
+    from app.services.risk.detection import RiskMatch
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +126,7 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
     return dataclasses.replace(msg, content=blocked_content)
 
 
-async def _record_outbound_risk_hits(matches: tuple[object, ...], msg: OutboundMessage) -> None:
+async def _record_outbound_risk_hits(matches: tuple[RiskMatch, ...], msg: OutboundMessage) -> None:
     """Fire-and-forget: persist risk hit records for outbound blocked messages."""
     try:
         from app.platform_utils import get_session_factory
@@ -131,7 +137,7 @@ async def _record_outbound_risk_hits(matches: tuple[object, ...], msg: OutboundM
         async with session_factory() as db:
             await service.record_hits(
                 db,
-                matches,  # type: ignore[arg-type]
+                matches,
                 trace_id=str(uuid.uuid4()),
                 session_id=msg.recipient_id,
             )
@@ -153,6 +159,21 @@ def prepare_outbound(msg: OutboundMessage, capabilities: ChannelCapabilities, *,
 def _button_links(row: ComponentRow) -> list[str]:
     """The links of the link buttons of ``row``: what ``render_components_as_text`` writes into the content for it."""
     return [c.url for c in row if isinstance(c, ActionButton) and c.url]
+
+
+def _note_name(media: MediaAttachment, *, links: bool) -> str:
+    """Name for the "attachment not sent" note: ``display_name`` falls back to the URL, which a route without links must not write."""
+    name = media.display_name
+    return media.media_type.value if not links and name == media.url else name
+
+
+def _lacking_component(row: ComponentRow, caps: ChannelCapabilities) -> str | None:
+    """The capability ``row`` needs and the route lacks (``select_menus`` first), ``None`` when the route shows it natively."""
+    if not caps.select_menus and any(isinstance(c, SelectMenu) for c in row):
+        return "select_menus"
+    if not caps.buttons and any(isinstance(c, ActionButton) for c in row):
+        return "buttons"
+    return None
 
 
 def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities, *, channel_name: str) -> OutboundMessage:
@@ -200,7 +221,9 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
         # result.components = ()
 
     A button without a ``url`` has no text equivalent and is dropped with its row; use a required
-    ``QuickReply`` when the reply can be typed.
+    ``QuickReply`` when the reply can be typed. A route that reads its text aloud (``caps.spoken``)
+    writes no link either: its link buttons are dropped the same way and name no system link, and its
+    media with a URL becomes the "attachment not sent" note, named by file name or type, never by the URL.
     """
     if not msg.components and not msg.quick_replies and not msg.media:
         return msg
@@ -213,28 +236,21 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
     kept_rows: list[ComponentRow] = []
     downgraded_types: list[str] = []
 
+    # A route that reads its text aloud writes no link into it: a URL spoken character by character is noise.
+    links = not caps.spoken
     for row in msg.components:
-        has_select = any(isinstance(c, SelectMenu) for c in row)
-        has_button = any(isinstance(c, ActionButton) for c in row)
-
-        if has_select and not caps.select_menus:
-            text = render_components_as_text((row,), locale=locale)
-            if text:
-                fallback_parts.append(text)
-                system_links.extend(_button_links(row))
-            changed = True
-            if "select_menus" not in downgraded_types:
-                downgraded_types.append("select_menus")
-        elif has_button and not caps.buttons:
-            text = render_components_as_text((row,), locale=locale)
-            if text:
-                fallback_parts.append(text)
-                system_links.extend(_button_links(row))
-            changed = True
-            if "buttons" not in downgraded_types:
-                downgraded_types.append("buttons")
-        else:
+        lacking = _lacking_component(row, caps)
+        if lacking is None:
             kept_rows.append(row)
+            continue
+        text = render_components_as_text((row,), locale=locale, links=links)
+        if text:
+            fallback_parts.append(text)
+            if links:
+                system_links.extend(_button_links(row))
+        changed = True
+        if lacking not in downgraded_types:
+            downgraded_types.append(lacking)
 
     keep_quick_replies = msg.quick_replies
     if msg.quick_replies and not caps.quick_replies:
@@ -257,10 +273,11 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
             should_strip = (is_document and not caps.file_upload) or (not is_document and not caps.media)
 
             if should_strip:
-                if m.url:
+                if m.url and links:
                     media_fallback_parts.append(f"[{m.media_type.value.capitalize()}: {m.url}]")
-                elif m.path:
-                    media_fallback_parts.append(str(channel_t(locale, "attachment_omitted_note", name=m.display_name)))
+                elif m.url or m.path:
+                    name = _note_name(m, links=links)
+                    media_fallback_parts.append(str(channel_t(locale, "attachment_omitted_note", name=name)))
             else:
                 keep_media_list.append(m)
 

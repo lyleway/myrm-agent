@@ -4,6 +4,7 @@ import type { ExternalAgentConfig, ExternalAgentPermissionMode } from '@/service
 import {
   DEFAULT_AGENT,
   accountBackend,
+  autonomyLimit,
   availablePresets,
   backendKeyFromCommand,
   cleanAgent,
@@ -14,6 +15,7 @@ import {
   isValidAccountName,
   knownBackendOfCommand,
   memoryNeedsTrustedFolder,
+  needsAskMode,
   newEnvRow,
   normalizePermissionMode,
   permissionHintKey,
@@ -110,6 +112,24 @@ describe('cleanAgent', () => {
     expect(cleanAgent(toDraft(stored({ authMode: undefined })), KNOWN, false).authMode).toBe('api_key');
   });
 
+  it('stores the mode a custom ACP command asks in, trimmed', () => {
+    const agent = stored({ command: 'my-agent', type: 'acp', askMode: '  ask ' });
+
+    expect(cleanAgent(toDraft(agent), KNOWN).askMode).toBe('ask');
+  });
+
+  it('stores no mode for a blank one, nor for an agent that has none to name', () => {
+    expect(cleanAgent(toDraft(stored({ command: 'my-agent', type: 'acp', askMode: '  ' })), KNOWN)).not.toHaveProperty(
+      'askMode',
+    );
+    for (const agent of [
+      stored({ command: 'gemini', type: 'acp', askMode: 'ask' }),
+      stored({ command: 'my-agent', type: 'cli', askMode: 'ask' }),
+    ]) {
+      expect(cleanAgent(toDraft(agent), KNOWN)).not.toHaveProperty('askMode');
+    }
+  });
+
   it('stores sharing memory only as the explicit true of a consent', () => {
     expect(cleanAgent(toDraft(stored({ shareMemory: true })), KNOWN).shareMemory).toBe(true);
     expect(cleanAgent(toDraft(stored({ shareMemory: false })), KNOWN)).not.toHaveProperty('shareMemory');
@@ -183,7 +203,7 @@ describe('permission and backend rules', () => {
   });
 
   it.each([
-    ['acp', 'anything', 'permissionHintAsk'],
+    ['acp', 'anything', 'permissionHintAskNeedsMode'],
     ['app_server', 'anything', 'permissionHintAsk'],
     ['cli', 'claude', 'permissionHintAsk'],
     ['cli', '/opt/bin/claude', 'permissionHintAsk'],
@@ -195,6 +215,41 @@ describe('permission and backend rules', () => {
     ['cli', '', 'permissionHintUnrestricted'],
   ] as const)('explains what the safe mode means for a %s agent running %s', (type, command, hint) => {
     expect(permissionHintKey(type, command, KNOWN)).toBe(hint);
+  });
+
+  it('says a custom ACP command asks in the mode the user named, once one is named', () => {
+    expect(permissionHintKey('acp', 'my-agent', KNOWN, 'ask')).toBe('permissionHintAskDeclared');
+    expect(permissionHintKey('acp', 'my-agent', KNOWN, '  ')).toBe('permissionHintAskNeedsMode');
+    expect(permissionHintKey('acp', 'gemini', KNOWN, 'ask')).toBe('permissionHintAsk');
+  });
+
+  it.each([
+    ['cli', 'claude', 'none'],
+    ['cli', '/opt/bin/claude', 'none'],
+    ['app_server', 'codex', 'sandbox'],
+    ['acp', 'gemini', 'host'],
+    ['acp', 'qwen', 'host'],
+    ['acp', 'my-agent', 'host'],
+    ['cli', 'aider', null],
+    ['cli', 'codex-wrapper', null],
+    ['cli', '', null],
+  ] as const)('what Full Autonomy leaves standing for a %s agent running %s: %s', (type, command, limit) => {
+    expect(autonomyLimit(type, command, KNOWN)).toBe(limit);
+  });
+
+  it('offers no choice for a command-line agent until the server has said which ones it knows', () => {
+    expect(autonomyLimit('cli', 'claude', [])).toBeNull();
+  });
+
+  it.each([
+    ['acp', 'my-agent', true],
+    ['acp', 'gemini-wrapper', true],
+    ['acp', 'gemini', false],
+    ['acp', '/usr/local/bin/qwen', false],
+    ['cli', 'my-agent', false],
+    ['app_server', 'my-agent', false],
+  ] as const)('whether a %s agent running %s needs the mode it asks in: %s', (type, command, needed) => {
+    expect(needsAskMode(type, command, KNOWN)).toBe(needed);
   });
 
   it.each([

@@ -31,7 +31,7 @@ describe('sessionImport services', () => {
 
     const result = await importTranscriptJson({
       raw_content: '{"role": "user", "content": "hi"}',
-      source_hint: 'hermes',
+      target_workspace: '/work/app',
     });
 
     expect(apiRequestMock).toHaveBeenCalledWith(
@@ -40,7 +40,7 @@ describe('sessionImport services', () => {
         method: 'POST',
         body: JSON.stringify({
           raw_content: '{"role": "user", "content": "hi"}',
-          source_hint: 'hermes',
+          target_workspace: '/work/app',
         }),
       }),
     );
@@ -56,7 +56,7 @@ describe('sessionImport services', () => {
     });
 
     const result = await importTranscriptFile(file, {
-      source_hint: 'hermes',
+      target_workspace: '/work/app',
       title_override: 'Custom Title',
     });
 
@@ -69,7 +69,7 @@ describe('sessionImport services', () => {
 
     const callArgs = apiRequestMock.mock.calls[0];
     const formData = callArgs[1]?.body as unknown as FormData;
-    expect(formData.get('source_hint')).toBe('hermes');
+    expect(formData.get('target_workspace')).toBe('/work/app');
     expect(formData.get('title_override')).toBe('Custom Title');
     expect(result.chat_id).toBe('chat-import-123');
     expect(result.turns_count).toBe(4);

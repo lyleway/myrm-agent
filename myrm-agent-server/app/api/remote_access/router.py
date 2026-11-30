@@ -9,7 +9,9 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
+from app.api.remote_access.relay import router as relay_router
 from app.api.remote_access.schemas import (
     PAIRING_PURPOSES,
     E2EEHelloRequest,
@@ -21,14 +23,17 @@ from app.api.remote_access.schemas import (
 from app.config.settings import settings
 from app.core.utils.response_utils import success_response
 from app.remote_access.e2ee import (
-    e2ee_success_response,
+    E2EE_PROTOCOL_VERSION,
+    E2EECryptoError,
+    b64url_decode,
+    b64url_encode,
     get_e2ee_session_store,
     load_or_create_daemon_keypair,
 )
 from app.remote_access.mobile_gate import (
-    extract_pair_token,
     require_mobile_pair_chat_access,
     require_remote_access_gate,
+    resolve_request_pair_token,
 )
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
@@ -48,39 +53,39 @@ from app.services.agent.gateway import get_agent_gateway
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
-
-
-@router.get("/e2ee/public-key")
-async def e2ee_public_key() -> dict[str, object]:
-    keypair = load_or_create_daemon_keypair()
-    return success_response(
-        data={
-            "publicKeyB64": keypair.public_key_b64,
-            "algorithm": "nacl-box-curve25519",
-        }
-    )
+router.include_router(relay_router, prefix="/relay")
 
 
 @router.post("/e2ee/handshake")
-async def e2ee_handshake(body: E2EEHelloRequest) -> dict[str, object]:
+async def e2ee_handshake(body: E2EEHelloRequest) -> JSONResponse:
+    """Answer the browser's first Noise message; the session id comes back inside the encrypted reply."""
     if body.type != "e2ee_hello":
         raise HTTPException(status_code=400, detail="Expected e2ee_hello")
+    if body.version != E2EE_PROTOCOL_VERSION or not body.msg:
+        # A browser still running a page from before this protocol reloads and handshakes again.
+        raise HTTPException(
+            status_code=426,
+            detail={
+                "code": "e2ee_upgrade_required",
+                "message": f"E2EE protocol version {E2EE_PROTOCOL_VERSION} is required",
+                "supported": [E2EE_PROTOCOL_VERSION],
+            },
+            headers={"Upgrade": f"myrm-e2ee/{E2EE_PROTOCOL_VERSION}"},
+        )
     keypair = load_or_create_daemon_keypair()
-    session = await get_e2ee_session_store().create_from_hello(
-        client_public_key_b64=body.key,
-        daemon_secret_key=keypair.secret_key,
-    )
+    try:
+        _, reply = await get_e2ee_session_store().create_from_hello(
+            hello=b64url_decode(body.msg), static_secret=keypair.secret_key
+        )
+    except E2EECryptoError as exc:
+        raise HTTPException(status_code=400, detail="E2EE handshake failed") from exc
     return success_response(
-        data={
-            "type": "e2ee_ready",
-            "sessionId": session.session_id,
-            "serverPublicKeyB64": keypair.public_key_b64,
-        }
+        data={"type": "e2ee_ready", "version": E2EE_PROTOCOL_VERSION, "msg": b64url_encode(reply)},
     )
 
 
 @router.get("/tunnel/status")
-async def tunnel_status() -> dict[str, object]:
+async def tunnel_status() -> JSONResponse:
     status = get_tunnel_manager().status()
     return success_response(
         data={
@@ -93,7 +98,7 @@ async def tunnel_status() -> dict[str, object]:
 
 
 @router.get("/tailscale/status")
-async def tailscale_status() -> dict[str, object]:
+async def tailscale_status() -> JSONResponse:
     from app.remote_access.tailscale_service import probe_tailscale_status
 
     info = await probe_tailscale_status()
@@ -112,7 +117,7 @@ async def tailscale_status() -> dict[str, object]:
 
 
 @router.post("/tunnel/start")
-async def tunnel_start(body: TunnelStartRequest) -> dict[str, object]:
+async def tunnel_start(body: TunnelStartRequest) -> JSONResponse:
     port = body.local_port or settings.webui.port
     status = await get_tunnel_manager().start(local_port=port)
     if status.state.value == "error":
@@ -128,7 +133,7 @@ async def tunnel_start(body: TunnelStartRequest) -> dict[str, object]:
 
 
 @router.post("/tunnel/stop")
-async def tunnel_stop() -> dict[str, object]:
+async def tunnel_stop() -> JSONResponse:
     status = await get_tunnel_manager().stop()
     return success_response(
         data={
@@ -141,13 +146,13 @@ async def tunnel_stop() -> dict[str, object]:
 
 
 @router.post("/pairing-token", response_model=None)
-async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> dict[str, object]:
+async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> JSONResponse:
     if body.purpose not in PAIRING_PURPOSES:
         raise HTTPException(status_code=400, detail="Unsupported pairing token purpose")
 
-    caller_pair = extract_pair_token(request.headers, request.url.query)
-    caller_parsed = parse_pairing_token(caller_pair)
-    if caller_parsed and caller_parsed.get("purpose") == MOBILE_HUB_LIST_PURPOSE:
+    # Judge the caller by the token the gate admitted: resolved the same way, so the sealed header of an E2EE session counts.
+    caller = parse_pairing_token(resolve_request_pair_token(request))
+    if caller and caller.get("purpose") == MOBILE_HUB_LIST_PURPOSE:
         if not body.chat_id:
             raise HTTPException(status_code=400, detail="chat_id required to open a session")
         from app.services.chat.chat_service import ChatService
@@ -163,10 +168,14 @@ async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> di
             chat_id=body.chat_id,
         )
         mobile_url = await mobile_url_for_path(mobile_path)
-        return e2ee_success_response(
-            request,
+        return success_response(
             data={"token": token, "mobilePath": mobile_path, "mobileUrl": mobile_url},
         )
+
+    if caller and caller.get("purpose") == MOBILE_HUB_CONTROL_PURPOSE:
+        # A control token acts on one chat: the takeover link of that chat is the only token it may mint.
+        if body.purpose != BROWSER_TAKEOVER_PURPOSE or body.chat_id != caller.get("chat_id"):
+            raise HTTPException(status_code=403, detail="A control token may only mint the takeover token of its own chat")
 
     if body.purpose == MOBILE_HUB_LIST_PURPOSE and body.chat_id:
         raise HTTPException(status_code=400, detail="mobile_hub_list tokens must not bind chat_id")
@@ -181,20 +190,17 @@ async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> di
         chat_id=body.chat_id,
     )
     mobile_url = await mobile_url_for_path(mobile_path)
-    return e2ee_success_response(
-        request,
+    return success_response(
         data={"token": token, "mobilePath": mobile_path, "mobileUrl": mobile_url},
     )
 
 
 @router.post("/pairing-token/refresh", response_model=None)
-async def refresh_pairing_token_route(request: Request) -> dict[str, object]:
-    token = extract_pair_token(request.headers, request.url.query)
-    refreshed = refresh_pairing_token(token)
+async def refresh_pairing_token_route(request: Request) -> JSONResponse:
+    # Renew the token the gate admitted: resolved the same way, so the sealed header of an E2EE session counts.
+    refreshed = refresh_pairing_token(resolve_request_pair_token(request))
     if refreshed is None:
         raise HTTPException(status_code=401, detail="Invalid or expired pairing token")
-    from app.remote_access.pairing import parse_pairing_token
-
     body = parse_pairing_token(refreshed)
     chat_id = body.get("chat_id") if body else None
     purpose = body.get("purpose") if body else MOBILE_HUB_LIST_PURPOSE
@@ -204,8 +210,7 @@ async def refresh_pairing_token_route(request: Request) -> dict[str, object]:
         chat_id=chat_id if isinstance(chat_id, str) else None,
     )
     mobile_url = await mobile_url_for_path(mobile_path)
-    return e2ee_success_response(
-        request,
+    return success_response(
         data={"token": refreshed, "mobilePath": mobile_path, "mobileUrl": mobile_url},
     )
 
@@ -214,7 +219,7 @@ async def refresh_pairing_token_route(request: Request) -> dict[str, object]:
 async def mobile_spawn_options(
     request: Request,
     pair: str | None = Query(default=None, min_length=8),
-) -> dict[str, object]:
+) -> JSONResponse:
     """Return agent and project lists for mobile session spawn form."""
     require_remote_access_gate(request, pair)
 
@@ -227,8 +232,7 @@ async def mobile_spawn_options(
     project_items = [{"id": p["id"], "name": p["name"], "color": p.get("color")} for p in projects]
     default_agent_id = agents[0]["id"] if agents else None
 
-    return e2ee_success_response(
-        request,
+    return success_response(
         data={
             "agents": agents,
             "projects": project_items,
@@ -238,7 +242,7 @@ async def mobile_spawn_options(
 
 
 @router.post("/mobile/spawn")
-async def mobile_spawn(body: MobileSpawnRequest, request: Request) -> dict[str, object]:
+async def mobile_spawn(body: MobileSpawnRequest, request: Request) -> JSONResponse:
     """Create a new chat session from Mobile Hub and return a scoped pair token."""
     require_remote_access_gate(request)
 
@@ -266,8 +270,7 @@ async def mobile_spawn(body: MobileSpawnRequest, request: Request) -> dict[str, 
     )
     mobile_url = await mobile_url_for_path(mobile_path)
 
-    return e2ee_success_response(
-        request,
+    return success_response(
         data={
             "chatId": chat_id,
             "token": token,
@@ -281,7 +284,7 @@ async def mobile_spawn(body: MobileSpawnRequest, request: Request) -> dict[str, 
 async def mobile_sessions(
     request: Request,
     pair: str | None = Query(default=None, min_length=8),
-) -> dict[str, object]:
+) -> JSONResponse:
     require_remote_access_gate(request, pair)
 
     from app.remote_access.mobile_hub_payload import (
@@ -295,8 +298,7 @@ async def mobile_sessions(
     agent_names = await resolve_agent_display_names()
     active_sessions, active_chat_ids = annotate_active_sessions(gateway, agent_names)
     recent_sessions = await build_recent_sessions(active_chat_ids, agent_names)
-    return e2ee_success_response(
-        request,
+    return success_response(
         data={
             "activeSessions": active_sessions,
             "recentSessions": recent_sessions,
@@ -312,7 +314,7 @@ async def mobile_takeover_snapshot(
     chat_id: str,
     request: Request,
     pair: str | None = Query(default=None, min_length=8),
-) -> dict[str, object]:
+) -> JSONResponse:
     """Return browser snapshot for mobile takeover live preview."""
     require_remote_access_gate(request, pair)
     require_mobile_pair_chat_access(request, chat_id)
@@ -325,7 +327,7 @@ async def mobile_takeover_snapshot(
         payload = await collect_browser_snapshot_payload(session_id=chat_id)
     except BrowserSnapshotUnavailableError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
-    return e2ee_success_response(request, data=payload)
+    return success_response(data=payload)
 
 
 # ---------------------------------------------------------------------------
@@ -334,7 +336,7 @@ async def mobile_takeover_snapshot(
 
 
 @router.post("/node/events")
-async def receive_node_event(body: NodeEventRequest, request: Request) -> dict[str, object]:
+async def receive_node_event(body: NodeEventRequest, request: Request) -> JSONResponse:
     """Ingest a system event from a paired mobile node or external automation.
 
     Authenticated via pair_token (hub_list scope) or WebUI session.

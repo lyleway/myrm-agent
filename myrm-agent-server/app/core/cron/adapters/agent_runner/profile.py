@@ -37,7 +37,6 @@ class CronAgentProfileBootstrap:
     memory_decay_profile: str | None = None
     memory_extraction_preset: str | None = None
     cron_post_run_verify: bool = False
-    trusted_desktop_apps: tuple[dict[str, str], ...] = ()
     resolved: "ResolvedAgentProfile | None" = None
 
 
@@ -59,7 +58,6 @@ async def resolve_cron_agent_profile(job: CronJob) -> CronAgentProfileBootstrap:
     memory_decay_profile: str | None = None
     memory_extraction_preset: str | None = None
     cron_post_run_verify = False
-    trusted_desktop_apps: tuple[dict[str, str], ...] = ()
     resolved = None
 
     if job.agent_id:
@@ -85,7 +83,6 @@ async def resolve_cron_agent_profile(job: CronJob) -> CronAgentProfileBootstrap:
             raw_preset = resolved.memory_extraction_preset
             memory_extraction_preset = raw_preset if isinstance(raw_preset, str) else None
             cron_post_run_verify = resolved.cron_post_run_verify
-            trusted_desktop_apps = resolved.trusted_desktop_apps
 
             if resolved.agent_type == "team":
                 from app.ai_agents.team_protocol import (
@@ -113,6 +110,5 @@ async def resolve_cron_agent_profile(job: CronJob) -> CronAgentProfileBootstrap:
         memory_decay_profile=memory_decay_profile,
         memory_extraction_preset=memory_extraction_preset,
         cron_post_run_verify=cron_post_run_verify,
-        trusted_desktop_apps=trusted_desktop_apps,
         resolved=resolved,
     )

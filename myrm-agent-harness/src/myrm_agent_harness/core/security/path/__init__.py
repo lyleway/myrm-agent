@@ -1,9 +1,11 @@
 """Path security domain — the single import surface for every path protection rule.
 
-Seven modules, one responsibility each:
+Nine modules, one responsibility each:
 
 - ``pattern``    — glob matcher engine (`*`/`?`/`**`/character classes, case-insensitive by default)
-- ``filesystem`` — generic path safety: dangerous roots, device names, home spelling, boundary, safe join, coercion
+- ``filesystem`` — generic path safety: dangerous roots, device names, home spelling, boundary, safe join
+- ``path_coercion`` — whether a runtime value is a path at all: text content and mock objects are not
+- ``containment`` — prefix containment of paths that are already canonical: compares text, resolves nothing
 - ``typed_path`` — the file a typed path opens: container alias, home spelling, workspace join, links followed
 - ``respelling`` — the on-disk name of a path typed with quotes, compatibility characters or decomposed accents
 - ``rules``      — protected-path policy: which files must not be touched, and the predicates that read the rules
@@ -19,13 +21,15 @@ bypass the predicates that carry the security policy.
 [INPUT]
 - path.bounded_read (POS: Bounded text read of files in an untrusted folder)
 - path.confined_write (POS: Exclusive file creation below a trusted directory, decided on descriptors so no link redirects it)
+- path.containment (POS: Prefix containment of paths that are already canonical — resolves nothing)
 - path.filesystem (POS: Generic filesystem path safety — no product protection policy)
+- path.path_coercion (POS: Path coercion and content disambiguation — the type guard in front of every path check)
 - path.respelling (POS: Finds the file a model meant when its typed spelling differs from the disk)
 - path.rules (POS: Protected-path policy)
 - path.typed_path (POS: The one definition of which file a tool opens for the text it was given)
 
 [OUTPUT]
-- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, safe_join_path, coerce_filesystem_path, is_content_not_path
+- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, safe_join_path, coerce_filesystem_path, is_content_not_path
 - container_relative, opened_path, find_existing_unicode_path
 - read_text_bounded, BoundedRead, ReadRefusal
 - open_directory_beneath, ConfinedDirectory, UnsafeDirectoryError
@@ -56,6 +60,9 @@ from myrm_agent_harness.core.security.path.confined_write import (
 from myrm_agent_harness.core.security.path.confined_write import (
     open_directory_beneath as open_directory_beneath,
 )
+from myrm_agent_harness.core.security.path.containment import (
+    is_canonical_subpath as is_canonical_subpath,
+)
 from myrm_agent_harness.core.security.path.filesystem import (
     BLOCKED_DEVICE_NAMES as BLOCKED_DEVICE_NAMES,
 )
@@ -66,12 +73,6 @@ from myrm_agent_harness.core.security.path.filesystem import (
     FOLDS_CASE as FOLDS_CASE,
 )
 from myrm_agent_harness.core.security.path.filesystem import (
-    MAX_PATH_LENGTH as MAX_PATH_LENGTH,
-)
-from myrm_agent_harness.core.security.path.filesystem import (
-    coerce_filesystem_path as coerce_filesystem_path,
-)
-from myrm_agent_harness.core.security.path.filesystem import (
     covers_dangerous_path as covers_dangerous_path,
 )
 from myrm_agent_harness.core.security.path.filesystem import (
@@ -79,9 +80,6 @@ from myrm_agent_harness.core.security.path.filesystem import (
 )
 from myrm_agent_harness.core.security.path.filesystem import (
     is_blocked_device_path as is_blocked_device_path,
-)
-from myrm_agent_harness.core.security.path.filesystem import (
-    is_content_not_path as is_content_not_path,
 )
 from myrm_agent_harness.core.security.path.filesystem import (
     is_dangerous_path as is_dangerous_path,
@@ -97,6 +95,15 @@ from myrm_agent_harness.core.security.path.filesystem import (
 )
 from myrm_agent_harness.core.security.path.filesystem import (
     safe_join_path as safe_join_path,
+)
+from myrm_agent_harness.core.security.path.path_coercion import (
+    MAX_PATH_LENGTH as MAX_PATH_LENGTH,
+)
+from myrm_agent_harness.core.security.path.path_coercion import (
+    coerce_filesystem_path as coerce_filesystem_path,
+)
+from myrm_agent_harness.core.security.path.path_coercion import (
+    is_content_not_path as is_content_not_path,
 )
 from myrm_agent_harness.core.security.path.respelling import (
     find_existing_unicode_path as find_existing_unicode_path,
@@ -155,6 +162,7 @@ __all__ = (
     "expand_home",
     "find_existing_unicode_path",
     "is_blocked_device_path",
+    "is_canonical_subpath",
     "is_content_not_path",
     "is_dangerous_path",
     "is_evidence_readonly_file",

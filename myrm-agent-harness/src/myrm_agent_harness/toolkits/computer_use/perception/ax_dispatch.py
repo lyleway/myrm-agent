@@ -9,10 +9,11 @@
 
 [OUTPUT]
 - capture_snapshot: platform-routed AX snapshot capture
-- inspect_backend: frontmost app metadata inspection
+- inspect_backend: the frontmost app's name, window title and app id, blank where they cannot be read
 - invoke_element: platform-routed AX element invocation; a failure carries what it proves about delivery
 - run_ax_call: awaits a blocking AX or osascript call without stalling the event loop where that is verified safe
 - read_foreground_identity: name, window title and app id of the foreground window from the platform's light read, blank where there is none
+- foreground_identity_expected: whether the platform names the foreground application whenever its permissions are in place
 
 [POS]
 Platform routing dispatch for AX snapshot/invoke and the light foreground identity read. Routes to macOS/Windows/Linux backend.
@@ -61,7 +62,7 @@ def capture_snapshot(
     raise RuntimeError(f"Unsupported backend for AX snapshot: {platform}")
 
 
-def inspect_backend(backend: ComputerBackend) -> dict[str, str | int | bool]:
+def inspect_backend(backend: ComputerBackend) -> dict[str, str]:
     platform = type(backend).__name__
     if platform == "MacOSBackend":
         return macos_ax.inspect_foreground()
@@ -69,13 +70,7 @@ def inspect_backend(backend: ComputerBackend) -> dict[str, str | int | bool]:
         return windows_ax.inspect_foreground()
     if platform == "LinuxBackend":
         return linux_ax.inspect_foreground()
-    return {
-        "app_name": "",
-        "window_title": "",
-        "interactive_estimate": 0,
-        "needs_permission": False,
-        "recommendation": "Use desktop_snapshot_tool, then desktop_vision_tool fallback if needed.",
-    }
+    return {"app_name": "", "window_title": "", "app_id": ""}
 
 
 def invoke_element(
@@ -87,7 +82,9 @@ def invoke_element(
 ) -> AxInvokeResult:
     platform = type(backend).__name__
     if platform == "MacOSBackend":
-        return macos_ax.invoke_ax_element(element.backend_key, action, text, app_name=app_name)
+        return macos_ax.invoke_ax_element(
+            element.backend_key, action, text, app_name=app_name, role=element.role, name=element.name
+        )
     if platform == "WindowsBackend":
         return windows_ax.invoke_ax_element(element.backend_key, action, text, app_name=app_name)
     if platform == "LinuxBackend":
@@ -124,3 +121,14 @@ async def read_foreground_identity(backend: ComputerBackend) -> tuple[str, str, 
         app_name, window_title = await asyncio.to_thread(linux_x11.read_foreground_meta)
         return app_name, window_title, ""
     return "", "", ""
+
+
+def foreground_identity_expected(backend: ComputerBackend) -> bool:
+    """Whether the platform names the foreground application whenever its permissions are in place.
+
+    macOS does: the accessibility probe and the System Events read both name it once Accessibility and Automation
+    access are granted, so an application neither can name means a permission is missing or the read failed, and a
+    sensitive application cannot be ruled out. Windows has no read short of the UIA tree, and the X11 read of Linux
+    does not exist under Wayland, so a blank identity is their normal state and says nothing about the application.
+    """
+    return type(backend).__name__ == "MacOSBackend"

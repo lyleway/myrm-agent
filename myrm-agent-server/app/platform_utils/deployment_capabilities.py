@@ -45,6 +45,18 @@ class DeploymentCapabilities:
     ``blocked_external_backends`` names the delegated agents this deployment neither installs nor runs, whatever way
     they are authenticated; like ``allows_subscription_login`` it has no environment override. It has a default, and
     so must any field added after it, so a snapshot built without it stays valid.
+
+    ``allows_interactive_terminal`` is true where the machine belongs to the user, for the same reason as the login: a
+    shell the user types into is not gated by the command-by-command checks of the agent's own shell, so a managed
+    sandbox, whose machine is the operator's, offers only the command console. No environment variable overrides it.
+
+    ``allows_account_delivery`` is true on the same machines and for the same reason: pushing a branch or opening a
+    pull request uses the git account and the ``gh`` login of whoever owns the machine, and a managed sandbox's machine
+    is the operator's, so the account there is not the user's to act with. No environment variable overrides it.
+
+    ``allows_session_import`` is true on the same machines: the conversations an agent saved are files in the home of
+    whoever owns the machine, and a managed sandbox's machine is the operator's, so no conversation found there is the
+    user's to bring in. No environment variable overrides it.
     """
 
     allows_local_skills: bool
@@ -62,6 +74,9 @@ class DeploymentCapabilities:
     skips_webui_model_preflight: bool
     is_sandbox_instance: bool
     blocked_external_backends: frozenset[str] = frozenset()
+    allows_interactive_terminal: bool = False
+    allows_account_delivery: bool = False
+    allows_session_import: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -94,6 +109,9 @@ def get_deployment_capabilities() -> DeploymentCapabilities:
         skips_webui_model_preflight=sandbox or not local,
         is_sandbox_instance=sandbox,
         blocked_external_backends=_HOSTED_BLOCKED_EXTERNAL_BACKENDS if sandbox else frozenset(),
+        allows_interactive_terminal=local,
+        allows_account_delivery=local,
+        allows_session_import=local,
     )
 
 

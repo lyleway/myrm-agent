@@ -1,0 +1,10 @@
+# The image needs only pyproject.toml, uv.lock and src/. Tests, caches and virtual environments stay out of the build
+# context (BuildKit applies this file to the Dockerfile next to it).
+**/__pycache__
+**/*.pyc
+.venv
+.mypy_cache
+.ruff_cache
+.pytest_cache
+tests
+*.md

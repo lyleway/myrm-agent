@@ -22,7 +22,6 @@ app/api/audit/anomaly_detector.py
 app/api/audit/bash_router.py
 app/api/channels/channel_ingress.py
 app/api/chats/chat/__init__.py
-app/api/chats/chat/compaction.py
 app/api/chats/chat/core.py
 app/api/chats/chat/fork.py
 app/api/chats/chat/messages.py

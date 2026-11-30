@@ -7,7 +7,7 @@ the same path. Rules are data; the predicates below are the only way to read
 them, which keeps a caller from matching a half-remembered pattern list.
 
 [INPUT]
-- path.filesystem::is_content_not_path (POS: Generic filesystem path safety — no product protection policy)
+- path.path_coercion::is_content_not_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
 - path.pattern::first_matching_pattern (POS: Path pattern matching — single source of truth for glob-style path protection)
 
 [OUTPUT]
@@ -22,14 +22,14 @@ them, which keeps a caller from matching a half-remembered pattern list.
 - is_executable_git_metadata_file(path) -> bool
 
 [POS]
-Protected-path policy. Delegates matching to `pattern`, path coercion to `filesystem`.
+Protected-path policy. Delegates matching to `pattern`, path coercion to `path_coercion`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from myrm_agent_harness.core.security.path.filesystem import is_content_not_path
+from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path
 from myrm_agent_harness.core.security.path.pattern import first_matching_pattern
 
 __all__ = (

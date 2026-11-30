@@ -12,13 +12,9 @@
 - utils.errors::ToolError (POS: Framework-level tool errors)
 - toolkits.browser.exceptions::BrowserError (POS: Browser tool exceptions)
 - toolkits.web_search.core.exceptions::WebSearchError (POS: Web search exceptions)
-- toolkits.web_search.core.exceptions::SearchAPIError, SearchConfigError (POS: Structured config/auth search errors for terminal classification)
 
 [OUTPUT]
 - NON_RETRYABLE_ERRORS: Tuple of exception types that should not be retried
-- TERMINAL_CONFIG_OR_AUTH: Terminal error category prefix for config/auth failures
-- _CONFIG_OR_AUTH_FAMILY_SEARCH / _CONFIG_OR_AUTH_FAMILY_BROWSER: Family-scoped terminal categories
-- classify_terminal_error(): Classify non-recoverable terminal errors (config/auth, family-scoped)
 - is_non_retryable(): Check if exception should not be retried
 - is_semantic_business_error(): Check if tool payload represents a business error under HTTP 200
 - check_semantic_failure_retryable(): Check if tool payload is a transient, retryable business failure
@@ -53,11 +49,7 @@ from myrm_agent_harness.agent.security.redact import redact_sensitive_text
 from myrm_agent_harness.agent.security.types import PIIAction, SensitivityLevel
 from myrm_agent_harness.core.security.guards.privacy_tracker import get_privacy_policy
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserError
-from myrm_agent_harness.toolkits.web_search.core.exceptions import (
-    SearchAPIError,
-    SearchConfigError,
-    WebSearchError,
-)
+from myrm_agent_harness.toolkits.web_search.core.exceptions import WebSearchError
 from myrm_agent_harness.utils.errors import ToolError
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -75,10 +67,6 @@ NON_RETRYABLE_ERRORS = (
     asyncio.CancelledError,
     ToolException,
 )
-
-
-
-
 
 
 def is_non_retryable(e: Exception, tool_name: str) -> bool:
@@ -134,58 +122,6 @@ def check_semantic_failure_retryable(
     if sniff_res.is_failure and sniff_res.failure_type == SemanticFailureType.RETRYABLE:
         return True, sniff_res.reason
     return False, ""
-
-
-# ---------------------------------------------------------------------------
-# Non-recoverable (terminal) error classification
-# ---------------------------------------------------------------------------
-
-# Terminal error category registered into TerminalErrorRegistry so the
-# circuit breaker blocks subsequent calls of the same class within the turn.
-# Model can never fix these by retrying a different query / different args.
-#
-# config_or_auth is scoped per tool family so a broken search configuration
-# does not disable browser tools (independent infrastructure) and vice versa.
-TERMINAL_CONFIG_OR_AUTH = "config_or_auth"
-_CONFIG_OR_AUTH_FAMILY_SEARCH = f"{TERMINAL_CONFIG_OR_AUTH}:search"
-_CONFIG_OR_AUTH_FAMILY_BROWSER = f"{TERMINAL_CONFIG_OR_AUTH}:browser"
-
-
-def classify_terminal_error(e: Exception) -> str | None:
-    """Classify an exception as a non-recoverable terminal error.
-
-    Returns the terminal error category (e.g. ``"config_or_auth:search"``)
-    when the error is a configuration / authentication failure that no
-    amount of parameter variation can fix, otherwise ``None``.
-
-    These errors are structurally distinct from retryable failures:
-    - ``SearchConfigError`` — missing/invalid provider configuration (no API key).
-    - ``SearchAPIError`` with HTTP 401/403 — provider rejects credentials.
-    - ``BrowserLaunchError`` — browser environment is broken and cannot be
-      fixed by retrying.
-
-    The returned category is scoped to the tool family (``:search`` /
-    ``:browser``) so the circuit breaker only blocks tools of the same
-    family, never unrelated network tooling.
-    """
-    if isinstance(e, SearchConfigError):
-        return _CONFIG_OR_AUTH_FAMILY_SEARCH
-
-    if isinstance(e, SearchAPIError):
-        ctx = getattr(e, "context", None)
-        status_code = getattr(ctx, "status_code", None)
-        if isinstance(status_code, int) and status_code in (401, 403):
-            return _CONFIG_OR_AUTH_FAMILY_SEARCH
-
-    if isinstance(e, BrowserError):
-        from myrm_agent_harness.toolkits.browser.exceptions import (
-            BrowserLaunchError,
-        )
-
-        if isinstance(e, BrowserLaunchError):
-            return _CONFIG_OR_AUTH_FAMILY_BROWSER
-
-    return None
 
 
 def make_error_msg(
@@ -307,8 +243,6 @@ def check_trust_attenuation(tool_name: str) -> str | None:
     )
 
 
-
-
 # ---------------------------------------------------------------------------
 # PII guard helpers
 # ---------------------------------------------------------------------------
@@ -358,7 +292,10 @@ def check_tool_params_pii(tool_name: str, tool_args: dict[str, object]) -> str |
 
 
 def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str) -> tuple[ToolMessage, str]:
-    """Check tool result for PII, optionally redacting. Returns (result, text)."""
+    """Check tool result for PII, optionally redacting. Returns (result, text).
+
+    A redacted result keeps its ``additional_kwargs``: the stream reads the failure category and the run limit there.
+    """
     policy = get_privacy_policy()
     if not policy.enabled:
         return result, result_text
@@ -405,6 +342,7 @@ def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str)
             name=tool_name,
             tool_call_id=result.tool_call_id,
             status=result.status,
+            additional_kwargs=result.additional_kwargs,
         )
     elif processed != result_text:
         result = ToolMessage(
@@ -412,6 +350,7 @@ def check_tool_result_pii(result: ToolMessage, result_text: str, tool_name: str)
             name=tool_name,
             tool_call_id=result.tool_call_id,
             status=result.status,
+            additional_kwargs=result.additional_kwargs,
         )
         result_text = processed
 
@@ -431,14 +370,3 @@ def run_content_validation(result_text: str, tool_name: str) -> ValidationResult
     if validation is not None and not validation.is_valid:
         return validation
     return None
-
-
-# ---------------------------------------------------------------------------
-# Hook failure helpers
-# ---------------------------------------------------------------------------
-
-
-
-
-
-

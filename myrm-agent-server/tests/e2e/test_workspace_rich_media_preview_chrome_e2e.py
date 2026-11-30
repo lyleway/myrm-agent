@@ -210,8 +210,8 @@ def _unsupported_preview_ready_js() -> str:
 def _text_preview_ready_js() -> str:
     return """(() => {
   const panel = document.querySelector('[data-testid="workspace-file-preview"]');
-  const code = panel?.querySelector('code');
-  return { ready: Boolean(code), text: code?.textContent || '' };
+  const block = panel?.querySelector('pre');
+  return { ready: Boolean(block), text: block?.textContent || '' };
 })()"""
 
 

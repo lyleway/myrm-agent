@@ -1,4 +1,7 @@
-"""阻止在 bash 中使用 myrm_tools：AST、sh -c、-m、管道与引用脚本扫描。
+"""阻止在 bash 中使用 myrm_tools：AST、shell 内联脚本、-m、管道与引用脚本扫描。
+
+[INPUT]
+- toolkits.code_execution.security.shell_command_readings::command_readings (POS: The texts the shell command rule tables are matched against, bounded)
 
 [POS]
 bash 预检子包的一部分；由 __init__.py 聚合导出。
@@ -11,8 +14,8 @@ import logging
 import re
 from pathlib import Path
 
-from myrm_agent_harness.agent.meta_tools.bash._security.shell_parse import extract_shell_c_payload
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import command_readings
 from myrm_agent_harness.utils.python_parse import PYTHON_PARSE_ERRORS
 
 logger = logging.getLogger(__name__)
@@ -62,13 +65,13 @@ def _ast_root_name(node: ast.AST) -> str | None:
 
 
 def _shell_command_references_myrm_tools(command: str) -> bool:
+    """Whether *command*, or a script it hands to a shell (``bash -lc '...'``, ``eval``), imports ``myrm_tools``."""
     if _SHELL_MYRM_TOOLS_IMPORT_RE.search(command):
         return True
-    shell_c_payload = extract_shell_c_payload(command)
-    if shell_c_payload is None:
-        return False
-    return _python_ast_references_myrm_tools(shell_c_payload) or bool(
-        _SHELL_MYRM_TOOLS_IMPORT_RE.search(shell_c_payload)
+    # lines[0] is the command itself, already matched above.
+    return any(
+        _python_ast_references_myrm_tools(script) or _SHELL_MYRM_TOOLS_IMPORT_RE.search(script) is not None
+        for script in command_readings(command).lines[1:]
     )
 
 
@@ -190,7 +193,8 @@ def check_myrm_tools_import(command: str, *, workspace_root: str | None = None) 
 
     Python snippets: AST inspects imports and attribute access.
     Shell commands: line-leading ``import`` / ``from myrm_tools import``, plus
-    ``bash|sh -c '…'`` inline payloads, ``quoted | python3`` stdin payloads,
+    the scripts a shell is handed (``sh -c``, ``bash -lc``, ``eval``, ``trap``, ``$(…)``),
+    ``quoted | python3`` stdin payloads,
     ``python -m myrm_tools``, ``cat *.py | python3`` feeder scans,
     and ``python *.py`` references scan file AST.
     Incidental ``myrm_tools`` in ``echo``/``grep`` allowed.

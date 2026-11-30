@@ -2,7 +2,7 @@
 
 Covers:
   - Lane-A: Live HTTP lifecycle: POST /api/chats/import-transcript -> verify DB persistence, CoT stripping, token stats
-  - Lane-B / Lane-C: Real Chrome WebUI: open sidebar import modal -> paste transcript -> submit -> verify compression stats -> resume chat
+  - Lane-B / Lane-C: Real Chrome WebUI: open sidebar import modal -> paste transcript -> submit -> verify the result card -> resume chat
 """
 
 from __future__ import annotations
@@ -122,7 +122,6 @@ def test_import_session_http_lifecycle_e2e() -> None:
         method="POST",
         data={
             "raw_content": _SAMPLE_HERMES_TRANSCRIPT,
-            "source_hint": "hermes",
         },
     )
     assert import_resp is not None, "API returned empty response"
@@ -158,7 +157,7 @@ def test_import_session_http_lifecycle_e2e() -> None:
 @pytest.mark.integration
 @pytest.mark.timeout(300)
 def test_import_session_webui_modal_and_resume_chrome_e2e() -> None:
-    """Lane-B / Lane-C: Verifies WebUI sidebar import modal, paste mode, token compression display, and chat resumption."""
+    """Lane-B / Lane-C: Verifies WebUI sidebar import modal, paste mode, the plain-words result card, and chat resumption."""
     if not _is_backend_ready():
         pytest.skip("Backend is not ready for live E2E")
 
@@ -238,8 +237,7 @@ def test_import_session_webui_modal_and_resume_chrome_e2e() -> None:
         )
         assert result_state.get("ready") is True, f"Result stats not rendered: {result_state}"
         stats_text = str(result_state.get("text", ""))
-        assert "1" in stats_text  # 1 Turn
-        assert "%" in stats_text  # Compression %
+        assert "1" in stats_text  # 1 round of conversation
 
         # 5. Click resume button and verify URL navigation to /chat_{platform}_...
         resume_clicked = wait_for_state(

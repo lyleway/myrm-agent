@@ -30,7 +30,7 @@ as before.
 |------|------|-------------|-------|
 | `__init__.py` | Package | Model-call memo ledger facade. | — |
 | `memo_types.py` | Config | `MemoStatus` lifecycle enum and the `MemoEntry` record. | ✅ |
-| `memo_key.py` | Core | `MemoKey`, `compute_memo_key` and `context_fingerprint` — the identity of one model call. | ✅ |
+| `memo_key.py` | Core | `MemoKey`, `compute_memo_key` and `context_fingerprint` — the identity of one model call; the fingerprint leaves out the prompt-cache markers (message- and part-level `cache_control`), which change where the provider caches and not what it answers, so a request with and without them is the same call. | ✅ |
 | `memo_ledger.py` | Core | `MemoLedger` — SQLite store of model-call outcomes, written before dispatch and completed after. | ✅ |
 | `call_scope.py` | Core | `LlmCallScope` and the context-variable plumbing that carries a turn's scope to the model adapter. | ✅ |
 

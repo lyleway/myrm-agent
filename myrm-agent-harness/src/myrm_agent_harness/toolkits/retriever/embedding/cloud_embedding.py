@@ -6,7 +6,9 @@ OpenAI-compatible endpoint (Ollama included).
 Features:
 - Dimension management: uses preset dimensions for known models; auto-detects on first call for unknown models
 - Optional cache integration (L1 LRU + L2 Redis + L3 API)
-- Automatic retry on transient errors (network jitter, timeouts)
+- Automatic retry on transient errors (network jitter, timeouts), per request: a batch that failed is sent again, the ones
+  that answered are not
+- Large inputs split into provider-sized requests (count, characters, a provider's token cap), a few in flight at once
 
 [INPUT]
 - .base::EmbeddingService (POS: Embedding contract layer)
@@ -24,6 +26,7 @@ retry, dimension detection, and optional caching.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING
@@ -76,6 +79,9 @@ DEFAULT_RETRY_WAIT_MAX = 4.0
 
 _MAX_TEXTS_PER_BATCH = 32
 _MAX_CHARS_PER_BATCH = 100_000
+# Requests of one call in flight at once: enough to hide the round trips of a long document, few enough to stay
+# under the request rate a provider allows an ordinary account.
+_MAX_CONCURRENT_BATCHES = 4
 
 KNOWN_MODEL_DIMENSIONS: dict[str, int] = {
     # OpenAI
@@ -232,9 +238,6 @@ class CloudEmbedding(EmbeddingService):
             reraise=True,
         )
 
-    async def _embed_with_retry(self, texts: list[str]) -> list[list[float]]:
-        return await self._retrying()(self._embed_batch_impl, texts)
-
     async def embed(self, text: str) -> list[float]:
         """Embed a single text with cache lookup and transient-error retry."""
         if self._cache is not None:
@@ -242,7 +245,7 @@ class CloudEmbedding(EmbeddingService):
             if cached is not None:
                 return cached
 
-        results = await self._embed_with_retry([text])
+        results = await self._embed_texts([text])
         vec = results[0] if results else []
 
         if self._cache is not None and vec:
@@ -259,7 +262,7 @@ class CloudEmbedding(EmbeddingService):
             return []
 
         if self._cache is None:
-            return await self._embed_with_retry(texts)
+            return await self._embed_texts(texts)
 
         cached = await self._cache.get_batch(texts)
         miss_indices = [i for i, v in enumerate(cached) if v is None]
@@ -268,7 +271,7 @@ class CloudEmbedding(EmbeddingService):
 
         miss_texts = [texts[i] for i in miss_indices]
 
-        new_vecs = await self._embed_with_retry(miss_texts)
+        new_vecs = await self._embed_texts(miss_texts)
 
         await self._cache.put_batch(miss_texts, new_vecs)
 
@@ -277,11 +280,12 @@ class CloudEmbedding(EmbeddingService):
             result[idx] = vec
         return [v for v in result if v is not None]
 
-    async def _embed_batch_impl(self, texts: list[str]) -> list[list[float]]:
-        """Batch embedding with automatic splitting for API limit protection.
+    async def _embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """Embed ``texts`` in provider-sized requests, a few at a time, each request retried on its own.
 
-        Splits large batches using dual protection (count + character volume)
-        to avoid HTTP 413/timeout errors and provider token caps per request.
+        Splits large inputs using dual protection (count + character volume) to avoid HTTP 413/timeout errors and
+        provider token caps per request. A retry that covered the whole call would send the requests that already
+        answered again, and the provider would bill them again.
         """
         if not texts:
             return []
@@ -290,7 +294,7 @@ class CloudEmbedding(EmbeddingService):
 
         batches = self._split_into_batches(texts, self._max_chars_per_request)
         if len(batches) == 1:
-            return await self._call_embedding_api(batches[0])
+            return await self._send_batch(batches[0])
 
         logger.debug(
             "Batch split: %d texts -> %d batches | Model: %s",
@@ -299,11 +303,25 @@ class CloudEmbedding(EmbeddingService):
             self._model,
         )
 
-        all_vectors: list[list[float]] = []
-        for batch in batches:
-            vectors = await self._call_embedding_api(batch)
-            all_vectors.extend(vectors)
-        return all_vectors
+        gate = asyncio.Semaphore(_MAX_CONCURRENT_BATCHES)
+
+        async def send(batch: list[str]) -> list[list[float]]:
+            async with gate:
+                return await self._send_batch(batch)
+
+        tasks = [asyncio.create_task(send(batch)) for batch in batches]
+        try:
+            answers = await asyncio.gather(*tasks)
+        except BaseException:
+            # A refused batch, or a caller that gave up, must not leave the other requests running and billing.
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        return [vector for answer in answers for vector in answer]
+
+    async def _send_batch(self, texts: list[str]) -> list[list[float]]:
+        return await self._retrying()(self._call_embedding_api, texts)
 
     @staticmethod
     def _split_into_batches(texts: list[str], max_chars: int = _MAX_CHARS_PER_BATCH) -> list[list[str]]:

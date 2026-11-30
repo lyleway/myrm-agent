@@ -165,8 +165,6 @@ class GeneralAgentParams(BaseAgentParams):
     kanban_max_runtime_seconds: int | None = None
     kanban_zombie_timeout_seconds: int = 120
     unattended_mode: bool = False
-    desktop_preapproved_trust_keys: tuple[str, ...] = ()
-    desktop_unattended_fail_fast: bool = False
     auto_restore_domains: list[str] = []
     enable_web_search: bool = True
     web_search_profile_enabled: bool = False
@@ -196,6 +194,7 @@ class GeneralAgentParams(BaseAgentParams):
     declared_allowed_roots: tuple[str, ...] = ()
     external_agents_config: list[dict[str, object]] | None = None
     force_external_agent: str | None = None
+    external_history: bool = False
     image_generation: ImageGenerationParams | None = None
     video_generation: VideoGenerationParams | None = None
     tts: TTSParams | None = None

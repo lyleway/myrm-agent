@@ -4,9 +4,10 @@ The audit log and the background-job registry keep a command through ``redact_co
 one (a blocked path, the start and the failure of a run, a shell fallback) go through ``command_preview`` and quote the
 command the agent issued, not the shell text built from it; the line that reports a rewritten path counts the paths and
 quotes no command. The two rewrite lines report an expected step, not a fault, so they sit at INFO and the default
-level drops them. ``--key X`` is the shape that only the entry knows: the shared log formatter leaves it as written, so
-a line that shows the command unmasked shows the value. Each test names the line it drives, so a test cannot pass
-because that line never ran.
+level drops them. The start line of a Python run quotes its source the same way, cut at the bound the other start lines
+use. ``--key X`` is the shape that only the entry knows: the shared log formatter leaves it as written, so a line that
+shows the command unmasked shows the value. Each test names the line it drives, so a test cannot pass because that line
+never ran.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.common.command_rewriter import CommandRewriter
+from myrm_agent_harness.toolkits.code_execution.executors.common.execution_helper import ExecutionHelper
 from myrm_agent_harness.toolkits.code_execution.executors.common.venv_manager import VenvManager
 from myrm_agent_harness.toolkits.code_execution.executors.local.executor import LocalExecutor
 from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionContext
@@ -40,6 +42,7 @@ from myrm_agent_harness.utils.errors import ToolError
 _SECRET = "abc123xyz"
 _KEY = f"--key {_SECRET}"
 _PREFLIGHT = "myrm_agent_harness.agent.meta_tools.bash._security.preflight_checks"
+_EXECUTION_HELPER = "myrm_agent_harness.toolkits.code_execution.executors.common.execution_helper"
 _TOOL_PREFIX = "prefix the tool adds"
 
 
@@ -74,6 +77,23 @@ async def _run_behind_a_prefix(tmp_path: Path, typed: str) -> None:
         await executor.close()
 
 
+async def _run_python(tmp_path: Path, source: str) -> None:
+    """Run ``source`` through the Python route of a real executor."""
+    executor = LocalExecutor(ExecutionConfig(), workspace_path=str(tmp_path))
+    try:
+        await executor.execute(
+            ExecutionContext(
+                code=source,
+                session_id="log-sites-python",
+                work_dir=str(tmp_path),
+                workspace_root=str(tmp_path),
+                timeout=30,
+            )
+        )
+    finally:
+        await executor.close()
+
+
 class TestSafeExec:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
@@ -99,6 +119,12 @@ class TestPreflight:
         with pytest.raises(ToolError):
             check_sensitive_paths(f"cat ~/.ssh/id_rsa {_KEY}")
         _assert_line_masked(caplog, "Sensitive path access detected")
+
+    def test_a_command_too_large_to_read(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.WARNING)
+        with pytest.raises(ToolError):
+            check_sensitive_paths(f"cat {'{a,b}' * 8} {_KEY}")
+        _assert_line_masked(caplog, "Unreadable command refused")
 
     def test_a_blocked_url_exfiltration(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.WARNING)
@@ -219,6 +245,42 @@ class TestLocalExecutor:
         assert "cmd: false" in caplog.text
         assert "# a header line" not in caplog.text
         assert _SECRET not in caplog.text
+
+
+class TestPythonRoute:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "source",
+        [f'API_TOKEN = "{_SECRET}"\nprint("python route ran")', f'print("python route ran")  # tool {_KEY}'],
+        ids=["assigned-token", "key-option"],
+    )
+    async def test_the_start_line_shows_masked_code(
+        self, source: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+        await _run_python(tmp_path, source)
+        _assert_line_masked(caplog, "Executing Python")
+        assert "python route ran" in _logged_line(caplog, "Executing Python")
+
+    def test_a_long_source_is_cut_and_the_launcher_in_front_of_it_is_left_out(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        caplog.set_level(logging.INFO)
+        typed = "x = 1\n" * 200 + "TAIL-OF-THE-SOURCE"
+        ExecutionHelper.log_execution_start("T", "Python", f"launcher the tool adds\n\n# === User Code ===\n{typed}")
+        line = _logged_line(caplog, "Executing Python")
+        assert "x = 1" in line
+        assert "launcher the tool adds" not in line
+        assert "TAIL-OF-THE-SOURCE" not in line
+        assert "...\n-----" in line
+        assert len(line) < 700
+
+    def test_a_level_that_drops_the_line_does_not_mask_the_source(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.WARNING)
+        with patch(f"{_EXECUTION_HELPER}.command_preview") as masked:
+            ExecutionHelper.log_execution_start("T", "Python", "print(1)")
+        masked.assert_not_called()
+        assert "Executing" not in caplog.text
 
 
 class TestSkillDynamicContext:

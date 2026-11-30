@@ -19,10 +19,6 @@ vi.mock('../ExternalAgentInstallDialog', () => ({
   default: ({ open, backend }: { open: boolean; backend: string }) =>
     open ? <div>install-dialog:{backend}</div> : null,
 }));
-vi.mock('../ExternalAgentLoginDialog', () => ({
-  default: ({ open, command, account }: { open: boolean; command: string; account?: string }) =>
-    open ? <div>{account ? `login-dialog:${command}:${account}` : `login-dialog:${command}`}</div> : null,
-}));
 vi.mock('../ExternalAgentTerminalLoginDialog', () => ({
   default: ({ open, status, account }: { open: boolean; status: ExternalAgentAuthStatus; account?: string }) =>
     open ? (
@@ -46,7 +42,7 @@ describe('ExternalAgentAuthControls', () => {
   });
 
   it('renders nothing before the server has reported on the backend', () => {
-    const { container } = render(<ExternalAgentAuthControls command="codex" status={null} onChanged={vi.fn()} />);
+    const { container } = render(<ExternalAgentAuthControls status={null} onChanged={vi.fn()} />);
 
     expect(container).toBeEmptyDOMElement();
   });
@@ -54,7 +50,6 @@ describe('ExternalAgentAuthControls', () => {
   it('offers installation, and only installation, while the CLI is missing', async () => {
     render(
       <ExternalAgentAuthControls
-        command="codex"
         status={status({ installed: false, path: null, version: null })}
         onChanged={vi.fn()}
       />,
@@ -68,41 +63,19 @@ describe('ExternalAgentAuthControls', () => {
     expect(screen.getByText('install-dialog:codex')).toBeInTheDocument();
   });
 
-  it('shows the logged-out badge with a login entry that opens the login dialog', async () => {
-    render(<ExternalAgentAuthControls command="codex" status={status()} onChanged={vi.fn()} />);
+  it('shows the logged-out badge with a login entry that opens the terminal login', async () => {
+    render(<ExternalAgentAuthControls status={status()} onChanged={vi.fn()} />);
 
     expect(screen.getByText('badgeLoggedOut')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'logout' })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'login' }));
 
-    expect(screen.getByText('login-dialog:codex')).toBeInTheDocument();
+    expect(screen.getByText('terminal-login-dialog:codex')).toBeInTheDocument();
   });
 
-  it('opens the terminal login, not the one the app drives, for an agent whose login the user runs in a terminal', async () => {
-    render(
-      <ExternalAgentAuthControls
-        command="claude"
-        status={status({ backend: 'claude', loginStrategy: 'terminal' })}
-        onChanged={vi.fn()}
-      />,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: 'login' }));
-
-    expect(screen.getByText('terminal-login-dialog:claude')).toBeInTheDocument();
-    expect(screen.queryByText('login-dialog:claude')).not.toBeInTheDocument();
-  });
-
-  it('logs in to the named account in the terminal login too', async () => {
-    render(
-      <ExternalAgentAuthControls
-        command="claude"
-        status={status({ backend: 'claude', loginStrategy: 'terminal' })}
-        account="work"
-        onChanged={vi.fn()}
-      />,
-    );
+  it('logs in to the named account in the terminal login', async () => {
+    render(<ExternalAgentAuthControls status={status({ backend: 'claude' })} account="work" onChanged={vi.fn()} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'login' }));
 
@@ -114,7 +87,6 @@ describe('ExternalAgentAuthControls', () => {
     mocks.logout.mockResolvedValue({ backend: 'codex', authenticated: false, authStatus: 'not_authenticated' });
     render(
       <ExternalAgentAuthControls
-        command="codex"
         status={status({ authenticated: true, authStatus: 'authenticated' })}
         onChanged={onChanged}
       />,
@@ -135,7 +107,6 @@ describe('ExternalAgentAuthControls', () => {
     mocks.logout.mockRejectedValue(new Error('boom'));
     render(
       <ExternalAgentAuthControls
-        command="codex"
         status={status({ authenticated: true, authStatus: 'authenticated' })}
         onChanged={onChanged}
       />,
@@ -152,7 +123,6 @@ describe('ExternalAgentAuthControls', () => {
     mocks.logout.mockResolvedValue({ backend: 'claude', authenticated: true, authStatus: 'authenticated' });
     render(
       <ExternalAgentAuthControls
-        command="claude"
         status={status({ backend: 'claude', authenticated: true, authStatus: 'authenticated' })}
         onChanged={onChanged}
       />,
@@ -170,20 +140,17 @@ describe('ExternalAgentAuthControls', () => {
       status({ backend: 'gemini', subscriptionLoginAllowed: false, ...overrides });
 
     it('offers no login for an installed agent, since agents run on an API key there', () => {
-      const { container } = render(
-        <ExternalAgentAuthControls command="gemini" status={hosted()} onChanged={vi.fn()} />,
-      );
+      const { container } = render(<ExternalAgentAuthControls status={hosted()} onChanged={vi.fn()} />);
 
       expect(screen.queryByRole('button', { name: 'login' })).not.toBeInTheDocument();
       expect(screen.queryByText('badgeLoggedOut')).not.toBeInTheDocument();
-      expect(screen.queryByText('login-dialog:gemini')).not.toBeInTheDocument();
+      expect(screen.queryByText('terminal-login-dialog:gemini')).not.toBeInTheDocument();
       expect(container.querySelector('button')).toBeNull();
     });
 
     it('still offers installation of a missing agent', async () => {
       render(
         <ExternalAgentAuthControls
-          command="gemini"
           status={hosted({ installed: false, path: null, version: null })}
           onChanged={vi.fn()}
         />,
@@ -199,7 +166,6 @@ describe('ExternalAgentAuthControls', () => {
       mocks.logout.mockResolvedValue({ backend: 'gemini', authenticated: false, authStatus: 'not_authenticated' });
       render(
         <ExternalAgentAuthControls
-          command="gemini"
           status={hosted({ authenticated: true, authStatus: 'authenticated' })}
           onChanged={onChanged}
         />,
@@ -228,9 +194,7 @@ describe('ExternalAgentAuthControls', () => {
       });
 
     it('says it is not available, and offers neither installation nor login', () => {
-      const { container } = render(
-        <ExternalAgentAuthControls command="claude" status={blocked()} onChanged={vi.fn()} />,
-      );
+      const { container } = render(<ExternalAgentAuthControls status={blocked()} onChanged={vi.fn()} />);
 
       expect(screen.getByText('blockedInDeployment')).toBeInTheDocument();
       expect(container.querySelector('button')).toBeNull();
@@ -239,11 +203,7 @@ describe('ExternalAgentAuthControls', () => {
 
     it('does not offer to log in even when the agent is installed and signed out', () => {
       render(
-        <ExternalAgentAuthControls
-          command="claude"
-          status={blocked({ installed: true, path: '/bin/claude' })}
-          onChanged={vi.fn()}
-        />,
+        <ExternalAgentAuthControls status={blocked({ installed: true, path: '/bin/claude' })} onChanged={vi.fn()} />,
       );
 
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -254,7 +214,6 @@ describe('ExternalAgentAuthControls', () => {
       mocks.logout.mockResolvedValue({ backend: 'claude', authenticated: false, authStatus: 'not_authenticated' });
       render(
         <ExternalAgentAuthControls
-          command="claude"
           status={blocked({ authenticated: true, authStatus: 'authenticated' })}
           onChanged={onChanged}
         />,
@@ -282,7 +241,6 @@ describe('ExternalAgentAuthControls', () => {
     it('names the account and keys the badge on that account, not on the login of this machine', async () => {
       render(
         <ExternalAgentAuthControls
-          command="codex"
           status={status({ authenticated: true, authStatus: 'authenticated' })}
           account="work"
           accountState={accountState(false)}
@@ -296,7 +254,7 @@ describe('ExternalAgentAuthControls', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'login' }));
 
-      expect(screen.getByText('login-dialog:codex:work')).toBeInTheDocument();
+      expect(screen.getByText('terminal-login-dialog:codex:work')).toBeInTheDocument();
     });
 
     it('shows the account as logged in on its own login and logs out of that account only', async () => {
@@ -304,7 +262,6 @@ describe('ExternalAgentAuthControls', () => {
       mocks.logout.mockResolvedValue({ backend: 'codex', authenticated: false, authStatus: 'not_authenticated' });
       render(
         <ExternalAgentAuthControls
-          command="codex"
           status={status()}
           account="work"
           accountState={accountState(true)}
@@ -323,7 +280,6 @@ describe('ExternalAgentAuthControls', () => {
     it('counts the account as logged out until the server has reported on it', () => {
       render(
         <ExternalAgentAuthControls
-          command="codex"
           status={status({ authenticated: true, authStatus: 'authenticated' })}
           account="work"
           onChanged={vi.fn()}
@@ -337,12 +293,12 @@ describe('ExternalAgentAuthControls', () => {
 
   it('keeps the install dialog mounted across the installed transition so a finished install is not cut short', async () => {
     const { rerender } = render(
-      <ExternalAgentAuthControls command="codex" status={status({ installed: false })} onChanged={vi.fn()} />,
+      <ExternalAgentAuthControls status={status({ installed: false })} onChanged={vi.fn()} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'install' }));
     expect(screen.getByText('install-dialog:codex')).toBeInTheDocument();
 
-    rerender(<ExternalAgentAuthControls command="codex" status={status({ installed: true })} onChanged={vi.fn()} />);
+    rerender(<ExternalAgentAuthControls status={status({ installed: true })} onChanged={vi.fn()} />);
 
     expect(screen.getByText('install-dialog:codex')).toBeInTheDocument();
     expect(screen.getByText('badgeLoggedOut')).toBeInTheDocument();

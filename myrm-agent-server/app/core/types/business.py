@@ -162,7 +162,7 @@ class MCPServerConfig(BaseModel):
         default=None,
         description=(
             "HTTP headers for SSE/streamable_http connections. "
-            "Values may contain {{secret:KEY_NAME}} references resolved at connection time."
+            "Values may contain {{secret:KEY_NAME}} references resolved as each request goes out."
         ),
     )
     extra_params: dict[str, object] | None = Field(default=None, description="Additional parameters for client")

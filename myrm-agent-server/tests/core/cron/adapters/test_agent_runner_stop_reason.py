@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.core.cron.adapters.agent_runner.stream import (
     _derive_stop_reason_from_event,
     _StreamAccumulator,
@@ -23,17 +25,34 @@ def test_derive_iteration_limit_stop_reason() -> None:
     assert reason["category"] == "limit"
 
 
-def test_derive_engine_limit_stop_reason_from_tasks_steps_error() -> None:
-    reason = _derive_stop_reason_from_event(
-        {
-            "type": "tasks_steps",
-            "status": "error",
-            "error": "Tool call limit exceeded (max_tool_calls=1)",
-        }
-    )
-    assert reason is not None
-    assert reason["code"] == "engine_limit_reached"
-    assert reason["category"] == "limit"
+def test_derive_engine_limit_stop_reason_from_the_event() -> None:
+    detail = {
+        "limit_type": "max_tool_calls",
+        "tool_name": "web_search",
+        "message": "Tool call limit exceeded (max_tool_calls=1)",
+        "fault_side": "harness_pipeline",
+    }
+
+    reason = _derive_stop_reason_from_event({"type": "engine_limit_reached", "data": detail})
+
+    assert reason == {
+        "code": "engine_limit_reached",
+        "category": "limit",
+        "message": "Tool call limit exceeded (max_tool_calls=1)",
+        "detail": detail,
+    }
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "Tool call limit exceeded (max_tool_calls=1)",
+        "HTTP 429 from the provider: Tool call limit exceeded for this key",
+    ],
+)
+def test_a_failed_tool_step_is_not_an_engine_limit_whatever_its_text_says(error: str) -> None:
+    """The step of a real limit is followed by the typed event; a tool's own error text can quote the sentence."""
+    assert _derive_stop_reason_from_event({"type": "tasks_steps", "status": "error", "error": error}) is None
 
 
 def test_derive_iteration_limit_stop_reason_from_the_step_that_reports_it() -> None:

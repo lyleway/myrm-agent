@@ -4,9 +4,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { kit } from './mobileRemoteKit';
+import { plainPage } from './mobileRemoteKit';
 
-vi.mock('@/lib/e2ee/client', async () => (await import('./mobileRemoteKit')).e2eeClientMock());
+vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
+vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
 vi.mock('@/lib/utils/apiConfig', async () => (await import('./mobileRemoteKit')).apiConfigMock());
 
 const STORAGE_KEY = 'mobile_pair_token';
@@ -43,7 +44,7 @@ async function loadMobileRemote() {
 beforeEach(() => {
   vi.resetAllMocks();
   goTo('/mobile');
-  kit.loadStoredE2EESession.mockReturnValue(null);
+  plainPage();
 });
 
 afterEach(() => {
@@ -54,12 +55,12 @@ describe('pair token when session storage refuses it', () => {
   it('takes the token from the address, removes it from the address and keeps it for the page', async () => {
     const control = stubSessionStorage();
     control.refuseWrites = true;
-    goTo('/mobile/status/c1?view=live&pair=tok#top');
+    goTo('/mobile/status/c1?view=live#pair=tok');
     const { getMobilePairToken } = await loadMobileRemote();
 
     expect(getMobilePairToken()).toBe('tok');
 
-    expect(address()).toBe('/mobile/status/c1?view=live#top');
+    expect(address()).toBe('/mobile/status/c1?view=live');
     expect(getMobilePairToken()).toBe('tok');
     expect(control.data.size).toBe(0);
   });
@@ -110,13 +111,16 @@ describe('pair token when session storage refuses it', () => {
 
   it('sends the held token with remote requests', async () => {
     stubSessionStorage().refuseWrites = true;
-    goTo('/mobile?pair=tok');
-    const { getMobilePairToken, withMobilePairHeaders } = await loadMobileRemote();
+    goTo('/mobile#pair=tok');
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { getMobilePairToken, remoteFetch } = await loadMobileRemote();
     getMobilePairToken();
 
-    expect(withMobilePairHeaders({ Accept: 'application/json' })).toEqual({
-      Accept: 'application/json',
-      'X-Pair-Token': 'tok',
+    await remoteFetch('http://backend.test/api/v1/chats', { headers: { Accept: 'application/json' } });
+
+    expect(fetchMock).toHaveBeenCalledWith('http://backend.test/api/v1/chats', {
+      headers: { Accept: 'application/json', 'X-Pair-Token': 'tok' },
     });
   });
 });

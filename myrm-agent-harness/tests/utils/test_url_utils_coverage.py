@@ -12,7 +12,6 @@ import pytest
 from myrm_agent_harness.core.security.guards.ssrf import (
     SSRFResult,
     async_validate_url_for_ssrf,
-    validate_url_for_ssrf,
 )
 from myrm_agent_harness.utils.url_utils import (
     extract_domain,
@@ -269,48 +268,19 @@ class TestValidateSchemeAndHostname:
         assert error == ""
 
 
-class TestValidateUrlForSsrf:
-    def test_safe_public_url(self) -> None:
-        result = validate_url_for_ssrf("https://example.com")
-        assert result.safe is True
-        assert len(result.resolved_ips) > 0
-
-    def test_blocked_localhost(self) -> None:
-        result = validate_url_for_ssrf("https://localhost")
-        assert result.safe is False
-
-    def test_blocked_scheme(self) -> None:
-        result = validate_url_for_ssrf("ftp://example.com")
-        assert result.safe is False
-
-    def test_ip_literal_blocked(self) -> None:
-        result = validate_url_for_ssrf("https://127.0.0.1/path")
-        assert result.safe is False
-
-    def test_ip_literal_public(self) -> None:
-        result = validate_url_for_ssrf("https://8.8.8.8")
-        assert result.safe is True
-        assert result.resolved_ips == ("8.8.8.8",)
-
-    def test_dns_failure(self) -> None:
-        with patch("socket.getaddrinfo", side_effect=socket.gaierror("DNS failed")):
-            result = validate_url_for_ssrf("https://nonexistent.invalid")
-            assert result.safe is False
-            assert "DNS" in result.error
-
-    def test_dns_resolves_to_private(self) -> None:
-        mock_result = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.1", 0))]
-        with patch("socket.getaddrinfo", return_value=mock_result):
-            result = validate_url_for_ssrf("https://evil.example.com")
-            assert result.safe is False
-            assert "Blocked resolved IP" in result.error
-
-
 class TestAsyncValidateUrlForSsrf:
     @pytest.mark.asyncio
     async def test_safe_public_url(self) -> None:
-        result = await async_validate_url_for_ssrf("https://example.com")
+        public: list[_AddrInfo] = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))]
+        with patch("socket.getaddrinfo", return_value=public):
+            result = await async_validate_url_for_ssrf("https://example.com")
         assert result.safe is True
+        assert result.resolved_ips == ("93.184.216.34",)
+
+    @pytest.mark.asyncio
+    async def test_blocked_localhost(self) -> None:
+        result = await async_validate_url_for_ssrf("https://localhost")
+        assert result.safe is False
 
     @pytest.mark.asyncio
     async def test_blocked_scheme(self) -> None:
@@ -326,6 +296,7 @@ class TestAsyncValidateUrlForSsrf:
     async def test_ip_literal_public(self) -> None:
         result = await async_validate_url_for_ssrf("https://8.8.8.8")
         assert result.safe is True
+        assert result.resolved_ips == ("8.8.8.8",)
 
     @pytest.mark.asyncio
     async def test_dns_failure(self) -> None:
@@ -336,6 +307,7 @@ class TestAsyncValidateUrlForSsrf:
             mock_loop.return_value.getaddrinfo = mock_getaddrinfo
             result = await async_validate_url_for_ssrf("https://nonexistent.invalid")
             assert result.safe is False
+            assert "DNS" in result.error
 
     @pytest.mark.asyncio
     async def test_dns_resolves_to_private(self) -> None:
@@ -348,3 +320,4 @@ class TestAsyncValidateUrlForSsrf:
             mock_loop.return_value.getaddrinfo = mock_getaddrinfo
             result = await async_validate_url_for_ssrf("https://evil.example.com")
             assert result.safe is False
+            assert "Blocked resolved IP" in result.error

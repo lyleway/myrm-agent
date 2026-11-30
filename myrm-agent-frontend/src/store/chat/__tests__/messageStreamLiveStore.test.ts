@@ -13,6 +13,7 @@ import zh from '../../../../locales/zh.json';
 import useChatStore from '@/store/useChatStore';
 import { AdaptiveScheduler } from '../adaptiveScheduler';
 import { handleMessageStream, type StreamHandlerActions, type StreamHandlerState } from '../messageStreamHandler';
+import { settleStoppedRun } from '../messageUtils';
 import { AgentEventType, type AgentStreamEvent, type Message, type ProgressItem } from '../types';
 
 const processSuggestions = vi.hoisted(() => vi.fn(async () => undefined));
@@ -197,8 +198,8 @@ describe('stream handlers write through the live store', () => {
     it('keeps the result of a cron job the call scheduled', async () => {
       const result = { status: 'success', job_id: 'job-1' };
       const message = await streamTurn([
-        stepEvent('cron_manage', 'call-1'),
-        toolEnd('cron_manage', { result: JSON.stringify(result) }),
+        stepEvent('cron_manage_tool', 'call-1'),
+        toolEnd('cron_manage_tool', { result: JSON.stringify(result) }),
       ]);
 
       expect(message.metadata?.cron_job_result).toEqual(result);
@@ -331,6 +332,35 @@ describe('stream handlers write through the live store', () => {
       const step = await lastStep(stoppedRun({ reason: 'timeout' }));
 
       expect(step.items).toEqual([{ text: 'Terminated' }]);
+    });
+  });
+
+  describe('a cancelled run carries one cancelled step', () => {
+    const cancelEvent = (reason: string): AgentStreamEvent =>
+      ({ type: AgentEventType.AGENT_CANCELLED, messageId: MESSAGE_ID, data: { reason } }) as AgentStreamEvent;
+    const cancelledSteps = (message: Message) =>
+      (message.progressSteps ?? []).filter((step) => step.step_key === 'agent_cancelled');
+
+    it('a cancel event repeated on one run leaves a single cancelled step', async () => {
+      const message = await streamTurn([
+        stepEvent('bash_code_execute_tool', 'call-1'),
+        cancelEvent('user_cancelled'),
+        cancelEvent('estop'),
+      ]);
+
+      expect(cancelledSteps(message)).toHaveLength(1);
+    });
+
+    it('the cancel event of the server adds no second step to a run the user already stopped locally', async () => {
+      await streamTurn([stepEvent('bash_code_execute_tool', 'call-1')]);
+      useChatStore.setState((draft) => {
+        draft.messages = settleStoppedRun(draft.messages, MESSAGE_ID);
+      });
+
+      const message = await streamTurn([cancelEvent('user_cancelled')]);
+
+      expect(cancelledSteps(message)).toHaveLength(1);
+      expect(message.completionStatus).toBe('cancelled');
     });
   });
 

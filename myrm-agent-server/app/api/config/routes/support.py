@@ -6,7 +6,7 @@
 - _second_brain_apply_lock_path: _second_brain_apply_lock_path
 - _acquire_second_brain_cross_process_lock: _acquire_second_brain_cross_process_lock
 - _release_second_brain_cross_process_lock: _release_second_brain_cross_process_lock
-- _validate_config_value: Validate a config value against its Omni-Config model and return the model dump; a field the model does not declare is not stored, and a key without a model is returned as is.
+- _validate_config_value: Validate a config value against its Omni-Config model and return the model dump under the field aliases clients use; a field the model does not declare is not stored, and a key without a model is returned as is.
 - _require_local_deploy_mode: _require_local_deploy_mode
 - _hot_reload_cloud_browser: Hot-reload the running browser pool's remote endpoint after cloud browser config changes.
 - _hot_reload_browser_proxy: Hot-reload the running browser pool's proxy pool after browser proxy config changes.
@@ -126,7 +126,9 @@ def _validate_config_value(config_key: str, value: dict[str, object], *, operati
             status_code=422,
             detail="Configuration validation failed",
         ) from exc
-    return validated_data.model_dump(exclude_unset=False)
+    # By alias: clients write and read the aliases, so a dump by field name would be stored, and returned, under keys no
+    # client reads.
+    return validated_data.model_dump(by_alias=True, exclude_unset=False)
 
 
 def _require_local_deploy_mode() -> None:

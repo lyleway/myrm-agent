@@ -9,8 +9,8 @@ so the unpacking happens once, at install time.
 
 [INPUT]
 - bundle_inventory::HARNESS_PACKAGE, HOOKS_DIR, write_inventory_hooks, script_data_options, exclude_options,
-  installed_package_dir, installed_monty_worker, monty_options, monty_worker_name (POS: what the bundle must contain and
-  which channel SDKs stay out)
+  installed_package_dir, installed_monty_worker, monty_options, monty_worker_name, winpty_options (POS: what the bundle
+  must contain and which channel SDKs stay out)
 - bundle_verify.py (POS: post-build gate that reads the finished bundle back; run as a subprocess)
 - stdio_runtime_hook.py, gc_runtime_hook.py, monty_runtime_hook.py (POS: runtime hooks for the standard streams, the
   boot's cycle GC and the location of the script sandbox's worker)
@@ -43,6 +43,7 @@ from bundle_inventory import (
     monty_options,
     monty_worker_name,
     script_data_options,
+    winpty_options,
     write_inventory_hooks,
 )
 
@@ -219,6 +220,7 @@ def pyinstaller_command(
         *_server_data_options(data_sep),
         *script_data_options(harness_dir, data_sep),
         *monty_options(monty_worker, data_sep),
+        *winpty_options(),
         "--add-data", f"{SHARED_PROVIDER_REMAP}{data_sep}shared/config",
         "--exclude-module", "matplotlib",
         "--exclude-module", "tkinter",

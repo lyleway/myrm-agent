@@ -2,6 +2,7 @@
 
 [INPUT]
 - ..pipeline.pending::WikiPendingEditsManager (POS: stage evolution drafts)
+- ..pipeline.publication::read_page_fingerprint (POS: the page a staged evolution draft will replace)
 - ..core.types::ConceptInfo (POS: compile batch concepts)
 
 [OUTPUT]
@@ -50,6 +51,7 @@ async def run_contradiction_synthesis_pass(
     definitions = {concept.name: concept.definition for concept in filtered}
     from myrm_agent_harness.toolkits.wiki.core.frontmatter_contract import WikiProvenance
     from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
+    from myrm_agent_harness.toolkits.wiki.pipeline.publication import read_page_fingerprint
 
     pending_mgr = WikiPendingEditsManager(structure, indexer)
     staged = 0
@@ -65,9 +67,11 @@ async def run_contradiction_synthesis_pass(
         if verdict is None:
             continue
         concept_path, page_content = build_synthesis_page(verdict, pair)
+        # The page is written from the verdict alone, so it replaces whatever page the path holds right now.
         await pending_mgr.stage_pending_edit(
             concept_path,
             page_content,
+            base_fingerprint=read_page_fingerprint(structure, concept_path),
             source_files=[pair.concept_a, pair.concept_b],
             provenance=WikiProvenance.CONTRADICTION_SYNTHESIS,
         )

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import useBrowserTakeoverStore from '@/store/useBrowserTakeoverStore';
 import useChatStore from '@/store/useChatStore';
 import { asRecord } from '@/lib/utils/typeUtils';
+import { normalizeExternalAgentRequest, type ExternalAgentRequest } from '@/lib/approval/externalAgentPermission';
 
 export interface ApprovalToolCall {
   name: string;
@@ -23,7 +24,7 @@ export interface OutboundDraftAttachment {
   url?: string | null;
 }
 
-export interface ApprovalPayloadData {
+export interface ApprovalPayloadData extends ExternalAgentRequest {
   content?: string;
   patch_content?: string;
   original_content?: string;
@@ -103,11 +104,6 @@ export interface ApprovalPayloadData {
   requested_schema?: Record<string, unknown>;
   /** Headline of the request: a knowledge patch's title, or what an external agent says it wants to do. */
   title?: string;
-  /** External agent permission request: the agent that asks, the kind of its action, the files it names and its workspace. */
-  agent?: string;
-  kind?: string;
-  paths?: string[];
-  workspace?: string;
   /** knowledge_patch approval fields */
   target_type?: 'wiki' | 'procedural' | 'skill_gap' | string;
   trigger_condition?: string;
@@ -219,14 +215,6 @@ function parseSizeTuple(value: unknown): [number, number] | undefined {
   return [x, y];
 }
 
-function asStringList(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-  const items = value.filter((item): item is string => typeof item === 'string' && item !== '');
-  return items.length > 0 ? items : undefined;
-}
-
 function normalizeToolCalls(value: unknown): ApprovalToolCall[] {
   if (!Array.isArray(value)) {
     return [];
@@ -297,10 +285,7 @@ export function normalizeApprovalPayload(raw: Record<string, unknown>): Approval
       action_type: asString(nestedPayload.action_type ?? raw.action_type) || undefined,
       command: asString(nestedPayload.command) || undefined,
       title: asString(nestedPayload.title) || undefined,
-      agent: asString(nestedPayload.agent) || undefined,
-      kind: asString(nestedPayload.kind) || undefined,
-      paths: asStringList(nestedPayload.paths),
-      workspace: asString(nestedPayload.workspace) || undefined,
+      ...normalizeExternalAgentRequest(nestedPayload),
       reviewConfigs,
     },
     chat_id: asString(raw.chat_id) || undefined,

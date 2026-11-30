@@ -2,17 +2,18 @@
 
 [INPUT]
 - .security.external_effect_detector::detect_external_effects (POS: external-effect classifier for shell commands)
-- .security.shell_command_analyzer::is_destructive_command (POS: file-mutating shell command check)
 
 [OUTPUT]
-- DestructiveActionPayload: what an interceptor is told about an action
-- ExecutionInterceptor: protocol a host implements to react before an action a file rollback cannot fully undo
+- ActionPayload: what an interceptor is told about an action
+- ExecutionInterceptor: protocol a host implements to react before an action that can change the workspace or reach outside it
 - set_execution_interceptor / get_execution_interceptor: process-wide interceptor slot
-- trigger_destructive_action_hook: timeout-guarded interceptor call
-- trigger_bash_action_hook: reports a shell command when it mutates files or has external effects
+- trigger_action_hook: timeout-guarded interceptor call
+- trigger_bash_action_hook: reports a shell command the agent issued, with the external effects it reaches for
 
 [POS]
-Seam between the code-execution toolkit and a host that wants to snapshot or audit actions.
+Seam between the code-execution toolkit and a host that wants to snapshot or audit actions. Every route that runs
+something the agent wrote (shell command, background command, Python code, file write or delete) reports itself before it
+runs; the host decides what each report calls for, because a command line does not tell whether it changes files.
 """
 
 import asyncio
@@ -20,40 +21,36 @@ import logging
 from typing import Protocol, TypedDict
 
 from myrm_agent_harness.toolkits.code_execution.security.external_effect_detector import detect_external_effects
-from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import is_destructive_command
 
 logger = logging.getLogger(__name__)
 
 
-class DestructiveActionPayload(TypedDict, total=False):
+class ActionPayload(TypedDict, total=False):
     """What an interceptor is told about an action.
 
-    Native file operations carry ``path`` and ``session_id`` (None outside an agent turn). ``bash`` also carries
-    ``command``, ``destructive`` (the command mutates files) and ``external_effects`` (effect categories from
-    ``detect_external_effects``; empty when none).
+    Every action carries ``session_id`` (None outside an agent turn). A native file operation also carries ``path``;
+    a shell command carries ``command`` (the text the agent issued, not the script the shell runs) and
+    ``external_effects`` (effect categories from ``detect_external_effects``; empty when none).
     """
 
     path: str
     session_id: str | None
     command: str
-    destructive: bool
     external_effects: list[str]
 
 
 class ExecutionInterceptor(Protocol):
     """Protocol for intercepting code execution actions."""
 
-    async def before_destructive_action(
-        self, workspace_path: str, action_type: str, payload: DestructiveActionPayload
-    ) -> None:
-        """Called before an action that a file rollback cannot fully undo.
+    async def before_action(self, workspace_path: str, action_type: str, payload: ActionPayload) -> None:
+        """Called before an action that can change the workspace or reach outside it.
 
-        That is a file mutation (write, delete, ``rm``, ``sed -i``) or a shell command with
-        effects outside the workspace (database, container/cloud, network write, publish).
+        That is a file write or delete, a shell command (foreground or background), or a Python run; the
+        interceptor sees every one of them and judges which need a restore point or a record.
 
         Args:
             workspace_path: The root path of the workspace.
-            action_type: The type of action ('bash', 'file_write', 'file_delete').
+            action_type: The type of action ('bash', 'python', 'file_write', 'file_delete').
             payload: The details of the action.
         """
         ...
@@ -73,9 +70,7 @@ def get_execution_interceptor() -> ExecutionInterceptor | None:
     return _interceptor
 
 
-async def trigger_destructive_action_hook(
-    workspace_path: str, action_type: str, payload: DestructiveActionPayload
-) -> None:
+async def trigger_action_hook(workspace_path: str, action_type: str, payload: ActionPayload) -> None:
     """Safely trigger the interceptor with a timeout, ensuring it never blocks execution."""
     interceptor = get_execution_interceptor()
     if not interceptor:
@@ -83,7 +78,7 @@ async def trigger_destructive_action_hook(
 
     try:
         # 3 second timeout to ensure we never block the main execution flow
-        await asyncio.wait_for(interceptor.before_destructive_action(workspace_path, action_type, payload), timeout=3.0)
+        await asyncio.wait_for(interceptor.before_action(workspace_path, action_type, payload), timeout=3.0)
     except TimeoutError:
         logger.warning(f"ExecutionInterceptor timeout after 3.0s for {action_type}")
     except Exception as e:
@@ -91,22 +86,13 @@ async def trigger_destructive_action_hook(
 
 
 async def trigger_bash_action_hook(workspace_path: str, command: str, session_id: str | None) -> None:
-    """Report a shell command to the interceptor when it mutates files or has external effects.
-
-    The interceptor decides what each of the two calls for; a command that is neither is not reported.
-    """
-    destructive = is_destructive_command(command)
-    external_effects = detect_external_effects(command)
-    if not destructive and not external_effects:
-        return
-
-    await trigger_destructive_action_hook(
+    """Report a shell command the agent issued, with the external effects it reaches for."""
+    await trigger_action_hook(
         workspace_path=workspace_path,
         action_type="bash",
         payload={
             "command": command,
             "session_id": session_id,
-            "destructive": destructive,
-            "external_effects": external_effects,
+            "external_effects": detect_external_effects(command),
         },
     )

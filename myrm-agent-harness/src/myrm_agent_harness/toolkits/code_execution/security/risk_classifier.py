@@ -15,12 +15,14 @@ Safety guarantees:
 3. Redirect-aware — any I/O redirect (``>``, ``<``, ``>>``) → UNKNOWN.
 4. Conservative inclusion — only pure read-only commands are classified SAFE; arguments that make one run a
    program or write a file (``rg --pre``, ``sort -o``) → UNKNOWN, and so is a flag list that ``$``, a backtick
-   or brace expansion keeps from being read as text.
+   or brace expansion keeps from being read as text, and a path that starts with a variable (``cat $d/x``),
+   because no text check can say where it lands.
 5. Flag-level validation — commands with subcommand configs (e.g. git) are validated at the flag
    granularity: unknown flags → UNKNOWN.
 
 [INPUT]
 - core.security.shell_command_lexer: Command boundaries, shell words and expansion detection.
+- path_operands::names_unresolvable_path: Paths that start with a variable.
 - safe_commands: Allow-list, wrapper unwrapping and argument guards.
 - safe_command_configs: Per-subcommand flag whitelists.
 
@@ -49,6 +51,7 @@ from myrm_agent_harness.core.security.shell_wrapper_peel import (
     DENY_WRAPPER_DEPTH,
     substitution_bodies,
 )
+from myrm_agent_harness.toolkits.code_execution.security.path_operands import names_unresolvable_path
 from myrm_agent_harness.toolkits.code_execution.security.safe_command_configs import (
     SUBCOMMAND_CONFIGS,
     FlagArgType,
@@ -290,7 +293,9 @@ def _classify_command(words: list[str], *, expands: bool, depth: int) -> _Verdic
         return CommandRiskLevel.UNKNOWN, "invalid_flags"
 
     if base in SAFE_COMMANDS:
-        if has_unsafe_arguments(base, words[1:]) or (expands and is_guarded(base)):
+        if has_unsafe_arguments(base, words[1:]) or (
+            expands and (is_guarded(base) or names_unresolvable_path(words[1:]))
+        ):
             return CommandRiskLevel.UNKNOWN, "invalid_flags"
         return CommandRiskLevel.SAFE, "safe"
 

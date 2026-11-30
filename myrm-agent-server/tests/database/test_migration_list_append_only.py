@@ -11,13 +11,13 @@ import hashlib
 
 from app.database.migrations import INDEX_STATEMENTS, MIGRATION_STATEMENTS
 
-# SHA-256 of the first ``_RELEASED_COUNT`` statements joined by newlines, taken when this guard was added.
-_RELEASED_COUNT = 245
-_RELEASED_DIGEST = "657661369588186812ccc65686026ed957098bf5252c0bd13a6a0b2d4aa97e9d"
+# SHA-256 of the first ``_RELEASED_COUNT`` statements joined by newlines: the ones already on the public main.
+_RELEASED_COUNT = 271
+_RELEASED_DIGEST = "1481e37e2b1ee6a8677cd46a6c383f9af3fee172edca3aa576dcc7ec9cbbb0cf"
 
 # The same for ``INDEX_STATEMENTS``: its first ``_RELEASED_INDEX_COUNT`` statements.
-_RELEASED_INDEX_COUNT = 160
-_RELEASED_INDEX_DIGEST = "66e6a74f12823707c7a63cfa9641a5e9328f6b318f88661a0bcca3d2f0f8c5b9"
+_RELEASED_INDEX_COUNT = 167
+_RELEASED_INDEX_DIGEST = "ec245ba4279b4de04858e564c4750661b97a64418090a246d95c33b295012067"
 
 
 def test_released_statements_keep_their_positions() -> None:

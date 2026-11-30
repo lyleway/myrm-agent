@@ -77,6 +77,33 @@ async def test_get_command_matrix_catalog_filtered(async_client: httpx.AsyncClie
 
 
 @pytest.mark.asyncio
+async def test_catalog_lists_the_isolated_copy_commands_together(async_client: httpx.AsyncClient) -> None:
+    resp = await async_client.get(
+        "/api/v1/chats/commands/matrix",
+        params={"category": "concurrency_collaboration"},
+    )
+    assert resp.status_code == 200
+    by_command = {it["command"]: it for it in resp.json()["data"]["items"]}
+
+    assert by_command["/sandbox"]["prompt_template"] == "/sandbox"
+    assert by_command["/sandbox"]["requires_running_task"] is False
+    # Both entries tell the user the copy exists; neither may promise the old shared-folder behaviour only.
+    assert "copy" in by_command["/fork"]["description_en"]
+    assert "副本" in by_command["/fork"]["description_zh"]
+    assert "副本" in by_command["/sandbox"]["description_zh"]
+
+
+@pytest.mark.asyncio
+async def test_catalog_search_finds_the_copy_command_by_what_a_developer_types(
+    async_client: httpx.AsyncClient,
+) -> None:
+    for query in ("sandbox", "worktree", "pull request", "副本"):
+        resp = await async_client.get("/api/v1/chats/commands/matrix", params={"q": query})
+        commands = [it["command"] for it in resp.json()["data"]["items"]]
+        assert "/sandbox" in commands, query
+
+
+@pytest.mark.asyncio
 async def test_suggest_context_commands_running(async_client: httpx.AsyncClient) -> None:
     chat_id = f"test_chat_{uuid.uuid4().hex[:8]}"
     body = {

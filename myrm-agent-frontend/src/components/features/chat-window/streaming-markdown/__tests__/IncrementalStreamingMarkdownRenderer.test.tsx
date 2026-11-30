@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { IncrementalStreamingMarkdownRenderer } from '../IncrementalStreamingMarkdownRenderer';
 
 describe('IncrementalStreamingMarkdownRenderer', () => {
@@ -16,6 +16,8 @@ describe('IncrementalStreamingMarkdownRenderer', () => {
   });
 
   afterEach(() => {
+    // 先卸载再还原：卸载时的 cancelAnimationFrame 要经由替身清掉待触发的定时器，否则它会在测试文件结束、环境销毁后才触发。
+    cleanup();
     vi.restoreAllMocks();
   });
 
@@ -40,13 +42,7 @@ describe('IncrementalStreamingMarkdownRenderer', () => {
 
   it('renders performance monitoring HUD when showFpsHud is true', () => {
     const markdown = 'Some streaming content';
-    render(
-      <IncrementalStreamingMarkdownRenderer
-        content={markdown}
-        isStreaming={true}
-        showFpsHud={true}
-      />,
-    );
+    render(<IncrementalStreamingMarkdownRenderer content={markdown} isStreaming={true} showFpsHud={true} />);
 
     expect(screen.getByTestId('stream-performance-hud')).toBeInTheDocument();
     expect(screen.getByText(/FPS/)).toBeInTheDocument();
@@ -54,7 +50,8 @@ describe('IncrementalStreamingMarkdownRenderer', () => {
   });
 
   it('renders blockquotes, lists, and tables correctly', () => {
-    const complexContent = '> A notable quotation\n\n- Bullet point one\n- Bullet point two\n\n| Col A | Col B |\n|---|---|\n| 1 | 2 |';
+    const complexContent =
+      '> A notable quotation\n\n- Bullet point one\n- Bullet point two\n\n| Col A | Col B |\n|---|---|\n| 1 | 2 |';
     render(<IncrementalStreamingMarkdownRenderer content={complexContent} isStreaming={false} />);
 
     expect(screen.getByText('A notable quotation')).toBeInTheDocument();

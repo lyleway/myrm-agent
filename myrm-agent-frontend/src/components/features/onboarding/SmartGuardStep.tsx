@@ -6,7 +6,7 @@ import { Button } from '@/components/primitives/button';
 import { Switch } from '@/components/primitives/switch';
 import useProviderStore from '@/store/useProviderStore';
 import { getConfigSyncManager } from '@/services/config';
-import type { SecurityConfigValue } from '@/services/config/types';
+import { useStoredConfig } from '@/hooks/settings/useStoredConfig';
 import type { SingleModelSelection } from '@/store/config/providerTypes';
 import EnabledModelSelect from '@/components/features/settings/default-model/EnabledModelSelect';
 import { IconShieldCheck } from '@/components/features/icons/PremiumIcons';
@@ -39,20 +39,23 @@ export default function SmartGuardStep({ onComplete, onSkip }: SmartGuardStepPro
   const preselected = useMemo(() => pickCheapestModel(enabledModels), [enabledModels]);
   const [enabled, setEnabled] = useState(true);
   const [selectedModel, setSelectedModel] = useState<SingleModelSelection | null>(preselected);
+  // The saved policy has to be known before it is built on: defaults saved over a policy the sync has not delivered yet
+  // would drop its permissions and deny lists. Skipping the step stays possible while it is unknown.
+  const policyKnown = useStoredConfig('securityConfig') !== undefined;
 
   const handleEnable = useCallback(() => {
-    if (!selectedModel) {
+    if (!selectedModel || !policyKnown) {
       return;
     }
+    // Read at click time so the change lands on the policy as it is now, not as it was when the step opened.
     const syncManager = getConfigSyncManager();
-    const current = syncManager.get('securityConfig') as SecurityConfigValue | null;
     syncManager.set('securityConfig', {
-      ...(current ?? DEFAULT_CONFIG),
+      ...(syncManager.get('securityConfig') ?? DEFAULT_CONFIG),
       autoReviewEnabled: true,
       autoReviewModel: `${selectedModel.providerId}/${selectedModel.model}`,
     });
     onComplete();
-  }, [selectedModel, onComplete]);
+  }, [selectedModel, policyKnown, onComplete]);
 
   const handleToggle = useCallback((checked: boolean) => {
     setEnabled(checked);
@@ -93,7 +96,7 @@ export default function SmartGuardStep({ onComplete, onSkip }: SmartGuardStepPro
         <Button variant="ghost" onClick={onSkip}>
           {t('skip')}
         </Button>
-        <Button onClick={enabled ? handleEnable : onSkip} disabled={enabled && !selectedModel}>
+        <Button onClick={enabled ? handleEnable : onSkip} disabled={enabled && (!selectedModel || !policyKnown)}>
           {enabled ? t('enable') : t('skip')}
         </Button>
       </div>

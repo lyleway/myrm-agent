@@ -50,8 +50,8 @@ CLAIMS = (
         "recurring_needs_confirmation",
         promise.recurring_needs_confirmation,
         both=("recurring_confirmed=true",),
-        en=("REQUIRE recurring_confirmed",),
-        zh=("必须显式传入 recurring_confirmed",),
+        en=("REQUIRE recurring_confirmed", "or a recurring blueprint"),
+        zh=("必须显式传入 recurring_confirmed", "或周期性蓝图"),
     ),
     Claim(
         "command_excludes_prompt",
@@ -64,6 +64,13 @@ CLAIMS = (
         promise.reminder_takes_a_prompt_only,
         en=("command not allowed",),
         zh=("禁止传 command",),
+    ),
+    Claim(
+        "reminder_takes_any_one_schedule",
+        promise.reminder_takes_any_one_schedule,
+        both=("reminder=true",),
+        en=("reminder=true + prompt + ONE schedule param",),
+        zh=("reminder=true + prompt + 恰好一种调度参数",),
     ),
     Claim(
         "blueprint_brings_its_schedule",
@@ -145,6 +152,19 @@ CLAIMS = (
     ),
     Claim("monitor", promise.monitor, both=('"set"', '"hash"', '"off"')),
     Claim("context_from", promise.context_from, both=("context_from",)),
+    Claim(
+        "update_answers_success_only_for_a_change",
+        promise.update_answers_success_only_for_a_change,
+        en=("update: Modify an existing task",),
+        zh=("update：修改任务配置",),
+    ),
+    Claim(
+        "webhook_receives_the_result_without_a_text_field",
+        promise.webhook_receives_the_result_without_a_text_field,
+        both=("webhook_url",),
+        en=('Feishu/Lark hooks work; hooks needing a "text" field (e.g. Slack) do not',),
+        zh=('飞书/Lark 机器人可用；Slack 等要求 "text" 字段的地址不可用',),
+    ),
 )
 
 
@@ -182,6 +202,13 @@ def test_the_description_lists_every_action_and_every_parameter_of_the_tool_and_
 @pytest.mark.parametrize("text", [CRON_MANAGE_TOOL_DESCRIPTION_EN, CRON_MANAGE_TOOL_DESCRIPTION_ZH], ids=["en", "zh"])
 def test_the_description_names_no_provider_internals(text: str) -> None:
     assert "LiteLLM" not in text
+
+
+@pytest.mark.parametrize("text", [CRON_MANAGE_TOOL_DESCRIPTION_EN, CRON_MANAGE_TOOL_DESCRIPTION_ZH], ids=["en", "zh"])
+def test_the_description_hardcodes_no_calendar_date(text: str) -> None:
+    """A date written into an example is a future time the day it is written and a past one soon after, and a model
+    copies it; the examples spell the format instead."""
+    assert re.findall(r"\d{4}-\d{2}-\d{2}", text) == []
 
 
 @pytest.mark.parametrize(

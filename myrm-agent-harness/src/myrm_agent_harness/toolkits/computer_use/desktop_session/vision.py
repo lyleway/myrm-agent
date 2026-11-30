@@ -2,19 +2,22 @@
 
 [INPUT]
 - host::DesktopSessionHost (POS: typed session state, approval revalidation, guard screenshots)
-- perception.ax_dispatch::inspect_backend, read_foreground_identity, run_ax_call (POS: foreground app probe for the guards, light identity read for the frame check, a blocking call awaited off the event loop on macOS)
+- perception.ax_dispatch::inspect_backend, read_foreground_identity, foreground_identity_expected, run_ax_call (POS: foreground app probe for the guards, light identity read for the frame check and for a capture whose probe named no app, whether the platform always names the app, a blocking call awaited off the event loop on macOS)
 - iphone_mirror::is_iphone_mirror_app, probe_iphone_mirror_state (POS: connect-prompt gate, awaited off the event loop on macOS)
 - semantic_gate, safety (POS: coordinate landing gate, hard blocks)
 - action_log::log_capture_refused (POS: the log line of a refused or withheld screenshot)
 
 [OUTPUT]
-- DesktopVisionMixin: desktop_vision_capture (screenshot; refused, and logged, while the screen is locked or asleep or a sensitive app is in front), desktop_vision_action (coordinate click, type, key, scroll, drag, move, wait), _build_multimodal_response (text plus image result; the text alone, logged, when the context label or the foreground window identity names a sensitive app in front of the frame)
+- DesktopVisionMixin: desktop_vision_capture (screenshot; refused, and logged, while the screen is locked or asleep, a sensitive app is in front, or the app in front cannot be named on a platform that always can name it), desktop_vision_action (coordinate click, type, key, scroll, drag, move, wait; its capture and screenshot actions pass the same app gate), _build_multimodal_response (text plus image result; the text alone, logged, when the context label or the foreground window identity names a sensitive app in front of the frame)
 
 [POS]
 Coordinate-based entry for canvas areas and windows without an AX tree; screen, sensitive-app and (for input) argument,
 mirror, approval and semantic gates all run before any pixel is read or touched, and the frame that comes back is
 checked against the application in front of it before the model sees it: by the label of the screen context and,
 where the platform has a cheap read, by the identity of the foreground window. The refusal names neither.
+A screenshot from either entry also needs the application in front to be named: where the platform always can name
+it (macOS), a name no read can give is a missing permission, and the capture is refused, as the input actions are in
+that state, instead of letting the one application that cannot be ruled out pass.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from myrm_agent_harness.toolkits.computer_use.iphone_mirror import (
     probe_iphone_mirror_state,
 )
 from myrm_agent_harness.toolkits.computer_use.perception.ax_dispatch import (
+    foreground_identity_expected,
     inspect_backend,
     read_foreground_identity,
     run_ax_call,
@@ -51,6 +55,14 @@ _FRAME_WITHHELD_REASON = (
     "Switch to a non-sensitive application to continue the task."
 )
 
+# Worded like the permission error of the snapshot (`AXPermissionRequiredError`): the model asks for the grant and
+# repeats the call, and the reply names no application because none could be read.
+_UNIDENTIFIED_REFUSAL = (
+    "Safety: Cannot view the screen. The application in front could not be identified, so a sensitive application "
+    "cannot be ruled out. Ask the user to grant Accessibility access in System Settings and reply when done. "
+    "After they reply, continue their original request by calling this tool again with the same arguments."
+)
+
 
 class DesktopVisionMixin(DesktopSessionHost):
     """Screenshot capture and coordinate actions of the desktop session."""
@@ -60,11 +72,27 @@ class DesktopVisionMixin(DesktopSessionHost):
         if (refusal := await self._screen_guard.refusal(snapshot=True)) is not None:
             log_capture_refused("screen")
             return refusal
-        fg_app, fg_title, fg_app_id = await run_ax_call(self._backend, self._foreground_identity)
+        return await self._capture_if_identified(await run_ax_call(self._backend, self._foreground_identity))
+
+    async def _capture_if_identified(self, foreground: tuple[str, str, str]) -> str | list[object]:
+        """Screenshot as the tool result, once the application in front is named and is not a sensitive one.
+
+        *foreground* is the identity the caller's probe read. When it names no application the light read gets one
+        try: the probe walks the accessibility tree and the light read does not. A name no read can give is, on a
+        platform that always can name it, a missing permission: the capture is then refused, as the input actions are
+        in that state, instead of letting the one application that cannot be ruled out through.
+        """
+        fg_app, fg_title, fg_app_id = foreground
+        if not fg_app:
+            fg_app, fg_title, fg_app_id = await self._light_identity("the vision capture")
         if blocked := safety.is_sensitive_app(fg_app, fg_title, fg_app_id):
             logger.warning("[SECURITY] Sensitive app guard (vision capture): %s", blocked)
             log_capture_refused("sensitive_app")
             return f"Safety: Cannot view the screen. {blocked}"
+        if not fg_app and foreground_identity_expected(self._backend):
+            logger.warning("[SECURITY] Vision capture refused: the application in front could not be identified")
+            log_capture_refused("unidentified_app")
+            return _UNIDENTIFIED_REFUSAL
         return await self._capture_response()
 
     async def _capture_response(self) -> str | list[object]:
@@ -86,20 +114,17 @@ class DesktopVisionMixin(DesktopSessionHost):
             str(info.get("app_id", "") or ""),
         )
 
-    async def _frame_foreground(self) -> tuple[str, str, str]:
-        """Identity of the window an action left in front of its frame; blank when it cannot be read.
+    async def _light_identity(self, purpose: str) -> tuple[str, str, str]:
+        """The platform's light read of the foreground window; blank when it cannot be read.
 
-        The action has already run, so an unreadable identity must not lose its result: the context label then
-        decides alone, as it does on a platform without a light read. A helper that cannot be launched raises an
-        ``OSError``; one whose output does not decode (a window title in a legacy encoding) raises a ``ValueError``.
+        A failing read must not lose the result of the caller (an action that already ran) nor raise out of a gate:
+        the caller decides what a blank identity means. A helper that cannot be launched raises an ``OSError``; one
+        whose output does not decode (a window title in a legacy encoding) raises a ``ValueError``.
         """
         try:
             return await read_foreground_identity(self._backend)
         except (OSError, ValueError):
-            logger.warning(
-                "[SECURITY] Foreground identity unreadable for the vision frame; the context label decides alone",
-                exc_info=True,
-            )
+            logger.warning("[SECURITY] Foreground identity unreadable for %s", purpose, exc_info=True)
             return "", "", ""
 
     async def desktop_vision_action(
@@ -259,7 +284,7 @@ class DesktopVisionMixin(DesktopSessionHost):
                     return "Error: coordinate [x, y] is required for mouse_move"
                 result = await self.mouse_move_to(coordinate[0], coordinate[1])
             elif action in ("capture", "screenshot"):
-                return await self._capture_response()
+                return await self._capture_if_identified((fg_app, fg_title, fg_app_id))
             elif action == "wait":
                 result = await self.wait_seconds(duration)
             else:
@@ -268,8 +293,9 @@ class DesktopVisionMixin(DesktopSessionHost):
             if not result.success:
                 return f"Vision action '{action}' failed: {result.error}"
             if result.screenshot_base64:
+                # The action has already run: an unreadable identity leaves the context label to decide alone.
                 return self._build_multimodal_response(
-                    result, f"Vision action '{action}' completed.", await self._frame_foreground()
+                    result, f"Vision action '{action}' completed.", await self._light_identity("the vision frame")
                 )
             return f"Vision action '{action}' completed."
 

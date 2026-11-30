@@ -13,12 +13,17 @@ from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
 
-from ._fakes import MOCK_AGENT
+from ._fakes import ASK_MODE, MOCK_AGENT
 
 
 def _config(**named: ClientIdentity) -> RuntimeConfig:
     return RuntimeConfig(
-        backend_type="acp", command=sys.executable, args=[str(MOCK_AGENT)], timeout_seconds=60, **named
+        backend_type="acp",
+        command=sys.executable,
+        args=[str(MOCK_AGENT), "--mode", ASK_MODE],
+        timeout_seconds=60,
+        ask_mode=ASK_MODE,
+        **named,
     )
 
 

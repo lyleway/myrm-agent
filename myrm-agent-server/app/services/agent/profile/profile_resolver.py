@@ -58,34 +58,6 @@ __all__ = [
 _CACHE_TTL_SECONDS = 300.0
 
 
-def _normalize_trusted_desktop_apps(raw: object) -> tuple[dict[str, str], ...]:
-    """Normalize pre-trusted desktop app entries to ({name, app_id?}, ...).
-
-    Accepts plain name strings or dicts ({name|display_name|app, app_id?}).
-    Entries without a usable name are dropped.
-    """
-    if not isinstance(raw, (list, tuple)):
-        return ()
-    normalized: list[dict[str, str]] = []
-    for entry in raw:
-        if isinstance(entry, str):
-            name = entry.strip()
-            if name:
-                normalized.append({"name": name})
-            continue
-        if not isinstance(entry, dict):
-            continue
-        name_raw = entry.get("name") or entry.get("display_name") or entry.get("app")
-        if not isinstance(name_raw, str) or not name_raw.strip():
-            continue
-        item = {"name": name_raw.strip()}
-        app_id_raw = entry.get("app_id") or entry.get("appId")
-        if isinstance(app_id_raw, str) and app_id_raw.strip():
-            item["app_id"] = app_id_raw.strip()
-        normalized.append(item)
-    return tuple(normalized)
-
-
 @dataclass(frozen=True, slots=True)
 class ResolvedAgentProfile:
     """Unified agent profile resolved from database.
@@ -109,7 +81,7 @@ class ResolvedAgentProfile:
     memory_policy: AgentMemoryPolicy | None = None
     memory_decay_profile: str | None = None
     memory_extraction_preset: str | None = None
-    skill_configs: dict[str, dict] | None = field(default=None, kw_only=True)
+    skill_configs: dict[str, dict[str, object]] | None = field(default=None, kw_only=True)
     engine_params: dict[str, object] | None = field(default=None, kw_only=True)
     auto_restore_domains: tuple[str, ...] = field(default_factory=tuple, kw_only=True)
     model_kwargs: dict[str, object] | None = field(default=None, kw_only=True)
@@ -132,11 +104,6 @@ class ResolvedAgentProfile:
 
     cron_post_run_verify: bool = field(default=False, kw_only=True)
     """When true, cron runs verify worker output via adversarial reviewer after effectful tool use."""
-
-    trusted_desktop_apps: tuple[dict[str, str], ...] = field(default_factory=tuple, kw_only=True)
-    """Desktop apps pre-trusted for unattended runs: each dict has {name, app_id?}."""
-
-    """Whether agent-to-agent delegation is enabled for this profile."""
 
     @property
     def is_sandbox_capable(self) -> bool:
@@ -211,6 +178,8 @@ class AgentProfileResolver:
                 tools_tuple = tuple(normalize_enabled_builtin_tools(stripped_tools))
                 raw_workspace_policy = metadata.get("workspace_policy")
                 raw_engine_params = metadata.get("engine_params")
+                raw_session_policy = metadata.get("session_policy")
+                raw_tool_gateway = metadata.get("tool_gateway_config")
 
                 mcp_tuple = coerce_str_tuple(raw_mcp_ids)
                 mcp_tool_selections = coerce_tool_selections(metadata.get("mcp_tool_selections"))
@@ -274,18 +243,11 @@ class AgentProfileResolver:
                     openapi_services=openapi_services,
                     auto_restore_domains=auto_domains_tuple,
                     engine_params=(raw_engine_params if isinstance(raw_engine_params, dict) else None),
-                    session_policy=(metadata.get("session_policy") if isinstance(metadata.get("session_policy"), dict) else None),
+                    session_policy=(raw_session_policy if isinstance(raw_session_policy, dict) else None),
                     notify_targets=notify_targets,
-                    tool_gateway_config=(
-                        metadata.get("tool_gateway_config") if isinstance(metadata.get("tool_gateway_config"), dict) else None
-                    ),
+                    tool_gateway_config=(raw_tool_gateway if isinstance(raw_tool_gateway, dict) else None),
                     built_in=bool(getattr(agent, "is_built_in", False) or getattr(agent, "is_public", False)),
                     cron_post_run_verify=bool(metadata.get("cron_post_run_verify", False)),
-                    trusted_desktop_apps=_normalize_trusted_desktop_apps(
-                        getattr(agent, "trusted_desktop_apps", None)
-                        if getattr(agent, "trusted_desktop_apps", None) is not None
-                        else metadata.get("trusted_desktop_apps", ())
-                    ),
                 )
         except InvalidBuiltinToolIdsError:
             raise

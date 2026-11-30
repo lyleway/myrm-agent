@@ -5,11 +5,12 @@
 
 [OUTPUT]
 - _AX_SNAPSHOT_SCRIPT, _build_ax_snapshot_script: AX tree capture script (whole app, query, role filter)
-- _AX_INVOKE_SCRIPT, _build_ax_invoke_script: AX element action script
+- _AX_INVOKE_SCRIPT, _build_ax_invoke_script: AX element action script; it acts only on the element its identity arguments name
 - _MAX_ELEMENTS, _SNAPSHOT_ROLE_FILTER: capture cap and the roles a snapshot keeps
 - _build_app_selector, _TARGET_APP_BUNDLE_IDS: how a script finds its target application process
 - _applescript_literal: a caller-supplied string as an AppleScript string literal that cannot end itself early
 - _ESCAPE_HANDLERS, _META_LINE_HANDLER: the handlers that make a text read from the screen one delimiter-free output field
+- _ELEMENT_HANDLERS: how an element's role, name and value are read and compared, shared by the snapshot and the invoke
 
 [POS]
 The osascript text the capture and invoke modules run; nothing here executes a process.
@@ -133,6 +134,42 @@ _META_LINE_HANDLER = """on metaLine(appName, winTitle, bundleId, appPid)
     return (my escapeText(appName)) & "|||META|||" & (my escapeText(winTitle)) & "|||" & (my escapeText(bundleId)) & "|||" & appPid
 end metaLine"""
 
+# What an element is: the snapshot reads its fields with `elementFields` and the invoke reads them again with the same
+# handler, so the two cannot disagree about what an element is called. `isSameElement` is the one comparison of the
+# invoke: a row of the snapshot names an element by its role and its name, or its value when it has no name
+# (`ElementRef.name`), and a case difference is a different name (AppleScript ignores case unless told not to).
+_ELEMENT_HANDLERS = """on elementFields(elem, elemRole)
+    tell application "System Events"
+        -- macOS reports a password field with role AXTextField; only its subrole identifies it. Resolve the secure
+        -- role *before* reading anything, so the secret is never read out of the accessibility tree at all.
+        set reportRole to elemRole
+        try
+            if (subrole of elem) is "AXSecureTextField" then set reportRole to "AXSecureTextField"
+        end try
+        set elemName to ""
+        set elemValue to ""
+        try
+            set elemName to name of elem
+        end try
+        if reportRole is not "AXSecureTextField" then
+            try
+                set elemValue to value of elem
+            end try
+        end if
+    end tell
+    if elemName is missing value then set elemName to ""
+    if elemValue is missing value then set elemValue to ""
+    return {reportRole, elemName, elemValue}
+end elementFields
+
+on isSameElement(elemFieldList, expectedRole, expectedName)
+    set liveName to my escapeText(item 2 of elemFieldList)
+    if liveName is "" then set liveName to my escapeText(item 3 of elemFieldList)
+    considering case
+        return (item 1 of elemFieldList) is expectedRole and liveName is expectedName
+    end considering
+end isSameElement"""
+
 
 def _build_ax_snapshot_script(
     *, target_app: str | None = None, query: str | None = None, role: str | None = None
@@ -146,6 +183,8 @@ def _build_ax_snapshot_script(
 {_ESCAPE_HANDLERS}
 
 {_META_LINE_HANDLER}
+
+{_ELEMENT_HANDLERS}
 
 tell application "System Events"
     {app_selector}
@@ -192,25 +231,10 @@ tell application "System Events"
             try
                 set elemRole to role of elem
                 if elemRole is in {{{role_filter}}} then
-                    -- macOS reports a password field with role AXTextField; only its subrole
-                    -- identifies it. Resolve the secure role *before* reading anything, so the
-                    -- secret is never read out of the accessibility tree at all.
-                    set reportRole to elemRole
-                    try
-                        if (subrole of elem) is "AXSecureTextField" then set reportRole to "AXSecureTextField"
-                    end try
-                    set elemName to ""
-                    set elemValue to ""
-                    try
-                        set elemName to name of elem
-                    end try
-                    if reportRole is not "AXSecureTextField" then
-                        try
-                            set elemValue to value of elem
-                        end try
-                    end if
-                    if elemName is missing value then set elemName to ""
-                    if elemValue is missing value then set elemValue to ""
+                    set elemFieldList to my elementFields(elem, elemRole)
+                    set reportRole to item 1 of elemFieldList
+                    set elemName to item 2 of elemFieldList
+                    set elemValue to item 3 of elemFieldList
 
                     set matchQuery to true
                     if targetQuery is not "" then
@@ -255,12 +279,24 @@ _AX_SNAPSHOT_SCRIPT = _build_ax_snapshot_script()
 
 
 def _build_ax_invoke_script(target_app: str | None = None) -> str:
+    """The script of one element action: ``fill`` writes the value, anything else presses the element.
+
+    Arguments: action, element index, text, and the role and name the snapshot reported for that element. Its answers
+    are ``OK`` (delivered), ``STALE`` (the element at the index is not the one named: nothing was sent) and
+    ``UNSUPPORTED`` (the element has no press action: nothing was sent); an error ends it with a number.
+    """
     app_selector = _build_app_selector(target_app)
     return f"""
+{_ESCAPE_HANDLERS}
+
+{_ELEMENT_HANDLERS}
+
 on run argv
     set actionName to item 1 of argv
     set elemIndex to item 2 of argv as integer
     set inputText to item 3 of argv
+    set expectedRole to item 4 of argv
+    set expectedName to item 5 of argv
 
     tell application "System Events"
         {app_selector}
@@ -272,28 +308,26 @@ on run argv
         end try
         set uiElements to entire contents of window 1 of targetApp
         set elem to item elemIndex of uiElements
+        -- The index counted a fresh list, so it names the element the snapshot saw only if that element still stands
+        -- there. Nothing is sent to anything else, and an element that cannot be read is not that one.
+        try
+            set elemFieldList to my elementFields(elem, role of elem)
+        on error
+            return "STALE"
+        end try
+        if not my isSameElement(elemFieldList, expectedRole, expectedName) then return "STALE"
         if actionName is "fill" then
             set value of elem to inputText
             return "OK"
         end if
-        if actionName is "set_value" then
-            set value of elem to inputText
-            return "OK"
-        end if
-        if actionName is "click" then
-            try
-                perform action "AXPress" of elem
-                return "OK"
-            on error
-                click elem
-                return "OK"
-            end try
-        end if
-        if actionName is "press" then
-            perform action "AXPress" of elem
-            return "OK"
-        end if
-        return "UNSUPPORTED"
+        -- `perform` ignores an action the element does not have and reports success, so the list decides.
+        set canPress to true
+        try
+            set canPress to "AXPress" is in (name of actions of elem)
+        end try
+        if not canPress then return "UNSUPPORTED"
+        perform action "AXPress" of elem
+        return "OK"
     end tell
 end run
 """

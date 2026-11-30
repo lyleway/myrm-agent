@@ -216,4 +216,20 @@ INDEX_STATEMENTS_2: list[str] = [
     "DROP INDEX IF EXISTS idx_media_library_batch_job_id",
     "ALTER TABLE media_library DROP COLUMN batch_job_id",
     "DROP TABLE IF EXISTS batch_image_jobs",
+    # No model maps an agent's pre-trusted desktop apps and nothing reads or writes them. Databases built from the ORM
+    # kept the column NOT NULL, so the drop is also what lets a new agent row insert. It follows the ALTER that added the
+    # column in this same list, so a database that has not run that ALTER yet ends up without the column too.
+    "ALTER TABLE agents DROP COLUMN trusted_desktop_apps",
+    # The link column drop above cannot run on a database the ORM built while the model still mapped the column: there
+    # the column carries the ORM's own index, `ix_media_library_batch_job_id`, which that drop does not name, and SQLite
+    # refuses to drop an indexed column (the engine files the refusal under skipped statements). This pair removes that
+    # index and then the column; a database whose column is already gone skips the second statement.
+    "DROP INDEX IF EXISTS ix_media_library_batch_job_id",
+    "ALTER TABLE media_library DROP COLUMN batch_job_id",
+    # `external_permission_mode` is added at its own position in MIGRATION_STATEMENTS. A database whose ledger holds another
+    # statement's checksum at that version never ran it (the engine only warns), and every query on kanban_tasks then dies
+    # with "no such column". This repeat adds the column to such a database; a database that has it skips the repeat as a
+    # duplicate column. It sits in this list because a new MIGRATION_STATEMENTS entry raises the schema version and makes
+    # every database take a pre-migration snapshot, for a statement that does nothing to most of them.
+    "ALTER TABLE kanban_tasks ADD COLUMN external_permission_mode VARCHAR(16) NOT NULL DEFAULT 'safe'",
 ]

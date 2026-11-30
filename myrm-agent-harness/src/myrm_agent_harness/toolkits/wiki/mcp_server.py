@@ -19,8 +19,9 @@ Model Context Protocol.
 MCP server adapter for the wiki toolkit. Thin shell over the LangChain tools
 (single source of truth — parameter parsing, security hooks, and pipelines all
 live in wiki_agent_tools; this adapter only forwards and formats). Ingest on
-this surface accepts URLs and raw text only: local file paths are a
-trusted-surface capability and are refused for remote callers.
+this surface accepts URLs and raw text only: a local file path is a
+trusted-surface capability (the permission engine judges it as a read of that file) and is refused for remote
+callers.
 """
 
 from __future__ import annotations

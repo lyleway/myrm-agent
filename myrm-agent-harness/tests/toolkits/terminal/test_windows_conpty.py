@@ -32,11 +32,12 @@ async def test_the_output_and_the_exit_code_of_a_short_job_arrive(spawn: Spawn) 
 
 
 async def test_typed_bytes_reach_the_shell_and_the_shell_ends_on_exit(spawn: Spawn) -> None:
-    terminal = await spawn(["cmd.exe"])
+    # The shell gets only the variables it is given, so the one it expands is one of the test's own.
+    terminal = await spawn(["cmd.exe"], env={**host_env(), "TERMINAL_PROBE": "probe-value"})
     await read_until(terminal, b">")
 
-    await terminal.write(b"echo typed-%OS%\r")
-    await read_until(terminal, b"typed-Windows_NT")
+    await terminal.write(b"echo typed-%TERMINAL_PROBE%\r")
+    await read_until(terminal, b"typed-probe-value")
     await terminal.write(b"exit 0\r")
 
     assert await asyncio.wait_for(terminal.wait(), TIMEOUT_S) == 0

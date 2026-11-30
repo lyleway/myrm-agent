@@ -3,6 +3,7 @@
 [INPUT]
 app.api.kanban.http_common::router/get_kanban_service (POS: Kanban API 共享路由与 DTO 装配)
 app.services.risk.refusal::reject_if_risky (POS: 拒绝风险规则拦下的任务评论)
+app.api.kanban.routes.external_agent_gate::require_host_trust_to_direct (POS: 外部 Agent 任务的评论与依赖只对能以用户身份操作本机的连接开放)
 
 [OUTPUT]
 Task runs / events / comments / diagnostics / dependency REST endpoints under /api/v1/kanban.
@@ -13,7 +14,7 @@ Kanban 任务元数据路由层。负责请求校验、错误映射和 service �
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Request
 from myrm_agent_harness.toolkits.kanban.types import (
     TaskStatus,
 )
@@ -23,6 +24,7 @@ from app.api.kanban.http_common import (
     get_kanban_service,
     router,
 )
+from app.api.kanban.routes.external_agent_gate import require_host_trust_to_direct
 from app.api.kanban.schemas import (
     CommentCreate,
     DependencyListResponse,
@@ -99,7 +101,8 @@ async def list_task_events(
 
 
 @router.post("/tasks/{task_id}/comments", response_model=EventResponse, status_code=201)
-async def add_comment(task_id: str, body: CommentCreate) -> EventResponse:
+async def add_comment(task_id: str, body: CommentCreate, request: Request) -> EventResponse:
+    await require_host_trust_to_direct(request, task_id)
     await reject_if_risky(body.body, session_id=task_id)
     svc = get_kanban_service()
     task = await svc.get_task(task_id)
@@ -226,7 +229,8 @@ async def list_dependents(task_id: str) -> DependencyListResponse:
     response_model=DependencyResponse,
     status_code=201,
 )
-async def add_dependency(task_id: str, body: DependencyRequest) -> DependencyResponse:
+async def add_dependency(task_id: str, body: DependencyRequest, request: Request) -> DependencyResponse:
+    await require_host_trust_to_direct(request, task_id)
     svc = get_kanban_service()
     task = await svc.get_task(task_id)
     if task is None:

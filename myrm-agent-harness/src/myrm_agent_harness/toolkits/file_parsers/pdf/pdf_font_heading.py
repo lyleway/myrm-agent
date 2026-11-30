@@ -1,18 +1,20 @@
 """Font-based heading detection for PDF files without bookmarks.
 
-Analyzes font size distribution across sampled pages to infer heading hierarchy.
-When a PDF has no bookmarks/outlines, this module provides a fallback mechanism
-to detect structural headings based on font metrics.
+Infers the heading hierarchy from font sizes. A sample of the pages fixes the body size and the heading sizes first;
+the heading lines of every page are then read from the page the parser is already holding, so each page is laid
+out once and only the sampled pages stay in memory ahead of the parse.
 
 [INPUT]
-- pdfplumber.PDF: An opened pdfplumber PDF object
+- pdfplumber.page.Page: the pages of the slice being parsed (``chars`` carry text, size and position)
 
 [OUTPUT]
-- detect_headings_by_font(): Returns list of detected headings with level, title, and page number
+- FontHeadingConfig / DetectedHeading: tuning knobs and one detected heading
+- FontHeadingCollector: samples the page slice once, is fed each page before the parser closes it, then returns the
+  headings without the titles that repeat on too many pages
 
 [POS]
-Font-based heading detection for PDFs without bookmarks. Uses statistical font
-size analysis with page header/footer deduplication.
+Font-based heading detection for PDFs without bookmarks. Uses statistical font size analysis with page
+header/footer deduplication. Best effort: a failure ends the detection with no headings, never the parse.
 """
 
 from __future__ import annotations
@@ -20,11 +22,12 @@ from __future__ import annotations
 import logging
 import re
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from pdfplumber.pdf import PDF
+    from pdfplumber.page import Page
 
 logger = logging.getLogger(__name__)
 
@@ -50,51 +53,61 @@ class DetectedHeading:
     page_num: int
 
 
-def detect_headings_by_font(
-    pdf: PDF,
-    config: FontHeadingConfig | None = None,
-) -> list[dict[str, int | str | None]]:
-    """Detect headings by analyzing font size distribution.
+class FontHeadingCollector:
+    """Detects headings across the pages of one parse without holding every page in memory.
 
     Algorithm:
-    1. Sample font sizes from every N-th page to determine body font size
+    1. Sample font sizes from every N-th page of the slice to determine the body font size
     2. Identify heading font sizes (larger than body by min_delta)
-    3. Extract heading text from all pages matching heading sizes
-    4. Deduplicate: filter text appearing on >30% of pages (page headers/footers)
+    3. :meth:`feed` reads the heading lines of each page, in page order, from the page the parser holds
+    4. :meth:`headings` filters text appearing on >30% of the pages (page headers/footers)
 
-    Returns list compatible with bookmark format:
-        [{"level": int, "title": str, "page_num": int}]
+    The sampled pages are read at construction and stay cached until the parser reaches and closes them; any other
+    page is read only when it is fed. A caller that feeds the pages in order and closes each one right after is
+    therefore holding the sample plus one page, not the document.
     """
-    cfg = config or FontHeadingConfig()
 
-    try:
-        size_to_level = _compute_heading_sizes(pdf, cfg)
-        if not size_to_level:
+    def __init__(self, pages: Sequence[Page], config: FontHeadingConfig | None = None) -> None:
+        self._cfg = config or FontHeadingConfig()
+        self._page_count = len(pages)
+        self._detected: list[DetectedHeading] = []
+        self._failed = False
+        self._size_to_level: dict[float, int] = {}
+        try:
+            self._size_to_level = _compute_heading_sizes(pages, self._cfg)
+        except Exception as e:
+            self._fail(e)
+
+    def feed(self, page: Page) -> None:
+        """Read the heading lines of ``page``; the parser calls it once per page of the slice, before closing the page."""
+        if not self._size_to_level or self._failed:
+            return
+        try:
+            self._detected.extend(_page_headings(page, self._size_to_level, self._cfg))
+        except Exception as e:
+            self._fail(e)
+
+    def headings(self) -> list[DetectedHeading]:
+        """The headings of the fed pages in page order; empty when detection found none or failed."""
+        if self._failed:
             return []
+        result = _deduplicate_headers(self._detected, self._page_count, self._cfg.header_threshold)
+        logger.info("Font heading detection: %d headings found across %d pages", len(result), self._page_count)
+        return result
 
-        headings = _extract_heading_text(pdf, size_to_level, cfg)
-        headings = _deduplicate_headers(headings, len(pdf.pages), cfg.header_threshold)
-
-        logger.info(
-            "Font heading detection: %d headings found across %d pages",
-            len(headings),
-            len(pdf.pages),
-        )
-        return [{"level": h.level, "title": h.title, "page_num": h.page_num} for h in headings]
-
-    except Exception as e:
-        logger.warning("Font heading detection failed: %s", e)
-        return []
+    def _fail(self, error: Exception) -> None:
+        self._failed = True
+        logger.warning("Font heading detection failed: %s", error)
 
 
 def _compute_heading_sizes(
-    pdf: PDF,
+    pages: Sequence[Page],
     cfg: FontHeadingConfig,
 ) -> dict[float, int]:
     """Sample font sizes and compute heading size → level mapping."""
     size_counter: Counter[float] = Counter()
 
-    sample_pages = pdf.pages[:: cfg.sample_interval]
+    sample_pages = pages[:: cfg.sample_interval]
     for page in sample_pages:
         for char in page.chars:
             if char.get("text", "").strip():
@@ -132,38 +145,35 @@ def _compute_heading_sizes(
 _NOISE_PATTERN = re.compile(r"^[\d\s.·…\-–—]+$")
 
 
-def _extract_heading_text(
-    pdf: PDF,
+def _page_headings(
+    page: Page,
     size_to_level: dict[float, int],
     cfg: FontHeadingConfig,
 ) -> list[DetectedHeading]:
-    """Extract heading text from all pages based on detected heading sizes."""
+    """Heading lines of one page: runs of characters in a heading size, split where the baseline moves."""
     headings: list[DetectedHeading] = []
+    page_num = page.page_number
+    chars = sorted(page.chars, key=lambda c: (c["top"], c["x0"]))
 
-    for page in pdf.pages:
-        page_num = page.page_number
-        chars = sorted(page.chars, key=lambda c: (c["top"], c["x0"]))
+    current_line_chars: list[dict[str, Any]] = []
+    current_top: float | None = None
 
-        current_line_chars: list[dict[str, Any]] = []
-        current_top: float | None = None
+    for char in chars:
+        rounded_size = round(char["size"] * 2) / 2
+        if rounded_size not in size_to_level:
+            _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
+            current_line_chars = []
+            current_top = None
+            continue
 
-        for char in chars:
-            rounded_size = round(char["size"] * 2) / 2
-            if rounded_size not in size_to_level:
-                _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
-                current_line_chars = []
-                current_top = None
-                continue
+        if current_top is not None and abs(char["top"] - current_top) > 2:
+            _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
+            current_line_chars = []
 
-            if current_top is not None and abs(char["top"] - current_top) > 2:
-                _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
-                current_line_chars = []
+        current_line_chars.append(char)
+        current_top = char["top"]
 
-            current_line_chars.append(char)
-            current_top = char["top"]
-
-        _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
-
+    _flush_line(current_line_chars, page_num, size_to_level, cfg, headings)
     return headings
 
 

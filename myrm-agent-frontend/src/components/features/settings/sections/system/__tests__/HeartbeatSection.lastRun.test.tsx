@@ -54,3 +54,37 @@ describe('the last heartbeat run in the status line', () => {
     expect(screen.queryByText(`(${status})`)).not.toBeInTheDocument();
   });
 });
+
+describe('the run times in the status line', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  // The job columns hold UTC and the heartbeat route sends them without an offset (`2031-01-15T02:30:00`), which
+  // `new Date` reads as the viewer's own clock: both times would be off by the viewer's offset.
+  it.each(['Asia/Shanghai', 'America/New_York'])(
+    'shows the last and next run on the clock of the viewer in %s',
+    async (zone) => {
+      vi.stubEnv('TZ', zone);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () =>
+          jsonResponse(200, {
+            ...heartbeatStatus('ok'),
+            last_run_at: '2031-01-15T02:30:00',
+            next_run_at: '2031-01-15T03:30:00',
+          }),
+        ),
+      );
+      const { container } = render(<HeartbeatSection />);
+
+      await screen.findByText('(runOk)');
+
+      expect(container.textContent).toContain(new Date('2031-01-15T02:30:00Z').toLocaleString());
+      expect(container.textContent).toContain(new Date('2031-01-15T03:30:00Z').toLocaleString());
+      expect(container.textContent).not.toContain(new Date('2031-01-15T02:30:00').toLocaleString());
+      expect(container.textContent).not.toContain(new Date('2031-01-15T03:30:00').toLocaleString());
+    },
+  );
+});

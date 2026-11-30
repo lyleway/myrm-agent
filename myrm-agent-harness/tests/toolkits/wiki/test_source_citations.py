@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
+
+import pytest
 
 from myrm_agent_harness.toolkits.wiki.core.structure import WikiStructure
-from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, SourceSnippet
-from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import build_wiki_query_sources
+from myrm_agent_harness.toolkits.wiki.core.types import QueryResult, SourceSnippet, WikiQueryCoverage
+from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import (
+    build_wiki_query_sources,
+    format_evidence_cards_context,
+    format_unread_pages_note,
+)
 
 
-def test_build_wiki_query_sources_uses_live_digest_when_pin_missing(tmp_path) -> None:
+def test_build_wiki_query_sources_uses_live_digest_when_pin_missing(tmp_path: Path) -> None:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     raw_file = structure.raw_dir / "notes.md"
@@ -39,7 +46,7 @@ def test_build_wiki_query_sources_uses_live_digest_when_pin_missing(tmp_path) ->
     assert sources[0]["resource_uri"] == f"raw/notes.md@sha256:{live_sha}"
 
 
-def test_build_wiki_query_sources_prefers_compile_pin_over_live_digest(tmp_path) -> None:
+def test_build_wiki_query_sources_prefers_compile_pin_over_live_digest(tmp_path: Path) -> None:
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
     raw_file = structure.raw_dir / "notes.md"
@@ -67,7 +74,7 @@ def test_build_wiki_query_sources_prefers_compile_pin_over_live_digest(tmp_path)
     assert sources[0]["resource_uri"] == f"raw/notes.md@sha256:{pinned_sha}"
 
 
-def test_build_wiki_query_sources_skips_uri_without_evidence_path(tmp_path) -> None:
+def test_build_wiki_query_sources_skips_uri_without_evidence_path(tmp_path: Path) -> None:
     """Concept-only snippets must not treat absolute article_path as raw evidence."""
     structure = WikiStructure(tmp_path)
     structure.ensure_structure()
@@ -93,7 +100,7 @@ def test_build_wiki_query_sources_skips_uri_without_evidence_path(tmp_path) -> N
     assert "resource_uri" not in sources[0]
 
 
-def test_build_wiki_query_sources_emits_superseded_from_uri_when_stale(tmp_path) -> None:
+def test_build_wiki_query_sources_emits_superseded_from_uri_when_stale(tmp_path: Path) -> None:
     import json
 
     structure = WikiStructure(tmp_path)
@@ -182,10 +189,6 @@ def test_build_wiki_query_sources_omits_fallback_claim_confidence() -> None:
 
 
 def test_format_evidence_cards_context() -> None:
-    from myrm_agent_harness.toolkits.wiki.retrieval.source_citations import (
-        format_evidence_cards_context,
-    )
-
     base_answer = "## Recent vault context\nSome activity"
     snippets = [
         SourceSnippet(
@@ -224,10 +227,91 @@ def test_format_evidence_cards_context() -> None:
     assert "--- [Evidence Card: source: raw/billing.md#L40-L48 | status: verified | confidence: 0.95] ---" in formatted
     assert "Claim: Exponential backoff retry policy" in formatted
     assert "Evidence: Exponential backoff retry is applied up to 5 times." in formatted
-    assert "--- [Evidence Card: source: raw/legacy_billing.md#L12-L16 | status: stale | confidence: 0.70] ---" in formatted
-    assert "--- [Evidence Card: source: wiki/assets/order_topology.png | asset: order_topology.png | section: Image] ---" in formatted
+    assert (
+        "--- [Evidence Card: source: raw/legacy_billing.md#L12-L16 | status: stale | confidence: 0.70] ---" in formatted
+    )
+    assert (
+        "--- [Evidence Card: source: wiki/assets/order_topology.png | asset: order_topology.png | section: Image] ---"
+        in formatted
+    )
     assert "Caption: Order service microservices architecture diagram." in formatted
     assert "[Evidence-Card Answer Contract]" in formatted
     assert "disagree -> show both" in formatted
 
 
+def test_evidence_card_shows_a_page_in_the_vault_by_its_vault_relative_path(tmp_path: Path) -> None:
+    structure = WikiStructure(tmp_path)
+    page = structure.concepts_dir / "zebra-herd.md"
+    snippet = SourceSnippet(
+        article_path=str(page),
+        article_name="zebra-herd",
+        snippet="Zebras migrate in herds.",
+        section="Compiled Truth",
+        level="L2",
+    )
+
+    formatted = format_evidence_cards_context("Answer.", [snippet], structure=structure)
+
+    assert "--- [Evidence Card: source: wiki/concepts/zebra-herd.md | section: Compiled Truth] ---" in formatted
+    assert str(tmp_path) not in formatted
+
+
+def test_evidence_card_keeps_the_path_of_a_page_outside_the_vault(tmp_path: Path) -> None:
+    structure = WikiStructure(tmp_path / "vault")
+    outside = tmp_path / "shared" / "handbook.md"
+    snippet = SourceSnippet(
+        article_path=str(outside),
+        article_name="handbook",
+        snippet="Onboarding steps.",
+        section="Compiled Truth",
+        level="L2",
+    )
+
+    formatted = format_evidence_cards_context("Answer.", [snippet], structure=structure)
+
+    assert f"--- [Evidence Card: source: {outside.as_posix()} | section: Compiled Truth] ---" in formatted
+
+
+_UNREAD_HEADING = "## Retrieved pages not read"
+
+
+def test_the_unread_pages_note_counts_the_pages_read_and_names_the_ones_left_out() -> None:
+    note = format_unread_pages_note(WikiQueryCoverage(read=3, unread_pages=("herd-3", "herd-4")))
+
+    assert note == f"{_UNREAD_HEADING}\nRead 3 of 5 retrieved pages. Not read: [[herd-3]], [[herd-4]]"
+
+
+@pytest.mark.parametrize("coverage", [None, WikiQueryCoverage(read=3), WikiQueryCoverage(read=0)])
+def test_there_is_no_unread_pages_note_when_no_retrieved_page_was_left_out(coverage: WikiQueryCoverage | None) -> None:
+    assert format_unread_pages_note(coverage) == ""
+
+
+def test_the_unread_pages_note_names_a_bounded_number_of_pages_and_counts_the_rest() -> None:
+    unread = tuple(f"herd-{index:02d}" for index in range(1, 12))
+
+    note = format_unread_pages_note(WikiQueryCoverage(read=1, unread_pages=unread))
+
+    assert note.startswith(f"{_UNREAD_HEADING}\nRead 1 of 12 retrieved pages. Not read: [[herd-01]]")
+    assert note.count("[[") == 8
+    assert "[[herd-08]]" in note
+    assert "[[herd-09]]" not in note
+    assert note.endswith("(+3 more)")
+
+
+def test_the_unread_pages_note_follows_the_retrieved_text_and_precedes_the_evidence_cards() -> None:
+    snippets = [SourceSnippet(article_path="/concepts/herd.md", article_name="herd", snippet="Zebras migrate.")]
+    coverage = WikiQueryCoverage(read=1, unread_pages=("giraffe",))
+
+    formatted = format_evidence_cards_context("Retrieved text.", snippets, coverage=coverage)
+
+    assert formatted.index("Retrieved text.") < formatted.index(_UNREAD_HEADING)
+    assert formatted.index(_UNREAD_HEADING) < formatted.index("## Evidence Snippets & Line Anchors")
+
+
+def test_evidence_cards_context_without_coverage_has_no_unread_pages_note() -> None:
+    snippets = [SourceSnippet(article_path="/concepts/herd.md", article_name="herd", snippet="Zebras migrate.")]
+
+    assert _UNREAD_HEADING not in format_evidence_cards_context("Retrieved text.", snippets)
+    assert _UNREAD_HEADING not in format_evidence_cards_context(
+        "Retrieved text.", snippets, coverage=WikiQueryCoverage(read=1)
+    )

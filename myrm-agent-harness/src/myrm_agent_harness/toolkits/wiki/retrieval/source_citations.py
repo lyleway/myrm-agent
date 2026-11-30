@@ -1,17 +1,19 @@
-"""Wiki query citation metadata for chat and memory_search sources.
+"""Wiki query citation metadata and model-facing context text for chat and memory_search.
 
 [INPUT]
-- ..core.types::QueryResult, SourceSnippet (POS: Wiki toolkit type definitions)
-- ..core.structure::WikiStructure (POS: optional vault paths for live digest fallback)
+- ..core.types::QueryResult, SourceSnippet, WikiQueryCoverage (POS: Wiki toolkit type definitions)
+- ..core.structure::WikiStructure (POS: optional vault paths for live digest fallback and vault-relative card paths)
 - ..core.claims_contract::build_evidence_resource_uri (POS: portable resource URI builder)
 
 [OUTPUT]
 - build_wiki_query_sources: Deduplicated LLM-Wiki source dicts for SSE metadata (`snippet` raw excerpt, `claim_text`, `claim_confidence`, `resource_uri` / `superseded_from_uri` when `evidence_path` is set).
 - attach_wiki_scope_id: Inject logical agent scope into wiki source metadata.
+- format_evidence_cards_context: The retrieval context a model reads, with line-anchored evidence cards and the answer contract.
+- format_unread_pages_note: The note that names the retrieved pages a model-facing context was not built from.
 
 [POS]
-Shared citation builder for wiki_query_tool and memory_search wiki corpus. Keeps memory
-toolkit free of LangChain tool module dependencies.
+Shared by wiki_query_tool and the memory_search wiki corpus: citation builder and the text those two hand to a model.
+Keeps the memory toolkit free of LangChain tool module dependencies.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..core.types import QueryResult, SourceSnippet
+from ..core.types import QueryResult, SourceSnippet, WikiQueryCoverage
 
 if TYPE_CHECKING:
     from ..core.structure import WikiStructure
@@ -259,16 +261,39 @@ _EVIDENCE_CARD_INSTRUCTION = (
 )
 
 
+# More unread pages than this are counted instead of named, so the note stays short whatever the page limit is.
+_UNREAD_PAGES_NAMED = 8
+
+
+def format_unread_pages_note(coverage: WikiQueryCoverage | None) -> str:
+    """Name the retrieved pages a model-facing context lacks, so a fact missing from it reads as unread, not absent.
+
+    The note only reports; whether an answer needs a caveat is left to the reader of the context. Empty when the
+    context was built from every retrieved page.
+    """
+    if coverage is None or not coverage.unread_pages:
+        return ""
+    named = ", ".join(f"[[{name}]]" for name in coverage.unread_pages[:_UNREAD_PAGES_NAMED])
+    unnamed = len(coverage.unread_pages) - _UNREAD_PAGES_NAMED
+    suffix = f" (+{unnamed} more)" if unnamed > 0 else ""
+    return (
+        f"## Retrieved pages not read\nRead {coverage.read} of {coverage.retrieved} retrieved pages. "
+        f"Not read: {named}{suffix}"
+    )
+
+
 def format_evidence_cards_context(
     base_answer: str,
     snippets: list[SourceSnippet],
     *,
     structure: WikiStructure | None = None,
+    coverage: WikiQueryCoverage | None = None,
 ) -> str:
     """Format retrieval answer with structured line-level evidence anchors and response contract.
 
     Injects explicit line range anchors and confidence/status indicators before snippets,
-    guaranteeing deterministic citation capabilities and honest conflict disclosure.
+    guaranteeing deterministic citation capabilities and honest conflict disclosure. When `coverage` shows retrieved
+    pages the answer was not built from, an unread-pages note follows the answer.
     """
     card_sections: list[str] = []
 
@@ -281,12 +306,10 @@ def format_evidence_cards_context(
         if doc_path:
             norm_path = doc_path.replace("\\", "/")
             if structure is not None:
-                try:
-                    p = Path(norm_path)
-                    if p.is_absolute():
-                        norm_path = str(p.relative_to(structure.vault_dir)).replace("\\", "/")
-                except (ValueError, Exception):
-                    pass
+                # A page inside the vault is cited by its vault-relative path, so the model never sees the host layout.
+                page_path = Path(norm_path)
+                if page_path.is_absolute() and page_path.is_relative_to(structure.base_dir):
+                    norm_path = page_path.relative_to(structure.base_dir).as_posix()
             if snip.line_range:
                 header_parts.append(f"source: {norm_path}#{snip.line_range}")
             else:
@@ -322,6 +345,9 @@ def format_evidence_cards_context(
     trimmed_base = (base_answer or "").strip()
     if trimmed_base:
         parts.append(trimmed_base)
+
+    if unread_note := format_unread_pages_note(coverage):
+        parts.append(unread_note)
 
     if card_sections:
         parts.append("## Evidence Snippets & Line Anchors\n" + "\n\n".join(card_sections))

@@ -196,6 +196,10 @@ async def move_task(
             handoff_data["from_agent_id"] = task.agent_id
             handoff_data["to_agent_id"] = assignee_agent_id
             task.agent_id = assignee_agent_id
+            if assignee_agent_id and task.external_agent:
+                # Handing the task to one of the user's agents ends its run on an external agent.
+                handoff_data["from_external_agent"] = task.external_agent
+                task.set_external_agent(None)
         if result:
             handoff_data["summary"] = result
         handoff_data["timestamp"] = datetime.now(UTC).isoformat()
@@ -368,6 +372,8 @@ async def reclaim_task(
         if task is not None:
             old_agent_id = task.agent_id
             task.agent_id = new_agent_id or None
+            if new_agent_id:
+                task.set_external_agent(None)
             await store.save_task(task)
             await store.append_event(
                 task_id,

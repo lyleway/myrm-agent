@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from myrm_agent_harness.backends.skills.state_manager import SkillStateManager
 
-from app.services.agent.skill_instance_resolver import resolve_skill_instance_bindings
+from app.core.skills.store.service import skills_service
+from app.services.agent.skill_instance_resolver import (
+    build_skill_id_to_name_map,
+    resolve_runtime_skill_instance_bindings,
+    resolve_skill_instance_bindings,
+)
 
 
 @pytest.fixture
@@ -99,3 +106,41 @@ def test_skill_id_maps_to_name(state_manager: SkillStateManager) -> None:
     )
 
     assert bindings == {"github_skill": "work"}
+
+
+def test_configs_without_an_instance_name_and_repeated_skills_are_skipped(state_manager: SkillStateManager) -> None:
+    state_manager.create_instance("slack", "solo")
+
+    bindings = resolve_skill_instance_bindings(
+        target_skill_names=["slack", "", "slack"],
+        skill_configs={"slack": {"is_core": True}, "other": object()},
+        skill_id_to_name={"slack": "slack"},
+        state_manager=state_manager,
+    )
+
+    assert bindings == {"slack": "solo"}
+
+
+def test_runtime_bindings_map_storage_ids_to_names_once(state_manager: SkillStateManager) -> None:
+    state_manager.create_instance("github_skill", "work")
+    state_manager.create_instance("github_skill", "personal")
+
+    bindings = resolve_runtime_skill_instance_bindings(
+        runtime_skill_ids=["prebuilt::github", "github_skill", "unknown-skill"],
+        skill_configs={"prebuilt::github": {"instance_name": "work"}},
+        skill_id_to_name={"prebuilt::github": "github_skill", "github_skill": "github_skill"},
+        state_manager=state_manager,
+    )
+
+    assert bindings == {"github_skill": "work"}
+
+
+@pytest.mark.asyncio
+async def test_build_skill_id_to_name_map_indexes_storage_id_and_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    stored_skills = [SimpleNamespace(id="prebuilt::github", name="github_skill")]
+    monkeypatch.setattr(skills_service, "list_skills", AsyncMock(return_value=stored_skills))
+
+    assert await build_skill_id_to_name_map() == {
+        "prebuilt::github": "github_skill",
+        "github_skill": "github_skill",
+    }

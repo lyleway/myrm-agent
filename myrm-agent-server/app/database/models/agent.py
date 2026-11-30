@@ -51,6 +51,7 @@ class Agent(Base):
     browser_source: Mapped[str | None] = mapped_column(String(20), nullable=True)
     dialog_policy: Mapped[str | None] = mapped_column(String(20), nullable=True)
     session_recording: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    busy_input_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     auto_restore_domains: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     security_overrides: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     default_security_preset: Mapped[str | None] = mapped_column(String(20), nullable=True)
@@ -72,7 +73,6 @@ class Agent(Base):
     notify_targets: Mapped[list[dict[str, str]] | None] = mapped_column(JSON, nullable=True)
     tool_gateway_config: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
     cron_post_run_verify: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    trusted_desktop_apps: Mapped[list[dict[str, str]]] = mapped_column(JSON, default=list, nullable=False)
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

@@ -1,7 +1,7 @@
 """Verify error_category and error_hint propagate through SSE event_handlers.
 
 Tests the data flow: ToolMessage.additional_kwargs → SSE event dict,
-ensuring StrEnum values serialize correctly as plain strings for
+ensuring ``ToolErrorCategory`` members (a ``str`` enum) serialize as plain strings for
 frontend i18n lookup.
 """
 
@@ -30,7 +30,7 @@ async def _collect_events(msg: ToolMessage) -> list[dict]:
 
 @pytest.mark.asyncio
 async def test_str_enum_category_propagates() -> None:
-    """ToolErrorCategory StrEnum value should appear as plain string in SSE."""
+    """A ``ToolErrorCategory`` member should appear as its plain value in SSE."""
     msg = ToolMessage(
         content="ToolExecutionError: Permission denied",
         name="bash_code_execute_tool",

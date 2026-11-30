@@ -4,10 +4,10 @@
  * - @/services/riskHeldToast::isRiskHeldError (POS: 被风控规则拦下的文字已有统一提示，失败提示据此跳过)
  * - @/store/useAgentStore、@/components/agent/builtin-agent-i18n (POS: 本地化的 Agent 列表)
  * - ./resolveTaskDepInfos (POS: 依赖任务摘要解析)
- * - ./useKanbanTaskDrawerAttachments、./useKanbanTaskDrawerWorkflow (POS: 附件与状态流转两个子 hook)
+ * - ./useKanbanTaskDrawerAttachments、./useKanbanTaskDrawerExecutor、./useKanbanTaskDrawerWorkflow (POS: 附件、执行者与状态流转三个子 hook)
  *
  * [OUTPUT]
- * - useKanbanTaskDrawer: 抽屉的全部数据与操作：加载运行记录、事件、依赖、诊断，保存评论、依赖、验收标准、技能、超时、模型、结果、审批开关，指派 Agent；并合并 workflow 与 attachments 两个子 hook 的返回值
+ * - useKanbanTaskDrawer: 抽屉的全部数据与操作：加载运行记录、事件、依赖、诊断，保存评论、依赖、验收标准、技能、超时、模型、结果、审批开关；并合并 workflow、attachments 与 executor（指派内置 Agent、交给外部 Agent）三个子 hook 的返回值
  *
  * [POS]
  * 任务抽屉的状态层。抽屉打开时加载，收到同一 task_id 的 kanban-task-updated 事件时刷新。
@@ -33,6 +33,7 @@ import useAgentStore from '@/store/useAgentStore';
 import { getBuiltinAgentName } from '@/components/agent/builtin-agent-i18n';
 import { resolveTaskDepInfos } from './resolveTaskDepInfos';
 import { useKanbanTaskDrawerAttachments } from './useKanbanTaskDrawerAttachments';
+import { useKanbanTaskDrawerExecutor } from './useKanbanTaskDrawerExecutor';
 import { useKanbanTaskDrawerWorkflow } from './useKanbanTaskDrawerWorkflow';
 
 interface UseKanbanTaskDrawerParams {
@@ -87,6 +88,7 @@ export function useKanbanTaskDrawer({
 
   const workflow = useKanbanTaskDrawerWorkflow({ task, onRefresh, onOpenChange, onRequestMove, t });
   const attachments = useKanbanTaskDrawerAttachments({ task, open, onRefresh, t });
+  const executor = useKanbanTaskDrawerExecutor({ task, onRefresh, t });
 
   const loadDetails = useCallback(async (taskId: string) => {
     setLoading(true);
@@ -279,21 +281,6 @@ export function useKanbanTaskDrawer({
     [task, onRefresh, t],
   );
 
-  const handleAgentChange = useCallback(
-    async (agentId: string | null) => {
-      if (!task) {
-        return;
-      }
-      try {
-        await updateTask(task.task_id, { agent_id: agentId });
-        onRefresh();
-      } catch {
-        toast.error(t('updateError'));
-      }
-    },
-    [task, onRefresh, t],
-  );
-
   const handleSaveResult = useCallback(async () => {
     if (!task) {
       return;
@@ -409,6 +396,7 @@ export function useKanbanTaskDrawer({
     setModelValue,
     ...workflow,
     ...attachments,
+    ...executor,
     editingResult,
     setEditingResult,
     resultText,
@@ -428,7 +416,6 @@ export function useKanbanTaskDrawer({
     handleSaveSkills,
     handleSaveTimeout,
     handleSaveModel,
-    handleAgentChange,
     handleSaveResult,
     handleRequireApprovalChange,
   };

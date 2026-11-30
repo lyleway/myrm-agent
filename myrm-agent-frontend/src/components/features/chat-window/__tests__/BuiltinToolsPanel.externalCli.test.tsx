@@ -21,6 +21,9 @@ vi.mock('../agent-config-panel/MediaCredentialInline', () => ({
 vi.mock('../agent-config-panel/CuPermissionInline', () => ({
   CuPermissionInline: () => null,
 }));
+vi.mock('@/services/config', () => ({
+  getConfigSyncManager: () => ({ get: () => null, ensureKeyLoaded: async () => true }),
+}));
 
 const sandboxDeployMock = vi.hoisted(() => ({
   isSandbox: vi.fn(() => false),

@@ -3,6 +3,7 @@
 [INPUT]
 app.api.kanban.http_common::router/get_kanban_service/_board_to_response (POS: Kanban API 共享路由与 DTO 装配)
 app.api.kanban.schemas::BoardCreate/BoardUpdate/BoardResponse (POS: Kanban API Pydantic 模型)
+app.api.kanban.routes.external_agent_gate::require_host_trust_to_direct (POS: 重排计划改写、或排到别的任务之后的任务若在外部 Agent 上，只对能以用户身份操作本机的连接开放）
 app.services.kanban::KanbanService (POS: Kanban 业务编排)
 app.services.workspace.workspace_path_policy::resolve_optional_workspace_path (POS: 看板默认工作目录与其他工作区入口共用的路径闸门)
 myrm_agent_harness.toolkits.kanban.types::BoardSettings (POS: Kanban 域类型)
@@ -16,13 +17,14 @@ Kanban Board 路由层。负责请求校验、错误映射和 service 调用装�
 
 from __future__ import annotations
 
-from fastapi import HTTPException, Query
+from fastapi import HTTPException, Query, Request
 
 from app.api.kanban.http_common import (
     _board_to_response,
     get_kanban_service,
     router,
 )
+from app.api.kanban.routes.external_agent_gate import require_host_trust_to_direct
 from app.api.kanban.schemas import (
     AgentTaskCounts,
     BoardCreate,
@@ -243,6 +245,7 @@ async def list_board_events(
 async def revise_board_plan(
     board_id: str,
     body: PlanRevisionRequest,
+    request: Request,
 ) -> PlanRevisionResponse:
     """Atomically revise board tasks and DAG dependency edges."""
     from myrm_agent_harness.toolkits.kanban.protocols import (
@@ -253,6 +256,12 @@ async def revise_board_plan(
     if body.board_id != board_id:
         raise HTTPException(400, "Path board_id does not match request body board_id")
 
+    # The tasks it rewrites, and the tasks it puts after others (an edge runs parent → child).
+    await require_host_trust_to_direct(
+        request,
+        *(change.task_id for change in body.task_changes if change.task_id),
+        *(edge[1] for edge in body.add_edges if len(edge) == 2),
+    )
     svc = get_kanban_service()
     board = await svc.get_board(board_id)
     if board is None:

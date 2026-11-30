@@ -12,7 +12,7 @@ from myrm_agent_harness.agent.context_management.infra.evicted import (
     emit_evicted_ref,
     persist_evicted_content,
 )
-from myrm_agent_harness.core.context_vars import chat_id_var, workspace_root_var
+from myrm_agent_harness.core.context_vars import chat_id_var, current_tool_call_id_var, workspace_root_var
 from myrm_agent_harness.toolkits.web_fetch.processing import spill as spill_mod
 from myrm_agent_harness.toolkits.web_fetch.processing.full_content_delivery import ReadRange
 from myrm_agent_harness.toolkits.web_fetch.processing.spill import (
@@ -21,6 +21,7 @@ from myrm_agent_harness.toolkits.web_fetch.processing.spill import (
     store_full_text,
     stored_copy_capacity,
 )
+from myrm_agent_harness.toolkits.web_fetch.web_fetch_agent_tools import create_web_fetch_tool
 
 
 @pytest.fixture(autouse=True)
@@ -126,18 +127,45 @@ async def test_text_the_encoder_rejects_yields_none_instead_of_failing_the_fetch
     assert await store_full_text(lone_surrogate, [ReadRange("【1】", 1, 2)]) is None
 
 
-@pytest.mark.asyncio
-async def test_emit_web_fetch_evicted_ref_dispatches_event(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    events: list[tuple[str, dict[str, str]]] = []
+@pytest.fixture
+def emitted(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, dict[str, object]]]:
+    events: list[tuple[str, dict[str, object]]] = []
 
-    async def _capture(event_type: str, payload: dict[str, str]) -> None:
+    async def _capture(event_type: str, payload: dict[str, object]) -> None:
         events.append((event_type, payload))
 
-    monkeypatch.setattr(
-        "myrm_agent_harness.utils.event_utils.dispatch_custom_event",
-        _capture,
-    )
+    monkeypatch.setattr("myrm_agent_harness.utils.event_utils.dispatch_custom_event", _capture)
+    return events
+
+
+@pytest.mark.asyncio
+async def test_the_event_names_the_tool_and_the_call_the_stored_copy_came_from(emitted) -> None:
+    token = current_tool_call_id_var.set("call-7")
+    try:
+        await emit_web_fetch_evicted_ref("web_fetch_abcd1234.md", stored_chars=90_000, total_lines=1_200)
+    finally:
+        current_tool_call_id_var.reset(token)
+
+    assert emitted == [
+        (
+            "tool_evicted_ref",
+            {
+                "evicted_ref": "web_fetch_abcd1234.md",
+                "tool_name": "web_fetch_tool",
+                "tool_call_id": "call-7",
+                "stored_chars": 90_000,
+                "total_lines": 1_200,
+            },
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_outside_a_tool_call_the_event_names_the_tool_alone(emitted) -> None:
     await emit_web_fetch_evicted_ref("web_fetch_abcd1234.md")
-    assert events == [("tool_evicted_ref", {"evicted_ref": "web_fetch_abcd1234.md"})]
+
+    assert emitted == [("tool_evicted_ref", {"evicted_ref": "web_fetch_abcd1234.md", "tool_name": "web_fetch_tool"})]
+
+
+def test_the_name_the_event_carries_is_the_name_of_the_tool() -> None:
+    assert create_web_fetch_tool().name == spill_mod._TOOL_NAME

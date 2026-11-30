@@ -94,11 +94,6 @@ export interface ToolGatewayConfigDTO {
   auth_token?: string | null;
 }
 
-export interface TrustedDesktopAppEntry {
-  name: string;
-  app_id?: string;
-}
-
 export interface Agent {
   id: string;
   user_id: string;
@@ -136,7 +131,6 @@ export interface Agent {
   tool_gateway_config?: ToolGatewayConfigDTO | null;
   allow_discovery?: boolean;
   cron_post_run_verify?: boolean;
-  trusted_desktop_apps?: TrustedDesktopAppEntry[];
   busy_input_mode?: 'redirect' | 'steer' | 'queue' | null;
   snapshot_count?: number;
   snapshot_saved?: boolean;
@@ -196,7 +190,6 @@ export interface AgentCreate {
   tool_gateway_config?: ToolGatewayConfigDTO | null;
   allow_discovery?: boolean;
   cron_post_run_verify?: boolean;
-  trusted_desktop_apps?: TrustedDesktopAppEntry[];
   busy_input_mode?: 'redirect' | 'steer' | 'queue' | null;
 }
 
@@ -235,7 +228,6 @@ export interface AgentUpdate {
   tool_gateway_config?: ToolGatewayConfigDTO | null;
   allow_discovery?: boolean;
   cron_post_run_verify?: boolean;
-  trusted_desktop_apps?: TrustedDesktopAppEntry[];
   busy_input_mode?: 'redirect' | 'steer' | 'queue' | null;
 }
 

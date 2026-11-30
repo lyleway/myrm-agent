@@ -10,7 +10,7 @@
 - app.core.cron.adapters.agent_runner::session (POS: `app.core.cron.adapters.agent_runner` 的唯一入口；实现按执行阶段分布在同一目录的模块中。)
 - app.core.cron.adapters.agent_runner.profile::resolve_cron_agent_profile (POS: agent_runner 的 profile 引导层；只读 Agent Profile，不创建任务、不写库。)
 - app.core.cron.adapters.agent_runner.stream::_consume_dynamic_workflow_stream / _consume_stream / _deterministic_failure / _failure_result / _StreamAccumulator / _timeout_result (POS: agent_runner 的流处理层：把 Agent 事件累加成 JobResult，不参与任务编排。)
-- app.core.cron.adapters.agent_runner.support::_budget_skip_reason / _build_daily_context / _build_effective_prompt / _finalize_heartbeat_follow_up_delivery / _resolve_cron_enable_memory / _resolve_cron_enable_web_search / _resolve_effective_allowed_roots / resolve_trusted_desktop_keys (POS: agent_runner 的支撑层；不持有执行器状态。)
+- app.core.cron.adapters.agent_runner.support::_budget_skip_reason / _build_daily_context / _build_effective_prompt / _finalize_heartbeat_follow_up_delivery / _resolve_cron_enable_memory / _resolve_cron_enable_web_search / _resolve_effective_allowed_roots (POS: agent_runner 的支撑层；不持有执行器状态。)
 
 [OUTPUT]
 - AgentJobRunner: JobRunner implementation that delegates to AgentFactory.
@@ -63,7 +63,6 @@ from .support import (
     _resolve_cron_enable_memory,
     _resolve_cron_enable_web_search,
     _resolve_effective_allowed_roots,
-    resolve_trusted_desktop_keys,
 )
 
 logger = logging.getLogger(__name__)
@@ -210,7 +209,6 @@ class AgentJobRunner:
             memory_decay_profile = profile.memory_decay_profile
             memory_extraction_preset = profile.memory_extraction_preset
             cron_post_run_verify = profile.cron_post_run_verify
-            trusted_desktop_apps = profile.trusted_desktop_apps
             resolved = profile.resolved
 
             from app.core.cron.adapters.tools_policy import (
@@ -265,14 +263,6 @@ class AgentJobRunner:
                 )
 
             memory_settings = user_cfgs.personal_settings_dict or {}
-            cron_trusted_desktop_keys = resolve_trusted_desktop_keys(trusted_desktop_apps)
-            if len(cron_trusted_desktop_keys) != len(trusted_desktop_apps):
-                logger.warning(
-                    "Cron job %s: %d/%d trusted desktop apps unresolvable, skipped",
-                    job.id,
-                    len(trusted_desktop_apps) - len(cron_trusted_desktop_keys),
-                    len(trusted_desktop_apps),
-                )
             from app.core.agent.tool_description_locale import (
                 resolve_agent_params_locale,
             )
@@ -321,8 +311,6 @@ class AgentJobRunner:
                 enable_web_fetch=resolve_enable_web_fetch(agent_security_raw),
                 auto_restore_domains=auto_restore_domains,
                 unattended_mode=True,
-                desktop_preapproved_trust_keys=cron_trusted_desktop_keys,
-                desktop_unattended_fail_fast=True,
                 user_instructions=user_instructions,
                 agent_skill_ids=list(dict.fromkeys(agent_skill_ids + list(job.skill_ids))),
                 subagent_ids=agent_subagent_ids,

@@ -48,6 +48,35 @@ def test_sh_c_myrm_tools_attribute_blocked() -> None:
         check_myrm_tools_import("sh -c 'myrm_tools.file_read_tool(\"/x\")'")
 
 
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash -lc 'import myrm_tools'",
+        "bash -o pipefail -c 'import myrm_tools'",
+        "sh -ec 'myrm_tools.file_read_tool(\"/x\")'",
+        "/usr/bin/env bash -lc 'from myrm_tools import session_store'",
+        "docker exec ctr sh -lc 'import myrm_tools'",
+        "bash -lc \"bash -c 'import myrm_tools'\"",
+        "eval 'import myrm_tools'",
+    ],
+)
+def test_shell_inline_script_spellings_importing_myrm_tools_blocked(command: str) -> None:
+    with pytest.raises(ToolError, match="myrm_tools"):
+        check_myrm_tools_import(command)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "bash -lc 'echo myrm_tools.foo'",
+        "sh -ec 'grep myrm_tools /var/log/app.log'",
+        "echo \"run: bash -c 'import myrm_tools'\"",
+    ],
+)
+def test_shell_inline_script_that_only_names_myrm_tools_allowed(command: str) -> None:
+    check_myrm_tools_import(command)
+
+
 def test_python_c_import_myrm_tools_blocked() -> None:
     with pytest.raises(ToolError, match="myrm_tools"):
         check_myrm_tools_import('python -c "import myrm_tools"')
