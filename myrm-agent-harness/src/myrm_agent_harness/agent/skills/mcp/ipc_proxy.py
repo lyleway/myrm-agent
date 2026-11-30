@@ -8,7 +8,7 @@ Agent-in-Sandbox 模式下，子进程通过 Unix Socket 与 Agent 主进程通�
 - 子进程（代码执行）：通过 Socket 文件与主进程通信
 - 路由：skill_name == "__builtin__" → BuiltinToolRegistry
          其他 → MCPSkillProxyService
-- 调用方范围：会话、agent、工作区、只读状态、是否保存脚本由宿主在起服务端时固定（``CallerScope``），
+- 调用方范围：会话、agent、工作区、只读状态、是否保存脚本、路径区域由宿主在起服务端时固定（``CallerScope``），
   不从请求里取——脚本可以直接写套接字，请求里的任何字段都不可信。
 - 调用上下文：每个请求设置 ``IPCCallContext`` 到 ContextVar，
   让 ``notify`` 等内置 handler 取到 session_id /
@@ -38,7 +38,7 @@ import logging
 import os
 import secrets
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -46,11 +46,12 @@ from pydantic import BaseModel
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import (
     CallBudget,
 )
-from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import REQUEST_GATES
+from myrm_agent_harness.agent.skills.mcp.ipc_request_policy import first_refusal
 from myrm_agent_harness.core.network.ipc_socket import (
     SOCKET_DIR_MODE,
     SOCKET_FILE_MODE,
 )
+from myrm_agent_harness.core.security.types import PathPolicy
 from myrm_agent_harness.utils import os_compat
 
 logger = logging.getLogger(__name__)
@@ -97,6 +98,9 @@ class CallerScope:
     script_file: bool = False
     """True when the run is a saved script file: the host approved the command, never the file's code, so the
     server refuses every MCP tool."""
+    path_policy: PathPolicy = field(default_factory=PathPolicy)
+    """The path zones the run's security configuration sets; the path floor judges every path a request names against
+    them. The default zones when none reached the host."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,13 +329,13 @@ class MCPIPCServer:
                 logger.warning(f"{log_prefix} Call budget exhausted (session={self._scope.session_id})")
                 return MCPIPCResponse(success=False, error=budget_error).model_dump_json()
 
-            for gate_name, gate in REQUEST_GATES:
-                gate_error = gate(request, self._scope)
-                if gate_error is not None:
-                    logger.warning(
-                        f"{log_prefix} Blocked by {gate_name}: {request.skill_name}.{request.tool_name} - {gate_error}"
-                    )
-                    return MCPIPCResponse(success=False, error=gate_error).model_dump_json()
+            refusal = await first_refusal(request, self._scope)
+            if refusal is not None:
+                gate_name, gate_error = refusal
+                logger.warning(
+                    f"{log_prefix} Blocked by {gate_name}: {request.skill_name}.{request.tool_name} - {gate_error}"
+                )
+                return MCPIPCResponse(success=False, error=gate_error).model_dump_json()
 
             logger.info(f"{log_prefix} Request: {request.skill_name}.{request.tool_name}")
 

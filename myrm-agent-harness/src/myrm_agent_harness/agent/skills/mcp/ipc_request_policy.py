@@ -6,25 +6,35 @@ hold no server state, so they live apart from the connection handling in ``ipc_p
 
 [INPUT]
 - ipc_proxy.MCPIPCRequest, CallerScope (type only): The request under inspection and the run it belongs to.
+- agent.security.path_floor::path_floor_refusal (POS: the verdict on every path a request's parameters name)
 
 [OUTPUT]
 - read_only_policy_error: Read-only sandbox scope for MCP calls made from scripts: only built-in tools may run.
 - script_file_policy_error: Limit for scripts started from a saved file, whose code the host never reviewed: only built-in tools may run.
-- path_policy_error: Workspace path policy for tool parameters naming a path.
+- path_policy_error: The path floor for tool parameters naming a path, run off the event loop.
 - scope_gate_error: Employee/agent-scoped MCP discovery gate.
-- REQUEST_GATES: The gates in the order the server applies them, each with the name its refusal is logged under.
+- first_refusal: The first gate that refuses a request, with the name its refusal is logged under.
 
 [POS]
-Authorization policy of the PTC IPC backbone; ``MCPIPCServer._process_request`` applies ``REQUEST_GATES`` in order.
+Authorization policy of the PTC IPC backbone; ``MCPIPCServer._process_request`` asks ``first_refusal`` for every request.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCRequest
+
+# How many path floors may run at once in a process. A floor is CPU and file-system work that a 10 MiB request can
+# stretch to seconds, so it runs in a worker thread, and a script that sends many requests at once must not take every
+# worker.
+_FLOOR_CONCURRENCY = 4
+
+# One semaphore per event loop: a semaphore is bound to the loop that first waits on it.
+_floor_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
 
 
 def _is_builtin(request: MCPIPCRequest) -> bool:
@@ -72,28 +82,20 @@ def script_file_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str 
     )
 
 
-def path_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
-    """Enforce workspace path policy on tool calls made from scripts."""
-    if not scope.workspace_root or not isinstance(request.params, dict):
-        return None
+async def path_policy_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
+    """Refuse a request whose parameters name a path the run's path policy forbids, a protected file or a special file.
 
-    path_keys = ("path", "file_path", "target", "destination", "filepath")
-    target_path = None
-    for k in path_keys:
-        val = request.params.get(k)
-        if isinstance(val, str) and val.strip():
-            target_path = val.strip()
-            break
-    if not target_path:
-        return None
+    Every string the parameters hold is judged, not only the ones under a path key: the MCP server forwards the
+    parameters to a tool the host cannot read, so a path can sit under any name.
+    """
+    from myrm_agent_harness.agent.security.path_floor import path_floor_refusal
 
-    from myrm_agent_harness.agent.security.checks import check_path_policy
-    from myrm_agent_harness.agent.security.types import PathPolicy, PermissionAction
-
-    action, reason = check_path_policy(target_path, PathPolicy(), scope.workspace_root)
-    if action == PermissionAction.DENY:
-        return f"Path policy violation: {reason}"
-    return None
+    loop = asyncio.get_running_loop()
+    slots = _floor_slots.get(loop)
+    if slots is None:
+        slots = _floor_slots[loop] = asyncio.Semaphore(_FLOOR_CONCURRENCY)
+    async with slots:
+        return await asyncio.to_thread(path_floor_refusal, request.params, scope.path_policy, scope.workspace_root)
 
 
 def scope_gate_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
@@ -124,9 +126,19 @@ def scope_gate_error(request: MCPIPCRequest, scope: CallerScope) -> str | None:
     return None
 
 
-REQUEST_GATES: tuple[tuple[str, Callable[[MCPIPCRequest, CallerScope], str | None]], ...] = (
-    ("read-only policy", read_only_policy_error),
-    ("saved-script policy", script_file_policy_error),
-    ("path policy", path_policy_error),
-    ("agent scope gate", scope_gate_error),
-)
+async def first_refusal(request: MCPIPCRequest, scope: CallerScope) -> tuple[str, str] | None:
+    """The first gate that refuses *request*, as ``(gate name, message)``; ``None`` when every gate lets it through.
+
+    The cheap gates that read only the scope come first, then the path floor, then the agent scope gate.
+    """
+    for name, gate in (("read-only policy", read_only_policy_error), ("saved-script policy", script_file_policy_error)):
+        message = gate(request, scope)
+        if message is not None:
+            return name, message
+    message = await path_policy_error(request, scope)
+    if message is not None:
+        return "path policy", message
+    message = scope_gate_error(request, scope)
+    if message is not None:
+        return "agent scope gate", message
+    return None

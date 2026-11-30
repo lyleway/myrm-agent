@@ -27,7 +27,21 @@ policy_denial_total = create_counter(
 
 # One label value per decision a guard takes on its own. The set is closed so the label stays low-cardinality;
 # a hit records its kind and never the text of the parameter that caused it.
-FloorHit = Literal["path_segments_over_limit"]
+FloorHit = Literal[
+    "path_segments_over_limit",  # typed text names more segments than any real path
+    "budget_exhausted",  # a call's paths needed more segments than the call may spend
+    "fold_applied",  # a reading too long to check whole was folded to its head, protected names and tail
+    "fold_over_limit",  # even the folded reading names more segments than may be checked
+    "special_file",  # a path leads to a device, pipe or socket
+    "lexical_read_short_text",  # a short text spells a different path once its separators and dots are read
+    "file_url_allowed",  # a ``file:`` URL in canonical form, read as the path it names
+    "file_url_form",  # a ``file:`` URL not in canonical form (no leading slash, a backslash, another host, a port)
+    "file_url_space_dotdot",  # ``file:`` followed by a space and a ``..`` segment
+    "file_url_reserved_char",  # a canonical ``file:`` URL holding a bare query, fragment, brace or bracket character
+    "file_url_escape",  # a canonical ``file:`` URL holding an escape outside the unambiguous ones
+    "file_url_not_utf8",  # a canonical ``file:`` URL whose escapes are not strict UTF-8
+    "file_url_edge_space",  # a canonical ``file:`` URL whose path loses characters when stripped
+]
 
 security_floor_hits_total = create_counter(
     "security_floor_hits_total",

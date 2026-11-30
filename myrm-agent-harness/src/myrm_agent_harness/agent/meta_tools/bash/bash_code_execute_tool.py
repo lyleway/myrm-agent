@@ -12,6 +12,7 @@
 - ._tool.multimodal (POS: Vision ContentBlock return path)
 - ._tool.exit_semantics (POS: Exit-code semantic interpretation)
 - .._context_recovery::ensure_executor, restore_context_vars (POS: Executor ContextVar recovery)
+- agent.middlewares._session_context::EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY (POS: the run context key holding the run's SecurityConfig, whose path policy the MCP IPC path floor uses)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether a command runs as Python or in a shell)
 
 [OUTPUT]
@@ -91,7 +92,9 @@ from myrm_agent_harness.agent.meta_tools.bash._tool.multimodal import (
 from myrm_agent_harness.agent.meta_tools.bash._tool.tool_description import (
     resolve_bash_code_execute_tool_description,
 )
+from myrm_agent_harness.agent.middlewares._session_context import EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.core.security.types import SecurityConfig
 from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
 
 if TYPE_CHECKING:
@@ -211,6 +214,9 @@ def create_bash_code_execute_tool(
                 bash_executor.set_skill_env_map(skill_env_map)
             if global_env:
                 bash_executor.set_global_env(global_env)
+            run_security = context.get(EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY)
+            if isinstance(run_security, SecurityConfig):
+                bash_executor.set_path_policy(run_security.path_policy)
 
             if run_in_background or auto_yield:
                 if not session_id:

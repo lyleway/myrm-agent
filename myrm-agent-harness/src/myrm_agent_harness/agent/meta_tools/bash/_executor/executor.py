@@ -52,6 +52,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import
 from myrm_agent_harness.toolkits.code_execution import ExecutionConfig
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
 _MCP_MIN_TIMEOUT = MCP_MIN_TIMEOUT
@@ -81,6 +82,7 @@ class BashExecutor(
         self._skill_env_map: dict[str, dict[str, str]] | None = None
         self._skill_oauth_issuers: dict[str, str] | None = None
         self._global_env: dict[str, str] | None = None
+        self._path_policy: PathPolicy | None = None
 
         if enable_skill_execution:
             from myrm_agent_harness.agent.skills.mcp.executor import skill_executor
@@ -105,6 +107,10 @@ class BashExecutor(
     def set_global_env(self, global_env: dict[str, str]) -> None:
         """Set global env vars for injection during execution."""
         self._global_env = global_env
+
+    def set_path_policy(self, path_policy: PathPolicy) -> None:
+        """Set the path zones of the run, which the MCP IPC server holds every path a script's tool call names to."""
+        self._path_policy = path_policy
 
 
 __all__ = ["_MCP_MIN_TIMEOUT", "BashExecutionError", "BashExecutor"]

@@ -15,6 +15,7 @@ All checks are functions without side effects; the only I/O is the read-only res
 
 [OUTPUT]
 - check_path_policy: the verdict for one host path; an ASK reason is a CodedReason
+- zone_real_path: the absolute path a configured zone (forbidden path, access root, workspace) is compared as
 - check_navigate_scheme: the verdict for a navigation URL's scheme
 - check_shell_threats: the verdict for a shell command; an escalation reason is a CodedReason
 - check_command_protected_write: the ask for a shell command that writes a protected instruction file, the same ask
@@ -53,8 +54,8 @@ from myrm_agent_harness.observability.metrics.security_metrics import record_flo
 # ---------------------------------------------------------------------------
 
 
-def _normalize_path(raw: str) -> str:
-    """Expand ``~`` and environment variables in a configured path, resolve to an absolute path for comparison."""
+def zone_real_path(raw: str) -> str:
+    """A configured zone path with ``~`` and environment variables expanded, resolved to the absolute path it is compared as."""
     return os.path.realpath(os.path.expanduser(os.path.expandvars(raw)))
 
 
@@ -102,21 +103,21 @@ def check_path_policy(
     # ignores case. The zones that allow (access roots, workspace) compare exactly.
     refusal_form = deny_form(normalized)
     for fp in policy.forbidden_paths:
-        if is_canonical_subpath(refusal_form, deny_form(_normalize_path(fp))):
+        if is_canonical_subpath(refusal_form, deny_form(zone_real_path(fp))):
             return PermissionAction.DENY, f"Path in forbidden zone: {raw_path}"
 
     matched_writable = False
     matched_readonly = False
 
     for root in policy.access_roots:
-        root_norm = _normalize_path(root.path)
+        root_norm = zone_real_path(root.path)
         if is_canonical_subpath(normalized, root_norm):
             if root.writable:
                 matched_writable = True
             else:
                 matched_readonly = True
 
-    if workspace_root and is_canonical_subpath(normalized, _normalize_path(workspace_root)):
+    if workspace_root and is_canonical_subpath(normalized, zone_real_path(workspace_root)):
         matched_writable = True
 
     if not (matched_writable or matched_readonly) and not policy.allow_directory_grants:

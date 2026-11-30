@@ -51,6 +51,7 @@ from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolv
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
     from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
+    from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution import Workspace
     from myrm_agent_harness.toolkits.code_execution.executors.mcp_config import MCPConfigItem
 
@@ -77,6 +78,7 @@ class BashExecutorPrepareMixin:
         _enable_skill_execution: bool
         _skill_executor: SkillExecutor | None
         _workspace_manager: WorkspaceManager
+        _path_policy: PathPolicy | None
 
         def _execution_workspace_root(self, session_root: str | None) -> str | None: ...
 
@@ -95,12 +97,18 @@ class BashExecutorPrepareMixin:
     def _caller_scope(self, session_id: str, workspace_root: str | None) -> CallerScope:
         """The run an MCP IPC server serves; the server enforces it, the script cannot restate it."""
         from myrm_agent_harness.agent.middlewares._session_context import get_agent_id
+        from myrm_agent_harness.core.security.types import PathPolicy
 
+        path_policy = self._path_policy
+        if path_policy is None:
+            logger.warning("No path policy reached the bash tool; the MCP path floor uses the default forbidden zones")
+            path_policy = PathPolicy()
         return CallerScope(
             session_id=session_id,
             agent_id=get_agent_id() or None,
             workspace_root=workspace_root,
             readonly_workspace=self._is_read_only_scope(),
+            path_policy=path_policy,
         )
 
     async def _prepare_execution(

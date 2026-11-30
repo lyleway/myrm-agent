@@ -47,6 +47,7 @@ from myrm_agent_harness.core.security.path import (
     network_path_refusal,
     opened_path,
     safe_join_path,
+    spelled_path,
 )
 from myrm_agent_harness.core.security.path.pattern import (
     compile_path_pattern,
@@ -56,7 +57,6 @@ from myrm_agent_harness.core.security.path.pattern import (
 )
 from myrm_agent_harness.core.security.path.respelling import generate_unicode_path_candidates
 from myrm_agent_harness.core.security.path.rules import PROTECTED_INSTRUCTION_PATTERNS
-from myrm_agent_harness.core.security.path.typed_path import spelled_path
 from myrm_agent_harness.core.security.privacy import PrivacyLadderValidator, PrivacyScanVerdict
 from myrm_agent_harness.core.security.spend_governance import (
     compute_script_content_hash,
@@ -102,7 +102,7 @@ _ONE_TEXT: tuple[Callable[[str], object], ...] = (
     normalise_path_pattern,
 )
 # Helpers of two arguments, listed with the name the package exports; the partner is a real directory.
-_TWO_ARGS = ("is_canonical_subpath", "is_within_boundary", "opened_path")
+_TWO_ARGS = ("is_canonical_subpath", "is_within_boundary", "opened_path", "spelled_path")
 # Public callables that may raise on such text, each for a stated reason.
 _EXEMPT = {
     "open_directory_beneath": "opens a directory like open() and raises its own error type",
@@ -137,13 +137,15 @@ class TestPathPackage:
         opened_path(text, partner)
         opened_path(text, None)
         opened_path("x.txt", text)
+        spelled_path(text, partner)
+        spelled_path(text, None)
+        spelled_path("x.txt", text)
 
     @_BY_TEXT
     def test_the_patterns_judge_either_side_without_raising(self, text: str) -> None:
         assert first_matching_pattern(text, PROTECTED_INSTRUCTION_PATTERNS) is None
         assert not path_matches_pattern(text, "**/AGENTS.md")
         assert not path_matches_pattern("x/AGENTS.md", text)
-        spelled_path(text, None)
 
     def test_every_public_callable_is_either_listed_or_exempt(self) -> None:
         public = {

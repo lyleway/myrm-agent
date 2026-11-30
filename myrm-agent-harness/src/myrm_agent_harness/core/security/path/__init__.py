@@ -30,7 +30,7 @@ bypass the predicates that carry the security policy.
 
 [OUTPUT]
 - is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_special_file, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, deny_form, safe_join_path, coerce_filesystem_path, is_content_not_path, is_oversized_path, exceeds_path_segment_limit
-- container_relative, opened_path, find_existing_unicode_path
+- container_relative, spelled_path, opened_path, find_existing_unicode_path
 - read_text_bounded, BoundedRead, ReadRefusal
 - open_directory_beneath, ConfinedDirectory, UnsafeDirectoryError
 - is_sensitive_file, is_protected_instruction_file, is_evidence_readonly_file, is_executable_git_metadata_file
@@ -153,6 +153,9 @@ from myrm_agent_harness.core.security.path.typed_path import (
 from myrm_agent_harness.core.security.path.typed_path import (
     opened_path as opened_path,
 )
+from myrm_agent_harness.core.security.path.typed_path import (
+    spelled_path as spelled_path,
+)
 
 __all__ = (
     "BLOCKED_DEVICE_NAMES",
@@ -192,4 +195,5 @@ __all__ = (
     "opened_path",
     "read_text_bounded",
     "safe_join_path",
+    "spelled_path",
 )
