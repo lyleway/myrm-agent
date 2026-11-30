@@ -3,7 +3,7 @@
 Every path-based protection rule in the framework (sensitive files, protected
 instruction files, evidence directories, Goal-scoped write protection) resolves
 its patterns through this module. One matcher means one verdict: the
-pre-write interceptor and the post-hoc integrity check can no longer disagree
+pre-write interceptor and the post-hoc integrity check cannot disagree
 about whether a given file is protected.
 
 Why a dedicated matcher instead of :mod:`fnmatch` or :func:`glob.glob`:
