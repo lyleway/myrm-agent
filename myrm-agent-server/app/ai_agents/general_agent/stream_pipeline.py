@@ -3,15 +3,17 @@
 [INPUT]
 - app.core.utils.delivery_provenance::resolve_general_agent_pipeline_labels, apply_general_agent_pipeline_banner (POS: Human ingress banner (not for the browser chat) + structured log labels keyed by channel_name.)
 - app.ai_agents.general_agent.forced_delegate::stream_forced_delegate (POS: 指定外部 Agent 的直连委托：安全闸门、可用性检查、失败指引)
+- app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Takes the workspace snapshot that protects a turn's actions; ``begin_turn`` starts it in the background.)
 
 [OUTPUT]
-- execute_stream_pipeline: Primary LangGraph execution loop for streamed general agent runs.
+- execute_stream_pipeline: Primary LangGraph execution loop for streamed general agent runs; starts the turn's workspace snapshot just before the agent run.
 - POOLED path: execution_cache acquire/apply + guard_turn per chat scope.
 """
 
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
@@ -32,6 +34,24 @@ if TYPE_CHECKING:
     from app.ai_agents.general_agent.agent import GeneralAgent
 
 logger = logging.getLogger(__name__)
+
+
+def _begin_snapshot_turn(agent_wrapper: "GeneralAgent", chat_id: str, message_id: str) -> None:
+    """Start the turn's workspace snapshot, so it runs while the model's first request is in flight.
+
+    The workspace is the root the agent's executor is bound to (``factory.runtime.build_sandbox_runtime``), as the
+    text the executor reports its actions under; an agent without a workspace has nothing to snapshot.
+    """
+    if not agent_wrapper.declared_allowed_roots:
+        return
+    from app.services.checkpoint.snapshot_service import get_snapshot_interceptor
+
+    get_snapshot_interceptor().begin_turn(
+        chat_id=chat_id,
+        workspace_path=str(Path(agent_wrapper.declared_allowed_roots[0])),
+        turn_id=message_id,
+        agent_id=agent_wrapper.agent_id or "default",
+    )
 
 
 async def execute_stream_pipeline(
@@ -290,6 +310,7 @@ async def execute_stream_pipeline(
                 session_id=str(context["session_id"]),
             ):
                 try:
+                    _begin_snapshot_turn(agent_wrapper, effective_chat_id, message_id)
                     # process_stream takes the loosely typed shapes its many callers pass; these are the ones run() accepts.
                     async for event in agent_wrapper.agent.run(
                         cast("str | list[dict[str, object]] | Command[object]", query),

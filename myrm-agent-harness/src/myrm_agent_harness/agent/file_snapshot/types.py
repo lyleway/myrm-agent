@@ -14,6 +14,7 @@ from typing import Any
 class SnapshotTrigger(StrEnum):
     """What triggered the snapshot creation."""
 
+    TURN_START = "turn_start"
     WRITE_FILE = "write_file"
     DELETE_FILE = "delete_file"
     EXECUTE_TERMINAL = "execute_terminal"

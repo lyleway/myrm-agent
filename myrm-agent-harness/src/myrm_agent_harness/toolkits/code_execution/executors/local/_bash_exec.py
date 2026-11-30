@@ -4,7 +4,7 @@
 local._command_env::build_command_env, scrubbed_user_env (POS: What one bash command may read: skill settings and its credentials)
 executors.common::CommandRewriter, ExecutionHelper, LocalFilesScanner, VenvManager, handle_execution_error (POS: Shared execution utilities)
 executors.execution_evidence::record_execution (POS: Execution evidence recorder)
-code_execution.interceptor::trigger_bash_action_hook (POS: Bash action snapshot hook)
+code_execution.interceptor::trigger_bash_action_hook (POS: Reports the command the agent issued to the host's interceptor)
 code_execution.platform::detect_platform (POS: Cross-platform runtime detection and shell configuration)
 code_execution.security.validator::validate_command; core.security.process_env::sanitize_env (POS: Command validation and environment sanitising)
 core.security.ocap::CapabilityAction, enforce_capability_access (POS: Capability scope)
@@ -19,8 +19,8 @@ command preparation and the sanitized environment a shell starts with.
 
 [POS]
 The bash path of the local executor. It is the only place that turns the command an agent issued
-(``ExecutionContext.original_code``) into a run: validation, shell-bleed audit, credential delivery and the log lines
-use the issued text, the shell receives the prepared script.
+(``ExecutionContext.original_code``) into a run: validation, shell-bleed audit, credential delivery, the report to the
+host's interceptor and the log lines use the issued text, the shell receives the prepared script.
 """
 
 from __future__ import annotations
@@ -69,6 +69,9 @@ class _BashHost(Protocol):
 
     @property
     def metrics(self) -> ExecutionMetrics: ...
+
+    @property
+    def _workspace_str(self) -> str: ...
 
     def _scoped_context(self, context: ExecutionContext) -> ExecutionContext: ...
 
@@ -165,8 +168,8 @@ class LocalBashMixin:
             return blocked_result
 
         await trigger_bash_action_hook(
-            workspace_path=(str(self._current_workspace) if self._current_workspace else "/tmp"),
-            command=command,
+            workspace_path=self._workspace_str,
+            command=issued_command,
             session_id=context.session_id,
         )
 

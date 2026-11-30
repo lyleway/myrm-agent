@@ -1,4 +1,4 @@
-"""Tests for LocalFileOpsMixin destructive-action hook payloads.
+"""Tests for the interceptor reports of LocalFileOpsMixin.
 
 Every mutation (the four write variants and delete) reports its target to the execution interceptor before it
 happens, carrying the current chat session id so the server-side SnapshotInterceptor can create workspace
@@ -59,7 +59,7 @@ class _RefusingOps(_TestOps):
 
 def _hook_patch() -> AbstractContextManager[AsyncMock]:
     return patch(
-        "myrm_agent_harness.toolkits.code_execution.executors.local._file_ops.trigger_destructive_action_hook",
+        "myrm_agent_harness.toolkits.code_execution.executors.local._file_ops.trigger_action_hook",
         new_callable=AsyncMock,
     )
 

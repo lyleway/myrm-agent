@@ -1,23 +1,28 @@
-"""Workspace snapshot interceptor for destructive action protection.
+"""Workspace snapshot interceptor: one restore point per agent turn.
 
 [INPUT]
 myrm_agent_harness.agent.file_snapshot::create_file_snapshot_store (POS: Factory for snapshot store.)
 myrm_agent_harness.agent.file_snapshot::FileSnapshotProtocol (POS: Protocol for snapshot operations.)
 myrm_agent_harness.agent.file_snapshot.types::SnapshotTrigger (POS: Snapshot trigger enum.)
-myrm_agent_harness.api::PrivacyFailClosedLadder (POS: 3-level privacy ladder.)
-myrm_agent_harness.toolkits.code_execution.interceptor::ExecutionInterceptor, DestructiveActionPayload (POS: Protocol for intercepting code execution actions, and the details each one carries.)
+myrm_agent_harness.api::PrivacyFailClosedLadder, PrivacyLadderVerdict (POS: 3-level privacy ladder.)
+myrm_agent_harness.toolkits.code_execution.interceptor::ExecutionInterceptor, ActionPayload (POS: Protocol for intercepting code execution actions, and the details each one carries.)
 app.services.checkpoint.task_airbag_service::get_task_airbag_service (POS: Airbag that external effects are attributed to.)
 
 [OUTPUT]
 SnapshotInterceptor: Server-layer business orchestration for workspace snapshots.
+get_snapshot_interceptor: The process-wide interceptor instance.
 
 [POS]
-Server-layer snapshot interceptor. Handles per-turn dedup, SSE events,
-and multi-agent metadata binding. Delegates actual storage to harness-layer
-FileSnapshotProtocol implementations (ShadowGit or LocalFile) via factory.
-External effects reported by the harness are attributed to the session's task airbag
-on every call, because a turn that is snapshotted once may still reach outside the
-workspace many times; only file-mutating actions are snapshotted.
+Server-layer snapshot interceptor. Takes one restore point per (workspace, turn): at the start of the turn
+(``begin_turn``, in the background while the model's first request is in flight) or, for a turn that did not start
+through it, at the turn's first action (``before_action``, which every shell command, Python run, file write and
+delete reports). No action is judged: a command line does not tell whether it changes files. An action finds the
+turn's restore point done or waits for what is left of it, 3 s at most. The ``snapshot_created`` SSE event goes out
+once the snapshot is stored, and only for a new restore point (a workspace unchanged since the last one reuses it).
+Handles per-turn dedup, SSE events and multi-agent metadata binding; delegates actual storage to harness-layer
+FileSnapshotProtocol implementations (ShadowGit or LocalFile) via factory. External effects reported by the harness
+are attributed to the session's task airbag on every call, because a turn that is snapshotted once may still reach
+outside the workspace many times.
 """
 
 import asyncio
@@ -30,9 +35,10 @@ from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 from myrm_agent_harness.api import (
     PrivacyFailClosedLadder,
     PrivacyFailClosedViolationError,
+    PrivacyLadderVerdict,
     PrivacyScope,
 )
-from myrm_agent_harness.toolkits.code_execution.interceptor import DestructiveActionPayload, ExecutionInterceptor
+from myrm_agent_harness.toolkits.code_execution.interceptor import ActionPayload, ExecutionInterceptor
 
 from app.services.checkpoint.task_airbag_service import get_task_airbag_service
 
@@ -41,13 +47,22 @@ logger = logging.getLogger(__name__)
 _workspace_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 _MAX_CACHED_TURNS = 512
+_MAX_CACHED_WORKSPACES = 512
 
+# How long an action waits for its turn's restore point before it runs anyway; the snapshot goes on in the background.
+_ACTION_WAIT_S = 3.0
+
+# The trigger a restore point carries, by the action it was taken for; ``turn_start`` is the one ``begin_turn`` takes.
 _TRIGGER_MAP: dict[str, SnapshotTrigger] = {
+    "turn_start": SnapshotTrigger.TURN_START,
     "bash": SnapshotTrigger.EXECUTE_TERMINAL,
+    "python": SnapshotTrigger.EXECUTE_TERMINAL,
     "file_write": SnapshotTrigger.WRITE_FILE,
     "file_delete": SnapshotTrigger.DELETE_FILE,
 }
 
+# A verdict of these kinds names a target the action must not touch at all; any other verdict only skips the snapshot.
+_ABORTING_VIOLATIONS = ("workspace_boundary_escaped", "dangerous_system_path", "blocked_device")
 
 _interceptor_singleton: "SnapshotInterceptor | None" = None
 
@@ -65,8 +80,16 @@ def get_snapshot_interceptor() -> "SnapshotInterceptor":
     return _interceptor_singleton
 
 
+def _remember[K, V](cache: OrderedDict[K, V], key: K, value: V, limit: int) -> None:
+    """Record an entry under a bounded LRU cache; the least recently used entries beyond ``limit`` are dropped."""
+    cache[key] = value
+    cache.move_to_end(key)
+    while len(cache) > limit:
+        cache.popitem(last=False)
+
+
 class SnapshotInterceptor(ExecutionInterceptor):
-    """Intercepts destructive actions to create workspace snapshots.
+    """Takes the workspace snapshot that protects a turn's actions.
 
     Business orchestration only — storage is delegated to harness-layer
     FileSnapshotProtocol implementations via create_file_snapshot_store().
@@ -74,6 +97,9 @@ class SnapshotInterceptor(ExecutionInterceptor):
 
     def __init__(self) -> None:
         self._snapshotted_turns: OrderedDict[tuple[str, str], bool] = OrderedDict()
+        self._last_snapshot_ids: OrderedDict[str, str] = OrderedDict()
+        # Tasks nothing awaits; the set keeps them from being collected before they finish.
+        self._background_snapshots: set[asyncio.Task[None]] = set()
         self._store: FileSnapshotProtocol | None = None
 
     def _mark_turn_snapshotted(self, cache_key: tuple[str, str]) -> None:
@@ -83,18 +109,33 @@ class SnapshotInterceptor(ExecutionInterceptor):
         so evicting the least recently used entries keeps the process bounded
         on long-running servers without affecting correctness.
         """
-        self._snapshotted_turns[cache_key] = True
-        self._snapshotted_turns.move_to_end(cache_key)
-        while len(self._snapshotted_turns) > _MAX_CACHED_TURNS:
-            self._snapshotted_turns.popitem(last=False)
+        _remember(self._snapshotted_turns, cache_key, True, _MAX_CACHED_TURNS)
 
     async def _get_store(self) -> FileSnapshotProtocol:
         if self._store is None:
             self._store = await create_file_snapshot_store()
         return self._store
 
-    async def before_destructive_action(self, workspace_path: str, action_type: str, payload: DestructiveActionPayload) -> None:
-        """Called by Harness before a destructive action is executed."""
+    def begin_turn(self, chat_id: str, workspace_path: str, turn_id: str, agent_id: str) -> None:
+        """Start the turn's snapshot in the background, while the model's first request is in flight.
+
+        ``workspace_path`` is the text the harness reports its actions under, and ``turn_id`` the message id it binds
+        for the turn; with both equal the turn's actions find this snapshot done, or wait for what is left of it
+        (same workspace lock, same turn mark). It never blocks the turn and never aborts it.
+        """
+        cache_key = (workspace_path, turn_id)
+        if cache_key in self._snapshotted_turns or self._blocking_verdict(workspace_path, workspace_path) is not None:
+            return
+        task = asyncio.create_task(
+            self._safe_snapshot_with_lock(
+                workspace_path, "turn_start", chat_id, agent_id, turn_id, cache_key, {"agent_id": agent_id}
+            )
+        )
+        self._background_snapshots.add(task)
+        task.add_done_callback(self._background_snapshots.discard)
+
+    async def before_action(self, workspace_path: str, action_type: str, payload: ActionPayload) -> None:
+        """Called by Harness before a shell command, a Python run, a file write or a file delete."""
         session_id = payload.get("session_id")
         if not session_id:
             return
@@ -102,8 +143,6 @@ class SnapshotInterceptor(ExecutionInterceptor):
         external_effects = payload.get("external_effects", [])
         if external_effects:
             get_task_airbag_service().record_session_external_effects(session_id, external_effects)
-        if not payload.get("destructive", True):
-            return
 
         from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import (
             get_bound_message_id,
@@ -115,7 +154,7 @@ class SnapshotInterceptor(ExecutionInterceptor):
 
         cache_key = (workspace_path, turn_id)
 
-        if self._snapshotted_turns.get(cache_key):
+        if cache_key in self._snapshotted_turns:
             return
 
         metadata: dict[str, object] = {"agent_id": agent_id}
@@ -124,22 +163,10 @@ class SnapshotInterceptor(ExecutionInterceptor):
 
         # Fail-closed privacy ladder evaluation before snapshotting
         target_file = payload.get("path") or workspace_path
-        scope = PrivacyScope(workspace_root=workspace_path)
-        verdict = PrivacyFailClosedLadder.evaluate(target_path=target_file, scope=scope)
-        if not verdict.is_allowed:
-            logger.warning(
-                "[SnapshotInterceptor] Privacy ladder blocked snapshot on %s (level=%s, type=%s): %s",
-                target_file,
-                verdict.level,
-                verdict.violation_type,
-                verdict.reason,
-            )
-            # Fail-closed: if workspace escaped or dangerous system path, raise error to abort destructive action
-            if verdict.violation_type in (
-                "workspace_boundary_escaped",
-                "dangerous_system_path",
-                "blocked_device",
-            ):
+        verdict = self._blocking_verdict(workspace_path, target_file)
+        if verdict is not None:
+            # Fail-closed: if workspace escaped or dangerous system path, raise error to abort the action
+            if verdict.violation_type in _ABORTING_VIOLATIONS:
                 raise PrivacyFailClosedViolationError(verdict, target_path=target_file)
             return
 
@@ -148,11 +175,27 @@ class SnapshotInterceptor(ExecutionInterceptor):
         )
 
         try:
-            await asyncio.wait_for(asyncio.shield(snapshot_task), timeout=3.0)
+            await asyncio.wait_for(asyncio.shield(snapshot_task), timeout=_ACTION_WAIT_S)
         except asyncio.TimeoutError:
-            logger.warning("Snapshot creation for %s exceeded 3s timeout, continuing in background", workspace_path)
+            logger.warning("Snapshot creation for %s exceeded %gs, continuing in background", workspace_path, _ACTION_WAIT_S)
         except Exception as e:
             logger.warning("Snapshot creation error: %s", e)
+
+    @staticmethod
+    def _blocking_verdict(workspace_path: str, target_file: str) -> PrivacyLadderVerdict | None:
+        """The privacy ladder's verdict when it forbids a snapshot for this target (logged), else None."""
+        scope = PrivacyScope(workspace_root=workspace_path)
+        verdict = PrivacyFailClosedLadder.evaluate(target_path=target_file, scope=scope)
+        if verdict.is_allowed:
+            return None
+        logger.warning(
+            "[SnapshotInterceptor] Privacy ladder blocked snapshot on %s (level=%s, type=%s): %s",
+            target_file,
+            verdict.level,
+            verdict.violation_type,
+            verdict.reason,
+        )
+        return verdict
 
     @staticmethod
     def _current_agent_id() -> str:
@@ -177,27 +220,34 @@ class SnapshotInterceptor(ExecutionInterceptor):
         """Acquire lock and perform snapshot safely."""
         lock = _workspace_locks[workspace_path]
         async with lock:
-            if self._snapshotted_turns.get(cache_key):
+            if cache_key in self._snapshotted_turns:
                 return
 
             try:
-                await self._emit_snapshot_event(chat_id, action_type, agent_id)
-
                 store = await self._get_store()
                 trigger = _TRIGGER_MAP.get(action_type, SnapshotTrigger.MANUAL)
 
-                await store.take_snapshot(
+                snapshot_id = await store.take_snapshot(
                     working_dir=workspace_path,
                     trigger=trigger,
                     metadata=metadata,
                 )
 
                 self._mark_turn_snapshotted(cache_key)
+                # A workspace unchanged since the last restore point gets that restore point back, which is no news.
+                if self._last_snapshot_ids.get(workspace_path) != snapshot_id:
+                    _remember(self._last_snapshot_ids, workspace_path, snapshot_id, _MAX_CACHED_WORKSPACES)
+                    await self._emit_snapshot_event(chat_id, action_type, agent_id)
+            except ValueError as e:
+                # The store refuses this workspace for good (missing, root or home directory, too many files);
+                # asking again within the turn would repeat the refusal and the file walk behind it.
+                self._mark_turn_snapshotted(cache_key)
+                logger.warning("No snapshot for %s: %s", workspace_path, e)
             except Exception as e:
                 logger.error("Failed to create snapshot for %s: %s", workspace_path, e)
 
     async def _emit_snapshot_event(self, chat_id: str, action_type: str, agent_id: str) -> None:
-        """Emit an SSE event to the frontend to show the Snapshotting UI indicator."""
+        """Tell the frontend a snapshot was created: it raises the notice and refreshes the snapshot list."""
         try:
             from app.services.event.app_event_bus import AppEvent, AppEventType, get_event_bus
 

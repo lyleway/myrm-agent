@@ -4,12 +4,14 @@ Provides workspace file versioning using file-copy snapshots with a JSON manifes
 Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snapshot_id}/.
 
 [INPUT]
-- core.security.path::is_sensitive_file (POS: path security domain)
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
+- .local_store_files::scan_workspace, unchanged_since, changes_since (POS: Blocking file work of the file-copy store: which files a snapshot holds and what changed since)
 
 [OUTPUT]
 LocalFileSnapshotStore: file-copy snapshot store whose copy loop and diff walk both
 skip credential paths, so a snapshot never carries secrets out of the workspace.
+A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, and the
+file work of taking, diffing, listing, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
 Local filesystem-based file snapshot store. Copies the workspace excluding
@@ -18,21 +20,20 @@ configured directories, oversized files and credential paths.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
-import os
 import shutil
 import time
 import uuid
 from pathlib import Path
 from typing import Any
 
-from myrm_agent_harness.core.security.path import is_sensitive_file
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
+from .local_store_files import RecordedFile, changes_since, scan_workspace, unchanged_since
 from .types import (
-    FileChange,
     FileDiff,
     FileSnapshotInfo,
     RestoreResult,
@@ -46,43 +47,6 @@ logger = get_agent_logger(__name__)
 def _default_local_snapshot_path() -> Path:
     """Resolve the local snapshot storage path under the Myrm state root."""
     return resolve_data_dir() / "file_snapshots" / "local"
-
-
-# Default patterns to exclude from snapshots
-DEFAULT_EXCLUDES: set[str] = {
-    # Version control
-    ".git",
-    ".hg",
-    ".svn",
-    # Dependencies
-    "node_modules",
-    ".venv",
-    "venv",
-    "env",
-    # Build output
-    "dist",
-    "build",
-    "target",
-    "out",
-    ".next",
-    ".nuxt",
-    "__pycache__",
-    # Caches
-    ".cache",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    # OS files
-    ".DS_Store",
-    "Thumbs.db",
-    # Agent runtime (artifact vault, etc.)
-    ".agent",
-    # Workspace runtime metadata directory
-    ".myrm",
-}
-
-# Max file size to snapshot (10 MB)
-_MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
 def _workspace_hash(working_dir: str) -> str:
@@ -119,68 +83,60 @@ class LocalFileSnapshotStore:
         description: str = "",
         metadata: dict[str, Any] | None = None,
     ) -> SnapshotId:
-        """Take a snapshot of the current workspace state."""
-        snapshot_id = f"fs_{uuid.uuid4().hex[:12]}_{int(time.time())}"
-        snap_dir = self._snapshot_dir(working_dir, snapshot_id)
-        files_dir = snap_dir / "files"
-        files_dir.mkdir(parents=True, exist_ok=True)
+        """Take a snapshot of the current workspace state.
 
+        A workspace that has not changed since the latest snapshot is not copied again: that snapshot is returned.
+        """
+        return await asyncio.to_thread(self._take_snapshot_blocking, working_dir, trigger, description, metadata)
+
+    def _take_snapshot_blocking(
+        self,
+        working_dir: str,
+        trigger: SnapshotTrigger,
+        description: str,
+        metadata: dict[str, Any] | None,
+    ) -> SnapshotId:
+        # Taken before the scan: a file written after this instant never reads as already captured.
+        created_at = time.time()
+        snapshot_id = f"fs_{uuid.uuid4().hex[:12]}_{int(created_at)}"
         workspace = Path(working_dir).expanduser().resolve()
         if not workspace.exists():
             logger.warning("Workspace does not exist: %s", working_dir)
             return snapshot_id
 
-        manifest: dict[str, object] = {
-            "snapshot_id": snapshot_id,
-            "working_dir": str(workspace),
-            "trigger": trigger.value,
-            "created_at": time.time(),
-            "description": description,
-            "files": {},
-        }
-        if metadata:
-            manifest["metadata"] = metadata
+        current = scan_workspace(workspace)
+        latest = self._latest_snapshot(working_dir)
+        if latest is not None and unchanged_since(current, latest[1]):
+            logger.debug("No changes since snapshot %s for %s, skipping", latest[0], working_dir)
+            return latest[0]
 
-        file_count = 0
+        snap_dir = self._snapshot_dir(working_dir, snapshot_id)
+        files_dir = snap_dir / "files"
+        files_dir.mkdir(parents=True, exist_ok=True)
         try:
-            for root, dirs, files in os.walk(workspace):
-                # Filter excluded directories in-place
-                dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
+            # The manifest keeps the size and mtime the scan saw: a write after the scan then shows as a change.
+            copied: dict[str, RecordedFile] = {}
+            for rel_path, state in current.items():
+                dst = files_dir / rel_path
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    shutil.copy2(workspace / rel_path, dst)
+                except OSError as e:
+                    logger.debug("Skipping file %s: %s", rel_path, e)
+                    continue
+                copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime)
 
-                for filename in files:
-                    src = Path(root) / filename
-                    rel_path = src.relative_to(workspace)
-
-                    # Credentials never enter a snapshot: they would be copied out
-                    # of the workspace into snapshot storage on every turn, and a
-                    # snapshot is a copy of the whole tree rather than of the one
-                    # file a guard was asked about.
-                    if is_sensitive_file(str(rel_path)):
-                        continue
-
-                    # Skip large files
-                    try:
-                        if src.stat().st_size > _MAX_FILE_SIZE:
-                            continue
-                    except OSError:
-                        continue
-
-                    dst = files_dir / rel_path
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-
-                    try:
-                        shutil.copy2(src, dst)
-                        manifest["files"][str(rel_path)] = {  # type: ignore[index]
-                            "size": src.stat().st_size,
-                            "mtime": src.stat().st_mtime,
-                        }
-                        file_count += 1
-                    except (OSError, PermissionError) as e:
-                        logger.debug("Skipping file %s: %s", rel_path, e)
-
-            manifest["file_count"] = file_count
-
-            # Write manifest
+            manifest: dict[str, object] = {
+                "snapshot_id": snapshot_id,
+                "working_dir": str(workspace),
+                "trigger": trigger.value,
+                "created_at": created_at,
+                "description": description,
+                "files": copied,
+                "file_count": len(copied),
+            }
+            if metadata:
+                manifest["metadata"] = metadata
             with open(snap_dir / "manifest.json", "w", encoding="utf-8") as f:
                 json.dump(manifest, f, indent=2, ensure_ascii=False)
 
@@ -188,11 +144,11 @@ class LocalFileSnapshotStore:
                 "Snapshot %s created (trigger=%s, files=%d)",
                 snapshot_id,
                 trigger.value,
-                file_count,
+                len(copied),
             )
 
             # Auto-cleanup old snapshots
-            await self.cleanup(working_dir)
+            self._cleanup_blocking(working_dir)
 
             return snapshot_id
 
@@ -201,6 +157,20 @@ class LocalFileSnapshotStore:
             shutil.rmtree(snap_dir, ignore_errors=True)
             logger.error("Failed to create snapshot: %s", e)
             raise
+
+    def _latest_snapshot(self, working_dir: str) -> tuple[SnapshotId, dict[str, object]] | None:
+        """The newest complete snapshot of the workspace with its manifest; None when there is none or it is unreadable."""
+        try:
+            candidates = (d / "manifest.json" for d in self._workspace_dir(working_dir).iterdir())
+            manifests = [path for path in candidates if path.is_file()]
+            if not manifests:
+                return None
+            # The manifest is the last file a snapshot writes, so its mtime orders the snapshots by completion.
+            newest = max(manifests, key=lambda path: path.stat().st_mtime_ns)
+            manifest = json.loads(newest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return (newest.parent.name, manifest) if isinstance(manifest, dict) else None
 
     async def restore(
         self,
@@ -288,6 +258,9 @@ class LocalFileSnapshotStore:
 
     async def diff(self, snapshot_id: SnapshotId) -> FileDiff:
         """Compare a snapshot with current workspace state."""
+        return await asyncio.to_thread(self._diff_blocking, snapshot_id)
+
+    def _diff_blocking(self, snapshot_id: SnapshotId) -> FileDiff:
         snap_dir = self._find_snapshot_dir(snapshot_id)
         if not snap_dir:
             return FileDiff(snapshot_id=snapshot_id)
@@ -299,55 +272,8 @@ class LocalFileSnapshotStore:
         with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
 
-        working_dir = Path(manifest["working_dir"])
-        changes: list[FileChange] = []
-
-        snapshot_files: dict[str, dict[str, Any]] = manifest["files"]
-
-        # Check files in snapshot
-        for rel_path_str, file_meta in snapshot_files.items():
-            current = working_dir / rel_path_str
-
-            if not current.exists():
-                changes.append(
-                    FileChange(
-                        path=rel_path_str,
-                        change_type="deleted",
-                        old_size=file_meta.get("size"),
-                    )
-                )
-            elif current.stat().st_mtime > file_meta.get("mtime", 0):
-                changes.append(
-                    FileChange(
-                        path=rel_path_str,
-                        change_type="modified",
-                        old_size=file_meta.get("size"),
-                        new_size=current.stat().st_size,
-                    )
-                )
-
-        # Check for new files not in snapshot
-        for root, dirs, files in os.walk(working_dir):
-            dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
-            for filename in files:
-                src = Path(root) / filename
-                rel_path = str(src.relative_to(working_dir))
-                if is_sensitive_file(rel_path):
-                    continue
-                if rel_path not in snapshot_files:
-                    changes.append(
-                        FileChange(
-                            path=rel_path,
-                            change_type="added",
-                            new_size=src.stat().st_size,
-                        )
-                    )
-
-        return FileDiff(
-            snapshot_id=snapshot_id,
-            changes=changes,
-            total_changes=len(changes),
-        )
+        changes = changes_since(Path(manifest["working_dir"]), manifest["files"])
+        return FileDiff(snapshot_id=snapshot_id, changes=changes, total_changes=len(changes))
 
     async def list_snapshots(
         self,
@@ -355,6 +281,9 @@ class LocalFileSnapshotStore:
         limit: int = 20,
     ) -> list[FileSnapshotInfo]:
         """List snapshots for a workspace, newest first."""
+        return await asyncio.to_thread(self._list_snapshots_blocking, working_dir, limit)
+
+    def _list_snapshots_blocking(self, working_dir: str, limit: int) -> list[FileSnapshotInfo]:
         ws_dir = self._workspace_dir(working_dir)
         if not ws_dir.exists():
             return []
@@ -388,6 +317,9 @@ class LocalFileSnapshotStore:
 
     async def delete_snapshot(self, snapshot_id: SnapshotId) -> bool:
         """Delete a specific snapshot."""
+        return await asyncio.to_thread(self._delete_snapshot_blocking, snapshot_id)
+
+    def _delete_snapshot_blocking(self, snapshot_id: SnapshotId) -> bool:
         snap_dir = self._find_snapshot_dir(snapshot_id)
         if not snap_dir:
             return False
@@ -401,14 +333,17 @@ class LocalFileSnapshotStore:
         max_snapshots: int = 20,
     ) -> int:
         """Cleanup old snapshots, keeping the most recent."""
-        snapshots = await self.list_snapshots(working_dir, limit=1000)
+        return await asyncio.to_thread(self._cleanup_blocking, working_dir, max_snapshots)
+
+    def _cleanup_blocking(self, working_dir: str, max_snapshots: int = 20) -> int:
+        snapshots = self._list_snapshots_blocking(working_dir, limit=1000)
         if len(snapshots) <= max_snapshots:
             return 0
 
         to_delete = snapshots[max_snapshots:]
         deleted = 0
         for snap in to_delete:
-            if await self.delete_snapshot(snap.snapshot_id):
+            if self._delete_snapshot_blocking(snap.snapshot_id):
                 deleted += 1
 
         if deleted > 0:

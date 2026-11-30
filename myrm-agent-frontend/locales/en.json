@@ -2094,7 +2094,9 @@
     "snapshot": {
       "createdTitle": "System snapshot created",
       "createdMessage": {
+        "turn_start": "Snapshot taken before the agent replies",
         "bash": "Snapshot taken before running a command",
+        "python": "Snapshot taken before running code",
         "file_write": "Snapshot taken before writing files",
         "file_delete": "Snapshot taken before deleting files",
         "unknown": "Workspace snapshot created to protect your code"
@@ -10661,6 +10663,7 @@
     "createSuccess": "Snapshot created",
     "createError": "Failed to create file snapshot",
     "trigger": {
+      "turn_start": "Before reply",
       "write_file": "File written",
       "delete_file": "File deleted",
       "execute_terminal": "Terminal",

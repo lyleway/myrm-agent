@@ -10,7 +10,10 @@ ShadowGitMaintenance: Mixin providing first-use creation of the shared bare repo
     (one initializer at a time), auto-prune, orphan detection, repair,
     oversized workspace detection, and project-commit lookup. Its index cleanup
     drops credential paths alongside oversized files, so a staged worktree
-    cannot commit a secret into the shadow repository.
+    cannot commit a secret into the shadow repository. The workspace walk and
+    the per-file index check run in worker threads: both touch every file of
+    the workspace, so on the event loop they would stall it for as long as a
+    large workspace takes to read.
 
 [POS]
 Maintenance mixin for shadow Git snapshot stores. Handles first-use creation of
@@ -48,6 +51,39 @@ DEFAULT_EXCLUDES = (
     "*.sqlite\n*.sqlite3\n*.db\n*.mp4\n*.mov\n*.avi\n*.zip\n*.tar.gz\n*.tar.bz2\n"
     "*.7z\n*.rar\n*.jar\n*.war\n*.pyc\n*.pyo\n.idea/\n.vscode/\n*.log\n"
 )
+
+
+def _exceeds_file_limit(workspace: Path) -> bool:
+    """Whether ``workspace`` holds more than ``_MAX_FILE_COUNT`` files outside the directories a snapshot skips."""
+    count = 0
+    try:
+        for _root, dirs, files in os.walk(workspace):
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _SKIP_DIRS]
+            count += len(files)
+            if count > _MAX_FILE_COUNT:
+                return True
+    except OSError:
+        return True
+    return False
+
+
+def _unstorable_paths(tracked: str, wp: Path) -> list[str]:
+    """The staged paths a snapshot must not keep: credentials and files above ``_MAX_FILE_SIZE_BYTES``."""
+    to_remove: list[str] = []
+    for line in tracked.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if is_sensitive_file(stripped):
+            to_remove.append(stripped)
+            continue
+        file_path = wp / stripped
+        try:
+            if file_path.exists() and file_path.stat().st_size > _MAX_FILE_SIZE_BYTES:
+                to_remove.append(stripped)
+        except OSError:
+            continue
+    return to_remove
 
 
 class ShadowGitMaintenance:
@@ -141,18 +177,12 @@ class ShadowGitMaintenance:
         (self._git_dir / self._projects_dir).mkdir(exist_ok=True)
 
     async def is_oversized_workspace(self, working_dir: str) -> bool:
-        """Check if workspace has too many files to snapshot safely."""
-        count = 0
-        wp = Path(working_dir)
-        try:
-            for _root, dirs, files in os.walk(wp):
-                dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _SKIP_DIRS]
-                count += len(files)
-                if count > _MAX_FILE_COUNT:
-                    return True
-        except OSError:
-            return True
-        return False
+        """Check if workspace has too many files to snapshot safely.
+
+        The walk covers up to ``_MAX_FILE_COUNT`` files; it runs in a worker thread so a large workspace never holds
+        the event loop.
+        """
+        return await asyncio.to_thread(_exceeds_file_limit, Path(working_dir))
 
     async def drop_unstorable_from_index(self, env: dict[str, str], wp: Path) -> None:
         """Remove oversized and credential files from the git index.
@@ -160,29 +190,15 @@ class ShadowGitMaintenance:
         ``git add --all`` stages the whole worktree, so a credential present on
         disk would be committed into the shadow repository and kept there across
         every snapshot. Credentials are dropped by the same rule list the shell
-        pre-flight, the file tools and the local snapshot store use.
+        pre-flight, the file tools and the local snapshot store use. The check
+        stats every tracked file, so it runs in a worker thread.
         """
         try:
             ls_output = await self._run_cmd("git", "ls-files", "--cached", env=env)
         except RuntimeError:
             return
 
-        to_remove: list[str] = []
-        for line in ls_output.splitlines():
-            stripped = line.strip()
-            if not stripped:
-                continue
-            if is_sensitive_file(stripped):
-                to_remove.append(stripped)
-                continue
-            file_path = wp / stripped
-            try:
-                if file_path.exists() and file_path.stat().st_size > _MAX_FILE_SIZE_BYTES:
-                    to_remove.append(stripped)
-            except OSError:
-                continue
-
-        for f in to_remove:
+        for f in await asyncio.to_thread(_unstorable_paths, ls_output, wp):
             with contextlib.suppress(RuntimeError):
                 await self._run_cmd("git", "rm", "--cached", "--quiet", f, env=env)
 
