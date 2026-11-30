@@ -6,8 +6,9 @@ executions, and structured error / cancellation handling.
 [INPUT]
 - langchain.agents.middleware::ToolCallRequest
 - agent.errors.tool_error_category::ToolErrorCategory (POS: Canonical tool error categories for structured error classification.)
-- agent.middlewares._session_context (POS: active tool registry + terminal error registry)
-- agent.middlewares.tooling._tool_helpers (POS: error formatting + terminal error classification)
+- agent.middlewares._session_context (POS: active tool registry)
+- agent.middlewares.terminal_errors::register_terminal_error (POS: files the terminal category of a tool exception for the circuit breaker)
+- agent.middlewares.tooling._tool_helpers (POS: error formatting)
 - core.security.model_directed_notes::SYSTEM_NOTE_OPEN (POS: the opening every model-directed note shares, so a person is shown only what precedes it)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
 
@@ -33,6 +34,7 @@ from langchain.agents.middleware import ToolCallRequest
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
+from myrm_agent_harness.agent.middlewares.terminal_errors import register_terminal_error
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
     format_tool_error,
     make_error_msg,
@@ -268,23 +270,7 @@ async def handle_execution_error(
             raw_category = diagnostic_info.get("error_category")
             error_category = raw_category if isinstance(raw_category, str) and raw_category else None
 
-    from myrm_agent_harness.agent.middlewares._session_context import (
-        get_terminal_errors,
-    )
-    from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
-        classify_terminal_error,
-    )
-
-    terminal_category = classify_terminal_error(e)
-    if terminal_category is not None:
-        get_terminal_errors().add(terminal_category)
-        logger.warning(
-            "Registered terminal error '%s' after [%s] %s — subsequent %s-class calls are circuit-broken this turn",
-            terminal_category,
-            tool_name,
-            error_type,
-            terminal_category,
-        )
+    register_terminal_error(e, tool_name)
 
     from myrm_agent_harness.agent.hooks.executor import fire_hook
     from myrm_agent_harness.agent.hooks.types import HookEvent

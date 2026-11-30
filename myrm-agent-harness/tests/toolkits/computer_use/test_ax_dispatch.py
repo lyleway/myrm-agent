@@ -136,6 +136,10 @@ def test_invoke_element_routes(platform: str, module: str) -> None:
         # A Linux backend_key names its own application instance, so no app name is passed; role and name let
         # the invoke confirm the element is still the one the snapshot listed.
         mock_invoke.assert_called_once_with("0", "click", "", role=element.role, name=element.name)
+    elif module == "macos_ax":
+        # A macOS backend_key is a position in a list the script counts again: role and name let the script confirm
+        # that the element it finds there is the one the snapshot listed.
+        mock_invoke.assert_called_once_with("0", "click", "", app_name=None, role=element.role, name=element.name)
     else:
         mock_invoke.assert_called_once_with("0", "click", "", app_name=None)
     assert result.success is True
