@@ -116,6 +116,6 @@ def _locate(reference: str, root: Path) -> Path | None:
         candidate = Path(reference) if reference.startswith("/") else root / reference
     try:
         resolved = candidate.resolve()
-    except (OSError, RuntimeError):  # an unreadable component or a symlink loop
+    except (OSError, RuntimeError, ValueError):  # unreadable component, symlink loop, or a name no file system holds
         return None
     return resolved if resolved == root or root in resolved.parents else None

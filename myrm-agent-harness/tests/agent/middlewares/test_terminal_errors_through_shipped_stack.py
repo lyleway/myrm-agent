@@ -24,7 +24,7 @@ from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError, B
 from myrm_agent_harness.toolkits.web_search.core.exceptions import ErrorContext, SearchAPIError, SearchConfigError
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import WebSearcher
 from myrm_agent_harness.utils.errors import ToolError
-from tests.support.shipped_graph import shipped_agent, shipped_session
+from tests.support.shipped_graph import BOTH_CHAINS, shipped_agent, shipped_session
 from tests.toolkits.web_search._fakes import SEARCH_SHAPES, shaped_searcher
 
 SEARCH = "web_search_tool"
@@ -33,12 +33,6 @@ BROWSER = "browser_navigate_tool"
 MEMORY = "memory_search_tool"
 WRITE = "file_write"
 BASH = "bash_code_execute_tool"
-
-BOTH_CHAINS = pytest.mark.parametrize(
-    "engine",
-    [EngineParams(), EngineParams(enable_replan=False)],
-    ids=["with_replan", "without_replan"],
-)
 
 
 @dataclass

@@ -60,6 +60,17 @@ class TestTheLinesAboveALoneEndMarker:
     def test_a_marker_with_blanks_around_it_is_read(self) -> None:
         assert _redact_private_keys("\n".join([*_tail(), f"  {_END}\t "])) == f"{_REDACTED}\n  {_END}\t "
 
+    def test_the_lines_of_a_yaml_block_are_indented_and_masked(self) -> None:
+        """A file view that starts inside a ``key: |`` block shows indented body lines and an indented end marker."""
+        text = "\n".join(["tls:", *(f"    {line}" for line in _tail()), f"    {_END}", "other: 1"])
+
+        assert _redact_private_keys(text) == f"tls:\n{_REDACTED}\n    {_END}\nother: 1"
+
+    def test_body_lines_that_end_in_blanks_are_masked(self) -> None:
+        text = "\n".join([f"{line}{blanks}" for line, blanks in zip(_tail(4), [" ", "\t", "  ", " \t"], strict=True)])
+
+        assert _redact_private_keys(f"{text}\n{_END}") == f"{_REDACTED}\n{_END}"
+
     def test_every_tail_of_a_text_is_masked(self) -> None:
         text = "\n".join([*_tail(seed=1), _END, "progress 1", *_tail(seed=2), _END, "progress 2"])
 
@@ -95,9 +106,18 @@ class TestWhatIsNoTail:
             f"the key ends here:\n{_END}",
             f"```\n{_END}",
             f"abcdEFGH12345678\n\n{_END}",
+            f"abcdEFGH12345678\n \t \n{_END}",
             f"abcdEFGH12345678 has a space\n{_END}",
         ],
-        ids=["alone", "first-line", "prose-above", "code-fence-above", "blank-line-above", "words-above"],
+        ids=[
+            "alone",
+            "first-line",
+            "prose-above",
+            "code-fence-above",
+            "blank-line-above",
+            "blanks-line-above",
+            "words-above",
+        ],
     )
     def test_an_end_marker_with_no_body_line_directly_above_is_not_touched(self, text: str) -> None:
         assert _redact_private_keys(text) == text

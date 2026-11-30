@@ -9,7 +9,6 @@
 - toolkits.browser.snapshot.aria_roles::is_interactive (POS: node class)
 - toolkits.browser.snapshot.aria_types::AriaNode, RefInfo, RefReach, ViewportMetrics, parse_ref (POS: pipeline data types and the ref grammar)
 - toolkits.browser.snapshot.element_detectors::detect_blocking_modal, layer_refs, detect_hover_surfaces (POS: page-side detectors)
-- toolkits.browser.snapshot.stalled_frames::hidden_stalled_frames (POS: leaves the iframes that do not answer out of a capture)
 - toolkits.browser.utils.selectors::PASSWORD_FIELD_SELECTOR (POS: password fields)
 
 [OUTPUT]
@@ -24,14 +23,17 @@ Layer 1 of the ARIA snapshot pipeline and its single entry point. One `aria_snap
 the page with every frame and open shadow root, each element carrying the browser's own reference; the capture parses it,
 masks secrets, marks what an open layer covers and renders it. The refs are never derived here, so a ref means the same
 element in every capture of the same document. The browser resolves a ref against its latest snapshot only, so a capture
-of a region or of a page with an open layer leaves the refs outside it to `restore_page_refs`. An iframe that stops
-answering is left out of a capture that it would otherwise hold up for the whole timeout.
+of a region or of a page with an open layer leaves the refs outside it to `restore_page_refs`. The browser waits for
+every iframe until the capture's deadline (`_SNAPSHOT_TIMEOUT_MS` unless the caller passes a shorter one), so an iframe
+that stops answering holds a capture up for that long and is left out of its text; a capture that took long is logged
+because the text alone does not show that an iframe is missing.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -45,7 +47,6 @@ from .aria_renderer import render_aria_text
 from .aria_roles import is_interactive
 from .aria_types import AriaNode, RefInfo, RefReach, ViewportMetrics, parse_ref
 from .element_detectors import BlockingLayer, detect_blocking_modal, detect_hover_surfaces, layer_refs
-from .stalled_frames import hidden_stalled_frames
 
 if TYPE_CHECKING:
     from patchright.async_api import Page
@@ -53,9 +54,10 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _SNAPSHOT_TIMEOUT_MS = 10_000
-# How long the browser may take before the iframes are asked whether they answer at all: a page that is only slow
-# keeps its capture, one with a stuck iframe is read again without it.
-_FRAME_PATIENCE_S = 1.0
+# From this long on a capture is logged: a page whose iframe stopped answering is returned only at its deadline and its
+# text does not show that an iframe is missing, so the duration is the only sign of it. A capture whose caller set a
+# deadline below this never reaches it.
+_SLOW_CAPTURE_S = 5.0
 _PROBE_TIMEOUT_MS = 1_000
 _PASSWORD_MASK = '"[PASSWORD HIDDEN]"'
 
@@ -75,36 +77,31 @@ class PageCapture:
     reach: RefReach | None = None
 
 
-async def _native_text(page: Page, selector: str, *, max_depth: int | None, include_bbox: bool) -> str:
+async def _native_text(page: Page, selector: str, *, max_depth: int | None, include_bbox: bool, timeout_ms: int) -> str:
     """The browser's ARIA text of the page, or of the region ``selector`` names, ``max_depth`` levels below its root.
 
-    The browser waits for every iframe until the timeout, so one stuck iframe would fail the whole capture. When it is
-    not done after ``_FRAME_PATIENCE_S`` the iframes that do not answer are hidden and the page is read again.
+    The browser waits for every iframe until ``timeout_ms``, so an iframe that stops answering holds the capture up for
+    the whole of it and is missing from the text; a capture that took ``_SLOW_CAPTURE_S`` or longer is logged.
     """
-
-    def read() -> asyncio.Future[str]:
-        return asyncio.ensure_future(
-            page.locator(selector or ":root").aria_snapshot(
-                mode="ai", boxes=include_bbox, depth=max_depth, timeout=_SNAPSHOT_TIMEOUT_MS
-            )
-        )
-
-    first = read()
+    started = time.monotonic()
     try:
-        await asyncio.wait({first}, timeout=_FRAME_PATIENCE_S)
-        if first.done():
-            return first.result()
-        async with hidden_stalled_frames(page) as hidden:
-            return await (read() if hidden else first)
+        text = await page.locator(selector or ":root").aria_snapshot(
+            mode="ai", boxes=include_bbox, depth=max_depth, timeout=timeout_ms
+        )
     except Exception as exc:
         raise AriaAcquisitionError(
             f"Failed to acquire ARIA tree with selector '{selector or ':root'}'",
             context={"selector": selector},
             cause=exc,
         ) from exc
-    finally:
-        first.cancel()
-        await asyncio.gather(first, return_exceptions=True)
+    elapsed = time.monotonic() - started
+    if elapsed >= _SLOW_CAPTURE_S:
+        logger.warning(
+            "ARIA capture took %.1fs (limit %gs); an iframe that does not answer holds a capture up until the limit",
+            elapsed,
+            timeout_ms / 1000,
+        )
+    return text
 
 
 async def _document_id(page: Page) -> str:
@@ -202,6 +199,7 @@ async def capture_page_snapshot(
     include_bbox: bool = False,
     include_iframes: bool = True,
     max_tokens: int = 0,
+    timeout_ms: int | None = None,
 ) -> PageCapture:
     """Capture the page (or the element ``selector`` names) as the snapshot the model reads.
 
@@ -215,15 +213,20 @@ async def capture_page_snapshot(
         include_bbox: Measure addressable elements (page-absolute boxes and semantic positions).
         include_iframes: Keep the content of iframes.
         max_tokens: Token budget of the rendered text (0 = unlimited).
+        timeout_ms: How long the browser may take (None = ``_SNAPSHOT_TIMEOUT_MS``); an iframe that has not answered by
+            then is left out of the text, and a page whose own frame has not answered fails.
 
     Raises:
-        ValueError: ``max_depth`` is below 1.
+        ValueError: ``max_depth`` is below 1, or ``timeout_ms`` is not positive.
         AriaAcquisitionError: The page (or the region) produced no snapshot.
     """
     if max_depth is not None and max_depth < 1:
         raise ValueError(f"max_depth must be >= 1, got {max_depth}")
+    deadline_ms = _SNAPSHOT_TIMEOUT_MS if timeout_ms is None else timeout_ms
+    if deadline_ms < 1:
+        raise ValueError(f"timeout_ms must be >= 1, got {timeout_ms}")
     text, (layer, inside), hover_surfaces, document, viewport = await asyncio.gather(
-        _native_text(page, selector, max_depth=max_depth, include_bbox=include_bbox),
+        _native_text(page, selector, max_depth=max_depth, include_bbox=include_bbox, timeout_ms=deadline_ms),
         _blocking_layer(page),
         detect_hover_surfaces(page),
         _document_id(page),
@@ -259,4 +262,4 @@ async def restore_page_refs(page: Page) -> None:
     Raises:
         AriaAcquisitionError: The page produced no snapshot.
     """
-    await _native_text(page, "", max_depth=None, include_bbox=False)
+    await _native_text(page, "", max_depth=None, include_bbox=False, timeout_ms=_SNAPSHOT_TIMEOUT_MS)

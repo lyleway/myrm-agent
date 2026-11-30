@@ -17,7 +17,8 @@ Takeover works without VNC (a local headed window or the desktop client is taken
 coordinator's state changes are reflected into the process-wide UserControl, which makes the Agent's
 browser and desktop tools wait while a person drives. The client renews the lease by POSTing again.
 Registers lifecycle hooks on TakeoverCoordinator to capture pre/post
-page snapshots and persist TakeoverTrace events to EventLog. The trace is written to the backend directly, past the
+page snapshots and persist TakeoverTrace events to EventLog. The takeover and hand-back responses wait for the
+snapshots, so each waits at most `_TRACE_CAPTURE_TIMEOUT_MS`. The trace is written to the backend directly, past the
 logger that redacts every other event, so its page state (URLs, accessibility tree) is redacted here.
 """
 
@@ -108,6 +109,11 @@ def _reflect_in_user_control(state: TakeoverState) -> None:
         control.release()
 
 
+# The trace is taken inside the user's takeover and hand-back responses, and it needs only the main frame's text: it
+# waits for an iframe that does not answer this long, not as long as an Agent snapshot does.
+_TRACE_CAPTURE_TIMEOUT_MS = 3_000
+
+
 async def _capture_page_state() -> tuple[str, str]:
     """Capture current page ARIA tree and URL from active browser session.
 
@@ -136,10 +142,17 @@ async def _capture_page_state() -> tuple[str, str]:
 
         from myrm_agent_harness.toolkits.browser.snapshot import capture_page_snapshot
 
-        capture = await capture_page_snapshot(page, scope="interactive", compact=True, include_iframes=False, max_tokens=1500)
+        capture = await capture_page_snapshot(
+            page,
+            scope="interactive",
+            compact=True,
+            include_iframes=False,
+            max_tokens=1500,
+            timeout_ms=_TRACE_CAPTURE_TIMEOUT_MS,
+        )
         return capture.tree, page.url
     except Exception as e:
-        logger.debug("Failed to capture page state for takeover trace: %s", e)
+        logger.warning("Takeover trace skipped, page state not captured: %s", e.__cause__ or e)
         return "", ""
 
 

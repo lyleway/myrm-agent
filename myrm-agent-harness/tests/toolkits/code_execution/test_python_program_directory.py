@@ -154,3 +154,8 @@ class TestNamesWorkspaceRoot:
 
     def test_a_directory_that_does_not_exist_is_not_the_root(self, tmp_path: Path) -> None:
         assert not names_workspace_root("missing", str(tmp_path))
+
+    @pytest.mark.parametrize("reference", ["a\x00b", "\ud800"], ids=["null-byte", "lone-surrogate"])
+    def test_a_name_no_file_system_holds_is_not_the_root(self, tmp_path: Path, reference: str) -> None:
+        assert not names_workspace_root(reference, str(tmp_path))
+        assert not names_workspace_root(reference, None)

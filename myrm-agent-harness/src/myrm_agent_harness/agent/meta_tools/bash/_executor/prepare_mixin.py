@@ -211,6 +211,8 @@ class BashExecutorPrepareMixin:
         The wrapper starts in the root and runs no ``cd``, so it would run the program in a directory the model did not
         pick. A shell is no way out: the command was read as Python, and the checks that stand down for Python rest
         on the wrapper.
+
+        The ways out are in the message, not the hint: the replan middleware of the default chain drops the hint.
         """
         program = read_python_program(command)
         if program is None:
@@ -221,13 +223,11 @@ class BashExecutorPrepareMixin:
         raise BashExecutionError(
             (
                 f"A Python program cannot run after `cd {leaving[0]}`: "
-                "the Python wrapper always starts in the workspace root"
-            ),
-            phase="preparation",
-            error_hint=(
+                "the Python wrapper always starts in the workspace root. "
                 "Drop the `cd` and name the directory in the program (`os.chdir(...)` or paths below the workspace "
                 "root), or save the program to a file and run it as `cd <dir> && python3 <file>.py`."
             ),
+            phase="preparation",
             error_category="PYTHON_DIRECTORY_UNSUPPORTED",
         )
 

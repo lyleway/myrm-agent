@@ -66,8 +66,9 @@ def _apply_edits(text: str, edits: Iterable[_Edit]) -> str:
 # head of a long output, a window of a log or a file) has the header and the body but no end marker.
 _BLOCK_HEADER_RE = re.compile(r"-----BEGIN[A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
 _BLOCK_FOOTER_RE = re.compile(r"-----END[A-Z ]*PRIVATE KEY(?: BLOCK)?-----")
-# A line of an armored body: base64, or the ``=`` and four characters of the checksum a PGP block ends with.
-_ARMOR_BODY_LINE_RE = re.compile(r"=?[A-Za-z0-9+/]+={0,2}")
+# A line of an armored body: base64, or the ``=`` and four characters of the checksum a PGP block ends with.  A YAML
+# block keeps its key indented, and a line may end in blanks.
+_ARMOR_BODY_LINE_RE = re.compile(r"[ \t]*=?[A-Za-z0-9+/]+={0,2}[ \t]*")
 
 _AGE_MARKER = "AGE-SECRET-KEY-1"
 _AGE_KEY_RE = re.compile(_AGE_MARKER + r"[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}")

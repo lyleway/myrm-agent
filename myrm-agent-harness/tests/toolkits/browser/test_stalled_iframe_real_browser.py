@@ -19,7 +19,7 @@ from patchright.async_api import Frame, Page, Route
 from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.exceptions import RefNotFoundError
 from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
-from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from myrm_agent_harness.toolkits.browser.snapshot import RefInfo, aria_acquisition, capture_page_snapshot
 from tests.toolkits.browser._browser_available import chromium_available
 from tests.toolkits.browser._fake_dns import process_dns
 
@@ -89,11 +89,16 @@ def _ref(refs: Mapping[str, RefInfo], role: str, name: str) -> str:
 
 
 async def _clicks(frame: Frame) -> str:
-    return await frame.evaluate("document.body.dataset.clicks || ''")
+    return str(await frame.evaluate("document.body.dataset.clicks || ''"))
 
 
-async def test_an_iframe_that_never_stops_running_a_script_does_not_fail_the_snapshot() -> None:
-    """The browser waits for every iframe; one that is stuck must cost a bounded time, not the whole capture."""
+async def test_an_iframe_that_stops_answering_holds_the_capture_to_the_deadline_and_no_ref_goes_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The browser waits for the stuck iframe until its deadline, then returns the rest of the page: the capture costs
+    the deadline, not more, and the refs of that text still name their own elements."""
+    deadline_s = 3
+    monkeypatch.setattr(aria_acquisition, "_SNAPSHOT_TIMEOUT_MS", deadline_s * 1_000)
     async with _session() as (session, page):
         await _load_iframe(page, "stuck", "http://first.example/stuck")
         await _load_iframe(page, "ok", "http://second.example/ok")
@@ -101,21 +106,32 @@ async def test_an_iframe_that_never_stops_running_a_script_does_not_fail_the_sna
 
         result = await session.snapshot(diff=False)
 
-        assert time.monotonic() - started < 6
+        assert time.monotonic() - started < deadline_s + 4
         await session.interact("click", _ref(result.refs, "button", "Host action"))
         await session.interact("click", _ref(result.refs, "button", "Press OK"))
         assert await _clicks(page.main_frame) == "host,"
         assert await _clicks(_frame(page, "second.example")) == "ok,"
 
 
-async def test_a_stuck_iframe_is_not_left_hidden() -> None:
-    async with _session() as (session, page):
+async def test_a_capture_given_its_own_deadline_costs_that_deadline_and_still_returns_the_rest_of_the_page() -> None:
+    """The caller's deadline, not the standard one, bounds the wait for the stuck iframe, and the text of the main
+    frame comes back when it runs out (the takeover trace reads a page this way)."""
+    deadline_s = 2
+    async with _session() as (_, page):
         await _load_iframe(page, "stuck", "http://first.example/stuck")
-        await page.evaluate("document.getElementById('stuck').style.visibility = 'visible'")
+        started = time.monotonic()
 
-        await session.snapshot(diff=False)
+        capture = await capture_page_snapshot(
+            page,
+            scope="interactive",
+            compact=True,
+            include_iframes=False,
+            max_tokens=1500,
+            timeout_ms=deadline_s * 1_000,
+        )
 
-        assert await page.evaluate("document.getElementById('stuck').style.visibility") == "visible"
+        assert time.monotonic() - started < deadline_s + 4
+        assert "Host action" in capture.tree
 
 
 async def test_an_iframe_that_navigated_to_another_site_never_receives_the_click_of_an_old_ref() -> None:

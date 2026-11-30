@@ -121,6 +121,19 @@ class TestInvokeAxElement:
         assert result.success
         assert mock_run.call_args[0][0][-3:] == [value, "AXTextField", value]
 
+    @pytest.mark.parametrize(
+        ("app_name", "launches"),
+        [("a\ud800b", False), ("a\udc80b", True)],
+        ids=["no-byte-surrogate", "escaped-byte-surrogate"],
+    )
+    def test_an_application_name_follows_the_same_launch_rule(self, app_name: str, launches: bool) -> None:
+        # The name is written into the script text, an argument of the launch like the name and text of the element.
+        with patch("subprocess.run", return_value=_answer()) as mock_run:
+            result = invoke_ax_element("1", "click", app_name=app_name, **_SEND)
+        assert mock_run.called is launches
+        assert result.success is launches
+        assert launches or result.failure is AxFailure.UNSUPPORTED
+
     def test_permission_error(self) -> None:
         mock_result = subprocess.CompletedProcess(
             args=[], returncode=1, stdout="", stderr="not allowed assistive access"
