@@ -4,8 +4,8 @@
 - app.services.agent.params.mention (POS: mention context builder)
 
 [OUTPUT]
-- Pins that references past the limit are named to the model and reported once, and that the
-  token-budget warnings only claim what actually happened
+- Pins that references past the limit are named to the model with an instruction to tell the user which
+  were skipped, reported once, and that the token-budget warnings only claim what actually happened
 
 [POS]
 The pipeline reads at most `_MENTION_MAX_FILES` references per message. What it cannot read must stay
@@ -49,6 +49,16 @@ async def test_references_past_the_limit_are_named_instead_of_dropped(tmp_path: 
     assert f"note_{_LIMIT + 1}.txt" in omitted_block
     assert f'path="note_{_LIMIT}.txt"' not in context
     assert warnings == [f"Only the first {_LIMIT} of {_LIMIT + 2} references were read; 2 skipped"]
+
+
+@pytest.mark.asyncio
+async def test_omitted_block_tells_the_model_to_report_the_skipped_references(tmp_path: Path) -> None:
+    context, _warnings, _tokens = await mention._build_mention_reference_context(_note_refs(tmp_path, _LIMIT + 1), str(tmp_path))
+
+    omitted_block = context.split("<omitted_references", 1)[1]
+    assert f"at most {_LIMIT}." in omitted_block
+    # The instruction comes first so the model reads it before the bare names.
+    assert omitted_block.index("Tell the user which of them were skipped") < omitted_block.index(f"note_{_LIMIT}.txt")
 
 
 @pytest.mark.asyncio
