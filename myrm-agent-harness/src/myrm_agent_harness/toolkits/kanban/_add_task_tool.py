@@ -40,9 +40,6 @@ if TYPE_CHECKING:
 
 logger = get_agent_logger(__name__)
 
-# The chat store and the stream collector read the task card from the ``tool_end`` announced under this name.
-_ADD_TASK_TOOL = "kanban_add_task"
-
 
 def build_add_task_tool(
     store: KanbanStore,
@@ -55,10 +52,12 @@ def build_add_task_tool(
     """Build ``kanban_add_task`` over ``store``; a new task is announced to the dispatcher when there is one."""
 
     async def answer_add_task(answer: dict[str, object]) -> str:
-        """What ``kanban_add_task`` replies; the chat stream gets the same text, the message's task card is read from it."""
-        return await announce_tool_result(_ADD_TASK_TOOL, json.dumps(answer))
+        """What ``kanban_add_task`` replies; the chat stream gets the same text under the tool's own name, which the stream
+        collector and the chat store match on to read the message's task card."""
+        return await announce_tool_result(kanban_add_task.name, json.dumps(answer))
 
-    @tool(_ADD_TASK_TOOL)
+    # A string literal like every other kanban tool: the tools are counted from their ``@tool("kanban_…`` lines elsewhere.
+    @tool("kanban_add_task")
     async def kanban_add_task(
         title: str,
         board_id: str = "",
