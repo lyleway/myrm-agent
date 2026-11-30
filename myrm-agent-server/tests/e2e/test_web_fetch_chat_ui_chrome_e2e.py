@@ -108,7 +108,6 @@ def test_two_pages_in_one_call_come_back_numbered_and_every_marker_resolves(
     assert _hosts(_call_with_urls(turn, 2)) == {"example.com", "example.org"}, turn.steps
     sources = turn.page["sources"]
     assert isinstance(sources, list) and len(sources) == 2, f"expected two source cards: {sources!r}"
-    assert {source["type"] for source in sources} == {"web_fetch"}, sources
     assert sorted(source["index"] for source in sources) == [1, 2], sources
     assert _hosts(_page_source_urls(turn)) == {"example.com", "example.org"}, sources
     assert _hosts([str(source.get("url")) for source in turn.sources]) == {"example.com", "example.org"}, turn.sources

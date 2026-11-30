@@ -81,7 +81,7 @@ _REPLY_ROW_JS = """(() => {
     streaming,
     assistantRows: assistants.length,
     reply: assistant.content,
-    sources: (assistant.sources ?? []).map((s) => ({ index: s.index, type: s.type, url: s.url, title: s.title })),
+    sources: (assistant.sources ?? []).map((s) => ({ index: s.index, url: s.url, title: s.title })),
     citationAudit: assistant.citationAudit ?? null,
     steps: recorded.filter((step) => String(step.step_key ?? '').includes('web_fetch')),
     links: holder

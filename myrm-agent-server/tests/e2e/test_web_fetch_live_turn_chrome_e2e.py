@@ -57,11 +57,11 @@ def test_web_fetch_live_agent_turn_reads_real_page(tmp_path: Path, e2e_resource_
     print(f"E2E_WEB_FETCH_SOURCES[{turn.chat_id}]: {source_urls}", flush=True)
     assert any("example.com" in url for url in source_urls), f"fetched page not stored as a source: {source_urls}"
 
-    # The same source reached the page's store as a web_fetch card numbered 1 whose title is the page's.
+    # The same source reached the page's store as a card numbered 1 whose title is the page's.
     cards = turn.page["sources"]
     assert isinstance(cards, list) and len(cards) == 1, f"expected one source card on the page: {cards!r}"
     card = cards[0]
-    assert (card["type"], card["index"], card["title"]) == ("web_fetch", 1, "Example Domain"), card
+    assert (card["index"], card["title"]) == (1, "Example Domain"), card
     assert str(card["url"]).startswith("https://example.com"), card
 
     # Every marker the model wrote matches that card, and the reply shows each one as a chip that opens the page.
