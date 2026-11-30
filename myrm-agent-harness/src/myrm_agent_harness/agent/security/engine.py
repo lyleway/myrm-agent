@@ -6,7 +6,7 @@
   core.security.domain_match::host_matches (POS: one reading of the domain entries of a network list)
   judged_paths::judged_file_paths, contained_read_paths (POS: every file a file tool may open: the typed ones and the respelling of a read; the files a tool of another permission opens)
   path_rules::ACTION_SEVERITY, PATH_CHECKED_PERMISSIONS, canonical_forms, check_tool_path_policy (POS: the zone verdict and the canonical places of a call's files)
-  core.security.path::FOLDS_CASE (POS: whether the host's default volumes ignore case; a refusing or asking file rule then covers any casing)
+  core.security.path::deny_form (POS: the spelling a comparison that refuses or asks reads, so a refusing or asking file rule covers every spelling of the file on a volume that ignores case)
   core.security.tool_registry::URL_BEARING_PERMISSIONS, url_arg_error, url_arg_hosts (POS: the tools that take URLs, the canonical hosts of the URLs it names, and why a URL has no canonical form)
 
 [OUTPUT]
@@ -56,7 +56,7 @@ from myrm_agent_harness.agent.security.types import (
     SecurityConfig,
 )
 from myrm_agent_harness.core.security.domain_match import host_matches
-from myrm_agent_harness.core.security.path import FOLDS_CASE
+from myrm_agent_harness.core.security.path import deny_form
 from myrm_agent_harness.core.security.tool_registry import (
     URL_BEARING_PERMISSIONS,
     url_arg_error,
@@ -74,17 +74,17 @@ def _wildcard_match(value: str, pattern: str) -> bool:
 def _target_matches(permission: str, rule: PermissionRule, target: str) -> bool:
     """Whether a rule's pattern covers *target*.
 
-    On a volume that ignores case ``Private/a.md`` is the file ``private/a.md``, so a rule on a file that refuses or
-    asks covers it in any casing. A rule that allows covers only the casing it was written in: a respelling may
-    narrow what runs, never widen it.
+    On a volume that ignores case ``Private/a.md`` is the file ``private/a.md`` (and on macOS a name typed with a
+    decomposed accent is the file typed with the composed one), so a rule on a file that refuses or asks covers it in
+    any spelling: both sides are compared in the ``deny_form``. A rule that allows covers only the spelling it was
+    written in: a respelling may narrow what runs, never widen it.
     """
     if _wildcard_match(target, rule.pattern):
         return True
     return (
-        FOLDS_CASE
-        and permission in PATH_CHECKED_PERMISSIONS
+        permission in PATH_CHECKED_PERMISSIONS
         and rule.action != PermissionAction.ALLOW
-        and fnmatchcase(target.casefold(), rule.pattern.casefold())
+        and fnmatchcase(deny_form(target), deny_form(rule.pattern))
     )
 
 

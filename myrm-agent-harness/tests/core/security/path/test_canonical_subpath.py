@@ -261,9 +261,9 @@ class TestDangerousRoots:
     ) -> None:
         spelled = str(home / ".SSH" / "id_rsa")
 
-        monkeypatch.setattr(filesystem_module, "FOLDS_CASE", True)
+        monkeypatch.setattr(containment_module, "_FOLDS_CASE", True)
         folded = is_dangerous_path(spelled)
-        monkeypatch.setattr(filesystem_module, "FOLDS_CASE", False)
+        monkeypatch.setattr(containment_module, "_FOLDS_CASE", False)
         exact = is_dangerous_path(spelled)
 
         assert (folded, exact) == (True, False)
@@ -343,7 +343,7 @@ def test_every_spelling_around_a_dangerous_root_gets_the_verdict_of_the_resolvin
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(filesystem_module, "DANGEROUS_PATHS", roots)
-    monkeypatch.setattr(filesystem_module, "FOLDS_CASE", folds_case)
+    monkeypatch.setattr(containment_module, "_FOLDS_CASE", folds_case)
 
     def fold(text: str) -> str:
         return text.casefold() if folds_case else text

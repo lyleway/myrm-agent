@@ -6,17 +6,17 @@ about *which files a product protects* — that policy lives in the sibling `rul
 so tooling that only needs to resolve a path safely does not pull protection policy into scope.
 
 [INPUT]
-- path.containment::is_canonical_subpath (POS: Prefix containment of paths that are already canonical — resolves nothing)
+- path.containment::deny_form, is_canonical_subpath (POS: Prefix containment of paths that are already canonical, and the spelling every refusing comparison reads)
 - path.path_coercion::is_content_not_path, is_oversized_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
 - (otherwise stdlib only: os, platform, stat, pathlib)
 
 [OUTPUT]
-- DANGEROUS_PATHS: frozenset[str] — normalised dangerous root paths; FOLDS_CASE: bool — whether the host's default volumes ignore case
+- DANGEROUS_PATHS: frozenset[str] — normalised dangerous root paths
 - BLOCKED_DEVICE_NAMES: frozenset[str] — Windows reserved device names (enforced on Windows only)
 - is_within_boundary(target, boundary) -> bool — boundary check immune to symlink escape
 - safe_join_path(base_dir, user_input) -> Path — secure path resolution against traversal
-- is_dangerous_path(path) -> bool — unified check function (path inside a dangerous root; case-folded on macOS/Windows)
-- covers_dangerous_path(path) -> bool — path equals or contains a dangerous root (grant too broad; case-folded on macOS/Windows)
+- is_dangerous_path(path) -> bool — unified check function (path inside a dangerous root; read in the deny form on macOS/Windows)
+- covers_dangerous_path(path) -> bool — path equals or contains a dangerous root (grant too broad; read in the deny form on macOS/Windows)
 - is_network_or_nt_path(path) -> bool — network share or NT-namespace spelling, judged on the text alone (no filesystem call)
 - network_path_refusal(path) -> str — the refusal text every gate gives a path ``is_network_or_nt_path`` flags
 - expand_home(path) -> str — a bare leading ``~`` expanded to the user's home, every other spelling unchanged
@@ -33,13 +33,12 @@ import platform
 import stat
 from pathlib import Path
 
-from myrm_agent_harness.core.security.path.containment import is_canonical_subpath
+from myrm_agent_harness.core.security.path.containment import deny_form, is_canonical_subpath
 from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path, is_oversized_path
 
 __all__ = (
     "BLOCKED_DEVICE_NAMES",
     "DANGEROUS_PATHS",
-    "FOLDS_CASE",
     "covers_dangerous_path",
     "expand_home",
     "is_blocked_device_path",
@@ -106,16 +105,6 @@ DANGEROUS_PATHS: frozenset[str] = _build_dangerous_paths()
 Used by both ``types.PathPolicy`` (Layer 2.5) and
 ``path_validator.PathValidator`` (file-operation layer).
 """
-
-# The default macOS and Windows volumes ignore case: ``/users/me/.ssh`` is ``/Users/me/.ssh``. The dangerous-root
-# checks and the permission engine's rules that refuse or ask compare folded paths so another spelling cannot slip
-# past them; on a case-sensitive volume that errs toward refusing, never toward allowing.
-FOLDS_CASE = platform.system() in {"Darwin", "Windows"}
-
-
-def _fold(path: str) -> str:
-    return path.casefold() if FOLDS_CASE else path
-
 
 # ``COM¹``-``COM³`` and ``LPT¹``-``LPT³`` (superscript digits) are device names beside ``COM1``-``COM9`` and
 # ``LPT1``-``LPT9``, and ``CONIN$`` / ``CONOUT$`` are the console handles.
@@ -269,13 +258,14 @@ def is_dangerous_path(path: str) -> bool:
 
     The path and each root are resolved once and compared as canonical text, a whole segment at a time, so a
     partial-name sibling such as ``/etcetera`` is no match. The roots are resolved on every call and not kept: a root
-    that became a link after import must be followed to the place it now leads.
+    that became a link after import must be followed to the place it now leads. Both sides are read in the
+    ``deny_form`` spelling, so ``~/.SSH`` is ``~/.ssh`` where the volume ignores case.
     """
     if not path or not path.strip() or is_oversized_path(path):
         return False
     try:
-        normalised = _fold(os.path.realpath(os.path.expanduser(path)))
-        return any(is_canonical_subpath(normalised, _fold(os.path.realpath(root))) for root in DANGEROUS_PATHS)
+        normalised = deny_form(os.path.realpath(os.path.expanduser(path)))
+        return any(is_canonical_subpath(normalised, deny_form(os.path.realpath(root))) for root in DANGEROUS_PATHS)
     except Exception:
         return False
 
@@ -291,8 +281,8 @@ def covers_dangerous_path(path: str) -> bool:
     if not path or not path.strip() or is_oversized_path(path):
         return False
     try:
-        root = Path(_fold(os.path.realpath(os.path.expanduser(path))))
-        return any(Path(_fold(dp)).is_relative_to(root) for dp in DANGEROUS_PATHS)
+        root = Path(deny_form(os.path.realpath(os.path.expanduser(path))))
+        return any(Path(deny_form(dp)).is_relative_to(root) for dp in DANGEROUS_PATHS)
     except (OSError, ValueError):
         return False
 

@@ -6,7 +6,7 @@ All checks are functions without side effects; the only I/O is the read-only res
 [INPUT]
 - approval_reason::ApprovalReasonCode, CodedReason (POS: tags each decision that waits for a human with a stable code)
 - command_rules::COMMAND_BEARING_PERMISSIONS, command_text (POS: the permission types whose tool input carries command text, and the text the tool runs)
-- path_security (POS: protected-file, sensitive-file, canonical-path containment, network-path and segment-limit predicates, and the file a typed path opens)
+- path_security (POS: protected-file, sensitive-file, canonical-path containment, deny form, network-path and segment-limit predicates, and the file a typed path opens)
 - types::PathPolicy, PermissionAction (POS: the path zones and the verdict vocabulary)
 - observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
@@ -35,6 +35,7 @@ from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.path_security import (
     MAX_PATH_SEGMENTS,
+    deny_form,
     exceeds_path_segment_limit,
     is_canonical_subpath,
     is_executable_git_metadata_file,
@@ -66,7 +67,8 @@ def check_path_policy(
 ) -> tuple[PermissionAction, str]:
     """Evaluate a file path against the PathPolicy.
 
-    Returns (DENY, reason) if blocked by forbidden paths, or if the typed text names more than
+    Returns (DENY, reason) if blocked by forbidden paths (read in the deny form: ``~/.SSH`` is a forbidden ``~/.ssh``
+    where the volume ignores case), or if the typed text names more than
     ``MAX_PATH_SEGMENTS`` segments (a CPU guard, decided on the text before anything is resolved: resolving a path costs
     time in proportion to its segments), or if the path is spelled as a network share or NT
     namespace (decided on the text, before the path is normalised: opening such a path on Windows connects to the
@@ -96,8 +98,11 @@ def check_path_policy(
         # ``!r`` keeps the reason encodable: the text holds a NUL byte or a lone surrogate.
         return PermissionAction.DENY, f"Path cannot be resolved: {raw_path!r}"
 
+    # A forbidden zone refuses, so both sides are read in the deny form: ``~/.SSH`` is ``~/.ssh`` on a volume that
+    # ignores case. The zones that allow (access roots, workspace) compare exactly.
+    refusal_form = deny_form(normalized)
     for fp in policy.forbidden_paths:
-        if is_canonical_subpath(normalized, _normalize_path(fp)):
+        if is_canonical_subpath(refusal_form, deny_form(_normalize_path(fp))):
             return PermissionAction.DENY, f"Path in forbidden zone: {raw_path}"
 
     matched_writable = False
