@@ -1,4 +1,4 @@
-"""Bounded replace: a long text is cut into overlapping chunks and a match is replaced once, whole."""
+"""Bounded replace: a long text is cut into overlapping chunks and a match up to the overlap is replaced once, whole."""
 
 from __future__ import annotations
 
@@ -34,3 +34,18 @@ class TestAMatchAtTheEndOfAChunk:
         offset = _REDACT_REGEX_CHUNK_SIZE + 100
         text = "." * offset + _SECRET + "." * (_TEXT_LENGTH - offset - len(_SECRET))
         assert _replace_pattern_bounded(text, pattern, "X").count("X") == 1
+
+
+class TestAMatchAsLongAsTheOverlap:
+    """A chunk sees `_CHUNK_OVERLAP` characters past its end, so a match that long lies whole in one chunk wherever it starts."""
+
+    @pytest.mark.parametrize(
+        "offset",
+        [0, 8_191, _REDACT_REGEX_CHUNK_SIZE - 1, _REDACT_REGEX_CHUNK_SIZE, 2 * _REDACT_REGEX_CHUNK_SIZE - 1],
+    )
+    def test_the_whole_match_is_replaced(self, offset: int) -> None:
+        matched = "<" + "a" * (_CHUNK_OVERLAP - 2) + ">"
+        rest = _TEXT_LENGTH - offset - len(matched)
+        text = "." * offset + matched + "." * rest
+
+        assert _replace_pattern_bounded(text, re.compile(r"<a+>"), "X") == "." * offset + "X" + "." * rest
