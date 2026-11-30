@@ -1049,6 +1049,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/agent/mcp_e2e_goodhart.py` | 辅助 | MCP E2E Goodhart 锚点：skill/PTC/get_tickets deliver 断言 |
 | `api/agent/mcp_e2e_stream.py` | 辅助 | MCP E2E SSE runner：`run_mcp_agent_stream`、approval resume、iteration_limit 旗标 |
 | `benchmarks/bench_mcp_ptc_vs_direct.py` | 基准 | MCP PTC vs 直连 token/延迟对比；凭据仅来自 `.env.test` |
+| `benchmarks/bench_e2ee_push.py` | 基准 | E2EE 给流式事件加的代价：真实中间件与握手下的推送延迟、一个事件的 CPU 与线上大小（有无 E2EE 对比），封好的流须能打开为所发事件、线上不得有明文，数字见 `app/remote_access/e2ee/_ARCH.md` 的「实测开销」；冒烟测试 `remote_access/test_e2ee_push_benchmark.py` |
 | `fixtures/cp_proxy_signature_contract.json` | 辅助 | 控制服务反向代理 HMAC 契约向量（server 侧自包含） |
 | `../scripts/dev/run_tests_low_memory.sh` | 辅助 | 本地低内存 pytest 入口（`-n0`，可选 `PYTEST_XDIST_WORKERS=N`；worker 数被 `pyproject.toml` 的 `--maxprocesses` 封顶，要更多须加 `--maxprocesses=M`） |
 | `../scripts/dev/profile_test_memory.py` | 辅助 | 按 test 文件采样 peak RSS，定位高内存用例 |
