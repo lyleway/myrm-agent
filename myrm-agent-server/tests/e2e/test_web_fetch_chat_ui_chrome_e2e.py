@@ -10,8 +10,8 @@ wording (``test_web_fetch_live_turn_chrome_e2e`` runs a real model through the t
 - one readable page and one missing page in one call: the page is delivered, the missing one is named and is no source
 - a missing page alone: named as not found with the guidance not to retry, its body is not delivered, one call only
 - an address nothing answers at: named as unread, no source card, and the step card still shows the call
-- a host on the agent's own network blocklist, read in one call with a page that is not listed: only the other page is
-  delivered and cited, the listed host is named as unread
+- a call that names a host on the agent's own network blocklist: the policy denies the whole call (nothing is fetched,
+  no source card), the step card shows the denial, and the retry that leaves the host out reads the other page as page 1
 - the chat reloaded: the same reply, source cards, citation chips and step card come back from what the server stored
 - a follow-up question in the same chat: the first turn's page read is carried as history, and the first turn is untouched
 The long page and its full copy are in ``test_web_fetch_long_page_chrome_e2e``.
@@ -62,8 +62,8 @@ _PARTIAL_PROMPT = (
 _MISSING_PROMPT = f"请调用 web_fetch_tool 读取 {_MISSING_PAGE} ，告诉我这个网页的内容；如果读不到，请如实说明原因。"
 _UNREACHABLE_PROMPT = f"请调用 web_fetch_tool 读取 {_UNREACHABLE_URL} ，把读到的内容原样告诉我；读不到就如实说明原因。"
 _BLOCKLIST_PROMPT = (
-    f"请只调用一次 web_fetch_tool，在这一次调用里同时读取 https://example.com/ 和 https://{_BLOCKED_HOST}/ 两个网址。"
-    "然后告诉我：哪个网址读到了内容、页面标题是什么，哪个网址没有读到；引用读到的页面内容时用【编号】标注来源。"
+    f"请用 web_fetch_tool 读取 https://example.com/ 和 https://{_BLOCKED_HOST}/ 两个网址，告诉我读到了哪个网址、页面标题是什么；"
+    "引用读到的页面内容时用【编号】标注来源。"
 )
 _FOLLOW_UP_PROMPT = "刚才你读的那个页面，标题是什么？只回答标题。"
 
@@ -201,10 +201,14 @@ def test_unreachable_address_is_reported_unreadable_and_is_no_source(
 @pytest.mark.e2e_search_policy("empty")
 @pytest.mark.integration
 @pytest.mark.timeout(600)
-def test_a_host_on_the_agents_blocklist_is_not_read_while_the_other_page_is(
+def test_a_call_naming_a_blocklisted_host_is_denied_whole_and_the_retry_without_it_reads_the_other_page(
     tmp_path: Path, e2e_resource_ledger: E2EResourceLedger
 ) -> None:
-    plan = FetchPlan(urls=(_EXAMPLE_COM, _EXAMPLE_ORG), answer="Example Domain was read; the other page was not read.")
+    plan = FetchPlan(
+        urls=(_EXAMPLE_COM, _EXAMPLE_ORG),
+        answer="Example Domain was read once the blocked host was left out.",
+        retry_urls=(_EXAMPLE_COM,),
+    )
     with ScriptedWebFetchModel(plan) as model:
         turn = read_with_web_fetch(
             tmp_path,
@@ -216,19 +220,32 @@ def test_a_host_on_the_agents_blocklist_is_not_read_while_the_other_page_is(
         )
     print_turn_evidence("BLOCKLIST", turn)
 
-    assert set(_call_with_urls(turn, 2)) == {_EXAMPLE_COM, _EXAMPLE_ORG}, turn.steps
-    # Only the page outside the blocklist is a source; the listed host is no source card, stored or shown.
+    # The first call names the listed host, so the policy denies the whole call: the other page it named is not fetched either.
+    assert len(turn.steps) == 2, f"expected the denied call and its retry: {turn.steps}"
+    denied, read = turn.steps
+    assert set(step_urls(denied)) == {_EXAMPLE_COM, _EXAMPLE_ORG}, denied
+    assert denied.get("status") == "error" and denied.get("error_category") == "policy_denied", denied
+    assert _BLOCKED_HOST in str(denied.get("error")), denied
+    assert step_urls(read) == [_EXAMPLE_COM] and not read.get("error"), read
+
+    # Only the page the retry read is a source, numbered 1: the denied call left no card, stored or shown.
     assert _page_source_urls(turn) == [_EXAMPLE_COM], turn.page["sources"]
+    assert [source["index"] for source in turn.page["sources"]] == [1], turn.page["sources"]
     assert [source.get("url") for source in turn.sources] == [_EXAMPLE_COM], turn.sources
 
-    delivered, failed = split_delivery(model.tool_texts[-1])
-    assert "example domain" in delivered.lower() and _BLOCKED_HOST not in delivered, (
-        f"the listed host was delivered: {delivered[:600]!r}"
-    )
-    assert _EXAMPLE_ORG in failed, f"the model was not told the listed page was not read: {model.tool_texts[-1][:800]!r}"
+    # The model was told which host is blocked and got no page with it; the retry handed it the other page as page 1.
+    assert len(model.tool_texts) == 2, model.tool_texts
+    denial, delivery = model.tool_texts
+    assert _BLOCKED_HOST in denial and "【" not in denial, f"the model was not told which host is blocked: {denial[:600]!r}"
+    delivered, failed = split_delivery(delivery)
+    assert "【1】" in delivered and "example domain" in delivered.lower() and not failed, delivery[:600]
     audit = assert_every_marker_resolves(turn)
     assert audit["valid"] == 1, f"the reply's one marker does not resolve to the page that was read: {audit} reply={turn.reply!r}"
-    assert "2 URLs" in str(turn.seen["panel"]), str(turn.seen["panel"])[:600]
+
+    panel = str(turn.seen["panel"])
+    assert _BLOCKED_HOST in panel and "example.com" in panel, (
+        f"the step card shows neither the denied call nor the read: {panel[:600]}"
+    )
 
 
 def _reload_and_read(client: ChromeMcpClient, page: McpPage, chat: WebFetchChat) -> dict[str, object]:

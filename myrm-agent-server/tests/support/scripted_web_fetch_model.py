@@ -5,7 +5,8 @@
 - tests.support.test_secrets::effective_test_secrets (POS: a non-empty process-environment value wins over ``.env.test``)
 
 [OUTPUT]
-- FetchPlan: the pages one node's model reads, the words of its answer, and the follow-up it answers from history
+- FetchPlan: the pages one node's model reads, the pages it reads again when none came back, the words of its answer,
+  and the follow-up it answers from history
 - ScriptedWebFetchModel: that model behind a localhost endpoint, and the model every LIVE seeding of that process picks
   while it is open; ``tool_texts`` and ``tool_texts_before`` are what the tool returned to it, the model-facing contract
   the UI nodes assert beside what the page shows
@@ -38,6 +39,8 @@ class FetchPlan:
 
     urls: tuple[str, ...]
     answer: str
+    # What a model does when its one read delivered no page (a denied or failed call): read these in a second call.
+    retry_urls: tuple[str, ...] = ()
     # (words of a later question, the answer to give to it from the conversation alone)
     follow_up: tuple[str, str] | None = None
 
@@ -94,8 +97,12 @@ class ScriptedWebFetchModel:
             return Reply(text=self._plan.follow_up[1])
         returned = _tool_texts(request)
         if not returned:
-            return Reply(
-                tool_name=WEB_FETCH_TOOL, tool_args={"urls": list(self._plan.urls), "reason": "Read the pages you named."}
-            )
+            return self._read(self._plan.urls)
+        if self._plan.retry_urls and len(returned) == 1 and not _MARKER.search(returned[0]):
+            return self._read(self._plan.retry_urls)
         numbers = sorted({int(number) for text in returned for number in _MARKER.findall(text)})
         return Reply(text=" ".join([self._plan.answer, *(f"【{number}】" for number in numbers)]))
+
+    @staticmethod
+    def _read(urls: tuple[str, ...]) -> Reply:
+        return Reply(tool_name=WEB_FETCH_TOOL, tool_args={"urls": list(urls), "reason": "Read the pages you named."})

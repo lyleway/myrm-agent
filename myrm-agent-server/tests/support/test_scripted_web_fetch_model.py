@@ -1,4 +1,4 @@
-"""The scripted web_fetch model: it reads the planned pages once, cites the pages that came back, and answers a follow-up from history."""
+"""The scripted web_fetch model: it reads the planned pages, cites the pages that came back, reads again when none came back, and answers a follow-up from history."""
 
 from __future__ import annotations
 
@@ -55,6 +55,28 @@ def test_a_read_that_delivered_no_page_cites_nothing() -> None:
         message = _ask(model, [{"role": "user", "content": "read"}, _CALL, {"role": "tool", "content": failed}])
 
     assert message["content"] == _PLAN.answer
+
+
+def test_a_read_that_delivered_no_page_is_read_again_once_with_the_retry_urls() -> None:
+    plan = FetchPlan(urls=_PLAN.urls, answer="Read.", retry_urls=("https://example.com/",))
+    denied = "Tool execution denied by security policy: Domain 'example.org' is blocked by policy"
+    first = [{"role": "user", "content": "read"}, _CALL, {"role": "tool", "content": denied}]
+    with ScriptedWebFetchModel(plan) as model:
+        retried = _ask(model, first)
+        answered = _ask(model, [*first, _CALL, {"role": "tool", "content": _PAGES}])
+
+    (call,) = retried["tool_calls"]
+    assert json.loads(call["function"]["arguments"])["urls"] == ["https://example.com/"]
+    assert answered["content"] == "Read. 【1】 【2】"
+
+
+def test_a_read_that_delivered_pages_is_not_read_again_even_when_a_retry_is_planned() -> None:
+    plan = FetchPlan(urls=_PLAN.urls, answer="Read.", retry_urls=("https://example.com/",))
+    with ScriptedWebFetchModel(plan) as model:
+        message = _ask(model, [{"role": "user", "content": "read"}, _CALL, {"role": "tool", "content": _PAGES}])
+
+    assert message["content"] == "Read. 【1】 【2】"
+    assert "tool_calls" not in message
 
 
 def test_a_follow_up_is_answered_from_history_without_another_read() -> None:
