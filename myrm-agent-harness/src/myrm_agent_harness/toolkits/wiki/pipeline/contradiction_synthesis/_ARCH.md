@@ -16,10 +16,11 @@ comparison pages through the existing HITL pending queue.
 | detector.py | Core | Structured LLM conflict verdict — parsed via `parse_llm_json_object` (robust against fences, prose, bare control chars, trailing commas) | ✅ |
 | writer.py | Core | Evolution page markdown + metadata (`Comparisons/.../Evolution`); CJK topic → Chinese body | ✅ |
 | backlink.py | Core | Post-approve timeline backlinks on linked concepts | ✅ |
-| service.py | Core | `run_contradiction_synthesis_pass` orchestrator | ✅ |
+| service.py | Core | `run_contradiction_synthesis_pass` orchestrator; each staged page is bound to the page its path holds when it is staged | ✅ |
 
 ## Key Dependencies
 
 - `pipeline/pending.py` — HITL staging
+- `pipeline/publication/draft_base.py` — the page fingerprint a staged page is bound to
 - `toolkits/wiki/core/canonical_registry.py` — pairing signals
 - Replaces dead `maintenance/linter._check_consistency` path

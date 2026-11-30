@@ -23,6 +23,7 @@ from myrm_agent_harness.agent.middlewares.terminal_errors import (
     register_terminal_error,
 )
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
+    AllQueriesFailedError,
     ErrorContext,
     SearchAPIError,
     SearchConfigError,
@@ -65,6 +66,34 @@ class TestClassifyTerminalError:
 
     def test_search_api_no_status_not_classified(self) -> None:
         err = SearchAPIError("Search provider chain is empty")
+        assert classify_terminal_error(err) is None
+
+    @pytest.mark.parametrize(
+        "context",
+        [
+            ErrorContext(query="q", status_code=401, error_code="SearchAPIError"),
+            ErrorContext(query="q", status_code=403, error_code="SearchAPIError"),
+            ErrorContext(query="q", error_code="SearchConfigError"),
+        ],
+        ids=["401", "403", "missing_key"],
+    )
+    def test_a_search_that_ended_on_a_credential_or_configuration_failure_is_classified(
+        self, context: ErrorContext
+    ) -> None:
+        err = AllQueriesFailedError("Web search failed", primary_context=context)
+        assert classify_terminal_error(err) == CONFIG_OR_AUTH_SEARCH
+
+    @pytest.mark.parametrize(
+        "context",
+        [
+            ErrorContext(query="q", status_code=500, error_code="SearchAPIError"),
+            ErrorContext(query="q", error_code="TimeoutError", retryable=True),
+            None,
+        ],
+        ids=["500", "timeout", "no_context"],
+    )
+    def test_a_search_that_ended_on_an_outage_is_not_classified(self, context: ErrorContext | None) -> None:
+        err = AllQueriesFailedError("Web search failed", primary_context=context)
         assert classify_terminal_error(err) is None
 
     def test_browser_launch_error_classified_as_browser_family(self) -> None:
@@ -159,8 +188,14 @@ class TestRegisterConfigOrAuthError:
                 SearchAPIError("Invalid API key", context=ErrorContext(query="q", status_code=401, error_code="E")),
                 CONFIG_OR_AUTH_SEARCH,
             ),
+            (
+                AllQueriesFailedError(
+                    "Web search failed", primary_context=ErrorContext(query="q", error_code="SearchConfigError")
+                ),
+                CONFIG_OR_AUTH_SEARCH,
+            ),
         ],
-        ids=["search_config", "search_api_401"],
+        ids=["search_config", "search_api_401", "search_aggregate_missing_key"],
     )
     def test_a_typed_failure_registers_its_family(self, error: Exception, family: str) -> None:
         assert register_config_or_auth_error(error, "web_search_tool") == family

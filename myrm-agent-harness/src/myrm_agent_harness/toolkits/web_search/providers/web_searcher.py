@@ -6,7 +6,7 @@ result caching, single-flight coalescing, and conversion to LangChain Documents.
 [INPUT]
 core.config.gateway::ToolGatewayConfig (POS: Tool Gateway configuration, routes third-party tool requests through one gateway)
 web_search.core.common::SearchResult (POS: Unified search result dataclass)
-web_search.core.error_handling::build_search_error_context, is_retryable_search_error (POS: Search error classification)
+web_search.core.error_handling::batch_failure_context, build_search_error_context, is_retryable_search_error (POS: Search error classification)
 web_search.core.exceptions::AllQueriesFailedError, ErrorContext, SearchAPIError (POS: Search exception types)
 web_search.coalescing.search_coalescing::await_coalesced_search, bucket_search_limit, build_search_cache_key (POS: Search cache coalescing)
 web_search.processing._explicit_params::resolve_site_operators, resolve_time_range (POS: Explicit constraint mapper; maps the query's site: operators and the time_range onto the serving provider's own parameters)
@@ -44,6 +44,7 @@ from myrm_agent_harness.toolkits.web_search.coalescing.search_coalescing import 
 )
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
 from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    batch_failure_context,
     build_search_error_context,
     is_retryable_search_error,
 )
@@ -440,17 +441,12 @@ class WebSearcher:
 
         if failed_queries:
             details = [(q, self._extract_key_error(err)) for q, err in failed_queries]
-            primary_ctx = None
-            for _, err in failed_queries:
-                if isinstance(err, SearchAPIError):
-                    primary_ctx = err.context
-                    break
             first_error = failed_queries[0][1]
             key_error = self._extract_key_error(first_error)
             raise AllQueriesFailedError(
                 f"Web search failed: {key_error}",
                 failed_queries=details,
-                primary_context=primary_ctx,
+                primary_context=batch_failure_context(err for _, err in failed_queries),
             )
 
         empty_queries = [q for q, docs, err in results if err is None and not docs]

@@ -22,8 +22,10 @@ from myrm_agent_harness.agent.middlewares._session_context import get_terminal_e
 from myrm_agent_harness.agent.types import EngineParams
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError, BrowserNavigationError
 from myrm_agent_harness.toolkits.web_search.core.exceptions import ErrorContext, SearchAPIError, SearchConfigError
+from myrm_agent_harness.toolkits.web_search.providers.web_searcher import WebSearcher
 from myrm_agent_harness.utils.errors import ToolError
 from tests.support.shipped_graph import shipped_agent, shipped_session
+from tests.toolkits.web_search._fakes import SEARCH_SHAPES, shaped_searcher
 
 SEARCH = "web_search_tool"
 FETCH = "web_fetch_tool"
@@ -53,6 +55,19 @@ def _tool(ran: Ran, name: str, error: Exception | None = None) -> BaseTool:
         ran.names.append(name)
         if error is not None:
             raise error
+        return "fine"
+
+    return probe
+
+
+def _searching_tool(ran: Ran, searcher: WebSearcher) -> BaseTool:
+    """A search tool whose body runs the real engine, so the error it raises is the one the engine ends with."""
+
+    @tool(SEARCH)
+    async def probe(query: str) -> str:
+        """Search through the engine."""
+        ran.names.append(SEARCH)
+        await searcher.multi_query_parallel_search([query], 3)
         return "fine"
 
     return probe
@@ -88,6 +103,23 @@ async def test_a_search_config_error_circuit_breaks_the_next_search_call(engine:
     script = [_call(1, SEARCH), _call(2, SEARCH), AIMessage(content="done")]
 
     messages = await _run(script, [_tool(ran, SEARCH, error)], engine)
+
+    assert ran.names == [SEARCH]
+    assert get_terminal_errors().get_all() == {"config_or_auth:search"}
+    assert "Circuit breaker active for search tools" in str(messages["call_2"].content)
+
+
+@BOTH_CHAINS
+@SEARCH_SHAPES
+async def test_a_search_without_a_key_circuit_breaks_the_next_search_call_in_every_shape(
+    engine: EngineParams, hops: int, chained: bool
+) -> None:
+    """The error is the one the real engine ends with, whether one provider, a chain of one or a chain of two failed."""
+    ran = Ran()
+    searcher = shaped_searcher(hops, chained=chained, key=None)
+    script = [_call(1, SEARCH), _call(2, SEARCH), AIMessage(content="done")]
+
+    messages = await _run(script, [_searching_tool(ran, searcher)], engine)
 
     assert ran.names == [SEARCH]
     assert get_terminal_errors().get_all() == {"config_or_auth:search"}

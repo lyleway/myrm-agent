@@ -19,6 +19,7 @@ from myrm_agent_harness.toolkits.wiki.pipeline.publication import (
     ArticlePublishOutcome,
     ConceptPathMapping,
     publish_concept_article,
+    read_page_fingerprint,
     reindex_concepts_after_move,
 )
 from myrm_agent_harness.toolkits.wiki.retrieval.indexer import WikiIndexer
@@ -137,12 +138,20 @@ async def test_stage_pending_demotes_stale_published(wiki_structure: WikiStructu
 
     pending_mgr = WikiPendingEditsManager(wiki_structure, indexer)
     proposed = "---\ntype: concept\nsources:\n  - notes.md\n---\n\n## Compiled Truth\nBudget 50M.\n"
-    await pending_mgr.stage_pending_edit("Team/Budget", proposed, source_files=["notes.md"])
+    await pending_mgr.stage_pending_edit(
+        "Team/Budget",
+        proposed,
+        base_fingerprint=read_page_fingerprint(wiki_structure, "Team/Budget"),
+        source_files=["notes.md"],
+    )
 
     saved = article_path.read_text(encoding="utf-8")
     metadata, _body = parse_frontmatter(saved)
     assert metadata[PUBLISH_STATUS_KEY] == WikiPublishStatus.DRAFT.value
     assert await indexer.search("Budget 100M", limit=5) == []
+    # The demotion is the draft's own rewrite of its page: the draft stays bound to the page it left behind.
+    [edit] = pending_mgr.get_pending_edits()
+    assert edit["base_fingerprint"] == read_page_fingerprint(wiki_structure, "Team/Budget")
 
 
 @pytest.mark.asyncio

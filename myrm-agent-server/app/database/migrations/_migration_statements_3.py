@@ -209,4 +209,7 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The busy-input mode an agent asks of the chat composer (see Agent.busy_input_mode); NULL keeps the composer default.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE agents ADD COLUMN busy_input_mode VARCHAR(16)",
+    # The standing permission rules of a chat (see Chat.external_agent_permission_rules); a chat made before it has none.
+    # New DBs get the column from create_all; this append-only ALTER covers existing databases.
+    "ALTER TABLE chats ADD COLUMN external_agent_permission_rules JSON",
 ]

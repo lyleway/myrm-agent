@@ -2952,6 +2952,15 @@
       "copyPath": "Copy path",
       "copied": "Path copied"
     },
+    "externalAgentRules": {
+      "label": "Allowed without asking",
+      "execute": "{agent}: {command}",
+      "edit": "{agent}: edit files in {folders}",
+      "until": "Until {time}",
+      "revoke": "Take back",
+      "revokeAll": "Take all back",
+      "revokeFailed": "Could not take that permission back. Please try again."
+    },
     "planConfirmation": {
       "title": "Research Plan",
       "badge": "Review before executing",
@@ -9743,7 +9752,17 @@
       "paths": "Files",
       "workspace": "Workspace",
       "details": "What the agent passed along",
-      "refuseHint": "If you refuse, agents that accept a reason (Claude Code does) get your comment; the others only learn that you refused."
+      "refuseHint": "If you refuse, agents that accept a reason (Claude Code does) get your comment; the others only learn that you refused.",
+      "rule": {
+        "title": "Always allow this in this chat?",
+        "executeIntro": "{agent} will run exactly this command without asking:",
+        "editIntro": "{agent} will change files in these folders without asking:",
+        "limitExecute": "Only this exact command. A longer or different one is asked about again. What it does can still change if the files it runs change.",
+        "limitEdit": "Never deleting or moving files, running programs, or changing settings, hook, workflow or build files.",
+        "limitScope": "Only in this chat and only for {agent}. It lasts {hours, plural, one {# hour} other {# hours}}, or until you take it back.",
+        "confirm": "Always allow",
+        "remote": "A standing permission can only be given from the device this app runs on. You can still allow this once."
+      }
     },
     "payloadData": "Payload Data",
     "commentsOptional": "Comments (optional)",
@@ -17407,6 +17426,7 @@
         "approveFailed": "Failed to approve edit",
         "approveTypeRequired": "Add a valid page type in the note header before approving",
         "approveStaleSources": "Source files changed — recompile Wiki before approving this draft",
+        "approvePageChanged": "This page was edited after the draft was written — regenerate the draft before approving",
         "rejectFailed": "Failed to reject edit",
         "importFailed": "Failed to import documents"
       },

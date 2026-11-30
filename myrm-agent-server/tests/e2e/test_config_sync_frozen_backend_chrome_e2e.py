@@ -71,6 +71,6 @@ def test_a_frozen_backend_has_the_write_cancelled_at_its_deadline_and_the_edit_l
             card,
             {
                 "frozen_backend": lambda: _phase_frozen_backend(card),
-                "healthy_again": lambda: one_answered_write(card, run_marker("e")),
+                "healthy_again": lambda: one_answered_write(card, run_marker("z2")),
             },
         )

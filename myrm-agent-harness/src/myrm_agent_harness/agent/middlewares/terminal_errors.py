@@ -3,7 +3,8 @@
 [INPUT]
 - agent.middlewares._session_context::get_terminal_errors (POS: Middleware session context; the run's registry of errors no retry can fix)
 - toolkits.browser.exceptions::BrowserLaunchError (POS: Browser tool exceptions)
-- toolkits.web_search.core.exceptions::SearchAPIError, SearchConfigError (POS: Structured config/auth search errors for terminal classification)
+- toolkits.web_search.core.error_handling::failure_context, is_config_or_auth_context (POS: Search error classification; reads the context a search failure carries)
+- toolkits.web_search.core.exceptions::SearchConfigError (POS: Structured config/auth search errors for terminal classification)
 - utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
 [OUTPUT]
@@ -25,7 +26,8 @@ from __future__ import annotations
 
 from myrm_agent_harness.agent.middlewares._session_context import get_terminal_errors
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError, SearchConfigError
+from myrm_agent_harness.toolkits.web_search.core.error_handling import failure_context, is_config_or_auth_context
+from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError
 from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -50,20 +52,16 @@ def classify_terminal_error(e: Exception) -> str | None:
 
     These errors are structurally distinct from retryable failures:
     - ``SearchConfigError`` — missing/invalid provider configuration (no API key).
-    - ``SearchAPIError`` with HTTP 401/403 — provider rejects credentials.
+    - A search failure whose context records HTTP 401/403 or a configuration error — the provider rejects the
+      credentials, or none was set. The failure is a provider's ``SearchAPIError``, or the ``AllQueriesFailedError`` a
+      chain or a batch of queries ends with, which carries the context that decided it.
     - ``BrowserLaunchError`` — browser environment is broken and cannot be fixed by retrying.
 
     The returned category is scoped to the tool family (``:search`` / ``:browser``) so the circuit breaker only blocks
     tools of the same family, never unrelated network tooling.
     """
-    if isinstance(e, SearchConfigError):
+    if isinstance(e, SearchConfigError) or is_config_or_auth_context(failure_context(e)):
         return _CONFIG_OR_AUTH_FAMILY_SEARCH
-
-    if isinstance(e, SearchAPIError):
-        ctx = getattr(e, "context", None)
-        status_code = getattr(ctx, "status_code", None)
-        if isinstance(status_code, int) and status_code in (401, 403):
-            return _CONFIG_OR_AUTH_FAMILY_SEARCH
 
     if isinstance(e, BrowserLaunchError):
         return _CONFIG_OR_AUTH_FAMILY_BROWSER

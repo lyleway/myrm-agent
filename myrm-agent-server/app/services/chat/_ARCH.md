@@ -155,6 +155,7 @@ Chat 表新增多个字段用于支撑高级功能：
 | `ephemeral_subagents` | JSON | JIT 虚拟团队名册（用于会话恢复与子 Agent 隔离） |
 | `session_loaded_skill_names` | JSON | 会话级已加载技能名 SSOT（压缩/历史裁剪后仍可用于 rehydrate） |
 | `external_cli_sessions` | JSON | 外部 CLI Agent 的原生会话 id（`{session_id: {cli_session_id, cwd}}`），服务重启后 `--resume` 续接同一外部对话；无痕 chat 不写，fork 不继承，上下文 flush 在同一事务置空 |
+| `external_agent_permission_rules` | JSON | 聊天里外部 Agent 的常驻权限规则（人批准某个请求时顺带选了「始终允许」；每条含 `id` / `agent` / `kind` / `label` / `created_at` / `expires_at` 与 `execute` 的 `key` 或 `edit` 的 `roots`），存活 8 小时、最多 50 条、同一件事再批准只续期；无痕 chat 不写，fork 与存档恢复不继承，上下文 flush 不清；只由 `permission_rules/store.py` 经 `ChatPermissionRuleRepository` 读写 |
 | `total_calls`, `total_tokens`, `total_usd` | Int/Float | O(1) 性能的 BYOK 大盘资源用量缓存，由 assistant 消息落库及轮次突变（retry/undo/truncate/rewind/regenerate/sibling 切换）时旁路重建（消息级 `tokenEconomics` 快照求和，覆盖式写，幂等且崩溃自愈）更新 |
 | `deleted_at` | DateTime(nullable) | 软删除时间戳。NULL=活跃，非NULL=已移入回收站。30天后由 `_db_maintenance_job` 自动永久删除 |
 | `share_revoked_at` | DateTime(nullable) | 对话分享撤回时间戳。非NULL时所有 HMAC token 即使未过期也拒绝访问 |

@@ -81,7 +81,7 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 | `WebSearchError` | Error + Hint |
 | `SearchAPIError` | Error + Error Code + HTTP Status + retryable hint + query + response snippet |
 | `SearchConfigError` | Error + config_key + configuration hint |
-| `AllQueriesFailedError` | Error + retryable hint + failed queries list |
+| `AllQueriesFailedError` | Error + Error Code + retryable hint (from the context that decided the search) + failed queries list |
 
 ---
 
@@ -133,7 +133,7 @@ WebSearchError
 └── AllQueriesFailedError（含 failed_queries 列表 + primary_context）
 ```
 
-- **特点**：`SearchAPIError` 通过 `ErrorContext.retryable` 告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情
+- **特点**：`SearchAPIError` 通过 `ErrorContext.retryable` 告知 LLM 是否可重试，`AllQueriesFailedError` 列出所有失败查询的详情，其 `primary_context` 是决定这次搜索结局的那次失败：凭证被拒或配置缺失时就是它（链上每一跳都被拒才算定论），熔断器据此识别无法靠重试修好的搜索失败
 
 ### 4. Sandbox ExecutionHelper
 

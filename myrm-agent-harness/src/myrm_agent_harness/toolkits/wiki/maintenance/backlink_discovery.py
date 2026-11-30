@@ -11,7 +11,8 @@
 - ..core.structure::WikiStructure (POS: Wiki file system abstraction layer)
 - .ai_calls::AiCalls, MaintainStoppedError (POS: the run's model calls: counted, and ended when the host stops the run)
 - .progress::MaintainPhase, MaintainProgressCallback, report_progress (POS: observer of how far the LLM phases are)
-- ..pipeline.publication::publish_concept_article (POS: single validated write + index path for concept articles)
+- ..pipeline.pending::WikiPendingEditsManager (POS: drafts pending for a page stay bound to it across the added links)
+- ..pipeline.publication::fingerprint_page_text, publish_concept_article, read_page_fingerprint (POS: single validated write + index path for concept articles; page fingerprints the drafts are bound to)
 - ..retrieval.indexer::WikiIndexer (POS: wiki FTS5 + vector index and graph edges)
 - utils.chat_utils::extract_answer_text (POS: LLM 响应答案提取)
 - utils.json_parsing::parse_llm_json_list (POS: robust JSON array extraction from LLM output)
@@ -26,7 +27,8 @@ Wiki cross-reference discovery. Asks the LLM which existing concepts an article 
 adds the valid, not yet linked ones to its Related Concepts section, keeping LLM link enrichment apart
 from WikiLinter's health checks. Every run asks about the next batch of published local articles,
 so the whole vault is covered over successive runs; drafts, blocked pages, templates and mounted
-public wikis are neither rewritten nor offered as link targets.
+public wikis are neither rewritten nor offered as link targets. A page that gains links keeps the
+drafts pending for it approvable: they are re-bound to the page the links produced.
 """
 
 from __future__ import annotations
@@ -52,9 +54,12 @@ from myrm_agent_harness.toolkits.wiki.maintenance.progress import (
     MaintainProgressCallback,
     report_progress,
 )
+from myrm_agent_harness.toolkits.wiki.pipeline.pending import WikiPendingEditsManager
 from myrm_agent_harness.toolkits.wiki.pipeline.publication import (
     ArticlePublishOutcome,
+    fingerprint_page_text,
     publish_concept_article,
+    read_page_fingerprint,
 )
 from myrm_agent_harness.utils.chat_utils import extract_answer_text
 from myrm_agent_harness.utils.json_parsing import parse_llm_json_list
@@ -272,5 +277,9 @@ class BacklinkDiscoveryMixin:
         outcome = await publish_concept_article(self._structure, self._indexer, key, merged)
         if outcome is not ArticlePublishOutcome.PUBLISHED:
             return 0
+        # The links are no edit of what the page says: a draft written against the page before them stays bound to it.
+        WikiPendingEditsManager(self._structure, self._indexer).rebind_pending_base(
+            key, previous=fingerprint_page_text(content), current=read_page_fingerprint(self._structure, key)
+        )
         logger.info(f"LLM discovered {added} link(s) from {key}: {', '.join(targets)}")
         return added

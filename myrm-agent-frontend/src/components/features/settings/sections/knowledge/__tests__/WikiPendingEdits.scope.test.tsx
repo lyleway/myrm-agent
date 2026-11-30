@@ -371,4 +371,41 @@ describe('WikiPendingEdits agent scope reload', () => {
     // Stale approval must not trigger an offset-0 refresh.
     expect(getPendingEditsMock).toHaveBeenCalledTimes(1);
   });
+
+  it('tells the user to regenerate and skips refresh when approve hits stale_base', async () => {
+    getPendingEditsMock.mockImplementation(() =>
+      Promise.resolve({
+        stats: { pending: 1 },
+        pending_edits: [
+          {
+            id: 1,
+            concept_name: 'Edited Page Draft',
+            proposed_content: 'draft',
+            status: 'pending',
+            created_at: '2026-07-29T00:00:00.000Z',
+            updated_at: '2026-07-29T00:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    // The `@/lib/api` mock above keeps only the message, so status and business code are set on the instance.
+    approveEditMock.mockRejectedValue(
+      Object.assign(new ApiError('page changed since draft'), { code: 409, businessCode: 'stale_base' }),
+    );
+
+    render(<WikiPendingEdits agentScopeId="agent-a" scopeLabel="Agent A" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Edited Page Draft')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('pendingEdits.approve'));
+
+    await waitFor(() => {
+      expect(toastErrorSpy).toHaveBeenCalledWith('errors.approvePageChanged');
+    });
+    expect(toastErrorSpy).not.toHaveBeenCalledWith('errors.approveFailed');
+    // The draft is still pending, so the refused approval leaves the list as loaded.
+    expect(getPendingEditsMock).toHaveBeenCalledTimes(1);
+  });
 });

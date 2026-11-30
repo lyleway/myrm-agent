@@ -4,6 +4,7 @@
  */
 import type { ReactElement } from 'react';
 import type { AllowAlwaysDuration, AllowAlwaysScope } from '@/lib/approval/allowAlwaysScope';
+import type { RuleOffer } from '@/lib/approval/externalAgentPermission';
 
 type TranslationValues = Record<string, string | number>;
 
@@ -188,6 +189,35 @@ export const allowAlwaysDialogModule = {
       </button>
       <button type="button" onClick={() => props.onOpenChange(false)}>
         close dialog
+      </button>
+    </div>
+  ),
+};
+
+interface RuleDialogStubProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  agent: string;
+  offer: RuleOffer;
+  onConfirm: () => void;
+  isLoading: boolean;
+}
+
+/** Reports what the card hands the standing-rule dialog; its buttons confirm or close. */
+export const externalAgentRuleDialogModule = {
+  ExternalAgentRuleDialog: (props: RuleDialogStubProps) => (
+    <div
+      data-testid="ExternalAgentRuleDialog"
+      data-open={String(props.open)}
+      data-agent={props.agent}
+      data-offer={JSON.stringify(props.offer)}
+      data-loading={String(props.isLoading)}
+    >
+      <button type="button" onClick={props.onConfirm}>
+        confirm rule
+      </button>
+      <button type="button" onClick={() => props.onOpenChange(false)}>
+        close rule dialog
       </button>
     </div>
   ),

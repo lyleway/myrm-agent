@@ -134,6 +134,7 @@ class VolcengineDoubaoSearch:
                 attempt_index=0,
                 error_code=str(response.status_code),
             )
+            ctx = replace(ctx, status_code=response.status_code)
             raise SearchAPIError(
                 f"Volcengine search failed with HTTP {response.status_code}",
                 context=ctx,

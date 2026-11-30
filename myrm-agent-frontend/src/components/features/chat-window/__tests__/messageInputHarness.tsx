@@ -128,6 +128,7 @@ vi.mock('../../message-input-actions/ProviderLowBalanceWarningHUD', () => ({
 vi.mock('../../message-input-actions/ActiveFilesPanel', () => ({ default: state.stub('ActiveFilesPanel') }));
 vi.mock('../../message-box/ClarificationInput', () => ({ default: state.stub('ClarificationInput') }));
 vi.mock('../SessionAccessRootsBar', () => ({ default: state.stub('SessionAccessRootsBar') }));
+vi.mock('../ExternalAgentRulesBar', () => ({ default: state.stub('ExternalAgentRulesBar') }));
 vi.mock('../ProjectBoundaryBadge', () => ({ default: state.stub('ProjectBoundaryBadge') }));
 vi.mock('../InputHistoryPopup', () => ({ default: state.stub('InputHistoryPopup') }));
 vi.mock('../RealTimeCostAndCacheHud', () => ({ RealTimeCostAndCacheHud: state.stub('RealTimeCostAndCacheHud') }));

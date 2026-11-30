@@ -48,9 +48,7 @@ async def test_resolve_strips_allow_always_for_destructive_action(client) -> Non
 
         # Verify APPROVAL_RESOLVED event published has allow_always=None
         resolved_events = [
-            call[0][0]
-            for call in mock_publish.call_args_list
-            if call[0][0].event_type == AppEventType.APPROVAL_RESOLVED
+            call[0][0] for call in mock_publish.call_args_list if call[0][0].event_type == AppEventType.APPROVAL_RESOLVED
         ]
         assert len(resolved_events) == 1
         assert resolved_events[0].data.get("allow_always") is None

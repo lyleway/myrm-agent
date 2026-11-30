@@ -1299,7 +1299,7 @@ def test_user():
 
 @pytest.mark.asyncio
 async def test_fork_conversation_does_not_inherit_external_cli_sessions(db_session, test_user, monkeypatch) -> None:
-    """The fork shares the transcript, not the external agent's own conversation: it starts a new one."""
+    """The fork shares the transcript, not the external agent's own conversation nor what the person allowed it in the parent."""
     monkeypatch.setattr(
         "app.services.chat.conversation_fork_manager.get_checkpointer",
         lambda: None,
@@ -1318,6 +1318,7 @@ async def test_fork_conversation_does_not_inherit_external_cli_sessions(db_sessi
             id=chat_id,
             title="Parent",
             external_cli_sessions={f"claude-{chat_id}": {"cli_session_id": "cli-abc", "cwd": "/work"}},
+            external_agent_permission_rules=[{"id": "rule-1", "agent": "claude", "kind": "execute"}],
         )
     )
     now = datetime.now(timezone.utc)
@@ -1339,3 +1340,4 @@ async def test_fork_conversation_does_not_inherit_external_cli_sessions(db_sessi
     assert result.success
     child = (await db_session.execute(select(Chat).where(Chat.id == result.new_chat_id))).scalar_one()
     assert not child.external_cli_sessions
+    assert not child.external_agent_permission_rules
