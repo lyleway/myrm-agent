@@ -64,9 +64,10 @@ _STORED_TURN_TIMEOUT_SEC = 300.0
 _PAGE_SETTLE_TIMEOUT_SEC = 90.0
 _FINISHED_STATUSES = ("complete", "error", "cancelled")
 
-# The row the page's store holds for the newest reply, with the links its rendered reply shows. The reply's own element is
-# the one that carries the message id without being the progress toggle (which carries it too). A reloaded page has no
-# test bridge to ask whether it streams, so only a reply the bridge reports as streaming is not ready.
+# The row the page's store holds for the newest reply, with the links its rendered reply shows. A streamed turn's user
+# message and its reply share one message id, so the id alone also finds the user's row: the reply's elements are those
+# carrying the id that show the words the reply opens with (the progress toggle carries the id too and is left out). A
+# reloaded page has no test bridge to ask whether it streams, so only a reply the bridge reports as streaming is not ready.
 _REPLY_ROW_JS = """(() => {
   const state = window.__myrmChatStore?.getState?.();
   const assistants = (state?.messages ?? []).filter((row) => row.role === 'assistant');
@@ -75,7 +76,8 @@ _REPLY_ROW_JS = """(() => {
   if (!assistant) return { ready: false, reason: 'no-assistant-row', streaming };
   const recorded = assistant.progressSteps?.length ? assistant.progressSteps : (assistant.metadata?.progressSteps ?? []);
   const selector = `[data-message-id="${CSS.escape(String(assistant.messageId))}"]:not([data-testid="progress-steps-toggle"])`;
-  const holder = document.querySelector(selector);
+  const opening = String(assistant.content ?? '').split('【')[0].trim().slice(0, 40);
+  const holders = [...document.querySelectorAll(selector)].filter((el) => (el.innerText ?? '').includes(opening));
   return {
     ready: assistant.loading !== true && streaming !== true && Boolean(assistant.content),
     streaming,
@@ -84,8 +86,11 @@ _REPLY_ROW_JS = """(() => {
     sources: (assistant.sources ?? []).map((s) => ({ index: s.index, url: s.url, title: s.title })),
     citationAudit: assistant.citationAudit ?? null,
     steps: recorded.filter((step) => String(step.step_key ?? '').includes('web_fetch')),
-    links: holder
-      ? [...holder.querySelectorAll('a[href]')].map((a) => ({ href: a.getAttribute('href'), text: (a.textContent ?? '').trim() }))
+    links: holders.length
+      ? [...new Set(holders.flatMap((el) => [...el.querySelectorAll('a[href]')]))].map((a) => ({
+          href: a.getAttribute('href'),
+          text: (a.textContent ?? '').trim(),
+        }))
       : null,
   };
 })()"""

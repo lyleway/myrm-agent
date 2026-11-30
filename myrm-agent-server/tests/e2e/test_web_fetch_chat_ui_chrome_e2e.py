@@ -120,6 +120,10 @@ def test_two_pages_in_one_call_come_back_numbered_and_every_marker_resolves(
     assert audit["valid"] == 2, f"the reply's two markers do not both resolve: {audit} reply={turn.reply!r}"
     chips = citation_chips(turn.page, _page_source_urls(turn))
     assert chips, f"no citation chip is shown for the reply's markers: links={turn.page['links']!r}"
+    assert {str(chip["text"]) for chip in chips} == {"1", "2"} and _hosts([str(chip["href"]) for chip in chips]) == {
+        "example.com",
+        "example.org",
+    }, f"the markers are not the numbered chips of the two pages: {chips!r}"
 
     panel = str(turn.seen["panel"])
     assert "2 URLs" in panel and "example.com" in panel and "example.org" in panel, panel[:600]
