@@ -9,7 +9,9 @@ const mocks = vi.hoisted(() => ({
   getMCPOAuthStatus: vi.fn(),
 }));
 
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
+const stableT = (key: string) => key;
+
+vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useConfigStore', () => ({ default: () => ({}) }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/lib/api', () => ({ BACKEND_BASE_URL: '' }));
