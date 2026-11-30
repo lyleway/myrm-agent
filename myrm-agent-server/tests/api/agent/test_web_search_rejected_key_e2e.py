@@ -2,7 +2,7 @@
 
 [INPUT]
 - POST /api/v1/agents/agent-stream with the BASIC model (POS: the whole server path, real provider calls, the real web_search tool)
-- tests.support.search_provider_standins (POS: a Brave-shaped search API on loopback that refuses the key the user saved)
+- tests.support.search_provider_standins (POS: Brave-shaped search APIs on loopback: one refuses every request the way Brave refuses a key it does not accept, one answers every request with a result)
 
 [OUTPUT]
 - test_a_model_whose_search_key_is_refused_does_not_ask_the_provider_again: the provider is asked once for each question of the model's first search and never after it
