@@ -27,7 +27,7 @@
 | EPHEMERAL | 清空 | 分享链接、中断回合标记、定时任务的在飞标记（`cron_inflight`：标记属于源机器上正在跑的那次运行，带到新机器会在首次启动时凭空记一次中断与一次失败） |
 | 网页无痕会话 | 不进归档：整条会话连同消息、全文索引、回忆索引、只按会话 id 记录的普通表行（`CHAT_BOUND_TABLES`）一并删除（`source = 'web'` 且 `is_incognito = 1`），`checkpoints.db` 里该会话的 checkpoint 线程（含两个别名）同样删除；工具在无痕会话里不受限，它在 `harness/workspaces/chat_<id>/`（含其产物保险库）下写的文件同样不进导出，会话取自导出当下的在线库；无痕会话绑定的上传（sidecar 的 `source_chat_id`）及其 PDF 页图、其会话尚无行或已不存在的绑定上传同样不进导出（判据是会话的实际状态：绑定的会话是归档保留的会话时照常携带；前端切换无痕必然开新会话，绑定不会落在可被关掉的旧会话上）；会话转写导入（`source` 非 web）借用无痕标记只为不进侧栏，是真实数据，照常携带 | 导出、定时备份、导入暂存共用 `scrub_sensitive_surface` 与 `checkpoint_scrub`；工作区文件与绑定上传只在导出端由 `incognito_workspaces` / `incognito_uploads` 筛掉 |
 | 配置审计历史 | 不随主行走的配置行（PORTABLE_SECRET / HOST_BOUND）的历史行随行删除，其余照常携带 | `config_audit_logs` 重复保存过的每个值，键被加密之前写下的明文也在其中；导出、定时备份、导入暂存共用 `scrub_sensitive_surface`，来自旧版本归档的明文历史在导入暂存时同样被删 |
-| 看板任务的完全自主 | 不随归档走：每张卡的 `external_permission_mode` 一律改回 `safe`（先询问），外部 Agent 名照旧 | 完全自主是建卡的人在做出这张卡的那台机器上给的，带到另一台机器会让卡在没人答应的情况下执行命令；导出、定时备份、导入暂存共用 `scrub_sensitive_surface`，没有这一列的旧版本归档照常通过 |
+| 看板任务的完全自主 | 不随归档走：每张卡的 `external_permission_mode` 一律改回 `safe`（先询问），外部 Agent 名照旧 | 完全自主是建卡的人在做出这张卡的那台机器上给的，带到另一台机器会让卡在没人答应的情况下执行命令；导出、定时备份、导入暂存共用 `scrub_sensitive_surface`，没有这一列的旧版本归档照常通过；值不是 `safe` 的一律改回（含空值与手工构造的怪值），导入报告只数值恰为 `allow_all` 的卡（`count_autonomous_tasks`） |
 | IDENTITY | 仅当导入身份 = 导出身份时携带 | `commitments`、技能权限使用日志、产物审计日志 |
 | DERIVED / RUNTIME / LOCAL_HISTORY | 不进归档 | `skill_scans`（旧版本遗留的扫描缓存，已不再写入）、locks、cache、logs、snapshots、`.skills_snapshot.sqlite`（旧版本留在技能目录与项目目录里的技能快照，已不再读写，按文件名识别）、`subagent_checkpoints.sqlite`（按文件名识别：目录由部署决定，内容按任务而非按会话记录，线程重启后不可恢复） |
 | PORTABLE_SECRET | 仅在口令信封下以**原密文**携带（`providers`、`retrieval`、`searchServices`、`mcpServers`、`externalAgents`、`mcpOAuthTokens`、`backupSync`、`voice`） | 导出时用户设置口令；信封只包裹 32 字节配置密钥，归档内无明文；不带口令时这些行被删除并提示重新填写；`backupSync` 存的是远程备份的 WebDAV 密码 / S3 密钥，`voice` 存的是语音识别与语音合成的 API Key；仍是明文的行（迁移尚未封存）即使带口令也不携带 |
@@ -51,7 +51,7 @@
 | `auto_backup/` | 子包 | 本地/桌面定时整实例备份（默认关闭）：复用导出流水线写到用户选择的文件夹、保留最近 N 份、连续失败告警；见 [`auto_backup/_ARCH.md`](auto_backup/_ARCH.md) | ✅ |
 | `uploads.py` | 核心 | 可续传分块上传：固定块大小按偏移写入预分配文件，无拼接与二次拷贝 | ✅ |
 | `import_service.py` | 核心 | 导入 stage / confirm / cancel：完整性、版本闸门、路径白名单、数据库 scrub/graft、用户报告（备份声明的再入凭据不可信：与暂存发现合并后只留已知前缀、限长、限量；声明的“读不到数量”同样只信非负整数并设上限） | ✅ |
-| `stage_db.py` | 核心 | staged data.db 预处理：校验、scrub（同时清理紧邻的 staged `checkpoints.db` 里的无痕线程）、HOST_BOUND 行从 live 库嫁接、定时任务暂停、密钥重加密、摘要 | ✅ |
+| `stage_db.py` | 核心 | staged data.db 预处理：校验、scrub（同时清理紧邻的 staged `checkpoints.db` 里的无痕线程）、HOST_BOUND 行从 live 库嫁接、定时任务暂停、密钥重加密、摘要（含 scrub 之前数出的、带完全自主的看板任务张数，供导入报告提示） | ✅ |
 | `schema_gate.py` | 辅助 | 当前构建可打开的最高 schema 版本，拒绝来自更新版本的库 | ✅ |
 | `restore_points.py` | 核心 | 恢复点（更新前快照等）：在线一致性复制、列表/清理、恢复 = 校验后排队下次启动换入 | ✅ |
 | `promotion_hook.py` | 核心 | 启动前换入：先恢复被中断的换入，再提升 pending marker；一次性 outcome；撤销（回滚到换入前状态） | ✅ |

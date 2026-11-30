@@ -14142,6 +14142,7 @@
       "incomplete": "This backup is incomplete: {count, plural, one {# item couldn't be read when it was made and is not included} other {# items couldn't be read when it was made and are not included}}. Anything it lacks will also be gone from this app after restoring.",
       "replaceWarning": "Restoring replaces what is in this app now with the contents of this backup. You can undo it afterwards.",
       "pausedJobs": "{count, plural, one {# scheduled task is paused until you turn it back on.} other {# scheduled tasks are paused until you turn them back on.}}",
+      "autonomousTasksReset": "{count, plural, one {# board task goes} other {# board tasks go}} back to Ask first, because Full Autonomy is never kept in a backup. Choose it again when you create a task.",
       "missingPaths": "{count, plural, one {# folder or file referenced by your data doesn't exist on this device.} other {# folders or files referenced by your data don't exist on this device.}}",
       "identityDropped": "This backup came from a different account, so account-specific settings are left out.",
       "keysCarried": "Your protected model keys and connections will be restored too.",

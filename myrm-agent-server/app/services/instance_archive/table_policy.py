@@ -13,6 +13,7 @@
 - CONFIG_HISTORY_TABLE: the audit table whose rows repeat the values of config rows
 - scrub_sensitive_surface: web incognito chats, share links, whitelist keys, in-flight work, the history of config rows that do
   not travel as plain data, and the Full Autonomy of board tasks (shared by export and staging)
+- count_autonomous_tasks: the board tasks with Full Autonomy in a copy, counted before the scrub takes it off (the import report)
 - web_incognito_chat_ids: the chats scrub_sensitive_surface removes, for the stores outside data.db that key by chat
 - live_web_incognito_chat_ids: the same chats read from the running instance's database (checkpoints, workspace files)
 - surviving_chat_ids / live_surviving_chat_ids: the chats an archive keeps (all but the web incognito ones), for the file store
@@ -94,6 +95,8 @@ _CHAT_SHARE_COLUMNS = ("share_token_fingerprint", "share_token_expires_at")
 
 # What a board task's external agent may do without asking: chosen by the person on the machine that made the card.
 _TASK_AUTONOMY = ("kanban_tasks", "external_permission_mode")
+_FULL_AUTONOMY = "allow_all"
+_ASK_FIRST = "safe"
 
 # Web incognito chats are promised to vanish once idle, so no archive may outlive them. Transcript imports
 # (source != "web") reuse the flag only to stay out of the sidebar; they are real data and travel.
@@ -245,15 +248,24 @@ def _drop_history_of_rows_that_do_not_travel(conn: sqlite3.Connection, existing:
             conn.execute(f'DELETE FROM "{CONFIG_HISTORY_TABLE}" WHERE config_key = ?', (key,))
 
 
+def count_autonomous_tasks(conn: sqlite3.Connection) -> int:
+    """How many board tasks of this copy have Full Autonomy: the ones the scrub is about to take it off."""
+    table, column = _TASK_AUTONOMY
+    if table not in table_names(conn) or column not in column_names(conn, table):
+        return 0
+    return count_rows(conn, table, where=f" WHERE \"{column}\" = '{_FULL_AUTONOMY}'")
+
+
 def _ask_first_on_every_task(conn: sqlite3.Connection, existing: set[str]) -> None:
     """Take Full Autonomy off every board task.
 
     The person gave it to a task's external agent on the machine that made the card. A task that arrived with it would
-    run commands on this machine with nobody asked, so every task starts over at asking first.
+    run commands on this machine with nobody asked, so every task starts over at asking first. ``IS NOT`` rather than
+    ``!=``: a value the app cannot read (NULL, or anything else a crafted archive holds) is put right as well.
     """
     table, column = _TASK_AUTONOMY
     if table in existing and column in column_names(conn, table):
-        conn.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE "{column}" != ?', ("safe", "safe"))
+        conn.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE "{column}" IS NOT ?', (_ASK_FIRST, _ASK_FIRST))
 
 
 def scrub_sensitive_surface(conn: sqlite3.Connection) -> None:
