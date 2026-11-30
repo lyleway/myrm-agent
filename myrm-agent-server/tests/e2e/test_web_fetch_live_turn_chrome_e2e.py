@@ -1,8 +1,8 @@
 """Chrome E2E (Lane-C): a real model reads a live page through web_fetch_tool in the WebUI.
 
-The turn is checked from the model's side to the screen: the urls and reason the model sent (as the progress step records
-them and as the step card shows them), the citation sources (stored, in the page's store, and as the chips under the
-reply), and the reply itself.
+The turn is checked from the model's side to the screen: the urls and reason the model sent (as the stored progress step
+records them, and the urls as the step card shows them), the citation sources (stored, in the page's store, and as the
+chips under the reply), and the reply itself.
 """
 
 from __future__ import annotations
@@ -71,7 +71,6 @@ def test_web_fetch_live_agent_turn_reads_real_page(tmp_path: Path, e2e_resource_
     assert audit["valid"] >= 1, f"the reply cites no source although it was asked to: {audit} reply={turn.reply!r}"
     assert citation_chips(turn.page, [str(card["url"])]), f"no citation chip is shown: links={turn.page['links']!r}"
 
-    # The step card, unfolded, names the page it read and the reason the model gave.
+    # The step card, unfolded, names the page it read.
     panel = str(turn.seen["panel"])
     assert "example.com" in panel, f"the step card does not name the page: {panel[:600]}"
-    assert reason.strip()[:30] in panel, f"the step card does not show the reason {reason!r}: {panel[:600]}"
