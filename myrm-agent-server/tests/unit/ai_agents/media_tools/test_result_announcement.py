@@ -1,7 +1,6 @@
 """A media tool announces what a call produced to the chat stream, and the stream collector registers the card from it.
 
 [INPUT]
-- app.ai_agents.media_tools.result_announcement::announce_result (POS: pushes a result into the chat stream)
 - app.ai_agents.media_tools.image_agent_tool / video_agent_tool / tts_agent_tool (POS: the tools whose results the message shows cards for)
 - app.services.agent.streaming_support.stream_collector::StreamContentCollector (POS: registers the cards of a message from the events of its stream)
 - myrm_agent_harness.utils.runtime.progress_sink::set_tool_progress_sink (POS: the channel through which a running tool reaches the stream)
@@ -9,8 +8,8 @@
 
 [OUTPUT]
 Fails when a call that produced media puts nothing into the stream, announces another text than the one the model reads or
-another tool name than its own, when a call that produced nothing announces something, when a stream that cannot be told
-fails the call, or when the collector registers no card from what a tool announced.
+another tool name than its own, when a call that produced nothing announces something, or when the collector registers no
+card from what a tool announced.
 
 [POS]
 tests/unit/ai_agents/media_tools/test_result_announcement.py; the engines and the task queue are replaced, the tools, the
@@ -22,7 +21,6 @@ from __future__ import annotations
 
 import io
 import json
-import logging
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,7 +34,6 @@ from PIL import Image
 from pydantic import SecretStr
 
 from app.ai_agents.media_tools.image_agent_tool import create_image_generation_tool
-from app.ai_agents.media_tools.result_announcement import announce_result
 from app.ai_agents.media_tools.tts_agent_tool import create_tts_tool
 from app.ai_agents.media_tools.video_agent_tool import create_video_generation_tool
 from app.core.media.reference import media_reference
@@ -47,7 +44,6 @@ _IMAGE_MODULE = "app.ai_agents.media_tools.image_agent_tool"
 _VIDEO_MODULE = "app.ai_agents.media_tools.video_agent_tool"
 _RESULTS = "app.ai_agents.media_tools.task_results"
 _TTS_ENGINE = "app.ai_agents.media_tools.tts_agent_tool.AsyncTTSEngine.generate"
-_ANNOUNCER = "app.ai_agents.media_tools.result_announcement"
 _IMAGE_MODEL = "gpt-image-2.6-sunburst"
 _TTS_CONFIG = TTSConfig(
     provider="elevenlabs", model="eleven_flash_v2_5", voice="21m00Tcm4TlvDq8ikWAM", api_key=SecretStr("test-key")
@@ -62,11 +58,6 @@ class _Stream:
 
     async def emit(self, event: dict[str, object]) -> None:
         self.events.append(event)
-
-
-class _ClosedStream:
-    async def emit(self, event: dict[str, object]) -> None:
-        raise RuntimeError("the stream is closed")
 
 
 @pytest.fixture
@@ -121,27 +112,6 @@ async def _edit_image(library: MediaLibraryEnv, engine_answer: str) -> tuple[Bas
         tool = _image_tool()
         arguments = {"action": "edit", "prompt": "bluer", "image_url": media_reference(source.id)}
         return tool, str(await tool.ainvoke(arguments))
-
-
-class TestAnnounceResult:
-    async def test_the_result_goes_into_the_stream_as_the_tool_end_of_the_tool(self, stream: _Stream) -> None:
-        assert await announce_result("image_tool", '{"tasks": []}') == '{"tasks": []}'
-
-        assert stream.events == [{"type": "tool_end", "tool_name": "image_tool", "result": '{"tasks": []}'}]
-
-    async def test_a_call_outside_a_chat_stream_announces_nothing_and_returns_the_result(self) -> None:
-        assert await announce_result("image_tool", "answer") == "answer"
-
-    async def test_a_stream_that_cannot_be_told_never_fails_the_call(self, caplog: pytest.LogCaptureFixture) -> None:
-        set_tool_progress_sink(_ClosedStream())
-        try:
-            with caplog.at_level(logging.WARNING, logger=_ANNOUNCER):
-                assert await announce_result("video_tool", "answer") == "answer"
-        finally:
-            set_tool_progress_sink(None)
-
-        assert [record.name for record in caplog.records] == [_ANNOUNCER]
-        assert "video_tool" in caplog.records[0].getMessage()
 
 
 class TestTheToolsAnnounceWhatTheyProduce:

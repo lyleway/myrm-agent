@@ -12,6 +12,7 @@ IPC Server 内部使用此服务处理子进程的 MCP 工具调用请求。
 - agent.skills.mcp.call_backstop::call_within_backstop (POS: outer time bound for one script tool call)
 - backends.skills.types::SkillMetadata (POS: skill metadata: frontmatter fields plus load-time computed state)
 - toolkits.mcp::MCPConfig (POS: MCP toolkit entry point. Aggregates client management, agent tool fetching, connection pooling, configuration, and security validation for unified MCP protocol support.)
+- toolkits.mcp.call_scope::oversized_handler_scope (POS: names the handler that persists the oversized results of this script's calls on a shared session)
 - toolkits.mcp.client::MCPServerConfigProtocol (POS: MCP client management layer. Handles MCP server connection setup, transport config conversion, and multi-server client initialization with optional auth injection.)
 - toolkits.mcp.errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 
@@ -39,9 +40,8 @@ from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     resolve_cache_ttl,
 )
 from myrm_agent_harness.agent.skills.mcp.call_backstop import call_within_backstop
-from myrm_agent_harness.core.security.detection.content_boundary import (
-    extract_wrapped_payload,
-)
+from myrm_agent_harness.core.security.detection.content_boundary import extract_wrapped_payload
+from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 from myrm_agent_harness.toolkits.mcp.errors import MCPToolFailure
 from myrm_agent_harness.toolkits.mcp.schema import prepare_mcp_call_arguments
 
@@ -56,9 +56,7 @@ def _resolve_mcp_input_schema(
     tool_schema_entry: dict[str, object],
 ) -> dict[str, object]:
     """Normalize MCP tool schema entry to JSON Schema dict."""
-    from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-        normalize_input_schema,
-    )
+    from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import normalize_input_schema
 
     return normalize_input_schema(tool_schema_entry.get("inputSchema"))
 
@@ -263,20 +261,21 @@ class MCPSkillProxyService:
         from typing import cast
 
         from myrm_agent_harness.toolkits.mcp.client import MCPServerConfigProtocol
-        from myrm_agent_harness.toolkits.mcp.connection_manager import (
-            get_mcp_connection_manager,
-        )
+        from myrm_agent_harness.toolkits.mcp.connection_manager import get_mcp_connection_manager
 
         manager = await get_mcp_connection_manager()
         # MCPConfig implements MCPServerConfigProtocol — safe structural cast.
         config_as_protocol = cast("list[MCPServerConfigProtocol]", mcp_config)
         conn = await manager.get_connection(config_as_protocol)
 
-        raw_result = await call_within_backstop(
-            conn.call(mcp_server, tool_name, params),
-            execute_timeouts=[cfg.execute_timeout for cfg in mcp_config],
-            label=f"{mcp_server}.{tool_name}",
-        )
+        # Every config of a skill carries the handler of the chat that registered it; the pooled session holds none.
+        handler = next((getattr(cfg, "oversized_result_handler", None) for cfg in mcp_config), None)
+        with oversized_handler_scope(handler):
+            raw_result = await call_within_backstop(
+                conn.call(mcp_server, tool_name, params),
+                execute_timeouts=[cfg.execute_timeout for cfg in mcp_config],
+                label=f"{mcp_server}.{tool_name}",
+            )
         if isinstance(raw_result, MCPToolFailure):
             raise RuntimeError(str(raw_result))
         return self.parse_mcp_result(raw_result)

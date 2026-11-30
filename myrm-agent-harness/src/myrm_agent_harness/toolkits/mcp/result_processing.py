@@ -8,6 +8,7 @@ ext-apps metadata) lives here as stateless module-level functions.
 - core.security.detection.content_boundary::wrap_untrusted (POS: 5-layer content boundary defense for MCP tool outputs)
 - core.events::AgentEventType (POS: Framework-agnostic streaming event types)
 - utils.runtime.progress_sink::get_tool_progress_sink (POS: Runtime tool progress event sink)
+- call_scope::in_caller_context (POS: runs a callback in the context of the call being served, so the event reaches its caller's sink)
 - config::parse_mcp_tool_name (POS: MCP configuration, name sanitization, tool name parsing, and per-server tool filter function)
 
 [OUTPUT]
@@ -29,6 +30,8 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+
+from .call_scope import in_caller_context
 
 logger = logging.getLogger(__name__)
 
@@ -367,7 +370,8 @@ async def emit_mcp_app_event(raw_result: object, tool_name: str) -> None:
         get_tool_progress_sink,
     )
 
-    sink = get_tool_progress_sink()
+    # The event belongs to the chat that made the call, not to the one whose task started the pooled session.
+    sink = in_caller_context(get_tool_progress_sink)
     if sink is None:
         return
     from .config import parse_mcp_tool_name

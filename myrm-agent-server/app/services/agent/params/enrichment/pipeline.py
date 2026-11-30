@@ -12,6 +12,8 @@
 [POS]
 Query enrichment stage of Agent request conversion. All context that must reach the model as part
 of the user message (not the system prompt, to keep the prompt cache prefix stable) lands here.
+`request.query` is never modified: the stored first-turn draft of the user message holds that same
+object, so every block is appended to a copy and only the enriched copy reaches the model.
 """
 
 from __future__ import annotations

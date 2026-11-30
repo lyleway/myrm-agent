@@ -5,7 +5,7 @@ pipeline, so the policy and the approval frame are the ones the page would be ha
 settings store (a stand-in loader) are replaced.
 
 An agent applies the policy its build was given once more when it first runs, after the per-turn reload. A voice turn whose
-params carry no saved config therefore ran the first turn of every chat under the default policy: the default countdown
+params carry no saved config therefore runs the first turn of every chat under the default policy: the default countdown
 seconds, no saved YOLO choice and no saved command denylist.
 """
 

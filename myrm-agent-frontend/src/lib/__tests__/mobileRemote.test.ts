@@ -256,15 +256,10 @@ describe('buildMobileHubUrl', () => {
     expect(buildMobileHubUrl('mobile', '', '')).toBe('mobile');
   });
 
-  it('carries the server key in the fragment, replacing a fragment of the path', () => {
-    expect(buildMobileHubUrl('/mobile#old', 'https://tunnel.example', '', 'a+b/c=')).toBe(
-      'https://tunnel.example/mobile#e2ee=a%2Bb%2Fc%3D',
+  it('keeps the fragment of the issued path: it carries the desktop key and the pairing token', () => {
+    expect(buildMobileHubUrl('/mobile?x=1#e2ee=KEY&pair=tok', 'https://tunnel.example', '')).toBe(
+      'https://tunnel.example/mobile?x=1#e2ee=KEY&pair=tok',
     );
-  });
-
-  it('adds no fragment without a server key', () => {
-    expect(buildMobileHubUrl('/mobile#kept', 'https://tunnel.example', '')).toBe('https://tunnel.example/mobile#kept');
-    expect(buildMobileHubUrl('/mobile', 'https://tunnel.example', '', '')).toBe('https://tunnel.example/mobile');
   });
 });
 

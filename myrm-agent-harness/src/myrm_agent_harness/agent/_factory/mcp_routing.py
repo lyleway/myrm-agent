@@ -2,6 +2,7 @@
 
 [INPUT]
 - toolkits.mcp.connection_manager::get_mcp_connection_manager (POS: MCP connection pool layer.)
+- toolkits.mcp.call_scope::oversized_handler_scope (POS: names the handler that persists the oversized results of this chat's calls on a shared session)
 - agent.skills.mcp.core_generator::mcp_skill_generator (POS: PTC skill metadata generator)
 
 [OUTPUT]
@@ -40,6 +41,7 @@ from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     resolve_cache_ttl_from_config,
 )
 from myrm_agent_harness.core.context_vars import chat_id_var
+from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 from myrm_agent_harness.toolkits.mcp.config import (
     MCPConfig,
     mcp_config_to_runtime_dict,
@@ -205,12 +207,17 @@ def _wrap_direct_tool_with_cache(tool: BaseTool, cfg: MCPConfig) -> BaseTool:
         getattr(cfg, "cacheable_tools", None),
     )
 
+    async def invoke(params: dict[str, object]) -> object:
+        # The shared session holds no handler: this chat's own persists the oversized results of its calls.
+        with oversized_handler_scope(getattr(cfg, "oversized_result_handler", None)):
+            return await tool.ainvoke(params)
+
     async def cached_call(**params: object) -> object:
         session_id = chat_id_var.get().strip()
         if not session_id:
             # Never share a Direct FC cache bucket without a session key; a
             # missing context would otherwise become cross-session state.
-            return await tool.ainvoke(params)
+            return await invoke(params)
         cache_ttl = resolve_cache_ttl_from_config(policy, tool.name)
         cache_key = make_cache_key(session_id, cfg.name, tool.name, params) if cache_ttl is not None else None
         if cache_key is not None and cache_ttl is not None:
@@ -219,7 +226,7 @@ def _wrap_direct_tool_with_cache(tool: BaseTool, cfg: MCPConfig) -> BaseTool:
                 logger.debug("MCP Direct FC cache hit: %s.%s", cfg.name, tool.name)
                 return cached
 
-        result = await tool.ainvoke(params)
+        result = await invoke(params)
         if cache_key is not None and cache_ttl is not None:
             get_cache_buckets().get(cache_ttl).set(cache_key, result)
         elif not is_explicitly_cacheable_config(policy, tool.name):

@@ -119,6 +119,14 @@ class KanbanTaskModel(Base):
         nullable=True,
         default=None,
     )
+    # What that agent may do without asking, fixed by the person when the task is made: ``safe`` or ``allow_all``.
+    # A task made before the column existed keeps asking.
+    external_permission_mode: Mapped[str] = mapped_column(
+        String(16),
+        default="safe",
+        server_default="safe",
+        nullable=False,
+    )
     # Harness session id -> the external CLI's own session id and the directory it was made in, so a task that runs
     # again resumes the agent's conversation. Not part of the domain task: only the CLI session store writes it.
     external_cli_sessions: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True, default=None)

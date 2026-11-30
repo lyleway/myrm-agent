@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalDrawer } from '../ApprovalDrawer';
+import { toast } from '@/lib/utils/toast';
 import type { ApprovalPayload } from '@/store/useApprovalStore';
 
 /**
@@ -67,6 +68,14 @@ const PERMISSION_APPROVAL: ApprovalPayload = {
   payload: { agent: 'claude-code', kind: 'execute', command: 'rm -rf build' },
 };
 
+const OFFERING_APPROVAL: ApprovalPayload = {
+  ...PERMISSION_APPROVAL,
+  payload: {
+    ...PERMISSION_APPROVAL.payload,
+    ruleOffer: { kind: 'execute', label: 'rm -rf build', ttlSeconds: 28_800 },
+  },
+};
+
 function seed(approval: ApprovalPayload): void {
   queue.length = 0;
   queue.push(approval);
@@ -75,6 +84,9 @@ function seed(approval: ApprovalPayload): void {
 describe('ApprovalDrawer resolve payload', () => {
   beforeEach(() => {
     resumeDrawerApprovalStream.mockClear();
+    vi.mocked(toast.warning).mockClear();
+    vi.mocked(toast.error).mockClear();
+    drawerState.closeApproval.mockClear();
     global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({}) })) as unknown as typeof fetch;
   });
 
@@ -135,6 +147,71 @@ describe('ApprovalDrawer resolve payload', () => {
       await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
       expect(resolveBody().body).toMatchObject({ decision: 'approve' });
       expect(resumeDrawerApprovalStream).not.toHaveBeenCalled();
+    });
+
+    describe('the standing allow it offers', () => {
+      const confirmAllowAlways = async () => {
+        await userEvent.click(await screen.findByRole('button', { name: 'toolApproval.allowAlways' }));
+        await userEvent.click(
+          await screen.findByRole('button', { name: 'toolApproval.externalAgentPermission.rule.confirm' }),
+        );
+      };
+
+      const refusedWith = (reason: string) => {
+        global.fetch = vi.fn(async () => ({
+          ok: false,
+          status: 409,
+          json: async () => ({ detail: { error: { details: [{ field: 'reason', issue: reason }] } } }),
+        })) as unknown as typeof fetch;
+      };
+
+      it('is given with the approval when the person confirms it', async () => {
+        seed(OFFERING_APPROVAL);
+        render(<ApprovalDrawer />);
+
+        await confirmAllowAlways();
+
+        await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+        expect(resolveBody().body).toMatchObject({ decision: 'approve', allow_always: true });
+        expect(drawerState.closeApproval).toHaveBeenCalledWith('perm-drawer-1');
+        expect(resumeDrawerApprovalStream).not.toHaveBeenCalled();
+      });
+
+      it('is not part of a plain approval', async () => {
+        seed(OFFERING_APPROVAL);
+        render(<ApprovalDrawer />);
+
+        await userEvent.click(await screen.findByRole('button', { name: 'toolApproval.approve' }));
+
+        await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+        expect(resolveBody().body.allow_always).toBeUndefined();
+      });
+
+      it('leaves the request open and says so when this connection may not give it', async () => {
+        refusedWith('remote');
+        seed(OFFERING_APPROVAL);
+        render(<ApprovalDrawer />);
+
+        await confirmAllowAlways();
+
+        await waitFor(() =>
+          expect(toast.warning).toHaveBeenCalledWith('toolApproval.externalAgentPermission.rule.remote'),
+        );
+        expect(drawerState.closeApproval).not.toHaveBeenCalled();
+        expect(toast.error).not.toHaveBeenCalled();
+      });
+
+      it('reads a refusal for any other reason as a failed submission', async () => {
+        refusedWith('asset_tampered');
+        seed(OFFERING_APPROVAL);
+        render(<ApprovalDrawer />);
+
+        await confirmAllowAlways();
+
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith('toolApproval.resolveError'));
+        expect(toast.warning).not.toHaveBeenCalled();
+        expect(drawerState.closeApproval).not.toHaveBeenCalled();
+      });
     });
   });
 

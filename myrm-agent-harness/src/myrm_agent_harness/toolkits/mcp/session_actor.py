@@ -65,7 +65,6 @@ if TYPE_CHECKING:
     from mcp.client._transport import TransportStreams
 
     from .config import MCPAuthProvider
-    from .result_processing import OversizedResultHandler
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +98,6 @@ class MCPSessionActor:
         host_serial: bool = False,
         keepalive_interval: float | None = None,
         auth_provider: MCPAuthProvider | None = None,
-        oversized_result_handler: OversizedResultHandler | None = None,
         elicitation_handler: MCPElicitationHandler | None = None,
         actor_resolver: MCPActorResolver | None = None,
         auth_state: MCPAuthState | None = None,
@@ -114,7 +112,6 @@ class MCPSessionActor:
         self._tool_exclude = tool_exclude
         self._host_serial = host_serial
         self._auth_provider = auth_provider
-        self._oversized_result_handler = oversized_result_handler
         self._elicitation_handler = elicitation_handler
         self._actor_resolver = actor_resolver
         self._security_terminated = False
@@ -373,7 +370,6 @@ class MCPSessionActor:
             self._tool_exclude,
             self._execute_timeout,
             self._max_output_chars,
-            self._oversized_result_handler,
             self._host_serial,
         )
         instructions: str | None = None

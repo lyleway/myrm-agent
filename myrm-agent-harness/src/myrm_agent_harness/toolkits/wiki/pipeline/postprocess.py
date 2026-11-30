@@ -7,6 +7,8 @@
 - ..core.claims_contract (POS: raw hash metadata keys and collectors, metadata merge writer)
 - ..core.link_resolver::WikiLinkResolver, concept_link_name (POS: page identity of a link)
 - ..core.related_links::merge_related_links (POS: the only writer of a page's Related Concepts section)
+- .pending::WikiPendingEditsManager (POS: keeps a draft bound to its page across the links this step adds)
+- .publication::fingerprint_page_text (POS: fingerprint of the page text before and after the rewrite)
 
 [OUTPUT]
 - generate_backlinks: Add each concept's related concepts to its Related Concepts section (Obsidian format)
@@ -33,6 +35,8 @@ from ..core.link_resolver import WikiLinkResolver, concept_link_name
 from ..core.related_links import merge_related_links
 from ..core.structure import WikiStructure
 from ..core.types import ConceptInfo, WikiMetadata
+from .pending import WikiPendingEditsManager
+from .publication import fingerprint_page_text
 
 if TYPE_CHECKING:
     from ..core.config import WikiConfig
@@ -54,6 +58,7 @@ async def generate_backlinks(
     """
     backlinks_count = 0
     resolver = WikiLinkResolver(structure)
+    pending_mgr: WikiPendingEditsManager | None = None
 
     for concept in concepts:
         if not concept.related_concepts:
@@ -82,6 +87,16 @@ async def generate_backlinks(
 
                 indexer = WikiIndexer(structure, config)
             indexer.extract_and_upsert_edges(concept.name, merged)
+
+            # Adding links is maintenance, not an edit of what the page says: a draft written against the page
+            # before the links stays bound to it.
+            if pending_mgr is None:
+                pending_mgr = WikiPendingEditsManager(structure, indexer)
+            pending_mgr.rebind_pending_base(
+                concept.name,
+                previous=fingerprint_page_text(content),
+                current=fingerprint_page_text(merged),
+            )
 
         except Exception as e:
             logger.error(f"Failed to add backlinks for {concept.name}: {e}")

@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
 
+from .call_scope import serve_call
 from .config import mcp_tool_name, mcp_tool_prefix
 from .structured_tool import SafeStructuredTool
 
@@ -102,7 +103,6 @@ async def refresh_actor_tools(actor: MCPSessionActor, session: object) -> None:
             actor._tool_exclude,
             actor._execute_timeout,
             actor._max_output_chars,
-            actor._oversized_result_handler,
             actor._host_serial,
         )
         new_names = {tool.name for tool in processed}
@@ -286,7 +286,7 @@ async def _invoke_for_caller(actor: MCPSessionActor, call: _ToolCall) -> object:
         if future.cancelled():
             worker.cancel()
 
-    worker = asyncio.ensure_future(actor._invoke(call.tool_name, call.params))
+    worker = asyncio.ensure_future(serve_call(call.caller, actor._invoke, call.tool_name, call.params))
     call.future.add_done_callback(_cancel_when_caller_leaves)
     try:
         await asyncio.wait({worker})

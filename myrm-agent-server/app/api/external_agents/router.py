@@ -12,7 +12,8 @@ not the user's machine (a managed sandbox runs delegated CLIs on an API key); st
 available so a leftover credential can be removed. Terminal login and logout act on the login in the
 CLI's own home, or on the one of a named account when the request names one (the accounts themselves
 are managed by ``accounts_router``, mounted under ``/accounts``). The conversations the agents saved on this machine are
-listed and brought into chats by ``sessions_router``, mounted under ``/sessions``.
+listed and brought into chats by ``sessions_router``, mounted under ``/sessions``. The standing permission rules a person
+gave in a chat are listed and taken back by ``rules_router``, mounted under ``/permission-rules``.
 
 [INPUT]
 - myrm_agent_harness.toolkits.acp.auth (POS: ACP subscription auth subsystem)
@@ -22,6 +23,7 @@ listed and brought into chats by ``sessions_router``, mounted under ``/sessions`
 - app.api.external_agents._account_scope::account_env, resolve_account (POS: the account a request names)
 - app.api.external_agents.accounts_router::router (POS: named account endpoints)
 - app.api.external_agents.sessions_router::router (POS: saved-session endpoints)
+- app.api.external_agents.rules_router::router (POS: standing permission rule endpoints)
 - app.services.external_agents.deployment_policy::blocked_backend (POS: whether the deployment runs an agent, for the status rows and the catalog)
 - app.services.external_agents.login_state::login_state, detected_executable (POS: what the CLI says about the login in one home, and which CLI that is)
 - app.services.external_agents.logout::log_out_of_home (POS: logout through the CLI, shared with account removal)
@@ -49,6 +51,7 @@ from pydantic import BaseModel, Field
 from app.api.external_agents._account_scope import account_env, resolve_account
 from app.api.external_agents._deploy_capability import require_backend_allowed, require_subscription_login_capability
 from app.api.external_agents.accounts_router import router as accounts_router
+from app.api.external_agents.rules_router import router as rules_router
 from app.api.external_agents.sessions_router import router as sessions_router
 from app.platform_utils.deployment_capabilities import get_deployment_capabilities
 from app.services.external_agents.deployment_policy import blocked_backend
@@ -59,6 +62,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 router.include_router(accounts_router, prefix="/accounts")
+router.include_router(rules_router, prefix="/permission-rules")
 router.include_router(sessions_router, prefix="/sessions")
 
 

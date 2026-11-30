@@ -1,5 +1,6 @@
 """[INPUT]
 - app.services.approvals.registry::ApprovalRegistry (POS: 统一的拦截审批注册与唤醒中枢)
+- .rule_offer::takes_rule_offer (POS: 批准时附带 allow_always 即采纳权限请求提议的常驻规则，远程连接被拒)
 - myrm_agent_harness.agent.security.jit_gate::JITDualVerificationGate (POS: 执行期防掉包与现势策略双重动态断言网关)
 - myrm_agent_harness.api.security::rollback_workspace_snapshot (POS: 快照回滚底层核心)
 
@@ -16,7 +17,7 @@ import logging
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Request, status
 from myrm_agent_harness.agent.file_snapshot.restore_inbox import push_restore_notification
 from myrm_agent_harness.agent.security.jit_gate import (
     AssetContentFingerprint,
@@ -30,6 +31,7 @@ from pydantic import BaseModel
 
 from app.api.approvals.batch import router as batch_router
 from app.api.approvals.credentials import router as credentials_router
+from app.api.approvals.rule_offer import takes_rule_offer
 from app.api.approvals.test_routes import router as test_routes_router
 from app.database.models.approval import ApprovalRecord
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
@@ -178,6 +180,7 @@ async def list_pending_approvals(
 
 @router.post("/{approval_id}/resolve")
 async def resolve_approval(
+    request: Request,
     approval_id: str,
     req: ResolveApprovalRequest,
 ) -> ApprovalRecordResponse:
@@ -188,6 +191,7 @@ async def resolve_approval(
     existing_record = await ApprovalRegistry.get_approval(approval_id)
     if not existing_record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approval not found")
+    remember = takes_rule_offer(request, existing_record, normalized_decision, bool(req.allow_always))
 
     # JIT Dual Verification Gate Assertion: Prevent TOCTOU asset tampering before approval resolution
     if normalized_decision == "approve" and isinstance(existing_record.payload, dict):
@@ -247,6 +251,7 @@ async def resolve_approval(
         decision=normalized_decision,
         edited_payload=req.edited_payload,
         comment=req.comment,
+        remember=remember,
     )
 
     if not record:

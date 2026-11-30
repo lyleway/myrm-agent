@@ -16,8 +16,10 @@ from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.common.venv_manager import (
     VenvManager,
 )
+from myrm_agent_harness.toolkits.code_execution.security.path_zones import (
+    get_allowed_paths,
+)
 from myrm_agent_harness.toolkits.code_execution.security.validator import (
-    _get_allowed_paths,
     _is_path_allowed,
     validate_command,
 )
@@ -182,16 +184,16 @@ class TestValidateCommandCoreSecurityPaths:
 
 
 class TestGetAllowedPaths:
-    """Unit tests for _get_allowed_paths helper."""
+    """Unit tests for get_allowed_paths helper."""
 
     def test_workspace_only(self, tmp_workspace: Path) -> None:
-        paths = _get_allowed_paths(workspace_path=tmp_workspace)
+        paths = get_allowed_paths(workspace_path=tmp_workspace)
         assert tmp_workspace.resolve() in paths
         assert Path("/workspace") in paths
         assert Path("/tmp") in paths
 
     def test_with_additional_paths(self, tmp_workspace: Path, tmp_venv: Path) -> None:
-        paths = _get_allowed_paths(
+        paths = get_allowed_paths(
             workspace_path=tmp_workspace,
             additional_paths=[tmp_venv],
         )
@@ -200,7 +202,7 @@ class TestGetAllowedPaths:
 
     def test_no_paths(self) -> None:
         # Exact, so a root added to the list shows up here for review.
-        assert set(_get_allowed_paths()) == {
+        assert set(get_allowed_paths()) == {
             Path("/workspace"),
             Path("/tmp"),
             Path("/persistent/.context"),
@@ -212,20 +214,20 @@ class TestIsPathAllowed:
     """Unit tests for _is_path_allowed."""
 
     def test_relative_path_safe(self, tmp_workspace: Path) -> None:
-        allowed = _get_allowed_paths(workspace_path=tmp_workspace)
+        allowed = get_allowed_paths(workspace_path=tmp_workspace)
         assert _is_path_allowed("output.txt", allowed) is True
 
     def test_absolute_allowed(self, tmp_workspace: Path) -> None:
-        allowed = _get_allowed_paths(workspace_path=tmp_workspace)
+        allowed = get_allowed_paths(workspace_path=tmp_workspace)
         target = str(tmp_workspace / "file.py")
         assert _is_path_allowed(target, allowed) is True
 
     def test_absolute_blocked(self, tmp_workspace: Path) -> None:
-        allowed = _get_allowed_paths(workspace_path=tmp_workspace)
+        allowed = get_allowed_paths(workspace_path=tmp_workspace)
         assert _is_path_allowed("/etc/shadow", allowed) is False
 
     def test_venv_path_with_additional(self, tmp_workspace: Path, tmp_venv: Path) -> None:
-        allowed = _get_allowed_paths(
+        allowed = get_allowed_paths(
             workspace_path=tmp_workspace,
             additional_paths=[tmp_venv],
         )
@@ -233,6 +235,6 @@ class TestIsPathAllowed:
         assert _is_path_allowed(python_path, allowed) is True
 
     def test_venv_path_without_additional_blocked(self, tmp_workspace: Path, tmp_venv: Path) -> None:
-        allowed = _get_allowed_paths(workspace_path=tmp_workspace)
+        allowed = get_allowed_paths(workspace_path=tmp_workspace)
         python_path = str(tmp_venv / "bin" / "python")
         assert _is_path_allowed(python_path, allowed) is False

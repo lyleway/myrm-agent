@@ -301,6 +301,25 @@ fn register_shortcut_from_config(
     Ok(())
 }
 
+/// 主窗口藏进托盘、或一个用户窗口消失之后重新决定 macOS 的激活策略：没有任何窗口还在用才退成 Accessory。
+/// `leaving` 是正在被关闭或藏起来的窗口，此刻它的可见性读数不可信，一律不算。
+#[cfg(target_os = "macos")]
+fn settle_dock_icon(app: &tauri::AppHandle, leaving: &str) {
+    let windows = app.webview_windows();
+    let in_use = |label: &str, window: &tauri::WebviewWindow| {
+        label != leaving
+            && (window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false))
+    };
+    let main_in_use = windows.get("main").is_some_and(|w| in_use("main", w));
+    let user_windows_in_use = windows
+        .iter()
+        .filter(|(label, w)| window_policy::is_user_window(label) && in_use(label, w))
+        .count();
+    if window_policy::drops_dock_icon(main_in_use, user_windows_in_use) {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+}
+
 pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -318,13 +337,14 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                     api.prevent_close();
 
                     #[cfg(target_os = "macos")]
-                    {
-                        let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-                    }
+                    settle_dock_icon(app, window.label());
                 }
                 CloseAction::HideApp => {
                     let _ = window.hide();
                     api.prevent_close();
+
+                    #[cfg(target_os = "macos")]
+                    settle_dock_icon(app, window.label());
                 }
                 CloseAction::ConfirmQuit => {
                     api.prevent_close();
@@ -342,6 +362,11 @@ pub fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         }
         tauri::WindowEvent::Destroyed => {
             on_app_window_destroyed(window.app_handle(), window.label());
+
+            #[cfg(target_os = "macos")]
+            if window_policy::is_user_window(window.label()) {
+                settle_dock_icon(window.app_handle(), window.label());
+            }
         }
         _ => {}
     }

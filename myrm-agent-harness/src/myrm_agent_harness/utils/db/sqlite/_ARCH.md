@@ -29,3 +29,12 @@
 - **补列不吞锁错误**：“列已存在”与“写锁被占”同为 `OperationalError`，只有报错文字能区分；`add_missing_columns` 只放过 “duplicate column name”，其余原样抛出，所以缺列的旧库遇到被占的写锁时是一次明确的失败，而不是一张少了列的表（测试 `tests/utils/db/sqlite/test_schema_columns.py`，`tests/toolkits/wiki/test_indexer_startup.py`）。
 - **撕裂写守卫**：`cell_size_check=ON` 早检测 B-tree 撕裂；`page_count` 不变量检测物理截断。
 - **隐私**：`SENSITIVE` 档 `secure_delete=ON`，删除即抹零（用于 PII 假名库）。
+
+## 已决定不做（含重开条件）
+- **不给 `close()` 加 `asyncio.shield`，也不让它绕开打开用的锁**：原型实测（未在实施版本上复跑）连续两次取消 0/240 泄漏，`shield` 解决的是不存在的问题，还会让取消的语义变复杂；关闭与打开竞争时泄漏的连接，改前的代码是 2/60，让 `close()` 不拿锁则升到 36/60。实施版本上 720 次随机竞争 0 次泄漏。出现真实的「被取消后连接泄漏」证据时重新评估。
+- **不给 `harden_connection_*` 里的 WAL 切换加锁争用重试**：它被各个长连接 store 共用，改它的影响面远大于收益；记忆库在生产里只有一个创建者，经管理器接口的真实首次使用 1200 次试验 0 次报错，只有人为构造的「同一时刻并发打开同一个全新库文件」才碰撞（8–54%，不能外推），而 `open_hardened_async` 之后碰撞只让那一次调用失败、下一次从头再来。出现多个进程共用同一个库文件的真实部署时重议。
+- **不给 `open_hardened_async` 里「关闭连接再重新抛出」的失败路径加日志**：关闭本身出错被吞掉、不遮住原因，没有观察到因此漏掉的事故；取消风暴里记 WARNING 会刷屏（推断，没有实测）。要加时先定级别。
+
+## 已知局限
+- 打开路径只在 macOS、本地磁盘、SQLite 3.50.4、aiosqlite 0.22.1、Python 3.13 上验证过：Windows、网络盘、只读目录、因不支持 WAL 而回退到 DELETE 的文件系统只读了代码、没有跑；回退到 DELETE 时 `journal_mode` 的健康值不是 `wal`，测试里的比较基线要按环境取。
+- 先读列清单、再逐列 `ALTER TABLE … ADD COLUMN` 且不容错的写法仍有五处，两个打开方同时第一次打开同一个旧库时，慢的那个会因 `duplicate column name` 失败：图谱库的时间列步骤（`toolkits/memory/graph/sqlite_temporal.py`；两个或四个存储同时打开同一个没有时间列的旧库，60 次试验里 53 次有存储第一次调用失败，该存储的下一次调用成功、文件最终完整，单个存储 0/60；2026-11-30 实测）与 `agent/dynamic_workflow/store.py`、`agent/skills/evolution/db/_store_schema.py`、`toolkits/wiki/pipeline/resilience/circuit.py`、`toolkits/wiki/pipeline/queue.py`（后四处只读代码判断同形，没有复现）。暴露面只有加列之前建出、此后一直没被打开过的旧库，所以没有改成 `add_missing_columns` 那样的容错写法；出现真实的首次调用失败，或在这些位置新增加列步骤时再收。

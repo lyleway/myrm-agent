@@ -297,6 +297,74 @@ agent = SkillAgent(
 )
 ```
 
+### 委托任务给外部编码 Agent
+
+宿主可以把一轮对话交给已安装的外部 Agent（Claude Code、Codex、Gemini CLI、Qwen Code，或任何说 ACP 的 Agent），流式收到它的回答，并用自己的权限策略决定它的每一次改文件与跑命令。公开入口只有 `myrm_agent_harness.api.delegation`。Gemini、Qwen 与其它 ACP Agent 需要 `pip install "myrm-agent-harness[acp]"`；Claude Code 与 Codex 各走自己的原生接口，不需要这个 extra。
+
+<!-- fresh-install-smoke: runs this example -->
+```python
+import asyncio
+from collections.abc import AsyncIterator
+
+from myrm_agent_harness.api.delegation import (
+    ClientIdentity,
+    PermissionRequest,
+    PermissionVerdict,
+    RuntimeConfig,
+    RuntimeEventType,
+    RuntimePool,
+)
+
+
+class ReadOnlyBroker:
+    """宿主自己的权限策略：Agent 可以查看，它每一次要改文件或跑命令都被拒绝。"""
+
+    async def decide(self, request: PermissionRequest) -> PermissionVerdict:
+        if request.kind in {"read", "search"}:
+            return PermissionVerdict(allowed=True)
+        return PermissionVerdict(allowed=False, message="This host only lets the agent read.")
+
+
+async def delegate(
+    command: str, args: list[str], prompt: str, workspace: str, ask_mode: str | None = None
+) -> AsyncIterator[str]:
+    """在绝对路径 ``workspace`` 里让 ``command`` 启动的 Agent 跑一回合，边收边交出它的回答。"""
+    pool = RuntimePool(max_concurrent=1)
+    pool.register(
+        "agent",
+        RuntimeConfig(
+            backend_type="acp",
+            command=command,
+            args=args,
+            client=ClientIdentity(name="my-host", title="My Host", version="1.0.0"),
+            ask_mode=ask_mode,
+        ),
+    )
+    try:
+        async for event in pool.run_turn(
+            "agent", prompt, session_id="demo", workspace=workspace, permissions=ReadOnlyBroker()
+        ):
+            if event.type == RuntimeEventType.TEXT_DELTA:
+                yield str(event.data["content"])
+    finally:
+        await pool.close_all()
+
+
+async def main() -> None:
+    # "claude"、"codex"、"gemini"、"qwen" 是框架认识的 Agent，不用声明 ask_mode；其它说 ACP 的命令同样可用：
+    # args 填它的启动参数，ask_mode 填它会先询问宿主的那个会话模式的名字（见下）。
+    async for text in delegate("gemini", [], "Summarize this repository.", "/absolute/path/to/repo"):
+        print(text, end="", flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+默认的 `safe` 模式靠 Agent 自己报告的会话模式守住「先问宿主」：框架认识的 Agent 这个模式是已知的；框架不认识的 ACP 命令，要在 `RuntimeConfig.ask_mode` 里声明它会先询问宿主的那个会话模式，不声明就在 `safe` 下被拒绝（也可以明确改用 `permission_mode="allow_all"`）。
+
+Agent 本身须先装好并登录：公开入口不安装它们，登录由各家 CLI 自己的登录命令完成。回合怎样取消、续接、挂载 MCP 与审批，见 [ACP_SYSTEM.md](src/myrm_agent_harness/toolkits/acp/ACP_SYSTEM.md)。这段示例由 CI 的干净环境冒烟（`scripts/fresh_install_smoke.py`）对着桩 Agent 原样运行，所以它与发布的 wheel 不会脱节。
+
 
 ## 🏗️ 架构概览
 

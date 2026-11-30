@@ -240,7 +240,10 @@ class MCPConfig(BaseModel):
     oversized_result_handler: object | None = Field(
         default=None,
         exclude=True,
-        description="Callback to persist oversized MCP tool outputs (business layer injects)",
+        description=(
+            "Callback to persist the oversized MCP tool outputs of the calls made with this config "
+            "(business layer injects); applied per call, never held by the shared session"
+        ),
     )
     elicitation_handler: object | None = Field(
         default=None,
@@ -347,10 +350,10 @@ def mcp_config_to_runtime_dict(cfg: object) -> dict[str, object]:
     """Serialize an MCP server config into a complete runtime dictionary.
 
     Single source of truth used by ``mcp_routing`` and ``core_generator`` when
-    persisting MCP configs into ``MCPSkillData.config``. Preserves all fields
-    that affect ``MCPConnectionManager._make_config_hash`` as well as auth,
-    TLS/mTLS, timeout, and runtime handler callbacks so PTC execution reuses
-    the warm pooled session without cache misses or credential loss.
+    persisting MCP configs into ``MCPSkillData.config``. Preserves every field
+    the pool key reads (``pool_key.KEYED_FIELDS`` and the per-chat objects of
+    ``pool_key.KEYED_BY_PRESENCE``), so PTC execution reuses the warm pooled
+    session without cache misses or credential loss.
     """
     return {
         "name": getattr(cfg, "name", ""),

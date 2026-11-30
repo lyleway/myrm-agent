@@ -25,8 +25,7 @@ Pure result/post-processing logic lives in sibling modules:
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
 
 [OUTPUT]
-- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, ext-apps metadata emission, and oversized output vault spill (via injectable OversizedResultHandler callback)
-- OversizedResultHandler: type alias for the vault-spill callback signature
+- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, ext-apps metadata emission, and oversized output vault spill (via the handler the calling task set with ``oversized_handler_scope``)
 
 [POS]
 MCP tool discovery layer (not harness Agent runtime). Orchestrates multi-server tool discovery with parallel fetching,
@@ -57,7 +56,6 @@ if TYPE_CHECKING:
     from mcp.client._transport import TransportStreams
 
 from .client import MCPClientManager, MCPServerConfigProtocol
-from .result_processing import OversizedResultHandler
 from .structured_tool import SafeStructuredTool
 from .tool_processing import (
     apply_tool_filter,
@@ -111,7 +109,6 @@ class MCPAgent:
         tool_exclude: list[str] | None,
         execute_timeout: float,
         max_output_chars: int = 100_000,
-        oversized_result_handler: OversizedResultHandler | None = None,
         host_serial: bool = False,
     ) -> list[BaseTool]:
         """Apply the full post-processing chain to tools bound to a live session.
@@ -123,13 +120,13 @@ class MCPAgent:
 
         Pipeline order:
         filter (uses original names) → prefix → description limit →
-        sanitize (schema) → timeout + output guard (with optional vault spill) → annotations.
+        sanitize (schema) → timeout + output guard (vault spill via the calling task's handler scope) → annotations.
         """
         tools = apply_tool_filter(tools, server_name, tool_include, tool_exclude)
         prefix_tool_names(tools, server_name)
         enforce_description_limits(tools)
         sanitize_tools(tools)
-        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars, oversized_result_handler)
+        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars)
         register_tool_annotations(tools, host_serial)
         return tools
 

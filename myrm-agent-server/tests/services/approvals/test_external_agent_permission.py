@@ -21,8 +21,11 @@ from app.services.approvals.external_agent_permission import (
     DECISION_NOTE_CHARS,
     DECISION_NOTE_KEY,
     NO_ANSWER_MESSAGE,
+    RULE_GRANTED_KEY,
+    RULE_OFFER_KEY,
     PendingPermissionAnswers,
     pending_permission_answers,
+    rule_granted,
     verdict_of,
 )
 from app.services.approvals.registry import ApprovalRegistry
@@ -221,6 +224,84 @@ class TestDecisionsReachTheTurn:
         assert (verdict.allowed, verdict.message) == (False, NO_ANSWER_MESSAGE)
         assert [event["action"] for event in _resolved_events(bus)] == ["expired"]
         assert (await ApprovalRegistry.get_approval(record.id)).status == "TIMEOUT"
+
+
+class TestTakingTheRuleOffer:
+    """The grant of a standing rule is the person's word given with an approval, and nothing else can write it."""
+
+    @staticmethod
+    async def _offering(action_type: str = ACTION_TYPE) -> ApprovalRecord:
+        return await ApprovalRegistry.create_approval(
+            agent_id="agent-1",
+            action_type=action_type,
+            payload={"command": "ls", RULE_OFFER_KEY: {"kind": "execute", "label": "ls"}},
+            reason="claude: Run: ls",
+            chat_id="chat-1",
+        )
+
+    @staticmethod
+    async def _granted(approval_id: str) -> bool:
+        return rule_granted(await ApprovalRegistry.get_approval(approval_id))
+
+    async def test_approving_with_the_offer_taken_records_the_grant(self) -> None:
+        record = await self._offering()
+
+        await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
+
+        assert await self._granted(record.id)
+
+    async def test_approving_without_taking_the_offer_records_none(self) -> None:
+        record = await self._offering()
+
+        await ApprovalRegistry.resolve_approval(record.id, "approve")
+
+        assert not await self._granted(record.id)
+
+    async def test_refusing_while_taking_the_offer_records_none(self) -> None:
+        record = await self._offering()
+
+        await ApprovalRegistry.resolve_approval(record.id, "deny", remember=True)
+
+        assert not await self._granted(record.id)
+
+    async def test_a_request_that_offered_nothing_is_granted_nothing(self) -> None:
+        record = await _request()
+
+        await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
+
+        assert not await self._granted(record.id)
+
+    async def test_the_approvals_of_anything_else_are_granted_nothing(self) -> None:
+        other = await self._offering("shell_execute")
+
+        await ApprovalRegistry.resolve_approval(other.id, "approve", remember=True)
+
+        assert RULE_GRANTED_KEY not in (await ApprovalRegistry.get_approval(other.id)).payload
+
+    async def test_an_edit_cannot_write_the_grant_or_the_offer_but_may_change_the_rest(self) -> None:
+        record = await self._offering()
+
+        await ApprovalRegistry.resolve_approval(
+            record.id,
+            "approve",
+            edited_payload={RULE_GRANTED_KEY: True, RULE_OFFER_KEY: {"kind": "edit"}, "command": "ls -la"},
+        )
+
+        payload = (await ApprovalRegistry.get_approval(record.id)).payload
+        assert payload[RULE_OFFER_KEY] == {"kind": "execute", "label": "ls"}
+        assert not await self._granted(record.id)
+        assert payload["command"] == "ls -la"
+
+    async def test_an_edit_cannot_plant_an_offer_for_the_approval_to_take(self) -> None:
+        record = await _request()
+
+        await ApprovalRegistry.resolve_approval(
+            record.id, "approve", edited_payload={RULE_OFFER_KEY: {"kind": "execute"}}, remember=True
+        )
+
+        payload = (await ApprovalRegistry.get_approval(record.id)).payload
+        assert RULE_OFFER_KEY not in payload
+        assert not await self._granted(record.id)
 
 
 class TestWithdraw:

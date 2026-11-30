@@ -82,6 +82,7 @@ class TransportChatModelSyncMixin:
         _wire_for: Callable[..., WireProtocol]
         _chat_messages: Callable[..., list[dict[str, Any]]]
         _recover_output_cap: Callable[..., bool]
+        _recover_cache_markers: Callable[..., bool]
 
     def _generate(
         self,
@@ -188,6 +189,9 @@ class TransportChatModelSyncMixin:
                             f" Gateway rejected params {stripped}, retrying without them (attempt {attempt + 1})"
                         )
                         continue
+
+                if attempt < max_attempts - 1 and self._recover_cache_markers(e, message_dicts):
+                    continue
 
                 if attempt < max_attempts - 1 and self._recover_output_cap(e, params):
                     continue
@@ -461,6 +465,9 @@ class TransportChatModelSyncMixin:
                             f" Sync streaming gateway rejected params {stripped}, retrying without them (attempt {attempt + 1})"
                         )
                         continue
+
+                if can_retry and self._recover_cache_markers(e, message_dicts):
+                    continue
 
                 if can_retry and self._recover_output_cap(e, params):
                     continue

@@ -79,6 +79,7 @@ async def test_fork_from_branch_creates_child_chat(
             action_mode="agent",
             source="web",
             external_cli_sessions={"claude-chat": {"cli_session_id": "cli-abc", "cwd": "/work"}},
+            external_agent_permission_rules=[{"id": "rule-1", "agent": "claude", "kind": "execute"}],
         )
     )
     await db_session.commit()
@@ -117,8 +118,9 @@ async def test_fork_from_branch_creates_child_chat(
     assert child is not None
     assert child.title == "Recovered branch"
     assert child.compacted_summary is None
-    # The branch shares the transcript, not the external agent's own conversation.
+    # The branch shares the transcript, not the external agent's own conversation nor what the person allowed it in the parent.
     assert not child.external_cli_sessions
+    assert not child.external_agent_permission_rules
 
     count_stmt = select(func.count(Message.id)).where(Message.chat_id == result.new_chat_id)
     count = (await db_session.execute(count_stmt)).scalar_one()

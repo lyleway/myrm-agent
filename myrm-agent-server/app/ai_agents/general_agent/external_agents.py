@@ -8,11 +8,12 @@
 - .external_agents_runtime_config (POS: 外部 Agent 配置归一化层)
 - app.services.external_agents.cli_session_store::ChatCliSessionStore (POS: chat 行持久化的外部 CLI 会话 id，服务重启后续接同一外部对话) [lazy]
 - app.services.external_agents.delegation::delegation_prompt, stage_images, stream_direct_delegate (POS: 外部 Agent 直连委托：用户回合 → CLI 提示词与图片文件、CLI 回合 → 前端 SSE 事件流) [lazy]
+- app.services.external_agents.permission_rules::ChatPermissionRules (POS: 一个聊天的常驻权限规则，权限仲裁器在询问之前先查) [lazy]
 
 [OUTPUT]
 - build_runtime_pool: a RuntimePool with the resolved agent configs registered, for every entry that runs delegated turns (chat, kanban task)
 - agent_runtime_configs: the runtime config each usable agent runs under, by name, for what reads an agent's saved sessions (no pool, no MCP server)
-- ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`）与同一份额外文件夹（`_delegation_roots`），回合启动目录只来自前者，额外文件夹只来自聊天此刻持有的可写授权
+- ExternalAgentsMixin: 外部 Agent 初始化与直接委托流式执行的 Mixin；两个入口（模型发起的工具、用户直连）共用同一个委派工作区（`_delegation_workspace`）与同一份额外文件夹（`_delegation_roots`），回合启动目录只来自前者，额外文件夹只来自聊天此刻持有的可写授权；也共用同一个权限仲裁器（`_permission_broker`），它带着这个聊天的常驻规则（`_permission_rules`，无痕聊天与没有聊天行的运行没有）
 - should_mount_invoke_acp_agent_tool(): CLI Visual 内置 Agent 直接驱动外部 CLI，不给模型挂 invoke_acp_agent_tool
 - needs_runtime_pool(): factory 是否 eager 初始化 RuntimePool（与 stream lazy path 对齐）
 - BUILTIN_CLI_VISUAL_AGENT_ID: CLI Visual 内置 Agent 标识
@@ -43,6 +44,8 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
     from myrm_agent_harness.toolkits.acp.types import CliSessionStore, DelegationPool, PermissionBroker, RuntimeConfig
     from myrm_agent_harness.utils import CancellationToken
+
+    from app.services.external_agents.permission_rules import ChatPermissionRules
 
 logger = logging.getLogger(__name__)
 
@@ -247,6 +250,27 @@ class ExternalAgentsMixin:
             agent_id=getattr(self, "agent_id", None) or "default",
             chat_id=getattr(self, "chat_id", None),
             workspace=self._delegation_workspace(),
+            rules=self._permission_rules(),
+        )
+
+    def _permission_rules(self) -> ChatPermissionRules | None:
+        """The standing answers the person gave in this chat, which the broker applies before asking them again.
+
+        A run with no chat to keep them on, and an incognito chat (which keeps nothing), has none. They judge file
+        writes by the security configuration this chat runs under, and the folders it holds at the time of each request.
+        """
+        chat_id = getattr(self, "chat_id", None)
+        security = getattr(self, "_merged_security_config", None)
+        if not chat_id or security is None or getattr(self, "incognito_mode", False):
+            return None
+        from app.services.external_agents.permission_rules import ChatPermissionRules
+
+        workspace = self._delegation_workspace()
+        return ChatPermissionRules(
+            chat_id=chat_id,
+            workspace=workspace,
+            roots=lambda: (workspace, *self._delegation_roots()),
+            security=security,
         )
 
     async def _ensure_runtime_pool(self) -> None:

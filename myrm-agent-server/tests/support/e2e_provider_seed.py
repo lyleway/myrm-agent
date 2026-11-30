@@ -24,6 +24,9 @@ _SNAPSHOT_FILE_NAME = "e2e-provider-seed.json"
 # Data root of the shared dev stack (`dev_default_data_dir` in scripts/dev/lib/dev_state_paths.sh),
 # never the real user's ~/.myrm; test_dev_default_data_dir_isolation pins the two together.
 _SHARED_DEV_DATA_DIR = "~/.local/share/myrm-dev/data"
+# A free upstream behind a gateway needs 3 to 18 seconds for a one-word prompt on a loaded host. A refused key or a retired
+# model is answered at once, so a long wait only turns a slow answer into a pass and never hides a refusal.
+_CHAT_PROBE_TIMEOUT_SEC = 30.0
 
 
 @dataclass(frozen=True)
@@ -68,7 +71,7 @@ def _probe_llm_api_key_once(
     api_key: str,
     model: str,
     *,
-    timeout_sec: float = 8.0,
+    timeout_sec: float = _CHAT_PROBE_TIMEOUT_SEC,
 ) -> bool:
     """Single attempt: return True when a minimal chat completion succeeds."""
     model_id = _chat_probe_model(base_url, model)
@@ -105,7 +108,7 @@ def probe_llm_api_key(
     api_key: str,
     model: str,
     *,
-    timeout_sec: float = 8.0,
+    timeout_sec: float = _CHAT_PROBE_TIMEOUT_SEC,
     retries: int = 3,
     retry_delay_sec: float = 1.5,
 ) -> bool:

@@ -274,13 +274,18 @@ async def _do_update(
     required_capabilities: tuple[str, ...] | None = None,
     tools_allowed: tuple[str, ...] | None = None,
     skill_ids: tuple[str, ...] | None = None,
+    *,
+    refusal: str | None = None,
 ) -> str:
+    """Edit a task. ``refusal`` is the reason ``update_refusal`` found the call would change nothing."""
     if not job_id:
         return "job_id required. Use action='list' first."
 
     existing = await mgr.get_job(job_id)
     if existing is None:
         return f"Task {job_id} not found."
+    if refusal:
+        return refusal
     # An edit that does not repeat the timezone keeps the task's own instead of falling back to the requester's.
     zone_error, zone = resolve_timezone(tz, inherited=existing.schedule.tz)
     if zone_error:

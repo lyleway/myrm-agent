@@ -7,10 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchAPIError
+from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_context
+from myrm_agent_harness.toolkits.web_search.core.exceptions import AllQueriesFailedError, SearchAPIError
 from myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search import (
     VolcengineDoubaoSearch,
 )
+from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, WebSearcher
 
 
 def _sample_response() -> dict[str, object]:
@@ -184,6 +186,54 @@ async def test_volcengine_search_http_500_raises() -> None:
         pytest.raises(SearchAPIError, match="HTTP 500"),
     ):
         await client.search("server error", num_results=1)
+
+
+def _answering_http_status(status: int) -> MagicMock:
+    """An HTTP client whose every post is answered with ``status`` and a plain-text body."""
+    response = httpx.Response(status, text="denied")
+    response.request = httpx.Request("POST", "https://example.com")
+    http = MagicMock()
+    http.post = AsyncMock(return_value=response)
+    http.__aenter__ = AsyncMock(return_value=http)
+    http.__aexit__ = AsyncMock(return_value=None)
+    return http
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403, 500])
+async def test_volcengine_search_http_failure_keeps_its_status_in_the_context(status: int) -> None:
+    client = VolcengineDoubaoSearch(api_key="test-key")
+
+    with (
+        patch(
+            "myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search.create_httpx_client",
+            return_value=_answering_http_status(status),
+        ),
+        pytest.raises(SearchAPIError) as raised,
+    ):
+        await client.search("status test", num_results=1)
+
+    assert raised.value.context.status_code == status
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [401, 403])
+async def test_a_rejected_volcengine_key_ends_the_search_as_a_credential_failure(status: int) -> None:
+    """The searcher wraps the adapter's error once more; the status must survive that wrap to the aggregate."""
+    searcher = WebSearcher(SearchServiceConfig(search_service="volcengine_doubao", api_key="key", search_max_retries=0))
+
+    with (
+        patch(
+            "myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search.create_httpx_client",
+            return_value=_answering_http_status(status),
+        ),
+        pytest.raises(AllQueriesFailedError) as raised,
+    ):
+        await searcher.multi_query_parallel_search(["rejected key"], 3)
+
+    assert raised.value.primary_context is not None
+    assert raised.value.primary_context.status_code == status
+    assert is_config_or_auth_context(raised.value.primary_context)
 
 
 @pytest.mark.asyncio

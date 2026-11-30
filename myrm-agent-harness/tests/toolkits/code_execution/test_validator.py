@@ -6,11 +6,12 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.code_execution.security.path_zones import (
+    get_allowed_paths,
+    is_forbidden_path,
+)
 from myrm_agent_harness.toolkits.code_execution.security.validator import (
-    _extract_paths,
     _extract_url_hosts,
-    _get_allowed_paths,
-    _is_forbidden_path,
     _is_path_allowed,
     is_command_allowed,
     is_module_allowed,
@@ -21,28 +22,28 @@ from myrm_agent_harness.toolkits.code_execution.security.validator import (
 )
 
 # ---------------------------------------------------------------------------
-# _is_forbidden_path
+# is_forbidden_path
 # ---------------------------------------------------------------------------
 
 
 class TestForbiddenPath:
     def test_ssh_dir(self) -> None:
-        assert _is_forbidden_path("~/.ssh") is True
+        assert is_forbidden_path("~/.ssh") is True
 
     def test_ssh_subpath(self) -> None:
-        assert _is_forbidden_path("~/.ssh/id_rsa") is True
+        assert is_forbidden_path("~/.ssh/id_rsa") is True
 
     def test_etc_shadow(self) -> None:
-        assert _is_forbidden_path("/etc/shadow") is True
+        assert is_forbidden_path("/etc/shadow") is True
 
     def test_proc(self) -> None:
-        assert _is_forbidden_path("/proc") is True
+        assert is_forbidden_path("/proc") is True
 
     def test_normal_path_allowed(self) -> None:
-        assert _is_forbidden_path("/home/user/project") is False
+        assert is_forbidden_path("/home/user/project") is False
 
     def test_tmp_allowed(self) -> None:
-        assert _is_forbidden_path("/tmp/file.txt") is False
+        assert is_forbidden_path("/tmp/file.txt") is False
 
 
 # ---------------------------------------------------------------------------
@@ -68,37 +69,6 @@ class TestValidateModule:
     def test_is_module_allowed_convenience(self) -> None:
         assert is_module_allowed("json") is True
         assert is_module_allowed("subprocess") is False
-
-
-# ---------------------------------------------------------------------------
-# _extract_paths
-# ---------------------------------------------------------------------------
-
-
-class TestExtractPaths:
-    def test_absolute_path(self) -> None:
-        paths = _extract_paths("cat /etc/hostname")
-        assert any("/etc/hostname" in p for p in paths)
-
-    def test_home_tilde(self) -> None:
-        paths = _extract_paths("cat ~/notes.txt")
-        assert any("~" in p for p in paths)
-
-    def test_relative_dotdot(self) -> None:
-        paths = _extract_paths("cat ../../secret.txt")
-        assert any(".." in p for p in paths)
-
-    def test_traversal_mid_path(self) -> None:
-        paths = _extract_paths("rm -rf ./foo/../../../etc/passwd")
-        assert any(".." in p for p in paths)
-
-    def test_traversal_deep_mid_path(self) -> None:
-        paths = _extract_paths("cat subdir/../../secret.txt")
-        assert any(".." in p for p in paths)
-
-    def test_no_paths(self) -> None:
-        paths = _extract_paths("echo hello")
-        assert paths == []
 
 
 # ---------------------------------------------------------------------------
@@ -129,45 +99,45 @@ class TestExtractUrlHosts:
 
 
 # ---------------------------------------------------------------------------
-# _get_allowed_paths / _is_path_allowed
+# get_allowed_paths / _is_path_allowed
 # ---------------------------------------------------------------------------
 
 
 class TestGetAllowedPaths:
     def test_default_includes_workspace_and_tmp(self) -> None:
-        paths = _get_allowed_paths()
+        paths = get_allowed_paths()
         path_strs = [str(p) for p in paths]
         assert any("workspace" in s for s in path_strs)
         assert any("tmp" in s for s in path_strs)
 
     def test_with_workspace(self) -> None:
-        paths = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        paths = get_allowed_paths(workspace_path=Path("/home/user/project"))
         assert any("project" in str(p) for p in paths)
 
     def test_with_additional_paths(self) -> None:
-        paths = _get_allowed_paths(additional_paths=[Path("/extra/dir")])
+        paths = get_allowed_paths(additional_paths=[Path("/extra/dir")])
         assert any("extra" in str(p) for p in paths)
 
 
 class TestIsPathAllowed:
     def test_relative_path_allowed(self) -> None:
-        allowed = _get_allowed_paths()
+        allowed = get_allowed_paths()
         assert _is_path_allowed("file.txt", allowed) is True
 
     def test_forbidden_path_blocked(self) -> None:
-        allowed = _get_allowed_paths()
+        allowed = get_allowed_paths()
         assert _is_path_allowed("~/.ssh/id_rsa", allowed) is False
 
     def test_tmp_path_allowed(self) -> None:
-        allowed = _get_allowed_paths()
+        allowed = get_allowed_paths()
         assert _is_path_allowed("/tmp/data.csv", allowed) is True
 
     def test_outside_allowed_blocked(self) -> None:
-        allowed = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        allowed = get_allowed_paths(workspace_path=Path("/home/user/project"))
         assert _is_path_allowed("/opt/secret", allowed) is False
 
     def test_dotdot_in_path(self) -> None:
-        allowed = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        allowed = get_allowed_paths(workspace_path=Path("/home/user/project"))
         result = _is_path_allowed("../../../etc/passwd", allowed)
         assert isinstance(result, bool)
 
@@ -177,25 +147,25 @@ class TestIsPathAllowed:
         `/` is an ancestor of every allowed root, so accepting the walked-up ancestor
         would let `touch /newdir/x` escape the sandbox.
         """
-        allowed = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        allowed = get_allowed_paths(workspace_path=Path("/home/user/project"))
         assert _is_path_allowed("/newdir_test/x.txt", allowed) is False
         assert _is_path_allowed("/a/b/c/not/created/y.txt", allowed) is False
 
     def test_nonexistent_path_nested_under_allowed_root_allowed(self) -> None:
-        allowed = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        allowed = get_allowed_paths(workspace_path=Path("/home/user/project"))
         assert _is_path_allowed("/tmp/created_later/deep/x.txt", allowed) is True
 
 
 class TestContextRootFollowsPersistentEnv:
     def test_context_root_read_at_call_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MYRM_PERSISTENT_ROOT", "/data/vol")
-        path_strs = [str(p) for p in _get_allowed_paths()]
+        path_strs = [str(p) for p in get_allowed_paths()]
         assert "/data/vol/.context" in path_strs
         assert "/persistent/.context" not in path_strs
 
     def test_context_path_inside_relocated_root_allowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MYRM_PERSISTENT_ROOT", "/data/vol")
-        allowed = _get_allowed_paths()
+        allowed = get_allowed_paths()
         assert _is_path_allowed("/data/vol/.context/chat/x.txt", allowed) is True
 
 
@@ -348,7 +318,7 @@ class TestExtractUrlHostsEdge:
 
 class TestIsPathAllowedEdge:
     def test_absolute_path_outside_allowed(self) -> None:
-        allowed = _get_allowed_paths(workspace_path=Path("/home/user/project"))
+        allowed = get_allowed_paths(workspace_path=Path("/home/user/project"))
         result = _is_path_allowed("/opt/secret/data.txt", allowed)
         assert result is False
 
@@ -413,19 +383,13 @@ class TestIsPathAllowedExceptionFallback:
     def test_path_resolve_generic_exception(self) -> None:
         from unittest.mock import patch
 
-        allowed = _get_allowed_paths(workspace_path=Path("/home"))
+        allowed = get_allowed_paths(workspace_path=Path("/home"))
         with (
             patch("pathlib.Path.is_absolute", return_value=True),
             patch("pathlib.Path.resolve", side_effect=RuntimeError("mock")),
         ):
             result = _is_path_allowed("/some/path", allowed)
             assert result is False
-
-
-class TestExtractPathsBranch:
-    def test_path_with_empty_match_skipped(self) -> None:
-        paths = _extract_paths("echo /valid/path /another")
-        assert all(p.strip() for p in paths)
 
 
 class TestExtractUrlHostsBranch:

@@ -1,31 +1,32 @@
 """[INPUT]
-- .enums::TaskStatus / BlockKind / TaskPriority / TaskRunOutcome / TaskEventKind / TaskExecutionOutcome (POS: 看板枚举)
+- .enums::TaskStatus / BlockKind / TaskPriority (POS: 看板枚举)
 - .enums::_ACTIVE_STATUSES / _TERMINAL_STATUSES / _PRIORITY_ORDER (POS: 派生状态集合)
-- （标准库 dataclasses / datetime）
+- （标准库 dataclasses / datetime / typing）
 
 [OUTPUT]
-- 任务、看板、边、声明、运行、事件与执行结果的数据模型
+- 任务、看板、依赖边与附件的数据模型；ExternalPermissionMode 外部 Agent 无人询问时的放行档位
 
 [POS]
-`kanban/types/` 的值对象层；字段即持久化与 API 契约。
+`kanban/types/` 的值对象层；字段即持久化与 API 契约。任务被认领、执行、留痕产生的记录在 `records.py`。
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Literal
 
 from .enums import (
     _ACTIVE_STATUSES,
     _PRIORITY_ORDER,
     _TERMINAL_STATUSES,
     BlockKind,
-    TaskEventKind,
-    TaskExecutionOutcome,
     TaskPriority,
-    TaskRunOutcome,
     TaskStatus,
 )
+
+# How much an external agent may do without asking the person first. The host gives each value its meaning.
+ExternalPermissionMode = Literal["safe", "allow_all"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +136,10 @@ class KanbanTask:
     # there instead of on its own worker (so ``agent_id`` and ``model_override`` do not apply). The host gives the name
     # its meaning; the harness only carries it.
     external_agent: str | None = None
+    # What that agent may do without asking, fixed by the person for this very task: a task made for another purpose
+    # (a sub-task, a race lane, one the model wrote) starts at ``safe``. Meaningful only while ``external_agent`` is set;
+    # the host decides what each mode lets the agent do, the harness only carries it.
+    external_permission_mode: ExternalPermissionMode = "safe"
 
     # Hierarchy — simple parent-child, no complex DAG
     parent_task_id: str | None = None
@@ -194,6 +199,16 @@ class KanbanTask:
     def priority_order(self) -> int:
         return _PRIORITY_ORDER.get(self.priority, 2)
 
+    def set_external_agent(self, name: str | None) -> None:
+        """Hand the task to another external agent, or back to the host's own worker with ``None``.
+
+        What the person allowed one agent to do unasked is not allowed to another, so a different agent starts
+        at ``safe``; naming the agent the task already has changes nothing.
+        """
+        if name != self.external_agent:
+            self.external_agent = name
+            self.external_permission_mode = "safe"
+
     def to_dict(self) -> dict[str, object]:
         data: dict[str, object] = {
             "task_id": self.task_id,
@@ -205,6 +220,7 @@ class KanbanTask:
             "agent_id": self.agent_id,
             "model_override": self.model_override,
             "external_agent": self.external_agent,
+            "external_permission_mode": self.external_permission_mode,
             "parent_task_id": self.parent_task_id,
             "workspace_path": self.workspace_path,
             "branch": self.branch,
@@ -251,170 +267,3 @@ class TaskEdge:
             "parent_task_id": self.parent_task_id,
             "child_task_id": self.child_task_id,
         }
-
-
-@dataclass(frozen=True, slots=True)
-class TaskClaim:
-    """Worker ownership record for an in-progress task."""
-
-    task_id: str
-    worker_id: str
-    claimed_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-
-
-@dataclass
-class TaskRun:
-    """Independent record per execution attempt.
-
-    Each time the dispatcher claims and executes a task, a new TaskRun
-    is created.  This preserves full history across retries: per-run
-    duration, error, summary, and worker identity.
-    """
-
-    run_id: str
-    task_id: str
-    worker_id: str
-    started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    ended_at: datetime | None = None
-    outcome: TaskRunOutcome | None = None
-    summary: str = ""
-    error: str = ""
-    metadata: dict[str, object] = field(default_factory=dict)
-    token_usage: dict[str, int] | None = None
-    cost_usd: float | None = None
-
-    @property
-    def is_finished(self) -> bool:
-        return self.outcome is not None
-
-    @property
-    def duration_seconds(self) -> float | None:
-        if self.ended_at and self.started_at:
-            return (self.ended_at - self.started_at).total_seconds()
-        return None
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "run_id": self.run_id,
-            "task_id": self.task_id,
-            "worker_id": self.worker_id,
-            "started_at": self.started_at.isoformat(),
-            "ended_at": self.ended_at.isoformat() if self.ended_at else None,
-            "outcome": self.outcome.value if self.outcome else None,
-            "summary": self.summary,
-            "error": self.error,
-            "duration_seconds": self.duration_seconds,
-            "metadata": self.metadata,
-            "token_usage": self.token_usage,
-            "cost_usd": self.cost_usd,
-        }
-
-
-@dataclass(frozen=True)
-class TaskEvent:
-    """Persistent lifecycle event for audit and catch-up."""
-
-    event_id: int
-    task_id: str
-    kind: TaskEventKind
-    payload: dict[str, object] | None = None
-    run_id: str | None = None
-    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "event_id": self.event_id,
-            "task_id": self.task_id,
-            "kind": self.kind.value,
-            "payload": self.payload,
-            "run_id": self.run_id,
-            "created_at": self.created_at.isoformat(),
-        }
-
-
-@dataclass
-class VerificationResult:
-    """The outcome of evaluating a single task-completion criterion."""
-
-    passed: bool
-    reason: str | None = None
-    error_logs: str | None = None
-    comments: list[dict[str, object]] = field(default_factory=list)
-
-
-@dataclass(frozen=True, slots=True)
-class TaskExecutionResult:
-    """Detailed execution result returned by a TaskRunner.
-
-    Allows runners (such as goal-mode runners) to explicitly signal
-    success, intentional blockage (human review/wait/budget pause), or failure
-    without relying on boolean ambiguity or database state side-effects.
-    """
-
-    outcome: TaskExecutionOutcome
-    message: str = ""
-    block_kind: BlockKind | None = None
-    blocked_reason: str | None = None
-    scheduled_until: datetime | None = None
-    metadata_patch: dict[str, object] = field(default_factory=dict)
-
-    @property
-    def is_success(self) -> bool:
-        return self.outcome == TaskExecutionOutcome.SUCCESS
-
-    @property
-    def is_blocked(self) -> bool:
-        return self.outcome == TaskExecutionOutcome.BLOCKED
-
-    @classmethod
-    def success(cls, summary: str, metadata_patch: dict[str, object] | None = None) -> TaskExecutionResult:
-        return cls(
-            outcome=TaskExecutionOutcome.SUCCESS,
-            message=summary,
-            metadata_patch=metadata_patch or {},
-        )
-
-    @classmethod
-    def blocked(
-        cls,
-        reason: str,
-        *,
-        block_kind: BlockKind = BlockKind.HUMAN,
-        scheduled_until: datetime | None = None,
-        metadata_patch: dict[str, object] | None = None,
-    ) -> TaskExecutionResult:
-        return cls(
-            outcome=TaskExecutionOutcome.BLOCKED,
-            message=reason,
-            block_kind=block_kind,
-            blocked_reason=reason,
-            scheduled_until=scheduled_until,
-            metadata_patch=metadata_patch or {},
-        )
-
-    @classmethod
-    def failure(cls, error: str, metadata_patch: dict[str, object] | None = None) -> TaskExecutionResult:
-        return cls(
-            outcome=TaskExecutionOutcome.FAILURE,
-            message=error,
-            metadata_patch=metadata_patch or {},
-        )
-
-
-class TaskTimeoutError(Exception):
-    """Raised when a task exceeds its max_runtime_seconds.
-
-    Carries elapsed and limit info so the dispatcher can emit a
-    TIMED_OUT event with audit-grade payload.
-    """
-
-    def __init__(
-        self,
-        task_id: str,
-        elapsed_seconds: float,
-        limit_seconds: int,
-    ) -> None:
-        self.task_id = task_id
-        self.elapsed_seconds = elapsed_seconds
-        self.limit_seconds = limit_seconds
-        super().__init__(f"Task {task_id[:8]} timed out after {elapsed_seconds:.0f}s (limit {limit_seconds}s)")

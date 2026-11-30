@@ -16,9 +16,10 @@ Internal support module for ``session_actor.py``.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -45,11 +46,15 @@ class _ServeOutcome(Enum):
 
 @dataclass(slots=True)
 class _ToolCall:
-    """A queued tool invocation awaiting execution on the warm session."""
+    """A queued tool invocation awaiting execution on the warm session.
+
+    It is made by the calling task and keeps that task's context: what the call produces for its caller is delivered in it.
+    """
 
     tool_name: str
     params: dict[str, object]
     future: asyncio.Future[object]
+    caller: contextvars.Context = field(default_factory=contextvars.copy_context)
 
 
 @dataclass(slots=True)

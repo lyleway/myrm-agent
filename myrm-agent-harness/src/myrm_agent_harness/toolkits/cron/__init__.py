@@ -51,7 +51,6 @@ cron framework.
 """
 
 from myrm_agent_harness.toolkits.cron._cron_tool_description import (
-    CRON_MANAGE_TOOL_DESCRIPTION,
     CRON_MANAGE_TOOL_DESCRIPTION_EN,
     CRON_MANAGE_TOOL_DESCRIPTION_ZH,
     DEFAULT_CRON_TOOL_DESCRIPTION_LOCALE,
@@ -136,7 +135,6 @@ from myrm_agent_harness.toolkits.cron.types import (
 )
 
 __all__ = [
-    "CRON_MANAGE_TOOL_DESCRIPTION",
     "CRON_MANAGE_TOOL_DESCRIPTION_EN",
     "CRON_MANAGE_TOOL_DESCRIPTION_ZH",
     "DEFAULT_CRON_TOOL_DESCRIPTION_LOCALE",

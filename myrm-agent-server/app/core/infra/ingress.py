@@ -6,14 +6,16 @@
 
 [OUTPUT]
 - get_public_ingress_base_url: 解析公网 Ingress 基础 URL
-- resolve_public_link_base: 他人或其他设备要打开的链接（分享、IM 按钮、配对）的公网 base：在线隧道优先，其次 Ingress，最后 fallback
+- resolve_public_link_base: 他人或其他设备要打开的链接（分享、IM 按钮）的公网 base：在线隧道优先，其次 Ingress，最后 fallback
+- resolve_mobile_link_base: 手机要打开的链接（配对二维码、IM 里的手机控制页链接）的 base：已连上的自托管中继优先，其余同上
 - invalidate_public_ingress_cache: 配置变更后失效缓存
 
 [POS]
 公网 Ingress 单一解析入口。供 Middleware、Webhook、Connect API 与前端 resolver 复用。
 Users configure publicIngressBaseUrl manually (cpolar, NATAPP, frp, cloud hosting, etc.).
 Links meant to be opened elsewhere resolve through ``resolve_public_link_base`` only, so they all point to the address
-that is reachable at that moment.
+that is reachable at that moment. The self-hosted relay serves only the mobile control pages, so only links to those
+may use it (``resolve_mobile_link_base``); a share or an artifact link pointing at it would open a refusal page.
 """
 
 from __future__ import annotations
@@ -101,8 +103,24 @@ async def resolve_public_link_base(fallback: str = "") -> str:
     return ingress or fallback
 
 
+async def resolve_mobile_link_base(fallback: str = "") -> str:
+    """Resolve the base of links a phone opens to reach the mobile control pages (pairing QR, IM control buttons).
+
+    A connected self-hosted relay wins: it is the path the owner chose on purpose, it does not change address between
+    runs, and it carries only end-to-end encrypted traffic. Without one this is ``resolve_public_link_base``.
+    """
+    # Imported here: the remote_access package imports modules that read this one.
+    from app.remote_access.relay import get_relay_manager
+
+    relay = get_relay_manager().link_base()
+    if relay:
+        return relay
+    return await resolve_public_link_base(fallback)
+
+
 __all__ = [
     "get_public_ingress_base_url",
     "invalidate_public_ingress_cache",
+    "resolve_mobile_link_base",
     "resolve_public_link_base",
 ]

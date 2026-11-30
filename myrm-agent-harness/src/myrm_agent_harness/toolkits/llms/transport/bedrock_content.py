@@ -14,9 +14,11 @@
 Message half of the Bedrock wire (``bedrock_converse`` builds the rest of the request). Converse demands alternating
 turns and refuses a user turn that mixes text with tool results, so neighbours of one role are merged and the two
 kinds are kept apart by a short assistant turn; a conversation that does not open or close with a user turn gets one;
-blank text, which the API rejects, is dropped, and a tool that printed nothing still reports a short note. Tool names
-are rewritten into ``[A-Za-z][A-Za-z0-9_-]*`` by an escape that ``decode_tool_name`` reverses, so a call comes back
-under the name the agent registered. Only base64 images and documents can be sent: Converse takes bytes, not URLs.
+blank text, which the API rejects, is dropped, and a tool that printed nothing still reports a short note. A
+``cache_control`` marker on a part, or on the message (behind its last part), becomes a ``cachePoint`` block after
+what it marks. Tool names are rewritten into ``[A-Za-z][A-Za-z0-9_-]*`` by an escape that ``decode_tool_name``
+reverses, so a call comes back under the name the agent registered. Only base64 images and documents can be sent:
+Converse takes bytes, not URLs.
 """
 
 from __future__ import annotations
@@ -134,7 +136,10 @@ def _part_block(part: Mapping[str, object]) -> Block | None:
 
 
 def _parts(message: Mapping[str, object], model: str) -> list[Block]:
-    """Text, image and document blocks of a message, each followed by the cache point it is marked with."""
+    """Text, image and document blocks of a message, each followed by the cache point it is marked with.
+
+    The message's own marker closes its parts, unless the last part already ends in a cache point of its own.
+    """
     content = message.get("content")
     if isinstance(content, str):
         return [{"text": content}, *cache_point(message, model)] if content.strip() else []
@@ -144,6 +149,8 @@ def _parts(message: Mapping[str, object], model: str) -> list[Block]:
         if isinstance(part, Mapping) and (block := _part_block(part)) is not None:
             blocks.append(block)
             blocks.extend(cache_point(part, model))
+    if blocks and "cachePoint" not in blocks[-1]:
+        blocks.extend(cache_point(message, model))
     return blocks
 
 
