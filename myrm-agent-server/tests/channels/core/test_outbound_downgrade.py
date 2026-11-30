@@ -12,6 +12,8 @@ from app.channels.types import (
     METADATA_SYSTEM_LINKS_KEY,
     ActionButton,
     ChannelCapabilities,
+    MediaAttachment,
+    MediaType,
     OutboundMessage,
     QuickReply,
     SelectMenu,
@@ -210,8 +212,6 @@ class TestDowngradeComponents:
         assert "选项:" in result_zh.content or "• 选项:" in result_zh.content
 
     def test_media_downgraded_when_unsupported(self) -> None:
-        from app.channels.types import MediaAttachment, MediaType
-
         ch = FakeChannel(caps=ChannelCapabilities(media=False))
         media1 = MediaAttachment(media_type=MediaType.IMAGE, url="https://example.com/img.png")
         media2 = MediaAttachment(media_type=MediaType.VIDEO, path="/local/video.mp4")
@@ -223,8 +223,6 @@ class TestDowngradeComponents:
         assert "Attachment not sent: video.mp4 (not supported in this chat)" in result.content
 
     def test_media_kept_when_supported(self) -> None:
-        from app.channels.types import MediaAttachment, MediaType
-
         ch = FakeChannel(caps=ChannelCapabilities(media=True))
         media1 = MediaAttachment(media_type=MediaType.IMAGE, url="https://example.com/img.png")
         msg = make_out(content="Look at this:")
@@ -234,8 +232,6 @@ class TestDowngradeComponents:
         assert "[Image: https://example.com/img.png]" not in result.content
 
     def test_mixed_components_and_media_downgraded_correctly(self) -> None:
-        from app.channels.types import MediaAttachment, MediaType
-
         # Channel supports buttons but NOT media
         ch = FakeChannel(caps=ChannelCapabilities(buttons=True, media=False))
         btn = ActionButton(label="OK", action_id="test:ok")
@@ -302,6 +298,19 @@ class TestSpokenRoute:
         result = downgrade_components(msg, self.spoken, channel_name="voice")
         assert "1 Yes" in result.content
         assert "Reply with a number" in result.content
+
+    def test_media_with_a_url_becomes_a_note_named_by_its_type_not_its_url(self) -> None:
+        image = MediaAttachment(media_type=MediaType.IMAGE, url="https://cdn.example.com/chart.png")
+        msg = dataclasses.replace(make_out(content="Here:"), media=(image,))
+        result = downgrade_components(msg, self.spoken, channel_name="voice")
+        assert result.media == ()
+        assert result.content == "Here:\n\nAttachment not sent: image (not supported in this chat)"
+
+    def test_media_with_a_file_name_keeps_that_name_in_the_note(self) -> None:
+        image = MediaAttachment(media_type=MediaType.IMAGE, url="https://cdn.example.com/x", filename="chart.png")
+        msg = dataclasses.replace(make_out(content="Here:"), media=(image,))
+        result = downgrade_components(msg, self.spoken, channel_name="voice")
+        assert result.content == "Here:\n\nAttachment not sent: chart.png (not supported in this chat)"
 
     def test_a_route_that_is_not_spoken_writes_the_same_link(self) -> None:
         link = ActionButton(label="Continue in browser", action_id="web:continue_chat", url="https://example.com/chat-1")

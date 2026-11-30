@@ -198,7 +198,7 @@ wechat_d4e5f6   ← 额外实例 2
    - `SelectMenu` → `"• {placeholder}: option1, option2, ..."`
    - `QuickReply` (required=True) → `"1 {label}\n2 {label2}\n\n↩ 回复数字选择"`（英文说明为 `↩ Reply with a number to select`）
    - `QuickReply` (required=False) → 静默丢弃（避免杂乱）
-   - 媒体（渠道不支持 `media`）与文档（渠道不支持 `file_upload`）→ 有 `url` 时追加 `"[Image: {url}]"` 形式的文字行（类型名取 `MediaType` 的值并首字母大写），只有本地路径时追加「未发送附件」提示（`attachment_omitted_note`），两者都没有的直接去掉
+   - 媒体（渠道不支持 `media`）与文档（渠道不支持 `file_upload`）→ 有 `url` 时追加 `"[Image: {url}]"` 形式的文字行（类型名取 `MediaType` 的值并首字母大写），只有本地路径时追加「未发送附件」提示（`attachment_omitted_note`），两者都没有的直接去掉；正文被朗读的渠道（`spoken`）连媒体的地址也不写，有 `url` 的媒体同样只追加「未发送附件」提示，提示里的名称取文件名，没有文件名则取类型名，不取 `url`
 3. **国际化**：通过 `get_locale_from_metadata()` 归一化 locale（中文区分 `zh-CN` 与 `zh-TW`），catalog 渲染按引擎回退链取文案（`zh-TW` → `zh` → `zh-Hant` → `zh-CN` → `en`，随捆绑目录落到 `zh-CN`；默认 en，业务层经 `metadata["locale"]` 注入）
 4. **日志记录**：INFO级别记录降级事件，格式：`Downgrading components/media for channel 'whatsapp': buttons, quick_replies(2) → text fallback`（被降级的媒体计为 `media(N)`）
 5. **文本追加**：将 fallback 文本追加到 `msg.content` 末尾，用 `\n\n` 分隔；写进正文的链接按钮的链接（选择菜单与按钮同行时，也记其中按钮的链接）另记在出站元数据 `metadata[METADATA_SYSTEM_LINKS_KEY]`（`types/components.py`；此前已记的保留并合并）。它们是系统自己的链接而不是回复引用的出处，出站内容门（§7.5）据此不探测，「在网页继续」按钮降成的文字链接因此不会被标成死链
@@ -582,7 +582,7 @@ StreamCoordinator
 | Webhook | HTTP POST | — | ✅ | — | — | — |
 | Chat | 内存队列 | ✅ | ✅ | ✅ | ✅ | — |
 
-> ✅ = 原生支持, ⬇️ = 自动降级为文本；Voice 的文本被朗读（`spoken`），链接按钮不降成文字链接，整个省略
+> ✅ = 原生支持, ⬇️ = 自动降级为文本；Voice 的文本被朗读（`spoken`），降级不写任何链接：链接按钮整个省略，媒体只留「未发送附件」提示
 
 ---
 

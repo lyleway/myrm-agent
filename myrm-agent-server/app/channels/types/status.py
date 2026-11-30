@@ -172,7 +172,7 @@ class ChannelCapabilities:
     - ``voice_message``: inbound/outbound voice notes
     - ``file_upload``: arbitrary file attachment support
     - ``spoken``: the text is read aloud (a voice call). A link written into it would be read out character by
-      character, so the downgrade drops link buttons instead of writing them as text
+      character, so the downgrade writes none: link buttons are dropped and media with a URL becomes a note
 
     Interactive component flags:
     - ``buttons``: native ActionButton rendering (Telegram InlineKeyboard, etc.)

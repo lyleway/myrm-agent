@@ -10,7 +10,7 @@
 - set_correlation_context / get_correlation_context: implicit routing lineage across async tasks
 - apply_correlation_context: corrects drifted routes from the active lineage
 - prepare_outbound: sensitive-attachment guard + capability downgrade + risk gate, the one preparation step shared by every outbound path
-- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support, writing no link on a ``spoken`` route; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
+- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support, writing no link or media URL on a ``spoken`` route; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
 - apply_outbound_risk_gate: content safety detection before send (reuses RiskDetectionService)
 - delivery_unconfirmed: whether a ``send()`` result proves delivery on the channel's declared contract
 - undelivered_part / partial_failure_note: the attachments-only remainder and in-band note after a partial delivery
@@ -18,7 +18,7 @@
 [POS]
 Pure message transformations shared by the outbound paths. Outbound messages are auto-downgraded
 before dispatch for channels lacking interactive component support: components are rendered as
-text appended to content (link buttons excepted on a ``spoken`` route, whose text is read aloud);
+text appended to content (no link or media URL on a ``spoken`` route, whose text is read aloud);
 quick_replies only downgrade ``required=True`` items, silently dropping non-required ones. Callers
 pass the capabilities of the route actually used (control-plane egress is text-only), never the
 channel object, so the downgrade stays independent of provider instances.
@@ -40,6 +40,7 @@ from app.channels.types import (
     ChannelCapabilities,
     ComponentRow,
     CorrelationContext,
+    MediaAttachment,
     MediaType,
     OutboundMessage,
     SelectMenu,
@@ -156,6 +157,12 @@ def _button_links(row: ComponentRow) -> list[str]:
     return [c.url for c in row if isinstance(c, ActionButton) and c.url]
 
 
+def _note_name(media: MediaAttachment, *, links: bool) -> str:
+    """Name for the "attachment not sent" note: ``display_name`` falls back to the URL, which a route without links must not write."""
+    name = media.display_name
+    return media.media_type.value if not links and name == media.url else name
+
+
 def _lacking_component(row: ComponentRow, caps: ChannelCapabilities) -> str | None:
     """The capability ``row`` needs and the route lacks (``select_menus`` first), ``None`` when the route shows it natively."""
     if not caps.select_menus and any(isinstance(c, SelectMenu) for c in row):
@@ -211,7 +218,8 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
 
     A button without a ``url`` has no text equivalent and is dropped with its row; use a required
     ``QuickReply`` when the reply can be typed. A route that reads its text aloud (``caps.spoken``)
-    writes no link either: its link buttons are dropped the same way and name no system link.
+    writes no link either: its link buttons are dropped the same way and name no system link, and its
+    media with a URL becomes the "attachment not sent" note, named by file name or type, never by the URL.
     """
     if not msg.components and not msg.quick_replies and not msg.media:
         return msg
@@ -261,10 +269,11 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
             should_strip = (is_document and not caps.file_upload) or (not is_document and not caps.media)
 
             if should_strip:
-                if m.url:
+                if m.url and links:
                     media_fallback_parts.append(f"[{m.media_type.value.capitalize()}: {m.url}]")
-                elif m.path:
-                    media_fallback_parts.append(str(channel_t(locale, "attachment_omitted_note", name=m.display_name)))
+                elif m.url or m.path:
+                    name = _note_name(m, links=links)
+                    media_fallback_parts.append(str(channel_t(locale, "attachment_omitted_note", name=name)))
             else:
                 keep_media_list.append(m)
 
