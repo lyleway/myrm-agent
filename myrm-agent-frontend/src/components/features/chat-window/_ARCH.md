@@ -135,6 +135,8 @@
 | `__tests__/ChatSessionHeader.test.tsx` | 测试 | 会话工具条：各入口拿到当前会话 id、标签的 `aria-pressed` 与回报、换会话后回放得分与进行中状态不串到下一个会话、同会话换标签时保留 | ✅ |
 | `__tests__/speechKeyterms.test.ts` | 测试 | STT 热词提取回归：空输入与单字 CJK 丢弃、大小写去重与降频、缩写与带点标识符、词频排序、近 6 轮窗口、Top15 上界 | ✅ |
 | `SessionAccessRootsBar.tsx` | 组件 | 输入区上方 session 已授权目录 chips（RO/RW badge + 悬停全路径与一键复制 + revoke 撤销）；依赖 store `sessionAccessRoots`（grant 后 `sessionAccessRefresh` 刷新） | ✅ |
+| `ExternalAgentRulesBar.tsx` | 组件 | 输入区上方「外部 Agent 常驻允许」chips（只在有规则时出现）：人在审批卡上选「始终允许」给出的每一条规则，都列在这里并可随时收回（单条收回、多条时「全部收回」；收回只会收紧，失败时 toast 提示且列表不变）；规则由服务端裁决，列表在换聊天、审批出现或消失、最早一条到期时重新询问（到期后同一条仍被服务端列出时至少隔 30 s 再问），换聊天时不显示上一个聊天的规则；悬停显示到期时间；依赖 `@/services/agentPermissionRules` 与 `useApprovalStore` 队列长度 | ✅ |
+| `__tests__/ExternalAgentRulesBar.test.tsx` | 测试 | 规则条：没有规则时不渲染、没有聊天时不询问；两种规则按给出的原样说明（命令、文件夹）；最早一条到期时重新列出，到期后服务端仍列出时不快于每 30 s 一次；规则读不出时不显示；审批出现或消失时重新询问；换聊天时不显示上一个聊天的规则（含仍在询问下一个聊天时，以及已离开的聊天迟到的应答）；收回：单条、全部（只有多于一条时提供）、失败时保留规则并提示、进行中不收回第二条 | ✅ |
 | `QueuedMessagesList.tsx` | 组件 | 消息队列 Dock 栏可视化：支持 Dock 折叠/展开胶囊头、按会话持久化偏好、全局 Esc 暂停自动展开、DnD 拖拽排序（复用 @dnd-kit；键盘拖拽的说明与播报经 `useDndAccessibility`，按「排队中 (n/m)」称呼每条消息，不念消息内容）与全部清空 | ✅ |
 | `useQueueDockCollapsePersistence.ts` | Hook | 按会话持久化队列 Dock 栏折叠/展开状态至 localStorage（SSR 安全防崩溃） | ✅ |
 | `useComposerFastFocus.ts` | Hook | 全局快捷键（Mod+K / Mod+Shift+C）与 `myrm:focus-composer` 事件一键把光标移回聊天输入框（`[data-chat-input]`），焦点已在输入框时放行默认行为；`Chat.tsx` 挂载；导出的 `focusComposer()` 供 `RewindDialog` 在回填后把焦点交给输入框 | ✅ |

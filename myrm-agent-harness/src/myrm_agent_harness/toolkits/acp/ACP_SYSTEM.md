@@ -437,7 +437,7 @@ acp/
 
 | 能力 | 框架提供的扩展点 | 业务层实现示例 |
 |------|----------------|-------------|
-| 权限交互 UI | `PermissionBroker` Protocol（`run_turn(permissions=…)`） | `decide(request)` 里把请求展示给人，返回 `PermissionVerdict`（myrm-agent-server 的 `ChatPermissionBroker`：每条请求是该聊天里的一条 `external_agent_permission` 审批） |
+| 权限交互 UI | `PermissionBroker` Protocol（`run_turn(permissions=…)`） | `decide(request)` 里把请求展示给人，返回 `PermissionVerdict`（myrm-agent-server 的 `ChatPermissionBroker`：每条请求是该聊天里的一条 `external_agent_permission` 审批；人批准时可顺带选「始终允许」，由该聊天 broker 自己的常驻规则先于询问回答，权限模式仍只有 `safe` 与 `allow_all`，harness 不感知规则） |
 | 监控集成 | `run_turn` 的事件流 | 逐事件消费并推送到 Prometheus / DataDog |
 | 自定义后端 | RuntimeBackend Protocol | HTTP API Agent / 自研 Agent |
 | 宿主身份 | `RuntimeConfig.client`（`ClientIdentity`） | 嵌入 harness 的产品在这里报自己的名字与版本，Agent 的日志与 user-agent 里看到的是它而不是 harness |

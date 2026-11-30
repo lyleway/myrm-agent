@@ -44,9 +44,7 @@ async def test_resolve_approval_without_fingerprint_success(client) -> None:
         assert data["status"].lower() == "approved"
 
         res_events = [
-            call[0][0]
-            for call in mock_publish.call_args_list
-            if call[0][0].event_type == AppEventType.APPROVAL_RESOLVED
+            call[0][0] for call in mock_publish.call_args_list if call[0][0].event_type == AppEventType.APPROVAL_RESOLVED
         ]
         assert len(res_events) == 1
         assert res_events[0].data.get("decision") == "approve"
