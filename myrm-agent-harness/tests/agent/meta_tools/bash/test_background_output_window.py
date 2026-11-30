@@ -107,7 +107,8 @@ def test_the_most_openers_a_window_can_hold_are_masked_within_two_seconds() -> N
 
     CPU time, not wall time: the bound is on the work a read does, whatever else the machine is running.
     """
-    window, cut = cap_window(["-----BEGIN RSA PRIVATE KEY-----"] * 2_420)
+    opener = "-----BEGIN RSA PRIVATE KEY-----"
+    window, cut = cap_window([opener] * 2_420)
     assert cut is True
     assert len(window) > 2_000
 
@@ -115,7 +116,7 @@ def test_the_most_openers_a_window_can_hold_are_masked_within_two_seconds() -> N
     masked = redact_window(window)
     elapsed = time.process_time() - started
 
-    assert len(masked) == len(window)
+    assert masked == [opener, "...redacted..."]
     assert elapsed < 2.0, f"masking {len(window)} openers took {elapsed:.2f} s of CPU"
 
 

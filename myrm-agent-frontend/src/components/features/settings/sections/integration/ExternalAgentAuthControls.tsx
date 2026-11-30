@@ -13,11 +13,9 @@ import {
 } from '@/services/external-agents';
 
 import ExternalAgentInstallDialog from './ExternalAgentInstallDialog';
-import ExternalAgentLoginDialog from './ExternalAgentLoginDialog';
 import ExternalAgentTerminalLoginDialog from './ExternalAgentTerminalLoginDialog';
 
 interface Props {
-  command: string;
   status: ExternalAgentAuthStatus | null;
   /** The named account the agent runs as; absent: the login the CLI keeps on this machine. */
   account?: string;
@@ -28,13 +26,12 @@ interface Props {
 
 /**
  * Per-agent controls: install while the CLI is missing, otherwise the login-state badge plus login / logout.
- * The login is the one its strategy names: the app drives it, or the user runs the CLI's own login in a terminal.
- * An agent that runs as a named account shows that account's login, and logs in and out of it. A hosted deployment
- * offers no login (agents run on an API key); it only shows a login left from before, so that it can be removed.
- * An agent the deployment does not run has no install or login, only a note saying so and, for a login left from
- * before, the way to remove it.
+ * The login is the CLI's own, run in a terminal. An agent that runs as a named account shows that account's login, and
+ * logs in and out of it. A hosted deployment offers no login (agents run on an API key); it only shows a login left
+ * from before, so that it can be removed. An agent the deployment does not run has no install or login, only a note
+ * saying so and, for a login left from before, the way to remove it.
  */
-const ExternalAgentAuthControls = memo(({ command, status, account, accountState = null, onChanged }: Props) => {
+const ExternalAgentAuthControls = memo(({ status, account, accountState = null, onChanged }: Props) => {
   const t = useTranslations('settings.developer.externalAgents');
   const [loginOpen, setLoginOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
@@ -130,26 +127,15 @@ const ExternalAgentAuthControls = memo(({ command, status, account, accountState
         backend={status.backend}
         onInstalled={onChanged}
       />
-      {status.installed &&
-        status.subscriptionLoginAllowed &&
-        (status.loginStrategy === 'terminal' ? (
-          <ExternalAgentTerminalLoginDialog
-            open={loginOpen}
-            onOpenChange={setLoginOpen}
-            status={status}
-            account={account}
-            onChanged={onChanged}
-          />
-        ) : (
-          <ExternalAgentLoginDialog
-            open={loginOpen}
-            onOpenChange={setLoginOpen}
-            command={command}
-            status={status}
-            account={account}
-            onChanged={onChanged}
-          />
-        ))}
+      {status.installed && status.subscriptionLoginAllowed && (
+        <ExternalAgentTerminalLoginDialog
+          open={loginOpen}
+          onOpenChange={setLoginOpen}
+          status={status}
+          account={account}
+          onChanged={onChanged}
+        />
+      )}
     </>
   );
 });

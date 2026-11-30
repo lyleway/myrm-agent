@@ -51,9 +51,11 @@ _isolate_test_data_dir()
 # tests mutate (event bus history, agent gateway drain, task metrics registry, settings
 # singleton, the harness's registry of tracked background tasks), and the aiosqlite worker
 # and stop that keep a connection usable after the loop that queried it closed and let two
-# closers of one connection both return, and the in-memory credential store that skill
-# availability tests store provider and OAuth credentials in.
-# The first five are plain support modules: a conftest that is also listed here is
+# closers of one connection both return, the in-memory credential store that skill
+# availability tests store provider and OAuth credentials in, and the stand-in ``claude`` with
+# the agents that delegate to it (explicit-request fixtures; the application is imported when
+# a test asks for them), and a stored kanban board (the same).
+# The first eight are plain support modules: a conftest that is also listed here is
 # registered twice, and a run targeting its directory aborts.
 pytest_plugins = (
     "tests.support.chat_db_fixtures",
@@ -61,6 +63,8 @@ pytest_plugins = (
     "tests.support.process_state_isolation",
     "tests.support.aiosqlite_surviving_worker",
     "tests.support.skill_credential_store",
+    "tests.support.delegating_claude",
+    "tests.support.kanban_board_fixture",
     "tests.api.agent.conftest",
 )
 
@@ -513,6 +517,7 @@ _OAUTH_STATE_REGISTRIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "app.services.agent.oauth_refresher",
         ("_refresh_locks", "_reauth_emitted_at", "_rejected_refresh_tokens", "_retry_not_before"),
     ),
+    ("app.services.agent.backends.mcp_oauth_store", ("_refresh_locks", "_retry_not_before")),
     ("app.services.agent.provider_oauth_tokens", ("_issued_tokens",)),
 )
 

@@ -29,3 +29,15 @@ def test_a_blank_folder_is_no_folder() -> None:
 
     assert blank.workspace_dir is None
     assert padded.workspace_dir == "/work/reports"
+
+
+def test_a_turn_carries_the_agreement_to_share_the_chat_with_the_agent_it_is_forced_onto() -> None:
+    snake = AgentRequest.model_validate({"message_id": "m1", "force_external_agent": "codex", "external_history": True})
+    camel = AgentRequest.model_validate({"messageId": "m1", "forceExternalAgent": "codex", "externalHistory": True})
+
+    assert (snake.force_external_agent, snake.external_history) == ("codex", True)
+    assert (camel.force_external_agent, camel.external_history) == ("codex", True)
+
+
+def test_a_turn_that_does_not_say_otherwise_shares_nothing_with_a_new_agent() -> None:
+    assert AgentRequest.model_validate({"message_id": "m1", "force_external_agent": "codex"}).external_history is False

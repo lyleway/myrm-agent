@@ -33,30 +33,28 @@ class DRefStaleError(ElementRefError):
 class AXPermissionRequiredError(ElementRefError):
     """Raised when OS accessibility permissions are missing.
 
-    An ungranted permission is recoverable: the user can grant it while the turn is still open.
-    The message therefore states that the call is retryable and explicitly tells the agent not to
-    end the turn, so a first-run permission prompt does not discard the user's original request.
+    Recoverable: the same call succeeds once the user grants access. The message has the agent ask for the grant and
+    repeat the call afterwards, which is what the desktop control rule says, so the user's original request carries on
+    without being restated.
     """
 
     def __init__(self, platform: str, settings_deeplink: str = "") -> None:
         grant_hint = (
-            f"Grant access via {settings_deeplink} (or System Settings), "
+            f"grant access via {settings_deeplink} (or System Settings)"
             if settings_deeplink
-            else "Grant access in System Settings, "
+            else "grant access in System Settings"
         )
         super().__init__(
             f"Accessibility permission required on {platform}. "
-            f"{grant_hint}then call this tool again. "
-            "This is a retryable condition, not a failure: do NOT end the turn or ask the user to "
-            "start over. Wait for them to grant access, then retry the same call. "
-            "Use desktop_vision_tool as explicit visual fallback if needed."
+            f"Ask the user to {grant_hint} and reply when done. "
+            "After they reply, continue their original request by calling this tool again with the same arguments."
         )
 
 
 class FocusChangedError(ElementRefError):
     """Raised when a background operation disturbed the foreground app.
 
-    Retryable: re-snapshot the target app and retry; do NOT end the turn.
+    Retryable: the message has the agent re-snapshot the target app and repeat the call.
     """
 
     def __init__(self, expected: str = "", actual: str = "") -> None:

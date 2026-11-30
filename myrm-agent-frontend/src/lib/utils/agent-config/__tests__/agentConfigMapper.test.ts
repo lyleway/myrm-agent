@@ -206,6 +206,18 @@ describe('buildAgentConfig', () => {
     expect(config.defaultSecurityPreset).toBeUndefined();
   });
 
+  it('maps every busy input behavior an agent can save', () => {
+    for (const mode of ['redirect', 'steer', 'queue'] as const) {
+      const config = buildAgentConfig(makeAgent({ busy_input_mode: mode }));
+      expect(config.busyInputMode).toBe(mode);
+    }
+  });
+
+  it('leaves the busy input behavior undefined when the agent saved none', () => {
+    expect(buildAgentConfig(makeAgent()).busyInputMode).toBeUndefined();
+    expect(buildAgentConfig(makeAgent({ busy_input_mode: null })).busyInputMode).toBeUndefined();
+  });
+
   it('maps all session recording variants', () => {
     for (const recording of ['always', 'on_failure', 'never'] as const) {
       const config = buildAgentConfig(makeAgent({ session_recording: recording }));

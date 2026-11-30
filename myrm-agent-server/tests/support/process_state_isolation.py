@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import sys
 from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
@@ -114,6 +115,39 @@ def _isolate_settings_singleton() -> Iterator[None]:
     module.get_settings.cache_clear()
     with patch.object(module, "AppSettings", return_value=module.settings):
         module.get_settings()
+
+
+def _forget_deploy_mode() -> None:
+    """Drop the deploy mode and the capabilities derived from it, so the next ask reads the environment again."""
+    for module_name, function_name in (
+        ("app.config.deploy_mode", "get_deploy_mode"),
+        ("app.platform_utils.deployment_capabilities", "get_deployment_capabilities"),
+    ):
+        function = getattr(sys.modules.get(module_name), function_name, None)
+        # A test may have put a plain function in the place of the cached one, which holds nothing to drop.
+        cache_clear = getattr(function, "cache_clear", None)
+        if cache_clear is not None:
+            cache_clear()
+
+
+@contextmanager
+def deploy_mode_forgotten() -> Iterator[None]:
+    """Run a block with no deploy mode, and none of the capabilities derived from it, kept on either side of it."""
+    _forget_deploy_mode()
+    try:
+        yield
+    finally:
+        _forget_deploy_mode()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_deploy_mode() -> Iterator[None]:
+    """The deploy mode is read from the environment once and kept, with the capabilities derived from it, for the rest
+    of the process, and a test that sets ``DEPLOY_MODE`` undoes the variable but not what was already kept: a sandbox
+    left behind would make every test after it in the same worker run as a sandbox, and an agent one of them builds
+    would come without its delegation tools because the entitlements of a sandbox cannot be fetched."""
+    with deploy_mode_forgotten():
+        yield
 
 
 def forget_workspace_storage_root() -> None:

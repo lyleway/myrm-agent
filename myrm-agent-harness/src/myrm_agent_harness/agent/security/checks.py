@@ -6,7 +6,7 @@ All checks are functions without side effects; the only I/O is the read-only res
 [INPUT]
 - approval_reason::ApprovalReasonCode, CodedReason (POS: tags each decision that waits for a human with a stable code)
 - command_rules::COMMAND_BEARING_PERMISSIONS, command_text (POS: the permission types whose tool input carries command text, and the text the tool runs)
-- path_security (POS: protected-file, sensitive-file, boundary and network-path predicates, and the file a typed path opens)
+- path_security (POS: protected-file, sensitive-file, canonical-path containment and network-path predicates, and the file a typed path opens)
 - types::PathPolicy, PermissionAction (POS: the path zones and the verdict vocabulary)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
 - toolkits.code_execution.security.shell_command_analyzer::PROTECTED_WRITE_CATEGORY, ThreatLevel, analyze_command, analyze_hidden_characters (POS: threat layers)
@@ -33,11 +33,11 @@ from urllib.parse import urlparse
 from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.path_security import (
+    is_canonical_subpath,
     is_executable_git_metadata_file,
     is_network_or_nt_path,
     is_protected_instruction_file,
     is_sensitive_file,
-    is_within_boundary,
     network_path_refusal,
     opened_path,
 )
@@ -51,11 +51,6 @@ from myrm_agent_harness.agent.security.types import PathPolicy, PermissionAction
 def _normalize_path(raw: str) -> str:
     """Expand ``~`` and environment variables in a configured path, resolve to an absolute path for comparison."""
     return os.path.realpath(os.path.expanduser(os.path.expandvars(raw)))
-
-
-def _is_subpath(child: str, parent: str) -> bool:
-    """Check if child path is equal to or under parent directory via canonical boundary guard."""
-    return is_within_boundary(child, parent)
 
 
 def check_path_policy(
@@ -92,7 +87,7 @@ def check_path_policy(
         return PermissionAction.DENY, f"Path cannot be resolved: {raw_path!r}"
 
     for fp in policy.forbidden_paths:
-        if _is_subpath(normalized, _normalize_path(fp)):
+        if is_canonical_subpath(normalized, _normalize_path(fp)):
             return PermissionAction.DENY, f"Path in forbidden zone: {raw_path}"
 
     matched_writable = False
@@ -100,13 +95,13 @@ def check_path_policy(
 
     for root in policy.access_roots:
         root_norm = _normalize_path(root.path)
-        if _is_subpath(normalized, root_norm):
+        if is_canonical_subpath(normalized, root_norm):
             if root.writable:
                 matched_writable = True
             else:
                 matched_readonly = True
 
-    if workspace_root and _is_subpath(normalized, _normalize_path(workspace_root)):
+    if workspace_root and is_canonical_subpath(normalized, _normalize_path(workspace_root)):
         matched_writable = True
 
     if not (matched_writable or matched_readonly) and not policy.allow_directory_grants:

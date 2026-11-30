@@ -73,12 +73,15 @@ def test_live_foreground_refs_are_indices() -> None:
 
 def test_live_inspect_foreground_reports_app() -> None:
     """inspect_foreground must report the real frontmost app name."""
+    try:
+        capture_ax_snapshot("foreground")
+    except (AXPermissionRequiredError, AXTreeEmptyError) as exc:
+        _skip_without_accessibility(exc)
+        return
+
     result = inspect_foreground()
-    if result["needs_permission"]:
-        pytest.skip("macOS Accessibility permission not granted")
     assert result["app_name"], "frontmost app_name must be non-empty"
-    assert result["interactive_estimate"] >= 0
-    assert "desktop_snapshot_tool" in result["recommendation"]
+    assert set(result) == {"app_name", "window_title", "app_id"}
 
 
 def test_live_target_scope_matches_current_app() -> None:

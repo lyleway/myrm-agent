@@ -6,7 +6,9 @@ from myrm_agent_harness.toolkits.memory.config import AgentMemoryPolicy
 
 from app.api.agents._agent_response import (
     _build_model_selection,
+    _meta_busy_input_mode,
     _meta_dict_or_none,
+    _meta_float_or_none,
     _meta_list_or_empty,
     _meta_list_or_none,
     _meta_str_list,
@@ -14,6 +16,7 @@ from app.api.agents._agent_response import (
     _resolve_enabled_builtin_tools,
     _response_memory_policy,
     _response_session_policy,
+    _response_skill_configs,
     _to_agent_response,
 )
 
@@ -72,6 +75,30 @@ class TestSerializationHelpers:
 
     def test_meta_list_or_none_nonempty(self) -> None:
         assert _meta_list_or_none({"notify_targets": [{"channel": "c"}]}, "notify_targets") == [{"channel": "c"}]
+
+    def test_meta_float_or_none_accepts_numbers_and_numeric_strings(self) -> None:
+        assert _meta_float_or_none({"ratio": 1}, "ratio") == 1.0
+        assert _meta_float_or_none({"ratio": "0.7"}, "ratio") == 0.7
+        assert _meta_float_or_none({"ratio": [1]}, "ratio") is None
+        assert _meta_float_or_none({}, "ratio") is None
+
+    def test_meta_busy_input_mode_keeps_only_known_modes(self) -> None:
+        assert _meta_busy_input_mode({"busy_input_mode": "queue"}) == "queue"
+        assert _meta_busy_input_mode({"busy_input_mode": "interrupt"}) is None
+        assert _meta_busy_input_mode({}) is None
+
+    def test_response_skill_configs_validates_each_entry(self) -> None:
+        configs = _response_skill_configs({"s1": {"is_core": True, "instance_name": "work"}})
+        assert configs is not None
+        assert configs["s1"].is_core is True
+        assert configs["s1"].instance_name == "work"
+        assert _response_skill_configs(None) is None
+
+    def test_to_agent_response_serializes_skill_configs(self) -> None:
+        profile = AgentProfile(id="a1", skill_configs={"s1": {"is_core": True, "instance_name": None}})
+        response = _to_agent_response(profile)
+        assert response.skill_configs is not None
+        assert response.skill_configs["s1"].is_core is True
 
     def test_response_memory_policy_valid(self) -> None:
         profile = AgentProfile(id="a1", memory_policy=AgentMemoryPolicy())

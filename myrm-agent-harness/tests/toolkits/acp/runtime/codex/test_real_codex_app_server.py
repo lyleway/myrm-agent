@@ -19,6 +19,7 @@ from typing import cast
 import pytest
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
+from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MINIMUM_SERVER_VERSION
 from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeEvent, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
@@ -30,6 +31,7 @@ from tests.toolkits.acp.runtime.codex._real import (
     failed_tool_results,
     failure_of,
     open_connection,
+    pid_gone,
     run_turn,
     text_of,
     types_of,
@@ -78,6 +80,7 @@ async def _turn(
     broker: AnsweringBroker | None = None,
     final_text: str = "finished",
     config: str = "",
+    roots: list[str] | None = None,
 ) -> tuple[list[RuntimeEvent], FakeResponsesApi]:
     """One turn of ``calls`` against a real server; ``config`` is what the user's own ``config.toml`` also says."""
     async with FakeResponsesApi(calls=calls, final_text=final_text) as api:
@@ -86,7 +89,7 @@ async def _turn(
             user_config.write(config)
         pool = codex_pool(env, mode=mode)
         try:
-            events = await run_turn(pool, workspace, broker=broker)
+            events = await run_turn(pool, workspace, broker=broker, roots=roots)
         finally:
             await pool.close_all()
     return events, api
@@ -210,6 +213,48 @@ async def test_allow_all_keeps_the_sandbox_settings_the_user_wrote_in_the_codex_
     assert not (other / "out.txt").exists()
 
 
+async def test_allow_all_writes_in_the_extra_folders_of_the_turn_and_nowhere_else(
+    tmp_path: Path, workspace: Path
+) -> None:
+    granted, other = tmp_path / "granted", tmp_path / "other"
+    granted.mkdir()
+    other.mkdir()
+    # The temp directories are writable by default; excluding them leaves only the workspace and the granted folder.
+    config = "\n[sandbox_workspace_write]\nexclude_tmpdir_env_var = true\nexclude_slash_tmp = true\n"
+    calls = [_command(f"echo yes > {granted}/in.txt"), _command(f"echo no > {other}/out.txt")]
+
+    events, _ = await _turn(tmp_path, workspace, calls, mode="allow_all", config=config, roots=[str(granted)])
+
+    assert ended_cleanly(events)
+    assert (granted / "in.txt").read_text().strip() == "yes"
+    assert not (other / "out.txt").exists()
+
+
+async def test_a_turn_that_does_not_name_the_folder_cannot_write_there_even_after_one_that_did(
+    tmp_path: Path, workspace: Path
+) -> None:
+    granted = tmp_path / "granted"
+    granted.mkdir()
+    config = "\n[sandbox_workspace_write]\nexclude_tmpdir_env_var = true\nexclude_slash_tmp = true\n"
+    written = granted / "in.txt"
+    async with FakeResponsesApi(calls=[_command(f"echo yes > {written}")]) as api:
+        env = write_codex_home(tmp_path, api.base_url)
+        with (Path(env["CODEX_HOME"]) / "config.toml").open("a") as user_config:
+            user_config.write(config)
+        pool = codex_pool(env, mode="allow_all")
+        try:
+            first = await run_turn(pool, workspace, session_id="chat-1", roots=[str(granted)])
+            allowed_once = written.exists()
+            written.unlink()
+            second = await run_turn(pool, workspace, session_id="chat-2")
+        finally:
+            await pool.close_all()
+
+    assert ended_cleanly(first) and ended_cleanly(second)
+    assert allowed_once
+    assert not written.exists()
+
+
 async def test_a_command_that_only_reads_runs_in_the_sandbox_and_asks_nobody(tmp_path: Path, workspace: Path) -> None:
     (workspace / "existing.txt").write_text("alpha beta\n")
     broker = AnsweringBroker(False)
@@ -263,6 +308,32 @@ async def test_a_stop_ends_the_turn_as_cancelled_and_the_server_serves_the_next_
     (error,) = [e for e in events if e.type is RuntimeEventType.ERROR]
     assert failure_of(error).code.value == "cancelled"
     assert ended_cleanly(second)
+
+
+async def test_a_stop_while_a_required_mcp_server_starts_ends_the_turn_at_once_and_stops_the_server(
+    tmp_path: Path, workspace: Path
+) -> None:
+    """The thread waits for every ``required`` MCP server before the turn exists, so a stop in that wait has no turn to
+    interrupt; it ends the wait, and the server and the MCP server it started go with it."""
+    marker = tmp_path / "mcp.pid"
+    unresponsive = StdioMcpServer(name="slow", command="/bin/sh", args=["-c", f"echo $$ > {marker}; exec sleep 600"])
+    async with FakeResponsesApi() as api:
+        pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[unresponsive])
+        try:
+            turn = asyncio.create_task(run_turn(pool, workspace))
+            async with asyncio.timeout(60):
+                while not marker.exists():
+                    await asyncio.sleep(0.05)
+            await pool.cancel("codex", "chat-1")
+            events = await asyncio.wait_for(turn, 20)
+        finally:
+            await pool.close_all()
+
+    (error,) = [e for e in events if e.type is RuntimeEventType.ERROR]
+    failure = failure_of(error)
+    assert (failure.code.value, failure.retryable) == ("cancelled", False)
+    assert events[-1] is error
+    assert await pid_gone(int(marker.read_text()))
 
 
 async def test_the_server_says_its_version_the_way_the_host_reads_it(tmp_path: Path, workspace: Path) -> None:

@@ -93,10 +93,13 @@ _DELEGATION_SURFACE = frozenset(
         "AcpErrorCode",
         "AuthMode",
         "BackendType",
+        "BriefTurn",
         "CliSessionRecord",
         "CliSessionStore",
         "ClientIdentity",
         "ContinuityStatus",
+        "HISTORY_RELAYED_STATUS",
+        "HistoryProvider",
         "HttpMcpServer",
         "McpServerConfig",
         "PermissionBroker",
@@ -123,6 +126,54 @@ _TERMINAL_SURFACE = frozenset(
         "TerminalUnavailableError",
         "open_terminal",
         "terminal_supported",
+    }
+)
+
+# What a host gets for giving each session or task a worktree of its own and delivering the result: worktrees, commits
+# and merges, review reads, the preparation of a worktree, and the delivery of a branch. Running a process that may reach
+# a remote is not in it: only the delivery functions do that.
+_GIT_WORKSPACE_SURFACE = frozenset(
+    {
+        "DEFAULT_IDENTITY",
+        "ChangeKind",
+        "ChangedFile",
+        "CommitResult",
+        "DeliveryError",
+        "DeliveryFailure",
+        "FileDiff",
+        "GitIdentity",
+        "MergeOutcome",
+        "ProcessResult",
+        "PullRequestResult",
+        "PushTarget",
+        "RepositoryStatus",
+        "SetupResult",
+        "SetupSpec",
+        "WorktreeCreateError",
+        "WorktreeErrorReason",
+        "abort_merge",
+        "add_worktree",
+        "branch_only_commits",
+        "change_diffs",
+        "commit_all",
+        "commit_if_dirty",
+        "commits_ahead",
+        "conflict_files",
+        "create_pull_request",
+        "delete_branch",
+        "git_environment",
+        "initialize_worktree",
+        "is_valid_branch_name",
+        "merge_branch",
+        "merge_lock",
+        "prune_worktrees",
+        "push_branch",
+        "remove_worktree",
+        "repository_status",
+        "resolve_push_target",
+        "run_git",
+        "unused_branch_name",
+        "worktree_is_dirty",
     }
 )
 
@@ -160,6 +211,18 @@ def test_api_terminal_submodule_is_exactly_the_committed_surface() -> None:
     assert terminal.__all__ == sorted(terminal.__all__)
     for name in terminal.__all__:
         assert getattr(terminal, name) is not None
+
+
+@pytest.mark.api
+def test_api_git_workspace_submodule_is_exactly_the_committed_surface() -> None:
+    git_workspace = importlib.import_module("myrm_agent_harness.api.git_workspace")
+
+    assert set(git_workspace.__all__) == _GIT_WORKSPACE_SURFACE
+    assert git_workspace.__all__ == sorted(git_workspace.__all__)
+    for name in git_workspace.__all__:
+        assert getattr(git_workspace, name) is not None
+    for private in ("run_git_network", "run_process"):
+        assert not hasattr(git_workspace, private), f"{private} opens or runs more than a host should be handed"
 
 
 @pytest.mark.api

@@ -170,6 +170,10 @@ class ParamsMixin:
             enable_conversation_search=memory_context.enable_conversation_search,
             agent_skill_ids=skill_ids,
             subagent_ids=subagent_ids,
+            # The agent applies the policy it was built with once more when it first runs, after the per-turn reload,
+            # so the saved config has to be among the build's inputs: without it the first run of a chat judges
+            # approvals by the default policy (default countdown seconds, no saved rules or YOLO choice).
+            security_config_raw=configs.security_config_dict,
             agent_security_raw=agent_security_raw,
             channel_name="voice_bridge",
             locale=resolve_agent_params_locale(

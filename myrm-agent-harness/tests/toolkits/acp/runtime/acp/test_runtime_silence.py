@@ -10,6 +10,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime._base import KEEPALIVE_SECONDS, working_status
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler
+from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -35,7 +36,7 @@ class TestSilentAgent:
     @pytest.mark.asyncio
     async def test_a_quiet_agent_keeps_reporting_how_long_the_turn_has_been_running(self) -> None:
         handler = AcpCallbackHandler(_config(), agent="mock", workspace=_WORKSPACE)
-        events = AcpRuntime._consume_events(handler, "s1", silence_seconds=0.05)
+        events = consume_events(handler, "s1", silence_seconds=0.05)
 
         quiet = [await asyncio.wait_for(anext(events), timeout=5) for _ in range(3)]
 
@@ -46,7 +47,7 @@ class TestSilentAgent:
     @pytest.mark.asyncio
     async def test_what_the_agent_says_comes_through_between_the_reports(self) -> None:
         handler = AcpCallbackHandler(_config(), agent="mock", workspace=_WORKSPACE)
-        events = AcpRuntime._consume_events(handler, "s1", silence_seconds=0.05)
+        events = consume_events(handler, "s1", silence_seconds=0.05)
         text = create_event(RuntimeEventType.TEXT_DELTA, "s1", content="hello")
 
         assert _is_working(await asyncio.wait_for(anext(events), timeout=5))
@@ -63,7 +64,7 @@ class TestSilentAgent:
         handler.event_queue.put_nowait(create_event(RuntimeEventType.TEXT_DELTA, "s1", content="a"))
         handler.event_queue.put_nowait(None)
 
-        events = [event async for event in AcpRuntime._consume_events(handler, "s1")]
+        events = [event async for event in consume_events(handler, "s1")]
 
         assert [event.type for event in events] == [RuntimeEventType.TEXT_DELTA]
 

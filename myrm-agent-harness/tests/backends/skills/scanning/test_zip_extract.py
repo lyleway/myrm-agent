@@ -6,6 +6,8 @@ import zipfile
 import pytest
 
 from myrm_agent_harness.backends.skills.scanning.zip_extract import safe_extract_zip
+from tests.support.allocation_peak import peak_allocation
+from tests.support.zip_fixtures import padded_member_lie
 
 
 def _make_zip(files: dict[str, bytes], *, symlinks: list[str] | None = None) -> bytes:
@@ -24,6 +26,16 @@ def _make_zip(files: dict[str, bytes], *, symlinks: list[str] | None = None) -> 
 
 class TestSafeExtractZip:
     """Tests for safe_extract_zip."""
+
+    def test_member_that_inflates_beyond_its_entry_never_allocates_beyond_it(self):
+        # Headers claim 8 bytes (size and CRC agree); the stream really inflates to 64 MiB. The checks on declared sizes
+        # pass, so only the read itself can hold the allocation to what was checked.
+        zip_bytes = padded_member_lie("top/SKILL.md", b"# skill\n", 64 * 1024 * 1024)
+
+        result, peak = peak_allocation(lambda: safe_extract_zip(zip_bytes))
+
+        assert result == {"SKILL.md": b"# skill\n"}
+        assert peak < 4 * 1024 * 1024
 
     def test_basic_extraction(self):
         zip_bytes = _make_zip({"top/hello.txt": b"world", "top/sub/file.py": b"print(1)"})

@@ -4,8 +4,10 @@ the continuity notices of its events and an in-memory session store."""
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
+from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     CliSessionRecord,
@@ -18,6 +20,9 @@ from myrm_agent_harness.toolkits.acp.types import (
 )
 
 MOCK_AGENT = Path(__file__).parents[2] / "_mock_acp_agent.py"
+# The scripted agent is no known agent: it reports the mode in which it asks the host, and its config declares that mode,
+# which is what lets ``safe`` hold it to asking.
+ASK_MODE = "default"
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -48,16 +53,19 @@ def make_pool(
     permission_mode: PermissionMode = "safe",
     timeout_seconds: int = 60,
     session_store: CliSessionStore | None = None,
+    reported_mode: str = ASK_MODE,
 ) -> RuntimePool:
+    """A pool over the scripted agent, which reports ``reported_mode`` for every session it opens or gives back."""
     pool = RuntimePool(max_concurrent=1, cli_session_store=session_store)
     pool.register(
         "mock",
         RuntimeConfig(
             backend_type="acp",
             command=sys.executable,
-            args=[str(MOCK_AGENT), *agent_args],
+            args=[str(MOCK_AGENT), "--mode", reported_mode, *agent_args],
             timeout_seconds=timeout_seconds,
             permission_mode=permission_mode,
+            ask_mode=ASK_MODE,
         ),
     )
     return pool
@@ -71,10 +79,14 @@ async def run_turn(
     prompt: str = "look at this",
     session_id: str = "chat-1",
     agent: str = "mock",
+    roots: Sequence[str] | None = None,
+    history: HistoryProvider | None = None,
 ) -> tuple[str, list[RuntimeEvent]]:
     text: list[str] = []
     events: list[RuntimeEvent] = []
-    async for event in pool.run_turn(agent, prompt, session_id=session_id, workspace=str(workspace), images=images):
+    async for event in pool.run_turn(
+        agent, prompt, session_id=session_id, workspace=str(workspace), images=images, roots=roots, history=history
+    ):
         events.append(event)
         if event.type == RuntimeEventType.TEXT_DELTA:
             text.append(str(event.data.get("content")))

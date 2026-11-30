@@ -11,10 +11,13 @@
 [POS]
 Pre-call guard of the tool interceptor. Once a terminal error (no network, read-only sandbox, broken search or
 browser configuration) is registered, calls to the tools that depend on that resource are refused with a hint
-instead of being retried; a broken configuration blocks only its own family.
+instead of being retried; a broken configuration blocks only its own family. A tool depends on a resource when a
+whole word of its name says so (``web_search_tool`` does, ``memory_search_tool`` and ``perform_task`` do not).
 """
 
 from __future__ import annotations
+
+import re
 
 from langchain_core.messages import ToolMessage
 
@@ -25,6 +28,10 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 logger = get_agent_logger(__name__)
 
+_NAME_WORD_BOUNDARY = re.compile(r"[^a-z0-9]+")
+_NETWORK_WORDS = frozenset({"web", "browser", "fetch", "http", "network", "mcp"})
+_WRITE_WORDS = frozenset({"write", "edit", "create", "delete", "mkdir", "rm", "append"})
+
 
 def check_circuit_breaker(tool_name: str, tool_call_id: str) -> ToolMessage | None:
     """The error result that blocks ``tool_name``, or ``None`` when no registered terminal error covers it."""
@@ -33,9 +40,9 @@ def check_circuit_breaker(tool_name: str, tool_call_id: str) -> ToolMessage | No
     if not terminal_errors:
         return None
 
-    t_lower = tool_name.lower()
-    is_network_tool = any(kw in t_lower for kw in ["web", "search", "browser", "fetch", "http", "network", "mcp"])
-    is_write_tool = any(kw in t_lower for kw in ["write", "edit", "create", "delete", "mkdir", "rm", "append"])
+    words = frozenset(_NAME_WORD_BOUNDARY.split(tool_name.lower()))
+    is_network_tool = not words.isdisjoint(_NETWORK_WORDS)
+    is_write_tool = not words.isdisjoint(_WRITE_WORDS)
 
     blocker = None
     if "any" in terminal_errors:
@@ -49,7 +56,7 @@ def check_circuit_breaker(tool_name: str, tool_call_id: str) -> ToolMessage | No
     }:
         # Family-scoped: a broken search configuration must not disable
         # browser tools (independent infrastructure) and vice versa.
-        tool_family = "search" if "search" in t_lower else ("browser" if "browser" in t_lower else None)
+        tool_family = "search" if {"web", "search"} <= words else ("browser" if "browser" in words else None)
         if tool_family in config_auth_families:
             blocker = f"config_or_auth:{tool_family}"
 

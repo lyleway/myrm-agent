@@ -170,7 +170,7 @@ async def test_boot_start_hands_each_dispatcher_its_board_and_the_closed_gate(mo
 
     assert [call["board"] for call in calls] == boards
     assert all(call["rescue_orphans"] is False for call in calls)
-    assert all(call["dispatch_allowed"] is dispatch_gate.dispatch_allowed for call in calls)
+    assert all(call["dispatch_allowed"] is dispatch_gate.task_dispatchable for call in calls)
 
 
 @pytest.mark.asyncio

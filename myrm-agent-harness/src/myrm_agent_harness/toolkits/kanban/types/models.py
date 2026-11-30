@@ -131,12 +131,20 @@ class KanbanTask:
     # Optional — when None, the task inherits the resolved profile model.
     model_override: str | None = None
 
+    # External agent — name of the agent runtime the host registered under that name; when set, the host runs the task
+    # there instead of on its own worker (so ``agent_id`` and ``model_override`` do not apply). The host gives the name
+    # its meaning; the harness only carries it.
+    external_agent: str | None = None
+
     # Hierarchy — simple parent-child, no complex DAG
     parent_task_id: str | None = None
 
     # Workspace isolation — per-task git worktree for parallel coding tasks
     workspace_path: str | None = None
     branch: str | None = None
+    # Further repositories the task spans besides ``workspace_path``. The host decides what a repository is and how the
+    # task works in each; the harness only carries the list.
+    extra_repos: list[str] = field(default_factory=list)
 
     # Goal loop — autonomous multi-turn execution until objective is met
     goal_mode: bool = False
@@ -196,9 +204,11 @@ class KanbanTask:
             "priority": self.priority.value,
             "agent_id": self.agent_id,
             "model_override": self.model_override,
+            "external_agent": self.external_agent,
             "parent_task_id": self.parent_task_id,
             "workspace_path": self.workspace_path,
             "branch": self.branch,
+            "extra_repos": self.extra_repos,
             "goal_mode": self.goal_mode,
             "goal_max_turns": self.goal_max_turns,
             "require_approval": self.require_approval,

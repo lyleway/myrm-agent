@@ -19,6 +19,7 @@ import {
   accountBackend,
   effectiveAuthMode,
   memoryNeedsTrustedFolder,
+  needsAskMode,
   normalizePermissionMode,
   permissionHintKey,
   toDraft,
@@ -171,7 +172,9 @@ const ExternalAgentForm = memo(
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-[11px] text-muted-foreground/60">{t(permissionHintKey(type, draft.command, known))}</p>
+            <p className="text-[11px] text-muted-foreground/60">
+              {t(permissionHintKey(type, draft.command, known, draft.askMode))}
+            </p>
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-muted-foreground">{t('maxTurns')}</label>
@@ -185,6 +188,18 @@ const ExternalAgentForm = memo(
             <p className="text-[11px] text-muted-foreground/60">{t('maxTurnsHint')}</p>
           </div>
         </div>
+
+        {needsAskMode(type, draft.command, known) && (
+          <div className="space-y-1.5" data-testid="external-agent-ask-mode">
+            <label className="text-xs font-medium text-muted-foreground">{t('askMode')}</label>
+            <Input
+              value={draft.askMode ?? ''}
+              onChange={(e) => onChange({ ...draft, askMode: e.target.value })}
+              placeholder={t('askModePlaceholder')}
+            />
+            <p className="text-[11px] text-muted-foreground/60">{t('askModeHint')}</p>
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-muted-foreground">{t('authMode')}</label>

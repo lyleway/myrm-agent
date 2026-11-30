@@ -26,7 +26,7 @@ vi.mock('next-intl', () => ({
   useLocale: () => 'en',
 }));
 vi.mock('@/services/config', () => ({
-  getConfigSyncManager: () => ({ get: () => mocks.saved, set: mocks.set }),
+  getConfigSyncManager: () => ({ get: () => mocks.saved ?? null, ensureKeyLoaded: async () => true, set: mocks.set }),
 }));
 vi.mock('@/services/external-agents', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/external-agents')>()),
@@ -74,7 +74,7 @@ const account = (backend: string, name: string, authenticated = false): External
   authStatus: authenticated ? 'authenticated' : 'not_authenticated',
 });
 
-const hostedStatus = agentRow('claude', { loginStrategy: 'browser_oauth', subscriptionLoginAllowed: false });
+const hostedStatus = agentRow('claude', { subscriptionLoginAllowed: false });
 
 const editorOf = async (index = 0) => {
   render(<ExternalAgentsConfig />);
@@ -143,7 +143,8 @@ describe('ExternalAgentsConfig accounts', () => {
       render(<ExternalAgentsConfig />);
 
       await vi.waitFor(() => expect(mocks.list).toHaveBeenCalled());
-      expect(screen.getAllByTestId('auth-controls').map((node) => node.textContent)).toEqual(['default', 'default']);
+      const rows = await screen.findAllByTestId('auth-controls');
+      expect(rows.map((node) => node.textContent)).toEqual(['default', 'default']);
     });
 
     it('gives no account to any agent where the deployment keeps no subscription login', async () => {

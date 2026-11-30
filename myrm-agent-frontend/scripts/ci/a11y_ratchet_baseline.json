@@ -1,6 +1,6 @@
 {
   "rules": {
-    "prefer-tag-over-role": 42
+    "prefer-tag-over-role": 41
   },
   "waivers": 76
 }

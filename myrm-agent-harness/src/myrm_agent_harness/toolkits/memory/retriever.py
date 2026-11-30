@@ -23,6 +23,8 @@ Supports dual-channel (raw + summary embedding) fusion for ConversationMemory.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from myrm_agent_harness.toolkits.memory.config import RetrievalConfig
 from myrm_agent_harness.toolkits.memory.retriever_scoring import RetrievalScoringMixin
 from myrm_agent_harness.toolkits.memory.signals import SignalCalculator
@@ -67,6 +69,7 @@ class MemoryRetriever(RetrievalScoringMixin):
         )
         query_tokens = tokenize(query)
         query_keys = ExactFactClassifier.query_keys(query)
+        now = datetime.now(UTC)
         scores: dict[str, float] = {}
         items: dict[str, MemorySearchResult] = {}
         max_raw_scores: dict[str, float] = {}
@@ -79,7 +82,7 @@ class MemoryRetriever(RetrievalScoringMixin):
             )
             max_raw_scores[mid] = r_raw
             exact_hit = self._names_exact_fact(r, query_keys)
-            scores[mid] = self._boost(r.score, r, query_tokens, query_context, exact_hit=exact_hit)
+            scores[mid] = self._boost(r.score, r, query_tokens, query_context, exact_hit=exact_hit, now=now)
             items[mid] = r
         if sim_threshold > 0:
             self._similarity_cutoff(scores, items, max_raw_scores, sim_threshold)
@@ -120,6 +123,7 @@ class MemoryRetriever(RetrievalScoringMixin):
         k = self._config.rrf_k
         query_tokens = tokenize(query)
         query_keys = ExactFactClassifier.query_keys(query)
+        now = datetime.now(UTC)
 
         for list_idx, results in enumerate(result_lists):
             src_name = source_names[list_idx] if source_names and list_idx < len(source_names) else f"stream_{list_idx}"
@@ -136,7 +140,7 @@ class MemoryRetriever(RetrievalScoringMixin):
                 rrf = 1.0 / (k + rank_idx + 1)
                 type_w = self._config.type_weights.get(r.memory_type, 1.0)
                 exact_hit = self._names_exact_fact(r, query_keys)
-                boosted = self._boost(rrf * type_w, r, query_tokens, query_context, exact_hit=exact_hit)
+                boosted = self._boost(rrf * type_w, r, query_tokens, query_context, exact_hit=exact_hit, now=now)
                 if exact_hit:
                     boosted += 5.0
                 scores[mid] = scores.get(mid, 0.0) + boosted

@@ -3,6 +3,7 @@
 file_path: str (Path to PDF)
 PDFExtractConfig: Configuration (max_pages, min_text_chars, extract_embedded_images, table_format, ocr_pages, ocr_lang)
 pdf::count_content_chars (POS: Page-text length without the parser's page-marker lines)
+pdf::run_stoppable (POS: Thread hop that stops the parse at the next page once the caller is cancelled)
 
 [OUTPUT]
 extract_pdf_content: High-level PDF parsing orchestrator (Text + Hybrid Images + Table Capsules + OCR)
@@ -28,6 +29,7 @@ import base64
 import io
 import logging
 import math
+import threading
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +41,7 @@ from myrm_agent_harness.toolkits.file_parsers.pdf.pdf import (
     count_content_chars,
     pages_with_text,
     pages_without_text,
+    run_stoppable,
 )
 
 logger = logging.getLogger(__name__)
@@ -93,8 +96,11 @@ def _extract_text_sync(
     max_pages: int,
     table_format: Literal["inline", "placeholder"] = "inline",
     stitch_tables: bool = True,
+    stop: threading.Event | None = None,
 ) -> tuple[str, int, int, list[PDFTable]]:
     """Extract text from PDF using PDFPlumberParser (includes table extraction).
+
+    ``stop`` ends the parse at the next page once the caller no longer waits for it.
 
     Returns: (text, page_count, parsed_pages, tables)
     """
@@ -106,7 +112,7 @@ def _extract_text_sync(
         max_pages=max_pages,
         stitch_tables=stitch_tables,
     )
-    result = parser.parse_sync(file_path)
+    result = parser.parse_sync(file_path, stop)
     page_count: int = int(result.metadata.get("page_count", 0))
     parsed_pages: int = int(result.metadata.get("parsed_pages", min(page_count, max_pages)))
 
@@ -280,9 +286,9 @@ async def extract_pdf_content(
     if not path.exists():
         raise FileNotFoundError(f"PDF file not found: {file_path}")
 
-    # Phase 1: Text & Tables
-    text, page_count, parsed_pages, all_tables = await asyncio.to_thread(
-        _extract_text_sync, file_path, cfg.max_pages, cfg.table_format, cfg.stitch_tables
+    # Phase 1: Text & Tables (a cancelled caller stops the parse thread at the next page)
+    text, page_count, parsed_pages, all_tables = await run_stoppable(
+        lambda stop: _extract_text_sync(file_path, cfg.max_pages, cfg.table_format, cfg.stitch_tables, stop)
     )
 
     # Phase 2: Images

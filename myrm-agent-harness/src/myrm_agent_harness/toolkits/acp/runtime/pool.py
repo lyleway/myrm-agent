@@ -12,10 +12,10 @@ resident processes of an idle pool while CLI backends keep their resume state. A
 
 
 [INPUT]
-- myrm_agent_harness.toolkits.acp.types::RuntimeBackend, RuntimeConfig, RuntimeEvent, CliSessionStore, PermissionBroker, delegation_session_id, images_not_sent_event, mcp_not_attached_event, normalize_workspace (POS: ACP runtime type definitions layer.)
+- myrm_agent_harness.toolkits.acp.types::RuntimeBackend, RuntimeConfig, RuntimeEvent, CliSessionStore, PermissionBroker, delegation_session_id, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer.)
 - myrm_agent_harness.toolkits.acp.runtime.*::AcpRuntime, CliRuntime, CodexRuntime (POS: runtime backend implementations)
 - myrm_agent_harness.toolkits.acp.mcp_servers::McpServerConfig (POS: the MCP servers a host hands a delegated agent)
-- myrm_agent_harness.toolkits.acp.drivers::effective_transport (POS: The contract of every known agent: its login, launch, transport and permission facts)
+- myrm_agent_harness.toolkits.acp.drivers::command_driver, effective_transport (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - myrm_agent_harness.core.security.redact::command_preview (POS: masked, cut command for a log line)
 
 [OUTPUT]
@@ -31,14 +31,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import replace
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.acp.auth.launch_env import account_env
-from myrm_agent_harness.toolkits.acp.drivers import effective_transport
+from myrm_agent_harness.toolkits.acp.drivers import command_driver, effective_transport
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.types import (
     RESIDENT_BACKEND_TYPES,
@@ -51,8 +53,13 @@ from myrm_agent_harness.toolkits.acp.types import (
     delegation_session_id,
     images_not_sent_event,
     mcp_not_attached_event,
+    normalize_roots,
     normalize_workspace,
+    roots_not_attached_event,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +92,25 @@ def _create_runtime(
 
     msg = f"Unknown backend_type: {config.backend_type!r}"
     raise ValueError(msg)
+
+
+async def _existing_roots(workspace: str, roots: Sequence[str]) -> tuple[str, ...]:
+    """The extra folders of a turn that exist now.
+
+    A folder the host named that has been removed since is left out: every agent either ignores or refuses a root it
+    cannot open, and the one turn it belongs to has no use for it.
+
+    Raises:
+        ValueError: a root is not an absolute path.
+    """
+    wanted = normalize_roots(workspace, roots)
+    if not wanted:
+        return wanted
+    found = tuple(await asyncio.gather(*(asyncio.to_thread(os.path.isdir, root) for root in wanted)))
+    kept = tuple(root for root, is_directory in zip(wanted, found, strict=True) if is_directory)
+    if len(kept) != len(wanted):
+        logger.warning("pool_roots_missing dropped=%d of=%d", len(wanted) - len(kept), len(wanted))
+    return kept
 
 
 async def _safe_close(name: str, backend: RuntimeBackend) -> None:
@@ -133,9 +159,15 @@ class RuntimePool:
 
         Raises:
             ValueError: ``config.account_home`` is not an absolute path or the command is not a known agent, so the
-                runtime could not be launched in that home.
+                runtime could not be launched in that home; or ``config.ask_mode`` is set for a known agent, whose
+                mode that asks is its contract's.
         """
         account_env(config.command, config.account_home)
+        if config.ask_mode is not None and command_driver(config.command) is not None:
+            msg = (
+                f"Agent {name!r} is a known agent: the session mode in which it asks is its contract's, not an ask_mode"
+            )
+            raise ValueError(msg)
         transport = effective_transport(config.command, config.backend_type)
         if transport != config.backend_type:
             logger.info(
@@ -215,7 +247,9 @@ class RuntimePool:
         mode: str = "persistent",
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         """Stream events from a backend turn with concurrency control.
 
@@ -231,13 +265,23 @@ class RuntimePool:
         For the others the turn opens with an ``images_not_sent`` status update, and a host keeps the file path in its
         prompt as the fallback.
 
+        ``roots`` are absolute folders beside ``workspace`` that the agent may work in on this turn (every turn names the
+        whole set, so a folder the host stops naming is no longer reachable); one that is not a directory is left out.
+        Only a backend that declares ``supports_roots`` gets them; for the others the turn opens with a
+        ``roots_not_attached`` status update and the agent works in ``workspace`` alone.
+
         ``permissions`` is who is asked when a ``safe`` agent wants to do more than read, for a backend that declares
         ``supports_permission_requests``; without it, or on a backend without it, the agent may only read.
+
+        ``history`` produces the earlier messages of the conversation. It is asked for only when the turn starts a
+        session fresh (the agent has none, or no longer knows the one it had), and those messages then go in front of
+        the prompt as a bounded record (``context_brief``); the turn opens with a ``history_relayed`` status update.
         """
         if mode not in {"persistent", "oneshot"}:
             msg = f"Invalid mode: {mode}"
             raise ValueError(msg)
         workspace = normalize_workspace(workspace)
+        effective_roots = await _existing_roots(workspace, roots or ())
 
         config = self._configs.get(name)
         effective_mcp: Sequence[McpServerConfig] | None = (
@@ -269,6 +313,16 @@ class RuntimePool:
                 )
                 images_withheld = len(images)
                 images = None
+            roots_withheld = 0
+            if effective_roots and not backend.capabilities.supports_roots:
+                logger.info(
+                    "pool_roots_skipped backend=%s type=%s roots=%d reason=unsupported",
+                    name,
+                    type(backend).__name__,
+                    len(effective_roots),
+                )
+                roots_withheld = len(effective_roots)
+                effective_roots = ()
             # Serialize turns per backend: a backend instance (e.g. CliRuntime)
             # holds mutable per-turn state (active process handle) that cannot
             # be safely shared across concurrent turns.
@@ -282,13 +336,17 @@ class RuntimePool:
                             session_id,
                             mcp_servers=effective_mcp or None,
                             images=images or None,
+                            roots=effective_roots or None,
                             permissions=permissions,
+                            history=history,
                         )
                     ) as events:
                         if mcp_withheld:
                             yield mcp_not_attached_event(session_id, mcp_withheld)
                         if images_withheld:
                             yield images_not_sent_event(session_id, images_withheld)
+                        if roots_withheld:
+                            yield roots_not_attached_event(session_id, roots_withheld)
                         async for event in events:
                             yield event
                 finally:

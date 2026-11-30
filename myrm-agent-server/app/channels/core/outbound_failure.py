@@ -7,7 +7,8 @@
 
 [OUTPUT]
 - OutboundFailureMixin: _record_outbound_failure (shared DLQ + permanent-failure callback for sync and async
-  send paths), DLQ re-enqueue callback, DLQ threshold alert and notification dedup
+  send paths; a replay that fails again spends the retry budget), DLQ re-enqueue callback (counts each
+  replay on the message), DLQ threshold alert and notification dedup
 
 [POS]
 Failure half of MessageBus. The host owns the state declared on the mixin; the mixin never creates it.
@@ -15,6 +16,7 @@ Failure half of MessageBus. The host owns the state declared on the mixin; the m
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import time
 import uuid
@@ -36,6 +38,15 @@ from app.channels.types import OutboundMessage
 logger = logging.getLogger(__name__)
 
 _DEFAULT_DLQ_ALERT_THRESHOLD = 100
+
+# How many times the dead-letter queue has already re-sent a message. A replay that fails again is stored as a new
+# record, so the count has to travel with the message for the retry budget to run out.
+METADATA_DLQ_REPLAYS = "_dlq_replays"
+
+
+def _replays_so_far(msg: OutboundMessage) -> int:
+    count = (msg.metadata or {}).get(METADATA_DLQ_REPLAYS, 0)
+    return count if isinstance(count, int) else 0
 
 
 class OutboundFailureMixin:
@@ -82,9 +93,10 @@ class OutboundFailureMixin:
         content: dict[str, object],
         priority: int = 2,
     ) -> str:
-        """Callback for DeadLetterQueue to re-enqueue a failed message."""
+        """Callback for DeadLetterQueue to re-enqueue a failed message; the replay is counted on the message."""
         msg = OutboundMessage.from_dict(content)
-        await self.publish_outbound(msg)
+        metadata = {**(msg.metadata or {}), METADATA_DLQ_REPLAYS: _replays_so_far(msg) + 1}
+        await self.publish_outbound(dataclasses.replace(msg, metadata=metadata))
         return "enqueued"
 
     def _dlq_max_retries(self) -> int:
@@ -119,13 +131,20 @@ class OutboundFailureMixin:
         *,
         retries_exhausted: bool,
     ) -> None:
-        """Persist a failed outbound send to DLQ and optionally notify permanent failure."""
+        """Persist a failed outbound send to DLQ and notify once it is permanent.
+
+        A failure is permanent when the send path gave up on it (``retries_exhausted``) or when the replays the
+        dead-letter queue already made have used up its retry budget. The record's ``retry_count`` is that number
+        of replays, which is also what makes the queue wait longer before each one.
+        """
         await self._durable_outbound.ack(msg)
 
         if self._dlq_dir is None and self.on_permanent_failure is None:
             return
 
         max_retries = self._dlq_max_retries()
+        replays = _replays_so_far(msg)
+        exhausted = retries_exhausted or replays >= max_retries
         delivery = QueuedDelivery(
             id=uuid.uuid4().hex,
             channel=msg.channel,
@@ -133,10 +152,10 @@ class OutboundFailureMixin:
             content=msg.to_dict(),
             enqueued_at=time.time(),
             priority=msg.priority.value,
-            retry_count=max_retries if retries_exhausted else 0,
+            retry_count=max_retries if exhausted else replays,
             last_attempt_at=time.time(),
             last_error=error,
-            failed_at=time.time() if retries_exhausted else None,
+            failed_at=time.time() if exhausted else None,
         )
 
         if self._dlq_dir is not None:
@@ -151,7 +170,7 @@ class OutboundFailureMixin:
                     dlq_e,
                 )
 
-        if retries_exhausted and self.on_permanent_failure is not None:
+        if exhausted and self.on_permanent_failure is not None:
             if self._is_permanent_failure_already_notified(delivery.id):
                 return
             try:

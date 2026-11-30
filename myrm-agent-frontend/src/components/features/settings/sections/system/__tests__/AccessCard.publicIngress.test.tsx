@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { AccessCard } from '../AccessCard';
 import {
   INGRESS_URL,
@@ -135,7 +136,7 @@ describe('AccessCard public ingress', () => {
       renderCard();
       expect(await screen.findByText('access.tunnel.e2eeBadge')).toBeInTheDocument();
       expect(await screen.findByText('fingerprint:SERVER_KEY')).toBeInTheDocument();
-      expect(screen.getByText('NaCl Box (Curve25519)')).toBeInTheDocument();
+      expect(screen.getByText(E2EE_ALGORITHM)).toBeInTheDocument();
     });
   });
 

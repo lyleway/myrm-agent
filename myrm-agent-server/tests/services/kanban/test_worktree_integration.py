@@ -477,7 +477,7 @@ class _FakeRunner:
 
 
 @pytest.mark.asyncio
-async def test_merge_auto_commit_without_git_identity(tmp_path: Path) -> None:
+async def test_merge_auto_commit_without_git_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Auto-commit succeeds on repos without a configured git identity.
 
     Freshly initialized/cloned repos have no user.name/user.email.  The merge
@@ -485,10 +485,6 @@ async def test_merge_auto_commit_without_git_identity(tmp_path: Path) -> None:
     fallback the commit fails ("Please tell me who you are"), the merge is
     skipped, and the task's work silently stays off the branch.
     """
-    import os
-
-    from app.core.utils import git_worktree as sw
-
     repo = tmp_path / "no-identity-repo"
     repo.mkdir()
     _run_git(repo, "init", "-q", "-b", "main")
@@ -500,65 +496,21 @@ async def test_merge_auto_commit_without_git_identity(tmp_path: Path) -> None:
     # No identity configured locally (independent of any global/dev config).
     assert _run_git(repo, "config", "--local", "--get", "user.email").returncode != 0
 
-    # Isolate the fallback from any global identity so the injected author is
-    # what actually lands in history.  _GIT_ENV is a shared dict referenced by
-    # worktree/lifecycle.py and worktree/merge.py, so in-place update covers
-    # every caller.
-    isolated = dict(os.environ)
-    isolated.update(
-        {
-            "HOME": str(tmp_path / "empty-home"),
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-        }
-    )
-    original = dict(sw._GIT_ENV)
-    sw._GIT_ENV.update(isolated)
-    try:
-        store = InMemoryKanbanStore()
-        task = await _seed_task(store, task_id="tn", base=str(repo), branch="main")
+    # Isolate the fallback from any global identity so the injected author is what actually lands in history.
+    monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 
-        wt = await create_worktree(str(repo), "main", task.task_id)
-        assert isinstance(wt, str)
-        # Agent edits via file tools; never commits itself.
-        (Path(wt) / "b.txt").write_text("task-n\n", encoding="utf-8")
+    store = InMemoryKanbanStore()
+    task = await _seed_task(store, task_id="tn", base=str(repo), branch="main")
 
-        merged, conflicts = await merge_task_worktree(store, task)
-        assert merged is True
-        assert conflicts == []
-        author = _run_git(repo, "log", "-1", "--format=%an <%ae>").stdout.strip()
-        assert author == "Myrm Agent <agent@myrm.local>"
-    finally:
-        sw._GIT_ENV.clear()
-        sw._GIT_ENV.update(original)
+    wt = await create_worktree(str(repo), "main", task.task_id)
+    assert isinstance(wt, str)
+    # Agent edits via file tools; never commits itself.
+    (Path(wt) / "b.txt").write_text("task-n\n", encoding="utf-8")
 
-
-@pytest.mark.asyncio
-async def test_git_identity_injects_only_missing_keys(tmp_path: Path) -> None:
-    """A repo with ``user.name`` configured keeps it; only the missing
-    ``user.email`` is injected, so a real author is never overwritten."""
-    import os
-
-    from app.core.utils import git_worktree as sw
-
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _run_git(repo, "init", "-q", "-b", "main")
-    _run_git(repo, "config", "user.name", "Repo Owner")
-    _run_git(repo, "config", "commit.gpgsign", "false")
-
-    isolated = dict(os.environ)
-    isolated.update(
-        {
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": "/dev/null",
-        }
-    )
-    original = dict(sw._GIT_ENV)
-    sw._GIT_ENV.update(isolated)
-    try:
-        overrides = await sw._git_identity(str(repo))
-        assert overrides == ["user.email=agent@myrm.local"]
-    finally:
-        sw._GIT_ENV.clear()
-        sw._GIT_ENV.update(original)
+    merged, conflicts = await merge_task_worktree(store, task)
+    assert merged is True
+    assert conflicts == []
+    author = _run_git(repo, "log", "-1", "--format=%an <%ae>").stdout.strip()
+    assert author == "Myrm Agent <agent@myrm.local>"

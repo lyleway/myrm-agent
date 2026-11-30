@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.code_execution import sandbox_snapshot
 from myrm_agent_harness.toolkits.code_execution.sandbox_snapshot import (
     format_bootstrap_snapshot_xml,
     generate_sandbox_bootstrap_snapshot,
@@ -36,10 +37,15 @@ _NODE = "echo v20.1.0"
 
 @pytest.fixture
 def bin_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """An empty directory that is the whole PATH, with a workspace to probe next to it."""
+    """An empty directory that is the whole PATH, with a workspace to probe next to it.
+
+    The probe deadline is lifted: these tests ask whether a binary answers, and on a busy machine starting even a
+    shell stub can take longer than the 1 s the product allows, which would read as "did not answer".
+    """
     directory = tmp_path / "bin"
     directory.mkdir()
     monkeypatch.setenv("PATH", str(directory))
+    monkeypatch.setattr(sandbox_snapshot, "_QUICK_COMMAND_TIMEOUT_SECONDS", 30.0)
     return directory
 
 

@@ -2,6 +2,7 @@
 
 [INPUT]
 - backends.skills.scanning.archive_security::ArchiveSecurityError (POS: Typed archive-security error contract shared across validation/extraction layers.)
+- utils.zip_member::read_declared_size (POS: reads a member holding the allocation to the size its entry declares)
 
 [OUTPUT]
 - safe_extract_zip(): extract ZIP content with Zip Bomb / symlink / path traversal defense
@@ -14,7 +15,8 @@ implementing their own extraction logic.
 Defenses:
 1. Zip Bomb: reject when compression ratio exceeds threshold
 2. Entry-count limit: reject archives with too many members
-3. Total size limit: prevent disk exhaustion
+3. Total size limit: prevent disk exhaustion; each member is read no further than its declared size, so an entry that declares
+   little and inflates to a lot cannot allocate more than the total that was checked
 4. Symlink detection: skip symlink entries to block directory escape
 5. Path traversal: reject entries containing .. components
 6. Absolute path: reject entries starting with / or \\ (blocks pathlib join escape)
@@ -36,6 +38,7 @@ from myrm_agent_harness.backends.skills.scanning.archive_security import (
     is_executable_binary_content,
     log_archive_security_violation,
 )
+from myrm_agent_harness.utils.zip_member import read_declared_size
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +103,7 @@ def safe_extract_zip(
                 logger.warning("Skipping path traversal entry: %s", entry.filename)
                 continue
 
-            entry_bytes = zf.read(entry.filename)
+            entry_bytes = read_declared_size(zf, entry)
             _check_executable_binary_member(relative_path, entry_bytes)
             if forbidden_check is not None and forbidden_check(relative_path):
                 continue

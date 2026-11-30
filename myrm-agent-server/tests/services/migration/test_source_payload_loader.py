@@ -240,6 +240,16 @@ class TestCompetitorPayloadLoader:
         assert result.summary.mapped_items > 0
         assert result.summary.status in {"ready", "warning"}
 
+    @pytest.mark.parametrize("key", ["sessions", "openclaw_sessions", "pi_sessions"])
+    def test_session_lane_lights_up_for_keys_a_loader_fills(self, key: str) -> None:
+        rows = build_coverage_items({key: [{"title": "Debug"}]})
+        assert "session" in {row["key"] for row in rows}
+
+    @pytest.mark.parametrize("key", ["claude_sessions", "codex_sessions"])
+    def test_session_lane_stays_dark_for_keys_no_loader_fills(self, key: str) -> None:
+        rows = build_coverage_items({key: [{"title": "Debug"}]})
+        assert "session" not in {row["key"] for row in rows}
+
 
 class TestMigrationUploadHygiene:
     """Expired upload directories are reclaimed; live ones are left alone."""

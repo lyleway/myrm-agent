@@ -4,8 +4,8 @@ const mocks = vi.hoisted(() => ({ fetchWithTimeout: vi.fn() }));
 
 vi.mock('@/lib/api', () => ({ apiRequest: vi.fn(), fetchWithTimeout: mocks.fetchWithTimeout }));
 
-import { streamExternalAgentInstall, streamExternalAgentLogin } from '@/services/external-agents';
-import type { ExternalAgentAuthEvent } from '@/services/external-agents';
+import { streamExternalAgentInstall } from '@/services/external-agents';
+import type { ExternalAgentInstallEvent } from '@/services/external-agents';
 
 const encoder = new TextEncoder();
 
@@ -22,10 +22,10 @@ function sseResponse(chunks: string[], init: ResponseInit = { status: 200 }): Re
   return new Response(body, init);
 }
 
-const frame = (event: ExternalAgentAuthEvent) => `data: ${JSON.stringify(event)}\n\n`;
+const frame = (event: ExternalAgentInstallEvent) => `data: ${JSON.stringify(event)}\n\n`;
 
-async function collect(stream: AsyncGenerator<ExternalAgentAuthEvent>): Promise<ExternalAgentAuthEvent[]> {
-  const events: ExternalAgentAuthEvent[] = [];
+async function collect(stream: AsyncGenerator<ExternalAgentInstallEvent>): Promise<ExternalAgentInstallEvent[]> {
+  const events: ExternalAgentInstallEvent[] = [];
   for await (const event of stream) {
     events.push(event);
   }
@@ -123,66 +123,5 @@ describe('streamExternalAgentInstall', () => {
     }
 
     await vi.waitFor(() => expect(cancelled).toHaveBeenCalled());
-  });
-});
-
-describe('streamExternalAgentLogin', () => {
-  beforeEach(() => {
-    mocks.fetchWithTimeout.mockReset();
-    localStorage.clear();
-  });
-
-  it('delivers each event to the callback and returns when the stream ends', async () => {
-    mocks.fetchWithTimeout.mockResolvedValue(
-      sseResponse([
-        frame({ type: 'prompt', message: 'open', url: 'https://example.com/device', code: 'ABCD' }),
-        frame({ type: 'success', message: 'done' }),
-      ]),
-    );
-    const seen: ExternalAgentAuthEvent[] = [];
-
-    await streamExternalAgentLogin({ command: 'codex', backend: 'codex' }, (event) => {
-      seen.push(event);
-    });
-
-    expect(seen.map((event) => event.type)).toEqual(['prompt', 'success']);
-    const [url, init, timeout] = mocks.fetchWithTimeout.mock.calls[0];
-    expect(url).toBe('/external-agents/auth/login');
-    expect(timeout).toBe(0);
-    expect(JSON.parse(init.body)).toEqual({ command: 'codex', backend: 'codex' });
-  });
-
-  it('names the account to log in to when one is given', async () => {
-    mocks.fetchWithTimeout.mockResolvedValue(sseResponse([frame({ type: 'success', message: 'done' })]));
-
-    await streamExternalAgentLogin({ command: 'claude', backend: 'claude', account: 'work' }, () => {
-      /* events are not under test */
-    });
-
-    expect(JSON.parse(mocks.fetchWithTimeout.mock.calls[0][1].body)).toEqual({
-      command: 'claude',
-      backend: 'claude',
-      account: 'work',
-    });
-  });
-
-  it('says so when the browser that signs in is on another machine than the CLI', async () => {
-    mocks.fetchWithTimeout.mockResolvedValue(sseResponse([frame({ type: 'success', message: 'done' })]));
-
-    await streamExternalAgentLogin({ command: 'codex', backend: 'codex', remote: true }, () => {
-      /* events are not under test */
-    });
-
-    expect(JSON.parse(mocks.fetchWithTimeout.mock.calls[0][1].body)).toEqual({
-      command: 'codex',
-      backend: 'codex',
-      remote: true,
-    });
-  });
-
-  it('throws when the server refuses the login stream', async () => {
-    mocks.fetchWithTimeout.mockResolvedValue(new Response('no', { status: 400 }));
-
-    await expect(streamExternalAgentLogin({ command: 'x' }, () => undefined)).rejects.toThrow('400');
   });
 });

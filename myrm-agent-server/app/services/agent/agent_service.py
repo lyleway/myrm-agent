@@ -13,20 +13,22 @@ AgentProfile 实例、AgentUpdateOutcome（含 snapshot_saved）、操作结果
 - 负责维护数据一致性（删除时级联清理渠道绑定、更新/删除时失效 IM 渠道的 agent overrides 缓存、CRUD 后异步热重载技能命令绑定）
 """
 
-import asyncio
 import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from myrm_agent_harness.backends.profiles.types import AgentProfile, CommandBinding
-from myrm_agent_harness.toolkits.memory.config import AgentMemoryPolicy
+from myrm_agent_harness.backends.profiles.types import AgentProfile
 
 from app.config.settings import settings
-from app.core.memory.adapters.policy import memory_policy_from_dict
-from app.database.dto import AgentCreate, AgentUpdate, CommandBindingConfig
+from app.database.dto import AgentCreate, AgentUpdate
 from app.database.repositories.uow import UnitOfWork
+from app.services.agent.profile.profile_mutation import (
+    command_bindings_from_request,
+    finalize_profile_mutation,
+    memory_policy_from_request,
+)
 from app.services.agent.profile.profile_snapshot_service import (
     ProfileSnapshotService,
     has_mutable_diff,
@@ -79,88 +81,10 @@ def _agent_name_match_sort_key(profile: AgentProfile) -> tuple[int, str]:
     return (built_in_rank, profile.id)
 
 
-def _memory_policy_from_request(raw: object) -> AgentMemoryPolicy | None:
-    if raw is None:
-        return None
-    if hasattr(raw, "model_dump"):
-        dumped = raw.model_dump(mode="json", exclude_none=True)
-        return memory_policy_from_dict(dumped)
-    return None
-
-
-def _command_bindings_from_request(
-    raw: list[CommandBindingConfig] | None,
-) -> list[CommandBinding] | None:
-    """Convert DTO CommandBindingConfig list to harness CommandBinding list."""
-    if not raw:
-        return None
-    return [
-        CommandBinding(
-            command_name=b.command_name,
-            skill_ids=tuple(b.skill_ids),
-            description=b.description,
-            aliases=tuple(b.aliases),
-            instruction=b.instruction,
-        )
-        for b in raw
-    ] or None
-
-
-def _invalidate_agent_profile_cache(agent_id: str) -> None:
-    """Ensure profile-bound entry points see the newest agent contract immediately."""
-    try:
-        from app.services.agent.profile.profile_resolver import get_agent_profile_resolver
-
-        get_agent_profile_resolver().invalidate(agent_id)
-    except Exception as e:
-        logger.warning("Failed to invalidate AgentProfileResolver cache for '%s': %s", agent_id, e)
-
-
 # 确保 harness 目录存在
 os.makedirs(settings.database.harness_dir, exist_ok=True)
 harness_db_path = str(Path(settings.database.harness_dir) / "agents_index.db")
 harness_agents_dir = str(Path(settings.database.harness_dir) / "agents")
-
-
-def _notify_agent_update(agent_id: str, action: str) -> None:
-    """发送 Agent 更新事件"""
-    try:
-        bus = get_event_bus()
-        bus.publish(
-            AppEvent(
-                event_type=AppEventType.AGENT_CONFIG_UPDATED,
-                data={"agent_id": agent_id, "action": action},
-            )
-        )
-    except Exception as e:
-        logger.error(f"Failed to publish agent update event: {e}")
-
-
-def _invalidate_channel_agent_cache(agent_id: str) -> None:
-    """Invalidate shared resolver cache used by Web / IM / Cron entry points."""
-    _invalidate_agent_profile_cache(agent_id)
-
-
-def _finalize_profile_mutation(agent_id: str, action: str) -> None:
-    _notify_agent_update(agent_id, action)
-    _invalidate_agent_profile_cache(agent_id)
-    _reload_command_bindings()
-
-
-def _reload_command_bindings() -> None:
-    """Schedule async reload of skill command bindings in the CommandRegistry.
-
-    Called after agent create/update/delete when command_bindings may have changed.
-    Uses asyncio.create_task to avoid blocking the current sync call path.
-    """
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-
-    from app.core.channel_bridge.setup import reload_skill_command_bindings
-
-    loop.create_task(reload_skill_command_bindings())
 
 
 class AgentService:
@@ -257,9 +181,7 @@ class AgentService:
             "session_policy": (agent_data.session_policy.model_dump(mode="json") if agent_data.session_policy else None),
             "notify_targets": agent_data.notify_targets,
             "tool_gateway_config": (
-                agent_data.tool_gateway_config.model_dump(mode="json")
-                if getattr(agent_data, "tool_gateway_config", None)
-                else None
+                agent_data.tool_gateway_config.model_dump(mode="json") if agent_data.tool_gateway_config else None
             ),
             "browser_source": agent_data.browser_source,
             "dialog_policy": agent_data.dialog_policy,
@@ -267,7 +189,6 @@ class AgentService:
             "busy_input_mode": agent_data.busy_input_mode,
             "is_pareto_preset": agent_data.is_pareto_preset,
             "cost_reduction_ratio": agent_data.cost_reduction_ratio,
-            "trusted_desktop_apps": agent_data.trusted_desktop_apps,
         }
 
         if agent_data.model_selection:
@@ -284,8 +205,8 @@ class AgentService:
             skill_configs=serialized_skill_configs,
             tools_allowed=agent_data.enabled_builtin_tools,
             system_prompt=agent_data.system_prompt,
-            memory_policy=_memory_policy_from_request(agent_data.memory_policy),
-            command_bindings=_command_bindings_from_request(agent_data.command_bindings),
+            memory_policy=memory_policy_from_request(agent_data.memory_policy),
+            command_bindings=command_bindings_from_request(agent_data.command_bindings),
             metadata=metadata,
             built_in=agent_data.is_built_in,
         )
@@ -296,7 +217,7 @@ class AgentService:
                 cron_post_run_verify=agent_data.cron_post_run_verify,
             )
 
-        _finalize_profile_mutation(created_profile.id, "created")
+        finalize_profile_mutation(created_profile.id, "created")
 
         logger.info(f"✅ 创建智能体: {created_profile.id} (name={created_profile.display_name})")
         return created_profile
@@ -355,7 +276,7 @@ class AgentService:
             if "max_iterations" in agent_data.model_fields_set:
                 updates["max_iterations"] = agent_data.max_iterations
             if "memory_policy" in agent_data.model_fields_set:
-                updates["memory_policy"] = _memory_policy_from_request(agent_data.memory_policy)
+                updates["memory_policy"] = memory_policy_from_request(agent_data.memory_policy)
             if "workspace_policy" in agent_data.model_fields_set and agent_data.workspace_policy is not None:
                 updates["workspace_policy"] = agent_data.workspace_policy
             if agent_data.mcp_ids is not None:
@@ -374,7 +295,8 @@ class AgentService:
                 new_metadata["allow_discovery"] = agent_data.allow_discovery
             if agent_data.subagent_ids is not None:
                 existing_meta = existing.metadata or {}
-                previous_subagent_ids = list(new_metadata.get("subagent_ids") or existing_meta.get("subagent_ids") or [])
+                previous_raw = new_metadata.get("subagent_ids") or existing_meta.get("subagent_ids")
+                previous_subagent_ids = list(previous_raw) if isinstance(previous_raw, list) else []
                 new_metadata["subagent_ids"] = agent_data.subagent_ids
                 subagent_binding_changed = sorted(previous_subagent_ids) != sorted(agent_data.subagent_ids)
             else:
@@ -399,9 +321,7 @@ class AgentService:
                 new_metadata["notify_targets"] = agent_data.notify_targets
             if "tool_gateway_config" in agent_data.model_fields_set:
                 new_metadata["tool_gateway_config"] = (
-                    agent_data.tool_gateway_config.model_dump(mode="json")
-                    if getattr(agent_data, "tool_gateway_config", None)
-                    else None
+                    agent_data.tool_gateway_config.model_dump(mode="json") if agent_data.tool_gateway_config else None
                 )
             if "browser_source" in agent_data.model_fields_set:
                 new_metadata["browser_source"] = agent_data.browser_source
@@ -417,13 +337,11 @@ class AgentService:
                 new_metadata["busy_input_mode"] = agent_data.busy_input_mode
             if "cron_post_run_verify" in agent_data.model_fields_set and agent_data.cron_post_run_verify is not None:
                 updates["cron_post_run_verify"] = agent_data.cron_post_run_verify
-            if "trusted_desktop_apps" in agent_data.model_fields_set and agent_data.trusted_desktop_apps is not None:
-                new_metadata["trusted_desktop_apps"] = agent_data.trusted_desktop_apps
 
             updates["metadata"] = new_metadata
 
             if "command_bindings" in agent_data.model_fields_set:
-                updates["command_bindings"] = _command_bindings_from_request(agent_data.command_bindings)
+                updates["command_bindings"] = command_bindings_from_request(agent_data.command_bindings)
 
             if not existing.built_in and has_mutable_diff(existing, updates):
                 try:
@@ -441,7 +359,7 @@ class AgentService:
             if updated_profile is None:
                 return None
 
-        _finalize_profile_mutation(agent_id, "updated")
+        finalize_profile_mutation(agent_id, "updated")
 
         if subagent_binding_changed:
             try:
@@ -523,6 +441,7 @@ class AgentService:
             # 级联清理 Cron Job 的 agent_id 引用（防止孤悬 Cron 以空配置运行）
             try:
                 from sqlalchemy import update as sql_update
+                from sqlalchemy.engine import CursorResult
 
                 from app.database.connection import get_session
                 from app.database.models import CronJobModel
@@ -532,7 +451,7 @@ class AgentService:
                         sql_update(CronJobModel).where(CronJobModel.agent_id == agent_id).values(agent_id=None)
                     )
                     await session.commit()
-                    cron_cleared = result.rowcount or 0
+                    cron_cleared = cast(CursorResult[tuple[object, ...]], result).rowcount or 0
                 if cron_cleared:
                     logger.info(
                         "Cleared agent_id on %d cron jobs for agent %s",
@@ -542,7 +461,7 @@ class AgentService:
             except Exception as e:
                 logger.error("Failed to clear cron agent refs for %s: %s", agent_id, e)
 
-            _finalize_profile_mutation(agent_id, "deleted")
+            finalize_profile_mutation(agent_id, "deleted")
             logger.info("Agent deleted: %s", agent_id)
         return success
 
@@ -554,12 +473,12 @@ class AgentService:
     async def rollback_profile(agent_id: str) -> bool:
         ok = await ProfileSnapshotService.rollback_profile(agent_id)
         if ok:
-            _finalize_profile_mutation(agent_id, "rollback")
+            finalize_profile_mutation(agent_id, "rollback")
         return ok
 
     @staticmethod
     async def rollback_profile_to_snapshot(agent_id: str, snapshot_id: str) -> bool:
         ok = await ProfileSnapshotService.rollback_profile_to_snapshot(agent_id, snapshot_id)
         if ok:
-            _finalize_profile_mutation(agent_id, "rollback")
+            finalize_profile_mutation(agent_id, "rollback")
         return ok

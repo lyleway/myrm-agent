@@ -14,8 +14,9 @@ server-layer store / event-bus / dispatcher.
 - _build_agent_roster: Internal roster helper for the decompose prompt (not exported).
 - run_decompose_task: Preview a decomposition without persistence.
 - run_apply_decompose: Persist children atomically from a cached preview.
-  Child tasks inherit the parent's ``model_override`` (and ``source_chat_id``),
-  and receive ``completion_criteria`` parsed from their LLM-written body.
+  Child tasks inherit the parent's ``model_override`` and ``external_agent`` (and ``source_chat_id``),
+  and receive ``completion_criteria`` parsed from their LLM-written body. A task on an external agent
+  has no Myrm agent to assign, so its children take no assignee and run where it runs.
 - run_apply_no_fanout: Persist a fanout=false result as Specify (TRIAGE→READY).
 
 [POS]
@@ -164,12 +165,14 @@ async def run_apply_decompose(
             board_id=task.board_id,
             title=spec.title,
             description=spec.body,
-            agent_id=spec.assignee,
+            # Sub-tasks run where the parent runs: on its external agent they have no Myrm agent to be assigned to.
+            agent_id=None if task.external_agent else spec.assignee,
             parent_task_id=task.task_id,
             depends_on=depends_on or None,
             extra_skill_ids=list(spec.extra_skill_ids) or None,
             model_override=task.model_override,
             metadata_patch=attach_completion_criteria(child_metadata, spec.body) or None,
+            external_agent=task.external_agent,
         )
         child_ids.append(child.task_id)
 
@@ -250,7 +253,7 @@ async def run_apply_no_fanout(
         task.title = new_title
     if new_body:
         task.description = new_body
-    if new_assignee and not task.agent_id:
+    if new_assignee and not task.agent_id and not task.external_agent:
         task.agent_id = new_assignee
     task.metadata = task.metadata or {}
     task.metadata["original_title"] = original_title
@@ -309,4 +312,5 @@ class _AddTaskFn(Protocol):
         extra_skill_ids: list[str] | None = None,
         model_override: str | None = None,
         metadata_patch: dict[str, object] | None = None,
+        external_agent: str | None = None,
     ) -> KanbanTask: ...

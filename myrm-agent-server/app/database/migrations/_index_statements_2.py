@@ -216,4 +216,8 @@ INDEX_STATEMENTS_2: list[str] = [
     "DROP INDEX IF EXISTS idx_media_library_batch_job_id",
     "ALTER TABLE media_library DROP COLUMN batch_job_id",
     "DROP TABLE IF EXISTS batch_image_jobs",
+    # No model maps an agent's pre-trusted desktop apps and nothing reads or writes them. Databases built from the ORM
+    # kept the column NOT NULL, so the drop is also what lets a new agent row insert. It follows the ALTER that added the
+    # column in this same list, so a database that has not run that ALTER yet ends up without the column too.
+    "ALTER TABLE agents DROP COLUMN trusted_desktop_apps",
 ]

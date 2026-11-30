@@ -35,9 +35,11 @@ class TaskResponse(BaseModel):
     priority: str
     agent_id: str | None = None
     model_override: str | None = None
+    external_agent: str | None = None
     parent_task_id: str | None = None
     workspace_path: str | None = None
     branch: str | None = None
+    extra_repos: list[str] = []
     retry_count: int = 0
     max_retries: int = 3
     consecutive_failures: int = 0

@@ -112,6 +112,7 @@ async def test_get_server_runtime_status_connected() -> None:
     manager = MCPConnectionManager()
     actor = MagicMock()
     actor.is_healthy.return_value = True
+    actor.auth_state.required = False
     actor.tools = [MagicMock(), MagicMock()]
 
     conn = MCPConnection(
@@ -150,3 +151,55 @@ async def test_get_server_runtime_status_backoff_cooldown() -> None:
     assert status["healthy"] is False
     assert status["last_error"] == "connection refused"
     assert float(status["cooldown_remaining_seconds"]) > 0.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cooling_down", [True, False])
+async def test_get_server_runtime_status_standing_refusal(cooling_down: bool) -> None:
+    """A server whose latest answer refused our credentials is AUTH_REQUIRED without any live session."""
+    manager = MCPConnectionManager()
+    if cooling_down:
+        manager._backoff.record_failure("hash-fail", "refused", ("srv",))
+    manager.auth_state_for("srv").observe(401)
+
+    status = manager.get_server_runtime_status("srv")
+    assert status["state"] == "auth_required"
+    assert status["healthy"] is False
+    assert manager.needs_authorization("srv") is True
+
+
+@pytest.mark.asyncio
+async def test_sessions_of_one_server_share_one_refusal_state() -> None:
+    manager = MCPConnectionManager()
+    assert manager.auth_state_for("srv") is manager.auth_state_for("srv")
+    assert manager.auth_state_for("srv") is not manager.auth_state_for("other")
+    assert manager.needs_authorization("srv") is False
+
+    manager.auth_state_for("srv").observe(401)
+
+    assert manager.needs_authorization("srv") is True
+    assert manager.needs_authorization("other") is False
+    assert manager.needs_authorization("never-seen") is False
+
+
+@pytest.mark.asyncio
+async def test_closing_the_pool_forgets_every_refusal() -> None:
+    manager = MCPConnectionManager()
+    manager.auth_state_for("srv").observe(401)
+
+    await manager.close_all()
+
+    assert manager.needs_authorization("srv") is False
+
+
+@pytest.mark.asyncio
+async def test_peek_instance_never_creates_the_singleton() -> None:
+    MCPConnectionManager._instance = None
+    assert MCPConnectionManager.peek_instance() is None
+
+    instance = await MCPConnectionManager.get_instance()
+    try:
+        assert MCPConnectionManager.peek_instance() is instance
+    finally:
+        await instance.stop()
+        MCPConnectionManager._instance = None

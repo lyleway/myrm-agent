@@ -172,6 +172,8 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         goal_max_turns: int | None = None,
         require_approval: bool = False,
         metadata_patch: dict[str, object] | None = None,
+        external_agent: str | None = None,
+        extra_repos: list[str] | None = None,
     ) -> KanbanTask:
         return await run_add_task(
             self._store,
@@ -195,6 +197,8 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
             goal_max_turns,
             require_approval,
             metadata_patch,
+            external_agent,
+            extra_repos,
             validate_agent_id=self._validate_agent_id,
             wake_dispatcher=self._wake_dispatcher,
         )
@@ -214,6 +218,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
         result: str | None = None,
         metadata: dict[str, object] | None = None,
         require_approval: bool | None = None,
+        external_agent: str | None | Sentinel = UNSET,
     ) -> KanbanTask | None:
         return await run_update_task(
             self._store,
@@ -229,6 +234,7 @@ class KanbanBoardTaskMixin(KanbanServiceCore):
             result=result,
             metadata=metadata,
             require_approval=require_approval,
+            external_agent=external_agent,
             validate_agent_id=self._validate_agent_id,
         )
 

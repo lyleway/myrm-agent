@@ -1,8 +1,9 @@
 """[INPUT]
 - .common (POS: shared router, models and helpers)
+- app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
 
 [OUTPUT]
-- _search_files, search_files
+- _search_files, _search_workspace, search_files
 
 [POS]
 Workspace browse API: file-name fuzzy search.
@@ -16,6 +17,7 @@ from pathlib import Path
 from fastapi import Query
 from fastapi.responses import JSONResponse
 
+from app.api.files.scan_slot import run_scan
 from app.core.utils.errors import validation_error
 from app.core.utils.response_utils import success_response
 
@@ -39,24 +41,27 @@ def _search_files(
     root_path = Path(root).expanduser().resolve()
     all_files = WorkspacePathIndexer.list_files(root_path)
 
-    scored_files: list[tuple[int, str, Path, str]] = []
+    ranked: list[tuple[int, str, str]] = []
     for rel_path in all_files:
         fname = os.path.basename(rel_path)
         rank = rank_basename(fname, query_lower)
         if rank is None:
             continue
         _tier, score, _ranges = rank
+        ranked.append((score, fname, rel_path))
 
+    ranked.sort(key=lambda item: (-item[0], item[2]))
+
+    # Rank first and judge a file only when it is next in line to be returned: a query that matches thousands of files
+    # pays for the page it returns and for the refused files ranked ahead of it, not for every match.
+    results: list[FileSearchResult] = []
+    for _score, fname, rel_path in ranked:
+        if len(results) >= max_results:
+            break
         full_path = root_path / rel_path
         if is_dangerous_path(str(full_path)) or is_sensitive_file(str(full_path)):
             continue
 
-        scored_files.append((score, fname, full_path, rel_path))
-
-    scored_files.sort(key=lambda item: (-item[0], item[3]))
-
-    results: list[FileSearchResult] = []
-    for _score, fname, full_path, rel_path in scored_files[:max_results]:
         try:
             size = full_path.stat().st_size
         except OSError:
@@ -74,6 +79,22 @@ def _search_files(
     return results
 
 
+def _search_workspace(workspace: str, q: str, limit: int) -> FileSearchResponse:
+    """Validate the workspace and search it: all the file-system work of ``/browse/search``, for a worker thread."""
+    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
+
+    resolved = os.path.realpath(os.path.expanduser(workspace))
+
+    if is_dangerous_path(resolved):
+        raise validation_error(f"Access denied for path: {workspace}")
+
+    if not os.path.isdir(resolved):
+        raise validation_error(f"Path is not a directory: {workspace}")
+
+    results = _search_files(resolved, q.strip().lower(), limit)
+    return FileSearchResponse(results=results, total=len(results))
+
+
 @router.get("/browse/search", response_model=None)
 async def search_files(
     q: str = Query("", description="Fuzzy search query (matches against file names)"),
@@ -86,18 +107,5 @@ async def search_files(
     Returns file names, absolute paths, and relative paths.
     Filters out hidden files, dangerous paths, and sensitive files.
     """
-    from myrm_agent_harness.agent.security.path_security import is_dangerous_path
-
-    resolved = os.path.realpath(os.path.expanduser(workspace))
-
-    if is_dangerous_path(resolved):
-        raise validation_error(f"Access denied for path: {workspace}")
-
-    if not os.path.isdir(resolved):
-        raise validation_error(f"Path is not a directory: {workspace}")
-
-    query_lower = q.strip().lower()
-    results = _search_files(resolved, query_lower, limit)
-
-    data = FileSearchResponse(results=results, total=len(results))
+    data = await run_scan(_search_workspace, workspace, q, limit)
     return success_response(data=data.model_dump())

@@ -18,7 +18,7 @@
 | `ToolsConnectOnboardingStep.tsx`         | 工具连接发现步骤：从 Catalog API 拉取精选服务（GitHub/Notion/Microsoft To Do/Slack/Linear），复用 IntegrationConnectDialog 完成连接，连接状态与目录卡片共用 `catalog-connection` / `CatalogConnectionStatus`（进入本步骤前就已连接的服务同样显示已连接并可继续；已停用不计为已连接），失败时静默跳过 |
 | `SmartRoutingStep.tsx`                   | Smart Routing 引导步骤：复用 `isReasoningModelByName` 权威 SSOT 与来源拓扑感知，自动检测已配置模型并分类为 lite/standard/reasoning 三档，展示预估节省比例，一键启用或跳过                                                                                                                    |
 | `__tests__/SmartRoutingStep.test.tsx`    | Smart Routing 引导步骤单测：覆盖 `deepseek-reasoner`、Gemini 思考模型分类与开闭源混合协同启发式推荐                                                                                                                                                                                          |
-| `SmartGuardStep.tsx`                     | Smart Intent Guard 引导步骤：默认启用 + 轻量模型智能预选（优先 mini/flash/haiku 等低成本模型），通过 ConfigSyncManager 写入 securityConfig                                                                                                                                                   |
+| `SmartGuardStep.tsx`                     | Smart Intent Guard 引导步骤：默认启用 + 轻量模型智能预选（优先 mini/flash/haiku 等低成本模型），读到已存安全策略（`useStoredConfig`）后才允许启用并以它为底写入 securityConfig，读到前只能跳过，避免在默认值上覆盖                                                                                                                                                   |
 
 ## 依赖
 

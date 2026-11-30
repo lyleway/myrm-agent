@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from '@/components/primitives/dialog';
 import { IconLoader } from '@/components/features/icons/PremiumIcons';
-import { streamExternalAgentInstall, type ExternalAgentAuthEvent } from '@/services/external-agents';
+import { streamExternalAgentInstall, type ExternalAgentInstallEvent } from '@/services/external-agents';
 
 /** How long the success state stays visible before the dialog closes itself. */
 const SUCCESS_CLOSE_DELAY_MS = 1500;
@@ -32,7 +32,7 @@ interface InstallDialogProps {
  */
 const ExternalAgentInstallDialog = memo(({ open, onOpenChange, backend, onInstalled }: InstallDialogProps) => {
   const t = useTranslations('settings.developer.externalAgents');
-  const [events, setEvents] = useState<ExternalAgentAuthEvent[]>([]);
+  const [events, setEvents] = useState<ExternalAgentInstallEvent[]>([]);
   const [installing, setInstalling] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const startedRef = useRef(false);

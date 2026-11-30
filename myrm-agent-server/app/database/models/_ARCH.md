@@ -15,8 +15,9 @@
 | `batch_directory.py` | 域模块 | BatchDirectoryProjectModel（Batch 目录并行 prompt 项目） | ✅ |
 | `chat.py` | 域模块 | Chat（含 `history_sync_token`：上一轮完成时 agent 检查点线程所对应的对话摘要，NULL 表示线程不可信、下一轮重建）, Message, ConversationFork, InterruptedTurnMarker（crash auto-continue write-ahead marker）；系统通知行的 `extra_data` 标记键 `SYSTEM_NOTICE_EXTRA_KEYS`（后台任务完成、语音任务完成），写入方与重试读取同一份定义；`NOT_WAKEUP_NOTICE`：后台完成通知行（`wakeup_notice` 标记）之外的 SQL 条件，统计「人说了什么」的查询共用 | ✅ |
 | `commitment.py` | 域模块 | CommitmentModel（隐式承诺/跟进追踪） | ✅ |
-| `agent.py` | 域模块 | Agent (含 tool_gateway_config, cron_post_run_verify 列), AgentSecret, AgentProfileSnapshot（WebUI rollback SSOT） | ✅ |
+| `agent.py` | 域模块 | Agent (含 tool_gateway_config, cron_post_run_verify, busy_input_mode 列), AgentSecret, AgentProfileSnapshot（WebUI rollback SSOT） | ✅ |
 | `agent_history.py` | 域模块 | AgentProfileHistory（乐观锁 version 审计 + Prompt 浏览，非 rollback SSOT） | ✅ |
+| `chat_worktree.py` | 域模块 | ChatWorktree（会话在一个仓库里的隔离工作副本：源仓库、副本目录、分支、起点提交、撤销隔离时还原会话工作目录所需的原值；`(chat_id, source_root)` 唯一；不挂外键：永久删除会话的清理在会话行删掉之后才运行，仍要靠它知道该清哪个目录；由 `create_all` 建表） | ✅ |
 | `artifact.py` | 域模块 | Artifact（含所跟踪的工作区文件路径 `source_path`）, ArtifactVersion, ArtifactAuditLog（企业协作 Vault） | ✅ |
 | `artifact_publication.py` | 域模块 | ArtifactPublication（按 hosting target 的逐目标发布状态 ORM） | ✅ |
 | `artifact_share.py` | 域模块 | ArtifactShareRecord（分享链接生命周期登记：fingerprint/过期/撤销时间戳） | ✅ |
@@ -38,7 +39,7 @@
 | `assessment_import_metric.py` | 域模块 | AssessmentImportMetricEvent（评估导入漏斗观测事件：attempt/success/fail/dropped，含 `surface`、`trigger`、`failure_reason` 口径） | ✅ |
 | `project.py` | 域模块 | Project（会话项目分组及工作区，含 workspace_path/description/goal_summary/default_agent_id 字段） | ✅ |
 | `milestone.py` | 域模块 | Milestone（项目里程碑，阶段性目标追踪和状态流转） | ✅ |
-| `kanban.py` | 域模块 | KanbanBoardModel, KanbanTaskModel（看板/任务 ORM，含 project_id/milestone_id 关联和 attachment_ids_json） | ✅ |
+| `kanban.py` | 域模块 | KanbanBoardModel, KanbanTaskModel（看板/任务 ORM，含 project_id/milestone_id 关联和 attachment_ids_json；`external_agent` 是任务交给的外部 Agent 名，`external_cli_sessions` 是该 Agent 的 CLI 会话记录，只由 CLI 会话存储写） | ✅ |
 | `widget_kv.py` | 域模块 | WidgetKVEntry（沙箱 widget iframe KV 持久化存储） | ✅ |
 | `daily_wrap.py` | 域模块 | DailyWrapCache（AI 生成的每日战报缓存） | ✅ |
 | `expert_summon_metric.py` | 域模块 | ExpertSummonMetricEvent（专家召唤漏斗观测事件：曝光/搜索/召唤尝试与结果/路由应用/首条发送/丢样，含 `surface`、`trigger`、`from_search`、`used_use_case` 口径字段） | ✅ |

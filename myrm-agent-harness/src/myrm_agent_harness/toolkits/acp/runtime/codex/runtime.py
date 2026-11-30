@@ -6,6 +6,7 @@ resumes from the thread id the server announced. The prompt and its images trave
 
 [INPUT]
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
+- toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.drivers::resolve_app_server_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.codex.approvals::ApprovalResponder (POS: Answers the requests of Codex's app server with what the person decided)
@@ -13,7 +14,8 @@ resumes from the thread id the server announced. The prompt and its images trave
 - toolkits.acp.runtime.codex.failure::classify_turn_error (POS: Failure classification of a Codex turn)
 - toolkits.acp.runtime.codex.items::ItemBook (POS: Items that more than one reader needs)
 - toolkits.acp.runtime.codex.protocol::TurnPolicy, WorkspaceWriteSettings, config_read_params, turn_params, turn_policy (POS: What the host says to Codex's app server)
-- toolkits.acp.runtime.codex.rpc::JsonRpcPeer, RpcClosedError, RpcError, RpcTimeoutError (POS: A JSON-RPC peer over the stdio of Codex's app server)
+- toolkits.acp.runtime.codex.rpc::RPC_FAILURES, JsonRpcPeer, RpcClosedError, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
+- toolkits.acp.runtime.codex.stopping::RunningTurn, StopSignal, WaitStoppedError, end_abandoned, interrupt, stop_turn (POS: How a Codex turn is stopped)
 - toolkits.acp.runtime.codex.threads::ThreadBook (POS: The conversations of a Codex app server)
 - toolkits.acp.runtime.codex.turn_events::TurnTranslator (POS: The events of one Codex turn)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
@@ -29,7 +31,7 @@ resumes from the thread id the server announced. The prompt and its images trave
 Decides how a turn is run: when the server is started (on the first turn, and again after it was lost), under which
 approval policy and sandbox, and how a turn ends (done, refused login, stopped, failed, or a server that went away).
 The wire format lives in ``protocol``, ``rpc`` and ``turn_events``; the permission decisions in ``approvals``; which
-thread a turn belongs to in ``threads``.
+thread a turn belongs to in ``threads``; how a stop reaches a turn, or the waits before it exists, in ``stopping``.
 """
 
 from __future__ import annotations
@@ -39,9 +41,10 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_relayed_event
 from myrm_agent_harness.toolkits.acp.drivers import resolve_app_server_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import (
@@ -64,7 +67,15 @@ from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import (
     turn_params,
     turn_policy,
 )
-from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import JsonRpcPeer, RpcClosedError, RpcError, RpcTimeoutError
+from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import RPC_FAILURES, JsonRpcPeer, RpcClosedError, RpcError
+from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import (
+    RunningTurn,
+    StopSignal,
+    WaitStoppedError,
+    end_abandoned,
+    interrupt,
+    stop_turn,
+)
 from myrm_agent_harness.toolkits.acp.runtime.codex.threads import ThreadBook
 from myrm_agent_harness.toolkits.acp.runtime.codex.turn_events import TurnTranslator
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
@@ -84,27 +95,14 @@ from myrm_agent_harness.toolkits.acp.types import (
     create_event,
 )
 
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
+
 logger = logging.getLogger(__name__)
 
 # Starting a turn only queues it; reading the user's config and opening a thread take longer.
 _CONFIG_READ_SECONDS = 30.0
 _TURN_START_SECONDS = 30.0
-_INTERRUPT_SECONDS = 5.0
-# A turn that was told to stop and still runs after this long is stopped by stopping the server.
-_STOP_GRACE_SECONDS = 10.0
-
-_RPC_FAILURES = (RpcError, RpcClosedError, RpcTimeoutError)
-
-
-@dataclass(slots=True)
-class _RunningTurn:
-    """The turn this runtime is serving: what a stop needs to address it, and whether it already asked."""
-
-    thread_id: str
-    turn_id: str
-    interrupting: bool = False
-    # Set when the turn's stream is over, whichever way it ended.
-    ended: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 def _event(session_id: str, error: AcpError) -> RuntimeEvent:
@@ -118,7 +116,9 @@ class CodexRuntime(BaseRuntime):
     thread id the server announced, resumed from its rollout when the server does not hold it (a new process, or a
     host restart with a ``session_store``) and replaced by a fresh thread, with a status saying so, when the server no
     longer knows it. Without a ``session_store`` threads are ephemeral: nothing is left in the user's Codex history.
-    A turn is stopped by interrupting it on the server, and only if that is not obeyed by stopping the server.
+    A turn is stopped by interrupting it on the server, and only if that is not obeyed by stopping the server. A stop
+    that comes before the turn exists ends the wait it comes in (the server starting, its config being read, the
+    thread opening, the turn being accepted) and stops the server.
     """
 
     def __init__(
@@ -136,8 +136,8 @@ class CodexRuntime(BaseRuntime):
         self._connection: AppServerConnection | None = None
         # The user's own settings of the sandbox an ``allow_all`` turn runs in, read from the server that was started.
         self._workspace_write = WorkspaceWriteSettings()
-        self._turn: _RunningTurn | None = None
-        self._stop_requested = False
+        self._turn: RunningTurn | None = None
+        self._stop = StopSignal()
 
     @property
     def capabilities(self) -> BackendCapabilities:
@@ -146,6 +146,7 @@ class CodexRuntime(BaseRuntime):
             supports_mcp=True,
             supports_streaming=True,
             supports_images=True,
+            supports_roots=True,
             supports_permission_requests=True,
         )
 
@@ -162,18 +163,28 @@ class CodexRuntime(BaseRuntime):
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
-        self._stop_requested = False
+        self._stop.reset()
         yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting")
 
         connection: AppServerConnection | None = None
         try:
             connection = await self._ensure_connection()
             policy = turn_policy(
-                self._config.permission_mode, can_ask=permissions is not None, workspace_write=self._workspace_write
+                self._config.permission_mode,
+                can_ask=permissions is not None,
+                workspace_write=self._workspace_write,
+                roots=roots or (),
             )
-            thread_id, notice = await self._threads.open(connection.peer, session_id, mcp_servers or (), policy)
+            opened = await self._threads.open(connection.peer, session_id, mcp_servers or (), policy, self._stop)
+        except WaitStoppedError:
+            # The server was being started or asked for a thread: what it holds is unknown, so it goes.
+            await self._drop_connection(graceful=False)
+            yield _event(session_id, _stopped())
+            return
         except ProcessLaunchError as exc:
             logger.warning("codex_launch_failed name=%s", self._name)
             yield _event(session_id, AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(exc)))
@@ -181,17 +192,24 @@ class CodexRuntime(BaseRuntime):
         except AppServerStartError as exc:
             yield _event(session_id, AcpError(AcpErrorCode.PROCESS_CRASHED, str(exc), retryable=exc.retryable))
             return
-        except _RPC_FAILURES as exc:
+        except RPC_FAILURES as exc:
             yield _event(session_id, await self._rpc_failure(connection, exc))
             return
 
-        if notice is not None:
-            yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=notice)
-        if self._stop_requested:
+        if opened.notice is not None:
+            yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
+        if self._stop.requested:
             yield _event(session_id, _stopped())
             return
+        if opened.fresh:
+            briefed = await brief_prompt(
+                prompt, history, token_budget=self._config.history_token_budget, owner=self._name
+            )
+            if briefed.turns:
+                yield history_relayed_event(session_id, briefed.turns)
+                prompt = briefed.prompt
         async with aclosing(
-            self._stream_turn(connection, session_id, thread_id, prompt, images or (), policy, permissions)
+            self._stream_turn(connection, session_id, opened.thread_id, prompt, images or (), policy, permissions)
         ) as events:
             async for event in events:
                 yield event
@@ -211,25 +229,31 @@ class CodexRuntime(BaseRuntime):
         peer.discard_notifications()
         self._items.clear()
         self._approvals.begin_turn(session_id, permissions, self._config.permission_mode)
-        running: _RunningTurn | None = None
+        running: RunningTurn | None = None
         translator: TurnTranslator | None = None
         # Whether a turn may exist that this stream knows nothing about: a request cut short is neither answered nor refused.
         unresolved = True
         try:
             try:
-                started = await peer.request(
-                    "turn/start", turn_params(thread_id, prompt, images, policy), timeout=_TURN_START_SECONDS
+                started = await self._stop.guard(
+                    peer.request(
+                        "turn/start", turn_params(thread_id, prompt, images, policy), timeout=_TURN_START_SECONDS
+                    )
                 )
-            except _RPC_FAILURES as exc:
+            except WaitStoppedError:
+                # ``unresolved`` stays set: a turn may exist on the server, which is dropped below.
+                yield _event(session_id, _stopped())
+                return
+            except RPC_FAILURES as exc:
                 unresolved = False
                 yield _event(session_id, await self._rpc_failure(connection, exc))
                 return
             unresolved = False
             turn_id = as_str(as_obj(started.get("turn")).get("id"))
             translator = TurnTranslator(session_id, thread_id, turn_id, self._threads.meter(thread_id))
-            running = self._turn = _RunningTurn(thread_id, turn_id)
-            if self._stop_requested:
-                await self._interrupt(running)
+            running = self._turn = RunningTurn(thread_id, turn_id)
+            if self._stop.requested:
+                await interrupt(self._name, self._connection, running)
 
             began = time.monotonic()
             async with aclosing(peer.notifications(KEEPALIVE_SECONDS)) as feed:
@@ -242,7 +266,7 @@ class CodexRuntime(BaseRuntime):
                     if translator.auth_rejection:
                         # The server would retry the refused login for minutes and then fail with these same words.
                         logger.warning("codex_auth_rejected name=%s session=%s", self._name, session_id)
-                        await self._interrupt(running)
+                        await interrupt(self._name, self._connection, running)
                     if translator.outcome is not None:
                         break
             yield await self._closing_event(connection, session_id, translator)
@@ -265,7 +289,7 @@ class CodexRuntime(BaseRuntime):
             # The server's output ended mid-turn: it was stopped (a stop that did not take) or it died.
             error = (
                 _stopped()
-                if self._stop_requested
+                if self._stop.requested
                 else AcpError(AcpErrorCode.PROCESS_CRASHED, await connection.exit_reason(), retryable=True)
             )
             await self._drop_connection(graceful=False)
@@ -304,14 +328,16 @@ class CodexRuntime(BaseRuntime):
                 "codex_launch_args_dropped name=%s args=%s", self._name, command_preview(" ".join(launch.dropped), 200)
             )
         env, api_key = server_environment(self._name, self._config, command)
-        self._connection = await AppServerConnection.open(
-            [command, *launch.args],
-            env=env,
-            cwd=self._workspace,
-            on_server_request=self._approvals.handle,
-            observe=self._items.observe,
-            api_key=api_key,
-            client=self._config.client,
+        self._connection = await self._stop.guard(
+            AppServerConnection.open(
+                [command, *launch.args],
+                env=env,
+                cwd=self._workspace,
+                on_server_request=self._approvals.handle,
+                observe=self._items.observe,
+                api_key=api_key,
+                client=self._config.client,
+            )
         )
         self._workspace_write = await self._read_workspace_write(self._connection.peer)
         logger.info("codex_app_server_started name=%s", self._name)
@@ -322,10 +348,10 @@ class CodexRuntime(BaseRuntime):
         if self._config.permission_mode != "allow_all":
             return WorkspaceWriteSettings()
         try:
-            response = await peer.request(
-                "config/read", config_read_params(self._workspace), timeout=_CONFIG_READ_SECONDS
+            response = await self._stop.guard(
+                peer.request("config/read", config_read_params(self._workspace), timeout=_CONFIG_READ_SECONDS)
             )
-        except _RPC_FAILURES:
+        except RPC_FAILURES:
             logger.warning("codex_config_read_failed name=%s", self._name, exc_info=True)
             return WorkspaceWriteSettings()
         return WorkspaceWriteSettings.of(as_obj(response.get("config")))
@@ -339,54 +365,19 @@ class CodexRuntime(BaseRuntime):
 
     # -- stopping ---------------------------------------------------------------------------------------------
 
-    async def _interrupt(self, turn: _RunningTurn) -> None:
-        """Ask the server to end ``turn`` (once); the server answers with the turn's end, which the stream reads."""
-        connection = self._connection
-        if connection is None or turn.interrupting:
-            return
-        turn.interrupting = True
-        try:
-            await connection.peer.request(
-                "turn/interrupt",
-                {"threadId": turn.thread_id, "turnId": turn.turn_id},
-                timeout=_INTERRUPT_SECONDS,
-            )
-        except _RPC_FAILURES:
-            logger.info("codex_interrupt_not_taken name=%s turn=%s", self._name, turn.turn_id, exc_info=True)
-
-    async def _abandon(self, connection: AppServerConnection, turn: _RunningTurn) -> None:
+    async def _abandon(self, connection: AppServerConnection, turn: RunningTurn) -> None:
         """End a turn nobody reads any more (the stream was closed, timed out or failed), and the server with it if it will not."""
-        await self._interrupt(turn)
-        try:
-            async with (
-                asyncio.timeout(_STOP_GRACE_SECONDS),
-                aclosing(connection.peer.notifications(_STOP_GRACE_SECONDS)) as feed,
-            ):
-                async for notification in feed:
-                    if (
-                        notification is not None
-                        and notification.method == "turn/completed"
-                        and as_str(as_obj(notification.params.get("turn")).get("id")) == turn.turn_id
-                    ):
-                        return
-        except TimeoutError:
-            pass
-        logger.warning("codex_turn_abandoned name=%s turn=%s", self._name, turn.turn_id)
-        await self._drop_connection(graceful=False)
+        if not await end_abandoned(self._name, connection, turn):
+            logger.warning("codex_turn_abandoned name=%s turn=%s", self._name, turn.turn_id)
+            await self._drop_connection(graceful=False)
 
     async def _do_cancel(self, session_id: str) -> None:
-        # A stop can land before the turn exists (the server is starting, or the turn is being queued); the turn then
-        # stops itself the moment it exists.
-        self._stop_requested = True
+        # A stop can land before the turn exists (the server is starting, a thread is opening, the turn is being
+        # accepted): it ends that wait, and the turn ends as stopped.
+        self._stop.request()
         self._approvals.end_turn()
         turn = self._turn
-        if turn is None:
-            return
-        await self._interrupt(turn)
-        try:
-            async with asyncio.timeout(_STOP_GRACE_SECONDS):
-                await turn.ended.wait()
-        except TimeoutError:
+        if turn is not None and not await stop_turn(self._name, self._connection, turn):
             logger.warning("codex_interrupt_ignored name=%s turn=%s", self._name, turn.turn_id)
             await self._drop_connection(graceful=False)
 
@@ -394,7 +385,7 @@ class CodexRuntime(BaseRuntime):
         return session_id in self._threads
 
     async def _do_close(self) -> None:
-        self._stop_requested = True
+        self._stop.request()
         self._approvals.end_turn()
         await self._drop_connection(graceful=True)
         self._threads.clear_memory()

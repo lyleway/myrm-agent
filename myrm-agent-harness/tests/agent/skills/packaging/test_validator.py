@@ -10,6 +10,8 @@ from myrm_agent_harness.agent.skills.packaging.validator import (
     suggest_valid_skill_name,
     validate_skill_zip,
 )
+from tests.support.allocation_peak import peak_allocation
+from tests.support.zip_fixtures import padded_member_lie
 
 
 def _build_fake_pe_binary() -> bytes:
@@ -81,6 +83,17 @@ def test_validate_skill_zip_valid():
     assert info.name == "test_skill"
     assert "main.py" in info.files
     assert len(info.validation_errors) == 0
+
+
+def test_validate_skill_zip_reads_skill_md_no_further_than_it_declares():
+    # SKILL.md declares 23 bytes and its stream inflates to 64 MiB: the validator reads the 23 and allocates no more.
+    zip_content = padded_member_lie("test_skill/SKILL.md", b"---\nname: test_skill\n---", 64 * 1024 * 1024)
+
+    info, peak = peak_allocation(lambda: validate_skill_zip(zip_content))
+
+    assert info.is_valid
+    assert info.name == "test_skill"
+    assert peak < 4 * 1024 * 1024
 
 
 def test_validate_skill_zip_invalid_no_skill_md():

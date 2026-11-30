@@ -32,7 +32,6 @@ _last_install_failure_at: float = 0.0
 
 _CDN_PROBE_URL = "https://cdn.playwright.dev"
 _CN_MIRROR_HOST = "https://cdn.npmmirror.com/binaries/playwright"
-_CN_MIRROR_CHROMIUM_HOST = "https://cdn.npmmirror.com/binaries/chrome-for-testing"
 _CDN_PROBE_TIMEOUT_S_INSTALL = 5.0
 
 
@@ -42,6 +41,10 @@ def _get_install_env() -> dict[str, str]:
     Respects user-set PLAYWRIGHT_DOWNLOAD_HOST. When unset, probes the
     default Playwright CDN; if unreachable within 5 s (common in mainland
     China / corporate firewalls), falls back to npmmirror.
+
+    Only PLAYWRIGHT_DOWNLOAD_HOST is set: the mirror serves Chromium, the headless shell and ffmpeg under that one
+    host. A Chromium-specific host would have to repeat the installer's own path layout (``builds/cft/<version>/...``),
+    which the Chrome for Testing mirror does not share, so the Chromium download would answer 404.
     """
     env = dict(os.environ)
     if env.get("PLAYWRIGHT_DOWNLOAD_HOST"):
@@ -57,7 +60,6 @@ def _get_install_env() -> dict[str, str]:
         pass  # HTTP 4xx/5xx means server is reachable
     except Exception:
         env["PLAYWRIGHT_DOWNLOAD_HOST"] = _CN_MIRROR_HOST
-        env["PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST"] = _CN_MIRROR_CHROMIUM_HOST
         logger.info("Default Playwright CDN unreachable — using npmmirror (%s)", _CN_MIRROR_HOST)
     return env
 

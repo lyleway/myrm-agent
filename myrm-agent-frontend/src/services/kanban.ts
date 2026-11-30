@@ -105,9 +105,13 @@ export interface KanbanTask {
   priority: TaskPriority;
   agent_id?: string | null;
   model_override?: string | null;
+  /** The user's external agent the task runs on instead of the built-in worker; never set together with `agent_id`, `model_override` or `goal_mode`. */
+  external_agent?: string | null;
   parent_task_id?: string | null;
   workspace_path?: string | null;
   branch?: string | null;
+  /** Further repositories the task works in besides its working folder, in the order given at creation; fixed once the task exists. */
+  extra_repos?: string[];
   retry_count: number;
   max_retries: number;
   consecutive_failures: number;
@@ -235,6 +239,20 @@ export async function listTasks(
   return apiRequest(`/kanban/boards/${boardId}/tasks${qs ? `?${qs}` : ''}`);
 }
 
+/**
+ * Whether this connection may run a task on an external agent. A remote connection is refused by the server, and in
+ * some deployments the browser treats that refusal as a lost login, so the choice is offered only on a yes. A failed
+ * question counts as no: the choice is an extra, the built-in worker always works.
+ */
+export async function getExternalAgentAvailability(): Promise<boolean> {
+  try {
+    const body = await apiRequest<{ available: boolean }>('/kanban/external-agents/availability', { silent: true });
+    return body.available;
+  } catch {
+    return false;
+  }
+}
+
 export async function createTask(
   boardId: string,
   data: {
@@ -243,6 +261,7 @@ export async function createTask(
     priority?: TaskPriority;
     agent_id?: string;
     model_override?: string;
+    external_agent?: string;
     max_retries?: number;
     depends_on?: string[];
     extra_skill_ids?: string[];
@@ -255,6 +274,7 @@ export async function createTask(
     initial_status?: TaskStatus;
     workspace_path?: string;
     branch?: string;
+    extra_repos?: string[];
   },
 ): Promise<KanbanTask> {
   return apiRequest(`/kanban/boards/${boardId}/tasks`, { method: 'POST', body: JSON.stringify(data) });
@@ -272,6 +292,7 @@ export async function updateTask(
     priority?: TaskPriority;
     agent_id?: string | null;
     model_override?: string | null;
+    external_agent?: string | null;
     extra_skill_ids?: string[];
     attachment_ids?: string[];
     max_runtime_seconds?: number | null;
@@ -418,6 +439,7 @@ export interface TaskEvent {
 export interface RaceLaneSpec {
   agent_id?: string | null;
   model_override?: string | null;
+  external_agent?: string | null;
   instruction_variant?: string;
   title_suffix?: string;
 }
@@ -434,6 +456,7 @@ export interface RaceLane {
   title: string;
   status: TaskStatus;
   agent_id?: string | null;
+  external_agent?: string | null;
   branch?: string | null;
   result: string;
   total_tokens: number;

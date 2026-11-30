@@ -111,6 +111,21 @@ class TestPermissionPayload:
         assert "command" not in payload
         assert payload["tool_input"] == {"command": ["ls", "-la"]}
 
+    def test_a_turn_nobody_watches_says_what_it_is_working_on(self) -> None:
+        payload = permission_payload(_request(), _WORKSPACE, "Fix the login bug")
+
+        assert payload["subject"] == "Fix the login bug"
+
+    @pytest.mark.parametrize("subject", [None, ""])
+    def test_a_chat_turn_has_no_subject(self, subject: str | None) -> None:
+        assert "subject" not in permission_payload(_request(), _WORKSPACE, subject)
+
+    def test_the_subject_is_redacted_and_bounded_like_everything_else_shown(self) -> None:
+        payload = permission_payload(_request(), _WORKSPACE, f"Deploy with sk-ant-api03-{'a' * 40} {'t' * 5_000}")
+
+        assert "sk-ant-api03" not in str(payload["subject"])
+        assert len(str(payload["subject"])) <= 201
+
 
 @pytest_asyncio.fixture
 async def session_factory(tmp_path: Path) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
@@ -174,6 +189,18 @@ def _resolved_events(bus: MagicMock) -> list[dict[str, object]]:
 
 @pytest.mark.usefixtures("bus")
 class TestDecide:
+    async def test_the_approval_of_a_task_names_the_task_the_agent_is_working_on(self) -> None:
+        broker = ChatPermissionBroker(
+            agent_id="agent-1", chat_id="task-1", workspace=_WORKSPACE, ttl_seconds=30, subject="Fix the login bug"
+        )
+        decision = asyncio.create_task(broker.decide(_request()))
+
+        record = await _asked(decision)
+
+        assert record.payload["subject"] == "Fix the login bug"
+        await ApprovalRegistry.resolve_approval(record.id, "deny")
+        await decision
+
     async def test_a_request_becomes_a_pending_approval_of_the_chat(self) -> None:
         decision = asyncio.create_task(_broker(ttl_seconds=30).decide(_request(paths=("/work/repo/a.txt",))))
 

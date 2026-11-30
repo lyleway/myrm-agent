@@ -11,7 +11,7 @@
 | `bridge.py` | 核心 | `@dataclass VoiceAgentBridge(TurnMixin, StreamMixin, ParamsMixin, TtsMixin)`：会话状态字段（ws、config、agent/chat id、锁、取消令牌、transcript、TTS 事件） | ✅ |
 | `turn.py` | 核心 | `handle_stt_final`（一轮语音：取消旧回合 → 跑 Agent → TTS）、`_cancel_current_turn`、`_handle_approval_required`、`_send_json`、延迟日志 | ✅ |
 | `streams.py` | 核心 | Fast-Lane 判定与消费、带监督的 Agent 流消费（超时移交后台）、后台交接、可朗读片段切分 | ✅ |
-| `params.py` | 核心 | `_build_agent_params`：为语音回合构造 `GeneralAgentParams`（profile、安全覆盖、web fetch 门控、模型 rebuild） | ✅ |
+| `params.py` | 核心 | `_build_agent_params`：为语音回合构造 `GeneralAgentParams`（profile、已保存的安全配置 `security_config_raw` 与智能体档案的安全覆盖、web fetch 门控、模型 rebuild）；保存的配置必须在构建参数里：新建的智能体第一次运行会再应用构建时的策略，缺了它，新对话第一次运行按默认策略判审批（默认的倒计时秒数，保存的规则与 YOLO 不生效） | ✅ |
 | `tts.py` | 核心 | TTS 分段流式发送、工作中提示、兜底播报、`cancel_tts` 与打断闩锁 | ✅ |
 
 ## 依赖关系

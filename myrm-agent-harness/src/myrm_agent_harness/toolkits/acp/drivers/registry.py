@@ -1,7 +1,7 @@
 """The known agents: one DriverSpec each, and the lookups that find one by backend name or command.
 
 [INPUT]
-- toolkits.acp.drivers.spec::DriverSpec, LoginStrategy, PermissionFlags, Transport (POS: The shape of a known agent's contract)
+- toolkits.acp.drivers.spec::DriverSpec, PermissionFlags, Transport (POS: The shape of a known agent's contract)
 
 [OUTPUT]
 - driver_for: Resolve a DriverSpec from a backend name or command (a name that merely contains a backend's counts).
@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable, Mapping
 
-from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, LoginStrategy, PermissionFlags, Transport
+from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec, PermissionFlags, Transport
 
 # The flags gemini and qwen name for the approval policy: the one that picks it, and the ones that skip asking.
 _APPROVAL_MODE_FLAGS = PermissionFlags(
@@ -41,7 +41,6 @@ _SPECS: tuple[DriverSpec, ...] = (
         home_env="CLAUDE_CONFIG_DIR",
         home_dir=".claude",
         credential_files=(".credentials.json",),
-        login_strategy=LoginStrategy.TERMINAL,
         login_args=("auth", "login", "--claudeai"),
         logout_args=("auth", "logout"),
         api_key_env=("ANTHROPIC_API_KEY",),
@@ -72,7 +71,6 @@ _SPECS: tuple[DriverSpec, ...] = (
         home_env="CODEX_HOME",
         home_dir=".codex",
         credential_files=("auth.json",),
-        login_strategy=LoginStrategy.BROWSER_OAUTH,
         login_args=("login",),
         remote_login_args=("login", "--device-auth"),
         logout_args=("logout",),
@@ -93,7 +91,6 @@ _SPECS: tuple[DriverSpec, ...] = (
         home_dir=".gemini",
         # The legacy file, and the encrypted file the CLI moves it into when it is told to keep its login in a file.
         credential_files=("oauth_creds.json", "gemini-credentials.json"),
-        login_strategy=LoginStrategy.TERMINAL,
         login_args=(),
         logout_args=None,
         api_key_env=("GEMINI_API_KEY", "GOOGLE_API_KEY"),
@@ -116,7 +113,6 @@ _SPECS: tuple[DriverSpec, ...] = (
         home_env="QWEN_HOME",
         home_dir=".qwen",
         credential_files=("oauth_creds.json",),
-        login_strategy=LoginStrategy.TERMINAL,
         login_args=(),
         logout_args=None,
         api_key_env=("DASHSCOPE_API_KEY", "QWEN_API_KEY"),

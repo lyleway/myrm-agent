@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { E2EEHandshakeRequiredError } from '@/lib/e2ee/client';
+import { E2EEHandshakeError } from '@/lib/e2ee/errors';
+import { E2EESession } from '@/lib/e2ee/session';
 
 import {
   buildMobileHubUrl,
@@ -8,32 +9,44 @@ import {
   isMobileRemotePath,
   mobileApiRequest,
   mobileRemotePost,
+  remoteFetch,
+  remoteFetchNow,
   storeMobilePairToken,
-  withMobilePairHeaders,
 } from '../mobileRemote';
-import { BACKEND, jsonResponse, kit, SESSION } from './mobileRemoteKit';
+import { BACKEND, jsonResponse, kit, plainPage, SESSION } from './mobileRemoteKit';
 
-vi.mock('@/lib/e2ee/client', async () => (await import('./mobileRemoteKit')).e2eeClientMock());
+vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
+vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
 vi.mock('@/lib/utils/apiConfig', async () => (await import('./mobileRemoteKit')).apiConfigMock());
 
 const SERVER_KEY = 'c2VydmVyLWtleQ';
+const CHATS_URL = `${BACKEND}/api/v1/chats`;
+const RENEWED = new E2EESession('session-2', new Uint8Array(32), {
+  initiatorToResponder: new Uint8Array(32),
+  responderToInitiator: new Uint8Array(32),
+});
 const fetchMock = vi.fn<typeof fetch>();
 
-/** Pretends a handshake succeeded: the session is stored, so later reads find it. */
-const handshakeSucceeds = () =>
-  kit.ensureE2EEHandshake.mockImplementation(() => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-    return Promise.resolve(SESSION);
+/** The plain 409 a desktop gives to a session it no longer knows. */
+const sessionUnknown = () =>
+  new Response(JSON.stringify({ detail: 'E2EE session expired', code: 'e2ee_session_unknown' }), {
+    status: 409,
+    headers: { 'content-type': 'application/json' },
   });
+
+/** A page opened from a link that carries the desktop key, with a session open. */
+function securePage(): void {
+  kit.ensureE2EESession.mockResolvedValue(SESSION);
+  kit.getE2EESession.mockReturnValue(SESSION);
+  kit.readServerPublicKey.mockReturnValue(SERVER_KEY);
+  kit.sealedFetch.mockResolvedValue(jsonResponse({ data: { ok: true } }));
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
   sessionStorage.clear();
   window.history.replaceState(null, '', '/mobile');
-  kit.loadStoredE2EESession.mockReturnValue(null);
-  kit.e2eeRequestHeaders.mockReturnValue({ 'X-E2EE-Session': SESSION.sessionId });
-  kit.encryptPairToken.mockImplementation((_session, token) => `sealed(${token})`);
-  kit.encryptJsonBody.mockImplementation((_session, body) => `sealed(${body})`);
+  plainPage();
   fetchMock.mockResolvedValue(jsonResponse({ data: { ok: true } }));
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -57,88 +70,169 @@ describe('isMobileRemotePath', () => {
 });
 
 describe('ensureMobileE2EE', () => {
-  it('reuses the stored session without a new handshake', async () => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
+  it('asks the session manager for the session of this backend', async () => {
+    securePage();
 
     await expect(ensureMobileE2EE()).resolves.toBe(SESSION);
 
-    expect(kit.ensureE2EEHandshake).not.toHaveBeenCalled();
+    expect(kit.ensureE2EESession).toHaveBeenCalledWith(BACKEND);
   });
 
-  it('stays unencrypted when the address carries no server key', async () => {
+  it('stays unencrypted when the page has no desktop key', async () => {
     await expect(ensureMobileE2EE()).resolves.toBeNull();
-
-    expect(kit.ensureE2EEHandshake).not.toHaveBeenCalled();
   });
 
-  it('shakes hands with the backend when the address carries a server key', async () => {
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
-    kit.ensureE2EEHandshake.mockResolvedValue(SESSION);
+  it('lets a failed handshake through, so nothing is sent unprotected', async () => {
+    const failure = new E2EEHandshakeError('failed', 'unreachable');
+    kit.ensureE2EESession.mockRejectedValue(failure);
 
-    await expect(ensureMobileE2EE()).resolves.toBe(SESSION);
-
-    expect(kit.ensureE2EEHandshake).toHaveBeenCalledWith(BACKEND);
-  });
-
-  it('refuses to go on when the handshake fails', async () => {
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
-    kit.ensureE2EEHandshake.mockResolvedValue(null);
-
-    await expect(ensureMobileE2EE()).rejects.toBeInstanceOf(E2EEHandshakeRequiredError);
+    await expect(ensureMobileE2EE()).rejects.toBe(failure);
   });
 });
 
-describe('withMobilePairHeaders', () => {
-  it('hands back a copy of the headers when nothing is paired', () => {
-    const given = { Accept: 'application/json' };
+describe('remoteFetch on a page without a desktop key', () => {
+  it('sends the request as it is when nothing is paired', async () => {
+    const init = { method: 'GET', headers: { Accept: 'application/json' } };
 
-    const headers = withMobilePairHeaders(given);
+    await remoteFetch(CHATS_URL, init);
 
-    expect(headers).toEqual({ Accept: 'application/json' });
-    expect(headers).not.toBe(given);
-    expect(withMobilePairHeaders()).toEqual({});
+    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, init);
+    expect(fetchMock.mock.calls[0]?.[1]).toBe(init);
+    expect(kit.sealedFetch).not.toHaveBeenCalled();
   });
 
-  it('adds the plain pair token next to the given headers without touching them', () => {
+  it('adds the plain pair token next to the given headers without touching them', async () => {
     storeMobilePairToken('pair-1');
     const given = { Accept: 'application/json' };
 
-    expect(withMobilePairHeaders(given)).toEqual({ Accept: 'application/json', 'X-Pair-Token': 'pair-1' });
+    await remoteFetch(CHATS_URL, { headers: given });
+
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ Accept: 'application/json', 'X-Pair-Token': 'pair-1' });
     expect(given).toEqual({ Accept: 'application/json' });
   });
 
-  it('never sends the plain token when the address announces an encrypted channel', () => {
+  it.each([
+    ['a Headers object', new Headers({ 'X-Custom': '1' }), { 'x-custom': '1' }],
+    ['a list of pairs', [['X-Custom', '1']] as [string, string][], { 'X-Custom': '1' }],
+    ['no headers', undefined, {}],
+  ])('adds the pair token to %s', async (_name, headers, expected) => {
     storeMobilePairToken('pair-1');
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
 
-    expect(() => withMobilePairHeaders()).toThrow(E2EEHandshakeRequiredError);
+    await remoteFetch(CHATS_URL, { headers });
+
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ ...expected, 'X-Pair-Token': 'pair-1' });
   });
+});
 
-  it('adds only the session headers when a session exists but nothing is paired', () => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-
-    expect(withMobilePairHeaders({ Accept: 'application/json' })).toEqual({
-      Accept: 'application/json',
-      'X-E2EE-Session': 'session-1',
-    });
-    expect(kit.encryptPairToken).not.toHaveBeenCalled();
-  });
-
-  it('seals the pair token instead of sending it when a session exists', () => {
+describe('remoteFetch on a page with a desktop key', () => {
+  it('hands the request, the session and the pair token to the secure transport, and nothing goes out plain', async () => {
+    securePage();
     storeMobilePairToken('pair-1');
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
+    const init = { method: 'POST', body: '{"a":1}' };
 
-    const headers = withMobilePairHeaders();
+    const answer = await remoteFetch(CHATS_URL, init);
 
-    expect(headers).toEqual({ 'X-E2EE-Session': 'session-1', 'X-E2EE-Pair-Token': 'sealed(pair-1)' });
-    expect(kit.encryptPairToken).toHaveBeenCalledWith(SESSION, 'pair-1');
+    expect(kit.sealedFetch).toHaveBeenCalledWith(SESSION, CHATS_URL, init, { pairToken: 'pair-1' });
+    expect(await answer.json()).toEqual({ data: { ok: true } });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lets the session headers win over a header of the same name', () => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
+  it('sends no pair token before a phone was paired', async () => {
+    securePage();
 
-    expect(withMobilePairHeaders({ 'X-E2EE-Session': 'caller' })['X-E2EE-Session']).toBe('session-1');
+    await remoteFetch(CHATS_URL);
+
+    expect(kit.sealedFetch).toHaveBeenCalledWith(SESSION, CHATS_URL, {}, { pairToken: undefined });
+  });
+
+  it('shakes hands before sending, so the very first request is already sealed', async () => {
+    securePage();
+
+    await remoteFetch(CHATS_URL);
+
+    expect(kit.ensureE2EESession.mock.invocationCallOrder[0]).toBeLessThan(
+      kit.sealedFetch.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('sends nothing when the handshake fails', async () => {
+    storeMobilePairToken('pair-1');
+    kit.ensureE2EESession.mockRejectedValue(new E2EEHandshakeError('failed', 'unreachable'));
+
+    await expect(remoteFetch(CHATS_URL)).rejects.toBeInstanceOf(E2EEHandshakeError);
+
+    expect(kit.sealedFetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('opens a new session once and sends the request again when the desktop forgot the old one', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+    kit.sealedFetch
+      .mockResolvedValueOnce(sessionUnknown())
+      .mockResolvedValueOnce(jsonResponse({ data: { again: true } }));
+    kit.renewE2EESession.mockResolvedValue(RENEWED);
+    const init = { method: 'POST', body: '{"a":1}' };
+
+    const answer = await remoteFetch(CHATS_URL, init);
+
+    expect(kit.renewE2EESession).toHaveBeenCalledWith(SESSION, BACKEND);
+    expect(kit.sealedFetch).toHaveBeenNthCalledWith(2, RENEWED, CHATS_URL, init, { pairToken: 'pair-1' });
+    expect(await answer.json()).toEqual({ data: { again: true } });
+  });
+
+  it('retries only once: a second refusal is the answer', async () => {
+    securePage();
+    kit.sealedFetch.mockImplementation(() => Promise.resolve(sessionUnknown()));
+    kit.renewE2EESession.mockResolvedValue(RENEWED);
+
+    const answer = await remoteFetch(CHATS_URL);
+
+    expect(answer.status).toBe(409);
+    expect(kit.sealedFetch).toHaveBeenCalledTimes(2);
+    expect(kit.renewE2EESession).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['another 409', JSON.stringify({ detail: 'busy', code: 'agent_busy' })],
+    ['a 409 without JSON', 'conflict'],
+  ])('does not renew the session for %s, and the caller can still read it', async (_name, body) => {
+    securePage();
+    kit.sealedFetch.mockResolvedValue(new Response(body, { status: 409 }));
+
+    const answer = await remoteFetch(CHATS_URL);
+
+    expect(kit.renewE2EESession).not.toHaveBeenCalled();
+    expect(await answer.text()).toBe(body);
+  });
+});
+
+describe('remoteFetchNow', () => {
+  it('sends over the open session in the same task, so a closing page can still send', () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+
+    void remoteFetchNow(CHATS_URL, { method: 'POST' });
+
+    expect(kit.sealedFetch).toHaveBeenCalledWith(SESSION, CHATS_URL, { method: 'POST' }, { pairToken: 'pair-1' });
+  });
+
+  it('sends nothing when the page has a desktop key but no open session yet', async () => {
+    kit.readServerPublicKey.mockReturnValue(SERVER_KEY);
+    storeMobilePairToken('pair-1');
+
+    await expect(remoteFetchNow(CHATS_URL)).rejects.toBeInstanceOf(E2EEHandshakeError);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(kit.sealedFetch).not.toHaveBeenCalled();
+  });
+
+  it('is a plain request, sent in the same task, on a page without a desktop key', () => {
+    storeMobilePairToken('pair-1');
+
+    void remoteFetchNow(CHATS_URL, { headers: { Accept: 'text/plain' } });
+
+    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, { headers: { Accept: 'text/plain', 'X-Pair-Token': 'pair-1' } });
   });
 });
 
@@ -181,77 +275,45 @@ describe('mobileApiRequest sending', () => {
     await mobileApiRequest('/api/v1/chats', { method: 'GET' });
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BACKEND}/api/v1/chats`);
-    expect(init).toEqual({
-      method: 'GET',
-      headers: { 'X-Pair-Token': 'pair-1' },
-      body: undefined,
-      credentials: 'include',
-    });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe(CHATS_URL);
+    expect(init).toEqual({ method: 'GET', headers: { 'X-Pair-Token': 'pair-1' }, credentials: 'include' });
   });
 
   it('sends no pair header before a phone was paired', async () => {
     await mobileApiRequest('/api/v1/chats');
 
-    expect(fetchMock.mock.calls[0][1]?.headers).toEqual({});
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).toBeUndefined();
   });
 
-  it('keeps the headers and the text body it was given when nothing is encrypted', async () => {
-    await mobileApiRequest('/api/v1/chats', {
-      method: 'POST',
-      headers: new Headers({ 'X-Custom': '1' }),
-      body: '{"a":1}',
-    });
+  it('keeps the headers and the text body it was given', async () => {
+    const headers = new Headers({ 'X-Custom': '1' });
 
-    const init = fetchMock.mock.calls[0][1];
-    expect(init?.headers).toEqual({ 'x-custom': '1' });
+    await mobileApiRequest('/api/v1/chats', { method: 'POST', headers, body: '{"a":1}' });
+
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(init?.headers).toBe(headers);
     expect(init?.body).toBe('{"a":1}');
-    expect(kit.encryptJsonBody).not.toHaveBeenCalled();
   });
 
-  it('seals the pair token and a text body when a session exists', async () => {
-    storeMobilePairToken('pair-1');
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
+  it('goes through the secure transport, with the cookie, when the page has a desktop key', async () => {
+    securePage();
 
     await mobileApiRequest('/api/v1/chats', { method: 'POST', body: '{"a":1}' });
 
-    const init = fetchMock.mock.calls[0][1];
-    expect(init?.headers).toEqual({ 'X-E2EE-Session': 'session-1', 'X-E2EE-Pair-Token': 'sealed(pair-1)' });
-    expect(init?.body).toBe('sealed({"a":1})');
-    expect(kit.encryptJsonBody).toHaveBeenCalledWith(SESSION, '{"a":1}');
-  });
-
-  it.each([
-    ['no body', undefined],
-    ['an empty body', ''],
-    ['a body that is not text', new URLSearchParams('a=1')],
-  ])('does not seal %s', async (_name, body) => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-
-    await mobileApiRequest('/api/v1/chats', { method: 'POST', body });
-
-    expect(fetchMock.mock.calls[0][1]?.body).toBe(body);
-    expect(kit.encryptJsonBody).not.toHaveBeenCalled();
-  });
-
-  it('shakes hands before sending, so the very first request is already sealed', async () => {
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
-    handshakeSucceeds();
-
-    await mobileApiRequest('/api/v1/chats', { method: 'POST', body: '{}' });
-
-    expect(kit.ensureE2EEHandshake).toHaveBeenCalledWith(BACKEND);
-    expect(kit.ensureE2EEHandshake.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[0]);
-    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ 'X-E2EE-Session': 'session-1' });
-    expect(fetchMock.mock.calls[0][1]?.body).toBe('sealed({})');
+    expect(kit.sealedFetch).toHaveBeenCalledWith(
+      SESSION,
+      CHATS_URL,
+      { method: 'POST', body: '{"a":1}', credentials: 'include' },
+      { pairToken: undefined },
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('does not send anything when the handshake fails', async () => {
-    kit.readServerPublicKeyFromLocation.mockReturnValue(SERVER_KEY);
-    kit.ensureE2EEHandshake.mockResolvedValue(null);
+    kit.ensureE2EESession.mockRejectedValue(new E2EEHandshakeError('failed', 'unreachable'));
 
-    await expect(mobileApiRequest('/api/v1/chats')).rejects.toBeInstanceOf(E2EEHandshakeRequiredError);
+    await expect(mobileApiRequest('/api/v1/chats')).rejects.toBeInstanceOf(E2EEHandshakeError);
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -271,41 +333,15 @@ describe('mobileApiRequest answers', () => {
     ['returns a list whole', [1, 2], [1, 2]],
     ['returns null as it is', null, null],
     ['returns plain text as it is', 'ok', 'ok'],
+    [
+      'has no use for anything that only looks sealed: opening happens in the transport',
+      { v: 2, c: 'cipher' },
+      { v: 2, c: 'cipher' },
+    ],
   ])('%s', async (_name, payload, expected) => {
     fetchMock.mockResolvedValue(jsonResponse(payload));
 
     await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual(expected);
-  });
-
-  it('opens a sealed answer when a session exists, then unwraps its data', async () => {
-    const sealed = { v: 1, c: 'cipher' };
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-    kit.decryptJsonPayload.mockReturnValue({ success: true, data: { secret: true } });
-    fetchMock.mockResolvedValue(jsonResponse(sealed));
-
-    await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual({ secret: true });
-
-    expect(kit.decryptJsonPayload).toHaveBeenCalledWith(SESSION, sealed);
-  });
-
-  it.each([
-    ['a plain answer', { detail: 'plain' }],
-    ['an empty answer', null],
-  ])('does not try to open %s even when a session exists', async (_name, payload) => {
-    kit.loadStoredE2EESession.mockReturnValue(SESSION);
-    fetchMock.mockResolvedValue(jsonResponse(payload));
-
-    await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual(payload);
-
-    expect(kit.decryptJsonPayload).not.toHaveBeenCalled();
-  });
-
-  it('hands a sealed-looking answer back untouched when there is no session to open it with', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ v: 1, c: 'cipher' }));
-
-    await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual({ v: 1, c: 'cipher' });
-
-    expect(kit.decryptJsonPayload).not.toHaveBeenCalled();
   });
 });
 

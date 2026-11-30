@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask, TaskStatus
 
-from app.services.kanban.move_orchestrator import move_task
+from app.services.kanban.move_orchestrator import move_task, reclaim_task
 
 
 def _make_task(task_id: str = "t-1", agent_id: str | None = "agent-developer") -> KanbanTask:
@@ -119,3 +119,68 @@ async def test_multiple_consecutive_handoffs_accumulate_history() -> None:
     assert history[0]["to_agent_id"] == "agent-architect"
     assert history[1]["from_agent_id"] == "agent-architect"
     assert history[1]["to_agent_id"] == "agent-qa"
+
+
+def _external_task() -> KanbanTask:
+    task = _make_task(agent_id=None)
+    task.external_agent = "claude"
+    return task
+
+
+@pytest.mark.asyncio
+async def test_handing_an_external_task_to_an_agent_ends_its_run_on_the_external_agent() -> None:
+    store = _make_store(_external_task())
+
+    updated = await move_task(
+        store,
+        {},
+        None,
+        "t-1",
+        TaskStatus.READY,
+        result="Spec written",
+        assignee_agent_id="agent-developer",
+        wake_dispatcher=lambda _board_id: None,
+    )
+
+    assert updated is not None
+    assert (updated.agent_id, updated.external_agent) == ("agent-developer", None)
+    handoff = updated.metadata.get("handoff")
+    assert isinstance(handoff, dict)
+    assert handoff["from_external_agent"] == "claude"
+
+
+@pytest.mark.asyncio
+async def test_moving_an_external_task_without_an_assignee_keeps_its_agent() -> None:
+    store = _make_store(_external_task())
+
+    updated = await move_task(store, {}, None, "t-1", TaskStatus.READY, wake_dispatcher=lambda _board_id: None)
+
+    assert updated is not None
+    assert updated.external_agent == "claude"
+
+
+def _running_external_task() -> KanbanTask:
+    task = _external_task()
+    task.status = TaskStatus.RUNNING
+    return task
+
+
+@pytest.mark.asyncio
+async def test_reclaiming_an_external_task_for_an_agent_ends_its_run_on_the_external_agent() -> None:
+    store = _make_store(_running_external_task())
+
+    reclaimed = await reclaim_task(store, {}, "t-1", new_agent_id="agent-developer", validate_agent_id=AsyncMock())
+
+    assert reclaimed is not None
+    assert (reclaimed.agent_id, reclaimed.external_agent) == ("agent-developer", None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("new_agent_id", [None, ""])
+async def test_reclaiming_an_external_task_without_a_new_agent_keeps_the_external_agent(new_agent_id: str | None) -> None:
+    store = _make_store(_running_external_task())
+
+    reclaimed = await reclaim_task(store, {}, "t-1", new_agent_id=new_agent_id, validate_agent_id=AsyncMock())
+
+    assert reclaimed is not None
+    assert reclaimed.external_agent == "claude"

@@ -39,6 +39,7 @@ class TestBuildAgentParamsWebFetchGate:
         mock_configs.mcp_dict = {}
         mock_configs.search_cfg = None
         mock_configs.personal_settings_dict = {}
+        mock_configs.security_config_dict = None
 
         with (
             patch(
@@ -104,6 +105,7 @@ class TestBuildAgentParamsWebFetchGate:
         mock_configs.mcp_dict = {}
         mock_configs.search_cfg = None
         mock_configs.personal_settings_dict = {}
+        mock_configs.security_config_dict = None
 
         with (
             patch(

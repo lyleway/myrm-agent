@@ -4,6 +4,7 @@
 - app.lifecycle (POS: 应用生命周期编排)
 - app.core.channel_bridge.setup (POS: Channel Gateway 启动/停止)
 - app.core.cron.adapters.setup (POS: Cron Scheduler 管理)
+- app.services.chat.compact.run::drain_compact_runs (POS: 进行中的手动压缩运行登记，等运行做完)
 
 [OUTPUT]
 - safe_stop_cron: 安全停止 Cron Scheduler
@@ -11,6 +12,7 @@
 - safe_stop_task_worker: 安全停止任务 Worker
 - safe_close_checkpointer: 安全关闭 Checkpointer
 - safe_close_external_agent_pools: 安全关闭外部 CLI/ACP Agent 运行时池
+- safe_close_terminals: 安全结束所有交互终端（shell 与它拉起的作业）
 - safe_stop_maintenance_daemon: 安全停止维护守护进程
 - safe_drain_compact_runs: 等待进行中的手动压缩运行结束
 - safe_wait_background_tasks: 等待 Harness 后台任务完成
@@ -18,7 +20,7 @@
 - safe_shutdown_observability: 安全关闭 OpenTelemetry
 
 [POS]
-应用关闭辅助层。提供各组件的安全关闭函数，所有函数捕获异常不抛出，确保 shutdown 流程不中断。
+应用关闭辅助层。提供各组件的关闭函数，失败有两种去处：`safe_close_external_agent_pools`、`safe_close_terminals`、`safe_drain_compact_runs`、`safe_wait_background_tasks`、`safe_shutdown_observability`、`safe_close_model_transport` 自己捕获并记录；`safe_stop_cron`、`safe_stop_gateway`、`safe_stop_task_worker`、`safe_stop_maintenance_daemon` 与 `safe_close_checkpointer` 的清理回调直接抛出，由 `_shutdown` 在 `asyncio.gather(..., return_exceptions=True)` 的结果里收集并记录。所以任一组件失败都不会中断 shutdown 流程。
 """
 
 from __future__ import annotations
@@ -73,6 +75,17 @@ async def safe_close_external_agent_pools() -> None:
         logger.info("[Shutdown] External agent runtime pools closed")
     except Exception as e:
         logger.warning("[Shutdown] External agent runtime pool close failed: %s", e)
+
+
+async def safe_close_terminals() -> None:
+    """End every interactive terminal: a shell left behind would outlive the server that its user's tab was attached to."""
+    try:
+        from app.services.terminal import close_all_terminals
+
+        await close_all_terminals()
+        logger.info("[Shutdown] Terminals closed")
+    except Exception as e:
+        logger.warning("[Shutdown] Terminal close failed: %s", e)
 
 
 async def safe_stop_maintenance_daemon() -> None:

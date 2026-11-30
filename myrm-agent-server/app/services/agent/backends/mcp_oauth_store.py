@@ -7,21 +7,24 @@ Stores MCP OAuth tokens in the ``UserConfig`` table under the key
 Supports concurrent-safe token refresh: lock-per-server prevents Refresh
 Token Rotation lockout, and a global persist lock serializes read-modify-write
 of the shared token dict across servers (agent startup refreshes many servers
-concurrently).
+concurrently). A refresh that fails is reported as a terminal rejection or a
+transient outage, and after an outage the token endpoint is left alone for a
+while.
 
 [INPUT]
 - myrm_agent_harness.toolkits.mcp.oauth (POS: MCPOAuthTokenStore protocol)
 - app.database (POS: DB session + UserConfig ORM model)
 - app.services.config.encryption (POS: encryption service)
 - app.services.integrations.oauth_store (POS: oauthCredentials 加密读写、共享行锁与加密写回原语)
+- app.services.agent.oauth_token_policy (POS: refresh-failure classification and the shared transient cooldown)
 
 [OUTPUT]
 - DatabaseMCPOAuthTokenStore: concrete MCPOAuthTokenStore for DB persistence
 
 [POS]
 MCP OAuth token encrypted persistence. Implements framework MCPOAuthTokenStore
-protocol with AES-256-GCM encryption, stampede-safe token refresh, and
-cross-server atomic writes.
+protocol with AES-256-GCM encryption, stampede-safe token refresh, typed refresh
+failures with an outage cooldown, and cross-server atomic writes.
 """
 
 from __future__ import annotations
@@ -29,17 +32,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from typing import cast
 
 import httpx
 from myrm_agent_harness.toolkits.mcp.oauth import (
     MCPOAuthConfig,
+    MCPOAuthRefreshFailure,
     MCPOAuthToken,
 )
 from sqlalchemy import select
 
 from app.database.connection import get_session
 from app.database.models import UserConfig
+from app.services.agent.oauth_token_policy import TRANSIENT_REFRESH_COOLDOWN_S, classify_refresh_failure
 from app.services.integrations.oauth_store import (
     decrypt_oauth_credentials,
     persist_credentials_locked,
@@ -51,10 +55,26 @@ _CONFIG_KEY = "mcpOAuthTokens"
 
 _refresh_locks: dict[str, asyncio.Lock] = {}
 
+# Server name -> monotonic deadline before which its token endpoint is not asked again after a
+# transient failure. Read and written under the server's refresh lock.
+_retry_not_before: dict[str, float] = {}
+
 # Serializes read-modify-write of the shared token dict across servers.
 # Per-server ``_refresh_locks`` cannot prevent cross-server lost updates when
 # multiple servers refresh concurrently (e.g. agent startup after expiry).
 _persist_lock = asyncio.Lock()
+
+
+def _parse_token(entry: dict[str, object]) -> MCPOAuthToken:
+    """The token of a stored entry (its ``_``-prefixed keys hold the OAuth config); raises on a malformed entry."""
+    return MCPOAuthToken.model_validate({key: value for key, value in entry.items() if not key.startswith("_")})
+
+
+def _json_or_none(response: httpx.Response) -> object:
+    try:
+        return response.json()
+    except ValueError:
+        return None
 
 
 class DatabaseMCPOAuthTokenStore:
@@ -65,15 +85,14 @@ class DatabaseMCPOAuthTokenStore:
     encrypted at rest.
     """
 
-    async def _load_tokens(self) -> dict[str, dict[str, object]]:
+    async def _load_tokens(self) -> dict[str, object]:
         async with get_session() as db:
             row = (await db.execute(select(UserConfig).where(UserConfig.config_key == _CONFIG_KEY))).scalars().first()
             if not row:
                 return {}
-            data = decrypt_oauth_credentials(row.config_value, row.is_encrypted)
-            return cast(dict[str, dict[str, object]], data)
+            return decrypt_oauth_credentials(row.config_value, row.is_encrypted)
 
-    async def _save_tokens(self, tokens: dict[str, dict[str, object]]) -> None:
+    async def _save_tokens(self, tokens: dict[str, object]) -> None:
         async with get_session() as db:
             row = (await db.execute(select(UserConfig).where(UserConfig.config_key == _CONFIG_KEY))).scalars().first()
             await persist_credentials_locked(db, row, tokens, config_key=_CONFIG_KEY)
@@ -84,9 +103,8 @@ class DatabaseMCPOAuthTokenStore:
         if not data or not isinstance(data, dict):
             return None
         try:
-            token_data = {k: v for k, v in data.items() if not k.startswith("_")}
-            return MCPOAuthToken(**token_data)
-        except Exception:
+            return _parse_token(data)
+        except ValueError:
             logger.warning("Corrupt MCP OAuth token for '%s', ignoring", server_name)
             return None
 
@@ -123,6 +141,7 @@ class DatabaseMCPOAuthTokenStore:
             }
             tokens[server_name] = data
             await self._save_tokens(tokens)
+        _retry_not_before.pop(server_name, None)
         logger.info("Saved MCP OAuth token+config for '%s'", server_name)
 
     async def get_oauth_config(self, server_name: str) -> MCPOAuthConfig | None:
@@ -148,61 +167,76 @@ class DatabaseMCPOAuthTokenStore:
                 del tokens[server_name]
                 await self._save_tokens(tokens)
                 logger.info("Deleted MCP OAuth token for '%s'", server_name)
+        _retry_not_before.pop(server_name, None)
 
     async def refresh_token_exchange(
         self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
-    ) -> MCPOAuthToken | None:
-        """Exchange refresh token with stampede protection."""
+    ) -> MCPOAuthToken | MCPOAuthRefreshFailure:
+        """Exchange refresh token with stampede protection.
+
+        A caller that arrives while another exchange of the same server is running waits for it and takes what
+        it stored. After a transient failure the token endpoint is not asked again for
+        ``TRANSIENT_REFRESH_COOLDOWN_S``, whoever calls, so an outage is hit once per window and not once per call.
+        The stored token is never deleted here: that is the provider's decision.
+        """
         lock = _refresh_locks.setdefault(server_name, asyncio.Lock())
         async with lock:
             existing = await self.get_token(server_name)
-            if existing and not existing.is_expired:
+            if existing is None:
+                return MCPOAuthRefreshFailure("terminal", "the server was disconnected")
+            if not existing.is_expired:
                 return existing
+            if time.monotonic() < _retry_not_before.get(server_name, 0.0):
+                return MCPOAuthRefreshFailure("transient", "the token endpoint failed moments ago")
 
-            data = {
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": oauth_config.client_id,
-            }
-            if oauth_config.client_secret:
-                data["client_secret"] = oauth_config.client_secret
+            outcome = await self._request_new_token(server_name, oauth_config, refresh_token)
+            if isinstance(outcome, MCPOAuthRefreshFailure) and outcome.kind == "transient":
+                _retry_not_before[server_name] = time.monotonic() + TRANSIENT_REFRESH_COOLDOWN_S
+            else:
+                _retry_not_before.pop(server_name, None)
+            return outcome
 
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    resp = await client.post(oauth_config.token_endpoint, data=data)
-                    if resp.status_code != 200:
-                        logger.error(
-                            "MCP OAuth refresh failed for '%s': %d %s",
-                            server_name,
-                            resp.status_code,
-                            resp.text[:200],
-                        )
-                        return None
+    async def _request_new_token(
+        self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
+    ) -> MCPOAuthToken | MCPOAuthRefreshFailure:
+        """One refresh-token grant against the token endpoint, persisted when it succeeds."""
+        data = {
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+            "client_id": oauth_config.client_id,
+        }
+        if oauth_config.client_secret:
+            data["client_secret"] = oauth_config.client_secret
 
-                    body = resp.json()
-                    new_token = MCPOAuthToken(
-                        access_token=body["access_token"],
-                        token_type=body.get("token_type", "Bearer"),
-                        refresh_token=body.get("refresh_token") or refresh_token,
-                        expires_at=time.time() + int(body.get("expires_in") or 3600),
-                        scope=body.get("scope"),
-                    )
-                    await self.save_token(server_name, new_token)
-                    if await self.get_token(server_name) is None:
-                        logger.info(
-                            "MCP OAuth token refresh dropped for '%s': server was disconnected",
-                            server_name,
-                        )
-                        return None
-                    logger.info("MCP OAuth token refreshed for '%s'", server_name)
-                    return new_token
-            except Exception:
-                logger.error(
-                    "MCP OAuth refresh request failed for '%s'",
-                    server_name,
-                    exc_info=True,
-                )
-                return None
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(oauth_config.token_endpoint, data=data)
+            body = _json_or_none(resp)
+            if resp.status_code != 200:
+                kind = classify_refresh_failure(resp.status_code, body)
+                log = logger.error if kind == "terminal" else logger.warning
+                log("MCP OAuth refresh failed for '%s': %d %s", server_name, resp.status_code, resp.text[:200])
+                return MCPOAuthRefreshFailure(kind, f"HTTP {resp.status_code}")
+            if not isinstance(body, dict) or not body.get("access_token"):
+                logger.warning("MCP OAuth refresh for '%s' returned no access token", server_name)
+                return MCPOAuthRefreshFailure("transient", "the grant carries no access token")
+
+            new_token = MCPOAuthToken(
+                access_token=body["access_token"],
+                token_type=body.get("token_type", "Bearer"),
+                refresh_token=body.get("refresh_token") or refresh_token,
+                expires_at=time.time() + int(body.get("expires_in") or 3600),
+                scope=body.get("scope"),
+            )
+            await self.save_token(server_name, new_token)
+            if await self.get_token(server_name) is None:
+                logger.info("MCP OAuth token refresh dropped for '%s': server was disconnected", server_name)
+                return MCPOAuthRefreshFailure("terminal", "the server was disconnected")
+            logger.info("MCP OAuth token refreshed for '%s'", server_name)
+            return new_token
+        except Exception as exc:
+            logger.error("MCP OAuth refresh request failed for '%s'", server_name, exc_info=True)
+            return MCPOAuthRefreshFailure("transient", type(exc).__name__)
 
     async def list_connected_servers(self) -> list[str]:
         """Return names of all MCP servers with stored OAuth tokens."""
@@ -210,22 +244,28 @@ class DatabaseMCPOAuthTokenStore:
         return list(tokens.keys())
 
     async def get_all_statuses(self) -> dict[str, dict[str, object]]:
-        """Return OAuth status for all servers: {name: {connected, expired, scope}}."""
+        """Return OAuth status for all servers: {name: {connected, reauth_required, scope}}.
+
+        ``reauth_required`` here only covers what the stored token itself shows: a token past its expiry
+        with no refresh token can never be renewed without the user. An expired token that has a refresh
+        token is not a problem (it is renewed on use), and whether a server refuses the credentials it
+        is given is the connection pool's knowledge, merged in by the API.
+        """
         tokens = await self._load_tokens()
         result: dict[str, dict[str, object]] = {}
         for name, data in tokens.items():
             if not isinstance(data, dict):
                 continue
             try:
-                token_data = {k: v for k, v in data.items() if not k.startswith("_")}
-                token = MCPOAuthToken(**token_data)
-                result[name] = {
-                    "connected": True,
-                    "expired": token.is_expired,
-                    "scope": token.scope,
-                }
-            except Exception:
-                result[name] = {"connected": False, "expired": True, "scope": None}
+                token = _parse_token(data)
+            except ValueError:
+                result[name] = {"connected": False, "reauth_required": True, "scope": None}
+                continue
+            result[name] = {
+                "connected": True,
+                "reauth_required": token.is_expired and not token.refresh_token,
+                "scope": token.scope,
+            }
         return result
 
 

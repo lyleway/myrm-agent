@@ -14,7 +14,8 @@
 The calls of one model message are judged together before the first runs, and the calls that conflict then run one
 after another. Registered inside ``ToolConflictGateMiddleware``, so every earlier call of the message that must run
 first has finished: a link made by one is visible when the next is checked. The refused call never runs; the model
-asks again and the new call is judged afresh. The person's own edit of a call is not held to the original paths.
+asks again and the new call is judged afresh. The person's own edit of a call is not held to the original paths. A file
+call is any call that opens files: a file tool, or the wiki ingestion of a path.
 """
 
 from __future__ import annotations

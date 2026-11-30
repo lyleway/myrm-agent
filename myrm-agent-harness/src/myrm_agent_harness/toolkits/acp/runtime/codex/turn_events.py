@@ -6,7 +6,7 @@
 - toolkits.acp.runtime.codex.items::file_changes, changes_summary (POS: Items that more than one reader needs)
 - toolkits.acp.runtime.codex.rpc::Notification (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.usage::TokenCounts, UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
-- toolkits.acp.runtime.codex.wire::Json, as_int, as_list, as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
+- toolkits.acp.runtime.codex.wire::Json, as_int, as_list, as_obj, as_str, mcp_tool_name (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.event_text::MAX_TOOL_OUTPUT_CHARS, condense_failure_text, tool_summary (POS: Text shaping of the events every runtime emits)
 - toolkits.acp.types::RuntimeEvent, RuntimeEventType, create_event (POS: ACP runtime type definitions layer.)
 
@@ -33,7 +33,7 @@ from myrm_agent_harness.toolkits.acp.runtime.codex.failure import is_auth_reject
 from myrm_agent_harness.toolkits.acp.runtime.codex.items import changes_summary, file_changes
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import TokenCounts, UsageMeter
-from myrm_agent_harness.toolkits.acp.runtime.codex.wire import Json, as_int, as_list, as_obj, as_str
+from myrm_agent_harness.toolkits.acp.runtime.codex.wire import Json, as_int, as_list, as_obj, as_str, mcp_tool_name
 from myrm_agent_harness.toolkits.acp.runtime.event_text import (
     MAX_TOOL_OUTPUT_CHARS,
     condense_failure_text,
@@ -169,8 +169,7 @@ class TurnTranslator:
                 tool_input = {"changes": [{"kind": change.kind, "path": change.path} for change in changes]}
                 return [self._tool_start("file_change", tool_input, item, changes_summary(changes))]
             case "mcpToolCall":
-                name = f"mcp__{as_str(item.get('server'))}__{as_str(item.get('tool'))}"
-                return [self._tool_start(name, as_obj(item.get("arguments")), item)]
+                return [self._tool_start(mcp_tool_name(item), as_obj(item.get("arguments")), item)]
             case "webSearch":
                 return [self._tool_start("web_search", {"query": as_str(item.get("query"))}, item)]
             case "dynamicToolCall":

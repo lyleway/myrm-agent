@@ -51,6 +51,7 @@ def _mount(api: APIRouter, spec: _RouterMount) -> None:
 # Keys mirror app.api.router mounts; each import is lazy (only requested routers load).
 _ROUTER_MOUNTS: dict[str, _RouterMount] = {
     "workspace": _RouterMount("app.api.workspace.router", prefix="/workspace", tags=("workspace",)),
+    "session_worktrees": _RouterMount("app.api.session_worktrees", prefix="/session-worktrees", tags=("session-worktrees",)),
     "notifications": _RouterMount("app.api.notifications.router"),
     "agents_general": _RouterMount("app.api.agents.general_agent", prefix="/agents", tags=("agents",)),
     "agents_templates": _RouterMount("app.api.agents.templates", prefix="/agents", tags=("agents",)),
@@ -204,6 +205,7 @@ PRESETS: dict[str, tuple[str, ...]] = {
     "features": ("features", "tts", "stt", "voice"),
     "eval": ("eval",),
     "workspace": ("workspace",),
+    "session_worktrees": ("session_worktrees",),
     "system": ("system", "system_shutdown"),
     "cron": ("cron",),
     "external_agents": ("external_agents",),
@@ -380,6 +382,8 @@ def preset_for_test_path(relative_path: str) -> str | None:
         return "eval"
     if path.startswith("tests/api/workspace_rules/"):
         return "workspace"
+    if path.startswith("tests/api/session_worktrees/"):
+        return "session_worktrees"
     if path.startswith("tests/api/browser_domain_skills/"):
         return "browser_domain_skills"
     if path.startswith("tests/api/agent/"):

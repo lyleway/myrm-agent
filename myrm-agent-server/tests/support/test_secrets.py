@@ -1,5 +1,5 @@
 """@input: dotenv_values, pathlib (stdlib)
-@output: TestSecrets, load_test_secrets(), apply_test_secrets_to_environ(), resolve_test_env()
+@output: TestSecrets, load_test_secrets(), effective_test_secrets(), apply_test_secrets_to_environ(), resolve_test_env()
 @pos: [T] pytest-only secrets loader — structured access to `.env.test` without server runtime coupling.
 """
 
@@ -81,6 +81,16 @@ def load_test_secrets() -> TestSecrets:
             normalized = {key: value for key, value in values.items() if value is not None}
             return TestSecrets(raw=normalized)
     return TestSecrets(raw={})
+
+
+def effective_test_secrets() -> TestSecrets:
+    """The secrets a run acts on: ``.env.test``, each key overridden by a non-empty process-environment value.
+
+    A run can point at another model or key for its own lifetime without editing the file.
+    """
+    from_file = load_test_secrets()
+    overrides = {key: value for key in from_file.raw if (value := os.environ.get(key, "").strip())}
+    return TestSecrets(raw={**from_file.raw, **overrides})
 
 
 def clear_test_secrets_cache() -> None:

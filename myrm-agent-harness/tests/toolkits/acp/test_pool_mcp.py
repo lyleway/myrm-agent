@@ -53,7 +53,9 @@ async def test_run_turn_forwards_config_mcp_servers_to_backend() -> None:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         assert mcp_servers is not None
         assert len(mcp_servers) == 1
@@ -85,7 +87,9 @@ async def test_run_turn_explicit_mcp_overrides_config() -> None:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         captured.append(mcp_servers)
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -128,7 +132,9 @@ async def test_run_turn_serializes_same_backend_concurrent_turns() -> None:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         nonlocal active, peak_active
         active += 1
@@ -171,7 +177,9 @@ async def test_run_turn_allows_parallel_different_backends() -> None:
             *,
             mcp_servers: Sequence[McpServerConfig] | None = None,
             images: list[str] | None = None,
+            roots: Sequence[str] | None = None,
             permissions: object | None = None,
+            history: object | None = None,
         ):
             nonlocal active, peak_active
             active += 1
@@ -213,7 +221,9 @@ async def test_run_turn_skips_mcp_for_unsupported_backend() -> None:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         captured.append(mcp_servers)
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -261,7 +271,9 @@ async def test_run_turn_skips_config_mcp_for_unsupported_backend() -> None:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: object | None = None,
+        history: object | None = None,
     ):
         captured.append(mcp_servers)
         yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")

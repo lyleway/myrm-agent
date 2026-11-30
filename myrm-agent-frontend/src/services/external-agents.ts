@@ -3,9 +3,9 @@
  * - @/lib/api::apiRequest, fetchWithTimeout (POS: 前端统一请求入口)
  *
  * [OUTPUT]
- * - ExternalAgentContract / ExternalAgentAuthStatus / ExternalAgentAuthEvent 类型
+ * - ExternalAgentContract / ExternalAgentAuthStatus / ExternalAgentInstallEvent 类型
  * - ExternalAgentAccount / ExternalAgentTerminalLogin 类型
- * - getExternalAgentCatalog / getExternalAgentAuthStatus / streamExternalAgentInstall / streamExternalAgentLogin
+ * - getExternalAgentCatalog / getExternalAgentAuthStatus / streamExternalAgentInstall
  *   / getExternalAgentTerminalLogin / logoutExternalAgent
  * - listExternalAgentAccounts / createExternalAgentAccount / deleteExternalAgentAccount
  * - isBlockedInDeployment / resolveExternalCliReadiness: whether a command names an agent the deployment does not run,
@@ -13,17 +13,13 @@
  *
  * [POS]
  * 外部委托 Agent 订阅鉴权前端服务层。封装已知 Agent 的契约清单（名称、默认名、描述、通道，前端不再自己记一份，
- * 也不必等探测）与登录状态查询、SSE 安装与交互式登录
- * （共用一个 SSE 解析器，非 2xx 响应抛错而不是静默结束）、用户在自己终端里跑的登录
- * （取官方登录命令并重新检测）、登出，命名账号的列出、创建、删除，供设置页的鉴权 UI
- * 调用（local + SaaS 全模式可用）。前端从不接触凭据：登录由 CLI 完成，这里只读「谁登录了」。
- * 登录、终端登录、登出可带账号名，作用于该账号目录里的登录而不是 CLI 自己的。
+ * 也不必等探测）与登录状态查询、SSE 安装（非 2xx 响应抛错而不是静默结束）、用户在终端里跑的登录
+ * （取官方登录命令并重新检测；调用方声明浏览器与服务是否同机，不同机时取在任何浏览器上都能完成的那一种）、登出，
+ * 命名账号的列出、创建、删除，供设置页的鉴权 UI 调用（local + SaaS 全模式可用）。前端从不接触凭据：
+ * 登录由 CLI 完成，这里只读「谁登录了」。终端登录、登出可带账号名，作用于该账号目录里的登录而不是 CLI 自己的。
  */
 import { apiRequest, fetchWithTimeout } from '@/lib/api';
 import type { ExternalAgentType } from '@/services/config';
-
-/** Who runs the login: the host drives it (`browser_oauth`), or the user does in a terminal of their own (`terminal`). */
-export type ExternalAgentLoginStrategy = 'browser_oauth' | 'terminal';
 
 export type ExternalAgentShell = 'posix' | 'powershell' | 'cmd';
 
@@ -56,18 +52,16 @@ export interface ExternalAgentAuthStatus {
   transport: ExternalAgentType;
   authenticated: boolean;
   authStatus: 'authenticated' | 'not_authenticated' | 'unknown';
-  loginStrategy: ExternalAgentLoginStrategy;
   /** False in a hosted deployment, which runs delegated agents on an API key and never keeps a subscription login. */
   subscriptionLoginAllowed: boolean;
   /** False where the deployment does not run this agent at all (a hosted deployment), however it would be signed in. */
   availableInDeployment: boolean;
 }
 
-export interface ExternalAgentAuthEvent {
-  type: 'status' | 'prompt' | 'success' | 'error' | 'progress';
+/** One frame of an install's progress; `success` or `error` ends it. */
+export interface ExternalAgentInstallEvent {
+  type: 'progress' | 'success' | 'error';
   message: string;
-  url?: string;
-  code?: string;
 }
 
 interface ExternalAgentCredentialState {
@@ -199,7 +193,9 @@ function withBearerToken(headers: Record<string, string>): Record<string, string
  * Parse an SSE body into events. Malformed frames are skipped; `[DONE]` ends the stream.
  * Leaving early (consumer stops or the request is aborted) closes the underlying connection.
  */
-async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<ExternalAgentAuthEvent, void, unknown> {
+async function* readSseEvents(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<ExternalAgentInstallEvent, void, unknown> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
@@ -223,7 +219,7 @@ async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<
           return;
         }
         try {
-          yield JSON.parse(data) as ExternalAgentAuthEvent;
+          yield JSON.parse(data) as ExternalAgentInstallEvent;
         } catch {
           // ignore malformed frame
         }
@@ -241,7 +237,7 @@ async function* readSseEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<
 export async function* streamExternalAgentInstall(
   backend: string,
   signal?: AbortSignal,
-): AsyncGenerator<ExternalAgentAuthEvent, void, unknown> {
+): AsyncGenerator<ExternalAgentInstallEvent, void, unknown> {
   const response = await fetchWithTimeout(
     `/external-agents/install/${encodeURIComponent(backend)}`,
     { method: 'POST', headers: withBearerToken({ Accept: 'text/event-stream' }), signal },
@@ -254,13 +250,18 @@ export async function* streamExternalAgentInstall(
 }
 
 /**
- * The login the user runs in a terminal of their own (the named account's, when one is given), spelled for each shell,
- * and whether it has been made yet. Asking again is the re-check: `authenticated` is what the CLI itself reports.
+ * The login the user runs in a terminal (the named account's, when one is given), spelled for each shell, and whether it
+ * has been made yet. Asking again is the re-check: `authenticated` is what the CLI itself reports. When the browser that
+ * signs in is on another machine than the CLI (`remote`), the command is the login that works from there.
  */
-export function getExternalAgentTerminalLogin(backend: string, account?: string): Promise<ExternalAgentTerminalLogin> {
+export function getExternalAgentTerminalLogin(
+  backend: string,
+  account: string | undefined,
+  remote: boolean,
+): Promise<ExternalAgentTerminalLogin> {
   return apiRequest<ExternalAgentTerminalLogin>('/external-agents/auth/terminal-login', {
     method: 'POST',
-    body: JSON.stringify({ backend, account }),
+    body: JSON.stringify({ backend, account, remote }),
     silent: true,
   });
 }
@@ -300,40 +301,4 @@ export function deleteExternalAgentAccount(backend: string, name: string): Promi
     `/external-agents/accounts/${encodeURIComponent(backend)}/${encodeURIComponent(name)}`,
     { method: 'DELETE', silent: true },
   );
-}
-
-/**
- * Drive the CLI login of an agent whose login the host can run (`browser_oauth`) over SSE, invoking `onEvent` for
- * each event until the stream closes. Abort the signal to cancel mid-flight: the CLI is stopped with the stream.
- * `remote`: the browser that signs in is on another machine than the CLI, so the CLI is asked for a login that works
- * from there.
- */
-export async function streamExternalAgentLogin(
-  params: { command: string; backend?: string; account?: string; remote?: boolean },
-  onEvent: (event: ExternalAgentAuthEvent) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetchWithTimeout(
-    '/external-agents/auth/login',
-    {
-      method: 'POST',
-      headers: withBearerToken({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        command: params.command,
-        backend: params.backend,
-        account: params.account,
-        remote: params.remote,
-      }),
-      signal,
-    },
-    0,
-  );
-
-  if (!response.ok || !response.body) {
-    throw new Error(`Login stream failed: ${response.status}`);
-  }
-
-  for await (const event of readSseEvents(response.body)) {
-    onEvent(event);
-  }
 }

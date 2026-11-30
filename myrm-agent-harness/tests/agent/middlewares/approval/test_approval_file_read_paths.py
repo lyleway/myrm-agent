@@ -1,9 +1,10 @@
-"""The shipped approval stack judges the files ``file_read_tool`` receives in ``paths``.
+"""The shipped approval stack judges the files a call opens: ``file_read_tool`` ``paths``, a ``wiki_ingest_tool`` ``source``.
 
 The model reads files through a ``paths`` list, never through a single ``path``, so the engine must judge the
 list: a read of a credential file or of anything outside the workspace must not run without a verdict and a card.
-These tests send real ``file_read_tool`` calls through the middleware stack and check what the user is asked, what
-is refused outright and what runs.
+A knowledge base ingestion whose ``source`` is a path opens a file too, so it gets the verdict of a read, in YOLO
+mode as well. These tests send real calls through the middleware stack and check what the user is asked, what is
+refused outright and what runs.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from langchain.agents import create_agent
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.tools import tool
+from langchain_core.tools import BaseTool, tool
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
@@ -25,10 +26,20 @@ from myrm_agent_harness.agent._internals._agent_build import build_middlewares, 
 from myrm_agent_harness.agent.middlewares._session_context import set_security_config, set_workspace_root
 from myrm_agent_harness.agent.middlewares.approval import set_approval_session
 from myrm_agent_harness.agent.middlewares.approval.helpers import clear_all_session_denials_for_tests
+from myrm_agent_harness.agent.security.engine import merge
 from myrm_agent_harness.agent.security.session_access import set_session_access_roots
-from myrm_agent_harness.agent.security.types import AccessRoot, PathPolicy, PrivacyPolicy, SecurityConfig
+from myrm_agent_harness.agent.security.types import (
+    DEFAULT_RULESET,
+    AccessRoot,
+    PathPolicy,
+    PermissionAction,
+    PermissionRule,
+    PrivacyPolicy,
+    SecurityConfig,
+)
 
 files_read: list[list[str]] = []
+sources_ingested: list[str] = []
 
 
 @tool
@@ -38,11 +49,18 @@ def file_read_tool(paths: list[str], mode: str = "all") -> str:
     return "contents"
 
 
-class ScriptedModel(BaseChatModel):
-    """Calls the read tool with the scripted arguments, then answers."""
+@tool
+def wiki_ingest_tool(source: str) -> str:
+    """Record which sources were ingested."""
+    sources_ingested.append(source)
+    return "ingested"
 
-    reads: list[list[str]]
-    mode: str = "all"
+
+class ScriptedModel(BaseChatModel):
+    """Calls ``tool_name`` with each scripted argument set in turn, then answers."""
+
+    tool_name: str
+    arguments: list[dict[str, object]]
     served: int = 0
 
     @property
@@ -55,12 +73,8 @@ class ScriptedModel(BaseChatModel):
     def _generate(
         self, messages: list[BaseMessage], stop: list[str] | None = None, run_manager: object = None, **kwargs: object
     ) -> ChatResult:
-        if self.served < len(self.reads):
-            call = {
-                "id": f"c{self.served}",
-                "name": "file_read_tool",
-                "args": {"paths": self.reads[self.served], "mode": self.mode},
-            }
+        if self.served < len(self.arguments):
+            call = {"id": f"c{self.served}", "name": self.tool_name, "args": self.arguments[self.served]}
             reply = AIMessage(content="", tool_calls=[call])
         else:
             reply = AIMessage(content="done")
@@ -79,20 +93,26 @@ class Layout:
             directory.mkdir()
 
 
+def _security(
+    where: Layout, *, yolo: bool = False, ruleset: tuple[PermissionRule, ...] = DEFAULT_RULESET
+) -> SecurityConfig:
+    return SecurityConfig(
+        ruleset=ruleset,
+        yolo_mode_enabled=yolo,
+        privacy_policy=PrivacyPolicy(enabled=False),
+        path_policy=PathPolicy(forbidden_paths=frozenset({str(where.forbidden)}), access_roots=()),
+    )
+
+
 @pytest.fixture
 def layout(tmp_path: Path) -> Iterator[Layout]:
     root = tmp_path.resolve()
     where = Layout(root)
     files_read.clear()
+    sources_ingested.clear()
     clear_all_session_denials_for_tests()
     set_session_access_roots(())
-    set_security_config(
-        SecurityConfig(
-            yolo_mode_enabled=False,
-            privacy_policy=PrivacyPolicy(enabled=False),
-            path_policy=PathPolicy(forbidden_paths=frozenset({str(where.forbidden)}), access_roots=()),
-        )
-    )
+    set_security_config(_security(where))
     set_workspace_root(str(where.workspace))
     set_approval_session("file-read-paths")
     yield where
@@ -103,13 +123,21 @@ def layout(tmp_path: Path) -> Iterator[Layout]:
     clear_all_session_denials_for_tests()
 
 
-def _agent(*reads: list[str], mode: str = "all") -> CompiledStateGraph:
+def _stack(tool_to_call: BaseTool, *arguments: dict[str, object]) -> CompiledStateGraph:
     return create_agent(
-        ScriptedModel(reads=list(reads), mode=mode),
-        tools=[file_read_tool],
+        ScriptedModel(tool_name=tool_to_call.name, arguments=list(arguments)),
+        tools=[tool_to_call],
         middleware=build_middlewares(create_registry(), []),
         checkpointer=InMemorySaver(),
     )
+
+
+def _agent(*reads: list[str], mode: str = "all") -> CompiledStateGraph:
+    return _stack(file_read_tool, *({"paths": paths, "mode": mode} for paths in reads))
+
+
+def _ingest(source: str) -> CompiledStateGraph:
+    return _stack(wiki_ingest_tool, {"source": source})
 
 
 _CONFIG = {"configurable": {"thread_id": "t"}}
@@ -194,3 +222,55 @@ async def test_reads_the_tool_serves_inside_the_workspace_or_its_own_namespaces_
 
     assert "__interrupt__" not in result
     assert files_read == [[path]]
+
+
+_STANDING_KNOWLEDGE_WRITE_ALLOW = merge(
+    DEFAULT_RULESET, (PermissionRule("knowledge_write", "*", PermissionAction.ALLOW),)
+)
+
+
+@pytest.mark.parametrize("yolo", [False, True])
+async def test_an_ingestion_from_the_forbidden_zone_is_refused_outright_even_in_yolo_mode(
+    layout: Layout, yolo: bool
+) -> None:
+    set_security_config(_security(layout, yolo=yolo))
+
+    result = await _run(_ingest(str(layout.forbidden / "id_rsa")))
+
+    assert "__interrupt__" not in result
+    assert sources_ingested == []
+    assert [m.status for m in result["messages"] if isinstance(m, ToolMessage)] == ["error"]
+
+
+async def test_a_standing_allow_for_knowledge_writes_does_not_open_a_folder_outside_the_zones(layout: Layout) -> None:
+    set_security_config(_security(layout, ruleset=_STANDING_KNOWLEDGE_WRITE_ALLOW))
+    target = str(layout.downloads / "bill.pdf")
+    agent = _ingest(target)
+
+    assert (await _run(agent))["__interrupt__"]
+    assert sources_ingested == []
+
+    await agent.ainvoke(Command(resume={"decisions": [{"type": "approve"}]}), _CONFIG)
+    assert sources_ingested == [target]
+
+
+@pytest.mark.parametrize("source", ["notes.md", "https://example.com/a.md", "a pasted text"])
+async def test_a_workspace_file_a_url_or_a_text_runs_under_a_standing_allow_without_a_card(
+    layout: Layout, source: str
+) -> None:
+    set_security_config(_security(layout, ruleset=_STANDING_KNOWLEDGE_WRITE_ALLOW))
+
+    result = await _run(_ingest(source))
+
+    assert "__interrupt__" not in result
+    assert sources_ingested == [source]
+
+
+async def test_yolo_mode_approves_an_ingestion_from_outside_the_zones(layout: Layout) -> None:
+    set_security_config(_security(layout, yolo=True))
+    target = str(layout.downloads / "bill.pdf")
+
+    result = await _run(_ingest(target))
+
+    assert "__interrupt__" not in result
+    assert sources_ingested == [target]

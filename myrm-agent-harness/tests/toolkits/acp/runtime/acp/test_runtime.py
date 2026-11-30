@@ -15,8 +15,10 @@ from acp.schema import AgentCapabilities as AdvertisedCapabilities
 from acp.schema import (
     InitializeResponse,
     PromptCapabilities,
+    SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
     SessionCloseCapabilities,
+    SessionListCapabilities,
     SessionResumeCapabilities,
 )
 
@@ -29,7 +31,9 @@ _WORKSPACE = "/tmp/ws"
 
 
 def _make_config(**overrides: object) -> RuntimeConfig:
-    defaults: dict[str, object] = {"backend_type": "acp", "command": "claude"}
+    # ``claude`` is outside the driver contract, so ``safe`` cannot hold it to a mode: these tests are about the turn
+    # lifecycle, not about that.
+    defaults: dict[str, object] = {"backend_type": "acp", "command": "claude", "permission_mode": "allow_all"}
     defaults.update(overrides)
     return RuntimeConfig(**defaults)  # type: ignore[arg-type]
 
@@ -293,16 +297,45 @@ class TestAcpRuntimeLifecycle:
                     load_session=True,
                     prompt_capabilities=PromptCapabilities(image=True),
                     session_capabilities=SessionCapabilities(
-                        close=SessionCloseCapabilities(), resume=SessionResumeCapabilities()
+                        close=SessionCloseCapabilities(),
+                        list=SessionListCapabilities(),
+                        resume=SessionResumeCapabilities(),
+                        additional_directories=SessionAdditionalDirectoriesCapabilities(),
                     ),
                 ),
-                AgentCapabilities(image_prompts=True, load_session=True, resume_session=True, close_session=True),
+                AgentCapabilities(
+                    image_prompts=True,
+                    load_session=True,
+                    list_sessions=True,
+                    resume_session=True,
+                    close_session=True,
+                    additional_directories=True,
+                ),
             ),
             (AdvertisedCapabilities(load_session=True), AgentCapabilities(load_session=True)),
+            (
+                AdvertisedCapabilities(session_capabilities=SessionCapabilities(list=SessionListCapabilities())),
+                AgentCapabilities(list_sessions=True),
+            ),
+            (
+                AdvertisedCapabilities(
+                    session_capabilities=SessionCapabilities(
+                        additional_directories=SessionAdditionalDirectoriesCapabilities()
+                    )
+                ),
+                AgentCapabilities(additional_directories=True),
+            ),
             (AdvertisedCapabilities(), AgentCapabilities()),
             (None, AgentCapabilities()),
         ],
-        ids=["everything", "load-only", "nothing-advertised", "no-capabilities"],
+        ids=[
+            "everything",
+            "load-only",
+            "list-only",
+            "additional-directories-only",
+            "nothing-advertised",
+            "no-capabilities",
+        ],
     )
     async def test_ensure_connection_records_what_the_agent_advertised(
         self, advertised: AdvertisedCapabilities | None, expected: AgentCapabilities
@@ -330,4 +363,4 @@ class TestAcpRuntimeLifecycle:
     async def test_open_session_without_connection(self) -> None:
         rt = AcpRuntime("acp", _make_config(), workspace=_WORKSPACE)
         with pytest.raises(RuntimeError):
-            await rt._open_session(MagicMock(), "s1", None)
+            await rt._open_session(MagicMock(), "s1", None, ())

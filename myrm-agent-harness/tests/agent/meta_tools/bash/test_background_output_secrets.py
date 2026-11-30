@@ -176,6 +176,13 @@ async def test_a_progress_message_built_from_a_line_with_a_secret_does_not_carry
     assert "hunter2hunter2" not in json.dumps(listed["content"])
 
 
+@pytest.mark.asyncio
+async def test_a_key_block_cut_before_its_end_does_not_reach_the_model(jobs: list[FakeProc]) -> None:
+    shown = await _shown(jobs, 72008, key_block()[:-1])
+
+    assert not any(part in shown for part in _BODY)
+
+
 # The shapes below reach the model today: neither the redaction engine nor the guardrail has a rule for them. Each test
 # states what must hold; it fails as an unexpected pass the day a rule masks the shape, and the marker is then removed.
 _NO_RULE = "no redaction rule covers this shape"
@@ -185,14 +192,6 @@ _NO_RULE = "no redaction rule covers this shape"
 @pytest.mark.asyncio
 async def test_a_pgp_key_block_does_not_reach_the_model(jobs: list[FakeProc]) -> None:
     shown = await _shown(jobs, 72007, key_block("PGP PRIVATE KEY BLOCK"))
-
-    assert not any(part in shown for part in _BODY)
-
-
-@pytest.mark.xfail(strict=True, reason=_NO_RULE)
-@pytest.mark.asyncio
-async def test_a_key_block_cut_before_its_end_does_not_reach_the_model(jobs: list[FakeProc]) -> None:
-    shown = await _shown(jobs, 72008, key_block()[:-1])
 
     assert not any(part in shown for part in _BODY)
 

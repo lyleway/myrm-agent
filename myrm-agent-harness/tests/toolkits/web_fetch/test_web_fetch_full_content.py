@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import Protocol
 
 import pytest
@@ -89,7 +90,7 @@ def crawl(monkeypatch: pytest.MonkeyPatch) -> _Crawl:
 
 
 @pytest.fixture
-def evicted_session(tmp_path) -> Iterator[list[tuple[str, dict[str, object]]]]:
+def evicted_session(tmp_path: Path) -> Iterator[list[tuple[str, dict[str, object]]]]:
     """Real persistence under a temporary workspace; yields what the GUI was told."""
     announced: list[tuple[str, dict[str, object]]] = []
 
@@ -108,8 +109,8 @@ def evicted_session(tmp_path) -> Iterator[list[tuple[str, dict[str, object]]]]:
     spill_mod._evicted_callbacks_var.set(previous)
 
 
-def _stored_file(tmp_path, result: dict[str, object]):
-    return tmp_path / ".context" / "fetch_chat" / "evicted" / str(result["evicted_ref"])
+def _stored_file(tmp_path: Path, evicted_ref: str) -> Path:
+    return tmp_path / ".context" / "fetch_chat" / "evicted" / evicted_ref
 
 
 @pytest.mark.asyncio
@@ -124,15 +125,16 @@ async def test_pages_within_budget_are_delivered_whole(crawl: _Crawl) -> None:
     )
     assert outside.startswith("\n\nWhen you use facts from the content above")
     assert "saved to sandbox storage" not in outside
-    assert result["metadata"] == {
-        "sources": [
-            {"url": "https://a.test/1", "title": "First"},
-            {"url": "https://b.test/2", "title": ""},
-        ],
-        "truncated": False,
-        "raw_chars": len(payload),
+    # the text and the sources of the cards are all the result carries
+    assert result == {
+        "content": result["content"],
+        "metadata": {
+            "sources": [
+                {"url": "https://a.test/1", "title": "First"},
+                {"url": "https://b.test/2", "title": ""},
+            ]
+        },
     }
-    assert result["evicted_ref"] is None
     assert calls == [{"urls": ["https://a.test/1", "https://b.test/2"], "max_parsed_chars": None}]
 
 
@@ -161,7 +163,7 @@ async def test_inline_image_payloads_are_stripped_from_page_bodies(crawl: _Crawl
 
 @pytest.mark.asyncio
 async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted_envelope(
-    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path
+    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path: Path
 ) -> None:
     crawl([_doc(f"https://site{i}.test/page", _numbered_body(i, 600), f"Page {i}") for i in (1, 2, 3)])
 
@@ -176,23 +178,22 @@ async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted
         assert f"【{page}】 lines " in outside
     assert "saved to sandbox storage" not in payload
     assert "file_read_tool" not in payload
-    assert _metadata(result)["truncated"] is True
 
-    stored = _stored_file(tmp_path, result).read_text(encoding="utf-8")
-    total_lines = count_lines_in_text(stored)
-    assert _metadata(result)["raw_chars"] == len(stored)
-    assert result["evicted_total_lines"] == total_lines
-    assert evicted_session == [
-        (
-            result["evicted_ref"],
-            {"stored_chars": len(stored), "total_lines": total_lines, "storage_truncated": False},
-        )
-    ]
+    # the stored copy is announced to the GUI, not carried in the result
+    assert len(evicted_session) == 1
+    evicted_ref, announced = evicted_session[0]
+    stored = _stored_file(tmp_path, evicted_ref).read_text(encoding="utf-8")
+    assert announced == {
+        "stored_chars": len(stored),
+        "total_lines": count_lines_in_text(stored),
+        "storage_truncated": False,
+    }
+    assert set(result) == {"content", "metadata"}
 
 
 @pytest.mark.asyncio
 async def test_a_short_page_is_not_cut_for_the_sake_of_a_long_one(
-    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path
+    crawl: _Crawl, evicted_session: list[tuple[str, dict[str, object]]], tmp_path: Path
 ) -> None:
     crawl([_doc("https://short.test/a", "short page body"), _doc("https://long.test/b", _numbered_body(2, 3000))])
 
@@ -228,14 +229,7 @@ async def test_when_every_url_fails_the_result_keeps_the_standard_shape(crawl: _
     assert "- https://dead.test/x\n- https://gone.test/y" in content
     assert "(None)" not in content
     assert content.endswith("information.")
-    assert result == {
-        "content": content,
-        "metadata": {"sources": [], "truncated": False, "raw_chars": 0},
-        "evicted_ref": None,
-        "evicted_stored_chars": None,
-        "evicted_total_lines": None,
-        "evicted_storage_truncated": False,
-    }
+    assert result == {"content": content, "metadata": {"sources": []}}
 
 
 @pytest.mark.asyncio
@@ -276,8 +270,7 @@ async def test_cut_pages_carry_no_read_promise_when_nothing_could_be_stored(craw
     payload, outside = _split(result["content"])
     assert "[Truncated:" in payload
     assert "file_read_tool" not in outside
-    assert _metadata(result)["truncated"] is True
-    assert result["evicted_ref"] is None
+    assert set(result) == {"content", "metadata"}
 
 
 @pytest.mark.asyncio
@@ -292,7 +285,6 @@ async def test_a_page_with_text_the_encoder_rejects_is_still_delivered(
     payload, outside = _split(result["content"])
     assert "[Truncated:" in payload
     assert "file_read_tool" not in outside
-    assert result["evicted_ref"] is None
     assert evicted_session == []
 
 
@@ -324,7 +316,7 @@ _GUTTER = re.compile(r"^ *(?P<line>\d+)\|(?P<text>.*)$")
 
 
 @pytest.fixture
-def file_reader(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseTool]:
+def file_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[BaseTool]:
     """The real file_read_tool over a real local executor rooted at the temporary workspace."""
     monkeypatch.setenv("WORKSPACE_ROOT", str(tmp_path))
     WorkspacePathResolver._cached_workspace_root = None
@@ -372,7 +364,7 @@ async def test_every_omitted_line_the_guide_names_is_readable_in_full(
     crawl: _Crawl,
     evicted_session: list[tuple[str, dict[str, object]]],
     file_reader: BaseTool,
-    tmp_path,
+    tmp_path: Path,
     bodies: list[str],
     short_lines: bool,
 ) -> None:
@@ -386,7 +378,7 @@ async def test_every_omitted_line_the_guide_names_is_readable_in_full(
     assert call is not None, outside[:300]
     refs = list(_GUIDE_REF.finditer(call["refs"]))
     assert len(refs) == len(bodies)
-    stored_lines = _stored_file(tmp_path, result).read_text(encoding="utf-8").split("\n")
+    stored_lines = _stored_file(tmp_path, evicted_session[0][0]).read_text(encoding="utf-8").split("\n")
     readable = set(_universal_lines(payload))
     for ref in refs:
         first, last = int(ref["first"]), int(ref["last"])

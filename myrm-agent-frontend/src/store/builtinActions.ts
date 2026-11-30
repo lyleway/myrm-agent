@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * - @/services/commands/* (POS: /compact、/focus、/goal、/yolo、/freeze、/loop 的执行服务，按需加载)
+ * - @/services/commands/* (POS: /compact、/focus、/goal、/yolo、/freeze、/loop、/sandbox 的执行服务，按需加载)
  *
  * [OUTPUT]
  * - buildBuiltinActions: 内置 Slash 命令注册表
@@ -183,6 +183,17 @@ export function buildBuiltinActions(): SlashAction[] {
           showI18nToast('commands.builtin.forkFailed', undefined, { type: 'error' });
           return { success: false, error: 'Fork failed' };
         }
+      },
+    },
+    {
+      id: 'builtin:sandbox',
+      name: 'sandbox',
+      description: 'commands.builtin.sandbox',
+      aliases: ['worktree'],
+      type: 'action',
+      execute: async () => {
+        const { executeSandboxSlashCommand } = await import('@/services/commands/sandboxSlashCommand');
+        return executeSandboxSlashCommand();
       },
     },
     {

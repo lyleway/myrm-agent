@@ -19,6 +19,8 @@ Kanban HTTP 端点分域注册模块，共享 [../http_common.py](../http_common
 | `tasks.py` | 路由 | Task CRUD、move、promote、reclaim、approve/reject、retry（列表查询见 `tasks_list.py`）；创建时 `workspace_path` 经工作区路径闸门（拒绝时 400 + `ErrorDetail(field=workspace_path, issue)`） | ✅ |
 | `tasks_list.py` | 路由 | `GET /boards/{board_id}/tasks`：列表查询 + stats/attachments/diagnostics DTO 富化装配 | ✅ |
 | `skill_ids.py` | 辅助 | `validate_extra_skill_ids`：任务技能 id 存在性校验（非法 400） | ✅ |
+| `external_agent_gate.py` | 辅助 | `require_host_trust` / `require_host_trust_to_direct`：给任务（创建、更新、赛马车道）指定外部 Agent，以及改写已在外部 Agent 上的任务（PATCH、评论、加依赖、驳回理由、应用规格与拆分、重排计划——它读到的文字），只对能以用户身份操作本机的连接开放，远程连接回 409 而不是 403（前端把任何 403 当作登录失效并登出，这个连接仍然登录着；判定与聊天直连、终端、交付同一个 `zone_trusts_host_tools`，本机连接不读任务就放行）；移动、重试、审批这类只排期的操作对所有连接开放 | ✅ |
+| `external_agents.py` | 路由 | `GET /external-agents/availability`：这个连接能否把任务交给外部 Agent；界面只在答可以时才给出执行者选项，不向会被拒绝的写请求发出请求；与拒绝共用 `may_direct_external_agents` | ✅ |
 | `bulk.py` | 路由 | `bulk-action`：move/archive/reassign/delete；动作清单只有 `_BULK_HANDLERS` 一处，校验与分派共用，新增动作只加一个 handler | ✅ |
 | `task_meta.py` | 路由 | runs、events、comments（评论文本先过风险闸门，命中 400 `risk_held`）、diagnostics、依赖边 | ✅ |
 | `specify.py` | 路由 | specify/apply-spec/specify-all、decompose/apply-decompose | ✅ |
@@ -59,6 +61,12 @@ Kanban HTTP 端点分域注册模块，共享 [../http_common.py](../http_common
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/boards/{board_id}/tasks/bulk-action` | `task_ids` 单次 1–100 个（前端按每段 25 个顺序发送）；`action` ∈ move/archive/reassign/delete；delete 需 `confirm=true`；逐条执行、允许部分成功；reassign 的 `params.agent_id` 为空串表示取消指派；业务拒绝（`ValueError`，含依赖未满足、未知 Agent）把原因原样回在该条结果里，非预期异常记 ERROR 日志（含堆栈），该条结果只回通用的 `Internal error`，其余条目照常执行 |
+
+### `external_agents.py`
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/external-agents/availability` | `{available}`：这个连接能否把任务交给外部 Agent（与 `require_host_trust` 同一判定）；缺区域或未知区域按不可以答 |
 
 ### `task_meta.py`
 

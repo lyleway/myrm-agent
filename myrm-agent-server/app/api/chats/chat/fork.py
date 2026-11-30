@@ -1,16 +1,22 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.session_worktrees.errors import session_error
+from app.api.session_worktrees.schemas import isolation_response
+from app.core.security.host_trust import trust_zone_of
 from app.core.utils.errors import internal_error, not_found_error, validation_error
 from app.core.utils.response_utils import success_response
 from app.database.connection import get_db
 from app.schemas.responses import StandardSuccessResponse
 from app.services.chat.chat_service import ChatService
 from app.services.chat.conversation_fork_manager import ConversationForkManager
+from app.services.workspace.session_worktree.fork import isolate_forked_chat
+from app.services.workspace.session_worktree.gate import setup_command_unavailable
+from app.services.workspace.session_worktree.types import SessionWorktreeError
 
 router = APIRouter()
 
@@ -24,15 +30,28 @@ class ForkConversationBody(BaseModel):
         alias="acceptance_scope",
         description="Specific requirements or targets for acceptance audit",
     )
+    isolate_workspace: bool = Field(
+        False,
+        alias="isolate_workspace",
+        description="Give the branch a git worktree of its own for every repository it works in (full_clone only; "
+        "a conversation that already works in worktrees always gives its branch worktrees)",
+    )
 
     class Config:
         populate_by_name = True
+
+
+async def _discard_fork(chat_id: str) -> None:
+    """Take away a fork that was just made and cannot be used: out of the trash at once, with what it left behind."""
+    await ChatService.delete_chat(chat_id)
+    await ChatService.permanently_delete_chat(chat_id)
 
 
 @router.post("/{chat_id}/fork", response_model=StandardSuccessResponse)
 async def fork_conversation(
     chat_id: str,
     request: ForkConversationBody,
+    http_request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> JSONResponse:
     """Fork conversation from specific message index.
@@ -43,11 +62,16 @@ async def fork_conversation(
     Request Body:
         - message_index (int): Message index to fork from (0-based, or -1 for last)
         - new_title (str, optional): Custom title for forked conversation
+        - isolate_workspace (bool, optional): give the branch worktrees of its own (full_clone only)
 
     Returns:
         - new_chat_id (str): ID of newly created fork
         - parent_chat_id (str): Original conversation ID
         - fork_point (int): Message index where fork occurred
+        - isolation (object | null): the branch's worktrees, when it has any
+
+    A branch of a conversation that works in worktrees always gets worktrees of its own, cut from what the parent has
+    committed in each; when it cannot get all of them the branch is discarded and the request is refused (409).
 
     """
     try:
@@ -56,11 +80,14 @@ async def fork_conversation(
 
         if message_index < -1:
             raise validation_error("message_index must be >= -1")
+        if request.isolate_workspace and request.fork_mode != "full_clone":
+            raise validation_error("isolate_workspace applies to full_clone only")
 
         if message_index == -1:
-            message_index = await ConversationForkManager.get_last_message_index(db, chat_id)
-            if message_index is None:
+            last_index = await ConversationForkManager.get_last_message_index(db, chat_id)
+            if last_index is None:
                 raise validation_error("Chat has no messages to fork from")
+            message_index = last_index
 
         result = await ConversationForkManager.fork_conversation(
             db=db,
@@ -84,11 +111,25 @@ async def fork_conversation(
                 exception=RuntimeError(error_msg),
             )
 
+        isolation = None
+        if request.fork_mode == "full_clone" and result.new_chat_id:
+            try:
+                isolation = await isolate_forked_chat(
+                    chat_id,
+                    result.new_chat_id,
+                    requested=request.isolate_workspace,
+                    with_command=setup_command_unavailable(trust_zone_of(http_request)) is None,
+                )
+            except SessionWorktreeError as exc:
+                await _discard_fork(result.new_chat_id)
+                raise session_error(exc) from exc
+
         return success_response(
             data={
                 "new_chat_id": result.new_chat_id,
                 "parent_chat_id": result.parent_chat_id,
                 "fork_point": result.fork_point,
+                "isolation": isolation_response(isolation).model_dump(mode="json") if isolation else None,
             }
         )
 

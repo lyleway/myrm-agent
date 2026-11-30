@@ -8,7 +8,7 @@
  * - @/services/webui-auth::fetchWebuiProtection (POS: Live WebUI password-protection state from the server)
  * - @/lib/deploy-mode::getDocsUrl, isTauriRuntime (POS: Runtime detection and docs URL helper)
  * - @/lib/mobileRemote::buildMobileHubUrl (POS: Mobile Hub link carrying the pair path, tunnel origin and E2EE key)
- * - @/lib/e2ee/client::E2EE_ALGORITHM, @/lib/e2ee/fingerprint::computeE2EEFingerprintFromB64 (POS: E2EE details)
+ * - @/lib/e2ee/protocol::E2EE_ALGORITHM, @/lib/e2ee/fingerprint::computeE2EEFingerprintFromB64 (POS: E2EE details)
  * - @/lib/utils/urlUtils::isValidPublicIngressBaseUrl (POS: HTTPS-only check for the ingress address)
  * - @/hooks/pwa/usePWAInstall (POS: PWA install prompt state)
  *
@@ -27,7 +27,7 @@ import { IconGlobe } from '@/components/features/icons/PremiumIcons';
 import { Button } from '@/components/primitives/button';
 import { usePWAInstall } from '@/hooks/pwa/usePWAInstall';
 import { getDocsUrl, isTauriRuntime } from '@/lib/deploy-mode';
-import { E2EE_ALGORITHM } from '@/lib/e2ee/client';
+import { E2EE_ALGORITHM } from '@/lib/e2ee/protocol';
 import { computeE2EEFingerprintFromB64 } from '@/lib/e2ee/fingerprint';
 import { buildMobileHubUrl } from '@/lib/mobileRemote';
 import { writeToClipboard } from '@/lib/utils/clipboardUtils';

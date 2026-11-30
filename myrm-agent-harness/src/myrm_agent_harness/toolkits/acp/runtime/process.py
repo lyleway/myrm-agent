@@ -2,10 +2,12 @@
 
 Every way a run can end (EOF, an error, a cancelled task, an abandoned stream, a timeout) leaves through the
 ``spawn_managed_process`` context, which stops a process that is still running. Stopping is idempotent and runs to
-completion even when the task awaiting it is cancelled again, so a stopped run never leaves an agent behind.
+completion even when the task awaiting it is cancelled again, and a stop that is cancelled itself (the event loop
+closes) sends the SIGKILL at once, so a stopped run never leaves an agent behind.
 
 [INPUT]
-- utils.os_compat::get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
+- psutil (POS: lists the processes a stopped agent started, including those that left its process group)
+- utils.os_compat::IS_WIN, get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
 
 [OUTPUT]
 - ManagedProcess: a running agent process with ``start_prompt`` / ``send``, ``lines``, ``wait``, ``terminate`` and the facts a run is judged by
@@ -15,6 +17,8 @@ completion even when the task awaiting it is cancelled again, so a stopped run n
 [POS]
 Process ownership of every runtime that starts an agent: CliRuntime (one process per turn, fed one prompt) and
 CodexRuntime (one resident process, driven line by line). Knows nothing about the agent's output format or sessions.
+Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
+starts each MCP server in a group of its own, which a group signal does not reach).
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
 stream-json input is read only after its start hooks have run), and a prompt of several MB, an image, waits in the
 pipe until then. A run that waited for the write could neither stream nor be stopped in the meantime.
@@ -27,10 +31,12 @@ import contextlib
 import logging
 import os
 import signal
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
-from myrm_agent_harness.utils.os_compat import get_process_group_kwargs, kill_process_group
+import psutil
+
+from myrm_agent_harness.utils.os_compat import IS_WIN, get_process_group_kwargs, kill_process_group
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +56,33 @@ def _signal_group(pid: int, sig: int) -> None:
         kill_process_group(pid, sig)
     except OSError:
         logger.debug("managed_process_signal_failed pid=%d signal=%d", pid, sig, exc_info=True)
+
+
+def _descendants(pid: int) -> list[psutil.Process]:
+    """What ``pid`` started and still has. Listed while ``pid`` lives: once it is gone they re-parent to init."""
+    if IS_WIN:
+        return []  # ``taskkill /T`` ends the whole tree
+    try:
+        return psutil.Process(pid).children(recursive=True)
+    except psutil.Error:
+        return []
+    except (OSError, SystemError):
+        # psutil fails with a plain OSError when the host is out of file descriptors (its Linux scan opens
+        # /proc/<pid>/stat of every process) and, on macOS, with SystemError for a process reaped mid-read
+        # (giampaolo/psutil#3024). The stop goes on without the descendants rather than not at all.
+        logger.warning("managed_process_descendants_unlisted pid=%d", pid, exc_info=True)
+        return []
+
+
+def _signal_strays(strays: Sequence[psutil.Process], sig: int) -> None:
+    """Signal ``strays``; one that is already gone, or whose PID was reused, is not an error."""
+    for stray in strays:
+        try:
+            stray.send_signal(sig)
+        except psutil.Error:
+            pass
+        except (OSError, SystemError):  # the failures ``_descendants`` names: the next stray is still signalled
+            logger.warning("managed_process_stray_signal_failed pid=%d signal=%d", stray.pid, sig, exc_info=True)
 
 
 class ProcessLaunchError(Exception):
@@ -164,16 +197,22 @@ class ManagedProcess:
         return code
 
     async def terminate(self) -> None:
-        """Stop the process group: SIGTERM, then SIGKILL after a grace period. Safe to call repeatedly.
+        """Stop the process group and what the agent started outside it: SIGTERM, then SIGKILL after a grace period.
+
+        Safe to call repeatedly.
 
         The stop runs as its own task and is shielded from the caller, so cancelling the caller does not leave
-        the process half-stopped.
+        the process half-stopped. A stop that is cancelled itself, as a closing event loop does, sends the SIGKILL
+        at once instead of after the grace period.
         """
         if self._process.returncode is not None:
             return
         if self._termination is None:
             self._killed_by_us = True
-            self._termination = asyncio.ensure_future(self._terminate())
+            # Eager: a task the loop has not run yet is cancelled without its body ever starting, so a loop that closes
+            # right after a stop was asked for would end with the agent not even signalled. An eager ``Task`` is not
+            # given the running loop by default (CPython 3.13 raises ``AttributeError``), hence ``loop``.
+            self._termination = asyncio.Task(self._terminate(), loop=asyncio.get_running_loop(), eager_start=True)
         await asyncio.shield(self._termination)
 
     async def close(self) -> None:
@@ -190,15 +229,28 @@ class ManagedProcess:
 
     async def _terminate(self) -> None:
         pid = self._process.pid
+        # Listed and signalled before the first ``await``, which an eager task runs inside ``terminate``: a stop that
+        # first waited for a worker thread would not reach the agent while the default executor is busy or closed, nor
+        # when this task is cancelled at once. The walk is a short read of the process table, so it runs inline.
+        strays = _descendants(pid)
         _signal_group(pid, signal.SIGTERM)
+        _signal_strays(strays, signal.SIGTERM)
         try:
-            await asyncio.wait_for(self._process.wait(), _TERMINATE_GRACE_SECONDS)
-            return
+            await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
+        except asyncio.CancelledError:
+            # Callers cannot cancel this task (``terminate`` shields it); only a closing event loop does. Nobody waits
+            # out the grace period then, so what ignored the SIGTERM is ended now rather than left running.
+            _signal_group(pid, _KILL)
+            _signal_strays(strays, _KILL)
+            raise
         except TimeoutError:
             logger.warning("managed_process_ignored_sigterm pid=%d", pid)
-        _signal_group(pid, _KILL)
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(self._process.wait(), _TERMINATE_GRACE_SECONDS)
+            _signal_group(pid, _KILL)
+            _signal_strays(strays, _KILL)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
+        # The waits above end with the agent: a descendant that is still alive by then is ended here.
+        _signal_strays(strays, _KILL)
 
     async def _drain_stderr(self) -> None:
         stderr = self._process.stderr

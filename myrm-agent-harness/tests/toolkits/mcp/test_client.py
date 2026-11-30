@@ -303,6 +303,30 @@ class TestGetHeaders:
         cfg = FakeMCPServerConfig(type="sse")
         assert MCPClientManager.get_headers(cfg) == {}
 
+    @pytest.mark.asyncio
+    async def test_secret_reference_is_replaced_by_the_providers_answer(self) -> None:
+        provider = MagicMock()
+        provider.get_auth_headers = AsyncMock(return_value={"Authorization": "Bearer resolved"})
+        cfg = FakeMCPServerConfig(
+            headers={"Authorization": "Bearer {{secret:TOKEN}}", "X-Custom": "val"},
+            auth_provider=provider,
+        )
+        await MCPClientManager._inject_auth_headers_into_config(cfg)
+
+        assert MCPClientManager.get_headers(cfg) == {"Authorization": "Bearer resolved", "X-Custom": "val"}
+
+    @pytest.mark.asyncio
+    async def test_secret_reference_the_provider_left_out_is_not_sent(self) -> None:
+        provider = MagicMock()
+        provider.get_auth_headers = AsyncMock(return_value={})
+        cfg = FakeMCPServerConfig(
+            headers={"Authorization": "Bearer {{secret:TOKEN}}", "X-Custom": "val"},
+            auth_provider=provider,
+        )
+        await MCPClientManager._inject_auth_headers_into_config(cfg)
+
+        assert MCPClientManager.get_headers(cfg) == {"X-Custom": "val"}
+
 
 class TestResolveTlsPath:
     """_resolve_tls_path: ~ expansion, file/dir validation, actionable errors."""
@@ -533,4 +557,3 @@ class TestRedirectGuardIntegration:
             assert len(client.event_hooks["request"]) > 0
         finally:
             await client.aclose()
-

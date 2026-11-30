@@ -40,6 +40,7 @@ import { consumeMigrationReadinessAnchorForAgent, peekMigrationBoundProjectId } 
 import { buildAgentConfigRequest } from './agentConfigRequest';
 import { rememberAgentTurnBuild } from './agentTurnBuild';
 import type { ChatActionsState } from './chatActions';
+import { consentsToShareChat } from './externalHistoryConsent';
 import { buildMentionPayload } from './mentionReferences';
 import { buildClientInstructions } from './requestInstructions';
 import {
@@ -249,6 +250,7 @@ export const createMessageRequest = async (
     ...(isAgentMode &&
       agentConfig?.forceExternalAgent && {
         force_external_agent: agentConfig.forceExternalAgent,
+        ...(consentsToShareChat(agentConfig, chatId) && { external_history: true }),
       }),
     ...(isAgentMode && {
       security_preset: useChatStore.getState().securityPreset,

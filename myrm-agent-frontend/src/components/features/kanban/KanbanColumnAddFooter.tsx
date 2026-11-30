@@ -24,6 +24,8 @@ interface KanbanColumnAddFooterProps {
   allTasks: KanbanTask[];
   agents: ComponentProps<typeof KanbanInlineAddForm>['agents'];
   enabledModels: ComponentProps<typeof KanbanInlineAddForm>['enabledModels'];
+  /** The board has a default working folder, which a task without a folder of its own works in. */
+  boardHasWorkingFolder: boolean;
 }
 
 export default function KanbanColumnAddFooter({
@@ -32,6 +34,7 @@ export default function KanbanColumnAddFooter({
   allTasks,
   agents,
   enabledModels,
+  boardHasWorkingFolder,
 }: KanbanColumnAddFooterProps) {
   const t = useTranslations('kanban');
   const {
@@ -56,12 +59,18 @@ export default function KanbanColumnAddFooter({
     setNewTaskSkills,
     newTaskMaxRuntime,
     setNewTaskMaxRuntime,
+    newTaskWorkspacePath,
+    setNewTaskWorkspacePath,
     newTaskBranch,
     setNewTaskBranch,
+    newTaskRepos,
+    setNewTaskRepos,
     newTaskGoalMode,
     setNewTaskGoalMode,
     newTaskGoalMaxTurns,
     setNewTaskGoalMaxTurns,
+    newTaskExternalAgent,
+    setNewTaskExternalAgent,
     newTaskRequireApproval,
     setNewTaskRequireApproval,
     newTaskAttachments,
@@ -86,9 +95,18 @@ export default function KanbanColumnAddFooter({
           modelOverride={newTaskModelOverride}
           skills={newTaskSkills}
           maxRuntimeSeconds={newTaskMaxRuntime}
-          branch={newTaskBranch}
+          repoFields={{
+            workingFolder: newTaskWorkspacePath,
+            branch: newTaskBranch,
+            repos: newTaskRepos,
+            boardHasWorkingFolder,
+            onWorkingFolderChange: setNewTaskWorkspacePath,
+            onBranchChange: setNewTaskBranch,
+            onReposChange: setNewTaskRepos,
+          }}
           goalMode={newTaskGoalMode}
           goalMaxTurns={newTaskGoalMaxTurns}
+          externalAgent={newTaskExternalAgent}
           requireApproval={newTaskRequireApproval}
           agents={agents}
           enabledModels={enabledModels}
@@ -105,9 +123,9 @@ export default function KanbanColumnAddFooter({
           onModelOverrideChange={setNewTaskModelOverride}
           onSkillsChange={setNewTaskSkills}
           onMaxRuntimeChange={setNewTaskMaxRuntime}
-          onBranchChange={setNewTaskBranch}
           onGoalModeChange={setNewTaskGoalMode}
           onGoalMaxTurnsChange={setNewTaskGoalMaxTurns}
+          onExternalAgentChange={setNewTaskExternalAgent}
           onRequireApprovalChange={setNewTaskRequireApproval}
           onSubmit={handleAddTask}
           onCancel={resetAddForm}

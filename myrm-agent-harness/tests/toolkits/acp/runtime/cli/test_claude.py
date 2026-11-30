@@ -53,7 +53,7 @@ class TestResume:
         assert not claude.is_resuming(["claude", "-p"])
 
     def test_a_resumed_turn_keeps_the_input_format_before_the_resume_flag(self) -> None:
-        args, _ = claude.with_image_blocks(["claude", "-p"], "look", [_BLOCK])
+        args = claude.with_stream_input(["claude", "-p"])
 
         assert claude.with_resume(args, _ID) == ["claude", "-p", "--input-format", "stream-json", "--resume", _ID]
 
@@ -87,9 +87,9 @@ class TestImages:
     def test_claude_sends_the_images_and_the_prompt_as_one_stream_json_user_message(self) -> None:
         args = ["claude", "-p", "--output-format", "stream-json"]
 
-        new_args, stdin = claude.with_image_blocks(args, "what is wrong?", [_BLOCK, _BLOCK_JPEG])
+        stdin = claude.image_message("what is wrong?", [_BLOCK, _BLOCK_JPEG])
 
-        assert new_args == [*args, "--input-format", "stream-json"]
+        assert claude.with_stream_input(args) == [*args, "--input-format", "stream-json"]
         assert "\n" not in stdin
         assert json.loads(stdin) == {
             "type": "user",
@@ -106,28 +106,45 @@ class TestImages:
     def test_a_prompt_with_newlines_and_non_ascii_text_stays_one_line_and_survives_intact(self) -> None:
         prompt = '第一行\n"quoted" \\ [Image: /Users/张 三/a.png]\r\n'
 
-        _, stdin = claude.with_image_blocks(["claude", "-p"], prompt, [_BLOCK])
+        stdin = claude.image_message(prompt, [_BLOCK])
 
         assert "\n" not in stdin
         assert json.loads(stdin)["message"]["content"][-1] == {"type": "text", "text": prompt}
 
     @pytest.mark.parametrize("prompt", ["", "  \n"])
     def test_a_blank_prompt_sends_the_images_alone(self, prompt: str) -> None:
-        _, stdin = claude.with_image_blocks(["claude", "-p"], prompt, [_BLOCK])
+        stdin = claude.image_message(prompt, [_BLOCK])
 
         assert [block["type"] for block in json.loads(stdin)["message"]["content"]] == ["image"]
-
-    def test_a_turn_without_images_keeps_a_plain_text_prompt(self) -> None:
-        args = ["claude", "-p"]
-
-        assert claude.with_image_blocks(args, "look  ", []) == (args, "look  ")
 
     def test_an_input_format_the_args_already_hold_is_not_repeated(self) -> None:
         args = ["claude", "-p", "--input-format", "stream-json"]
 
-        new_args, _ = claude.with_image_blocks(args, "look", [_BLOCK])
+        assert claude.with_stream_input(args) == args
 
-        assert new_args == args
+
+class TestAdditionalDirectories:
+    def test_each_folder_is_one_argument_that_cannot_swallow_what_follows_it(self) -> None:
+        # ``--add-dir`` written with a space takes every argument after it for a folder; the prompt of a run without
+        # ``-p`` on stdin is the last one.
+        args = claude.with_additional_directories(["claude", "-p"], ["/a b/c", "/d"])
+
+        assert args == ["claude", "-p", "--add-dir=/a b/c", "--add-dir=/d"]
+
+    def test_without_folders_the_arguments_are_the_same(self) -> None:
+        assert claude.with_additional_directories(["claude", "-p"], []) == ["claude", "-p"]
+
+    def test_the_given_list_is_not_changed(self) -> None:
+        args = ["claude", "-p"]
+
+        claude.with_additional_directories(args, ["/a"])
+
+        assert args == ["claude", "-p"]
+
+    def test_the_resume_flag_still_comes_last(self) -> None:
+        args = claude.with_resume(claude.with_additional_directories(["claude", "-p"], ["/a"]), _ID)
+
+        assert args == ["claude", "-p", "--add-dir=/a", "--resume", _ID]
 
 
 class TestPermissionBridge:

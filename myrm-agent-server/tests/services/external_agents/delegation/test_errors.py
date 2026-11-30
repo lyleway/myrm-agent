@@ -20,10 +20,13 @@ from myrm_agent_harness.toolkits.acp.types import (
 
 from app.schemas.streaming import SSEEnvelope
 from app.services.external_agents.delegation.errors import (
+    NOT_INSTALLED_KIND,
+    SIGN_IN_KINDS,
     agent_unavailable_event,
     delegate_denied_event,
     delegate_error_event,
     delegate_failed_event,
+    guidance_kind,
 )
 from app.services.external_agents.delegation.gate import DenialCause
 from app.services.external_agents.delegation.stream import SseEvent, stream_direct_delegate
@@ -37,7 +40,10 @@ _GUIDED = [
     (AcpErrorCode.AUTH_FAILED, "api_key", "external_agent_auth_api_key"),
     (AcpErrorCode.BACKEND_NOT_FOUND, "subscription", "external_agent_not_installed"),
     (AcpErrorCode.TIMEOUT, "subscription", "external_agent_timeout"),
+    (AcpErrorCode.RATE_LIMITED, "subscription", "external_agent_rate_limited"),
 ]
+# The guidance replaces what the CLI said, except for a limit: its words say when it resets.
+_WORDS_REPLACED = [case for case in _GUIDED if case[0] is not AcpErrorCode.RATE_LIMITED]
 _GUIDED_CODES = {code for code, _, _ in _GUIDED}
 _UNGUIDED = [code for code in AcpErrorCode if code not in _GUIDED_CODES]
 
@@ -92,7 +98,7 @@ def test_guidance_follows_the_session_language(locale: str, language: str) -> No
     assert str(diagnostic["user_message"]).startswith("claude 尚未登录") == (language == "zh")
 
 
-@pytest.mark.parametrize(("code", "auth_mode", "error_type"), _GUIDED)
+@pytest.mark.parametrize(("code", "auth_mode", "error_type"), _WORDS_REPLACED)
 def test_guidance_says_what_to_do_and_not_what_broke(code: AcpErrorCode, auth_mode: str, error_type: str) -> None:
     for locale in ("en", "zh"):
         assert "raw cli text" not in json.dumps(_failure(code, auth_mode, locale), ensure_ascii=False)
@@ -104,8 +110,8 @@ def test_a_fix_in_the_settings_comes_with_a_button_to_the_settings_page(
 ) -> None:
     event = _failure(code, auth_mode)
 
-    if code is AcpErrorCode.TIMEOUT:
-        assert "recovery_actions" not in event
+    if code in {AcpErrorCode.TIMEOUT, AcpErrorCode.RATE_LIMITED}:
+        assert "recovery_actions" not in event  # waiting or picking another agent is not done in the settings
         return
     actions = event["recovery_actions"]
     assert isinstance(actions, list) and len(actions) == 1
@@ -137,13 +143,36 @@ def test_a_rejected_api_key_without_known_variables_keeps_the_general_steps() ->
     assert _api_key_steps("en", ())[0] == "Check the API key under Settings → Developer → External Agents."
 
 
-@pytest.mark.parametrize("code", [AcpErrorCode.AUTH_FAILED, AcpErrorCode.BACKEND_NOT_FOUND, AcpErrorCode.TIMEOUT])
+@pytest.mark.parametrize(
+    "code",
+    [AcpErrorCode.AUTH_FAILED, AcpErrorCode.BACKEND_NOT_FOUND, AcpErrorCode.TIMEOUT, AcpErrorCode.RATE_LIMITED],
+)
 def test_variable_names_belong_only_to_the_api_key_guidance(code: AcpErrorCode) -> None:
     error = AcpError(code=code, message="raw cli text")
 
     named = delegate_error_event("claude", error, auth_mode="subscription", locale="en", api_key_env=("ANTHROPIC_API_KEY",))
 
     assert named == _failure(code, "subscription")
+
+
+@pytest.mark.parametrize(
+    ("locale", "wait", "switch"),
+    [("en", "Wait until the limit resets", "Direct to External Agent"), ("zh", "等限额重置", "直连外部 Agent")],
+)
+def test_a_limit_keeps_the_words_of_the_agent_and_says_to_wait_or_pick_another_agent(locale: str, wait: str, switch: str) -> None:
+    words = "You've hit your limit · resets 3pm {Asia/Shanghai} {names}"
+    error = AcpError(code=AcpErrorCode.RATE_LIMITED, message=words, retryable=True)
+
+    event = delegate_error_event("claude", error, auth_mode="subscription", locale=locale)
+
+    assert event is not None
+    diagnostic = _diagnostic(event)
+    steps = diagnostic["resolution_steps"]
+    assert isinstance(steps, list) and len(steps) == 2
+    assert words in str(event["data"]) and "claude" in str(event["data"])  # braces in the words are not placeholders
+    assert event["data"] == diagnostic["user_message"]
+    assert wait in steps[0] and switch in steps[1]
+    assert "recovery_actions" not in event
 
 
 @pytest.mark.parametrize("code", _UNGUIDED, ids=lambda code: code.value)
@@ -273,7 +302,9 @@ class _FailingPool:
         mode: str = "persistent",
         mcp_servers: object = None,
         images: list[str] | None = None,
+        roots: object = None,
         permissions: object = None,
+        history: object = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         yield create_event(RuntimeEventType.ERROR, session_id, error=self._error)
 
@@ -332,6 +363,17 @@ async def test_a_rejected_api_key_of_an_unknown_agent_gets_the_general_steps() -
     assert [_diagnostic(error)["resolution_steps"] for error in errors] == [_api_key_steps("en", ())]
 
 
+async def test_a_rate_limited_agent_ends_the_turn_with_its_words_and_the_way_on() -> None:
+    pool = _FailingPool(AcpError(code=AcpErrorCode.RATE_LIMITED, message="Limit reached, resets 3pm", retryable=True))
+
+    events, errors = await _errors(pool)
+
+    (error,) = errors
+    assert _diagnostic(error)["error_type"] == "external_agent_rate_limited"
+    assert "Limit reached, resets 3pm" in str(error["data"])
+    assert events[-1]["type"] == AgentEventType.MESSAGE_END.value
+
+
 async def test_a_failure_the_user_cannot_fix_still_shows_the_cli_text() -> None:
     pool = _FailingPool(AcpError(code=AcpErrorCode.PROCESS_CRASHED, message="claude exited with code 1"))
 
@@ -379,3 +421,45 @@ async def test_a_failure_shown_with_the_cli_words_is_not_logged_a_second_time(ca
         await _errors(pool)
 
     assert _failure_logs(caplog) == []
+
+
+@pytest.mark.parametrize(
+    ("code", "auth_mode", "kind"),
+    [(code, mode, error_type.removeprefix("external_agent_")) for code, mode, error_type in _GUIDED],
+)
+def test_the_kind_of_a_guidance_event_is_read_back(code: AcpErrorCode, auth_mode: str, kind: str) -> None:
+    assert guidance_kind(_failure(code, auth_mode)) == kind
+
+
+@pytest.mark.parametrize(
+    ("event", "kind"),
+    [
+        (agent_unavailable_event("claude", "en"), "unavailable"),
+        (delegate_failed_event("claude", "en"), "failed"),
+        (delegate_denied_event("claude", "en", DenialCause.POLICY), "denied"),
+        (delegate_denied_event("claude", "en", DenialCause.SESSION_PRESET), "denied_session_preset"),
+        (delegate_denied_event("claude", "en", DenialCause.REMOTE), "denied_remote"),
+    ],
+)
+def test_every_guidance_event_carries_a_kind_to_read_back(event: SseEvent, kind: str) -> None:
+    assert guidance_kind(event) == kind
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"type": "error", "data": "rate limited"},
+        {"type": "error", "data": "x", "diagnostic_result": "not-a-mapping"},
+        {"type": "error", "data": "x", "diagnostic_result": {"error_type": "LLMError"}},
+        {"type": "error", "data": "x", "diagnostic_result": {"error_type": 7}},
+        {"type": "error", "data": "x", "diagnostic_result": {}},
+    ],
+)
+def test_an_error_that_is_not_a_guidance_has_no_kind(event: dict[str, object]) -> None:
+    assert guidance_kind(event) is None
+
+
+def test_the_kinds_a_retry_cannot_cure_are_the_sign_in_ones_and_the_missing_install() -> None:
+    assert SIGN_IN_KINDS == {"auth_subscription", "auth_api_key"}
+    assert NOT_INSTALLED_KIND == "not_installed"
+    assert guidance_kind(_failure(AcpErrorCode.TIMEOUT)) not in SIGN_IN_KINDS | {NOT_INSTALLED_KIND}

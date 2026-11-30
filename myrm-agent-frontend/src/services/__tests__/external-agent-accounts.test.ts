@@ -69,13 +69,19 @@ describe('external agent accounts', () => {
     };
     mocks.apiRequest.mockResolvedValueOnce(answer);
 
-    expect(await getExternalAgentTerminalLogin('claude', 'work')).toEqual(answer);
-    await getExternalAgentTerminalLogin('claude');
+    expect(await getExternalAgentTerminalLogin('claude', 'work', false)).toEqual(answer);
+    await getExternalAgentTerminalLogin('claude', undefined, false);
 
     const [url, init] = mocks.apiRequest.mock.calls[0];
     expect(url).toBe('/external-agents/auth/terminal-login');
     expect(init).toMatchObject({ method: 'POST', silent: true });
-    expect(bodyOf(0)).toEqual({ backend: 'claude', account: 'work' });
-    expect(bodyOf(1)).toEqual({ backend: 'claude' });
+    expect(bodyOf(0)).toEqual({ backend: 'claude', account: 'work', remote: false });
+    expect(bodyOf(1)).toEqual({ backend: 'claude', remote: false });
+  });
+
+  it('says when the browser that signs in is on another machine than the CLI', async () => {
+    await getExternalAgentTerminalLogin('codex', undefined, true);
+
+    expect(bodyOf()).toEqual({ backend: 'codex', remote: true });
   });
 });

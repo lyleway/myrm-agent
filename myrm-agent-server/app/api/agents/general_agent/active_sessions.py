@@ -45,10 +45,9 @@ async def attach_to_chat(
 
     if multiplexed:
         # Snapshot only: no subscription to the collector queue is held.
-        snapshot = collector.get_snapshot()
-        from app.remote_access.e2ee import e2ee_success_response
+        from app.core.utils.response_utils import success_response
 
-        return e2ee_success_response(request, data={"catchup_snapshot": snapshot})
+        return success_response(data={"catchup_snapshot": collector.get_snapshot()})
 
     async def sse_generator() -> AsyncGenerator[str, None]:
         snapshot, q = collector.subscribe()
@@ -93,15 +92,8 @@ async def attach_to_chat(
             collector.unsubscribe(q)
             logger.info(f"Client detached from chat {chat_id} real-time stream")
 
-    from app.remote_access.e2ee import encrypt_sse_stream, get_request_e2ee_session
-
-    e2ee_session = get_request_e2ee_session(request)
-    stream = sse_generator()
-    if e2ee_session is not None:
-        stream = encrypt_sse_stream(stream, e2ee_session)
-
     return StreamingResponse(
-        stream,
+        sse_generator(),
         media_type="text/event-stream",
         headers=SSE_RESPONSE_HEADERS,
     )
@@ -134,8 +126,6 @@ async def get_chat_turn_state(chat_id: str, request: Request) -> JSONResponse:
     ``approval_required`` card has its registry record), so only the collector can hand it back.
 
     The state is read per chat, not from the global session list, so a phone paired to this chat alone can ask for it.
-    The two flags are not secret and the page reads them with the shared ``apiRequest``, which never decrypts, so the
-    answer is plain JSON even when the request carries an E2EE session.
     """
     from app.core.utils.response_utils import success_response
     from app.remote_access.mobile_gate import require_mobile_pair_chat_access

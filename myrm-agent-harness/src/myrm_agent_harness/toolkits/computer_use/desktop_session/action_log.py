@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 _VERBS: frozenset[str] = frozenset(get_args(DesktopInteractAction))
 _OTHER_VERB = "other"
 
-CaptureRefusal = Literal["screen", "sensitive_app", "sensitive_frame"]
+CaptureRefusal = Literal["screen", "sensitive_app", "sensitive_frame", "unidentified_app"]
 
 
 class InteractOutcome(StrEnum):
@@ -98,6 +98,7 @@ def log_capture_refused(reason: CaptureRefusal) -> None:
     """Count one screenshot the vision tool did not hand to the model.
 
     `screen`: the screen is unusable. `sensitive_app`: a sensitive app is in front before the capture.
-    `sensitive_frame`: one is in front of the frame an action or a capture produced.
+    `sensitive_frame`: one is in front of the frame an action or a capture produced. `unidentified_app`: the
+    platform names the app in front whenever its permissions are in place, and no read could name it.
     """
     logger.info("[DESKTOP] vision_capture outcome=refused reason=%s", reason)

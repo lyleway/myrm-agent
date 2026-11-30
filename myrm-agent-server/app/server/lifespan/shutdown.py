@@ -1,6 +1,7 @@
 """[INPUT]
 - .state (POS: shared startup state)
 - .background::cancel_scheduled_background_work (POS: cancels the boot's delayed background start)
+- app.server.shutdown::safe_* (POS: the close function of each component; safe_drain_compact_runs waits for the manual compactions in flight)
 
 [OUTPUT]
 - _shutdown
@@ -37,6 +38,7 @@ from app.server.shutdown import (
     safe_close_checkpointer,
     safe_close_external_agent_pools,
     safe_close_model_transport,
+    safe_close_terminals,
     safe_drain_compact_runs,
     safe_shutdown_observability,
     safe_stop_cron,
@@ -177,6 +179,7 @@ async def _shutdown(app_instance: FastAPI) -> None:
         shutdown_global_browser_pool(),
         safe_close_checkpointer(state._checkpointer_cleanup),
         safe_close_external_agent_pools(),
+        safe_close_terminals(),
         stop_auth_alert_monitor(),
         stop_auth_log_cleanup_scheduler(),
         stop_context_compaction_telemetry_dispatcher(),

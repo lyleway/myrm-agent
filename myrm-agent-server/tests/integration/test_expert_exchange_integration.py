@@ -145,7 +145,6 @@ async def _seed_team(created_agents: list[str]) -> tuple[str, str]:
             subagent_ids=[researcher.id],
             agent_type="team",
             security_overrides={"yolo_mode_enabled": True},
-            trusted_desktop_apps=[{"name": "SAP GUI"}],
         )
     )
     created_agents.extend([researcher.id, lead.id])
@@ -260,7 +259,6 @@ class TestAcrossTwoInstallations:
         for imported in (lead, researcher):
             meta = imported.metadata or {}
             assert not meta.get("security_overrides")
-            assert not meta.get("trusted_desktop_apps")
 
         record = await config_service.get("mcpServers")
         assert record is not None and isinstance(record.value, dict)

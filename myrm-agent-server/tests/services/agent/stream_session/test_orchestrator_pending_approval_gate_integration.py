@@ -10,7 +10,7 @@ to reject the new run before any session reservation is created.
 - _count_pending_approvals (real helper, logs the rejection)
 
 [Mocked]
-- try_stream_reconnect / check_stream_risk / prevalidate_archive_restore_actions:
+- try_stream_reconnect / check_stream_risk / prevalidate_archive_restore_actions / bind_resumed_agent:
   pre-reserve gateway steps unrelated to the gate under test
 - ChatSessionReservation: stand-in so the "no pending" leg stops before the
   heavy turn-body launch path
@@ -121,6 +121,10 @@ def _patch_gateway_prereqs(monkeypatch) -> None:
     )
     monkeypatch.setattr(
         "app.services.agent.stream_session.orchestrator.prevalidate_archive_restore_actions",
+        AsyncMock(return_value=None),
+    )
+    monkeypatch.setattr(
+        "app.services.agent.stream_session.orchestrator.bind_resumed_agent",
         AsyncMock(return_value=None),
     )
 

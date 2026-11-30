@@ -149,10 +149,12 @@ class PlanMixin:
                             m.title = item.title
                         if item.description is not None:
                             m.description = item.description
-                        if item.agent_id is not None:
-                            m.agent_id = item.agent_id
-                        if item.model_override is not None:
-                            m.model_override = item.model_override
+                        # A task the user put on an external agent keeps its executor: the planner only knows the Myrm agents.
+                        if not m.external_agent:
+                            if item.agent_id is not None:
+                                m.agent_id = item.agent_id
+                            if item.model_override is not None:
+                                m.model_override = item.model_override
                         if item.extra_skill_ids:
                             m.extra_skill_ids_json = list(item.extra_skill_ids)
                         m.updated_at = datetime.now(UTC)

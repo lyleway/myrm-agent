@@ -15,7 +15,7 @@ by deleting its directory leaves its secret behind.
 - log_out: Remove the login of a backend and return the state its CLI reports afterwards.
 
 [POS]
-Logout of the ACP auth subsystem; the counterpart of the interactive login session.
+Logout of the ACP auth subsystem; the counterpart of the login a user runs in a terminal.
 """
 
 from __future__ import annotations

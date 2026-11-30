@@ -6,11 +6,11 @@ import pytest
 
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading import (
     DetectedHeading,
+    FontHeadingCollector,
     FontHeadingConfig,
     _compute_heading_sizes,
     _deduplicate_headers,
-    _extract_heading_text,
-    detect_headings_by_font,
+    _page_headings,
 )
 
 
@@ -27,6 +27,14 @@ def _make_page(chars: list[dict], page_number: int = 1) -> Mock:
     return page
 
 
+def _detect(pages: list, config: FontHeadingConfig | None = None) -> list[DetectedHeading]:
+    """Run the collector the way the parser does: sample the slice, feed each page, read the headings."""
+    collector = FontHeadingCollector(pages, config)
+    for page in pages:
+        collector.feed(page)
+    return collector.headings()
+
+
 class TestComputeHeadingSizes:
     """Test font size analysis and heading level computation."""
 
@@ -41,7 +49,7 @@ class TestComputeHeadingSizes:
         pdf.pages = [page]
 
         cfg = FontHeadingConfig(min_delta=1.5, sample_interval=1)
-        result = _compute_heading_sizes(pdf, cfg)
+        result = _compute_heading_sizes(pdf.pages, cfg)
 
         assert 14.0 in result
         assert 12.0 in result
@@ -56,7 +64,7 @@ class TestComputeHeadingSizes:
         pdf.pages = [page]
 
         cfg = FontHeadingConfig(sample_interval=1)
-        result = _compute_heading_sizes(pdf, cfg)
+        result = _compute_heading_sizes(pdf.pages, cfg)
         assert result == {}
 
     def test_respects_max_levels(self):
@@ -72,7 +80,7 @@ class TestComputeHeadingSizes:
         pdf.pages = [page]
 
         cfg = FontHeadingConfig(min_delta=1.0, max_levels=3, sample_interval=1)
-        result = _compute_heading_sizes(pdf, cfg)
+        result = _compute_heading_sizes(pdf.pages, cfg)
 
         assert len(result) <= 3
 
@@ -82,7 +90,7 @@ class TestComputeHeadingSizes:
         pdf.pages = []
 
         cfg = FontHeadingConfig(sample_interval=1)
-        result = _compute_heading_sizes(pdf, cfg)
+        result = _compute_heading_sizes(pdf.pages, cfg)
         assert result == {}
 
 
@@ -103,12 +111,9 @@ class TestExtractHeadingText:
             _make_char("y", 10.0, 30.0, 15.0),
         ]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig()
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 1
         assert result[0].title == "Title"
@@ -119,12 +124,9 @@ class TestExtractHeadingText:
         """Titles shorter than min_title_length are excluded."""
         chars = [_make_char("A", 14.0, 10.0)]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig(min_title_length=2)
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 0
 
@@ -136,12 +138,9 @@ class TestExtractHeadingText:
             _make_char("3", 14.0, 10.0, 10.0),
         ]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig()
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 0
 
@@ -154,12 +153,9 @@ class TestExtractHeadingText:
             _make_char("D", 14.0, 50.0, 5.0),
         ]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig()
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 2
         assert result[0].title == "AB"
@@ -170,12 +166,9 @@ class TestExtractHeadingText:
         long_text = "A" * 130
         chars = [_make_char(c, 14.0, 10.0, i * 5.0) for i, c in enumerate(long_text)]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig(max_title_length=120)
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 0
 
@@ -184,12 +177,9 @@ class TestExtractHeadingText:
         noise = "1.2.3..."
         chars = [_make_char(c, 14.0, 10.0, i * 5.0) for i, c in enumerate(noise)]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {14.0: 1}
         cfg = FontHeadingConfig()
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 0
 
@@ -200,12 +190,9 @@ class TestExtractHeadingText:
             _make_char("i", 14.0, 10.0, 5.0),
         ]
         page = _make_page(chars, page_number=1)
-        pdf = Mock()
-        pdf.pages = [page]
-
         size_to_level = {16.0: 1}
         cfg = FontHeadingConfig()
-        result = _extract_heading_text(pdf, size_to_level, cfg)
+        result = _page_headings(page, size_to_level, cfg)
 
         assert len(result) == 0
 
@@ -241,8 +228,8 @@ class TestDeduplicateHeaders:
         assert len(result) == 3
 
 
-class TestDetectHeadingsByFont:
-    """Integration tests for the full detection pipeline."""
+class TestFontHeadingCollector:
+    """The detection pipeline end to end: sample, feed every page, read the headings."""
 
     def test_full_pipeline(self):
         """End-to-end test with mock PDF (realistic ratio: many body chars, few heading chars)."""
@@ -259,12 +246,12 @@ class TestDetectHeadingsByFont:
         pdf = Mock()
         pdf.pages = [page]
 
-        result = detect_headings_by_font(pdf, FontHeadingConfig(sample_interval=1))
+        result = _detect(pdf.pages, FontHeadingConfig(sample_interval=1))
 
         assert len(result) >= 1
-        assert result[0]["title"] == "Intro"
-        assert result[0]["level"] == 1
-        assert result[0]["page_num"] == 1
+        assert result[0].title == "Intro"
+        assert result[0].level == 1
+        assert result[0].page_num == 1
 
     def test_returns_empty_for_no_headings(self):
         """PDF with uniform font returns empty list."""
@@ -273,16 +260,26 @@ class TestDetectHeadingsByFont:
         pdf = Mock()
         pdf.pages = [page]
 
-        result = detect_headings_by_font(pdf, FontHeadingConfig(sample_interval=1))
+        result = _detect(pdf.pages, FontHeadingConfig(sample_interval=1))
         assert result == []
 
-    def test_returns_empty_on_exception(self):
-        """Graceful degradation on error."""
-        pdf = Mock()
-        type(pdf).pages = PropertyMock(side_effect=RuntimeError("corrupt"))
+    def test_sampling_failure_returns_no_headings(self):
+        """A page that cannot be read while sampling ends the detection, not the parse."""
+        page = Mock()
+        type(page).chars = PropertyMock(side_effect=RuntimeError("corrupt"))
+        page.page_number = 1
 
-        result = detect_headings_by_font(pdf)
-        assert result == []
+        assert _detect([page]) == []
+
+    def test_feed_failure_discards_the_headings_found_so_far(self):
+        """Headings are all-or-nothing: a page that fails while read leaves no half-detected outline."""
+        body_chars = [_make_char("x", 10.0, 100.0 + i, i) for i in range(200)]
+        good = _make_page([_make_char(c, 14.0, 10.0, j * 5.0) for j, c in enumerate("Intro")] + body_chars, 1)
+        bad = Mock()
+        bad.page_number = 2
+        type(bad).chars = PropertyMock(side_effect=[body_chars, RuntimeError("corrupt")])
+
+        assert _detect([good, bad], FontHeadingConfig(sample_interval=1)) == []
 
 
 class TestPDFPlumberParserIntegration:
@@ -366,16 +363,14 @@ class TestPDFPlumberParserIntegration:
 
         with (
             patch("pdfplumber.open") as mock_open,
-            patch(
-                "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading.detect_headings_by_font"
-            ) as mock_font_detect,
+            patch("myrm_agent_harness.toolkits.file_parsers.pdf.pdf.FontHeadingCollector") as mock_collector,
         ):
             mock_open.return_value.__enter__ = Mock(return_value=mock_pdf)
             mock_open.return_value.__exit__ = Mock(return_value=False)
 
             parser.parse_sync(str(test_pdf))
 
-        mock_font_detect.assert_not_called()
+        mock_collector.assert_not_called()
 
     def test_multi_page_font_heading_cross_pages(self, tmp_path):
         """Font heading detection works across multiple pages."""
@@ -444,15 +439,13 @@ class TestPDFPlumberParserIntegration:
 
         with (
             patch("pdfplumber.open") as mock_open,
-            patch(
-                "myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading.detect_headings_by_font"
-            ) as mock_font_detect,
+            patch("myrm_agent_harness.toolkits.file_parsers.pdf.pdf.FontHeadingCollector") as mock_collector,
         ):
             mock_open.return_value.__enter__ = Mock(return_value=mock_pdf)
             mock_open.return_value.__exit__ = Mock(return_value=False)
             result = parser.parse_sync(str(test_pdf))
 
-        mock_font_detect.assert_not_called()
+        mock_collector.assert_not_called()
         assert "# Chapter 1" in result.text
 
     def test_multi_page_sequential_with_font_heading(self, tmp_path):
@@ -510,9 +503,9 @@ class TestPDFPlumberParserIntegration:
         pdf = Mock()
         pdf.pages = pages
 
-        result = detect_headings_by_font(pdf, FontHeadingConfig(sample_interval=1))
+        result = _detect(pdf.pages, FontHeadingConfig(sample_interval=1))
 
-        titles = [h["title"] for h in result]
+        titles = [h.title for h in result]
         assert "Footer Text" not in titles
         assert any(t.startswith("Chapter") for t in titles)
 
@@ -526,11 +519,11 @@ class TestPDFPlumberParserIntegration:
         pdf.pages = [page]
 
         strict_config = FontHeadingConfig(min_delta=3.0, sample_interval=1)
-        result = detect_headings_by_font(pdf, strict_config)
+        result = _detect(pdf.pages, strict_config)
         assert len(result) == 0
 
         loose_config = FontHeadingConfig(min_delta=0.5, sample_interval=1)
-        result = detect_headings_by_font(pdf, loose_config)
+        result = _detect(pdf.pages, loose_config)
         assert len(result) >= 1
 
     def test_get_parser_returns_smart_pdf_parser(self):

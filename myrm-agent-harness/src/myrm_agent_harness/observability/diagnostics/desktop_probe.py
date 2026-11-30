@@ -45,12 +45,10 @@ async def check_desktop_permissions_health() -> HealthReport:
             fix_suggestion="Upgrade your plan or enable VNC in agent settings before using desktop control.",
         )
 
-    session = None
     try:
         from myrm_agent_harness.toolkits.computer_use.session import create_computer_session
 
-        session = create_computer_session()
-        status = await session.check_permissions(probe_capture=True)
+        status = await create_computer_session().check_permissions(probe_capture=True)
     except Exception as exc:
         logger.warning("Desktop permissions probe failed: %s", exc)
         return HealthReport(
@@ -61,9 +59,6 @@ async def check_desktop_permissions_health() -> HealthReport:
             detail=str(exc),
             fix_suggestion="Ensure computer_use dependencies are installed and retry from Settings.",
         )
-    finally:
-        if session is not None:
-            await session.close()
 
     missing: list[str] = []
     if not status.accessibility:

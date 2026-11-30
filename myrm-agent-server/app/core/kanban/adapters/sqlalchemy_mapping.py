@@ -102,9 +102,11 @@ def task_to_domain(m: KanbanTaskModel) -> KanbanTask:
         priority=TaskPriority(m.priority),
         agent_id=m.agent_id,
         model_override=m.model_override,
+        external_agent=m.external_agent,
         parent_task_id=m.parent_task_id,
         workspace_path=m.workspace_path,
         branch=m.branch,
+        extra_repos=m.extra_repos_json or [],
         max_runtime_seconds=m.max_runtime_seconds,
         goal_mode=m.goal_mode,
         goal_max_turns=m.goal_max_turns,
@@ -160,9 +162,11 @@ def task_to_model(t: KanbanTask) -> KanbanTaskModel:
         priority=t.priority.value,
         agent_id=t.agent_id,
         model_override=t.model_override,
+        external_agent=t.external_agent,
         parent_task_id=t.parent_task_id,
         workspace_path=t.workspace_path,
         branch=t.branch,
+        extra_repos_json=t.extra_repos or None,
         max_runtime_seconds=t.max_runtime_seconds,
         goal_mode=t.goal_mode,
         goal_max_turns=t.goal_max_turns,
@@ -192,9 +196,11 @@ def apply_task_to_model(t: KanbanTask, m: KanbanTaskModel) -> None:
     m.priority = t.priority.value
     m.agent_id = t.agent_id
     m.model_override = t.model_override
+    m.external_agent = t.external_agent
     m.parent_task_id = t.parent_task_id
     m.workspace_path = t.workspace_path
     m.branch = t.branch
+    m.extra_repos_json = t.extra_repos or None
     m.max_runtime_seconds = t.max_runtime_seconds
     m.goal_mode = t.goal_mode
     m.goal_max_turns = t.goal_max_turns

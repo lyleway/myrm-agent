@@ -413,13 +413,13 @@ class MCPClientManager:
 
     @staticmethod
     def get_headers(server_config: MCPServerConfigProtocol) -> dict[str, str]:
-        """Merge static config headers with any injected auth headers.
+        """The headers of a one-off connection: the static config headers plus the auth provider's snapshot.
 
-        Returns the combined header dict for HTTP transports (empty for stdio).
+        A pooled session never reads the snapshot; it asks the provider as each request goes out (``auth_flow``).
         """
-        if server_config.type not in ("sse", "streamable_http"):
-            return {}
-        headers: dict[str, str] = dict(server_config.headers or {})
+        from .auth_flow import static_headers
+
+        headers = static_headers(server_config)
         injected = getattr(server_config, "_injected_auth_headers", None)
         if injected:
             headers.update(injected)

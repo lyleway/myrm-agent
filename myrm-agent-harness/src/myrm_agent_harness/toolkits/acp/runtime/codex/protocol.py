@@ -11,7 +11,7 @@
 - MINIMUM_SERVER_VERSION, server_version: the oldest server the host speaks to, and the version a server says it is
 - initialize_params, login_params, config_read_params: the handshake, the API key login and the read of the user's config
 - WorkspaceWriteSettings: the user's own settings of the workspace-write sandbox
-- TurnPolicy, turn_policy: the approval policy and sandbox a permission mode stands for
+- TurnPolicy, turn_policy: the approval policy and sandbox a permission mode stands for, with the extra folders of the turn
 - thread_params, resume_params, turn_params: the requests that open a thread and run a turn on it
 
 [POS]
@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
@@ -118,6 +118,10 @@ class WorkspaceWriteSettings:
             exclude_slash_tmp=as_bool(table.get("exclude_slash_tmp")),
         )
 
+    def with_roots(self, roots: Sequence[str]) -> WorkspaceWriteSettings:
+        """These settings with ``roots`` writable too, after the user's own and each only once."""
+        return replace(self, writable_roots=tuple(dict.fromkeys((*self.writable_roots, *roots))))
+
     def policy(self) -> dict[str, object]:
         return {
             "type": "workspaceWrite",
@@ -149,10 +153,17 @@ _ASKING = TurnPolicy("on-request", "read-only", {"type": "readOnly", "networkAcc
 _READ_ONLY = TurnPolicy("never", "read-only", {"type": "readOnly", "networkAccess": False})
 
 
-def turn_policy(mode: PermissionMode, *, can_ask: bool, workspace_write: WorkspaceWriteSettings) -> TurnPolicy:
-    """The policy of a turn: ``allow_all`` acts inside the user's workspace-write sandbox, ``safe`` asks or only reads."""
+def turn_policy(
+    mode: PermissionMode, *, can_ask: bool, workspace_write: WorkspaceWriteSettings, roots: Sequence[str] = ()
+) -> TurnPolicy:
+    """The policy of a turn: ``allow_all`` acts inside the user's workspace-write sandbox, ``safe`` asks or only reads.
+
+    ``roots`` are the extra folders of the turn. The sandbox of an ``allow_all`` turn may write in them as in its
+    workspace; a ``safe`` turn needs no sandbox for them, since it writes nowhere without asking, whichever folder it is
+    in, and reads the whole disk.
+    """
     if mode == "allow_all":
-        return TurnPolicy("never", "workspace-write", workspace_write.policy())
+        return TurnPolicy("never", "workspace-write", workspace_write.with_roots(roots).policy())
     return _ASKING if can_ask else _READ_ONLY
 
 

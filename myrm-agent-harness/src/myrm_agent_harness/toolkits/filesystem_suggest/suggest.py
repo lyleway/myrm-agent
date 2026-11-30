@@ -1,6 +1,6 @@
 """
 [INPUT]
-myrm_agent_harness.core.security.path::safe_join_path (POS: Workspace path boundary guard)
+myrm_agent_harness.core.security.path::is_dangerous_path, is_sensitive_file, safe_join_path (POS: Dangerous-root, sensitive-file and workspace boundary guards)
 myrm_agent_harness.toolkits.filesystem_suggest.indexer::WorkspacePathIndexer (POS: Local workspace file enumerator)
 
 [OUTPUT]
@@ -9,12 +9,15 @@ suggest_workspace_paths: returns root-relative file or directory suggestions.
 
 [POS]
 Workspace path suggestion ranker. Applies safe path-mode lookup and GUI-friendly fuzzy ranking over local files.
+Ranking comes first and the safety verdict follows in rank order, so a query pays for the page it returns rather than
+for every path it matches.
 """
 
 from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from myrm_agent_harness.core.security.path import (
@@ -79,39 +82,19 @@ def suggest_workspace_paths(
     if _is_path_mode(normalized_query) or opts.kind == "directory":
         return _suggest_path_mode(root_path, normalized_query, opts)
 
-    ranked: list[tuple[int, str, WorkspacePathSuggestion]] = []
+    matches: list[_Match] = []
     for rel_path in WorkspacePathIndexer.list_files(root_path):
         basename = os.path.basename(rel_path)
         if not _visible_for_query(basename, normalized_query, opts.include_hidden):
             continue
-
-        full_path = root_path / rel_path
-        if _blocked_path(full_path):
-            continue
-
         rank = rank_basename(basename, normalized_query)
         if rank is None:
             continue
         tier, score, ranges = rank
-        ranked.append(
-            (
-                score,
-                rel_path,
-                WorkspacePathSuggestion(
-                    kind="file",
-                    relative_path=rel_path,
-                    basename=basename,
-                    directory=os.path.dirname(rel_path),
-                    score_tier=tier,
-                    score=score,
-                    match_ranges=ranges,
-                    size=_file_size(full_path),
-                ),
-            )
-        )
+        matches.append(_Match("file", rel_path, basename, tier, score, ranges))
 
-    ranked.sort(key=lambda item: (-item[0], len(item[1]), item[1]))
-    return [item[2] for item in ranked[: opts.limit]]
+    matches.sort(key=lambda item: (-item.score, len(item.relative_path), item.relative_path))
+    return _first_allowed(root_path, matches, opts.limit)
 
 
 def _suggest_path_mode(
@@ -133,10 +116,8 @@ def _suggest_path_mode(
     if not parent.exists() or not parent.is_dir():
         return []
 
-    suggestions: list[WorkspacePathSuggestion] = []
+    matches: list[_Match] = []
     for child in parent.iterdir():
-        if _blocked_path(child):
-            continue
         kind: WorkspaceSuggestionKind = "directory" if child.is_dir() else "file"
         if options.kind != "any" and kind != options.kind:
             continue
@@ -150,21 +131,50 @@ def _suggest_path_mode(
             rel = child.relative_to(root).as_posix()
         except ValueError:
             continue
-        suggestions.append(
+        matches.append(_Match(kind, rel, child.name, "path" if not needle else tier, score, ranges))
+
+    matches.sort(key=lambda item: (item.kind != "directory", -item.score, item.basename.lower()))
+    return _first_allowed(root, matches, options.limit)
+
+
+@dataclass(frozen=True, slots=True)
+class _Match:
+    """A path that matched the query and has not been judged yet."""
+
+    kind: WorkspaceSuggestionKind
+    relative_path: str
+    basename: str
+    tier: WorkspaceScoreTier
+    score: int
+    ranges: list[tuple[int, int]]
+
+
+def _first_allowed(root: Path, ranked: list[_Match], limit: int) -> list[WorkspacePathSuggestion]:
+    """Judge ``ranked`` best first and stop once ``limit`` paths are allowed.
+
+    A query that matches thousands of paths pays for the page it returns and for the refused paths ranked ahead of
+    it, not for every match. A file's size is read for the files returned only.
+    """
+    page: list[WorkspacePathSuggestion] = []
+    for match in ranked:
+        if len(page) >= limit:
+            break
+        full_path = root / match.relative_path
+        if _blocked_path(full_path):
+            continue
+        page.append(
             WorkspacePathSuggestion(
-                kind=kind,
-                relative_path=rel,
-                basename=child.name,
-                directory=os.path.dirname(rel),
-                score_tier="path" if not needle else tier,
-                score=score,
-                match_ranges=ranges,
-                size=_file_size(child) if kind == "file" else None,
+                kind=match.kind,
+                relative_path=match.relative_path,
+                basename=match.basename,
+                directory=os.path.dirname(match.relative_path),
+                score_tier=match.tier,
+                score=match.score,
+                match_ranges=match.ranges,
+                size=_file_size(full_path) if match.kind == "file" else None,
             )
         )
-
-    suggestions.sort(key=lambda item: (item.kind != "directory", -item.score, item.basename.lower()))
-    return suggestions[: options.limit]
+    return page
 
 
 def _word_boundary_match(name: str, lowered_query: str) -> tuple[int, int] | None:

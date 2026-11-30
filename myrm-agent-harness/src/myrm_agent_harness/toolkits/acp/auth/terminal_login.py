@@ -1,9 +1,9 @@
 """The login of a CLI agent as a person types it in a terminal.
 
-Some logins cannot be driven from the host: the CLI asks for a code the host would have to relay, keeps the login where
-only the CLI may touch it, or runs an interface of its own. The user runs the CLI's own login there, and this describes
-the command to run: in the home of a named account when one is given, with the CLI found the way the terminal will
-find it, and spelled for each shell the user may be in.
+Every login is the CLI's own: it may ask for a code, keep the login where only the CLI may touch it, or run an
+interface of its own, so the host never drives it. The user runs it in a terminal, and this describes the command to
+run: in the home of a named account when one is given, with the CLI found the way the terminal will find it, and
+spelled for each shell the user may be in.
 
 [INPUT]
 - toolkits.acp.drivers::DriverSpec (POS: The contract of every known agent: its login, launch, transport and permission facts)
@@ -102,14 +102,18 @@ class TerminalLogin:
         return " && ".join(statements)
 
 
-def terminal_login(profile: DriverSpec, executable: str, *, account_home: Path | None = None) -> TerminalLogin:
+def terminal_login(
+    profile: DriverSpec, executable: str, *, account_home: Path | None = None, remote: bool = False
+) -> TerminalLogin:
     """The login of ``profile`` as typed to start the installed CLI at ``executable``.
 
-    ``account_home``: the home of the account to log in to. Without one the CLI logs in to its own home.
+    ``account_home``: the home of the account to log in to. Without one the CLI logs in to its own home. ``remote``: the
+    browser that signs in is on another machine than the CLI, so the login is the one that works from there (see
+    ``DriverSpec.remote_login_args``).
     """
     node_bin = toolchain_node_bin(executable)
     return TerminalLogin(
-        argv=(_as_typed(profile.backend, executable), *profile.login_args),
+        argv=(_as_typed(profile.backend, executable), *profile.login_command(remote=remote)),
         env=tuple(profile.isolated_env(account_home).items()) if account_home is not None else (),
         path_prefix=str(node_bin) if node_bin is not None else None,
     )

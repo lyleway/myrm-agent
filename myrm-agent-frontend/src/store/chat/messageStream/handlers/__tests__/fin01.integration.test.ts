@@ -1,8 +1,10 @@
 /**
  * FIN-01 Integration Test: Verifies the full chain from SSE event → handler → usePlanStore
- * without mocking the plan store. Only external deps (network, toast, notification) are mocked.
+ * without mocking the plan store: a turn's terminal events leave the panel's plan as the server last served it.
+ * Only external deps (network, toast, notification) are mocked.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fetchWithTimeout } from '@/lib/api';
 import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 
 vi.mock('@/services/notification', () => ({
@@ -52,7 +54,6 @@ vi.mock('../handlerDeps', async () => ({
   useConfigStore: {
     getState: () => ({ enableCompletionSound: false, enableWebNotifications: false }),
   },
-  usePlanStore: (await import('@/store/chat/goals/usePlanStore')).usePlanStore,
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })),
   },
@@ -129,6 +130,7 @@ function makeBaseCtx(type: string, extra: Record<string, unknown> = {}): StreamC
 
 describe('FIN-01 Integration: SSE event → handler → real usePlanStore', () => {
   beforeEach(() => {
+    vi.mocked(fetchWithTimeout).mockClear();
     usePlanStore.setState({ plan: null, isLoading: false });
   });
 
@@ -136,57 +138,24 @@ describe('FIN-01 Integration: SSE event → handler → real usePlanStore', () =
     vi.restoreAllMocks();
   });
 
-  it('MESSAGE_END clears active plan (real store)', async () => {
-    usePlanStore.setState({ plan: makeActivePlan() });
-    expect(usePlanStore.getState().plan).not.toBeNull();
+  describe.each([
+    ['MESSAGE_END', completionEvents, 'message_end', {}],
+    ['ERROR', agentControlEvents, 'error', { error: 'Rate limit exceeded' }],
+    ['AGENT_CANCELLED', agentControlEvents, 'agent_cancelled', { data: { reason: 'user_cancelled' } }],
+  ] as const)('%s', (_name, handler, type, extra) => {
+    it.each([
+      ['an unfinished plan', makeActivePlan],
+      ['a completed plan', makeCompletedPlan],
+    ] as const)('keeps %s and asks the server for nothing (real store)', async (_label, makePlan) => {
+      const plan = makePlan();
+      usePlanStore.setState({ plan });
 
-    const ctx = makeBaseCtx('message_end');
-    await completionEvents(ctx);
-    await vi.dynamicImportSettled();
+      await handler(makeBaseCtx(type, extra));
+      await vi.dynamicImportSettled();
 
-    expect(usePlanStore.getState().plan).toBeNull();
-  });
-
-  it('MESSAGE_END preserves completed plan (real store)', async () => {
-    const completed = makeCompletedPlan();
-    usePlanStore.setState({ plan: completed });
-
-    const ctx = makeBaseCtx('message_end');
-    await completionEvents(ctx);
-    await vi.dynamicImportSettled();
-
-    expect(usePlanStore.getState().plan).toEqual(completed);
-  });
-
-  it('ERROR event clears active plan (real store)', async () => {
-    usePlanStore.setState({ plan: makeActivePlan() });
-
-    const ctx = makeBaseCtx('error', { error: 'Rate limit exceeded' });
-    await agentControlEvents(ctx);
-    await vi.dynamicImportSettled();
-
-    expect(usePlanStore.getState().plan).toBeNull();
-  });
-
-  it('AGENT_CANCELLED clears active plan (real store)', async () => {
-    usePlanStore.setState({ plan: makeActivePlan() });
-
-    const ctx = makeBaseCtx('agent_cancelled', { data: { reason: 'user_cancelled' } });
-    await agentControlEvents(ctx);
-    await vi.dynamicImportSettled();
-
-    expect(usePlanStore.getState().plan).toBeNull();
-  });
-
-  it('AGENT_CANCELLED preserves completed plan (real store)', async () => {
-    const completed = makeCompletedPlan();
-    usePlanStore.setState({ plan: completed });
-
-    const ctx = makeBaseCtx('agent_cancelled', { data: { reason: 'user_cancelled' } });
-    await agentControlEvents(ctx);
-    await vi.dynamicImportSettled();
-
-    expect(usePlanStore.getState().plan).toEqual(completed);
+      expect(usePlanStore.getState().plan).toEqual(plan);
+      expect(fetchWithTimeout).not.toHaveBeenCalled();
+    });
   });
 
   it('STEERING does not affect plan state', async () => {

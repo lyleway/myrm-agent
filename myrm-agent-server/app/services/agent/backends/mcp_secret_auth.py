@@ -1,10 +1,11 @@
 """MCP secret-aware authentication provider.
 
-Resolves ``{{secret:KEY_NAME}}`` placeholders in MCP HTTP headers using the
-agent's encrypted secret store (``DatabaseSecretBackend``).
+Resolves ``{{secret:KEY_NAME}}`` references in MCP HTTP headers from the agent's encrypted secret store
+(``DatabaseSecretBackend``).
 
-Implements the harness-level ``MCPAuthProvider`` protocol so the framework's
-``_inject_auth_headers`` injects resolved headers transparently.
+Implements the harness ``MCPAuthProvider`` protocol. The harness asks for the headers as the requests of a pooled session
+go out, so a secret that is rotated or created reaches the next request without a reconnect. A header whose secret does
+not exist is left out of the answer: the server never receives a placeholder or a half-filled value.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from app.services.agent.backends.secret_backend import DatabaseSecretBackend
 
 logger = logging.getLogger(__name__)
@@ -21,12 +24,16 @@ logger = logging.getLogger(__name__)
 _SECRET_REF_PATTERN = re.compile(r"\{\{secret:([^}]+)\}\}")
 
 
+def _fill(template: str, secrets: dict[str, str]) -> str:
+    """Replace every reference with its secret in one pass, so a secret's own text is never scanned for references."""
+    return _SECRET_REF_PATTERN.sub(lambda ref: secrets[ref.group(1)], template)
+
+
 class MCPSecretAuthProvider:
     """Resolve ``{{secret:KEY}}`` references in MCP header values.
 
-    Created per-agent in the factory; each instance holds a snapshot of the
-    header template plus a reference to the secret store so values are
-    resolved fresh on every connection attempt.
+    One instance serves one server: it holds that server's header templates and the secret store, and reads the
+    secrets on every ask, so it keeps no secret value between asks.
     """
 
     def __init__(
@@ -38,35 +45,42 @@ class MCPSecretAuthProvider:
         self._header_templates = header_templates
         self._secret_store = secret_store
         self._agent_id = agent_id
+        self._missing: frozenset[tuple[str, str]] = frozenset()
 
     async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
-        """Return headers with all ``{{secret:KEY}}`` references resolved."""
-        if not self._header_templates:
-            return {}
-
+        """Return the headers whose ``{{secret:KEY}}`` references all resolve; the others are left out."""
         resolved: dict[str, str] = {}
+        missing: set[tuple[str, str]] = set()
         for header_name, template in self._header_templates.items():
-            refs = _SECRET_REF_PATTERN.findall(template)
-            if not refs:
-                resolved[header_name] = template
-                continue
-
-            value = template
-            for key_name in refs:
-                secret_value = await self._secret_store.get_secret(self._agent_id, key_name)
-                if secret_value is None:
-                    logger.warning(
-                        "MCP '%s': header '%s' references secret '%s' "
-                        "which does not exist for agent %s — "
-                        "keeping placeholder (server will likely reject)",
-                        server_name,
-                        header_name,
-                        key_name,
-                        self._agent_id,
-                    )
-                    continue
-                value = value.replace(f"{{{{secret:{key_name}}}}}", secret_value)
-
-            resolved[header_name] = value
-
+            found, absent = await self._read(dict.fromkeys(_SECRET_REF_PATTERN.findall(template)))
+            if absent:
+                missing.update((header_name, key_name) for key_name in absent)
+            else:
+                resolved[header_name] = _fill(template, found)
+        self._report_missing(server_name, frozenset(missing))
         return resolved
+
+    async def _read(self, key_names: Iterable[str]) -> tuple[dict[str, str], list[str]]:
+        """Read the secrets; returns those found and the names of those that do not exist."""
+        found: dict[str, str] = {}
+        absent: list[str] = []
+        for key_name in key_names:
+            value = await self._secret_store.get_secret(self._agent_id, key_name)
+            if value is None:
+                absent.append(key_name)
+            else:
+                found[key_name] = value
+        return found, absent
+
+    def _report_missing(self, server_name: str, missing: frozenset[tuple[str, str]]) -> None:
+        """Warn about a missing secret when it goes missing, not on every ask; its recovery re-arms the warning."""
+        for header_name, key_name in sorted(missing - self._missing):
+            logger.warning(
+                "MCP '%s': header '%s' references secret '%s' which does not exist for agent %s; "
+                "the header is not sent until the secret exists",
+                server_name,
+                header_name,
+                key_name,
+                self._agent_id,
+            )
+        self._missing = missing

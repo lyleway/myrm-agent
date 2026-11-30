@@ -40,6 +40,13 @@ describe('ExternalAgentPermissionContent', () => {
     expect(screen.getByText('Edit config.yaml')).toBeInTheDocument();
   });
 
+  it('names what the agent is working on when no chat shows it', () => {
+    renderRequest({ agent: 'a', kind: 'edit', subject: 'Weekly digest' });
+
+    expect(screen.getByText(new RegExp(`${NAMESPACE}.subject`))).toBeInTheDocument();
+    expect(screen.getByText('Weekly digest')).toBeInTheDocument();
+  });
+
   it('lists the files it names and the workspace it runs in', () => {
     renderRequest({ agent: 'a', kind: 'edit', paths: ['/work/a.py', '/work/b.py'], workspace: '/work' });
 
@@ -64,6 +71,7 @@ describe('ExternalAgentPermissionContent', () => {
   it('shows nothing it was not given', () => {
     renderRequest({ agent: 'a' });
 
+    expect(screen.queryByText(new RegExp(`${NAMESPACE}.subject`))).not.toBeInTheDocument();
     expect(screen.queryByText(`${NAMESPACE}.paths`)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(`${NAMESPACE}.workspace`))).not.toBeInTheDocument();
     expect(screen.queryByText(`${NAMESPACE}.details`)).not.toBeInTheDocument();

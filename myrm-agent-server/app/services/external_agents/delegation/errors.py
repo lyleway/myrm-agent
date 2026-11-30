@@ -6,7 +6,8 @@
 - app.services.external_agents.delegation.gate::DenialCause (POS: 用户发起的回合被安全策略拒绝的拒因)
 
 [OUTPUT]
-- delegate_error_event: 未登录 / API Key 被拒 / 未安装 / 超时 → 带 diagnostic_result 与 recovery_actions 的错误事件（API Key 被拒时点名该 Agent 读取的环境变量）；其余失败返回 None
+- delegate_error_event: 未登录 / API Key 被拒 / 未安装 / 超时 / 限流 → 带 diagnostic_result 与 recovery_actions 的错误事件（API Key 被拒时点名该 Agent 读取的环境变量；限流时保留 CLI 的原话）；其余失败返回 None
+- guidance_kind, SIGN_IN_KINDS, NOT_INSTALLED_KIND: 读回一个指引事件的种类（不在事件里的错误返回 None），以及不需要重试、要用户去登录或安装的种类
 - agent_unavailable_event: 用户指定的外部 Agent 不在可用后端中 → 同形状的错误事件
 - delegate_denied_event: 安全策略不允许委托给外部 Agent → 按拒因给出不同处置步骤的错误事件（策略拒绝指向「设置 → 安全策略」；会话预设要切换预设；远程连接不给设置入口）
 - delegate_failed_event: 直连委托在到达 CLI 的结果之前就出了意外 → 同形状的错误事件
@@ -14,11 +15,14 @@
 [POS]
 外部 Agent 直连路径的失败文案层（Server 业务层，中英两套；其他语言回退英文，与 llm_errors 一致）。事件形状沿用
 前端 ErrorStreamEvent 契约（`diagnostic_result.resolution_steps` 必须是数组），步骤文案只说用户要做什么，
-不带异常名、路径或命令行；唯一点名的是 API Key 模式下该 Agent 读取的环境变量名（设置页「环境变量」里用户自己填的就是它）。其余失败（限流、进程崩溃、CLI 自己报告的错误）保持 CLI 的原话，不在这里改写。
+不带异常名、路径或命令行；唯一点名的是 API Key 模式下该 Agent 读取的环境变量名（设置页「环境变量」里用户自己填的就是它）。
+限流是例外地带着 CLI 的原话：它说明何时重置，改写会丢掉这个信息；下面的步骤再告诉用户可以等，也可以换一个 Agent 继续（换过去时会先问是否交出对话）。
+其余失败（进程崩溃、CLI 自己报告的错误）保持 CLI 的原话，不在这里改写。
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, TypeAlias
 
@@ -32,12 +36,19 @@ _Kind: TypeAlias = Literal[
     "auth_api_key",
     "not_installed",
     "timeout",
+    "rate_limited",
     "unavailable",
     "denied",
     "denied_session_preset",
     "denied_remote",
     "failed",
 ]
+
+_ERROR_TYPE_PREFIX: Final = "external_agent_"
+
+# The kinds a retry cannot cure: the agent is not signed in (or its key is refused), or not installed.
+SIGN_IN_KINDS: Final[frozenset[str]] = frozenset({"auth_subscription", "auth_api_key"})
+NOT_INSTALLED_KIND: Final = "not_installed"
 
 # The guidance of a refusal follows what the user can change: the policy in Settings, the chat's own preset, or nothing.
 _DENIED_KIND: Final[dict[DenialCause, _Kind]] = {
@@ -93,6 +104,15 @@ _GUIDANCE: Final[dict[str, dict[_Kind, _Guidance]]] = {
         "timeout": _Guidance(
             "{agent} took too long and was stopped.",
             ("Split the task into smaller steps and send it again.",),
+            None,
+        ),
+        "rate_limited": _Guidance(
+            "{agent} has reached a usage limit: {detail}",
+            (
+                "Wait until the limit resets, then send your message again.",
+                "Or pick another agent under “Direct to External Agent” in this chat's agent settings and send it "
+                "again. You'll be asked before that agent is given this conversation.",
+            ),
             None,
         ),
         "unavailable": _Guidance(
@@ -152,6 +172,14 @@ _GUIDANCE: Final[dict[str, dict[_Kind, _Guidance]]] = {
             ("把任务拆成更小的步骤后重新发送。",),
             None,
         ),
+        "rate_limited": _Guidance(
+            "{agent} 已达到使用限额：{detail}",
+            (
+                "等限额重置后重新发送消息。",
+                "也可以在本对话的 Agent 设置里把「直连外部 Agent」换成另一个再发送，把对话交给它之前会先征得你的同意。",
+            ),
+            None,
+        ),
         "unavailable": _Guidance(
             "{agent} 当前不可用。",
             ("在「设置 → 开发者 → 外部 Agent」中确认 {agent} 已安装并启用。",),
@@ -193,21 +221,25 @@ def _kind_of(error: AcpError, auth_mode: str) -> _Kind | None:
             return "not_installed"
         case AcpErrorCode.TIMEOUT:
             return "timeout"
+        case AcpErrorCode.RATE_LIMITED:
+            return "rate_limited"
         case _:
             return None
 
 
-def _guidance_event(kind: _Kind, agent: str, locale: str, api_key_env: tuple[str, ...] = ()) -> dict[str, object]:
+def _guidance_event(
+    kind: _Kind, agent: str, locale: str, api_key_env: tuple[str, ...] = (), detail: str = ""
+) -> dict[str, object]:
     language = _language(locale)
     guidance = _GUIDANCE[language][kind]
-    message = guidance.message.format(agent=agent)
+    message = guidance.message.format(agent=agent, detail=detail)
     steps = guidance.steps_naming_env if api_key_env and guidance.steps_naming_env else guidance.steps
     names = " / ".join(api_key_env)
     event: dict[str, object] = {
         "type": AgentEventType.ERROR.value,
         "data": message,
         "diagnostic_result": {
-            "error_type": f"external_agent_{kind}",
+            "error_type": f"{_ERROR_TYPE_PREFIX}{kind}",
             "user_message": message,
             "resolution_steps": [step.format(agent=agent, names=names) for step in steps],
             "locale": language,
@@ -219,15 +251,25 @@ def _guidance_event(kind: _Kind, agent: str, locale: str, api_key_env: tuple[str
     return event
 
 
+def guidance_kind(event: Mapping[str, object]) -> str | None:
+    """The kind of guidance an error event carries (``auth_subscription``, ``timeout``, ...); None for any other error."""
+    diagnostic = event.get("diagnostic_result")
+    error_type = diagnostic.get("error_type") if isinstance(diagnostic, dict) else None
+    if isinstance(error_type, str) and error_type.startswith(_ERROR_TYPE_PREFIX):
+        return error_type.removeprefix(_ERROR_TYPE_PREFIX)
+    return None
+
+
 def delegate_error_event(
     agent: str, error: AcpError, *, auth_mode: str, locale: str, api_key_env: tuple[str, ...] = ()
 ) -> dict[str, object] | None:
     """The error event telling the user what to do about ``error``, or None when the CLI's own words say it best.
 
-    ``api_key_env`` are the environment variables ``agent`` reads its API key from; a rejected key names them.
+    ``api_key_env`` are the environment variables ``agent`` reads its API key from; a rejected key names them. A
+    limit keeps the agent's own words: they say when it resets.
     """
     kind = _kind_of(error, auth_mode)
-    return _guidance_event(kind, agent, locale, api_key_env) if kind is not None else None
+    return _guidance_event(kind, agent, locale, api_key_env, error.message) if kind is not None else None
 
 
 def agent_unavailable_event(agent: str, locale: str) -> dict[str, object]:

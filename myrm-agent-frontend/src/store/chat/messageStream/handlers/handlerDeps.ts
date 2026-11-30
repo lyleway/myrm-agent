@@ -40,7 +40,7 @@ export { default as useArtifactPortalStore } from '@/store/useArtifactPortalStor
 export { default as useToolApprovalStore } from '@/store/useToolApprovalStore';
 export { useMessageQueueStore } from '@/store/chat/useMessageQueueStore';
 export { default as useToolsSnapshotStore } from '@/store/useToolsSnapshotStore';
-export { useChatStore, usePlanStore };
+export { useChatStore };
 export { default as useConfigStore } from '@/store/useConfigStore';
 export { playCompletionSound } from '@/lib/utils/completionSound';
 export { dispatchPetSurfaceAwayCompletion } from '@/components/features/companion/sprite/petSurfaceAwayCompletion';

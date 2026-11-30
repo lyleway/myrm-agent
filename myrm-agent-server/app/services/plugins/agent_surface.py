@@ -115,7 +115,6 @@ _FIELD_RULES: Final[dict[str, tuple[Disposition, str]]] = {
     "tool_gateway_config": (_X, "carries gateway credentials"),
     "cron_post_run_verify": (_X, "unattended-run policy is the installing user's decision"),
     "busy_input_mode": (_X, "personal preference"),
-    "trusted_desktop_apps": (_X, "pre-trusted desktop apps are the installing user's decision"),
 }
 
 AGENT_FIELD_DISPOSITION: Final[Mapping[str, Disposition]] = {name: rule[0] for name, rule in _FIELD_RULES.items()}

@@ -106,10 +106,6 @@ class PostCompactionRereadProcessor(BaseProcessor):
             return context
 
         budget = _compute_budget(self._max_context_tokens, context.messages)
-        if budget < _MIN_BUDGET_TOKENS:
-            logger.debug("[PostCompactionReread] Budget too small (%d), skipping", budget)
-            return context
-
         single_file_cap = int(budget * _SINGLE_FILE_BUDGET_RATIO)
         parts: list[str] = []
         total_tokens = 0

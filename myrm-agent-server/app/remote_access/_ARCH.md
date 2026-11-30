@@ -25,7 +25,7 @@
 | `mobile_deep_link.py` | 核心 | Channel → 前端 deep link 构建：`/mobile/status` (HITL) + `/{chatId}` (WebUI 续聊)；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
 | `pairing.py` | 核心 | HMAC 签名 token；`mobile_hub_list`（Hub 列表）、`mobile_hub`（scoped 控制）、`browser_takeover`（takeover 最小权限）；改密时 `rotate_pairing_key` | ✅ |
-| `e2ee/` | 子包 | Mobile remote E2EE：crypto / keystore / session / response / sse（见 `e2ee/_ARCH.md`） | ✅ |
+| `e2ee/` | 子包 | Mobile remote E2EE（Noise NK 握手 + 计数器帧 + 重放窗口）：crypto / noise / frames / keystore / session / sealed_response（见 `e2ee/_ARCH.md`） | ✅ |
 | `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程 + 5s watchdog + shutdown hook | ✅ |
 | `tailscale_service.py` | 核心 | Tailscale 节点异步探测、MagicDNS FQDN / IP 发现、serve 状态探测、15s TTL 缓存与超时防护 | ✅ |
 
@@ -45,14 +45,14 @@
 - `POST /node/events`：外部节点（移动设备/IoT/Shortcuts/Tasker）上报系统事件；`mobile_hub_list` pair 或 WebUI session 鉴权；内部路由至 `CronScheduler.dispatch_system_event`（60/min 限流）
 - `GET|POST /tunnel/*`：CF quick tunnel 控制
 - `GET /e2ee/public-key`：daemon 公钥（QR fragment `#e2ee=`）
-- `POST /e2ee/handshake`：`e2ee_hello` → `e2ee_ready` + sessionId（30/min 限流）
+- `POST /e2ee/handshake`：`e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426（30/min 限流）
 
 ---
 
 ## 中间件集成
 
 - `app/middleware/auth.py` — 解析 admission_path / trust_zone，pair token bypass
-- `app/middleware/e2ee.py` — mobile remote E2EE 请求解密；活跃 E2EE 请求 sliding refresh session TTL
+- `app/middleware/e2ee.py` — mobile remote E2EE：打开请求（配对令牌帧与 JSON 体信封）、封住响应（JSON 整体、事件流逐事件）；活跃 E2EE 请求 sliding refresh session TTL
 - `app/middleware/host_allowlist.py` — DNS rebinding 防护
 - `app/middleware/session_idle.py` — 远程 30min sliding WebUI session
 - `app/core/security/auth/identity.py` — identity SSOT（含 pair_token auth_source）

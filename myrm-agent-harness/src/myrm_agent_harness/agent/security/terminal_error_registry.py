@@ -3,8 +3,8 @@
 Two channels, cleanly separated:
 
 1. **Turn-scoped runtime state** (``self._errors``, in-memory): ``add()`` from
-   ``handle_execution_error`` records non-recoverable failures (e.g.
-   ``config_or_auth:search``). This set lives in the per-run ContextVar and is
+   ``terminal_errors.register_terminal_error`` and ``register_config_or_auth_error``
+   records non-recoverable failures (e.g. ``config_or_auth:search``). This set lives in the per-run ContextVar and is
    cleared by ``reset_terminal_errors()`` at the start of every agent run, so a
    broken configuration never leaks into a later turn.
 

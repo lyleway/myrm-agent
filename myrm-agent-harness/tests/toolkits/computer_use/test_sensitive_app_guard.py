@@ -234,13 +234,7 @@ class TestDesktopVisionActionSensitiveGuard:
 
         with patch(
             "myrm_agent_harness.toolkits.computer_use.desktop_session.vision.inspect_backend",
-            return_value={
-                "app_name": "1Password 7",
-                "window_title": "Vault",
-                "interactive_estimate": 10,
-                "needs_permission": False,
-                "recommendation": "",
-            },
+            return_value={"app_name": "1Password 7", "window_title": "Vault", "app_id": ""},
         ):
             result = await session.desktop_vision_action(
                 action="left_click",
@@ -272,13 +266,7 @@ class TestDesktopVisionActionSensitiveGuard:
 
         with patch(
             "myrm_agent_harness.toolkits.computer_use.desktop_session.vision.inspect_backend",
-            return_value={
-                "app_name": "Google Chrome",
-                "window_title": "Search",
-                "interactive_estimate": 50,
-                "needs_permission": False,
-                "recommendation": "",
-            },
+            return_value={"app_name": "Google Chrome", "window_title": "Search", "app_id": ""},
         ):
             result = await session.desktop_vision_action(
                 action="left_click",
@@ -351,7 +339,10 @@ class TestDesktopVisionCaptureSensitiveGuard:
 
     @pytest.mark.asyncio
     async def test_unknown_foreground_is_not_a_match(self, session) -> None:
-        """Without a readable foreground identity the list cannot match, so the capture proceeds."""
+        """Where an unreadable identity is the normal state (this backend is no macOS one) the list cannot match.
+
+        The capture proceeds; macOS refuses it instead, in `test_vision_capture_identity_gate.py`.
+        """
         with self._foreground(""):
             result = await session.desktop_vision_capture()
 

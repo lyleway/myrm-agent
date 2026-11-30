@@ -25,7 +25,10 @@ function hasExistingAgentConfig(config: AgentConfig | null): boolean {
 
 /**
  * Selects the built-in general agent once on first load when the chat has no agent configuration yet.
- * An existing configuration (agent, skills, MCP servers, prompt, restore domains or preset) is never overwritten.
+ * An existing configuration (agent, skills, MCP servers, prompt, restore domains or preset) is never overwritten, and an
+ * external agent the conversation was already sent to (`forceExternalAgent`), with the person's answer on sharing the
+ * conversation with it (`externalHistoryConsent`), is carried into the configuration it binds: both are choices of the
+ * person, not defaults.
  */
 export function useDefaultAgentBootstrap(setAgentConfig: (config: AgentConfig | null) => void): void {
   const hasInitializedRef = useRef(false);
@@ -78,7 +81,15 @@ export function useDefaultAgentBootstrap(setAgentConfig: (config: AgentConfig | 
           console.error('Failed to fetch full agent details for general', error);
         }
 
-        setAgentConfig(config);
+        // Read now, not at the start: it can be chosen while the agent list loads.
+        const chosen = useChatStore.getState().agentConfig;
+        const forceExternalAgent = chosen?.forceExternalAgent;
+        const consent = chosen?.externalHistoryConsent;
+        setAgentConfig(
+          forceExternalAgent
+            ? { ...config, forceExternalAgent, ...(consent && { externalHistoryConsent: consent }) }
+            : config,
+        );
       })
       .catch(console.error);
   }, [setAgentConfig]);

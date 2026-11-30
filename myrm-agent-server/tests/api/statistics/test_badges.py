@@ -12,7 +12,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask, TaskStatus
 
@@ -25,20 +24,25 @@ _app = build_minimal_app("statistics")
 
 
 class TestNavBadges:
-    def test_badges_include_kanban_review(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Own database: the badge also counts the goal-approval rows of the database, which a shared test database
+    # holds whatever other tests of the worker left pending.
+    @pytest.mark.asyncio
+    async def test_badges_include_kanban_review(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         async def _fake_count(self: KanbanService, status: TaskStatus) -> int:
             return 3
 
         monkeypatch.setattr(KanbanService, "count_tasks_by_status", _fake_count)
 
-        client = TestClient(_app)
-        resp = client.get("/api/v1/statistics/badges")
+        async with policy_database(tmp_path / "badges.db", monkeypatch):
+            async with AsyncClient(transport=ASGITransport(app=_app), base_url="http://test") as client:
+                resp = await client.get("/api/v1/statistics/badges")
         assert resp.status_code == 200
         body = resp.json()["data"]
         assert body["pendingApprovals"] == 3
         assert body["total"] == 3
 
-    def test_badges_survive_missing_kanban(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    @pytest.mark.asyncio
+    async def test_badges_survive_missing_kanban(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         from sqlalchemy.exc import OperationalError
 
         from app.services.kanban.service_mixins import query_dispatcher_mixin as qdm
@@ -48,8 +52,9 @@ class TestNavBadges:
 
         monkeypatch.setattr(qdm, "run_list_boards", _boom)
 
-        client = TestClient(_app)
-        resp = client.get("/api/v1/statistics/badges")
+        async with policy_database(tmp_path / "badges.db", monkeypatch):
+            async with AsyncClient(transport=ASGITransport(app=_app), base_url="http://test") as client:
+                resp = await client.get("/api/v1/statistics/badges")
         assert resp.status_code == 200
         assert resp.json()["data"]["pendingApprovals"] == 0
 

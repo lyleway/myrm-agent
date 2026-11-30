@@ -8,7 +8,8 @@ outcome handling and dependency promotion in ``dispatcher_outcome.py``.
 [INPUT]
 - .types::KanbanBoard, KanbanTask, TaskStatus (POS: Kanban domain types.)
 - .protocols::KanbanStore, TaskRunner (POS: Protocols for the kanban toolkit.)
-- .dispatcher_dispatch::KanbanDispatcherDispatchMixin, DispatchGate (POS: Dispatch loop and per-task execution.)
+- .dispatch_gate::DispatchGate (POS: The question asked before a READY task is claimed.)
+- .dispatcher_dispatch::KanbanDispatcherDispatchMixin (POS: Dispatch loop and per-task execution.)
 - .dispatcher_failure::KanbanDispatcherFailureMixin (POS: Failure/timeout/retry pipeline for KanbanDispatcher.)
 - .dispatcher_outcome::KanbanDispatcherOutcomeMixin (POS: Success/blocked outcome handling, dependency promotion.)
 - .dispatcher_zombie::KanbanDispatcherZombieMixin (POS: Zombie detection, heartbeat, rescue, scheduled wakeup.)
@@ -29,10 +30,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.kanban.dispatcher_dispatch import (
-    DispatchGate,
-    KanbanDispatcherDispatchMixin,
-)
+from myrm_agent_harness.toolkits.kanban.dispatcher_dispatch import KanbanDispatcherDispatchMixin
 from myrm_agent_harness.toolkits.kanban.dispatcher_failure import (  # noqa: F401
     _TRANSIENT_BACKOFF_SECONDS,
     _TRANSIENT_ERROR_RE,
@@ -51,6 +49,7 @@ from myrm_agent_harness.toolkits.kanban.types import (
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.kanban.dispatch_gate import DispatchGate
     from myrm_agent_harness.toolkits.kanban.protocols import (
         CompletionVerifier,
         KanbanStore,

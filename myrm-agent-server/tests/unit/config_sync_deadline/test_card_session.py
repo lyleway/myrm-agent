@@ -134,15 +134,14 @@ def test_a_run_marker_is_what_the_shim_script_lists_as_a_marker() -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ({"jina_api_key": "stored"}, "stored"),
-        ({"jinaApiKey": "sent"}, "sent"),
-        ({"jina_api_key": "", "jinaApiKey": "sent"}, "sent"),
+        ({"jinaApiKey": "stored"}, "stored"),
+        ({"jina_api_key": "stored"}, None),
         ({"firecrawl": "x"}, None),
         (None, None),
         ("jina", None),
     ],
 )
-def test_the_jina_key_of_a_value_is_read_from_its_backend_or_app_spelling(value: object, expected: object) -> None:
+def test_the_jina_key_of_a_value_is_read_under_the_name_the_backend_keeps(value: object, expected: object) -> None:
     assert jina_key(value) == expected
 
 
@@ -241,7 +240,7 @@ def test_the_card_shows_the_key_its_input_holds_and_the_state_of_its_switch() ->
 
 
 def test_the_stored_key_is_the_one_in_the_backends_value_of_the_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    _serve_config(monkeypatch, {"jina_api_key": "jina-e2e-a1"})
+    _serve_config(monkeypatch, {"jinaApiKey": "jina-e2e-a1"})
 
     assert _session(_Chrome()).stored() == "jina-e2e-a1"
 
@@ -250,9 +249,9 @@ def test_the_applied_versions_of_a_marker_are_those_of_the_audit_rows_that_hold_
     requested = _serve_history(
         monkeypatch,
         [
-            {"version": "1700_1", "new_value": {"jina_api_key": "jina-e2e-a1"}},
+            {"version": "1700_1", "new_value": {"jinaApiKey": "jina-e2e-a1"}},
             {"version": "1701_2", "new_value": {"jinaApiKey": "jina-e2e-a1"}},
-            {"version": "1702_0", "new_value": {"jina_api_key": "jina-e2e-b2"}},
+            {"version": "1702_0", "new_value": {"jinaApiKey": "jina-e2e-b2"}},
             "not a row",
         ],
     )
@@ -271,7 +270,7 @@ def test_an_audit_log_that_is_not_a_list_fails_the_read(monkeypatch: pytest.Monk
 
 
 def test_the_moment_a_write_was_applied_is_the_epoch_millisecond_its_version_starts_with(monkeypatch: pytest.MonkeyPatch) -> None:
-    _serve_history(monkeypatch, [{"version": "1700000123456_3", "new_value": {"jina_api_key": "jina-e2e-a1"}}])
+    _serve_history(monkeypatch, [{"version": "1700000123456_3", "new_value": {"jinaApiKey": "jina-e2e-a1"}}])
 
     assert _session(_Chrome()).applied_at_ms("jina-e2e-a1") == 1_700_000_123_456
 
@@ -280,9 +279,7 @@ def test_the_moment_a_write_was_applied_is_the_epoch_millisecond_its_version_sta
 def test_a_write_that_was_not_applied_exactly_once_has_no_moment_of_its_own(
     monkeypatch: pytest.MonkeyPatch, applied: int
 ) -> None:
-    _serve_history(
-        monkeypatch, [{"version": f"170000{n}_0", "new_value": {"jina_api_key": "jina-e2e-a1"}} for n in range(applied)]
-    )
+    _serve_history(monkeypatch, [{"version": f"170000{n}_0", "new_value": {"jinaApiKey": "jina-e2e-a1"}} for n in range(applied)])
 
     with pytest.raises(AssertionError, match="must be applied exactly once"):
         _session(_Chrome()).applied_at_ms("jina-e2e-a1")
@@ -291,7 +288,7 @@ def test_a_write_that_was_not_applied_exactly_once_has_no_moment_of_its_own(
 def test_waiting_for_the_stored_key_polls_until_the_backend_holds_the_value(
     monkeypatch: pytest.MonkeyPatch, clock: _Clock, _progress: list[str]
 ) -> None:
-    _serve_config(monkeypatch, {}, {"jina_api_key": "old"}, {"jinaApiKey": "jina-e2e-a1"})
+    _serve_config(monkeypatch, {}, {"jinaApiKey": "old"}, {"jinaApiKey": "jina-e2e-a1"})
 
     _session(_Chrome()).wait_stored("jina-e2e-a1")
 
@@ -300,7 +297,7 @@ def test_waiting_for_the_stored_key_polls_until_the_backend_holds_the_value(
 
 
 def test_a_key_the_backend_never_stores_fails_the_wait_with_what_it_holds(monkeypatch: pytest.MonkeyPatch, clock: _Clock) -> None:
-    _serve_config(monkeypatch, {"jina_api_key": "old"})
+    _serve_config(monkeypatch, {"jinaApiKey": "old"})
 
     with pytest.raises(AssertionError, match=r"did not store 'jina-e2e-a1' within 2\.0s; it holds 'old'"):
         _session(_Chrome()).wait_stored("jina-e2e-a1", timeout_sec=2.0)

@@ -21,12 +21,11 @@ from myrm_agent_harness.toolkits.acp.types import (
     PermissionBroker,
     PermissionRequest,
     PermissionVerdict,
-    RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
 )
 
-from ._fakes import MOCK_AGENT, MemorySessionStore
+from ._fakes import MemorySessionStore, make_pool
 
 _WORKSPACE = "/tmp/ws"
 _FS = StdioMcpServer(name="fs", command="mcp-fs", args=["--ro"], env={"FOO": "bar"})
@@ -99,7 +98,7 @@ async def test_a_new_session_without_servers_leaves_the_sdk_default() -> None:
 
     await sessions.open(conn, "chat-1", AgentCapabilities(), None)
 
-    conn.new_session.assert_awaited_once_with(cwd=_WORKSPACE, mcp_servers=None)
+    conn.new_session.assert_awaited_once_with(cwd=_WORKSPACE, additional_directories=None, mcp_servers=None)
 
 
 async def test_a_session_given_back_is_opened_with_the_servers_too() -> None:
@@ -128,6 +127,21 @@ async def test_a_session_runs_without_the_left_out_servers_on_every_turn_not_onl
     conn.new_session.assert_awaited_once()
 
 
+async def test_a_session_given_back_runs_without_the_left_out_servers_on_every_turn_too() -> None:
+    store = MemorySessionStore()
+    store.records["chat-1"] = CliSessionRecord("sess-3", _WORKSPACE)
+    sessions = AgentSessions("claude", _WORKSPACE, store)
+    conn = MagicMock()
+    conn.resume_session = AsyncMock(return_value=MagicMock(modes=None))
+    agent = AgentCapabilities(resume_session=True)
+
+    first = await sessions.open(conn, "chat-1", agent, [_MEMORY])
+    second = await sessions.open(conn, "chat-1", agent, [_MEMORY])
+
+    assert (first.mcp_left_out, second.mcp_left_out) == (("memory",), ("memory",))
+    conn.resume_session.assert_awaited_once()
+
+
 async def test_the_agent_process_being_gone_forgets_what_its_sessions_ran_without() -> None:
     sessions = AgentSessions("claude", _WORKSPACE, None)
     conn = MagicMock()
@@ -144,12 +158,7 @@ async def test_the_agent_process_being_gone_forgets_what_its_sessions_ran_withou
 
 
 def _pool(*flags: str) -> RuntimePool:
-    pool = RuntimePool(max_concurrent=1)
-    pool.register(
-        "mock",
-        RuntimeConfig(backend_type="acp", command=sys.executable, args=[str(MOCK_AGENT), *flags], timeout_seconds=30),
-    )
-    return pool
+    return make_pool(*flags, timeout_seconds=30)
 
 
 async def _turn(

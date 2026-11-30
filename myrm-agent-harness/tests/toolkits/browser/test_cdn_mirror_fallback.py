@@ -15,7 +15,6 @@ import pytest
 
 from myrm_agent_harness.toolkits.browser.pool.chromium_install import (
     _CDN_PROBE_URL,
-    _CN_MIRROR_CHROMIUM_HOST,
     _CN_MIRROR_HOST,
     _get_install_env,
     build_install_failure_message,
@@ -80,7 +79,8 @@ class TestGetInstallEnv:
             mock_urlopen.side_effect = TimeoutError("Connection timed out")
             env = _get_install_env()
             assert env["PLAYWRIGHT_DOWNLOAD_HOST"] == _CN_MIRROR_HOST
-            assert env["PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST"] == _CN_MIRROR_CHROMIUM_HOST
+            # One host serves every build; a Chromium-specific one points Chromium at a path the mirror lacks.
+            assert "PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST" not in env
 
     def test_cdn_dns_failure_sets_mirror(self) -> None:
         with (

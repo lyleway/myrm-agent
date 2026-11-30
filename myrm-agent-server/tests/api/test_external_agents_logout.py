@@ -1,7 +1,7 @@
 """Logging out goes through the CLI, because only the CLI can remove a login it keeps outside its home.
 
 [POS]
-Tests for the logout endpoint, the ``remote`` field of the login endpoint and the removal of an account in
+Tests for the logout endpoint and the removal of an account in
 app/api/external_agents/: a stand-in ``claude`` keeps its login in a ``.signed-in`` marker inside the home it is
 relocated into, and removes it only when it is asked to log out, so a login the files alone cannot remove stays visible.
 """
@@ -210,30 +210,3 @@ class TestRemovingAnAccountLogsItOut:
 
         assert client.delete(f"{_API}/accounts/claude/work").status_code == 200
         assert not (accounts_root / "claude" / "work").exists()
-
-
-class TestLoginForARemoteBrowser:
-    @staticmethod
-    def _login(client: TestClient, **body: object) -> dict[str, object]:
-        seen: dict[str, object] = {}
-
-        class _FakeSession:
-            def __init__(self, *args: object, **kwargs: object) -> None:
-                seen.update(kwargs)
-
-            async def run(self):
-                return
-                yield
-
-            async def cancel(self) -> None:
-                pass
-
-        with patch("myrm_agent_harness.toolkits.acp.auth.CliLoginSession", _FakeSession):
-            assert client.post(f"{_API}/auth/login", json={"command": "codex", "sessionId": "s1", **body}).status_code == 200
-        return seen
-
-    def test_a_browser_on_another_machine_is_passed_on(self, client) -> None:
-        assert self._login(client, remote=True)["remote"] is True
-
-    def test_the_browser_is_taken_to_be_on_this_machine_by_default(self, client) -> None:
-        assert self._login(client)["remote"] is False

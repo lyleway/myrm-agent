@@ -102,6 +102,32 @@ async def test_remove_chat_files_swallows_a_failing_workspace_cleanup(spies: Spi
 
 
 @pytest.mark.asyncio
+async def test_remove_chat_worktrees_cleans_every_chat_in_one_batch(spies: Spies) -> None:
+    await chat_disposal.remove_chat_worktrees(["a", "b", "c"])
+
+    spies.worktrees.assert_awaited_once_with(["a", "b", "c"])
+
+
+@pytest.mark.asyncio
+async def test_remove_chat_worktrees_swallows_a_failing_cleanup(spies: Spies) -> None:
+    spies.worktrees.side_effect = RuntimeError("git is not installed")
+
+    await chat_disposal.remove_chat_worktrees([CHAT_ID])
+
+    spies.worktrees.assert_awaited_once_with([CHAT_ID])
+
+
+@pytest.mark.asyncio
+async def test_a_failing_worktree_cleanup_does_not_stop_the_file_cleanup(spies: Spies) -> None:
+    spies.worktrees.side_effect = RuntimeError("git is not installed")
+
+    await chat_disposal.dispose_permanently_deleted_chats([CHAT_ID])
+
+    spies.worktrees.assert_awaited_once_with([CHAT_ID])
+    spies.workspace.assert_awaited_once_with([CHAT_ID])
+
+
+@pytest.mark.asyncio
 async def test_forget_chat_memories_survives_a_failing_vector_store(spies: Spies) -> None:
     spies.memory_purge.side_effect = RuntimeError("vector store unavailable")
 

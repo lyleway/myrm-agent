@@ -6,7 +6,7 @@
  * squad work on it or makes the agent forget faster; each choice must reach the session configuration the next
  * message is sent with.
  */
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => {
   const noop = () => undefined;
   return {
     externalAgents: undefined as { agents: ExternalAgentConfig[] } | undefined,
+    /** Whether the manager has read the saved agents yet; `get` answers nothing before that. */
+    loaded: true,
+    /** What `ensureKeyLoaded` answers; a pending promise models a slow first read. */
+    known: undefined as Promise<boolean> | undefined,
     panel: {
       isSavingAgent: false,
       editDialogOpen: false,
@@ -49,7 +53,10 @@ vi.mock('@/hooks/chat/useChatTurnPrewarm', () => ({
 }));
 vi.mock('@/services/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/config')>()),
-  getConfigSyncManager: () => ({ get: () => mocks.externalAgents }),
+  getConfigSyncManager: () => ({
+    get: () => (mocks.loaded ? (mocks.externalAgents ?? null) : null),
+    ensureKeyLoaded: () => mocks.known ?? Promise.resolve(true),
+  }),
 }));
 vi.mock('../AgentConfigCards', () => ({ default: () => null }));
 vi.mock('../TypewriterWelcome', () => ({ default: () => null }));
@@ -102,25 +109,52 @@ function refresh(rerender: (ui: ReactElement) => void) {
   rerender(<AgentConfigPanel className={`render-${rerenderCount}`} />);
 }
 
+/** Lets the saved agents reach the selector before looking for what must not be there. */
+const settled = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
 beforeEach(() => {
   mocks.externalAgents = undefined;
+  mocks.loaded = true;
+  mocks.known = undefined;
   mocks.panel.isConfigPanelExpanded = true;
   useChatStore.setState({ agentConfig: null });
 });
 
 describe('direct delegation to an external agent', () => {
-  it('is not offered when no external agent is enabled', () => {
+  it('is not offered when no external agent is enabled', async () => {
     mocks.externalAgents = { agents: [externalAgent('codex', false)] };
 
     render(<AgentConfigPanel />);
+    await settled();
 
     expect(screen.queryByText('directDelegate')).toBeNull();
   });
 
-  it('is not offered before the external agents were configured at all', () => {
+  it('is not offered before the external agents were configured at all', async () => {
     render(<AgentConfigPanel />);
+    await settled();
 
     expect(screen.queryByText('directDelegate')).toBeNull();
+  });
+
+  it('is offered once the saved agents are known, however late', async () => {
+    mocks.externalAgents = { agents: [externalAgent('claude', true)] };
+    mocks.loaded = false;
+    let known: (value: boolean) => void = () => {};
+    mocks.known = new Promise<boolean>((resolve) => (known = resolve));
+    render(<AgentConfigPanel />);
+    await settled();
+    expect(screen.queryByText('directDelegate')).toBeNull();
+
+    await act(async () => {
+      mocks.loaded = true;
+      known(true);
+    });
+
+    expect(await screen.findByText('directDelegate')).toBeInTheDocument();
   });
 
   it('lists the enabled agents after the off entry and routes the conversation to the chosen one', async () => {
@@ -128,7 +162,7 @@ describe('direct delegation to an external agent', () => {
     const user = userEvent.setup();
     render(<AgentConfigPanel />);
 
-    expect(screen.getByText('directDelegate')).toBeInTheDocument();
+    expect(await screen.findByText('directDelegate')).toBeInTheDocument();
     expect(await optionsOf(user, 'directDelegateOff')).toEqual(['directDelegateOff', 'claude']);
 
     await pick(user, 'directDelegateOff', 'claude');
@@ -149,6 +183,7 @@ describe('direct delegation to an external agent', () => {
     });
     const user = userEvent.setup();
     render(<AgentConfigPanel />);
+    await screen.findByText('directDelegate');
 
     await pick(user, 'claude', 'directDelegateOff');
 

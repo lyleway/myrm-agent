@@ -1,7 +1,8 @@
-"""E2EE middleware: an encrypted request body reaches the route as plaintext, through every layer below it.
+"""E2EE middleware, request side: a sealed request reaches the route as plaintext, through every layer below it.
 
 The app mirrors the production order, E2EE first, then a BaseHTTPMiddleware layer standing in for Auth /
-SessionIdle / HostAllowlist, then the text sanitizer, then the route. Sessions and ciphertext are real.
+SessionIdle / HostAllowlist, then the text sanitizer, then the route. Sessions and ciphertext are real; the
+responses the routes give are sealed on the way out (``test_e2ee_sealed_response.py`` covers that side).
 """
 
 from __future__ import annotations
@@ -9,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from urllib.parse import urlencode
 
 import pytest
 import pytest_asyncio
@@ -17,21 +17,12 @@ from fastapi import FastAPI, Request
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response, StreamingResponse
 
-from app.middleware.e2ee import E2EEMiddleware
+from app.middleware.e2ee import SESSION_UNKNOWN_CODE, E2EEMiddleware
 from app.middleware.max_body_size import MAX_REQUEST_BODY_BYTES, MaxBodySizeMiddleware
 from app.middleware.text_sanitizer_middleware import TextSanitizerMiddleware
-from app.remote_access.e2ee import (
-    E2EE_CONTENT_TYPE,
-    E2EE_PAIR_CIPHERTEXT_HEADER,
-    E2EE_PAIR_QUERY_PARAM,
-    E2EE_SESSION_HEADER,
-    E2EESession,
-    encrypt_utf8,
-    generate_keypair,
-    get_e2ee_session_store,
-    public_key_b64,
-)
+from app.remote_access.e2ee import E2EE_PAIR_CIPHERTEXT_HEADER, E2EE_SESSION_HEADER, FrameKind, get_e2ee_session_store
 from tests.support.asgi_exchange import AsgiExchange, run_to_completion
+from tests.support.e2ee_browser import E2EEBrowser
 
 _CHAT_PATH = "/api/v1/chats/c1"
 _STREAM_PATH = "/api/v1/agents/agent-stream"
@@ -80,147 +71,153 @@ def _build_app(stream_gate: asyncio.Event | None = None) -> FastAPI:
     return app
 
 
-class _Client:
-    """A mobile client with a real E2EE session against the daemon."""
-
-    def __init__(self, session: E2EESession, client_secret: bytes, daemon_public: bytes) -> None:
-        self.session = session
-        self._client_secret = client_secret
-        self._daemon_public = daemon_public
-
-    def encrypt(self, text: str) -> str:
-        return encrypt_utf8(secret_key=self._client_secret, peer_public_key=self._daemon_public, text=text)
-
-    def envelope(self, plain: dict[str, object]) -> bytes:
-        return json.dumps({"v": 1, "c": self.encrypt(json.dumps(plain))}).encode()
-
-    def headers(self, content_type: str = E2EE_CONTENT_TYPE) -> list[tuple[str, str]]:
-        return [("content-type", content_type), (E2EE_SESSION_HEADER, self.session.session_id)]
-
-
 @pytest_asyncio.fixture
-async def client() -> _Client:
-    client_public, client_secret = generate_keypair()
-    daemon_public, daemon_secret = generate_keypair()
-    session = await get_e2ee_session_store().create_from_hello(
-        client_public_key_b64=public_key_b64(client_public),
-        daemon_secret_key=daemon_secret,
+async def browser() -> E2EEBrowser:
+    return await E2EEBrowser.connect()
+
+
+async def _post(browser: E2EEBrowser, payload: object, spec_version: str = "2.4") -> dict[str, object]:
+    exchange = AsgiExchange(
+        _build_app(),
+        "POST",
+        _CHAT_PATH,
+        headers=browser.headers(),
+        body_chunks=(browser.body("POST", _CHAT_PATH, payload),),
+        spec_version=spec_version,
     )
-    return _Client(session, client_secret, daemon_public)
+    status, _, body = await run_to_completion(exchange)
+    assert status == 200
+    opened = browser.open_json("POST", _CHAT_PATH, body)
+    assert isinstance(opened, dict)
+    return opened
 
 
 # Uvicorn announces 2.3; a server that implements 2.4 is the other shape a route can meet.
 _SPEC_VERSIONS = pytest.mark.parametrize("spec_version", ["2.3", "2.4"])
 
 
-class TestEncryptedBodyReachesTheRoute:
+class TestSealedBodyReachesTheRoute:
     @_SPEC_VERSIONS
     @pytest.mark.asyncio
-    async def test_a_plain_route_reads_the_plaintext(self, client: _Client, spec_version: str) -> None:
-        exchange = AsgiExchange(
-            _build_app(),
-            "POST",
-            _CHAT_PATH,
-            headers=client.headers(),
-            body_chunks=(client.envelope(_PLAIN),),
-            spec_version=spec_version,
-        )
+    async def test_a_plain_route_reads_the_plaintext(self, browser: E2EEBrowser, spec_version: str) -> None:
+        seen = await _post(browser, _PLAIN, spec_version)
 
-        status, _, body = await run_to_completion(exchange)
-
-        assert status == 200
-        assert json.loads(body)["body"] == _PLAIN
+        assert seen["body"] == _PLAIN
 
     @_SPEC_VERSIONS
     @pytest.mark.asyncio
-    async def test_a_streaming_route_reads_the_plaintext_and_streams(self, client: _Client, spec_version: str) -> None:
+    async def test_a_streaming_route_reads_the_plaintext_and_streams(self, browser: E2EEBrowser, spec_version: str) -> None:
         exchange = AsgiExchange(
             _build_app(),
             "POST",
             _STREAM_PATH,
-            headers=client.headers(),
-            body_chunks=(client.envelope(_PLAIN),),
+            headers=browser.headers(),
+            body_chunks=(browser.body("POST", _STREAM_PATH, _PLAIN),),
             spec_version=spec_version,
         )
 
         status, _, body = await run_to_completion(exchange)
 
         assert status == 200
-        assert body == b"data: " + json.dumps(_PLAIN).encode() + b"\n\ndata: done\n\n"
+        assert browser.open_events("POST", _STREAM_PATH, body) == ["data: " + json.dumps(_PLAIN) + "\n\n", "data: done\n\n"]
 
     @pytest.mark.asyncio
-    async def test_the_envelope_may_also_arrive_as_plain_json(self, client: _Client) -> None:
+    async def test_the_envelope_is_opened_whatever_content_type_it_travels_under(self, browser: E2EEBrowser) -> None:
         exchange = AsgiExchange(
             _build_app(),
             "POST",
             _CHAT_PATH,
-            headers=client.headers("application/json"),
-            body_chunks=(client.envelope(_PLAIN),),
+            headers=browser.headers("application/json"),
+            body_chunks=(browser.body("POST", _CHAT_PATH, _PLAIN),),
         )
 
         _, _, body = await run_to_completion(exchange)
 
-        assert json.loads(body)["body"] == _PLAIN
+        assert browser.open_json("POST", _CHAT_PATH, body)["body"] == _PLAIN  # type: ignore[index]
 
     @pytest.mark.asyncio
-    async def test_a_body_that_arrives_in_pieces_is_decrypted_whole(self, client: _Client) -> None:
-        envelope = client.envelope({"message": "x" * 5000})
+    async def test_a_body_that_arrives_in_pieces_is_opened_whole(self, browser: E2EEBrowser) -> None:
+        envelope = browser.body("POST", _CHAT_PATH, {"message": "x" * 5000})
         pieces = (envelope[:100], envelope[100:2000], envelope[2000:])
-        exchange = AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=client.headers(), body_chunks=pieces)
+        exchange = AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=pieces)
 
         _, _, body = await run_to_completion(exchange)
 
-        assert json.loads(body)["body"] == {"message": "x" * 5000}
+        assert browser.open_json("POST", _CHAT_PATH, body)["body"] == {"message": "x" * 5000}  # type: ignore[index]
 
     @pytest.mark.asyncio
-    async def test_the_route_sees_headers_that_describe_the_plaintext(self, client: _Client) -> None:
+    async def test_the_route_sees_headers_that_describe_the_plaintext(self, browser: E2EEBrowser) -> None:
         exchange = AsgiExchange(
             _build_app(),
             "POST",
             _CHAT_PATH,
-            headers=[*client.headers(), ("content-length", "999")],
-            body_chunks=(client.envelope(_PLAIN),),
+            headers=[*browser.headers(), ("content-length", "999")],
+            body_chunks=(browser.body("POST", _CHAT_PATH, _PLAIN),),
         )
 
         _, _, body = await run_to_completion(exchange)
 
-        seen = json.loads(body)
-        assert seen["contentType"] == "application/json"
-        assert seen["contentLength"] == str(len(json.dumps(_PLAIN)))
+        seen = browser.open_json("POST", _CHAT_PATH, body)
+        assert seen["contentType"] == "application/json"  # type: ignore[index]
+        assert seen["contentLength"] == str(len(json.dumps(_PLAIN)))  # type: ignore[index]
 
     @pytest.mark.asyncio
-    async def test_the_route_knows_which_session_the_request_came_through(self, client: _Client) -> None:
-        exchange = AsgiExchange(
-            _build_app(), "POST", _CHAT_PATH, headers=client.headers(), body_chunks=(client.envelope(_PLAIN),)
-        )
+    async def test_the_route_knows_which_session_the_request_came_through(self, browser: E2EEBrowser) -> None:
+        seen = await _post(browser, _PLAIN)
 
-        _, _, body = await run_to_completion(exchange)
-
-        assert json.loads(body)["sessionId"] == client.session.session_id
+        assert seen["sessionId"] == browser.session_id
 
     @pytest.mark.asyncio
-    async def test_the_decrypted_text_still_goes_through_the_sanitizer(self, client: _Client) -> None:
+    async def test_the_opened_text_still_goes_through_the_sanitizer(self, browser: E2EEBrowser) -> None:
+        seen = await _post(browser, {"message": "a\x00b"})
+
+        assert seen["body"] == {"message": "ab"}
+
+    @pytest.mark.asyncio
+    async def test_any_path_of_an_e2ee_request_is_opened(self, browser: E2EEBrowser) -> None:
+        app = _build_app()
+
+        @app.post("/api/v1/unrelated")
+        async def _unrelated(request: Request) -> dict[str, object]:
+            return {"body": await request.json()}
+
         exchange = AsgiExchange(
-            _build_app(),
+            app,
             "POST",
-            _CHAT_PATH,
-            headers=client.headers(),
-            body_chunks=(client.envelope({"message": "a\x00b"}),),
+            "/api/v1/unrelated",
+            headers=browser.headers(),
+            body_chunks=(browser.body("POST", "/api/v1/unrelated", _PLAIN),),
         )
 
         _, _, body = await run_to_completion(exchange)
 
-        assert json.loads(body)["body"] == {"message": "ab"}
+        assert browser.open_json("POST", "/api/v1/unrelated", body) == {"body": _PLAIN}
+
+    @pytest.mark.asyncio
+    async def test_a_request_without_a_body_goes_through(self, browser: E2EEBrowser) -> None:
+        app = _build_app()
+
+        @app.post("/api/v1/chats/empty")
+        async def _empty(request: Request) -> dict[str, object]:
+            return {"length": len(await request.body())}
+
+        exchange = AsgiExchange(app, "POST", "/api/v1/chats/empty", headers=browser.headers(), body_chunks=(b"",))
+
+        status, _, body = await run_to_completion(exchange)
+
+        assert status == 200
+        assert browser.open_json("POST", "/api/v1/chats/empty", body) == {"length": 0}
 
 
 class TestTheReceiveChannelStaysHonest:
     @pytest.mark.asyncio
-    async def test_the_client_disconnect_stops_a_running_stream(self, client: _Client) -> None:
+    async def test_the_client_disconnect_stops_a_running_stream(self, browser: E2EEBrowser) -> None:
         """A phone that drops an SSE connection must stop the work behind it: the disconnect has to get through."""
         app = _build_app()
         stopped = asyncio.Event()
+        path = "/api/v1/chats/watch-stream"
 
-        @app.post("/api/v1/chats/watch-stream")
+        @app.post(path)
         async def _watch_stream(request: Request) -> StreamingResponse:
             await request.body()
 
@@ -234,17 +231,13 @@ class TestTheReceiveChannelStaysHonest:
             return StreamingResponse(chunks(), media_type="text/event-stream")
 
         exchange = AsgiExchange(
-            app,
-            "POST",
-            "/api/v1/chats/watch-stream",
-            headers=client.headers(),
-            body_chunks=(client.envelope(_PLAIN),),
-            spec_version="2.3",
+            app, "POST", path, headers=browser.headers(), body_chunks=(browser.body("POST", path, _PLAIN),), spec_version="2.3"
         )
         exchange.start()
         try:
             assert (await exchange.next_message())["type"] == "http.response.start"
-            assert (await exchange.next_message())["body"] == b"data: first\n\n"
+            first = await exchange.next_message()
+            assert browser.open_events("POST", path, first["body"]) == ["data: first\n\n"]
             exchange.disconnect()
             await asyncio.wait_for(stopped.wait(), timeout=5)
             await exchange.finish()
@@ -254,17 +247,21 @@ class TestTheReceiveChannelStaysHonest:
         assert exchange.app_error is None
 
     @pytest.mark.asyncio
-    async def test_a_stream_reaches_the_client_before_the_route_is_done(self, client: _Client) -> None:
+    async def test_a_stream_reaches_the_client_before_the_route_is_done(self, browser: E2EEBrowser) -> None:
         gate = asyncio.Event()
         exchange = AsgiExchange(
-            _build_app(gate), "POST", _STREAM_PATH, headers=client.headers(), body_chunks=(client.envelope(_PLAIN),)
+            _build_app(gate),
+            "POST",
+            _STREAM_PATH,
+            headers=browser.headers(),
+            body_chunks=(browser.body("POST", _STREAM_PATH, _PLAIN),),
         )
         exchange.start()
         try:
             assert (await exchange.next_message())["type"] == "http.response.start"
             first = await exchange.next_message()
 
-            assert first["body"] == b"data: " + json.dumps(_PLAIN).encode() + b"\n\n"
+            assert browser.open_events("POST", _STREAM_PATH, first["body"]) == ["data: " + json.dumps(_PLAIN) + "\n\n"]
             assert first["more_body"] is True
             gate.set()
             await exchange.finish()
@@ -272,11 +269,18 @@ class TestTheReceiveChannelStaysHonest:
             await exchange.cancel()
 
     @pytest.mark.asyncio
-    async def test_a_client_that_drops_mid_body_is_left_to_the_layer_that_answers_for_disconnects(self, client: _Client) -> None:
+    async def test_a_client_that_drops_mid_body_is_left_to_the_layer_that_answers_for_disconnects(
+        self, browser: E2EEBrowser
+    ) -> None:
         app = _build_app()
         app.add_middleware(MaxBodySizeMiddleware, max_size=MAX_REQUEST_BODY_BYTES)
         exchange = AsgiExchange(
-            app, "POST", _CHAT_PATH, headers=client.headers(), body_chunks=(client.envelope(_PLAIN)[:50],), truncated=True
+            app,
+            "POST",
+            _CHAT_PATH,
+            headers=browser.headers(),
+            body_chunks=(browser.body("POST", _CHAT_PATH, _PLAIN)[:50],),
+            truncated=True,
         )
 
         exchange.start()
@@ -286,13 +290,13 @@ class TestTheReceiveChannelStaysHonest:
         assert exchange.drain() == []
 
 
-class TestWhatTheMiddlewareDoesNotTouch:
+class TestWhatTheMiddlewareRefuses:
     @pytest.mark.asyncio
-    async def test_a_forged_envelope_is_refused_and_never_reaches_the_route(self, client: _Client) -> None:
-        envelope = json.loads(client.envelope(_PLAIN))
+    async def test_a_forged_envelope_never_reaches_the_route(self, browser: E2EEBrowser) -> None:
+        envelope = json.loads(browser.body("POST", _CHAT_PATH, _PLAIN))
         envelope["c"] = envelope["c"][:-4] + "AAAA"
         exchange = AsgiExchange(
-            _build_app(), "POST", _CHAT_PATH, headers=client.headers(), body_chunks=(json.dumps(envelope).encode(),)
+            _build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=(json.dumps(envelope).encode(),)
         )
 
         status, _, body = await run_to_completion(exchange)
@@ -300,107 +304,197 @@ class TestWhatTheMiddlewareDoesNotTouch:
         assert status == 400
         assert json.loads(body) == {"detail": "E2EE decrypt failed"}
 
+    @pytest.mark.parametrize("body", [b'{"v": 2}', b'{"v": 1, "c": "AAAA"}', b"not json", b'["c"]'])
     @pytest.mark.asyncio
-    async def test_a_body_that_is_not_an_envelope_is_refused(self, client: _Client) -> None:
-        exchange = AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=client.headers(), body_chunks=(b'{"v": 1}',))
+    async def test_a_body_that_is_not_an_envelope_of_this_version_is_refused(self, browser: E2EEBrowser, body: bytes) -> None:
+        exchange = AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=(body,))
 
         status, _, _ = await run_to_completion(exchange)
 
         assert status == 400
 
     @pytest.mark.asyncio
-    async def test_an_unknown_session_passes_through_untouched(self, client: _Client) -> None:
-        body = client.envelope(_PLAIN)
+    async def test_plaintext_json_on_an_e2ee_session_is_refused_not_passed_on(self, browser: E2EEBrowser) -> None:
+        """An E2EE session carries nothing in the clear: a plain body would let a downgrade through unnoticed."""
         exchange = AsgiExchange(
             _build_app(),
             "POST",
             _CHAT_PATH,
-            headers=[("content-type", E2EE_CONTENT_TYPE), (E2EE_SESSION_HEADER, "no-such-session")],
-            body_chunks=(body,),
-        )
-
-        _, _, response = await run_to_completion(exchange)
-
-        assert json.loads(response)["body"] == json.loads(body)
-
-    @pytest.mark.asyncio
-    async def test_a_path_that_is_not_mobile_control_is_untouched(self, client: _Client) -> None:
-        app = _build_app()
-
-        @app.post("/api/v1/unrelated")
-        async def _unrelated(request: Request) -> dict[str, object]:
-            return {"body": await request.json()}
-
-        body = client.envelope(_PLAIN)
-        exchange = AsgiExchange(app, "POST", "/api/v1/unrelated", headers=client.headers(), body_chunks=(body,))
-
-        _, _, response = await run_to_completion(exchange)
-
-        assert json.loads(response)["body"] == json.loads(body)
-
-    @pytest.mark.asyncio
-    async def test_plain_json_that_is_not_an_envelope_is_left_alone(self, client: _Client) -> None:
-        exchange = AsgiExchange(
-            _build_app(),
-            "POST",
-            _CHAT_PATH,
-            headers=client.headers("application/json"),
+            headers=browser.headers("application/json"),
             body_chunks=(json.dumps(_PLAIN).encode(),),
         )
 
-        _, _, body = await run_to_completion(exchange)
+        status, _, _ = await run_to_completion(exchange)
 
-        assert json.loads(body)["body"] == _PLAIN
+        assert status == 400
 
     @pytest.mark.asyncio
-    async def test_a_request_without_a_body_goes_through(self, client: _Client) -> None:
+    async def test_an_unknown_session_is_answered_409_before_any_handler_runs(self, browser: E2EEBrowser) -> None:
+        reached: list[str] = []
         app = _build_app()
 
-        @app.post("/api/v1/chats/empty")
-        async def _empty(request: Request) -> dict[str, object]:
-            return {"length": len(await request.body())}
+        @app.post("/api/v1/chats/tripwire")
+        async def _tripwire() -> dict[str, object]:
+            reached.append("handler")
+            return {}
 
-        exchange = AsgiExchange(app, "POST", "/api/v1/chats/empty", headers=client.headers(), body_chunks=(b"",))
+        exchange = AsgiExchange(
+            app,
+            "POST",
+            "/api/v1/chats/tripwire",
+            headers=[("content-type", "application/e2ee+json"), (E2EE_SESSION_HEADER, "no-such-session")],
+            body_chunks=(browser.body("POST", "/api/v1/chats/tripwire", _PLAIN),),
+        )
 
-        status, _, body = await run_to_completion(exchange)
+        status, headers, body = await run_to_completion(exchange)
+
+        assert status == 409
+        assert json.loads(body)["code"] == SESSION_UNKNOWN_CODE
+        assert headers["cache-control"] == "no-store"
+        assert reached == []
+
+    @pytest.mark.asyncio
+    async def test_a_request_without_a_session_header_is_not_touched(self) -> None:
+        exchange = AsgiExchange(
+            _build_app(),
+            "POST",
+            _CHAT_PATH,
+            headers=[("content-type", "application/json")],
+            body_chunks=(json.dumps(_PLAIN).encode(),),
+        )
+
+        status, headers, body = await run_to_completion(exchange)
 
         assert status == 200
-        assert json.loads(body) == {"length": 0}
+        assert json.loads(body)["body"] == _PLAIN
+        assert headers["content-type"] == "application/json"
+
+
+class TestWhatAFrameIsBoundTo:
+    """A frame opens only for the request it was sealed for, as the kind it was sealed as, and once."""
+
+    @pytest.mark.asyncio
+    async def test_a_captured_request_cannot_be_replayed(self, browser: E2EEBrowser) -> None:
+        envelope = browser.body("POST", _CHAT_PATH, _PLAIN)
+
+        first = await run_to_completion(
+            AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=(envelope,))
+        )
+        replay = await run_to_completion(
+            AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=(envelope,))
+        )
+
+        assert first[0] == 200
+        assert replay[0] == 400
+
+    @pytest.mark.asyncio
+    async def test_a_request_sealed_for_one_path_is_refused_on_another(self, browser: E2EEBrowser) -> None:
+        envelope = browser.body("POST", _CHAT_PATH, _PLAIN)
+
+        status, _, _ = await run_to_completion(
+            AsgiExchange(_build_app(), "POST", _STREAM_PATH, headers=browser.headers(), body_chunks=(envelope,))
+        )
+
+        assert status == 400
+
+    @pytest.mark.asyncio
+    async def test_a_request_sealed_for_one_method_is_refused_under_another(self, browser: E2EEBrowser) -> None:
+        app = _build_app()
+
+        @app.put(_CHAT_PATH)
+        async def _put(request: Request) -> dict[str, object]:
+            return await request.json()
+
+        status, _, _ = await run_to_completion(
+            AsgiExchange(
+                app, "PUT", _CHAT_PATH, headers=browser.headers(), body_chunks=(browser.body("POST", _CHAT_PATH, _PLAIN),)
+            )
+        )
+
+        assert status == 400
+
+    @pytest.mark.asyncio
+    async def test_a_pair_token_frame_is_not_accepted_as_a_body(self, browser: E2EEBrowser) -> None:
+        frame = browser.seal(FrameKind.PAIR, "POST", _CHAT_PATH, json.dumps(_PLAIN).encode())
+
+        status, _, _ = await run_to_completion(
+            AsgiExchange(_build_app(), "POST", _CHAT_PATH, headers=browser.headers(), body_chunks=(browser.envelope(frame),))
+        )
+
+        assert status == 400
+
+    @pytest.mark.asyncio
+    async def test_a_frame_of_another_session_is_refused(self, browser: E2EEBrowser) -> None:
+        other = await E2EEBrowser.connect()
+
+        status, _, _ = await run_to_completion(
+            AsgiExchange(
+                _build_app(),
+                "POST",
+                _CHAT_PATH,
+                headers=browser.headers(),
+                body_chunks=(other.body("POST", _CHAT_PATH, _PLAIN),),
+            )
+        )
+
+        assert status == 400
 
 
 class TestPairToken:
-    @pytest.mark.parametrize("carrier", ["header", "query"])
     @pytest.mark.asyncio
-    async def test_the_pair_token_is_decrypted_for_the_layers_below(self, client: _Client, carrier: str) -> None:
-        cipher = client.encrypt("pair-token-123")
-        if carrier == "header":
-            exchange = AsgiExchange(
-                _build_app(),
-                "GET",
-                _CHAT_PATH,
-                headers=[(E2EE_SESSION_HEADER, client.session.session_id), (E2EE_PAIR_CIPHERTEXT_HEADER, cipher)],
-            )
-        else:
-            exchange = AsgiExchange(
-                _build_app(),
-                "GET",
-                _CHAT_PATH,
-                headers=[(E2EE_SESSION_HEADER, client.session.session_id)],
-                query_string=urlencode({E2EE_PAIR_QUERY_PARAM: cipher}).encode(),
-            )
-
-        status, _, body = await run_to_completion(exchange)
-
-        assert status == 200
-        assert json.loads(body) == {"pairToken": "pair-token-123"}
-
-    @pytest.mark.asyncio
-    async def test_a_forged_pair_token_is_refused(self, client: _Client) -> None:
+    async def test_the_pair_token_is_opened_for_the_layers_below(self, browser: E2EEBrowser) -> None:
         exchange = AsgiExchange(
             _build_app(),
             "GET",
             _CHAT_PATH,
-            headers=[(E2EE_SESSION_HEADER, client.session.session_id), (E2EE_PAIR_CIPHERTEXT_HEADER, "not-a-ciphertext")],
+            headers=[
+                (E2EE_SESSION_HEADER, browser.session_id),
+                (E2EE_PAIR_CIPHERTEXT_HEADER, browser.pair_header("GET", _CHAT_PATH, "pair-token-123")),
+            ],
+        )
+
+        status, _, body = await run_to_completion(exchange)
+
+        assert status == 200
+        assert browser.open_json("GET", _CHAT_PATH, body) == {"pairToken": "pair-token-123"}
+
+    @pytest.mark.asyncio
+    async def test_a_pair_token_in_the_query_string_is_not_read(self, browser: E2EEBrowser) -> None:
+        exchange = AsgiExchange(
+            _build_app(),
+            "GET",
+            _CHAT_PATH,
+            headers=[(E2EE_SESSION_HEADER, browser.session_id)],
+            query_string=b"e2ee_pair=" + browser.pair_header("GET", _CHAT_PATH, "pair-token-123").encode(),
+        )
+
+        _, _, body = await run_to_completion(exchange)
+
+        assert browser.open_json("GET", _CHAT_PATH, body) == {"pairToken": None}
+
+    @pytest.mark.asyncio
+    async def test_a_forged_pair_token_is_refused(self, browser: E2EEBrowser) -> None:
+        exchange = AsgiExchange(
+            _build_app(),
+            "GET",
+            _CHAT_PATH,
+            headers=[(E2EE_SESSION_HEADER, browser.session_id), (E2EE_PAIR_CIPHERTEXT_HEADER, "not-a-ciphertext")],
+        )
+
+        status, _, _ = await run_to_completion(exchange)
+
+        assert status == 400
+
+    @pytest.mark.asyncio
+    async def test_a_pair_token_sealed_for_another_path_is_refused(self, browser: E2EEBrowser) -> None:
+        exchange = AsgiExchange(
+            _build_app(),
+            "GET",
+            _CHAT_PATH,
+            headers=[
+                (E2EE_SESSION_HEADER, browser.session_id),
+                (E2EE_PAIR_CIPHERTEXT_HEADER, browser.pair_header("GET", "/api/v1/chats/other", "pair-token-123")),
+            ],
         )
 
         status, _, _ = await run_to_completion(exchange)
@@ -410,16 +504,13 @@ class TestPairToken:
 
 class TestSession:
     @pytest.mark.asyncio
-    async def test_a_served_request_extends_the_session(self, client: _Client) -> None:
+    async def test_a_served_request_extends_the_session(self, browser: E2EEBrowser) -> None:
         store = get_e2ee_session_store()
-        before = (await store.get(client.session.session_id)).expires_at  # type: ignore[union-attr]
+        before = (await store.get(browser.session_id)).expires_at  # type: ignore[union-attr]
         await asyncio.sleep(0.01)
-        exchange = AsgiExchange(
-            _build_app(), "POST", _CHAT_PATH, headers=client.headers(), body_chunks=(client.envelope(_PLAIN),)
-        )
 
-        await run_to_completion(exchange)
+        await _post(browser, _PLAIN)
 
-        refreshed = await store.get(client.session.session_id)
+        refreshed = await store.get(browser.session_id)
         assert refreshed is not None
         assert refreshed.expires_at > before

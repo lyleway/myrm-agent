@@ -4,8 +4,8 @@ import { buildBuiltinActions } from '@/store/builtinActions';
 describe('buildBuiltinActions', () => {
   const actions = buildBuiltinActions();
 
-  it('returns 18 builtin actions', () => {
-    expect(actions).toHaveLength(18);
+  it('returns 19 builtin actions', () => {
+    expect(actions).toHaveLength(19);
   });
 
   it('all actions have required fields', () => {
@@ -31,6 +31,7 @@ describe('buildBuiltinActions', () => {
     expect(actions.find((a) => a.name === 'stop')?.aliases).toEqual(['cancel', 'abort']);
     expect(actions.find((a) => a.name === 'model')?.aliases).toEqual(['switch-model']);
     expect(actions.find((a) => a.name === 'fork')?.aliases).toEqual(['branch']);
+    expect(actions.find((a) => a.name === 'sandbox')?.aliases).toEqual(['worktree']);
 
     const loop = actions.find((a) => a.name === 'loop');
     expect(loop?.argsHint).toBe('[--interval <time>] [--times <N>] [--until <cond>] <prompt> | status | stop');
@@ -49,8 +50,9 @@ describe('buildBuiltinActions', () => {
     expect(reviewWeek?.aliases).toEqual(['week-review', 'weekly-digest', 'extract-blockers']);
   });
 
-  it('focus action has no argsHint (no arguments)', () => {
+  it('focus and sandbox actions have no argsHint (no arguments)', () => {
     expect(actions.find((a) => a.name === 'focus')?.argsHint).toBeUndefined();
+    expect(actions.find((a) => a.name === 'sandbox')?.argsHint).toBeUndefined();
   });
 
   it('all action ids are unique', () => {
@@ -76,6 +78,7 @@ describe('buildBuiltinActions', () => {
         'model',
         'learn',
         'fork',
+        'sandbox',
         'goal',
         'loop',
         'pet',

@@ -6,6 +6,7 @@
 - app.services.kanban.task_runner.outcomes::resolve_run_outcome, APPROVAL_NEEDED_BLOCK_REASON, PERSON_APPROVAL_NEEDED_BLOCK_REASON, TAKEOVER_NEEDED_BLOCK_REASON (POS: the verdict on a finished run)
 - myrm_agent_harness KanbanDispatcher + InMemoryKanbanStore (POS: the scheduler that retried such a run before it was blocked)
 - tests.support.kanban_run_pauses (POS: the pause events, built exactly as a paused run emits them)
+- tests.support.kanban_real_agent_run (POS: the run entry with its inputs fixed, and the real agent run with only what it reads replaced)
 
 [OUTPUT]
 Pins the path of one task: its stream ends on an approval, on an approval only the user may answer, or on a browser step
@@ -20,8 +21,7 @@ tests/services/kanban/test_task_runner_approval_stop.py
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import AsyncIterator, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -40,7 +40,6 @@ from myrm_agent_harness.toolkits.kanban.types import (
     TaskStatus,
 )
 
-from app.core.types import ModelConfig
 from app.services.kanban.task_runner import KanbanTaskRunner
 from app.services.kanban.task_runner.outcomes import (
     APPROVAL_NEEDED_BLOCK_REASON,
@@ -50,6 +49,7 @@ from app.services.kanban.task_runner.outcomes import (
     resolve_run_outcome,
 )
 from app.services.kanban.task_runner.stream import _StreamAccumulator
+from tests.support.kanban_real_agent_run import real_agent_run, run_surfaces
 from tests.support.kanban_run_pauses import (
     BROWSER_TAKEOVER,
     HELD_APPROVAL,
@@ -59,7 +59,6 @@ from tests.support.kanban_run_pauses import (
     TOOL_APPROVAL,
 )
 
-_RUNNER = "app.services.kanban.task_runner.runner"
 BOARD_ID = "b1"
 WAIT_SECONDS = 20
 
@@ -203,44 +202,6 @@ def _agent_streaming(events: list[dict[str, object]], result: tuple[bool, str]) 
     return AsyncMock(side_effect=execute)
 
 
-@contextmanager
-def _run_surfaces(runner: KanbanTaskRunner, execute_agent: AsyncMock | None = None) -> Iterator[None]:
-    """The run entry with its inputs fixed; ``execute_agent`` stands in for the whole agent run when given."""
-    with ExitStack() as stack:
-        stack.enter_context(patch(f"{_RUNNER}.build_task_context", new=AsyncMock(return_value="context")))
-        stack.enter_context(patch(f"{_RUNNER}.resolve_agent_profile", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch(f"{_RUNNER}.resolve_workspace", new=AsyncMock(return_value=None)))
-        stack.enter_context(patch(f"{_RUNNER}.build_multimodal_query", new=AsyncMock(return_value="query")))
-        if execute_agent is not None:
-            stack.enter_context(patch.object(runner, "_execute_agent", execute_agent))
-        yield
-
-
-@contextmanager
-def _real_agent_run(runner: KanbanTaskRunner, stream: Callable[..., AsyncIterator[dict[str, object]]]) -> Iterator[None]:
-    """The real agent run: only what it reads (configuration, model, the agent and its event stream) is replaced."""
-    model_cfg = ModelConfig(model="test-model", api_key="test-key")
-    configs = MagicMock()
-    configs.retrieval_dict = {}
-    configs.providers_dict = {"providers": []}
-    configs.security_config_dict = {}
-    configs.search_cfg = {"searchService": "tavily"}
-    configs.search_is_user_configured = False
-    settings = MagicMock()
-    settings.database.event_log_dir = "/tmp/kanban-approval-stop-test"
-    settings.event_log_max_jsonl_line_bytes = 1024
-    with ExitStack() as stack:
-        stack.enter_context(_run_surfaces(runner))
-        stack.enter_context(patch("app.ai_agents.agents.AgentFactory.create_general_agent", return_value=AsyncMock()))
-        stack.enter_context(patch("app.core.channel_bridge.config_loader.load_user_configs", new=AsyncMock(return_value=configs)))
-        stack.enter_context(patch("app.core.channel_bridge.model_resolver.resolve_model_config", return_value=model_cfg))
-        stack.enter_context(patch("app.core.channel_bridge.model_resolver.enrich_model_capabilities", return_value=model_cfg))
-        stack.enter_context(patch("app.core.channel_bridge.model_resolver.enrich_model_context_window", return_value=model_cfg))
-        stack.enter_context(patch("app.services.agent.swarm_fission_resume.stream_with_swarm_fission_resume", new=stream))
-        stack.enter_context(patch("app.config.settings.get_settings", return_value=settings))
-        yield
-
-
 async def _seeded_store(task: KanbanTask) -> InMemoryKanbanStore:
     store = InMemoryKanbanStore()
     await store.save_board(
@@ -263,7 +224,7 @@ class TestRun:
     ) -> None:
         runner = KanbanTaskRunner(await _seeded_store(_task()))
 
-        with _run_surfaces(runner, _agent_streaming([pause], agent_result)):
+        with run_surfaces(runner, _agent_streaming([pause], agent_result)):
             outcome = await runner.run(_task())
 
         assert isinstance(outcome, TaskExecutionResult)
@@ -274,7 +235,7 @@ class TestRun:
         runner = KanbanTaskRunner(await _seeded_store(_task(goal_mode=True)))
 
         with (
-            _run_surfaces(runner, _agent_streaming([TOOL_APPROVAL], (True, "partial"))),
+            run_surfaces(runner, _agent_streaming([TOOL_APPROVAL], (True, "partial"))),
             patch.object(runner, "_setup_goal_provider", new=AsyncMock(return_value=MagicMock())),
             patch.object(runner, "_map_goal_outcome", new=AsyncMock(side_effect=lambda _t, _p, result: result)),
         ):
@@ -294,7 +255,7 @@ class TestRun:
     async def test_a_failure_stays_a_failure(self, events: list[dict[str, object]], result: tuple[bool, str]) -> None:
         runner = KanbanTaskRunner(await _seeded_store(_task()))
 
-        with _run_surfaces(runner, _agent_streaming(events, result)):
+        with run_surfaces(runner, _agent_streaming(events, result)):
             outcome = await runner.run(_task())
 
         assert outcome == result
@@ -303,9 +264,9 @@ class TestRun:
     async def test_every_run_reads_its_own_stream(self) -> None:
         runner = KanbanTaskRunner(await _seeded_store(_task()))
 
-        with _run_surfaces(runner, _agent_streaming([TOOL_APPROVAL], (True, "partial"))):
+        with run_surfaces(runner, _agent_streaming([TOOL_APPROVAL], (True, "partial"))):
             first = await runner.run(_task())
-        with _run_surfaces(runner, _agent_streaming([], (True, "done without kanban_complete"))):
+        with run_surfaces(runner, _agent_streaming([], (True, "done without kanban_complete"))):
             second = await runner.run(_task())
 
         assert isinstance(first, TaskExecutionResult)
@@ -327,7 +288,7 @@ class TestRealAgentRun:
 
         runner = KanbanTaskRunner(await _seeded_store(_task()))
 
-        with _real_agent_run(runner, stream):
+        with real_agent_run(runner, stream):
             outcome = await runner.run(_task())
 
         assert isinstance(outcome, TaskExecutionResult)
@@ -341,7 +302,7 @@ class TestRealAgentRun:
 
         runner = KanbanTaskRunner(await _seeded_store(_task()))
 
-        with _real_agent_run(runner, stream):
+        with real_agent_run(runner, stream):
             outcome = await runner.run(_task())
 
         assert outcome == (False, PROTOCOL_VIOLATION_MSG)
@@ -365,7 +326,7 @@ async def test_the_dispatcher_holds_the_task_for_the_user_without_retrying_it() 
     assert board is not None
     dispatcher = KanbanDispatcher(store, runner, board)
 
-    with _run_surfaces(runner, execute_agent):
+    with run_surfaces(runner, execute_agent):
         await dispatcher.start()
         try:
             await _until(store, lambda task: task.status in (TaskStatus.BLOCKED, TaskStatus.FAILED))

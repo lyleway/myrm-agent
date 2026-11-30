@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -11,6 +12,7 @@ from myrm_agent_harness.toolkits.acp.acp_agent_tools import _run_turn_and_collec
 from myrm_agent_harness.toolkits.acp.delegate_report import STOP_NOTES
 from myrm_agent_harness.toolkits.acp.types import (
     MCP_NOT_ATTACHED_STATUS,
+    ROOTS_NOT_ATTACHED_STATUS,
     AcpError,
     AcpErrorCode,
     ContinuityStatus,
@@ -19,6 +21,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     StopReason,
     create_event,
     mcp_not_attached_event,
+    roots_not_attached_event,
 )
 
 _TOOLS = "myrm_agent_harness.toolkits.acp.acp_agent_tools"
@@ -44,7 +47,7 @@ class TestNativeTurnLimit:
         """One Claude turn can run several tool calls, so counting them would cut it off before its own limit."""
         pool = _pool("claude", max_turns=2)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             for tool in ("Read", "Grep", "Bash"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="finished")
@@ -61,7 +64,7 @@ class TestNativeTurnLimit:
     async def test_the_cli_own_turn_limit_ends_the_delegation_with_the_work_it_did(self) -> None:
         pool = _pool("claude", max_turns=7)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="partial findings")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason=StopReason.MAX_TURN_REQUESTS)
 
@@ -75,7 +78,7 @@ class TestNativeTurnLimit:
     async def test_a_cli_without_a_limit_of_its_own_is_still_counted(self) -> None:
         pool = _pool("gemini", max_turns=2)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             for tool in ("a", "b", "c"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
@@ -92,7 +95,7 @@ class TestNativeTurnLimit:
         pool = _pool("claude")
         pool.get_config = MagicMock(return_value=config)
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             for tool in ("a", "b", "c"):
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name=tool)
 
@@ -105,7 +108,7 @@ class TestNativeTurnLimit:
 class TestAnAgentThatEndsItsTurnEarly:
     @staticmethod
     def _ending_with(reason: str | None):
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="the first half")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason=reason)
 
@@ -166,7 +169,7 @@ class TestStopping:
     async def test_a_cancelled_delegation_event_is_a_stop_not_a_failure(self) -> None:
         pool = _pool("claude")
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="so far")
             yield _error(session_id, AcpErrorCode.CANCELLED)
 
@@ -189,7 +192,7 @@ class TestStopping:
 
         token = Token()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             await released.wait()
             yield _error(session_id, AcpErrorCode.CANCELLED)
 
@@ -214,7 +217,7 @@ class TestStopping:
         pool = _pool("codex", max_turns=1)
         closed = asyncio.Event()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             try:
                 yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="a")
                 yield create_event(RuntimeEventType.TEXT_DELTA, session_id, content="never read")
@@ -237,7 +240,7 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="Bash", summary="npm test")
             yield create_event(RuntimeEventType.TOOL_START, session_id, tool_name="Read", summary="")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
@@ -257,7 +260,7 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=status)
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -276,12 +279,52 @@ class TestProgressSteps:
         ]
 
     @pytest.mark.asyncio
+    async def test_folders_an_agent_was_not_given_are_a_finished_step_without_text(self) -> None:
+        """Which folders were left out is the host's to word; the user is told only that the agent worked without them."""
+        pool = _pool("claude")
+        sink = AsyncMock()
+
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+            yield roots_not_attached_event(session_id, 2)
+            yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
+
+        pool.run_turn = stream
+        with patch(f"{_TOOLS}.get_tool_progress_sink", return_value=sink):
+            await _run_turn_and_collect(pool, "agent", "task", workspace=_WORKSPACE, mode="persistent")
+
+        assert self._emitted(sink) == [
+            {
+                "type": "tasks_steps",
+                "step_key": f"delegation_agent_{ROOTS_NOT_ATTACHED_STATUS}",
+                "tool_name": "delegate:agent",
+                "status": "completed",
+                "data": [],
+            }
+        ]
+
+    @pytest.mark.asyncio
+    async def test_the_folders_of_the_tool_reach_the_pool_with_the_turn(self) -> None:
+        pool = _pool("claude")
+        seen: list[Sequence[str]] = []
+
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
+            seen.append(roots)
+            yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
+
+        pool.run_turn = stream
+        await _run_turn_and_collect(
+            pool, "agent", "task", workspace=_WORKSPACE, roots=["/work/second"], mode="persistent"
+        )
+
+        assert seen == [["/work/second"]]
+
+    @pytest.mark.asyncio
     async def test_servers_an_agent_was_not_given_are_a_finished_step_without_text(self) -> None:
         """The host's servers are not named to the user: which ones are left out is the host's to word."""
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield mcp_not_attached_event(session_id, ["memory"])
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -304,7 +347,7 @@ class TestProgressSteps:
         pool = _pool("claude")
         sink = AsyncMock()
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting")
             yield create_event(RuntimeEventType.DONE, session_id, stop_reason="end_turn")
 
@@ -327,7 +370,7 @@ class TestErrors:
     async def test_a_real_error_still_fails_the_delegation_with_its_retry_hint(self) -> None:
         pool = _pool("claude")
 
-        async def stream(name, task, session_id, *, workspace, mode="persistent", permissions=None):
+        async def stream(name, task, session_id, *, workspace, mode="persistent", roots=(), permissions=None):
             yield create_event(
                 RuntimeEventType.ERROR,
                 session_id,

@@ -65,24 +65,22 @@ class TestWithinBudget:
         assert plan.visible_text == expected
         assert plan.stored_text is None
         assert plan.read_ranges == ()
-        assert plan.raw_chars == len(expected)
-        assert plan.truncated is False
 
     def test_budget_grows_with_the_page_count_up_to_five(self) -> None:
         five_pages = plan_full_content(make_pages(["x" * 2700] * 5))
         four_pages = plan_full_content(make_pages(["x" * 3100] * 4))
         seven_pages = plan_full_content(make_pages(["x" * 2300] * 7))
 
-        assert five_pages.truncated is False
-        assert four_pages.truncated is True
-        assert seven_pages.truncated is True
+        assert five_pages.stored_text is None
+        assert four_pages.stored_text is not None
+        assert seven_pages.stored_text is not None
         assert len(seven_pages.visible_text) <= 15_000
 
     def test_normalizing_newlines_alone_can_bring_the_text_within_budget(self) -> None:
         body = "x\r\n" * 4000
         plan = plan_full_content(make_pages([body]))
 
-        assert plan.truncated is False
+        assert plan.stored_text is None
         assert "\r" not in plan.visible_text
         assert plan.visible_text.count("\n") == 4000 + 4
 
@@ -91,7 +89,7 @@ class TestSharedBudget:
     def test_every_long_page_stays_visible_at_both_ends(self) -> None:
         plan = plan_full_content(make_pages([numbered_body(i, 400) for i in (1, 2, 3)]))
 
-        assert plan.truncated is True
+        assert plan.stored_text is not None
         assert len(plan.visible_text) <= 12_000
         for page in (1, 2, 3):
             assert f"P{page}-00000" in plan.visible_text
@@ -196,7 +194,6 @@ class TestOmittedLineRanges:
         assert plan.stored_text is not None
         for body in bodies:
             assert body in plan.stored_text
-        assert plan.raw_chars == len(plan.stored_text)
 
     def test_random_layouts_keep_every_invariant(self) -> None:
         rng = random.Random(20261104)
@@ -265,7 +262,7 @@ class TestFailures:
             "[web_fetch]: Could not retrieve content from:\n- https://bad.test/a\n- https://bad.test/b\n\n"
         )
         assert plan.stored_text is None
-        assert plan.raw_chars == len("【1】 URL: https://site1.test/page\n\nbody\n\n")
+        assert plan.visible_text.startswith("【1】 URL: https://site1.test/page\n\nbody\n\n[web_fetch]: Could not")
 
     def test_failed_urls_are_cleaned_deduplicated_and_capped(self) -> None:
         nasty = "https://bad.test/\x1b[31m\nINJECTED\u00a0line" + "z" * 500
@@ -386,7 +383,7 @@ class TestDegenerateInputs:
         pages = [FetchedPage(f"https://site{i}.test/" + "p" * 4000, "", numbered_body(i, 400)) for i in range(1, 6)]
         plan = plan_full_content(pages)
 
-        assert plan.truncated is True
+        assert plan.stored_text is not None
         for read_range in plan.read_ranges:
             assert f"{read_range.label} URL: https://site" in plan.visible_text
 
@@ -394,4 +391,4 @@ class TestDegenerateInputs:
         plan = plan_full_content([])
 
         assert plan.visible_text == ""
-        assert plan.truncated is False
+        assert plan.stored_text is None

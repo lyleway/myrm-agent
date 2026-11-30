@@ -89,7 +89,9 @@ describe('ProgressSteps delegated external agent steps', () => {
 
   it.each([
     'session_expired',
+    'history_relayed',
     'images_not_sent',
+    'roots_not_attached',
     'mcp_not_attached',
     'mcp_not_connected',
     'turn_limit',

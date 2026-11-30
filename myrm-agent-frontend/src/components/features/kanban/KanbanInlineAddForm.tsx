@@ -7,6 +7,9 @@
  *
  * [INPUT]
  * - @/services/agent::AgentListItem (POS: Agent list for the assignment dropdown.)
+ * - ./KanbanExecutorFields (POS: who runs the task: the built-in worker or an external agent.)
+ * - ./KanbanRepoFields (POS: where the task works: working folder, branch and further repositories.)
+ * - ./KanbanAttachmentField, ./useKanbanAttachmentUpload (POS: attaching files by picking or pasting them.)
  *
  * [OUTPUT]
  * - Default export <KanbanInlineAddForm /> — controlled inline form.
@@ -16,26 +19,16 @@
  * truth for create-task UX so both columns stay in visual lockstep.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { toast } from 'sonner';
-import { Paperclip, X } from 'lucide-react';
 import type { KanbanTask } from '@/services/kanban';
 import type { AgentListItem } from '@/services/agent';
 import { TIMEOUT_PRESETS } from './kanban-styles';
+import KanbanAttachmentField from './KanbanAttachmentField';
+import KanbanExecutorFields, { type KanbanModelOption } from './KanbanExecutorFields';
+import KanbanRepoFields, { type KanbanRepoFieldsProps } from './KanbanRepoFields';
 import { KanbanSkillPicker } from './KanbanSkillPicker';
-
-export interface KanbanAttachment {
-  file_id: string;
-  filename: string;
-  content_type: string;
-}
-
-export interface KanbanModelOption {
-  providerId: string;
-  providerName: string;
-  model: string;
-}
+import { useKanbanAttachmentUpload, type KanbanAttachment } from './useKanbanAttachmentUpload';
 
 type Variant = 'triage' | 'ready';
 
@@ -51,9 +44,10 @@ interface KanbanInlineAddFormProps {
   modelOverride: string;
   skills: string;
   maxRuntimeSeconds: number | null;
-  branch: string;
+  repoFields: KanbanRepoFieldsProps;
   goalMode: boolean;
   goalMaxTurns: number | null;
+  externalAgent: string;
   requireApproval: boolean;
   agents: AgentListItem[];
   enabledModels: KanbanModelOption[];
@@ -70,9 +64,9 @@ interface KanbanInlineAddFormProps {
   onModelOverrideChange: (value: string) => void;
   onSkillsChange: (value: string) => void;
   onMaxRuntimeChange: (value: number | null) => void;
-  onBranchChange: (value: string) => void;
   onGoalModeChange: (value: boolean) => void;
   onGoalMaxTurnsChange: (value: number | null) => void;
+  onExternalAgentChange: (value: string) => void;
   onRequireApprovalChange: (value: boolean) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -90,9 +84,10 @@ export default function KanbanInlineAddForm({
   modelOverride,
   skills,
   maxRuntimeSeconds,
-  branch,
+  repoFields,
   goalMode,
   goalMaxTurns,
+  externalAgent,
   requireApproval,
   agents,
   enabledModels,
@@ -109,9 +104,9 @@ export default function KanbanInlineAddForm({
   onModelOverrideChange,
   onSkillsChange,
   onMaxRuntimeChange,
-  onBranchChange,
   onGoalModeChange,
   onGoalMaxTurnsChange,
+  onExternalAgentChange,
   onRequireApprovalChange,
   onSubmit,
   onCancel,
@@ -125,90 +120,10 @@ export default function KanbanInlineAddForm({
     onSubmit();
   }, [title, onSubmit]);
 
-  const uploadFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0) {
-        return;
-      }
-      const remaining = 10 - attachments.length;
-      if (remaining <= 0) {
-        toast.warning(t('attachmentLimitExceeded'));
-        return;
-      }
-      const toUpload = files.slice(0, remaining);
-      if (toUpload.length < files.length) {
-        toast.warning(t('attachmentLimitExceeded'));
-      }
-
-      const { getApiUrl } = await import('@/lib/api');
-      const results = await Promise.allSettled(
-        toUpload.map(async (file) => {
-          const formData = new FormData();
-          formData.append('file', file);
-          const resp = await fetch(getApiUrl('/files/upload'), { method: 'POST', body: formData });
-          if (!resp.ok) {
-            throw new Error(`Upload failed: ${resp.status}`);
-          }
-          const data = await resp.json();
-          return {
-            file_id: data.file_id,
-            filename: data.filename,
-            content_type: data.content_type,
-          } as KanbanAttachment;
-        }),
-      );
-      const newAttachments = results
-        .filter((r): r is PromiseFulfilledResult<KanbanAttachment> => r.status === 'fulfilled')
-        .map((r) => r.value);
-      const failedCount = results.filter((r) => r.status === 'rejected').length;
-      if (failedCount > 0) {
-        toast.error(t('attachmentUploadError'));
-      }
-      if (newAttachments.length > 0) {
-        onAttachmentsChange([...attachments, ...newAttachments]);
-      }
-    },
-    [attachments, onAttachmentsChange, t],
-  );
-
-  const handleFileUpload = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const files = Array.from(e.target.files || []);
-      e.target.value = '';
-      uploadFiles(files);
-    },
-    [uploadFiles],
-  );
-
-  const formRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const el = formRef.current;
-    if (!el) {
-      return;
-    }
-    const onPaste = (e: Event) => {
-      const ce = e as ClipboardEvent;
-      const items = Array.from(ce.clipboardData?.items ?? []);
-      const files = items
-        .filter((item) => item.kind === 'file')
-        .map((item) => item.getAsFile())
-        .filter((f): f is File => f !== null);
-      if (files.length > 0) {
-        ce.preventDefault();
-        uploadFiles(files);
-      }
-    };
-    el.addEventListener('paste', onPaste);
-    return () => el.removeEventListener('paste', onPaste);
-  }, [uploadFiles]);
-
-  const removeAttachment = useCallback(
-    (fileId: string) => {
-      onAttachmentsChange(attachments.filter((a) => a.file_id !== fileId));
-    },
-    [attachments, onAttachmentsChange],
-  );
+  const { formRef, handleFileUpload, removeAttachment } = useKanbanAttachmentUpload({
+    attachments,
+    onAttachmentsChange,
+  });
 
   if (variant === 'triage') {
     return (
@@ -311,14 +226,11 @@ export default function KanbanInlineAddForm({
         )}
       </div>
 
-      <KanbanSkillPicker value={skills} onChange={onSkillsChange} placeholder={t('skillsPlaceholder')} />
+      {!externalAgent && (
+        <KanbanSkillPicker value={skills} onChange={onSkillsChange} placeholder={t('skillsPlaceholder')} />
+      )}
 
-      <input
-        value={branch}
-        onChange={(e) => onBranchChange(e.target.value)}
-        placeholder={t('branchPlaceholder')}
-        className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-      />
+      <KanbanRepoFields {...repoFields} />
 
       <select
         value={maxRuntimeSeconds === null ? '' : String(maxRuntimeSeconds)}
@@ -333,62 +245,20 @@ export default function KanbanInlineAddForm({
         ))}
       </select>
 
-      {agents.length > 0 && (
-        <select
-          value={agentId}
-          onChange={(e) => onAgentIdChange(e.target.value)}
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('selectAgent')}</option>
-          {agents.map((ag) => (
-            <option key={ag.id} value={ag.id}>
-              {ag.name}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {enabledModels.length > 0 && (
-        <select
-          value={modelOverride}
-          onChange={(e) => onModelOverrideChange(e.target.value)}
-          title={t('modelEditHint')}
-          data-testid="kanban-create-model-select"
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('inheritAgentModel')}</option>
-          {enabledModels.map((m) => (
-            <option key={`${m.providerId}/${m.model}`} value={`${m.providerId}/${m.model}`}>
-              {m.providerName} / {m.model}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {/* Goal Mode */}
-      <label className="flex items-center gap-2 text-[10px]">
-        <input
-          type="checkbox"
-          checked={goalMode}
-          onChange={(e) => onGoalModeChange(e.target.checked)}
-          className="rounded border-muted-foreground/30"
-        />
-        <span className="text-primary/70">{t('goalMode')}</span>
-      </label>
-      {goalMode && (
-        <select
-          value={goalMaxTurns === null ? '' : String(goalMaxTurns)}
-          onChange={(e) => onGoalMaxTurnsChange(e.target.value ? Number(e.target.value) : null)}
-          className="text-xs px-2 py-1 rounded border bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-        >
-          <option value="">{t('goalMaxTurnsDefault')}</option>
-          {[3, 5, 10, 20, 50].map((n) => (
-            <option key={n} value={n}>
-              {t('goalMaxTurnsOption', { turns: n })}
-            </option>
-          ))}
-        </select>
-      )}
+      <KanbanExecutorFields
+        agents={agents}
+        enabledModels={enabledModels}
+        agentId={agentId}
+        modelOverride={modelOverride}
+        goalMode={goalMode}
+        goalMaxTurns={goalMaxTurns}
+        externalAgent={externalAgent}
+        onAgentIdChange={onAgentIdChange}
+        onModelOverrideChange={onModelOverrideChange}
+        onGoalModeChange={onGoalModeChange}
+        onGoalMaxTurnsChange={onGoalMaxTurnsChange}
+        onExternalAgentChange={onExternalAgentChange}
+      />
 
       {/* Human approval gate */}
       <label className="flex items-center gap-2 text-[10px]">
@@ -402,42 +272,7 @@ export default function KanbanInlineAddForm({
         <span className="text-primary/70">{t('requireApproval')}</span>
       </label>
 
-      {/* Attachments */}
-      <div>
-        <label className="flex items-center gap-1 text-[10px] text-primary/70 hover:text-primary transition-colors cursor-pointer">
-          <Paperclip size={10} />
-          <span>{t('attachFile')}</span>
-          <input
-            type="file"
-            multiple
-            onChange={handleFileUpload}
-            className="hidden"
-            accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,.json"
-          />
-          {attachments.length > 0 && (
-            <span className="ml-1 px-1 py-0.5 rounded bg-primary/10 text-primary">{attachments.length}</span>
-          )}
-        </label>
-        {attachments.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {attachments.map((att) => (
-              <span
-                key={att.file_id}
-                className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-muted/50 border"
-              >
-                <span className="truncate max-w-[100px]">{att.filename}</span>
-                <button
-                  type="button"
-                  onClick={() => removeAttachment(att.file_id)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X size={10} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+      <KanbanAttachmentField attachments={attachments} onFileChange={handleFileUpload} onRemove={removeAttachment} />
 
       <div className="flex gap-1">
         <button

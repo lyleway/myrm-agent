@@ -351,7 +351,6 @@ class TestComputerSessionCoordinateIo:
         b.scroll = AsyncMock(return_value=ActionResult(success=True))
         b.drag = AsyncMock(return_value=ActionResult(success=True))
         b.wait = AsyncMock(return_value=ActionResult(success=True))
-        b.close = AsyncMock(side_effect=RuntimeError("close failed"))
         return b
 
     @pytest.fixture
@@ -406,12 +405,11 @@ class TestComputerSessionCoordinateIo:
         backend.drag.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_wait_seconds_and_close_non_fatal(self, session: ComputerSession) -> None:
+    async def test_wait_seconds_returns_a_fresh_screenshot(self, session: ComputerSession) -> None:
         with patch.object(session, "take_screenshot", new_callable=AsyncMock) as mock_ss:
             mock_ss.return_value = ActionResult(success=True, screenshot_base64="ss", screenshot_size=(800, 600))
             waited = await session.wait_seconds(0.01)
         assert waited.screenshot_base64 == "ss"
-        await session.close()
 
     @pytest.mark.asyncio
     async def test_lazy_scaler_init_for_mouse_scroll_drag(self, backend: MagicMock) -> None:
@@ -496,43 +494,7 @@ class TestCreateComputerSession:
             "myrm_agent_harness.toolkits.computer_use.backends.macos.backend.MacOSBackend",
             lambda: fake_backend,
         )
-        monkeypatch.setattr(session_module, "_try_wrap_with_cua_driver", lambda backend: backend)
 
         created = session_module.create_computer_session()
         assert isinstance(created, ComputerSession)
         assert created._backend is fake_backend
-
-    def test_try_wrap_uses_cua_when_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from myrm_agent_harness.toolkits.computer_use import session as session_module
-
-        native = MagicMock()
-        wrapped = MagicMock()
-        monkeypatch.setattr(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.is_cua_driver_available",
-            lambda: True,
-        )
-        monkeypatch.setattr(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.CuaDriverBackend",
-            lambda *, fallback: wrapped,
-        )
-        assert session_module._try_wrap_with_cua_driver(native) is wrapped
-
-    def test_try_wrap_returns_native_when_cua_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from myrm_agent_harness.toolkits.computer_use import session as session_module
-
-        native = MagicMock()
-        monkeypatch.setattr(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.is_cua_driver_available",
-            lambda: False,
-        )
-        assert session_module._try_wrap_with_cua_driver(native) is native
-
-    def test_try_wrap_import_error_returns_native(self) -> None:
-        from myrm_agent_harness.toolkits.computer_use import session as session_module
-
-        native = MagicMock()
-        with patch(
-            "myrm_agent_harness.toolkits.computer_use.backends.cua_driver.backend.is_cua_driver_available",
-            side_effect=ImportError("missing mcp sdk"),
-        ):
-            assert session_module._try_wrap_with_cua_driver(native) is native

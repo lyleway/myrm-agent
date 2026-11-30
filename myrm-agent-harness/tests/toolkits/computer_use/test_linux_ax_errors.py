@@ -317,7 +317,7 @@ class TestInvokeActionFailures:
 
 
 class TestInspectForegroundLinux:
-    def test_empty_tree_returns_recommendation(self) -> None:
+    def test_empty_tree_without_an_x11_window_is_blank(self) -> None:
         module = _reload_with(None)
         with (
             patch.object(
@@ -328,19 +328,16 @@ class TestInspectForegroundLinux:
             patch.object(module, "read_foreground_meta", return_value=("", "")),
         ):
             result = module.inspect_foreground()
-        assert result["app_name"] == ""
-        assert result["needs_permission"] is False
-        assert "AT-SPI empty" in result["recommendation"]
+        assert result == {"app_name": "", "window_title": "", "app_id": ""}
 
-    def test_success_path_appends_hint(self) -> None:
+    def test_success_path_reports_the_snapshot_application(self) -> None:
         from myrm_agent_harness.toolkits.computer_use.dref.types import SnapshotMeta
 
         meta = SnapshotMeta(ref_count=4, app_name="nautilus", window_title="Files", scope="foreground")
         module = _reload_with(None)
         with patch.object(module, "capture_ax_snapshot", return_value=MagicMock(meta=meta, refs={})):
             result = module.inspect_foreground()
-        assert result["app_name"] == "nautilus"
-        assert "D-Bus" in result["recommendation"]
+        assert result == {"app_name": "nautilus", "window_title": "Files", "app_id": meta.app_id}
 
 
 def _fake_x11(window_id: str, title: str, wm_class: str) -> Callable[..., MagicMock]:
@@ -363,12 +360,12 @@ class TestForegroundX11Fallback:
     """With no AT-SPI tree the guard must still learn which application is in front."""
 
     @staticmethod
-    def _inspect(module: ModuleType, run: Callable[..., MagicMock]) -> dict[str, str | int | bool]:
+    def _inspect(module: ModuleType, run: Callable[..., MagicMock]) -> dict[str, str]:
         with (
             patch.object(module, "capture_ax_snapshot", side_effect=AXTreeEmptyError("AT-SPI empty")),
             patch.object(module.subprocess, "run", side_effect=run),
         ):
-            result: dict[str, str | int | bool] = module.inspect_foreground()
+            result: dict[str, str] = module.inspect_foreground()
         return result
 
     def test_wm_class_names_the_application(self) -> None:

@@ -97,6 +97,9 @@ _BASH_ONLY_WRITES = (
     ("sed -i 's/strict/lax/' .cursorrules", ".cursorrules"),
     ("node -e \"require('fs').writeFileSync('AGENTS.md', 'x')\"", "AGENTS.md"),
     ("ruby -e \"File.write('AGENTS.md', 'x')\"", "AGENTS.md"),
+    # A command beside a ``python -c`` makes the line more than one Python program: a shell reads all of it.
+    ('echo x >> AGENTS.md && python3 -c "print(1)"', "AGENTS.md"),
+    ('python3 -c "print(1)" && rm -f AGENTS.md', "AGENTS.md"),
 )
 # Command lines that only read the files.
 _READS = (

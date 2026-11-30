@@ -45,6 +45,7 @@ vi.mock('@/services/kanban', () => ({
 vi.mock('lucide-react', () => ({
   Clock: () => <span />,
   ExternalLink: () => <span />,
+  FolderGit2: () => <span />,
   GitBranch: () => <span />,
   Paperclip: () => <span />,
   User: () => <span />,
@@ -123,6 +124,50 @@ describe('KanbanTaskCard concurrency queued badge', () => {
       />,
     );
     expect(screen.queryByTestId('kanban-task-queued-badge')).toBeNull();
+  });
+});
+
+describe('KanbanTaskCard executor badge', () => {
+  const renderCard = (overrides: Partial<KanbanTask>) =>
+    render(<KanbanTaskCard task={makeTask(overrides)} allTasks={[]} onMove={noop} onDelete={noop} onRefresh={noop} />);
+
+  it('names the external agent a task runs on', () => {
+    renderCard({ external_agent: 'claude' });
+
+    const badge = screen.getByTestId('kanban-card-external-agent');
+    expect(badge.textContent).toBe('claude');
+    expect(badge.getAttribute('title')).toBe('executorExternalBadgeTitle');
+  });
+
+  it('shows no executor badge on a task that runs on the built-in worker', () => {
+    renderCard({ external_agent: null });
+
+    expect(screen.queryByTestId('kanban-card-external-agent')).toBeNull();
+  });
+});
+
+describe('KanbanTaskCard repositories badge', () => {
+  const renderCard = (overrides: Partial<KanbanTask>) =>
+    render(<KanbanTaskCard task={makeTask(overrides)} allTasks={[]} onMove={noop} onDelete={noop} onRefresh={noop} />);
+
+  it('counts the repositories a task spans, the working folder included, and lists them on hover', () => {
+    renderCard({ workspace_path: '/work/api', extra_repos: ['/work/web', '/work/docs'] });
+
+    const badge = screen.getByTestId('kanban-card-repos');
+    expect(badge.textContent).toBe('repoCount');
+    expect(badge.getAttribute('title')).toBe('/work/api\n/work/web\n/work/docs');
+  });
+
+  it('lists only the further repositories when the task works in the board folder', () => {
+    renderCard({ workspace_path: null, extra_repos: ['/work/web'] });
+
+    expect(screen.getByTestId('kanban-card-repos').getAttribute('title')).toBe('/work/web');
+  });
+
+  it.each([[undefined], [[]]])('shows no repositories badge on a task that works in one repository (%j)', (repos) => {
+    renderCard({ workspace_path: '/work/api', extra_repos: repos });
+
+    expect(screen.queryByTestId('kanban-card-repos')).toBeNull();
   });
 });
 

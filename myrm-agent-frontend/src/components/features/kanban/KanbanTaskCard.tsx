@@ -25,6 +25,7 @@ import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import {
   Clock,
   ExternalLink,
+  FolderGit2,
   GitBranch,
   Paperclip,
   User,
@@ -220,12 +221,31 @@ export default function KanbanTaskCard({
                 <span className="truncate">{task.branch}</span>
               </span>
             )}
+            {task.extra_repos && task.extra_repos.length > 0 && (
+              <span
+                className="inline-flex items-center text-[10px] px-1.5 py-0.5 rounded-full bg-blue-500/10 text-blue-500 border border-blue-500/20 truncate max-w-[100px]"
+                title={[task.workspace_path, ...task.extra_repos].filter(Boolean).join('\n')}
+                data-testid="kanban-card-repos"
+              >
+                <FolderGit2 className="w-3 h-3 mr-1 shrink-0" />
+                <span className="truncate">{t('repoCount', { count: task.extra_repos.length + 1 })}</span>
+              </span>
+            )}
             {task.agent_id && agentName && (
               <span
                 className="text-[10px] px-1.5 py-0.5 rounded-full bg-chart-4/10 text-chart-4 border border-chart-4/20 truncate max-w-[100px]"
                 title={agentName}
               >
                 {agentName}
+              </span>
+            )}
+            {task.external_agent && (
+              <span
+                className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 truncate max-w-[100px]"
+                title={t('executorExternalBadgeTitle', { agent: task.external_agent })}
+                data-testid="kanban-card-external-agent"
+              >
+                {task.external_agent}
               </span>
             )}
             {task.dep_count > 0 && (

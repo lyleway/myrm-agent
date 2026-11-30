@@ -29,16 +29,15 @@
 
 ```
 工具抛出异常（ToolError / BrowserError / WebSearchError / Exception）
-    ↓
-tool_interceptor_middleware  ← 统一 catch 点（含超时和重试保护）
-    │ Timeout 保护（asyncio.timeout）：bash/browser 120s, file 30s, 默认 60s
-    │ 智能重试（max_retries=1）：仅对瞬态错误，bash 不重试（不幂等）
-    │ 错误历史记录：每次尝试的 attempt/error/elapsed_ms
-    │ format_tool_error(): 调用 format_for_llm() 协议
+    ↓  默认配置（EngineParams.enable_replan 为真）下 ReplanMiddleware 先接住（位于拦截器之内）：模型读到 str(e)，不经 format_for_llm()；终端错误只登记类型化的配置、鉴权、启动失败（`register_config_or_auth_error`）；见 ../middlewares/MIDDLEWARE_SYSTEM.md
+tool_interceptor_middleware  ← 外层，执行器 execute_with_retry 在这里；除 Timeout 外的各步只在异常到得了执行器时运行（未挂 Replan，如评测执行器）
+    │ Timeout 保护（asyncio.timeout）：bash/browser 120s, file 30s, 默认 60s；有无 Replan 都生效
+    │ 智能重试（max_retries=1）：仅对瞬态错误，bash 不重试（不幂等）；错误历史记录：每次尝试的 attempt/error/elapsed_ms
+    │ format_tool_error(): 调用 format_for_llm() 协议；ToolError 分支：ToolMessage 带 error_category 与 error_hint（即 user_hint）；终端错误登记（`register_terminal_error`，执行器的异常分支与 handle_execution_error 调用）：ToolError 声明的 network_blocked / sandbox_ro，以及类型化的配置、鉴权、启动失败
     │ 构建 ToolMessage(status="error", content=格式化后的错误文本)
     ↓
 event_handlers._handle_tool_result()  ← 事件转换层
-    │ 检测 status=="error"
+    │ 检测 status=="error"，交给 tool_error_events.tool_error_events()（用户可见文本的剪裁与限额事件见 ../streaming/STREAMING_SYSTEM.md）
     │ 发送 TASKS_STEPS 事件（step_key="{tool_name}_tool_error", status="error", tool_call_id=msg.tool_call_id）
     │ fault_side 归因：ToolMessage.error_category（ToolErrorCategory）→ classify_tool_fault_side()
     │   - guard/guardrail 类（pii_guard/estop/loop_guard/guardrail_blocked 等）→ owner（用户内容/配置触发）
@@ -63,7 +62,7 @@ ProgressSteps.tsx  ← UI 渲染
 
 ## `format_for_llm()` 协议
 
-中间件通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。
+执行器通过 duck typing 调用异常的 `format_for_llm()` 方法。任何异常只要实现该方法，其结构化诊断信息就会自动传递给 LLM。默认配置下 Replan 先接住异常，模型读到的是 `str(e)`，该协议只在执行器接到异常时（未挂 Replan）调用。
 
 ```python
 # _tool_helpers.format_tool_error() 的核心逻辑（由 tool_executor 的 execute_with_retry 与拦截器的 handle_execution_error 调用）：
@@ -97,13 +96,13 @@ content = f"{tool_name} execution failed: {e}"  # fallback
 | 属性 | 类型 | 用途 |
 |------|------|------|
 | `message` | str | 技术错误消息 |
-| `user_hint` | str | 给 LLM 的修复提示 |
+| `user_hint` | str | 给 LLM 的修复提示：经 `format_for_llm()` 进模型文本，执行器分支另把它放进 `error_hint`；Replan 不带它 |
 | `diagnostic_info` | dict | 诊断上下文（可选，复杂场景使用） |
 | `recovery_suggestions` | list[str] | 恢复建议列表（可选，复杂场景使用） |
 | `error_code` | str | 错误分类码（可选，用于统计） |
-| `error_category` | property → `diagnostic_info["error_category"]` | SSE / ProgressSteps Badge（如 `guardrail_blocked` →「安全拦截」） |
+| `error_category` | property → `diagnostic_info["error_category"]` | SSE / ProgressSteps Badge（如 `guardrail_blocked` →「安全拦截」）；执行器分支带上全部类别，Replan 只带归因不是 harness_tool 的枚举内类别 |
 
-`bash_code_execute_tool` preflight 抛出的 `ToolError` 会原样重抛（保留 `diagnostic_info`），经 `tool_executor` → `ToolMessage.additional_kwargs` → SSE `error_category` 到达前端。
+`bash_code_execute_tool` preflight 抛出的 `ToolError` 会原样重抛（保留 `diagnostic_info`），经 `ReplanMiddleware`（默认）或 `tool_executor`（未挂 Replan）→ `ToolMessage.additional_kwargs` → SSE `error_category` 到达前端。
 
 ### 2. BrowserError（浏览器异常树）
 
@@ -212,7 +211,7 @@ WebSearchError
 
 ### 智能重试（Smart Retry）
 
-**重试策略**：max_retries=1（总共 2 次尝试）
+**重试策略**：max_retries=1（总共 2 次尝试）。异常到得了执行器才重试：默认配置下 Replan 先接住工具抛出的异常，不重试；超时由执行器的 `asyncio.timeout` 触发，照常重试
 
 **不可重试错误（黑名单）**：
 - `ToolError`（工具逻辑错误）
@@ -250,7 +249,7 @@ error_history = [
 ### 真实收益
 
 - MCP 工具卡死 → 120s 自动超时，调用不会无限期挂起
-- 网络抖动 429 → 自动重试，瞬时错误无需用户介入
+- 网络抖动 429 → 自动重试，瞬时错误无需用户介入（未挂 Replan 时；默认配置下由模型按 Replan 的纠错指引决定是否再调）
 - bash 不幂等 → 不重试，不会重复执行副作用
 
 ---
@@ -514,7 +513,8 @@ get_locale_manager().register_translations(
 | `toolkits/browser/exceptions.py` | BrowserError 异常树（含智能诊断） |
 | `toolkits/web_search/core/exceptions.py` | WebSearchError 异常树（含 retryable 信息） |
 | `agent/middlewares/tooling/_tool_helpers/helpers.py` | 工具异常格式化（`format_tool_error`：format_for_llm 协议 + 脱敏兜底） |
-| `agent/streaming/event_handlers.py` | 错误事件转换（ToolMessage → SSE 事件） |
+| `agent/streaming/event_handlers.py` | 事件转换入口（`status=="error"` 的 ToolMessage 交给 `tool_error_events.py`） |
+| `agent/streaming/tool_error_events.py` | 错误事件转换（ToolMessage → 错误步骤事件与限额事件；用户可见文本的剪裁与脱敏） |
 | `toolkits/code_execution/executors/common/error_handler.py` | Sandbox 错误处理装饰器 |
 
 ### LLM错误本地化

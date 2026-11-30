@@ -27,6 +27,7 @@ import logging
 import os
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.infra.tls_compat import with_node_system_ca
 from myrm_agent_harness.toolkits.acp.auth.launch_env import account_env, cli_base_env
@@ -46,6 +47,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     create_event,
     normalize_workspace,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
 
@@ -194,13 +198,16 @@ class BaseRuntime:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         """Execute a turn with timeout control and streaming truncation.
 
         Wraps ``_do_run_turn`` with ``asyncio.timeout``, applies per-character
         truncation on TEXT_DELTA events, and emits an error event on timeout
         or unexpected failure. The time limit does not run while ``permissions`` waits for a person.
+        ``history`` is asked for the earlier messages only when the turn starts a session fresh.
         """
         char_count = 0
         max_chars = self._config.max_response_chars
@@ -213,7 +220,13 @@ class BaseRuntime:
                 try:
                     async with aclosing(
                         self._do_run_turn(
-                            prompt, session_id, mcp_servers=mcp_servers, images=images, permissions=turn_permissions
+                            prompt,
+                            session_id,
+                            mcp_servers=mcp_servers,
+                            images=images,
+                            roots=roots,
+                            permissions=turn_permissions,
+                            history=history,
                         )
                     ) as events:
                         async for event in events:
@@ -313,7 +326,9 @@ class BaseRuntime:
         *,
         mcp_servers: Sequence[McpServerConfig] | None = None,
         images: list[str] | None = None,
+        roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         raise NotImplementedError
         yield  # pragma: no cover — makes this an async generator

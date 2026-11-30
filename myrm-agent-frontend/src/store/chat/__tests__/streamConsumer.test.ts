@@ -15,10 +15,8 @@ import {
   mockAttachToChat,
   mockClearPendingWorkflowTemplate,
   mockCreateMessageRequest,
-  mockDecryptSseFrame,
   mockHandleMessageStream,
   mockLoadMessages,
-  mockLoadStoredE2EESession,
   mockParseSseEnvelope,
   mockRecoverPendingApprovals,
   mockReleaseTurnInspectorControls,
@@ -273,32 +271,6 @@ describe('streamConsumer resilience paths', () => {
     } finally {
       setTimeoutSpy.mockRestore();
     }
-  });
-
-  it('decrypts e2ee_frame chunks before parsing SSE payload', async () => {
-    const state = createBaseState({ loading: false });
-    const actions = createActions(state);
-    const abortController = new AbortController();
-    const session = { sessionId: 'e2ee-session' };
-    mockLoadStoredE2EESession.mockReturnValue(session);
-    mockDecryptSseFrame.mockReturnValue('data: {"type":"message","messageId":"m-e2ee","data":"secure"}\n\n');
-    mockParseSseEnvelope.mockReturnValue({ type: 'message', messageId: 'm-e2ee', data: 'secure' });
-    mockHandleMessageStream.mockResolvedValue({ added: true, recievedMessage: 'secure' });
-
-    await expect(
-      consumeStream(
-        createSseResponse('event: e2ee_frame\ndata: encrypted-frame\n\n'),
-        'hello',
-        state,
-        actions,
-        abortController,
-        false,
-        '',
-      ),
-    ).resolves.toMatchObject({ stoppedEarly: false });
-
-    expect(mockDecryptSseFrame).toHaveBeenCalledWith(session, 'encrypted-frame');
-    expect(mockHandleMessageStream).toHaveBeenCalledTimes(1);
   });
 
   it('drops unknown SSE payload without calling message handler', async () => {

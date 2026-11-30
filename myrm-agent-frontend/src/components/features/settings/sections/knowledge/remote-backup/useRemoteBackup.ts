@@ -7,10 +7,11 @@
  * - @/services/config::getConfigSyncManager (POS: where the `backupSync` settings are saved and synced across devices)
  *
  * [OUTPUT]
- * - useRemoteBackup: the settings being edited, the cloud backups listed, how the scheduled backup is doing, and the actions on them
+ * - useRemoteBackup: the settings being edited (starting from the saved ones), the cloud backups listed, how the scheduled backup is doing, and the actions on them
  *
  * [POS]
- * State machine of the cloud sync card. The listing carries its own state, so a storage that could not be read shows as such
+ * State machine of the cloud sync card. The settings it starts from are handed in already known, so an edit is never
+ * made on defaults that a save would write over the saved connection. The listing carries its own state, so a storage that could not be read shows as such
  * and never as an empty one; the answer of an older request never overwrites a newer one. Every failure is shown as
  * localized copy, never as the server's wording.
  */
@@ -30,61 +31,65 @@ import {
   type AutoSyncStatus,
   type RemoteBackupFile,
 } from './remoteBackupApi';
-import { DEFAULT_CONFIG, isConnectionFilled, withDefaults } from './remoteBackupConfig';
+import { isConnectionFilled, withDefaults } from './remoteBackupConfig';
 
 export type ListState = 'idle' | 'loading' | 'ready' | 'error';
 export type ConnectionState = 'idle' | 'success' | 'failed';
 
-export function useRemoteBackup() {
+/** `stored` is the saved `backupSync` value, `null` when nothing is saved; the caller renders only once it is known. */
+export function useRemoteBackup(stored: BackupSyncConfigValue | null) {
   const t = useTranslations('settings.remoteBackup');
-  const [config, setConfig] = useState<BackupSyncConfigValue>(DEFAULT_CONFIG);
+  const [initial] = useState(() => withDefaults(stored ?? undefined));
+  const [config, setConfig] = useState<BackupSyncConfigValue>(initial);
   const [files, setFiles] = useState<RemoteBackupFile[]>([]);
-  const [listState, setListState] = useState<ListState>('idle');
+  // Saved switched on with a filled-in connection, the card lists the cloud as it opens, so it opens on "loading".
+  const [listState, setListState] = useState<ListState>(
+    initial.enabled && isConnectionFilled(initial) ? 'loading' : 'idle',
+  );
   const [status, setStatus] = useState<AutoSyncStatus | null>(null);
   const [connection, setConnection] = useState<ConnectionState>('idle');
   const [testing, setTesting] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const latestListing = useRef(0);
 
-  const refreshFiles = useCallback(async (target: BackupSyncConfigValue) => {
+  const listFiles = useCallback((target: BackupSyncConfigValue) => {
     const listing = ++latestListing.current;
-    setListState('loading');
-    try {
-      const listed = await listBackups(target);
-      if (listing === latestListing.current) {
-        setFiles(listed);
-        setListState('ready');
-      }
-    } catch {
-      if (listing === latestListing.current) {
-        setFiles([]);
-        setListState('error');
-      }
-    }
+    return listBackups(target).then(
+      (listed) => {
+        if (listing === latestListing.current) {
+          setFiles(listed);
+          setListState('ready');
+        }
+      },
+      () => {
+        if (listing === latestListing.current) {
+          setFiles([]);
+          setListState('error');
+        }
+      },
+    );
   }, []);
 
-  const refreshStatus = useCallback(async () => {
-    try {
-      setStatus(await fetchAutoStatus());
-    } catch {
-      setStatus(null);
-    }
-  }, []);
+  const refreshFiles = useCallback(
+    (target: BackupSyncConfigValue) => {
+      setListState('loading');
+      return listFiles(target);
+    },
+    [listFiles],
+  );
 
+  const refreshStatus = useCallback(() => fetchAutoStatus().then(setStatus, () => setStatus(null)), []);
+
+  // The first look at the cloud, for settings that were saved switched on.
   useEffect(() => {
-    const saved = getConfigSyncManager().get('backupSync');
-    if (!saved) {
+    if (!initial.enabled) {
       return;
     }
-    const loaded = withDefaults(saved);
-    setConfig(loaded);
-    if (loaded.enabled) {
-      void refreshStatus();
-      if (isConnectionFilled(loaded)) {
-        void refreshFiles(loaded);
-      }
+    void refreshStatus();
+    if (isConnectionFilled(initial)) {
+      void listFiles(initial);
     }
-  }, [refreshFiles, refreshStatus]);
+  }, [initial, listFiles, refreshStatus]);
 
   const edit = useCallback((update: (previous: BackupSyncConfigValue) => BackupSyncConfigValue) => {
     setConfig(update);

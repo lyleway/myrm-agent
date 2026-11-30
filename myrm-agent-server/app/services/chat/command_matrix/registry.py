@@ -5,7 +5,7 @@
 - SYSTEM_COMMAND_MATRIX: Immutable exhaustive system command catalog spanning 5 domains
 
 [POS]
-Server-side canonical registry for system capability matrix (Item 38 P0). Strictly under 200 lines.
+Server-side canonical registry for the system capability matrix.
 """
 
 from __future__ import annotations
@@ -57,11 +57,29 @@ SYSTEM_COMMAND_MATRIX: list[CommandMatrixEntry] = [
         category="concurrency_collaboration",
         title_zh="派生对话分支",
         title_en="Fork Conversation",
-        description_zh="从指定消息节点克隆出新分支进行独立探索",
-        description_en="Fork from message node into an exploratory branch that works in the same folder",
+        description_zh="从指定消息节点克隆出新分支进行独立探索，可选为分支单独准备一份代码副本",
+        description_en=(
+            "Fork from a message node into an exploratory branch; it works in the same folder "
+            "unless you give it its own copy of the code"
+        ),
         shortcut=None,
         prompt_template="/fork",
         tags=["branch", "fork"],
+        requires_running_task=False,
+    ),
+    CommandMatrixEntry(
+        command="/sandbox",
+        category="concurrency_collaboration",
+        title_zh="隔离代码副本",
+        title_en="Isolated Code Copy",
+        description_zh="为当前对话的每个代码文件夹各准备一份独立副本，改动不碰原目录，之后可提交、推送或发起合并请求",
+        description_en=(
+            "Give this chat its own copy of each code folder so edits never touch the originals, "
+            "then commit, push or open a pull request"
+        ),
+        shortcut=None,
+        prompt_template="/sandbox",
+        tags=["worktree", "isolation", "git", "sandbox"],
         requires_running_task=False,
     ),
     # 2. 数据与科学 (data_science)

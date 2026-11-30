@@ -141,18 +141,20 @@ export const inferStageLabel = (step: ProgressItem, t: TranslateFn): string => {
 };
 
 // `delegation_<agent>_<kind>` steps of a delegation to an external agent: its status line, one of its tool calls,
-// or a title-only notice (the conversation it had earlier did not continue, the images were not handed to it, the
-// user's memory was not handed to it or it never connected to it, or the turn ended before the agent finished: its
-// turn limit, its reply length limit, or its refusal).
+// or a title-only notice (the conversation it had earlier did not continue, the chat's earlier messages were handed
+// to it, the images were not handed to it, the chat's extra folders were not handed to it, the user's memory was not handed to it or it never connected to it, or
+// the turn ended before the agent finished: its turn limit, its reply length limit, or its refusal).
 const DELEGATION_STEP_RE =
-  /^delegation_(.+)_(status|tool|session_expired|session_workspace_changed|images_not_sent|mcp_not_attached|mcp_not_connected|turn_limit|max_tokens|refusal)$/;
+  /^delegation_(.+)_(status|tool|session_expired|session_workspace_changed|history_relayed|images_not_sent|roots_not_attached|mcp_not_attached|mcp_not_connected|turn_limit|max_tokens|refusal)$/;
 
 type DelegationKind =
   | 'status'
   | 'tool'
   | 'session_expired'
   | 'session_workspace_changed'
+  | 'history_relayed'
   | 'images_not_sent'
+  | 'roots_not_attached'
   | 'mcp_not_attached'
   | 'mcp_not_connected'
   | 'turn_limit'
@@ -221,11 +223,7 @@ export const getStepTitle = (
   tHumanize?: HumanizeTranslateFn,
   serverName?: McpServerNameResolver,
 ): string => {
-  const { step_key, tool_name, is_plan, items } = step;
-
-  if (is_plan && items && isTextItems(items) && items.length > 0) {
-    return items[0].text;
-  }
+  const { step_key, tool_name, items } = step;
 
   // ``ptc_notify:<category>`` inline activity cards render their most recent
   // notify message as title; category becomes a sub-label badge if present.

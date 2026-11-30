@@ -46,7 +46,7 @@ Server 层架构约束测试：禁止新增 harness 深导入、禁止 `uv.lock`
 | `test_memory_guardian_guard_telemetry_layout.py` | memory guardian guard CP 遥测须位于 `app/services/agent/memory_guardian_guard_telemetry/` 子包，禁止根目录 legacy 平铺文件复活 |
 | `test_app_package_init_layout.py` | `app/**` 含 `.py` 的目录须声明 `__init__.py`（禁止隐式 namespace 包） |
 | `test_conversation_recall_layout.py` | Conversation Recall 仓储须位于 `app/database/repositories/conversation_recall/` 子包，禁止 repositories 根 legacy 平铺文件复活 |
-| `test_e2ee_layout.py` | Mobile remote E2EE 须位于 `app/remote_access/e2ee/` 子包，禁止 remote_access 根 legacy 平铺文件复活 |
+| `test_e2ee_layout.py` | Mobile remote E2EE 须位于 `app/remote_access/e2ee/` 子包，禁止 remote_access 根 legacy 平铺文件复活；响应只由中间件封（`response.py` / `sse.py` 不得复活，路由不得自己封） |
 | `test_middleware_body_boundary.py` | 触碰请求体、`receive` 或 websocket 的中间件必须是纯 ASGI：`app/` 下定义 `BaseHTTPMiddleware` 子类的模块不得读取或替换请求体、不得触碰 `receive`、不得处理 websocket；附判官自身的反例用例 |
 | `test_builtin_agent_i18n_parity.py` | 前端 `builtin-agent-i18n-data.ts` 的 key 集合须与 server `_BUILTIN_AGENTS` id 严格同构 |
 | `test_hidden_builtin_agent_parity.py` | 前端 `product-surface.ts` 的 `HIDDEN_BUILTIN_AGENT_IDS` 须与 server `product_surface.py` 的同名集合完全一致（任一侧单独增删都会让已下线的预置体在另一侧重新出现）；含对折行 Set 字面量的解析用例 |
@@ -83,6 +83,7 @@ Server 层架构约束测试：禁止新增 harness 深导入、禁止 `uv.lock`
 | `test_unit_test_layout.py` | 禁止 `tests/unit/**/api/`（与 `tests/api/` importlib 包名冲突） |
 | `test_instance_archive_report_contract.py` | 整实例备份预览报告的计数键：服务端输出的键集 == 前端 `COUNT_KEYS`，且中英两种语言都有对应标签（前端缺标签或服务端改名都会失败） |
 | `test_offline_persistable_keys_parity.py` | 前端离线队列可明文落盘的键（`offlinePersistableKeys.ts`）== 前端全部配置键减去服务端 `SENSITIVE_CONFIG_KEYS`：被加密的键不会写进 `localStorage`，新增非敏感键也不会静默丢失离线持久化 |
+| `test_config_value_keys_parity.py` | 前端为每个有服务端模型的配置键（`OMNI_CONFIG_MODELS`）声明的顶层键（`configValues.ts`、`configPolicyValues.ts` 里 `ConfigValueMap` 指向的接口）都声明在服务端模型上（按保存时 dump 用的别名）：保存存的是模型的 dump，没声明的键下次打开页面就回到默认值 |
 | `test_frontend_api_client_paths.py` | 前端 `src/**` 调用必须命中真实路由：apiRequest/apiClient 字面量（路径+方法，含 `/webui`）；任意形式写出的 `/api/v1/...` 字面量（raw fetch、展示给用户的 webhook URL、Next route handler 代理的后端目标 `http://${apiHost}:${apiPort}/api/v1/...`）须命中路由或路由基路径；`/api/<root>` 字面量的 root 须由 Next route handler、控制平面或渠道入口提供；已知缺失显式登记，路由出现后条目必须删除 |
 | `test_api_routers_are_imported.py` | `app/api/**` 里每个定义了模块级 `APIRouter` 的模块都要被另一个 `app` 模块导入（含相对导入与字面量 `import_module`）：没有导入方就没有地方挂载它，里面的路由全部 404。不依赖前端是否写出过路径，补上路径门禁看不到的那一类；已导入但没传给 `include_router` 的情形不在它的范围内；带类型注解的赋值也算路由定义，扫描不到任何路由模块时直接失败，三个 `tmp_path` 用例钉住这两条与「有导入方则不报」 |
 | `test_api_route_consumers.py` | 每个 API 路由都要有调用方：前端非测试源码里有路径字面量（任意调用形式，按路径而非方法匹配；`/webui/**` 额外按去掉挂载前缀匹配 `getWebuiUrl` 调用），或登记在 `data/route_external_consumers.txt`（每条写明调用方 file:line，被引用的行必须还写着这条路由，见 `test_route_evidence.py`）；存量无调用路由登记在 `data/route_consumer_baseline.txt`，只许缩小（路由已删除、已有调用方或已登记都会失败）；路由不得重复声明已挂载的 `/api/v1` 前缀。路由表、前端匹配与登记文件的读取在 `support/route_consumers.py`，风险闸门的用户文本入口扫描共用同一判定 |

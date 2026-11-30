@@ -30,10 +30,7 @@ async def test_myrm_tools_blocked_reaches_sse_as_guardrail_blocked() -> None:
     )
     handler = AsyncMock(side_effect=err)
 
-    with (
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None),
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors", return_value=set()),
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         tool_msg = await execute_with_retry(
             _make_request(),
             handler,
@@ -73,10 +70,7 @@ async def test_enum_category_object_reaches_sse_as_value_and_attributes_owner() 
     )
     handler = AsyncMock(side_effect=err)
 
-    with (
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None),
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors", return_value=set()),
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         tool_msg = await execute_with_retry(
             _make_request(),
             handler,
@@ -112,10 +106,7 @@ async def test_tool_error_with_traceback_and_secrets_is_redacted_in_sse() -> Non
     )
     handler = AsyncMock(side_effect=err)
 
-    with (
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None),
-        patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_terminal_errors", return_value=set()),
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         tool_msg = await execute_with_retry(
             _make_request(),
             handler,

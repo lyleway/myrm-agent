@@ -8,6 +8,7 @@
 - pdf_bookmarks::extract_bookmarks (POS: Bookmark source of the PDF heading pipeline, owning outline walking and page resolution)
 - pdf_bookmarks::bookmarks_are_degenerate (POS: Bookmark source of the PDF heading pipeline, owning outline walking and page resolution)
 - pdf_cross_page::stitch_cross_page_tables (POS: Cross-page table stitching for boundary table fragments with precision-first guards)
+- pdf_font_heading::FontHeadingCollector (POS: Font-based heading detection for PDFs without bookmarks, fed page by page while the parser holds the page)
 - pdf_heading_pipeline::build_numbering_cues (POS: Heading fusion and in-place placement for PDF page text)
 - pdf_heading_pipeline::fuse_headings (POS: Heading fusion and in-place placement for PDF page text)
 - pdf_heading_pipeline::insert_headings_into_page_text (POS: Heading fusion and in-place placement for PDF page text)
@@ -20,13 +21,20 @@
 [OUTPUT]
 - PDFPlumberParser: PDF parser with layout text, Markdown tables, cross-page
   stitching and bookmark/numbering/font heading resolution
+- PDFParseCancelledError: raised inside the parse thread once the caller's ``stop`` flag is set
+- run_stoppable: runs a blocking parse on a worker thread and sets its ``stop`` flag when the caller is cancelled
 - count_content_chars: Length of page text without the parser's ``[Page N]`` marker lines
 
 [POS]
 pdfplumber-based PDF parser orchestrator: sequential page parsing,
 heading composition, cross-page stitching and text/table merging, with an
 optional physical ``max_pages`` slice. Owns the page-marker format and the
-matching helper that tells real content from markers.
+matching helper that tells real content from markers. Each page is laid out
+once and closed right after it is read; the font headings are collected in
+that same walk, so a document without bookmarks costs the sampled pages plus
+one page of memory, and the slice bounds the heading work as it bounds the text.
+A thread cannot be interrupted from outside, so the caller that stopped waiting
+sets ``stop`` and the parse ends at the next page boundary.
 """
 
 from __future__ import annotations
@@ -34,8 +42,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import threading
 import typing
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -52,6 +62,7 @@ from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_bookmarks import (
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_cross_page import (
     stitch_cross_page_tables,
 )
+from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading import FontHeadingCollector
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_heading_pipeline import (
     build_numbering_cues,
     fuse_headings,
@@ -74,6 +85,24 @@ logger = logging.getLogger(__name__)
 
 _PAGE_MARKER_LINE = re.compile(r"^\[Page \d+\][ \t\r]*$", re.MULTILINE)
 _PAGE_SECTION = re.compile(r"^\[Page (\d+)\][ \t\r]*$", re.MULTILINE)
+
+
+class PDFParseCancelledError(Exception):
+    """The caller set its ``stop`` flag, so the parse ended at a page boundary instead of finishing."""
+
+
+async def run_stoppable[T](work: Callable[[threading.Event], T]) -> T:
+    """Run ``work(stop)`` on a worker thread; cancelling the caller (fetch timeout, stopped task) sets ``stop``.
+
+    A thread cannot be interrupted from outside, so the work checks the flag between pages instead of finishing a
+    document nobody waits for.
+    """
+    stop = threading.Event()
+    try:
+        return await asyncio.to_thread(work, stop)
+    except asyncio.CancelledError:
+        stop.set()
+        raise
 
 
 def count_content_chars(text: str) -> int:
@@ -161,7 +190,7 @@ class PDFPlumberParser(FileParser):
         if not path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        result = await asyncio.to_thread(self.parse_sync, file_path)
+        result = await run_stoppable(lambda stop: self.parse_sync(file_path, stop))
 
         logger.info(
             "PDF parsing completed: %s, length: %d chars, tables: %d, pages: %s",
@@ -179,15 +208,18 @@ class PDFPlumberParser(FileParser):
         if not path.exists():
             raise FileNotFoundError(f"File not found: {file_path}")
 
-        result = await asyncio.to_thread(self.parse_sync, file_path)
+        result = await run_stoppable(lambda stop: self.parse_sync(file_path, stop))
         logger.info("PDF parsing with tables completed: %s", path.name)
         return result
 
-    def parse_sync(self, file_path: str) -> PDFParseResult:
+    def parse_sync(self, file_path: str, stop: threading.Event | None = None) -> PDFParseResult:
         """Synchronously parse PDF (core logic)
 
         Public sync interface for use in thread pools or non-async contexts.
         For async usage, prefer `parse()` or `parse_with_tables()`.
+
+        ``stop`` is checked before each page; once set, the parse raises ``PDFParseCancelledError``. A caller that gave up
+        on the result sets it so the thread stops using CPU for a document nobody waits for.
         """
         try:
             import pdfplumber
@@ -206,9 +238,9 @@ class PDFPlumberParser(FileParser):
             page_heights = _numeric_page_heights(pages_to_process)
 
             bookmark_headings = self._resolve_bookmark_headings(pdf)
-            font_headings = self._resolve_font_headings(pdf, bookmark_headings)
+            font_collector = self._font_heading_collector(pages_to_process, bookmark_headings)
 
-            page_results = self._parse_sequential(pages_to_process)
+            page_results = self._parse_sequential(pages_to_process, font_collector, stop)
 
             for page_num, (text, tables, error) in enumerate(page_results, start=1):
                 if error:
@@ -224,6 +256,11 @@ class PDFPlumberParser(FileParser):
                 all_tables = stitch_cross_page_tables(all_tables, page_heights)
             finalize_tables(all_tables)
 
+            font_headings = (
+                [PDFHeading(level=h.level, title=h.title, page_num=h.page_num) for h in font_collector.headings()]
+                if font_collector
+                else []
+            )
             headings = self._resolve_headings(bookmark_headings, font_headings, page_texts, process_count)
             headings_by_page: dict[int, list[PDFHeading]] = defaultdict(list)
             for heading in headings:
@@ -260,21 +297,15 @@ class PDFPlumberParser(FileParser):
             return []
         return bookmarks
 
-    def _resolve_font_headings(self, pdf: PDF, bookmarks: list[PDFHeading]) -> list[PDFHeading]:
-        """Font-size heading detection, used only when bookmarks carry no structure."""
+    def _font_heading_collector(
+        self,
+        pages: list[pdfplumber.page.Page],
+        bookmarks: list[PDFHeading],
+    ) -> FontHeadingCollector | None:
+        """Font-size heading detection over the parsed slice, used only when bookmarks carry no structure."""
         if bookmarks or self._heading_detection not in ("font", "auto"):
-            return []
-
-        from .pdf_font_heading import detect_headings_by_font
-
-        headings: list[PDFHeading] = []
-        for item in detect_headings_by_font(pdf):
-            level = item.get("level")
-            title = item.get("title")
-            page_num = item.get("page_num")
-            if isinstance(level, int) and isinstance(title, str) and isinstance(page_num, int):
-                headings.append(PDFHeading(level=level, title=title, page_num=page_num))
-        return headings
+            return None
+        return FontHeadingCollector(pages)
 
     def _resolve_headings(
         self,
@@ -300,10 +331,20 @@ class PDFPlumberParser(FileParser):
     def _parse_sequential(
         self,
         pages: list[pdfplumber.page.Page],
+        font_collector: FontHeadingCollector | None,
+        stop: threading.Event | None,
     ) -> typing.Iterator[tuple[str, list[PDFTable], str | None]]:
-        """Sequential parsing (page by page) with streaming output"""
+        """Sequential parsing (page by page) with streaming output.
+
+        The font headings are read here, from the page the text is being extracted from, so the page's layout is
+        computed once and the page can be closed as soon as it is done.
+        """
         for page in pages:
+            if stop is not None and stop.is_set():
+                raise PDFParseCancelledError
             try:
+                if font_collector is not None:
+                    font_collector.feed(page)
                 text = page.extract_text(x_tolerance_ratio=0.15) or ""
                 tables: list[PDFTable] = []
                 if self._extract_tables:

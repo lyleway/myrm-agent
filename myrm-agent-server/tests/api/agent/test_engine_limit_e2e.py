@@ -18,22 +18,8 @@ from tests.api.agent.utils import build_approval_resume_value, get_model_selecti
 
 
 def _extract_engine_limit_event(events: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Find engine_limit_reached in SSE payloads (direct or via tasks_steps error)."""
-    for data in events:
-        if data.get("type") == "engine_limit_reached":
-            return data
-        if data.get("type") == "tasks_steps" and data.get("status") == "error":
-            error_text = str(data.get("error") or "")
-            if "Tool call limit exceeded" in error_text:
-                return {
-                    "type": "engine_limit_reached",
-                    "data": {
-                        "limit_type": "max_tool_calls",
-                        "tool_name": data.get("tool_name"),
-                        "message": error_text,
-                    },
-                }
-    return None
+    """The engine_limit_reached event in SSE payloads; the error step that precedes it is not a substitute."""
+    return next((data for data in events if data.get("type") == "engine_limit_reached"), None)
 
 
 def _consume_agent_stream(client: TestClient, payload: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:

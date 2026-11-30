@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncGenerator
+import time
+from collections.abc import AsyncGenerator, Callable
 from unittest.mock import AsyncMock
 
 import pytest
@@ -25,6 +26,14 @@ from app.channels.types import (
     ProgressUpdate,
     StreamingText,
 )
+
+
+async def _eventually(condition: Callable[[], bool], *, timeout: float = 30.0) -> None:
+    """Wait until ``condition`` holds: a loaded machine only makes the wait longer, a condition that never holds fails."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        assert time.monotonic() < deadline, "the condition did not hold in time"
+        await asyncio.sleep(0.02)
 
 
 class StubPairingStore:
@@ -145,11 +154,12 @@ async def test_wecom_aibot_reconnect_recovery_integration() -> None:
         metadata={"message_id": "stream_reconnect", "req_id": "req_rec"},
     )
     await ch._dispatch_inbound(inbound)
-    await asyncio.sleep(0.5)
 
-    sent_payloads = [json.loads(call[0][0]) for call in mock_ws.send.call_args_list]
+    def sent_payloads() -> list[dict[str, object]]:
+        return [json.loads(call[0][0]) for call in mock_ws.send.call_args_list]
+
     # In force-closed state, respond_msg finishes the stream
-    assert any(p.get("cmd") == "aibot_respond_msg" for p in sent_payloads)
+    await _eventually(lambda: any(p.get("cmd") == "aibot_respond_msg" for p in sent_payloads()))
 
     router._running = False
     consume_task.cancel()
@@ -196,7 +206,8 @@ async def test_wecom_self_built_router_no_zombie_integration() -> None:
         metadata={"message_id": "m_self_built"},
     )
     await ch._dispatch_inbound(inbound)
-    await asyncio.sleep(0.5)
+    await _eventually(lambda: len(sent_api_calls) >= 1)
+    await asyncio.sleep(0.1)
 
     # Verify NO zombie placeholder "Thinking..." was sent, only final result delivered
     assert len(sent_api_calls) == 1

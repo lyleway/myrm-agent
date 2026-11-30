@@ -103,11 +103,15 @@ export interface ApprovalPayloadData {
   requested_schema?: Record<string, unknown>;
   /** Headline of the request: a knowledge patch's title, or what an external agent says it wants to do. */
   title?: string;
-  /** External agent permission request: the agent that asks, the kind of its action, the files it names and its workspace. */
+  /**
+   * External agent permission request: the agent that asks, the kind of its action, the files it names, its workspace,
+   * and what it is working on when no chat shows it (a kanban task's title).
+   */
   agent?: string;
   kind?: string;
   paths?: string[];
   workspace?: string;
+  subject?: string;
   /** knowledge_patch approval fields */
   target_type?: 'wiki' | 'procedural' | 'skill_gap' | string;
   trigger_condition?: string;

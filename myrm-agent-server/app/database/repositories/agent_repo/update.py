@@ -52,7 +52,7 @@ class UpdateMixin:
         if "skills" in updates:
             agent.skill_ids = cast(list[str], updates["skills"])
         if "skill_configs" in updates:
-            agent.skill_configs = cast(dict[str, dict], updates["skill_configs"])
+            agent.skill_configs = cast(dict[str, dict[str, object]], updates["skill_configs"])
         if "built_in" in updates:
             built_in = cast(bool, updates["built_in"])
             agent.is_public = built_in
@@ -104,8 +104,6 @@ class UpdateMixin:
                 agent.default_security_preset = cast(str | None, metadata["default_security_preset"])
             if "subagent_ids" in metadata:
                 agent.subagent_ids = cast(list[str], metadata["subagent_ids"])
-            if "trusted_desktop_apps" in metadata and metadata["trusted_desktop_apps"] is not None:
-                agent.trusted_desktop_apps = list(metadata["trusted_desktop_apps"])
             if "allow_discovery" in metadata and metadata["allow_discovery"] is not None:
                 agent.allow_discovery = bool(metadata["allow_discovery"])
             if "workspace_policy" in metadata:
@@ -163,7 +161,7 @@ class UpdateMixin:
 
                             logging.getLogger(__name__).error(f"Failed to encrypt gateway auth_token: {e}")
                             gateway_config.pop("auth_token", None)
-                agent.tool_gateway_config = gateway_config
+                agent.tool_gateway_config = cast(dict[str, object] | None, gateway_config)
             if "mounted_skill_ids" in metadata:
                 agent.mounted_skill_ids = cast(list[str], metadata["mounted_skill_ids"])
             if "browser_source" in metadata:
@@ -172,6 +170,8 @@ class UpdateMixin:
                 agent.dialog_policy = cast(str | None, metadata["dialog_policy"])
             if "session_recording" in metadata:
                 agent.session_recording = cast(str | None, metadata["session_recording"])
+            if "busy_input_mode" in metadata:
+                agent.busy_input_mode = cast(str | None, metadata["busy_input_mode"])
 
         # Increment version and save history if core fields changed
         if any(k in updates for k in ["system_prompt", "display_name", "description"]):

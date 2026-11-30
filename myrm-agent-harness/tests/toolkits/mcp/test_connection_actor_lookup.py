@@ -33,10 +33,10 @@ class _Actor:
 
     def __init__(self, name: str) -> None:
         self.server_name = name
-        self.header_updates: list[dict[str, str]] = []
+        self.reconnect_requests = 0
 
-    def update_auth_headers(self, headers: dict[str, str]) -> None:
-        self.header_updates.append(headers)
+    def request_reconnect(self) -> None:
+        self.reconnect_requests += 1
 
     async def read_resource(self, uri: str) -> bytes:
         return f"{self.server_name}:{uri}".encode()
@@ -51,15 +51,15 @@ class TestAServerIsFoundByItsName:
     def test_the_configured_name_reaches_its_session(self) -> None:
         conn, actors = _connection("天气", "weather")
 
-        assert conn.refresh_server_auth("天气", {"X-Key": "1"}) is True
-        assert actors["天气"].header_updates == [{"X-Key": "1"}]
-        assert actors["weather"].header_updates == []
+        assert conn.refresh_server_auth("天气") is True
+        assert actors["天气"].reconnect_requests == 1
+        assert actors["weather"].reconnect_requests == 0
 
     def test_a_dash_or_underscore_spelling_reaches_the_same_session(self) -> None:
         conn, actors = _connection("my-server")
 
-        assert conn.refresh_server_auth("my_server", {"X-Key": "1"}) is True
-        assert actors["my-server"].header_updates == [{"X-Key": "1"}]
+        assert conn.refresh_server_auth("my_server") is True
+        assert actors["my-server"].reconnect_requests == 1
 
 
 class TestAServerIsFoundByItsIdentity:
@@ -67,9 +67,9 @@ class TestAServerIsFoundByItsIdentity:
     def test_the_identity_in_its_tool_names_reaches_its_session(self, name: str) -> None:
         conn, actors = _connection(name, "other")
 
-        assert conn.refresh_server_auth(mcp_server_component(name), {"X-Key": "1"}) is True
-        assert actors[name].header_updates == [{"X-Key": "1"}]
-        assert actors["other"].header_updates == []
+        assert conn.refresh_server_auth(mcp_server_component(name)) is True
+        assert actors[name].reconnect_requests == 1
+        assert actors["other"].reconnect_requests == 0
 
     @pytest.mark.asyncio
     async def test_an_app_resource_is_read_from_the_server_its_identity_names(self) -> None:
@@ -80,16 +80,16 @@ class TestAServerIsFoundByItsIdentity:
     def test_two_servers_whose_names_fold_alike_each_keep_their_own_session(self) -> None:
         conn, actors = _connection("天气", "我的服务")
 
-        assert conn.refresh_server_auth(mcp_server_component("天气"), {"X-Key": "1"}) is True
-        assert conn.refresh_server_auth(mcp_server_component("我的服务"), {"X-Key": "2"}) is True
-        assert actors["天气"].header_updates == [{"X-Key": "1"}]
-        assert actors["我的服务"].header_updates == [{"X-Key": "2"}]
+        assert conn.refresh_server_auth(mcp_server_component("天气")) is True
+        assert conn.refresh_server_auth(mcp_server_component("我的服务")) is True
+        assert actors["天气"].reconnect_requests == 1
+        assert actors["我的服务"].reconnect_requests == 1
 
     def test_an_identity_no_server_has_reaches_nothing(self) -> None:
         conn, actors = _connection("天气")
 
-        assert conn.refresh_server_auth("unnamed_000000", {"X-Key": "1"}) is False
-        assert actors["天气"].header_updates == []
+        assert conn.refresh_server_auth("unnamed_000000") is False
+        assert actors["天气"].reconnect_requests == 0
 
     @pytest.mark.asyncio
     async def test_an_unknown_server_is_still_rejected_with_the_available_names(self) -> None:

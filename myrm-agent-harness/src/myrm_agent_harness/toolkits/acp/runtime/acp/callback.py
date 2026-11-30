@@ -3,7 +3,8 @@
 Implements the acp.Client callback interface: streams RuntimeEvent instances
 through an asyncio.Queue for real-time consumption by AcpRuntime._do_run_turn.
 Also answers permission requests (``permission_policy``) and serves the agent's file writes
-inside the workspace, reporting every refusal and failure to the agent as a JSON-RPC error.
+inside the workspace and the turn's extra folders, reporting every refusal and failure to the agent as a
+JSON-RPC error.
 
 [INPUT]
 - toolkits.acp.types::PermissionBroker, RuntimeConfig, RuntimeEvent, normalize_workspace (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
@@ -72,15 +73,14 @@ def client_capabilities() -> ClientCapabilities:
     return ClientCapabilities(fs=FileSystemCapabilities(read_text_file=False, write_text_file=True), terminal=False)
 
 
-def _resolve_safe_path(path_str: str, cwd: str) -> Path | None:
-    """Resolve path within cwd, returning None if outside."""
+def _resolve_safe_path(path_str: str, cwd: str, roots: Sequence[str] = ()) -> Path | None:
+    """Resolve path within cwd or one of the extra folders ``roots``, returning None if outside all of them."""
     try:
         candidate = Path(path_str)
         if not candidate.is_absolute():
             candidate = Path(cwd) / candidate
         resolved = candidate.resolve()
-        cwd_resolved = Path(cwd).resolve()
-        if is_within_boundary(resolved, cwd_resolved):
+        if any(is_within_boundary(resolved, folder) for folder in (cwd, *roots)):
             return resolved
         return None
     except (ValueError, OSError):
@@ -135,6 +135,8 @@ class AcpCallbackHandler:
         # The host's id of the running turn: the id every event of the turn carries.
         self._session_id = ""
         self._cwd = normalize_workspace(workspace)
+        # The extra folders the running turn's session was opened with: the agent's files there are served too.
+        self._roots: tuple[str, ...] = ()
         self._policy = AcpPermissionPolicy(config.permission_mode, agent, self._cwd)
         self._event_queue: asyncio.Queue[RuntimeEvent | None] = asyncio.Queue()
         # The last characters of the text streamed this turn, and whether a tool call has come since.
@@ -146,16 +148,23 @@ class AcpCallbackHandler:
         return self._event_queue
 
     def begin_turn(
-        self, permissions: PermissionBroker | None, session_id: str, read_only_servers: Collection[str] = ()
+        self,
+        permissions: PermissionBroker | None,
+        session_id: str,
+        read_only_servers: Collection[str] = (),
+        roots: Sequence[str] = (),
     ) -> None:
         """Start the turn ``session_id`` (the host's id for it): ``permissions`` is who is asked while it runs.
 
         The tools of ``read_only_servers`` (MCP servers the host declared ``read_only``) run without asking.
+        ``roots`` are the extra folders the session runs with: the agent's file writes there are served like the
+        ones in the workspace.
 
         What the agent sent before is not the turn's output and is dropped: the history of a session it was given
         back with ``session/load``, which the SDK has handed over in full by the time that call returns.
         """
         self._session_id = session_id
+        self._roots = tuple(roots)
         self._text_tail = ""
         self._break_pending = False
         while not self._event_queue.empty():
@@ -167,6 +176,7 @@ class AcpCallbackHandler:
 
     def end_turn(self) -> None:
         """End the turn: nobody is asked for what the agent still does after it, and a request that waits is cancelled."""
+        self._roots = ()
         self._policy.end_turn()
 
     def mark_done(self, stop_reason: str) -> None:
@@ -255,11 +265,11 @@ class AcpCallbackHandler:
         content: str,
         **kwargs: object,
     ) -> WriteTextFileResponse:
-        """Write a file inside the workspace, byte for byte, once the permission mode allows it."""
+        """Write a file inside the workspace or the turn's extra folders, byte for byte, once the permission mode allows it."""
         from acp import RequestError
         from acp.schema import WriteTextFileResponse
 
-        resolved = _resolve_safe_path(path, self._cwd)
+        resolved = _resolve_safe_path(path, self._cwd, self._roots)
         if resolved is None:
             logger.warning("acp_file_write_outside_workspace path=%s", path)
             raise RequestError.invalid_params({"path": path, "reason": "the path is outside the workspace"})

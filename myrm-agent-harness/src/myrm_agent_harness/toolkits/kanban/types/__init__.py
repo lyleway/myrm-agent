@@ -24,11 +24,14 @@ from myrm_agent_harness.toolkits.kanban.types.enums import (
 )
 from myrm_agent_harness.toolkits.kanban.types.metadata import (
     KANBAN_COMPLETION_INTENT_KEY,
+    KANBAN_RUN_COST_USD_KEY,
+    KANBAN_RUN_TOKEN_USAGE_KEY,
     KANBAN_SOURCE_CHAT_METADATA_KEY,
     clear_completion_intent,
     extract_source_chat_id,
     has_completion_intent,
     inherit_source_chat_metadata,
+    take_run_usage,
 )
 from myrm_agent_harness.toolkits.kanban.types.models import (
     BoardSettings,
@@ -46,6 +49,8 @@ from myrm_agent_harness.toolkits.kanban.types.models import (
 
 __all__ = [
     "KANBAN_COMPLETION_INTENT_KEY",
+    "KANBAN_RUN_COST_USD_KEY",
+    "KANBAN_RUN_TOKEN_USAGE_KEY",
     "KANBAN_SOURCE_CHAT_METADATA_KEY",
     "BlockKind",
     "BoardSettings",
@@ -72,4 +77,5 @@ __all__ = [
     "extract_source_chat_id",
     "has_completion_intent",
     "inherit_source_chat_metadata",
+    "take_run_usage",
 ]

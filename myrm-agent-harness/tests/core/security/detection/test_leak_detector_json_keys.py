@@ -197,7 +197,9 @@ class TestLinearTime:
         ids=["open-key", "open-value", "long-dashed-key", "many-quotes", "long-gap", "repeated-keys", "long-prefix"],
     )
     def test_adversarial_input_is_scanned_in_linear_time(self, text: str) -> None:
-        started = time.perf_counter()
+        # CPU time, not wall time: a loaded machine delays the test without slowing the scan. 200,000 characters take
+        # about 0.2 s; a quadratic scan of them takes minutes.
+        started = time.process_time()
         scan_for_leaks(text)
         redact_leaks(text)
-        assert time.perf_counter() - started < 1.0
+        assert time.process_time() - started < 5.0

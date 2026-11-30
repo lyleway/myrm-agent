@@ -208,7 +208,10 @@ Protocol-first architecture with strict framework-business separation.
     only when the worktree is newly created (not on repeat resolutions, so frequent
     resolutions such as per-attach calls stay event-silent). On task archive, `cleanup_worktree()`
     runs `git worktree remove` to reclaim disk. This enables conflict-free parallel
-    coding by multiple agents on the same repository.
+    coding by multiple agents on the same repository. A task may also carry `extra_repos`
+    (further repository folders, fixed when the task is created); like `workspace_path` the
+    harness only stores and carries them — which folders count, how a worktree is made per
+    repository and how each one lands stay with the host.
 
 21. **Transient error smart backoff**: When `_apply_failure_pipeline` encounters a
     retriable error matching `_TRANSIENT_ERROR_RE` (429 rate-limit, 503 service
@@ -365,10 +368,11 @@ Protocol-first architecture with strict framework-business separation.
 | `types/` | 纯领域类型子包：`enums.py`（状态/阻塞/优先级/运行与事件枚举及派生集合）、`metadata.py`（来源会话与完成意图键）、`models.py`（Board/Task/Edge/Claim/Run/Event/执行结果）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) |
 | `protocols.py` | KanbanStore (CRUD + edges + runs + events + `transition_task_status` 原子 CAS) + TaskRunner + CompletionVerifier + TaskSpecifier + TaskDecomposer protocol contracts |
 | `stores.py` | InMemoryKanbanStore (test/reference, with DFS cycle detection) |
+| `dispatch_gate.py` | `DispatchGate` — the per-task question the dispatcher asks its host before claiming a READY task (exported from the package root) |
 | `dispatcher.py` | Event-driven scheduler facade — event emission, wake, board hot-swap and the start/stop lifecycle (cooperative `stop`) |
-| `dispatcher_dispatch.py` | Dispatch loop and single-task execution mixin: the loop asks `DispatchGate` before claiming (a closed gate leaves READY tasks queued), execution bookkeeping failures become one log line; owns the cooperative loop shutdown (`_sleep_unless_stopped`, `_join_loops`) |
-| `dispatcher_outcome.py` | Success/blocked handling mixin: completion verification, IN_REVIEW routing, result persistence and dependency promotion (`_promote_dependents`) |
-| `dispatcher_failure.py` | Failure/timeout/retry pipeline mixin for KanbanDispatcher, plus the `retry_task` entry point for FAILED tasks |
+| `dispatcher_dispatch.py` | Dispatch loop and single-task execution mixin: the loop asks `DispatchGate(task)` about each READY task before claiming it (a task the host cannot run now stays queued and is asked about again on the next wake cycle, while the tasks it can run go on; a refused task does not use up a slot), execution bookkeeping failures become one log line; owns the cooperative loop shutdown (`_sleep_unless_stopped`, `_join_loops`) |
+| `dispatcher_outcome.py` | Success/blocked handling mixin: completion verification, IN_REVIEW routing, result persistence and dependency promotion (`_promote_dependents`); a run's token usage and cost are taken from the stored task (`take_run_usage`) into the run record |
+| `dispatcher_failure.py` | Failure/timeout/retry pipeline mixin for KanbanDispatcher, plus the `retry_task` entry point for FAILED tasks; a failed run's usage is taken the same way (`take_run_usage`) |
 | `retry.py` | `retry_failed_task` — the single manual-retry implementation (reset, CAS to READY, audit event, double-submit lock) shared by the dispatcher and the orchestrator tool |
 | `dispatcher_zombie.py` | Zombie detection, heartbeat monitoring, scheduled wakeup, and startup orphan rescue mixin (its loop sleeps end on stop) |
 | `diagnostics.py` | Task diagnostic framework — DTOs, DiagnosticRule Protocol, DiagnosticEngine |

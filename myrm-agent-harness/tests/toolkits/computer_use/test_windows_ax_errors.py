@@ -341,18 +341,14 @@ class TestInspectForegroundErrors:
         side_effect=AXTreeEmptyError("UIA empty"),
     )
     def test_empty_tree(self, mock_snapshot) -> None:
-        result = windows_ax.inspect_foreground()
-        assert result["needs_permission"] is False
-        assert "desktop_vision_tool" in result["recommendation"]
+        assert windows_ax.inspect_foreground() == {"app_name": "", "window_title": "", "app_id": ""}
 
     @patch(
         "myrm_agent_harness.toolkits.computer_use.perception.windows_ax.capture_ax_snapshot",
         side_effect=AXPermissionRequiredError("Windows"),
     )
     def test_permission_required(self, mock_snapshot) -> None:
-        result = windows_ax.inspect_foreground()
-        assert result["needs_permission"] is True
-        assert "permission" in result["recommendation"].lower()
+        assert windows_ax.inspect_foreground() == {"app_name": "", "window_title": "", "app_id": ""}
 
 
 class TestSecureFieldRedaction:

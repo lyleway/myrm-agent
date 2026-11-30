@@ -59,6 +59,10 @@ def redacted_window(text: str, start: int, end: int) -> str | None:
     what lies between them. An edge inside a masked span does not line up; that side is then placed from the other
     edge and the raw window length, so the result takes in a little more text when masks shortened the window. When
     neither edge lines up, the window lies inside a masked span.
+
+    A cut inside a private key is masked from its header to the end of the text, which reads like the front of the
+    whole key's mask. A front edge that lines up while the back edge does not is therefore trusted only when the
+    text from the front on is masked the same way inside the whole text.
     """
     redacted = redact_sensitive_text(text)
     if redacted == text:
@@ -73,6 +77,8 @@ def redacted_window(text: str, start: int, end: int) -> str | None:
             return None
         left = max(0, right - width)
     elif right is None:
+        if not redacted.endswith(redact_sensitive_text(text[start:])):
+            return None
         right = min(len(redacted), left + width)
     window = redacted[left:right]
     return window if window.strip() else None

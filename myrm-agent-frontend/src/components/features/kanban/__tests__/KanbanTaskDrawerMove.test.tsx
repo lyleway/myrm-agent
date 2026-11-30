@@ -44,6 +44,7 @@ vi.mock('@/lib/api', () => ({
 vi.mock('../KanbanDiagnosticsSection', () => ({ default: () => null }));
 vi.mock('../KanbanTaskHandoffSection', () => ({ KanbanTaskHandoffSection: () => null }));
 vi.mock('../RaceSection', () => ({ default: () => null }));
+vi.mock('../KanbanTaskExecutorRow', () => ({ KanbanTaskExecutorRow: () => null }));
 vi.mock('../KanbanTaskExecutionTraceSection', () => ({ default: () => null }));
 vi.mock('../KanbanEventTimeline', () => ({
   KanbanRunHistory: () => null,

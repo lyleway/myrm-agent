@@ -5,10 +5,11 @@
  * - ./KanbanMarkdown、./KanbanSkillPicker、./ReviewCommentThread (POS: 富文本、技能选择、验收意见)
  * - @/lib/kanban/kanbanChatBoard::buildKanbanBoardDeepLink (POS: 回到来源会话的看板链接)
  * - ./KanbanTaskBlockedNotice (POS: 阻塞提示条：类型标签、界面语言的原因、定时解除时间)
+ * - ./KanbanTaskExecutorRow (POS: 「由谁执行」：内置 Agent 或用户的外部 Agent)
  * - @/lib/utils/a11y::activateOnKey (POS: 非原生按钮的键盘激活)
  *
  * [OUTPUT]
- * - TaskDetailsSection: 描述、优先级 / 状态 / Agent / 进度徽标、创建与更新时间、来源会话链接，以及超时、技能、验收标准、模型覆盖、指派 Agent、审批开关、验收结果的就地编辑
+ * - TaskDetailsSection: 描述、优先级 / 状态 / Agent / 进度徽标、创建与更新时间、来源会话链接，以及超时、技能、验收标准、模型覆盖、执行者、指派 Agent、审批开关、验收结果的就地编辑
  *
  * [POS]
  * 任务抽屉的详情区段；全部受控，状态由 useKanbanTaskDrawer 提供。
@@ -32,7 +33,8 @@ import {
 import KanbanMarkdown from './KanbanMarkdown';
 import { KanbanSkillPicker } from './KanbanSkillPicker';
 import { KanbanTaskBlockedNotice } from './KanbanTaskBlockedNotice';
-import type { KanbanModelOption } from './KanbanInlineAddForm';
+import { KanbanTaskExecutorRow } from './KanbanTaskExecutorRow';
+import type { KanbanModelOption } from './KanbanExecutorFields';
 import { ExternalLink } from 'lucide-react';
 import Link from 'next/link';
 import type { AgentListItem } from '@/services/agent';
@@ -64,6 +66,7 @@ interface TaskDetailsSectionProps {
   assignedAgent: AgentListItem | null;
   agents: AgentListItem[];
   handleAgentChange: (agentId: string | null) => void;
+  handleExecutorChange: (externalAgent: string | null) => void;
   enabledModels: KanbanModelOption[];
   editingModel: boolean;
   setEditingModel: (v: boolean) => void;
@@ -97,6 +100,7 @@ export function TaskDetailsSection({
   assignedAgent,
   agents,
   handleAgentChange,
+  handleExecutorChange,
   enabledModels,
   editingModel,
   setEditingModel,
@@ -256,7 +260,7 @@ export function TaskDetailsSection({
             </span>
           ))}
         </button>
-      ) : (
+      ) : task.external_agent ? null : (
         <button
           onClick={() => {
             setSkillsText('');
@@ -310,7 +314,7 @@ export function TaskDetailsSection({
         >
           {t('modelLabel')}: {task.model_override}
         </button>
-      ) : enabledModels.length > 0 ? (
+      ) : enabledModels.length > 0 && !task.external_agent ? (
         <button
           onClick={() => {
             setModelValue('');
@@ -448,8 +452,10 @@ export function TaskDetailsSection({
         </div>
       )}
 
-      {/* Agent assignment */}
-      {agents.length > 0 && (
+      <KanbanTaskExecutorRow task={task} onChange={handleExecutorChange} t={t} />
+
+      {/* Agent assignment: an external agent brings its own, so the built-in worker's agent does not apply */}
+      {agents.length > 0 && !task.external_agent && (
         <div className="flex items-center gap-2 mt-1.5">
           <span className="text-[10px] text-muted-foreground font-medium shrink-0">{t('assignedAgent')}:</span>
           {assignedAgent?.avatar_url ? (
