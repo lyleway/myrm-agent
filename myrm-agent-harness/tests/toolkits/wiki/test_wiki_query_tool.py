@@ -1,5 +1,6 @@
-"""Tests for the wiki_query tool: answers, refusal, citations and source metadata."""
+"""Tests for the wiki_query tool: answers, refusal, citations, source metadata and unread-page notes."""
 
+import re
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -81,6 +82,47 @@ async def test_wiki_query_no_articles(
 
     assert "REFUSED" in result
     assert "no verified basis" in result
+
+
+async def _index_zebra_pages(structure: WikiStructure, count: int) -> None:
+    for index in range(count):
+        await _write_indexed_page(
+            structure, f"zebra-herd-{index}", f"# Zebra Herd {index}\n\nZebras migrate in herd {index}."
+        )
+
+
+@pytest.mark.asyncio
+async def test_wiki_query_tells_the_model_which_retrieved_pages_it_did_not_read(
+    wiki_tools: list[BaseTool],
+    wiki_structure: WikiStructure,
+) -> None:
+    """The model reads `content`, so a retrieved page left out of the context is named there, not only in the logs."""
+    query_tool = next(tool for tool in wiki_tools if tool.name == "wiki_query_tool")
+    await _index_zebra_pages(wiki_structure, 5)
+
+    result = await query_tool.ainvoke({"question": "zebra herds"})
+
+    heading = "## Retrieved pages not read\nRead 3 of 5 retrieved pages. Not read: "
+    assert heading in result["content"]
+    unread = set(re.findall(r"\[\[(zebra-herd-\d)\]\]", result["content"].split(heading, 1)[1]))
+    read = {source["filename"] for source in result["metadata"]["sources"]}
+    assert len(unread) == 2
+    assert len(read) == 3
+    assert unread.isdisjoint(read)
+
+
+@pytest.mark.asyncio
+async def test_wiki_query_adds_no_unread_note_when_every_retrieved_page_was_read(
+    wiki_tools: list[BaseTool],
+    wiki_structure: WikiStructure,
+) -> None:
+    query_tool = next(tool for tool in wiki_tools if tool.name == "wiki_query_tool")
+    await _index_zebra_pages(wiki_structure, 2)
+
+    result = await query_tool.ainvoke({"question": "zebra herds"})
+
+    assert len(result["metadata"]["sources"]) == 2
+    assert "Retrieved pages not read" not in result["content"]
 
 
 @pytest.fixture
