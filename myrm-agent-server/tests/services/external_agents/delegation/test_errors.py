@@ -40,7 +40,10 @@ _GUIDED = [
     (AcpErrorCode.AUTH_FAILED, "api_key", "external_agent_auth_api_key"),
     (AcpErrorCode.BACKEND_NOT_FOUND, "subscription", "external_agent_not_installed"),
     (AcpErrorCode.TIMEOUT, "subscription", "external_agent_timeout"),
+    (AcpErrorCode.RATE_LIMITED, "subscription", "external_agent_rate_limited"),
 ]
+# The guidance replaces what the CLI said, except for a limit: its words say when it resets.
+_WORDS_REPLACED = [case for case in _GUIDED if case[0] is not AcpErrorCode.RATE_LIMITED]
 _GUIDED_CODES = {code for code, _, _ in _GUIDED}
 _UNGUIDED = [code for code in AcpErrorCode if code not in _GUIDED_CODES]
 
@@ -95,7 +98,7 @@ def test_guidance_follows_the_session_language(locale: str, language: str) -> No
     assert str(diagnostic["user_message"]).startswith("claude 尚未登录") == (language == "zh")
 
 
-@pytest.mark.parametrize(("code", "auth_mode", "error_type"), _GUIDED)
+@pytest.mark.parametrize(("code", "auth_mode", "error_type"), _WORDS_REPLACED)
 def test_guidance_says_what_to_do_and_not_what_broke(code: AcpErrorCode, auth_mode: str, error_type: str) -> None:
     for locale in ("en", "zh"):
         assert "raw cli text" not in json.dumps(_failure(code, auth_mode, locale), ensure_ascii=False)
@@ -107,8 +110,8 @@ def test_a_fix_in_the_settings_comes_with_a_button_to_the_settings_page(
 ) -> None:
     event = _failure(code, auth_mode)
 
-    if code is AcpErrorCode.TIMEOUT:
-        assert "recovery_actions" not in event
+    if code in {AcpErrorCode.TIMEOUT, AcpErrorCode.RATE_LIMITED}:
+        assert "recovery_actions" not in event  # waiting or picking another agent is not done in the settings
         return
     actions = event["recovery_actions"]
     assert isinstance(actions, list) and len(actions) == 1
@@ -140,13 +143,36 @@ def test_a_rejected_api_key_without_known_variables_keeps_the_general_steps() ->
     assert _api_key_steps("en", ())[0] == "Check the API key under Settings → Developer → External Agents."
 
 
-@pytest.mark.parametrize("code", [AcpErrorCode.AUTH_FAILED, AcpErrorCode.BACKEND_NOT_FOUND, AcpErrorCode.TIMEOUT])
+@pytest.mark.parametrize(
+    "code",
+    [AcpErrorCode.AUTH_FAILED, AcpErrorCode.BACKEND_NOT_FOUND, AcpErrorCode.TIMEOUT, AcpErrorCode.RATE_LIMITED],
+)
 def test_variable_names_belong_only_to_the_api_key_guidance(code: AcpErrorCode) -> None:
     error = AcpError(code=code, message="raw cli text")
 
     named = delegate_error_event("claude", error, auth_mode="subscription", locale="en", api_key_env=("ANTHROPIC_API_KEY",))
 
     assert named == _failure(code, "subscription")
+
+
+@pytest.mark.parametrize(
+    ("locale", "wait", "switch"),
+    [("en", "Wait until the limit resets", "Direct to External Agent"), ("zh", "等限额重置", "直连外部 Agent")],
+)
+def test_a_limit_keeps_the_words_of_the_agent_and_says_to_wait_or_pick_another_agent(locale: str, wait: str, switch: str) -> None:
+    words = "You've hit your limit · resets 3pm {Asia/Shanghai} {names}"
+    error = AcpError(code=AcpErrorCode.RATE_LIMITED, message=words, retryable=True)
+
+    event = delegate_error_event("claude", error, auth_mode="subscription", locale=locale)
+
+    assert event is not None
+    diagnostic = _diagnostic(event)
+    steps = diagnostic["resolution_steps"]
+    assert isinstance(steps, list) and len(steps) == 2
+    assert words in str(event["data"]) and "claude" in str(event["data"])  # braces in the words are not placeholders
+    assert event["data"] == diagnostic["user_message"]
+    assert wait in steps[0] and switch in steps[1]
+    assert "recovery_actions" not in event
 
 
 @pytest.mark.parametrize("code", _UNGUIDED, ids=lambda code: code.value)
@@ -278,6 +304,7 @@ class _FailingPool:
         images: list[str] | None = None,
         roots: object = None,
         permissions: object = None,
+        history: object = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         yield create_event(RuntimeEventType.ERROR, session_id, error=self._error)
 
@@ -334,6 +361,17 @@ async def test_a_rejected_api_key_of_an_unknown_agent_gets_the_general_steps() -
     _, errors = await _errors(pool, agent="my-agent")
 
     assert [_diagnostic(error)["resolution_steps"] for error in errors] == [_api_key_steps("en", ())]
+
+
+async def test_a_rate_limited_agent_ends_the_turn_with_its_words_and_the_way_on() -> None:
+    pool = _FailingPool(AcpError(code=AcpErrorCode.RATE_LIMITED, message="Limit reached, resets 3pm", retryable=True))
+
+    events, errors = await _errors(pool)
+
+    (error,) = errors
+    assert _diagnostic(error)["error_type"] == "external_agent_rate_limited"
+    assert "Limit reached, resets 3pm" in str(error["data"])
+    assert events[-1]["type"] == AgentEventType.MESSAGE_END.value
 
 
 async def test_a_failure_the_user_cannot_fix_still_shows_the_cli_text() -> None:

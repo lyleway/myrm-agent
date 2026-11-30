@@ -181,14 +181,6 @@ def _derive_stop_reason_from_event(
                 "category": "limit",
                 "message": message,
             }
-        if event.get("status") == "error":
-            error_text = event.get("error")
-            if isinstance(error_text, str) and "Tool call limit exceeded" in error_text:
-                return {
-                    "code": "engine_limit_reached",
-                    "category": "limit",
-                    "message": error_text.strip() or "Engine limit reached",
-                }
 
     if event_type == "error":
         error_text = event.get("error")

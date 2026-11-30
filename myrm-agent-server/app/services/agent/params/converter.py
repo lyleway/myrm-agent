@@ -250,6 +250,7 @@ async def convert_to_general_agent_params(
         reasoning_display_mode=reasoning_display_mode,
         external_agents_config=external_agents_config if not surface.is_fast else None,
         force_external_agent=request.force_external_agent,
+        external_history=request.external_history,
         image_generation=image_gen_params if not surface.is_fast else None,
         video_generation=video_gen_params if not surface.is_fast else None,
         tts=tts_params if not surface.is_fast else None,

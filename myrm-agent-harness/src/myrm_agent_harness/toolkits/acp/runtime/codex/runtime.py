@@ -6,6 +6,7 @@ resumes from the thread id the server announced. The prompt and its images trave
 
 [INPUT]
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
+- toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.drivers::resolve_app_server_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.codex.approvals::ApprovalResponder (POS: Answers the requests of Codex's app server with what the person decided)
@@ -40,8 +41,10 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_relayed_event
 from myrm_agent_harness.toolkits.acp.drivers import resolve_app_server_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import (
@@ -91,6 +94,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     StopReason,
     create_event,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
 
@@ -159,6 +165,7 @@ class CodexRuntime(BaseRuntime):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         self._stop.reset()
         yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status="starting")
@@ -172,9 +179,7 @@ class CodexRuntime(BaseRuntime):
                 workspace_write=self._workspace_write,
                 roots=roots or (),
             )
-            thread_id, notice = await self._threads.open(
-                connection.peer, session_id, mcp_servers or (), policy, self._stop
-            )
+            opened = await self._threads.open(connection.peer, session_id, mcp_servers or (), policy, self._stop)
         except WaitStoppedError:
             # The server was being started or asked for a thread: what it holds is unknown, so it goes.
             await self._drop_connection(graceful=False)
@@ -191,13 +196,20 @@ class CodexRuntime(BaseRuntime):
             yield _event(session_id, await self._rpc_failure(connection, exc))
             return
 
-        if notice is not None:
-            yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=notice)
+        if opened.notice is not None:
+            yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
         if self._stop.requested:
             yield _event(session_id, _stopped())
             return
+        if opened.fresh:
+            briefed = await brief_prompt(
+                prompt, history, token_budget=self._config.history_token_budget, owner=self._name
+            )
+            if briefed.turns:
+                yield history_relayed_event(session_id, briefed.turns)
+                prompt = briefed.prompt
         async with aclosing(
-            self._stream_turn(connection, session_id, thread_id, prompt, images or (), policy, permissions)
+            self._stream_turn(connection, session_id, opened.thread_id, prompt, images or (), policy, permissions)
         ) as events:
             async for event in events:
                 yield event

@@ -55,6 +55,7 @@ def forced_delegate_agent(
         _runtime_pool_scope_id=None,
         delegated=[],
         queries=[],
+        histories=[],
         pool_requests=0,
     )
 
@@ -62,9 +63,12 @@ def forced_delegate_agent(
         agent.pool_requests += 1
         agent._runtime_pool = SimpleNamespace(available_backends=backends) if backends is not None else None
 
-    async def delegate(name: str, query: object, *, cancel_token: object = None) -> AsyncGenerator[dict[str, object]]:
+    async def delegate(
+        name: str, query: object, *, cancel_token: object = None, history: object = None
+    ) -> AsyncGenerator[dict[str, object]]:
         agent.delegated.append(name)
         agent.queries.append(query)
+        agent.histories.append(history)
         yield DELEGATED
         if breaks_with is not None:
             raise breaks_with

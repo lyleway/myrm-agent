@@ -41,6 +41,7 @@ async def test_facade_cancel_does_not_deadlock_during_run_turn() -> None:
         images: list[str] | None = None,
         roots: object = None,
         permissions: object = None,
+        history: object = None,
     ):
         entered.set()
         await unblock.wait()
@@ -85,6 +86,7 @@ async def test_a_facade_turn_stays_in_flight_until_the_pool_turn_has_stopped() -
         images: list[str] | None = None,
         roots: object = None,
         permissions: object = None,
+        history: object = None,
     ):
         try:
             while True:
@@ -140,6 +142,7 @@ def _build_turn_pool(label: str, ran_on: list[str]) -> MagicMock:
         images=None,
         roots=None,
         permissions=None,
+        history=None,
     ):
         ran_on.append(label)
         yield MagicMock()

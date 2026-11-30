@@ -39,6 +39,7 @@ from . import external_agents_runtime_config as _runtime_cfg_helpers
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
 
+    from myrm_agent_harness.api.delegation import HistoryProvider
     from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
     from myrm_agent_harness.toolkits.acp.types import CliSessionStore, DelegationPool, PermissionBroker, RuntimeConfig
     from myrm_agent_harness.utils import CancellationToken
@@ -268,12 +269,14 @@ class ExternalAgentsMixin:
         query: object,
         *,
         cancel_token: CancellationToken | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[dict[str, object]]:
         """Stream one turn of an external agent straight to the frontend, bypassing the LangChain Agent.
 
         The turn continues the agent's session of this chat, the one the delegate tool names for the same agent
         and chat. The turn's images are staged as files the CLI can read for the length of the turn; they are
-        removed once the turn stream is closed, which has stopped the external process by then.
+        removed once the turn stream is closed, which has stopped the external process by then. ``history`` gives
+        the chat's earlier messages to a session that starts fresh.
         """
         from myrm_agent_harness.toolkits.acp.types import delegation_session_id
 
@@ -290,6 +293,7 @@ class ExternalAgentsMixin:
                 roots=self._delegation_roots(),
                 images=staged.paths,
                 permissions=self._permission_broker(),
+                history=history,
                 cancel_token=cancel_token,
                 locale=self.locale or "en",
             )

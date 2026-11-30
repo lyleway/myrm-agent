@@ -35,6 +35,7 @@ import os
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import replace
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from myrm_agent_harness.core.security.redact import command_preview
@@ -56,6 +57,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     normalize_workspace,
     roots_not_attached_event,
 )
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
 
 logger = logging.getLogger(__name__)
 
@@ -239,6 +243,7 @@ class RuntimePool:
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: PermissionBroker | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         """Stream events from a backend turn with concurrency control.
 
@@ -261,6 +266,10 @@ class RuntimePool:
 
         ``permissions`` is who is asked when a ``safe`` agent wants to do more than read, for a backend that declares
         ``supports_permission_requests``; without it, or on a backend without it, the agent may only read.
+
+        ``history`` produces the earlier messages of the conversation. It is asked for only when the turn starts a
+        session fresh (the agent has none, or no longer knows the one it had), and those messages then go in front of
+        the prompt as a bounded record (``context_brief``); the turn opens with a ``history_relayed`` status update.
         """
         if mode not in {"persistent", "oneshot"}:
             msg = f"Invalid mode: {mode}"
@@ -323,6 +332,7 @@ class RuntimePool:
                             images=images or None,
                             roots=effective_roots or None,
                             permissions=permissions,
+                            history=history,
                         )
                     ) as events:
                         if mcp_withheld:

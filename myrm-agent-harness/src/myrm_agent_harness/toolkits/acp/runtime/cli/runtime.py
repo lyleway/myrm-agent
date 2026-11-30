@@ -6,13 +6,14 @@ it is stored the moment the CLI announces it and replayed through the CLI's resu
 
 [INPUT]
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
+- toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
 - toolkits.acp.runtime.cli.permission_bridge::PermissionBridge (POS: Loopback MCP endpoint through which Claude Code puts its permission prompts to the host)
 - toolkits.acp.runtime.cli.claude::is_claude, ENV_DEFAULTS and the ``with_*`` args builders (POS: Launch knowledge of CliRuntime about the one CLI it knows)
-- toolkits.acp.runtime.cli.failure::classify_failure (POS: Error vocabulary of CliRuntime)
+- toolkits.acp.runtime.cli.attempt::Attempt, TurnInput (POS: Per-run bookkeeping of CliRuntime)
 - toolkits.acp.runtime.image_blocks::load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
 - toolkits.acp.runtime.process::ManagedProcess, ProcessLaunchError, spawn_managed_process (POS: Process ownership of every runtime that starts an agent)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
@@ -33,10 +34,11 @@ import logging
 import time
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AsyncExitStack, aclosing
-from dataclasses import dataclass
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_relayed_event
 from myrm_agent_harness.toolkits.acp.drivers import resolve_cli_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import (
@@ -46,8 +48,8 @@ from myrm_agent_harness.toolkits.acp.runtime._base import (
     working_status,
 )
 from myrm_agent_harness.toolkits.acp.runtime.cli import claude
-from myrm_agent_harness.toolkits.acp.runtime.cli.failure import classify_failure
-from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import CliResult, TurnParser
+from myrm_agent_harness.toolkits.acp.runtime.cli.attempt import Attempt, TurnInput
+from myrm_agent_harness.toolkits.acp.runtime.cli.turn_parser import TurnParser
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import load_image_blocks
 from myrm_agent_harness.toolkits.acp.runtime.process import ManagedProcess, ProcessLaunchError, spawn_managed_process
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
@@ -63,59 +65,16 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
-    StopReason,
     create_event,
     mcp_not_attached_event,
     roots_not_attached_event,
 )
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.toolkits.acp.context_brief import HistoryProvider
     from myrm_agent_harness.toolkits.acp.runtime.cli.permission_bridge import PermissionBridge
 
 logger = logging.getLogger(__name__)
-
-_ACTIVITY_EVENTS = frozenset(
-    {
-        RuntimeEventType.TEXT_DELTA,
-        RuntimeEventType.REASONING_DELTA,
-        RuntimeEventType.TOOL_START,
-        RuntimeEventType.TOOL_RESULT,
-    }
-)
-
-
-@dataclass(slots=True)
-class _Attempt:
-    """What one process run turned out to be; filled in while its events stream."""
-
-    announced: bool = False
-    has_text: bool = False
-    has_activity: bool = False
-    error_streamed: bool = False
-    returncode: int = 0
-    killed: bool = False
-    stderr: str = ""
-    notice: str = ""
-    # What the CLI said when this runtime ended the run for retrying a request the API answers 401 for.
-    auth_rejection: str = ""
-    result: CliResult | None = None
-
-    def note(self, event: RuntimeEvent) -> None:
-        if event.type in _ACTIVITY_EVENTS:
-            self.has_activity = True
-        if event.type is RuntimeEventType.TEXT_DELTA:
-            self.has_text = True
-        elif event.type is RuntimeEventType.ERROR:
-            self.error_streamed = True
-
-    @property
-    def is_stale_resume(self) -> bool:
-        """A resumed run the CLI itself rejected before it announced a session or did anything.
-
-        That is the CLI saying it no longer knows the conversation (cleared or expired). A run this runtime
-        stopped says nothing about the conversation, and one that announced a session knew it.
-        """
-        return not self.announced and self.returncode > 0 and not self.killed and not self.has_activity
 
 
 class CliRuntime(BaseRuntime):
@@ -125,7 +84,8 @@ class CliRuntime(BaseRuntime):
     is resumed from the session it announced earlier, provided the turn starts in the directory that created it;
     with a ``session_store`` that id also survives a restart of the host process. A resume the CLI rejects as
     unknown is retried once as a fresh session in the same turn, and the old id is replaced only once the fresh
-    session announced itself. While the CLI prints nothing (one long tool call) the turn reports ``working`` with
+    session announced itself. A run that starts a conversation (no session to resume, or the one it had was rejected)
+    is given the earlier messages of the chat in front of the prompt when the host passes ``history``. While the CLI prints nothing (one long tool call) the turn reports ``working`` with
     its running time at a fixed interval, so a host that watches for activity does not take the quiet for a hang.
     """
 
@@ -169,6 +129,7 @@ class CliRuntime(BaseRuntime):
         images: list[str] | None = None,
         roots: Sequence[str] | None = None,
         permissions: TurnPermissions | None = None,
+        history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
         command = self._config.command
         if command is None:
@@ -203,9 +164,9 @@ class CliRuntime(BaseRuntime):
         args = self._launch_args(command)
         if roots:
             args = claude.with_additional_directories(args, roots)
-        if images and self._is_claude:
-            blocks = await asyncio.to_thread(load_image_blocks, images)
-            args, prompt = claude.with_image_blocks(args, prompt, blocks)
+        blocks = await asyncio.to_thread(load_image_blocks, images) if images and self._is_claude else []
+        if blocks:
+            args = claude.with_stream_input(args)
 
         async with AsyncExitStack() as stack:
             if mcp_servers:
@@ -215,7 +176,8 @@ class CliRuntime(BaseRuntime):
             if permissions is not None and self._asks_host():
                 bridge = await stack.enter_async_context(self._permission_bridge(permissions, session_id))
                 args = claude.with_permission_bridge(args, bridge.prompt_tool, bridge.config_path)
-            async with aclosing(self._run_turn_attempts(args, prompt, session_id, cwd, env)) as events:
+            turn = TurnInput(prompt, blocks, history)
+            async with aclosing(self._run_turn_attempts(args, turn, session_id, cwd, env)) as events:
                 async for event in events:
                     yield event
 
@@ -232,7 +194,7 @@ class CliRuntime(BaseRuntime):
     async def _run_turn_attempts(
         self,
         args: list[str],
-        prompt: str,
+        turn: TurnInput,
         session_id: str,
         cwd: str,
         env: dict[str, str],
@@ -242,11 +204,14 @@ class CliRuntime(BaseRuntime):
         if notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=notice)
 
-        attempt = _Attempt()
+        attempt = Attempt()
         try:
-            async with aclosing(
-                self._run_attempt(resume_args or args, prompt, session_id, cwd, env, attempt)
-            ) as events:
+            first = (
+                self._fresh_attempt(args, turn, session_id, cwd, env, attempt)
+                if resume_args is None
+                else self._run_attempt(resume_args, turn, session_id, cwd, env, attempt)
+            )
+            async with aclosing(first) as events:
                 async for event in events:
                     yield event
 
@@ -255,8 +220,8 @@ class CliRuntime(BaseRuntime):
                     "cli_resume_stale name=%s session=%s code=%d", self._name, session_id, attempt.returncode
                 )
                 yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=ContinuityStatus.SESSION_EXPIRED)
-                attempt = _Attempt()
-                async with aclosing(self._run_attempt(args, prompt, session_id, cwd, env, attempt)) as events:
+                attempt = Attempt()
+                async with aclosing(self._fresh_attempt(args, turn, session_id, cwd, env, attempt)) as events:
                     async for event in events:
                         yield event
         except ProcessLaunchError as exc:
@@ -268,8 +233,32 @@ class CliRuntime(BaseRuntime):
             )
             return
 
-        for event in self._closing_events(attempt, session_id):
+        for event in attempt.closing_events(session_id, self._name):
             yield event
+
+    async def _fresh_attempt(
+        self,
+        args: list[str],
+        turn: TurnInput,
+        session_id: str,
+        cwd: str,
+        env: dict[str, str],
+        attempt: Attempt,
+    ) -> AsyncGenerator[RuntimeEvent]:
+        """A run that starts a conversation: the host's earlier messages of the chat go in front of the prompt.
+
+        Not when the configured args pick the session themselves: that conversation is the host's own choice.
+        """
+        if not claude.is_resuming(args):
+            briefed = await brief_prompt(
+                turn.prompt, turn.history, token_budget=self._config.history_token_budget, owner=self._name
+            )
+            if briefed.turns:
+                yield history_relayed_event(session_id, briefed.turns)
+                turn = replace(turn, prompt=briefed.prompt)
+        async with aclosing(self._run_attempt(args, turn, session_id, cwd, env, attempt)) as events:
+            async for event in events:
+                yield event
 
     def _launch_args(self, command: str) -> list[str]:
         """The command line of a fresh turn: the CLI's launch and permission args, plus what Claude adds."""
@@ -316,13 +305,15 @@ class CliRuntime(BaseRuntime):
     async def _run_attempt(
         self,
         args: list[str],
-        prompt: str,
+        turn: TurnInput,
         session_id: str,
         cwd: str,
         env: dict[str, str],
-        attempt: _Attempt,
+        attempt: Attempt,
     ) -> AsyncGenerator[RuntimeEvent]:
         """Run ``args`` once, streaming its events and recording what the run turned out to be in ``attempt``."""
+        # The message is built here, from the prompt this run really sends (a fresh run may carry earlier messages).
+        prompt = claude.image_message(turn.prompt, turn.blocks) if turn.blocks else turn.prompt
         uses_stdin = "-p" in args
         argv = args if uses_stdin else [*args, prompt]
         parser = TurnParser(session_id)
@@ -365,34 +356,6 @@ class CliRuntime(BaseRuntime):
         self._sessions.remember(session_id, CliSessionRecord(cli_session_id, cwd))
         logger.info("cli_session_announced name=%s session=%s cli_session=%s", self._name, session_id, cli_session_id)
         await self._sessions.persist(session_id)
-
-    def _closing_events(self, attempt: _Attempt, session_id: str) -> list[RuntimeEvent]:
-        """The events that end a turn: DONE, or the one ERROR that says why it failed."""
-        error = classify_failure(
-            result=attempt.result,
-            returncode=attempt.returncode,
-            stderr=attempt.stderr,
-            killed=attempt.killed,
-            notice=attempt.notice,
-            auth_rejection=attempt.auth_rejection,
-        )
-        hit_turn_limit = attempt.result is not None and attempt.result.hit_turn_limit
-        stop_reason = StopReason.MAX_TURN_REQUESTS if hit_turn_limit else StopReason.END_TURN
-        done = create_event(RuntimeEventType.DONE, session_id, stop_reason=stop_reason)
-        if error is None:
-            return [done]
-        if error.code is AcpErrorCode.PROCESS_CRASHED:
-            if attempt.error_streamed:
-                return []
-            if attempt.has_text:
-                logger.warning(
-                    "cli_process_exited_nonzero name=%s code=%d stderr=%s",
-                    self._name,
-                    attempt.returncode,
-                    attempt.stderr[:200],
-                )
-                return [done]
-        return [create_event(RuntimeEventType.ERROR, session_id, error=error)]
 
     async def _do_cancel(self, session_id: str) -> None:
         # A stop can land while no process exists yet (the turn is loading its session, or between an attempt

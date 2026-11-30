@@ -37,6 +37,7 @@ import { getCurrentTimestamp } from '@/lib/utils/timeUtils';
 import { normalizeMCPServiceConfigs } from '@/lib/utils/mcp-config';
 import { consumeMigrationReadinessAnchorForAgent, peekMigrationBoundProjectId } from '@/lib/migrationChatHandoff';
 import type { ChatActionsState } from './chatActions';
+import { consentsToShareChat } from './externalHistoryConsent';
 import { resolveKanbanProjectScope } from './kanbanProjectScope';
 import { buildMentionPayload } from './mentionReferences';
 import { buildClientInstructions } from './requestInstructions';
@@ -257,6 +258,7 @@ export const createMessageRequest = async (
     ...(isAgentMode &&
       agentConfig?.forceExternalAgent && {
         force_external_agent: agentConfig.forceExternalAgent,
+        ...(consentsToShareChat(agentConfig, chatId) && { external_history: true }),
       }),
     ...(isAgentMode && {
       security_preset: useChatStore.getState().securityPreset,

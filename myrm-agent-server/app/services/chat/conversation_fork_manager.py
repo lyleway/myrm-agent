@@ -2,6 +2,7 @@
 
 [INPUT]
 - database.models::Chat, ConversationFork, Message (POS: ORM models)
+- app.database.repositories.fork_lineage_repo::ForkLineageRepository (POS: 分支谱系：沿父链向上的祖先聊天)
 - platform::get_checkpointer (POS: LangGraph checkpointer instance)
 - app.services.chat.conversation_recall_index_service::ConversationRecallIndexService (POS: Conversation Recall 索引生命周期服务)
 
@@ -27,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Chat, ConversationFork, Message
+from app.database.repositories.fork_lineage_repo import ForkLineageRepository
 from app.services.chat.conversation_recall_index_service import (
     ConversationRecallIndexService,
 )
@@ -192,6 +194,7 @@ class ConversationForkManager:
             new_title = new_title.strip()[:255]
 
         # Resolve workspace for fork: the parent's own folder, otherwise the SSOT project bind.
+        fork_workspace_dir: str | None
         if parent_chat.workspace_dir:
             fork_workspace_dir = parent_chat.workspace_dir
         else:
@@ -478,19 +481,10 @@ class ConversationForkManager:
             parent_chat_id = fork_record.parent_chat_id
             fork_point = fork_record.fork_message_index
 
-        # 1. Query parent fork and trace root ancestor lineage
-        curr_parent_id = fork_record.parent_chat_id if fork_record else None
-        root_chat_id: str | None = curr_parent_id
-        depth = 0
-        visited: set[str] = {chat_id}
-
-        while curr_parent_id and curr_parent_id not in visited:
-            visited.add(curr_parent_id)
-            depth += 1
-            root_chat_id = curr_parent_id
-            anc_stmt = select(ConversationFork.parent_chat_id).where(ConversationFork.child_chat_id == curr_parent_id)
-            anc_result = await db.execute(anc_stmt)
-            curr_parent_id = anc_result.scalar_one_or_none()
+        # 1b. Trace the root ancestor of the lineage
+        ancestors = await ForkLineageRepository.ancestors(db, chat_id)
+        root_chat_id = ancestors[-1] if ancestors else None
+        depth = len(ancestors)
 
         # 2. Query child forks
         children_stmt = (

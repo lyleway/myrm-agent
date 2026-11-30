@@ -32,12 +32,13 @@ class SignalCalculator:
     """Calculates normalized context signals for memory scoring."""
 
     @staticmethod
-    def recency_factor(memory: BaseMemory, half_life_days: float) -> float:
+    def recency_factor(memory: BaseMemory, half_life_days: float, now: datetime | None = None) -> float:
         """Calculate time-based recency factor using exponential decay.
 
         Args:
             memory: Memory object with created_at field
             half_life_days: Days until factor decays to 0.5 (0 = no decay)
+            now: Instant the age is measured to (defaults to the time of the call)
 
         Returns:
             Factor in [0, 1] where 1 = just created, 0.5 = half_life old
@@ -47,7 +48,7 @@ class SignalCalculator:
         if not hasattr(memory, "created_at"):
             return 1.0
 
-        now = datetime.now(UTC)
+        now = now or datetime.now(UTC)
         created = memory.created_at
         if created.tzinfo is None:
             created = created.replace(tzinfo=UTC)
@@ -64,6 +65,7 @@ class SignalCalculator:
         time_scale_hours: float = 24.0,
         interaction_weight: float = 0.15,
         quality_weight: float = 0.25,
+        now: datetime | None = None,
     ) -> float:
         """Calculate continuous gravity decay factor using power-law model.
 
@@ -76,6 +78,7 @@ class SignalCalculator:
             time_scale_hours: Scaling factor for elapsed hours.
             interaction_weight: Boost weight per interaction/access.
             quality_weight: Boost weight for quality (the larger of importance and user rating).
+            now: Instant the age is measured to (defaults to the time of the call)
 
         Returns:
             Continuous positive factor in (0.0, +inf).
@@ -100,6 +103,7 @@ class SignalCalculator:
         )
         return compute_gravity_decay(
             created,
+            now=now,
             interactions=interactions,
             quality_score=quality,
             config=cfg,

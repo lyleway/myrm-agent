@@ -10,12 +10,14 @@
 [OUTPUT]
 - ChatCliSessionStore: harness ``CliSessionStore`` persisting one chat's external CLI sessions on the chat row
 - TaskCliSessionStore: the same for one kanban task, on the task row
+- chat_lineage_holds_session: whether a chat, or a chat it was forked from, already holds a session of an agent
 
 [POS]
 Server half of external-agent session continuity. The harness decides when to remember and persist a
 CLI session id; these stores only give those ids a durable home, so a restart of the server resumes the same
 external conversation. A record is never deleted, the next session the CLI announces overwrites it. Failures
-propagate: the harness logs them and the turn carries on.
+propagate: the harness logs them and the turn carries on. A fork starts without its parents' records, so whether an agent
+has been part of a chat's conversation is asked of the chat's lineage.
 """
 
 from __future__ import annotations
@@ -77,3 +79,9 @@ class TaskCliSessionStore(_RowCliSessionStore):
     """The external CLI sessions of one kanban task, kept on the task row."""
 
     _repository = TaskCliSessionRepository
+
+
+async def chat_lineage_holds_session(chat_id: str, agent_name: str) -> bool:
+    """Whether ``chat_id``, or a chat it was forked from at any depth, already holds a session of ``agent_name``."""
+    async with get_session_factory()() as db:
+        return await ChatCliSessionRepository.lineage_holds(db, chat_id, agent_name)
