@@ -192,9 +192,9 @@ wechat_d4e5f6   ← 额外实例 2
 
 `downgrade_components()` 在发送前自动转换渠道不支持的交互组件与媒体为纯文本 fallback：
 
-1. **能力检测**：读取 `ChannelCapabilities`（`buttons` / `quick_replies` / `select_menus` / `media` / `file_upload`）
+1. **能力检测**：读取 `ChannelCapabilities`（`buttons` / `quick_replies` / `select_menus` / `media` / `file_upload` / `spoken`）
 2. **按行降级**：
-   - `ActionButton` → 有 `url` 时为 `"• {label} → {url}"`；只有 `action_id` 的按钮没有文字等价物（没有任何处理器会解析由回调 id 推出的命令），整个按钮省略；要给文字渠道留可输入的替代，用显式的 `QuickReply(required=True)`
+   - `ActionButton` → 有 `url` 时为 `"• {label} → {url}"`；只有 `action_id` 的按钮没有文字等价物（没有任何处理器会解析由回调 id 推出的命令），整个按钮省略；要给文字渠道留可输入的替代，用显式的 `QuickReply(required=True)`。正文被朗读的渠道（`spoken`，语音通话）也不写链接：链接会被逐字符念出来，链接按钮按没有文字等价物处理，整个省略，也不记系统链接；同一行里的选择菜单照常写成选项行
    - `SelectMenu` → `"• {placeholder}: option1, option2, ..."`
    - `QuickReply` (required=True) → `"1 {label}\n2 {label2}\n\n↩ 回复数字选择"`（英文说明为 `↩ Reply with a number to select`）
    - `QuickReply` (required=False) → 静默丢弃（避免杂乱）
@@ -471,7 +471,7 @@ MessageBus 出站管线（队列 publish_outbound 与直发 send_now 共用同�
 
 **出站敏感附件闸**：附件来源（交付物扫描、工具产物、Agent 回复）都不检查文件是什么，IM 聊天又没有确认环节，所以 `prepare_outbound` 的第一步 `withhold_sensitive_attachments`（`core/outbound_attachment_guard.py`）拒发密钥/凭据类本地文件：复用 harness `is_sensitive_file`（大小写不敏感、fail-closed），同时检查符号链接目标；`.key` 仅在文件是 ZIP（Keynote）时放行；系统生成的 `ephemeral` 临时文件与 URL 附件不检查。被拦附件从消息中移除，正文追加本地化说明（`attachment_withheld_note`，中英两语），WARNING 日志只记录文件名。它是安全带而非分类器：按文件名匹配，改名后的密钥会漏过；`config.json`、`*.db` 等误伤按 fail-closed 接受。闸在能力降级之前，收件人看到的是真实原因而非"不支持附件"。
 
-**网页接力按钮（「在网页继续」）**：非 web 渠道的回复在送出前由路由器的投递段（`RouterDeliveryMixin._deliver_agent_result` → `_attach_web_handoff`）追加一个 `web:continue_chat` 链接按钮，指向这条回复所属的聊天（`{公网地址}/{聊天 id}`；公网地址取自 `resolve_public_link_base()`，在线隧道优先，其次公网 Ingress，两者都没有就不挂按钮；挂载出错只记 DEBUG，不阻塞回复）。聊天 id 只认回复自己带的 `metadata[METADATA_STORED_CHAT_KEY]`（`types/session.py`）：只有回合知道它跑在哪个会话（别名路由到的智能体、续跑审批所属的会话），路由器不推断。写入方是产出回复的一方：执行器的流式回复（`execute_finalize`）、回合有了聊天之后的失败回复（`execute_errors.in_stored_chat`）、没有消息问起的跟进回复（`deliver_followup`；唤醒回合的回复经 `ChannelWakeReplyReturner` 走它，回合先落库再交出回复，落库出错只记日志，回复照常送出，按钮仍指向该唤醒回合的聊天）。FAQ 命中的回答与回合在有聊天之前就失败的回复没有聊天可指，不带按钮，入站消息只决定按钮的语言。按钮与其他组件一样经 `prepare_outbound`：渠道不支持按钮就降成正文里的文字链接（记为系统链接，见 §3.3 与 §7.5）；占位消息被替换时按钮随编辑一起送出（见上文占位符编辑）。不经路由器的发送方——`/btw` 后台任务完成通知（`btw_notifier`）、目标终态通知（`goal_terminal_notifier`）、cron 交付物（`channel_deliverables`）——各自调用同一个 `resolve_web_handoff_components` 挂按钮。
+**网页接力按钮（「在网页继续」）**：非 web 渠道的回复在送出前由路由器的投递段（`RouterDeliveryMixin._deliver_agent_result` → `_attach_web_handoff`）追加一个 `web:continue_chat` 链接按钮，指向这条回复所属的聊天（`{公网地址}/{聊天 id}`；公网地址取自 `resolve_public_link_base()`，在线隧道优先，其次公网 Ingress，两者都没有就不挂按钮；挂载出错只记 DEBUG，不阻塞回复）。聊天 id 只认回复自己带的 `metadata[METADATA_STORED_CHAT_KEY]`（`types/session.py`）：只有回合知道它跑在哪个会话（别名路由到的智能体、续跑审批所属的会话），路由器不推断。写入方是产出回复的一方：执行器的流式回复（`execute_finalize`）、回合有了聊天之后的失败回复（`execute_errors.in_stored_chat`）、没有消息问起的跟进回复（`deliver_followup`；唤醒回合的回复经 `ChannelWakeReplyReturner` 走它，回合先落库再交出回复，落库出错只记日志，回复照常送出，按钮仍指向该唤醒回合的聊天）。FAQ 命中的回答与回合在有聊天之前就失败的回复没有聊天可指，不带按钮，入站消息只决定按钮的语言。按钮与其他组件一样经 `prepare_outbound`：渠道不支持按钮就降成正文里的文字链接（记为系统链接，见 §3.3 与 §7.5），正文被朗读的语音通话渠道（`spoken`）则整个省略，不把链接念给来电者；占位消息被替换时按钮随编辑一起送出（见上文占位符编辑）。不经路由器的发送方——`/btw` 后台任务完成通知（`btw_notifier`）、目标终态通知（`goal_terminal_notifier`）、cron 交付物（`channel_deliverables`）——各自调用同一个 `resolve_web_handoff_components` 挂按钮。
 
 ### 6.3 流式输出
 
@@ -582,7 +582,7 @@ StreamCoordinator
 | Webhook | HTTP POST | — | ✅ | — | — | — |
 | Chat | 内存队列 | ✅ | ✅ | ✅ | ✅ | — |
 
-> ✅ = 原生支持, ⬇️ = 自动降级为文本
+> ✅ = 原生支持, ⬇️ = 自动降级为文本；Voice 的文本被朗读（`spoken`），链接按钮不降成文字链接，整个省略
 
 ---
 

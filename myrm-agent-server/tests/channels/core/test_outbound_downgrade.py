@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 
 import pytest
 
@@ -262,3 +263,49 @@ class TestDowngradeComponents:
         result = downgrade_components(msg, ch.capabilities, channel_name=ch.name)
         assert result is msg
         assert result.content == "Hello"
+
+    def test_each_lacking_capability_is_named_once_in_the_log(self, caplog: pytest.LogCaptureFixture) -> None:
+        caplog.set_level(logging.INFO)
+        link = ActionButton(label="Open", action_id="artifact:open", url="https://example.com/a")
+        other = ActionButton(label="Docs", action_id="docs:open", url="https://example.com/b")
+        menu = SelectMenu(action_id="test:sel", placeholder="Pick", options=(SelectOption(label="A", value="a"),))
+        msg = make_out(components=((link,), (other,), (menu, link)))
+        downgrade_components(msg, ChannelCapabilities(), channel_name="fake")
+        assert [r.message for r in caplog.records] == [
+            "Downgrading components/media for channel 'fake': buttons, select_menus → text fallback"
+        ]
+
+
+class TestSpokenRoute:
+    """A route that reads its text aloud writes no link: a URL spoken character by character is noise."""
+
+    spoken = ChannelCapabilities(spoken=True)
+
+    def test_a_link_button_writes_nothing_and_leaves_no_row(self) -> None:
+        link = ActionButton(label="Continue in browser", action_id="web:continue_chat", url="https://example.com/chat-1")
+        msg = make_out(content="Done.", components=((link,),))
+        result = downgrade_components(msg, self.spoken, channel_name="voice")
+        assert result.content == "Done."
+        assert result.components == ()
+        assert result.metadata is None
+
+    def test_a_link_beside_a_select_menu_is_left_out_of_the_options_line(self) -> None:
+        link = ActionButton(label="Open", action_id="artifact:open", url="https://example.com/a")
+        menu = SelectMenu(action_id="test:sel", placeholder="Pick", options=(SelectOption(label="A", value="a"),))
+        msg = make_out(content="Choose:", components=((menu, link),))
+        result = downgrade_components(msg, self.spoken, channel_name="voice")
+        assert result.content == "Choose:\n\n• Pick: A"
+        assert result.metadata is None
+
+    def test_what_a_caller_can_say_back_is_still_written(self) -> None:
+        msg = make_out(content="Proceed?", quick_replies=(QuickReply(label="Yes", text="yes", required=True),))
+        result = downgrade_components(msg, self.spoken, channel_name="voice")
+        assert "1 Yes" in result.content
+        assert "Reply with a number" in result.content
+
+    def test_a_route_that_is_not_spoken_writes_the_same_link(self) -> None:
+        link = ActionButton(label="Continue in browser", action_id="web:continue_chat", url="https://example.com/chat-1")
+        msg = make_out(content="Done.", components=((link,),))
+        result = downgrade_components(msg, ChannelCapabilities(spoken=False), channel_name="fake")
+        assert result.content == "Done.\n\n• Continue in browser → https://example.com/chat-1"
+        assert result.metadata == {METADATA_SYSTEM_LINKS_KEY: ("https://example.com/chat-1",)}

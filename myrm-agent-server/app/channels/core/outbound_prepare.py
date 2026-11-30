@@ -10,7 +10,7 @@
 - set_correlation_context / get_correlation_context: implicit routing lineage across async tasks
 - apply_correlation_context: corrects drifted routes from the active lineage
 - prepare_outbound: sensitive-attachment guard + capability downgrade + risk gate, the one preparation step shared by every outbound path
-- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
+- downgrade_components: interactive component and media downgrade (appends text fallback when channel lacks support, writing no link on a ``spoken`` route; names the links it wrote from link buttons in ``metadata[METADATA_SYSTEM_LINKS_KEY]``)
 - apply_outbound_risk_gate: content safety detection before send (reuses RiskDetectionService)
 - delivery_unconfirmed: whether a ``send()`` result proves delivery on the channel's declared contract
 - undelivered_part / partial_failure_note: the attachments-only remainder and in-band note after a partial delivery
@@ -18,9 +18,10 @@
 [POS]
 Pure message transformations shared by the outbound paths. Outbound messages are auto-downgraded
 before dispatch for channels lacking interactive component support: components are rendered as
-text appended to content; quick_replies only downgrade ``required=True`` items, silently dropping
-non-required ones. Callers pass the capabilities of the route actually used (control-plane egress
-is text-only), never the channel object, so the downgrade stays independent of provider instances.
+text appended to content (link buttons excepted on a ``spoken`` route, whose text is read aloud);
+quick_replies only downgrade ``required=True`` items, silently dropping non-required ones. Callers
+pass the capabilities of the route actually used (control-plane egress is text-only), never the
+channel object, so the downgrade stays independent of provider instances.
 """
 
 from __future__ import annotations
@@ -155,6 +156,15 @@ def _button_links(row: ComponentRow) -> list[str]:
     return [c.url for c in row if isinstance(c, ActionButton) and c.url]
 
 
+def _lacking_component(row: ComponentRow, caps: ChannelCapabilities) -> str | None:
+    """The capability ``row`` needs and the route lacks (``select_menus`` first), ``None`` when the route shows it natively."""
+    if not caps.select_menus and any(isinstance(c, SelectMenu) for c in row):
+        return "select_menus"
+    if not caps.buttons and any(isinstance(c, ActionButton) for c in row):
+        return "buttons"
+    return None
+
+
 def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities, *, channel_name: str) -> OutboundMessage:
     """Downgrade interactive components and unsupported media to text when the route lacks native support.
 
@@ -200,7 +210,8 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
         # result.components = ()
 
     A button without a ``url`` has no text equivalent and is dropped with its row; use a required
-    ``QuickReply`` when the reply can be typed.
+    ``QuickReply`` when the reply can be typed. A route that reads its text aloud (``caps.spoken``)
+    writes no link either: its link buttons are dropped the same way and name no system link.
     """
     if not msg.components and not msg.quick_replies and not msg.media:
         return msg
@@ -213,28 +224,21 @@ def downgrade_components(msg: OutboundMessage, capabilities: ChannelCapabilities
     kept_rows: list[ComponentRow] = []
     downgraded_types: list[str] = []
 
+    # A route that reads its text aloud writes no link into it: a URL spoken character by character is noise.
+    links = not caps.spoken
     for row in msg.components:
-        has_select = any(isinstance(c, SelectMenu) for c in row)
-        has_button = any(isinstance(c, ActionButton) for c in row)
-
-        if has_select and not caps.select_menus:
-            text = render_components_as_text((row,), locale=locale)
-            if text:
-                fallback_parts.append(text)
-                system_links.extend(_button_links(row))
-            changed = True
-            if "select_menus" not in downgraded_types:
-                downgraded_types.append("select_menus")
-        elif has_button and not caps.buttons:
-            text = render_components_as_text((row,), locale=locale)
-            if text:
-                fallback_parts.append(text)
-                system_links.extend(_button_links(row))
-            changed = True
-            if "buttons" not in downgraded_types:
-                downgraded_types.append("buttons")
-        else:
+        lacking = _lacking_component(row, caps)
+        if lacking is None:
             kept_rows.append(row)
+            continue
+        text = render_components_as_text((row,), locale=locale, links=links)
+        if text:
+            fallback_parts.append(text)
+            if links:
+                system_links.extend(_button_links(row))
+        changed = True
+        if lacking not in downgraded_types:
+            downgraded_types.append(lacking)
 
     keep_quick_replies = msg.quick_replies
     if msg.quick_replies and not caps.quick_replies:
