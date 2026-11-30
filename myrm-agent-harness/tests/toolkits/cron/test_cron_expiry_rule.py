@@ -178,4 +178,5 @@ async def test_the_tool_moves_a_task_to_a_future_expiry(stack: ManagerStack) -> 
     out = await _call(stack, action="update", job_id=job.id, expires_after="30d")
 
     assert '"status": "success"' in out
-    assert (await stack.stored(job.id)).expires_at > _ahead(days=29)  # type: ignore[operator]
+    stored_expiry = (await stack.stored(job.id)).expires_at
+    assert stored_expiry is not None and stored_expiry > _ahead(days=29)

@@ -5,7 +5,7 @@ orchestration's persistence ordering and scheduler notification, so they can be 
 (and tested) on their own.
 
 [INPUT]
-- cron.engine.helpers::is_within_active_hours, next_eligible_run (POS: pure engine helpers: the active window and the next slot to book)
+- cron.engine.helpers::_ensure_utc, is_within_active_hours, next_eligible_run (POS: pure engine helpers: UTC normalisation, the active window and the next slot to book)
 - cron.engine.parser::compute_next_run, validate_cron_expr, validate_timezone (POS: 下一次触发时刻、cron 表达式与时区校验)
 - cron.triggers::TriggerConfig, WebhookTrigger, generate_webhook_path, generate_webhook_secret (POS: webhook 触发定义与凭据生成)
 - cron.types::CronJob, CronJobPatch, JobType, Schedule, ScheduleKind, SYSTEM_JOB_NAME_PREFIX, is_system_job_name (POS: cron 数据模型)
@@ -33,7 +33,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from myrm_agent_harness.toolkits.cron.engine.helpers import is_within_active_hours, next_eligible_run
+from myrm_agent_harness.toolkits.cron.engine.helpers import _ensure_utc, is_within_active_hours, next_eligible_run
 from myrm_agent_harness.toolkits.cron.engine.parser import (
     compute_next_run,
     validate_cron_expr,
@@ -72,11 +72,6 @@ def _once_has_passed(schedule: Schedule, now: datetime) -> bool:
     return schedule.kind == ScheduleKind.ONCE and compute_next_run(schedule, now) is None
 
 
-def _as_utc(moment: datetime) -> datetime:
-    """A time without an offset is UTC, the way the engine reads a stored or submitted expiry."""
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
-
-
 class CronValidationMixin:
     """Field-level validation for cron job creation, updates, and resumption."""
 
@@ -92,7 +87,7 @@ class CronValidationMixin:
             raise ValueError("completed jobs cannot be resumed")
         if _once_has_passed(job.schedule, now):
             raise ValueError("its scheduled time has passed; set a new time before resuming")
-        if job.expires_at is not None and now >= _as_utc(job.expires_at):
+        if job.expires_at is not None and now >= _ensure_utc(job.expires_at):
             raise ValueError("job has expired; extend expires_at before resuming")
         if job.max_fires is not None and job.fire_count >= job.max_fires:
             raise ValueError("max execution count reached; increase max_fires before resuming")
@@ -157,9 +152,9 @@ class CronValidationMixin:
         """Refuse an expiry that is not ahead of ``now``, the instant from which the engine expires a job.
 
         Otherwise the job is created with a next run and expired at its first dispatch, never having run, and nothing
-        says so at creation.
+        says so at creation. A time without an offset is UTC, the way the engine reads an expiry.
         """
-        expiry = _as_utc(expires_at)
+        expiry = _ensure_utc(expires_at)
         if expiry <= now:
             example = now.replace(microsecond=0) + timedelta(days=1)
             raise ValueError(
@@ -176,7 +171,7 @@ class CronValidationMixin:
         """
         if patch.clear_expires_at or patch.expires_at is None:
             return
-        if job.expires_at is not None and _as_utc(patch.expires_at) == _as_utc(job.expires_at):
+        if job.expires_at is not None and _ensure_utc(patch.expires_at) == _ensure_utc(job.expires_at):
             return
         cls._validate_expiry(patch.expires_at, now)
 

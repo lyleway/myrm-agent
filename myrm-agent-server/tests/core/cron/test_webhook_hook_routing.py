@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from myrm_agent_harness.toolkits.cron.delivery import WebhookDelivery
-from myrm_agent_harness.toolkits.cron.types import CronJob, DeliveryConfig, JobResult, JobType, Schedule
+from myrm_agent_harness.toolkits.cron.types import CronJob, DeliveryConfig, JobResult, JobType, Schedule, ScheduleKind
 
 from app.core.cron.adapters.channel_delivery import ChannelResultDelivery
 
@@ -39,7 +39,7 @@ def _webhook_job(target: str) -> CronJob:
         name="daily",
         job_type=JobType.AGENT,
         prompt="brief",
-        schedule=Schedule(kind="cron", expr="0 9 * * *"),
+        schedule=Schedule(kind=ScheduleKind.CRON, expr="0 9 * * *"),
         delivery=DeliveryConfig(channel="webhook", target=target),
     )
 
