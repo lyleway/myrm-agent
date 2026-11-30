@@ -15,6 +15,7 @@ lives in ``cron_agent_params.py`` and the per-action work in ``cron_agent_action
 - toolkits.cron.cron_agent_actions::BlueprintCatalogProvider, DeliveryResolver, _do_add, _do_blueprints, _do_list, _do_pause, _do_remove, _do_resume, _do_run, _do_update (POS: cron_manage_tool 各 action 的实现)
 - toolkits.cron.cron_agent_params::_parse_csv_tuple (POS: cron_manage_tool 参数解析与校验)
 - toolkits.cron.cron_agent_timezone::resolve_timezone (POS: cron_manage_tool 的时区契约)
+- toolkits.cron.cron_agent_update_scope::update_refusal (POS: which parameters of cron_manage_tool an update applies)
 - toolkits.cron.manager_port::CronManagerPort (POS: the manager operations the cron agent tools and the heartbeat call)
 - toolkits.cron.types::DeliveryConfig (POS: cron 数据模型)
 
@@ -56,6 +57,7 @@ from myrm_agent_harness.toolkits.cron.cron_agent_actions import (
 )
 from myrm_agent_harness.toolkits.cron.cron_agent_params import _parse_csv_tuple
 from myrm_agent_harness.toolkits.cron.cron_agent_timezone import resolve_timezone
+from myrm_agent_harness.toolkits.cron.cron_agent_update_scope import update_refusal
 from myrm_agent_harness.toolkits.cron.types import DeliveryConfig
 
 if TYPE_CHECKING:
@@ -161,6 +163,9 @@ def create_cron_tools(
         tools_allowed: str = "",
         skill_ids: str = "",
     ) -> str:
+        # Every parameter of this call by name, taken before any other local exists: ``update`` is refused for the ones it
+        # does not read.
+        call_args = locals()
         effective_model = model.strip() or current_model
 
         if action in _CRON_EXECUTION_MUTATING_ACTIONS and _IN_CRON_EXECUTION.get():
@@ -264,6 +269,7 @@ def create_cron_tools(
                 else None,
                 tools_allowed=tuple(_parse_csv_tuple(tools_allowed)) if tools_allowed.strip() else None,
                 skill_ids=tuple(_parse_csv_tuple(skill_ids)) if skill_ids.strip() else None,
+                refusal=update_refusal(call_args),
             ),
             "remove": lambda: _do_remove(manager, job_id),
             "run": lambda: _do_run(manager, job_id),
