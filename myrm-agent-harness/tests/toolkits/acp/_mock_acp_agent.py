@@ -33,6 +33,9 @@ error) or ``--stay-mode`` (it answers as if it had switched and stays in the mod
 flag reports no mode at all. ``--login-required`` makes ``session/new`` answer the way an agent without a login does
 (JSON-RPC ``auth_required``) and ``--bad-session`` with an unrelated JSON-RPC error.
 
+Version: ``initialize`` says the agent is ``1.0.0``, or the ``--agent-version <text>`` it was started with; with
+``--no-agent-info`` it says nothing about itself.
+
 Session continuity: ``--state-file <path>`` keeps the sessions and their prompts on disk, so a restarted agent still knows
 them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advertises
 ``sessionCapabilities.additionalDirectories`` and ``--load`` advertises ``loadSession``; ``session/load``
@@ -181,7 +184,9 @@ class MockAcpAgent:
                 mcp_capabilities=McpCapabilities(http="--mcp-http" in sys.argv[1:]),
                 session_capabilities=sessions if sessions.resume or sessions.additional_directories else None,
             ),
-            agent_info=Implementation(name="mock-acp-agent", version="1.0.0"),
+            agent_info=None
+            if "--no-agent-info" in sys.argv[1:]
+            else Implementation(name="mock-acp-agent", version=_flag_value("--agent-version") or "1.0.0"),
         )
 
     async def new_session(
