@@ -171,7 +171,12 @@ async def sync_wrapper_security_inputs(agent_wrapper: "GeneralAgent") -> dict[st
 
 
 def refresh_wrapper_security_config(agent_wrapper: "GeneralAgent") -> None:
-    """Re-apply merged security policy on a POOLED SkillAgent before each stream turn."""
+    """Re-apply merged security policy on a POOLED SkillAgent before each stream turn.
+
+    An agent that has not run yet applies the policy it was built with once more when it first runs, after this
+    refresh (``SecurityPolicyExtension.on_agent_init``): the refresh decides the turns of an agent that already ran,
+    and the params an agent is built from must already carry the saved securityConfig.
+    """
     skill_agent = agent_wrapper.agent
     if skill_agent is None:
         return
