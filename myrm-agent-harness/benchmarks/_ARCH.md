@@ -14,7 +14,7 @@ Standalone benchmark probes for validating runtime and agent performance charact
 | bench_delegation.py | Diagnostic | Delegation layer against a scripted ACP agent with no model: cold turn, warm turn, approval round trip and the host CPU of a cold turn, then the five reliability self-tests (message delivery, event-loop stall, agent killed mid-turn, model API unreachable, host restart); JSON out, exit 1 when a self-test fails, timings are reported and never gated; the figures in `toolkits/acp/ACP_SYSTEM.md` section 9 come from it | No |
 | _delegation_selftests.py | Support | The five self-tests of `bench_delegation.py`, each a pass or a fail with the figures that led to it | No |
 | _delegation_kit.py | Support | Turn-driving kit shared by the timings and the self-tests, written against the public `api.delegation` surface only | No |
-| _delegation_stub_agent.py | Support | The scripted ACP agent (`/hold`, `/silent`, `/ask`, `/history`; optional on-disk sessions so a restarted agent gives a conversation back) | No |
+| _delegation_stub_agent.py | Support | The scripted ACP agent (`/hold`, `/silent`, `/ask`, `/history`; optional on-disk sessions so a restarted agent gives a conversation back; every session it opens or gives back reports the mode `default` that it asks in, which the kit's config declares as `ask_mode`) | No |
 | baseline_boundary.json | Baseline | Saved boundary-detection baseline for `--check-regression` | Yes |
 
 ## Key Dependencies

@@ -24,10 +24,14 @@ the client the way a real agent does, over the real SDK, and report what came ba
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
 
-Session modes: ``--mode <id>`` makes ``session/new`` report that current mode (offered with ``--modes a,b``, default
-``default,yolo``), ``set_session_mode`` switches it unless the agent was started with ``--keep-mode``. ``--login-required``
-makes ``session/new`` answer the way an agent without a login does (JSON-RPC ``auth_required``) and ``--bad-session``
-with an unrelated JSON-RPC error.
+Session modes: ``--mode <id>`` makes every session the agent opens or gives back report that current mode as session
+modes (so does ``--approval-mode <id>``, the flag that sets the mode of Gemini and Qwen, which ``--mode`` outranks),
+``--config-mode <id>`` as a ``mode`` config option (the way an agent that has no session modes reports it; both
+flags together report both); the modes on offer are ``--modes a,b`` (default ``default,yolo``). ``set_session_mode`` and
+``set_config_option`` switch the mode, unless the agent was started with ``--keep-mode`` (it answers with a JSON-RPC
+error) or ``--stay-mode`` (it answers as if it had switched and stays in the mode). An agent started with neither
+flag reports no mode at all. ``--login-required`` makes ``session/new`` answer the way an agent without a login does
+(JSON-RPC ``auth_required``) and ``--bad-session`` with an unrelated JSON-RPC error.
 
 Session continuity: ``--state-file <path>`` keeps the sessions and their prompts on disk, so a restarted agent still knows
 them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advertises
@@ -66,9 +70,12 @@ from acp.schema import (
     ResumeSessionResponse,
     SessionAdditionalDirectoriesCapabilities,
     SessionCapabilities,
+    SessionConfigOptionSelect,
+    SessionConfigSelectOption,
     SessionMode,
     SessionModeState,
     SessionResumeCapabilities,
+    SetSessionConfigOptionResponse,
     StopReason,
     TextContentBlock,
     ToolCallLocation,
@@ -194,15 +201,36 @@ class MockAcpAgent:
         self._keep_mcp_servers(session_id, mcp_servers)
         self._roots[session_id] = list(additional_directories or [])
         self._persist()
-        mode = _flag_value("--mode")
-        if mode is None:
-            return NewSessionResponse(session_id=session_id)
-        self._modes[session_id] = mode
+        return NewSessionResponse(session_id=session_id, **self._mode_report(session_id))
+
+    def _mode_report(self, session_id: str) -> dict[str, Any]:
+        """What the agent reports of the mode of a session it opens or gives back, in the shape the flags ask for."""
+        modes_launch = _flag_value("--mode") or _flag_value("--approval-mode")
+        option_launch = _flag_value("--config-mode")
+        launch = modes_launch or option_launch
+        if launch is None:
+            return {}
+        current = self._modes.setdefault(session_id, launch)
+        report: dict[str, Any] = {}
+        if modes_launch is not None:
+            offered = (_flag_value("--modes") or "default,yolo").split(",")
+            report["modes"] = SessionModeState(
+                current_mode_id=current, available_modes=[SessionMode(id=offer, name=offer) for offer in offered]
+            )
+        if option_launch is not None:
+            report["config_options"] = [self._mode_option(session_id)]
+        return report
+
+    def _mode_option(self, session_id: str) -> SessionConfigOptionSelect:
         offered = (_flag_value("--modes") or "default,yolo").split(",")
-        modes = SessionModeState(
-            current_mode_id=mode, available_modes=[SessionMode(id=offer, name=offer) for offer in offered]
+        return SessionConfigOptionSelect(
+            id="mode",
+            name="Mode",
+            category="mode",
+            type="select",
+            current_value=self._modes[session_id],
+            options=[SessionConfigSelectOption(value=offer, name=offer) for offer in offered],
         )
-        return NewSessionResponse(session_id=session_id, modes=modes)
 
     async def load_session(
         self,
@@ -224,7 +252,7 @@ class MockAcpAgent:
                 await self._conn.session_update(
                     session_id=session_id, update=AgentMessageChunk(content=TextContentBlock(text=f"[echo] {earlier}"))
                 )
-        return LoadSessionResponse()
+        return LoadSessionResponse(**self._mode_report(session_id))
 
     async def list_sessions(self, **kwargs: Any) -> ListSessionsResponse:
         return ListSessionsResponse(sessions=[])
@@ -232,13 +260,20 @@ class MockAcpAgent:
     async def set_session_mode(self, mode_id: str, session_id: str, **kwargs: Any) -> None:
         if "--keep-mode" in sys.argv[1:]:
             raise acp.RequestError.invalid_params({"mode": mode_id})
-        self._modes[session_id] = mode_id
+        if "--stay-mode" not in sys.argv[1:]:
+            self._modes[session_id] = mode_id
 
     async def set_session_model(self, model_id: str, session_id: str, **kwargs: Any) -> None:
         return None
 
-    async def set_config_option(self, config_id: str, session_id: str, value: str | bool, **kwargs: Any) -> None:
-        return None
+    async def set_config_option(
+        self, config_id: str, session_id: str, value: str | bool, **kwargs: Any
+    ) -> SetSessionConfigOptionResponse:
+        if "--keep-mode" in sys.argv[1:]:
+            raise acp.RequestError.invalid_params({"option": config_id})
+        if "--stay-mode" not in sys.argv[1:]:
+            self._modes[session_id] = str(value)
+        return SetSessionConfigOptionResponse(config_options=[self._mode_option(session_id)])
 
     async def authenticate(self, method_id: str, **kwargs: Any) -> None:
         return None
@@ -374,7 +409,7 @@ class MockAcpAgent:
         self._require_known(session_id)
         self._keep_mcp_servers(session_id, mcp_servers)
         self._roots[session_id] = list(additional_directories or [])
-        return ResumeSessionResponse()
+        return ResumeSessionResponse(**self._mode_report(session_id))
 
     async def close_session(self, session_id: str, **kwargs: Any) -> CloseSessionResponse:
         self._sessions.pop(session_id, None)

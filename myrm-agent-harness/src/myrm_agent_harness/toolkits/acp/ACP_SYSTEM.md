@@ -175,7 +175,9 @@ PermissionVerdict (frozen dataclass)   # allowed；message 是拒绝的理由，
 | Claude CLI（`runtime/cli/permission_bridge.py::PermissionBridge`） | `--permission-mode default` 加 `--permission-prompt-tool`：本回合起一个只监听 127.0.0.1 的 MCP 端点（端口由系统分配、每回合随机 bearer token、`0600` 的 `--mcp-config` 文件，回合结束即清除），Claude 把每个需要权限的工具调用交给它的 `approve(tool_name, input, tool_use_id)`，答案是 Claude 照办的 JSON：`allow` 带原输入，或 `deny` 带模型会读到的理由 | 不起端点，Claude 保持 `default` 的拒绝 |
 | Codex（`runtime/codex/approvals.py::ApprovalResponder`） | 每个回合以审批策略 `on-request` 加只读沙箱启动（Codex 自己的 Read Only 预设）：只读动作在沙箱里静默运行，写入、联网、补丁与沙箱外的命令由 Codex 发来审批请求，变成一条 `PermissionRequest` 交给 broker，答复回给 Codex 的 accept / decline（补丁的每处改动带一段有界的摘录）；回合被停止时仍在等的请求答复 cancel，立即结束等待；MCP 工具调用的审批同样交给 broker。是否升级请求由模型决定：脚本化模型的真二进制测试覆盖了升级（`test_a_command_beyond_the_sandbox_asks_as_an_execution_and_runs_once_allowed`）与不升级（`test_a_command_that_writes_without_asking_for_more_fails_in_the_sandbox`）两条路径，真实模型在只读沙箱里是否会去申请没有验证 | 策略 `never` 加只读沙箱，只能读取；没有 broker 或 `allow_all` 时收到的任何请求都被拒绝并记 `codex_approval_refused` |
 
-**ACP 启动参数**：ACP 通道的审批只由宿主策略回答。已知的 ACP Agent（Gemini、Qwen）按契约启动：`--acp --approval-mode default`，其后才是配置里的参数；配置里写的 `--yolo`、`-y`、`--approval-mode` 这类让 Agent 自己跳过询问的旗标（连同取值，`--flag=value` 写法也认）会被去掉，并记 WARNING `acp_approval_flags_dropped` 写明去掉了什么。显式写出 `--approval-mode default` 不是多余的。实测（Gemini 0.71.1、Qwen 0.28.6，隔离的 HOME 与工作区、假密钥、不调用模型）：只给 `--acp` 时，会话模式由 Agent 自己的设置决定——Gemini 设置里的 `general.defaultApprovalMode: auto_edit` 得到 `autoEdit`（Gemini 只在它信任的目录里认这条设置），Qwen 设置里的 `tools.approvalMode: yolo` 得到 `yolo`，Qwen 不设置时的默认是由模型判断的 `auto`——这些都是不问宿主就动手；带上这个旗标，不论设置怎么写都报告 `default`。`safe` 下运行时还核对 `session/new` 回答里的当前模式必须是契约的 `default`：不是就用 `session/set_mode` 改回并记 WARNING `acp_session_mode_reset`，Agent 没有这个模式或改不回来，回合以错误结束，不带着一个不问的 Agent 往下跑。不用 `plan`：那会把会询问的 Agent 变成只会拒绝的 Agent。以前的预设存下的 `--output-format stream-json` 不会让两者启动失败，存下的配置不需要迁移。登录被拒（`session/new` 以 ACP 的 `auth_required`，即错误码 -32000 回答）时，回合以 `AUTH_FAILED` 结束并带 Agent 自己的话。未知命令（认的是可执行文件名本身，名字里带 `claude` / `gemini` 的适配器或包装脚本也算未知）的参数原样启动。
+**ACP 启动参数**：ACP 通道的审批只由宿主策略回答。已知的 ACP Agent（Gemini、Qwen）按契约启动：`--acp --approval-mode default`，其后才是配置里的参数；配置里写的 `--yolo`、`-y`、`--approval-mode` 这类让 Agent 自己跳过询问的旗标（连同取值，`--flag=value` 写法也认）会被去掉，并记 WARNING `acp_approval_flags_dropped` 写明去掉了什么。显式写出 `--approval-mode default` 不是多余的。实测（Gemini 0.71.1、Qwen 0.28.6，隔离的 HOME 与工作区、假密钥、不调用模型）：只给 `--acp` 时，会话模式由 Agent 自己的设置决定——Gemini 设置里的 `general.defaultApprovalMode: auto_edit` 得到 `autoEdit`（Gemini 只在它信任的目录里认这条设置），Qwen 设置里的 `tools.approvalMode: yolo` 得到 `yolo`，Qwen 不设置时的默认是由模型判断的 `auto`——这些都是不问宿主就动手；带上这个旗标，不论设置怎么写都报告 `default`。`safe` 下运行时还核对 Agent 打开的每个会话报告的当前模式（见下一段）。不用 `plan`：那会把会询问的 Agent 变成只会拒绝的 Agent。以前的预设存下的 `--output-format stream-json` 不会让两者启动失败，存下的配置不需要迁移。登录被拒（`session/new` 以 ACP 的 `auth_required`，即错误码 -32000 回答）时，回合以 `AUTH_FAILED` 结束并带 Agent 自己的话。未知命令（认的是可执行文件名本身，名字里带 `claude` / `gemini` 的适配器或包装脚本也算未知）的参数原样启动。
+
+**`safe` 下的会话模式**（`runtime/acp/ask_mode.py`）：`safe` 的根基是 Agent 自己报告的会话模式，所以运行时在 Agent 打开会话后核对它（`session/new`，以及续接的 `session/resume`、`session/load`）：会话处在「会询问宿主」的那个模式，回合才往下跑。这个模式是契约的（`DriverSpec.acp_ask_mode`，Gemini、Qwen 为 `default`），或者对契约之外的 ACP 命令，是 `RuntimeConfig.ask_mode`：宿主运营者对这个命令的声明，只有 ACP 命令可以有，已知 Agent 再给一个会让 `RuntimePool.register` 抛 `ValueError`，空白的名字让 `RuntimeConfig` 抛 `ValueError`。Agent 的报告读自 `modes`（`SessionModeState`）；没有 `modes` 就读 `configOptions` 里第一个 `category` 为 `mode` 的下拉项（分组的选项会展开）；两者都有时以 `modes` 为准。已在该模式就直接往下走；不在就用 `session/set_mode`（`modes`）或 `session/set_config_option`（`configOptions`）改回并记 WARNING `acp_session_mode_reset`，用 `configOptions` 改时回答里的新状态必须真是该模式。这些情形运行时拒绝这个会话，回合以带原因的错误结束并停掉 Agent，不带着一个不问的 Agent 往下跑：命令不在契约内又没有声明 `ask_mode`；Agent 既不报告 `modes` 也不报告 mode 选项；它的清单里没有那个模式；改不回来（请求出错，或回答里仍是旧模式）。运行中的 Agent 已持有的会话在打开时核对过，不再重复。实测（Gemini 0.71.1、Qwen 0.28.6、OpenCode v2.3.2，隔离的 HOME、假密钥、不调用模型）：Gemini 只报告 `modes`，Qwen 报告 `modes` 与 `configOptions`（`mode`、`model`、`workflow_mode`），OpenCode 只报告 `configOptions`（`model` 与取值为 `build`、`plan` 的 `mode`）；Qwen 经 `session/load` 续接的会话同样带着模式（`test_real_acp_sessions.py`）。核对的是会话打开时的模式：Agent 自己在回合里切走模式（`current_mode_update`）不在这里拦截。
 
 `allow_all`：ACP 自动选 Agent 所列的 allow 选项；CLI 用各自的放行档位（Claude `bypassPermissions`）；Codex 为策略 `never` 加用户自己的 workspace-write 沙箱（`config/read` 读出的 `[sandbox_workspace_write]` 设置，没写就是 Codex 的默认），受沙箱约束而不问人，需要沙箱外权限的动作直接失败。ACP 的 Gemini / Qwen 在 `allow_all` 下仍以 `default` 启动，由宿主策略答应每一个请求，不再靠 `--approval-mode yolo`。
 
@@ -262,7 +264,8 @@ RuntimeConfig (frozen dataclass)
 ├── max_turns: int = 25                  # 轮次上限：有原生上限的 CLI（Claude）经 --max-turns 自行停止，其余后端由 delegate 按工具调用数兜底
 ├── description: str = ""                # Agent 能力描述（注入 tool description）
 ├── account_home: str | None = None      # 已知 Agent 的 CLI 搬进去的命名账号目录（绝对路径，AccountStore 给出）；None：CLI 自己的默认 home
-└── client: ClientIdentity               # 宿主向 Agent 自报的身份（name / title / version），ACP 的 initialize 与 Codex 的握手共用；默认 myrm_agent_harness / Myrm Agent / 本包版本
+├── client: ClientIdentity               # 宿主向 Agent 自报的身份（name / title / version），ACP 的 initialize 与 Codex 的握手共用；默认 myrm_agent_harness / Myrm Agent / 本包版本
+└── ask_mode: str | None = None          # 契约之外的 ACP 命令：它会先询问宿主的那个会话模式，`safe` 把会话守在这里；None 时这样的命令在 `safe` 下被拒绝（已知 Agent 的模式取自契约，不能再给）
 ```
 
 **环境变量管理 + 鉴权模式（`auth_mode`）**：
@@ -355,6 +358,7 @@ acp/
 │   │   ├── runtime.py      # AcpRuntime：ACP 子进程 + JSON-RPC（静默心跳；ACP SDK 缺失 → BACKEND_NOT_FOUND）
 │   │   ├── capabilities.py # AgentCapabilities：Agent 在 initialize 里声明的能力（图片、HTTP MCP、load、resume、close），运行时只按它决定调用什么
 │   │   ├── sessions.py     # AgentSessions：harness 会话对应的 ACP 会话、续接（resume 优先于 load）、失效与工作目录变化；OpenedSession.fresh 标出刚新建的会话
+│   │   ├── ask_mode.py     # SessionReport / hold_to_ask_mode：Agent 报告的会话模式（`modes` 或 mode 选项），`safe` 下把会话守在会询问的那个模式或拒绝
 │   │   ├── prompting.py    # run_prompt / consume_events：发出 session/prompt，并把回调处理器的事件按静默心跳取出
 │   │   ├── callback.py     # ACP 回调处理器（会话更新、工作区内按字节读写的文件回调；权限请求交给 permission_policy）
 │   │   ├── mcp_origin.py   # mcp_server_of：agent 在权限请求的 _meta 里说一次工具调用属于宿主交给它的哪个 MCP Server
@@ -423,6 +427,7 @@ acp/
 | runtime/pool.py | 管理器 | 单实例内多后端管理 |
 | runtime/turn_permissions.py | 守卫 | 回合内的权限请求：broker 出错按拒绝、等人时暂停时间上限、回合结束撤销等待 |
 | runtime/acp/permission_policy.py | 实现 | ACP 后端 `safe` 的裁决：读类放行、其余交给 broker |
+| runtime/acp/ask_mode.py | 守卫 | ACP 后端 `safe` 的根基：Agent 报告的会话模式必须是会询问的那个，否则改回或拒绝这个会话 |
 | runtime/cli/permission_bridge.py | 实现 | Claude CLI 的权限询问端点 |
 | core/backend_detector.py | 工具 | 后端自动检测 |
 | client_identity.py | 配置 | `ClientIdentity`：宿主向 Agent 自报的身份，`RuntimeConfig.client` 经 ACP 与 Codex 两种握手交给 Agent |

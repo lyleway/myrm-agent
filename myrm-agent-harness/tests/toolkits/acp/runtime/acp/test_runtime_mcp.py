@@ -21,12 +21,11 @@ from myrm_agent_harness.toolkits.acp.types import (
     PermissionBroker,
     PermissionRequest,
     PermissionVerdict,
-    RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
 )
 
-from ._fakes import MOCK_AGENT, MemorySessionStore
+from ._fakes import MemorySessionStore, make_pool
 
 _WORKSPACE = "/tmp/ws"
 _FS = StdioMcpServer(name="fs", command="mcp-fs", args=["--ro"], env={"FOO": "bar"})
@@ -159,12 +158,7 @@ async def test_the_agent_process_being_gone_forgets_what_its_sessions_ran_withou
 
 
 def _pool(*flags: str) -> RuntimePool:
-    pool = RuntimePool(max_concurrent=1)
-    pool.register(
-        "mock",
-        RuntimeConfig(backend_type="acp", command=sys.executable, args=[str(MOCK_AGENT), *flags], timeout_seconds=30),
-    )
-    return pool
+    return make_pool(*flags, timeout_seconds=30)
 
 
 async def _turn(

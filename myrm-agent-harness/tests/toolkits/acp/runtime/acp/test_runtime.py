@@ -31,7 +31,9 @@ _WORKSPACE = "/tmp/ws"
 
 
 def _make_config(**overrides: object) -> RuntimeConfig:
-    defaults: dict[str, object] = {"backend_type": "acp", "command": "claude"}
+    # ``claude`` is outside the driver contract, so ``safe`` cannot hold it to a mode: these tests are about the turn
+    # lifecycle, not about that.
+    defaults: dict[str, object] = {"backend_type": "acp", "command": "claude", "permission_mode": "allow_all"}
     defaults.update(overrides)
     return RuntimeConfig(**defaults)  # type: ignore[arg-type]
 

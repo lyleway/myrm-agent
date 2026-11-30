@@ -1,6 +1,7 @@
 """The sessions of an ACP agent: which one a harness session is on, and how a conversation is given back to it.
 
 [INPUT]
+- toolkits.acp.runtime.acp.ask_mode::SessionReport (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
 - toolkits.acp.mcp_servers::HttpMcpServer, McpServerConfig, StdioMcpServer (POS: The MCP servers a host hands a delegated agent)
@@ -9,7 +10,7 @@
 
 [OUTPUT]
 - AgentSessions: ``open`` the ACP session of a harness session, and which sessions the running agent holds
-- OpenedSession: the session a turn runs in, what the agent reports of it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with and whether the agent just created it
+- OpenedSession: the session a turn runs in, what the agent reports of it when it has just opened it, why it is not the conversation recorded earlier, which MCP servers it runs without, which extra folders it runs with and whether the agent just created it
 - AcpMcpServers, acp_mcp_servers: the MCP servers of a turn as an ACP session takes them, and the ones the agent cannot take
 - AUTH_REQUIRED_CODE: the JSON-RPC code of an agent that wants a login first
 
@@ -35,6 +36,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import SessionReport
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
 from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore, ContinuityStatus
@@ -42,7 +44,7 @@ from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionSt
 if TYPE_CHECKING:
     from acp import ClientSideConnection
     from acp.schema import HttpMcpServer as AcpHttpMcpServer
-    from acp.schema import McpServerStdio, SessionModeState
+    from acp.schema import McpServerStdio
 
     type AcpMcpServer = McpServerStdio | AcpHttpMcpServer
 
@@ -57,8 +59,8 @@ class OpenedSession:
     """The ACP session a turn runs in."""
 
     agent_session_id: str
-    # What the agent reports of a session it has just opened; None for one the running agent already held.
-    modes: SessionModeState | None = None
+    # What the agent reports of a session it has just opened or given back; None for one the running agent already held.
+    reported: SessionReport | None = None
     # Why the conversation recorded earlier did not continue in this session.
     notice: ContinuityStatus | None = None
     # The names of the MCP servers the agent runs this session without.
@@ -202,7 +204,8 @@ class AgentSessions:
             self._records.remember(session_id, CliSessionRecord(created.session_id, self._workspace))
             await self._records.persist(session_id)
         logger.info("acp_session_created name=%s session=%s", self._owner, session_id)
-        return OpenedSession(created.session_id, created.modes, notice, mcp.left_out, given, fresh=True)
+        report = SessionReport(created.modes, created.config_options)
+        return OpenedSession(created.session_id, report, notice, mcp.left_out, given, fresh=True)
 
     async def _reopen(
         self,
@@ -243,4 +246,4 @@ class AgentSessions:
             logger.warning("acp_session_stale name=%s code=%s error=%s", self._owner, exc.code, exc)
             return None
         logger.info("acp_session_%s name=%s", how, self._owner)
-        return OpenedSession(agent_session_id, response.modes)
+        return OpenedSession(agent_session_id, SessionReport(response.modes, response.config_options))

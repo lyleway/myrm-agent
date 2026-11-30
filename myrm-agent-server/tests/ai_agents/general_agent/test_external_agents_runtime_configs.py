@@ -16,7 +16,11 @@ import pytest
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 from app.ai_agents.general_agent.external_agents import agent_runtime_configs
-from app.ai_agents.general_agent.external_agents_runtime_config import _register_backends_on_pool, runtime_configs
+from app.ai_agents.general_agent.external_agents_runtime_config import (
+    _config_fingerprint,
+    _register_backends_on_pool,
+    runtime_configs,
+)
 from app.config.deploy_mode import get_deploy_mode
 from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
 
@@ -100,6 +104,38 @@ class TestItIsTheConfigAPoolRegisters:
 
         assert _registered(entries, memory_agent_id="agent-7")["gemini"].mcp_servers != ()
         assert runtime_configs(entries)["gemini"].mcp_servers == ()
+
+
+class TestTheModeACustomAcpAgentAsksIn:
+    """``askMode`` is what lets a custom ACP agent run in ``safe``; no other agent has one."""
+
+    @pytest.mark.parametrize(("stored", "expected"), [("ask", "ask"), ("  plan ", "plan"), ("", None), ("  ", None), (3, None)])
+    def test_a_custom_acp_agent_gets_the_mode_as_a_trimmed_name(self, stored: object, expected: str | None) -> None:
+        configs = runtime_configs([_agent("mine", "my-acp-agent", type="acp", askMode=stored)])
+
+        assert configs["mine"].ask_mode == expected
+
+    @pytest.mark.parametrize(
+        ("command", "type_"),
+        [
+            # A known agent's mode is its contract's, a CLI or app-server agent has none.
+            ("gemini", "acp"),
+            ("/usr/local/bin/qwen", "cli"),
+            ("my-cli-agent", "cli"),
+            ("my-app-server-agent", "app_server"),
+        ],
+    )
+    def test_no_other_agent_is_given_one(self, command: str, type_: str) -> None:
+        configs = runtime_configs([_agent("a", command, type=type_, askMode="ask")])
+
+        assert configs["a"].ask_mode is None
+
+    def test_the_pool_is_rebuilt_when_the_mode_changes_and_not_when_it_would_be_ignored(self) -> None:
+        custom = _agent("mine", "my-acp-agent", type="acp")
+        known = _agent("gemini")
+
+        assert _config_fingerprint([custom]) != _config_fingerprint([{**custom, "askMode": "ask"}])
+        assert _config_fingerprint([known]) == _config_fingerprint([{**known, "askMode": "ask"}])
 
 
 def test_the_server_facade_gives_the_same_configs() -> None:

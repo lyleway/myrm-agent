@@ -13,6 +13,9 @@ Run as ``python _delegation_stub_agent.py [--state-file <path>]``. The first wor
 (after it was killed, or after the host restarted) gives a conversation back through ``session/load`` with the
 interrupted prompt still in it. That is the only continuity the agent advertises.
 
+Every session it opens or gives back reports the session mode ``default``, the one in which it asks the client before it
+acts: it is no known agent, so the host's config declares that mode for ``safe`` to hold the agent to it.
+
 [INPUT]
 - acp (POS: ACP SDK, optional extra ``acp``)
 
@@ -46,12 +49,16 @@ from acp.schema import (
     NewSessionResponse,
     PermissionOption,
     PromptResponse,
+    SessionMode,
+    SessionModeState,
     TextContentBlock,
     ToolCallUpdate,
     UserMessageChunk,
 )
 
 _TICK_SECONDS = 0.05
+_ASK_MODE = "default"
+_MODES = SessionModeState(current_mode_id=_ASK_MODE, available_modes=[SessionMode(id=_ASK_MODE, name="Default")])
 _OPTIONS = [
     PermissionOption(option_id="allow-once", name="Allow once", kind="allow_once"),
     PermissionOption(option_id="reject-once", name="Reject once", kind="reject_once"),
@@ -92,7 +99,7 @@ class StubAgent:
         session_id = str(uuid.uuid4())
         self._history[session_id] = []
         self._persist()
-        return NewSessionResponse(session_id=session_id)
+        return NewSessionResponse(session_id=session_id, modes=_MODES)
 
     async def load_session(self, cwd: str, session_id: str, **_: object) -> LoadSessionResponse:
         if session_id not in self._history:
@@ -101,7 +108,7 @@ class StubAgent:
         for earlier in self._history[session_id]:
             await self._say(session_id, earlier, user=True)
             await self._say(session_id, f"[echo] {earlier}")
-        return LoadSessionResponse()
+        return LoadSessionResponse(modes=_MODES)
 
     async def cancel(self, session_id: str, **_: object) -> None:
         self._cancel.setdefault(session_id, asyncio.Event()).set()

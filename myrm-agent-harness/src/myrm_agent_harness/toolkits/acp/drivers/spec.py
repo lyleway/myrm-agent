@@ -101,6 +101,7 @@ class DriverSpec:
     transport: Transport = "cli"
     launch_args: tuple[str, ...] = ()
     # The session mode an ACP agent reports once it asks the host; anything else in ``safe`` mode is not left standing.
+    # An agent outside the contract has its host declare that mode as ``RuntimeConfig.ask_mode``.
     acp_ask_mode: str | None = None
     # The args that make the CLI report its own login state; empty: it has no such command.
     login_probe: tuple[str, ...] = ()

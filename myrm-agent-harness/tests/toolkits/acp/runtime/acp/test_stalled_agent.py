@@ -42,6 +42,8 @@ def _stalled_runtime(directory: Path, tool_pid_file: Path | None = None) -> tupl
             command=sys.executable,
             args=[str(_STALLED_AGENT), _STALL_SECONDS, *([str(tool_pid_file)] if tool_pid_file else [])],
             timeout_seconds=120,
+            # The stalled agent says nothing of its mode, and what is under test is how its stop is bounded.
+            permission_mode="allow_all",
         ),
         workspace=str(directory),
     )

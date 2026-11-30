@@ -6,7 +6,7 @@
 
 [OUTPUT]
 - Turn: what one delegated turn streamed back, and how long it took
-- pool: a pool with the scripted agent registered, closed on exit
+- pool: a pool with the scripted agent registered (declaring the session mode it asks in), closed on exit
 - run_turn: run one turn; in_flight: start one and wait until its agent has announced its pid
 - ended_within: the finished turn, or None when it hangs; history_of: the prompts a ``/history`` reply lists
 - Allow, MemoryStore: a broker that allows at once, and a session store that outlives the pool
@@ -42,6 +42,8 @@ from myrm_agent_harness.api.delegation import (
 
 STUB = Path(__file__).resolve().with_name("_delegation_stub_agent.py")
 AGENT = "stub"
+# The session mode the scripted agent reports and asks in: it is no known agent, so its config declares the mode.
+ASK_MODE = "default"
 HOST = ClientIdentity(name="delegation-benchmark", title="Delegation benchmark", version="1.0.0")
 PID_PREFIX = "[pid] "
 # A turn that has not ended this long after the fault meant to end it counts as hung.
@@ -105,7 +107,14 @@ async def pool(
     """A pool with the scripted agent registered; ``state_file`` lets a restarted agent give its sessions back."""
     runtime_pool = RuntimePool(cli_session_store=store)
     args = [str(STUB), *(["--state-file", str(state_file)] if state_file else [])]
-    config = RuntimeConfig(backend_type="acp", command=sys.executable, args=args, timeout_seconds=timeout, client=HOST)
+    config = RuntimeConfig(
+        backend_type="acp",
+        command=sys.executable,
+        args=args,
+        timeout_seconds=timeout,
+        client=HOST,
+        ask_mode=ASK_MODE,
+    )
     runtime_pool.register(AGENT, config)
     try:
         yield runtime_pool
