@@ -7,7 +7,7 @@ so tooling that only needs to resolve a path safely does not pull protection pol
 
 [INPUT]
 - path.containment::is_canonical_subpath (POS: Prefix containment of paths that are already canonical — resolves nothing)
-- path.path_coercion::is_content_not_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
+- path.path_coercion::is_content_not_path, is_oversized_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
 - (otherwise stdlib only: os, platform, stat, pathlib)
 
 [OUTPUT]
@@ -34,7 +34,7 @@ import stat
 from pathlib import Path
 
 from myrm_agent_harness.core.security.path.containment import is_canonical_subpath
-from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path
+from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path, is_oversized_path
 
 __all__ = (
     "BLOCKED_DEVICE_NAMES",
@@ -271,7 +271,7 @@ def is_dangerous_path(path: str) -> bool:
     partial-name sibling such as ``/etcetera`` is no match. The roots are resolved on every call and not kept: a root
     that became a link after import must be followed to the place it now leads.
     """
-    if not path or not path.strip() or is_content_not_path(path):
+    if not path or not path.strip() or is_oversized_path(path):
         return False
     try:
         normalised = _fold(os.path.realpath(os.path.expanduser(path)))
@@ -288,7 +288,7 @@ def covers_dangerous_path(path: str) -> bool:
     drive root or ``/`` reaches ``~/.ssh`` and ``/etc`` through the tree even though none of them
     is the path itself.
     """
-    if not path or not path.strip() or is_content_not_path(path):
+    if not path or not path.strip() or is_oversized_path(path):
         return False
     try:
         root = Path(_fold(os.path.realpath(os.path.expanduser(path))))
@@ -306,7 +306,7 @@ def is_blocked_device_path(path: str) -> bool:
     Relative names such as ``dev/notes.txt`` or ``docs/aux.md`` are ordinary files and
     pass. Immune to trailing spaces, slashes, or alternate casings.
     """
-    if not path or not path.strip() or is_content_not_path(path):
+    if not path or not path.strip() or is_oversized_path(path):
         return False
 
     cleaned = path.strip()

@@ -431,6 +431,7 @@ check_path_policy(raw_path, policy, workspace_root, require_write)
 9. **FE SSOT 刷新** — grant/revoke 后 `refreshSessionAccessRoots` 同步 `SessionAccessRootsBar`；path-ASK 带 optimistic fallback
 10. **Runtime path coercion** — `coerce_filesystem_path`（`core/security/path/path_coercion.py`）仅接受 `str | Path | os.PathLike`，拒绝 `unittest.mock` 对象（MagicMock 实现 `__fspath__`）；用于工作区 journal sidecar 等写盘边界
 11. **键入文本最多 64 段** — `check_path_policy` 在做任何解析之前数键入文本的段数（`exceeds_path_segment_limit`，`/` 与 `\` 一并数、空段不计），超过 `MAX_PATH_SEGMENTS`（64，约为 7 个根下 363,716 个真实目录最深 32 段的 2 倍）直接 DENY，固定文案不含参数原文。它是 CPU 护栏而不是语义判定：`realpath` 的耗时随段数超线性增长，键入 `'a/' * N` 的文本背后没有真实路径；不设解析后段数上限（深链放大由规范前缀包含处理）。所有调用方（含原生文件工具）都受它约束，命中记入 `myrm_security_floor_hits_total{kind="path_segments_over_limit"}`；「始终允许」的拒绝闸门 `protected_instruction_file_target` 判名字不判深度，没有第二个入口（对任何非空目标它的调用方都会写高风险审计行）
+12. **名字里的换行不让保护判定放行** — POSIX 允许目录名含换行，`<工作区>/a\nb/id_rsa` 是真实存在的文件。七个保护判定（`is_sensitive_file`、`is_protected_instruction_file`、`is_executable_git_metadata_file`、`is_evidence_readonly_file`、`is_dangerous_path`、`covers_dangerous_path`、`is_blocked_device_path`，`core/security/path/rules.py` 与 `filesystem.py`）只对长于 `MAX_PATH_LENGTH`（4096）的文本不下判定（`is_oversized_path`），含换行或代码围栏的名字按原样判定；`compile_path_pattern` 以 `re.DOTALL` 编译，结尾的 `**` 能越过含换行的段。把文本变成位置的入口（`safe_join_path`、`coerce_filesystem_path`、wiki 源加载）仍用 `is_content_not_path` 拒绝多行文本
 
 ### 渠道行为
 

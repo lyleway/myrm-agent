@@ -29,7 +29,7 @@ bypass the predicates that carry the security policy.
 - path.typed_path (POS: The one definition of which file a tool opens for the text it was given)
 
 [OUTPUT]
-- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, safe_join_path, coerce_filesystem_path, is_content_not_path, exceeds_path_segment_limit
+- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, safe_join_path, coerce_filesystem_path, is_content_not_path, is_oversized_path, exceeds_path_segment_limit
 - container_relative, opened_path, find_existing_unicode_path
 - read_text_bounded, BoundedRead, ReadRefusal
 - open_directory_beneath, ConfinedDirectory, UnsafeDirectoryError
@@ -111,6 +111,9 @@ from myrm_agent_harness.core.security.path.path_coercion import (
 from myrm_agent_harness.core.security.path.path_coercion import (
     is_content_not_path as is_content_not_path,
 )
+from myrm_agent_harness.core.security.path.path_coercion import (
+    is_oversized_path as is_oversized_path,
+)
 from myrm_agent_harness.core.security.path.respelling import (
     find_existing_unicode_path as find_existing_unicode_path,
 )
@@ -176,6 +179,7 @@ __all__ = (
     "is_evidence_readonly_file",
     "is_executable_git_metadata_file",
     "is_network_or_nt_path",
+    "is_oversized_path",
     "is_protected_instruction_file",
     "is_sensitive_file",
     "is_within_boundary",

@@ -12,6 +12,7 @@ either importing the other.
 [OUTPUT]
 - MAX_PATH_LENGTH: int — longest text read as a path (4096 characters)
 - MAX_PATH_SEGMENTS: int — most segments typed path text may name before it is refused unresolved (64)
+- is_oversized_path(value) -> bool — whether a string is longer than MAX_PATH_LENGTH, the only shape a path predicate refuses by itself
 - is_content_not_path(value) -> bool — whether a string is multiline, fenced or oversized text content rather than a path
 - exceeds_path_segment_limit(value) -> bool — whether typed path text names more than MAX_PATH_SEGMENTS segments
 - coerce_filesystem_path(value) -> Path | None — runtime path coercion; rejects blank text, unittest.mock objects and text content
@@ -33,6 +34,7 @@ __all__ = (
     "coerce_filesystem_path",
     "exceeds_path_segment_limit",
     "is_content_not_path",
+    "is_oversized_path",
 )
 
 MAX_PATH_LENGTH: int = 4096
@@ -43,16 +45,27 @@ MAX_PATH_SEGMENTS: int = 64
 _SEGMENT = re.compile(r"[^/\\]+")
 
 
+def is_oversized_path(value: object) -> bool:
+    """Return True if *value* is text longer than ``MAX_PATH_LENGTH``: no path the host can open is that long.
+
+    The only shape a protection predicate refuses by itself. A line break or a code fence is no reason to treat a
+    name as no path: POSIX allows both in a directory name, so a predicate that answered ``False`` for them would
+    let ``.git/config`` or ``AGENTS.md`` below such a directory go unprotected.
+    """
+    return isinstance(value, str) and len(value) > MAX_PATH_LENGTH
+
+
 def is_content_not_path(value: object) -> bool:
     """Return True if *value* is clearly multiline/oversized text content rather than a path.
 
     Defends against bugs where memory plugins or URI guards misclassify code snippets,
     Markdown text, or multiline strings as filesystem paths, preventing OS Errno 36
-    (File name too long) and false-positive security alerts.
+    (File name too long) and false-positive security alerts. It decides what text a boundary accepts as a
+    path; the protection predicates ask ``is_oversized_path`` instead and judge every other text by its names.
     """
     if not isinstance(value, str):
         return False
-    if len(value) > MAX_PATH_LENGTH:
+    if is_oversized_path(value):
         return True
     if "\n" in value or "\r" in value:
         return True
