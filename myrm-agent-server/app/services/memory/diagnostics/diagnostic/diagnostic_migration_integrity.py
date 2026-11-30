@@ -2,6 +2,7 @@
 
 [INPUT]
 app.database.migrations::MIGRATION_STATEMENTS (POS: 内置迁移清单)
+myrm_agent_harness.utils.db.migration_engine::ledger_checksum_matches (POS: 迁移账本校验和的唯一读法)
 sqlalchemy.ext.asyncio::AsyncSession (POS: 本地数据库会话)
 
 [OUTPUT]
@@ -17,6 +18,7 @@ from __future__ import annotations
 import hashlib
 from time import perf_counter
 
+from myrm_agent_harness.utils.db.migration_engine import ledger_checksum_matches
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -54,7 +56,7 @@ async def inspect_migration_integrity(db: AsyncSession) -> MemoryCommandDoctorCh
     drifted = [
         version
         for version, checksum in applied.items()
-        if version in expected and not checksum.startswith("baselined:") and checksum != expected[version]
+        if version in expected and not ledger_checksum_matches(checksum, expected[version])
     ]
     pending = [version for version in expected if version not in applied]
     unknown = [version for version in applied if version not in expected]

@@ -10,6 +10,9 @@ SQLAlchemy AsyncEngine is optional at import time; install `sqlalchemy` when usi
 - StatefulMigrationEngine: Zero-ops SQLite migration engine with state tracking; a schema that already exists while
   nothing is recorded is baselined (also when an earlier start died before its baseline committed); ``has_pending``
   reports whether a run would still change the database (callers gate pre-migration snapshots on it)
+- ledger_checksum_matches: the one reading of a ledger row's checksum, shared by the engine and every other reader of
+  the ledger: a baselined row is not compared, a statement skipped as already in place keeps its own checksum behind
+  the ``idempotent:`` mark
 - MigrationStatement: Versioned SQL migration statement
 - MigrationReport: Migration execution detailed report
 
@@ -81,6 +84,20 @@ def _is_idempotent_skip(error_message: str) -> bool:
     """
     lower = error_message.lower()
     return any(fragment in lower for fragment in _IDEMPOTENT_ERROR_FRAGMENTS)
+
+
+# Marks in front of a ledger checksum. A baselined row records a statement that never ran here, so there is nothing to
+# compare. A skipped row keeps the statement's own checksum behind its mark, so later starts compare it like any other.
+_BASELINED_MARK = "baselined:"
+_IDEMPOTENT_MARK = "idempotent:"
+
+
+def ledger_checksum_matches(recorded: str, expected: str) -> bool:
+    """Whether a ledger row's checksum still belongs to the statement whose checksum is ``expected``.
+
+    A baselined row always passes: it records a statement that never ran here.
+    """
+    return recorded.startswith(_BASELINED_MARK) or recorded.removeprefix(_IDEMPOTENT_MARK) == expected
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +225,7 @@ class StatefulMigrationEngine:
                     """
                     await conn.execute(
                         _sql_text(insert_sql),
-                        {"version": m.version, "checksum": "baselined:" + checksum},
+                        {"version": m.version, "checksum": _BASELINED_MARK + checksum},
                     )
                 if self.sync_user_version and migrations:
                     max_v = max(m.version for m in migrations)
@@ -223,15 +240,14 @@ class StatefulMigrationEngine:
             if m.version in applied_versions:
                 # Verify checksum to prevent tampering
                 existing_checksum = applied_versions[m.version]
-                if not existing_checksum.startswith("baselined:"):
-                    expected_checksum = self._compute_checksum(m.sql)
-                    if existing_checksum != expected_checksum:
-                        msg = (
-                            f"Migration V{m.version} has been modified after being applied. "
-                            f"This is a critical error. Never modify past migrations. "
-                            f"Expected checksum: {expected_checksum}, found: {existing_checksum}"
-                        )
-                        logger.warning(msg)
+                expected_checksum = self._compute_checksum(m.sql)
+                if not ledger_checksum_matches(existing_checksum, expected_checksum):
+                    msg = (
+                        f"Migration V{m.version} has been modified after being applied. "
+                        f"This is a critical error. Never modify past migrations. "
+                        f"Expected checksum: {expected_checksum}, found: {existing_checksum}"
+                    )
+                    logger.warning(msg)
                 report.skipped_count += 1
                 continue
 
@@ -283,7 +299,7 @@ class StatefulMigrationEngine:
                             {
                                 "version": m.version,
                                 "duration_ms": duration_ms,
-                                "checksum": "idempotent:" + checksum,
+                                "checksum": _IDEMPOTENT_MARK + checksum,
                             },
                         )
                     report.skipped_count += 1
