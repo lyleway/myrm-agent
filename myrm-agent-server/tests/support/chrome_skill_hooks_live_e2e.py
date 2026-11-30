@@ -8,7 +8,7 @@
 [OUTPUT]
 - setup_skill_chat(): providers + agent owning the adopted hook skill (its declared shell permission granted) + empty chat
 - setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
-- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools whose tool calls need no approval; an empty chat for it (as many as a test needs)
+- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist) whose tool calls need no approval; an empty chat for it (as many as a test needs)
 - SkillChat: one probe (agent, chat, the folder hooks write into)
 - audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on
@@ -128,9 +128,15 @@ def _create_agent(
     yolo: bool,
     system_prompt: str = _AGENT_SYSTEM_PROMPT,
     tools: tuple[str, ...] = ("code_execute",),
+    network_blocklist: tuple[str, ...] = (),
 ) -> str:
-    """Custom agent with the given built-in tools (the bash tool by default); ``yolo`` decides whether approval cards interrupt the turn."""
+    """Custom agent with the given built-in tools (the bash tool by default); ``yolo`` decides whether approval cards interrupt the turn.
+
+    ``network_blocklist`` is the agent's own list of hosts it must never read.
+    """
     overrides: dict[str, object] = {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()} if yolo else {}
+    if network_blocklist:
+        overrides["networkBlocklist"] = list(network_blocklist)
     created = http_json(
         "POST",
         f"{api_url}/api/v1/user-agents",
@@ -288,14 +294,30 @@ def setup_file_read_chat(
     )
 
 
-def setup_auto_approving_agent(ledger: E2EResourceLedger, system_prompt: str, tools: tuple[str, ...]) -> str:
-    """Providers and an agent that follows ``system_prompt`` with the given built-in tools; its tool calls need no approval."""
+def setup_auto_approving_agent(
+    ledger: E2EResourceLedger,
+    system_prompt: str,
+    tools: tuple[str, ...],
+    *,
+    network_blocklist: tuple[str, ...] = (),
+) -> str:
+    """Providers and an agent that follows ``system_prompt`` with the given built-in tools; its tool calls need no approval.
+
+    ``network_blocklist`` lists the hosts the agent must never read.
+    """
     api_url = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
     seed_live_e2e_providers(api_url)
     if not wait_e2e_provider_ready(timeout_sec=90.0):
         pytest.fail("Provider not ready — run ./myrm-dev ready --chrome")
-    agent_id = _create_agent(api_url, uuid.uuid4().hex[:8], yolo=True, system_prompt=system_prompt, tools=tools)
+    agent_id = _create_agent(
+        api_url,
+        uuid.uuid4().hex[:8],
+        yolo=True,
+        system_prompt=system_prompt,
+        tools=tools,
+        network_blocklist=network_blocklist,
+    )
     ledger.register("agent", agent_id)
     return agent_id
 
