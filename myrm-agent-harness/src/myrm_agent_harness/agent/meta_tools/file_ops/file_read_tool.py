@@ -12,6 +12,7 @@
 - utils.vault_read::is_vault_uri, read_vault_paths_to_parts (POS: vault:// URI 读取)
 - core.security.tool_registry::PATHS_ALIAS_KEYS, coerce_path_list, strip_read_range (POS: 路径参数别名与数组参数的统一读法；路径参数去掉行号范围后的文件路径)
 - mcp_read_next_step_hint::append_mcp_docs_next_step_hint (POS: MCP 函数文档批量读取后的下一步操作提示)
+- unsupported_arguments::FileToolInput, name_unsupported_arguments (POS: 输入模型保留未声明参数；回复里点名它们)
 - utils.*_reader (POS: 多模态与文档读取)
 - utils.errors::ToolError (POS: 工具错误类型)
 
@@ -29,11 +30,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from myrm_agent_harness.agent.context_management.context import (
     extract_context_from_runnable_config,
@@ -66,6 +67,7 @@ from .core.file_read import (
     process_text_paths,
 )
 from .core.mcp_read_next_step_hint import append_mcp_docs_next_step_hint
+from .unsupported_arguments import FileToolInput, name_unsupported_arguments
 from .utils.document_reader import is_document_path
 from .utils.image_reader import is_image_path
 from .utils.pdf_reader import is_pdf_path
@@ -82,8 +84,10 @@ logger = logging.getLogger(__name__)
 FileReadPathPolicy = Literal["full", "evicted_uploaded"]
 
 
-class FileReadInput(BaseModel):
+class FileReadInput(FileToolInput):
     """文件读取工具输入参数"""
+
+    alias_names: ClassVar[frozenset[str]] = frozenset(PATHS_ALIAS_KEYS)
 
     # The parameter descriptions are the English schema every locale sends; only the tool description is localized.
     paths: list[str] = Field(
@@ -159,6 +163,7 @@ def create_file_read_tool(
         description=resolve_file_read_tool_description(locale),
         args_schema=FileReadInput,
     )
+    @name_unsupported_arguments("file_read_tool", FileReadInput)
     async def file_read_func(
         paths: list[str],
         mode: str = "all",
