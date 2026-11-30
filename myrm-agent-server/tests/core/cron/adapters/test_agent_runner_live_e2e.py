@@ -6,6 +6,8 @@ GeneralAgentParams -> AgentFactory -> real LLM -> JobResult.
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
 from myrm_agent_harness.toolkits.cron.types import (
     CronJob,
@@ -17,6 +19,7 @@ from myrm_agent_harness.toolkits.cron.types import (
 )
 
 from app.core.cron.adapters.agent_runner import AgentJobRunner
+from tests.api.agent.conftest import _build_mock_user_configs
 
 pytestmark = pytest.mark.e2e
 
@@ -36,7 +39,9 @@ def _make_ping_job() -> CronJob:
 
 
 async def test_live_cron_run_returns_model_output() -> None:
-    runner = AgentJobRunner()
-    result = await runner.run(_make_ping_job())
+    # The sandboxed database holds no provider, so the runner is served the provider of the test model from ``.env.test``.
+    configs = AsyncMock(return_value=_build_mock_user_configs())
+    with patch("app.core.channel_bridge.config_loader.load_user_configs", configs):
+        result = await AgentJobRunner().run(_make_ping_job())
     assert result.success, f"cron run failed: {result.error}"
     assert result.output is not None and "PONG" in result.output
