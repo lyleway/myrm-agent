@@ -3,8 +3,9 @@
 
 [OUTPUT]
 - _xml_part / _xml_metadata / _xml_error: the three `<mentioned_file>` fragment shapes
+- _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit
 - _format_size / _can_inline: the inline budget every reference handler shares
-- _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES
+- _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES / _MENTION_OMITTED_LABELS_SHOWN
 
 [POS]
 Presentation primitives of the @-mention subsystem. Every handler emits one of these fragments, so
@@ -17,6 +18,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 _MENTION_MAX_INLINE_BYTES = 100 * 1024  # 100KB per file
 _MENTION_MAX_TOTAL_BYTES = 500 * 1024  # 500KB total
+_MENTION_OMITTED_LABELS_SHOWN = 20  # the count stays exact; the list only has to let the model name what is missing
 
 
 def _format_size(size_bytes: int) -> str:
@@ -41,3 +43,8 @@ def _xml_metadata(path: str, part_type: str, message: str) -> str:
 
 def _xml_error(path: str, message: str) -> str:
     return f"<mentioned_file path={quoteattr(path)} error={quoteattr(message)}/>"
+
+
+def _xml_omitted(limit: int, labels: list[str]) -> str:
+    shown = "\n".join(escape(label) for label in labels[:_MENTION_OMITTED_LABELS_SHOWN])
+    return f'<omitted_references limit="{limit}" omitted="{len(labels)}">\n{shown}\n</omitted_references>'

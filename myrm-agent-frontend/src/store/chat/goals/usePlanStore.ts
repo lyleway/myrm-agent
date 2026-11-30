@@ -41,11 +41,12 @@ export const usePlanStore = create<PlanStore>((set) => ({
     set({ isLoading: true });
     try {
       const res = await fetchWithTimeout(`/goals/${chatId}/plan`);
+      const data: { plan?: Plan | null } | undefined = res.ok ? await res.json() : undefined;
+      // After the last await: a reply whose body is still being read must not write over a newer plan either.
       if (fetchId !== _lastFetchId) {
         return;
       }
-      if (res.ok) {
-        const data = await res.json();
+      if (data !== undefined) {
         set({ plan: data.plan || null });
       }
     } catch (error) {

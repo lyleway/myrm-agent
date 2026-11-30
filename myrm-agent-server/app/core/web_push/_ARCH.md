@@ -27,7 +27,7 @@ reaches none of the registered devices (see Delivery Failure Alert).
 
 | AppEventType | Push Title | When |
 |---|---|---|
-| `APPROVAL_REQUIRED` | Approval Required | Agent needs human approval |
+| `APPROVAL_REQUIRED` | Approval Required | A PENDING approval record is created (`ApprovalRegistry.create_approval`; background growth drafts excluded). A standard tool approval (`tool_approval_request`, e.g. `git push`) creates no record and is not pushed |
 | `HEALTH_ALERT` | Health Alert | System health issue |
 | `BUDGET_ALERT` | Budget Alert | Daily cost threshold reached |
 | `GOAL_TERMINAL` | Goal {status} | Long-running goal completed |
@@ -37,6 +37,13 @@ reaches none of the registered devices (see Delivery Failure Alert).
 | `OAUTH_REAUTH_REQUIRED` | Authorization Expired | OAuth token expired |
 
 An event whose data carries `suppress_web_push: true` is never pushed.
+
+`SESSION_COMPLETED` and `SESSION_FAILED` have templates in `dispatcher.py` but never fire: their only publisher
+(`stream_session/turn_end.py`, the lifecycle webhook event) carries no `title`, the templates need `{title}`, and a
+missing key is skipped with a debug log. The away-completion record of a long turn is no event at all (it only lands
+in the notification center), so it is not pushed either. The two templates stay until the session-completion push has
+a design: reusing `SYSTEM_NOTIFICATION` would delete them, hooking the lifecycle events would need a `title` on the
+event, and deleting them alone would be undone by the second choice.
 
 ## Files
 
@@ -83,6 +90,12 @@ stay silent until one reaches a device or finds no registered subscription, whic
 alerts again. The streak state lives in memory, so a fault that outlives a restart alerts once more. The test
 endpoint does not feed the alert: its response already carries the reasons.
 
+`delivered` (the test endpoint and the Settings toast "N notification(s) delivered") is the subscriptions minus the
+failures: the push service accepted the message, not that a device showed it. pywebpush's default `ttl` is 0, so a push
+service that cannot reach the device drops the message at once. No real-device baseline has been taken; take one
+(subscribe, device offline or app killed, send a test, does it show; default and explicit TTL) before rewording the
+toast or changing the TTL.
+
 ## VAPID Key Storage
 
 Keys are stored in `{state_dir}/web_push/`:
@@ -117,3 +130,11 @@ SQLite table `web_push_subscriptions`:
 | POST | `/web-push/subscribe` | Register subscription |
 | POST | `/web-push/unsubscribe` | Remove subscription |
 | POST | `/web-push/test` | Send test notification; the response carries `delivered`, `subscriptions` and the distinct `failures` (with no registered device the failure says so) |
+
+`POST /web-push/subscribe` takes any endpoint URL; it has no scheme or address policy, on purpose. The threat such a
+policy answers needs one instance serving mutually distrusting users, and the deployment modes have none (LOCAL is
+single-user, SANDBOX is a per-user isolated instance). A check at subscription time could not cover redirects
+(`requests` follows them by default; not run here), DNS rebinding, or the payload going to an attacker-controlled
+public endpoint, and the platform already guards webhooks (`services/hosting/ssrf_guard.py::validate_webhook_url`,
+`middleware/host_allowlist.py::HostAllowlistMiddleware`), so a second rule would drift from them. Reopen when one
+instance has to serve mutually distrusting users, or an operator asks for it.

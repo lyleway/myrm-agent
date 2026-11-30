@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deferred } from '@/test-utils/deferred';
 import { expectDefined } from '@/test-utils/expectDefined';
 import { usePlanStore } from '../usePlanStore';
 
@@ -105,6 +106,41 @@ describe('usePlanStore', () => {
 
       expectDefined(resolveReply, 'resolveReply');
       resolveReply({ ok: true, json: async () => ({ plan: makePlan(['in_progress']) }) });
+      await fetching;
+
+      expect(usePlanStore.getState().plan).toBeNull();
+      expect(usePlanStore.getState().isLoading).toBe(false);
+    });
+
+    it('discards a reply whose body is still being read when a newer fetch has written', async () => {
+      const staleBody = deferred<unknown>();
+      const readStaleBody = vi.fn(() => staleBody.promise);
+      const freshPlan = makePlan(['in_progress']);
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: readStaleBody })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ plan: freshPlan }) });
+
+      const staleCall = usePlanStore.getState().fetchPlan('chat-1');
+      await vi.waitFor(() => expect(readStaleBody).toHaveBeenCalledTimes(1));
+      await usePlanStore.getState().fetchPlan('chat-1');
+      expect(usePlanStore.getState().plan).toEqual(freshPlan);
+
+      staleBody.resolve({ plan: makePlan(['pending']) });
+      await staleCall;
+
+      expect(usePlanStore.getState().plan).toEqual(freshPlan);
+    });
+
+    it('discards a reply whose body finishes after the plan was cleared', async () => {
+      const body = deferred<unknown>();
+      const readBody = vi.fn(() => body.promise);
+      fetchMock.mockResolvedValueOnce({ ok: true, json: readBody });
+
+      const fetching = usePlanStore.getState().fetchPlan('chat-1');
+      await vi.waitFor(() => expect(readBody).toHaveBeenCalledTimes(1));
+      usePlanStore.getState().clearPlan();
+
+      body.resolve({ plan: makePlan(['in_progress']) });
       await fetching;
 
       expect(usePlanStore.getState().plan).toBeNull();
