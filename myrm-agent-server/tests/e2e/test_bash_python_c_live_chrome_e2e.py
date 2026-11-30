@@ -1,7 +1,7 @@
 """Chrome LIVE E2E: the number a ``python3 -c`` program prints reaches the user, also when the bash tool first refuses the command.
 
 The user types one shell command into the composer; the program in it prints the product of two random numbers, which only
-a program that really ran can know. Three nodes run the turn through the real UI, the real server and a real provider:
+a program that really ran can know. Four nodes run the turn through the real UI, the real server and a real provider:
 
 - ``alone``: the command is the ``python3 -c`` program. The bash tool must run it and must not refuse it.
 - ``behind_touch``: the command creates a file and then runs the program (``touch <file> && python3 -c ...``). The bash tool
@@ -9,6 +9,9 @@ a program that really ran can know. Three nodes run the turn through the real UI
   error, and the model has to send the two parts one by one, so the file exists in the chat's workspace afterwards.
 - ``behind_touch_asked``: the same turn with the approval mode on, the user pressing Approve on every card. The refusal comes
   after the approval, so the user is asked for the refused command and again for what the model sends instead.
+- ``behind_cd``: the command first goes into a subdirectory of the chat's workspace (``cd sub && python3 -c ...``). The Python
+  program always starts in the workspace root, so the bash tool refuses that command too and names the ways out: the chat
+  stores that step as failed, with the refusal as its error, and a bash step after it runs without failing.
 
 In every node the number is in the rendered chat and in the stored answer.
 """
@@ -23,6 +26,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -47,6 +51,9 @@ from tests.support.hitl_live_e2e import pin_private_hitl_mode  # noqa: E402
 
 BASH_TOOL = "bash_code_execute_tool"
 REFUSAL = "Python inline execution: send `python -c` alone as the whole command"
+SUBDIRECTORY = "sub"
+# The refusal names the target as the command spells it, so the start of the sentence is what identifies the rule.
+CD_REFUSAL = "A Python program cannot run after `cd "
 TURN_WITHIN_SECONDS = 240.0
 STORED_WITHIN_SECONDS = 60.0
 APPROVAL_PRESSES_AT_MOST = 8
@@ -132,6 +139,17 @@ def _prompt(command: str, file_name: str | None) -> str:
     )
 
 
+def _command(behind: Literal["touch", "cd"] | None, program: str, file_name: str) -> str:
+    """The command the user types: the program alone, or behind the ``touch`` or the ``cd`` that the bash tool refuses."""
+    match behind:
+        case "touch":
+            return f"touch {file_name} && {program}"
+        case "cd":
+            return f"cd {SUBDIRECTORY} && {program}"
+        case None:
+            return program
+
+
 def _stored_bash_steps(chat_id: str, api_url: str) -> list[dict[str, object]]:
     """The bash steps the stored assistant messages of a chat record, in order."""
     return [
@@ -148,9 +166,9 @@ def _code(step: dict[str, object]) -> str:
     return str(first.get("code") or "") if isinstance(first, dict) else ""
 
 
-def _refused(steps: list[dict[str, object]]) -> list[dict[str, object]]:
-    """The steps the bash tool refused with the ``python -c`` rule: a failed step whose error carries the rule's text."""
-    return [step for step in steps if step.get("status") == "error" and REFUSAL in str(step.get("error") or "")]
+def _refused(steps: list[dict[str, object]], refusal: str) -> list[dict[str, object]]:
+    """The steps the bash tool refused with one rule: a failed step whose error carries the ``refusal`` text of that rule."""
+    return [step for step in steps if step.get("status") == "error" and refusal in str(step.get("error") or "")]
 
 
 def _outline(steps: list[dict[str, object]]) -> str:
@@ -273,12 +291,12 @@ async def _wait_until_rendered(chat: McpChatSession, printed: str) -> None:
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("behind_touch", "ask"),
-    [(False, False), (True, False), (True, True)],
-    ids=["alone", "behind_touch", "behind_touch_asked"],
+    ("behind", "ask"),
+    [(None, False), ("touch", False), ("touch", True), ("cd", False)],
+    ids=["alone", "behind_touch", "behind_touch_asked", "behind_cd"],
 )
 async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live(
-    e2e_resource_ledger: E2EResourceLedger, behind_touch: bool, ask: bool
+    e2e_resource_ledger: E2EResourceLedger, behind: Literal["touch", "cd"] | None, ask: bool
 ) -> None:
     if not wait_e2e_provider_ready():
         pytest.fail(
@@ -298,7 +316,8 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
     printed = f"PYROUTE_{left * right}"
     file_name = f"made_{uuid.uuid4().hex[:8]}.txt"
     program = f"python3 -c \"print('PYROUTE_' + str({left} * {right}))\""
-    prompt = _prompt(f"touch {file_name} && {program}" if behind_touch else program, file_name if behind_touch else None)
+    prompt = _prompt(_command(behind, program, file_name), file_name if behind == "touch" else None)
+    refusal = CD_REFUSAL if behind == "cd" else REFUSAL
 
     async with _ready_chat(f"{ui_base}/?agentId={agent_id}") as chat:
         await chat.click_new_chat()
@@ -311,6 +330,8 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         seeded = http_json("POST", f"{api_base}/api/v1/chats/test/seed-file-edit-batch-workspace?chat_id={chat_id}")
         assert isinstance(seeded, dict)
         workspace = Path(str(seeded["file_path"])).parent
+        if behind == "cd":
+            (workspace / SUBDIRECTORY).mkdir(exist_ok=True)
 
         sent = await chat.send_message(prompt, prompt)
         hint = str(sent.get("started", {}).get("chatId") or sent.get("submit", {}).get("chatId") or chat_id).strip()
@@ -328,19 +349,24 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
     steps = await _wait_stored(
         resolved,
         api_base,
-        lambda found: bool(_refused(found)) if behind_touch else any(_code(step) == program for step in found),
+        lambda found: bool(_refused(found, refusal)) if behind else any(_code(step) == program for step in found),
     )
-    refused = _refused(steps)
+    refused = _refused(steps, refusal)
     if ask:
         # The refusal comes after the user's approval: one card for the refused command, at least one more for what the
         # model sends instead.
         assert presses >= 2, f"the user was asked {presses} time(s); steps: {_outline(steps)}"
-    if behind_touch:
-        assert refused, f"the bash tool never refused the compound command: {_outline(steps)}"
-        assert (workspace / file_name).exists(), (
-            f"{file_name} is missing from {workspace}: {sorted(p.name for p in workspace.iterdir())}"
+    if behind:
+        assert refused, f"the bash tool never refused the command that does not stand alone: {_outline(steps)}"
+        # The number is a product only the program can know, so a step after the refusal ran without failing.
+        assert any(step.get("status") != "error" for step in steps[steps.index(refused[0]) + 1 :]), (
+            f"no bash step ran after the refusal: {_outline(steps)}"
         )
     else:
         assert not refused, f"the bash tool refused the program that stands alone: {_outline(steps)}"
         assert all(step.get("status") != "error" for step in steps), f"a bash step failed: {_outline(steps)}"
         assert any(_code(step) == program for step in steps), f"the model never ran the program as written: {_outline(steps)}"
+    if behind == "touch":
+        assert (workspace / file_name).exists(), (
+            f"{file_name} is missing from {workspace}: {sorted(p.name for p in workspace.iterdir())}"
+        )
