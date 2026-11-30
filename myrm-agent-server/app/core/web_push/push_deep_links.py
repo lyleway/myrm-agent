@@ -11,7 +11,7 @@ Returns same-origin relative paths only; the service worker validates before ope
 
 [POS]
 Pure routing helper for WebPushDispatcher. Reuses chat path convention from
-app.remote_access.mobile_deep_link::build_web_chat_url (path-only, no base URL).
+app.remote_access.web_deep_link::build_web_chat_url (path-only, no base URL).
 """
 
 from __future__ import annotations

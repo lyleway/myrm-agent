@@ -57,7 +57,7 @@ Cron 定时任务系统的业务层适配器。将框架层的 CronStore / JobRu
 ### 内部依赖
 - `myrm_agent_harness.toolkits.cron`：CronManager, CronScheduler, WebhookDelivery, 协议定义
 - `../../channel_bridge/`：ChannelGateway（channel_delivery 使用）；`agent_executor/deliverable` 路径扫描 + `locale_provider` 用户语言（channel_deliverables 使用）
-- `../../../remote_access/mobile_deep_link`：网页接力按钮（channel_deliverables 使用）
+- `../../../remote_access/web_deep_link`：网页接力按钮（channel_deliverables 使用）
 - `../../channel_bridge/config_loader`：用户配置加载（agent_runner 使用）
 - `../../../ai_agents/`：AgentFactory（agent_runner 使用）
 - `../../../services/agent/profile/profile_resolver`：AgentProfileResolver（agent_runner 使用，agent_id 绑定时加载完整配置）

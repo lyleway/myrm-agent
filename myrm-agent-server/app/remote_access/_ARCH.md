@@ -22,7 +22,7 @@
 | `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
 | `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（E2EE/query/header）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）+ `/ws/stt/*` mobile 控制面路径 | ✅ |
 | `mobile_hub_payload.py` | 核心 | Hub sessions 响应组装：agent 显示名解析与注入、recentSessions（≤10，repo 排除回收站与隐身）| ✅ |
-| `mobile_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
+| `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
 | `pairing.py` | 核心 | HMAC 签名 token；`mobile_hub_list`（Hub 列表）、`mobile_hub`（scoped 控制）、`browser_takeover`（takeover 最小权限）；改密时 `rotate_pairing_key` | ✅ |
 | `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`） | ✅ |

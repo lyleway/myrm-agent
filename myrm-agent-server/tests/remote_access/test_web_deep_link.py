@@ -11,13 +11,13 @@ from __future__ import annotations
 import pytest
 
 from app.config.settings import settings
-from app.remote_access.mobile_deep_link import (
-    build_web_chat_url,
-    resolve_web_handoff_components,
-)
 from app.remote_access.relay import LinkState, RelayManager
 from app.remote_access.relay.config import RelaySettings
 from app.remote_access.tunnel_manager import TunnelManager, TunnelState
+from app.remote_access.web_deep_link import (
+    build_web_chat_url,
+    resolve_web_handoff_components,
+)
 
 
 @pytest.fixture(autouse=True)

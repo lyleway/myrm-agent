@@ -99,7 +99,7 @@ class TestBtwTaskNotifier:
                 new_callable=AsyncMock,
                 return_value=MagicMock(id="chat-uuid-1"),
             ) as get_chat,
-            patch("app.remote_access.mobile_deep_link.resolve_web_handoff_components", resolve),
+            patch("app.remote_access.web_deep_link.resolve_web_handoff_components", resolve),
         ):
             await notifier._deliver(_deliver_data(task_id="task-42", source_chat_id="chat-uuid-1"))
 
@@ -121,7 +121,7 @@ class TestBtwTaskNotifier:
             patch("app.core.channel_bridge.btw_notifier.channel_t", return_value="Test notification"),
             patch("app.core.channel_bridge.channel_gateway", mock_gateway),
             patch("app.services.chat.chat_service.ChatService.get_chat_by_id", new_callable=AsyncMock) as get_chat,
-            patch("app.remote_access.mobile_deep_link.resolve_web_handoff_components", resolve),
+            patch("app.remote_access.web_deep_link.resolve_web_handoff_components", resolve),
         ):
             await notifier._deliver(_deliver_data(task_id="task-42", **source))
 
@@ -141,7 +141,7 @@ class TestBtwTaskNotifier:
             patch("app.core.channel_bridge.btw_notifier.channel_t", return_value="Test notification"),
             patch("app.core.channel_bridge.channel_gateway", mock_gateway),
             patch("app.services.chat.chat_service.ChatService.get_chat_by_id", new_callable=AsyncMock, return_value=None),
-            patch("app.remote_access.mobile_deep_link.resolve_web_handoff_components", resolve),
+            patch("app.remote_access.web_deep_link.resolve_web_handoff_components", resolve),
         ):
             await notifier._deliver(_deliver_data(task_id="task-42", source_chat_id="deleted-chat"))
 
