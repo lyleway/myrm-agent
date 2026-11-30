@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 
 from app.api.integrations.oauth.credentials import OAuthCredentialItem
 from app.services.agent import oauth_refresher
@@ -113,6 +114,35 @@ class TestOAuthListContract:
         missing = [name for name in OAuthCredentialItem.model_fields if not re.search(rf"\b{name}\??:", record_type)]
 
         assert missing == []
+
+
+class TestOAuthSaveAllowedHosts:
+    """POST /oauth/{issuer}: the hosts a saved token is bound to."""
+
+    @staticmethod
+    def _save(client: TestClient, **payload: object) -> tuple[Response, AsyncMock]:
+        with patch("app.api.integrations.oauth.credentials.upsert_oauth_credential", new=AsyncMock()) as upsert:
+            response = client.post(f"{API_PREFIX}/oauth/github", json={"token": "pat", **payload})
+        return response, upsert
+
+    def test_hosts_are_stored_in_their_normalized_spelling(self, client: TestClient) -> None:
+        response, upsert = self._save(client, allowed_hosts=["API.GitHub.com", "*.githubusercontent.com"])
+
+        assert response.status_code == 200
+        assert upsert.await_args_list[0].args[2]["allowed_hosts"] == ["*.githubusercontent.com", "api.github.com"]
+
+    def test_a_token_saved_without_hosts_is_bound_to_none(self, client: TestClient) -> None:
+        response, upsert = self._save(client)
+
+        assert response.status_code == 200
+        assert upsert.await_args_list[0].args[2]["allowed_hosts"] == []
+
+    @pytest.mark.parametrize("hosts", [["com"], ["https://api.github.com"], ["api.github.com", ""]])
+    def test_an_invalid_host_is_refused_and_nothing_is_stored(self, client: TestClient, hosts: list[str]) -> None:
+        response, upsert = self._save(client, allowed_hosts=hosts)
+
+        assert response.status_code == 422
+        upsert.assert_not_awaited()
 
 
 class TestOAuthDeleteClearSyncedMemory:

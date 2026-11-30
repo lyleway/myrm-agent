@@ -6,10 +6,12 @@ app.database.models::UserConfig (POS: 用户配置 ORM 模型)
 app.services.agent.oauth_refresher::is_refresh_rejected (POS: 进程内刷新失败记忆的只读查询)
 app.services.agent.oauth_token_policy::is_renewable (POS: 凭证能否自行续期的纯函数)
 app.services.config.encryption::get_encryption_service (POS: AES-256-GCM 加密服务单例)
+app.services.integrations.credential_hosts::normalize_allowed_hosts (POS: 凭据可出示给哪些主机的规范写法与校验)
 app.services.memory.imports.integration_memory::get_integration_memory_service (POS: 集成记忆服务单例)
 
 [OUTPUT]
 OAuth credential CRUD endpoints: GET /oauth, POST /oauth/{issuer}, DELETE /oauth/{issuer}
+POST 的 allowed_hosts 是手动保存的令牌绑定的主机：OpenAPI 服务只有在 HTTPS 主机命中该列表时才会拿到它，不填则任何服务都拿不到。
 GET /oauth 的每项带 renewable（访问令牌可自行续期，expires_at 不限定连接寿命）与 needs_reauth
 （供应商已永久拒绝 refresh token，只能重新登录）；两者只读内存与已存凭证，不发起网络请求。
 DELETE 支持 clear_synced_memory 参数，断开时可选清除该 provider 已同步的记忆数据。
@@ -23,13 +25,14 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.services.agent.oauth_refresher import is_refresh_rejected
 from app.services.agent.oauth_token_policy import is_renewable
 from app.services.config.encryption import get_encryption_service
+from app.services.integrations.credential_hosts import normalize_allowed_hosts
 from app.services.integrations.oauth_store import (
     decrypt_oauth_credentials,
     load_oauth_credentials_row,
@@ -61,6 +64,13 @@ class SaveOAuthCredentialPayload(BaseModel):
     user_id: str | None = None
     scope: str | None = None
     expires_at: float | None = None
+    # Hosts an OpenAPI service named after the issuer may present the token to (``*.example.com`` covers subdomains).
+    allowed_hosts: list[str] = Field(default_factory=list)
+
+    @field_validator("allowed_hosts")
+    @classmethod
+    def _normalize_hosts(cls, hosts: list[str]) -> list[str]:
+        return sorted(normalize_allowed_hosts(hosts))
 
 
 @router.get("", response_model=list[OAuthCredentialItem])
@@ -136,6 +146,7 @@ async def save_oauth_credential(
             "user_id": payload.user_id or "",
             "scope": payload.scope or "",
             "expires_at": payload.expires_at,
+            "allowed_hosts": payload.allowed_hosts,
         },
     )
     logger.info("Successfully saved OAuth integration credentials for '%s'", issuer)

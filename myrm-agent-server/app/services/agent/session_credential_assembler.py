@@ -5,10 +5,12 @@
 - app.core.channel_bridge.config_loader::UserConfigs (OAuth + providers)
 - app.channels.storage::CredentialsStore (channel tokens)
 - app.services.agent.platform_config::resolve_xai_search_config (xAI provider key)
+- app.services.integrations.credential_hosts::credential_allowed_hosts (POS: the hosts a stored credential may be presented to)
 
 [OUTPUT]
 - assemble_session_credentials: build the EphemeralUserCredential tuple of one CredentialTrack for user_credentials_ctx
-  (PERSONAL: owner OAuth tokens + xAI provider key; any other track: channel token only)
+  (PERSONAL: owner OAuth tokens + xAI provider key; any other track: channel token only); every credential is bound to
+  the hosts its issuer may be presented to
 - session_credentials_scope: inject credentials for a context block
 - user_config_session_credentials_scope: load WebUI user configs then inject credentials
 - XAI_ISSUER: canonical issuer key for xAI (provider API key and SuperGrok OAuth)
@@ -26,6 +28,8 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 from myrm_agent_harness.agent.security import CredentialTrack, EphemeralUserCredential
+
+from app.services.integrations.credential_hosts import credential_allowed_hosts
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +63,7 @@ async def _oauth_credentials_from_dict(
                 user_id=str(cred_val.get("user_id", "")),
                 expires_at=cred_val.get("expires_at"),
                 refresh_callback=partial(refresh_oauth_token, issuer_str),
+                allowed_hosts=credential_allowed_hosts(issuer_str, cred_val),
             )
         )
     return credentials
@@ -79,6 +84,7 @@ def _xai_provider_credentials(
             issuer=XAI_ISSUER,
             token=api_key,
             scope=base_url,
+            allowed_hosts=credential_allowed_hosts(XAI_ISSUER, {"base_url": base_url}),
         )
     ]
 
@@ -94,6 +100,7 @@ async def _channel_token_credentials(channel: str) -> list[EphemeralUserCredenti
     token = creds_dict.get("user_access_token") or creds_dict.get("access_token")
     if not token:
         return []
+    allowed_hosts = credential_allowed_hosts(channel, {})
 
     async def _channel_token_refresher() -> EphemeralUserCredential | None:
         logger.info("Channel token refresher callback triggered for '%s'", channel)
@@ -108,6 +115,7 @@ async def _channel_token_credentials(channel: str) -> list[EphemeralUserCredenti
             token=str(fresh_token),
             user_id=str(fresh_creds.get("user_id", "")),
             refresh_callback=_channel_token_refresher,
+            allowed_hosts=allowed_hosts,
         )
 
     return [
@@ -116,6 +124,7 @@ async def _channel_token_credentials(channel: str) -> list[EphemeralUserCredenti
             token=str(token),
             user_id=str(creds_dict.get("user_id", "")),
             refresh_callback=_channel_token_refresher,
+            allowed_hosts=allowed_hosts,
         )
     ]
 

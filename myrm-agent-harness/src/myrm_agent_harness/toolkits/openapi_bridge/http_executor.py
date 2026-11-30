@@ -1,20 +1,24 @@
 """OpenAPI Bridge HTTP Executor.
 
-Executes HTTP requests against OpenAPI endpoints with path parameter substitution,
+Executes HTTP requests against OpenAPI endpoints with path parameter encoding,
 authentication injection, timeout handling, and retry logic.
 
 [INPUT]
 - httpx (POS: async HTTP client)
 - .auth::OpenAPIAuthProvider (POS: authentication header resolver)
+- .config::AuthConfig / AuthType (POS: authentication configuration of one service)
 - core.security.http.secure_fetch::secure_request / ContentTooLargeError (POS: SSRF-protected request execution with size cap)
-- core.security.types::user_credentials_ctx (POS: security type foundation — ephemeral user credential context holder)
+- core.security.types::EphemeralUserCredential / user_credentials_ctx (POS: security type foundation — ephemeral user credential, the hosts it is bound to, and its context holder)
+- utils.url_syntax::parse_outbound_url (POS: canonical spelling of a URL's host, the spelling a credential's allowed hosts are compared in)
 
 [OUTPUT]
 - OpenAPIExecutor: Async HTTP request executor for OpenAPI endpoints
 
 [POS]
 OpenAPI Bridge HTTP Executor. Handles the actual HTTP call lifecycle:
-path param interpolation → auth injection → request → retry → response parsing.
+path param encoding → auth injection → request → retry (GET, HEAD and OPTIONS only) → response parsing.
+A user credential reaches a request only through a service that has no authentication of its own, under the
+service's exact name, and on an HTTPS host the credential lists in ``allowed_hosts``.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ import json
 import logging
 import re
 import time
+from urllib.parse import quote
 
 import httpx
 
@@ -31,28 +36,40 @@ from myrm_agent_harness.core.security.http.secure_fetch import (
     ContentTooLargeError,
     secure_request,
 )
-from myrm_agent_harness.core.security.types import user_credentials_ctx
+from myrm_agent_harness.core.security.types import EphemeralUserCredential, user_credentials_ctx
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
+from myrm_agent_harness.utils.url_syntax import parse_outbound_url
 
 from .auth import OpenAPIAuthProvider
-from .config import AuthConfig
+from .config import AuthConfig, AuthType
 
 logger = logging.getLogger(__name__)
 
 _PATH_PARAM_PATTERN = re.compile(r"\{(\w+)\}")
+# A 5xx or a dropped connection does not say whether the server already acted, so only methods that change nothing
+# when the server sees them twice are sent again; every other method is sent once.
+_RETRY_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+_REFRESH_MARGIN_SECONDS = 300
+
+
+def _https_hostname(base_url: str) -> str | None:
+    """Canonical host of an HTTPS base URL; None for any other scheme or an unparseable URL."""
+    target, _ = parse_outbound_url(base_url)
+    return target.hostname if target is not None and target.url.startswith("https://") else None
 
 
 class OpenAPIExecutor:
     """Async HTTP executor for OpenAPI endpoint calls.
 
     Manages an httpx.AsyncClient with configured timeouts and provides
-    path parameter substitution, auth header injection, and response parsing.
+    path parameter encoding, auth header injection, and response parsing.
 
     Args:
         base_url: API base URL
         auth_config: Authentication configuration
+        service_name: Name the service is registered under; the issuer of the user credential it may use
         timeout: Request timeout in seconds
-        max_retries: Number of retries on 5xx / network errors
+        max_retries: Number of retries on 5xx / network errors of GET, HEAD and OPTIONS requests
     """
 
     def __init__(
@@ -66,7 +83,9 @@ class OpenAPIExecutor:
     ) -> None:
         self._base_url = base_url.rstrip("/")
         self._auth = OpenAPIAuthProvider(auth_config)
+        self._has_own_auth = auth_config.type is not AuthType.NONE
         self._service_name = service_name
+        self._https_host = _https_hostname(self._base_url)
         self._timeout = timeout
         self._max_retries = max_retries
         self._client: httpx.AsyncClient | None = None
@@ -80,6 +99,42 @@ class OpenAPIExecutor:
                 limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
             )
         return self._client
+
+    def _match_user_credential(self) -> EphemeralUserCredential | None:
+        """The user credential this service may present, or None.
+
+        Only a service without authentication of its own takes one, only under its exact service name and only on
+        an HTTPS host the credential lists in ``allowed_hosts``; nothing is matched by substring.
+        """
+        if self._has_own_auth or not self._service_name or self._https_host is None:
+            return None
+        return next(
+            (
+                cred
+                for cred in user_credentials_ctx.get()
+                if cred.issuer == self._service_name and cred.allows_host(self._https_host)
+            ),
+            None,
+        )
+
+    @staticmethod
+    async def _renewed_token(cred: EphemeralUserCredential, *, trigger: str) -> str | None:
+        """A new token from the credential's refresh callback; None without a callback or when it fails."""
+        if cred.refresh_callback is None:
+            return None
+        logger.info("OpenAPIExecutor: %s, refreshing the credential of issuer '%s'", trigger, cred.issuer)
+        try:
+            renewed = await cred.refresh_callback()
+        except Exception as exc:
+            logger.error("OpenAPIExecutor: Refresh failed for issuer '%s': %s", cred.issuer, exc)
+            return None
+        return renewed.token if renewed else None
+
+    async def _bearer_token(self, cred: EphemeralUserCredential) -> str:
+        """The credential's token, renewed first when it is expired or about to expire."""
+        if cred.expires_at is not None and time.time() > cred.expires_at - _REFRESH_MARGIN_SECONDS:
+            return await self._renewed_token(cred, trigger="the token is expiring") or cred.token
+        return cred.token
 
     async def execute(
         self,
@@ -104,123 +159,52 @@ class OpenAPIExecutor:
         Returns:
             Response body as string (JSON formatted if possible, raw otherwise)
         """
-        resolved_path = self._resolve_path(path, path_params or {})
-        url = f"{self._base_url}{resolved_path}"
-
-        auth_headers = await self._auth.get_headers()
-        auth_query = self._auth.get_query_params()
-
-        user_auth_headers: dict[str, str] = {}
-
         try:
-            credentials = user_credentials_ctx.get()
-            for cred in credentials:
-                if (self._service_name and cred.issuer == self._service_name) or (
-                    cred.issuer in self._base_url.lower()
-                ):
-                    token = cred.token
-                    if (
-                        cred.expires_at is not None
-                        and time.time() > cred.expires_at - 300
-                        and cred.refresh_callback is not None
-                    ):
-                        logger.info(
-                            "OpenAPIExecutor: Credential for issuer '%s' is expired or expiring soon. Triggering refresh...",
-                            cred.issuer,
-                        )
-                        try:
-                            new_cred = await cred.refresh_callback()
-                            if new_cred and hasattr(new_cred, "token"):
-                                token = new_cred.token
-                        except Exception as exc:
-                            logger.error(
-                                "OpenAPIExecutor: Preemptive refresh callback failed for '%s': %s",
-                                cred.issuer,
-                                exc,
-                            )
+            resolved_path = self._resolve_path(path, path_params or {})
+        except ValueError as exc:
+            return f"Error: {exc}"
+        url = f"{self._base_url}{resolved_path}"
+        method = method.upper()
 
-                    user_auth_headers["Authorization"] = f"Bearer {token}"
-                    logger.info(
-                        "OpenAPIExecutor: Injected ephemeral user credentials for issuer '%s'",
-                        cred.issuer,
-                    )
-                    break
-        except LookupError:
-            pass
-
-        merged_headers = {"Accept": "application/json", **auth_headers}
-        if user_auth_headers:
-            merged_headers.update(user_auth_headers)
+        merged_headers = {"Accept": "application/json", **await self._auth.get_headers()}
+        credential = self._match_user_credential()
+        if credential is not None:
+            merged_headers["Authorization"] = f"Bearer {await self._bearer_token(credential)}"
+            logger.info("OpenAPIExecutor: Injected ephemeral user credentials for issuer '%s'", credential.issuer)
         if headers:
             merged_headers.update(headers)
 
-        merged_query = {**(query_params or {}), **auth_query}
-
+        merged_query = {**(query_params or {}), **self._auth.get_query_params()}
         client = await self._get_client()
-        for attempt in range(self._max_retries + 1):
-            try:
-                response = await secure_request(
-                    client,
-                    method.upper(),
-                    url,
-                    params=merged_query or None,
-                    json=body,
-                    headers=merged_headers,
-                    timeout=self._timeout,
-                )
 
-                if response.status_code == 401:
-                    try:
-                        credentials = user_credentials_ctx.get()
-                        for cred in credentials:
-                            if (self._service_name and cred.issuer == self._service_name) or (
-                                cred.issuer in self._base_url.lower()
-                            ):
-                                if cred.refresh_callback is not None:
-                                    logger.warning(
-                                        "OpenAPIExecutor: Received 401 Unauthorized, triggering refresh callback..."
-                                    )
-                                    try:
-                                        new_cred = await cred.refresh_callback()
-                                        if new_cred and hasattr(new_cred, "token"):
-                                            merged_headers["Authorization"] = f"Bearer {new_cred.token}"
-                                            logger.info(
-                                                "OpenAPIExecutor: Retrying 401 request with freshly renewed token"
-                                            )
-                                            response = await secure_request(
-                                                client,
-                                                method.upper(),
-                                                url,
-                                                params=merged_query or None,
-                                                json=body,
-                                                headers=merged_headers,
-                                                timeout=self._timeout,
-                                            )
-                                            if response.status_code < 500:
-                                                return self._format_response(response)
-                                    except Exception as exc:
-                                        logger.error(
-                                            "OpenAPIExecutor: Reactive 401 refresh failed for '%s': %s",
-                                            cred.issuer,
-                                            exc,
-                                        )
-                                break
-                    except LookupError:
-                        pass
+        async def send() -> httpx.Response:
+            return await secure_request(
+                client,
+                method,
+                url,
+                params=merged_query or None,
+                json=body,
+                headers=merged_headers,
+                timeout=self._timeout,
+            )
+
+        attempts = self._max_retries + 1 if method in _RETRY_SAFE_METHODS else 1
+        for attempt in range(attempts):
+            retry_note = ", retrying" if attempt < attempts - 1 else ""
+            try:
+                response = await send()
+
+                if response.status_code == 401 and credential is not None:
+                    renewed = await self._renewed_token(credential, trigger="the service answered 401")
+                    if renewed:
+                        merged_headers["Authorization"] = f"Bearer {renewed}"
+                        # One resend that answers for itself: the service rejected the first copy before acting, but
+                        # a 5xx to the resend must not fall into the retry loop below.
+                        return self._format_response(await send())
 
                 if response.status_code < 500:
                     return self._format_response(response)
-
-                # 5xx: retry
-                if attempt < self._max_retries:
-                    logger.warning(
-                        "OpenAPI request %s %s returned %d, retrying (%d/%d)",
-                        method,
-                        url,
-                        response.status_code,
-                        attempt + 1,
-                        self._max_retries,
-                    )
+                logger.warning("OpenAPI request %s %s returned %d%s", method, url, response.status_code, retry_note)
 
             except SSRFSecurityError as exc:
                 logger.warning("SSRF policy blocked request: %s", exc)
@@ -228,18 +212,10 @@ class OpenAPIExecutor:
             except ContentTooLargeError as exc:
                 logger.warning("OpenAPI response body too large: %s", exc)
                 return "Error: Response body exceeded the download size limit"
-            except httpx.RequestError as e:
-                if attempt < self._max_retries:
-                    logger.warning(
-                        "OpenAPI request %s %s failed: %s, retrying (%d/%d)",
-                        method,
-                        url,
-                        e,
-                        attempt + 1,
-                        self._max_retries,
-                    )
+            except httpx.RequestError as exc:
+                logger.warning("OpenAPI request %s %s failed: %s%s", method, url, exc, retry_note)
 
-        return f"Error after {self._max_retries + 1} attempts"
+        return f"Error after {attempts} attempt{'' if attempts == 1 else 's'}"
 
     async def close(self) -> None:
         """Close the underlying HTTP client."""
@@ -249,13 +225,25 @@ class OpenAPIExecutor:
 
     @staticmethod
     def _resolve_path(path_template: str, params: dict[str, str]) -> str:
-        """Substitute path parameters in the URL template."""
+        """Substitute path parameters, each one percent-encoded as a single path segment.
+
+        Encoding every reserved character (``/``, ``?``, ``#``, ``@``) keeps a value from adding segments or from
+        reaching the query or the authority. An empty value or a dot segment is refused: an empty one addresses the
+        collection instead of the item, and a client or a server resolves ``..`` to the parent path, so no spelling
+        of it stays inside its segment.
+
+        Raises:
+            ValueError: A substituted value is empty, ``.`` or ``..``.
+        """
 
         def replacer(match: re.Match[str]) -> str:
             param_name = match.group(1)
-            if param_name in params:
-                return str(params[param_name])
-            return match.group(0)
+            if param_name not in params:
+                return match.group(0)
+            value = str(params[param_name])
+            if value in {"", ".", ".."}:
+                raise ValueError(f"path parameter '{param_name}' must not be empty or a dot segment")
+            return quote(value, safe="")
 
         return _PATH_PARAM_PATTERN.sub(replacer, path_template)
 
