@@ -41,7 +41,7 @@ class _Actor:
         self.instructions: str | None = None
         self.last_activity = time.time()
         self.closed = False
-        self.header_updates: list[dict[str, str]] = []
+        self.reconnect_requests = 0
         self.resource_reads: list[str] = []
 
     def is_healthy(self) -> bool:
@@ -50,8 +50,8 @@ class _Actor:
     async def close(self) -> None:
         self.closed = True
 
-    def update_auth_headers(self, headers: dict[str, str]) -> None:
-        self.header_updates.append(headers)
+    def request_reconnect(self) -> None:
+        self.reconnect_requests += 1
 
     async def read_resource(self, uri: str) -> bytes:
         self.resource_reads.append(uri)
@@ -137,15 +137,15 @@ class TestMCPConnectionRouting:
         with pytest.raises(RuntimeError, match=r"MCP server not found: nope.*\['docs'\]"):
             await conn.read_resource("nope", "file:///a")
 
-    def test_refresh_server_auth_updates_the_actor_and_reports_unknown_servers(self) -> None:
+    def test_refresh_server_auth_makes_the_actor_reconnect_and_reports_unknown_servers(self) -> None:
         actor = _Actor("my-server")
         conn = MCPConnection("hash", {"my-server": actor})
 
-        assert conn.refresh_server_auth("my-server", {"Authorization": "Bearer new"}) is True
+        assert conn.refresh_server_auth("my-server") is True
         # Dash / underscore spellings resolve exactly like tool calls do.
-        assert conn.refresh_server_auth("my_server", {"X-Key": "1"}) is True
-        assert actor.header_updates == [{"Authorization": "Bearer new"}, {"X-Key": "1"}]
-        assert conn.refresh_server_auth("other", {"X-Key": "1"}) is False
+        assert conn.refresh_server_auth("my_server") is True
+        assert actor.reconnect_requests == 2
+        assert conn.refresh_server_auth("other") is False
 
 
 class TestSingleflightAndSpawnLimits:
@@ -238,7 +238,7 @@ class TestStartupCircuitBreaker:
                 await manager.get_connection(config)
             assert attempts == 1  # the breaker refused it before any spawn
 
-            manager.refresh_server_auth("srv", {})
+            manager.refresh_server_auth("srv")
             with pytest.raises(RuntimeError, match="cannot start"):
                 await manager.get_connection(config)
             assert attempts == 2
@@ -328,19 +328,28 @@ class TestCreateConnection:
 
 
 class TestAuthRefresh:
-    def test_refresh_updates_live_connections_and_resets_the_breaker(self, manager: MCPConnectionManager) -> None:
+    def test_refresh_reconnects_live_connections_and_resets_the_breaker(self, manager: MCPConnectionManager) -> None:
         live_actor, closed_actor = _Actor("srv"), _Actor("srv")
         closed = MCPConnection("closed", {"srv": closed_actor})
         closed.status = ConnectionStatus.CLOSED
         manager._connections |= {"live": MCPConnection("live", {"srv": live_actor}), "closed": closed}
         manager._backoff.record_failure("dead-config", "boom", ("srv",))
 
-        assert manager.refresh_server_auth("srv", {"Authorization": "Bearer new"}) is True
+        assert manager.refresh_server_auth("srv") is True
 
-        assert live_actor.header_updates == [{"Authorization": "Bearer new"}]
-        assert closed_actor.header_updates == []  # closed pooled connections are skipped
+        assert live_actor.reconnect_requests == 1
+        assert closed_actor.reconnect_requests == 0  # closed pooled connections are skipped
         manager._backoff.check_allowed("dead-config")  # the breaker for that server is reset
-        assert manager.refresh_server_auth("unknown", {"Authorization": "x"}) is False
+        assert manager.refresh_server_auth("unknown") is False
+
+    def test_refresh_forgets_the_refusal_of_a_server_that_has_no_session(self, manager: MCPConnectionManager) -> None:
+        manager.auth_state_for("srv").observe(401)
+        manager.auth_state_for("other").observe(401)
+
+        assert manager.refresh_server_auth("srv") is False
+
+        assert not manager.needs_authorization("srv")
+        assert manager.needs_authorization("other"), "only the server whose credentials changed is cleared"
 
 
 class TestLoopBoundPrimitives:

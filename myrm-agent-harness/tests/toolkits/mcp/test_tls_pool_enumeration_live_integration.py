@@ -109,7 +109,7 @@ async def test_pool_surfaces_the_tls_cause_then_backs_off_until_auth_is_refreshe
             await pool.get_connection(untrusted)
 
         # Re-authorising the server resets the breaker, so the next attempt really connects (and fails on TLS again).
-        pool.refresh_server_auth(_SERVER_NAME, {})
+        pool.refresh_server_auth(_SERVER_NAME)
         with pytest.raises(RuntimeError, match="All MCP servers failed to start") as retried:
             await pool.get_connection(untrusted)
         assert "cooldown" not in _failure_text(retried.value)

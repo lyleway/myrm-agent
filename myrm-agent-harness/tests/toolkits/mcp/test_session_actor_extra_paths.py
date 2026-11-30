@@ -7,7 +7,6 @@ Real-wire integration (no mocks on the transport):
 
 Logic paths that do not cross the wire (the wire itself is covered by
 ``test_session_transports_integration.py``):
-- ``update_auth_headers`` merge semantics;
 - ``_refresh_auth_headers`` provider refresh / stdio skip / provider failure;
 - ``_build_client_target`` HTTP-without-URL error and the SSE branch;
 - dynamic tool refresh blocked by runtime posture keeps the previous map.
@@ -129,25 +128,8 @@ async def test_start_fails_when_server_unreachable() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Auth: header merge + provider-driven refresh on reconnect.
+# Auth: provider-driven refresh on reconnect.
 # ---------------------------------------------------------------------------
-
-
-def test_update_auth_headers_merges_with_existing() -> None:
-    actor = MCPSessionActor(
-        "srv",
-        {
-            "transport": "streamable_http",
-            "url": "http://x/mcp",
-            "headers": {"Authorization": "Bearer old", "X-Id": "keep"},
-        },
-    )
-    actor.update_auth_headers({"Authorization": "Bearer new", "X-New": "v"})
-
-    headers = actor._connection["headers"]
-    assert headers["Authorization"] == "Bearer new"
-    assert headers["X-Id"] == "keep"
-    assert headers["X-New"] == "v"
 
 
 @pytest.mark.asyncio

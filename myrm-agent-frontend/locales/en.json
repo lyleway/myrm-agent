@@ -20595,7 +20595,7 @@
     "mcpOAuthDisconnectFailed": "Disconnect Failed",
     "mcpOAuthSuccess": "OAuth Connected",
     "mcpOAuthFailed": "OAuth Failed",
-    "mcpOAuthExpired": "Expired",
+    "mcpOAuthReauthRequired": "Re-authorization required",
     "mcpOAuthConfigured": "Configured",
     "mcpHeadersSection": "HTTP Headers",
     "mcpHeadersConfigured": "Configured",

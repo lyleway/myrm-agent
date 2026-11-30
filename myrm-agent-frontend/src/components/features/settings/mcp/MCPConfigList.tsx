@@ -147,7 +147,7 @@ export function MCPConfigList({
               }
               setOauthStatus((prev) => ({
                 ...prev,
-                [config.name]: { connected: true, expired: false, scope: config.oauth?.scope || null },
+                [config.name]: { connected: true, reauth_required: false, scope: config.oauth?.scope || null },
               }));
               setOauthLoading(null);
               toast({ title: t('mcpOAuthSuccess') });
@@ -254,16 +254,16 @@ export function MCPConfigList({
                               : 'inline-block w-2 h-2 rounded-full bg-red-500'
                         }
                       />
-                      {hasOAuthConfig && oauth?.connected && !oauth.expired && (
+                      {hasOAuthConfig && oauth?.connected && !oauth.reauth_required && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
                           <IconShield className="w-2.5 h-2.5" />
                           OAuth
                         </span>
                       )}
-                      {hasOAuthConfig && oauth?.connected && oauth.expired && (
+                      {hasOAuthConfig && oauth?.reauth_required && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
                           <IconShield className="w-2.5 h-2.5" />
-                          {t('mcpOAuthExpired') || 'Expired'}
+                          {t('mcpOAuthReauthRequired')}
                         </span>
                       )}
                       {scanSeverity && (
@@ -294,7 +294,7 @@ export function MCPConfigList({
                 <div className="flex items-center space-x-2">
                   {hasOAuthConfig && (
                     <div onClick={(e) => e.stopPropagation()} role="presentation">
-                      {oauth?.connected && !oauth.expired ? (
+                      {oauth?.connected && !oauth.reauth_required ? (
                         <button
                           onClick={() => handleOAuthDisconnect(config.name)}
                           className="px-2 py-1 text-xs text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded transition-colors"
