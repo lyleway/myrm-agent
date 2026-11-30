@@ -20594,7 +20594,7 @@
     "mcpOAuthDisconnectFailed": "断开失败",
     "mcpOAuthSuccess": "OAuth 授权成功",
     "mcpOAuthFailed": "OAuth 授权失败",
-    "mcpOAuthExpired": "已过期",
+    "mcpOAuthReauthRequired": "需要重新授权",
     "mcpOAuthConfigured": "已配置",
     "mcpHeadersSection": "HTTP Headers",
     "mcpHeadersConfigured": "已配置",

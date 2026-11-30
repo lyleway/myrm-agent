@@ -20,7 +20,7 @@ OAuth 连接的 HTTP 层：个人凭证的加密存取、MCP 与 Google Workspac
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包标记，不重导出；路由在 `../router.py` 挂载 | ✅ |
 | `credentials.py` | 模块 | OAuth 凭证管理 API。提供个人 SaaS 集成凭证的加密存储、查询和撤销，支持断开时可选清除同步数据；列表项带 `renewable`（访问令牌可自行续期）与 `needs_reauth`（供应商已永久拒绝刷新令牌），只读已存凭证与进程内失败记忆、不发起网络请求。 | ✅ |
-| `mcp.py` | 模块 | MCP OAuth 2.0 + PKCE authorization flow API；回调结果页经 `result_page`；提供方回传的错误描述转义后显示，错误码只写日志。 | ✅ |
+| `mcp.py` | 模块 | MCP OAuth 2.0 + PKCE authorization flow API；回调结果页经 `result_page`；提供方回传的错误描述转义后显示，错误码只写日志。`GET /status` 把令牌库状态与连接池记下的凭据拒绝（服务器回 401）合并为 `reauth_required`，已无令牌的被拒服务器也会列出。 | ✅ |
 | `google_workspace.py` | 模块 | Google Workspace OAuth 2.0 + PKCE；readonly/write tier；写入 oauthCredentials（不含 client_secret）；回调结果页经 `result_page` | ✅ |
 | `google_workspace_flow.py` | 模块 | OAuth PKCE 会话态、scope tier、redirect 解析与 Google userinfo 辅助 | ✅ |
 | `xai.py` | 模块 | xAI OAuth device-code 登录（仅 `/start`、`/poll`）；SuperGrok 订阅授权；`/poll` 把 RFC 8628 的 `slow_down` / `expired_token` / `access_denied` 映射为客户端据以行动的 `pending` / `expired` / `denied`；待完成的流程只存在于本进程内存，进程不持有该流程时 `/poll` 返回 404；复用 oauth_store 持久化 | ✅ |

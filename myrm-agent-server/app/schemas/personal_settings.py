@@ -8,7 +8,7 @@ app.schemas.theme_profile::ThemeProfileRecipeModel (POS: 主题配方校验)
 PersonalSettingsConfigValue: 个人偏好设置的强类型校验 Schema（保存时按它的 dump 存储，没声明的键不会存下来）
 
 [POS]
-Omni-Config 的 personalSettings 值模型。设置页持久化的每个键都必须声明在这里：``tests/architecture/test_personal_settings_keys_parity.py``
+Omni-Config 的 personalSettings 值模型。设置页持久化的每个键都必须声明在这里：``tests/architecture/test_config_value_keys_parity.py``
 把前端 ``PersonalSettingsConfigValue`` 接口里的键与本模型逐个核对。服务端自己从已存的值里读取的键（如 ``sessionPolicy``）
 同样要声明，否则保存时被丢掉，读取方永远收不到。
 """

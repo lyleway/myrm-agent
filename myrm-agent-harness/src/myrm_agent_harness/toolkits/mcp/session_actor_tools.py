@@ -5,6 +5,7 @@
 - config::mcp_tool_name, mcp_tool_prefix (POS: MCP Configuration — server prefix and the model-visible tool name)
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
+- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth state)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 
 [OUTPUT]
@@ -239,36 +240,10 @@ def build_actor_client_target(
     actor: MCPSessionActor, conn: dict[str, object]
 ) -> AbstractAsyncContextManager[TransportStreams]:
     """Build the transport target for ``mcp.ClientSession`` from the connection config dict."""
-    transport = conn.get("transport", "stdio")
-    if transport in ("sse", "streamable_http"):
-        url = conn.get("url")
-        if not url:
-            raise ValueError(f"MCP server '{actor.server_name}': HTTP transport requires 'url'")
-        url_str = str(url)
-        raw_headers = conn.get("headers")
-        headers: dict[str, str] = dict(raw_headers) if isinstance(raw_headers, dict) else {}
-        from .client import MCPClientManager
+    if conn.get("transport", "stdio") in ("sse", "streamable_http"):
+        from .session_actor_http import build_actor_http_target
 
-        has_tls = MCPClientManager.has_custom_tls(conn)
-        if transport == "sse":
-            from mcp.client.sse import sse_client
-
-            ssl_ctx = MCPClientManager._build_ssl_context_from_dict(actor.server_name, conn) if has_tls else None
-            sse_factory = MCPClientManager.build_sse_client_factory(url_str, ssl_context=ssl_ctx)
-            return sse_client(url_str, headers=headers or None, httpx_client_factory=sse_factory)
-        if headers or has_tls:
-            ssl_ctx = MCPClientManager._build_ssl_context_from_dict(actor.server_name, conn) if has_tls else None
-            if ssl_ctx is not None:
-                http_client = MCPClientManager.build_streamable_http_client(headers, url=url_str, ssl_context=ssl_ctx)
-            else:
-                http_client = MCPClientManager.build_streamable_http_client(headers, url=url_str)
-            actor._http_client = http_client
-            from mcp.client.streamable_http import streamable_http_client
-
-            return streamable_http_client(url_str, http_client=http_client)
-        from mcp.client.streamable_http import streamable_http_client
-
-        return streamable_http_client(url_str)
+        return build_actor_http_target(actor, conn)
 
     from mcp import StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -362,6 +337,7 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
     are ordered against cache clearing.
     """
     from .session_actor_types import (
+        _RECONNECT_SIGNAL,
         _REFRESH_SIGNAL,
         _SHUTDOWN,
         _ResourceRead,
@@ -387,6 +363,8 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
 
             if item is _SHUTDOWN:
                 return _ServeOutcome.SHUTDOWN
+            if item is _RECONNECT_SIGNAL:
+                return _ServeOutcome.RECONNECT
             if item is _REFRESH_SIGNAL:
                 await actor._refresh_tools(session)
                 continue

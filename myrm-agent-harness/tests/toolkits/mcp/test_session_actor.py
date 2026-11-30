@@ -1376,70 +1376,46 @@ class TestPropertyEdgeCases:
         assert before <= actor.last_activity <= after
 
 
-# ────────── auth error detection ──────────
+# ────────── auth refusal announcement ──────────
 
 
-class TestAuthErrorDetection:
-    """Cover _is_auth_error heuristic and _maybe_emit_auth_expired event emission."""
+class TestAuthRefusalAnnouncement:
+    """The user is told a server needs re-authorization only when its transport saw the refusal."""
 
-    def test_detects_401_status(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
+    _NOTIFY = "myrm_agent_harness.toolkits.mcp.auth_notify.notify_mcp_auth_expired"
 
-        assert _is_auth_error("HTTPStatusError: 401 Unauthorized") is True
+    def test_a_failed_start_announces_a_standing_refusal(self) -> None:
+        actor = MCPSessionActor("notion-mcp", {"transport": "streamable_http"})
+        actor.auth_state.observe(401)
+        with patch(self._NOTIFY) as mock_notify:
+            actor._fail_to_start("MCPError: Server returned an error response")
+            mock_notify.assert_called_once_with("notion-mcp", actor.auth_state.detail)
 
-    def test_detects_unauthorized_keyword(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("Server returned Unauthorized access") is True
-
-    def test_detects_invalid_token(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("OAuth error: invalid_token") is True
-
-    def test_detects_token_expired(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("token expired at 2026-07-01") is True
-        assert _is_auth_error("token_expired") is True
-
-    def test_detects_unauthenticated(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("request unauthenticated") is True
-
-    def test_ignores_port_number_containing_401(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("ConnectionError: failed to connect to localhost:4010") is False
-
-    def test_ignores_unrelated_error(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("TimeoutError: connection timed out after 30s") is False
-        assert _is_auth_error("FileNotFoundError: /path/to/oauth/config.json") is False
-
-    def test_ignores_empty_string(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("") is False
-
-    def test_case_insensitive(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("UNAUTHORIZED") is True
-        assert _is_auth_error("Invalid_Token") is True
-
-    def test_maybe_emit_auth_expired_fires_event(self) -> None:
-        actor = MCPSessionActor("github-mcp", {"transport": "sse"})
-        with patch("myrm_agent_harness.toolkits.mcp.auth_notify.notify_mcp_auth_expired") as mock_notify:
-            actor._maybe_emit_auth_expired("HTTPStatusError: 401 Unauthorized")
-            mock_notify.assert_called_once_with("github-mcp", "HTTPStatusError: 401 Unauthorized")
-
-    def test_maybe_emit_auth_expired_no_event_for_non_auth(self) -> None:
+    def test_a_failed_start_without_a_refusal_says_nothing(self) -> None:
         actor = MCPSessionActor("srv", {"transport": "stdio"})
-        with patch("myrm_agent_harness.toolkits.mcp.auth_notify.notify_mcp_auth_expired") as mock_notify:
-            actor._maybe_emit_auth_expired("ConnectionRefusedError: connection refused")
+        with patch(self._NOTIFY) as mock_notify:
+            actor._fail_to_start("HTTPStatusError: 401 Unauthorized (said the error text, not the transport)")
+            mock_notify.assert_not_called()
+
+    def test_giving_up_on_reconnects_announces_a_standing_refusal(self) -> None:
+        actor = MCPSessionActor("github-mcp", {"transport": "sse"})
+        actor.auth_state.observe(401)
+        with patch(self._NOTIFY) as mock_notify:
+            actor._give_up_reconnecting("ExceptionGroup: unhandled errors in a TaskGroup")
+            mock_notify.assert_called_once_with("github-mcp", actor.auth_state.detail)
+
+    def test_giving_up_on_reconnects_without_a_refusal_says_nothing(self) -> None:
+        actor = MCPSessionActor("srv", {"transport": "sse"})
+        with patch(self._NOTIFY) as mock_notify:
+            actor._give_up_reconnecting("ConnectionRefusedError: connection refused")
+            mock_notify.assert_not_called()
+
+    def test_a_recovered_server_is_not_announced_for_a_later_unrelated_failure(self) -> None:
+        actor = MCPSessionActor("srv", {"transport": "sse"})
+        actor.auth_state.observe(401)
+        actor.auth_state.observe(200)
+        with patch(self._NOTIFY) as mock_notify:
+            actor._fail_to_start("TimeoutError: connect timed out")
             mock_notify.assert_not_called()
 
     def test_event_to_dict_serialization(self) -> None:
@@ -1448,35 +1424,6 @@ class TestAuthErrorDetection:
         event = MCPAuthExpiredEvent(server_name="linear-mcp", error_detail="401 Unauthorized")
         d = event.to_dict()
         assert d == {"server_name": "linear-mcp", "error_detail": "401 Unauthorized"}
-
-    def test_401_in_url_path_not_detected(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("GET /api/v2/users/401/profile returned 500") is True
-        # Note: \b401\b matches "401" as standalone word even in URL paths.
-        # This is acceptable: if "401" appears as a standalone word in an error,
-        # it almost always indicates an HTTP 401 status, not a user ID.
-
-    def test_multiword_auth_patterns(self) -> None:
-        from myrm_agent_harness.toolkits.mcp.session_actor import _is_auth_error
-
-        assert _is_auth_error("Error: token_expired") is True
-        assert _is_auth_error("invalid_token: The access token expired") is True
-        assert _is_auth_error("Request failed: 401 Forbidden") is True
-        # "token has expired" has >1 char gap — not matched (acceptable edge case)
-        assert _is_auth_error("Error: token has expired") is False
-
-    def test_fail_to_start_emits_auth_event(self) -> None:
-        actor = MCPSessionActor("notion-mcp", {"transport": "sse"})
-        with patch("myrm_agent_harness.toolkits.mcp.auth_notify.notify_mcp_auth_expired") as mock_notify:
-            actor._fail_to_start("HTTPStatusError: 401 Unauthorized")
-            mock_notify.assert_called_once_with("notion-mcp", "HTTPStatusError: 401 Unauthorized")
-
-    def test_fail_to_start_no_event_for_timeout(self) -> None:
-        actor = MCPSessionActor("srv", {"transport": "stdio"})
-        with patch("myrm_agent_harness.toolkits.mcp.auth_notify.notify_mcp_auth_expired") as mock_notify:
-            actor._fail_to_start("TimeoutError: connect timed out")
-            mock_notify.assert_not_called()
 
 
 # ────────── Elicitation callback (MRTR → HITL bridge) ──────────

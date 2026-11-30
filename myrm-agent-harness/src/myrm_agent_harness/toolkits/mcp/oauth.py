@@ -11,8 +11,10 @@ to the business layer via ``MCPOAuthTokenStore`` Protocol callbacks.
 - config::MCPAuthProvider (POS: the protocol this module implements)
 
 [OUTPUT]
-- MCPOAuthProvider: OAuth auth provider for remote MCP servers
+- MCPOAuthProvider: OAuth auth provider for remote MCP servers; keeps the stored token through a failing token
+  endpoint and deletes it only when the issuer rejects the refresh token
 - MCPOAuthTokenStore: Protocol for business-layer token persistence
+- MCPOAuthRefreshFailure: why a refresh exchange produced no token (terminal rejection or transient outage)
 - MCPOAuthToken: Token data model
 - MCPOAuthConfig: Per-server OAuth configuration
 
@@ -28,12 +30,15 @@ import logging
 import secrets
 import time
 from base64 import urlsafe_b64encode
-from typing import Protocol
+from dataclasses import dataclass
+from typing import Literal, Protocol
 from urllib.parse import urlencode
 
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
+
+RefreshFailureKind = Literal["terminal", "transient"]
 
 
 class MCPOAuthToken(BaseModel):
@@ -51,12 +56,6 @@ class MCPOAuthToken(BaseModel):
             return False
         return time.time() >= self.expires_at - 30  # 30s safety margin
 
-    def is_near_expiry(self, lead_time_seconds: float = 300.0) -> bool:
-        """Check if token is expiring soon within lead_time_seconds (default 5 min)."""
-        if self.expires_at is None:
-            return False
-        return time.time() >= self.expires_at - lead_time_seconds
-
 
 class MCPOAuthConfig(BaseModel):
     """Per-server OAuth configuration.
@@ -73,6 +72,19 @@ class MCPOAuthConfig(BaseModel):
         default="http://127.0.0.1:0/callback",
         description="Redirect URI for authorization code flow",
     )
+
+
+@dataclass(frozen=True, slots=True)
+class MCPOAuthRefreshFailure:
+    """Why one refresh exchange produced no token.
+
+    ``terminal``: the issuer rejected this refresh token or client, so only the user authorizing again helps.
+    ``transient``: an outage, a rate limit or a network failure; the authorization is intact and a later
+    exchange can succeed.
+    """
+
+    kind: RefreshFailureKind
+    detail: str = ""
 
 
 class MCPOAuthTokenStore(Protocol):
@@ -96,11 +108,12 @@ class MCPOAuthTokenStore(Protocol):
 
     async def refresh_token_exchange(
         self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
-    ) -> MCPOAuthToken | None:
-        """Exchange a refresh token for a new access token.
+    ) -> MCPOAuthToken | MCPOAuthRefreshFailure:
+        """Exchange a refresh token for a new access token and persist it.
 
-        Returns the new token on success, None if refresh failed (e.g. revoked).
-        The implementation should also persist the new token.
+        Returns the new token, or why there is none. The implementation never deletes the stored token, and
+        after a transient failure it does not contact the issuer again for a short while, so that an outage is
+        not hit once per call; the provider decides what the failure means for the authorization.
         """
         ...
 
@@ -140,11 +153,15 @@ def build_authorization_url(
 class MCPOAuthProvider:
     """OAuth 2.0 + PKCE authentication provider for remote MCP servers.
 
-    Implements the ``MCPAuthProvider`` protocol. On each MCP connection attempt:
-    1. Check for a cached, non-expired token → return it
-    2. If token expired and has refresh_token → attempt refresh
-    3. If no valid token → return empty (the business layer handles the
-       interactive authorization flow via its own UI/callback mechanism)
+    Implements the ``MCPAuthProvider`` protocol. Each time headers are asked for:
+    1. A stored token that has not expired is presented as it is.
+    2. An expired token that has a refresh token is exchanged. If the token endpoint is merely unavailable the
+       token is kept and presented as it is: an outage of the issuer must not cost the user their authorization,
+       and the server may still accept the token. The next call exchanges again.
+    3. The authorization ends only when the issuer rejects the refresh token, or the expired token has none, and no
+       other path has stored a different token meanwhile: the stored token is deleted and nothing is presented. The
+       server then refuses the request, which is how the user learns to authorize again; the interactive flow itself
+       belongs to the business layer (its own UI and callback).
     """
 
     def __init__(
@@ -166,56 +183,60 @@ class MCPOAuthProvider:
         return self._oauth_config
 
     async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
-        """Return OAuth Authorization headers for the MCP connection.
+        """Return the OAuth ``Authorization`` header, or an empty dict once there is no authorization.
 
-        Attempts token retrieval from cache, refreshes if expired, and returns
-        empty dict if no valid token is available (letting the server reject
-        with 401, which the business layer can catch to trigger interactive auth).
+        An empty dict lets the server refuse the request, which the transport turns into the notice to authorize
+        again.
         """
         token = await self._token_store.get_token(self._server_name)
+        if token is not None and token.is_expired:
+            token = await self._renewed(token)
         if token is None:
             return {}
-
-        if token.is_expired:
-            if token.refresh_token:
-                refreshed = await self._try_refresh(token.refresh_token)
-                if refreshed:
-                    token = refreshed
-                else:
-                    await self._token_store.delete_token(self._server_name)
-                    return {}
-            else:
-                await self._token_store.delete_token(self._server_name)
-                return {}
-
         return {"Authorization": f"{token.token_type} {token.access_token}"}
 
-    async def check_and_proactive_reauth(self, lead_time_seconds: float = 300.0) -> bool:
-        """Proactively refresh token if near expiry before making calls. Returns True if refreshed."""
-        token = await self._token_store.get_token(self._server_name)
-        if token is None or not token.refresh_token:
-            return False
-        if token.is_near_expiry(lead_time_seconds):
-            logger.info("MCP server '%s' OAuth token is near expiry; triggering proactive reauth", self._server_name)
-            refreshed = await self._try_refresh(token.refresh_token)
-            return refreshed is not None
-        return False
-
-    async def _try_refresh(self, refresh_token: str) -> MCPOAuthToken | None:
+    async def _renewed(self, expired: MCPOAuthToken) -> MCPOAuthToken | None:
+        """The token to present in place of *expired*; None once the authorization has ended."""
+        if not expired.refresh_token:
+            return await self._end_authorization(expired)
         try:
-            return await self._token_store.refresh_token_exchange(self._server_name, self._oauth_config, refresh_token)
+            outcome = await self._token_store.refresh_token_exchange(
+                self._server_name, self._oauth_config, expired.refresh_token
+            )
         except Exception:
             logger.warning(
-                "OAuth token refresh failed for MCP server '%s'",
+                "OAuth token refresh failed for MCP server '%s'; keeping the stored token",
                 self._server_name,
                 exc_info=True,
             )
+            return expired
+        if isinstance(outcome, MCPOAuthToken):
+            return outcome
+        if outcome.kind == "terminal":
+            return await self._end_authorization(expired)
+        logger.warning(
+            "OAuth token refresh unavailable for MCP server '%s' (%s); keeping the stored token",
+            self._server_name,
+            outcome.detail or "no detail",
+        )
+        return expired
+
+    async def _end_authorization(self, expired: MCPOAuthToken) -> MCPOAuthToken | None:
+        """Delete *expired*, unless another path stored a different token since: that one is in force then."""
+        current = await self._token_store.get_token(self._server_name)
+        if current is None:
             return None
+        if current != expired:
+            return current
+        await self._token_store.delete_token(self._server_name)
+        logger.warning("OAuth authorization of MCP server '%s' ended; deleted the stored token", self._server_name)
+        return None
 
 
 __all__ = [
     "MCPOAuthConfig",
     "MCPOAuthProvider",
+    "MCPOAuthRefreshFailure",
     "MCPOAuthToken",
     "MCPOAuthTokenStore",
     "build_authorization_url",

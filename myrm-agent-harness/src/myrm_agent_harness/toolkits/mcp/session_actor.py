@@ -4,14 +4,15 @@
 - mcp::ClientSession (POS: MCP SDK high-level session client)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 - agent::MCPAgent (POS: MCP agent layer — shared tool post-processing)
+- auth_state::MCPAuthState (POS: whether the server refuses our credentials, fed by the transport's responses)
 - session_actor_types (POS: queue envelopes, error classification, notification/elicitation builders)
 - session_actor_tools (POS: runtime posture enforcement, dynamic refresh, proxy tool builder)
 
 [OUTPUT]
 - MCPSessionActor: persistent, self-reconnecting per-server session with
   serialised tool calls, resource reads (ext-apps UI), transport-aware keepalive,
-  dynamic tool discovery, auth expiry notification, dynamic auth header refresh,
-  and transparent cross-TTL proxy rebinding.
+  dynamic tool discovery, auth expiry notification, reconnect on request after
+  a re-authorization, and transparent cross-TTL proxy rebinding.
 
 [POS]
 MCP persistent-session layer. Owns one warm Client per server and routes
@@ -26,10 +27,11 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
 
+from .auth_state import MCPAuthState
 from .config import sanitize_mcp_name_component
 from .session_actor_tools import (
     build_actor_client_target,
@@ -42,14 +44,13 @@ from .session_actor_tools import (
     serve_actor_queue,
 )
 from .session_actor_types import (
-    _AUTH_ERROR_PATTERN,
+    _RECONNECT_SIGNAL,
     _REFRESH_SIGNAL,
     _SHUTDOWN,
     MCPActorResolver,
     MCPElicitationHandler,
     _describe_error,
     _extract_instructions,
-    _is_auth_error,
     _ResourceRead,
     _ServeOutcome,
     _ToolCall,
@@ -102,8 +103,10 @@ class MCPSessionActor:
         oversized_result_handler: OversizedResultHandler | None = None,
         elicitation_handler: MCPElicitationHandler | None = None,
         actor_resolver: MCPActorResolver | None = None,
+        auth_state: MCPAuthState | None = None,
     ) -> None:
         self.server_name = server_name
+        self.auth_state = auth_state if auth_state is not None else MCPAuthState(server_name)
         self._connection = connection
         self._connect_timeout = connect_timeout
         self._execute_timeout = execute_timeout
@@ -146,12 +149,15 @@ class MCPSessionActor:
         """Wall-clock time of the most recent tool call (for TTL accounting)."""
         return self._last_activity
 
-    def update_auth_headers(self, new_headers: dict[str, str]) -> None:
-        """Hot-update the stored connection auth headers after re-authorization."""
-        raw_headers = self._connection.get("headers")
-        existing: dict[str, str] = dict(raw_headers) if isinstance(raw_headers, dict) else {}
-        existing.update(new_headers)
-        self._connection["headers"] = cast(dict[str, object], existing)
+    def request_reconnect(self) -> None:
+        """Reconnect with the credentials the auth provider gives now, once the calls already queued are served.
+
+        A session presents its credentials as of its last connect, so after a re-authorization (possibly as another
+        account) only a reconnect makes the new ones count. The refusal the old credentials met is forgotten: the
+        next response says whether the new ones are accepted.
+        """
+        self.auth_state.reset()
+        self._queue.put_nowait(_RECONNECT_SIGNAL)
 
     def is_healthy(self) -> bool:
         """True when the owner task is alive and the session started cleanly."""
@@ -392,7 +398,7 @@ class MCPSessionActor:
         self._start_error = RuntimeError(f"MCP server '{self.server_name}' failed to start: {detail}")
         self._ready.set()
         self._fail_pending(self._start_error)
-        self._maybe_emit_auth_expired(detail)
+        self.auth_state.announce()
 
     def _give_up_reconnecting(self, detail: str) -> None:
         """Reconnect budget exhausted: fail queued calls; the pool rebuilds next."""
@@ -403,15 +409,7 @@ class MCPSessionActor:
             detail,
         )
         self._fail_pending(RuntimeError(f"MCP session '{self.server_name}' reconnect exhausted: {detail}"))
-        self._maybe_emit_auth_expired(detail)
-
-    def _maybe_emit_auth_expired(self, detail: str) -> None:
-        """Notify auth expiry if the failure looks like an auth/token issue."""
-        if not _is_auth_error(detail):
-            return
-        from myrm_agent_harness.toolkits.mcp.auth_notify import notify_mcp_auth_expired
-
-        notify_mcp_auth_expired(self.server_name, detail)
+        self.auth_state.announce()
 
     async def _refresh_auth_headers(self, conn: dict[str, object]) -> None:
         await refresh_actor_auth_headers(self, conn)
@@ -425,7 +423,7 @@ class MCPSessionActor:
         tool = self._resolve_tool(tool_name)
         if tool is None:
             raise RuntimeError(f"MCP tool not found: {self.server_name}.{tool_name}. Available: {sorted(self._tools)}")
-        return await tool.ainvoke(params)
+        return await self.auth_state.guard_call(tool.ainvoke(params))
 
     async def _read_resource(self, session: object, uri: str) -> bytes:
         return await read_mcp_resource(session, uri, self._connect_timeout)
@@ -451,7 +449,6 @@ class MCPSessionActor:
 
 
 __all__ = [
-    "_AUTH_ERROR_PATTERN",
     "_CLOSE_TIMEOUT",
     "_ELICITATION_DEFAULT_TIMEOUT",
     "_KEEPALIVE_INTERVAL",
@@ -460,6 +457,7 @@ __all__ = [
     "_RECONNECT_BACKOFF_CAP",
     "_RECONNECT_MAX_ATTEMPTS",
     "_RECONNECT_RESET_AFTER",
+    "_RECONNECT_SIGNAL",
     "_REFRESH_SIGNAL",
     "_SESSION_START_BUDGET_SLACK",
     "_SESSION_START_MAX_ATTEMPTS",
@@ -474,6 +472,5 @@ __all__ = [
     "_TransientStartError",
     "_describe_error",
     "_extract_instructions",
-    "_is_auth_error",
     "sanitize_mcp_name_component",
 ]
