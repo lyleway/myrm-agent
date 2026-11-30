@@ -1,7 +1,7 @@
 """[INPUT]
 - myrm_agent_harness.toolkits.llms.tts.generator::AsyncTTSEngine (POS: TTS synthesis engine)
 - myrm_agent_harness.toolkits.llms.tts.models::TTSConfig (POS: TTS engine config)
-- app.ai_agents.media_tools.result_announcement::announce_result (POS: tells the chat stream what the call answered)
+- myrm_agent_harness.utils.runtime.progress_sink::announce_tool_result (POS: tells the chat stream what the call answered)
 - app.ai_agents.media_tools.workspace_export::WorkspaceExporter (POS: copies a result's media into the workspace)
 
 [OUTPUT]
@@ -24,9 +24,9 @@ from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool
 from myrm_agent_harness.toolkits.llms.tts.generator import AsyncTTSEngine
 from myrm_agent_harness.toolkits.llms.tts.models import TTSConfig
+from myrm_agent_harness.utils.runtime.progress_sink import announce_tool_result
 from pydantic import BaseModel, Field, PrivateAttr
 
-from app.ai_agents.media_tools.result_announcement import announce_result
 from app.ai_agents.media_tools.workspace_export import WorkspaceExporter
 
 logger = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ class TTSTool(BaseTool):
             out["duration_seconds"] = round(result.duration_seconds, 1)
         if self._exporter is not None:
             out = await self._exporter.complete(out)
-        return await announce_result(self.name, json.dumps(out, ensure_ascii=False))
+        return await announce_tool_result(self.name, json.dumps(out, ensure_ascii=False))
 
 
 def create_tts_tool(config: TTSConfig, *, allowed_roots: Sequence[str] = ()) -> TTSTool:

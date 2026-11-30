@@ -208,7 +208,7 @@ def test_an_answer_that_never_starts_is_cancelled_at_its_deadline_and_the_edit_l
             card,
             {
                 "stalled_headers": lambda: _phase_stalled_headers(card),
-                "healthy_again": lambda: one_answered_write(card, run_marker("e")),
+                "healthy_again": lambda: one_answered_write(card, run_marker("e1")),
             },
         )
 
@@ -226,7 +226,7 @@ def test_an_answer_whose_body_never_ends_is_cancelled_at_its_deadline_and_the_ed
             card,
             {
                 "stalled_body": lambda: _phase_stalled_body(card),
-                "healthy_again": lambda: one_answered_write(card, run_marker("e")),
+                "healthy_again": lambda: one_answered_write(card, run_marker("e2")),
             },
         )
 

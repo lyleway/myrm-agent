@@ -434,18 +434,18 @@ class TestCoverageGaps:
         assert result[0].additional_kwargs.get("cache_control") == {"type": "ephemeral", "ttl": "1h"}
 
     @pytest.mark.asyncio
-    async def test_should_process_qwen_model(self, processor):
-        """Qwen 模型需要显式缓存处理"""
+    async def test_should_process_qwen_model_skipped(self, processor):
+        """Qwen 走 OpenAI 兼容线，线上不发消息级断点，处理器不为它打标记"""
         ctx = ProcessorContext(messages=[SystemMessage(content="S")], user_query="t")
         ctx.metadata["model_name"] = "qwen-max-0428"
-        assert await processor.should_process(ctx)
+        assert not await processor.should_process(ctx)
 
     @pytest.mark.asyncio
-    async def test_should_process_dashscope_model(self, processor):
-        """DashScope 模型需要显式缓存处理"""
+    async def test_should_process_dashscope_model_skipped(self, processor):
+        """DashScope 路由同样是 OpenAI 兼容线，处理器不为它打标记"""
         ctx = ProcessorContext(messages=[SystemMessage(content="S")], user_query="t")
         ctx.metadata["model_name"] = "dashscope/qwen-plus"
-        assert await processor.should_process(ctx)
+        assert not await processor.should_process(ctx)
 
     @pytest.mark.asyncio
     async def test_should_process_openai_model_skipped(self, processor):
@@ -481,9 +481,9 @@ class TestNeedsExplicitCachingProviderFormats:
             ("bedrock/us.anthropic.claude-3-7-sonnet-20250219-v1:0", True),
             ("vertex_ai/claude-3-5-sonnet@20241022", True),
             ("openrouter/anthropic/claude-3-opus", True),
-            ("qwen-max", True),
-            ("openai/qwen-max", True),
-            ("dashscope/qwen-max", True),
+            ("qwen-max", False),
+            ("openai/qwen-max", False),
+            ("dashscope/qwen-max", False),
             ("openai/gpt-4o", False),
             ("deepseek/deepseek-v4", False),
             ("gemini/gemini-2.0-flash", False),

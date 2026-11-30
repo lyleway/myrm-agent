@@ -89,6 +89,7 @@ class TransportChatModelAsyncStreamMixin:
         _wire_for: Callable[..., WireProtocol]
         _chat_messages: Callable[..., list[dict[str, Any]]]
         _recover_output_cap: Callable[..., bool]
+        _recover_cache_markers: Callable[..., bool]
         _inject_prompt_routing_key: Callable[..., None]
         _process_chunk: Callable[..., tuple[ChatGenerationChunk | None, type[BaseMessageChunk]]]
         _record_usage: Callable[..., None]
@@ -362,6 +363,9 @@ class TransportChatModelAsyncStreamMixin:
                                 f" Streaming payload overflow 400/413 intercepted: evicted {evicted} historical images, retrying (attempt {attempt + 1})"
                             )
                             continue
+
+                    if can_retry and self._recover_cache_markers(e, message_dicts):
+                        continue
 
                     if can_retry and self._recover_output_cap(e, params):
                         continue

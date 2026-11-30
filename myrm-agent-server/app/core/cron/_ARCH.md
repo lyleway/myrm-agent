@@ -307,8 +307,8 @@ Heartbeat 注入的 proactive follow-up 采用两阶段投递确认（注入 ≠
 
 - **数据模型**：`CronJob.expires_at: datetime | None = None`
 - **调度层**：运行前检查（`pre_execution_check`）发现 `expires_at <= now`，把任务置为 PAUSED 并通知用户（`JOB_EXPIRED`）
-- **API 层**：`CronJobCreate/Update` 支持 `expires_at`（ISO 格式）
-- **前端**：CronJobCard 显示过期时间图标，CronRunHistory 提供 ExpiresAtEditor
+- **API 层**：`CronJobCreate/Update` 支持 `expires_at`（ISO 格式）；管理器在创建与更新时拒绝已经过去的时间（REST 返回 400，文案带按当前时间算出的未来示例），清除过期时间与保持存量值不变的更新不受影响
+- **前端**：CronJobCard 显示过期时间图标，CronRunHistory 提供 ExpiresAtEditor（保存前拒绝已过去的时间）
 
 ### Session Target（会话模式）
 

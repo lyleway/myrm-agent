@@ -77,6 +77,14 @@ def _parse_until(value: str) -> datetime | None:
         return None
 
 
+def _until_example() -> str:
+    """A UTC time a day ahead, spelled as ``_parse_until`` reads it, for the reply to an unreadable ``until``.
+
+    Taken from the clock because a date written into the text is a past one a few weeks later, and a model copies it.
+    """
+    return (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def get_worker_lifecycle_guidance(
     zombie_timeout_seconds: int = 120,
     max_runtime_seconds: int | None = None,

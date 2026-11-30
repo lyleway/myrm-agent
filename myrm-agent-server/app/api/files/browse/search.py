@@ -1,6 +1,9 @@
 """[INPUT]
 - .common (POS: shared router, models and helpers)
 - app.api.files.scan_slot::run_scan (POS: runs a blocking workspace scan off the event loop, one at a time)
+- myrm_agent_harness.core.security.path::is_dangerous_path, is_sensitive_file (POS: dangerous-root and sensitive-file verdicts)
+- myrm_agent_harness.agent.security.path_security::is_dangerous_path (POS: the same verdict through the `agent.security` import path)
+- myrm_agent_harness.toolkits.filesystem_suggest::WorkspacePathIndexer, rank_basename (POS: local workspace file enumerator and basename ranker)
 
 [OUTPUT]
 - _search_files, _search_workspace, search_files
@@ -103,7 +106,7 @@ async def search_files(
 ) -> JSONResponse:
     """Search for files by name within a workspace directory.
 
-    Used by the frontend @-file mention autocomplete in the chat input.
+    Used by the search box of the workbench Files tab (the chat input's @ mention uses ``GET /files/suggest``).
     Returns file names, absolute paths, and relative paths.
     Filters out hidden files, dangerous paths, and sensitive files.
     """

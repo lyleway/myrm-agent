@@ -18,7 +18,7 @@ Extension clip、wikiignore 与 ima 导入 REST 子路由，与 Brain Console �
 | `stats.py` | 路由 | **GET /stats** 统计概览 | ✅ |
 | `tree.py` | 路由 | **/concepts** 列表与详情、**/tree** 与 **/raw/tree**、目录创建/移动/删除、概念双向链接 | ✅ |
 | `mutations.py` | 路由 | **POST /apply** · **POST /compound** · **POST /daily-review** · **POST /templates/seed** · **DELETE /concepts** · **DELETE /raw** | ✅ |
-| `queue.py` | 路由 | **/queue** 状态与重试、**/pending** 审批、**/repair-types**、**/repair-publication**、**/reindex-vectors** | ✅ |
+| `queue.py` | 路由 | **/queue** 状态与重试、**/pending** 审批（草稿写成之后页面被改动 → 409 `stale_base`，源文件更新 → 422 `stale_pending`，缺页面类型 → 422 `invalid_frontmatter`；被拒的草稿仍留在待审）、**/repair-types**、**/repair-publication**、**/reindex-vectors** | ✅ |
 | `insights.py` | 路由 | **/purpose**、**/graph/insights**、**/research**、**/ingest**、**/graph** | ✅ |
 | `imports/` | 子包 | **/import/folder** · **/import/zip**（folder_zip.py）· **/import/obsidian** · **/import/obsidian-zip**（obsidian.py）；详见 [imports/_ARCH.md](imports/_ARCH.md) | ✅ |
 | `url_import.py` | 路由 | **POST /import/urls** | ✅ |

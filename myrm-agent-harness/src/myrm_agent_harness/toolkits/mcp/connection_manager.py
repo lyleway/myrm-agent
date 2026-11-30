@@ -2,7 +2,7 @@
 
 Architecture:
 - Global singleton, initialized at app startup, cleaned up at process exit
-- One :class:`MCPConnection` per distinct config hash; each holds one
+- One :class:`MCPConnection` per distinct pool key (``pool_key``); each holds one
   :class:`MCPSessionActor` per server (a warm, already-initialized session)
 - Per-``config_hash`` singleflight creation locks so distinct MCP servers spawn
   in parallel without head-of-line blocking, bounded by a process-wide spawn
@@ -15,6 +15,7 @@ Architecture:
 - session_actor::MCPSessionActor (POS: MCP persistent-session layer)
 - placeholders::resolve_stdio_launch (POS: MCP stdio env/cwd/placeholder resolution)
 - connection_pool_types (POS: ConnectionStatus, ConnectionMetrics, MCPConnection, MCPStartupBackoff)
+- pool_key::pool_key (POS: MCP connection pool layer; names the warm connection a config shares)
 
 [OUTPUT]
 - MCPConnection: warm per-config connection
@@ -30,8 +31,6 @@ monitoring and TTL recycling, delivering true per-call connection reuse.
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 import time
 import weakref
@@ -47,6 +46,7 @@ from .connection_pool_types import (
     MCPStartupBackoff,
 )
 from .connection_status import describe_server_runtime
+from .pool_key import pool_key
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -171,37 +171,13 @@ class MCPConnectionManager:
         await self.close_all()
         logger.info("[MCPConnectionManager] Stopped")
 
-    def _make_config_hash(self, config: Sequence[MCPServerConfigProtocol]) -> str:
-        """Hash the full effective config so distinct configs never collide."""
-        config_data = [
-            {
-                "name": s.name,
-                "type": s.type,
-                "command": s.command if s.type == "stdio" else None,
-                "args": s.args if s.type == "stdio" else None,
-                "url": s.url if s.type in ("sse", "streamable_http") else None,
-                "headers": getattr(s, "headers", None),
-                "extra_params": getattr(s, "extra_params", None),
-                "tool_include": getattr(s, "tool_include", None),
-                "tool_exclude": getattr(s, "tool_exclude", None),
-                "host_serial": getattr(s, "host_serial", False),
-                "keepalive_interval": getattr(s, "keepalive_interval", None),
-                "ssl_verify": getattr(s, "ssl_verify", None),
-                "client_cert": getattr(s, "client_cert", None),
-                "client_key": getattr(s, "client_key", None),
-            }
-            for s in sorted(config, key=lambda x: x.name)
-        ]
-        config_json = json.dumps(config_data, sort_keys=True, default=str)
-        return hashlib.sha256(config_json.encode()).hexdigest()
-
     async def get_connection(
         self,
         config: Sequence[MCPServerConfigProtocol],
     ) -> MCPConnection:
         """Get (or lazily create) the warm connection for ``config``."""
         self._ensure_cleanup_running()
-        config_hash = self._make_config_hash(config)
+        config_hash = pool_key(config)
 
         existing = self._connections.get(config_hash)
         if existing is not None:
@@ -310,7 +286,6 @@ class MCPConnectionManager:
                 host_serial=getattr(cfg, "host_serial", False),
                 keepalive_interval=getattr(cfg, "keepalive_interval", None),
                 auth_provider=getattr(cfg, "auth_provider", None),
-                oversized_result_handler=getattr(cfg, "oversized_result_handler", None),
                 elicitation_handler=getattr(cfg, "elicitation_handler", None),
                 actor_resolver=self._make_actor_resolver(config, cfg.name),
                 auth_state=self.auth_state_for(cfg.name),

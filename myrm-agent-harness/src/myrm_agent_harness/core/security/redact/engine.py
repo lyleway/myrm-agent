@@ -118,9 +118,9 @@ _PEM_FOOTER_RE = re.compile(r"-----END[A-Z ]*PRIVATE KEY-----")
 def _redact_unterminated_private_key(text: str) -> str:
     """Mask a private key whose end marker is not in ``text``, from its header to the end of the text.
 
-    Runs after the complete-block rule, so a header with an end marker behind it belongs to a block that is already
-    masked. The text after a lone header is not told apart from key body, so a prose line after it is masked too: a
-    key cut anywhere inside its body must not show a line of it.
+    Runs after the complete-block rule, which masks a block only if the block lies in one matching window of
+    ``bounded_replace``; a header with an end marker behind it is left to that rule. The text after a lone header is not
+    told apart from key body, so a prose line after it is masked too: a key cut inside its body must show no line of it.
     """
     last_footer = max((m.start() for m in _PEM_FOOTER_RE.finditer(text)), default=-1)
     for header in _PEM_HEADER_RE.finditer(text):

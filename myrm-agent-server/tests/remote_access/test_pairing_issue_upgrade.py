@@ -17,6 +17,7 @@ from app.remote_access.pairing import (
     create_pairing_token,
     parse_pairing_token,
 )
+from app.remote_access.pairing_links import pairing_fragment
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +60,7 @@ def test_hub_list_pair_mints_scoped_control_token(monkeypatch: pytest.MonkeyPatc
     assert response.status_code == 200
     body = response.json()
     scoped_token = body["data"]["token"]
-    assert body["data"]["mobilePath"] == f"/mobile/status/chat-42?pair={scoped_token}"
+    assert body["data"]["mobilePath"] == f"/mobile/status/chat-42{pairing_fragment(scoped_token)}"
     parsed = parse_pairing_token(scoped_token)
     assert parsed is not None
     assert parsed["chat_id"] == "chat-42"
@@ -98,7 +99,7 @@ def test_issue_browser_takeover_pairing_token_from_scoped_control_pair() -> None
     assert response.status_code == 200
     body = response.json()
     takeover_token = body["data"]["token"]
-    assert body["data"]["mobilePath"] == f"/mobile/takeover/chat-42?pair={takeover_token}"
+    assert body["data"]["mobilePath"] == f"/mobile/takeover/chat-42{pairing_fragment(takeover_token)}"
     parsed = parse_pairing_token(takeover_token)
     assert parsed is not None
     assert parsed["chat_id"] == "chat-42"
@@ -115,4 +116,4 @@ def test_refresh_browser_takeover_pairing_token_keeps_takeover_mobile_path() -> 
     assert response.status_code == 200
     body = response.json()
     refreshed = body["data"]["token"]
-    assert body["data"]["mobilePath"] == f"/mobile/takeover/chat-42?pair={refreshed}"
+    assert body["data"]["mobilePath"] == f"/mobile/takeover/chat-42{pairing_fragment(refreshed)}"

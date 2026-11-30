@@ -4,6 +4,7 @@ import type { ExternalAgentConfig, ExternalAgentPermissionMode } from '@/service
 import {
   DEFAULT_AGENT,
   accountBackend,
+  autonomyLimit,
   availablePresets,
   backendKeyFromCommand,
   cleanAgent,
@@ -220,6 +221,24 @@ describe('permission and backend rules', () => {
     expect(permissionHintKey('acp', 'my-agent', KNOWN, 'ask')).toBe('permissionHintAskDeclared');
     expect(permissionHintKey('acp', 'my-agent', KNOWN, '  ')).toBe('permissionHintAskNeedsMode');
     expect(permissionHintKey('acp', 'gemini', KNOWN, 'ask')).toBe('permissionHintAsk');
+  });
+
+  it.each([
+    ['cli', 'claude', 'none'],
+    ['cli', '/opt/bin/claude', 'none'],
+    ['app_server', 'codex', 'sandbox'],
+    ['acp', 'gemini', 'host'],
+    ['acp', 'qwen', 'host'],
+    ['acp', 'my-agent', 'host'],
+    ['cli', 'aider', null],
+    ['cli', 'codex-wrapper', null],
+    ['cli', '', null],
+  ] as const)('what Full Autonomy leaves standing for a %s agent running %s: %s', (type, command, limit) => {
+    expect(autonomyLimit(type, command, KNOWN)).toBe(limit);
+  });
+
+  it('offers no choice for a command-line agent until the server has said which ones it knows', () => {
+    expect(autonomyLimit('cli', 'claude', [])).toBeNull();
   });
 
   it.each([

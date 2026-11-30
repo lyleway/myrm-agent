@@ -58,6 +58,6 @@ User-facing text should describe **prefix stability** and **measured** hit ratio
 
 ## Related code index
 
-- Explicit `cache_control` breakpoints: `toolkits/llms/core/llm.py`
+- Explicit `cache_control` breakpoints: written by `agent/context_management/pipeline/processors/cache_optimizer.py`, handed to the wire by `toolkits/llms/adapters/converters.py`, placed by `toolkits/llms/transport/cache_marks.py` (Messages) and `toolkits/llms/transport/bedrock_content.py` (Converse); a refusal of the markers is recovered in `toolkits/llms/adapters/chat_model/cache_marker_recovery.py`
 - Preheat: `agent/context_management/preheat.py`
 - Break detection: `agent/context_management/infra/cache_break_detector.py`, `agent/context_management/infra/cache_metrics_collector.py`

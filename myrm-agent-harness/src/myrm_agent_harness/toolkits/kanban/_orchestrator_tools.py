@@ -4,49 +4,39 @@
 Board/task field edits and delete use server REST/GUI only — not LLM tools.
 
 [INPUT]
-- .types::TaskStatus, TaskPriority, TaskEventKind, TaskRunOutcome, KanbanTask, KANBAN_SOURCE_CHAT_METADATA_KEY (POS: Kanban domain types.)
+- .types::TaskStatus, TaskEventKind, TaskRunOutcome (POS: Kanban domain types.)
 - .protocols::KanbanStore (POS: Protocols for the kanban toolkit.)
 - .dispatcher::KanbanDispatcher (POS: Event-driven multi-task scheduler.)
-- .kanban_agent_tools::KANBAN_LIST_DEFAULT_LIMIT, KANBAN_LIST_MAX_LIMIT, find_task_by_idempotency_key (POS: Facade and shared helpers.)
+- .kanban_agent_tools::KANBAN_LIST_DEFAULT_LIMIT, KANBAN_LIST_MAX_LIMIT (POS: Facade and shared helpers.)
+- ._add_task_tool::build_add_task_tool (POS: The ``kanban_add_task`` tool.)
 - .retry::retry_failed_task (POS: Manual retry of FAILED tasks, shared with the dispatcher.)
 
 [OUTPUT]
 - build_orchestrator_tools: Factory that returns 6 orchestrator-scoped tools.
 
 [POS]
-Orchestrator-scoped kanban LLM tools (6 tools) for task lifecycle management.
+Orchestrator-scoped kanban LLM tools (6 tools) for task lifecycle management; ``kanban_add_task`` is built by ``_add_task_tool.py``.
 """
 
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool, tool
 
+from myrm_agent_harness.toolkits.kanban._add_task_tool import build_add_task_tool
 from myrm_agent_harness.toolkits.kanban.kanban_agent_tools import (
     KANBAN_LIST_DEFAULT_LIMIT,
     KANBAN_LIST_MAX_LIMIT,
-    find_task_by_idempotency_key,
 )
 from myrm_agent_harness.toolkits.kanban.retry import retry_failed_task
-from myrm_agent_harness.toolkits.kanban.types import (
-    KANBAN_SOURCE_CHAT_METADATA_KEY,
-    KanbanTask,
-    TaskEventKind,
-    TaskPriority,
-    TaskRunOutcome,
-    TaskStatus,
-)
-from myrm_agent_harness.utils.logger_utils import get_agent_logger
+from myrm_agent_harness.toolkits.kanban.types import TaskEventKind, TaskRunOutcome, TaskStatus
 
 if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.kanban.dispatcher import KanbanDispatcher
     from myrm_agent_harness.toolkits.kanban.protocols import KanbanStore
-
-logger = get_agent_logger(__name__)
 
 
 def build_orchestrator_tools(
@@ -58,125 +48,6 @@ def build_orchestrator_tools(
     source_chat_id: str | None = None,
 ) -> list[BaseTool]:
     """Build orchestrator-scoped tools (6 tools)."""
-
-    @tool("kanban_add_task")
-    async def kanban_add_task(
-        title: str,
-        board_id: str = "",
-        description: str = "",
-        priority: str = "normal",
-        parent_task_id: str = "",
-        depends_on: str = "",
-        max_retries: int = 3,
-        max_runtime_seconds: int = 0,
-        assign_agent_id: str = "",
-        idempotency_key: str = "",
-        skills: str = "",
-        model: str = "",
-        require_approval: bool = False,
-    ) -> str:
-        """Add a new task to the kanban board.
-
-        Args:
-            title: Task title (required).
-            board_id: Target board (uses default if empty).
-            description: Detailed task description.
-            priority: Task priority: urgent, high, normal, or low (default: 'normal').
-            parent_task_id: Parent task for hierarchy.
-            depends_on: Comma-separated task IDs (not titles) this task depends on (e.g. 'task-1,task-2'). Use kanban_list_tasks to inspect existing task IDs.
-            max_retries: Max retry attempts on failure.
-            max_runtime_seconds: Per-task timeout in seconds (0 = system default).
-            assign_agent_id: Agent to assign this task to.
-            idempotency_key: Unique key to prevent duplicate creation on retry.
-            skills: Comma-separated extra skills for this task only (e.g. "translation,security-audit").
-            model: Per-task model override in 'provider/model' form (e.g. "anthropic/claude-sonnet-4"). Empty = inherit the agent profile default.
-            require_approval: When true, the task lands in in_review after verification and waits for a human approve/reject before completion.
-        """
-        resolved_board_id = board_id or default_board_id or ""
-        if not resolved_board_id:
-            return json.dumps({"error": "board_id is required"})
-        if not title:
-            return json.dumps({"error": "title is required"})
-
-        if idempotency_key:
-            existing = await find_task_by_idempotency_key(
-                store,
-                resolved_board_id,
-                idempotency_key,
-            )
-            if existing:
-                return json.dumps({"status": "already_exists", "task": existing.to_dict()})
-
-        board = await store.get_board(resolved_board_id)
-        if board is None:
-            return json.dumps({"error": f"Board {resolved_board_id} not found"})
-
-        try:
-            task_priority = TaskPriority(priority)
-        except ValueError:
-            task_priority = TaskPriority.NORMAL
-
-        dep_ids = [d.strip() for d in depends_on.split(",") if d.strip()] if depends_on else []
-        initial_status = TaskStatus.BACKLOG if dep_ids else TaskStatus.READY
-
-        parsed_skills: list[str] = (
-            list(dict.fromkeys(s for raw in skills.split(",") if (s := raw.strip()))) if skills else []
-        )
-
-        task = KanbanTask(
-            task_id=uuid.uuid4().hex[:12],
-            board_id=resolved_board_id,
-            title=title,
-            description=description,
-            status=initial_status,
-            priority=task_priority,
-            agent_id=assign_agent_id or agent_id,
-            parent_task_id=parent_task_id or None,
-            max_runtime_seconds=(max_runtime_seconds if max_runtime_seconds > 0 else None),
-            max_retries=max_retries,
-            extra_skill_ids=parsed_skills,
-            model_override=model or None,
-            require_approval=require_approval,
-        )
-
-        if idempotency_key:
-            if task.metadata is None:
-                task.metadata = {}
-            task.metadata["idempotency_key"] = idempotency_key
-
-        if source_chat_id:
-            if task.metadata is None:
-                task.metadata = {}
-            task.metadata[KANBAN_SOURCE_CHAT_METADATA_KEY] = source_chat_id
-
-        saved = await store.save_task(task)
-        await store.append_event(saved.task_id, TaskEventKind.CREATED)
-
-        if dep_ids:
-            valid_deps: list[str] = []
-            for parent_id in dep_ids:
-                parent = await store.get_task(parent_id)
-                if parent is None:
-                    logger.warning(
-                        "Skipped dependency %s -> %s (parent not found)",
-                        parent_id,
-                        saved.task_id,
-                    )
-                    continue
-                valid_deps.append(parent_id)
-            for parent_id in valid_deps:
-                try:
-                    await store.add_edge(parent_id, saved.task_id)
-                except ValueError as exc:
-                    logger.warning("Skipped dependency %s -> %s: %s", parent_id, saved.task_id, exc)
-            if not valid_deps and dep_ids:
-                saved.status = TaskStatus.READY
-                await store.save_task(saved)
-
-        if dispatcher:
-            dispatcher.emit("task_created", saved)
-            dispatcher.wake()
-        return json.dumps({"status": "added", "task": saved.to_dict()})
 
     @tool("kanban_list_tasks")
     async def kanban_list_tasks(
@@ -565,8 +436,15 @@ def build_orchestrator_tools(
             }
         )
 
+    add_task = build_add_task_tool(
+        store,
+        dispatcher,
+        default_board_id=default_board_id,
+        agent_id=agent_id,
+        source_chat_id=source_chat_id,
+    )
     return [
-        kanban_add_task,
+        add_task,
         kanban_list_tasks,
         kanban_unblock,
         kanban_cancel_task,

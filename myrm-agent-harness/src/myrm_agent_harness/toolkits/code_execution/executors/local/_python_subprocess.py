@@ -67,11 +67,20 @@ def _stderr_limit(max_output_bytes: int) -> int:
     return max_output_bytes + _RESULT_SLACK_BYTES
 
 
+def _kill_group(process: asyncio.subprocess.Process) -> None:
+    """SIGKILL the child's group; a failure is logged, never raised, so it cannot mask the timeout/cancel outcome."""
+    try:
+        kill_spawned_group(process.pid, SIGKILL)
+    except Exception as e:
+        logger.warning("Process group cleanup failed: %s", e)
+
+
 async def _kill_process_tree(process: asyncio.subprocess.Process) -> None:
     """Stop the child and everything in its process group: SIGTERM, then SIGKILL for what is left after 2 s.
 
     The group is addressed by the child's pid, so the SIGKILL also reaches what the child started and left running
-    after it had exited. It is the only stop for both the deadline and a cancel, run once through ``on_abort``. Never
+    after it had exited. It is the only stop for both the deadline and a cancel, run once through ``on_abort``. A stop
+    cancelled during the 2 s (the event loop is closing) kills at once: nobody waits the grace period out then. Never
     raises: cleanup failures must not mask the original timeout/cancel outcome.
     """
     try:
@@ -79,9 +88,12 @@ async def _kill_process_tree(process: asyncio.subprocess.Process) -> None:
             kill_spawned_group(process.pid, signal.SIGTERM)
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(process.wait(), timeout=2)
-        kill_spawned_group(process.pid, SIGKILL)
+    except asyncio.CancelledError:
+        _kill_group(process)
+        raise
     except Exception as e:
         logger.warning("Process group cleanup failed: %s", e)
+    _kill_group(process)
 
 
 async def run_python_subprocess(

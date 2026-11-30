@@ -12,8 +12,9 @@ orchestration's persistence ordering and scheduler notification, so they can be 
 
 [OUTPUT]
 - CronValidationMixin: _validate_create / _validate_name / _validate_rename / _validate_job_content /
-  _validate_update_content / _validate_schedule / _validate_context_from / _validate_resume_preconditions /
-  _book_slot / _ensure_webhook_credentials / _resolve_name_conflict
+  _validate_update_content / _validate_schedule / _validate_expiry / _validate_expiry_change /
+  _validate_context_from / _validate_resume_preconditions / _book_slot / _ensure_webhook_credentials /
+  _resolve_name_conflict
 
 [POS]
 Validation half of the cron CRUD manager. A mixin rather than free functions because every
@@ -22,7 +23,9 @@ of which belong to the manager instance. ``_book_slot`` is the one booking a use
 (create, edit, resume): the next slot, or a refusal when the job's active window is one its
 schedule never reaches. ``_validate_name`` and ``_validate_rename`` keep the reserved names (the
 ``__`` prefix) for the application's own jobs: a system job takes one and no other job does, and no
-rename moves a job into or out of that set.
+rename moves a job into or out of that set. ``_validate_expiry`` refuses an expiry that has passed,
+at creation and for an edit that moves the expiry (``_validate_expiry_change``), so every entry point
+that sets one (the tool, the REST routes) is covered by the one rule.
 """
 
 from __future__ import annotations
@@ -69,6 +72,11 @@ def _once_has_passed(schedule: Schedule, now: datetime) -> bool:
     return schedule.kind == ScheduleKind.ONCE and compute_next_run(schedule, now) is None
 
 
+def _as_utc(moment: datetime) -> datetime:
+    """A time without an offset is UTC, the way the engine reads a stored or submitted expiry."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 class CronValidationMixin:
     """Field-level validation for cron job creation, updates, and resumption."""
 
@@ -84,10 +92,8 @@ class CronValidationMixin:
             raise ValueError("completed jobs cannot be resumed")
         if _once_has_passed(job.schedule, now):
             raise ValueError("its scheduled time has passed; set a new time before resuming")
-        if job.expires_at is not None:
-            expires_at = job.expires_at if job.expires_at.tzinfo else job.expires_at.replace(tzinfo=UTC)
-            if now >= expires_at:
-                raise ValueError("job has expired; extend expires_at before resuming")
+        if job.expires_at is not None and now >= _as_utc(job.expires_at):
+            raise ValueError("job has expired; extend expires_at before resuming")
         if job.max_fires is not None and job.fire_count >= job.max_fires:
             raise ValueError("max execution count reached; increase max_fires before resuming")
 
@@ -136,12 +142,43 @@ class CronValidationMixin:
         prompt: str | None,
         command: str | None,
         pre_condition_script: str | None = None,
+        expires_at: datetime | None = None,
     ) -> None:
         """Validate required fields by job type before persisting."""
         if job_type == JobType.SHELL and not self._shell_enabled:
             raise ValueError("shell jobs are not enabled")
         self._validate_job_content(job_type, prompt, command, pre_condition_script)
         self._validate_schedule(schedule)
+        if expires_at is not None:
+            self._validate_expiry(expires_at, datetime.now(UTC))
+
+    @staticmethod
+    def _validate_expiry(expires_at: datetime, now: datetime) -> None:
+        """Refuse an expiry that is not ahead of ``now``, the instant from which the engine expires a job.
+
+        Otherwise the job is created with a next run and expired at its first dispatch, never having run, and nothing
+        says so at creation.
+        """
+        expiry = _as_utc(expires_at)
+        if expiry <= now:
+            example = now.replace(microsecond=0) + timedelta(days=1)
+            raise ValueError(
+                f"expires_at {expiry.isoformat(timespec='seconds')} has already passed; "
+                f"choose a future time, e.g. {example.isoformat()}"
+            )
+
+    @classmethod
+    def _validate_expiry_change(cls, job: CronJob, patch: CronJobPatch, now: datetime) -> None:
+        """Apply the creation expiry rule to an expiry the patch moves.
+
+        A patch that leaves the expiry out, clears it, or sends the stored one back (a form that submits every field)
+        moves nothing, so a job whose expiry has passed stays editable through its other fields.
+        """
+        if patch.clear_expires_at or patch.expires_at is None:
+            return
+        if job.expires_at is not None and _as_utc(patch.expires_at) == _as_utc(job.expires_at):
+            return
+        cls._validate_expiry(patch.expires_at, now)
 
     @staticmethod
     def _validate_job_content(

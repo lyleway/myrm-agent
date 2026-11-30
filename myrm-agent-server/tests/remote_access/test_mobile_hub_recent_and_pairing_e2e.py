@@ -21,6 +21,7 @@ from app.remote_access.pairing import (
     create_pairing_token,
     parse_pairing_token,
 )
+from app.remote_access.pairing_links import pairing_fragment
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app("remote_access", "chats")
@@ -105,7 +106,7 @@ async def test_pairing_mints_control_token_for_finished_chat(async_client: httpx
     assert resp.status_code == 200
     body = resp.json()["data"]
     scoped_token = body["token"]
-    assert body["mobilePath"] == f"/mobile/status/{chat_id}?pair={scoped_token}"
+    assert body["mobilePath"] == f"/mobile/status/{chat_id}{pairing_fragment(scoped_token)}"
 
     parsed = parse_pairing_token(scoped_token)
     assert parsed is not None

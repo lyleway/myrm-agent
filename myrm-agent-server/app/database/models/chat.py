@@ -88,6 +88,11 @@ class Chat(Base):
     # Never stored for incognito chats and never copied to forks; a context flush resets it.
     external_cli_sessions: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True)
 
+    # Standing answers the person gave to external agents' permission requests in this chat (see
+    # ``app.services.external_agents.permission_rules``): a list of rule entries that each lapse after a few hours.
+    # Never stored for incognito chats and never copied to forks; a context flush leaves them, the rules list shows them.
+    external_agent_permission_rules: Mapped[list[dict[str, object]] | None] = mapped_column(JSON, nullable=True)
+
     # Project grouping: organize chats into user-defined projects
     project_id: Mapped[str | None] = mapped_column(
         String(255),

@@ -276,7 +276,7 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 
 ### 3.3 统一安全验证器
 
-**位置**：`toolkits/code_execution/security/validator.py`
+**位置**：`toolkits/code_execution/security/validator.py`（白名单目录、`FORBIDDEN_PATHS` 与落点判定在同目录的 `path_zones.py`）
 
 提供统一的 `ValidationResult` 返回类型和模块、命令、路径验证 API：
 
@@ -287,11 +287,16 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
 | `validate_path(path, allowed_dirs, mode)` | 检查文件路径访问（纯白名单策略 + 符号链接解析 + `relative_to()` 边界检查） |
 | `validate_path_component(component)` | 检查路径组件（user_id/chat_id 等，防路径遍历） |
 
-**路径安全策略**：
-- `~` 或 `$HOME` 开头 → 始终拒绝
-- 相对路径且不含 `..` → 安全（在工作目录内）
-- 绝对路径或含 `..` → 必须在白名单目录内（`workspace_path`, `/workspace`, `/tmp`）
+**路径安全策略**（判的是词落在哪里，不是怎么写的）：
+- 词取自 shell 实际交给程序的写法（`core/security/shell_operands.py`）：引号与转义已剥，紧贴操作符的重定向目标（`cat<~/x`）、花括号、`~`、`$HOME` 已展开，不带目录的 `cd` 补上它去往的主目录；命令行与它交给 shell 的每段脚本（`sh -c`、`eval`、`$(…)`、`trap`、heredoc）逐一读取，另有一条按文本写法找路径形状词的正则；读不完整（一个词的花括号展开超过 128 个、嵌套脚本超限）则拒绝
+- 相对路径且不含 `..` → 安全（在工作目录内）；`..` 自命令起步的工作区起算，不从进程目录起算
+- 绝对路径或含 `..` → 落点必须在白名单目录内（`workspace_path`、授权的附加目录、`/workspace`、`/tmp`、上下文根，`/dev/null` 按名放行）；主目录不在白名单内，任何落到主目录的写法（`~/x`、`"$HOME"/x`、`{~,src}/x`、不带目录的 `cd`）都拒绝
+- 通配符按它前面的目录判：`/etc/*` 判 `/etc`，`/*` 判根目录
+- `FORBIDDEN_PATHS`（`~/.ssh`、`/etc/shadow` 等）无论落在哪里都拒绝
 - 使用 `Path.resolve()` 解析符号链接，防御 symlink 逃逸攻击
+- 带引号、保持字面的写法（`cat '~/x'`）是工作目录里的一个文件，不算主目录；变量值（`cat $d/x`）与经 stdin 交给 shell 的文本，文本检查看不到，不在此判定
+- 引号不改变绝对路径的落点：`cat "/etc/passwd"` 与 `cat /etc/passwd` 同样被拒。程序自己解释的、以 `/` 开头的字（`grep "/api/x"`、`sed -n '/x/p'`）与路径无法分辨，也被拒，写成不以 `/` 开头即可（`sed -n '\/x/p'`、`grep "api/x"`）；纯 `/`（`ls /`、`tr '/' '_'`）同样被拒，`tr` 可写成 `tr '\057' '_'`；`/dev/null` 之外的设备名（`/dev/stderr`）按路径判，`2>/dev/stderr` 与带空格的写法一样被拒
+- `/dev`、`/proc` 下的名字按所写的名字判，不按解析到的位置：`/dev/stderr` 在 Linux 上是 `/proc/self/fd/2`，解析会跟着校验进程自己的描述符走（测试把 stderr 捕获到 `/tmp` 的文件时，它就落进 `/tmp` 白名单），结果取决于服务怎么启动。名字写在 `/dev` 或 `/proc` 下而解析后离开了它，不属于任何白名单目录
 
 ### 3.4 压缩包解压安全
 
@@ -434,7 +439,7 @@ check_path_policy(raw_path, policy, workspace_root, require_write)
 
 ### 纵深防御
 
-Permission Engine 层的 PathPolicy 是主要检查点。Code Execution Validator 层的 `FORBIDDEN_PATHS` 是最后一道防线，硬编码拦截核心危险路径（`~/.ssh`, `/etc/shadow` 等），防止框架层被绕过。
+文件工具的路径由 Permission Engine 层的 PathPolicy 判定，它是主要检查点；Code Execution Validator 层的 `FORBIDDEN_PATHS` 是最后一道防线，硬编码拦截核心危险路径（`~/.ssh`, `/etc/shadow` 等），防止框架层被绕过。bash 命令不同：引擎对 shell 命令只判它携带的威胁和它写入的受保护指令文件，不判它的路径落在哪里，所以 `validate_command` 的路径白名单就是 bash 通道的区域门（见 3.3），它读的是 shell 实际交给程序的词，而不是写下的文本。
 
 **判什么就打开什么**：引擎判定的是工具会打开的文件，即模型写下的路径串所指的文件，加上（仅读取）写下的串不存在时工具改而打开的那个写法所指的文件，再加上权限不是文件权限、却会打开宿主文件的工具所打开的文件（wiki 入库的路径来源）；工具打开的不能是一个没有被判定过的文件。六处各有落点：
 

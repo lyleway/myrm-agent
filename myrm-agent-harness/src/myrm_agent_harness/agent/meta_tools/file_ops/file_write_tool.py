@@ -6,7 +6,8 @@
 - core::FileOperationService, OperationContext, OperationType (POS: 文件操作服务和上下文)
 - agent.meta_tools._context_recovery::ensure_executor (POS: Executor ContextVar recovery)
 - langchain.tools::tool (POS: LangChain 工具装饰器)
-- pydantic::BaseModel, Field (POS: 参数验证)
+- pydantic::Field (POS: 参数验证)
+- unsupported_arguments::FileToolInput, name_unsupported_arguments (POS: 输入模型保留未声明参数；回复里点名它们)
 
 [OUTPUT]
 - FileWriteInput: 文件写入输入参数模型
@@ -25,7 +26,7 @@ from typing import TYPE_CHECKING
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from myrm_agent_harness.agent.meta_tools._context_recovery import ensure_executor
 from myrm_agent_harness.utils.errors import ToolError
@@ -33,6 +34,7 @@ from myrm_agent_harness.utils.locale import is_chinese
 
 from .constants import MAX_FILE_WRITE_SIZE_BYTES, REASON_FIELD_DESCRIPTION
 from .core import FileOperationService, OperationContext, OperationType
+from .unsupported_arguments import FileToolInput, name_unsupported_arguments
 
 if TYPE_CHECKING:
     from langchain_core.tools import BaseTool
@@ -56,7 +58,7 @@ def _is_blank_file_content(content: str) -> bool:
     return not without_invisible
 
 
-class FileWriteInput(BaseModel):
+class FileWriteInput(FileToolInput):
     """文件写入工具输入参数"""
 
     # The parameter descriptions are the English schema every locale sends; only the tool description is localized.
@@ -112,6 +114,7 @@ def create_file_write_tool(
         description=resolve_file_write_tool_description(locale),
         args_schema=FileWriteInput,
     )
+    @name_unsupported_arguments("file_write_tool", FileWriteInput)
     async def file_write_func(
         path: str,
         content: str,

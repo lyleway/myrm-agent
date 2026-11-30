@@ -19,7 +19,6 @@ myrm_agent_harness/infra/delivery/storage.py	536
 myrm_agent_harness/infra/sqlite_salvage.py	590
 myrm_agent_harness/runtime/context/instance_metrics.py	694
 myrm_agent_harness/toolkits/code_execution/security/safe_command_configs/git.py	556
-myrm_agent_harness/toolkits/kanban/_orchestrator_tools.py	575
 myrm_agent_harness/toolkits/kanban/protocols.py	538
 myrm_agent_harness/toolkits/llms/fallback/manager.py	609
 myrm_agent_harness/toolkits/memory/strategies/merger.py	554

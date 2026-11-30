@@ -34,11 +34,11 @@ def _replace_pattern_bounded(
 ) -> str:
     """Replace pattern with bounded chunking to prevent ReDoS.
 
-    Each chunk extends by ``_CHUNK_OVERLAP`` bytes into the next chunk
-    so patterns spanning a boundary are matched intact.  A match that two
-    chunks both see is applied once: the earlier chunk may see it cut at
-    its own end, so the longer one wins.  Results are assembled with a
-    single forward join (O(n)).
+    Each chunk extends by ``_CHUNK_OVERLAP`` bytes into the next chunk, and that extended chunk is
+    the window a match is found in: a match of at most that length is always inside one window; one
+    that starts in a chunk and ends past its window is seen whole by no window and stays.  A match
+    that two windows both see is applied once: the earlier one may see it cut at its own end, so
+    the longer one wins.  Results are assembled with a single forward join (O(n)).
 
     Args:
         text: Input text

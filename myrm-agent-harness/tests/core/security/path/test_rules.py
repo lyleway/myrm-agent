@@ -3,12 +3,27 @@
 Mirrors `core.security.path.rules`.
 """
 
+import errno
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
 from myrm_agent_harness.core.security.path import (
     EXECUTABLE_GIT_METADATA,
     SENSITIVE_FILE_PATTERNS,
     is_evidence_readonly_file,
+    is_executable_git_metadata_file,
     is_protected_instruction_file,
     is_sensitive_file,
+)
+
+# One protected path per predicate: the text guard has to hold for each of them.
+PROTECTED_BY_PREDICATE = (
+    pytest.param(is_sensitive_file, ".env", id="sensitive"),
+    pytest.param(is_protected_instruction_file, "AGENTS.md", id="instruction"),
+    pytest.param(is_evidence_readonly_file, "evidence/chart.png", id="evidence"),
+    pytest.param(is_executable_git_metadata_file, ".git/hooks/pre-commit", id="git-metadata"),
 )
 
 
@@ -132,6 +147,57 @@ class TestIsProtectedInstructionFile:
             ".github/workflows/ci.yml",
         ):
             assert is_protected_instruction_file(path) is False, path
+
+    def test_a_path_that_cannot_be_resolved_is_not_protected_by_its_target(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A link loop cannot be followed to a target, so only the spelling of the path is left to judge."""
+        resolve = Path.resolve
+
+        def unresolvable(self: Path, strict: bool = False) -> Path:
+            if self.name == "loop.txt":
+                raise OSError(errno.ELOOP, "Too many levels of symbolic links")
+            return resolve(self, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", unresolvable)
+
+        assert is_protected_instruction_file("notes/loop.txt") is False
+
+
+class TestIsExecutableGitMetadataFile:
+    def test_hooks_and_config_are_executable_metadata(self) -> None:
+        for path in (
+            ".git/hooks/pre-commit",
+            "repo/.git/config",
+            "repo/.git/modules/sub/hooks/pre-push",
+            "repo/.git/modules/sub/config",
+            "repo/.GIT/Hooks/pre-commit",
+        ):
+            assert is_executable_git_metadata_file(path) is True, path
+
+    def test_the_rest_of_the_git_directory_is_not(self) -> None:
+        for path in (".git/HEAD", "repo/.git/objects/ab/cdef", "src/hooks/pre-commit", "config"):
+            assert is_executable_git_metadata_file(path) is False, path
+
+
+@pytest.mark.parametrize(("predicate", "protected"), PROTECTED_BY_PREDICATE)
+class TestTextIsNotAPath:
+    """Blank and pasted text is never a path, even when its last segment names a protected file.
+
+    The multiline and fenced texts end in a protected path, so the pattern engine alone would
+    match them; only the text guard keeps them out.
+    """
+
+    def test_the_protected_path_alone_is_protected(self, predicate: Callable[[str], bool], protected: str) -> None:
+        assert predicate(protected) is True
+
+    @pytest.mark.parametrize(
+        "text", ["", "   ", "first line\n/{path}", "```code```/{path}"], ids=["empty", "blank", "multiline", "fenced"]
+    )
+    def test_blank_and_pasted_text_is_not_a_path(
+        self, predicate: Callable[[str], bool], protected: str, text: str
+    ) -> None:
+        assert predicate(text.format(path=protected)) is False
 
 
 class TestSensitiveFilePatterns:

@@ -198,8 +198,8 @@ describe('stream handlers write through the live store', () => {
     it('keeps the result of a cron job the call scheduled', async () => {
       const result = { status: 'success', job_id: 'job-1' };
       const message = await streamTurn([
-        stepEvent('cron_manage', 'call-1'),
-        toolEnd('cron_manage', { result: JSON.stringify(result) }),
+        stepEvent('cron_manage_tool', 'call-1'),
+        toolEnd('cron_manage_tool', { result: JSON.stringify(result) }),
       ]);
 
       expect(message.metadata?.cron_job_result).toEqual(result);

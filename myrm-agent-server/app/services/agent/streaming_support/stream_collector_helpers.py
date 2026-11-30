@@ -80,7 +80,7 @@ def collect_kanban_task_created(
 
 
 def collect_cron_job_result(event: dict[str, object]) -> dict[str, object] | None:
-    if event.get("tool_name") != "cron_manage":
+    if event.get("tool_name") != "cron_manage_tool":
         return None
     result_obj = parse_tool_end_result(event)
     if not isinstance(result_obj, dict) or result_obj.get("status") != "success":

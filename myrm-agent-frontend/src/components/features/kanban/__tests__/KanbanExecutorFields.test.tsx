@@ -2,15 +2,18 @@ import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { AutonomyLimit } from '@/components/features/settings/sections/integration/externalAgentModel';
 import type { AgentListItem } from '@/services/agent';
 import KanbanExecutorFields from '../KanbanExecutorFields';
 
 const runnable = vi.hoisted(() => ({ value: { allowed: true, agents: [] as string[] } }));
+const autonomy = vi.hoisted(() => ({ value: 'none' as AutonomyLimit | null }));
 
 vi.mock('../useRunnableExternalAgents', async () => ({
   ...(await vi.importActual<typeof import('../useRunnableExternalAgents')>('../useRunnableExternalAgents')),
   useRunnableExternalAgents: () => runnable.value,
 }));
+vi.mock('../useExternalAgentAutonomy', () => ({ useExternalAgentAutonomy: () => autonomy.value }));
 
 type Props = ComponentProps<typeof KanbanExecutorFields>;
 
@@ -23,11 +26,13 @@ function renderFields(overrides: Partial<Props> = {}) {
     goalMode: false,
     goalMaxTurns: null,
     externalAgent: '',
+    externalMode: 'safe',
     onAgentIdChange: vi.fn(),
     onModelOverrideChange: vi.fn(),
     onGoalModeChange: vi.fn(),
     onGoalMaxTurnsChange: vi.fn(),
     onExternalAgentChange: vi.fn(),
+    onExternalModeChange: vi.fn(),
     ...overrides,
   };
   render(<KanbanExecutorFields {...props} />);
@@ -37,6 +42,7 @@ function renderFields(overrides: Partial<Props> = {}) {
 describe('KanbanExecutorFields', () => {
   beforeEach(() => {
     runnable.value = { allowed: true, agents: [] };
+    autonomy.value = 'none';
   });
 
   it('shows only the built-in agent controls while there is no external agent to choose', () => {
@@ -70,6 +76,27 @@ describe('KanbanExecutorFields', () => {
     expect(screen.queryByText('selectAgent')).toBeNull();
     expect(screen.queryByTestId('kanban-create-model-select')).toBeNull();
     expect(screen.queryByText('goalMode')).toBeNull();
+  });
+
+  it('has no permission mode while the built-in worker runs the task', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderFields();
+    expect(screen.queryByTestId('kanban-create-external-mode')).toBeNull();
+  });
+
+  it('offers the permission mode next to the chosen external agent, asking first unless told otherwise', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderFields({ externalAgent: 'claude' });
+
+    expect((screen.getByTestId('kanban-create-external-mode') as HTMLSelectElement).value).toBe('safe');
+  });
+
+  it('leaves the permission mode out for an agent the choice means nothing for', () => {
+    runnable.value = { allowed: true, agents: ['aider'] };
+    autonomy.value = null;
+    renderFields({ externalAgent: 'aider' });
+
+    expect(screen.queryByTestId('kanban-create-external-mode')).toBeNull();
   });
 
   it('hands the task back to the built-in controls with the empty choice', async () => {
