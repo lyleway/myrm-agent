@@ -1,5 +1,12 @@
 """拦截破坏性命令（重置、递归删除、清理等）。
 
+规则表对 `command_readings` 给出的每一种读法各判一遍：原文；原文交给 shell 的每段脚本（任意写法的 `sh -c`、
+`eval`、`trap` 处理器、`$(…)` 与反引号）；以及这些文本里的每条命令单独成文。包一层 shell 不改变实际运行的命令，
+所以包裹写法不能让它逃过；读不全的命令行不凭已读部分放行，直接拒绝。
+
+[INPUT]
+- toolkits.code_execution.security.shell_command_readings::UNREAD_EVIDENCE, command_readings (POS: The texts the shell command rule tables are matched against, bounded)
+
 [POS]
 bash 预检子包的一部分；由 __init__.py 聚合导出。
 """
@@ -8,11 +15,15 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Final
 
-from myrm_agent_harness.agent.meta_tools.bash._security.shell_parse import extract_shell_c_payload
 from myrm_agent_harness.core.security.redact import command_preview
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import UNREAD_EVIDENCE, command_readings
 
 logger = logging.getLogger(__name__)
+
+# The category of a command line the readings could not hold in full.
+_UNREADABLE_CATEGORY: Final = "UNREADABLE"
 
 
 # ---------------------------------------------------------------------------
@@ -138,32 +149,41 @@ def _detect_destructive_tokens(segment: str) -> str | None:
     return None
 
 
+def _destructive_label(text: str) -> str | None:
+    """The label of the destructive command *text* holds, or None."""
+    sanitized = _strip_quotes_for_destructive_check(text)
+
+    # 1. Fast regex scan
+    for pattern, pattern_label in _DESTRUCTIVE_COMMAND_PATTERNS:
+        if pattern.search(sanitized):
+            return pattern_label
+
+    # 2. Token-based semantic scan for displaced flags and permutations
+    for segment in re.split(r"[;&|\n]+", sanitized):
+        if detected := _detect_destructive_tokens(segment):
+            return detected
+    return None
+
+
 def evaluate_high_impact_command(command: str) -> tuple[bool, str | None, str]:
     """Evaluate whether a shell command constitutes a high-impact irreversible workspace operation.
+
+    The command is judged in every reading ``command_readings`` gives, so a destructive command is found wherever the
+    shell would run it: in the line, in a script the line hands to a shell (``bash -lc '...'``, ``eval``, ``trap``,
+    ``$(...)``), or after a quote that throws the line's own masking off. A command line the readings cannot hold in
+    full is reported as high-impact in category ``UNREADABLE``: the part left unread may hold the command.
 
     Returns:
         tuple of (is_high_impact, pattern_label, risk_category)
     """
-    candidates = [command]
-    if payload := extract_shell_c_payload(command):
-        candidates.append(payload)
+    readings = command_readings(command)
+    for text in readings.texts:
+        if label := _destructive_label(text):
+            category = "WORKSPACE_PURGE" if "rm -rf" in label else "UNCOMMITTED_RESET"
+            return True, label, category
 
-    for candidate in candidates:
-        sanitized = _strip_quotes_for_destructive_check(candidate)
-
-        # 1. Fast regex scan
-        for pattern, pattern_label in _DESTRUCTIVE_COMMAND_PATTERNS:
-            if pattern.search(sanitized):
-                category = "WORKSPACE_PURGE" if "rm -rf" in pattern_label else "UNCOMMITTED_RESET"
-                return True, pattern_label, category
-
-        # 2. Token-based semantic scan for displaced flags and permutations
-        segments = re.split(r"[;&|\n]+", sanitized)
-        for segment in segments:
-            if detected := _detect_destructive_tokens(segment):
-                category = "WORKSPACE_PURGE" if "rm -rf" in detected else "UNCOMMITTED_RESET"
-                return True, detected, category
-
+    if not readings.complete:
+        return True, UNREAD_EVIDENCE, _UNREADABLE_CATEGORY
     return False, None, "SAFE"
 
 
@@ -171,11 +191,18 @@ def check_destructive_commands(command: str) -> None:
     """Block destructive commands that irreversibly wipe workspace state.
 
     Raises:
-        ToolError: If destructive workspace command is detected.
+        ToolError: If destructive workspace command is detected, or the command is too large or too deeply
+            nested to be checked.
     """
     from myrm_agent_harness.utils.errors import ToolError
 
     is_high_impact, detected_label, category = evaluate_high_impact_command(command)
+    if category == _UNREADABLE_CATEGORY:
+        logger.warning("Unreadable command refused: %s", command_preview(command, 100))
+        raise ToolError(
+            "Command blocked (security): it is too large or too deeply nested to check for destructive commands.",
+            user_hint="Split it into smaller commands.",
+        )
     if is_high_impact and detected_label:
         logger.warning(
             "Destructive workspace command blocked (%s): %s in %s",
