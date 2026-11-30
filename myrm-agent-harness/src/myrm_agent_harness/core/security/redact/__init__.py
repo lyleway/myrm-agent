@@ -14,6 +14,7 @@ Aggregates the redaction engine (``engine.py``), the command-line entry
 - file_view::redact_file_text, file_view::redact_extracted_text (POS: per-file redaction by file type, shared by the tools that show a file's text)
 - masking::_mask_token (POS: Leaf value-masking helpers of the runtime redactor)
 - nested::redact_nested (POS: Shared walker of the redaction domain: bounded in depth, cuts a container that holds itself)
+- private_keys::_redact_pem_block (POS: Private-key rules of the redactor: every shape in which a private key reaches a text)
 - structured_fields::is_secret_field_name (POS: The one key policy: whether a field name is a credential, whatever the spelling)
 
 [OUTPUT]
@@ -28,7 +29,6 @@ from .bounded_replace import _replace_pattern_bounded
 from .command_line import command_preview, redact_command_line
 from .engine import (
     RedactingFormatter,
-    _redact_pem_block,
     escape_invisible_unicode,
     redact_field_text,
     redact_for_display,
@@ -39,6 +39,7 @@ from .engine import (
 from .file_view import redact_extracted_text, redact_file_text
 from .masking import _mask_token
 from .nested import redact_nested
+from .private_keys import _redact_pem_block
 from .structured_fields import is_secret_field_name
 
 __all__ = [
