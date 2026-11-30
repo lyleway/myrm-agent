@@ -7,7 +7,7 @@ import logging
 import pytest
 
 from myrm_agent_harness.core.security.redact import RedactingFormatter, redact_file_text, redact_sensitive_text
-from myrm_agent_harness.core.security.redact.bounded_replace import _REDACT_REGEX_CHUNK_SIZE
+from myrm_agent_harness.core.security.redact.bounded_replace import _CHUNK_OVERLAP, _REDACT_REGEX_CHUNK_SIZE
 from tests.support.fake_secrets import key_body_lines
 
 _REDACTED = "...redacted..."
@@ -109,6 +109,16 @@ class TestALongText:
         assert len(text) > 2 * _REDACT_REGEX_CHUNK_SIZE
 
         assert redact_sensitive_text(text) == f"{header}\n{_REDACTED}"
+
+    @pytest.mark.xfail(strict=True, reason="a complete block that ends past the window of the chunk it starts in stays")
+    def test_a_complete_key_longer_than_the_chunk_overlap_is_masked(self) -> None:
+        header, lines, footer = _key("RSA PRIVATE KEY", 6_380, 64)
+        block = "\n".join([header, *lines, footer])
+        assert len(block) > _CHUNK_OVERLAP
+        start = _REDACT_REGEX_CHUNK_SIZE + _CHUNK_OVERLAP - len(block) + 1  # one character past the window of its chunk
+        before, after = _LOG_LINES[:start], "\n" + _LOG_LINES[:_REDACT_REGEX_CHUNK_SIZE]
+
+        assert redact_sensitive_text(before + block + after) == f"{before}{header}\n{_REDACTED}\n{footer}{after}"
 
 
 class TestTheTextsOtherToolsShow:
