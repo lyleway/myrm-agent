@@ -60,6 +60,15 @@ def _tool_text(request: ChatRequest) -> str | None:
     return None
 
 
+def _model_calls(endpoint: ScriptedOpenAIEndpoint) -> list[ChatRequest]:
+    """The agent's own calls to the model: only they offer its tools.
+
+    The chat's helper calls (an analysis after the turn, say) offer none, and one can reach the endpoint after the
+    agent's last call, so the newest request of the endpoint is not necessarily the agent's.
+    """
+    return [request for request in endpoint.requests if _WEB_FETCH in request.tool_names]
+
+
 def _script_reading(page_url: str):  # noqa: ANN202 - a Script closure
     def script(request: ChatRequest) -> Reply:
         if _WEB_FETCH not in request.tool_names:
@@ -142,11 +151,12 @@ def test_the_stored_copy_of_a_long_page_is_filed_on_the_web_fetch_step_alone(
     assert "stdout" not in step, "a page is no terminal output: the saved message must not carry terminal text"
 
     # The call the step stands for is the call the model made.
-    asked = next(m for m in scripted_model.requests[-1].messages if m.get("role") == "assistant" and m.get("tool_calls"))
+    answering = _model_calls(scripted_model)[-1]
+    asked = next(m for m in answering.messages if m.get("role") == "assistant" and m.get("tool_calls"))
     assert step["tool_call_id"] == asked["tool_calls"][0]["id"]
 
     # The model was told about the same file the step offers, and the file holds the whole page.
-    told = _tool_text(scripted_model.requests[-1])
+    told = _tool_text(answering)
     assert told is not None and step["evicted_file_ref"] in told
     copy, total_lines = _read_whole_copy(client, chat_id, str(step["evicted_file_ref"]))
     assert len(copy) == step["evicted_stored_chars"] > _MODEL_SHARE_CHARS
