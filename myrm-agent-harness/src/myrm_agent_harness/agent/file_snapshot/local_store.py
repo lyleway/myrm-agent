@@ -5,13 +5,13 @@ Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snap
 
 [INPUT]
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
-- .local_store_files::scan_workspace, unchanged_since, changes_since (POS: Blocking file work of the file-copy store: which files a snapshot holds and what changed since)
+- .local_store_files::scan_workspace, unchanged_since, changes_since, copy_back (POS: Blocking file work of the file-copy store: the files a snapshot holds, what changed since, the copy back)
 
 [OUTPUT]
 LocalFileSnapshotStore: file-copy snapshot store whose copy loop and diff walk both
 skip credential paths, so a snapshot never carries secrets out of the workspace.
 A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, and the
-file work of taking, diffing, listing, deleting and cleaning up snapshots runs in a worker thread.
+file work of taking, restoring, diffing, listing, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
 Local filesystem-based file snapshot store. Copies the workspace excluding
@@ -26,13 +26,14 @@ import json
 import shutil
 import time
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
-from .local_store_files import RecordedFile, changes_since, scan_workspace, unchanged_since
+from .local_store_files import RecordedFile, changes_since, copy_back, scan_workspace, unchanged_since
 from .types import (
     FileDiff,
     FileSnapshotInfo,
@@ -53,6 +54,15 @@ def _workspace_hash(working_dir: str) -> str:
     """Deterministic per-workspace hash."""
     abs_path = str(Path(working_dir).expanduser().resolve())
     return hashlib.sha256(abs_path.encode()).hexdigest()[:16]
+
+
+@dataclass(frozen=True, slots=True)
+class _RestorePlan:
+    """What a restore needs from a snapshot's manifest."""
+
+    files_dir: Path
+    working_dir: str
+    recorded_files: list[str]
 
 
 class LocalFileSnapshotStore:
@@ -172,6 +182,20 @@ class LocalFileSnapshotStore:
             return None
         return (newest.parent.name, manifest) if isinstance(manifest, dict) else None
 
+    def _load_restore_plan(self, snapshot_id: SnapshotId) -> _RestorePlan | str:
+        """What restoring ``snapshot_id`` copies back and from where, or the reason there is nothing to restore from."""
+        snap_dir = self._find_snapshot_dir(snapshot_id)
+        if not snap_dir:
+            return f"Snapshot not found: {snapshot_id}"
+
+        manifest_path = snap_dir / "manifest.json"
+        if not manifest_path.exists():
+            return f"Snapshot manifest missing: {snapshot_id}"
+
+        with open(manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        return _RestorePlan(snap_dir / "files", manifest["working_dir"], list(manifest["files"]))
+
     async def restore(
         self,
         snapshot_id: SnapshotId,
@@ -181,80 +205,43 @@ class LocalFileSnapshotStore:
 
         Takes a pre-rollback snapshot before restoring.
         """
-        snap_dir = self._find_snapshot_dir(snapshot_id)
-        if not snap_dir:
-            return RestoreResult(
-                success=False,
-                snapshot_id=snapshot_id,
-                files_restored=0,
-                error=f"Snapshot not found: {snapshot_id}",
-            )
-
-        manifest_path = snap_dir / "manifest.json"
-        if not manifest_path.exists():
-            return RestoreResult(
-                success=False,
-                snapshot_id=snapshot_id,
-                files_restored=0,
-                error=f"Snapshot manifest missing: {snapshot_id}",
-            )
-
-        with open(manifest_path, encoding="utf-8") as f:
-            manifest = json.load(f)
-
-        working_dir = manifest["working_dir"]
-        files_dir = snap_dir / "files"
+        plan = await asyncio.to_thread(self._load_restore_plan, snapshot_id)
+        if isinstance(plan, str):
+            return RestoreResult(success=False, snapshot_id=snapshot_id, files_restored=0, error=plan)
 
         # Take pre-rollback snapshot (empty description: the PRE_ROLLBACK
         # trigger already conveys its meaning in the UI; no internal IDs here)
         pre_rollback_id = await self.take_snapshot(
-            working_dir,
+            plan.working_dir,
             SnapshotTrigger.PRE_ROLLBACK,
             description="",
         )
 
-        # Restore files
-        restored = 0
-        target_files = set(files) if files else None
-
-        try:
-            for rel_path_str, _file_meta in manifest["files"].items():
-                if target_files and rel_path_str not in target_files:
-                    continue
-
-                src = files_dir / rel_path_str
-                dst = Path(working_dir) / rel_path_str
-
-                if not src.exists():
-                    continue
-
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-                restored += 1
-
-            logger.info(
-                "Restored %d files from snapshot %s (pre-rollback=%s)",
-                restored,
-                snapshot_id,
-                pre_rollback_id,
-            )
-
-            return RestoreResult(
-                success=True,
-                snapshot_id=snapshot_id,
-                files_restored=restored,
-                pre_rollback_snapshot_id=pre_rollback_id,
-            )
-
-        except Exception as e:
-            logger.error("Failed to restore snapshot %s: %s", snapshot_id, e)
+        wanted = set(files) if files else None
+        paths = [rel_path for rel_path in plan.recorded_files if wanted is None or rel_path in wanted]
+        restored, error = await asyncio.to_thread(copy_back, plan.files_dir, plan.working_dir, paths)
+        if error is not None:
+            logger.error("Failed to restore snapshot %s: %s", snapshot_id, error)
             return RestoreResult(
                 success=False,
                 snapshot_id=snapshot_id,
                 files_restored=restored,
                 pre_rollback_snapshot_id=pre_rollback_id,
-                error=str(e),
+                error=error,
             )
+
+        logger.info(
+            "Restored %d files from snapshot %s (pre-rollback=%s)",
+            restored,
+            snapshot_id,
+            pre_rollback_id,
+        )
+        return RestoreResult(
+            success=True,
+            snapshot_id=snapshot_id,
+            files_restored=restored,
+            pre_rollback_snapshot_id=pre_rollback_id,
+        )
 
     async def diff(self, snapshot_id: SnapshotId) -> FileDiff:
         """Compare a snapshot with current workspace state."""

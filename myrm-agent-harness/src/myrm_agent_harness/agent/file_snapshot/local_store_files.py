@@ -1,4 +1,4 @@
-"""Blocking file work of the file-copy snapshot store: which files a snapshot holds and what changed since.
+"""Blocking file work of the file-copy snapshot store: the files a snapshot holds, what changed since, the copy back.
 
 [INPUT]
 - core.security.path::is_sensitive_file (POS: path security domain)
@@ -10,6 +10,7 @@ FileState, RecordedFile, scan_workspace: the files a snapshot would hold with th
     and the size and mtime a manifest recorded for one.
 unchanged_since: whether a scan equals the tree a stored manifest describes.
 changes_since: the deleted, modified and added files of a workspace against a manifest.
+copy_back: put the files a snapshot holds back over the workspace's.
 
 [POS]
 Synchronous, thread-safe functions. The store runs them through ``asyncio.to_thread``: walking and copying a workspace
@@ -19,7 +20,8 @@ of thousands of files holds a thread for seconds, and the event loop must not wa
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+import shutil
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
@@ -147,3 +149,24 @@ def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list
         if rel_path not in recorded:
             changes.append(FileChange(path=rel_path, change_type="added", new_size=state.size))
     return changes
+
+
+def copy_back(files_dir: Path, working_dir: str, relative_paths: Iterable[str]) -> tuple[int, str | None]:
+    """Copy the snapshot's files over the workspace's; return how many were restored and the error that stopped the copy.
+
+    A file the snapshot no longer holds is skipped. The count is of the files restored before the error, so a restore
+    that fails still reports how far it got.
+    """
+    restored = 0
+    try:
+        for rel_path in relative_paths:
+            src = files_dir / rel_path
+            if not src.exists():
+                continue
+            dst = Path(working_dir) / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            restored += 1
+    except Exception as e:
+        return restored, str(e)
+    return restored, None

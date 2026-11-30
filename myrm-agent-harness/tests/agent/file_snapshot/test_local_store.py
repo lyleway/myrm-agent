@@ -1,8 +1,8 @@
 """Tests for LocalFileSnapshotStore — file-copy fallback implementation.
 
-Covers: take_snapshot, restore, diff, list_snapshots, delete_snapshot,
+Covers: take_snapshot, diff, list_snapshots, delete_snapshot,
         cleanup, DEFAULT_EXCLUDES behavior, large file skipping,
-        pre-rollback on restore, _default_local_snapshot_path.
+        _default_local_snapshot_path. Restore is covered in test_local_store_restore.
 """
 
 from __future__ import annotations
@@ -119,49 +119,6 @@ async def test_list_snapshots_empty(store: LocalFileSnapshotStore, tmp_path: Pat
     ws.mkdir()
     snaps = await store.list_snapshots(str(ws))
     assert snaps == []
-
-
-# ------------------------------------------------------------------
-# restore
-# ------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_restore_full(store: LocalFileSnapshotStore, workspace: Path):
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "baseline")
-    (workspace / "main.py").write_text("modified\n")
-
-    result = await store.restore(sid)
-    assert result.success is True
-    assert (workspace / "main.py").read_text() == "print('main')\n"
-
-
-@pytest.mark.asyncio
-async def test_restore_creates_pre_rollback(store: LocalFileSnapshotStore, workspace: Path):
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "baseline")
-    (workspace / "main.py").write_text("changed\n")
-
-    result = await store.restore(sid)
-    assert result.pre_rollback_snapshot_id is not None
-
-
-@pytest.mark.asyncio
-async def test_restore_specific_files(store: LocalFileSnapshotStore, workspace: Path):
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "baseline")
-    (workspace / "main.py").write_text("modified\n")
-    (workspace / "docs" / "readme.txt").write_text("also modified\n")
-
-    result = await store.restore(sid, files=["main.py"])
-    assert result.success is True
-    assert result.files_restored == 1
-    assert (workspace / "main.py").read_text() == "print('main')\n"
-    assert (workspace / "docs" / "readme.txt").read_text() == "also modified\n"
-
-
-@pytest.mark.asyncio
-async def test_restore_not_found(store: LocalFileSnapshotStore):
-    result = await store.restore("nonexistent_id")
-    assert result.success is False
 
 
 # ------------------------------------------------------------------
@@ -295,42 +252,6 @@ async def test_take_snapshot_skips_stat_error(store: LocalFileSnapshotStore, wor
 
 
 # ------------------------------------------------------------------
-# edge cases: restore
-# ------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_restore_missing_manifest(store: LocalFileSnapshotStore, workspace: Path):
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
-    (store._find_snapshot_dir(sid) / "manifest.json").unlink()
-    result = await store.restore(sid)
-    assert result.success is False
-
-
-@pytest.mark.asyncio
-async def test_restore_skips_missing_snapshot_file(store: LocalFileSnapshotStore, workspace: Path):
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
-    (store._find_snapshot_dir(sid) / "files" / "main.py").unlink()
-    result = await store.restore(sid)
-    assert result.success is True
-    assert result.files_restored == 1  # only readme.txt remains
-
-
-@pytest.mark.asyncio
-async def test_restore_error_returns_failure(store: LocalFileSnapshotStore, workspace: Path, monkeypatch):
-    import shutil
-
-    sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
-
-    def fail_copy(src: Path, dst: Path) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(shutil, "copy2", fail_copy)
-    result = await store.restore(sid)
-    assert result.success is False
-
-
-# ------------------------------------------------------------------
 # edge cases: diff
 # ------------------------------------------------------------------
 
@@ -423,43 +344,36 @@ def test_find_snapshot_dir_skips_non_dir_entries(store: LocalFileSnapshotStore):
         "config/id_ed25519",
     ],
 )
-async def test_snapshot_excludes_credential_files(
-    store: LocalFileSnapshotStore, workspace: Path, name: str
-):
+async def test_snapshot_excludes_credential_files(store: LocalFileSnapshotStore, workspace: Path, name: str):
     """A snapshot copies the tree, so a credential in it would be copied out too."""
     target = workspace / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("DB_URL=postgres://real:pw@host/db\n")
 
-    snapshot_id = await store.take_snapshot(
-        working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL
-    )
+    snapshot_id = await store.take_snapshot(working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL)
 
     files_dir = store._snapshot_dir(str(workspace), snapshot_id) / "files"
     copied = {str(p.relative_to(files_dir)) for p in files_dir.rglob("*") if p.is_file()}
     assert name not in copied
-    assert name not in json.loads((store._snapshot_dir(str(workspace), snapshot_id) / "manifest.json").read_text())["files"]
+    assert (
+        name
+        not in json.loads((store._snapshot_dir(str(workspace), snapshot_id) / "manifest.json").read_text())["files"]
+    )
 
 
 @pytest.mark.asyncio
 async def test_snapshot_keeps_ordinary_files(store: LocalFileSnapshotStore, workspace: Path):
-    snapshot_id = await store.take_snapshot(
-        working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL
-    )
+    snapshot_id = await store.take_snapshot(working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL)
     files_dir = store._snapshot_dir(str(workspace), snapshot_id) / "files"
     copied = {str(p.relative_to(files_dir)) for p in files_dir.rglob("*") if p.is_file()}
     assert {"main.py", "docs/readme.txt"} <= copied
 
 
 @pytest.mark.asyncio
-async def test_diff_does_not_report_credentials_as_added(
-    store: LocalFileSnapshotStore, workspace: Path
-):
+async def test_diff_does_not_report_credentials_as_added(store: LocalFileSnapshotStore, workspace: Path):
     """A credential is never in the snapshot, so it must not read as a new file."""
     (workspace / ".env").write_text("DB_URL=postgres://real:pw@host/db\n")
-    snapshot_id = await store.take_snapshot(
-        working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL
-    )
+    snapshot_id = await store.take_snapshot(working_dir=str(workspace), trigger=SnapshotTrigger.MANUAL)
 
     diff = await store.diff(snapshot_id)
 

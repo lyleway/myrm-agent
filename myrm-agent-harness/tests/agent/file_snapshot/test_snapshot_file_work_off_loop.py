@@ -20,7 +20,7 @@ import pytest
 from myrm_agent_harness.agent.file_snapshot import local_store as local_store_module
 from myrm_agent_harness.agent.file_snapshot import shadow_git_maintenance
 from myrm_agent_harness.agent.file_snapshot.local_store import LocalFileSnapshotStore
-from myrm_agent_harness.agent.file_snapshot.local_store_files import changes_since, scan_workspace
+from myrm_agent_harness.agent.file_snapshot.local_store_files import changes_since, copy_back, scan_workspace
 from myrm_agent_harness.agent.file_snapshot.shadow_git_store import ShadowGitSnapshotStore
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 from myrm_agent_harness.core.security.path import is_sensitive_file
@@ -96,6 +96,23 @@ class TestLocalStoreFileWork:
         await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL)
 
         _assert_off_the_loop_thread(scanned)
+        _assert_off_the_loop_thread(copied)
+
+    async def test_restoring_a_snapshot_reads_its_plan_and_copies_back_in_worker_threads(
+        self, store: LocalFileSnapshotStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        snapshot_id = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL)
+        (workspace / "main.py").write_text("edited\n")
+        planned: set[int] = set()
+        copied: set[int] = set()
+        monkeypatch.setattr(store, "_find_snapshot_dir", _recording(planned, store._find_snapshot_dir))
+        monkeypatch.setattr(local_store_module, "copy_back", _recording(copied, copy_back))
+
+        result = await store.restore(snapshot_id)
+
+        assert result.success is True
+        assert (workspace / "main.py").read_text() == "print('main')\n"
+        _assert_off_the_loop_thread(planned)
         _assert_off_the_loop_thread(copied)
 
     async def test_diffing_a_snapshot_walks_in_a_worker_thread(

@@ -1,4 +1,4 @@
-"""The file-copy store's blocking helpers: what a snapshot holds, whether the tree changed, what differs.
+"""The file-copy store's blocking helpers: what a snapshot holds, whether the tree changed, what differs, the copy back.
 
 A snapshot is taken at the start of every turn, so "unchanged" has to be a decision the store can trust: a stale
 yes hides a change from every restore point, a stale no only costs one more copy. The doubt window, the file set
@@ -8,6 +8,7 @@ and the size and mtime of each file therefore all have to match before a scan co
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from myrm_agent_harness.agent.file_snapshot.local_store_files import (
     FileState,
     RecordedFile,
     changes_since,
+    copy_back,
     scan_workspace,
     unchanged_since,
 )
@@ -130,3 +132,54 @@ def test_changes_since_names_deleted_modified_and_added_files(tmp_path: Path) ->
         ("edited.txt", "modified"),
         ("gone.txt", "deleted"),
     ]
+
+
+def test_copy_back_puts_the_snapshot_files_over_the_workspace_and_counts_them(tmp_path: Path) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    (files_dir / "src").mkdir(parents=True)
+    (files_dir / "src" / "app.py").write_text("old app\n")
+    (files_dir / "top.txt").write_text("old top\n")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "top.txt").write_text("edited\n")
+
+    assert copy_back(files_dir, str(workspace), ["src/app.py", "top.txt"]) == (2, None)
+
+    assert (workspace / "src" / "app.py").read_text() == "old app\n", (
+        "the directory the file lived in was not recreated"
+    )
+    assert (workspace / "top.txt").read_text() == "old top\n"
+
+
+def test_copy_back_skips_a_file_the_snapshot_no_longer_holds(tmp_path: Path) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    (files_dir / "kept.txt").write_text("kept")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    assert copy_back(files_dir, str(workspace), ["gone.txt", "kept.txt"]) == (1, None)
+
+    assert not (workspace / "gone.txt").exists()
+
+
+def test_copy_back_reports_how_far_it_got_when_a_copy_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    for name in ("a.txt", "b.txt", "c.txt"):
+        (files_dir / name).write_text(name)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    real_copy = shutil.copy2
+
+    def fail_on_b(src: Path, dst: Path) -> object:
+        if Path(dst).name == "b.txt":
+            raise OSError("disk full")
+        return real_copy(src, dst)
+
+    monkeypatch.setattr(shutil, "copy2", fail_on_b)
+
+    assert copy_back(files_dir, str(workspace), ["a.txt", "b.txt", "c.txt"]) == (1, "disk full")
+
+    assert (workspace / "a.txt").exists()
+    assert not (workspace / "c.txt").exists(), "the copy went on past the file that failed"
