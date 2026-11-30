@@ -122,8 +122,10 @@ async def test_multiple_consecutive_handoffs_accumulate_history() -> None:
 
 
 def _external_task() -> KanbanTask:
+    """A task on an external agent that its person let act without asking."""
     task = _make_task(agent_id=None)
     task.external_agent = "claude"
+    task.external_permission_mode = "allow_all"
     return task
 
 
@@ -144,19 +146,21 @@ async def test_handing_an_external_task_to_an_agent_ends_its_run_on_the_external
 
     assert updated is not None
     assert (updated.agent_id, updated.external_agent) == ("agent-developer", None)
+    # What the person let the external agent do unasked does not follow the task to the worker.
+    assert updated.external_permission_mode == "safe"
     handoff = updated.metadata.get("handoff")
     assert isinstance(handoff, dict)
     assert handoff["from_external_agent"] == "claude"
 
 
 @pytest.mark.asyncio
-async def test_moving_an_external_task_without_an_assignee_keeps_its_agent() -> None:
+async def test_moving_an_external_task_without_an_assignee_keeps_its_agent_and_what_it_may_do() -> None:
     store = _make_store(_external_task())
 
     updated = await move_task(store, {}, None, "t-1", TaskStatus.READY, wake_dispatcher=lambda _board_id: None)
 
     assert updated is not None
-    assert updated.external_agent == "claude"
+    assert (updated.external_agent, updated.external_permission_mode) == ("claude", "allow_all")
 
 
 def _running_external_task() -> KanbanTask:
@@ -172,7 +176,11 @@ async def test_reclaiming_an_external_task_for_an_agent_ends_its_run_on_the_exte
     reclaimed = await reclaim_task(store, {}, "t-1", new_agent_id="agent-developer", validate_agent_id=AsyncMock())
 
     assert reclaimed is not None
-    assert (reclaimed.agent_id, reclaimed.external_agent) == ("agent-developer", None)
+    assert (reclaimed.agent_id, reclaimed.external_agent, reclaimed.external_permission_mode) == (
+        "agent-developer",
+        None,
+        "safe",
+    )
 
 
 @pytest.mark.asyncio
@@ -183,4 +191,4 @@ async def test_reclaiming_an_external_task_without_a_new_agent_keeps_the_externa
     reclaimed = await reclaim_task(store, {}, "t-1", new_agent_id=new_agent_id, validate_agent_id=AsyncMock())
 
     assert reclaimed is not None
-    assert reclaimed.external_agent == "claude"
+    assert (reclaimed.external_agent, reclaimed.external_permission_mode) == ("claude", "allow_all")

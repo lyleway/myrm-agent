@@ -220,4 +220,10 @@ INDEX_STATEMENTS_2: list[str] = [
     # kept the column NOT NULL, so the drop is also what lets a new agent row insert. It follows the ALTER that added the
     # column in this same list, so a database that has not run that ALTER yet ends up without the column too.
     "ALTER TABLE agents DROP COLUMN trusted_desktop_apps",
+    # The link column drop above cannot run on a database the ORM built while the model still mapped the column: there
+    # the column carries the ORM's own index, `ix_media_library_batch_job_id`, which that drop does not name, and SQLite
+    # refuses to drop an indexed column (the engine files the refusal under skipped statements). This pair removes that
+    # index and then the column; a database whose column is already gone skips the second statement.
+    "DROP INDEX IF EXISTS ix_media_library_batch_job_id",
+    "ALTER TABLE media_library DROP COLUMN batch_job_id",
 ]

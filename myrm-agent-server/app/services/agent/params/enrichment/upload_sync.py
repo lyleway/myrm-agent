@@ -1,6 +1,7 @@
 """
 [INPUT]
 app.core.storage.service::FilesService (POS: file storage service)
+..helpers::_append_text_to_query (POS: query text append that leaves the passed query untouched)
 
 [OUTPUT]
 sync_uploaded_files_to_workspace: copy large uploaded files to workspace
@@ -20,6 +21,7 @@ import os
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from ..helpers import _append_text_to_query
 from ..models import MultimodalQuery
 
 logger = logging.getLogger(__name__)
@@ -109,15 +111,7 @@ def inject_uploaded_files_into_query(query: MultimodalQuery, synced_files: list[
         for original_name, rel_path in synced_files
     ]
     context = "\n".join(["<uploaded_files_in_workspace>", *file_lines, "</uploaded_files_in_workspace>"])
-
-    if isinstance(query, str):
-        return f"{query}\n\n{context}"
-    for part in query:
-        if part.get("type") == "text" and isinstance(part.get("text"), str):
-            part["text"] = str(part["text"]) + f"\n\n{context}"
-            return query
-    query.append({"type": "text", "text": context})
-    return query
+    return _append_text_to_query(query, context, separator="\n\n")
 
 
 def _sanitize_filename(filename: str) -> str:

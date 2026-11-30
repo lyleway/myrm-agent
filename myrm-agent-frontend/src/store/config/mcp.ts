@@ -33,10 +33,3 @@ export const updateMCPConfig = (
 export const removeMCPConfig = (currentConfigs: MCPServiceConfig[], index: number): MCPServiceConfig[] => {
   return currentConfigs.filter((_, i) => i !== index);
 };
-
-// 切换MCP配置启用状态
-export const toggleMCPConfig = (currentConfigs: MCPServiceConfig[], index: number): MCPServiceConfig[] => {
-  const newConfigs = [...normalizeMCPServiceConfigs(currentConfigs)];
-  newConfigs[index] = normalizeMCPServiceConfig({ ...newConfigs[index], enabled: !newConfigs[index].enabled });
-  return newConfigs;
-};

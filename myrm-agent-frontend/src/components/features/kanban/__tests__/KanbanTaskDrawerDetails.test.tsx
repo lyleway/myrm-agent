@@ -320,6 +320,24 @@ describe('TaskDetailsSection executor', () => {
     expect(screen.queryByRole('button', { name: /skillsLabel/ })).toBeNull();
   });
 
+  it('says, without offering to change it, that the external agent of a task acts without asking', () => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask({ external_agent: 'claude', external_permission_mode: 'allow_all' }));
+
+    expect(screen.getByTestId('kanban-task-external-autonomous').textContent).toBe('executorExternalAutonomous');
+    expect(screen.queryByTestId('kanban-create-external-mode')).toBeNull();
+  });
+
+  it.each([
+    ['asks first', { external_agent: 'claude', external_permission_mode: 'safe' as const }],
+    ['was made before the choice existed', { external_agent: 'claude' }],
+  ])('says nothing of acting without asking for a task whose agent %s', (_, overrides) => {
+    runnable.value = { allowed: true, agents: ['claude'] };
+    renderSection(makeTask(overrides));
+
+    expect(screen.queryByTestId('kanban-task-external-autonomous')).toBeNull();
+  });
+
   it('keeps the built-in agent controls for a task that does not run on an external agent', () => {
     runnable.value = { allowed: true, agents: ['claude'] };
     renderSection(makeTask(), vi.fn(), false, builtInControls);

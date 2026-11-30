@@ -6,6 +6,8 @@ export type TaskStatus =
   'triage' | 'backlog' | 'ready' | 'running' | 'blocked' | 'in_review' | 'completed' | 'failed' | 'archived';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type BlockKind = 'human' | 'scheduled' | 'external';
+/** `safe` asks the user before the external agent acts; `allow_all` lets it act on its own. */
+export type ExternalPermissionMode = 'safe' | 'allow_all';
 
 export interface BoardSettings {
   max_concurrent_tasks: number;
@@ -107,6 +109,8 @@ export interface KanbanTask {
   model_override?: string | null;
   /** The user's external agent the task runs on instead of the built-in worker; never set together with `agent_id`, `model_override` or `goal_mode`. */
   external_agent?: string | null;
+  /** What that agent may do without asking the user; chosen when the task is made, `safe` (ask first) unless the user chose otherwise. */
+  external_permission_mode?: ExternalPermissionMode;
   parent_task_id?: string | null;
   workspace_path?: string | null;
   branch?: string | null;
@@ -262,6 +266,8 @@ export async function createTask(
     agent_id?: string;
     model_override?: string;
     external_agent?: string;
+    /** Only with `external_agent`; left out, the agent asks first. */
+    external_permission_mode?: ExternalPermissionMode;
     max_retries?: number;
     depends_on?: string[];
     extra_skill_ids?: string[];

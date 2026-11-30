@@ -187,6 +187,7 @@ class ImportReport:
     executable: dict[str, int]
     reentry: tuple[str, ...]
     paused_jobs: int
+    autonomous_tasks_reset: int
     missing_paths: int
     unreadable_count: int
     identity_dropped: bool

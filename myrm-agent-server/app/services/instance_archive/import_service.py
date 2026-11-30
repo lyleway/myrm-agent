@@ -211,6 +211,7 @@ class InstanceImporter:
             executable=executable,
             reentry=_bounded_reentry(declared_reentry, staged.reentry),
             paused_jobs=staged.paused_jobs,
+            autonomous_tasks_reset=staged.autonomous_tasks_reset,
             missing_paths=staged.missing_paths,
             unreadable_count=_bounded_count(declared_unreadable),
             identity_dropped=staged.identity_dropped,
