@@ -141,9 +141,10 @@ async def test_a_refused_key_ends_the_search_as_a_credential_failure(
 
 
 @pytest.mark.parametrize("provider", sorted(REFUSALS))
-async def test_the_model_is_told_the_key_was_refused_and_that_trying_again_will_not_help(
+async def test_the_text_for_the_model_names_the_refused_key_and_says_retrying_will_not_help(
     provider: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The failure text the error writes for the model puts the cause on the credential and rules out a retry."""
     _network(monkeypatch, _answer(*REFUSALS[provider]))
 
     with pytest.raises(AllQueriesFailedError) as raised:
