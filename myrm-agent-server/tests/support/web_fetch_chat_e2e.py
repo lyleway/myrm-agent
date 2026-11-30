@@ -66,18 +66,22 @@ _FINISHED_STATUSES = ("complete", "error", "cancelled")
 
 # The row the page's store holds for the newest reply, with the links its rendered reply shows. A streamed turn's user
 # message and its reply share one message id, so the id alone also finds the user's row: the reply's elements are those
-# carrying the id that show the words the reply opens with (the progress toggle carries the id too and is left out). A
-# reloaded page has no test bridge to ask whether it streams, so only a reply the bridge reports as streaming is not ready.
-_REPLY_ROW_JS = """(() => {
+# carrying the id that do not show the words the user asked with (letters and digits only, so markup and spacing play no
+# part; the model's own markup is never matched). The progress toggle carries the id too and is left out. A reloaded page
+# has no test bridge to ask whether it streams, so only a reply the bridge reports as streaming is not ready.
+_REPLY_ROW_JS = r"""(() => {
   const state = window.__myrmChatStore?.getState?.();
-  const assistants = (state?.messages ?? []).filter((row) => row.role === 'assistant');
+  const rows = state?.messages ?? [];
+  const assistants = rows.filter((row) => row.role === 'assistant');
+  const users = rows.filter((row) => row.role === 'user');
   const assistant = assistants[assistants.length - 1];
   const streaming = window.__MYRM_E2E_CHAT__?.turnSnapshot?.().isStreaming ?? null;
   if (!assistant) return { ready: false, reason: 'no-assistant-row', streaming };
   const recorded = assistant.progressSteps?.length ? assistant.progressSteps : (assistant.metadata?.progressSteps ?? []);
   const selector = `[data-message-id="${CSS.escape(String(assistant.messageId))}"]:not([data-testid="progress-steps-toggle"])`;
-  const opening = String(assistant.content ?? '').split('【')[0].trim().slice(0, 40);
-  const holders = [...document.querySelectorAll(selector)].filter((el) => (el.innerText ?? '').includes(opening));
+  const fold = (text) => String(text ?? '').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+  const asked = fold(users[users.length - 1]?.content).slice(0, 30);
+  const holders = [...document.querySelectorAll(selector)].filter((el) => !asked || !fold(el.innerText).includes(asked));
   return {
     ready: assistant.loading !== true && streaming !== true && Boolean(assistant.content),
     streaming,
@@ -123,10 +127,17 @@ def step_urls(step: dict[str, object]) -> list[str]:
 
 
 def citation_chips(page: dict[str, object], source_urls: list[str]) -> list[dict[str, object]]:
-    """The reply's links that point at one of ``source_urls``: what a user sees as the numbered source chips."""
+    """The reply's links that point at one of ``source_urls`` and are labelled with a number: the source chips a user sees.
+
+    A link the model wrote itself carries words, not the source's number, so it is no chip.
+    """
     links = page.get("links")
     chips = [link for link in links if isinstance(link, dict)] if isinstance(links, list) else []
-    return [chip for chip in chips if any(str(chip.get("href", "")).startswith(url) for url in source_urls)]
+    return [
+        chip
+        for chip in chips
+        if str(chip.get("text", "")).isdigit() and any(str(chip.get("href", "")).startswith(url) for url in source_urls)
+    ]
 
 
 def split_delivery(tool_text: str) -> tuple[str, str]:
