@@ -53,9 +53,7 @@ async def test_references_past_the_limit_are_named_instead_of_dropped(tmp_path: 
 
 @pytest.mark.asyncio
 async def test_references_at_the_limit_report_nothing_omitted(tmp_path: Path) -> None:
-    context, warnings, _tokens = await mention._build_mention_reference_context(
-        _note_refs(tmp_path, _LIMIT), str(tmp_path)
-    )
+    context, warnings, _tokens = await mention._build_mention_reference_context(_note_refs(tmp_path, _LIMIT), str(tmp_path))
 
     assert "omitted_references" not in context
     assert warnings == []
@@ -92,9 +90,7 @@ async def test_hard_limit_warning_states_the_size_without_claiming_truncation(
     refs = _note_refs(tmp_path, 3)
     monkeypatch.setattr("myrm_agent_harness.utils.text_utils.get_token_count", lambda text: 100)
 
-    context, warnings, _tokens = await mention._build_mention_reference_context(
-        refs, str(tmp_path), max_context_tokens=100
-    )
+    context, warnings, _tokens = await mention._build_mention_reference_context(refs, str(tmp_path), max_context_tokens=100)
 
     assert len(warnings) == 1
     assert "50% limit" in warnings[0]
