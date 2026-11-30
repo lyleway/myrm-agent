@@ -102,19 +102,22 @@ class TestAReauthorizationReachesTheSessionsInUse:
             _, echo = await served.echo()
             assert "echo:before" in _text(await echo.ainvoke({"text": "before"}))
 
-            # The old token is revoked and the user authorizes again, so the store now holds a new one.
+            # The old token is revoked and nothing has replaced it: the store still holds it.
             served.gate.accepted.clear()
-            served.gate.accepted.add("Bearer new")
-            credential.value = "Bearer new"
             with patch(_NOTIFY):
                 assert isinstance(await echo.ainvoke({"text": "stale"}), MCPToolFailure)
+            assert served.manager.needs_authorization(_SERVER)
 
+            # The user authorizes again: the store holds a new token and the callback tells the pool.
+            served.gate.accepted.add("Bearer new")
+            credential.value = "Bearer new"
             assert served.manager.refresh_server_auth(_SERVER) is True
 
             assert "echo:fresh" in _text(await echo.ainvoke({"text": "fresh"}))
             assert not served.manager.needs_authorization(_SERVER)
             assert served.gate.presented[-1] == "Bearer new"
 
+    @pytest.mark.usefixtures("long_cache")
     async def test_reauthorizing_as_another_account_makes_the_next_call_carry_that_account(self) -> None:
         credential = MutableCredential("Bearer account-a")
         accepted = {"Bearer account-a", "Bearer account-b"}
@@ -125,7 +128,7 @@ class TestAReauthorizationReachesTheSessionsInUse:
 
             credential.value = "Bearer account-b"
             await echo.ainvoke({"text": "still a"})
-            assert served.gate.presented[-1] == "Bearer account-a", "nothing has asked the session to reconnect yet"
+            assert served.gate.presented[-1] == "Bearer account-a", "the session keeps what it fetched until told"
 
             assert served.manager.refresh_server_auth(_SERVER) is True
 

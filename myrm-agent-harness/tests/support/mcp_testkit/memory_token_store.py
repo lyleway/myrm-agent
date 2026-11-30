@@ -5,7 +5,8 @@
 
 [OUTPUT]
 - MemoryTokenStore: holds one token, answers each refresh exchange with the next scripted outcome (a new token, a
-  typed failure, or an exception to raise), and counts the exchanges and deletions it was asked for
+  typed failure, or an exception to raise) and then with its standing ``repeat`` outcome, and counts the reads,
+  exchanges and deletions it was asked for
 - Outcome: what one scripted exchange can be
 
 [POS]
@@ -23,22 +24,30 @@ Outcome = MCPOAuthToken | MCPOAuthRefreshFailure | Exception
 
 
 class MemoryTokenStore:
-    """Holds one token, plays back scripted exchange outcomes, and counts what the provider asks of it."""
+    """Holds one token, plays back scripted exchange outcomes, and counts what the provider asks of it.
+
+    ``repeat`` is how the issuer answers once the script is spent: a test changes it to take the issuer down or bring
+    it back.
+    """
 
     def __init__(
         self,
         token: MCPOAuthToken | None,
         outcomes: Sequence[Outcome] = (),
         *,
+        repeat: Outcome | None = None,
         during_exchange: Callable[[MemoryTokenStore], None] | None = None,
     ) -> None:
         self.token = token
+        self.repeat = repeat
+        self.reads = 0
         self.exchanges = 0
         self.deletions = 0
         self._outcomes = list(outcomes)
         self._during_exchange = during_exchange
 
     async def get_token(self, server_name: str) -> MCPOAuthToken | None:
+        self.reads += 1
         return self.token
 
     async def save_token(self, server_name: str, token: MCPOAuthToken) -> None:
@@ -55,7 +64,12 @@ class MemoryTokenStore:
         self.exchanges += 1
         if self._during_exchange is not None:
             self._during_exchange(self)
-        outcome = self._outcomes.pop(0)
+        if self._outcomes:
+            outcome = self._outcomes.pop(0)
+        elif self.repeat is not None:
+            outcome = self.repeat
+        else:
+            raise IndexError("the exchange was not scripted")
         if isinstance(outcome, Exception):
             raise outcome
         if isinstance(outcome, MCPOAuthToken):

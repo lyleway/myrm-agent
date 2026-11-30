@@ -11,7 +11,7 @@ Architecture:
 - Transparent cross-TTL proxy tool rebinding via ``actor_resolver``
 
 [INPUT]
-- client::MCPClientManager, MCPServerConfigProtocol (POS: MCP client management layer)
+- client::MCPServerConfigProtocol, auth_flow::static_headers (POS: MCP client layer; the headers every request carries)
 - session_actor::MCPSessionActor (POS: MCP persistent-session layer)
 - placeholders::resolve_stdio_launch (POS: MCP stdio env/cwd/placeholder resolution)
 - connection_pool_types (POS: ConnectionStatus, ConnectionMetrics, MCPConnection, MCPStartupBackoff)
@@ -262,7 +262,7 @@ class MCPConnectionManager:
         config_hash: str,
     ) -> MCPConnection:
         """Spin up one warm session actor per server and pool the connection."""
-        from .client import MCPClientManager
+        from .auth_flow import static_headers
         from .session_actor import MCPSessionActor
 
         logger.info("[MCPConnectionManager] Creating connection: %s", config_hash[:16])
@@ -270,7 +270,6 @@ class MCPConnectionManager:
         spawned_actors: list[MCPSessionActor] = []
 
         async def _spawn(cfg: MCPServerConfigProtocol) -> tuple[str, MCPSessionActor]:
-            await MCPClientManager._inject_auth_headers_into_config(cfg)
             from .placeholders import resolve_stdio_launch
 
             extra_params = getattr(cfg, "extra_params", None)
@@ -287,7 +286,7 @@ class MCPConnectionManager:
             conn_dict: dict[str, object] = {
                 "transport": cfg.type,
                 "url": cfg.url,
-                "headers": MCPClientManager.get_headers(cfg),
+                "headers": static_headers(cfg),
                 "command": command,
                 "args": args,
                 "env": stdio_env,

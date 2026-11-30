@@ -1,9 +1,9 @@
 """Branch coverage for MCPSessionActor.
 
 Targets the defensive branches the main lifecycle tests do not reach:
-transport-target construction, auth-header refresh, resource-read content
-validation, tool-name resolution fallback, reconnect bookkeeping, and owner
-task cancellation while idle.
+transport-target construction, resource-read content validation, tool-name
+resolution fallback, reconnect bookkeeping, and owner task cancellation while
+idle.
 """
 
 from __future__ import annotations
@@ -139,46 +139,6 @@ async def test_request_reconnect_lets_the_call_in_flight_finish_before_reconnect
             assert await asyncio.wait_for(call, timeout=5.0) == "finished"
             await asyncio.wait_for(_until(lambda: init_calls == [1, 2]), timeout=5.0)
             assert actor.is_healthy() is True
-        finally:
-            await actor.close()
-
-
-@pytest.mark.asyncio
-async def test_request_reconnect_reconnects_with_the_credentials_the_provider_gives_now(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    import myrm_agent_harness.toolkits.mcp.session_actor as sa
-
-    monkeypatch.setattr(sa, "_RECONNECT_BACKOFF_BASE", 0.01)
-    credential = {"Authorization": "Bearer old"}
-    provider = MagicMock()
-    provider.get_auth_headers = AsyncMock(side_effect=lambda *_: dict(credential))
-    connection: dict[str, object] = {
-        "transport": "streamable_http",
-        "url": "http://x/mcp",
-        "headers": dict(credential),
-    }
-    init_calls: list[int] = []
-    client_cls, convert = _install_fake_client(init_calls, [_FakeTool("alpha")])
-    actor = MCPSessionActor("srv", connection, auth_provider=provider)
-    with _patched(client_cls, convert) as build_target:
-        presented: list[object] = []
-        fake_target = build_target.return_value
-
-        def record_headers(conn: dict[str, object]) -> object:
-            headers = conn["headers"]
-            assert isinstance(headers, dict)
-            presented.append(headers["Authorization"])
-            return fake_target
-
-        build_target.side_effect = record_headers
-        await actor.start()
-        try:
-            credential["Authorization"] = "Bearer new"
-            actor.request_reconnect()
-            await asyncio.wait_for(_until(lambda: init_calls == [1, 2]), timeout=5.0)
-
-            assert presented == ["Bearer old", "Bearer new"]
         finally:
             await actor.close()
 
@@ -364,39 +324,6 @@ async def test_keepalive_ok_reports_failure() -> None:
     session.list_tools = AsyncMock(side_effect=ConnectionError("down"))
     actor = MCPSessionActor("srv", {"transport": "stdio"}, connect_timeout=0.2)
     assert await actor._keepalive_ok(session) is False
-
-
-@pytest.mark.asyncio
-async def test_refresh_auth_headers_updates_connection() -> None:
-    provider = AsyncMock()
-    provider.get_auth_headers = AsyncMock(return_value={"Authorization": "Bearer t"})
-    conn: dict[str, object] = {
-        "transport": "streamable_http",
-        "url": "http://x",
-        "headers": {"a": "1"},
-    }
-    actor = MCPSessionActor("srv", conn, auth_provider=provider)
-    await actor._refresh_auth_headers(conn)
-    assert conn["headers"] == {"a": "1", "Authorization": "Bearer t"}
-
-
-@pytest.mark.asyncio
-async def test_refresh_auth_headers_skips_non_http_transport() -> None:
-    provider = AsyncMock()
-    conn: dict[str, object] = {"transport": "stdio"}
-    actor = MCPSessionActor("srv", conn, auth_provider=provider)
-    await actor._refresh_auth_headers(conn)
-    provider.get_auth_headers.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_refresh_auth_headers_swallows_provider_error() -> None:
-    provider = AsyncMock()
-    provider.get_auth_headers = AsyncMock(side_effect=RuntimeError("boom"))
-    conn: dict[str, object] = {"transport": "streamable_http", "url": "http://x"}
-    actor = MCPSessionActor("srv", conn, auth_provider=provider)
-    await actor._refresh_auth_headers(conn)  # must not raise
-    assert conn.get("headers") is None
 
 
 @pytest.mark.asyncio

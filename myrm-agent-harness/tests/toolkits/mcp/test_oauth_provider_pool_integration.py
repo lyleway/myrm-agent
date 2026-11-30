@@ -58,7 +58,7 @@ class TestTheIssuerRejectsTheRefreshToken:
 
 class TestTheIssuerIsOnlyUnreachable:
     async def test_the_token_stays_and_the_same_authorization_works_once_the_issuer_answers(self) -> None:
-        store = MemoryTokenStore(_expired(), [MCPOAuthRefreshFailure("transient", "HTTP 503"), _fresh()])
+        store = MemoryTokenStore(_expired(), repeat=MCPOAuthRefreshFailure("transient", "HTTP 503"))
         async with serve_gated("streamable_http", accepted={_FRESH_HEADER}, auth_provider=_provider(store)) as served:
             with patch(_NOTIFY), pytest.raises(RuntimeError, match="failed to start"):
                 await served.manager.get_connection([served.config])
@@ -66,9 +66,21 @@ class TestTheIssuerIsOnlyUnreachable:
             assert store.token is not None, "an outage of the issuer must not cost the user their authorization"
             assert store.deletions == 0
 
+            store.repeat = _fresh()
             served.manager.refresh_server_auth(GATED_SERVER_NAME)
             _, echo = await served.echo()
 
             assert "echo:back" in str(await echo.ainvoke({"text": "back"}))
             assert not served.manager.needs_authorization(GATED_SERVER_NAME)
+            assert served.gate.presented[-1] == _FRESH_HEADER
+
+    async def test_an_issuer_that_answers_again_while_the_session_connects_costs_the_user_nothing(self) -> None:
+        store = MemoryTokenStore(_expired(), [MCPOAuthRefreshFailure("transient", "HTTP 503"), _fresh()])
+        async with serve_gated("streamable_http", accepted={_FRESH_HEADER}, auth_provider=_provider(store)) as served:
+            with patch(_NOTIFY) as notify:
+                _, echo = await served.echo()
+                assert "echo:in time" in str(await echo.ainvoke({"text": "in time"}))
+
+            notify.assert_not_called()
+            assert store.deletions == 0
             assert served.gate.presented[-1] == _FRESH_HEADER

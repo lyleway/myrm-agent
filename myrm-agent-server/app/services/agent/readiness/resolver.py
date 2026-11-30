@@ -92,7 +92,7 @@ def _collect_bound_secret_keys(servers: Sequence["MCPServerConfig"]) -> list[str
     """Collect secret keys bound MCP servers depend on (env + header references).
 
     ``required_secrets`` declares the scoped env keys; ``{{secret:KEY}}`` header
-    references are resolved at connection time by ``MCPSecretAuthProvider``. Both
+    references are resolved by ``MCPSecretAuthProvider`` as each request goes out. Both
     must exist in the agent vault for the server to authenticate.
     """
     keys: list[str] = []

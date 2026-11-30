@@ -8,7 +8,8 @@
 [OUTPUT]
 - GATED_SERVER_NAME: the name the pool knows the probe server by
 - Transport: the two HTTP transports the gate can front
-- MutableCredential: an auth provider whose current ``Authorization`` value a test edits, as the user's stored token is
+- MutableCredential: an auth provider whose current ``Authorization`` value, or none, a test edits, as the user's
+  stored token is
 - GatedPool: gate, pool and config of one served probe, with ``echo()`` to connect and fetch its ``echo`` tool
 - serve_gated: async context manager that serves the probe and tears it and the pool down
 
@@ -39,13 +40,13 @@ Transport = Literal["streamable_http", "sse"]
 
 
 class MutableCredential:
-    """The credential the user has authorized for the server right now; the pool asks for it whenever it connects."""
+    """The credential the user has authorized for the server right now, or ``None`` once they have taken it away."""
 
-    def __init__(self, value: str) -> None:
+    def __init__(self, value: str | None) -> None:
         self.value = value
 
     async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
-        return {"Authorization": self.value}
+        return {} if self.value is None else {"Authorization": self.value}
 
 
 @dataclass(slots=True)
