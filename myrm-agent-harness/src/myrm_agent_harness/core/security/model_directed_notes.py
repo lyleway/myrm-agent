@@ -11,10 +11,10 @@
 - user_facing_text: the first characters of a failed tool result, without the notes that instruct the model
 
 [POS]
-A failed tool call is answered by one ToolMessage that the model and the person watching the run both read. Its
-first line says what failed and why. The notes after it tell the model how to proceed, in the model's
-vocabulary, and mean nothing to a person. The producers open a note with these constants and a consumer that
-shows the result to a person cuts at them, so the two cannot drift apart.
+A failed tool call is answered by one ToolMessage that the model and the person watching the run both read: its first
+line says what failed and why, and the notes after it tell the model how to proceed in the model's vocabulary and
+mean nothing to a person. The producers open a note with these constants and a consumer that shows the result to a
+person cuts at them, so the two cannot drift apart.
 """
 
 from __future__ import annotations

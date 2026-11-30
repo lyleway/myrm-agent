@@ -12,10 +12,10 @@
 - tool_error_events(): the error step event of a failed ToolMessage, then an engine-limit event when the failure is a run limit
 
 [POS]
-Error half of the ToolMessage → business event conversion. The error step and the engine-limit event show the
-same text: the part of the result written for a person, scrubbed before it is cut. The limit comes from the field
-the replan loop writes on its result or, for LangChain's tool-call limit, which has none, from the sentence that
-result opens with; a tool's own error text that quotes either sentence reports no limit.
+Error half of the ToolMessage → business event conversion. The error step and the engine-limit event show the same
+scrubbed text, the part of the result written for a person, and the limit comes from the field the replan loop writes
+on its result (for LangChain's tool-call limit, which has none, from the sentence the result opens with), so a tool's
+own error text that quotes either sentence reports no limit.
 """
 
 from __future__ import annotations

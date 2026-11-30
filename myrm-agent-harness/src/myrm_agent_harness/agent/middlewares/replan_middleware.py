@@ -5,6 +5,8 @@ to the LLM for self-correction instead of crashing the agent loop.
 
 [INPUT]
 - agent.errors.fault_side::FaultSide, classify_tool_fault_side (POS: Deterministic fault-side attribution.  Pure functions — no I/O, no side effects.)
+- agent.resilience.error_recovery::ErrorSelfCorrectionGovernor (POS: Harness resilience engine to self-heal runtime errors and avoid catastrophic failures.)
+- agent.security.guards.loop_guard.suggestions.core::get_tool_suggestion (POS: Core functions and static suggestions for loop detection.)
 - core.security.model_directed_notes::SELF_CORRECTION_OPEN, ENGINE_LIMIT_OPEN (POS: the openings of the notes the replan loop appends to a tool error, so a person is shown only what precedes them)
 - utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
@@ -14,13 +16,11 @@ to the LLM for self-correction instead of crashing the agent loop.
 - REPLAN_LIMIT_TYPE: the limit a result reports once a tool has failed more often than the loop allows
 
 [POS]
-Dynamic Replan Loop Middleware. Per-tool error counting prevents unrelated
-tool successes from resetting the counter for a persistently failing tool.
-It answers a failed call before the executor reads the exception, so the result carries the
-``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the right side; the tool's
-``user_hint`` is addressed to the model and stays in the text only. The result that stops a tool for good names
-its limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit from that field and not from words in the
-tool's own error text.
+Dynamic replan loop: it answers a failed tool call before the executor reads the exception and counts failures per
+tool, so an unrelated success never resets a persistently failing tool's counter. The result's ``additional_kwargs``
+carry only the ``ToolErrorCategory`` a ``ToolError`` declares when the step needs it to blame the right side and,
+once a tool has failed too often, the limit under ``ENGINE_LIMIT_KWARG``, so the stream reads the limit from that
+field and not from the error text.
 """
 
 import logging
