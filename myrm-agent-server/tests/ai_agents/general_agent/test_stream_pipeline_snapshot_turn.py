@@ -7,6 +7,7 @@
 [OUTPUT]
 - 有工作区的智能体：begin_turn 先于 agent.run，入参是工作区路径文本、本回合消息 id、智能体 id 与会话 id
 - 无工作区的智能体：不调用 begin_turn
+- begin_turn 抛错：回合照常运行，由回合的第一个动作补取快照
 
 [POS]
 快照随模型的第一次请求并行取，回合里的动作到时就绪或只等剩下的部分；
@@ -44,8 +45,13 @@ def _mock_security_store_sync() -> Iterator[None]:
         yield
 
 
-async def _run_once(*, roots: tuple[str, ...], agent_id: str | None) -> list[tuple[str, dict[str, object]]]:
-    """Run one turn through the pipeline; returns what the snapshot interceptor and the agent run saw, in order."""
+async def _run_once(
+    *, roots: tuple[str, ...], agent_id: str | None, begin_error: Exception | None = None
+) -> list[tuple[str, dict[str, object]]]:
+    """Run one turn through the pipeline; returns what the snapshot interceptor and the agent run saw, in order.
+
+    ``begin_error`` makes the interceptor's ``begin_turn`` raise it instead of recording the call.
+    """
     from myrm_agent_harness.agent.security.types import SecurityConfig
     from myrm_agent_harness.agent.types import AgentRuntimeConfig
 
@@ -77,7 +83,7 @@ async def _run_once(*, roots: tuple[str, ...], agent_id: str | None) -> list[tup
         yield
 
     interceptor = MagicMock()
-    interceptor.begin_turn.side_effect = lambda **kwargs: steps.append(("begin_turn", kwargs))
+    interceptor.begin_turn.side_effect = begin_error or (lambda **kwargs: steps.append(("begin_turn", kwargs)))
 
     with (
         patch("app.ai_agents.general_agent.factory.build_general_agent", side_effect=fake_build),
@@ -128,3 +134,10 @@ async def test_an_agent_without_a_workspace_has_nothing_to_snapshot() -> None:
     steps = await _run_once(roots=(), agent_id="agent-9")
 
     assert [name for name, _ in steps] == ["run"]
+
+
+@pytest.mark.asyncio
+async def test_a_snapshot_that_cannot_start_does_not_stop_the_turn(tmp_path: Path) -> None:
+    steps = await _run_once(roots=(str(tmp_path / "workspace"),), agent_id=None, begin_error=OSError("disk gone"))
+
+    assert steps == [("run", {"message_id": "msg-1"})]

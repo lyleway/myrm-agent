@@ -3,7 +3,7 @@
 [INPUT]
 - app.core.utils.delivery_provenance::resolve_general_agent_pipeline_labels, apply_general_agent_pipeline_banner (POS: Human ingress banner (not for the browser chat) + structured log labels keyed by channel_name.)
 - app.ai_agents.general_agent.forced_delegate::stream_forced_delegate (POS: 指定外部 Agent 的直连委托：安全闸门、可用性检查、失败指引)
-- app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Takes the workspace snapshot that protects a turn's actions; ``begin_turn`` starts it in the background.)
+- app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Server-layer snapshot interceptor. Takes one restore point per (workspace, turn): at the start of the turn (``begin_turn``) or at the turn's first action (``before_action``).)
 
 [OUTPUT]
 - execute_stream_pipeline: Primary LangGraph execution loop for streamed general agent runs; starts the turn's workspace snapshot just before the agent run.
@@ -40,18 +40,22 @@ def _begin_snapshot_turn(agent_wrapper: "GeneralAgent", chat_id: str, message_id
     """Start the turn's workspace snapshot, so it runs while the model's first request is in flight.
 
     The workspace is the root the agent's executor is bound to (``factory.runtime.build_sandbox_runtime``), as the
-    text the executor reports its actions under; an agent without a workspace has nothing to snapshot.
+    text the executor reports its actions under; an agent without a workspace has nothing to snapshot. A snapshot
+    that cannot start costs the turn nothing: its first action takes the restore point instead.
     """
     if not agent_wrapper.declared_allowed_roots:
         return
     from app.services.checkpoint.snapshot_service import get_snapshot_interceptor
 
-    get_snapshot_interceptor().begin_turn(
-        chat_id=chat_id,
-        workspace_path=str(Path(agent_wrapper.declared_allowed_roots[0])),
-        turn_id=message_id,
-        agent_id=agent_wrapper.agent_id or "default",
-    )
+    try:
+        get_snapshot_interceptor().begin_turn(
+            chat_id=chat_id,
+            workspace_path=str(Path(agent_wrapper.declared_allowed_roots[0])),
+            turn_id=message_id,
+            agent_id=agent_wrapper.agent_id or "default",
+        )
+    except Exception as e:
+        logger.warning("Could not start the turn snapshot for chat %s: %s", chat_id, e)
 
 
 async def execute_stream_pipeline(
