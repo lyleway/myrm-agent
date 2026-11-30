@@ -35,6 +35,8 @@ The mode that asks is the contract's, or the config's ``ask_mode`` for an agent 
 neither, and one that reports no mode, cannot be held to ``safe`` and is refused too (``ask_mode``).
 A cancel answers the permission requests still waiting as cancelled, so the agent can end its prompt.
 A refused login (JSON-RPC ``auth_required``) ends the turn as ``AUTH_FAILED`` with the agent's own words.
+An agent whose output has ended counts as gone even before its exit is reported, so the turn after a crash starts a
+new one.
 A silent agent (one long tool call) is reported as still working at a fixed interval, as ``CliRuntime`` does. A turn that
 cannot start the agent ends with the error the refusal carries (``startup``): a missing ACP SDK (the optional ``acp``
 extra) is a ``BACKEND_NOT_FOUND`` error that says how to install it, an agent older than the floor of its contract is
@@ -149,9 +151,12 @@ class AcpRuntime(BaseRuntime):
 
     @property
     def is_alive(self) -> bool:
-        if self._process is None:
+        process = self._process
+        if process is None:
             return False
-        return self._process.returncode is None
+        # The SDK closes its connection when the agent's output ends, and the loop can report that before it reports
+        # the exit: the turn that follows must not be handed a connection that is already closed.
+        return process.returncode is None and not (process.stdout is not None and process.stdout.at_eof())
 
     async def _do_run_turn(
         self,
