@@ -226,4 +226,10 @@ INDEX_STATEMENTS_2: list[str] = [
     # index and then the column; a database whose column is already gone skips the second statement.
     "DROP INDEX IF EXISTS ix_media_library_batch_job_id",
     "ALTER TABLE media_library DROP COLUMN batch_job_id",
+    # `external_permission_mode` is added at its own position in MIGRATION_STATEMENTS. A database whose ledger holds another
+    # statement's checksum at that version never ran it (the engine only warns), and every query on kanban_tasks then dies
+    # with "no such column". This repeat adds the column to such a database; a database that has it skips the repeat as a
+    # duplicate column. It sits in this list because a new MIGRATION_STATEMENTS entry raises the schema version and makes
+    # every database take a pre-migration snapshot, for a statement that does nothing to most of them.
+    "ALTER TABLE kanban_tasks ADD COLUMN external_permission_mode VARCHAR(16) NOT NULL DEFAULT 'safe'",
 ]
