@@ -1,10 +1,10 @@
 """[INPUT]
 - .base::WikiQueryBase (POS: 共享状态)
-- wiki.core.types::SourceSnippet (POS: 检索结果片段)
+- wiki.core.types::SourceSnippet / WikiQueryCoverage (POS: 检索结果片段与已读/未读页覆盖)
 - wiki.pipeline.cognitive_map.index_routing::IndexRouteEntry (POS: index-first 路由)
 
 [OUTPUT]
-- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取；上下文末尾注明检索到但未读入的页
+- WikiLoadingMixin: 文章/目录 sidecar 加载与片段提取；一并报告检索到但未读入的页
 
 [POS]
 `wiki/retrieval/query/` 的加载阶段；把检索候选变成可注入上下文的片段。
@@ -19,7 +19,7 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from ...core.config import WikiQueryConfig
 from ...core.structure import WikiStructure
-from ...core.types import SourceSnippet
+from ...core.types import SourceSnippet, WikiQueryCoverage
 from ...pipeline.cognitive_map.index_routing import (
     INDEX_ROUTING_SECTION,
     IndexRouteEntry,
@@ -28,20 +28,6 @@ from ...pipeline.cognitive_map.index_routing import (
 from .base import WikiQueryBase
 
 logger = get_agent_logger(__name__)
-
-# More unread pages than this are counted instead of named, so the note stays small whatever the page limit is.
-_UNREAD_PAGES_NAMED = 8
-
-
-def _unread_pages_note(read: int, retrieved: int, unread: list[str]) -> str:
-    """State which retrieved pages the context lacks, so a fact missing from it reads as unread rather than absent.
-
-    The note only reports; whether an answer needs a caveat is left to the reader of the context.
-    """
-    named = ", ".join(f"[[{name}]]" for name in unread[:_UNREAD_PAGES_NAMED])
-    unnamed = len(unread) - _UNREAD_PAGES_NAMED
-    suffix = f" (+{unnamed} more)" if unnamed > 0 else ""
-    return f"## Retrieved pages not read\nRead {read} of {retrieved} retrieved pages. Not read: {named}{suffix}"
 
 
 class WikiLoadingMixin(WikiQueryBase):
@@ -52,13 +38,12 @@ class WikiLoadingMixin(WikiQueryBase):
         article_paths: list[Path],
         index_matches: list[tuple[IndexRouteEntry, float]],
         query_config: WikiQueryConfig | None = None,
-    ) -> tuple[str, list[SourceSnippet]]:
+    ) -> tuple[str, list[SourceSnippet], WikiQueryCoverage]:
         """Load article content as context and extract citation snippets.
 
-        Retrieved pages the page limit or the context budget left unread are named in a closing note of the context.
-
         Returns:
-            Tuple of (context_string, list_of_source_snippets).
+            Tuple of (context_string, list_of_source_snippets, coverage). The coverage names the retrieved pages that
+            the page limit, the context budget or an unreadable file left out of the context.
         """
         qc = query_config or self._query_config
         context_parts: list[str] = []
@@ -142,13 +127,11 @@ class WikiLoadingMixin(WikiQueryBase):
             except Exception as e:
                 logger.warning(f"Failed to load {path}: {e}")
 
-        # An empty context stays empty so that callers can tell nothing was read.
-        unread = [self._concept_name_from_path(path) for path in article_paths if path not in loaded]
-        if unread and context_parts:
+        unread = tuple(self._concept_name_from_path(path) for path in article_paths if path not in loaded)
+        if unread:
             logger.info("wiki_query_pages_unread=%d loaded=%d", len(unread), len(loaded))
-            context_parts.append(_unread_pages_note(len(loaded), len(article_paths), unread))
 
-        return "\n\n---\n\n".join(context_parts), snippets
+        return "\n\n---\n\n".join(context_parts), snippets, WikiQueryCoverage(read=len(loaded), unread_pages=unread)
 
     def _load_directory_sidecars(
         self,

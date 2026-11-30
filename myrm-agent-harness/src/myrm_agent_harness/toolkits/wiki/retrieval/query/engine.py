@@ -116,7 +116,7 @@ class WikiQueryEngine(WikiRetrievalMixin, WikiLoadingMixin, WikiAnsweringMixin):
             )
 
         # Step 2: Load article context and extract citation snippets
-        context, snippets = await self._load_articles_context(
+        context, snippets, coverage = await self._load_articles_context(
             related_articles,
             search_result.index_matches,
             effective_query_config,
@@ -157,4 +157,5 @@ class WikiQueryEngine(WikiRetrievalMixin, WikiLoadingMixin, WikiAnsweringMixin):
             refused=refused,
             source_snippets=snippets,
             retrieval_trace=retrieval_trace,
+            coverage=coverage,
         )
