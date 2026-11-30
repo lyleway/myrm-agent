@@ -1,4 +1,4 @@
-"""A private key cut before its end marker: the body behind the header is masked to the end of the text."""
+"""A private key in a text, closed or cut before its end marker: its body is masked wherever the key lies."""
 
 from __future__ import annotations
 
@@ -7,11 +7,21 @@ import logging
 import pytest
 
 from myrm_agent_harness.core.security.redact import RedactingFormatter, redact_file_text, redact_sensitive_text
-from myrm_agent_harness.core.security.redact.bounded_replace import _CHUNK_OVERLAP, _REDACT_REGEX_CHUNK_SIZE
+from myrm_agent_harness.core.security.redact.bounded_replace import (
+    _CHUNK_OVERLAP,
+    _REDACT_REGEX_CHUNK_SIZE,
+    _REDACT_REGEX_CHUNK_THRESHOLD,
+)
 from tests.support.fake_secrets import key_body_lines
 
 _REDACTED = "...redacted..."
 _LOG_LINES = "2026-11-30 10:00:01 INFO worker handled a request\n" * 1_500
+
+# Body characters of a key from an RSA-4096 key (3,130) to one longer than the whole window of a chunk (20,000), and where
+# the key starts in a text: at the head, at both chunk edges, and well inside the later chunks.
+_BODY_CHARS = [3_130, 6_380, 12_000, 20_000]
+_STARTS = [0, 9_000, 15_900, 16_384, 28_000, 32_700]
+_TAIL_CHARS = 30_000
 
 # (marker kind, body characters, line width): the sizes of the keys `openssl` and `ssh-keygen` write.
 _KEYS = [
@@ -27,6 +37,12 @@ _KEYS = [
 def _key(kind: str, chars: int, width: int) -> tuple[str, list[str], str]:
     """The header, the body lines and the end marker of a fake key."""
     return f"-----BEGIN {kind}-----", key_body_lines(chars, width, seed=chars), f"-----END {kind}-----"
+
+
+def _closed(kind: str, chars: int, width: int) -> tuple[str, str]:
+    """A whole fake key, and what masking leaves of it."""
+    header, lines, footer = _key(kind, chars, width)
+    return "\n".join([header, *lines, footer]), f"{header}\n{_REDACTED}\n{footer}"
 
 
 class TestAKeyCutBeforeItsEndMarker:
@@ -88,13 +104,24 @@ class TestAKeyWithItsEndMarker:
             f"{header}\n{_REDACTED}\n{footer}\nbetween the keys\n{open_header}\n{_REDACTED}"
         )
 
+    def test_a_header_inside_a_block_does_not_end_it(self) -> None:
+        header, lines, footer = _key("RSA PRIVATE KEY", 2_360, 64)
+        text = "\n".join([header, *lines[:10], header, *lines[10:], footer, "after the key"])
+
+        assert redact_sensitive_text(text) == f"{header}\n{_REDACTED}\n{footer}\nafter the key"
+
+    def test_a_footer_right_behind_the_header_is_masked_whole(self) -> None:
+        text = "before -----BEGIN PRIVATE KEY----------END PRIVATE KEY----- after"
+
+        assert redact_sensitive_text(text) == "before *** after"
+
     @pytest.mark.parametrize("text", ["-----END RSA PRIVATE KEY-----\nplain line", "no key here\nplain line"])
     def test_a_text_without_a_header_is_not_touched(self, text: str) -> None:
         assert redact_sensitive_text(text) == text
 
 
 class TestALongText:
-    """A text over the chunk threshold has its complete blocks matched chunk by chunk; the open key is found in the whole."""
+    """A private key is found by its two markers in the whole text, so no chunk window decides what a key leaves."""
 
     def test_a_key_cut_at_the_end_of_a_long_text(self) -> None:
         header, lines, _ = _key("RSA PRIVATE KEY", 2_360, 64)
@@ -110,7 +137,6 @@ class TestALongText:
 
         assert redact_sensitive_text(text) == f"{header}\n{_REDACTED}"
 
-    @pytest.mark.xfail(strict=True, reason="a complete block that ends past the window of the chunk it starts in stays")
     def test_a_complete_key_longer_than_the_chunk_overlap_is_masked(self) -> None:
         header, lines, footer = _key("RSA PRIVATE KEY", 6_380, 64)
         block = "\n".join([header, *lines, footer])
@@ -119,6 +145,37 @@ class TestALongText:
         before, after = _LOG_LINES[:start], "\n" + _LOG_LINES[:_REDACT_REGEX_CHUNK_SIZE]
 
         assert redact_sensitive_text(before + block + after) == f"{before}{header}\n{_REDACTED}\n{footer}{after}"
+
+    @pytest.mark.parametrize("start", _STARTS)
+    @pytest.mark.parametrize("chars", _BODY_CHARS)
+    def test_a_complete_key_is_masked_wherever_it_lies(self, chars: int, start: int) -> None:
+        """From an RSA-4096 key to one longer than a whole window, across both chunk edges of a 33 KB text and more."""
+        key, masked_key = _closed("PRIVATE KEY", chars, 64)
+        before, after = _LOG_LINES[:start], "\n" + _LOG_LINES[:_TAIL_CHARS]
+        text = before + key + after
+        assert len(text) > _REDACT_REGEX_CHUNK_THRESHOLD
+
+        assert redact_sensitive_text(text) == before + masked_key + after
+
+    def test_every_key_of_a_long_text_is_masked(self) -> None:
+        (first, masked_first), (second, masked_second) = (
+            _closed("RSA PRIVATE KEY", 6_380, 64),
+            _closed("OPENSSH PRIVATE KEY", 12_000, 70),
+        )
+        head, gap, tail = _LOG_LINES[:15_000], "\nbetween the keys\n" + _LOG_LINES[:5_000], "\n" + _LOG_LINES[:20_000]
+
+        masked = redact_sensitive_text(head + first + gap + second + tail)
+
+        assert masked == head + masked_first + gap + masked_second + tail
+
+    def test_a_complete_key_then_an_open_one_in_a_long_text(self) -> None:
+        closed, masked_closed = _closed("RSA PRIVATE KEY", 6_380, 64)
+        open_header, open_lines, _ = _key("OPENSSH PRIVATE KEY", 2_520, 70)
+        head, between = _LOG_LINES[:15_000], "\n" + _LOG_LINES[:20_000]
+
+        masked = redact_sensitive_text(head + closed + between + "\n".join([open_header, *open_lines]))
+
+        assert masked == f"{head}{masked_closed}{between}{open_header}\n{_REDACTED}"
 
 
 class TestTheTextsOtherToolsShow:

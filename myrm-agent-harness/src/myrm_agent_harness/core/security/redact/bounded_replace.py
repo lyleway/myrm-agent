@@ -22,7 +22,7 @@ from collections.abc import Callable
 # ── Bounded replace constants (ReDoS guard) ──────────────────────────
 _REDACT_REGEX_CHUNK_THRESHOLD = 32768  # 32KB
 _REDACT_REGEX_CHUNK_SIZE = 16384  # 16KB
-_CHUNK_OVERLAP = 4096  # covers RSA-4096 PEM (~3200 chars) + margin
+_CHUNK_OVERLAP = 4096  # a match of up to this many characters lies whole in one window
 
 
 def _replace_pattern_bounded(
@@ -34,11 +34,11 @@ def _replace_pattern_bounded(
 ) -> str:
     """Replace pattern with bounded chunking to prevent ReDoS.
 
-    Each chunk extends by ``_CHUNK_OVERLAP`` bytes into the next chunk, and that extended chunk is
-    the window a match is found in: a match of at most that length is always inside one window; one
-    that starts in a chunk and ends past its window is seen whole by no window and stays.  A match
-    that two windows both see is applied once: the earlier one may see it cut at its own end, so
-    the longer one wins.  Results are assembled with a single forward join (O(n)).
+    Each chunk and the ``_CHUNK_OVERLAP`` characters after it form the window a match is found in: a match of at
+    most ``_CHUNK_OVERLAP`` characters lies whole in one window; a longer one that ends past its window is cut at
+    the window's end, so the pattern finds only the part inside it, or nothing when it needs its ending, and the
+    rest of the value stays.  A match that two windows both see is applied once, the longer one winning, since the
+    earlier window may see it cut.  Results are assembled with a single forward join (O(n)).
 
     Args:
         text: Input text

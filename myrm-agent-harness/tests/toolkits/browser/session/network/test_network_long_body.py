@@ -27,6 +27,7 @@ from myrm_agent_harness.toolkits.browser.session.network.long_body import (
     long_body_answer,
     wrap_long_lines,
 )
+from tests.support.fake_secrets import key_body_lines
 
 _POINTER = re.compile(r"vault://[a-f0-9-]+")
 _RESOLVE_ROOT = "myrm_agent_harness.agent.meta_tools.file_ops.utils.vault_read.resolve_workspace_root"
@@ -182,6 +183,18 @@ class TestAnswerWithAVault:
         answer = await _answer(body, tmp_path)
 
         assert "AIzaSSS" not in _stored(answer, tmp_path)
+
+    @pytest.mark.asyncio
+    async def test_a_private_key_that_ends_past_a_chunk_window_is_masked_in_the_copy(self, tmp_path: Path) -> None:
+        header, footer = "-----BEGIN " + "PRIVATE KEY-----", "-----END " + "PRIVATE KEY-----"
+        key_lines = key_body_lines(12_000, 64, seed=3)
+        body = "x" * 15_000 + "\n".join([header, *key_lines, footer]) + "y" * 40_000
+
+        stored = _stored(await _answer(body, tmp_path), tmp_path)
+
+        assert header in stored
+        assert footer in stored
+        assert not any(line in stored for line in key_lines)
 
     @pytest.mark.asyncio
     async def test_a_body_beyond_the_cap_says_how_much_of_it_the_copy_holds(

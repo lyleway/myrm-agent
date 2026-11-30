@@ -72,6 +72,9 @@ pub fn run() {
                 .build(),
         )
         .manage(crate::commands::app_surface::AppSurfaceRegistry::default())
+        .on_menu_event(|app, event| {
+            crate::commands::app_surface::tray::on_menu_event(app, event.id().as_ref());
+        })
         .setup(setup::on_setup)
         .on_page_load(|_webview, payload| {
             println!("DESKTOP_PAGE_LOAD: {}", payload.url());
