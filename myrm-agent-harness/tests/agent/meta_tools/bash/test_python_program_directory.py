@@ -70,6 +70,16 @@ async def test_the_way_out_the_refusal_names_runs_in_the_directory(
     assert not (shared_real_stack.workspace / "o.txt").exists()
 
 
+async def test_the_other_way_out_the_refusal_names_moves_the_program_itself(
+    shared_real_stack: RealBashStack, subdirectory: Path
+) -> None:
+    """``os.chdir(<dir>)`` in the program is the way out without a file: the wrapper lets it move the program."""
+    await shared_real_stack.run(f"python3 - <<'PY'\nimport os\nos.chdir('sub')\n{_WRITE_FILE}\nPY")
+
+    assert (subdirectory / "o.txt").read_text(encoding="utf-8") == "x"
+    assert not (shared_real_stack.workspace / "o.txt").exists()
+
+
 async def test_a_program_that_follows_an_or_runs_only_when_the_cd_failed(shared_real_stack: RealBashStack) -> None:
     """``cd . || program`` never reaches the program in a shell, so the tool must not run it either."""
     out = await shared_real_stack.run("cd . || python3 - <<'PY'\nprint('RAN-THE-PROGRAM')\nPY")
