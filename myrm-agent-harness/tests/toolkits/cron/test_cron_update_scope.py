@@ -1,8 +1,8 @@
 """``cron_manage`` ``update`` answers success only for a change it made.
 
 The tool declares one signature for all eight actions, but a task is edited through only some of the parameters: the
-others are read when it is created. A call that carries one of those, or nothing to change, used to be answered with
-``"status": "success"`` while the task stayed as it was. These scenarios drive the real tool over the real manager and
+others are read when it is created. A call that carries one of those, or nothing to change, must not be answered with
+``"status": "success"`` while the task stays as it was. These scenarios drive the real tool over the real manager and
 the in-memory store and compare the stored task before and after.
 """
 

@@ -50,7 +50,7 @@ class Api:
         return body
 
     def let_expiry_pass(self, job_id: object) -> None:
-        """Put the stored job into a state the API no longer produces: an expiry that has passed."""
+        """Put the stored job into a state the API refuses to create: an expiry that has passed."""
 
         async def apply() -> None:
             job = await self.store.get_job(str(job_id))
