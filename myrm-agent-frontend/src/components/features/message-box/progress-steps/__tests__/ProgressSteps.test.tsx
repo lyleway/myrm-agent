@@ -123,7 +123,6 @@ describe('ProgressSteps fault-side badge', () => {
       step_key: 'todo_blocked_task',
       tool_name: 'todo_write',
       status: 'blocked',
-      is_plan: true,
       items: 'Waiting for external resource',
     };
     render(<ProgressSteps messageId="m-1" steps={[blockedStep]} loading={false} />);
@@ -136,7 +135,6 @@ describe('ProgressSteps fault-side badge', () => {
       step_key: 'todo_blocked_task',
       tool_name: 'todo_write',
       status: 'blocked',
-      is_plan: true,
       items: 'Waiting for external resource',
     };
     const { container } = render(<ProgressSteps messageId="m-2" steps={[blockedStep]} loading={false} />);

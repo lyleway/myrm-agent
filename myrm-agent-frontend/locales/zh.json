@@ -13618,8 +13618,7 @@
     "stages": {
       "prepared": {
         "label": "规划准备",
-        "ready": "上下文与目标已对齐",
-        "planDeclared": "已声明 {count} 项执行计划"
+        "ready": "上下文与目标已对齐"
       },
       "executing": {
         "label": "沙箱执行",

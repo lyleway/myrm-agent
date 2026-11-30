@@ -9,7 +9,7 @@
  * - StepTerminal: 步骤的实时终端输出与被 evict 的完整输出入口。
  *
  * [POS]
- * 进度步骤的产出展示：计划节点与委派工具行（标题已是它本身）不再渲染一遍 items；
+ * 进度步骤的产出展示：委派工具行（标题已是它本身）不再渲染一遍 items；
  * 点击文本中的链接交给 utils::handleLinkClick 在新标签页打开。
  */
 
@@ -53,7 +53,7 @@ const openLinkText = (text: string): void => handleLinkClick(text, isUrl(text));
 
 export function StepItemsView({ step, messageId, index, isCurrent }: StepItemsViewProps) {
   const { items } = step;
-  if (!items || step.is_plan || isDelegationToolLine(step)) {
+  if (!items || isDelegationToolLine(step)) {
     return null;
   }
 

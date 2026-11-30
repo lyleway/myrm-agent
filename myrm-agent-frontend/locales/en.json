@@ -13618,8 +13618,7 @@
     "stages": {
       "prepared": {
         "label": "Prepared",
-        "ready": "Context and goal aligned",
-        "planDeclared": "{count} plan items declared"
+        "ready": "Context and goal aligned"
       },
       "executing": {
         "label": "Executing",

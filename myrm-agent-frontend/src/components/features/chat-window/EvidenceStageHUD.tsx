@@ -2,7 +2,7 @@
 
 /**
  * [INPUT]
- * - @/store/chat/types::ProgressItem (POS: Progress step with tool/plan execution metadata)
+ * - @/store/chat/types::ProgressItem (POS: Progress step with tool execution metadata)
  * - @/components/features/icons/PremiumIcons (POS: Premium status icons)
  * - next-intl::useTranslations (POS: i18n support)
  * - message-box/progress-steps/utils::getDisplayStatus, getStatusLabelKey (POS: How a step's outcome is named and toned)
@@ -96,8 +96,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
         return null;
       }
 
-      const planSteps = steps.filter((s) => s.is_plan);
-      const toolSteps = steps.filter((s) => s.tool_name && !s.is_plan);
+      const toolSteps = steps.filter((s) => s.tool_name);
       const verifySteps = toolSteps.filter((s) => s.tool_name && VERIFY_TOOL_REGEX.test(s.tool_name));
 
       const totalDuration = steps.reduce((sum, s) => sum + (s.duration_ms || s.elapsed_ms || 0), 0);
@@ -108,17 +107,13 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
       const hasWarning = steps.some((s) => getDisplayStatus(s) === 'warning' || s.fault_side);
       const anyRunning = loading || steps.some((s) => s.status === undefined || s.status === 'complete');
 
-      // 1. Prepared Stage
-      const prepStatus: StageStatus = planSteps.length > 0 || steps.length > 0 ? 'success' : 'pending';
+      // 1. Prepared Stage: any step means the run is under way; the stage has no evidence rows of its own.
       const prepSummary: EvidenceStageSummary = {
         key: 'prepared',
-        status: prepStatus,
+        status: 'success',
         label: t('stages.prepared.label'),
-        detail:
-          planSteps.length > 0
-            ? t('stages.prepared.planDeclared', { count: planSteps.length })
-            : t('stages.prepared.ready'),
-        itemCount: planSteps.length,
+        detail: t('stages.prepared.ready'),
+        itemCount: 0,
         durationMs: 0,
       };
 
@@ -255,10 +250,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
           if (selectedStage === 'observed') {
             return s.stdout || (s.duration_ms ?? 0) > 0 || s.status === 'success';
           }
-          if (selectedStage === 'executing') {
-            return true;
-          }
-          return s.is_plan;
+          return selectedStage === 'executing';
         })
       : derivedStages.toolSteps;
 
