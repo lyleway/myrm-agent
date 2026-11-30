@@ -20,8 +20,10 @@ from myrm_agent_harness.toolkits.code_execution.executors.models import Executio
 from myrm_agent_harness.toolkits.code_execution.security import validator as validator_module
 from myrm_agent_harness.toolkits.code_execution.security.validator import (
     _get_allowed_paths,
+    _is_in_a_zone,
     _is_path_allowed,
     validate_command,
+    validate_path,
 )
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="home spellings and quoting follow bash")
@@ -181,6 +183,44 @@ class TestQuotesDoNotChangeWhereAnAbsolutePathLands:
     )
     def test_the_spellings_that_do_not_start_with_a_slash_stay_allowed(self, command: str, places: Places) -> None:
         assert validate_command(command, workspace_path=places.workspace).is_safe
+
+
+class TestANameOfTheValidatingProcessIsJudgedByTheName:
+    """``/dev/stderr`` is ``/proc/self/fd/2``, so resolving it follows the descriptors of the process that validates.
+
+    A test run that captures stderr points descriptor 2 at a file in ``/tmp``, a zone. The verdict is about the name
+    the command uses, so it must not depend on how that process was started.
+    """
+
+    @pytest.mark.parametrize(
+        "name", ["/dev/stderr", "/dev/stdout", "/dev/fd/2", "/proc/self/fd/2", "/proc/self/cwd/x", "/dev/../dev/stderr"]
+    )
+    def test_a_name_that_resolves_out_of_dev_or_proc_is_inside_no_zone(self, name: str, places: Places) -> None:
+        assert not _is_in_a_zone(places.workspace / "captured", Path(name), [places.workspace])
+
+    def test_a_name_that_stays_under_its_root_is_judged_by_where_it_lies(self) -> None:
+        zone = Path("/dev/zone")
+
+        assert _is_in_a_zone(zone / "x", zone / "x", [zone])
+        assert not _is_in_a_zone(Path("/dev/fd/2"), Path("/dev/stderr"), [Path("/tmp")])
+
+    @pytest.mark.parametrize("name", ["/dev/stderr", "/dev/fd/2"])
+    def test_every_entry_point_refuses_a_descriptor_that_points_into_a_zone(
+        self, name: str, places: Places, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        captured = places.workspace / "captured"
+        real_resolve = Path.resolve
+
+        def descriptor_in_a_zone(self: Path, strict: bool = False) -> Path:
+            return captured if os.path.normpath(self) == name else real_resolve(self, strict=strict)
+
+        monkeypatch.setattr(Path, "resolve", descriptor_in_a_zone)
+        allowed = _get_allowed_paths(workspace_path=places.workspace)
+
+        assert not validate_command(f"echo hi 2>{name}", workspace_path=places.workspace).is_safe
+        assert not _is_path_allowed(name, allowed)
+        assert not _is_path_allowed("../" * 40 + name.lstrip("/"), allowed, places.workspace)
+        assert not validate_path(name, allowed_dirs=[places.workspace]).is_safe
 
 
 class TestWorkspaceBelowTheHomeDirectory:

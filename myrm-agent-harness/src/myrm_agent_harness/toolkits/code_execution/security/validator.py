@@ -125,6 +125,12 @@ def is_module_allowed(module_name: str) -> bool:
 # a redirect such as ``cmd > /dev/null 2>&1`` or ``cmd < /dev/null`` neither exposes nor changes anything.
 _DISCARD_DEVICE = Path("/dev/null")
 
+# Names under these roots can stand for an object of whichever process opens them: ``/dev/stderr`` is
+# ``/proc/self/fd/2`` and ``/proc/self/cwd`` is a working directory. Resolving one follows the descriptors of the
+# process that validates, not those of the command, so a test run that captures stderr into a file in /tmp would
+# find ``/dev/stderr`` inside the /tmp zone.
+_PROCESS_ROOTS = (Path("/dev"), Path("/proc"))
+
 
 def _get_allowed_paths(
     workspace_path: Path | None = None,
@@ -164,6 +170,12 @@ def _get_allowed_paths(
     return allowed
 
 
+def _is_process_alias(resolved: Path, spelled: Path) -> bool:
+    """Whether ``spelled`` is a name under /dev or /proc that ``resolved`` has left, such as ``/dev/stderr``."""
+    named = Path(os.path.abspath(spelled))
+    return any(named.is_relative_to(root) and not resolved.is_relative_to(root) for root in _PROCESS_ROOTS)
+
+
 def _is_inside(resolved: Path, allowed: Path, spelled: Path) -> bool:
     """Whether ``resolved``, where ``spelled`` leads, lies inside the ``allowed`` root.
 
@@ -178,6 +190,15 @@ def _is_inside(resolved: Path, allowed: Path, spelled: Path) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _is_in_a_zone(resolved: Path, spelled: Path, zones: list[Path]) -> bool:
+    """Whether the name ``spelled``, which resolves to ``resolved``, lies inside one of the ``zones``.
+
+    An alias of the validating process's own descriptors is inside no zone wherever it points, for the same
+    reason the discard device passes by name: the verdict is about the name the command uses.
+    """
+    return not _is_process_alias(resolved, spelled) and any(_is_inside(resolved, zone, spelled) for zone in zones)
 
 
 _GLOB_CHARACTERS = re.compile(r"[*?]")
@@ -203,6 +224,7 @@ def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None
     3. Absolute or .. path → must resolve inside an allowed directory. ``Path.resolve`` is non-strict,
        so paths that do not exist yet still resolve; comparing resolved forms (never a walked-up
        ancestor) is what keeps ``/evil/x`` out.
+    4. A name under /dev or /proc that resolves out of it (``/dev/stderr``) is inside no zone.
 
     A glob is judged by the directory in front of it. A relative path with ``..`` is resolved from *base*, the
     directory the command starts in (the process's own directory when None).
@@ -220,8 +242,8 @@ def _is_path_allowed(path_str: str, allowed_paths: list[Path], base: Path | None
         if not path.is_absolute() and ".." not in directory:
             return True
 
-        resolved = (path if base is None else base / path).resolve()
-        return any(_is_inside(resolved, allowed, path) for allowed in allowed_paths)
+        spelled = path if base is None else base / path
+        return _is_in_a_zone(spelled.resolve(), spelled, allowed_paths)
     except Exception:
         return False
 
@@ -395,9 +417,7 @@ def validate_path(
         return ValidationResult(is_safe=True)
 
     try:
-        abs_path = path_obj.resolve()
-
-        if any(_is_inside(abs_path, allowed, path_obj) for allowed in allowed_dirs):
+        if _is_in_a_zone(path_obj.resolve(), path_obj, allowed_dirs):
             return ValidationResult(is_safe=True)
     except (OSError, RuntimeError, ValueError) as e:
         return ValidationResult(
