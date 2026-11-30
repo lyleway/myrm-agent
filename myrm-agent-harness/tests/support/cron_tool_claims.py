@@ -303,5 +303,6 @@ async def webhook_receives_the_result_without_a_text_field(w: World) -> None:
     secure_request = "myrm_agent_harness.core.security.http.secure_fetch.secure_request"
     with patch(secure_request, new_callable=AsyncMock, return_value=SimpleNamespace(status_code=200, text="")) as post:
         await WebhookDelivery().deliver(job, JobResult(success=True, output="the report"))
+    assert post.await_args is not None
     payload = json.loads(post.await_args.kwargs["content"])
     assert payload["output"] == "the report" and "text" not in payload

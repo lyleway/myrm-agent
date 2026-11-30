@@ -38,6 +38,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 describe('useCronJobActions.handleTrigger', () => {
@@ -97,4 +98,24 @@ describe('useCronJobActions.handleTrigger', () => {
 
     expect(mocks.cronState.triggerJob).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('useCronJobActions.canResume', () => {
+  // The job columns hold UTC and the REST routes send an expiry without an offset (`2031-01-15T13:00:00`), which
+  // `new Date` reads in the viewer's zone: an hour ahead looks expired east of Greenwich and an hour behind looks
+  // current west of it, so the verdict is checked in three zones.
+  const canResumeWith = (expiresAt: string): boolean =>
+    renderHook(() => useCronJobActions({ ...JOB, status: 'paused', expires_at: expiresAt })).result.current.canResume;
+
+  it.each(['Asia/Shanghai', 'America/New_York', 'UTC'])(
+    'offers a paused task whose expiry is an hour ahead, and not one an hour behind, in %s',
+    (timeZone) => {
+      vi.stubEnv('TZ', timeZone);
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2031-01-15T12:00:00Z'));
+
+      expect(canResumeWith('2031-01-15T13:00:00')).toBe(true);
+      expect(canResumeWith('2031-01-15T11:00:00')).toBe(false);
+    },
+  );
 });

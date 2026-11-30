@@ -22,7 +22,7 @@ from myrm_agent_harness.agent.context_management.infra.evicted import (
 )
 from myrm_agent_harness.agent.context_management.infra.evicted.reader import count_lines_in_text
 from myrm_agent_harness.agent.meta_tools.file_ops.file_read_tool import create_file_read_tool
-from myrm_agent_harness.core.context_vars import chat_id_var, workspace_root_var
+from myrm_agent_harness.core.context_vars import chat_id_var, current_tool_call_id_var, workspace_root_var
 from myrm_agent_harness.toolkits.code_execution import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.base import reset_executor, set_executor
 from myrm_agent_harness.toolkits.code_execution.executors.local import LocalExecutor
@@ -167,7 +167,11 @@ async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted
 ) -> None:
     crawl([_doc(f"https://site{i}.test/page", _numbered_body(i, 600), f"Page {i}") for i in (1, 2, 3)])
 
-    result = await _fetch_full_content([f"https://site{i}.test/page" for i in (1, 2, 3)])
+    call_token = current_tool_call_id_var.set("call-3")
+    try:
+        result = await _fetch_full_content([f"https://site{i}.test/page" for i in (1, 2, 3)])
+    finally:
+        current_tool_call_id_var.reset(call_token)
 
     payload, outside = _split(result["content"])
     assert "Omitted sections (saved-file lines): " in outside
@@ -179,11 +183,13 @@ async def test_every_page_stays_visible_and_the_guide_sits_outside_the_untrusted
     assert "saved to sandbox storage" not in payload
     assert "file_read_tool" not in payload
 
-    # the stored copy is announced to the GUI, not carried in the result
+    # the stored copy is announced to the GUI, naming the call it came from, and is not carried in the result
     assert len(evicted_session) == 1
     evicted_ref, announced = evicted_session[0]
     stored = _stored_file(tmp_path, evicted_ref).read_text(encoding="utf-8")
     assert announced == {
+        "tool_name": "web_fetch_tool",
+        "tool_call_id": "call-3",
         "stored_chars": len(stored),
         "total_lines": count_lines_in_text(stored),
         "storage_truncated": False,

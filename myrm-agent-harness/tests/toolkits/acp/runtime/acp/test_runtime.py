@@ -48,6 +48,7 @@ def _fake_ctx(conn: MagicMock, process: MagicMock) -> MagicMock:
 def _live_process() -> MagicMock:
     proc = MagicMock()
     proc.returncode = None
+    proc.stdout.at_eof.return_value = False
     return proc
 
 

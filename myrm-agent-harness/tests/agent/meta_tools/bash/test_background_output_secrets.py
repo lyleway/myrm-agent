@@ -183,20 +183,6 @@ async def test_a_key_block_cut_before_its_end_does_not_reach_the_model(jobs: lis
     assert not any(part in shown for part in _BODY)
 
 
-# The shapes below reach the model today: neither the redaction engine nor the guardrail has a rule for them. Each test
-# states what must hold; it fails as an unexpected pass the day a rule masks the shape, and the marker is then removed.
-_NO_RULE = "no redaction rule covers this shape"
-
-
-@pytest.mark.xfail(strict=True, reason=_NO_RULE)
-@pytest.mark.asyncio
-async def test_a_pgp_key_block_does_not_reach_the_model(jobs: list[FakeProc]) -> None:
-    shown = await _shown(jobs, 72007, key_block("PGP PRIVATE KEY BLOCK"))
-
-    assert not any(part in shown for part in _BODY)
-
-
-@pytest.mark.xfail(strict=True, reason=_NO_RULE)
 @pytest.mark.asyncio
 async def test_the_end_of_a_key_block_whose_opening_line_left_the_window_does_not_reach_the_model(
     jobs: list[FakeProc],

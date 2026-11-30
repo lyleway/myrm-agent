@@ -1,6 +1,7 @@
-"""What must hold before an ACP agent takes a turn: the SDK is installed, and the agent is not older than the host speaks to.
+"""What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to.
 
 [INPUT]
+- toolkits.acp.runtime.windows_launch::resolve_launch, LaunchRefusedError (POS: The one step between a configured command and CreateProcess: where a bare command name is found on Windows, and what a batch file does to its arguments)
 - toolkits.acp.drivers.spec::DriverSpec (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.types::AcpError, AcpErrorCode (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - acp.schema::InitializeResponse (POS: ACP SDK; optional extra, imported for typing only)
@@ -8,12 +9,14 @@
 [OUTPUT]
 - StartRefusedError: a reason not to start the agent, as the error its turn ends with
 - require_acp_sdk: refuses a host without the optional ``acp`` extra
+- launch_argv: the argv that starts the agent (the file Windows runs for a bare command), or the refusal of a batch file that cannot be given its arguments
 - require_supported_version: refuses an agent older than the floor of its contract
 - said_version, version_key: the version an agent says in ``initialize``, and that text as a key that orders as SemVer
 
 [POS]
 The refusals that end a turn before the agent does any work. Each carries the structured error the turn ends with, so
 the caller reads a named failure instead of a traceback, and the host's guidance follows the error code.
+A command that is a Windows batch file is started with the arguments cmd.exe leaves alone, or not at all (``windows_launch``).
 The floor is the oldest version the real-binary tests run against; an agent that does not say its version is let through
 and noted, because refusing what cannot be told apart from a current agent would break a working install.
 """
@@ -24,9 +27,12 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
+from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from acp.schema import InitializeResponse
 
     from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec
@@ -56,6 +62,16 @@ def require_acp_sdk() -> None:
             raise
         msg = "The ACP SDK is not installed; install it with: pip install 'myrm-agent-harness[acp]'"
         raise StartRefusedError(AcpError(AcpErrorCode.BACKEND_NOT_FOUND, msg), "acp_sdk_missing") from exc
+
+
+def launch_argv(command: str, args: Sequence[str], env: Mapping[str, str]) -> list[str]:
+    """The argv that starts the agent, or the refusal to start it: a batch file cannot be given an argument as it is."""
+    try:
+        return resolve_launch(command, args, env)
+    except LaunchRefusedError as exc:
+        raise StartRefusedError(
+            AcpError(AcpErrorCode.PROCESS_CRASHED, str(exc), retryable=False), "launch_unsafe"
+        ) from exc
 
 
 def require_supported_version(response: InitializeResponse, driver: DriverSpec | None, name: str) -> None:

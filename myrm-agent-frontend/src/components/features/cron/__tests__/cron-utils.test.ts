@@ -1,11 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CRON_OVERDUE_THRESHOLD_MS,
   computeStats,
   connectorCategoryHintKey,
   connectorCategoryLabelKey,
   filterJobs,
+  formatNextRun,
   formatRelativeTime,
+  formatTime,
   formatTimeoutSeconds,
   isCronOverdue,
   isFailedRunStatus,
@@ -303,5 +305,51 @@ describe('pauseReasonLabelKey', () => {
     ['schedule_error', 'pausedScheduleError'],
   ] satisfies Array<[PauseReason, string]>)('words the pause reason %s with %s', (reason, labelKey) => {
     expect(pauseReasonLabelKey(reason)).toBe(labelKey);
+  });
+});
+
+// The job columns hold UTC and the REST routes send them without an offset (`2031-01-15T12:10:00`), which `new Date`
+// reads in the viewer's zone: hours off for anyone east or west of Greenwich, so each case runs in three zones.
+describe('timestamps the server sends without an offset', () => {
+  const ZONES = ['Asia/Shanghai', 'America/New_York', 'UTC'] as const;
+  const NOW = Date.parse('2031-01-15T12:00:00Z');
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(ZONES)('counts the time to the next run from the real instant in %s', (timeZone) => {
+    vi.stubEnv('TZ', timeZone);
+    const t = (key: string, values?: Record<string, string>): string => `${key}:${values?.value ?? ''}`;
+
+    expect(formatNextRun('2031-01-15T12:10:00', t)).toBe('timeMinutes:10');
+  });
+
+  it.each(ZONES)('judges a run an hour ahead as on time and one an hour behind as missed in %s', (timeZone) => {
+    vi.stubEnv('TZ', timeZone);
+
+    expect(isCronOverdue(makeJob({ next_run_at: '2031-01-15T13:00:00' }), NOW)).toBe(false);
+    expect(isCronOverdue(makeJob({ next_run_at: '2031-01-15T11:00:00' }), NOW)).toBe(true);
+  });
+
+  it.each(ZONES)('shows the real instant on the clock of the viewer in %s', (timeZone) => {
+    vi.stubEnv('TZ', timeZone);
+    const instant = new Date('2031-01-15T02:30:00Z');
+    const shown = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(instant);
+
+    expect(formatTime('2031-01-15T02:30:00', 'en-US')).toBe(shown);
+  });
+
+  it.each(ZONES)('counts the age of a timestamp from the real instant in %s', (timeZone) => {
+    vi.stubEnv('TZ', timeZone);
+    const t = (key: string, values?: Record<string, number>): string => `${key}:${values?.count ?? ''}`;
+
+    expect(formatRelativeTime('2031-01-15T09:00:00', t, 'en-US', NOW)).toBe('relativeDate.hoursAgo:3');
   });
 });

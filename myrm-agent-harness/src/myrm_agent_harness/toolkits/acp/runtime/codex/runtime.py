@@ -187,7 +187,7 @@ class CodexRuntime(BaseRuntime):
             return
         except ProcessLaunchError as exc:
             logger.warning("codex_launch_failed name=%s", self._name)
-            yield _event(session_id, AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(exc)))
+            yield _event(session_id, exc.error())
             return
         except AppServerStartError as exc:
             yield _event(session_id, AcpError(AcpErrorCode.PROCESS_CRASHED, str(exc), retryable=exc.retryable))

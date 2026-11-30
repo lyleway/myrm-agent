@@ -3,7 +3,7 @@
 
 [OUTPUT]
 - _xml_part / _xml_metadata / _xml_error: the three `<mentioned_file>` fragment shapes
-- _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit
+- _xml_omitted: the `<omitted_references>` fragment naming the references a message carried past its limit and telling the model to report them as unread
 - _format_size / _can_inline: the inline budget every reference handler shares
 - _MENTION_MAX_INLINE_BYTES / _MENTION_MAX_TOTAL_BYTES / _MENTION_OMITTED_LABELS_SHOWN
 
@@ -47,4 +47,9 @@ def _xml_error(path: str, message: str) -> str:
 
 def _xml_omitted(limit: int, labels: list[str]) -> str:
     shown = "\n".join(escape(label) for label in labels[:_MENTION_OMITTED_LABELS_SHOWN])
-    return f'<omitted_references limit="{limit}" omitted="{len(labels)}">\n{shown}\n</omitted_references>'
+    # The model reads the block as data: given only the names it rarely says that those references went unread.
+    notice = (
+        f"These references were not read because a message carries at most {limit}. "
+        "Tell the user which of them were skipped and do not answer as if they had been included."
+    )
+    return f'<omitted_references limit="{limit}" omitted="{len(labels)}">\n{notice}\n{shown}\n</omitted_references>'

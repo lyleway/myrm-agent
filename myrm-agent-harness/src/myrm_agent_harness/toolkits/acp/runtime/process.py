@@ -7,16 +7,20 @@ closes) sends the SIGKILL at once, so a stopped run never leaves an agent behind
 
 [INPUT]
 - psutil (POS: lists the processes a stopped agent started, including those that left its process group)
+- toolkits.acp.runtime.windows_launch::resolve_launch, LaunchRefusedError (POS: The one step between a configured command and CreateProcess: where a bare command name is found on Windows, and what a batch file does to its arguments)
+- toolkits.acp.types::AcpError, AcpErrorCode (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - utils.os_compat::IS_WIN, get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
 
 [OUTPUT]
 - ManagedProcess: a running agent process with ``start_prompt`` / ``send``, ``lines``, ``wait``, ``terminate`` and the facts a run is judged by
-- ProcessLaunchError: the agent executable does not exist
+- ProcessLaunchError: no process was started because the agent executable does not exist; ``error()`` is the error a turn ends with
+- UnsafeLaunchError: no process was started because a batch file cannot be given its arguments as they are
 - spawn_managed_process: async context manager that spawns a ManagedProcess and stops it on exit
 
 [POS]
 Process ownership of every runtime that starts an agent: CliRuntime (one process per turn, fed one prompt) and
 CodexRuntime (one resident process, driven line by line). Knows nothing about the agent's output format or sessions.
+The command is resolved to the file Windows runs before it is spawned, so ``gemini`` finds the ``gemini.cmd`` npm wrote.
 Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
 starts each MCP server in a group of its own, which a group signal does not reach).
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
@@ -36,6 +40,8 @@ from contextlib import asynccontextmanager
 
 import psutil
 
+from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
 from myrm_agent_harness.utils.os_compat import IS_WIN, get_process_group_kwargs, kill_process_group
 
 logger = logging.getLogger(__name__)
@@ -87,6 +93,18 @@ def _signal_strays(strays: Sequence[psutil.Process], sig: int) -> None:
 
 class ProcessLaunchError(Exception):
     """The agent executable does not exist, so no process was started."""
+
+    def error(self) -> AcpError:
+        """What the turn ends with: guidance to install the agent follows this code."""
+        return AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(self))
+
+
+class UnsafeLaunchError(ProcessLaunchError):
+    """A batch file cannot be given its arguments as they are, so no process was started."""
+
+    def error(self) -> AcpError:
+        """A refusal the person can act on, not a missing install: its text is shown as it is."""
+        return AcpError(AcpErrorCode.PROCESS_CRASHED, str(self), retryable=False)
 
 
 class ManagedProcess:
@@ -277,8 +295,12 @@ async def spawn_managed_process(
     if interactive and stdin_text is not None:
         raise ValueError("An interactive process takes no initial stdin text")
     try:
+        argv = resolve_launch(args[0], args[1:], env)
+    except LaunchRefusedError as exc:
+        raise UnsafeLaunchError(str(exc)) from exc
+    try:
         process = await asyncio.create_subprocess_exec(
-            *args,
+            *argv,
             stdin=asyncio.subprocess.PIPE if interactive or stdin_text is not None else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

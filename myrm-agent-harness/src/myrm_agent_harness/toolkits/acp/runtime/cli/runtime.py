@@ -8,7 +8,7 @@ it is stored the moment the CLI announces it and replayed through the CLI's resu
 - core.security.redact::command_preview (POS: masked, cut command for a log line)
 - toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig (POS: The MCP servers a host hands a delegated agent)
-- toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- toolkits.acp.types::BackendCapabilities, CliSessionRecord, CliSessionStore, ContinuityStatus, StopReason, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
 - toolkits.acp.runtime.cli.permission_bridge::PermissionBridge (POS: Loopback MCP endpoint through which Claude Code puts its permission prompts to the host)
@@ -55,8 +55,6 @@ from myrm_agent_harness.toolkits.acp.runtime.process import ManagedProcess, Proc
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
 from myrm_agent_harness.toolkits.acp.types import (
-    AcpError,
-    AcpErrorCode,
     BackendCapabilities,
     BackendStatus,
     CliSessionRecord,
@@ -226,11 +224,7 @@ class CliRuntime(BaseRuntime):
                         yield event
         except ProcessLaunchError as exc:
             logger.warning("cli_launch_failed name=%s command=%s", self._name, command_preview(args[0], 200))
-            yield create_event(
-                RuntimeEventType.ERROR,
-                session_id,
-                error=AcpError(AcpErrorCode.BACKEND_NOT_FOUND, str(exc)),
-            )
+            yield create_event(RuntimeEventType.ERROR, session_id, error=exc.error())
             return
 
         for event in attempt.closing_events(session_id, self._name):

@@ -44,8 +44,8 @@ def _permission_denied(stderr: str) -> bool:
 def _launchable(argv: list[str]) -> bool:
     """Whether a process can be started with *argv*.
 
-    Python refuses the launch before the script runs when a string holds a NUL (it ends a C string) or a lone
-    surrogate (it has no bytes), so a script that was never started delivered nothing.
+    Python refuses the launch before the script runs for a NUL (it ends a C string) and for a surrogate that stands for
+    no byte (all but U+DC80 to U+DCFF, which stand for raw bytes), so a script that never started delivered nothing.
     """
     try:
         return not any(b"\0" in os.fsencode(argument) for argument in argv)
