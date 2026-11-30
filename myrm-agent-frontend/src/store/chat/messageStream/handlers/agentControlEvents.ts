@@ -61,9 +61,6 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
     });
 
     actions.setLoading(false);
-    if (H.isStreamForOpenChat(ctx.state)) {
-      H.usePlanStore.getState().clearActivePlan();
-    }
     H.releaseInspectorControls(H.resolveStreamChatId(ctx.state));
     return done(ctx);
   }
@@ -92,9 +89,6 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
     actions.setLoading(false);
     // Release the processing lock on cancellation
     H.useToolApprovalStore.getState().unmarkProcessing(data.messageId);
-    if (H.isStreamForOpenChat(ctx.state)) {
-      H.usePlanStore.getState().clearActivePlan();
-    }
     H.releaseInspectorControls(H.resolveStreamChatId(ctx.state));
     return done(ctx);
   }

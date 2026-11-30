@@ -33,13 +33,11 @@ vi.mock('../handlerDeps', () => ({
   }),
   useChatStore: { getState: vi.fn(() => ({ chatId: 'chat-a', setWorkspaceDir: vi.fn() })) },
   useConfigStore: { getState: () => ({ enableCompletionSound: false, enableWebNotifications: false }) },
-  usePlanStore: { getState: () => ({ clearActivePlan: vi.fn() }) },
   useToolApprovalStore: { getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })) },
   playCompletionSound: vi.fn(() => false),
   dispatchPetSurfaceAwayCompletion: vi.fn(),
   releaseInspectorControls: vi.fn(),
   resolveStreamChatId: (state: { chatId?: string }) => state.chatId?.trim() ?? '',
-  isStreamForOpenChat: (state: { chatId?: string }) => (state.chatId?.trim() ?? '') === 'chat-a',
 }));
 
 import { useGoalStore } from '@/store/chat/goals/useGoalStore';

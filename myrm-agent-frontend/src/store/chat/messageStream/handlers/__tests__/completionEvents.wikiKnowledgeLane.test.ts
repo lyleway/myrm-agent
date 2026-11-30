@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mockClearActivePlan = vi.fn();
-
 vi.mock('@/lib/progression/tryMarkMilestone', () => ({
   tryMarkMilestone: vi.fn(),
 }));
@@ -29,7 +27,6 @@ vi.mock('../handlerDeps', () => ({
   ),
   normalizeGoalState: vi.fn(),
   releaseInspectorControls: vi.fn(),
-  isStreamForOpenChat: vi.fn(() => true),
   resolveStreamChatId: (state: { chatId?: string; messages?: Array<{ chatId?: string }> }) =>
     state.chatId?.trim() || state.messages?.[0]?.chatId?.trim() || '',
   useChatStore: {
@@ -38,7 +35,6 @@ vi.mock('../handlerDeps', () => ({
   useConfigStore: {
     getState: () => ({ enableCompletionSound: false, enableWebNotifications: false }),
   },
-  usePlanStore: { getState: () => ({ clearActivePlan: mockClearActivePlan }) },
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: vi.fn() })),
   },
@@ -58,7 +54,6 @@ type TestState = {
 describe('completionEvents wiki knowledge lane metadata', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    mockClearActivePlan.mockReset();
   });
 
   it('stores execution_lane and wiki metrics on MESSAGE_END', async () => {

@@ -223,11 +223,7 @@ export const getStepTitle = (
   tHumanize?: HumanizeTranslateFn,
   serverName?: McpServerNameResolver,
 ): string => {
-  const { step_key, tool_name, is_plan, items } = step;
-
-  if (is_plan && items && isTextItems(items) && items.length > 0) {
-    return items[0].text;
-  }
+  const { step_key, tool_name, items } = step;
 
   // ``ptc_notify:<category>`` inline activity cards render their most recent
   // notify message as title; category becomes a sub-label badge if present.

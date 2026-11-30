@@ -38,6 +38,7 @@ import weakref
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
+from .auth_state import MCPAuthState
 from .connection_pool_types import (
     ConnectionMetrics,
     ConnectionStatus,
@@ -45,6 +46,7 @@ from .connection_pool_types import (
     MCPServerState,
     MCPStartupBackoff,
 )
+from .connection_status import describe_server_runtime
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -75,6 +77,7 @@ class MCPConnectionManager:
         self._spawn_semaphore: asyncio.Semaphore | None = None
         self._create_lock_loop: asyncio.AbstractEventLoop | None = None
         self._backoff = MCPStartupBackoff()
+        self._auth_states: dict[str, MCPAuthState] = {}
         logger.info("[MCPConnectionManager] Initialized")
 
     def _sync_loop_primitives(self) -> None:
@@ -125,6 +128,27 @@ class MCPConnectionManager:
                     cls._instance = cls()
                     await cls._instance.start()
         return cls._instance
+
+    @classmethod
+    def peek_instance(cls) -> MCPConnectionManager | None:
+        """Return the global singleton if one exists, without creating it (status reads must not start a pool)."""
+        return cls._instance
+
+    def auth_state_for(self, server_name: str) -> MCPAuthState:
+        """The refusal state every session of *server_name* shares, kept after the session that met a refusal is gone."""
+        state = self._auth_states.get(server_name)
+        if state is None:
+            state = self._auth_states[server_name] = MCPAuthState(server_name)
+        return state
+
+    def needs_authorization(self, server_name: str) -> bool:
+        """True while the server's latest response refused our credentials, whether or not a session is alive."""
+        state = self._auth_states.get(server_name)
+        return state is not None and state.required
+
+    def servers_needing_authorization(self) -> list[str]:
+        """Names of every server whose latest response refused our credentials."""
+        return [name for name, state in self._auth_states.items() if state.required]
 
     async def start(self) -> None:
         """Start the background TTL cleanup loop."""
@@ -290,6 +314,7 @@ class MCPConnectionManager:
                 oversized_result_handler=getattr(cfg, "oversized_result_handler", None),
                 elicitation_handler=getattr(cfg, "elicitation_handler", None),
                 actor_resolver=self._make_actor_resolver(config, cfg.name),
+                auth_state=self.auth_state_for(cfg.name),
             )
             await actor.start()
             spawned_actors.append(actor)
@@ -358,7 +383,7 @@ class MCPConnectionManager:
             logger.info("[MCPConnectionManager] Cleaned %d expired connections", len(expired))
 
     async def close_all(self) -> None:
-        """Close every pooled connection and reset backoff state."""
+        """Close every pooled connection and reset backoff and refusal state."""
         logger.info(
             "[MCPConnectionManager] Closing all connections (%d total)",
             len(self._connections),
@@ -369,17 +394,27 @@ class MCPConnectionManager:
         )
         self._connections.clear()
         self._backoff.clear_all()
+        self._auth_states.clear()
 
-    def refresh_server_auth(self, server_name: str, new_headers: dict[str, str]) -> bool:
-        """Hot-update auth headers for a named server and reset any startup backoff."""
+    def refresh_server_auth(self, server_name: str) -> bool:
+        """The credentials of *server_name* changed: forget its refusal and startup cooldown and reconnect its sessions.
+
+        Returns whether a live session was asked to reconnect. A server without one is not connected here; its next
+        connection takes the new credentials from the auth provider.
+        """
         self._backoff.clear_server(server_name)
-        updated = False
+        state = self._auth_states.get(server_name)
+        if state is not None:
+            state.reset()
+        reconnecting = False
         for conn in self._connections.values():
-            if conn.status != ConnectionStatus.CLOSED and conn.refresh_server_auth(server_name, new_headers):
-                updated = True
-        if updated:
-            logger.info("[MCPConnectionManager] Auth headers refreshed for server '%s'", server_name)
-        return updated
+            if conn.status != ConnectionStatus.CLOSED and conn.refresh_server_auth(server_name):
+                reconnecting = True
+        if reconnecting:
+            logger.info(
+                "[MCPConnectionManager] Reconnecting sessions of server '%s' after its credentials changed", server_name
+            )
+        return reconnecting
 
     def get_stats(self) -> dict[str, object]:
         """Return pool-wide statistics for observability."""
@@ -395,46 +430,12 @@ class MCPConnectionManager:
 
         Returns standard MCPServerState and execution metrics.
         """
-        for conn in self._connections.values():
-            if conn.status == ConnectionStatus.CLOSED:
-                continue
-            actor = conn._resolve_actor(server_name)
-            if actor is not None:
-                state = conn.get_server_state(server_name)
-                return {
-                    "server_name": server_name,
-                    "state": state.value,
-                    "healthy": actor.is_healthy(),
-                    "tool_count": len(actor.tools),
-                    "use_count": conn.metrics.use_count,
-                    "error_count": conn.metrics.error_count,
-                    "total_tokens_consumed": conn.metrics.total_tokens_consumed,
-                    "last_used": conn.metrics.last_used,
-                    "last_error": conn.metrics.last_error,
-                }
-
-        for entry in self._backoff._entries.values():
-            if server_name in entry.server_names:
-                remaining = max(0.0, entry.cooldown_until - time.monotonic())
-                if remaining > 0:
-                    return {
-                        "server_name": server_name,
-                        "state": MCPServerState.ERROR.value,
-                        "healthy": False,
-                        "tool_count": 0,
-                        "cooldown_remaining_seconds": round(remaining, 1),
-                        "last_error": entry.last_error,
-                    }
-
-        return {
-            "server_name": server_name,
-            "state": MCPServerState.OFFLINE.value,
-            "healthy": False,
-            "tool_count": 0,
-            "use_count": 0,
-            "error_count": 0,
-            "total_tokens_consumed": 0,
-        }
+        return describe_server_runtime(
+            self._connections.values(),
+            self._backoff,
+            server_name,
+            auth_required=self.needs_authorization(server_name),
+        )
 
     def __repr__(self) -> str:
         return f"<MCPConnectionManager connections={len(self._connections)} started={self._started}>"

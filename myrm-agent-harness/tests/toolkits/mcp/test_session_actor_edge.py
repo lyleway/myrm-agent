@@ -19,7 +19,7 @@ import pytest
 from myrm_agent_harness.toolkits.mcp.session_actor import MCPSessionActor
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 
 class _FakeTool:
@@ -67,8 +67,14 @@ def _install_fake_client(init_calls: list[int], tools: list[_FakeTool]) -> tuple
     return client_cls, convert
 
 
+async def _until(predicate: Callable[[], bool]) -> None:
+    while not predicate():
+        await asyncio.sleep(0.005)
+
+
 @contextlib.contextmanager
-def _patched(client_cls: MagicMock, convert: MagicMock) -> Iterator[None]:
+def _patched(client_cls: MagicMock, convert: MagicMock) -> Iterator[MagicMock]:
+    """Patch the SDK session, tool conversion and transport; yield the mock that builds the transport target."""
     fake_target = MagicMock()
     fake_target.__aenter__ = AsyncMock(return_value=(MagicMock(), MagicMock()))
     fake_target.__aexit__ = AsyncMock(return_value=False)
@@ -78,7 +84,7 @@ def _patched(client_cls: MagicMock, convert: MagicMock) -> Iterator[None]:
             MCPSessionActor,
             "_build_client_target",
             return_value=fake_target,
-        ),
+        ) as build_target,
         patch(
             "myrm_agent_harness.toolkits.mcp.tool_converter.convert_mcp_tools",
             convert,
@@ -88,13 +94,93 @@ def _patched(client_cls: MagicMock, convert: MagicMock) -> Iterator[None]:
             staticmethod(lambda tools, *a, **k: tools),
         ),
     ):
-        yield
+        yield build_target
 
 
-def test_update_auth_headers_merges_new_headers() -> None:
-    actor = MCPSessionActor("srv", {"transport": "stdio", "headers": {"a": "1"}})
-    actor.update_auth_headers({"b": "2"})
-    assert actor._connection["headers"] == {"a": "1", "b": "2"}
+def test_request_reconnect_forgets_a_standing_refusal() -> None:
+    actor = MCPSessionActor("srv", {"transport": "stdio"})
+    actor.auth_state.observe(401)
+
+    actor.request_reconnect()
+
+    assert not actor.auth_state.required
+
+
+@pytest.mark.asyncio
+async def test_request_reconnect_lets_the_call_in_flight_finish_before_reconnecting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import myrm_agent_harness.toolkits.mcp.session_actor as sa
+
+    monkeypatch.setattr(sa, "_RECONNECT_BACKOFF_BASE", 0.01)
+    release = asyncio.Event()
+
+    class _SlowTool(_FakeTool):
+        async def ainvoke(self, params: dict[str, object]) -> object:
+            self.invocations.append(params)
+            await release.wait()
+            return "finished"
+
+    slow = _SlowTool("alpha")
+    init_calls: list[int] = []
+    client_cls, convert = _install_fake_client(init_calls, [slow])
+    actor = MCPSessionActor("srv", {"transport": "stdio"})
+    with _patched(client_cls, convert):
+        await actor.start()
+        try:
+            call = asyncio.ensure_future(actor.call("alpha", {}))
+            await asyncio.wait_for(_until(lambda: bool(slow.invocations)), timeout=5.0)
+
+            actor.request_reconnect()
+            await asyncio.sleep(0.1)
+            assert init_calls == [1], "the session must not be torn down under a call in flight"
+
+            release.set()
+            assert await asyncio.wait_for(call, timeout=5.0) == "finished"
+            await asyncio.wait_for(_until(lambda: init_calls == [1, 2]), timeout=5.0)
+            assert actor.is_healthy() is True
+        finally:
+            await actor.close()
+
+
+@pytest.mark.asyncio
+async def test_request_reconnect_reconnects_with_the_credentials_the_provider_gives_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import myrm_agent_harness.toolkits.mcp.session_actor as sa
+
+    monkeypatch.setattr(sa, "_RECONNECT_BACKOFF_BASE", 0.01)
+    credential = {"Authorization": "Bearer old"}
+    provider = MagicMock()
+    provider.get_auth_headers = AsyncMock(side_effect=lambda *_: dict(credential))
+    connection: dict[str, object] = {
+        "transport": "streamable_http",
+        "url": "http://x/mcp",
+        "headers": dict(credential),
+    }
+    init_calls: list[int] = []
+    client_cls, convert = _install_fake_client(init_calls, [_FakeTool("alpha")])
+    actor = MCPSessionActor("srv", connection, auth_provider=provider)
+    with _patched(client_cls, convert) as build_target:
+        presented: list[object] = []
+        fake_target = build_target.return_value
+
+        def record_headers(conn: dict[str, object]) -> object:
+            headers = conn["headers"]
+            assert isinstance(headers, dict)
+            presented.append(headers["Authorization"])
+            return fake_target
+
+        build_target.side_effect = record_headers
+        await actor.start()
+        try:
+            credential["Authorization"] = "Bearer new"
+            actor.request_reconnect()
+            await asyncio.wait_for(_until(lambda: init_calls == [1, 2]), timeout=5.0)
+
+            assert presented == ["Bearer old", "Bearer new"]
+        finally:
+            await actor.close()
 
 
 @pytest.mark.asyncio
@@ -149,13 +235,18 @@ def test_build_client_target_streamable_http_with_headers() -> None:
         assert actor._http_client is http_client
 
 
-def test_build_client_target_streamable_http_plain() -> None:
+@pytest.mark.asyncio
+async def test_build_client_target_streamable_http_plain_still_observes_responses() -> None:
+    """Even without headers the actor owns the HTTP client, so its auth state sees every response."""
     with patch("mcp.client.streamable_http.streamable_http_client") as streamable_client:
         actor = MCPSessionActor("srv", {"transport": "streamable_http"})
         target = actor._build_client_target({"transport": "streamable_http", "url": "http://x"})
         assert target is streamable_client.return_value
-        streamable_client.assert_called_once_with("http://x")
-        assert actor._http_client is None
+        http_client = actor._http_client
+        assert http_client is not None
+        streamable_client.assert_called_once_with("http://x", http_client=http_client)
+        assert actor.auth_state.on_response in http_client.event_hooks["response"]
+        await actor.close()
 
 
 def test_build_client_target_stdio() -> None:

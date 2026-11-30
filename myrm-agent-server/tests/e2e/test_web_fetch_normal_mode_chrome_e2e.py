@@ -1,11 +1,13 @@
-"""Chrome E2E: web_fetch normal-mode settings card (Lane-B) and live agent web_fetch_tool turn (Lane-C)."""
+"""Chrome E2E (Lane-B): web_fetch normal-mode settings card.
+
+The live agent turn that reads a page through web_fetch_tool is ``test_web_fetch_live_turn_chrome_e2e.py``.
+"""
 
 from __future__ import annotations
 
 import json
 import sys
 import time
-import uuid
 from pathlib import Path
 
 import pytest
@@ -18,31 +20,15 @@ from cdp_chat.support import (  # noqa: E402
     fetch_config_value,
     get_e2e_api_url,
     put_config_value,
-    snapshot_backend_log_offset,
     wait_e2e_provider_ready,
 )
 
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
-    ChromeMcpClient,
-    McpPage,
     _warm_ui_parallel_wait_sec,
     dismiss_blocking_modals,
-    get_e2e_ui_url,
-    http_json,
     open_settings_subroute,
-    prepare_e2e_ui_session,
     wait_for_state,
     warm_ui_route,
-)
-from tests.support.chrome_skill_hooks_composer import drive_chat_turn  # noqa: E402
-from tests.support.chrome_skill_hooks_live_e2e import SkillChat  # noqa: E402
-from tests.support.chrome_skill_hooks_observe import completed_assistant_replies, stored_messages  # noqa: E402
-from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
-from tests.support.e2e_runtime_guard import E2EResourceLedger  # noqa: E402
-
-_LIVE_FETCH_PROMPT = (
-    "请务必调用 web_fetch_tool 读取 https://example.com/ 的页面标题与正文，"
-    "并用中文一句话总结页面内容（回复中请保留原文标题 Example Domain）。"
 )
 
 _EXPAND_AND_EXERCISE_CARD_JS = """(() => {
@@ -108,11 +94,6 @@ _EXPAND_AND_EXERCISE_CARD_JS = """(() => {
   };
 })()"""
 
-_AGENT_BOUND_JS = """((agentId) => {
-  const bound = window.__myrmChatStore?.getState?.()?.agentConfig?.agentId ?? null;
-  return { ready: bound === agentId, bound };
-})"""
-
 
 def _wait_web_fetch_escalation_persisted(api_base: str, *, timeout_sec: float = 20.0) -> dict[str, object]:
     """Wait until debounced ConfigSyncManager writes all edited fields to the backend DB."""
@@ -133,37 +114,6 @@ def _wait_web_fetch_escalation_persisted(api_base: str, *, timeout_sec: float = 
             return val
         time.sleep(0.5)
     raise AssertionError(f"webFetchEscalation did not persist expected fields within {timeout_sec}s; last={last_val!r}")
-
-
-def _completed_web_fetch_steps(chat_id: str, api_url: str) -> list[str]:
-    steps: list[str] = []
-    for message in stored_messages(chat_id, api_url):
-        if message.get("role") != "assistant":
-            continue
-        metadata = message.get("metadata")
-        if not isinstance(metadata, dict) or metadata.get("completionStatus") != "complete":
-            continue
-        recorded = metadata.get("progressSteps")
-        if not isinstance(recorded, list):
-            continue
-        for step in recorded:
-            key = step.get("step_key") if isinstance(step, dict) else None
-            if isinstance(key, str) and "web_fetch" in key and not key.endswith("_error"):
-                steps.append(key)
-    return steps
-
-
-def _wait_live_web_fetch_turn(chat_id: str, api_url: str, *, timeout_sec: float) -> tuple[list[str], str]:
-    deadline = time.monotonic() + timeout_sec
-    while time.monotonic() < deadline:
-        steps = _completed_web_fetch_steps(chat_id, api_url)
-        replies = completed_assistant_replies(stored_messages(chat_id, api_url))
-        if steps and replies:
-            return steps, replies[-1]
-        time.sleep(2.0)
-    raise AssertionError(
-        f"no completed web_fetch_tool turn within {timeout_sec}s; messages={stored_messages(chat_id, api_url)!r}"
-    )
 
 
 @pytest.mark.chrome_e2e(
@@ -219,88 +169,6 @@ def test_web_fetch_escalation_card_ui_and_persistence() -> None:
     finally:
         if backup:
             put_config_value("webFetchEscalation", backup, api_url=api_base)
-
-
-@pytest.mark.chrome_e2e(
-    execution_mode="PRIVATE",
-    access_scope="NAMESPACE_WRITE",
-    workload="LIVE",
-    private_reason="live_shpoib",
-)
-@pytest.mark.e2e_search_policy("empty")
-@pytest.mark.integration
-@pytest.mark.timeout(600)
-def test_web_fetch_live_agent_turn_reads_real_page(
-    tmp_path: Path,
-    e2e_resource_ledger: E2EResourceLedger,
-) -> None:
-    """Lane-C: real LLM in WebUI invokes web_fetch_tool against https://example.com/ and summarizes it."""
-    api_url = get_e2e_api_url()
-    ui_url = get_e2e_ui_url()
-    prepare_e2e_ui_session(api_url)
-    seed_live_e2e_providers(api_url)
-    if not wait_e2e_provider_ready(timeout_sec=90.0):
-        pytest.fail("Provider not ready — run ./myrm-dev ready --chrome")
-
-    suffix = uuid.uuid4().hex[:8]
-    created = http_json(
-        "POST",
-        f"{api_url}/api/v1/user-agents",
-        body={
-            "name": f"WebFetch Lane-C E2E {suffix}",
-            "description": "Lane-C probe: agent fetches a live URL via web_fetch_tool",
-            "system_prompt": "You are a helpful assistant. Always use web_fetch_tool when asked to fetch a URL.",
-            "skill_ids": [],
-            "mcp_ids": [],
-            "enabled_builtin_tools": [],
-        },
-    )
-    assert isinstance(created, dict), created
-    created_data = created.get("data")
-    agent_id = created_data.get("id") if isinstance(created_data, dict) else created.get("id")
-    assert isinstance(agent_id, str) and agent_id, created
-    e2e_resource_ledger.register("agent", agent_id)
-
-    chat_id = f"e2ewf{suffix}"
-    created_chat = http_json(
-        "POST",
-        f"{api_url}/api/v1/chats/",
-        body={
-            "chat_id": chat_id,
-            "title": "WebFetch Lane-C E2E",
-            "agent_id": agent_id,
-            "action_mode": "agent",
-            "messages": [],
-        },
-    )
-    assert isinstance(created_chat, dict) and created_chat.get("success") is True, created_chat
-    e2e_resource_ledger.register("chat", chat_id)
-
-    probe = SkillChat(
-        skill_name="web-fetch-live",
-        agent_id=agent_id,
-        chat_id=chat_id,
-        out=tmp_path,
-        log_offset=snapshot_backend_log_offset(api_url),
-    )
-    chat_url = f"{ui_url.rstrip('/')}{probe.ui_path}"
-
-    def agent_bound(client: ChromeMcpClient, page: McpPage) -> None:
-        applied = wait_for_state(
-            client,
-            page,
-            f"({_AGENT_BOUND_JS})({json.dumps(agent_id)})",
-            timeout_sec=90.0,
-            page_url=chat_url,
-        )
-        assert applied.get("ready") is True, applied
-
-    drive_chat_turn(ui_url, probe, _LIVE_FETCH_PROMPT, invoke_skill=False, before_send=agent_bound)
-
-    steps, reply = _wait_live_web_fetch_turn(chat_id, api_url, timeout_sec=300.0)
-    print(f"E2E_WEB_FETCH_STEPS[{chat_id}]: {steps}", flush=True)
-    print(f"E2E_WEB_FETCH_REPLY[{chat_id}]: {reply[:400]}", flush=True)
-    assert "example domain" in reply.lower(), f"expected Example Domain in reply, got: {reply!r}"
 
 
 _TRIGGER_CUSTOM_BASE_VERIFY_JS = """(() => {

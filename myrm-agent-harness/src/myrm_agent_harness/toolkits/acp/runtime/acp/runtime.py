@@ -9,7 +9,8 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - toolkits.acp.drivers::resolve_acp_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
-- toolkits.acp.runtime._base::KEEPALIVE_SECONDS, BaseRuntime, build_safe_env, working_status (POS: Base class for RuntimeBackend implementations.)
+- toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
+- toolkits.acp.runtime.acp.ask_mode::hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
@@ -29,6 +30,8 @@ The host's policy answers every permission request the agent makes, so a known a
 entry args (the flag that makes it ask the host included) and without the configured flags that let it skip asking
 (``--yolo``, ``--approval-mode``). In ``safe`` mode a session that the agent reports in a mode that never asks is put
 back in the mode that asks, or the turn is refused: the agent's own report is the only authority on what it will do.
+The mode that asks is the contract's, or the config's ``ask_mode`` for an agent outside the contract; an agent with
+neither, and one that reports no mode, cannot be held to ``safe`` and is refused too (``ask_mode``).
 A cancel answers the permission requests still waiting as cancelled, so the agent can end its prompt.
 A refused login (JSON-RPC ``auth_required``) ends the turn as ``AUTH_FAILED`` with the agent's own words.
 A silent agent (one long tool call) is reported as still working at a fixed interval, as ``CliRuntime`` does, and a
@@ -62,6 +65,7 @@ from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_
 from myrm_agent_harness.toolkits.acp.drivers import command_driver, resolve_acp_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
+from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_to_ask_mode
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt
@@ -354,33 +358,21 @@ class AcpRuntime(BaseRuntime):
             msg = "Cannot open a session: connection not established"
             raise RuntimeError(msg)
         opened = await self._sessions.open(self._conn, session_id, self._agent, mcp_servers, roots)
-        await self._require_ask_mode(opened)
+        await self._require_ask_mode(self._conn, opened)
         return opened
 
-    async def _require_ask_mode(self, opened: OpenedSession) -> None:
-        """In ``safe`` mode, put a session that never asks back in the mode that asks, or refuse to run it.
+    async def _require_ask_mode(self, conn: ClientSideConnection, opened: OpenedSession) -> None:
+        """In ``safe`` mode, hold a session the agent has just opened to the mode in which it asks the host, or refuse to run it.
 
-        The launch args ask for the mode in which the agent puts its actions to the host, but the agent's own settings
-        or a trust rule can still leave the session in one that acts without asking, and the agent's own report is
-        the only authority on what it will do.
+        A session the running agent already held was held to it when it was opened.
         """
+        if self._config.permission_mode != "safe" or opened.reported is None:
+            return
         profile = command_driver(self._config.command)
-        expected = profile.acp_ask_mode if profile is not None else None
-        modes = opened.modes
-        if self._config.permission_mode != "safe" or expected is None or modes is None:
-            return
-        if modes.current_mode_id == expected:
-            return
-        problem = (
-            f"Agent '{self._name}' reports session mode '{modes.current_mode_id}', in which it need not ask the host"
-        )
-        if self._conn is None or expected not in {mode.id for mode in modes.available_modes}:
-            await self._refuse_session(f"{problem}, and offers no mode '{expected}' to leave it for")
-        try:
-            await self._conn.set_session_mode(session_id=opened.agent_session_id, mode_id=expected)
-        except Exception as exc:
-            await self._refuse_session(f"{problem}, and could not be put in '{expected}': {exc}")
-        logger.warning("acp_session_mode_reset name=%s from=%s to=%s", self._name, modes.current_mode_id, expected)
+        expected = profile.acp_ask_mode if profile is not None else self._config.ask_mode
+        problem = await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected, self._name)
+        if problem is not None:
+            await self._refuse_session(problem)
 
     async def _refuse_session(self, reason: str) -> NoReturn:
         """End the agent whose session cannot be run safely, so no later turn finds it half set up, and fail the turn."""
@@ -388,6 +380,11 @@ class AcpRuntime(BaseRuntime):
         raise RuntimeError(reason)
 
     def _classify_failure(self, exc: Exception) -> AcpError | None:
+        if isinstance(exc, ConnectionError):
+            # The SDK fails the request in flight this way when the agent's stdio closes under it: the process is gone,
+            # and the next turn starts it again (``is_alive`` is false), as it does for a CLI or app server that crashed.
+            message = f"Agent '{self._name}' stopped while it was working: {exc}"
+            return AcpError(AcpErrorCode.PROCESS_CRASHED, message, retryable=True)
         try:
             from acp import RequestError
         except ImportError:

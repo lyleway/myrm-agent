@@ -165,7 +165,6 @@ export interface TasksStepsStreamEvent extends BaseAgentEvent {
   type: typeof AgentEventType.TASKS_STEPS;
   step_key: string;
   parent_step_key?: string;
-  is_plan?: boolean;
   tool_name?: string;
   tool_call_id?: string;
   agent_instance?: string;

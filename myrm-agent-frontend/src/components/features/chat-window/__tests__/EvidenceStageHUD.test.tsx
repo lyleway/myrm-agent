@@ -23,11 +23,6 @@ describe('EvidenceStageHUD Component', () => {
   it('renders all four stages (prepared, executing, observed, verified) for active workflow', () => {
     const steps: ProgressItem[] = [
       {
-        step_key: 'plan_1',
-        is_plan: true,
-        reason: 'Declare task roadmap',
-      },
-      {
         step_key: 'tool_edit',
         tool_name: 'edit_file',
         status: 'success',
@@ -66,11 +61,6 @@ describe('EvidenceStageHUD Component', () => {
   it('toggles evidence snapshot drawer and filters by clicked stage', () => {
     const steps: ProgressItem[] = [
       {
-        step_key: 'plan_step',
-        is_plan: true,
-        reason: 'Refactor authentication token validation',
-      },
-      {
         step_key: 'tool_edit',
         tool_name: 'edit_file',
         status: 'success',
@@ -106,6 +96,12 @@ describe('EvidenceStageHUD Component', () => {
     expect(cards.length).toBe(1);
     expect(cards[0]).toHaveTextContent('pytest_runner');
     expect(cards[0]).toHaveTextContent('4 passed in 0.8s');
+
+    // The prepared stage has no evidence rows of its own
+    fireEvent.click(screen.getByTestId('evidence-stage-prepared'));
+
+    expect(screen.queryByTestId('evidence-step-card')).toBeNull();
+    expect(screen.getByText('evidenceStageHUD.drawer.empty')).toBeInTheDocument();
   });
 
   it('reads a declined call as a warning stage, and a policy denial as an error stage', () => {

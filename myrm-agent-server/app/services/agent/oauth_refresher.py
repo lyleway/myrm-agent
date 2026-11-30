@@ -37,6 +37,7 @@ from app.database.connection import get_session
 from app.database.models import UserConfig
 from app.services.agent.oauth_token_policy import (
     TOKEN_REFRESH_LEAD_S,
+    TRANSIENT_REFRESH_COOLDOWN_S,
     classify_refresh_failure,
     credential_expiry,
     refresh_token_fingerprint,
@@ -68,7 +69,6 @@ _rejected_refresh_tokens: dict[str, str] = {}
 _retry_not_before: dict[str, float] = {}
 
 _REAUTH_DEDUP_WINDOW_S = 300
-_TRANSIENT_COOLDOWN_S = 30.0
 
 
 def is_refresh_rejected(issuer: str, credential: Mapping[str, object]) -> bool:
@@ -302,7 +302,7 @@ async def _refresh_serialized(issuer: str) -> EphemeralUserCredential | None:
                             _rejected_refresh_tokens[issuer] = fingerprint
                             _emit_reauth_if_needed(issuer, _reauth_reason(body))
                         else:
-                            _retry_not_before[issuer] = time.monotonic() + _TRANSIENT_COOLDOWN_S
+                            _retry_not_before[issuer] = time.monotonic() + TRANSIENT_REFRESH_COOLDOWN_S
                         return None
 
                     res_json = response.json()
@@ -311,7 +311,7 @@ async def _refresh_serialized(issuer: str) -> EphemeralUserCredential | None:
 
                     if not new_token:
                         logger.error("refresh_oauth_token: response did not contain 'access_token'")
-                        _retry_not_before[issuer] = time.monotonic() + _TRANSIENT_COOLDOWN_S
+                        _retry_not_before[issuer] = time.monotonic() + TRANSIENT_REFRESH_COOLDOWN_S
                         return None
 
                     # Update and persist
@@ -336,7 +336,7 @@ async def _refresh_serialized(issuer: str) -> EphemeralUserCredential | None:
                     )
                     return _as_ephemeral_credential(issuer, updated_cred)
             except Exception as exc:
-                _retry_not_before[issuer] = time.monotonic() + _TRANSIENT_COOLDOWN_S
+                _retry_not_before[issuer] = time.monotonic() + TRANSIENT_REFRESH_COOLDOWN_S
                 logger.error(
                     "refresh_oauth_token: failed to refresh token for '%s': %s",
                     issuer,

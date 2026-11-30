@@ -15,7 +15,7 @@ resident processes of an idle pool while CLI backends keep their resume state. A
 - myrm_agent_harness.toolkits.acp.types::RuntimeBackend, RuntimeConfig, RuntimeEvent, CliSessionStore, PermissionBroker, delegation_session_id, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event, normalize_roots, normalize_workspace (POS: ACP runtime type definitions layer.)
 - myrm_agent_harness.toolkits.acp.runtime.*::AcpRuntime, CliRuntime, CodexRuntime (POS: runtime backend implementations)
 - myrm_agent_harness.toolkits.acp.mcp_servers::McpServerConfig (POS: the MCP servers a host hands a delegated agent)
-- myrm_agent_harness.toolkits.acp.drivers::effective_transport (POS: The contract of every known agent: its login, launch, transport and permission facts)
+- myrm_agent_harness.toolkits.acp.drivers::command_driver, effective_transport (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - myrm_agent_harness.core.security.redact::command_preview (POS: masked, cut command for a log line)
 
 [OUTPUT]
@@ -40,7 +40,7 @@ from uuid import uuid4
 
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.acp.auth.launch_env import account_env
-from myrm_agent_harness.toolkits.acp.drivers import effective_transport
+from myrm_agent_harness.toolkits.acp.drivers import command_driver, effective_transport
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.types import (
     RESIDENT_BACKEND_TYPES,
@@ -159,9 +159,15 @@ class RuntimePool:
 
         Raises:
             ValueError: ``config.account_home`` is not an absolute path or the command is not a known agent, so the
-                runtime could not be launched in that home.
+                runtime could not be launched in that home; or ``config.ask_mode`` is set for a known agent, whose
+                mode that asks is its contract's.
         """
         account_env(config.command, config.account_home)
+        if config.ask_mode is not None and command_driver(config.command) is not None:
+            msg = (
+                f"Agent {name!r} is a known agent: the session mode in which it asks is its contract's, not an ask_mode"
+            )
+            raise ValueError(msg)
         transport = effective_transport(config.command, config.backend_type)
         if transport != config.backend_type:
             logger.info(

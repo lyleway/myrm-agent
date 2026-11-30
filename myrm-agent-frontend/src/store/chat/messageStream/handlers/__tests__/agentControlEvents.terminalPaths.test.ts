@@ -1,16 +1,14 @@
 /**
- * Tests that agentControlEvents calls clearActivePlan on ERROR and AGENT_CANCELLED,
- * and releases inspector turn engagement on all three terminal paths.
+ * Tests that agentControlEvents releases inspector turn engagement on all three terminal paths (ERROR,
+ * AGENT_CANCELLED, CONTEXT_OVERFLOW_RESET) and not on non-terminal events.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockClearActivePlan, mockUnmarkProcessing, mockReleaseTurnInspectorControls, mockFindAssistantMessageIndex } =
-  vi.hoisted(() => ({
-    mockClearActivePlan: vi.fn(),
-    mockUnmarkProcessing: vi.fn(),
-    mockReleaseTurnInspectorControls: vi.fn(),
-    mockFindAssistantMessageIndex: vi.fn(() => 0),
-  }));
+const { mockUnmarkProcessing, mockReleaseTurnInspectorControls, mockFindAssistantMessageIndex } = vi.hoisted(() => ({
+  mockUnmarkProcessing: vi.fn(),
+  mockReleaseTurnInspectorControls: vi.fn(),
+  mockFindAssistantMessageIndex: vi.fn(() => 0),
+}));
 
 vi.mock('@/lib/utils/toast', () => ({
   toast: { error: vi.fn(), warning: vi.fn() },
@@ -42,7 +40,6 @@ vi.mock('../handlerDeps', () => ({
   useToolApprovalStore: {
     getState: vi.fn(() => ({ unmarkProcessing: mockUnmarkProcessing })),
   },
-  usePlanStore: { getState: () => ({ clearActivePlan: mockClearActivePlan }) },
   getContextOverflowMessage: vi.fn(() => 'overflow'),
 }));
 
@@ -86,29 +83,26 @@ function makeCtx(type: string, extra: Record<string, unknown> = {}): StreamCtx {
   };
 }
 
-describe('agentControlEvents clearActivePlan', () => {
+describe('agentControlEvents terminal paths', () => {
   beforeEach(() => {
-    mockClearActivePlan.mockClear();
     mockUnmarkProcessing.mockClear();
     mockReleaseTurnInspectorControls.mockClear();
   });
 
-  it('calls clearActivePlan and releases inspector controls on ERROR event', async () => {
+  it('releases inspector controls on ERROR event', async () => {
     const ctx = makeCtx('error', { error: 'Something failed' });
     await agentControlEvents(ctx);
     await vi.dynamicImportSettled();
 
-    expect(mockClearActivePlan).toHaveBeenCalledTimes(1);
     expect(mockReleaseTurnInspectorControls).toHaveBeenCalledTimes(1);
     expect(mockReleaseTurnInspectorControls).toHaveBeenCalledWith('c1');
   });
 
-  it('calls clearActivePlan and releases inspector controls on AGENT_CANCELLED event', async () => {
+  it('releases the processing lock and inspector controls on AGENT_CANCELLED event', async () => {
     const ctx = makeCtx('agent_cancelled', { data: { reason: 'user_cancelled' } });
     await agentControlEvents(ctx);
     await vi.dynamicImportSettled();
 
-    expect(mockClearActivePlan).toHaveBeenCalledTimes(1);
     expect(mockUnmarkProcessing).toHaveBeenCalledWith('msg-1');
     expect(mockReleaseTurnInspectorControls).toHaveBeenCalledTimes(1);
     expect(mockReleaseTurnInspectorControls).toHaveBeenCalledWith('c1');
@@ -123,12 +117,11 @@ describe('agentControlEvents clearActivePlan', () => {
     expect(mockReleaseTurnInspectorControls).toHaveBeenCalledWith('c1');
   });
 
-  it('does not call clearActivePlan or release inspector controls for STEERING event', async () => {
+  it('does not release inspector controls for STEERING event', async () => {
     const ctx = makeCtx('steering', { data: { messages: ['steer msg'] } });
     await agentControlEvents(ctx);
     await vi.dynamicImportSettled();
 
-    expect(mockClearActivePlan).not.toHaveBeenCalled();
     expect(mockReleaseTurnInspectorControls).not.toHaveBeenCalled();
   });
 

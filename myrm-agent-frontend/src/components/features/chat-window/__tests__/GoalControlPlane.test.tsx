@@ -24,10 +24,7 @@ let mockPlanState = {
   plan: basePlan as Plan | null,
   isLoading: false,
   fetchPlan: vi.fn(),
-  updateStepStatus: vi.fn(),
-  setPlan: vi.fn(),
   clearPlan: vi.fn(),
-  clearActivePlan: vi.fn(),
 };
 
 let mockGoalState = {
@@ -83,10 +80,7 @@ describe('GoalControlPlane', () => {
       plan: { ...basePlan },
       isLoading: false,
       fetchPlan: vi.fn(),
-      updateStepStatus: vi.fn(),
-      setPlan: vi.fn(),
       clearPlan: vi.fn(),
-      clearActivePlan: vi.fn(),
     };
     mockGoalState = {
       activeGoal: null,

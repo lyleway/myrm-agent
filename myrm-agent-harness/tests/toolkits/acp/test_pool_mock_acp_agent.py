@@ -12,25 +12,14 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
-from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import RuntimeEventType
+from tests.toolkits.acp.runtime.acp._fakes import make_pool
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="process liveness is probed with POSIX signals")
 
-_MOCK_AGENT = Path(__file__).with_name("_mock_acp_agent.py")
-
 
 def _mock_pool() -> RuntimePool:
-    pool = RuntimePool(max_concurrent=1)
-    pool.register(
-        "mock",
-        RuntimeConfig(
-            backend_type="acp",
-            command=sys.executable,
-            args=[str(_MOCK_AGENT)],
-            timeout_seconds=30,
-        ),
-    )
-    return pool
+    return make_pool(timeout_seconds=30)
 
 
 async def _echo(pool: RuntimePool, prompt: str, workspace: Path) -> str:

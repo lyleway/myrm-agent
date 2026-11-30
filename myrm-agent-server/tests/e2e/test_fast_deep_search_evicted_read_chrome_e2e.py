@@ -30,7 +30,6 @@ from cdp_chat.support import (  # noqa: E402
     get_e2e_api_url,
     put_config_value,
     require_e2e_api_binding_probe,
-    shared_hot_e2e_api_base,
     wait_e2e_provider_ready,
 )
 from dev_gate.contract import EvaluateIntent  # noqa: E402
@@ -272,15 +271,6 @@ def _search_configs_from_value(value: dict[str, object]) -> list[dict[str, objec
     return [item for item in configs if isinstance(item, dict)]
 
 
-def _try_fetch_shared_config(config_key: str) -> dict[str, object] | None:
-    """Read shared hot config when the shared backend is reachable; None during parallel stack heal."""
-    try:
-        value = fetch_config_value(config_key, api_url=shared_hot_e2e_api_base())
-    except (OSError, urllib.error.URLError, TimeoutError):
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def _fetch_config_resilient(config_key: str, api_url: str, *, attempts: int = 5) -> dict[str, object]:
     last_exc: BaseException | None = None
     for attempt in range(attempts):
@@ -297,17 +287,19 @@ def _fetch_config_resilient(config_key: str, api_url: str, *, attempts: int = 5)
     return {}
 
 
-def _minimal_e2e_search_services() -> dict[str, object]:
-    """Minimal searchServices for SHPOIB when shared backend has no configs."""
+def _e2e_search_services() -> dict[str, object]:
+    """searchServices for SHPOIB, built from .env.test."""
     search_service = resolve_test_env("SEARCH_SERVICE", "tavily") or "tavily"
     api_key = resolve_test_env("TAVILY_API_KEY") or resolve_test_env("SEARCH_API_KEY", "")
+    if search_service != "searxng" and not api_key:
+        pytest.fail(f"LIVE search E2E needs TAVILY_API_KEY or SEARCH_API_KEY in .env.test for {search_service!r}")
     item: dict[str, object] = {
         "id": f"e2e-search-{uuid.uuid4().hex[:8]}",
         "name": "E2E Search",
         "enabled": True,
         "priority": 1,
         "search_service": search_service,
-        "api_key": api_key or "test-tavily-key",
+        "api_key": api_key,
         "createdAt": int(time.time() * 1000),
     }
     if search_service == "searxng":
@@ -332,39 +324,33 @@ def _wait_search_services_persisted(api_base: str, *, timeout_sec: float = 15.0)
 
 
 def _ensure_private_search_configured(api_base: str) -> None:
-    """SHPOIB private pools start empty; mirror shared backend or seed minimal search."""
+    """SHPOIB private pools start empty; seed the search service from .env.test, never from another stack."""
     private = _fetch_config_resilient("searchServices", api_base)
     if _search_configs_from_value(private):
         return
-    shared = _try_fetch_shared_config("searchServices")
-    if shared and _search_configs_from_value(shared):
-        put_config_value("searchServices", shared, api_url=api_base)
-    else:
-        put_config_value("searchServices", _minimal_e2e_search_services(), api_url=api_base)
+    put_config_value("searchServices", _e2e_search_services(), api_url=api_base)
     _wait_search_services_persisted(api_base)
 
 
 def _ensure_private_providers_configured(api_base: str) -> None:
-    """Mirror shared providers + pin fastModeModel to lite primary for fast-mode E2E."""
-    shared = _try_fetch_shared_config("providers")
-    if not shared:
+    """Bind fast mode to this runtime's lite model, seeded from .env.test; no other stack's models replace it."""
+    providers = _fetch_config_resilient("providers", api_base)
+    dmc = providers.get("defaultModelConfig")
+    lite = dmc.get("liteModel") if isinstance(dmc, dict) else None
+    lite_primary = lite.get("primary") if isinstance(lite, dict) else None
+    if not isinstance(dmc, dict) or not isinstance(lite_primary, dict) or not lite_primary.get("model"):
+        pytest.fail(f"lite model primary not seeded on {api_base}: {json.dumps(dmc, ensure_ascii=False)}")
+    fast = dmc.get("fastModeModel")
+    if isinstance(fast, dict) and fast.get("primary") == lite_primary:
         return
-    lite_primary = (
-        shared.get("defaultModelConfig", {}).get("liteModel", {}).get("primary")
-        if isinstance(shared.get("defaultModelConfig"), dict)
-        else None
-    )
-    merged = dict(shared)
-    if isinstance(lite_primary, dict) and lite_primary.get("providerId") and lite_primary.get("model"):
-        dmc = dict(merged.get("defaultModelConfig") or {})
-        dmc["fastModeModel"] = {
-            "primary": lite_primary,
-            "fallback": None,
-            "temperature": (dmc.get("baseModel", {}).get("temperature", 0.7) if isinstance(dmc.get("baseModel"), dict) else 0.7),
-            "modelKwargs": (dmc.get("baseModel", {}).get("modelKwargs", {}) if isinstance(dmc.get("baseModel"), dict) else {}),
-        }
-        merged["defaultModelConfig"] = dmc
-    put_config_value("providers", merged, api_url=api_base)
+    base = dmc.get("baseModel") if isinstance(dmc.get("baseModel"), dict) else {}
+    fast_model = {
+        "primary": lite_primary,
+        "fallback": None,
+        "temperature": base.get("temperature", 0.7),
+        "modelKwargs": base.get("modelKwargs", {}),
+    }
+    put_config_value("providers", {**providers, "defaultModelConfig": {**dmc, "fastModeModel": fast_model}}, api_url=api_base)
 
 
 def _expected_fast_e2e_model(api_base: str) -> dict[str, str]:
@@ -1434,14 +1420,21 @@ async def _run_fast_evicted_read_live_e2e_once(
             f"api={json.dumps(api_last, ensure_ascii=False)}"
         )
         assert last.get("hasWebFetch") is True, last
-        if last.get("spillNeedsRead"):
-            assert last.get("hasFileRead") is True, last
+        # The article is long on purpose: its web_fetch result must spill to a file that the model reads back.
+        assert last.get("spillNeedsRead") is True, f"web_fetch result was not spilled: {json.dumps(last, ensure_ascii=False)}"
+        assert last.get("hasFileRead") is True, last
+        print(
+            f"E2E_FAST_SEARCH_RESULT[{chat_id}]: tools={last.get('toolNames')} evictedRefs={last.get('evictedRefs')} "
+            f"reply={str(last.get('contentSample'))!r}",
+            file=sys.stderr,
+            flush=True,
+        )
 
         api_verify = _api_deep_search_progress(chat_id, api_base)
         if api_verify.get("err") != "no-messages":
             assert api_verify.get("hasWebFetch") is True, api_verify
-            if api_verify.get("spillNeedsRead"):
-                assert api_verify.get("hasFileRead") is True, api_verify
+            assert api_verify.get("spillNeedsRead") is True, api_verify
+            assert api_verify.get("hasFileRead") is True, api_verify
         elif last.get("source") == "ui":
             payload = http_json("GET", f"{api_base}/api/v1/chats/{chat_id}/messages")
             assert isinstance(payload, dict)
@@ -1457,8 +1450,8 @@ async def _run_fast_evicted_read_live_e2e_once(
             steps = meta.get("progressSteps") if isinstance(meta.get("progressSteps"), list) else []
             api_tools = {str(s.get("tool_name") or "") for s in steps if isinstance(s, dict)}
             assert "web_fetch_tool" in api_tools, api_tools
-            if any(isinstance(s, dict) and s.get("evicted_file_ref") for s in steps):
-                assert "file_read_tool" in api_tools, api_tools
+            assert any(isinstance(s, dict) and s.get("evicted_file_ref") for s in steps), api_tools
+            assert "file_read_tool" in api_tools, api_tools
 
     touch_wall_progress(current_node="open_mcp_page_pending")
     from e2e_session_runtime.lifecycle import begin_bootstrap_phase

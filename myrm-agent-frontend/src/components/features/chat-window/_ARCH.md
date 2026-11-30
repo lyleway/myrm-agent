@@ -204,12 +204,12 @@
 
 ## goals/
 
-| 文件                   | 地位 | 职责                                                              | I/O/P |
-| ---------------------- | ---- | ----------------------------------------------------------------- | ----- |
-| `GoalControlPlane.tsx` | 核心 | Goal 运行时 todo 侧栏（xl+ 显示；移动端用聊天气泡 ProgressSteps） | ✅    |
-| `GoalQueueSection.tsx` | 核心 | Goal 队列区块                                                     | ✅    |
-| `GoalStatusCard.tsx`   | 核心 | 单 Goal 状态卡片                                                  | ✅    |
-| `goal-icons.tsx`       | 辅助 | Goal 图标集                                                       | ✅    |
+| 文件                   | 地位 | 职责                                                                                                                                       | I/O/P |
+| ---------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `GoalControlPlane.tsx` | 核心 | Goal 运行时 todo 侧栏（≥lg 且 `goals_system` 特性门开启时显示；移动端的计划在状态板 `MobileStatusBoard` 里，用同一个 `GoalPlanStepsList`） | ✅    |
+| `GoalQueueSection.tsx` | 核心 | Goal 队列区块                                                                                                                              | ✅    |
+| `GoalStatusCard.tsx`   | 核心 | 单 Goal 状态卡片                                                                                                                           | ✅    |
+| `goal-icons.tsx`       | 辅助 | Goal 图标集                                                                                                                                | ✅    |
 
 ## mobile/
 

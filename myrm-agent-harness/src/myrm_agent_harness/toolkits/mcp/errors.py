@@ -27,10 +27,10 @@ class MCPRuntimePostureError(RuntimeError):
 class MCPToolFailure(str):
     """Failure text for the model that a non-model caller must not mistake for a result.
 
-    ``wrap_tools_with_timeout`` turns timeouts, unsupported content and lost authorization into text, which is what
-    a model needs to read. A Python script reaching the same tool through the IPC proxy needs an error instead, and
-    cannot tell this text from a real result by its content. Being a ``str`` keeps every model-facing consumer
-    (message content, serialization, logging) unchanged.
+    ``wrap_tools_with_timeout`` turns timeouts and unsupported content into text, and ``MCPAuthState.guard_call``
+    does the same for a lost authorization, which is what a model needs to read. A Python script reaching the same
+    tool through the IPC proxy needs an error instead, and cannot tell this text from a real result by its content.
+    Being a ``str`` keeps every model-facing consumer (message content, serialization, logging) unchanged.
     """
 
     __slots__ = ()

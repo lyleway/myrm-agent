@@ -11,7 +11,6 @@ Provides MCP tool fetching capabilities:
 - Content block coercion: ensures only LLM-safe types (text, image) reach the API — ``file``, ``audio``, and unknown blocks are gracefully degraded to text, preventing 400 errors and session history poisoning
 - Content boundary defense: applies ``wrap_untrusted()`` to MCP string results and to the text blocks of multimodal results, so third-party server data reaches the model inside a content boundary; failure messages the framework generates itself (timeout, unsupported content, re-authorization) are not wrapped
 - Upstream fault tolerance: catches adapter-layer exceptions, returning ``redact_sensitive_text``-sanitized error messages instead of crashing
-- Auth error detection: catches ``httpx2.HTTPStatusError(401)`` from the MCP transport, returns a clear re-authorization message, and emits ``MCPAuthExpiredEvent``
 - Extracts MCP structured_content from artifacts as supplementary text blocks
 - Detects ext-apps ``_meta.ui.resourceUri`` and emits MCP App view events via progress_sink
 
@@ -24,11 +23,9 @@ Pure result/post-processing logic lives in sibling modules:
 - tool_converter::convert_mcp_tools (POS: MCP tool → LangChain BaseTool converter)
 - tool_processing::apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, prefix_tool_names (POS: MCP tool post-processing)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
-- runtime.events::get_event_bus (wired via auth_notify at runtime import)
-- runtime.events.system_events::MCPAuthExpiredEvent (published by runtime handler)
 
 [OUTPUT]
-- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, auth error detection, ext-apps metadata emission, and oversized output vault spill (via injectable OversizedResultHandler callback)
+- MCPAgent: MCP tool fetching, server mapping, post-processing chain orchestration, content boundary defense, upstream fault tolerance, ext-apps metadata emission, and oversized output vault spill (via injectable OversizedResultHandler callback)
 - OversizedResultHandler: type alias for the vault-spill callback signature
 
 [POS]
@@ -38,7 +35,6 @@ server-prefix isolation (mcp__{server}__{tool} naming), per-server tool filterin
 (file/audio/unknown types gracefully degraded to text for LLM API safety),
 content boundary defense (wrap_untrusted on string results and multimodal text blocks against prompt injection),
 upstream fault tolerance (catches NotImplementedError/ValueError),
-auth error detection (httpx2 401 → MCPAuthExpiredEvent + clear re-auth message),
 multimodal result normalization (ImageContent passthrough + structured_content
 extraction), ext-apps UI metadata detection and SSE event emission, and safety
 metadata registration. `process_session_tools()` is the single post-processing
@@ -133,7 +129,7 @@ class MCPAgent:
         prefix_tool_names(tools, server_name)
         enforce_description_limits(tools)
         sanitize_tools(tools)
-        wrap_tools_with_timeout(tools, server_name, execute_timeout, max_output_chars, oversized_result_handler)
+        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars, oversized_result_handler)
         register_tool_annotations(tools, host_serial)
         return tools
 

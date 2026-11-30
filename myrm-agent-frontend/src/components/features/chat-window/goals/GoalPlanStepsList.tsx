@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { ListTodo, Loader2, CheckCircle2, Circle, XCircle, AlertCircle } from 'lucide-react';
 import type { PlanStep } from '@/store/chat/goals/usePlanStore';
+import useChatStore from '@/store/useChatStore';
 import { cn } from '@/lib/utils/classnameUtils';
 
 interface GoalPlanStepsListProps {
@@ -11,12 +12,20 @@ interface GoalPlanStepsListProps {
   compact?: boolean;
 }
 
-function StepStatusIcon({ status }: { status: PlanStep['status'] }) {
+/**
+ * `turnRunning` separates "the step is marked in progress" from "something is working on it right now": a plan outlives
+ * its turn, so a stopped or failed turn must not leave a spinner turning on a plan nobody is executing.
+ */
+function StepStatusIcon({ status, turnRunning }: { status: PlanStep['status']; turnRunning: boolean }) {
   switch (status) {
     case 'completed':
       return <CheckCircle2 className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />;
     case 'in_progress':
-      return <Loader2 className="h-4 w-4 animate-spin text-primary" />;
+      return turnRunning ? (
+        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+      ) : (
+        <Circle className="h-4 w-4 text-primary" />
+      );
     case 'skipped':
       return <XCircle className="h-4 w-4 text-muted-foreground" />;
     case 'blocked':
@@ -28,6 +37,7 @@ function StepStatusIcon({ status }: { status: PlanStep['status'] }) {
 
 export function GoalPlanStepsList({ goal, steps, compact = false }: GoalPlanStepsListProps) {
   const t = useTranslations('Goal');
+  const turnRunning = useChatStore((s) => s.loading);
 
   return (
     <div className={cn('space-y-3', compact ? 'p-0' : 'p-4')}>
@@ -55,7 +65,7 @@ export function GoalPlanStepsList({ goal, steps, compact = false }: GoalPlanStep
                 'border-border bg-card',
             )}
           >
-            <StepStatusIcon status={step.status} />
+            <StepStatusIcon status={step.status} turnRunning={turnRunning} />
             <p
               className={cn(
                 'flex-1 text-sm leading-snug',

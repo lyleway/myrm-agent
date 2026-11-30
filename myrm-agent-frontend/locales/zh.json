@@ -13623,8 +13623,7 @@
     "stages": {
       "prepared": {
         "label": "规划准备",
-        "ready": "上下文与目标已对齐",
-        "planDeclared": "已声明 {count} 项执行计划"
+        "ready": "上下文与目标已对齐"
       },
       "executing": {
         "label": "沙箱执行",
@@ -15144,6 +15143,11 @@
         "permissionSafe": "先询问",
         "permissionHintAsk": "修改文件、执行命令或访问网络之前，会先在对话里请你审批。完全自主则替它全部放行。交给它的看板任务，不论哪种模式都会先请你审批。",
         "permissionHintUnrestricted": "这个程序我们无法限制其权限，两种模式下它都按自己的权限规则运行。",
+        "permissionHintAskNeedsMode": "这个命令不是我们认识的 Agent，无法确认它会不会先询问。请在下方填写它「会先询问」的模式名：不填的话，「先询问」会拒绝运行它。完全自主则按它自己的方式运行。",
+        "permissionHintAskDeclared": "每次新会话开始前，我们会把它切到你填写的模式，切不过去就拒绝运行；之后它的每一次改动都会先在对话里请你审批。交给它的看板任务，不论哪种模式都会先请你审批。",
+        "askMode": "会先询问的模式",
+        "askModePlaceholder": "例如 default",
+        "askModeHint": "该 Agent 自己对「动手前先询问」那个模式的叫法，只有选「先询问」时才用得上。",
         "enabled": "启用",
         "save": "保存",
         "cancel": "取消",
@@ -20595,7 +20599,7 @@
     "mcpOAuthDisconnectFailed": "断开失败",
     "mcpOAuthSuccess": "OAuth 授权成功",
     "mcpOAuthFailed": "OAuth 授权失败",
-    "mcpOAuthExpired": "已过期",
+    "mcpOAuthReauthRequired": "需要重新授权",
     "mcpOAuthConfigured": "已配置",
     "mcpHeadersSection": "HTTP Headers",
     "mcpHeadersConfigured": "已配置",

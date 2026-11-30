@@ -14,7 +14,7 @@ module-level functions.
 
 [OUTPUT]
 - apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, evict_tool_annotations, prefix_tool_names
-- wrap_tools_with_timeout (with auth-error detection + MCPAuthExpiredEvent notification; failures it renders as text are ``MCPToolFailure``)
+- wrap_tools_with_timeout (timeout, result normalization, output-size guard; failures it renders as text are ``MCPToolFailure``)
 
 [POS]
 MCP tool post-processing. Applies config-time least-privilege filtering, caps
@@ -223,44 +223,8 @@ def prefix_tool_names(tools: list[BaseTool], server_name: str) -> None:
         tool.name = mcp_tool_name(server_name, tool.name)
 
 
-def _is_mcp_auth_error(exc: Exception) -> bool:
-    """Return True if *exc* is an HTTP 401 from the MCP transport layer.
-
-    MCP SDK v2 uses httpx2 internally, so the transport raises
-    ``httpx2.HTTPStatusError``.  We also check ``httpx.HTTPStatusError``
-    for defensive compatibility (e.g. custom transports that still use httpx).
-    """
-    status_error_types: list[type] = []
-    try:
-        from httpx2 import HTTPStatusError as Httpx2StatusError
-
-        status_error_types.append(Httpx2StatusError)
-    except ImportError:
-        pass
-    try:
-        from httpx import HTTPStatusError as HttpxStatusError
-
-        status_error_types.append(HttpxStatusError)
-    except ImportError:
-        pass
-    if not status_error_types:
-        return False
-    if not isinstance(exc, tuple(status_error_types)):
-        return False
-    response = getattr(exc, "response", None)
-    return getattr(response, "status_code", None) == 401
-
-
-def _emit_auth_expired_for_tool(server_name: str, error_detail: str) -> None:
-    """Fire MCP auth-expiry notification so the toast/SSE chain can notify the user."""
-    from myrm_agent_harness.toolkits.mcp.auth_notify import notify_mcp_auth_expired
-
-    notify_mcp_auth_expired(server_name, error_detail)
-
-
 def wrap_tools_with_timeout(
     tools: list[BaseTool],
-    server_name: str,
     timeout: float,
     max_output_chars: int = 100_000,
     oversized_result_handler: OversizedResultHandler | None = None,
@@ -273,12 +237,11 @@ def wrap_tools_with_timeout(
     string it replaces the truncated output; if it returns ``None`` or
     raises, the existing head-truncation logic is used as fallback.
 
-    Timeouts, unsupported content and lost authorization come back as
-    ``MCPToolFailure`` text: identical to a plain string for the model, and
-    recognizable to a script caller that needs an error rather than a result.
-    A lost authorization names the server by *server_name*, the name its owner
-    gave it, not by the identity inside the tool name: the text is relayed to
-    the user, and the notice carries the same name as the session's own.
+    Timeouts and unsupported content come back as ``MCPToolFailure`` text:
+    identical to a plain string for the model, and recognizable to a script
+    caller that needs an error rather than a result. A lost authorization is
+    not decided here: the session knows from the transport's responses that
+    its server refuses the credentials (``MCPAuthState.guard_call``).
     """
     from myrm_agent_harness.core.security.detection.content_boundary import (
         wrap_untrusted,
@@ -296,7 +259,6 @@ def wrap_tools_with_timeout(
             *args: object,
             _orig: Any = original_coroutine,
             _name: str = tool_name,
-            _server: str = server_name,
             _timeout: float = timeout,
             _max_chars: int = max_output_chars,
             _handler: OversizedResultHandler | None = oversized_result_handler,
@@ -332,15 +294,6 @@ def wrap_tools_with_timeout(
                 error_msg = f"MCP tool '{_name}' returned unsupported content: {exc}"
                 logger.warning(error_msg)
                 return MCPToolFailure(redact_sensitive_text(error_msg))
-            except Exception as exc:
-                if _is_mcp_auth_error(exc):
-                    logger.warning("MCP tool '%s' failed with auth error (401)", _name)
-                    _emit_auth_expired_for_tool(_server, str(exc))
-                    return MCPToolFailure(
-                        f"MCP server '{_server}' requires re-authorization. "
-                        f"Ask the user to re-authorize the connection, then ask me to retry."
-                    )
-                raise
 
             # ext-apps emission runs outside the call-timeout budget so a
             # slow progress sink can never turn a healthy tool call into a
