@@ -22,7 +22,7 @@ from collections.abc import Callable
 # ── Bounded replace constants (ReDoS guard) ──────────────────────────
 _REDACT_REGEX_CHUNK_THRESHOLD = 32768  # 32KB
 _REDACT_REGEX_CHUNK_SIZE = 16384  # 16KB
-_CHUNK_OVERLAP = 4096  # covers RSA-4096 PEM (~3200 chars) + margin
+_CHUNK_OVERLAP = 4096  # a match of up to this many characters lies whole in one window
 
 
 def _replace_pattern_bounded(

@@ -37,8 +37,9 @@ BODY_PREVIEW_MAX_CHARS = 8000
 VAULT_COPY_MAX_CHARS = 1_000_000
 # Without a vault only the preview is made, so only a window a little wider than it is masked.
 _PREVIEW_RAW_WINDOW = 16384
-# Masking runs this far past the copy's end before the cut, so a credential the cut would split stays masked:
-# a PEM private key, the longest thing the masker matches, is 1,704 characters for RSA-2048 and 3,272 for RSA-4096.
+# Masking runs this far past the copy's end before the cut, so a credential of up to this length that the cut would
+# split lies whole in the masked window. A private key needs no margin: it is masked to its end marker, or to the end
+# of the window when the marker lies past it.
 _CUT_MARGIN = 4096
 _LINE_WIDTH = 200
 
