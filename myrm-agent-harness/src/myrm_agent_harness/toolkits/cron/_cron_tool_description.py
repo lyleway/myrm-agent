@@ -145,8 +145,6 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 - tools_allowed：任务执行期间挂载的工具列表（逗号分隔，如 "web_search,memory"）。
 - skill_ids：任务执行期间挂载的技能 ID 列表（逗号分隔，如 "host-server-ops,db-diagnostics"）。""".strip()
 
-CRON_MANAGE_TOOL_DESCRIPTION = CRON_MANAGE_TOOL_DESCRIPTION_EN
-
 
 def resolve_cron_tool_description(
     locale: str | None = DEFAULT_CRON_TOOL_DESCRIPTION_LOCALE,
@@ -158,7 +156,6 @@ def resolve_cron_tool_description(
 
 
 __all__ = [
-    "CRON_MANAGE_TOOL_DESCRIPTION",
     "CRON_MANAGE_TOOL_DESCRIPTION_EN",
     "CRON_MANAGE_TOOL_DESCRIPTION_ZH",
     "DEFAULT_CRON_TOOL_DESCRIPTION_LOCALE",
