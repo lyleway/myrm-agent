@@ -11,8 +11,9 @@
 
 [POS]
 The measurement source for every threshold that is a multiple of the local token estimate (schema budgets, the
-hysteresis margin, the proactive reset). It writes sizes and a digest, never text: the facts it exports are integers
-and a 16-hex-digit hash, so a persisted turn cannot leak what the model was sent.
+hysteresis margin, the proactive reset). It writes sizes, the configured model id and a digest, never text: the facts
+it exports are integers, a model identifier and a 16-hex-digit hash, so a persisted turn cannot leak what the model
+was sent.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from myrm_agent_harness.utils.token_estimation import estimate_messages_tokens
 
 _SAMPLED_KEY = "wire_hash"
 _DIGEST_HEX_CHARS = 16
+_MODEL_ID_MAX_CHARS = 80
 
 
 def _message_text(msg: BaseMessage) -> str:
@@ -66,18 +68,30 @@ def _measure(messages: Sequence[BaseMessage], tools: Sequence[tuple[str, str]]) 
     return chars, digest.hexdigest()[:_DIGEST_HEX_CHARS]
 
 
+def _model_id(request: ModelRequest) -> str:
+    """The identifier the request's model is configured with, or empty when it has none."""
+    for attribute in ("model_name", "model"):
+        value = getattr(request.model, attribute, None)
+        if isinstance(value, str) and value:
+            return value[:_MODEL_ID_MAX_CHARS]
+    return ""
+
+
 class WireProbe:
     """The request of one model call, measured before the call and completed with the provider's usage after it."""
 
-    __slots__ = ("_calls_before", "_chars", "_digest", "_msgs_tokens", "_tools_tokens", "_tracker")
+    __slots__ = ("_calls_before", "_chars", "_digest", "_model", "_msgs_tokens", "_tools_tokens", "_tracker")
 
-    def __init__(self, tracker: TokenTracker, *, chars: int, digest: str, msgs_tokens: int, tools_tokens: int) -> None:
+    def __init__(
+        self, tracker: TokenTracker, *, chars: int, digest: str, msgs_tokens: int, tools_tokens: int, model: str
+    ) -> None:
         self._tracker = tracker
         self._calls_before = tracker.call_count
         self._chars = chars
         self._digest = digest
         self._msgs_tokens = msgs_tokens
         self._tools_tokens = tools_tokens
+        self._model = model
 
     def close(self) -> None:
         """Record the sample when exactly one call was recorded since the probe opened and it carried a prompt count.
@@ -94,6 +108,7 @@ class WireProbe:
                 "wire_msgs_tokens": self._msgs_tokens,
                 "wire_tools_tokens": self._tools_tokens,
                 "wire_prompt_tokens": last_call.prompt_tokens,
+                "wire_model": self._model,
                 _SAMPLED_KEY: self._digest,
             }
         )
@@ -116,4 +131,5 @@ def open_wire_probe(request: ModelRequest, tokens: RequestTokens, *, messages_un
         digest=digest,
         msgs_tokens=tokens.messages if messages_unchanged else estimate_messages_tokens(messages),
         tools_tokens=tokens.tools,
+        model=_model_id(request),
     )

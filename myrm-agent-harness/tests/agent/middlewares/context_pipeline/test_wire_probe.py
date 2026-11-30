@@ -87,6 +87,37 @@ class TestOpenWireProbe:
         assert facts["wire_chars"] == len("find the invoice") + len(_TOOL["name"]) + len(_schema_text(request))
         assert re.fullmatch(r"[0-9a-f]{16}", str(facts["wire_hash"]))
 
+    def test_the_sample_names_the_model_the_request_runs_on(self, tracker: TokenTracker) -> None:
+        probe = _open(_request())
+        assert probe is not None
+        _answer(10)
+        probe.close()
+        assert _facts(tracker)["wire_model"] == "test-model"
+
+    @pytest.mark.parametrize(
+        ("model_name", "model", "expected"),
+        [
+            ("configured", "other", "configured"),
+            ("", "fallback", "fallback"),
+            (7, "fallback", "fallback"),
+            ("", 7, ""),
+            (None, None, ""),
+            ("m" * 500, "x", "m" * 80),
+        ],
+        ids=["model_name first", "empty name falls back", "non-text name falls back", "nothing usable", "unset", "cut"],
+    )
+    def test_the_model_id_is_the_first_usable_name_cut_to_80_characters(
+        self, tracker: TokenTracker, model_name: object, model: object, expected: str
+    ) -> None:
+        request = _request()
+        request.model.model_name = model_name
+        request.model.model = model
+        probe = _open(request)
+        assert probe is not None
+        _answer(10)
+        probe.close()
+        assert _facts(tracker)["wire_model"] == expected
+
     def test_without_a_precomputed_estimate_the_probe_measures_the_messages_itself(self, tracker: TokenTracker) -> None:
         messages = [HumanMessage(content="alpha beta gamma"), AIMessage(content="delta")]
         probe = _open(_request(*messages), msgs=999, tools=0, unchanged=False)
@@ -179,7 +210,9 @@ class TestMeasuredText:
 
 
 class TestWhatLeavesTheProcess:
-    def test_a_persisted_turn_holds_integers_and_a_digest_and_none_of_the_text(self, tracker: TokenTracker) -> None:
+    def test_a_persisted_turn_holds_integers_a_model_id_and_a_digest_and_none_of_the_text(
+        self, tracker: TokenTracker
+    ) -> None:
         secret = "sk-live-4242-canary-do-not-persist"
         tool = {"name": "pay", "description": f"charge {secret}", "parameters": {"type": "object"}}
         request = _request(HumanMessage(content=f"my key is {secret}"), tools=[tool])
@@ -191,7 +224,8 @@ class TestWhatLeavesTheProcess:
         persisted = json.dumps(tracker.to_dict())
         assert secret not in persisted
         facts = _facts(tracker)
-        assert all(isinstance(value, int) for key, value in facts.items() if key != "wire_hash")
+        assert all(isinstance(value, int) for key, value in facts.items() if key not in {"wire_hash", "wire_model"})
+        assert facts["wire_model"] == "test-model"
         assert len(str(facts["wire_hash"])) == 16
 
 

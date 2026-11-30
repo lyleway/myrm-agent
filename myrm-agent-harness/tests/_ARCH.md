@@ -17,7 +17,7 @@ Harness test suite: unit, integration, architecture gates, and performance bench
 | `backends/` | 单元 | 存储后端（profiles/secrets/skills）· [backends/_ARCH.md](backends/_ARCH.md) |
 | `scripts/` | 单元 | `scripts/` 维护脚本单测（tool registry）· [scripts/_ARCH.md](scripts/_ARCH.md) |
 | `features/` | 单元 | Feature Flag 引擎 · [features/_ARCH.md](features/_ARCH.md) |
-| `performance/` | 性能 | 子进程 import 热点与 lazy-loading 回归、MCP 并行连接守卫（`test_mcp_connect_perf.py`，真实 stdio 子进程；`mcp_connect_bench.py` 可对 HEAD 导出做同口径基线对比）（`performance` marker） |
+| `performance/` | 性能 | 子进程 import 热点与 lazy-loading 回归、MCP 并行连接守卫（`test_mcp_connect_perf.py`，真实 stdio 子进程；`mcp_connect_bench.py` 可对 HEAD 导出做同口径基线对比）（`performance` marker）；`ptc_bench/`：PTC 路由基准包（零成本离线实测、付费端到端三臂对比、线上取样漂移报告，`python -m tests.performance.ptc_bench {offline,e2e,drift}`，不随包发布）· [performance/ptc_bench/_ARCH.md](performance/ptc_bench/_ARCH.md) |
 | `toolkits/` | 单元/集成 | 镜像 `src/.../toolkits/<name>/`；禁止空壳目录 · [toolkits/_ARCH.md](toolkits/_ARCH.md) |
 | `architecture/` | 门禁 | 边界与打包一致性检测 — 见 [architecture/_ARCH.md](architecture/_ARCH.md) |
 | `eval/` | 单元 | Eval 框架断言/runner/reporter · [eval/_ARCH.md](eval/_ARCH.md) |
