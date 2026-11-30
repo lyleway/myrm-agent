@@ -3,7 +3,7 @@
 Covers:
 - invoke_ax_element: targeted invoke, unsupported actions, timeout, permission, the delivered action of every verb
   (type and scroll are refused as unsupported), a launch the kernel refuses for its arguments' size, and a string no
-  process can be given (NUL, lone surrogate) that is refused before any launch
+  process can be given (NUL, a surrogate that stands for no byte) that is refused before any launch
 - the role and name the capture reported travel to the script, and its STALE and UNSUPPORTED answers are failures
   that prove nothing was delivered
 - ax_dispatch.invoke_element: the macOS route passes the app name and the element's identity to the script
@@ -96,8 +96,8 @@ class TestInvokeAxElement:
         ids=["nul-in-name", "nul-in-text", "surrogate-in-name", "surrogate-in-text"],
     )
     def test_a_string_no_process_can_be_given_is_refused_before_the_script_runs(self, text: str, name: str) -> None:
-        # A NUL ends a C string and a lone surrogate has no bytes: Python refuses such a launch, so nothing reached
-        # the element and the caller's coordinate fallback may take over, as it does for arguments that are too long.
+        # A NUL ends a C string and a surrogate that stands for no byte has no encoding, so Python refuses the launch:
+        # nothing reached the element and the coordinate fallback may take over, as it does for oversized arguments.
         with patch("subprocess.run", return_value=_answer()) as mock_run:
             result = invoke_ax_element("1", "fill", text, role="AXTextField", name=name)
         assert result.failure is AxFailure.UNSUPPORTED
