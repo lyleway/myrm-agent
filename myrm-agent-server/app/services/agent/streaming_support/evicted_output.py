@@ -12,7 +12,9 @@
 
 [POS]
 Stateless helpers for stream_collector. Evicted output arrives as its own event, before or after the tool step it
-belongs to, so the collector holds it until a step accepts it.
+belongs to, so the collector holds it until a step accepts it. A shell step that got no preview shows a truncation
+notice as its terminal text; any other tool's step keeps no terminal text, so a reloaded chat shows the same
+saved-copy card the live stream showed.
 """
 
 from __future__ import annotations
@@ -22,6 +24,13 @@ _MAX_EVICTED_PREVIEW_CHARS = 8_000
 _EVICTED_STREAM_STDOUT = "stdout"
 _EVICTED_STREAM_STDERR = "stderr"
 _VALID_EVICTED_STREAMS = frozenset({_EVICTED_STREAM_STDOUT, _EVICTED_STREAM_STDERR})
+
+
+def _is_shell_step(step: dict[str, object]) -> bool:
+    if step.get("tool_name") == BASH_EXECUTE_TOOL:
+        return True
+    step_key = step.get("step_key")
+    return isinstance(step_key, str) and step_key.startswith("bash_code_execute_tool")
 
 
 def _ensure_evicted_stdout_preview(step: dict[str, object]) -> None:
@@ -114,7 +123,7 @@ def attach_evicted_to_step(step: dict[str, object], payload: dict[str, object]) 
         preview = payload.get("preview_stdout")
         if isinstance(preview, str) and preview.strip():
             step["stdout"] = preview
-        else:
+        elif _is_shell_step(step):
             _ensure_evicted_stdout_preview(step)
     tool_call_id = payload.get("tool_call_id")
     if isinstance(tool_call_id, str) and tool_call_id.strip() and not step.get("tool_call_id"):
@@ -169,7 +178,4 @@ def step_accepts_pending_evicted(step: dict[str, object], payload: dict[str, obj
     step_tool = step.get("tool_name")
     if isinstance(tool_hint, str) and tool_hint:
         return step_tool == tool_hint
-    if step_tool == BASH_EXECUTE_TOOL:
-        return True
-    step_key = step.get("step_key")
-    return isinstance(step_key, str) and step_key.startswith("bash_code_execute_tool")
+    return _is_shell_step(step)

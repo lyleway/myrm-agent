@@ -79,8 +79,8 @@ _UNREADABLE_WORDS = re.compile(
 # The page's first paragraph names Python's creator; the model may write the name in Latin letters or in Chinese.
 _CREATOR_NAME = re.compile(r"Guido|van Rossum|吉多|范罗苏姆|罗森", re.IGNORECASE)
 
-# The size badge and the "view full" button sit in one rounded block of the step card, whether the card is the compact
-# "saved" hint (a live step) or a terminal block (a step rebuilt from the stored message).
+# The size badge and the "view full" button sit in one rounded block of the step card: the compact saved-copy card, which
+# a live step and a step rebuilt from the stored message both show (neither carries terminal text).
 _EVICTED_FOOTER_JS = """(() => {
   const button = document.querySelector('[data-testid="evicted-view-full-output"]');
   const block = button?.closest('div.rounded-xl');
@@ -268,6 +268,9 @@ def _assert_one_copy_behind_card_drawer_and_message(turn: WebFetchTurn) -> None:
     step = next(step for step in turn.steps if step.get("evicted_file_ref"))
     ref, total_lines, stored_chars = str(step["evicted_file_ref"]), step["evicted_total_lines"], step["evicted_stored_chars"]
     assert isinstance(total_lines, int) and isinstance(stored_chars, int), step
+    # A page is no terminal output: the card of a reloaded chat is the saved-copy card the stream drew, not a terminal.
+    assert not step.get("stdout"), f"the web_fetch step carries terminal text: {step.get('stdout')!r}"
+    assert "LARGE OUTPUT TRUNCATED" not in str(turn.seen["card"]), f"the step card shows a terminal notice: {turn.seen['card']!r}"
     print(f"E2E_WEB_FETCH_COPY[{turn.chat_id}]: ref={ref} lines={total_lines} chars={stored_chars}", flush=True)
     print(f"E2E_WEB_FETCH_COPY_STEP[{turn.chat_id}]: status={step.get('status')!r} stdout={step.get('stdout')!r}", flush=True)
     print(f"E2E_WEB_FETCH_COPY_FOOTER[{turn.chat_id}]: {turn.seen['footer']!r}", flush=True)

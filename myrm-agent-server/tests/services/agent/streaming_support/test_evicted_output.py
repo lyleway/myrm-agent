@@ -53,6 +53,33 @@ def test_an_evicted_stdout_keeps_the_output_the_step_has_and_marks_it_done() -> 
     assert step["step_key"] == "bash_code_execute_tool_tool"
 
 
+def test_a_shell_step_with_a_stored_file_and_no_output_shows_the_truncation_notice_in_its_terminal() -> None:
+    step: dict[str, object] = {"tool_name": BASH_EXECUTE_TOOL}
+
+    attach_evicted_to_step(step, {"evicted_ref": "r"})
+
+    assert str(step["stdout"]).startswith("[LARGE OUTPUT TRUNCATED]")
+
+
+def test_another_tools_step_with_a_stored_file_and_no_preview_keeps_no_terminal_text() -> None:
+    """The saved message must show the same saved-copy card the live stream shows, not a terminal of a web page."""
+    step: dict[str, object] = {"tool_name": "web_fetch_tool", "step_key": "web_fetch_tool_tool"}
+
+    attach_evicted_to_step(step, {"evicted_ref": "r", "tool_name": "web_fetch_tool", "stored_chars": 90_000})
+
+    assert step["evicted_file_ref"] == "r"
+    assert step["status"] == "success"
+    assert "stdout" not in step
+
+
+def test_another_tools_step_takes_the_preview_the_tool_sent() -> None:
+    step: dict[str, object] = {"tool_name": "read_file"}
+
+    attach_evicted_to_step(step, {"evicted_ref": "r", "preview_stdout": "head of the file"})
+
+    assert step["stdout"] == "head of the file"
+
+
 def test_an_evicted_stdout_does_not_replace_the_call_id_the_step_already_has() -> None:
     step: dict[str, object] = {"tool_name": "read_file", "tool_call_id": "c1"}
 

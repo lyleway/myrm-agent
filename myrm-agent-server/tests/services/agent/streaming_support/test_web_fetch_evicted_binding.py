@@ -93,6 +93,7 @@ async def test_a_long_page_of_the_second_call_is_filed_on_that_calls_step_and_no
     assert second["evicted_file_ref"] == _STORED_COPY
     assert second["evicted_stored_chars"] == 90_000
     assert second["evicted_total_lines"] == 1_200
+    assert "stdout" not in second  # a page is no terminal output: the saved message shows the saved-copy card
     assert "evicted_file_ref" not in first
 
 
