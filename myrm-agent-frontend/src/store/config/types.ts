@@ -238,7 +238,6 @@ export interface ConfigState {
   addMCPConfig: (config: MCPServiceConfig) => void;
   updateMCPConfig: (index: number, config: MCPServiceConfig) => void;
   removeMCPConfig: (index: number) => void;
-  toggleMCPConfig: (index: number) => void;
 
   // 搜索服务配置管理方法
   setSearchServiceConfigs: (configs: SearchServiceConfigItem[]) => void;

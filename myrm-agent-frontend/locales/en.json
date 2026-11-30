@@ -238,6 +238,8 @@
     "executeFailed": "The command could not run. Please try again.",
     "builtin": {
       "export": "Export session or copy Markdown (supports HTML/MD/JSON/ZIP)",
+      "context": "Show context usage, plus compaction, pruning and cache status",
+      "contextUnavailable": "No context usage to show yet. It appears after the first reply, and needs Context Window Usage turned on in Settings.",
       "compact": "Compress conversation context to save tokens",
       "focus": "Clear chat history but keep the sandbox environment intact (Saves tokens)",
       "yolo": "Toggle YOLO mode – auto-approve all tool executions",
@@ -2767,8 +2769,6 @@
       "removeReference": "Remove {label}",
       "agentsCategory": "Agents",
       "contextCategory": "Context",
-      "dedupNotice": "File already in context; duplicate content skipped",
-      "alreadyInContext": "In context",
       "externalSource": "External"
     },
     "message": {
@@ -3284,25 +3284,6 @@
       "untilCondition": "Stop condition: {condition}",
       "userActivityPaused": "User active, loop deferred",
       "tooltip": "Session-scoped adaptive exponential backoff loop scheduler"
-    },
-    "contextFootprint": {
-      "mcpSwitcherDesc": "Disable irrelevant MCP servers to keep every turn lightweight",
-      "mcpTools": "MCP Tool Schemas",
-      "close": "Close",
-      "workspaceRules": "Workspace & Global Rules",
-      "persona": "Agent Persona & Instructions",
-      "systemPrompt": "System Prompt",
-      "noMcpServers": "No mounted MCP servers",
-      "enabled": "Enabled",
-      "mcpSwitcherTitle": "Idle MCP Switcher",
-      "title": "Initial Context Footprint",
-      "subtitle": "Pre-conversation baseline token overhead and tool governance",
-      "skillsTools": "Skills & Built-in Tools",
-      "disabled": "Disabled",
-      "totalBaseline": "Total Baseline Footprint",
-      "baselineFeatherlight": "Featherlight",
-      "baselineModerate": "Moderate",
-      "baselineHeavy": "Heavy baseline"
     },
     "modelPricing": {
       "title": "Compute pricing & Prompt Cache transparency",
