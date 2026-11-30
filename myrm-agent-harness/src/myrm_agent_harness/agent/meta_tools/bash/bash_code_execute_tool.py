@@ -252,7 +252,7 @@ def create_bash_code_execute_tool(
                     if final_info is not None:
                         # A job that ended inside the window returns its exit and output tail through this call.
                         report_result_read(final_info)
-                        return build_auto_yield_return(
+                        return await build_auto_yield_return(
                             info=final_info,
                             yield_seconds=yield_seconds,
                         )
