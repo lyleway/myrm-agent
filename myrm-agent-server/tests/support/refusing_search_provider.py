@@ -1,6 +1,6 @@
 """@input: http.server, json, threading (stdlib), app.core.channel_bridge (user configs, search config parser)
-@output: KEY, RefusingSearchProvider, route_search_through
-@pos: [T] A Brave-shaped search API on loopback that refuses every request the way Brave refuses a key it does not accept, so a test runs a real agent through a search key the provider turns down.
+@output: KEY, RefusingSearchProvider (url, tokens, search_services), route_search_through
+@pos: [T] A Brave-shaped search API on loopback that refuses every request the way Brave refuses a key it does not accept, so a test runs a real agent through a search key the provider turns down: in-process through route_search_through, or through a running backend by saving search_services as its searchServices setting.
 """
 
 from __future__ import annotations
@@ -59,6 +59,23 @@ class RefusingSearchProvider:
     def url(self) -> str:
         return f"http://127.0.0.1:{self._server.server_address[1]}/res/v1/web/search"
 
+    @property
+    def search_services(self) -> dict[str, object]:
+        """The ``searchServices`` setting that makes Brave at this provider, with a key it refuses, the user's only search service."""
+        return {
+            "searchServiceConfigs": [
+                {
+                    "id": "brave-primary",
+                    "enabled": True,
+                    "priority": 1,
+                    "search_service": "brave",
+                    "api_key": KEY,
+                    "api_base": self.url,
+                    "createdAt": 1,
+                }
+            ]
+        }
+
     def __enter__(self) -> RefusingSearchProvider:
         self._thread.start()
         return self
@@ -71,19 +88,5 @@ class RefusingSearchProvider:
 
 def route_search_through(configs: UserConfigs, provider: RefusingSearchProvider) -> None:
     """Make Brave at ``provider``, with a key it will refuse, the user's only search service."""
-    configs.search_cfg = extract_active_search_config(
-        {
-            "searchServiceConfigs": [
-                {
-                    "id": "brave-primary",
-                    "enabled": True,
-                    "priority": 1,
-                    "search_service": "brave",
-                    "api_key": KEY,
-                    "api_base": provider.url,
-                    "createdAt": 1,
-                }
-            ]
-        }
-    )
+    configs.search_cfg = extract_active_search_config(provider.search_services)
     configs.search_is_user_configured = True
