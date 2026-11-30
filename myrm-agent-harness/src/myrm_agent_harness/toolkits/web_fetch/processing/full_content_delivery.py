@@ -18,7 +18,7 @@
 - MAX_LINE_CHARS: longest line kept in the stored copy of a cut page
 
 [POS]
-Pure layout logic for web_fetch's full-content mode. Every page gets an equal share of one character budget, a page
+Pure layout logic for what web_fetch delivers. Every page gets an equal share of one character budget, a page
 shorter than its share keeps all of it, and each longer page is cut head+tail inside its own share, so every page reaches
 the model. The text to persist uses the same layout, which makes the line ranges of the omitted parts exact.
 """

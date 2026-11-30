@@ -440,8 +440,8 @@ def test_execution_fingerprint_changes_when_conversation_search_toggles() -> Non
 
 
 def test_execution_fingerprint_changes_when_advanced_retrieval_toggles() -> None:
-    """Advanced retrieval mounts embedding/reranker into web_fetch at build time
-    (tool_setup:292-294), so the retrieval switch must bust the POOLED cache."""
+    """The reranker reaches memory recall only while the switch is on (tool_setup/memory.py),
+    so the retrieval switch must bust the POOLED cache."""
     wrapper = _base_wrapper()
     off_fp = compute_execution_fingerprint(wrapper)
     wrapper.enable_advanced_retrieval = True
@@ -450,7 +450,7 @@ def test_execution_fingerprint_changes_when_advanced_retrieval_toggles() -> None
 
 
 def test_execution_fingerprint_changes_when_reranker_config_changes() -> None:
-    """Reranker backend is solidified into web_fetch (tool_setup:325), so swapping
+    """The reranker backend is solidified into memory recall (tool_setup/memory.py), so swapping
     the reranker model must bust the POOLED cache while api_key rotation must not."""
     from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 

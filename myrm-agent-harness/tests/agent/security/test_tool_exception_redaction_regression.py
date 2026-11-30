@@ -1,6 +1,5 @@
-"""CI negative regression gate: Tool exception traceback & secret redaction.
+"""CI negative regression gate: tool exception traceback and secret redaction.
 
-Hermes #32 / Red Team #77484 regression gate:
 Asserts that all error propagation paths (tool exceptions, tracebacks,
 stderr, execution errors, and background process listings) do not
 silently leak secrets/credentials (sk-proj-..., ghp_..., xoxb-..., etc.).
@@ -77,6 +76,7 @@ def test_tool_error_format_for_llm_redacts_credentials() -> None:
 
 def test_format_error_message_with_traceback_redacts_frame_secrets() -> None:
     """format_error_message with include_traceback=True must redact secrets in traceback."""
+
     def _inner_failing_call() -> None:
         secret_var = _TEST_SECRET_OPENAI
         raise ValueError(f"Invalid secret in frame: {secret_var}")

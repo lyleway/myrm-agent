@@ -17,4 +17,4 @@ Retrieval Sufficiency Guard (RSG)：检索后 LLM 评估结果是否充分覆盖
 
 - `toolkits/llms/` — 轻量 LLM 实例
 - `utils/json_parsing/` — `parse_llm_json_object` 容错解析 LLM 判定输出（fence/prose/裸控制字符/尾逗号）
-- 调用方：`toolkits/retriever/` 混合检索管线（条件激活）
+- 调用方：`toolkits/web_search/web_search_agent_tools.py`（`SufficiencyConfig` 启用且配了轻量模型时，在搜索结果返回前评估）
