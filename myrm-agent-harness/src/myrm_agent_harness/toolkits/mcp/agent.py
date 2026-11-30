@@ -16,12 +16,12 @@ Provides MCP tool fetching capabilities:
 
 Pure result/post-processing logic lives in sibling modules:
 - ``result_processing`` — result normalization, content coercion, output-size guard, content boundary defense, ext-apps metadata
-- ``tool_processing`` — tool filtering, description limits, schema sanitization, safety annotations, name prefixing
+- ``tool_processing`` — tool filtering, description limits, schema sanitization, name prefixing
 
 [INPUT]
 - client::MCPClientManager, MCPServerConfigProtocol (POS: MCP client management layer)
 - tool_converter::convert_mcp_tools (POS: MCP tool → LangChain BaseTool converter)
-- tool_processing::apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, prefix_tool_names (POS: MCP tool post-processing)
+- tool_processing::apply_tool_filter, enforce_description_limits, sanitize_tools, prefix_tool_names (POS: MCP tool post-processing)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
 
 [OUTPUT]
@@ -35,9 +35,9 @@ server-prefix isolation (mcp__{server}__{tool} naming), per-server tool filterin
 content boundary defense (wrap_untrusted on string results and multimodal text blocks against prompt injection),
 upstream fault tolerance (catches NotImplementedError/ValueError),
 multimodal result normalization (ImageContent passthrough + structured_content
-extraction), ext-apps UI metadata detection and SSE event emission, and safety
-metadata registration. `process_session_tools()` is the single post-processing
-chain shared by persistent-session actors and one-shot enumeration.
+extraction), and ext-apps UI metadata detection and SSE event emission.
+`process_session_tools()` is the single post-processing chain shared by
+persistent-session actors and one-shot enumeration.
 """
 
 from __future__ import annotations
@@ -61,7 +61,6 @@ from .tool_processing import (
     apply_tool_filter,
     enforce_description_limits,
     prefix_tool_names,
-    register_tool_annotations,
     sanitize_tools,
     wrap_tools_with_timeout,
 )
@@ -109,25 +108,23 @@ class MCPAgent:
         tool_exclude: list[str] | None,
         execute_timeout: float,
         max_output_chars: int = 100_000,
-        host_serial: bool = False,
     ) -> list[BaseTool]:
         """Apply the full post-processing chain to tools bound to a live session.
 
         Single source of truth shared by the persistent-session actor and the
         one-shot enumeration path, so direct and PTC routes get identical
-        filtering, schema sanitization, execution timeout, and safety metadata.
+        filtering, schema sanitization and execution timeout.
         Returns the filtered, in-place-wrapped tool list (timeout(coercion(call))).
 
         Pipeline order:
         filter (uses original names) → prefix → description limit →
-        sanitize (schema) → timeout + output guard (vault spill via the calling task's handler scope) → annotations.
+        sanitize (schema) → timeout + output guard (vault spill via the calling task's handler scope).
         """
         tools = apply_tool_filter(tools, server_name, tool_include, tool_exclude)
         prefix_tool_names(tools, server_name)
         enforce_description_limits(tools)
         sanitize_tools(tools)
         wrap_tools_with_timeout(tools, execute_timeout, max_output_chars)
-        register_tool_annotations(tools, host_serial)
         return tools
 
     def get_tool_server_name(self, tool: BaseTool) -> str:
@@ -361,7 +358,6 @@ class MCPAgent:
                 exclude,
                 cfg.execute_timeout,
                 getattr(cfg, "max_output_chars", 100_000),
-                host_serial=bool(getattr(cfg, "host_serial", False)),
             )
             self._store_tool_server_mapping(processed, server_name)
             return processed

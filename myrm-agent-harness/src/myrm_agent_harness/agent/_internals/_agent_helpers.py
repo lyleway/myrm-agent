@@ -7,11 +7,13 @@ usage ledger initialization.
 - agent.middlewares (POS: guard/state reset functions)
 - agent.security (POS: security guard reset functions, loop guard default round budget)
 - core.context_vars (POS: scoped_value, approval_session_var, access_grants_var, approved_script_calls_var, open_access_grants)
-- agent.skills.mcp.skill_set::mcp_skills_var (POS: the MCP skills of the run in progress, which a nested run hands back)
+- agent.skills.mcp.skill_set::McpSkillSet, mcp_skills_var (POS: the MCP skills of the run in progress, which a nested run hands back)
+- core.security.tool_registry::McpToolSafety, mcp_tool_safety_var (POS: the MCP tool safety records of the run in progress, which a nested run hands back)
 - agent.background_worker (POS: idle task scheduling)
 - utils.token_economics (POS: UsageLedger)
 
 [OUTPUT]
+- bind_run_mcp: Bind the MCP skills and MCP tool safety records of a run's agent.
 - bind_run_security: Bind a run's security config and open its directory grants.
 - effective_round_budget: How many model rounds a run may take, from its configured recursion_limit.
 - graph_recursion_limit: The step limit that lets a compiled graph run a given number of model rounds.
@@ -37,7 +39,7 @@ from contextlib import ExitStack, contextmanager
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.security.guards.loop_guard import DEFAULT_ROUND_BUDGET
-from myrm_agent_harness.agent.skills.mcp.skill_set import mcp_skills_var
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, mcp_skills_var
 from myrm_agent_harness.core.context_vars import (
     access_grants_var,
     approval_session_var,
@@ -45,6 +47,7 @@ from myrm_agent_harness.core.context_vars import (
     open_access_grants,
     scoped_value,
 )
+from myrm_agent_harness.core.security.tool_registry import McpToolSafety, mcp_tool_safety_var
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_economics.tracker import set_usage_ledger
 
@@ -54,6 +57,7 @@ if TYPE_CHECKING:
 logger = get_agent_logger(__name__)
 
 __all__ = [
+    "bind_run_mcp",
     "bind_run_security",
     "child_run_scope",
     "effective_round_budget",
@@ -118,6 +122,17 @@ def graph_recursion_limit(round_budget: int, graph: object) -> int:
     per_round = _BARE_LOOP_STEPS + sum(name.endswith(_ROUND_HOOK_NODES) for name in names)
     per_run = sum(name.endswith(_RUN_HOOK_NODES) for name in names)
     return round_budget * per_round + per_run
+
+
+def bind_run_mcp(skills: McpSkillSet, safety: McpToolSafety) -> None:
+    """Bind the MCP skills and MCP tool safety records of the run's agent.
+
+    The approval stages read a script's tools from the skills its bash tool runs them from, and the schedulers and
+    guards read the record of each tool from the safety set. LangGraph runs each tool call in a copy of the context,
+    so both are bound before the graph starts: a value set inside a call would be dropped with the copy.
+    """
+    mcp_skills_var.set(skills)
+    mcp_tool_safety_var.set(safety)
 
 
 def bind_run_security(security: SecurityConfig) -> None:
@@ -212,9 +227,9 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
     completion guard's turn state; nested runs that overlap would also count each other's tool calls as their
     own. The nested run's loop guard is filed in the session registry under ``scope_key``.
 
-    A nested run opens grants of its own (the policy it runs under names its own roots) and binds the skills of
-    its own agent; the caller's are bound back when it ends. Keep in step with ``reset_all_guards``: a guard
-    that resets in place needs its isolated counterpart here.
+    A nested run opens grants of its own (the policy it runs under names its own roots) and binds the MCP skills
+    and tool safety records of its own agent; the caller's are bound back when it ends. Keep in step with
+    ``reset_all_guards``: a guard that resets in place needs its isolated counterpart here.
     """
     from myrm_agent_harness.agent.middlewares._session_context import isolated_terminal_errors
     from myrm_agent_harness.agent.middlewares.completion.completion_guard.state import isolated_run_state
@@ -231,6 +246,7 @@ def isolated_run_guards(scope_key: str) -> Iterator[None]:
         scope.enter_context(scoped_value(access_grants_var, access_grants_var.get()))
         scope.enter_context(scoped_value(approved_script_calls_var, approved_script_calls_var.get()))
         scope.enter_context(scoped_value(mcp_skills_var, mcp_skills_var.get()))
+        scope.enter_context(scoped_value(mcp_tool_safety_var, mcp_tool_safety_var.get()))
         yield
 
 

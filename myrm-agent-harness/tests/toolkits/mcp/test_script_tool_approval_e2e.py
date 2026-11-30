@@ -1,23 +1,24 @@
-"""A script's call to an MCP tool reaches the record the connection pool filed for it, over real stdio servers.
+"""A script's call to an MCP tool reaches the record the agent's routing judged for it, over real stdio servers.
 
-Every link is the production one: the stdio server and the connection pool that files a record for each tool it
-lists, the skill generator that names and numbers the skills, the agent's MCP skill set a script's import resolves in,
-the approval stage that reads the record into the card, and the proxy that runs the call. Nothing stands in for a
-neighbour: a stand-in agrees with the link next to it on whatever key it is handed, while the real chain agrees only
-on the key it actually produces.
+Every link is the production one: the stdio server and the connection pool, the routing that names and numbers the
+skills and judges a record for each tool, the agent's MCP skill set a script's import resolves in, the approval stage
+that reads the record into the card, and the proxy that runs the call. Nothing stands in for a neighbour: a stand-in
+agrees with the link next to it on whatever key it is handed, while the real chain agrees only on the key it actually
+produces.
 
 [INPUT]
 - tests.support.mcp_testkit.annotations_probe_server (POS: a real server declaring every kind of hint, run as a stdio child)
-- myrm_agent_harness.agent.skills.mcp.core_generator::mcp_skill_generator (POS: names the skills of a pool's servers)
+- myrm_agent_harness.agent._factory.mcp_routing::route_mcp_servers (POS: names the skills of a pool's servers and judges their tools)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor::evaluate_tool_batch (POS: approval verdicts and cards)
 
 [OUTPUT]
-- Tests of the registry key a script's call is looked up by, of the tool approval names against the tool the proxy
-  runs, and of evicting one server's records.
+- Tests of the key a script's call is looked up by, of the tool approval names against the tool the proxy runs, and
+  of an agent that routed only one of the servers.
 
 [POS]
-Guards the key space of the tool safety registry end to end, so a change that files records under a spelling the
-script path does not look up, or evicts under one the pool did not file, fails here and not in production.
+Guards the key space of the tool safety records end to end, so a change that judges records under a spelling the
+script path does not look up, or lets one agent's records answer for another's tools, fails here and not in
+production.
 """
 
 from __future__ import annotations
@@ -32,23 +33,18 @@ import pytest
 import pytest_asyncio
 from langchain_core.messages import ToolCall
 
+from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
 from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
-from myrm_agent_harness.agent.skills.mcp.core_generator import mcp_skill_generator
 from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, active_mcp_skills, mcp_skills_var
 from myrm_agent_harness.backends.skills.types import SkillMetadata
-from myrm_agent_harness.core.security.tool_registry import (
-    MCPAnnotations,
-    SafetyMetadata,
-    register_ptc_safety_metadata,
-)
-from myrm_agent_harness.core.security.tool_registry.registry import _PTC_LOCK, _PTC_TOOL_SAFETY
+from myrm_agent_harness.core.context_vars import scoped_value
+from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, McpToolSafety, mcp_tool_safety_var
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig, mcp_tool_prefix
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
-from myrm_agent_harness.toolkits.mcp.tool_processing import evict_tool_annotations
 from tests.support.mcp_testkit import annotations_probe_server
 
 _SCRIPT = Path(annotations_probe_server.__file__)
@@ -68,10 +64,11 @@ _CLAIMS: dict[str, MCPAnnotations] = {
 
 @dataclass(frozen=True, slots=True)
 class Served:
-    """The skills the generator made for the servers, and the records the pool filed while connecting."""
+    """What an agent routing the servers holds, and what an agent routing only the first of them holds."""
 
     skills: list[SkillMetadata]
-    filed: dict[str, tuple[SafetyMetadata, MCPAnnotations]]
+    safety: McpToolSafety
+    first_only: McpToolSafety
 
 
 @pytest_asyncio.fixture(scope="module")
@@ -90,26 +87,30 @@ async def _served_once(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterato
         for index, name in enumerate(_SERVERS)
     ]
     try:
-        with patch(
-            "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
-            AsyncMock(return_value=manager),
+        # A threshold of zero routes every server to PTC: a probe server is far too small to leave the direct path.
+        with (
+            patch(
+                "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
+                AsyncMock(return_value=manager),
+            ),
+            patch("myrm_agent_harness.agent._factory.mcp_routing.compute_direct_threshold", return_value=0),
         ):
-            skills = await mcp_skill_generator.generate_metadata_only(configs)
-            with _PTC_LOCK:
-                filed = dict(_PTC_TOOL_SAFETY)
-            yield Served(skills=skills, filed=filed)
+            routed = await route_mcp_servers(configs)
+            first_only = await route_mcp_servers(configs[:1])
+        assert routed.direct_tools == []
+        yield Served(skills=routed.skills, safety=routed.safety, first_only=first_only.safety)
     finally:
         await manager.stop()
 
 
 @pytest.fixture
 def served(_served_once: Served) -> Iterator[Served]:
-    """The skills and records as the pool left them, the skills bound as the run's own for the test."""
-    for name, (record, claims) in _served_once.filed.items():
-        register_ptc_safety_metadata(name, record, claims)
-    token = mcp_skills_var.set(McpSkillSet.of(_served_once.skills))
+    """What the agent routing both servers holds, bound as the run's own for the test."""
+    skills_token = mcp_skills_var.set(McpSkillSet.of(_served_once.skills))
+    safety_token = mcp_tool_safety_var.set(_served_once.safety)
     yield _served_once
-    mcp_skills_var.reset(token)
+    mcp_tool_safety_var.reset(safety_token)
+    mcp_skills_var.reset(skills_token)
 
 
 async def _card_context(skill: str, tool: str) -> dict[str, object]:
@@ -134,12 +135,12 @@ async def _card_context(skill: str, tool: str) -> dict[str, object]:
     return pending[0][4] or {}
 
 
-def test_the_pool_files_each_tool_under_its_prefixed_name_and_nothing_else(served: Served) -> None:
+def test_routing_judges_each_tool_under_its_prefixed_name_and_nothing_else(served: Served) -> None:
     assert [skill.name for skill in served.skills] == ["mcp_annotations_probe_skill", "mcp_annotations_probe_2_skill"]
 
     expected = {tool for skill in served.skills for tool in (skill.mcp.tools if skill.mcp else [])}
 
-    assert set(served.filed) == expected
+    assert set(served.safety.records) == expected
     for skill in served.skills:
         assert skill.mcp is not None
         assert all(tool.startswith(mcp_tool_prefix(skill.mcp.server)) for tool in skill.mcp.tools)
@@ -184,14 +185,14 @@ async def test_a_call_to_a_tool_the_server_does_not_have_reaches_no_record(serve
     assert "ptc_annotations" not in await _card_context(served.skills[0].name, "not_a_tool")
 
 
-async def test_evicting_one_server_drops_its_records_and_leaves_the_other_servers(served: Served) -> None:
+async def test_an_agent_that_routed_only_one_server_holds_the_records_of_that_one(served: Served) -> None:
     first, second = served.skills
     assert first.mcp is not None
     assert second.mcp is not None
 
-    assert evict_tool_annotations(first.mcp.server) == len(first.mcp.tools)
+    with scoped_value(mcp_tool_safety_var, served.first_only):
+        assert set(served.first_only.records) == set(first.mcp.tools)
+        assert (await _card_context(first.name, "delete_it"))["ptc_annotations"] == _CLAIMS["delete_it"]
+        assert "ptc_annotations" not in await _card_context(second.name, "delete_it")
 
-    assert all(name not in _PTC_TOOL_SAFETY for name in first.mcp.tools)
-    assert all(name in _PTC_TOOL_SAFETY for name in second.mcp.tools)
-    assert "ptc_annotations" not in await _card_context(first.name, "delete_it")
     assert (await _card_context(second.name, "delete_it"))["ptc_annotations"] == _CLAIMS["delete_it"]

@@ -420,23 +420,19 @@ class TestCheckSafetyCoverage:
         assert "missing" not in log_capture.getvalue().lower()
 
 
-class TestPtcSafetyMetadata:
-    def test_register_get_and_resolve_ptc_tool(self) -> None:
-        from myrm_agent_harness.core.security.tool_registry import (
-            MCPAnnotations,
-            SafetyMetadata,
-            get_ptc_safety_metadata,
-            register_ptc_safety_metadata,
-            resolve_safety_metadata,
-        )
+class TestMcpToolSafety:
+    def test_a_tool_the_agent_recorded_resolves_to_its_record_and_no_other_does(self) -> None:
+        from myrm_agent_harness.core.security.tool_registry import SafetyMetadata, resolve_safety_metadata
+        from tests.support.mcp_tool_safety import bound_tool_record
 
         meta = SafetyMetadata(is_read_only=True, is_concurrent_safe=True)
-        annotations: MCPAnnotations = {"title": "dynamic"}
         tool_name = "__test_ptc_dynamic_tool__"
 
-        register_ptc_safety_metadata(tool_name, meta, annotations)
-        assert get_ptc_safety_metadata(tool_name) == (meta, annotations)
-        assert resolve_safety_metadata(tool_name) == meta
+        with bound_tool_record(tool_name, meta, {"destructiveHint": False}):
+            assert resolve_safety_metadata(tool_name) == meta
+            assert resolve_safety_metadata("__another_tool__") != meta
+
+        assert resolve_safety_metadata(tool_name) != meta
 
 
 class TestSanitizeUrlForTaint:

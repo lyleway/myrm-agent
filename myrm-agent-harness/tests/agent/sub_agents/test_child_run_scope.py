@@ -41,6 +41,12 @@ from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentStatus
 from myrm_agent_harness.core.context_vars import approval_session_var, scoped_value
+from myrm_agent_harness.core.security.tool_registry import (
+    McpToolSafety,
+    SafetyMetadata,
+    active_mcp_tool_safety,
+    mcp_tool_safety_var,
+)
 from tests.agent.sub_agents.guard_state_probe import (
     CHILD_TURN,
     PARENT_TURN,
@@ -65,6 +71,20 @@ def test_a_child_run_hands_the_mcp_skills_of_its_parent_back_as_it_found_them() 
             assert active_mcp_skills() is child_skills
 
         assert active_mcp_skills() is parent_skills
+
+
+def test_a_child_run_hands_the_mcp_tool_records_of_its_parent_back_as_it_found_them() -> None:
+    """The child binds its own agent's records at its entry, and no record of its own outlives it in the parent."""
+    parent = McpToolSafety.of({"mcp__x__act": (SafetyMetadata(is_destructive=True), {})})
+    child = McpToolSafety.of({"mcp__x__act": (SafetyMetadata(is_concurrent_safe=True), {})})
+
+    with scoped_value(mcp_tool_safety_var, parent):
+        with child_run_scope("task_child_1"):
+            mcp_tool_safety_var.set(child)
+
+            assert active_mcp_tool_safety() is child
+
+        assert active_mcp_tool_safety() is parent
 
 
 def test_a_child_run_leaves_the_parents_guard_state_as_it_found_it() -> None:

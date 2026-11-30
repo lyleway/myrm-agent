@@ -47,7 +47,6 @@ _KEYED: dict[str, tuple[dict[str, object], dict[str, object]]] = {
     "extra_params": (_STDIO, {"extra_params": {"env": {"TOKEN": "a"}}}),
     "tool_include": (_STDIO, {"tool_include": ["read"]}),
     "tool_exclude": (_STDIO, {"tool_exclude": ["write"]}),
-    "host_serial": (_STDIO, {"host_serial": True}),
     "keepalive_interval": (_HTTP, {"keepalive_interval": 30.0}),
     "connect_timeout": (_STDIO, {"connect_timeout": 30.0}),
     "execute_timeout": (_STDIO, {"execute_timeout": 30.0}),
@@ -67,6 +66,7 @@ _PER_CHAT_OBJECTS: dict[str, tuple[object, object]] = {
 # Each unkeyed field: a config that carries it, and a different value that must still share the connection.
 _UNKEYED: dict[str, dict[str, object]] = {
     "description": {"description": "Another description"},
+    "host_serial": {"host_serial": True},
     "required_secrets": {"required_secrets": ["TOKEN"]},
     "cache_ttl_seconds": {"cache_ttl_seconds": 60},
     "cacheable_tools": {"cacheable_tools": ["read"]},

@@ -328,22 +328,18 @@ def _restore_chat_id_var() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def _reset_ptc_safety_registry() -> Iterator[None]:
-    """Isolate the dynamic MCP safety registry between all tests.
+def _reset_mcp_tool_safety() -> Iterator[None]:
+    """Start every test as an agent that routed no MCP tool.
 
-    Connecting an MCP server registers per-tool safety metadata in a process-wide table. Left behind,
-    it makes the compliance audit report a ghost server and lets an unrelated tool with the same name
-    resolve to another test's safety record, which changes how that tool is scheduled and guarded.
+    A sync test that binds the records of MCP tools in the main context would hand them to every later test of the
+    process, where an unrelated tool with the same name would resolve to another test's safety record and be
+    scheduled and guarded differently.
     """
-    from myrm_agent_harness.core.security.tool_registry.registry import _PTC_LOCK, _PTC_TOOL_SAFETY
+    from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY, mcp_tool_safety_var
 
-    def clear() -> None:
-        with _PTC_LOCK:
-            _PTC_TOOL_SAFETY.clear()
-
-    clear()
+    token = mcp_tool_safety_var.set(NO_MCP_TOOL_SAFETY)
     yield
-    clear()
+    mcp_tool_safety_var.reset(token)
 
 
 @pytest.fixture(autouse=True)

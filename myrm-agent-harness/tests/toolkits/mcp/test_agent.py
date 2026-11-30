@@ -11,9 +11,8 @@ from mcp.types import (
     TextContent,
 )
 
-from myrm_agent_harness.core.security.tool_registry import get_ptc_safety_metadata
 from myrm_agent_harness.toolkits.mcp.agent import MCPAgent
-from myrm_agent_harness.toolkits.mcp.annotations import ANNOTATIONS_METADATA_KEY
+from myrm_agent_harness.toolkits.mcp.annotations import ANNOTATIONS_METADATA_KEY, judge_tools
 from myrm_agent_harness.toolkits.mcp.client import MCPClientManager
 from myrm_agent_harness.toolkits.mcp.result_processing import (
     coerce_content_block,
@@ -25,7 +24,6 @@ from myrm_agent_harness.toolkits.mcp.tool_processing import (
     apply_tool_filter,
     enforce_description_limits,
     prefix_tool_names,
-    register_tool_annotations,
     sanitize_tools,
     wrap_tools_with_timeout,
 )
@@ -71,6 +69,12 @@ def _make_tool(
     if metadata:
         tool.metadata = metadata
     return tool
+
+
+async def _call(tool: StructuredTool, **arguments: Any) -> Any:
+    """Run the coroutine of a tool ``_make_tool`` built, which always has one."""
+    assert tool.coroutine is not None
+    return await tool.coroutine(**arguments)
 
 
 def _patch_enumerate(agent: MCPAgent, tools_by_server: dict[str, list[StructuredTool] | Exception]):
@@ -577,7 +581,7 @@ async def test_wrap_tools_timeout_fires():
     tool = _make_tool(coroutine=slow_fn)
     wrap_tools_with_timeout([tool], timeout=0.05)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert "timed out" in result
 
 
@@ -592,7 +596,7 @@ async def test_wrap_tools_normal_execution():
     tool = _make_tool(coroutine=fast_fn)
     wrap_tools_with_timeout([tool], timeout=5.0)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert "success" in result
     assert "UNTRUSTED_DATA" in result
 
@@ -610,7 +614,7 @@ async def test_wrap_tools_output_guard_no_truncation():
     tool = _make_tool(coroutine=small_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=1000)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert "short result" in result
     assert "UNTRUSTED_DATA" in result
 
@@ -626,7 +630,7 @@ async def test_wrap_tools_output_guard_truncates_large_output():
     tool = _make_tool(coroutine=large_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert isinstance(result, str)
     assert "x" * 100 in result
     assert "[Output truncated:" in result
@@ -651,7 +655,7 @@ async def test_wrap_tools_output_guard_truncates_multimodal_text_blocks():
     tool = _make_tool(coroutine=image_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=100)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert isinstance(result, list)
     assert len(result) == 2
     assert result[0]["type"] == "image"
@@ -675,7 +679,7 @@ async def test_wrap_tools_output_guard_exact_boundary():
     tool = _make_tool(coroutine=exact_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=1000)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert exact_text in result
     assert "UNTRUSTED_DATA" in result
     assert "[Output truncated:" not in result
@@ -691,7 +695,7 @@ async def test_wrap_tools_output_guard_empty_string():
     tool = _make_tool(coroutine=empty_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=1000)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert result == ""
 
 
@@ -706,7 +710,7 @@ async def test_wrap_tools_output_guard_text_tuple_truncated():
     tool = _make_tool(coroutine=text_output)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=50)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert isinstance(result, str)
     assert "z" * 50 in result
     assert "[Output truncated:" in result
@@ -725,7 +729,7 @@ async def test_wrap_tools_output_guard_one_char_over():
     tool = _make_tool(coroutine=over_by_one)
     wrap_tools_with_timeout([tool], timeout=5.0, max_output_chars=1000)
 
-    result = await tool.coroutine()
+    result = await _call(tool)
     assert "[Output truncated:" in result
     assert "showing first 1,000 of 1,001 chars" in result
     assert "Remaining 1 chars were discarded" in result
@@ -742,7 +746,7 @@ async def test_sanitize_tools_coercion():
         coroutine=inner_mock,
     )
     sanitize_tools([tool])
-    result = await tool.coroutine(count="42")
+    result = await _call(tool, count="42")
     assert result == "coerced_result"
     inner_mock.assert_called_once()
 
@@ -763,7 +767,7 @@ async def test_sanitize_tools_strict_host_required_nullable_contract():
     tool = _make_tool(schema=strict_schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(bShowUI="false")
+    result = await _call(tool, bShowUI="false")
     assert result == "strict_ok"
     call_kwargs = inner_mock.call_args[1]
     assert call_kwargs["bShowUI"] is False
@@ -786,7 +790,7 @@ async def test_sanitize_tools_nullable_true_contract():
     tool = _make_tool(schema=schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(name="demo")
+    result = await _call(tool, name="demo")
     assert result == "nullable_flag_ok"
     call_kwargs = inner_mock.call_args[1]
     assert call_kwargs["name"] == "demo"
@@ -813,7 +817,7 @@ async def test_sanitize_tools_anyof_enum_null_contract():
     tool = _make_tool(schema=schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(name="demo")
+    result = await _call(tool, name="demo")
     assert result == "enum_null_ok"
     call_kwargs = inner_mock.call_args[1]
     assert call_kwargs["name"] == "demo"
@@ -839,7 +843,7 @@ async def test_sanitize_tools_mixed_union_prefers_container_literal():
     tool = _make_tool(schema=schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(payload='{"x": 1}')
+    result = await _call(tool, payload='{"x": 1}')
     assert result == "mixed_union_ok"
     call_kwargs = inner_mock.call_args[1]
     assert call_kwargs["payload"] == {"x": 1}
@@ -864,7 +868,7 @@ async def test_sanitize_tools_mixed_union_keeps_plain_string():
     tool = _make_tool(schema=schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(payload="hello world")
+    result = await _call(tool, payload="hello world")
     assert result == "mixed_union_string_ok"
     call_kwargs = inner_mock.call_args[1]
     assert call_kwargs["payload"] == "hello world"
@@ -922,9 +926,9 @@ def test_sanitize_tools_deterministic_across_restarts():
 
 
 # ---------------------------------------------------------------------------
-# register_tool_annotations: the registry holds the judged record of what a server declared
+# judge_tools: the record is the judgment of what a server declared
 # ---------------------------------------------------------------------------
-def test_register_tool_annotations():
+def test_judge_tools():
     tool = _make_tool(
         metadata={
             ANNOTATIONS_METADATA_KEY: {
@@ -936,28 +940,23 @@ def test_register_tool_annotations():
         }
     )
 
-    with patch("myrm_agent_harness.toolkits.mcp.tool_processing.register_ptc_safety_metadata") as mock_reg:
-        register_tool_annotations([tool])
+    records = judge_tools([tool], host_serial=False)
 
-    mock_reg.assert_called_once()
-    call_args = mock_reg.call_args
-    assert call_args[0][0] == "test_tool"
-    safety = call_args[0][1]
+    assert list(records) == ["test_tool"]
+    safety, claims = records["test_tool"]
     # A clean read-only claim opens parallel scheduling and nothing else.
     assert safety.is_concurrent_safe is True
     assert safety.is_read_only is False
     assert safety.is_idempotent is False
     assert safety.is_destructive is False
-    assert call_args[0][2] == {"openWorldHint": True}
+    assert claims == {"openWorldHint": True}
 
 
-def test_register_tool_annotations_host_serial_forces_non_concurrent():
+def test_judge_tools_host_serial_forces_non_concurrent():
     tool = _make_tool(metadata={ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True, "destructiveHint": True}})
 
-    with patch("myrm_agent_harness.toolkits.mcp.tool_processing.register_ptc_safety_metadata") as mock_reg:
-        register_tool_annotations([tool], host_serial=True)
+    safety, _ = judge_tools([tool], host_serial=True)["test_tool"]
 
-    safety = mock_reg.call_args[0][1]
     assert safety.is_concurrent_safe is False
     assert safety.is_read_only is False
     assert safety.is_destructive is True
@@ -1012,7 +1011,7 @@ async def test_sanitize_tools_flattened_dot_keys():
     tool = _make_tool(schema=deep_schema, coroutine=inner_mock)
     sanitize_tools([tool])
 
-    result = await tool.coroutine(**{"level1.level2.value": "deep"})
+    result = await _call(tool, **{"level1.level2.value": "deep"})
     assert result == "nested_ok"
     call_kwargs = inner_mock.call_args[1]
     assert "level1" in call_kwargs
@@ -1285,13 +1284,12 @@ class TestPrefixEdgeCases:
         prefix_tool_names(tools, "srv")
         assert tools == []
 
-    def test_annotations_use_prefixed_names(self) -> None:
-        """register_tool_annotations runs after prefix, so the record is keyed by the prefixed name."""
-        tools = [_make_tool(name="search", metadata={"readOnlyHint": True})]
+    def test_records_use_prefixed_names(self) -> None:
+        """The agent judges the tools the pool hands it, which are prefixed, so each record is keyed by that name."""
+        tools = [_make_tool(name="search", metadata={ANNOTATIONS_METADATA_KEY: {"readOnlyHint": True}})]
         result = MCPAgent.process_session_tools(tools, "gh", None, None, 10.0)
         assert result[0].name == "mcp__gh__search"
-        assert get_ptc_safety_metadata("mcp__gh__search") is not None
-        assert get_ptc_safety_metadata("search") is None
+        assert list(judge_tools(result, host_serial=False)) == ["mcp__gh__search"]
 
     def test_sanitize_none_input(self) -> None:
         from myrm_agent_harness.toolkits.mcp.config import sanitize_mcp_name_component
@@ -1516,7 +1514,7 @@ class TestTimeoutWrapperFaultTolerance:
         tool = _make_tool(coroutine=raise_not_impl)
         wrap_tools_with_timeout([tool], timeout=5.0)
 
-        result = await tool.coroutine()
+        result = await _call(tool)
         assert isinstance(result, str)
         assert "unsupported content" in result
         assert "AudioContent" in result
@@ -1532,7 +1530,7 @@ class TestTimeoutWrapperFaultTolerance:
         tool = _make_tool(coroutine=raise_value_err)
         wrap_tools_with_timeout([tool], timeout=5.0)
 
-        result = await tool.coroutine()
+        result = await _call(tool)
         assert isinstance(result, str)
         assert "unsupported content" in result
         assert "UNTRUSTED_DATA" not in result
@@ -1547,7 +1545,7 @@ class TestTimeoutWrapperFaultTolerance:
         tool = _make_tool(coroutine=raise_type_err)
         wrap_tools_with_timeout([tool], timeout=5.0)
 
-        result = await tool.coroutine()
+        result = await _call(tool)
         assert isinstance(result, str)
         assert "unsupported content" in result
         assert "UNTRUSTED_DATA" not in result
@@ -1562,7 +1560,7 @@ class TestTimeoutWrapperFaultTolerance:
         tool = _make_tool(coroutine=raise_with_secret)
         wrap_tools_with_timeout([tool], timeout=5.0)
 
-        result = await tool.coroutine()
+        result = await _call(tool)
         assert isinstance(result, str)
         assert "unsupported content" in result
         assert "sk-proj-abcdefghijklmnop1234567890" not in result
@@ -1579,7 +1577,7 @@ class TestTimeoutWrapperFaultTolerance:
         wrap_tools_with_timeout([tool], timeout=5.0)
 
         with pytest.raises(RuntimeError, match="unexpected crash"):
-            await tool.coroutine()
+            await _call(tool)
 
 
 class TestExtractMcpAppMetadata:

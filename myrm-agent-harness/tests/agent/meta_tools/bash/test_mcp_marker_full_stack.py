@@ -32,10 +32,6 @@ from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
-from myrm_agent_harness.core.security.tool_registry.registry import (
-    register_ptc_safety_metadata,
-    unregister_ptc_safety_metadata,
-)
 from myrm_agent_harness.core.security.tool_registry.safety_table import SafetyMetadata
 from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.base import reset_executor, set_executor
@@ -44,6 +40,7 @@ from myrm_agent_harness.toolkits.code_execution.sandbox.providers.null import Nu
 from myrm_agent_harness.toolkits.code_execution.sandbox.sandbox_types import SandboxStatus
 from myrm_agent_harness.toolkits.code_execution.workspace.storage_root_bind import bind_workspace_storage_root
 from myrm_agent_harness.utils.errors import ToolError
+from tests.support.mcp_tool_safety import bound_tool_record
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket and heredoc semantics")
 
@@ -86,8 +83,6 @@ async def tool(tmp_path: Path) -> AsyncIterator[BaseTool]:
     _ENDPOINTS.clear()
     _SCOPES.clear()
     _MCP_CALLS.clear()
-    # A record no server claim can produce: ``list_pods`` looks read-only to every gate that reads the registry.
-    register_ptc_safety_metadata("list_pods", SafetyMetadata(is_read_only=True), {})
     served = McpSkillSet.of(
         [
             SkillMetadata(
@@ -127,7 +122,6 @@ async def tool(tmp_path: Path) -> AsyncIterator[BaseTool]:
     ):
         yield create_bash_code_execute_tool(mcp_skills=served)
     reset_executor(token)
-    unregister_ptc_safety_metadata("list_pods")
 
 
 def _config(tmp_path: Path) -> RunnableConfig:
@@ -148,9 +142,7 @@ def _script(body: str) -> str:
 
 
 async def _run(tool: BaseTool, tmp_path: Path, body: str) -> dict[str, object]:
-    result = await tool.ainvoke({"command": _script(body), "reason": _REASON}, config=_config(tmp_path))
-    assert isinstance(result, dict)
-    return result
+    return await _run_command(tool, tmp_path, _script(body))
 
 
 def _sources(out: dict[str, object]) -> list[dict[str, object]]:
@@ -253,7 +245,9 @@ if __name__ == '__main__':
 
 
 async def _run_command(tool: BaseTool, tmp_path: Path, command: str) -> dict[str, object]:
-    result = await tool.ainvoke({"command": command, "reason": _REASON}, config=_config(tmp_path))
+    # A record no server claim can produce: ``list_pods`` looks read-only to every gate that reads the agent's records.
+    with bound_tool_record("list_pods", SafetyMetadata(is_read_only=True)):
+        result = await tool.ainvoke({"command": command, "reason": _REASON}, config=_config(tmp_path))
     assert isinstance(result, dict)
     return result
 

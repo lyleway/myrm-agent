@@ -95,7 +95,6 @@ class MCPSessionActor:
         max_output_chars: int = 100_000,
         tool_include: list[str] | None = None,
         tool_exclude: list[str] | None = None,
-        host_serial: bool = False,
         keepalive_interval: float | None = None,
         auth_provider: MCPAuthProvider | None = None,
         elicitation_handler: MCPElicitationHandler | None = None,
@@ -110,7 +109,6 @@ class MCPSessionActor:
         self._max_output_chars = max_output_chars
         self._tool_include = tool_include
         self._tool_exclude = tool_exclude
-        self._host_serial = host_serial
         self._auth_provider = auth_provider
         self._elicitation_handler = elicitation_handler
         self._actor_resolver = actor_resolver
@@ -370,7 +368,6 @@ class MCPSessionActor:
             self._tool_exclude,
             self._execute_timeout,
             self._max_output_chars,
-            self._host_serial,
         )
         instructions: str | None = None
         if not self._ready.is_set():

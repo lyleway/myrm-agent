@@ -7,6 +7,7 @@
 - skill_agent.tools::SkillAgentToolsMixin (POS: Tool building mixin for SkillAgent.)
 - skills::SkillMetadata (POS: Skill metadata type)
 - skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- core.security.tool_registry::McpToolSafety, NO_MCP_TOOL_SAFETY (POS: the safety record of each MCP tool one agent reaches)
 - types::AgentRuntimeConfig (POS: Agent runtime config)
 - event_log.protocols::EventLogBackend (POS: Event log backend protocol)
 
@@ -34,6 +35,7 @@ from myrm_agent_harness.agent.skills import SkillMetadata
 from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
 from myrm_agent_harness.backends.skills.usage_recorder import begin_skill_run_usage, commit_skill_run_usage
+from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY, McpToolSafety
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .context import (
@@ -149,6 +151,7 @@ class SkillAgent(
         available_tool_names: frozenset[str] | None = None,
         available_tool_groups: frozenset[str] | None = None,
         mcp_skills: McpSkillSet = NO_MCP_SKILLS,
+        mcp_tool_safety: McpToolSafety = NO_MCP_TOOL_SAFETY,
     ) -> None:
         super().__init__(
             llm=llm,
@@ -166,6 +169,7 @@ class SkillAgent(
             event_log_backend=event_log_backend,
             model_resolver=model_resolver,
             mcp_skills=mcp_skills,
+            mcp_tool_safety=mcp_tool_safety,
         )
 
         self.skill_configs = skill_configs

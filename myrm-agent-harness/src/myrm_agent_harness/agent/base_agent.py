@@ -13,6 +13,7 @@ Child-agent management (spawn, observe, cancel, steer, wake up) lives in ``_inte
 - agent._internals.base_agent_children_mixin::BaseAgentChildrenMixin (POS: Mixin: the child-agent management methods of BaseAgent; all of them delegate to the agent's SubagentManager except trigger_async_wakeup, which notifies the global wakeup handler and the active progress sink.)
 - agent._internals.base_agent_modes_mixin::BaseAgentModesMixin (POS: Mixin: run_consensus on BaseAgent.)
 - agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- core.security.tool_registry::McpToolSafety, NO_MCP_TOOL_SAFETY (POS: the safety record of each MCP tool one agent reaches)
 
 [OUTPUT]
 - BaseAgent: Lightweight agent base class with streaming events, token tracking, and artifacts.
@@ -34,6 +35,7 @@ from langgraph.types import Command
 from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
 from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.agent.tool_management import ToolRegistry
+from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY, McpToolSafety
 from myrm_agent_harness.utils.chat_utils import ChatHistoryReq
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -89,6 +91,7 @@ class BaseAgent(BaseAgentModesMixin, BaseAgentChildrenMixin):
         event_log_backend: EventLogBackend | None = None,
         model_resolver: object | None = None,
         mcp_skills: McpSkillSet = NO_MCP_SKILLS,
+        mcp_tool_safety: McpToolSafety = NO_MCP_TOOL_SAFETY,
     ) -> None:
         self.llm = llm
         self.fallback_llms: list[BaseChatModel] = (
@@ -108,6 +111,8 @@ class BaseAgent(BaseAgentModesMixin, BaseAgentChildrenMixin):
         self.model_resolver = model_resolver
         self.mcp_skills = mcp_skills
         """The MCP skills a script of this agent can import; each run binds them for the approval stages."""
+        self.mcp_tool_safety = mcp_tool_safety
+        """The safety record of each MCP tool this agent reaches; each run binds them for the schedulers and guards."""
         self._agent: _AgentGraph | None = None
         self._cached_tools: list[BaseTool] | None = None
         self._cached_system_prompt: str | None = None

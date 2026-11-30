@@ -1,16 +1,16 @@
-"""An MCP tool as a script reaches it, with the record the connection pool filed for it.
+"""An MCP tool as a script reaches it, with the record the agent's routing judged for it.
 
 The approval stage reads a script's ``from skills.<skill> import <function>`` through the run's MCP skill set and the
-tool registry, so a test that holds both through the production functions fails when the two stop agreeing on which
-tool a call is; a test that patches the lookup seam never would.
+run's tool records, so a test that holds both through the production functions fails when the two stop agreeing on
+which tool a call is; a test that patches the lookup seam never would.
 
 [INPUT]
 - myrm_agent_harness.agent.skills.mcp.skill_set::McpSkillSet, active_mcp_skills, mcp_skills_var (POS: the MCP skills of the run in progress)
-- myrm_agent_harness.core.security.tool_registry::register_ptc_safety_metadata (POS: the store of per-tool safety records)
+- tests.support.mcp_tool_safety::bound_tool_record (POS: bind the record of one tool for a block)
 - myrm_agent_harness.toolkits.mcp.config::mcp_tool_prefix (POS: how a server's tool names are prefixed)
 
 [OUTPUT]
-- connected_script_tool: serve one tool of one server under a skill name, with its record registered
+- connected_script_tool: serve one tool of one server under a skill name, with its record bound
 - script_calling: the one-call script a model writes to reach a tool, as the bash tool receives it
 
 [POS]
@@ -26,12 +26,9 @@ from types import MappingProxyType
 
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, active_mcp_skills, mcp_skills_var
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
-from myrm_agent_harness.core.security.tool_registry import (
-    MCPAnnotations,
-    SafetyMetadata,
-    register_ptc_safety_metadata,
-)
+from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
 from myrm_agent_harness.toolkits.mcp.config import mcp_tool_prefix
+from tests.support.mcp_tool_safety import bound_tool_record
 
 # The server's launch command: the proxy accepts the skill, and a call that got as far as starting the server would
 # fail to start it instead of running anything.
@@ -51,18 +48,19 @@ def mcp_skill(skill_name: str, server: str, tools: list[str]) -> SkillMetadata:
 def connected_script_tool(
     skill_name: str, server: str, tool: str, record: SafetyMetadata, claims: MCPAnnotations
 ) -> Iterator[str]:
-    """Serve ``tool`` of ``server`` under ``skill_name`` with ``record`` registered, and yield its prefixed name.
+    """Serve ``tool`` of ``server`` under ``skill_name`` with ``record`` bound, and yield its prefixed name.
 
-    The skill joins the run's skill set for the block; leaving it restores the set the block found.
+    The skill and the record join the run's skills and tool records for the block; leaving it restores what the
+    block found.
     """
     tool_name = f"{mcp_tool_prefix(server)}{tool}"
     served = McpSkillSet(
         MappingProxyType({**active_mcp_skills().skills, skill_name: mcp_skill(skill_name, server, [tool_name])})
     )
     token = mcp_skills_var.set(served)
-    register_ptc_safety_metadata(tool_name, record, claims)
     try:
-        yield tool_name
+        with bound_tool_record(tool_name, record, claims):
+            yield tool_name
     finally:
         mcp_skills_var.reset(token)
 

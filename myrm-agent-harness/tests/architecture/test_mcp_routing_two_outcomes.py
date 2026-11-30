@@ -1,7 +1,7 @@
 """Architecture gate: pins the current MCP routing result shape and the removed catalog_invoke artifacts.
 
-MCP overflow currently uses Direct FC or MCP PTC. Adding a routing outcome means
-changing this gate together with the decision.
+MCP overflow currently uses Direct FC or MCP PTC; the result also carries the safety records judged for the agent's own
+tools. Adding a routing outcome means changing this gate together with the decision.
 See FRAMEWORK_DESIGN_PRINCIPLES.md §7 and TOOL_DESIGN_STRATEGY.md §2.5.
 """
 
@@ -24,7 +24,7 @@ def test_mcp_routing_result_has_no_catalog_invoke_fields() -> None:
                 for stmt in node.body
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
             }
-            assert field_names == {"skills", "direct_tools"}, field_names
+            assert field_names == {"skills", "direct_tools", "safety"}, field_names
             return
     msg = "MCPRoutingResult not found"
     raise AssertionError(msg)

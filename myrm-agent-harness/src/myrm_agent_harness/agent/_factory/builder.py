@@ -4,6 +4,7 @@
 - agent._factory.mcp_routing::route_mcp_servers (POS: MCP hybrid direct/PTC routing)
 - agent._factory.openapi_tools::load_openapi_direct_tools (POS: the tools of the spec's enabled OpenAPI services)
 - agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
+- core.security.tool_registry::NO_MCP_TOOL_SAFETY (POS: the empty set of MCP tool safety records)
 - agent.skill_agent::SkillAgent (POS: Skill Agent implementation)
 - agent.types::AgentRuntimeSpec, AgentRuntimeConfig (POS: Agent runtime types)
 
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
 from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
 from myrm_agent_harness.agent._factory.openapi_tools import load_openapi_direct_tools
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
+from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY
 
 logger = logging.getLogger(__name__)
 
@@ -161,6 +163,7 @@ async def create_skill_agent(
 
     mcp_skills: list[SkillMetadata] = []
     mcp_direct_tools: list[BaseTool] = []
+    mcp_tool_safety = NO_MCP_TOOL_SAFETY
     if spec.mcp_servers:
         routing_result = await route_mcp_servers(
             spec.mcp_servers,
@@ -168,6 +171,7 @@ async def create_skill_agent(
         )
         mcp_skills = routing_result.skills
         mcp_direct_tools = routing_result.direct_tools
+        mcp_tool_safety = routing_result.safety
 
     openapi_direct_tools = await load_openapi_direct_tools(spec)
 
@@ -342,4 +346,5 @@ async def create_skill_agent(
         available_tool_names=(frozenset(spec.allowed_tools) if spec.allowed_tools else None),
         available_tool_groups=frozenset(spec.tool_groups) if spec.tool_groups else None,
         mcp_skills=McpSkillSet.of(mcp_skills),
+        mcp_tool_safety=mcp_tool_safety,
     )

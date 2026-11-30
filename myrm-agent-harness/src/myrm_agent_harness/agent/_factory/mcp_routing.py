@@ -4,9 +4,11 @@
 - toolkits.mcp.connection_manager::get_mcp_connection_manager (POS: MCP connection pool layer.)
 - toolkits.mcp.call_scope::oversized_handler_scope (POS: names the handler that persists the oversized results of this chat's calls on a shared session)
 - agent.skills.mcp.core_generator::mcp_skill_generator (POS: PTC skill metadata generator)
+- toolkits.mcp.annotations::judge_tools (POS: the one place a server's self-reported hints turn into host behavior)
+- core.security.tool_registry::McpToolSafety (POS: the safety records of the MCP tools an agent routed)
 
 [OUTPUT]
-- route_mcp_servers(): split MCP servers into direct tools vs PTC skills
+- route_mcp_servers(): split MCP servers into direct tools vs PTC skills, and judge the safety record of every tool the agent reaches
 - _wrap_direct_tool_with_cache(): share MCP result cache with Direct FC tools
 - demote_direct_servers_over_budget(): whole-server Skill demotion when aggregate direct budget exceeded
 - PTC_OVERHEAD_MULTIPLIER, FALLBACK_PTC_OVERHEAD_TOKENS, compute_direct_threshold, estimate_schema_tokens
@@ -41,6 +43,13 @@ from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     resolve_cache_ttl_from_config,
 )
 from myrm_agent_harness.core.context_vars import chat_id_var
+from myrm_agent_harness.core.security.tool_registry import (
+    NO_MCP_TOOL_SAFETY,
+    MCPAnnotations,
+    McpToolSafety,
+    SafetyMetadata,
+)
+from myrm_agent_harness.toolkits.mcp.annotations import judge_tools
 from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 from myrm_agent_harness.toolkits.mcp.config import (
     MCPConfig,
@@ -187,6 +196,8 @@ class MCPRoutingResult:
 
     skills: list[SkillMetadata]
     direct_tools: list[BaseTool]
+    safety: McpToolSafety = NO_MCP_TOOL_SAFETY
+    """The safety record of every tool the agent reaches, direct and PTC alike, judged from its own config."""
 
 
 def _wrap_direct_tool_with_cache(tool: BaseTool, cfg: MCPConfig) -> BaseTool:
@@ -258,6 +269,7 @@ async def route_mcp_servers(
 
     ptc_servers: list[MCPConfig] = []
     direct_bundles: list[_DirectServerBundle] = []
+    safety_records: dict[str, tuple[SafetyMetadata, MCPAnnotations]] = {}
     direct_threshold = compute_direct_threshold()
 
     all_mcp_configs = cast("list[MCPConfig]", list(mcp_servers))
@@ -281,6 +293,7 @@ async def route_mcp_servers(
             logger.warning("MCP server '%s' exposed no tools, skipping", cfg.name)
             continue
 
+        safety_records.update(judge_tools(server_tools, host_serial=getattr(cfg, "host_serial", False)))
         schema_tokens = estimate_schema_tokens(server_tools)
         if schema_tokens <= direct_threshold or force_direct:
             direct_bundles.append(
@@ -340,4 +353,5 @@ async def route_mcp_servers(
     return MCPRoutingResult(
         skills=mcp_skills,
         direct_tools=mcp_direct_tools,
+        safety=McpToolSafety.of(safety_records),
     )

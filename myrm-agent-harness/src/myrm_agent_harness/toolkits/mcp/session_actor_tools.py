@@ -102,7 +102,6 @@ async def refresh_actor_tools(actor: MCPSessionActor, session: object) -> None:
             actor._tool_exclude,
             actor._execute_timeout,
             actor._max_output_chars,
-            actor._host_serial,
         )
         new_names = {tool.name for tool in processed}
         added = new_names - old_names

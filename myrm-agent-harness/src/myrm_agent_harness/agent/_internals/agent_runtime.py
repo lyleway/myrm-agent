@@ -7,7 +7,6 @@ and helper functions that ``BaseAgent`` delegates to.
 - agent.meta_tools.file_ops.observers.snapshot_observer::set_current_message_id (POS: Binds per-turn assistant message id so file snapshots and cumulative diffs are isolated per user round.)
 - agent.artifacts::ArtifactContextManager (POS: context manager that owns the lifecycle of every artifact registry, so they are initialised and cleaned up together)
 - agent.event_log.logger::EventLogger (POS: Integration façade. Injected into BaseAgent via ``event_log_backend`` param. Async-buffered writes ensure zero impact on the event production hot path.)
-- agent.skills.mcp.skill_set::mcp_skills_var (POS: the MCP skills of the run in progress, which the approval stages read)
 - agent.streaming.source_tracker::SourceTracker (POS: per-run citation source tracker: stable numbering, resumed numbering across runs, deduplication)
 - agent.streaming.stream_executor::STREAM_DONE (POS: stream execution engine; STREAM_DONE is the end-of-stream sentinel object)
 - agent.streaming.types::AgentEventType (POS: event type enum for streaming agent responses)
@@ -51,7 +50,6 @@ from myrm_agent_harness.agent.middlewares.approval import (
     set_approval_session,
     set_event_logger,
 )
-from myrm_agent_harness.agent.skills.mcp.skill_set import mcp_skills_var
 from myrm_agent_harness.agent.streaming.source_tracker import SourceTracker
 from myrm_agent_harness.agent.streaming.stream_executor import (
     STREAM_DONE,
@@ -83,6 +81,7 @@ from ._agent_build import (
 )
 from ._agent_helpers import (
     _fire_and_forget,
+    bind_run_mcp,
     bind_run_security,
     effective_round_budget,
     extract_query_text,
@@ -169,8 +168,8 @@ async def run_agent_loop(
         round_budget=round_budget,
         unattended_mode=unattended,
     )
-    # The approval stages read a script's tools from the run's own skills, the set its bash tool runs them from.
-    mcp_skills_var.set(agent_state.mcp_skills)
+    # The approval stages and the schedulers read the run's own MCP skills and tool records, bound before the graph starts.
+    bind_run_mcp(agent_state.mcp_skills, agent_state.mcp_tool_safety)
 
     # Align SnapshotStore / DiffCollector with this assistant turn (server message id).
     # Without this, ContextVar keeps the first auto-generated msg_* across runs and

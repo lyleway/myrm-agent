@@ -2,26 +2,23 @@
 
 Sibling of ``agent.py``: keeps ``MCPAgent`` as the orchestration facade while
 the per-tool pipeline stages (filtering, description limits, schema
-sanitization, safety annotations, name prefixing) live here as stateless
+sanitization, name prefixing, timeouts) live here as stateless
 module-level functions.
 
 [INPUT]
-- config::mcp_tool_name, mcp_tool_prefix, should_register_mcp_tool (POS: MCP configuration, the model-visible tool name, and per-server tool filter function)
+- config::mcp_tool_name, should_register_mcp_tool (POS: MCP configuration, the model-visible tool name, and per-server tool filter function)
 - errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 - schema::FlattenMeta, canonicalize_schema_for_cache, flatten_deep_schema, flatten_json_schema, has_dot_keys, nest_flat_arguments, coerce_arguments_by_schema, prepare_mcp_call_arguments (POS: MCP inbound tool schema normalization)
-- annotations::judge, recorded_annotations (POS: the only place a server's self-reported hints turn into host behavior)
 - call_scope::current_oversized_handler (POS: the handler the caller of the call being served asked for)
-- core.security.tool_registry::register_ptc_safety_metadata, evict_ptc_safety_metadata_by_prefix (POS: Tool metadata and permission mapping)
 
 [OUTPUT]
-- apply_tool_filter, enforce_description_limits, sanitize_tools, register_tool_annotations, evict_tool_annotations, prefix_tool_names
+- apply_tool_filter, enforce_description_limits, sanitize_tools, prefix_tool_names
 - wrap_tools_with_timeout (timeout, result normalization, output-size guard; failures it renders as text are ``MCPToolFailure``)
 
 [POS]
 MCP tool post-processing. Applies config-time least-privilege filtering, caps
 overlong descriptions for token economy, sanitizes argument schemas
-($ref→canonicalize→flatten→coerce→nest), records each tool's safety metadata in
-the PTC safety registry (judged from the server's declared hints), renames
+($ref→canonicalize→flatten→coerce→nest), renames
 each tool ``mcp__{server}__{tool}`` for collision and permission-bypass
 isolation within the 64-character name budget (``tool_name``),
 and wraps execution with timeout, result normalization, content boundary
@@ -38,16 +35,9 @@ from typing import Any, cast
 
 from langchain_core.tools import BaseTool
 
-from myrm_agent_harness.core.security.tool_registry import (
-    evict_ptc_safety_metadata_by_prefix,
-    register_ptc_safety_metadata,
-)
-
-from .annotations import judge, recorded_annotations
 from .call_scope import current_oversized_handler
 from .config import (
     mcp_tool_name,
-    mcp_tool_prefix,
     should_register_mcp_tool,
 )
 from .errors import MCPToolFailure
@@ -193,18 +183,6 @@ def sanitize_tools(tools: list[BaseTool]) -> None:
                 return await _orig(*args, **coerced_kwargs)
 
             tool.coroutine = _coercion_wrapper
-
-
-def register_tool_annotations(tools: list[BaseTool], host_serial: bool = False) -> None:
-    """Record each prefixed tool's safety metadata in the registry, judged from what its server declared."""
-    for tool in tools:
-        safety_meta, claims = judge(recorded_annotations(tool), host_serial=host_serial)
-        register_ptc_safety_metadata(tool.name, safety_meta, claims)
-
-
-def evict_tool_annotations(server_name: str) -> int:
-    """Drop the registry records of every tool of one server and return how many were dropped."""
-    return evict_ptc_safety_metadata_by_prefix(mcp_tool_prefix(server_name))
 
 
 def prefix_tool_names(tools: list[BaseTool], server_name: str) -> None:

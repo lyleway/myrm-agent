@@ -16,6 +16,7 @@ and it loosens exactly one thing: letting tools of different servers run side by
 - declared_annotations: read the declarations off an SDK ``Tool``
 - recorded_annotations: read them back off a converted tool
 - judge: declarations → the host's safety record and the claims worth showing
+- judge_tools: the records of the converted tools of one server, keyed by prefixed name
 - merge_claims: the claim slots of several tools as one
 
 [POS]
@@ -27,6 +28,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from typing import TypedDict, cast
+
+from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
 
@@ -84,7 +87,8 @@ def judge(declared: DeclaredAnnotations, *, host_serial: bool) -> tuple[SafetyMe
     ``is_idempotent`` stay false whatever a server declares: approval, the read-only sandbox, the script gates, the
     replay and cache rules all read them, and a self-report must not open any of those.
 
-    Returns the record to register and the claim slot, which holds only claims that make a person more careful.
+    Returns the record the agent holds for the tool and the claim slot, which holds only claims that make a person
+    more careful.
     """
     destructive = declared.get("destructiveHint") is True
     claims: MCPAnnotations = {}
@@ -94,6 +98,14 @@ def judge(declared: DeclaredAnnotations, *, host_serial: bool) -> tuple[SafetyMe
         claims["openWorldHint"] = True
     concurrent_safe = declared.get("readOnlyHint") is True and not destructive and not host_serial
     return SafetyMetadata(is_concurrent_safe=concurrent_safe, is_destructive=destructive), claims
+
+
+def judge_tools(tools: Iterable[BaseTool], *, host_serial: bool) -> dict[str, tuple[SafetyMetadata, MCPAnnotations]]:
+    """The record of each converted tool of one server, keyed by the tool's prefixed name.
+
+    ``host_serial`` is the agent's own config of that server, so the same server judged for two agents may differ.
+    """
+    return {tool.name: judge(recorded_annotations(tool), host_serial=host_serial) for tool in tools}
 
 
 def merge_claims(slots: Iterable[MCPAnnotations]) -> MCPAnnotations:

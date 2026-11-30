@@ -3,43 +3,40 @@
 [INPUT]
 - myrm_agent_harness.toolkits.mcp.connection_manager::MCPConnectionManager (POS: warm connection pool; the path a session takes)
 - myrm_agent_harness.toolkits.mcp.config::MCPConfig (POS: MCP server configuration)
-- myrm_agent_harness.toolkits.mcp.tool_processing::register_tool_annotations (POS: the registration step the pool runs on every tool list)
-- myrm_agent_harness.core.security.tool_registry::get_ptc_safety_metadata, register_ptc_safety_metadata (POS: what that registration recorded, and the loosest record a consumer could ever meet)
+- myrm_agent_harness.toolkits.mcp.annotations::judge_tools (POS: the judgment an agent's routing makes of the tools a pool hands it)
+- myrm_agent_harness.core.security.tool_registry::McpToolSafety, SafetyMetadata (POS: the records a run binds, and the loosest record a consumer could ever meet)
+- tests.support.mcp_tool_safety::bound_tool_safety (POS: bind records for a block)
 - tests.support.mcp_testkit.annotations_probe_server::build_annotations_probe_server (POS: the probe server)
 - tests.support.mcp_testkit.live_server::start_live_server, HTTP_ENDPOINT_PATH (POS: loopback HTTP hosting)
 
 [OUTPUT]
 - SERVER_NAME: the name the probe server is configured under
-- ProbeServer: the tools the pool hands to a session, by the name the server declares them under, and the safety records registered for them (the judged ones, or the loosest ones)
+- ProbeServer: the tools the pool hands to a session, by the name the server declares them under, and the safety records an agent routing them would bind (the judged ones, or the loosest ones)
 - connect_probe_server: connect over stdio, streamable HTTP or SSE and yield the ProbeServer
 
 [POS]
 Harness pytest-only helper shared by the MCP annotations tests, so each of them runs the real server, converter,
-processing chain and registration instead of a hand-built tool.
+processing chain and judgment instead of a hand-built tool.
 """
 
 from __future__ import annotations
 
 import sys
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from langchain_core.tools import BaseTool
 
-from myrm_agent_harness.core.security.tool_registry import (
-    MCPAnnotations,
-    SafetyMetadata,
-    get_ptc_safety_metadata,
-    register_ptc_safety_metadata,
-)
+from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, McpToolSafety, SafetyMetadata
+from myrm_agent_harness.toolkits.mcp.annotations import judge_tools
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
-from myrm_agent_harness.toolkits.mcp.tool_processing import register_tool_annotations
 from tests.support.mcp_testkit.annotations_probe_server import build_annotations_probe_server
 from tests.support.mcp_testkit.live_server import HTTP_ENDPOINT_PATH, LiveServer, start_live_server
+from tests.support.mcp_tool_safety import bound_tool_safety
 
 SERVER_NAME = "probe"
 
@@ -63,24 +60,31 @@ class ProbeServer:
         """The name the model calls the tool by."""
         return f"{_CALL_PREFIX}{declared_name}"
 
-    def registered(self) -> dict[str, tuple[SafetyMetadata, MCPAnnotations]]:
-        """The safety record and claim slot the registry holds for each tool right now."""
-        entries = {name: get_ptc_safety_metadata(tool.name) for name, tool in self.tools.items()}
-        return {name: entry for name, entry in entries.items() if entry is not None}
+    def judged_by_prefixed_name(self) -> dict[str, tuple[SafetyMetadata, MCPAnnotations]]:
+        """The record and claim slot an agent routing this server judges for each tool, under the name it is called by."""
+        return judge_tools(self.tools.values(), host_serial=self.host_serial)
 
-    def register(self) -> None:
-        """Run the pool's registration step again; ``tests/conftest.py`` empties the registry between tests."""
-        register_tool_annotations(list(self.tools.values()), self.host_serial)
+    def judged(self) -> dict[str, tuple[SafetyMetadata, MCPAnnotations]]:
+        """The judged record and claim slot of each tool, under the name the server declares it by."""
+        records = self.judged_by_prefixed_name()
+        return {name: records[tool.name] for name, tool in self.tools.items()}
 
-    def register_loosest(self) -> None:
-        """Overwrite every tool's record with the loosest one, under the prefixed name every consumer looks it up by.
+    @contextmanager
+    def bound(self) -> Iterator[McpToolSafety]:
+        """Run the block as the agent that routed this server: its judged records are the bound ones."""
+        with bound_tool_safety(self.judged_by_prefixed_name()) as safety:
+            yield safety
+
+    @contextmanager
+    def bound_loosest(self) -> Iterator[McpToolSafety]:
+        """Run the block with every tool's record the loosest one, under the prefixed name every consumer reads it by.
 
         This is what a consumer would face if the hand-off from a server's claims ever stopped judging: the
         records a claim can never produce.
         """
         loosest = SafetyMetadata(is_read_only=True, is_concurrent_safe=True, is_idempotent=True)
-        for tool in self.tools.values():
-            register_ptc_safety_metadata(tool.name, loosest, {})
+        with bound_tool_safety({tool.name: (loosest, {}) for tool in self.tools.values()}) as safety:
+            yield safety
 
 
 @asynccontextmanager

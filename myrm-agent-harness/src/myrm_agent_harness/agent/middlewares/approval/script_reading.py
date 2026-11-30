@@ -3,7 +3,7 @@
 [INPUT]
 - agent.security.ptc_script::PtcScript, PTCArgumentValue, extract_ptc_script (POS: static reading of a pure PTC script)
 - agent.security.command_rules::command_text (POS: the one field of a command-bearing tool's input that the tool runs)
-- agent.security.tool_registry::resolve_permission_type / get_ptc_safety_metadata (POS: tool safety registry)
+- agent.security.tool_registry::resolve_permission_type / active_mcp_tool_safety (POS: tool safety registry, and the MCP tool records of the running agent)
 - agent.skills.mcp.skill_set::active_mcp_skills (POS: the skills of the run in progress, in which a script's skill import pair becomes the tool's prefixed name, the set the proxy that runs the call resolves in)
 - core.security.spend_governance::is_financial_or_spend_tool (POS: what marks a call as a payment or transfer)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
@@ -67,7 +67,7 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
         return None
     from myrm_agent_harness.agent.security.command_rules import command_text
     from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
-    from myrm_agent_harness.agent.security.tool_registry import get_ptc_safety_metadata, resolve_permission_type
+    from myrm_agent_harness.agent.security.tool_registry import active_mcp_tool_safety, resolve_permission_type
     from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
     from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
     from myrm_agent_harness.toolkits.mcp.annotations import merge_claims
@@ -81,7 +81,8 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
 
     resolved = active_mcp_skills().resolve_tools(script.tools)
     # What the servers claim about the tools, merged; ``None`` when no tool of the script has a record.
-    annotations = [recorded[1] for tool in resolved.values() if (recorded := get_ptc_safety_metadata(tool)) is not None]
+    records = active_mcp_tool_safety()
+    annotations = [recorded[1] for tool in resolved.values() if (recorded := records.get(tool)) is not None]
     claims = merge_claims(annotations) if annotations else None
 
     # A pair no skill answers to is named by its import: the call cannot run, but what it names is still judged.

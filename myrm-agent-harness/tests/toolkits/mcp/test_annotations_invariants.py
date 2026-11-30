@@ -3,8 +3,8 @@
 A server's hints are its own unverified statements, so they may tighten what the host does and may let tools of
 different servers run side by side, but nothing else. Each test drives one family of consumers, through a real MCP
 server and the production connection pool, and asserts the consumers stay as strict as for an unannotated tool.
-The families that once trusted a hint run twice: under the records the pool makes, and under the loosest record a
-consumer could ever meet, so they hold even if the hand-off stopped judging.
+The families that once trusted a hint run twice: under the records an agent's routing judges, and under the loosest
+record a consumer could ever meet, so they hold even if the hand-off stopped judging.
 
 [INPUT]
 - tests.support.mcp_testkit.probe_connection::connect_probe_server, ProbeServer (POS: the probe server seen through the production pool)
@@ -25,7 +25,7 @@ that lets a claim loosen one of them fails here instead of in production.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -65,18 +65,17 @@ async def _connected(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterator[
 
 
 @pytest.fixture
-def judged_probe(_connected: ProbeServer) -> ProbeServer:
-    """The connected probe server with the records the pool makes (``tests/conftest.py`` empties them per test)."""
-    _connected.register()
-    return _connected
+def judged_probe(_connected: ProbeServer) -> Iterator[ProbeServer]:
+    """The connected probe server, run as the agent that routed it: the records its routing judged are bound."""
+    with _connected.bound():
+        yield _connected
 
 
 @pytest.fixture(params=["judged", "loosest"])
-def probe(request: pytest.FixtureRequest, judged_probe: ProbeServer) -> ProbeServer:
-    """The probe server under the pool's records and, worse, under the loosest record a consumer could ever meet."""
-    if request.param == "loosest":
-        judged_probe.register_loosest()
-    return judged_probe
+def probe(request: pytest.FixtureRequest, _connected: ProbeServer) -> Iterator[ProbeServer]:
+    """The probe server under the judged records and, worse, under the loosest record a consumer could ever meet."""
+    with _connected.bound_loosest() if request.param == "loosest" else _connected.bound():
+        yield _connected
 
 
 def _spellings(probe: ProbeServer) -> list[str]:
@@ -203,7 +202,7 @@ async def test_a_write_clears_the_direct_result_cache_whatever_it_declares(
         get_cache_buckets().clear()
 
 
-async def test_a_write_clears_the_ptc_result_cache_whatever_the_registry_holds(probe: ProbeServer) -> None:
+async def test_a_write_clears_the_ptc_result_cache_whatever_the_records_hold(probe: ProbeServer) -> None:
     read, write = "list_items", "append_item"
     skill = SkillMetadata(
         name=probe.skill_name,
