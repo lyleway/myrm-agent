@@ -31,9 +31,9 @@ from app.remote_access.e2ee import (
     load_or_create_daemon_keypair,
 )
 from app.remote_access.mobile_gate import (
-    extract_pair_token,
     require_mobile_pair_chat_access,
     require_remote_access_gate,
+    resolve_request_pair_token,
 )
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
@@ -150,9 +150,9 @@ async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> JS
     if body.purpose not in PAIRING_PURPOSES:
         raise HTTPException(status_code=400, detail="Unsupported pairing token purpose")
 
-    caller_pair = extract_pair_token(request.headers, request.url.query)
-    caller_parsed = parse_pairing_token(caller_pair)
-    if caller_parsed and caller_parsed.get("purpose") == MOBILE_HUB_LIST_PURPOSE:
+    # Judge the caller by the token the gate admitted: resolved the same way, so the sealed header of an E2EE session counts.
+    caller = parse_pairing_token(resolve_request_pair_token(request))
+    if caller and caller.get("purpose") == MOBILE_HUB_LIST_PURPOSE:
         if not body.chat_id:
             raise HTTPException(status_code=400, detail="chat_id required to open a session")
         from app.services.chat.chat_service import ChatService
@@ -171,6 +171,11 @@ async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> JS
         return success_response(
             data={"token": token, "mobilePath": mobile_path, "mobileUrl": mobile_url},
         )
+
+    if caller and caller.get("purpose") == MOBILE_HUB_CONTROL_PURPOSE:
+        # A control token acts on one chat: the takeover link of that chat is the only token it may mint.
+        if body.purpose != BROWSER_TAKEOVER_PURPOSE or body.chat_id != caller.get("chat_id"):
+            raise HTTPException(status_code=403, detail="A control token may only mint the takeover token of its own chat")
 
     if body.purpose == MOBILE_HUB_LIST_PURPOSE and body.chat_id:
         raise HTTPException(status_code=400, detail="mobile_hub_list tokens must not bind chat_id")
@@ -192,12 +197,10 @@ async def issue_pairing_token(body: PairingTokenRequest, request: Request) -> JS
 
 @router.post("/pairing-token/refresh", response_model=None)
 async def refresh_pairing_token_route(request: Request) -> JSONResponse:
-    token = extract_pair_token(request.headers, request.url.query)
-    refreshed = refresh_pairing_token(token)
+    # Renew the token the gate admitted: resolved the same way, so the sealed header of an E2EE session counts.
+    refreshed = refresh_pairing_token(resolve_request_pair_token(request))
     if refreshed is None:
         raise HTTPException(status_code=401, detail="Invalid or expired pairing token")
-    from app.remote_access.pairing import parse_pairing_token
-
     body = parse_pairing_token(refreshed)
     chat_id = body.get("chat_id") if body else None
     purpose = body.get("purpose") if body else MOBILE_HUB_LIST_PURPOSE

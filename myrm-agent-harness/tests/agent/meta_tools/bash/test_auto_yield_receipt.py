@@ -42,8 +42,8 @@ async def _job(jobs: list[FakeProc], pid: int, lines: int, *, finished: bool) ->
     return info
 
 
-def _receipt(info: BackgroundProcessInfo) -> str:
-    return str(build_auto_yield_return(info=info, yield_seconds=5)["content"])
+async def _receipt(info: BackgroundProcessInfo) -> str:
+    return str((await build_auto_yield_return(info=info, yield_seconds=5))["content"])
 
 
 def _printed_lines(receipt: str) -> list[str]:
@@ -52,7 +52,7 @@ def _printed_lines(receipt: str) -> list[str]:
 
 @pytest.mark.asyncio
 async def test_a_job_of_fifty_lines_is_shown_whole_without_a_note(jobs: list[FakeProc], workspace: Path) -> None:
-    receipt = _receipt(await _job(jobs, 75001, 50, finished=True))
+    receipt = await _receipt(await _job(jobs, 75001, 50, finished=True))
 
     assert _printed_lines(receipt) == [f"line-{i}" for i in range(1, 51)]
     assert "not shown" not in receipt
@@ -62,7 +62,7 @@ async def test_a_job_of_fifty_lines_is_shown_whole_without_a_note(jobs: list[Fak
 async def test_a_finished_job_names_the_log_that_holds_the_lines_its_receipt_leaves_out(
     jobs: list[FakeProc], workspace: Path
 ) -> None:
-    receipt = _receipt(await _job(jobs, 75002, 120, finished=True))
+    receipt = await _receipt(await _job(jobs, 75002, 120, finished=True))
 
     assert _printed_lines(receipt) == [f"line-{i}" for i in range(71, 121)]
     named = re.search(r"\[Earlier 70 lines not shown\. Full output: (\S+) \(read it with file_read_tool\)\]", receipt)
@@ -72,7 +72,7 @@ async def test_a_finished_job_names_the_log_that_holds_the_lines_its_receipt_lea
 
 @pytest.mark.asyncio
 async def test_a_running_job_says_so_in_the_partial_output(jobs: list[FakeProc], workspace: Path) -> None:
-    receipt = _receipt(await _job(jobs, 75003, 120, finished=False))
+    receipt = await _receipt(await _job(jobs, 75003, 120, finished=False))
 
     assert "still running" in receipt
     assert "Partial output:\n[Earlier 70 lines not shown. Full output: " in receipt
@@ -80,7 +80,7 @@ async def test_a_running_job_says_so_in_the_partial_output(jobs: list[FakeProc],
 
 @pytest.mark.asyncio
 async def test_without_a_log_the_receipt_still_says_lines_are_missing(jobs: list[FakeProc], workspace: Path) -> None:
-    receipt = _receipt(await _job(jobs, 75004, 60, finished=True))
+    receipt = await _receipt(await _job(jobs, 75004, 60, finished=True))
 
     assert "[Earlier 10 lines not shown.]" in receipt
     assert "Full output" not in receipt
@@ -88,6 +88,6 @@ async def test_without_a_log_the_receipt_still_says_lines_are_missing(jobs: list
 
 @pytest.mark.asyncio
 async def test_a_single_missing_line_is_not_called_lines(jobs: list[FakeProc], workspace: Path) -> None:
-    receipt = _receipt(await _job(jobs, 75005, 51, finished=True))
+    receipt = await _receipt(await _job(jobs, 75005, 51, finished=True))
 
     assert "[Earlier 1 line not shown.]" in receipt

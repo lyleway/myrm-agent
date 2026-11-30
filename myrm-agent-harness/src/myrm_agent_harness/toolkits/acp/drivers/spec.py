@@ -103,6 +103,10 @@ class DriverSpec:
     # The session mode an ACP agent reports once it asks the host; anything else in ``safe`` mode is not left standing.
     # An agent outside the contract has its host declare that mode as ``RuntimeConfig.ask_mode``.
     acp_ask_mode: str | None = None
+    # The oldest version of an ACP agent the host speaks to, as the agent says it in ``initialize``; an older one is
+    # refused when a turn starts it. Every ACP agent is driven by the same runtime, so what a version is too old for is a
+    # fact of the agent and is kept here; Codex's floor stays with its own protocol.
+    minimum_version: tuple[int, int, int] | None = None
     # The args that make the CLI report its own login state; empty: it has no such command.
     login_probe: tuple[str, ...] = ()
     # The login for a browser on another machine than the CLI: a loopback callback cannot reach it from there, so the
@@ -161,6 +165,11 @@ class DriverSpec:
                 problems.append("an ACP agent needs the session mode it reports once it asks the host (acp_ask_mode)")
         elif self.acp_ask_mode is not None:
             problems.append("only an ACP agent has an acp_ask_mode")
+        if self.transport != "acp" and self.minimum_version is not None:
+            problems.append(
+                "only an ACP agent has a minimum_version: an app server's floor stays with its protocol, "
+                "and a CLI agent has no handshake that says its version"
+            )
         if self.transport != "cli" and not self.launch_args:
             problems.append("an ACP or app-server agent needs the launch_args that start it that way")
         return problems

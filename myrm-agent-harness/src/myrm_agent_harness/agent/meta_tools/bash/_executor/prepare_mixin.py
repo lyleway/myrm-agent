@@ -3,7 +3,7 @@
 [INPUT]
 - agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_proxy::CallerScope (POS: per-execution MCP IPC server and the run it serves)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
-- toolkits.code_execution.python_program::PythonWrapper (POS: Reader that decides which commands the bash tool hands to Python)
+- toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
 - toolkits.code_execution.saved_script::resolve_saved_script (POS: ``python file.py`` -> the workspace script it runs)
 - agent.skills.runtime.command_paths::rewrite_skill_paths, detect_skill_script_command (POS: Skill command path utilities for bash execution.)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
@@ -44,7 +44,7 @@ from myrm_agent_harness.toolkits.code_execution.code_detector import (
     CodeType,
     code_detector,
 )
-from myrm_agent_harness.toolkits.code_execution.python_program import PythonWrapper
+from myrm_agent_harness.toolkits.code_execution.python_program import PythonWrapper, read_python_program
 from myrm_agent_harness.toolkits.code_execution.saved_script import resolve_saved_script
 from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolver
 
@@ -114,7 +114,10 @@ class BashExecutorPrepareMixin:
         A skill command gets its own MCP IPC server, registered on ``ipc_servers`` so it stops
         with the execution that owns the stack. The same holds for a saved script that imports skills, whose
         server refuses every MCP tool.
+
+        Raises ``BashExecutionError`` for a Python program behind a ``cd`` that leaves the workspace root.
         """
+        self._check_program_directory(command, scope)
         use_python_execution = False
         prepared_code = command
         user_code = command
@@ -173,6 +176,32 @@ class BashExecutorPrepareMixin:
             self._validate_python_syntax(user_code, command)
 
         return PreparedExecution(use_python_execution, prepared_code, mcp_config_items, trace_nonce)
+
+    def _check_program_directory(self, command: str, scope: CallerScope) -> None:
+        """Refuse a Python program behind a ``cd`` that leaves the workspace root.
+
+        The wrapper starts in the root and runs no ``cd``, so it would run the program in a directory the model did not
+        pick. A shell is no way out: the command was read as Python, and the checks that stand down for Python rest
+        on the wrapper.
+        """
+        program = read_python_program(command)
+        if program is None:
+            return
+        leaving = program.cd_targets_outside_root(self._execution_workspace_root(scope.workspace_root))
+        if not leaving:
+            return
+        raise BashExecutionError(
+            (
+                f"A Python program cannot run after `cd {leaving[0]}`: "
+                "the Python wrapper always starts in the workspace root"
+            ),
+            phase="preparation",
+            error_hint=(
+                "Drop the `cd` and name the directory in the program (`os.chdir(...)` or paths below the workspace "
+                "root), or save the program to a file and run it as `cd <dir> && python3 <file>.py`."
+            ),
+            error_category="PYTHON_DIRECTORY_UNSUPPORTED",
+        )
 
     def consume_python_c_transform_hint(self) -> str | None:
         """Return + clear the last ``python -c`` transform hint, if any."""

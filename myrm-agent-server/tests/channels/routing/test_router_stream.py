@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.channels.routing.router_stream import RouterStreamMixin
-from app.channels.types import ActionButton, ProgressUpdate
+from app.channels.types import ProgressUpdate, QuickReply
 from app.channels.types.messages import InboundMessage, OutboundMessage
 
 
@@ -59,20 +59,32 @@ async def test_send_interactive_progress_preserves_thread_id(stream_handler: Dum
 
 
 @pytest.mark.asyncio
-async def test_send_interactive_progress_adds_mobile_status_button(stream_handler: DummyRouter, mock_bus: AsyncMock) -> None:
-    msg = _MSG
-    progress = ProgressUpdate(label="Approve tool call?")
-    deep_link = "https://tunnel.example.com/mobile/status/chat-1#e2ee=key&pair=token"
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({}, id="owner-dm"),
+        pytest.param({"is_group": True}, id="group"),
+        pytest.param({"user_id": "guest_42"}, id="guest-dm"),
+    ],
+)
+async def test_the_approval_prompt_carries_no_credential_even_when_the_instance_has_a_public_address(
+    stream_handler: DummyRouter,
+    mock_bus: AsyncMock,
+    monkeypatch: pytest.MonkeyPatch,
+    overrides: dict[str, object],
+) -> None:
+    """Everyone who can read the chat can read the prompt: only the answer buttons may travel with it."""
 
-    stream_handler._resolve_mobile_status_deep_link = AsyncMock(return_value=deep_link)
+    async def _public_base(fallback: str = "") -> str:
+        return "https://abc.trycloudflare.com"
 
-    await stream_handler._send_interactive_progress(msg, "chat-1", progress)
+    monkeypatch.setattr("app.core.infra.ingress.resolve_public_link_base", _public_base)
+    approve = QuickReply(label="Allow once", text="/approve", required=True)
+    progress = ProgressUpdate(label="Approve tool call?", quick_replies=(approve,), session_key="telegram:dm:123")
 
-    mock_bus.send_tracked.assert_called_once()
+    await stream_handler._send_interactive_progress(dataclasses.replace(_MSG, **overrides), "chat-1", progress)
+
     outbound_msg: OutboundMessage = mock_bus.send_tracked.call_args[0][0]
-    assert outbound_msg.components is not None
-    assert len(outbound_msg.components) == 1
-    button = outbound_msg.components[0][0]
-    assert isinstance(button, ActionButton)
-    assert button.action_id == "mobile:open_status"
-    assert button.url == deep_link
+    assert outbound_msg.quick_replies == (approve,)
+    assert not outbound_msg.components
+    assert "://" not in repr(outbound_msg)

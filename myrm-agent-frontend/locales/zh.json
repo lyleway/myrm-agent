@@ -2096,7 +2096,9 @@
     "snapshot": {
       "createdTitle": "已创建系统快照",
       "createdMessage": {
+        "turn_start": "回复前已创建快照，保护您的代码",
         "bash": "执行命令前已创建快照，保护您的代码",
+        "python": "运行代码前已创建快照，保护您的代码",
         "file_write": "写入文件前已创建快照，保护您的代码",
         "file_delete": "删除文件前已创建快照，保护您的代码",
         "unknown": "已创建工作区快照，保护您的代码"
@@ -10673,6 +10675,7 @@
     "createSuccess": "快照已创建",
     "createError": "创建文件快照失败",
     "trigger": {
+      "turn_start": "回复前",
       "write_file": "写入文件",
       "delete_file": "删除文件",
       "execute_terminal": "终端命令",

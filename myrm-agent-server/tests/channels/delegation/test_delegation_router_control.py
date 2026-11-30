@@ -57,7 +57,6 @@ def _router(stream: Stream) -> tuple[AgentRouter, MagicMock]:
     executor = MagicMock()
     executor.execute_stream = stream
     router = AgentRouter(bus=bus, pairing_store=MagicMock(), agent_executor=executor)
-    router._resolve_mobile_status_deep_link = AsyncMock(return_value=None)  # type: ignore[method-assign]
     router._gate.submit = MagicMock()  # type: ignore[method-assign]
     return router, bus
 

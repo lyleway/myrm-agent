@@ -34,7 +34,7 @@ from cdp_chat.support import (  # noqa: E402
     wait_e2e_provider_ready,
 )
 
-from app.remote_access.mobile_deep_link import build_web_chat_url  # noqa: E402
+from app.remote_access.web_deep_link import build_web_chat_url  # noqa: E402
 from tests.support.chrome_conversation_rows import conversation_rows_hold_js  # noqa: E402
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
     ChromeMcpClient,

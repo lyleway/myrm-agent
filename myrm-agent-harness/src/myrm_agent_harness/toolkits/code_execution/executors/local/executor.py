@@ -9,10 +9,12 @@ local._bash_sessions::get_or_create_bash_session, close_bash_sessions, shell_gra
 executors.common::CommandRewriter, VenvManager, ExecutionHelper (POS: Shared execution utilities)
 executors.base::CodeExecutor (POS: Code executor abstract base)
 code_execution.config::ExecutionConfig (POS: Execution configuration layer)
+code_execution.interceptor::trigger_action_hook, trigger_bash_action_hook (POS: Reports an action to the host's interceptor before it runs)
 code_execution.session::LocalPersistentSession (POS: Concrete persistent shell session)
 
 [OUTPUT]
-LocalExecutor: Unified local executor for Python code and Bash commands.
+LocalExecutor: Unified local executor for Python code and Bash commands; each run it starts for the agent (Python code,
+a background command, a foreground command through its bash mixin) is reported to the host's interceptor first.
 
 [POS]
 Local code execution orchestrator. Coordinates Python/Bash execution,
@@ -59,6 +61,7 @@ from myrm_agent_harness.toolkits.code_execution.executors.local._file_ops import
 from myrm_agent_harness.toolkits.code_execution.executors.models import (
     AsyncProcessProtocol,
 )
+from myrm_agent_harness.toolkits.code_execution.interceptor import trigger_action_hook, trigger_bash_action_hook
 from myrm_agent_harness.toolkits.code_execution.utils import WorkspacePathResolver
 
 if TYPE_CHECKING:
@@ -102,6 +105,7 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
         self._current_workspace: Path | None = None
         self._bash_sessions: dict[str, LocalPersistentSession] = {}
         self._bash_start_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self._retiring_bash_sessions: set[asyncio.Task[None]] = set()
         self._venv_warm_task: asyncio.Task[None] | None = None
         self._closed: bool = False
 
@@ -190,6 +194,10 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
                 )
         except Exception as bleed_err:
             logger.debug("Failed to perform shell bleed check on python code: %s", bleed_err)
+
+        await trigger_action_hook(
+            workspace_path=self._workspace_str, action_type="python", payload={"session_id": context.session_id}
+        )
 
         with tempfile.NamedTemporaryFile(
             mode="w",
@@ -301,7 +309,13 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
         )
 
         if not context.harness_owned:
-            await self._venv_manager.ensure_pip_ready_for(" ".join((context.code, *(context.args or ()))))
+            command_line = " ".join((context.code, *(context.args or ())))
+            await self._venv_manager.ensure_pip_ready_for(command_line)
+            await trigger_bash_action_hook(
+                workspace_path=self._workspace_str,
+                command=context.original_code or command_line,
+                session_id=context.session_id,
+            )
         return await spawn_background_process(
             context=context,
             current_workspace=self._current_workspace,
@@ -311,12 +325,16 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
             scope_context=self._scoped_context,
         )
 
+    @property
+    def _workspace_str(self) -> str:
+        """The bound workspace as the text that keys the granted directories and the interceptor's reports; ``/tmp`` when none."""
+        return str(self._current_workspace) if self._current_workspace else "/tmp"
+
     def _command_whitelist(self, context: ExecutionContext) -> list[Path]:
         """The paths beside the workspace a bash command may name: the shared venv and skills, and the granted directories."""
-        workspace = str(self._current_workspace) if self._current_workspace else "/tmp"
         return [
             *(self._venv_manager.command_whitelist_paths(context.additional_readonly_paths) or ()),
-            *grant_command_paths(shell_grants(workspace)),
+            *grant_command_paths(shell_grants(self._workspace_str)),
         ]
 
     async def _get_or_create_bash_session(
@@ -326,6 +344,7 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
         return await get_or_create_bash_session(
             self._bash_sessions,
             self._bash_start_locks,
+            self._retiring_bash_sessions,
             context,
             env,
             workspace=self._current_workspace,
@@ -334,7 +353,7 @@ class LocalExecutor(LocalBashMixin, LocalFileOpsMixin, CodeExecutor):
 
     async def cleanup_bash_sessions(self) -> None:
         """Clean up all persistent Bash sessions."""
-        await close_bash_sessions(self._bash_sessions)
+        await close_bash_sessions(self._bash_sessions, self._retiring_bash_sessions)
 
     async def close(self) -> None:
         """Explicitly release bash sessions and local resources."""

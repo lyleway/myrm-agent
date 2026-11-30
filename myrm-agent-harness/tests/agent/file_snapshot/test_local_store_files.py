@@ -1,0 +1,185 @@
+"""The file-copy store's blocking helpers: what a snapshot holds, whether the tree changed, what differs, the copy back.
+
+A snapshot is taken at the start of every turn, so "unchanged" has to be a decision the store can trust: a stale
+yes hides a change from every restore point, a stale no only costs one more copy. The doubt window, the file set
+and the size and mtime of each file therefore all have to match before a scan counts as the stored tree.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+import pytest
+
+from myrm_agent_harness.agent.file_snapshot.local_store_files import (
+    MAX_FILE_SIZE,
+    FileState,
+    RecordedFile,
+    changes_since,
+    copy_back,
+    scan_workspace,
+    unchanged_since,
+)
+
+_CREATED_AT = 1_000_000.0
+_LONG_BEFORE = _CREATED_AT - 3600
+_MANIFEST_FILE = {"size": 4, "mtime": _LONG_BEFORE}
+
+
+def _manifest(files: dict[str, dict[str, float]] | None = None, created_at: object = _CREATED_AT) -> dict[str, object]:
+    return {"created_at": created_at, "files": {"a.txt": dict(_MANIFEST_FILE)} if files is None else files}
+
+
+def _scan(**overrides: FileState) -> dict[str, FileState]:
+    return {"a.txt": FileState(4, _LONG_BEFORE)} | overrides
+
+
+def test_a_scan_that_equals_the_manifest_is_unchanged() -> None:
+    assert unchanged_since(_scan(), _manifest())
+
+
+@pytest.mark.parametrize(
+    ("current", "why"),
+    [
+        (_scan(**{"b.txt": FileState(1, _LONG_BEFORE)}), "a file was added"),
+        ({}, "a file was removed"),
+        (_scan(**{"a.txt": FileState(5, _LONG_BEFORE)}), "the size differs"),
+        (_scan(**{"a.txt": FileState(4, _LONG_BEFORE + 1)}), "the mtime differs"),
+    ],
+)
+def test_any_difference_from_the_manifest_is_a_change(current: dict[str, FileState], why: str) -> None:
+    assert not unchanged_since(current, _manifest()), why
+
+
+@pytest.mark.parametrize("age_s", [0.0, 1.0, 1.99, -5.0])
+def test_a_file_written_near_the_snapshot_is_never_trusted(age_s: float) -> None:
+    """An equal timestamp proves nothing for a file written within the clock's granularity of the snapshot."""
+    near = _CREATED_AT - age_s
+    manifest = _manifest({"a.txt": {"size": 4, "mtime": near}})
+
+    assert not unchanged_since({"a.txt": FileState(4, near)}, manifest)
+
+
+def test_a_file_written_just_outside_the_doubt_window_is_trusted() -> None:
+    outside = _CREATED_AT - 2.5
+    manifest = _manifest({"a.txt": {"size": 4, "mtime": outside}})
+
+    assert unchanged_since({"a.txt": FileState(4, outside)}, manifest)
+
+
+@pytest.mark.parametrize(
+    "manifest",
+    [
+        {},
+        {"created_at": _CREATED_AT},
+        {"files": {"a.txt": dict(_MANIFEST_FILE)}},
+        {"created_at": "yesterday", "files": {"a.txt": dict(_MANIFEST_FILE)}},
+        {"created_at": _CREATED_AT, "files": ["a.txt"]},
+        {"created_at": _CREATED_AT, "files": {"a.txt": "4 bytes"}},
+    ],
+)
+def test_a_manifest_that_cannot_be_read_is_never_trusted(manifest: dict[str, object]) -> None:
+    assert not unchanged_since(_scan(), manifest)
+
+
+def test_a_scan_holds_what_a_snapshot_holds(tmp_path: Path) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "app.py").write_text("print(1)\n")
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules" / "pkg.js").write_text("x")
+    (tmp_path / ".env").write_text("TOKEN=real\n")
+    (tmp_path / "huge.bin").write_bytes(b"\0" * (MAX_FILE_SIZE + 1))
+
+    assert set(scan_workspace(tmp_path)) == {os.path.join("src", "app.py")}
+
+
+def test_a_scan_records_the_size_and_mtime_of_each_file(tmp_path: Path) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text("four")
+    os.utime(target, (_LONG_BEFORE, _LONG_BEFORE))
+
+    assert scan_workspace(tmp_path) == {"a.txt": FileState(4, _LONG_BEFORE)}
+
+
+def test_a_file_above_the_size_limit_never_reads_as_added(tmp_path: Path) -> None:
+    """A snapshot cannot hold it, so no diff against any snapshot can call it new."""
+    (tmp_path / "huge.bin").write_bytes(b"\0" * (MAX_FILE_SIZE + 1))
+    (tmp_path / "new.txt").write_text("new")
+
+    changes = changes_since(tmp_path, {})
+
+    assert [(c.path, c.change_type) for c in changes] == [("new.txt", "added")]
+
+
+def test_changes_since_names_deleted_modified_and_added_files(tmp_path: Path) -> None:
+    kept = tmp_path / "kept.txt"
+    kept.write_text("same")
+    os.utime(kept, (_LONG_BEFORE, _LONG_BEFORE))
+    (tmp_path / "edited.txt").write_text("edited")
+    (tmp_path / "added.txt").write_text("added")
+    recorded: dict[str, RecordedFile] = {
+        "kept.txt": {"size": 4, "mtime": _LONG_BEFORE},
+        "edited.txt": {"size": 6, "mtime": _LONG_BEFORE},
+        "gone.txt": {"size": 3, "mtime": _LONG_BEFORE},
+    }
+
+    changes = changes_since(tmp_path, recorded)
+
+    assert sorted((c.path, c.change_type) for c in changes) == [
+        ("added.txt", "added"),
+        ("edited.txt", "modified"),
+        ("gone.txt", "deleted"),
+    ]
+
+
+def test_copy_back_puts_the_snapshot_files_over_the_workspace_and_counts_them(tmp_path: Path) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    (files_dir / "src").mkdir(parents=True)
+    (files_dir / "src" / "app.py").write_text("old app\n")
+    (files_dir / "top.txt").write_text("old top\n")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "top.txt").write_text("edited\n")
+
+    assert copy_back(files_dir, str(workspace), ["src/app.py", "top.txt"]) == (2, None)
+
+    assert (workspace / "src" / "app.py").read_text() == "old app\n", (
+        "the directory the file lived in was not recreated"
+    )
+    assert (workspace / "top.txt").read_text() == "old top\n"
+
+
+def test_copy_back_skips_a_file_the_snapshot_no_longer_holds(tmp_path: Path) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    (files_dir / "kept.txt").write_text("kept")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    assert copy_back(files_dir, str(workspace), ["gone.txt", "kept.txt"]) == (1, None)
+
+    assert not (workspace / "gone.txt").exists()
+
+
+def test_copy_back_reports_how_far_it_got_when_a_copy_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    for name in ("a.txt", "b.txt", "c.txt"):
+        (files_dir / name).write_text(name)
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    real_copy = shutil.copy2
+
+    def fail_on_b(src: Path, dst: Path) -> object:
+        if Path(dst).name == "b.txt":
+            raise OSError("disk full")
+        return real_copy(src, dst)
+
+    monkeypatch.setattr(shutil, "copy2", fail_on_b)
+
+    assert copy_back(files_dir, str(workspace), ["a.txt", "b.txt", "c.txt"]) == (1, "disk full")
+
+    assert (workspace / "a.txt").exists()
+    assert not (workspace / "c.txt").exists(), "the copy went on past the file that failed"

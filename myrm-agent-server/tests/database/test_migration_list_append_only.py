@@ -11,9 +11,9 @@ import hashlib
 
 from app.database.migrations import INDEX_STATEMENTS, MIGRATION_STATEMENTS
 
-# SHA-256 of the first ``_RELEASED_COUNT`` statements joined by newlines, taken when this guard was added.
-_RELEASED_COUNT = 245
-_RELEASED_DIGEST = "657661369588186812ccc65686026ed957098bf5252c0bd13a6a0b2d4aa97e9d"
+# SHA-256 of the first ``_RELEASED_COUNT`` statements joined by newlines: the ones already on the public main.
+_RELEASED_COUNT = 271
+_RELEASED_DIGEST = "1481e37e2b1ee6a8677cd46a6c383f9af3fee172edca3aa576dcc7ec9cbbb0cf"
 
 # The same for ``INDEX_STATEMENTS``: its first ``_RELEASED_INDEX_COUNT`` statements.
 _RELEASED_INDEX_COUNT = 160

@@ -3,6 +3,7 @@
 Covers:
 - build_web_chat_url: URL construction + edge cases
 - resolve_web_handoff_components: ActionButton generation + graceful degradation
+- the link never goes through a connected relay: the relay serves only the mobile pages
 """
 
 from __future__ import annotations
@@ -10,11 +11,13 @@ from __future__ import annotations
 import pytest
 
 from app.config.settings import settings
-from app.remote_access.mobile_deep_link import (
+from app.remote_access.relay import LinkState, RelayManager
+from app.remote_access.relay.config import RelaySettings
+from app.remote_access.tunnel_manager import TunnelManager, TunnelState
+from app.remote_access.web_deep_link import (
     build_web_chat_url,
     resolve_web_handoff_components,
 )
-from app.remote_access.tunnel_manager import TunnelManager, TunnelState
 
 
 @pytest.fixture(autouse=True)
@@ -156,3 +159,29 @@ class TestResolveWebHandoffComponents:
         assert len(result) == 1
         assert "tunnel.example.com" in result[0][0].url
         assert "ingress.example.com" not in result[0][0].url
+
+    async def test_link_stays_on_the_public_address_while_a_relay_is_connected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The relay serves only the mobile pages, so the link to the full chat page is never pointed at it."""
+        manager = TunnelManager()
+        manager._state = TunnelState.RUNNING
+        manager._public_url = "https://tunnel.example.com"
+        monkeypatch.setattr(
+            "app.remote_access.tunnel_manager.get_tunnel_manager",
+            lambda: manager,
+        )
+
+        async def _no_ingress() -> str:
+            return ""
+
+        monkeypatch.setattr(
+            "app.core.infra.ingress.get_public_ingress_base_url",
+            _no_ingress,
+        )
+        relay = RelayManager()
+        relay._settings = RelaySettings(base_url="https://relay.example.com", token="k" * 32, device_id="d" * 22, enabled=True)
+        relay._state = LinkState.CONNECTED
+        monkeypatch.setattr("app.remote_access.relay.manager._manager", relay)
+
+        result = await resolve_web_handoff_components("uuid-5", locale="en")
+
+        assert result[0][0].url == "https://tunnel.example.com/uuid-5"

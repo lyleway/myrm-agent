@@ -3,8 +3,10 @@
 The parallel sub-agents of a run share its shell. These tests drive the registry the local executor keeps, with real
 shells: commands that arrive together start one shell, a caller that checks a shell another command is running
 gets it at once, neither waiting for that command nor restarting its shell, and a shell the registry drops is closed,
-so a command that waited on it runs once, on the shell that replaced it. A request stopped while its first shell
-starts leaves no shell behind: the registry keeps a session only once it has started, so nothing else would close it.
+so a command that waited on it runs once, on the shell that replaced it. A shell replaced because its grants only grew
+finishes the command that runs in it and closes behind it; one that lost a directory is closed with its command, and
+closing the executor ends either. A request stopped while its first shell starts leaves no shell behind: the registry
+keeps a session only once it has started, so nothing else would close it.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from myrm_agent_harness.core.security.types import AccessRoot
 from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.local import _bash_sessions
 from myrm_agent_harness.toolkits.code_execution.executors.local.executor import LocalExecutor
-from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionContext
+from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionContext, ExecutionResult
 from myrm_agent_harness.toolkits.code_execution.session import LocalPersistentSession
 from myrm_agent_harness.toolkits.code_execution.session.command_stream import SESSION_CLOSED_BEFORE_START
 from myrm_agent_harness.toolkits.code_execution.session.models import SessionExecutionResult
@@ -147,13 +149,36 @@ async def test_a_shell_that_fails_its_health_check_is_closed_when_its_replacemen
         await sick.close()
 
 
-async def test_a_command_queued_on_a_shell_that_was_replaced_runs_on_the_shell_that_replaced_it(
+@dataclass
+class _GrantSwap:
+    """A shell that runs a held command with another command queued behind it, while the run's grants can change."""
+
+    executor: LocalExecutor
+    context: ExecutionContext
+    old: LocalPersistentSession
+    gate: Path
+    running: asyncio.Task[SessionExecutionResult]
+    queued: asyncio.Task[ExecutionResult]
+    granted: list[tuple[AccessRoot, ...]]
+    first: Path
+    second: Path
+
+    async def change_to(self, *roots: Path) -> LocalPersistentSession:
+        """The run's grants become ``roots``; the shell the registry hands out next reports itself as ``new``."""
+        self.granted[0] = tuple(AccessRoot(path=str(root)) for root in roots)
+        return await self.executor._get_or_create_bash_session(
+            self.context, {**self.executor._build_bash_env(None), _SHELL_MARK: "new"}
+        )
+
+
+async def _busy_under_first_grant(
     executor: LocalExecutor, tmp_path: Path, outside_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+) -> _GrantSwap:
+    """The run's shell opens under one granted directory and runs a command that holds it, with one queued behind."""
     first, second = outside_tmp_path / "first", outside_tmp_path / "second"
     first.mkdir()
     second.mkdir()
-    granted = [(AccessRoot(path=str(first)),)]
+    granted: list[tuple[AccessRoot, ...]] = [(AccessRoot(path=str(first)),)]
     monkeypatch.setattr(_bash_sessions, "shell_grants", lambda work_dir: granted[0])
     context = ExecutionContext(
         code=f"echo ${_SHELL_MARK}",
@@ -163,27 +188,118 @@ async def test_a_command_queued_on_a_shell_that_was_replaced_runs_on_the_shell_t
         timeout=30,
     )
     old = await executor._get_or_create_bash_session(context, {**executor._build_bash_env(None), _SHELL_MARK: "old"})
+    started, gate = tmp_path / "started", tmp_path / "gate"
+    running = asyncio.create_task(old.execute(hold_command(started, gate)))
+    await wait_until(started.exists)
+    queued = asyncio.create_task(executor.execute_bash(context))
+    await wait_until(lambda: old._commands_waiting == 1)
+    return _GrantSwap(executor, context, old, gate, running, queued, granted, first, second)
+
+
+async def test_a_command_queued_on_a_shell_that_was_replaced_runs_on_the_shell_that_replaced_it(
+    executor: LocalExecutor, tmp_path: Path, outside_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swap = await _busy_under_first_grant(executor, tmp_path, outside_tmp_path, monkeypatch)
     try:
-        started, gate = tmp_path / "started", tmp_path / "gate"
-        running = asyncio.create_task(old.execute(hold_command(started, gate)))
-        await wait_until(started.exists)
-        queued = asyncio.create_task(executor.execute_bash(context))
-        await wait_until(lambda: old._commands_waiting == 1)
-
-        granted[0] = (AccessRoot(path=str(second)),)
-        replacement = await executor._get_or_create_bash_session(
-            context, {**executor._build_bash_env(None), _SHELL_MARK: "new"}
-        )
+        replacement = await swap.change_to(swap.second)
         async with asyncio.timeout(_SETTLE_S):
-            result = await queued
-        await running
+            result = await swap.queued
+        await swap.running
 
-        assert replacement is not old
+        assert replacement is not swap.old
         assert result.success, result.error
         assert result.stdout == "new", "the command ran in the shell of the old grants, or in a shell nobody tracks"
         assert len(executor._bash_sessions) == 1
     finally:
-        await old.close()
+        await swap.old.close()
+
+
+async def test_a_shell_whose_grants_only_grew_finishes_its_running_command_and_closes_behind_it(
+    executor: LocalExecutor, tmp_path: Path, outside_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swap = await _busy_under_first_grant(executor, tmp_path, outside_tmp_path, monkeypatch)
+    try:
+        replacement = await swap.change_to(swap.first, swap.second)
+        async with asyncio.timeout(_SETTLE_S):
+            arriving = await executor.execute_bash(swap.context)
+
+        assert replacement is not swap.old
+        assert not swap.running.done(), "the directory that was added ended the command that was running"
+        assert not swap.queued.done(), "the command queued behind it did not wait for the command ahead of it"
+        assert arriving.success and arriving.stdout == "new", "a command that arrived after the change waited"
+        assert len(executor._bash_sessions) == 1
+        assert len(executor._retiring_bash_sessions) == 1
+
+        swap.gate.touch()
+        async with asyncio.timeout(_SETTLE_S):
+            finished = await swap.running
+            queued = await swap.queued
+            await wait_until(lambda: not swap.old.is_alive)
+
+        assert finished.success and finished.stdout == "released"
+        assert queued.success and queued.stdout == "new", "the queued command ran in the shell of the old grants"
+        assert not executor._retiring_bash_sessions
+    finally:
+        await swap.old.close()
+
+
+async def test_a_shell_that_lost_a_grant_is_closed_with_its_running_command(
+    executor: LocalExecutor, tmp_path: Path, outside_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swap = await _busy_under_first_grant(executor, tmp_path, outside_tmp_path, monkeypatch)
+    try:
+        await swap.change_to(swap.second)
+        async with asyncio.timeout(_SETTLE_S):
+            cut_off = await swap.running
+            await swap.queued
+
+        assert not cut_off.success, "the command that still held the revoked directory ran on"
+        assert not swap.old.is_alive
+        assert not executor._retiring_bash_sessions
+    finally:
+        await swap.old.close()
+
+
+async def test_closing_the_executor_closes_a_retired_shell_with_the_command_it_still_runs(
+    executor: LocalExecutor, tmp_path: Path, outside_tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    swap = await _busy_under_first_grant(executor, tmp_path, outside_tmp_path, monkeypatch)
+    try:
+        await swap.change_to(swap.first, swap.second)
+        assert len(executor._retiring_bash_sessions) == 1
+
+        async with asyncio.timeout(_SETTLE_S):
+            await executor.close()
+            cut_off = await swap.running
+
+        assert not cut_off.success
+        assert not swap.old.is_alive, "the executor was closed and its retired shell still runs"
+        assert not executor._retiring_bash_sessions
+    finally:
+        await swap.old.close()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "kept"),
+    [
+        ((("/a", True),), (("/a", True),), True),
+        ((("/a", True),), (("/a", True), ("/b", False)), True),
+        ((("/a", False),), (("/a", True),), True),
+        ((), (("/a", True),), True),
+        ((("/a", True),), (("/b", True),), False),
+        ((("/a", True),), (("/a", False),), False),
+        ((("/a", True), ("/b", True)), (("/a", True),), False),
+        ((("/a", False),), (), False),
+    ],
+    ids=["same", "added", "made-writable", "first-grant", "replaced", "made-read-only", "removed", "all-removed"],
+)
+def test_the_new_grants_keep_the_old_ones_when_no_directory_is_removed_or_made_read_only(
+    old: tuple[tuple[str, bool], ...], new: tuple[tuple[str, bool], ...], kept: bool
+) -> None:
+    def roots(shape: tuple[tuple[str, bool], ...]) -> tuple[AccessRoot, ...]:
+        return tuple(AccessRoot(path=path, writable=writable) for path, writable in shape)
+
+    assert _bash_sessions._keeps_every_grant(roots(new), roots(old)) is kept
 
 
 async def test_a_command_that_arrives_while_the_executor_closes_runs_on_a_new_shell_that_stays_registered(

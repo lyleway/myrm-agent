@@ -4,6 +4,7 @@ Provides common helper methods for executors: time formatting, error-result buil
 
 [INPUT]
 - toolkits.code_execution.executors.base::ExecutionResult (POS: Code executor base classes.)
+- core.security.redact::command_preview (POS: masked, cut command for a log line)
 
 [OUTPUT]
 - ExecutionHelper: Stateless execution helper.
@@ -15,10 +16,14 @@ Execution helper utilities.
 
 import logging
 
+from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.code_execution.executors.base import ExecutionResult
 from myrm_agent_harness.toolkits.code_execution.executors.common.executor_utils import extract_short_error
 
 logger = logging.getLogger(__name__)
+
+# The bound the bash and background start lines put on the command they quote.
+_START_LINE_PREVIEW_CHARS = 500
 
 
 class ExecutionHelper:
@@ -82,21 +87,27 @@ class ExecutionHelper:
 
     @staticmethod
     def log_execution_start(executor_name: str, code_type: str, code: str) -> None:
-        """Log execution start.
+        """Log execution start with the code masked and cut as a command is in the other start lines.
+
+        Masking reads the whole code, so a disabled INFO level skips it.
 
         Args:
             executor_name: Executor name.
             code_type: Code type (Python/Bash).
             code: Code to execute.
         """
-        icon = ""
+        if not logger.isEnabledFor(logging.INFO):
+            return
 
         display_code = code
         if "# === User Code ===" in code:
             display_code = code.split("# === User Code ===", 1)[1].strip()
 
         logger.info(
-            f"{icon} [{executor_name}] Executing {code_type}:\n{display_code}\n--------------------------------"
+            " [%s] Executing %s:\n%s\n--------------------------------",
+            executor_name,
+            code_type,
+            command_preview(display_code, _START_LINE_PREVIEW_CHARS),
         )
 
     @staticmethod

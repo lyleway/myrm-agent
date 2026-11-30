@@ -38,6 +38,7 @@ dragging in the singleton's ``atexit`` hook. Stopping, reaping and the
   ``get_output`` (the one place the rings are read: each stream's window is capped, masked as a whole,
   then cut to the lines asked for; ``omitted_lines`` counts the lines the view leaves out and ``log_file`` names
   the job's log then; the last view is reused while the job prints nothing new),
+  ``read_output`` (``get_output`` for a caller on the event loop: the window is masked in a worker thread),
   ``get_partial_line`` (the unfinished last line of a running job, computed per read)
   and ``kill_session_jobs`` for cooperative cleanup when an agent session
   is cancelled. A finished job whose children keep running stays listed with
@@ -242,6 +243,8 @@ class BackgroundProcessRegistry(RegistryLifecycleMixin):
         A read repeated while the job prints nothing new reuses the last view. The key is read together with the
         rings and before them: a line the reader task appends in between can only make the cached view newer than
         its key, so a repeated read never returns a view older than what was printed.
+
+        This call masks on the caller's thread; a caller on the event loop reads through ``read_output``.
         """
         with self._lock:
             entry = self._entries.get(pid)
@@ -267,6 +270,16 @@ class BackgroundProcessRegistry(RegistryLifecycleMixin):
         with self._lock:
             entry.output_view = OutputView(key, _copy_tail(payload))
         return payload
+
+    async def read_output(self, pid: int, *, max_lines: int = 100) -> OutputTail:
+        """``get_output`` for a caller on the event loop: the window is masked in a worker thread.
+
+        Masking a window of up to 64 KiB costs a tenth of a second to half a second of CPU, which on the loop is how
+        long every other chat of the server waits for each read. ``get_output`` takes its copy of the rings and writes
+        its cache under the registry lock, and the reader task only appends to the rings, so reads from threads and
+        the reader task never see a half-written view.
+        """
+        return await asyncio.to_thread(self.get_output, pid, max_lines=max_lines)
 
     async def wait_for_process(
         self,

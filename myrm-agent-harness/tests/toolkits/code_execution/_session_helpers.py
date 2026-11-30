@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
-from myrm_agent_harness.toolkits.code_execution.session import LocalPersistentSession, SessionConfig
+from myrm_agent_harness.toolkits.code_execution.session import SessionConfig
 from myrm_agent_harness.toolkits.code_execution.session.models import (
     CommandEnv,
     SessionExecutionResult,
@@ -30,7 +30,7 @@ def make_config(timeout: int = 10, work_dir: str = "/tmp") -> SessionConfig:
     return SessionConfig(session_id="test", work_dir=work_dir, timeout=timeout, sandbox_mode="disable")
 
 
-def state_of(session: LocalPersistentSession) -> SessionState:
+def state_of(session: PersistentSession) -> SessionState:
     """The state as it is now: mypy keeps narrowing ``session.state`` across awaits that change it."""
     return session.state
 

@@ -54,7 +54,7 @@ Consumers:
 [INPUT]
 - security.shell_command_readings::command_readings, UNREAD_EVIDENCE (POS: The texts the rule tables are matched against, bounded; says when a line does not fit them)
 - security.protected_instruction_command::protected_instruction_mutation_target (POS: The shell-side reading of the protected instruction files, shared with the permission engine and the allow-always guard)
-- security.shell_command_rules (POS: Pattern catalogue for layers 1-3 and the snapshot trigger; this module holds the engine)
+- security.shell_command_rules (POS: Pattern catalogue for layers 1-3; this module holds the engine)
 - security.shell_command_strip::_strip_quoted_content (POS: Quote-stripping helper for shell command preprocessing)
 
 [OUTPUT]
@@ -65,7 +65,6 @@ Consumers:
 - analyze_command: Analyze a shell command for security threats.
 - has_block_threat: Quick check: return the first BLOCK-level threat, or None if clean.
 - has_escalate_threat: Quick check: return the first ESCALATE-level threat, or None if clean.
-- is_destructive_command: Whether any reading of a command changes files or repository state (snapshot trigger).
 - is_integration_mutation_command: Whether any reading of a command writes to a third-party integration.
 
 [POS]
@@ -85,7 +84,6 @@ from .shell_command_rules import (
     ANSI_C_QUOTE_RE,
     BINARY_INJECTION,
     DANGEROUS_COMMANDS_COMPILED,
-    DESTRUCTIVE_COMMANDS_COMPILED,
     INJECTION_VECTORS_COMPILED,
     INVISIBLE_UNICODE,
     LOCALE_QUOTE_RE,
@@ -146,19 +144,6 @@ def _integration_write_patterns_compiled() -> tuple[tuple[re.Pattern[str], str],
 def _normalized(text: str) -> str:
     """The text the pattern tables are matched on: single-quoted content masked, blanks collapsed."""
     return " ".join(_strip_quoted_content(text).split())
-
-
-def is_destructive_command(command: str) -> bool:
-    """Check if a command is destructive (modifies files/state significantly).
-
-    This is used to trigger auto-snapshots before execution. A command a wrapper runs counts as the command itself.
-    """
-    if not command or not command.strip():
-        return False
-    return any(
-        any(pattern.search(normalized) for pattern in DESTRUCTIVE_COMMANDS_COMPILED)
-        for normalized in map(_normalized, command_readings(command).texts)
-    )
 
 
 def analyze_hidden_characters(text: str) -> tuple[CommandThreat, ...]:

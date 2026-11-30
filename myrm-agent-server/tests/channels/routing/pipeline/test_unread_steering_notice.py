@@ -54,7 +54,6 @@ class _Chat:
         executor = MagicMock()
         executor.execute_stream = self._stream
         self.router = AgentRouter(bus=self.bus, pairing_store=MagicMock(), agent_executor=executor)
-        self.router._resolve_mobile_status_deep_link = AsyncMock(return_value=None)  # type: ignore[method-assign]
 
     async def _stream(self, *_args: object, steering_token: SteeringToken, **_kwargs: object) -> AsyncGenerator[object, None]:
         self.token = steering_token

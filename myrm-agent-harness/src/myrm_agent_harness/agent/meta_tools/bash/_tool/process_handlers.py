@@ -3,7 +3,7 @@
 [INPUT]
 - agent.context_management.infra.evicted::evicted_rel_path (POS: where an evicted file lives; names the log of a listed job)
 - agent.meta_tools.bash._background.poll::report_result_read (POS: tells the wakeup handler the model now holds a finished job's result)
-- agent.meta_tools.bash._background.registry::BackgroundProcessRegistry / get_background_registry (POS: registry singleton; ``get_partial_line`` is the unfinished last line of a running job)
+- agent.meta_tools.bash._background.registry::BackgroundProcessRegistry / get_background_registry (POS: registry singleton; ``read_output`` reads a job's output with the window masked in a worker thread, ``get_partial_line`` is the unfinished last line of a running job)
 - agent.meta_tools.bash._background.termination::GROUP_VISIBLE (POS: whether the platform can list a job's process group)
 - agent.meta_tools.bash._background.types::BackgroundProcessInfo / OutputTail / build_input_wait_hint (POS: shared dataclasses & typing.)
 
@@ -101,7 +101,7 @@ async def handle_output(session_id: str, pid: int, max_lines: int) -> dict[str, 
         "exit_code": info.exit_code,
         "error_category": info.error_category,
     }
-    content.update(_stream_fields(registry.get_output(pid, max_lines=max_lines)))
+    content.update(_stream_fields(await registry.read_output(pid, max_lines=max_lines)))
     if info.leftover_processes:
         content["leftover_processes"] = info.leftover_processes
     if info.status == "running":
@@ -138,7 +138,7 @@ async def handle_wait(session_id: str, pid: int, timeout_seconds: int) -> dict[s
         if live is not None and live.status == "running":
             content.update(_running_fields(registry, live))
     else:
-        content.update(_stream_fields(registry.get_output(pid, max_lines=OUTPUT_DEFAULT_LINES)))
+        content.update(_stream_fields(await registry.read_output(pid, max_lines=OUTPUT_DEFAULT_LINES)))
         # The job may have finished during the wait, so its state is read now, not from the first snapshot.
         finished = registry.get(pid)
         if finished is not None:
