@@ -1,8 +1,11 @@
 import { toast } from 'sonner';
 
-import type { ToolApprovalRequest } from '@/store/chat/types';
+import type { StreamRequestBody } from '@/services/chat';
+import type { ChatState, ToolApprovalRequest } from '@/store/chat/types';
 import type { DrawerResumeValue } from '@/lib/approval/approvalDecision';
 import { AdaptiveScheduler } from '@/store/chat/adaptiveScheduler';
+import { buildAgentConfigRequest } from '@/store/chat/agentConfigRequest';
+import { recallAgentTurnBuild } from '@/store/chat/agentTurnBuild';
 import type { StreamHandlerState, StreamMutableState } from '@/store/chat/messageStreamHandler';
 import {
   getModelSelection,
@@ -31,6 +34,27 @@ export type {
 } from '@/lib/approval/approvalDecision';
 export { buildApprovalDecision } from '@/lib/approval/approvalDecision';
 
+type ChatStateForResume = Pick<ChatState, 'chatId' | 'agentConfig' | 'currentBuiltinTools'>;
+
+/** The build part of a resume request for a turn this tab never sent (a reload, another device or a channel). */
+function buildFromChatState(request: ToolApprovalRequest, chatState: ChatStateForResume): Partial<StreamRequestBody> {
+  const liteModelSelection = getLiteModelSelection();
+  const fallbackModelSelection = getFallbackModelSelection(request.actionMode, chatState.agentConfig);
+  const fallbackLiteModelSelection = getFallbackLiteModelSelection();
+  // The open chat's tools and skills describe that chat only; another chat's run keeps the profile the server holds.
+  const agentConfig =
+    request.actionMode === 'agent' && chatState.chatId === request.chatId
+      ? buildAgentConfigRequest(chatState.agentConfig, chatState.currentBuiltinTools)
+      : undefined;
+
+  return {
+    ...(liteModelSelection && { lite_model_selection: liteModelSelection }),
+    ...(fallbackModelSelection && { fallback_model_selection: fallbackModelSelection }),
+    ...(fallbackLiteModelSelection && { fallback_lite_model_selection: fallbackLiteModelSelection }),
+    ...(agentConfig && { agent_config: agentConfig }),
+  };
+}
+
 export async function resumeApprovalStream(
   request: ToolApprovalRequest,
   resumeValue: DrawerResumeValue,
@@ -39,18 +63,21 @@ export async function resumeApprovalStream(
   const { default: useChatStore } = await import('@/store/useChatStore');
   const chatState = useChatStore.getState();
 
-  const modelSelection = getModelSelection(request.actionMode, chatState.agentConfig);
-  const liteModelSelection = getLiteModelSelection();
-  const fallbackModelSelection = getFallbackModelSelection(request.actionMode, chatState.agentConfig);
-  const fallbackLiteModelSelection = getFallbackLiteModelSelection();
+  // The server finds the parked run by what the request says about the agent's build, so a resume repeats the request
+  // the interrupted turn was sent with; the chat's current state only stands in for a turn this tab never sent.
+  const sentBuild = recallAgentTurnBuild(request.chatId);
+  const build = sentBuild ?? buildFromChatState(request, chatState);
 
+  const modelSelection = build.model_selection ?? getModelSelection(request.actionMode, chatState.agentConfig);
   if (!modelSelection) {
     toast.error(resumeErrorMessage);
     throw new Error('Missing model selection for approval resume');
   }
 
   const { createAISearchStream } = await import('@/services/chat');
-  const requestBody = {
+  const requestBody: StreamRequestBody = {
+    timezone: getBrowserTimezone(),
+    ...build,
     query: '',
     message_id: request.messageId,
     chat_id: request.chatId,
@@ -58,18 +85,6 @@ export async function resumeApprovalStream(
     // The interrupt the card was announced for: the answer settles that interrupt only, never a later one.
     resume_value: request.interruptId ? { ...resumeValue, interruptId: request.interruptId } : resumeValue,
     model_selection: modelSelection,
-    timezone: getBrowserTimezone(),
-    ...(liteModelSelection && { lite_model_selection: liteModelSelection }),
-    ...(fallbackModelSelection && { fallback_model_selection: fallbackModelSelection }),
-    ...(fallbackLiteModelSelection && {
-      fallback_lite_model_selection: fallbackLiteModelSelection,
-    }),
-    ...(chatState.agentConfig && {
-      agent_config: {
-        skill_ids: chatState.agentConfig.selectedSkillIds,
-        enabled_builtin_tools: chatState.agentConfig.enabledBuiltinTools ?? [],
-      },
-    }),
   };
 
   const response = await createAISearchStream(requestBody, chatState.abortController || undefined);

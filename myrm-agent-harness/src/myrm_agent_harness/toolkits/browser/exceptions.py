@@ -13,11 +13,10 @@ Architecture:
     │   └── BrowserNavigationError
     ├── BrowserToolError
     │   ├── ClickTargetUnreachableError
-    │   └── RefNotFoundError
+    │   ├── RefNotFoundError
+    │   └── RefBlockedError
     └── AriaError
-        ├── AriaAcquisitionError
-        ├── AriaParseError
-        └── AriaCrossOriginError
+        └── AriaAcquisitionError
 
 Usage:
     try:
@@ -41,7 +40,8 @@ Usage:
 - BrowserNavigationError: Navigation failure with the url, status and error text and the recovery steps for them
 - BrowserToolError: Tool execution errors
 - RefNotFoundError: ref failure exception (structured diagnosis + URL change classification + smart suggestion generation + context refs sampling)
-- AriaError: ARIA snapshot errors
+- RefBlockedError: the ref names an element an open dialog or overlay covers
+- AriaError: ARIA snapshot errors (AriaAcquisitionError: the page or region produced no snapshot)
 
 [POS]
 Exception hierarchy definition. RefNotFoundError provides structured diagnostic info, including URL change classification (path/query/hash/none), smart recovery suggestions, and context refs sampling to help Agents quickly locate issues and recover.
@@ -253,40 +253,39 @@ class AriaError(BrowserError):
 
 
 class AriaAcquisitionError(AriaError):
-    """Failed to acquire ARIA tree from page/frame.
+    """Failed to acquire the ARIA tree of the page or of a region of it.
 
-    Raised when browser fails to generate ARIA tree, typically due to
-    invalid selectors, cross-origin restrictions, or script execution errors.
+    Raised when the browser produces no snapshot, typically because the selector matches no element
+    (or several), or the page does not answer in time.
     """
 
 
-class AriaParseError(AriaError):
-    """Failed to parse ARIA YAML.
+class RefBlockedError(BrowserToolError):
+    """The ref names an element an open dialog or overlay covers: acting on it would not reach it.
 
-    Raised when ARIA YAML parsing fails due to malformed YAML, unexpected
-    structure, or invalid node definitions.
+    Raised at once instead of letting the click wait out its actionability timeout.
     """
 
-
-class AriaCrossOriginError(AriaError):
-    """Cross-origin iframe access denied.
-
-    Raised when attempting to access ARIA tree of cross-origin iframe,
-    which is blocked by browser security policies.
-    """
+    def __init__(self, ref: str, role: str, name: str) -> None:
+        self.ref = ref
+        super().__init__(
+            f'Ref {ref} ({role} "{name}") is blocked: an open dialog or overlay covers it. '
+            "Act inside that dialog first (close it or answer it), then call browser_snapshot(diff=False) "
+            "to continue."
+        )
 
 
 class RefNotFoundError(BrowserToolError):
-    """Element reference not found in current snapshot.
+    """The element a ref names is no longer in the page: removed, replaced or left behind by a navigation.
 
     Provides structured context to help LLM agents diagnose and recover by
     including sample refs and actionable suggestions with URL change detection.
 
     Attributes:
-        ref: The requested ref that was not found
-        total_refs: Total count of available refs
-        ref_range: Range of ref IDs (first-last)
-        context_refs: Sample of available refs grouped by role
+        ref: The ref whose element is gone
+        total_refs: How many refs the snapshots of the tab handed out
+        ref_range: First and last of them
+        context_refs: A sample of them with role and label
         last_snapshot_url: URL when last snapshot was taken (for change detection)
     """
 
@@ -305,7 +304,7 @@ class RefNotFoundError(BrowserToolError):
         Args:
             ref: The requested ref that was not found
             total_refs: Total count of available refs
-            ref_range: Range of ref IDs (e.g., "e0-e999")
+            ref_range: Range of ref IDs (e.g., "e3-e48")
             context_refs: Sample refs with role/name for LLM diagnosis
             last_snapshot_url: URL when last snapshot was taken (enables smart suggestions)
             context: Additional context (action, text, page_url, etc.)

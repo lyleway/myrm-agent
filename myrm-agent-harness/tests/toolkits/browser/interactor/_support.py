@@ -7,10 +7,11 @@ from unittest.mock import MagicMock
 from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig, HumanizeMode
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 
 def careful_interactor(mock_page: MagicMock, refs_map: dict[str, RefInfo]) -> Interactor:
-    return Interactor(mock_page, refs_map, humanize=HumanizeConfig.from_mode(HumanizeMode.CAREFUL))
+    return make_interactor(mock_page, refs_map, humanize=HumanizeConfig.from_mode(HumanizeMode.CAREFUL))
 
 
 def target_probe(

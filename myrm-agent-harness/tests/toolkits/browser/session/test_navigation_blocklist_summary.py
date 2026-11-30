@@ -41,6 +41,11 @@ def test_hostname_blocked_by_policy_empty_blocklist() -> None:
     assert probe._hostname_blocked_by_policy("https://example.com") is None
 
 
+def test_hostname_blocked_by_policy_lets_other_hosts_pass() -> None:
+    probe = _NavigationProbe(DomainAllowlist.from_strings(["facebook.com"]))
+    assert probe._hostname_blocked_by_policy("https://example.com/login") is None
+
+
 @pytest.mark.asyncio
 async def test_append_navigate_interactive_summary_caps_lines() -> None:
     probe = _NavigationProbe()
@@ -53,9 +58,19 @@ async def test_append_navigate_interactive_summary_caps_lines() -> None:
     result = await probe._append_navigate_interactive_summary("Navigated OK")
 
     assert "Navigated OK" in result
-    assert f"max {_NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES}" in result
+    assert "Interactive refs:" in result
     excess = total_lines - _NAVIGATE_INTERACTIVE_SUMMARY_MAX_LINES
     assert f"{excess} more refs" in result
+
+
+@pytest.mark.asyncio
+async def test_append_navigate_interactive_summary_without_a_ref_adds_nothing() -> None:
+    probe = _NavigationProbe()
+    snap = MagicMock()
+    snap.aria_tree = '- heading "Title" [level=1]\n- text: no controls here'
+    probe.snapshot = AsyncMock(return_value=snap)
+
+    assert await probe._append_navigate_interactive_summary("Navigated OK") == "Navigated OK"
 
 
 @pytest.mark.asyncio
@@ -131,3 +146,32 @@ async def test_navigate_via_extension_maps_disconnected_to_extension_lost() -> N
         await probe._navigate_via_extension("http://portal.corp.local/health")
 
     assert exc_info.value.error_code == "PRIVATE_URL_EXTENSION_LOST"
+
+
+@pytest.mark.asyncio
+async def test_navigate_via_extension_refuses_when_the_extension_is_not_connected() -> None:
+    bridge = MagicMock()
+    bridge.is_connected.return_value = False
+    bridge.navigate_to_url = AsyncMock()
+
+    probe = _ExtensionNavigationProbe(bridge)
+    with pytest.raises(ToolError) as exc_info:
+        await probe._navigate_via_extension("http://portal.corp.local/health")
+
+    assert exc_info.value.error_code == "PRIVATE_URL_NO_EXTENSION"
+    bridge.navigate_to_url.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_navigate_via_extension_reports_any_other_failure_with_its_cause() -> None:
+    failure = ExtensionBridgeNotAvailableError("tab limit reached")
+    bridge = MagicMock()
+    bridge.is_connected.return_value = True
+    bridge.navigate_to_url = AsyncMock(side_effect=failure)
+
+    probe = _ExtensionNavigationProbe(bridge)
+    with pytest.raises(ToolError, match="tab limit reached") as exc_info:
+        await probe._navigate_via_extension("http://portal.corp.local/health")
+
+    assert exc_info.value.error_code == "PRIVATE_URL_NAV_FAILED"
+    assert exc_info.value.__cause__ is failure

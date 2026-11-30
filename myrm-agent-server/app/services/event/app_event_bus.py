@@ -48,7 +48,6 @@ class AppEventType(StrEnum):
     BUDGET_UPDATED = "budget_updated"
     KANBAN_TASK_UPDATED = "kanban_task_updated"
     BACKGROUND_TASK_DONE = "background_task_done"
-    LOCATOR_HEALED = "locator_healed"
     GOAL_TERMINAL = "goal_terminal"
     GOAL_DEQUEUED = "goal_dequeued"
     GOAL_BRANCH_SWITCHED = "goal:branch_switched"

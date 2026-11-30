@@ -8,6 +8,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 # =============================================================================
 # Action: click
@@ -15,14 +16,11 @@ from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
 
 
 @pytest.mark.asyncio
-async def test_interact_click(interactor: Interactor) -> None:
+async def test_interact_click(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test click action."""
     mock_locator = AsyncMock()
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         result = await interactor.interact("click", "e0")
 
         assert result == "Clicked e0"
@@ -38,14 +36,11 @@ async def test_interact_click(interactor: Interactor) -> None:
 
 
 @pytest.mark.asyncio
-async def test_interact_dblclick(interactor: Interactor) -> None:
+async def test_interact_dblclick(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test double-click action."""
     mock_locator = AsyncMock()
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         result = await interactor.interact("dblclick", "e0")
 
         assert result == "Double-clicked e0"
@@ -61,14 +56,11 @@ async def test_interact_dblclick(interactor: Interactor) -> None:
 
 
 @pytest.mark.asyncio
-async def test_interact_hover(interactor: Interactor) -> None:
+async def test_interact_hover(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test hover action."""
     mock_locator = AsyncMock()
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         result = await interactor.interact("hover", "e0")
 
         assert result == "Hovered over e0"
@@ -84,7 +76,7 @@ async def test_interact_hover_bezier_success(mock_page: MagicMock, refs_map: dic
     )
 
     cfg = HumanizeConfig.from_mode(HumanizeMode.CAREFUL)
-    interactor = Interactor(mock_page, refs_map, humanize=cfg)
+    interactor = make_interactor(mock_page, refs_map, humanize=cfg)
 
     # evaluate feeds _ensure_target_in_view's rendered-state probe: an AsyncMock
     # default would return an un-awaited coroutine from probe.get(...) and leak a
@@ -109,10 +101,7 @@ async def test_interact_hover_bezier_success(mock_page: MagicMock, refs_map: dic
     mock_page.wait_for_timeout = AsyncMock()
     mock_page.viewport_size = {"width": 800, "height": 600}
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         result = await interactor.interact("hover", "e0")
 
     assert result == "Hovered over e0"
@@ -129,15 +118,12 @@ async def test_interact_hover_bezier_fallback(mock_page: MagicMock, refs_map: di
     )
 
     cfg = HumanizeConfig.from_mode(HumanizeMode.CAREFUL)
-    interactor = Interactor(mock_page, refs_map, humanize=cfg)
+    interactor = make_interactor(mock_page, refs_map, humanize=cfg)
 
     mock_locator = AsyncMock()
     mock_locator.bounding_box = AsyncMock(return_value=None)
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         result = await interactor.interact("hover", "e0")
 
     assert result == "Hovered over e0"
@@ -154,43 +140,33 @@ async def test_interact_drag_success(interactor: Interactor, mock_page: MagicMoc
     """Test drag action with valid coordinates."""
     mock_locator = AsyncMock()
     body_locator = MagicMock()
-    mock_page.locator.return_value = body_locator
+    mock_page.locator.side_effect = lambda selector: mock_locator if selector == "aria-ref=e0" else body_locator
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
-        result = await interactor.interact("drag", "e0", "200,150")
+    result = await interactor.interact("drag", "e0", "200,150")
 
-        assert result == "Dragged e0 to (200, 150)"
-        mock_locator.drag_to.assert_called_once_with(body_locator, target_position={"x": 200, "y": 150})
+    assert result == "Dragged e0 to (200, 150)"
+    mock_locator.drag_to.assert_called_once_with(body_locator, target_position={"x": 200, "y": 150})
 
 
 @pytest.mark.asyncio
-async def test_interact_drag_invalid_format(interactor: Interactor) -> None:
+async def test_interact_drag_invalid_format(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test drag with invalid text format."""
     mock_locator = AsyncMock()
 
     with (
-        patch(
-            "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-            return_value=mock_locator,
-        ),
+        patch.object(mock_page, "locator", return_value=mock_locator),
         pytest.raises(ValueError, match="Drag requires 'x,y' text"),
     ):
         await interactor.interact("drag", "e0", "invalid")
 
 
 @pytest.mark.asyncio
-async def test_interact_drag_non_numeric(interactor: Interactor) -> None:
+async def test_interact_drag_non_numeric(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test drag with non-numeric coordinates."""
     mock_locator = AsyncMock()
 
     with (
-        patch(
-            "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-            return_value=mock_locator,
-        ),
+        patch.object(mock_page, "locator", return_value=mock_locator),
         pytest.raises(ValueError, match="Drag requires numeric 'x,y'"),
     ):
         await interactor.interact("drag", "e0", "abc,def")

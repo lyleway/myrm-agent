@@ -8,7 +8,7 @@
 - .config::ResourceBlockConfig (POS: resource blocking config)
 - .egress_guard::EgressGuard (POS: loopback proxy that lets a context connect only to addresses the SSRF policy admits)
 - domain_filter::DomainAllowlist, DomainBlocklist, install_domain_filter (POS: domain filtering and resource blocking)
-- enhancers::get_dom_enhancer_script (POS: loader of the DOM enhancer script that every context carries)
+- spa_tracker::get_spa_tracker_script (POS: loader of the page-side SPA tracker script that every context carries)
 - .stealth::get_stealth_script (POS: stealth anti-detection JS script loader)
 
 [OUTPUT]
@@ -24,7 +24,7 @@ Dedicated to BrowserContext creation and configuration, including:
 6. Installing DomainAllowlist security filter (CSP + JS hardening + CDP audit) when allowlist provided
 7. Forwarding the session's ``allow_private_networks`` policy to the installed HTTP filter, so private-address
    handling follows the session's choice whether or not a domain list or resource blocking is attached
-8. Registering the DOM enhancer (every context) and, in STEALTH mode, 13 anti-detection JS scripts (patchright's own CDP
+8. Registering the SPA tracker (every context) and, in STEALTH mode, 13 anti-detection JS scripts (patchright's own CDP
 patches plus ``stealth.js``) as init scripts: the browser runs them in every document of the context before the
 page's own scripts, whatever fetched the document (a popup that keeps its opener may run its first script first)
 9. Refusing downloads by default (``accept_downloads=False`` in every context kind): the browser would otherwise keep
@@ -234,12 +234,12 @@ class ContextFactory:
                 raise
         context.set_default_timeout(_DEFAULT_TIMEOUT_MS)
 
-        # Inject Progressive DomEnhancer into EVERY context
-        from myrm_agent_harness.toolkits.browser.enhancers import get_dom_enhancer_script
+        # The tracker goes into EVERY context: the post-action settle and the SPA-stable probe read its state
+        from myrm_agent_harness.toolkits.browser.spa_tracker import get_spa_tracker_script
 
-        enhancer_script = get_dom_enhancer_script()
-        if enhancer_script:
-            await context.add_init_script(enhancer_script)
+        tracker_script = get_spa_tracker_script()
+        if tracker_script:
+            await context.add_init_script(tracker_script)
 
         if context_type == _STEALTH_TYPE and not extension_attached:
             await self._apply_stealth(context)

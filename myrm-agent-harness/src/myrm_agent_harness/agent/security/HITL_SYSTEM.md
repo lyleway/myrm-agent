@@ -370,7 +370,7 @@ and ask for permission or alternative instructions.]
 - ✅ 双渠道完整支持（Web UI + IM批量命令）
 - ✅ 完整安全防护（5层评估 + 审计日志）
 - ✅ 审批超时三层守卫（前端倒计时 + 后端 WebUI 调度器 + 后端 Channel 调度器）
-- ✅ 超时行为可配置（deny/allow；批次里有只能由人答复的写入、社交不可逆或破坏性调用时一律 deny），超时决策记录安全审计日志
+- ✅ 超时行为可配置（默认 deny，可改 allow；批次里有只能由人答复的写入、社交不可逆或破坏性调用时一律 deny），超时决策记录安全审计日志
 - ✅ Hook 系统支持 HTTP webhook + auth 认证
 - ✅ 生产级代码质量（类型安全、测试与静态检查）
 

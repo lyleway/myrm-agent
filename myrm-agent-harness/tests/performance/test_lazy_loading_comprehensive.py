@@ -119,32 +119,6 @@ print("OK")
     assert "OK" in result.stdout
 
 
-def test_lazy_loading_yaml():
-    """Verify yaml is loaded only when calling parse_aria_yaml."""
-    import subprocess
-
-    result = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import sys
-from myrm_agent_harness.toolkits.browser.snapshot.aria_parser import parse_aria_yaml
-
-# yaml may be loaded by other modules, so we check if parse_aria_yaml works
-result = parse_aria_yaml("- button: Test")
-assert len(result) > 0, "parse_aria_yaml should return nodes"
-print("OK")
-""",
-        ],
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0, f"Test failed: {result.stderr}"
-    assert "OK" in result.stdout
-
-
 def test_lazy_loading_cryptography():
     """Verify cryptography is loaded only when using SessionVault encryption."""
     import subprocess

@@ -134,21 +134,10 @@ async def _capture_page_state() -> tuple[str, str]:
         if page is None:
             return "", ""
 
-        page_url = page.url
+        from myrm_agent_harness.toolkits.browser.snapshot import capture_page_snapshot
 
-        frame_registry = getattr(session, "_frame_registry", None)
-        if frame_registry is None:
-            from myrm_agent_harness.toolkits.browser.snapshot.page_snapshot import FrameRegistry
-
-            frame_registry = FrameRegistry(page)
-
-        aria_tree, _, _ = await frame_registry.capture(
-            include_iframes=False,
-            force_full=True,
-            compact=True,
-            max_tokens=1500,
-        )
-        return aria_tree, page_url
+        capture = await capture_page_snapshot(page, scope="interactive", compact=True, include_iframes=False, max_tokens=1500)
+        return capture.tree, page.url
     except Exception as e:
         logger.debug("Failed to capture page state for takeover trace: %s", e)
         return "", ""

@@ -57,8 +57,8 @@ async def _serve_shop(session: BrowserSession) -> None:
 async def _look(tools: dict[str, BaseTool], label: str) -> str:
     """Take a snapshot as the model does and return the ref of the control named `label`."""
     snapshot = str(await tools["browser_snapshot_tool"].ainvoke({"diff": False, "scope": "interactive"}))
-    found = re.search(rf"{label}[^\n]*?\[ref=(e\d+)\]", snapshot) or re.search(
-        rf"\[ref=(e\d+)\][^\n]*{label}", snapshot
+    found = re.search(rf"{label}[^\n]*?\[ref=((?:f\d+)?e\d+)\]", snapshot) or re.search(
+        rf"\[ref=((?:f\d+)?e\d+)\][^\n]*{label}", snapshot
     )
     assert found, snapshot[:400]
     return found.group(1)

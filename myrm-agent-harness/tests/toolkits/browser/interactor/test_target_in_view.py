@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.browser.pool.humanize_config import HumanizeConfig, HumanizeMode
-from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 from tests.toolkits.browser.interactor._support import careful_interactor, doc_container, target_probe
 
 
@@ -18,7 +18,7 @@ async def test_ensure_target_in_view_disabled_outside_careful(
 ) -> None:
     """FAST/DEFAULT never pre-scroll: the helper is a pure no-op."""
     for mode in (HumanizeMode.FAST, HumanizeMode.DEFAULT):
-        interactor = Interactor(mock_page, refs_map, humanize=HumanizeConfig.from_mode(mode))
+        interactor = make_interactor(mock_page, refs_map, humanize=HumanizeConfig.from_mode(mode))
         locator = AsyncMock()
         locator.bounding_box.return_value = {
             "x": 100,

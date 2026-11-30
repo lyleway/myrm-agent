@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 _WAIT_PATCH = "myrm_agent_harness.toolkits.browser.session.interactor_coord_mixin.settle_after_action"
 
@@ -36,7 +37,7 @@ def mock_page() -> Any:
 @pytest.fixture
 def interactor(mock_page: Any) -> Interactor:
     """Create Interactor with empty refs (coordinate mode doesn't use refs)."""
-    return Interactor(mock_page, {})
+    return make_interactor(mock_page, {})
 
 
 @pytest.fixture(autouse=True)
@@ -295,7 +296,7 @@ async def test_interact_at_click_with_bezier(mock_page: Any) -> None:
     )
 
     cfg = HumanizeConfig(mode=HumanizeMode.CAREFUL, enable_bezier_mouse=True)
-    interactor = Interactor(mock_page, {}, humanize=cfg)
+    interactor = make_interactor(mock_page, {}, humanize=cfg)
 
     with (
         patch(
@@ -319,7 +320,7 @@ async def test_interact_at_drag_with_bezier(mock_page: Any) -> None:
     )
 
     cfg = HumanizeConfig(mode=HumanizeMode.CAREFUL, enable_bezier_mouse=True)
-    interactor = Interactor(mock_page, {}, humanize=cfg)
+    interactor = make_interactor(mock_page, {}, humanize=cfg)
 
     with (
         patch(
@@ -378,7 +379,7 @@ async def test_interact_at_type_with_bezier(mock_page: Any) -> None:
     )
 
     cfg = HumanizeConfig(mode=HumanizeMode.CAREFUL, enable_bezier_mouse=True)
-    interactor = Interactor(mock_page, {}, humanize=cfg)
+    interactor = make_interactor(mock_page, {}, humanize=cfg)
 
     with (
         patch(
@@ -413,7 +414,7 @@ async def test_interact_at_hover_with_bezier(mock_page: Any) -> None:
     )
 
     cfg = HumanizeConfig(mode=HumanizeMode.CAREFUL, enable_bezier_mouse=True)
-    interactor = Interactor(mock_page, {}, humanize=cfg)
+    interactor = make_interactor(mock_page, {}, humanize=cfg)
 
     with patch(
         "myrm_agent_harness.toolkits.browser.session.interactor_coord_mixin.bezier_move",
@@ -435,7 +436,7 @@ async def test_interact_at_unknown_coord_action_reports(mock_page: Any) -> None:
     original = coord_mod.CoordInteractMixin._COORD_ACTIONS
     coord_mod.CoordInteractMixin._COORD_ACTIONS = frozenset(original | {"mystery"})
     try:
-        result = await Interactor(mock_page, {}).interact_at("mystery", 100, 100)
+        result = await make_interactor(mock_page, {}).interact_at("mystery", 100, 100)
     finally:
         coord_mod.CoordInteractMixin._COORD_ACTIONS = original
 
