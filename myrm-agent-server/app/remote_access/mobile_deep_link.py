@@ -1,18 +1,19 @@
 """Channel-to-frontend deep link builders for IM outbound messages.
 
 Serves two link families:
-1. **Mobile status** — `/mobile/status/{chatId}?pair=` with signed pairing token
-   for HITL approval on mobile.
+1. **Mobile status** — `/mobile/status/{chatId}#e2ee=<desktop key>&pair=<token>` with a signed pairing token
+   for HITL approval on mobile; the fragment is never sent to a server, a tunnel or a relay.
 2. **Web chat** — `/{chatId}` pointing to the full WebUI conversation page,
    attached as a default-style button on every IM reply produced in a stored chat so
    users can seamlessly continue in the browser.
 
 [INPUT]
 - app.remote_access.pairing::create_pairing_token (POS: Signed short-lived mobile deep link tokens)
+- app.core.infra.ingress::resolve_mobile_link_base (POS: Base of links a phone opens: connected relay, else running tunnel, else ingress)
 - app.core.infra.ingress::resolve_public_link_base (POS: Public base of links opened elsewhere: running tunnel, else ingress)
 
 [OUTPUT]
-- build_mobile_status_deep_link: Scoped `/mobile/status/{chatId}?pair=` URL
+- build_mobile_status_deep_link: Scoped `/mobile/status/{chatId}#e2ee=…&pair=…` URL
 - resolve_mobile_status_deep_link: Async helper for channel outbound buttons
 - build_web_chat_url: Plain `/{chatId}` URL for WebUI continuation
 - resolve_web_handoff_components: default-style ActionButton row for IM replies
@@ -37,14 +38,17 @@ def build_mobile_status_deep_link(*, chat_id: str, base_url: str) -> str | None:
     """Build scoped mobile status URL when a public base URL is available."""
     if not base_url or not chat_id:
         return None
+    from app.remote_access.pairing_links import mobile_path_for_pairing_token
+
     token = create_pairing_token(chat_id=chat_id, purpose=MOBILE_HUB_CONTROL_PURPOSE)
-    return f"{base_url}/mobile/status/{chat_id}?pair={token}"
+    path = mobile_path_for_pairing_token(token=token, purpose=MOBILE_HUB_CONTROL_PURPOSE, chat_id=chat_id)
+    return f"{base_url}{path}"
 
 
 async def resolve_mobile_status_deep_link(chat_id: str) -> str | None:
-    from app.core.infra.ingress import resolve_public_link_base
+    from app.core.infra.ingress import resolve_mobile_link_base
 
-    return build_mobile_status_deep_link(chat_id=chat_id, base_url=await resolve_public_link_base())
+    return build_mobile_status_deep_link(chat_id=chat_id, base_url=await resolve_mobile_link_base())
 
 
 async def resolve_mobile_status_action_components(

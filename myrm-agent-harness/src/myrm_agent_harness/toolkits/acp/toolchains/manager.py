@@ -365,6 +365,11 @@ async def _stop_group(proc: asyncio.subprocess.Process) -> None:
     kill_spawned_group(proc.pid, signal.SIGTERM)
     try:
         await asyncio.wait_for(proc.wait(), timeout=_TERMINATE_GRACE_SECONDS)
+    except asyncio.CancelledError:
+        # Only the closing event loop gets here: nobody waits out the grace period then, so what ignored SIGTERM is
+        # ended now rather than left running.
+        kill_spawned_group(proc.pid, SIGKILL)
+        raise
     except TimeoutError:
         kill_spawned_group(proc.pid, SIGKILL)
         await proc.wait()

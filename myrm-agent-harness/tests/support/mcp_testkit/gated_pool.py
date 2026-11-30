@@ -63,7 +63,7 @@ class GatedPool:
 
 @asynccontextmanager
 async def serve_gated(
-    transport: Transport, *, accepted: set[str], auth_provider: MCPAuthProvider | None = None
+    transport: Transport, *, accepted: set[str | None], auth_provider: MCPAuthProvider | None = None
 ) -> AsyncIterator[GatedPool]:
     """The probe server behind a gate that serves *accepted* ``Authorization`` values, seen through a fresh pool.
 

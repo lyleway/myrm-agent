@@ -85,7 +85,7 @@ class TestBtwTaskNotifier:
                     label="Open mobile status",
                     action_id="mobile:open_status",
                     style=ButtonStyle.PRIMARY,
-                    url="https://tunnel.example.com/mobile/status/ch1?pair=token",
+                    url="https://tunnel.example.com/mobile/status/ch1#e2ee=key&pair=token",
                 ),
             ),
         )

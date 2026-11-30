@@ -28,7 +28,6 @@ from app.remote_access.e2ee.keystore import DaemonKeypair, load_or_create_daemon
 from app.remote_access.e2ee.noise import HandshakeError
 from app.remote_access.e2ee.sealed_response import SealedResponse
 from app.remote_access.e2ee.session import (
-    E2EE_ALGORITHM,
     E2EE_CONTENT_TYPE,
     E2EE_MAX_SESSIONS,
     E2EE_PAIR_CIPHERTEXT_HEADER,
@@ -44,7 +43,6 @@ from app.remote_access.e2ee.session import (
 __all__ = [
     "DaemonKeypair",
     "E2EECryptoError",
-    "E2EE_ALGORITHM",
     "E2EE_CONTENT_TYPE",
     "E2EE_MAX_SESSIONS",
     "E2EE_PAIR_CIPHERTEXT_HEADER",

@@ -19,6 +19,7 @@ import { toast } from '@/lib/utils/toast';
 import { systemService } from '@/services/system';
 import { TailscaleAccessCard } from './TailscaleAccessCard';
 import { PublicIngressCard } from './PublicIngressCard';
+import { RelayAccessCard } from './RelayAccessCard';
 import { SystemConfig } from '@/types/system';
 
 function resolveWebuiPort(config: SystemConfig): number {
@@ -206,6 +207,8 @@ export const AccessCard = memo<{
       )}
 
       {showLocalIngress && <TailscaleAccessCard webuiPort={webuiPort} />}
+
+      {showLocalIngress && <RelayAccessCard />}
 
       {showLocalIngress && !config.requirePassword && isTauriRuntime() && config.enableRemoteAccess && (
         <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3">
