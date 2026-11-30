@@ -14,6 +14,7 @@ Invoke half of the macOS AX backend; the element is addressed by the backend key
 from __future__ import annotations
 
 import errno
+import os
 import re
 import subprocess
 
@@ -38,6 +39,18 @@ _VERDICTS: dict[str, tuple[AxFailure, str]] = {
 
 def _permission_denied(stderr: str) -> bool:
     return "不允许辅助访问" in stderr or "not allowed assistive" in stderr.lower()
+
+
+def _launchable(argv: list[str]) -> bool:
+    """Whether a process can be started with *argv*.
+
+    Python refuses the launch before the script runs when a string holds a NUL (it ends a C string) or a lone
+    surrogate (it has no bytes), so a script that was never started delivered nothing.
+    """
+    try:
+        return not any(b"\0" in os.fsencode(argument) for argument in argv)
+    except UnicodeEncodeError:
+        return False
 
 
 def _classify_script_error(stderr: str, returncode: int, ax_action: str) -> AxFailure:
@@ -93,13 +106,13 @@ def invoke_ax_element(
 
     ax_action = "fill" if normalized_action in {"fill", "set_value"} else "click"
     invoke_script = _build_ax_invoke_script(target_app=app_name) if app_name else _AX_INVOKE_SCRIPT
-    try:
-        result = subprocess.run(
-            ["osascript", "-e", invoke_script, ax_action, backend_key, text, role, name],
-            capture_output=True,
-            text=True,
-            timeout=10,
+    argv = ["osascript", "-e", invoke_script, ax_action, backend_key, text, role, name]
+    if not _launchable(argv):
+        return AxInvokeResult.failed(
+            AxFailure.UNSUPPORTED, "The application, element name or text holds a character the AX script cannot take"
         )
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=10)
     except subprocess.TimeoutExpired:
         return AxInvokeResult.failed(AxFailure.UNKNOWN, "AX invoke timed out")
     except OSError as exc:
