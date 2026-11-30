@@ -6,8 +6,9 @@ All checks are functions without side effects; the only I/O is the read-only res
 [INPUT]
 - approval_reason::ApprovalReasonCode, CodedReason (POS: tags each decision that waits for a human with a stable code)
 - command_rules::COMMAND_BEARING_PERMISSIONS, command_text (POS: the permission types whose tool input carries command text, and the text the tool runs)
-- path_security (POS: protected-file, sensitive-file, canonical-path containment and network-path predicates, and the file a typed path opens)
+- path_security (POS: protected-file, sensitive-file, canonical-path containment, network-path and segment-limit predicates, and the file a typed path opens)
 - types::PathPolicy, PermissionAction (POS: the path zones and the verdict vocabulary)
+- observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
 - toolkits.code_execution.security.shell_command_analyzer::PROTECTED_WRITE_CATEGORY, ThreatLevel, analyze_command, analyze_hidden_characters (POS: threat layers)
 - toolkits.code_execution.security.protected_instruction_command::protected_instruction_mutation_target (POS: the shell-side reading of the protected instruction files)
@@ -33,6 +34,8 @@ from urllib.parse import urlparse
 from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.path_security import (
+    MAX_PATH_SEGMENTS,
+    exceeds_path_segment_limit,
     is_canonical_subpath,
     is_executable_git_metadata_file,
     is_network_or_nt_path,
@@ -42,6 +45,7 @@ from myrm_agent_harness.agent.security.path_security import (
     opened_path,
 )
 from myrm_agent_harness.agent.security.types import PathPolicy, PermissionAction
+from myrm_agent_harness.observability.metrics.security_metrics import record_floor_hit
 
 # ---------------------------------------------------------------------------
 # Path Policy — forbidden/access path zones for file operations (Layer 2.5)
@@ -62,7 +66,9 @@ def check_path_policy(
 ) -> tuple[PermissionAction, str]:
     """Evaluate a file path against the PathPolicy.
 
-    Returns (DENY, reason) if blocked by forbidden paths, or if the path is spelled as a network share or NT
+    Returns (DENY, reason) if blocked by forbidden paths, or if the typed text names more than
+    ``MAX_PATH_SEGMENTS`` segments (a CPU guard, decided on the text before anything is resolved: resolving a path costs
+    time in proportion to its segments), or if the path is spelled as a network share or NT
     namespace (decided on the text, before the path is normalised: opening such a path on Windows connects to the
     host it names), or if no file can be named by its text (a NUL byte or a lone surrogate: the tools cannot open it).
     Returns (ALLOW, "") if in a writable access root or workspace (when writing).
@@ -78,6 +84,10 @@ def check_path_policy(
     ``~`` is the user's home, nothing else is expanded); a relative path is resolved against workspace_root when
     available.
     """
+    if exceeds_path_segment_limit(raw_path):
+        record_floor_hit("path_segments_over_limit")
+        return PermissionAction.DENY, f"Path names more than {MAX_PATH_SEGMENTS} segments, too deep to check"
+
     if is_network_or_nt_path(raw_path):
         return PermissionAction.DENY, network_path_refusal(raw_path)
 

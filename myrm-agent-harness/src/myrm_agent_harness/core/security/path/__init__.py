@@ -29,12 +29,12 @@ bypass the predicates that carry the security policy.
 - path.typed_path (POS: The one definition of which file a tool opens for the text it was given)
 
 [OUTPUT]
-- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, safe_join_path, coerce_filesystem_path, is_content_not_path
+- is_dangerous_path, covers_dangerous_path, is_blocked_device_path, is_network_or_nt_path, network_path_refusal, expand_home, is_within_boundary, is_canonical_subpath, safe_join_path, coerce_filesystem_path, is_content_not_path, exceeds_path_segment_limit
 - container_relative, opened_path, find_existing_unicode_path
 - read_text_bounded, BoundedRead, ReadRefusal
 - open_directory_beneath, ConfinedDirectory, UnsafeDirectoryError
 - is_sensitive_file, is_protected_instruction_file, is_evidence_readonly_file, is_executable_git_metadata_file
-- DANGEROUS_PATHS, BLOCKED_DEVICE_NAMES, MAX_PATH_LENGTH, FOLDS_CASE
+- DANGEROUS_PATHS, BLOCKED_DEVICE_NAMES, MAX_PATH_LENGTH, MAX_PATH_SEGMENTS, FOLDS_CASE
 - SENSITIVE_FILE_PATTERNS, PROTECTED_INSTRUCTION_PATTERNS, EVIDENCE_READONLY_PATTERNS
 - EXECUTABLE_GIT_METADATA, EXECUTABLE_GIT_METADATA_PATTERNS
 
@@ -100,7 +100,13 @@ from myrm_agent_harness.core.security.path.path_coercion import (
     MAX_PATH_LENGTH as MAX_PATH_LENGTH,
 )
 from myrm_agent_harness.core.security.path.path_coercion import (
+    MAX_PATH_SEGMENTS as MAX_PATH_SEGMENTS,
+)
+from myrm_agent_harness.core.security.path.path_coercion import (
     coerce_filesystem_path as coerce_filesystem_path,
+)
+from myrm_agent_harness.core.security.path.path_coercion import (
+    exceeds_path_segment_limit as exceeds_path_segment_limit,
 )
 from myrm_agent_harness.core.security.path.path_coercion import (
     is_content_not_path as is_content_not_path,
@@ -150,6 +156,7 @@ __all__ = (
     "EXECUTABLE_GIT_METADATA_PATTERNS",
     "FOLDS_CASE",
     "MAX_PATH_LENGTH",
+    "MAX_PATH_SEGMENTS",
     "PROTECTED_INSTRUCTION_PATTERNS",
     "SENSITIVE_FILE_PATTERNS",
     "BoundedRead",
@@ -159,6 +166,7 @@ __all__ = (
     "coerce_filesystem_path",
     "container_relative",
     "covers_dangerous_path",
+    "exceeds_path_segment_limit",
     "expand_home",
     "find_existing_unicode_path",
     "is_blocked_device_path",

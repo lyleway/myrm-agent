@@ -400,6 +400,8 @@ Session-scoped HITL grants live in `agent/security/session_access.py` (ContextVa
 ```
 check_path_policy(raw_path, policy, workspace_root, require_write)
   │
+  ├─ 前置：键入文本超过 64 段（`/` 与 `\` 一并数）→ DENY（CPU 护栏，只按文本判断，先于一切解析）
+  │
   ├─ 前置：网络共享 / NT 命名空间拼写 → DENY（只按文本判断，先于归一化与 realpath）
   │
   ├─ 前置：文本无法对应任何文件（NUL 字节、孤立代理字符）→ DENY（文件工具打不开它，不抛异常）
@@ -428,6 +430,7 @@ check_path_policy(raw_path, policy, workspace_root, require_write)
 9. **网络共享与 NT 命名空间路径只按文本拒绝，先于任何文件系统调用** — 在 Windows 上打开 `\\host\share\x` 会让系统去连接那台主机并发送用户凭据（提示注入可以诱导模型去读一个攻击者主机上的共享）。`is_network_or_nt_path`（`core/security/path/filesystem.py`）判定的拼写：反斜杠写法 `\\host\share`、`\\?\`、`\\.\`、`\??\` 在所有宿主上拒绝；开头连续两个及以上的斜杠（正反斜杠混用也算，如 `//host/share`）只在 Windows 主机上拒绝，因为在 POSIX 上 `//tmp` 是普通绝对路径。路径沿途的每一道闸门都在自己的第一个文件系统调用之前做这个判断：权限引擎的 `check_path_policy`（DENY）、目录授权的 `_resolve_named_path`（返回空）、`file_read_tool` 的 Pre-IO 阻断与自愈探测（写下的拼写与每个候选都先按文本判断）、`PathValidator` 与 `CodeExecutor.resolve_path`；文本由 `network_path_refusal` 统一，提示改用工作区内的路径或映射盘符
 9. **FE SSOT 刷新** — grant/revoke 后 `refreshSessionAccessRoots` 同步 `SessionAccessRootsBar`；path-ASK 带 optimistic fallback
 10. **Runtime path coercion** — `coerce_filesystem_path`（`core/security/path/path_coercion.py`）仅接受 `str | Path | os.PathLike`，拒绝 `unittest.mock` 对象（MagicMock 实现 `__fspath__`）；用于工作区 journal sidecar 等写盘边界
+11. **键入文本最多 64 段** — `check_path_policy` 在做任何解析之前数键入文本的段数（`exceeds_path_segment_limit`，`/` 与 `\` 一并数、空段不计），超过 `MAX_PATH_SEGMENTS`（64，约为 7 个根下 363,716 个真实目录最深 32 段的 2 倍）直接 DENY，固定文案不含参数原文。它是 CPU 护栏而不是语义判定：`realpath` 的耗时随段数超线性增长，键入 `'a/' * N` 的文本背后没有真实路径；不设解析后段数上限（深链放大由规范前缀包含处理）。所有调用方（含原生文件工具）都受它约束，命中记入 `myrm_security_floor_hits_total{kind="path_segments_over_limit"}`；「始终允许」的拒绝闸门 `protected_instruction_file_target` 判名字不判深度，没有第二个入口（对任何非空目标它的调用方都会写高风险审计行）
 
 ### 渠道行为
 
