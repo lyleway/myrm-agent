@@ -27,9 +27,9 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 
 ## Common Usage Patterns (Choose ONE for action='add'):
 1. Agent Task (Natural Language): prompt + ONE schedule param (cron_expr / every_minutes / at).
-   - Recurring schedules (cron_expr / every_minutes) REQUIRE recurring_confirmed=true.
+   - Recurring schedules (cron_expr / every_minutes, or a recurring blueprint) REQUIRE recurring_confirmed=true.
 2. Shell Command Task: command + ONE schedule param. (Mutually exclusive with prompt).
-3. Plain Reminder (No LLM): reminder=true + prompt + at (e.g. at="2026-03-01T10:00:00").
+3. Plain Reminder (No LLM): reminder=true + prompt + ONE schedule param (e.g. at="YYYY-MM-DDTHH:MM:SS").
 4. Blueprint Automation: blueprint + blueprint_values. (Pre-tuned prompt & schedule template).
 5. Event/Stream Task (Real-time Trigger): stream_url (or poll_url) + (prompt OR command) + optional schedule.
 
@@ -46,7 +46,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 ## Schedule Parameters (For add/update — provide exactly ONE):
 - cron_expr: Cron expression string, e.g. "0 9 * * *" (daily 9am), "*/30 * * * *" (every 30m), "0 9 * * 1-5" (weekdays). Must fire at most once per 5 minutes.
 - every_minutes: Recurring interval in minutes (integer, minimum 5).
-- at: ISO 8601 datetime for one-time execution, in the future, e.g. "2026-03-01T10:00:00" (local time) or "2026-03-01T10:00:00+08:00" (with offset).
+- at: ISO 8601 datetime for one-time execution, in the future, e.g. "YYYY-MM-DDTHH:MM:SS" (local time) or "YYYY-MM-DDTHH:MM:SS+08:00" (with offset).
 
 ## Parameters:
 - action: Operation to perform ('add', 'list', 'update', 'remove', 'run', 'pause', 'resume', 'blueprints').
@@ -63,7 +63,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 - active_end: End of daily active window in HH:MM (e.g. "18:00").
 - active_tz: IANA timezone for active hours window (defaults to tz).
 - max_fires: Maximum execution count before auto-stopping (0 = unlimited; on update, 0 keeps the current limit).
-- expires_after: Auto-expiration duration ("3d" days, "2w" weeks, "3m" months) or ISO 8601 datetime ("2026-06-01T00:00:00").
+- expires_after: Auto-expiration duration ("3d" days, "2w" weeks, "3m" months) or ISO 8601 datetime ("YYYY-MM-DDTHH:MM:SS").
 - context_from: Comma-separated job IDs to inject latest output from into prompt (e.g. "job1,job2").
 - blueprint: Blueprint template ID for template-based creation (use action='blueprints' to inspect options).
 - blueprint_values: JSON object string of slot values for blueprint, e.g. '{"time": "08:00"}'.
@@ -78,7 +78,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 - poll_url: HTTP URL to periodically fetch for change detection.
 - poll_json_path: JSONPath to extract value from polling response.
 - poll_interval_seconds: Polling interval in seconds (minimum 60, default 300).
-- webhook_url: Optional webhook URL to deliver execution results (e.g. Slack/Feishu webhook).
+- webhook_url: Optional URL receiving the run result as a JSON POST. Feishu/Lark hooks work; hooks needing a "text" field (e.g. Slack) do not.
 - failure_webhook_url: Optional webhook URL dedicated for failure alerting.
 - required_capabilities: Comma-separated required capabilities (e.g. "web_search_tool,net_fetch").
 - tools_allowed: Comma-separated tool IDs allowed during task execution (e.g. "web_search,memory").
@@ -88,9 +88,9 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 
 ## 常用调用模式（action='add' 时选择其一）：
 1. Agent 任务（自然语言指令）：prompt + 恰好一种调度参数（cron_expr / every_minutes / at）。
-   - 周期性调度（cron_expr / every_minutes）必须显式传入 recurring_confirmed=true。
+   - 周期性调度（cron_expr / every_minutes，或周期性蓝图）必须显式传入 recurring_confirmed=true。
 2. Shell 命令任务：command + 恰好一种调度参数（与 prompt 互斥）。
-3. 纯提醒事项（无需 LLM）：reminder=true + prompt + at（如 at="2026-03-01T10:00:00"）。
+3. 纯提醒事项（无需 LLM）：reminder=true + prompt + 恰好一种调度参数（如 at="YYYY-MM-DDTHH:MM:SS"）。
 4. 蓝图自动化模板：blueprint + blueprint_values（自动填充调优后的提示词与调度规则）。
 5. 实时流/轮询事件任务（触发式自动化）：stream_url（或 poll_url）+（prompt 或 command）+ 可选兜底调度。
 
@@ -107,7 +107,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 ## 调度参数（add/update 时提供且仅提供一项）：
 - cron_expr：标准 Cron 表达式，如 "0 9 * * *"（每天上午9点）、"*/30 * * * *"（每30分钟）、"0 9 * * 1-5"（工作日）。每 5 分钟内最多触发一次。
 - every_minutes：固定间隔执行分钟数（整数，最小值为 5）。
-- at：一次性执行的 ISO 8601 时间字符串，须晚于当前时间，如 "2026-03-01T10:00:00"（本地时间）或 "2026-03-01T10:00:00+08:00"（带偏移）。
+- at：一次性执行的 ISO 8601 时间字符串，须晚于当前时间，如 "YYYY-MM-DDTHH:MM:SS"（本地时间）或 "YYYY-MM-DDTHH:MM:SS+08:00"（带偏移）。
 
 ## 参数说明：
 - action：执行的操作指令（'add', 'list', 'update', 'remove', 'run', 'pause', 'resume', 'blueprints'）。
@@ -124,7 +124,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 - active_end：每日允许运行的截止时间 HH:MM（如 "18:00"）。
 - active_tz：运行时间窗口的时区（默认同 tz）。
 - max_fires：任务最大执行次数，达到后自动停止（0 表示无限制；update 时 0 表示保持当前限制）。
-- expires_after：任务自动过期时间段（"3d" 天、"2w" 周、"3m" 月）或 ISO 8601 时间（"2026-06-01T00:00:00"）。
+- expires_after：任务自动过期时间段（"3d" 天、"2w" 周、"3m" 月）或 ISO 8601 时间（"YYYY-MM-DDTHH:MM:SS"）。
 - context_from：依赖的前置任务 ID（逗号分隔），将其最新执行结果自动注入到本任务 prompt 中。
 - blueprint：蓝图模板 ID（可通过 action='blueprints' 查看可用模板）。
 - blueprint_values：填入蓝图插槽的 JSON 对象字符串，如 '{"time": "08:00"}'。
@@ -139,7 +139,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 - poll_url：定时轮询拉取变更的 HTTP URL。
 - poll_json_path：轮询响应字段提取 JSONPath。
 - poll_interval_seconds：轮询间隔秒数（最小 60 秒，默认 300 秒）。
-- webhook_url：结果接收的 Webhook 地址（如飞书/钉钉/Slack 机器人）。
+- webhook_url：以 JSON POST 接收运行结果的地址。飞书/Lark 机器人可用；Slack 等要求 "text" 字段的地址不可用，不要填入。
 - failure_webhook_url：仅接收失败告警的专用 Webhook 地址。
 - required_capabilities：任务执行所需的系统能力（逗号分隔，如 "web_search_tool,net_fetch"）。
 - tools_allowed：任务执行期间挂载的工具列表（逗号分隔，如 "web_search,memory"）。
