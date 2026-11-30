@@ -8,9 +8,10 @@ name: Harness CLI contract
 # that refuses older ones, so what is tested and what is accepted cannot drift apart. The checks that need no model gate
 # everything, and so does the login a person runs in a terminal: each CLI's own login is started in a real terminal
 # as a named account on Linux, macOS and Windows and must reach its sign-in step without touching the user's home.
-# On Windows the launch is held too: the bare name of each CLI must start what its npm shim runs, and the characters
-# cmd.exe reads as commands must reach a program as they were given. So does the first install: each agent is installed through the managed toolchain on Linux and macOS, on a PATH with
-# no Node and no agent of its own, and must then be found and start.
+# So does the first install: each agent is installed through the managed toolchain on Linux and macOS, on a PATH with
+# no Node and no agent of its own, and must then be found and start. On Windows the launch is held too: the bare name
+# of each CLI must start what its npm shim runs, and the characters cmd.exe reads as commands must reach a program as
+# they were given.
 # The real turns need provider credentials:
 # they run where the repository has CONTRACT_*_API_KEY secrets (dedicated keys with a provider-side spend limit) and
 # say so in the run when it has none, so a green run never passes for one that talked to a model.

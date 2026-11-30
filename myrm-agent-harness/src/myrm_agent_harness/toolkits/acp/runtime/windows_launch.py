@@ -17,7 +17,8 @@ the native program), and any other batch file only with arguments that ``cmd.exe
 The one step between a configured command and CreateProcess, shared by every runtime that starts an agent. Off Windows
 it returns the command line unchanged. An npm shim is recognised only when the file is exactly what npm writes for a
 node script or for a native program, and what it runs is there, so a shim of any other shape is judged as the batch
-file it is.
+file it is. A path the file system refuses to answer for counts as not there, so an unreadable directory of PATH never
+keeps a command in a later one from starting.
 """
 
 from __future__ import annotations
@@ -119,7 +120,11 @@ def _variable(env: Mapping[str, str], name: str, default: str = "") -> str:
 
 
 def _find(command: str, env: Mapping[str, str], pathext: str | None = None) -> Path | None:
-    """The file CreateProcess or cmd.exe would run for ``command``: PATH and PATHEXT, never the current directory."""
+    """The file CreateProcess or cmd.exe would run for ``command``: PATH and PATHEXT, never the current directory.
+
+    A directory of PATH that the user may not read holds nothing and the search goes on: ``os.path.isfile`` is false
+    for every error of the lookup, where ``Path.is_file`` raises for a refused one and would end the turn.
+    """
     extensions = [
         extension.lower()
         for extension in (_variable(env, "PATHEXT", _DEFAULT_PATHEXT) if pathext is None else pathext).split(";")
@@ -134,7 +139,7 @@ def _find(command: str, env: Mapping[str, str], pathext: str | None = None) -> P
     for directory in directories:
         for name in names:
             candidate = Path(directory, name)
-            if candidate.is_file():
+            if os.path.isfile(candidate):
                 return candidate
     return None
 
@@ -163,7 +168,7 @@ def _shim_target(shim: Path) -> _ShimTarget | None:
         return None
     relative = launch_line[start + len(_TARGET_MARK) : end]
     path = Path(os.path.normpath(os.path.join(shim.parent, *PureWindowsPath(relative).parts)))
-    if not path.is_file():
+    if not os.path.isfile(path):
         return None
     if text == _NODE_SHIM.replace(_TARGET, relative):
         return _ShimTarget(path, on_node=True)
@@ -175,4 +180,4 @@ def _shim_target(shim: Path) -> _ShimTarget | None:
 def _node_beside(shim: Path, env: Mapping[str, str]) -> Path | None:
     """The node an npm shim runs: the one beside it, else the first ``node.exe`` on PATH (never a ``node.js``)."""
     local = shim.parent / "node.exe"
-    return local if local.is_file() else _find("node", env, ".exe")
+    return local if os.path.isfile(local) else _find("node", env, ".exe")

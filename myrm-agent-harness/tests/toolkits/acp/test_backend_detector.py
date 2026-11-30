@@ -13,8 +13,18 @@ from myrm_agent_harness.toolkits.acp.core.backend_detector import (
     _is_executable,
 )
 from myrm_agent_harness.toolkits.acp.drivers import known_backends
+from tests.support.refused_lookups import refuse_lookups
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning:unittest.mock")
+
+_COMMON_PATHS = "myrm_agent_harness.toolkits.acp.core.backend_detector._common_paths"
+
+
+def _installed(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    path.chmod(0o755)
+    return path
 
 
 @pytest.fixture(autouse=True)
@@ -233,6 +243,17 @@ print(result or "NONE")
         ):
             assert detector._find_executable("nonexistent") is None
 
+    def test_skips_a_common_path_the_user_may_not_read(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        refused = _installed(tmp_path / "refused" / "claude")
+        readable = _installed(tmp_path / "readable" / "claude")
+        refuse_lookups(monkeypatch, refused.parent)
+
+        with (
+            patch("shutil.which", return_value=None),
+            patch(_COMMON_PATHS, return_value=(refused.parent, readable.parent)),
+        ):
+            assert BackendDetector()._find_executable("claude") == str(readable)
+
 
 class TestFindNpmGlobal:
     def test_returns_none_when_npm_not_installed(self) -> None:
@@ -254,6 +275,15 @@ class TestFindNpmGlobal:
         with patch("shutil.which", return_value=str(fake_npm)):
             result = detector._find_npm_global("claude")
         assert result == str(fake_claude)
+
+    def test_an_npm_bin_the_user_may_not_read_holds_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        npm = _installed(tmp_path / "bin" / "npm")
+        refuse_lookups(monkeypatch, _installed(tmp_path / "bin" / "claude"))
+
+        with patch("shutil.which", return_value=str(npm)):
+            assert BackendDetector()._find_npm_global("claude") is None
 
 
 class TestGetVersion:
