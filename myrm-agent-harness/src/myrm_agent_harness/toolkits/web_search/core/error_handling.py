@@ -10,7 +10,8 @@
 - is_retryable_search_error: Return True when a failed search attempt may succeed after backoff.
 - build_search_error_context: Build structured context for a single failed search attempt; a wrapped SearchAPIError
   keeps the status its own context recorded
-- is_config_or_auth_context: Whether a context records a rejected credential (401, 403) or a configuration error
+- is_config_or_auth_context: Whether a context records a rejected credential (401, 403) or a configuration error (a
+  missing key, or a key an adapter recognised as turned away)
 - failure_context: The context a SearchAPIError or an AllQueriesFailedError carries
 - batch_failure_context: The context standing for a batch of queries that all failed under one credential
 - chain_failure_context: The context standing for a provider chain none of whose hops answered
@@ -188,7 +189,9 @@ def is_config_or_auth_context(context: ErrorContext | None) -> bool:
     """Whether a failure's context records one no retry can fix: a rejected credential or a configuration error.
 
     A missing key never reaches a server, so it has no status; ``build_search_error_context`` records the class of the
-    exception it wrapped as the error code, and that names it here.
+    exception it wrapped as the error code, and that names it here. A provider that turns a key away with something
+    other than a 401 or 403 (Brave answers 422, Google 400, the Volcengine search API an error envelope under HTTP 200)
+    has its adapter raise the same ``SearchConfigError``, so this predicate reads no provider's wire format.
     """
     if context is None:
         return False

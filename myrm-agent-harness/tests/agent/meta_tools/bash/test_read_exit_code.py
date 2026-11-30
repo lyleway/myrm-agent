@@ -103,7 +103,7 @@ class TestAgainstTheAutoYieldResults:
         info = registry.get(9101)
         assert info is not None
 
-        payload = build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
+        payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
 
         assert read_exit_code(json.dumps(payload)) == exit_code
 
@@ -117,7 +117,7 @@ class TestAgainstTheAutoYieldResults:
         assert info is not None
         assert info.status == "running"
 
-        payload = build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
+        payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
 
         assert "[exit_code: 1]" in str(payload["content"])
         assert read_exit_code(json.dumps(payload)) is None

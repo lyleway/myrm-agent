@@ -2,7 +2,7 @@
 
 [INPUT]
 - agent.goals.wait_background_bash::is_wait_eligible_command (POS: build/test whitelist SSOT)
-- .._background.registry::get_background_registry (POS: poll output and the unfinished last line)
+- .._background.registry::get_background_registry (POS: poll output, read it with the window masked in a worker thread, and the unfinished last line)
 
 [OUTPUT]
 - DEFAULT_YIELD_AFTER_SECONDS: Profile-aligned default when arg omitted
@@ -76,7 +76,7 @@ def _omitted_note(streams: OutputTail) -> str:
     return f"[Earlier {count} not shown.{where}]"
 
 
-def build_auto_yield_return(
+async def build_auto_yield_return(
     *,
     info: BackgroundProcessInfo,
     yield_seconds: int,
@@ -84,7 +84,7 @@ def build_auto_yield_return(
 ) -> dict[str, object]:
     """Return tool payload after the yield window (completed early or still running)."""
     reg = registry or get_background_registry()
-    streams = reg.get_output(info.pid, max_lines=50)
+    streams = await reg.read_output(info.pid, max_lines=50)
     stdout_text = "\n".join(streams["stdout"])
     stderr_text = "\n".join(streams["stderr"])
     note = _omitted_note(streams)

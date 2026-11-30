@@ -92,6 +92,16 @@ class TestWhatAnAgentThatAsksTheHostIs:
         with pytest.raises(ValueError, match="only an ACP agent has an acp_ask_mode"):
             replace(_spec(backend), acp_ask_mode="default")
 
+    @pytest.mark.parametrize("backend", ["claude", "codex"])
+    def test_only_an_acp_agent_has_a_minimum_version(self, backend: str) -> None:
+        with pytest.raises(ValueError, match="only an ACP agent has a minimum_version"):
+            replace(_spec(backend), minimum_version=(1, 0, 0))
+
+    @pytest.mark.parametrize("backend", ["gemini", "qwen"])
+    @pytest.mark.parametrize("floor", [None, (1, 2, 3)])
+    def test_an_acp_agent_may_name_a_floor_or_none(self, backend: str, floor: tuple[int, int, int] | None) -> None:
+        assert replace(_spec(backend), minimum_version=floor).minimum_version == floor
+
     @pytest.mark.parametrize("backend", ["gemini", "qwen", "codex"])
     def test_an_agent_that_is_not_a_cli_process_needs_the_args_that_start_it(self, backend: str) -> None:
         with pytest.raises(ValueError, match="needs the launch_args that start it"):

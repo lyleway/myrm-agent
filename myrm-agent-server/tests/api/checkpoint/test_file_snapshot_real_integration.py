@@ -12,6 +12,7 @@ only, CAS) → cleanup (keep most recent).
 from __future__ import annotations
 
 import subprocess
+from collections.abc import AsyncIterator
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -36,12 +37,12 @@ pytestmark = [
 
 
 @pytest.fixture(autouse=True)
-def _isolated_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Point the harness factory at a temp store and reset all caches.
+def _isolated_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point the harness factory at a temp store and empty every store cache for the test.
 
     Note: ``from app.api.checkpoint import router`` yields the exported APIRouter
     instance, not the router module — its ``_file_snapshot_store`` global lives in
-    ``app.api.checkpoint.router``, so it must be reset via importlib.
+    ``app.api.checkpoint.router``, so it must be reached via importlib.
     """
     import importlib
 
@@ -50,11 +51,8 @@ def _isolated_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     router_mod = importlib.import_module("app.api.checkpoint.router")
 
     monkeypatch.setenv("MYRM_DATA_DIR", str(tmp_path / "myrm-data"))
-    factory_mod._cached_store = None
-    router_mod._file_snapshot_store = None
-    yield
-    factory_mod._cached_store = None
-    router_mod._file_snapshot_store = None
+    monkeypatch.setattr(factory_mod, "_cached_store", None)
+    monkeypatch.setattr(router_mod, "_file_snapshot_store", None)
 
 
 @pytest.fixture
@@ -67,7 +65,7 @@ def workspace(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-async def async_client() -> httpx.AsyncClient:
+async def async_client() -> AsyncIterator[httpx.AsyncClient]:
     app = build_minimal_app("checkpoint")
     async with httpx.AsyncClient(
         transport=ASGITransport(app=app),
@@ -84,7 +82,7 @@ async def _create_snapshot(async_client: httpx.AsyncClient, working_dir: str, de
         json={"working_dir": working_dir, "description": description},
     )
     assert resp.status_code == 200
-    return resp.json()["snapshot_id"]
+    return str(resp.json()["snapshot_id"])
 
 
 async def _list_snapshot_ids(async_client: httpx.AsyncClient, working_dir: str) -> list[str]:
@@ -173,7 +171,7 @@ async def test_cleanup_keeps_most_recent_through_http(async_client: httpx.AsyncC
 async def test_interceptor_snapshots_visible_via_api(async_client: httpx.AsyncClient, workspace: Path) -> None:
     """Snapshots taken by SnapshotInterceptor (same factory store) appear in the API list.
 
-    Uses _safe_snapshot_with_lock directly instead of before_destructive_action:
+    Uses _safe_snapshot_with_lock directly instead of before_action:
     the latter runs the snapshot in a background task under a 3s timeout, which is
     unreliable inside a short-lived pytest event loop (the loop closes before the
     background task lands). The 3s-timeout dispatch itself is covered by unit tests.

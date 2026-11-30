@@ -1,4 +1,3 @@
-mobile_hitl_open = 打开手机审批
 web_continue_chat = 在浏览器继续
 
 no_active_task_to_stop = ℹ 当前没有正在执行的任务。

@@ -7,7 +7,7 @@
 [OUTPUT]
 - get_public_ingress_base_url: 解析公网 Ingress 基础 URL
 - resolve_public_link_base: 他人或其他设备要打开的链接（分享、IM 按钮）的公网 base：在线隧道优先，其次 Ingress，最后 fallback
-- resolve_mobile_link_base: 手机要打开的链接（配对二维码、IM 里的手机控制页链接）的 base：已连上的自托管中继优先，其余同上
+- resolve_mobile_link_base: 手机要打开的链接（配对二维码、桌面端给出的手机控制页与接管链接）的 base：已连上的自托管中继优先，其余同上
 - invalidate_public_ingress_cache: 配置变更后失效缓存
 
 [POS]
@@ -83,7 +83,7 @@ async def get_public_ingress_base_url() -> str:
 
 
 async def resolve_public_link_base(fallback: str = "") -> str:
-    """Resolve the base of links that other people or devices open (shares, IM buttons, pairing), else ``fallback``.
+    """Resolve the base of links that other people or devices open (shares, IM buttons), else ``fallback``.
 
     A running quick tunnel is the address reachable right now, so it wins over the configured ingress, which may still
     hold the address of an earlier tunnel run. ``fallback`` applies when neither exists (chat shares pass the request
@@ -104,7 +104,7 @@ async def resolve_public_link_base(fallback: str = "") -> str:
 
 
 async def resolve_mobile_link_base(fallback: str = "") -> str:
-    """Resolve the base of links a phone opens to reach the mobile control pages (pairing QR, IM control buttons).
+    """Resolve the base of links a phone opens to reach the mobile control pages (the pairing QR, the control and takeover links).
 
     A connected self-hosted relay wins: it is the path the owner chose on purpose, it does not change address between
     runs, and it carries only end-to-end encrypted traffic. Without one this is ``resolve_public_link_base``.

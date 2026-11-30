@@ -16,7 +16,11 @@ from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_pyt
 
 
 def _route(command: str) -> str:
-    """The route the executor takes: it strips the text and unwraps one Markdown fence first."""
+    """The route the executor takes: it strips the text and unwraps one Markdown fence first.
+
+    A command read as Python never reaches a shell: the executor runs it in the wrapper, or refuses it when a ``cd`` in
+    front of it leaves the workspace root.
+    """
     return "python" if runs_as_python(command) else "shell"
 
 
@@ -98,6 +102,9 @@ PYTHON_AMONG_SHELL: list[tuple[str, str]] = [
     ('python3 -u -c "print(1)"', "flag before -c"),
     ("python3 -c 'import os; print(os.environ[\"HOME\"])' | head", "pipe after a quoted payload"),
     ("python3 -c \"print('$HOME')\"", "payload the shell expands"),
+    ('cd /workspace || python3 -c "print(1)"', "behind ||: runs only when the cd failed"),
+    ('cd ~ && python3 -c "print(1)"', "cd target the shell expands"),
+    ('cd proj* && python3 -c "print(1)"', "cd target the shell globs"),
     ("python3 - <<'EOF'\nprint(1)\nEOF\necho done", "statement after a heredoc"),
     ("cat > job.py <<'EOF'\nprint(1)\nEOF\npython3 other.py", "runs another file"),
     ('grep -rn "python3 -c" docs/', "mention"),
@@ -111,7 +118,8 @@ PYTHON_IN_A_WRAPPER: list[tuple[str, str]] = [
     ("python -c 'print(1)'", ""),
     ('python3 -c "print(1)" 2>&1', "stderr merge"),
     ('python3 -c "print(1)";', "closing semicolon"),
-    ('cd proj && python3 -c "print(1)"', "after cd"),
+    ('cd proj && python3 -c "print(1)"', "after cd: the wrapper, or a refusal when the cd leaves the root"),
+    ('cd /workspace 2>/dev/null || cd .; python3 -c "print(1)"', "after a fallback cd"),
     ("python3 - <<'EOF'\nprint(1)\nEOF", "stdin heredoc"),
     ("python3 <<EOF\nprint(1)\nEOF", "heredoc without the dash"),
     ("cat > job.py <<'EOF'\nprint(1)\nEOF", "file heredoc, nothing runs it"),

@@ -1,0 +1,90 @@
+"""What must hold before an ACP agent takes a turn: the SDK is installed, and the agent is not older than the host speaks to.
+
+[INPUT]
+- toolkits.acp.drivers.spec::DriverSpec (POS: The contract of every known agent: its login, launch, transport and permission facts)
+- toolkits.acp.types::AcpError, AcpErrorCode (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
+- acp.schema::InitializeResponse (POS: ACP SDK; optional extra, imported for typing only)
+
+[OUTPUT]
+- StartRefusedError: a reason not to start the agent, as the error its turn ends with
+- require_acp_sdk: refuses a host without the optional ``acp`` extra
+- require_supported_version: refuses an agent older than the floor of its contract
+- said_version, version_key: the version an agent says in ``initialize``, and that text as a key that orders as SemVer
+
+[POS]
+The refusals that end a turn before the agent does any work. Each carries the structured error the turn ends with, so
+the caller reads a named failure instead of a traceback, and the host's guidance follows the error code.
+The floor is the oldest version the real-binary tests run against; an agent that does not say its version is let through
+and noted, because refusing what cannot be told apart from a current agent would break a working install.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from typing import TYPE_CHECKING
+
+from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
+
+if TYPE_CHECKING:
+    from acp.schema import InitializeResponse
+
+    from myrm_agent_harness.toolkits.acp.drivers.spec import DriverSpec
+
+logger = logging.getLogger(__name__)
+
+# SemVer: a pre-release (``0.58.0-preview.0``) leads up to its release and is older than it; build metadata is ignored.
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?")
+_VERSION_LOGGED_CHARS = 120
+
+
+class StartRefusedError(Exception):
+    """The agent is not started: ``error`` is what the turn ends with, ``reason`` the name the log gives it."""
+
+    def __init__(self, error: AcpError, reason: str) -> None:
+        super().__init__(error.message)
+        self.error = error
+        self.reason = reason
+
+
+def require_acp_sdk() -> None:
+    """Refuse to start an agent on a host without the ACP SDK (the optional ``acp`` extra), saying how to install it."""
+    try:
+        import acp  # noqa: F401
+    except ModuleNotFoundError as exc:
+        if exc.name != "acp":
+            raise
+        msg = "The ACP SDK is not installed; install it with: pip install 'myrm-agent-harness[acp]'"
+        raise StartRefusedError(AcpError(AcpErrorCode.BACKEND_NOT_FOUND, msg), "acp_sdk_missing") from exc
+
+
+def require_supported_version(response: InitializeResponse, driver: DriverSpec | None, name: str) -> None:
+    """Refuse an agent older than the floor of its contract: starting it again cannot help, so the error is not retryable.
+
+    An agent outside the contract, and one whose contract names no floor, are never refused.
+    """
+    if driver is None or driver.minimum_version is None:
+        return
+    said = said_version(response)
+    version = version_key(said)
+    if version is None:
+        logger.warning("acp_agent_version_unreadable name=%s version=%r", name, said[:_VERSION_LOGGED_CHARS])
+        return
+    if version < (*driver.minimum_version, 1):
+        needed = ".".join(map(str, driver.minimum_version))
+        msg = f"The installed {driver.title} ({said}) is too old: {needed} or newer is needed. Update {driver.title} and try again."
+        raise StartRefusedError(AcpError(AcpErrorCode.PROCESS_CRASHED, msg, retryable=False), "agent_too_old")
+
+
+def said_version(response: InitializeResponse) -> str:
+    """The version an agent says it is in ``initialize``, without surrounding space; empty when it says none."""
+    return response.agent_info.version.strip() if response.agent_info is not None else ""
+
+
+def version_key(text: str) -> tuple[int, int, int, int] | None:
+    """``text`` as a tuple that orders as SemVer does (the last item is 1 for a release, 0 for a pre-release), or None."""
+    found = _VERSION.fullmatch(text)
+    if found is None:
+        return None
+    major, minor, patch, pre_release = found.groups()
+    return int(major), int(minor), int(patch), 0 if pre_release else 1

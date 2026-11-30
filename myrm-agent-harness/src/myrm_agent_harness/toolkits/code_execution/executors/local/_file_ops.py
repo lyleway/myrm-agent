@@ -6,7 +6,7 @@ core.security.path::is_sensitive_file, is_protected_instruction_file, is_evidenc
 core.security.path.pattern::first_matching_pattern (POS: Path pattern matching — single source of truth for glob-style path protection)
 core.context_vars::protected_paths_var (POS: Foundation ContextVar registry)
 toolkits.code_execution.executors.granted_roots::refuse_write_into_readonly_grant (POS: read-only directory grants refuse writes)
-toolkits.code_execution.interceptor::trigger_destructive_action_hook (POS: timeout-guarded call of the host's execution interceptor)
+toolkits.code_execution.interceptor::trigger_action_hook (POS: timeout-guarded call of the host's execution interceptor)
 
 [OUTPUT]
 LocalFileOpsMixin: Mixin providing pathlib-based file I/O with a write guard that
@@ -32,9 +32,7 @@ from myrm_agent_harness.core.security.ocap import CapabilityAction, enforce_capa
 from myrm_agent_harness.infra.atomic_write import async_atomic_write
 from myrm_agent_harness.toolkits.code_execution.executors.granted_roots import refuse_write_into_readonly_grant
 from myrm_agent_harness.toolkits.code_execution.executors.gunzip import gunzip_bounded
-from myrm_agent_harness.toolkits.code_execution.interceptor import (
-    trigger_destructive_action_hook,
-)
+from myrm_agent_harness.toolkits.code_execution.interceptor import trigger_action_hook
 
 logger = logging.getLogger(__name__)
 
@@ -73,13 +71,12 @@ class _FileOpsHost(Protocol):
 async def _prepare_mutation(host: _FileOpsHost, path: str, action_type: str) -> str:
     """Resolve the target of a file mutation, refuse it when a protection rule forbids it, and report it.
 
-    The snapshot hook fires only for an allowed mutation, so a refused write is never snapshotted. It is a no-op
-    outside an agent turn (no chat id is bound) and never blocks the mutation: the interceptor call enforces its
-    own timeout.
+    The hook fires only for an allowed mutation, so a refused write is never reported. It is a no-op outside an agent
+    turn (no chat id is bound) and never blocks the mutation: the interceptor call enforces its own timeout.
     """
     safe = await host.resolve_path(path)
     host._guard_write(safe)
-    await trigger_destructive_action_hook(
+    await trigger_action_hook(
         workspace_path=host.workspace_path,
         action_type=action_type,
         payload={"path": safe, "session_id": _current_session_id()},

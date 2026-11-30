@@ -95,7 +95,6 @@ src/services/chat.ts
 src/services/cron.types.ts
 src/services/enterprise-org.ts
 src/services/expertSummonMetrics.ts
-src/services/kanban.ts
 src/services/llm-config.ts
 src/services/memory/archive.ts
 src/services/memory/commandCenter.ts

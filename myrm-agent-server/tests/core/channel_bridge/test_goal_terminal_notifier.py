@@ -199,7 +199,7 @@ class TestGoalTerminalNotifier:
             patch("app.core.channel_bridge.goal_terminal_notifier.channel_t", return_value="msg"),
             patch("app.core.channel_bridge.channel_gateway", mock_gateway),
             patch(
-                "app.remote_access.mobile_deep_link.resolve_web_handoff_components",
+                "app.remote_access.web_deep_link.resolve_web_handoff_components",
                 AsyncMock(return_value=deep_link_components),
             ),
         ):

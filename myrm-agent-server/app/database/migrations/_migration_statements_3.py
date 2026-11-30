@@ -203,12 +203,12 @@ MIGRATION_STATEMENTS_3: list[str] = [
     # The further repositories a task spans (see KanbanTaskModel.extra_repos_json); every task made before it works in
     # one repository, so its rows stay NULL and no row is rewritten.
     "ALTER TABLE kanban_tasks ADD COLUMN extra_repos JSON",
-    # What a task's external agent may do without asking (see KanbanTaskModel.external_permission_mode); every task made
-    # before it kept asking, which is what the default gives them.
-    "ALTER TABLE kanban_tasks ADD COLUMN external_permission_mode VARCHAR(16) NOT NULL DEFAULT 'safe'",
     # The busy-input mode an agent asks of the chat composer (see Agent.busy_input_mode); NULL keeps the composer default.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE agents ADD COLUMN busy_input_mode VARCHAR(16)",
+    # What a task's external agent may do without asking (see KanbanTaskModel.external_permission_mode); every task made
+    # before it kept asking, which is what the default gives them.
+    "ALTER TABLE kanban_tasks ADD COLUMN external_permission_mode VARCHAR(16) NOT NULL DEFAULT 'safe'",
     # The standing permission rules of a chat (see Chat.external_agent_permission_rules); a chat made before it has none.
     # New DBs get the column from create_all; this append-only ALTER covers existing databases.
     "ALTER TABLE chats ADD COLUMN external_agent_permission_rules JSON",

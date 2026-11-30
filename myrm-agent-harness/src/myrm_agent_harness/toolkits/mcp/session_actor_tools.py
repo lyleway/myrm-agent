@@ -31,7 +31,6 @@ from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
 
-from .call_scope import serve_call
 from .config import mcp_tool_name, mcp_tool_prefix
 from .structured_tool import SafeStructuredTool
 
@@ -279,14 +278,15 @@ async def _invoke_for_caller(actor: MCPSessionActor, call: _ToolCall) -> object:
     Awaited inline, a cancelled caller would leave the actor busy until the remote call ended and the server would keep
     working on a result nobody wants. As a task, the caller's cancellation reaches the MCP SDK, which sends
     ``notifications/cancelled`` and frees the session for the next call. Cancelling the owner task itself still
-    propagates, so shutdown behaves as before. Returns ``_CALLER_GONE`` when the caller left.
+    propagates, so shutdown behaves as before. The task runs in a copy of the caller's context, not in the owner's,
+    which belongs to whoever started the session. Returns ``_CALLER_GONE`` when the caller left.
     """
 
     def _cancel_when_caller_leaves(future: asyncio.Future[object]) -> None:
         if future.cancelled():
             worker.cancel()
 
-    worker = asyncio.ensure_future(serve_call(call.caller, actor._invoke, call.tool_name, call.params))
+    worker = asyncio.create_task(actor._invoke(call.tool_name, call.params), context=call.caller.copy())
     call.future.add_done_callback(_cancel_when_caller_leaves)
     try:
         await asyncio.wait({worker})

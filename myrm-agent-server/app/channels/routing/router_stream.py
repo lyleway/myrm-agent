@@ -54,7 +54,6 @@ from app.channels.types import (
     StreamingText,
     TopicContext,
 )
-from app.channels.types.components import ActionButton, ButtonStyle
 
 logger = logging.getLogger("myrm.channels.routing.stream")
 
@@ -298,6 +297,9 @@ class RouterStreamMixin:
         emoji decision model recognised by ``parse_approval_command``:
         👍 once · ♾️ always · 👎 deny.
 
+        Everyone who can read the chat can read the prompt, so it carries the
+        answer buttons only, never a link that grants access to this instance.
+
         Returns the platform message_id for later editing (approval lifecycle).
         """
         content = progress.label
@@ -305,27 +307,12 @@ class RouterStreamMixin:
         if channel_obj and getattr(channel_obj.capabilities, "reactions", False):
             content += self._EMOJI_APPROVAL_HINT
 
-        components: tuple[tuple[ActionButton, ...], ...] = ()
-        deep_link = await self._resolve_mobile_status_deep_link(chat_id)
-        if deep_link:
-            components = (
-                (
-                    ActionButton(
-                        label=get_text(msg, "mobile_hitl_open"),
-                        action_id="mobile:open_status",
-                        style=ButtonStyle.PRIMARY,
-                        url=deep_link,
-                    ),
-                ),
-            )
-
         reply = OutboundMessage(
             channel=msg.channel,
             recipient_id=chat_id,
             content=content,
             user_id=msg.user_id or "",
             quick_replies=progress.quick_replies,
-            components=components,
             thread_id=msg.thread_id,
             reply_to_id=(
                 (msg.message_id or str(msg.metadata["message_id"]))
@@ -335,11 +322,6 @@ class RouterStreamMixin:
             priority=MessagePriority.SYSTEM,
         )
         return await self._bus.send_tracked(reply)
-
-    async def _resolve_mobile_status_deep_link(self: RouterStreamHost, chat_id: str) -> str | None:
-        from app.remote_access.mobile_deep_link import resolve_mobile_status_deep_link
-
-        return await resolve_mobile_status_deep_link(chat_id)
 
     async def _try_throttled_edit(
         self: RouterStreamHost,

@@ -55,12 +55,16 @@ def _is_integration_module(path: Path) -> bool:
     return False
 
 
+def _run_by(job: dict[str, object]) -> set[str]:
+    """The test files one job names, as paths below the harness."""
+    return {word for command in _commands(job) for word in command.split() if word.startswith("tests/toolkits/acp/")}
+
+
 def _run_by_the_workflow() -> set[str]:
     """The test files the workflow's jobs name, as paths below the harness."""
     named: set[str] = set()
     for job in _jobs().values():
-        for command in _commands(job):
-            named.update(word for word in command.split() if word.startswith("tests/toolkits/acp/"))
+        named |= _run_by(job)
     return named
 
 
@@ -83,6 +87,23 @@ def test_the_jobs_install_and_require_the_binary_of_every_agent_of_the_registry(
     for spec in all_drivers():
         assert spec.backend in required, f"{spec.backend} is not required: its tests would skip without its binary"
         assert spec.npm_package in installed, f"{spec.npm_package} is not installed by the contract job"
+
+
+def test_every_agent_whose_contract_names_a_floor_is_run_at_exactly_that_version() -> None:
+    for spec in all_drivers():
+        if spec.minimum_version is None:
+            continue
+        job = _jobs()[f"{spec.backend}-floor"]
+        env = job["env"]
+        assert isinstance(env, dict)
+        commands = " ".join(_commands(job))
+
+        assert env["MYRM_CONTRACT_REQUIRE_CLIS"] == spec.backend, f"{spec.backend} is not the one binary its job needs"
+        assert "minimum_version" in commands, f"the floor of {spec.backend} is not read from the registry"
+        assert f"{spec.npm_package}@" in commands, f"{spec.backend} is not installed at the version that was read"
+        assert f"tests/toolkits/acp/{_REAL_TURNS[spec.backend]}" in _run_by(job), (
+            f"{spec.backend} has no real turn there"
+        )
 
 
 def test_every_agent_of_the_registry_has_a_real_turn_that_the_workflow_runs() -> None:
