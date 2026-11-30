@@ -5,7 +5,7 @@ Run:
 
 The Capabilities tab and the API only store the choice (test_agent_busy_input_mode_settings_chrome_e2e.py); the composer is
 where a user lives with it, so the consumer end is walked on the real server and page for every saved mode and for an
-agent that never saved one (every agent that predates the setting acts as Redirect).
+agent that never saved one, which acts as Redirect.
 
 The agent is made busy with a send that waits for the project turn lock a seed holds, so how fast the model answers cannot
 close the window. The server registers the turn for steering before it waits for the lock, and the test waits for that
