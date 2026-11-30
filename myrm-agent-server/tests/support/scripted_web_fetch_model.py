@@ -86,8 +86,16 @@ class ScriptedWebFetchModel:
         return next((texts for request in reversed(self._endpoint.requests) if (texts := _tool_texts(request))), [])
 
     def tool_texts_before(self, question: str) -> list[str]:
-        """What the model's newest call for ``question`` carried of earlier tool results."""
-        asked = [request for request in self._endpoint.requests if question in request.last_user_text]
+        """What the model's newest call for ``question`` carried of earlier tool results.
+
+        The chat's helper calls after a turn (its implicit-context analysis, say) quote the question as well but offer no
+        tools: they are not the model's call for it.
+        """
+        asked = [
+            request
+            for request in self._endpoint.requests
+            if WEB_FETCH_TOOL in request.tool_names and question in request.last_user_text
+        ]
         return _tool_texts(asked[-1]) if asked else []
 
     def _reply(self, request: ChatRequest) -> Reply:

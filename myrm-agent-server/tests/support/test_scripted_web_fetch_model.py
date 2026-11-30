@@ -89,6 +89,9 @@ def test_a_follow_up_is_answered_from_history_without_another_read() -> None:
             {"role": "user", "content": "what was the title of the page you read?"},
         ]
         message = _ask(model, history)
+        # A helper call after the turn quotes the question too, but it offers no tools and carries no tool result.
+        quoting = "Analyze this conversation: user asked what was the title of the page you read?"
+        _ask(model, [{"role": "user", "content": quoting}], offering_tool=False)
 
         assert model.tool_texts_before("what was the title") == [_PAGES]
         assert model.tool_texts_before("a question nobody asked") == []
