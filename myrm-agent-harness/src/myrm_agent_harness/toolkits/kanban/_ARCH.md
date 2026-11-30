@@ -367,7 +367,7 @@ Protocol-first architecture with strict framework-business separation.
 
 | File | POS |
 |------|-----|
-| `types/` | 纯领域类型子包：`enums.py`（状态/阻塞/优先级/运行与事件枚举及派生集合）、`metadata.py`（来源会话与完成意图键）、`models.py`（Board/Task/Edge/Claim/Run/Event/执行结果）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) |
+| `types/` | 纯领域类型子包：`enums.py`（状态/阻塞/优先级/运行与事件枚举及派生集合）、`metadata.py`（来源会话与完成意图键）、`models.py`（Board/Task/Edge/附件，含任务的 `external_agent` 与 `external_permission_mode`）、`records.py`（Claim/Run/Event/校验与执行结果）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) |
 | `protocols.py` | KanbanStore (CRUD + edges + runs + events + `transition_task_status` 原子 CAS) + TaskRunner + CompletionVerifier + TaskSpecifier + TaskDecomposer protocol contracts |
 | `stores.py` | InMemoryKanbanStore (test/reference, with DFS cycle detection) |
 | `dispatch_gate.py` | `DispatchGate` — the per-task question the dispatcher asks its host before claiming a READY task (exported from the package root) |

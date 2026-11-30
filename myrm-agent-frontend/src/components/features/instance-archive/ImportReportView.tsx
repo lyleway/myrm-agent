@@ -61,6 +61,9 @@ export const ImportReportView = memo(function ImportReportView({
   if (report.paused_jobs > 0) {
     notes.push(t('pausedJobs', { count: report.paused_jobs }));
   }
+  if (report.autonomous_tasks_reset > 0) {
+    notes.push(t('autonomousTasksReset', { count: report.autonomous_tasks_reset }));
+  }
   if (report.missing_paths > 0) {
     notes.push(t('missingPaths', { count: report.missing_paths }));
   }

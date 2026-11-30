@@ -16,7 +16,9 @@ server-layer store / event-bus / dispatcher.
 - run_apply_decompose: Persist children atomically from a cached preview.
   Child tasks inherit the parent's ``model_override`` and ``external_agent`` (and ``source_chat_id``),
   and receive ``completion_criteria`` parsed from their LLM-written body. A task on an external agent
-  has no Myrm agent to assign, so its children take no assignee and run where it runs.
+  has no Myrm agent to assign, so its children take no assignee and run where it runs. They do not inherit its
+  ``external_permission_mode``: the person let the agent act unasked on that card, not on steps a model wrote from it,
+  so every child asks first.
 - run_apply_no_fanout: Persist a fanout=false result as Specify (TRIAGE→READY).
 
 [POS]

@@ -8,6 +8,8 @@
  *   deployment runs give the add form
  * - PERMISSION_MODE_OPTIONS, permissionHintKey, normalizePermissionMode: the permission modes on offer and what each
  *   means for the agent being edited
+ * - autonomyLimit, AutonomyLimit: what Full Autonomy leaves standing for an agent (nothing, its own sandbox, or the host
+ *   answering allow to each request), or null when the choice means nothing for it
  * - needsAskMode: whether the agent is a custom ACP command, the one kind whose asking mode the user has to name
  * - knownBackendOfCommand, backendKeyFromCommand: command → the known agent it is, command → the agent its login belongs to
  * - isValidAccountName, accountBackend, detachAccount: the account names the server accepts, the agent an account applies
@@ -195,6 +197,25 @@ export function permissionHintKey(
   return known.find((agent) => agent.backend === backend)?.transport === 'cli'
     ? 'permissionHintAsk'
     : 'permissionHintUnrestricted';
+}
+
+/**
+ * What Full Autonomy leaves standing for an agent, by how it is driven: `host` (an ACP agent: every request it makes is
+ * answered with allow), `sandbox` (an app-server agent: it never asks but works inside its own workspace sandbox) or
+ * `none` (a known command-line agent: it acts without asking and nothing of ours limits it). null: a command we do not
+ * know and cannot restrict keeps its own behaviour in either mode, so the choice means nothing for it.
+ */
+export type AutonomyLimit = 'host' | 'sandbox' | 'none';
+
+export function autonomyLimit(type: ExternalAgentType, command: string, known: KnownAgents): AutonomyLimit | null {
+  if (permissionHintKey(type, command, known) === 'permissionHintUnrestricted') {
+    return null;
+  }
+  const transport = contractTransport(command, known) ?? type;
+  if (transport === 'acp') {
+    return 'host';
+  }
+  return transport === 'app_server' ? 'sandbox' : 'none';
 }
 
 /** Coerce a stored mode to one on offer; a name of an older vocabulary falls back to `safe` (fail-closed). */

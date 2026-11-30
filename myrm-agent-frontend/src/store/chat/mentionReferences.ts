@@ -1,7 +1,6 @@
 /**
  * [INPUT]
  * @/store/useAgentStore::useAgentStore (POS: Agent catalog store, resolves inline @agent tokens)
- * ./inSessionMentionDeduplicator (POS: Per-chat record of the reference paths already put into a request)
  *
  * [OUTPUT]
  * buildMentionPayload: The request fields a turn's mention references become.
@@ -18,7 +17,6 @@ import type { StreamRequestBody } from '@/services/chat';
 import type { MentionReference, MentionReferenceType } from '@/store/chat/types';
 import useAgentStore from '../useAgentStore';
 import type { ChatActionsState } from './chatActions';
-import { inSessionMentionDeduplicator } from './inSessionMentionDeduplicator';
 
 const LINE_RANGE_REFERENCE_PATTERN = /^@(.+):(\d+)(?:-(\d+))?$/;
 // Selection snippets must stay under the server's 100KB per-part inline budget:
@@ -161,10 +159,10 @@ export const mergeMentionReferences = (
 
 /**
  * The request fields a turn's mention references become: each non-agent reference as a `mention_references` entry
- * (a repeated file reference drops its inline `content`) and the mentioned agents' ids as `mentioned_agent_ids`.
+ * and the mentioned agents' ids as `mentioned_agent_ids`.
  */
 export const buildMentionPayload = (
-  state: Pick<ChatActionsState, 'chatId' | 'mentionReferences'>,
+  state: Pick<ChatActionsState, 'mentionReferences'>,
   input: string,
 ): Pick<StreamRequestBody, 'mention_references' | 'mentioned_agent_ids'> => {
   const references = mergeMentionReferences(
@@ -180,41 +178,20 @@ export const buildMentionPayload = (
   );
   const agentReferences = references.filter((r) => r.type === 'agent');
 
-  // Partition fresh vs redundant files in current session
-  const effectiveChatId = state.chatId ?? '';
-  const { fresh, redundant } = inSessionMentionDeduplicator.partitionMentions(effectiveChatId, fileReferences);
-  const redundantPaths = new Set(
-    redundant
-      .map((r) => inSessionMentionDeduplicator.normalizePath(r.path ?? r.label.replace(/^@/, '')))
-      .filter(Boolean),
-  );
-
-  // Register newly injected files in session deduplicator
-  const freshPaths = fresh.map((r) => r.path ?? r.label.replace(/^@/, '')).filter((p): p is string => Boolean(p));
-  if (freshPaths.length > 0 && effectiveChatId) {
-    inSessionMentionDeduplicator.markInjected(effectiveChatId, freshPaths);
-  }
-
   const payload: Pick<StreamRequestBody, 'mention_references' | 'mentioned_agent_ids'> = {};
   if (fileReferences.length > 0) {
-    payload.mention_references = fileReferences.map((reference) => {
-      const normPath = inSessionMentionDeduplicator.normalizePath(reference.path ?? reference.label.replace(/^@/, ''));
-      const isRedundantInSession = redundantPaths.has(normPath);
-      const shouldOmitContent = isRedundantInSession && Boolean(reference.content);
-
-      return {
-        type: reference.type,
-        path: reference.path,
-        file_id: reference.fileId,
-        url: reference.url,
-        label: reference.label,
-        start_line: reference.startLine,
-        end_line: reference.endLine,
-        ...(reference.conceptName ? { concept_name: reference.conceptName } : {}),
-        ...(reference.range ? { range: reference.range } : {}),
-        ...(reference.content && !shouldOmitContent ? { content: truncateSelectionContent(reference.content) } : {}),
-      };
-    });
+    payload.mention_references = fileReferences.map((reference) => ({
+      type: reference.type,
+      path: reference.path,
+      file_id: reference.fileId,
+      url: reference.url,
+      label: reference.label,
+      start_line: reference.startLine,
+      end_line: reference.endLine,
+      ...(reference.conceptName ? { concept_name: reference.conceptName } : {}),
+      ...(reference.range ? { range: reference.range } : {}),
+      ...(reference.content ? { content: truncateSelectionContent(reference.content) } : {}),
+    }));
   }
   if (agentReferences.length > 0) {
     payload.mentioned_agent_ids = agentReferences.map((r) => r.fileId).filter((id): id is string => id !== undefined);

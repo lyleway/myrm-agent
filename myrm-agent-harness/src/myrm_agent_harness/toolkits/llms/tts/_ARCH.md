@@ -6,7 +6,9 @@ Audio generation module — symmetric with `llms/image/` and `llms/video/`.
 Provides text-to-speech via ElevenLabs and Volcengine
 (Doubao-TTS / Seed-Audio) with Unified Tool Gateway billing and BYOK
 fallback. Volcengine endpoints are not proxied by the gateway and always
-connect directly.
+connect directly. OpenAI is not a provider: its replacement path is a realtime session protocol, not the text-in,
+audio-file-out shape this module delivers; reopen when the product wants realtime voice output and that protocol can
+still deliver a file.
 
 ## File Index
 

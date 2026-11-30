@@ -3,11 +3,12 @@
 
 [OUTPUT]
 - MentionContext: per-turn accumulation state shared by the pipeline and every reference handler
-  (resolved workspace, agent id, emitted fragments, bytes consumed so far)
+  (resolved workspace, agent id, emitted fragments, bytes consumed so far, warnings)
 
 [POS]
-The mutable state of one @-mention expansion. Handlers append fragments and add their byte cost;
-the pipeline owns the budget policy that reads it, so no handler needs to know the limits.
+The mutable state of one @-mention expansion. Handlers append fragments, add their byte cost and judge it
+against the shared per-file and total limits (`xml._can_inline`); the pipeline reads the result for its
+token-budget warnings.
 """
 
 from __future__ import annotations

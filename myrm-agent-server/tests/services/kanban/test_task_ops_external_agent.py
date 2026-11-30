@@ -6,7 +6,9 @@
 [OUTPUT]
 Pins the guard that the HTTP schema alone cannot give (internal callers: decompose, race, pipelines, the agent's own tools):
 a name is 1 to 255 characters after trimming, it is never paired with an agent, a model override or goal mode, and the
-pairing is judged on what the task will be after the update, whichever field the caller touched.
+pairing is judged on what the task will be after the update, whichever field the caller touched. What the agent may do
+without asking is chosen when the task is made, needs an agent to apply to, is stored and read back, and starts over at
+``safe`` once the task is handed to another agent or back to the worker.
 
 [POS]
 tests/services/kanban/test_task_ops_external_agent.py
@@ -150,3 +152,46 @@ async def test_naming_the_same_agent_again_is_not_a_change_so_its_failures_stay(
 
 async def test_updating_a_task_that_is_gone_is_none(board: _Board) -> None:
     assert await board.update(f"gone-{uuid.uuid4().hex}", external_agent="claude") is None
+
+
+async def _stored(board: _Board, task: KanbanTask) -> KanbanTask:
+    stored = await board.store.get_task(task.task_id)
+    assert stored is not None
+    return stored
+
+
+async def test_a_task_is_made_asking_first_unless_its_person_lets_the_agent_act(board: _Board) -> None:
+    asking = await board.add(external_agent="claude")
+    acting = await board.add(external_agent="claude", external_permission_mode="allow_all")
+
+    assert (await _stored(board, asking)).external_permission_mode == "safe"
+    assert (await _stored(board, acting)).external_permission_mode == "allow_all"
+
+
+async def test_letting_an_agent_act_unasked_needs_an_agent_to_let(board: _Board) -> None:
+    with pytest.raises(ValueError, match="needs an external_agent"):
+        await board.add(external_permission_mode="allow_all")
+
+
+async def test_another_agent_starts_asking_again_and_so_does_the_worker(board: _Board) -> None:
+    task = await board.add(external_agent="claude", external_permission_mode="allow_all")
+
+    switched = await board.update(task.task_id, external_agent="codex")
+    assert switched is not None
+    assert (switched.external_agent, switched.external_permission_mode) == ("codex", "safe")
+
+    task = await board.add(external_agent="claude", external_permission_mode="allow_all")
+    handed_back = await board.update(task.task_id, external_agent=None)
+    assert handed_back is not None
+    assert (handed_back.external_agent, handed_back.external_permission_mode) == (None, "safe")
+    assert (await _stored(board, task)).external_permission_mode == "safe"
+
+
+async def test_naming_the_same_agent_again_or_editing_the_task_keeps_what_the_agent_may_do(board: _Board) -> None:
+    task = await board.add(external_agent="claude", external_permission_mode="allow_all")
+
+    await board.update(task.task_id, external_agent="claude")
+    await board.update(task.task_id, title="Renamed")
+
+    stored = await _stored(board, task)
+    assert (stored.external_agent, stored.external_permission_mode) == ("claude", "allow_all")

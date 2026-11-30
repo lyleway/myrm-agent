@@ -3,10 +3,12 @@
 - .models::AgentRequest, MultimodalQuery (POS: 请求模型)
 
 [OUTPUT]
-- _requested_privacy_params / _extract_code_execution_network / _declared_capabilities / _extract_text_from_query
+- _requested_privacy_params / _extract_code_execution_network / _declared_capabilities
+- _extract_text_from_query / _append_text_to_query
 
 [POS]
-参数转换辅助函数：提取请求自带的隐私字段，合并多份安全配置声明的能力名，并从多模态 query 中取纯文本。
+参数转换辅助函数：提取请求自带的隐私字段，合并多份安全配置声明的能力名，从多模态 query 中取纯文本，
+以及向 query 追加服务端上下文块而不改动传入的对象。
 """
 
 from __future__ import annotations
@@ -89,3 +91,19 @@ def _extract_text_from_query(query: MultimodalQuery) -> str:
             if isinstance(text, str):
                 texts.append(text)
     return " ".join(texts)
+
+
+def _append_text_to_query(query: MultimodalQuery, text: str, *, separator: str = "") -> MultimodalQuery:
+    """Return ``query`` with ``text`` appended; the object passed in is never modified.
+
+    The stored first-turn draft of the user message keeps ``request.query`` itself as its original input, so an
+    in-place edit here would write the server-side context blocks into the persisted message.
+    ``separator`` joins ``text`` to the text it follows; a part appended on its own carries ``text`` alone.
+    """
+    if isinstance(query, str):
+        return query + separator + text
+    for index, part in enumerate(query):
+        existing = part.get("text")
+        if part.get("type") == "text" and isinstance(existing, str):
+            return [*query[:index], {**part, "text": existing + separator + text}, *query[index + 1 :]]
+    return [*query, {"type": "text", "text": text}]

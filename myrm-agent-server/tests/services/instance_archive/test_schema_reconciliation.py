@@ -75,6 +75,8 @@ def test_columns_the_scrub_and_graft_rely_on_exist() -> None:
     assert {"config_key", "config_value", "is_encrypted"} <= columns("user_configs")
     assert {"config_key", "previous_value", "new_value"} <= columns(table_policy.CONFIG_HISTORY_TABLE)
     assert {"status", "command"} <= columns("cron_jobs")
+    task_table, task_autonomy_column = table_policy._TASK_AUTONOMY
+    assert task_autonomy_column in columns(task_table)
     assert all("user_id" in columns(table) for table in IDENTITY_TABLES)
     for table, column in stage_db._PATH_COLUMNS:
         assert column in columns(table), (table, column)

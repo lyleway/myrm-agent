@@ -144,6 +144,24 @@ describe('KanbanTaskCard executor badge', () => {
 
     expect(screen.queryByTestId('kanban-card-external-agent')).toBeNull();
   });
+
+  it('warns on a task whose external agent was given Full Autonomy', () => {
+    renderCard({ external_agent: 'claude', external_permission_mode: 'allow_all' });
+
+    const badge = screen.getByTestId('kanban-card-external-autonomous');
+    expect(badge.textContent).toBe('externalModeAllowAll');
+    expect(badge.getAttribute('title')).toBe('executorExternalAutonomousTitle');
+  });
+
+  it.each([
+    ['one that asks first', { external_agent: 'claude', external_permission_mode: 'safe' as const }],
+    ['one made before the choice existed', { external_agent: 'claude' }],
+    ['one on the built-in worker', { external_agent: null }],
+  ])('shows no warning on %s', (_, overrides) => {
+    renderCard(overrides);
+
+    expect(screen.queryByTestId('kanban-card-external-autonomous')).toBeNull();
+  });
 });
 
 describe('KanbanTaskCard repositories badge', () => {
