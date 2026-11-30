@@ -7,7 +7,6 @@ from typing import ClassVar
 from myrm_agent_harness.agent.meta_tools.file_search._formatter import (
     _DENSIFY_MIN_MATCHES,
     MAX_LINE_CHARS,
-    NON_CODE_MATCH_CAP,
     compact_match_line,
     format_grep_results,
 )
@@ -71,9 +70,8 @@ class TestFormatGrepResults:
     def test_non_code_file_capping(self) -> None:
         matches: Rows = [{"file": "config.json", "line": i, "content": f'"key": {i}'} for i in range(10)]
         output = format_grep_results(matches, "key", 1, 100)
-        visible_lines = [ln for ln in output.split("\n") if "config.json" in ln and ":" in ln and "omitted" not in ln]
-        assert len(visible_lines) <= NON_CODE_MATCH_CAP
-        assert "non-code matches omitted" in output
+        assert output.count('"key": ') == 3
+        assert "... 7 more non-code matches omitted in config.json" in output
 
     def test_long_line_truncation_in_output(self) -> None:
         long_content = "x" * 500
@@ -239,13 +237,8 @@ class TestDensification:
     def test_densified_non_code_capping_preserved(self) -> None:
         results: Rows = [{"file": "data.json", "line": i, "content": f'"key": {i}', "type": "match"} for i in range(10)]
         output = format_grep_results(results, "key", 1, 100, is_regex=False)
-        assert "non-code matches omitted" in output
-        match_lines = [
-            ln
-            for ln in output.split("\n")
-            if ln.strip().startswith(("  ", "data.json")) and "key" in ln and "omitted" not in ln
-        ]
-        assert len(match_lines) <= NON_CODE_MATCH_CAP + 1
+        assert output.count('"key": ') == 3
+        assert "... 7 more non-code matches omitted in data.json" in output
 
     def test_densified_with_context_lines(self) -> None:
         results: Rows = [
