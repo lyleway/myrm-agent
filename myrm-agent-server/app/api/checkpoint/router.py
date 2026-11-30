@@ -243,7 +243,7 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
 async def restore_file_snapshot(request: FileSnapshotRestoreRequest) -> FileSnapshotRestoreResponse:
     """Restore workspace to a file snapshot state.
 
-    Automatically takes a pre-rollback snapshot before restoring.
+    Takes a pre-rollback snapshot before restoring; a workspace that cannot be snapshotted is restored without one.
     Notifies the Agent of the rollback so it won't operate on stale context.
     """
     try:
