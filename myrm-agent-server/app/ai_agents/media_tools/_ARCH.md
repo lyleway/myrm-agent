@@ -43,7 +43,10 @@ stored push the text the model reads into the chat stream as a `tool_end` event.
 and the chat client (`recordMediaGenerated`) those of the live one, both held to the same shared cases. `status`, `list` and a
 rejected request announce nothing, and a `status` call registers no card. The collector reads no workspace field:
 `workspace_files` and `workspace_files_error` change no card. The announcement comes after the tasks are queued or the
-media is stored, and a stream that cannot be told is logged and never fails the call.
+media is stored, and a stream that cannot be told is logged and never fails the call. These tools push no inline
+artifact for the same result, so a result is rendered once, as the card of its registered entry. Only they announce
+their results: announcing every tool's result would change the stream shape of every entry point and is a
+cross-cutting decision, not made here.
 
 ## Workspace copies
 
@@ -67,3 +70,57 @@ contract: the agent stack's credential redaction masks random-looking tokens in 
 The tool descriptions say where the paths are and that a missing `workspace_files` means there is no copy; they never
 mention the workspace path itself, so the schema text stays identical across sessions, users and chats and the stable
 prompt prefix does not move. An agent that declares no workspace directory gets no field and no error.
+
+## Settled decisions
+
+Choices that were weighed and left as they are, each with what would reopen it.
+
+Tool surface and results:
+
+- **Image count is fan-out.** `n` becomes `n` tasks and never reaches a provider, which holds for every provider alike.
+  Reopen when a provider cannot be covered by fan-out.
+- **Fan-out is not atomic.** If queueing fails after the first task, the queued ones still finish and land in the
+  library (at most three extra images); cancelling them would be a new failure path. Reopen on an incident.
+- **`edit` stays synchronous.** No `edit` timeout has been seen, and an async `edit` would add a second result shape.
+  Reopen on an `edit` timeout incident.
+- **Rejections are not classified by wording.** The image side has no typed refusal exception, so the permanent list
+  holds only typed exceptions our own code raises (`MediaInputError`), never provider text; the `next_step` of a failed
+  task lets the model judge. Reopen when a provider offers a stable typed refusal signal.
+- **`LoopGuard` and `ReplanMiddleware` stay as they are for async media failures.** A failure arrives as a normal
+  `status` result, not as a tool exception, so they cannot see it; making them see it needs a new signal for every
+  tool. Reopen when `next_step` cannot hold back a retry storm.
+- **Failure cards show the redacted provider message** for every failure (an interrupted task has its own localized
+  text); a per-type translation table would be new surface and would hide the field name a bad-reference message starts
+  with. Reopen when users report unreadable messages and the set of error types is stable.
+- **The chat Markdown does not render `media://`.** The tool text says never to repeat the address, the frontend has no
+  URL transform that lets it through, and cards are the one place media appears. Reopen when models routinely ignore
+  that text.
+- **IM channels get no media from these tools.** The channel layer has no media delivery; building it is a project of
+  its own. Reopen on evidence that people want image generation in channels.
+
+Workspace copies:
+
+- **Copy on demand, not at completion.** A copy is made when a result is read, so someone who only watches a video does
+  not pay for the disk twice. Reopen when the on-demand delay becomes a bottleneck.
+- **No export tool, no sandbox mount of the library.** `workspace_files` hands the path over with the result, without a
+  tool schema per turn; one directory is reachable differently on each platform, so a mount would need one mechanism per
+  platform and would widen what the sandbox can read. Reopen when copying proves costly or inconsistent, or when the
+  paths prove not enough for a model to use the copies.
+- **Copy, not link; no quota.** A link would let a write in the workspace change the library original; one copy per
+  media id bounds the disk use by construction. Reopen on a disk-usage incident.
+- **The folder lock covers one process.** A sandboxed process, or a second server process on the same workspace, can
+  delete the new empty folder before its `.gitignore` is written (that call reports an error and the next read copies
+  again) or put a file into it first (the folder then keeps no rule and appears in `git status`). Provoking either takes
+  a deliberate process. Reopen on such an incident.
+- **The publishing rename still resolves by path.** What remains is a sandbox process placing a same-named temporary
+  file inside the link target a folder was swapped for: the rename then completes inside that one directory and writes
+  nothing outside it. Reopen on such an exploit in practice, or once `ConfinedDirectory` has a rename method.
+- **A masked `edit` only sanitizes its source.** The original keeps its size (upright, flattened to RGB) and the mask
+  stays as it is; resizing the mask too would need a resampling whose effect on partial alpha cannot be told. Reopen
+  when a provider is shown to reject mismatched masks.
+- **A model does not fetch bytes from the media endpoint.** A result carries only `media://`, never a service address,
+  so a model cannot build the URL; putting address and credentials into results would tie the tool to the deployment.
+  Reopen when cloud authentication and container networking are verified and the copy path proves unusable.
+- **Global credential redaction is untouched.** The `./` prefix is the only accommodation; a path a model writes
+  itself without it can still be masked when a tool echoes it. Reopen when the security component gets tested
+  boundaries for path allowances.
