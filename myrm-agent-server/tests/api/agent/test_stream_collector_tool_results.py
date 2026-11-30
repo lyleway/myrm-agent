@@ -77,13 +77,13 @@ def test_stream_collector_ignores_kanban_add_task_errors() -> None:
     assert collector.extra_data is None
 
 
-def test_stream_collector_persists_cron_manage_success() -> None:
+def test_stream_collector_persists_cron_manage_tool_success() -> None:
     collector = StreamContentCollector()
 
     collector.feed_event(
         {
             "type": "tool_end",
-            "tool_name": "cron_manage",
+            "tool_name": "cron_manage_tool",
             "result": {
                 "status": "success",
                 "action": "add",

@@ -16,7 +16,8 @@
 [POS]
 The wire most providers speak. The adapter's messages and parameters are already OpenAI-shaped, so building is
 a few deterministic rules: provider body defaults, the reasoning-model parameter names, text-content flattening
-for APIs that reject content arrays, and ``extra_body`` laid over the typed fields. Responses are returned as the
+for APIs that reject content arrays, the removal of message fields only other wires read (signed reasoning blocks,
+the message-level cache marker), and ``extra_body`` laid over the typed fields. Responses are returned as the
 provider sent them, with two corrections: cache reads a provider reports at the top level of ``usage`` (DeepSeek's
 ``prompt_cache_hit_tokens``, Anthropic-style ``cache_read_input_tokens`` from gateways) are also reported where every
 usage reader looks for them (``prompt_tokens_details.cached_tokens``), and a failure the provider sends with a 200
@@ -178,11 +179,20 @@ def openai_endpoint(route: Route, opts: CallOptions, path: str) -> tuple[str, di
     return url, query, merge_headers(headers, opts.headers)
 
 
-def _without_thinking_blocks(messages: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
-    """Signed reasoning blocks belong to the Anthropic wires: an OpenAI-shaped API rejects the unknown message field."""
+# Message fields that only the Anthropic and Bedrock wires read. A strict OpenAI-shaped API rejects the unknown field,
+# and a tolerant one would receive earlier messages whose bytes differ from one request to the next, because the cache
+# marker follows the newest turn.
+_FOREIGN_MESSAGE_KEYS: Final = frozenset({THINKING_BLOCKS_KEY, "cache_control"})
+
+
+def _without_foreign_message_keys(messages: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """The messages without the signed reasoning blocks and the message-level cache marker of the other wires.
+
+    Part-level markers inside ``content`` are the caller's own and follow the route's ``cache_control`` rule.
+    """
     return [
-        {key: value for key, value in message.items() if key != THINKING_BLOCKS_KEY}
-        if THINKING_BLOCKS_KEY in message
+        {key: value for key, value in message.items() if key not in _FOREIGN_MESSAGE_KEYS}
+        if not _FOREIGN_MESSAGE_KEYS.isdisjoint(message)
         else message
         for message in messages
     ]
@@ -192,7 +202,7 @@ def prepare(route: Route, messages: Sequence[Mapping[str, object]], params: Mapp
     opts = split_params(params)
     profile = route.profile
     params_body = opts.body
-    messages = _without_thinking_blocks(messages)
+    messages = _without_foreign_message_keys(messages)
     if not _keeps_cache_control(route):
         messages = [_strip_mapping(m) for m in messages]
         params_body = _strip_mapping(params_body)

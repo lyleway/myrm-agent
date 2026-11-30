@@ -1,4 +1,4 @@
-"""Shared fakes and constants for the tests of TransportChatModel's output-cap recovery.
+"""Shared fakes and constants for the tests of TransportChatModel's request recoveries (output cap, cache markers).
 
 [INPUT]
 - adapters.chat_model::TransportChatModel (POS: the model whose retry loops are driven)
@@ -6,7 +6,8 @@
 
 [OUTPUT]
 - constants: MODEL / REQUESTED / CEILING and the wordings of a model ceiling and a window remainder
-- build_model / script / run_sync / run_async: a model on a faked provider client and the four entry points
+- build_model / script / success / run_sync / run_async: a model on a faked provider client and the four entry points
+  (over ``MESSAGES`` unless the caller passes others)
 - max_tokens_sent / assert_only_max_tokens_differs: what the retries sent to the provider
 
 [POS]
@@ -96,16 +97,16 @@ def script(model: TransportChatModel, path: str, *outcomes: object) -> MagicMock
     return cast("MagicMock", client.completion)
 
 
-def run_sync(model: TransportChatModel, path: str) -> str:
+def run_sync(model: TransportChatModel, path: str, messages: list[BaseMessage] = MESSAGES) -> str:
     if path == "generate":
-        return str(model._generate(MESSAGES).generations[0].message.content)
-    return "".join(str(chunk.message.content) for chunk in model._stream(MESSAGES))
+        return str(model._generate(messages).generations[0].message.content)
+    return "".join(str(chunk.message.content) for chunk in model._stream(messages))
 
 
-async def run_async(model: TransportChatModel, path: str) -> str:
+async def run_async(model: TransportChatModel, path: str, messages: list[BaseMessage] = MESSAGES) -> str:
     if path == "agenerate":
-        return str((await model._agenerate(MESSAGES)).generations[0].message.content)
-    return "".join([str(chunk.message.content) async for chunk in model._astream(MESSAGES)])
+        return str((await model._agenerate(messages)).generations[0].message.content)
+    return "".join([str(chunk.message.content) async for chunk in model._astream(messages)])
 
 
 def max_tokens_sent(client: MagicMock) -> list[int]:

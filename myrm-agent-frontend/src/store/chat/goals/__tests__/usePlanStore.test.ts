@@ -147,6 +147,49 @@ describe('usePlanStore', () => {
       expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
+    it('ignores the failure of a reply that a newer fetch has already replaced', async () => {
+      const staleBody = deferred<unknown>();
+      const readStaleBody = vi.fn(() => staleBody.promise);
+      const freshPlan = makePlan(['in_progress']);
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: readStaleBody })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ plan: freshPlan }) });
+
+      const staleCall = usePlanStore.getState().fetchPlan('chat-1');
+      await vi.waitFor(() => expect(readStaleBody).toHaveBeenCalledTimes(1));
+      await usePlanStore.getState().fetchPlan('chat-1');
+
+      staleBody.reject(new Error('Body cut off'));
+      await staleCall;
+
+      expect(consoleSpy).not.toHaveBeenCalled();
+      expect(usePlanStore.getState().plan).toEqual(freshPlan);
+      expect(usePlanStore.getState().isLoading).toBe(false);
+    });
+
+    it('keeps the screen as is when the newest fetch fails while an older body is still being read', async () => {
+      const olderBody = deferred<unknown>();
+      const readOlderBody = vi.fn(() => olderBody.promise);
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: readOlderBody })
+        .mockRejectedValueOnce(new Error('Network error'));
+
+      const olderCall = usePlanStore.getState().fetchPlan('chat-1');
+      await vi.waitFor(() => expect(readOlderBody).toHaveBeenCalledTimes(1));
+      await usePlanStore.getState().fetchPlan('chat-1');
+      expect(consoleSpy).toHaveBeenCalledWith('Failed to fetch goal progress:', expect.any(Error));
+      expect(usePlanStore.getState().isLoading).toBe(false);
+
+      olderBody.resolve({ plan: makePlan(['pending']) });
+      await olderCall;
+
+      expect(consoleSpy).toHaveBeenCalledTimes(1);
+      expect(usePlanStore.getState().plan).toBeNull();
+      expect(usePlanStore.getState().isLoading).toBe(false);
+    });
+
     it('does not update isLoading from stale call', async () => {
       let resolveStale: ((v: unknown) => void) | undefined;
       const stalePromise = new Promise((r) => {
@@ -178,6 +221,20 @@ describe('usePlanStore', () => {
       expect(usePlanStore.getState().plan).toBeNull();
       expect(usePlanStore.getState().isLoading).toBe(false);
       consoleSpy.mockRestore();
+    });
+
+    it('logs a reply whose body cannot be read and ends the loading state', async () => {
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      fetchMock.mockResolvedValueOnce({
+        ok: true,
+        json: () => Promise.reject(new Error('Unexpected end of JSON input')),
+      });
+
+      await usePlanStore.getState().fetchPlan('chat-1');
+
+      expect(consoleSpy).toHaveBeenCalledWith('Failed to fetch goal progress:', expect.any(Error));
+      expect(usePlanStore.getState().plan).toBeNull();
+      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('handles non-200 response without crashing', async () => {

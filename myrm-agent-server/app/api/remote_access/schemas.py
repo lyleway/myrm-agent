@@ -43,6 +43,14 @@ class TunnelStartRequest(BaseModel):
     local_port: int | None = Field(default=None, ge=1, le=65535)
 
 
+class RelayConfigureRequest(BaseModel):
+    """Omitted fields keep their saved value; a first save needs both the address and the token."""
+
+    base_url: str | None = Field(default=None, max_length=512)
+    token: str | None = Field(default=None, max_length=512)
+    enabled: bool | None = None
+
+
 class MobileSpawnRequest(BaseModel):
     agent_id: str = Field(..., min_length=1, max_length=128)
     project_id: str | None = Field(default=None, max_length=128)

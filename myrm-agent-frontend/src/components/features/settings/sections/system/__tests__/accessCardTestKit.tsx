@@ -45,7 +45,6 @@ export const doubles = {
   startTunnel: vi.fn(),
   stopTunnel: vi.fn(),
   createPairingToken: vi.fn(),
-  getE2EEPublicKey: vi.fn(),
   writeToClipboard: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -61,6 +60,7 @@ export const deployModeOverrides = {
 };
 export const entitlementGateMock = { default: ({ children }: { children: ReactNode }) => <>{children}</> };
 export const tailscaleCardMock = { TailscaleAccessCard: () => null };
+export const relayCardMock = { RelayAccessCard: () => <div data-testid="relay-card" /> };
 export const configStoreMock = {
   default: <T,>(select: (state: typeof doubles.config) => T) => select(doubles.config),
 };
@@ -79,11 +79,13 @@ export const remoteAccessMock = {
     startTunnel: doubles.startTunnel,
     stopTunnel: doubles.stopTunnel,
     createPairingToken: doubles.createPairingToken,
-    getE2EEPublicKey: doubles.getE2EEPublicKey,
   },
 };
 export const clipboardMock = { writeToClipboard: doubles.writeToClipboard };
 export const toastMock = { toast: { success: doubles.toastSuccess, error: doubles.toastError } };
+/** What the desktop puts after the path of every link it issues: its key and the pairing token. */
+export const LINK_FRAGMENT = '#e2ee=SERVER_KEY&pair=pairing-token';
+
 export const fingerprintMock = { computeE2EEFingerprintFromB64: (key: string) => `fingerprint:${key}` };
 
 /** Desktop shell, local mode, password required, tunnel stopped, nothing configured. */
@@ -102,8 +104,7 @@ export function resetDoubles() {
   doubles.getTunnelStatus.mockResolvedValue(STOPPED);
   doubles.startTunnel.mockResolvedValue(RUNNING);
   doubles.stopTunnel.mockResolvedValue(STOPPED);
-  doubles.createPairingToken.mockResolvedValue({ token: 'pairing-token', mobilePath: '/m/pair' });
-  doubles.getE2EEPublicKey.mockResolvedValue({ publicKeyB64: 'SERVER_KEY' });
+  doubles.createPairingToken.mockResolvedValue({ token: 'pairing-token', mobilePath: `/m/pair${LINK_FRAGMENT}` });
 }
 
 export interface CardOptions {

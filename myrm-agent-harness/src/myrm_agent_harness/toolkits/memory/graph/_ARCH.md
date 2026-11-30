@@ -36,3 +36,7 @@ Paginated listing of nodes with optional namespace pushdown filtering.
 ### list_relationships(limit, offset, rel_types, node_ids)
 Paginated listing of relationships with induced subgraph pushdown.
 - `node_ids`: When specified, filters edges strictly where `source_id IN (...) AND target_id IN (...)`. Short-circuits on empty list. Completely eliminates orphan islands anddegree miscounts in UI canvases.
+
+## Known limits
+
+- The bi-temporal column step (`migrate_temporal_schema`) lists the columns and then adds each missing one with a plain `ALTER TABLE … ADD COLUMN`, so two stores that open the same graph database at the same moment, while it still lacks the temporal columns, can fail on `duplicate column name`. With two or four stores 53 of 60 trials had a store's first call fail; that store's next call succeeded and the file always ended complete (one store: 0 of 60; measured 2026-11-30). Only a database created before the temporal columns existed and not opened since is exposed, so the step was left as it is. Fold it into a tolerant add-column step when a first-call failure is seen in practice or another column step is added here.

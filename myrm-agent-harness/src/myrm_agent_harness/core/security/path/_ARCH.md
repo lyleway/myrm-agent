@@ -59,14 +59,14 @@ matches nothing is logged by `invariant_snapshot.py` instead of being counted as
 
 ## Known limits of the shell-channel guard
 
-`agent/meta_tools/bash/_security/path_guard.py` decides from the text of the command: it unwraps
-`sh -c`, strips `echo`/`printf` literals and matches protected names and operands. It does not
-resolve what the command will actually open. A probe of 16 spellings that read `~/.ssh/id_rsa`
-(`$HOME`, `./` segments, globs in the directory and file name, split quoting, a variable-assembled
-name, `cd` then glob, command substitution, `printf` hex, `tar`, an env-passed segment) was refused
-in 12 cases. The 4 that were allowed never put the path in the text: a pre-existing symlink to
-the key, a path built from string pieces inside an interpreter (`python -c`), a base64-decoded
-command piped to `sh`, and a `find -exec` walk selected by name pattern.
+`agent/meta_tools/bash/_security/path_guard.py` decides from the words of the command as the shell hands them to its
+programs (`core/security/shell_operands.py`: quotes and escapes dropped, redirection targets, braces and the home
+directory expanded, every script handed to a shell read as a line of its own), with `echo`/`printf` literals stripped,
+and matches protected names and operands. It does not resolve what the command will actually open, so a spelling that
+never puts the file's name in those words passes: a glob that builds the name (`.e?v`), a name assembled from variables
+or command output (`f=.en; cat ${f}v`), a path built inside an interpreter (`python -c`), text handed to a shell
+through a pipe or a here-string (`echo 'cat .env' | bash`), `awk`'s `system()`, a recursive search that reads the file
+by itself (`grep -r KEY .`) and a pre-existing symlink to the file.
 
 So the guard stops plainly spelled access, which is the case a prompt-injected or careless
 command produces; it is not a boundary against a command written to evade it. Containing an

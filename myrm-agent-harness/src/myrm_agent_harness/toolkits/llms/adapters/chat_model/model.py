@@ -3,7 +3,7 @@
 [INPUT]
 - langchain_core (POS: BaseChatModel base class, message, runnable, tool and env-lookup helpers)
 - transport::LLMTransport, get_transport (POS: provider transport the adapter calls; injectable for tests)
-- adapters.chat_model.message_mixin / output_cap_recovery / session_affinity / sync_mixin / async_mixin / async_stream_mixin (POS: request assembly, output-limit recovery and generation behavior composed into the aggregate root)
+- adapters.chat_model.message_mixin / output_cap_recovery / cache_marker_recovery / session_affinity / sync_mixin / async_mixin / async_stream_mixin (POS: request assembly, output-limit and cache-marker recovery and generation behavior composed into the aggregate root)
 - adapters.chat_model.binding (POS: bind_tools and with_structured_output assembly)
 - adapters.chat_model.exceptions (POS: adapter exceptions and constants)
 - adapters.metrics::EmptyRetryMetrics (POS: empty-response retry counters)
@@ -16,7 +16,7 @@
 
 [OUTPUT]
 - TransportChatModel: LangChain-compatible chat model aggregate root (config, bind_tools, structured_output)
-- chat_model.message_mixin / chat_model.session_affinity / chat_model.sync_mixin / chat_model.async_mixin / chat_model.async_stream_mixin : message assembly, session-affinity and generation mixins
+- chat_model.message_mixin / chat_model.cache_marker_recovery / chat_model.session_affinity / chat_model.sync_mixin / chat_model.async_mixin / chat_model.async_stream_mixin : message assembly, cache-marker recovery, session-affinity and generation mixins
 - chat_model.binding: tool_bind_kwargs / structured_output_bind_kwargs / structured_output_chain (bind_tools and with_structured_output assembly)
 - chat_model.exceptions: EmptyChoicesError, EmptyStreamError, adapter constants
 - clean_model_kwargs(): utility function to clean model parameters
@@ -71,6 +71,9 @@ from myrm_agent_harness.toolkits.llms.adapters.chat_model.binding import (
     structured_output_chain,
     tool_bind_kwargs,
 )
+from myrm_agent_harness.toolkits.llms.adapters.chat_model.cache_marker_recovery import (
+    TransportChatModelCacheMarkerMixin,
+)
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions import (
     DEVELOPER_ROLE_PATTERN,
     EmptyChoicesError,
@@ -110,6 +113,7 @@ __all__ = [
 class TransportChatModel(
     TransportChatModelMessageMixin,
     TransportChatModelOutputCapMixin,
+    TransportChatModelCacheMarkerMixin,
     TransportChatModelSessionAffinityMixin,
     TransportChatModelSyncMixin,
     TransportChatModelAsyncMixin,

@@ -125,7 +125,9 @@ Protocol-first architecture with strict framework-business separation.
       `task.result`, and keeps the task RUNNING until the dispatcher's CompletionVerifier
       passes. Frontend shows `status.verifying` when intent is set. Optional `metadata`
       JSON stores structured handoff at `task.metadata["handoff"]`.
-    - `orchestrator` (6 tools): kanban_add_task, kanban_list_tasks (board list or
+    - `orchestrator` (6 tools): kanban_add_task (announces every reply to the chat stream through
+      `announce_tool_result`: the message's task card is read from an added task, the error mark on the step
+      from a refused one), kanban_list_tasks (board list or
       single-task read via `task_id`; optional `include_stats`; board list defaults to 50 rows,
       max 200, with `truncated` metadata), kanban_unblock (returns ``dependencies_met``;
       ``waiting_on_dependencies`` when parents remain open), kanban_cancel_task (archives
@@ -378,6 +380,7 @@ Protocol-first architecture with strict framework-business separation.
 | `diagnostics.py` | Task diagnostic framework — DTOs, DiagnosticRule Protocol, DiagnosticEngine |
 | `kanban_agent_tools.py` | Facade — `create_kanban_tools` factory, shared helpers (`_parse_until`; `_until_example`, the future time an unreadable `until` is answered with; `get_worker_lifecycle_guidance`), routes to worker/orchestrator sub-modules |
 | `_worker_tools.py` | Worker-scoped LLM tools (6 tools: show/complete/block/heartbeat/comment/attach) with ownership enforcement |
-| `_orchestrator_tools.py` | Orchestrator-scoped LLM tools (6 tools: add_task/list_tasks/unblock/cancel_task/retry_task/revise_plan) for task lifecycle management |
+| `_add_task_tool.py` | `build_add_task_tool`: the `kanban_add_task` LLM tool (idempotency key, dependencies, per-task skills and model); announces every reply to the chat stream through `announce_tool_result`, which is where the message's task card and the error mark on a refused call's step are read from |
+| `_orchestrator_tools.py` | Orchestrator-scoped LLM tools (6 tools: add_task/list_tasks/unblock/cancel_task/retry_task/revise_plan) for task lifecycle management; `add_task` comes from `_add_task_tool.py` |
 | `context_builder.py` | Worker context assembly helper for TaskRunner implementors — includes parent result + handoff metadata propagation + `build_multimodal_query()` for assembling TaskAttachment objects into LLM-compatible multimodal content blocks |
 | `__init__.py` | Public API re-exports |

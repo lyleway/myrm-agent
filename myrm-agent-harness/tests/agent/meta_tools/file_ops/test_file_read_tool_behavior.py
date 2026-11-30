@@ -118,7 +118,7 @@ async def test_file_read_tool_raises_tool_error_on_unexpected() -> None:
 
 @pytest.mark.asyncio
 async def test_file_read_tool_text_comes_back_unwrapped_for_a_stale_argument(tmp_path: Path) -> None:
-    """An undeclared ``preserve_in_context`` argument is ignored; the text is read normally, not wrapped or refused."""
+    """An undeclared ``preserve_in_context`` argument is named in the reply; the text is read normally, not wrapped or refused."""
     f = tmp_path / "note.txt"
     f.write_text("note", encoding="utf-8")
     mock_executor = MagicMock()
@@ -140,7 +140,10 @@ async def test_file_read_tool_text_comes_back_unwrapped_for_a_stale_argument(tmp
             {"paths": [str(f)], "preserve_in_context": True},
             config=_DUMMY_CONFIG,
         )
-    assert result == "note body"
+    assert result == (
+        "note body\n\nNote: preserve_in_context is not a supported argument and had no effect. "
+        "file_read_tool accepts: paths, mode, parse_mode, reason."
+    )
 
 
 @pytest.mark.asyncio
