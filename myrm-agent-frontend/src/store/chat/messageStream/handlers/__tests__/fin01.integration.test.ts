@@ -42,6 +42,7 @@ vi.mock('../handlerDeps', async () => ({
     PTC_NOTIFY: 'ptc_notify',
   },
   findAssistantMessageIndex: vi.fn(() => 0),
+  withRunCancelledStep: vi.fn((steps: unknown[] | undefined) => steps ?? []),
   normalizeGoalState: vi.fn(),
   getUserFriendlyError: vi.fn(async () => ({ message: 'Error', hint: undefined })),
   releaseInspectorControls: vi.fn(),
