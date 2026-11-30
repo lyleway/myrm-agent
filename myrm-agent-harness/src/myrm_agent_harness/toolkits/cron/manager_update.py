@@ -11,12 +11,12 @@
   reset a content change triggers
 
 [POS]
-Update half of the cron CRUD manager, mixed into ``CronManager``. Applies a ``CronJobPatch`` to the stored job
-once the content rules and the expiry rule (a moved expiry must be ahead of now) pass; a status patch to active on a job that is not enabled is a resume (preconditions,
-failure count, last error and pause reason reset, next slot booked), any other status patch is a person's own
-decision and drops the scheduler's pause reason, and an enabled job whose schedule, cooldown or active window changes
-gets its slot booked again (a one-shot's slot moves only with its schedule). Resets an enabled monitor's baseline when its
-command, prompt or monitor type changes, persists the job and notifies the scheduler.
+Update half of the cron CRUD manager, mixed into ``CronManager``. Applies a ``CronJobPatch`` to the stored job once the
+content rules and the expiry check pass; a status patch to active on a job that is not enabled is a resume
+(preconditions, failure count, last error and pause reason reset, next slot booked), any other status patch is a
+person's own decision and drops the scheduler's pause reason, and an enabled job whose schedule, cooldown or active
+window changes gets its slot booked again (a one-shot's slot moves only with its schedule). Resets an enabled monitor's
+baseline when its command, prompt or monitor type changes, persists the job and notifies the scheduler.
 """
 
 from __future__ import annotations
