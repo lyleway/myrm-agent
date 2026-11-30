@@ -27,11 +27,12 @@
 | EPHEMERAL | 清空 | 分享链接、中断回合标记、定时任务的在飞标记（`cron_inflight`：标记属于源机器上正在跑的那次运行，带到新机器会在首次启动时凭空记一次中断与一次失败） |
 | 网页无痕会话 | 不进归档：整条会话连同消息、全文索引、回忆索引、只按会话 id 记录的普通表行（`CHAT_BOUND_TABLES`）一并删除（`source = 'web'` 且 `is_incognito = 1`），`checkpoints.db` 里该会话的 checkpoint 线程（含两个别名）同样删除；工具在无痕会话里不受限，它在 `harness/workspaces/chat_<id>/`（含其产物保险库）下写的文件同样不进导出，会话取自导出当下的在线库；无痕会话绑定的上传（sidecar 的 `source_chat_id`）及其 PDF 页图、其会话尚无行或已不存在的绑定上传同样不进导出（判据是会话的实际状态：绑定的会话是归档保留的会话时照常携带；前端切换无痕必然开新会话，绑定不会落在可被关掉的旧会话上）；会话转写导入（`source` 非 web）借用无痕标记只为不进侧栏，是真实数据，照常携带 | 导出、定时备份、导入暂存共用 `scrub_sensitive_surface` 与 `checkpoint_scrub`；工作区文件与绑定上传只在导出端由 `incognito_workspaces` / `incognito_uploads` 筛掉 |
 | 配置审计历史 | 不随主行走的配置行（PORTABLE_SECRET / HOST_BOUND）的历史行随行删除，其余照常携带 | `config_audit_logs` 重复保存过的每个值，键被加密之前写下的明文也在其中；导出、定时备份、导入暂存共用 `scrub_sensitive_surface`，来自旧版本归档的明文历史在导入暂存时同样被删 |
+| 看板任务的完全自主 | 不随归档走：每张卡的 `external_permission_mode` 一律改回 `safe`（先询问），外部 Agent 名照旧 | 完全自主是建卡的人在做出这张卡的那台机器上给的，带到另一台机器会让卡在没人答应的情况下执行命令；导出、定时备份、导入暂存共用 `scrub_sensitive_surface`，没有这一列的旧版本归档照常通过 |
 | IDENTITY | 仅当导入身份 = 导出身份时携带 | `commitments`、技能权限使用日志、产物审计日志 |
 | DERIVED / RUNTIME / LOCAL_HISTORY | 不进归档 | `skill_scans`（旧版本遗留的扫描缓存，已不再写入）、locks、cache、logs、snapshots、`.skills_snapshot.sqlite`（旧版本留在技能目录与项目目录里的技能快照，已不再读写，按文件名识别）、`subagent_checkpoints.sqlite`（按文件名识别：目录由部署决定，内容按任务而非按会话记录，线程重启后不可恢复） |
 | PORTABLE_SECRET | 仅在口令信封下以**原密文**携带（`providers`、`retrieval`、`searchServices`、`mcpServers`、`externalAgents`、`mcpOAuthTokens`、`backupSync`、`voice`） | 导出时用户设置口令；信封只包裹 32 字节配置密钥，归档内无明文；不带口令时这些行被删除并提示重新填写；`backupSync` 存的是远程备份的 WebDAV 密码 / S3 密钥，`voice` 存的是语音识别与语音合成的 API Key；仍是明文的行（迁移尚未封存）即使带口令也不携带 |
 
-导入后：计划任务一律以暂停态进入；携带的密钥重新加密到目标主机；含可执行内容（定时命令、MCP stdio、技能脚本）须用户显式确认信任。
+导入后：计划任务一律以暂停态进入、看板任务一律先询问；携带的密钥重新加密到目标主机；含可执行内容（定时命令、MCP stdio、技能脚本）须用户显式确认信任。
 
 ## 文件清单
 
@@ -40,7 +41,7 @@
 | `__init__.py` | 门面 | 导出契约与三条用户流程入口（含 pre-boot 换入入口） | ✅ |
 | `models.py` | 核心 | 工作目录布局（`{state_dir}/instance_archive`）、pending marker、一次性 outcome、ImportReport 契约 | ✅ |
 | `policy.py` | 核心 | 路径分类：导出扫描（`scan_state_dir` 返回 `StateScan`：入包来源、被排除项、读不到的路径）、导入侧白名单、换入计划共用同一分类器；顶层名之外还按文件名排除目录由部署决定的运行时库（`_RUNTIME_FILE_NAMES`，当前是子代理 checkpoint 库，其文件名被 `test_incognito_files.py` 钉到 harness 的路径解析）；`is_standard_layout` 判定状态目录与数据库是否为标准布局（整实例备份的前提） | ✅ |
-| `table_policy.py` | 核心 | data.db 表/配置行策略（HOST_BOUND/SECRET/EPHEMERAL/IDENTITY/PORTABLE_SECRET）与对每份归档副本的 scrub（含网页无痕会话的删除：先清 `CHAT_BOUND_TABLES` 里按会话 id 记录的行，再靠 `ON DELETE CASCADE` 删会话，故在提交后临时开启 `foreign_keys` 并回读确认，开启失败则整个导出/暂存失败，不留孤儿消息；`web_incognito_chat_ids` 供 data.db 之外按会话 id 存放的库使用，`live_web_incognito_chat_ids` 以只读连接读在线库当下的名单，读不到就抛错、不当作“没有无痕会话”；`live_surviving_chat_ids` 同样读在线库，给出归档保留的全部会话，供文件库判断绑定上传的会话是否还在）；`open_sealed_config` 是已封配置行的唯一读法：`{"_cipher": ...}` 信封、裸密文字符串、被再封一层的信封都解到同一份明文，导出判定“能否携带”与导入重加密共用，携带出去的永远是单层 | ✅ |
+| `table_policy.py` | 核心 | data.db 表/配置行策略（HOST_BOUND/SECRET/EPHEMERAL/IDENTITY/PORTABLE_SECRET）与对每份归档副本的 scrub（含看板任务的完全自主改回先询问；含网页无痕会话的删除：先清 `CHAT_BOUND_TABLES` 里按会话 id 记录的行，再靠 `ON DELETE CASCADE` 删会话，故在提交后临时开启 `foreign_keys` 并回读确认，开启失败则整个导出/暂存失败，不留孤儿消息；`web_incognito_chat_ids` 供 data.db 之外按会话 id 存放的库使用，`live_web_incognito_chat_ids` 以只读连接读在线库当下的名单，读不到就抛错、不当作“没有无痕会话”；`live_surviving_chat_ids` 同样读在线库，给出归档保留的全部会话，供文件库判断绑定上传的会话是否还在）；`open_sealed_config` 是已封配置行的唯一读法：`{"_cipher": ...}` 信封、裸密文字符串、被再封一层的信封都解到同一份明文，导出判定“能否携带”与导入重加密共用，携带出去的永远是单层 | ✅ |
 | `checkpoint_scrub.py` | 核心 | `checkpoints.db` 副本里网页无痕会话的 checkpoint 线程（每个会话两个别名，取自运行时的 `resolve_thread_ids`）：清除所有带 `thread_id` 列的表并开启 `secure_delete`；导出用 `live_checkpoint_scrubber`（会话取自拷贝那一刻的在线 data.db，清除失败则该库不入包并如实报告），导入暂存在 `stage_db` 里对紧邻的 `checkpoints.db` 调用 | ✅ |
 | `incognito_workspaces.py` | 核心 | 导出端把网页无痕会话的工作区目录（`harness/workspaces/chat_<id>/`，目录名取 `CHAT_SESSION_PREFIX` + 会话 id，整段路径分量比对，`chat_a` 不会藏掉 `chat_ab`）从扫描结果里去掉，连同这些目录下读不到的路径一起去掉（有意不带，不能让备份显得不完整）；会话名单在扫描之后读取，读不到则导出失败，不会带着全部工作区继续 | ✅ |
 | `incognito_uploads.py` | 核心 | 导出端把绑定到“归档不保留的会话”（网页无痕或已不存在）的上传从扫描结果里去掉：读 `storage/files/**.meta.json` 的 `source_chat_id`，选择规则用 `core.storage.chat_bound` 的纯函数（与保留任务同一套），连带其 PDF 页图与两类 sidecar；读不到的 sidecar 连同其文件一起去掉并记入 `unreadable`（不猜测）；损坏的 sidecar（应用自己也会跳过）照常携带；归档保留的会话名单（`table_policy.live_surviving_chat_ids`）在扫描之后读取，读不到则导出失败，不会带着全部绑定上传继续 | ✅ |

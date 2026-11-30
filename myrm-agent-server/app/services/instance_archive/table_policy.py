@@ -12,7 +12,7 @@
 - open_sealed_config: the plain value of a sealed config row, in whichever shape the config service stored it
 - CONFIG_HISTORY_TABLE: the audit table whose rows repeat the values of config rows
 - scrub_sensitive_surface: web incognito chats, share links, whitelist keys, in-flight work, the history of config rows that do
-  not travel as plain data (shared by export and staging)
+  not travel as plain data, and the Full Autonomy of board tasks (shared by export and staging)
 - web_incognito_chat_ids: the chats scrub_sensitive_surface removes, for the stores outside data.db that key by chat
 - live_web_incognito_chat_ids: the same chats read from the running instance's database (checkpoints, workspace files)
 - surviving_chat_ids / live_surviving_chat_ids: the chats an archive keeps (all but the web incognito ones), for the file store
@@ -21,9 +21,10 @@
 [POS]
 Single source of truth for "which data.db rows travel". Default is data: a table
 is carried unless it is listed here. Host-bound tables keep the *target's* rows
-(an archive never loosens the target's security posture); secret tables and
-in-flight tables are dropped. The CI reconciliation test pins every name below
-to the live schema so renames cannot silently void the policy.
+(an archive never loosens the target's security posture, so a board task also
+arrives asking first); secret tables and in-flight tables are dropped. The CI
+reconciliation test pins every name below to the live schema so renames cannot
+silently void the policy.
 """
 
 from __future__ import annotations
@@ -90,6 +91,9 @@ HOST_BOUND_CONFIG_KEYS: frozenset[str] = frozenset(
 CONFIG_HISTORY_TABLE = "config_audit_logs"
 
 _CHAT_SHARE_COLUMNS = ("share_token_fingerprint", "share_token_expires_at")
+
+# What a board task's external agent may do without asking: chosen by the person on the machine that made the card.
+_TASK_AUTONOMY = ("kanban_tasks", "external_permission_mode")
 
 # Web incognito chats are promised to vanish once idle, so no archive may outlive them. Transcript imports
 # (source != "web") reuse the flag only to stay out of the sidebar; they are real data and travel.
@@ -241,8 +245,22 @@ def _drop_history_of_rows_that_do_not_travel(conn: sqlite3.Connection, existing:
             conn.execute(f'DELETE FROM "{CONFIG_HISTORY_TABLE}" WHERE config_key = ?', (key,))
 
 
+def _ask_first_on_every_task(conn: sqlite3.Connection, existing: set[str]) -> None:
+    """Take Full Autonomy off every board task.
+
+    The person gave it to a task's external agent on the machine that made the card. A task that arrived with it would
+    run commands on this machine with nobody asked, so every task starts over at asking first.
+    """
+    table, column = _TASK_AUTONOMY
+    if table in existing and column in column_names(conn, table):
+        conn.execute(f'UPDATE "{table}" SET "{column}" = ? WHERE "{column}" != ?', ("safe", "safe"))
+
+
 def scrub_sensitive_surface(conn: sqlite3.Connection) -> None:
-    """Remove incognito chats, share links, whitelist keys, in-flight work and secret config history from the archived copy."""
+    """Remove incognito chats, share links, whitelist keys, in-flight work and secret config history from the archived copy.
+
+    Board tasks lose Full Autonomy too: they come back asking first.
+    """
     existing = table_names(conn)
     if "chats" in existing:
         columns = set(column_names(conn, "chats"))
@@ -256,4 +274,5 @@ def scrub_sensitive_surface(conn: sqlite3.Connection) -> None:
     if "message_filter_config" in existing:
         conn.execute("UPDATE message_filter_config SET whitelist_api_keys = '[]'")
     delete_all_rows(conn, EPHEMERAL_TABLES)
+    _ask_first_on_every_task(conn, existing)
     _drop_history_of_rows_that_do_not_travel(conn, existing)
