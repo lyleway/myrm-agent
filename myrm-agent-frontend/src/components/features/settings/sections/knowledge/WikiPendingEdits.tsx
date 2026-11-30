@@ -100,10 +100,12 @@ export function WikiPendingEdits({
   );
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the filter restarts from the tab the parent opens this panel on whenever that tab changes
     setFilter(initialFilter);
   }, [initialFilter]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- a scope switch has to drop the previous scope's drafts before the new scope's first page lands
     setEdits([]);
     setStats({});
     statsRef.current = {};
@@ -125,6 +127,10 @@ export function WikiPendingEdits({
       if (error instanceof ApiError) {
         if (error.businessCode === 'stale_pending') {
           toast.error(t('errors.approveStaleSources'));
+          return;
+        }
+        if (error.code === 409 && error.businessCode === 'stale_base') {
+          toast.error(t('errors.approvePageChanged'));
           return;
         }
         if (error.code === 422 && error.businessCode === 'invalid_frontmatter') {

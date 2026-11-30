@@ -17406,6 +17406,7 @@
         "approveFailed": "Failed to approve edit",
         "approveTypeRequired": "Add a valid page type in the note header before approving",
         "approveStaleSources": "Source files changed — recompile Wiki before approving this draft",
+        "approvePageChanged": "This page was edited after the draft was written — regenerate the draft before approving",
         "rejectFailed": "Failed to reject edit",
         "importFailed": "Failed to import documents"
       },

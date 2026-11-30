@@ -17406,6 +17406,7 @@
         "approveFailed": "批准草稿失败",
         "approveTypeRequired": "批准前请在笔记开头添加有效的页面类型",
         "approveStaleSources": "源文件已更新，请先重新编译 Wiki 后再批准",
+        "approvePageChanged": "草稿生成后该页面已被改动，请重新生成草稿后再批准",
         "rejectFailed": "拒绝草稿失败",
         "importFailed": "文档导入失败"
       },

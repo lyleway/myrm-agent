@@ -16,7 +16,7 @@ only after human approval (fail-closed).
 | `types.py` | Types | `WikiApplyOp`, `WikiApplyRequest`, `WikiApplyResult` (incl. `staged_for_review`, `pending_edit_id`) | ✅ |
 | `errors.py` | Errors | `WikiApplyError` structured failures | ✅ |
 | `handlers.py` | Core | Section/metadata transforms (no I/O) | ✅ |
-| `service.py` | Core | Vault lock + deterministic publication routing (`caller=settings` → publish; `caller=agent|chat` → stage pending) | ✅ |
+| `service.py` | Core | Holds the shared per-vault lock across read, transform and routing, so a staged draft is bound to the page it just read; deterministic publication routing (`caller=settings` → publish; `caller=agent|chat` → stage pending) | ✅ |
 
 ## Operations
 
@@ -40,4 +40,5 @@ Blocked publish outcomes (security scan) raise `WikiApplyError("publish_blocked"
 - `toolkits/wiki/core/canonical_registry.py` — canonical id, alias index, page lease hash
 - `toolkits/wiki/core/claims_contract/` — claim merge + compile snapshots
 - `pipeline/publication/gate.py` — deterministic publication routing (stage vs publish)
+- `pipeline/publication/vault_lock.py` — the per-vault lock, shared with pending approve
 - `pipeline/pending.py` — HITL staging (via the gate's lazy import)
