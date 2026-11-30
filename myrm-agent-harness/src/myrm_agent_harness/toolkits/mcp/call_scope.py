@@ -1,4 +1,4 @@
-"""The caller's side of a pooled MCP tool call.
+"""What a pooled MCP tool call carries from its caller.
 
 [INPUT]
 - result_processing::OversizedResultHandler (POS: the callback a caller asks to persist an oversized result)
@@ -6,23 +6,20 @@
 
 [OUTPUT]
 - oversized_handler_scope: ask for the handler that serves the oversized results of the calls this task makes
-- serve_call: run the serving of a call in the session's task, remembering the context the call came from and starting it without the run config of the session's creator
-- in_caller_context: run a callback in the context the call being served came from
-- current_oversized_handler: the handler the caller of the call being served asked for, set to run in that context
+- current_oversized_handler: the handler the call being served was made with
+- snapshot_caller_context: the context a call is served in
 
 [POS]
 MCP connection pool layer. A pooled session is shared by every chat that uses the same server, and its tasks keep the
-context of whoever started it. What a call produces for its own caller (a vaulted result, an inline artifact, a UI
-event) must reach that caller and nobody else, and what the call is must not reach whoever started the session (the
-callbacks of that run), so the caller's context travels with the call, these callbacks run in it, and the call
-starts without the creator's run config. Nothing here is configuration of the session: a session holds no per-caller
-object.
+context of whoever started it. A call is served in a copy of its caller's context instead, so whatever the serving
+reads (the handler of its oversized results, the sink of its UI events, the trace id of its log lines) is the
+caller's and nobody else's. Nothing here is configuration of the session: a session holds no per-caller object.
 """
 
 from __future__ import annotations
 
 import contextvars
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -33,9 +30,6 @@ if TYPE_CHECKING:
 
 _oversized_handler: contextvars.ContextVar[OversizedResultHandler | None] = contextvars.ContextVar(
     "mcp_oversized_handler", default=None
-)
-_serving: contextvars.ContextVar[contextvars.Context | None] = contextvars.ContextVar(
-    "mcp_serving_call_context", default=None
 )
 
 
@@ -53,35 +47,17 @@ def oversized_handler_scope(handler: OversizedResultHandler | None) -> Iterator[
         _oversized_handler.reset(token)
 
 
-async def serve_call[**P, T](
-    caller: contextvars.Context | None, fn: Callable[P, Awaitable[T]], *args: P.args, **kwargs: P.kwargs
-) -> T:
-    """Await ``fn(*args, **kwargs)`` as the serving of a call that came from the *caller* context.
-
-    The session's task inherited the LangChain run config (its callbacks) of the run that started the session; a call
-    served for another chat must not report its tool input to those callbacks, so the call starts without any.
-    Run it as its own task: both settings live in that task's context and never reach the session's next call.
-    """
-    serving = _serving.set(caller)
-    run_config = var_child_runnable_config.set(None)
-    try:
-        return await fn(*args, **kwargs)
-    finally:
-        var_child_runnable_config.reset(run_config)
-        _serving.reset(serving)
-
-
-def in_caller_context[**P, T](fn: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
-    """Run *fn* in the context of the call being served, or right here when no call is being served."""
-    caller = _serving.get()
-    if caller is None:
-        return fn(*args, **kwargs)
-    return caller.run(fn, *args, **kwargs)
-
-
 def current_oversized_handler() -> OversizedResultHandler | None:
-    """The handler the caller of the call being served asked for, bound to run in that caller's context."""
-    handler = in_caller_context(_oversized_handler.get)
-    if handler is None:
-        return None
-    return lambda content, tool_name: in_caller_context(handler, content, tool_name)
+    """The handler the call being served was made with, ``None`` when its caller asked for none."""
+    return _oversized_handler.get()
+
+
+def snapshot_caller_context() -> contextvars.Context:
+    """A copy of the calling task's context for the task that serves its call, without the caller's run config.
+
+    The caller's run already reports the call as one of its tool runs; the callbacks in its run config would hear
+    about it a second time from inside the session, so the serving starts without any.
+    """
+    snapshot = contextvars.copy_context()
+    snapshot.run(var_child_runnable_config.set, None)
+    return snapshot
