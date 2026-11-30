@@ -2,8 +2,9 @@
 
 Covers:
 - invoke_ax_element: targeted invoke, unsupported actions, timeout, permission, the delivered action of every verb
-  (type and scroll are refused as unsupported), a launch the kernel refuses for its arguments' size, and a string no
-  process can be given (NUL, a surrogate that stands for no byte) that is refused before any launch
+  (type and scroll are refused as unsupported), a launch the kernel refuses for its arguments' size (on macOS also
+  asked of the real kernel), and a string no process can be given (NUL, a surrogate that stands for no byte) that is
+  refused before any launch
 - the role and name the capture reported travel to the script, and its STALE and UNSUPPORTED answers are failures
   that prove nothing was delivered
 - ax_dispatch.invoke_element: the macOS route passes the app name and the element's identity to the script
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import errno
 import subprocess
+import sys
 from typing import get_args
 from unittest.mock import MagicMock, patch
 
@@ -85,6 +87,16 @@ class TestInvokeAxElement:
         with patch("subprocess.run", side_effect=OSError(errno.E2BIG, "Argument list too long")):
             result = invoke_ax_element("1", "click", role="AXTextArea", name="x")
         assert result.failure is AxFailure.UNSUPPORTED
+
+    @pytest.mark.skipif(sys.platform != "darwin", reason="osascript and its limit on arguments are macOS's")
+    def test_the_kernel_itself_refuses_a_name_of_two_megabytes(self) -> None:
+        # Unmocked: that the kernel answers E2BIG, and that Python raises it as that error, is the system's to say.
+        # The application does not exist, so a launch that went through anyway would still reach no element.
+        name = "x" * 2_000_000
+        result = invoke_ax_element("1", "click", app_name="SdcNoSuchApplication", role="AXTextArea", name=name)
+
+        assert result.failure is AxFailure.UNSUPPORTED
+        assert "too long" in result.error
 
     def test_any_other_launch_failure_is_not_classified(self) -> None:
         with patch("subprocess.run", side_effect=OSError(errno.EMFILE, "Too many open files")), pytest.raises(OSError):
