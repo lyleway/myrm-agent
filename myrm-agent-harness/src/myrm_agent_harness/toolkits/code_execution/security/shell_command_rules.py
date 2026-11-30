@@ -11,7 +11,6 @@ Layers served:
 - Layer 2 (quote-stripped, BLOCK): ``INJECTION_VECTORS_COMPILED`` (shell syntax) and
   ``DANGEROUS_COMMANDS_COMPILED``.
 - Layer 3 (quote-stripped, ESCALATE): ``SUSPICIOUS_PATTERNS_COMPILED``.
-- Snapshot trigger (quote-stripped, not a threat verdict): ``DESTRUCTIVE_COMMANDS_COMPILED``.
 
 [INPUT]
 - None (stdlib ``re`` only; no dependency on analyzer types)
@@ -22,7 +21,6 @@ Layers served:
 - INJECTION_VECTORS_COMPILED: syntax-injection vectors (``$()``, backtick, ``${}``, process substitution).
 - DANGEROUS_COMMANDS_COMPILED: BLOCK-level dangerous command patterns (case-insensitive).
 - SUSPICIOUS_PATTERNS_COMPILED: ESCALATE-level suspicious patterns (case-insensitive).
-- DESTRUCTIVE_COMMANDS_COMPILED: commands that change files or repository state enough to warrant a snapshot.
 
 [POS]
 Data tier of the shell command analyzer; consumed only by ``shell_command_analyzer``.
@@ -226,24 +224,4 @@ _SUSPICIOUS_PATTERNS: tuple[tuple[str, str], ...] = (
 
 SUSPICIOUS_PATTERNS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), desc) for pattern, desc in _SUSPICIOUS_PATTERNS
-)
-
-
-# ---------------------------------------------------------------------------
-# Snapshot trigger: commands that change files or repository state (quote-stripped)
-# ---------------------------------------------------------------------------
-
-_DESTRUCTIVE_COMMANDS: tuple[str, ...] = (
-    r"\brm\s+",
-    r"\bmv\s+",
-    r"\bsed\s+-i\b",
-    r"\bgit\b(?:\s+\S+)*?\s+(reset|clean|checkout|restore|apply)(?=\s|$)",
-    r"\bcp\s+.*-r\b",
-    r"\bfind\s+.*-delete\b",
-    r"\bfind\s+.*-exec\s+rm\b",
-    r">\s*\S+",  # redirection overwrite
-)
-
-DESTRUCTIVE_COMMANDS_COMPILED: tuple[re.Pattern[str], ...] = tuple(
-    re.compile(pattern, re.IGNORECASE) for pattern in _DESTRUCTIVE_COMMANDS
 )

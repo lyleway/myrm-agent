@@ -3,7 +3,7 @@
 [INPUT]
 - app.core.channel_bridge.agent_executor.deliverable::append_deliverable_notes, collect_deliverable_paths_from_text, resolve_chat_workspace_root (POS: workspace path scan to IM attachments)
 - app.core.channel_bridge.locale_provider::resolve_user_locale (POS: language of the notes the user reads)
-- app.remote_access.mobile_deep_link::resolve_web_handoff_components (POS: "continue in the WebUI" button)
+- app.remote_access.web_deep_link::resolve_web_handoff_components (POS: "continue in the WebUI" button)
 - app.channels.core.outbound_media::discard_ephemeral_media (POS: temp attachment cleanup)
 
 [OUTPUT]
@@ -83,7 +83,7 @@ async def collect_cron_deliverables(job: CronJob, output: str) -> CronDeliverabl
 
 async def _web_handoff(chat_id: str, locale: str) -> tuple[ComponentRow, ...]:
     """The "continue in the WebUI" button row; empty when no public URL is configured or the lookup fails."""
-    from app.remote_access.mobile_deep_link import resolve_web_handoff_components
+    from app.remote_access.web_deep_link import resolve_web_handoff_components
 
     try:
         return await resolve_web_handoff_components(chat_id, locale=locale)

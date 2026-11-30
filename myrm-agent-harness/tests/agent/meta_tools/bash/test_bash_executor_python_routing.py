@@ -1,6 +1,7 @@
 """Integration tests: BashExecutor._prepare_execution routes via toolkits code_detector."""
 
 from contextlib import AsyncExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -118,6 +119,109 @@ class TestPrepareExecutionPythonRouting:
         short_limit_server = MCPConfigItem(name="demo", execute_timeout=10.0)
         assert bash_executor._maybe_extend_timeout_for_mcp([short_limit_server], 30) == MCP_MIN_TIMEOUT
         assert bash_executor._maybe_extend_timeout_for_mcp(None, 600) == 600
+
+
+class TestProgramBehindCd:
+    """The wrapper starts in the workspace root and runs no ``cd``: a program behind one runs there, or is refused."""
+
+    @staticmethod
+    def _executor(workspace_path: str | None) -> BashExecutor:
+        code_executor = MagicMock()
+        code_executor.config = MagicMock()
+        code_executor.workspace_path = workspace_path
+        return BashExecutor(code_executor, enable_skill_execution=False)
+
+    @pytest.mark.parametrize("target", ["/workspace", "/workspace/", ".", "./", "{root}", "'{root}'", '"{root}"'])
+    async def test_a_cd_that_ends_in_the_root_leaves_the_program_to_the_wrapper(
+        self, tmp_path: Path, target: str
+    ) -> None:
+        command = f'cd {target.format(root=tmp_path)} && python3 -c "print(1)"'
+        use_python, prepared, _, _ = await _prepare(self._executor(str(tmp_path)), command)
+        assert use_python is True
+        assert prepared == "print(1)"
+
+    async def test_a_cd_spelled_through_a_symlink_to_the_root_ends_in_the_root(self, tmp_path: Path) -> None:
+        root = tmp_path / "root"
+        root.mkdir()
+        (tmp_path / "link").symlink_to(root)
+        use_python, prepared, _, _ = await _prepare(
+            self._executor(str(root)), f'cd {tmp_path / "link"} && python3 -c "print(1)"'
+        )
+        assert use_python is True
+        assert prepared == "print(1)"
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            'cd src && python3 -c "print(1)"',
+            "cd src; python3 - <<'PY'\nprint(1)\nPY",
+            "cd src\npython3 - <<'PY'\nprint(1)\nPY",
+            "cd src && cat > job.py <<'PY'\nprint(1)\nPY\npython3 job.py",
+            'cd .. && python3 -c "print(1)"',
+            'cd /tmp && python3 -c "print(1)"',
+            'cd /workspace/src && python3 -c "print(1)"',
+            'cd /workspace && cd src && python3 -c "print(1)"',
+            'cd src && cd /workspace && python3 -c "print(1)"',
+            'cd link && python3 -c "print(1)"',
+        ],
+        ids=[
+            "python-c",
+            "heredoc",
+            "heredoc-after-newline",
+            "cat-heredoc",
+            "parent",
+            "absolute-elsewhere",
+            "container-subdirectory",
+            "root-then-subdirectory",
+            "subdirectory-then-root",
+            "symlink-out-of-root",
+        ],
+    )
+    async def test_a_cd_that_leaves_the_root_refuses_the_program(self, tmp_path: Path, command: str) -> None:
+        root = tmp_path / "root"
+        (root / "src").mkdir(parents=True)
+        (tmp_path / "link").symlink_to(tmp_path)
+        (root / "link").symlink_to(tmp_path)
+        with pytest.raises(BashExecutionError) as refusal:
+            await _prepare(self._executor(str(root)), command)
+        assert refusal.value.phase == "preparation"
+        assert refusal.value.error_category == "PYTHON_DIRECTORY_UNSUPPORTED"
+        assert "the Python wrapper always starts in the workspace root" in str(refusal.value)
+        assert refusal.value.error_hint is not None
+        assert "cd <dir> && python3 <file>.py" in refusal.value.error_hint
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "cd src && ls",
+            "cd src && python3 job.py",
+            'cd src && echo x && python3 -c "print(1)"',
+            'cd /workspace || python3 -c "print(1)"',
+            'cd ~ && python3 -c "print(1)"',
+            'cd src* && python3 -c "print(1)"',
+        ],
+    )
+    async def test_a_command_a_shell_runs_is_not_refused(self, tmp_path: Path, command: str) -> None:
+        use_python, prepared, _, _ = await _prepare(self._executor(str(tmp_path)), command)
+        assert use_python is False
+        assert prepared == command
+
+    async def test_without_a_root_only_the_spellings_that_mean_it_end_in_it(self, tmp_path: Path) -> None:
+        executor = self._executor(None)
+        for target in ("/workspace", "."):
+            use_python, _, _, _ = await _prepare(executor, f'cd {target} && python3 -c "print(1)"')
+            assert use_python is True
+        with pytest.raises(BashExecutionError):
+            await _prepare(executor, f'cd {tmp_path} && python3 -c "print(1)"')
+
+    async def test_the_session_root_stands_in_when_the_executor_is_bound_to_none(self, tmp_path: Path) -> None:
+        async with AsyncExitStack() as ipc_servers:
+            use_python, _, _, _ = await self._executor(None)._prepare_execution(
+                f'cd {tmp_path} && python3 -c "print(1)"',
+                CallerScope(session_id="s1", workspace_root=str(tmp_path)),
+                ipc_servers,
+            )
+        assert use_python is True
 
 
 class TestExecutionWorkspaceRoot:

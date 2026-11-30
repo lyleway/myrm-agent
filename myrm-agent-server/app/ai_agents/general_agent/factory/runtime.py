@@ -13,7 +13,7 @@
 - app.platform_utils::get_quota_manager (POS: 平台适配层)
 - app.services.agent.outbound_notify.factory_wiring::append_channel_notify_tool (POS: Single SSOT for `general_agent/factory/` and integration tests — avoids duplicated wiring logic.)
 - myrm_agent_harness.toolkits.code_execution.interceptor::set_execution_interceptor (POS: Seam between the code-execution toolkit and a host that wants to snapshot or audit actions.)
-- app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Server-layer snapshot interceptor. Handles per-turn dedup, SSE events, and multi-agent metadata binding.)
+- app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Server-layer snapshot interceptor. Takes one restore point per (workspace, turn): at the start of the turn (``begin_turn``) or at the turn's first action (``before_action``).)
 - myrm_agent_harness.toolkits.memory.strategies.extraction_domain::auto_detect_preset (POS: Domain extraction preset data and prompt section builder for the memory extractor.)
 
 [OUTPUT]

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from myrm_agent_harness.toolkits.kanban.types import KanbanTask, TaskRun, TaskStatus
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode, KanbanTask, TaskRun, TaskStatus
 
 from app.services.kanban.race_orchestrator import (
     LaneSpec,
@@ -24,17 +24,32 @@ from app.services.kanban.race_orchestrator import (
 )
 
 
-def _parent(**overrides: object) -> KanbanTask:
-    kwargs: dict[str, object] = {
-        "task_id": "parent-1",
-        "board_id": "board-1",
-        "title": "Fix retry",
-        "description": "Make it idempotent",
-        "status": TaskStatus.BACKLOG,
-        "branch": "feature/retry",
-    }
-    kwargs.update(overrides)
-    return KanbanTask(**kwargs)  # type: ignore[arg-type]
+def _parent(
+    *,
+    task_id: str = "parent-1",
+    status: TaskStatus = TaskStatus.BACKLOG,
+    branch: str | None = "feature/retry",
+    agent_id: str | None = None,
+    model_override: str | None = None,
+    external_agent: str | None = None,
+    external_permission_mode: ExternalPermissionMode = "safe",
+    workspace_path: str | None = None,
+    extra_repos: list[str] | None = None,
+) -> KanbanTask:
+    return KanbanTask(
+        task_id=task_id,
+        board_id="board-1",
+        title="Fix retry",
+        description="Make it idempotent",
+        status=status,
+        branch=branch,
+        agent_id=agent_id,
+        model_override=model_override,
+        external_agent=external_agent,
+        external_permission_mode=external_permission_mode,
+        workspace_path=workspace_path,
+        extra_repos=extra_repos or [],
+    )
 
 
 def _lane(task_id: str, status: TaskStatus) -> KanbanTask:
@@ -197,7 +212,9 @@ async def test_start_creates_linked_lanes() -> None:
     assert first_kwargs["agent_id"] == "agent-a"
     assert first_kwargs["branch"] == "feature/retry"
     assert first_kwargs["require_approval"] is True
-    assert "be bold" in add_task_kwargs[1]["description"]
+    description = add_task_kwargs[1]["description"]
+    assert isinstance(description, str)
+    assert "be bold" in description
     assert outcome["estimate"]["lanes"] == 2
 
 
@@ -325,7 +342,7 @@ async def test_lane_changes_parses_numstat() -> None:
         "lane-1": lane,
     }.get(task_id)
 
-    async def fake_git(base_dir: str, args: tuple[str, ...]):
+    async def fake_git(base_dir: str, args: tuple[str, ...]) -> SimpleNamespace:
         assert base_dir == "/repo"
         return SimpleNamespace(returncode=0, stdout="10\t2\tsrc/a.py\n0\t0\t../evil.py\n")
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -52,7 +52,6 @@ async def _gateway_with_running_task(channel: BaseChannel) -> tuple[ChannelGatew
     await gateway.start()
     router = gateway._router
     assert router is not None
-    router._resolve_mobile_status_deep_link = AsyncMock(return_value=None)  # type: ignore[method-assign]
     await router._handle_delegation_inbound(_REQUEST, "x")
     coordinator = router.delegation_coordinator
     for _ in range(300):

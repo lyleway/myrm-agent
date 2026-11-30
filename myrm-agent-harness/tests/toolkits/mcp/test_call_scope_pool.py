@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 from langchain_core.callbacks import AsyncCallbackHandler
+from langchain_core.runnables.config import RunnableConfig, var_child_runnable_config
 from langchain_core.tools import BaseTool, StructuredTool
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult, TextContent
@@ -27,6 +28,7 @@ from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 from myrm_agent_harness.toolkits.mcp.connection_pool_types import MCPConnection
 from myrm_agent_harness.toolkits.mcp.result_processing import OversizedResultHandler
+from myrm_agent_harness.toolkits.mcp.session_actor import MCPSessionActor
 from myrm_agent_harness.utils.runtime.progress_sink import set_tool_progress_sink
 from tests.support.mcp_testkit.gated_pool import Transport
 from tests.support.mcp_testkit.live_server import HTTP_ENDPOINT_PATH, start_live_server
@@ -244,6 +246,51 @@ class TestToolCallEvents:
 
             assert first_run.started == ["connect:{}"]
             assert any("blob" in started for started in second_run.started)
+
+
+def _record_servings(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, RunnableConfig | None]]:
+    """What the serving of each call starts with: the chat it runs for and the run config it holds."""
+    servings: list[tuple[str, RunnableConfig | None]] = []
+    serve = MCPSessionActor._invoke
+
+    async def recording(actor: MCPSessionActor, tool_name: str, params: dict[str, object]) -> object:
+        servings.append((chat_id_var.get(), var_child_runnable_config.get()))
+        return await serve(actor, tool_name, params)
+
+    monkeypatch.setattr(MCPSessionActor, "_invoke", recording)
+    return servings
+
+
+@pytest.mark.parametrize("transport", _TRANSPORTS)
+class TestServingContext:
+    async def test_a_call_is_served_in_the_context_of_its_caller_not_of_the_chat_that_started_the_session(
+        self, transport: Transport, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        servings = _record_servings(monkeypatch)
+        async with _serve(transport) as (manager, url):
+
+            async def blob() -> str:
+                _, tool = await _tool_of(manager, _config(transport, url), "blob")
+                return _text(await tool.ainvoke({"size": 10}))
+
+            await _as_chat("first", _Stream(), blob)
+            await _as_chat("second", _Stream(), blob)
+
+        assert [chat for chat, _ in servings] == ["chat-first", "chat-second"]
+
+    async def test_a_call_is_served_without_the_run_config_of_its_caller(
+        self, transport: Transport, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        servings = _record_servings(monkeypatch)
+        async with _serve(transport) as (manager, url):
+
+            async def blob_inside_a_tool_run() -> str:
+                _, tool = await _tool_of(manager, _config(transport, url), "blob")
+                return _text(await tool.ainvoke({"size": 10}, config={"callbacks": [_Recorder()]}))
+
+            await _as_chat("first", _Stream(), blob_inside_a_tool_run)
+
+        assert [config for _, config in servings] == [None]
 
 
 @pytest.mark.parametrize("transport", _TRANSPORTS)

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from app.remote_access.mobile_deep_link import build_web_chat_url
+from app.remote_access.web_deep_link import build_web_chat_url
 from tests.support.chrome_conversation_rows import conversation_rows_hold_js
 from tests.support.chrome_mcp_e2e import (
     get_e2e_api_url,

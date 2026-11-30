@@ -5,14 +5,18 @@ nothing else. The wrapper drops every other word of the command, and Python must
 handed it (quote removal, ``$`` and backtick expansion, heredoc expansion), so a command that is more than the program,
 or that a shell would read differently, stays with the shell.
 
+The wrapper also starts in the workspace root and runs no ``cd``. A program behind ``cd`` is therefore the same program
+only where that ``cd`` ends in the root: ``PythonProgram`` records the targets, and whoever knows the root decides.
+
 [INPUT]
 - core.security.shell_command_lexer::has_word_expansion, shell_words, split_command_spans (POS: Shared lexical layer of the shell command security checks; every reader of a command line agrees on its words)
 - toolkits.code_execution.python_evidence::python_evidence (POS: Syntax-tree test that tells Python source from shell text)
 - toolkits.code_execution.python_extractor::SKILL_IMPORT_RE, TOOLS_IMPORT_RE, validate_python_syntax (POS: Python text helpers of the skill executor, the bash tool's guards and the execution syntax pre-check)
+- toolkits.code_execution.saved_script::names_workspace_root (POS: Command-shape and path-containment rules for routing a saved script, and the one judgement of which ``cd`` target is the workspace root)
 
 [OUTPUT]
 - PythonWrapper: How a command wraps its Python program (``python -c``, a ``python3`` heredoc, a ``cat`` heredoc that writes a ``.py`` file).
-- PythonProgram: The Python a command consists of, the wrapper it came in and why it was recognised.
+- PythonProgram: The Python a command consists of, the wrapper it came in, the ``cd`` targets in front of it and why it was recognised.
 - read_python_program: The Python program a command consists of, or ``None`` when a shell has to run it.
 - extract_python_from_bash: The Python source a command carries, for PTC detection and approval.
 
@@ -35,6 +39,7 @@ from myrm_agent_harness.toolkits.code_execution.python_extractor import (
     TOOLS_IMPORT_RE,
     validate_python_syntax,
 )
+from myrm_agent_harness.toolkits.code_execution.saved_script import names_workspace_root
 
 
 class PythonWrapper(StrEnum):
@@ -58,6 +63,16 @@ class PythonProgram:
     wrapper: PythonWrapper
     raw: bool = False
     """An unquoted ``python -c`` payload, taken as written so that Python's own parser reports what is wrong with it."""
+    cd_targets: tuple[str, ...] = ()
+    """The directories the command changes into before the program, as typed and with their quotes removed."""
+
+    def cd_targets_outside_root(self, workspace_root: str | None) -> tuple[str, ...]:
+        """The ``cd`` targets in front of the program that do not end in the workspace root.
+
+        The wrapper runs the program in the root and runs no ``cd``. When none of the targets leaves the root, a shell
+        runs the program where the wrapper does and the ``cd`` statements can be dropped.
+        """
+        return tuple(target for target in self.cd_targets if not names_workspace_root(target, workspace_root))
 
     @property
     def reason(self) -> str:
@@ -70,8 +85,8 @@ class PythonProgram:
 def read_python_program(command: str) -> PythonProgram | None:
     """The Python program *command* consists of, or ``None`` when a shell has to run it.
 
-    A command is a program only when it is nothing but that program, alone or after ``cd ... &&``, and the text Python
-    receives is what the shell would have passed on:
+    A command is a program only when it is nothing but that program, alone or after ``cd`` statements (their targets
+    are in ``cd_targets``), and the text Python receives is what the shell would have passed on:
 
     1. ``python3 -c "..."`` / ``python3 -c '...'``: the one word after ``-c``, quotes resolved by the shell lexer and
        free of expansions, with at most a closing ``;`` or ``2>&1`` after it; an unquoted payload is kept as Python so
@@ -105,12 +120,14 @@ def extract_python_from_bash(command: str) -> str | None:
 _PYTHON_C_RE = re.compile(r"python3?\s+-c(?=\s)")
 _STDERR_MERGE = "2>&1"
 
-# The only text that may stand in front of a program that runs alone: ``cd`` statements (the Python wrapper already runs
-# in the workspace the model works in), joined by ``&&``, ``||``, ``;`` or a line break. A target the shell would expand
-# (``$``, a backtick) is not a plain directory, so it is not in the set. A statement is matched one at a time with only
-# spaces and tabs around it, so every character of the prefix has exactly one reading and the scan stays linear.
-_CD_TARGET = r"""(?:'[^']*'|"[^"$`\\]*"|[^\s;&|<>()$`\\'"]+)"""
-_CD_STATEMENT_RE = re.compile(rf"cd[ \t]+{_CD_TARGET}(?:[ \t]+2>[ \t]*/dev/null)?[ \t]*(?:&&|\|\||;|\n)")
+# The only text that may stand in front of a program that runs alone: ``cd`` statements, joined by ``&&``, ``||``, ``;``
+# or a line break. A target the shell would expand (``$``, a backtick, ``~``, a glob or brace pattern) is not a plain
+# directory, so it is not in the set. A statement is matched one at a time with only spaces and tabs around it, so every
+# character of the prefix has exactly one reading and the scan stays linear.
+_CD_TARGET = r"""(?:'[^']*'|"[^"$`\\]*"|[^\s;&|<>()$`\\'"*?\[\]{}~!#]+)"""
+_CD_STATEMENT_RE = re.compile(
+    rf"cd[ \t]+(?P<target>{_CD_TARGET})(?:[ \t]+2>[ \t]*/dev/null)?[ \t]*(?P<separator>&&|\|\||;|\n)"
+)
 
 _HEREDOC_OPEN = r"<<(?P<dash>-?)\s*(?P<quote>['\"]?)(?P<marker>\w+)['\"]?"
 _MAX_HEREDOC_OPENERS = 32
@@ -150,47 +167,59 @@ _IMPORT_STYLE_SKILL_RE = re.compile(
 )
 
 
-def _after_cd_only(command: str, start: int) -> bool:
-    """Whether nothing but ``cd`` statements stands in front of ``command[start:]``."""
+def _cd_targets(command: str, start: int) -> tuple[str, ...] | None:
+    """The targets of the ``cd`` statements that make up ``command[:start]``, or ``None`` when it holds anything else.
+
+    A program behind ``||`` runs only when the ``cd`` before it failed, which the text does not say, so it is not read.
+    """
+    targets: list[str] = []
+    separator = ""
     position = 0
     while True:
         while position < start and command[position].isspace():
             position += 1
         if position >= start:
-            return True
+            return None if separator == "||" else tuple(targets)
         statement = _CD_STATEMENT_RE.match(command, position, start)
         if statement is None:
-            return False
+            return None
+        target = statement["target"]
+        targets.append(target[1:-1] if target[0] in "'\"" else target)
+        separator = statement["separator"]
         position = statement.end()
 
 
-def _runs_alone(command: str, start: int, end: int, written: str | None = None) -> bool:
-    """Whether the construct at ``command[start:end]`` is all a shell would run.
+def _targets_when_alone(command: str, start: int, end: int, written: str | None = None) -> tuple[str, ...] | None:
+    """The ``cd`` targets in front of the construct at ``command[start:end]`` when it is all a shell would run.
 
     Only ``cd`` statements may precede it. After it there is nothing, or, for a heredoc that wrote the file *written*,
-    the command that runs that file.
+    the command that runs that file. ``None`` when the command is more than that.
     """
-    if not _after_cd_only(command, start):
-        return False
+    targets = _cd_targets(command, start)
+    if targets is None:
+        return None
     tail = command[end:]
     if not tail.strip():
-        return True
+        return targets
     run = _RUN_OF_FILE_RE.fullmatch(tail)
     if run is None or written is None:
-        return False
-    return posixpath.normpath(run["script"].strip("'\"")) == posixpath.normpath(written)
+        return None
+    return targets if posixpath.normpath(run["script"].strip("'\"")) == posixpath.normpath(written) else None
 
 
 def _read_python_c(command: str) -> PythonProgram | None:
     """``python -c`` as the whole command: the payload is the word the shell passes after ``-c``."""
     match = _PYTHON_C_RE.search(command)
-    if match is None or not _after_cd_only(command, match.start()):
+    if match is None:
+        return None
+    cd_targets = _cd_targets(command, match.start())
+    if cd_targets is None:
         return None
     payload = command[match.end() :].lstrip()
     if payload[:1].isalpha() or payload[:1] == "_":
         # Not quoted: the shell would split it into words and run the rest as commands. Kept as Python so the parser
         # reports the real problem instead of a cascade of "not found".
-        return PythonProgram(payload.rstrip(), PythonWrapper.INLINE_FLAG, raw=True)
+        return PythonProgram(payload.rstrip(), PythonWrapper.INLINE_FLAG, raw=True, cd_targets=cd_targets)
     # A closing ``;`` ends the command and nothing else; ``2>&1`` only merges the stderr the tool reports anyway.
     statement = command[match.start() :].rstrip().rstrip(";")
     spans = split_command_spans(statement)
@@ -200,7 +229,7 @@ def _read_python_c(command: str) -> PythonProgram | None:
     words = shell_words(text)
     if words is None or len(words) < 3 or words[3:] not in ([], [_STDERR_MERGE]) or has_word_expansion(text):
         return None
-    return PythonProgram(words[2], PythonWrapper.INLINE_FLAG)
+    return PythonProgram(words[2], PythonWrapper.INLINE_FLAG, cd_targets=cd_targets)
 
 
 def _heredoc_body_is_literal(match: re.Match[str]) -> bool:
@@ -214,9 +243,12 @@ def _heredoc_body_is_literal(match: re.Match[str]) -> bool:
 def _read_heredoc(command: str) -> PythonProgram | None:
     """``python3 <<EOF`` / ``python3 - <<EOF`` as the whole command, its body passed on unchanged."""
     match = _HEREDOC_RE.search(command)
-    if match is None or not _runs_alone(command, match.start(), match.end()) or not _heredoc_body_is_literal(match):
+    if match is None:
         return None
-    return PythonProgram(match["body"].strip(), PythonWrapper.STDIN_HEREDOC)
+    cd_targets = _targets_when_alone(command, match.start(), match.end())
+    if cd_targets is None or not _heredoc_body_is_literal(match):
+        return None
+    return PythonProgram(match["body"].strip(), PythonWrapper.STDIN_HEREDOC, cd_targets=cd_targets)
 
 
 def _read_cat_heredoc(command: str) -> PythonProgram | None:
@@ -231,14 +263,9 @@ def _read_cat_heredoc(command: str) -> PythonProgram | None:
         if match is None:
             continue
         body = match["body"].strip()
-        written = match["path"].strip("'\"")
-        if (
-            body
-            and validate_python_syntax(body) is None
-            and _runs_alone(command, match.start("cat"), match.end(), written)
-            and _heredoc_body_is_literal(match)
-        ):
-            return PythonProgram(body, PythonWrapper.FILE_HEREDOC)
+        cd_targets = _targets_when_alone(command, match.start("cat"), match.end(), match["path"].strip("'\""))
+        if body and cd_targets is not None and _heredoc_body_is_literal(match) and validate_python_syntax(body) is None:
+            return PythonProgram(body, PythonWrapper.FILE_HEREDOC, cd_targets=cd_targets)
         return None
     return None
 

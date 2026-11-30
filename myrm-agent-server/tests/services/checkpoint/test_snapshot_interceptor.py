@@ -11,12 +11,12 @@ import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from myrm_agent_harness.toolkits.code_execution.interceptor import DestructiveActionPayload
+from myrm_agent_harness.toolkits.code_execution.interceptor import ActionPayload
 
 from app.services.checkpoint.snapshot_service import SnapshotInterceptor, _workspace_locks
 
 
-def _make_payload(session_id: str = "sess-1") -> DestructiveActionPayload:
+def _make_payload(session_id: str = "sess-1") -> ActionPayload:
     return {"session_id": session_id, "command": "rm -rf /tmp/test"}
 
 
@@ -102,7 +102,7 @@ async def test_different_turns_both_snapshot(interceptor: SnapshotInterceptor) -
 async def test_skips_when_no_session_id(interceptor: SnapshotInterceptor) -> None:
     """Payload without session_id => early return, no snapshot."""
     with patch.object(interceptor, "_safe_snapshot_with_lock", new_callable=AsyncMock) as mock:
-        await interceptor.before_destructive_action("/tmp/ws", "bash", {"command": "ls"})
+        await interceptor.before_action("/tmp/ws", "bash", {"command": "ls"})
 
     mock.assert_not_awaited()
 
@@ -167,7 +167,9 @@ async def test_trigger_mapping(interceptor: SnapshotInterceptor) -> None:
     interceptor._store = mock_store
 
     test_cases = [
+        ("turn_start", SnapshotTrigger.TURN_START),
         ("bash", SnapshotTrigger.EXECUTE_TERMINAL),
+        ("python", SnapshotTrigger.EXECUTE_TERMINAL),
         ("file_write", SnapshotTrigger.WRITE_FILE),
         ("file_delete", SnapshotTrigger.DELETE_FILE),
         ("unknown_action", SnapshotTrigger.MANUAL),
@@ -210,7 +212,7 @@ async def test_workspace_locks_are_per_workspace() -> None:
 
 @pytest.mark.asyncio
 async def test_timeout_does_not_block_caller(interceptor: SnapshotInterceptor) -> None:
-    """If snapshot takes > 3s, before_destructive_action returns without waiting."""
+    """If snapshot takes > 3s, before_action returns without waiting."""
 
     async def _slow_snapshot(*args: object, **kwargs: object) -> None:
         await asyncio.sleep(10)
@@ -224,18 +226,18 @@ async def test_timeout_does_not_block_caller(interceptor: SnapshotInterceptor) -
     with patch.object(interceptor, "_safe_snapshot_with_lock", side_effect=_slow_snapshot):
         with patch.dict("sys.modules", {"app.ai_agents.general_agent.context": mock_context}):
             await asyncio.wait_for(
-                interceptor.before_destructive_action("/tmp/ws", "bash", _make_payload()),
+                interceptor.before_action("/tmp/ws", "bash", _make_payload()),
                 timeout=5.0,
             )
 
 
 # ---------------------------------------------------------------------------
-# 9. before_destructive_action with context returning None
+# 9. before_action with context returning None
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_before_destructive_action_handles_none_context(interceptor: SnapshotInterceptor) -> None:
+async def test_before_action_handles_none_context(interceptor: SnapshotInterceptor) -> None:
     """chat_id comes from payload session_id; missing turn/agent context falls back."""
     mock_context = MagicMock(
         get_current_agent_id=MagicMock(return_value=None),
@@ -245,7 +247,7 @@ async def test_before_destructive_action_handles_none_context(interceptor: Snaps
         patch.dict("sys.modules", {"app.ai_agents.general_agent.context": mock_context}),
         patch.object(interceptor, "_safe_snapshot_with_lock", new_callable=AsyncMock) as mock_snapshot,
     ):
-        await interceptor.before_destructive_action("/tmp/ws", "bash", _make_payload("sess-1"))
+        await interceptor.before_action("/tmp/ws", "bash", _make_payload("sess-1"))
 
     mock_snapshot.assert_awaited_once()
     call_args = mock_snapshot.call_args
@@ -255,10 +257,10 @@ async def test_before_destructive_action_handles_none_context(interceptor: Snaps
 
 
 @pytest.mark.asyncio
-async def test_before_destructive_action_uses_payload_session_id(interceptor: SnapshotInterceptor) -> None:
+async def test_before_action_uses_payload_session_id(interceptor: SnapshotInterceptor) -> None:
     """chat_id is sourced from the hook payload session_id (harness chat context)."""
     with patch.object(interceptor, "_safe_snapshot_with_lock", new_callable=AsyncMock) as mock_snapshot:
-        await interceptor.before_destructive_action("/tmp/ws", "bash", _make_payload("chat-abc"))
+        await interceptor.before_action("/tmp/ws", "bash", _make_payload("chat-abc"))
 
     mock_snapshot.assert_awaited_once()
     assert mock_snapshot.call_args.args[2] == "chat-abc"

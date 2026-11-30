@@ -35,6 +35,10 @@ class FileSnapshotProtocol(Protocol):
     ) -> SnapshotId:
         """Take a snapshot of the current workspace state.
 
+        A snapshot is taken at the start of every agent turn, so an implementation must not hold the event loop
+        while it reads or copies the workspace, and must hand back the latest snapshot when nothing changed
+        since it instead of storing the same state again.
+
         Args:
             working_dir: Directory to snapshot
             trigger: What triggered the snapshot
@@ -42,7 +46,7 @@ class FileSnapshotProtocol(Protocol):
             metadata: Optional key-value metadata stored in commit trailer
 
         Returns:
-            Snapshot ID for later reference
+            Snapshot ID for later reference; the latest snapshot's ID when the workspace has not changed since it
         """
         ...
 

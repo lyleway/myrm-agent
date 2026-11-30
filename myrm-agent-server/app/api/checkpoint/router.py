@@ -223,7 +223,7 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
     """Create a manual snapshot of the current workspace state.
 
     Lets the user checkpoint a workspace before risky changes, complementing
-    the automatic snapshots taken before destructive agent actions.
+    the automatic snapshot taken at the start of every agent turn.
     """
     try:
         store = await _get_file_snapshot_store()

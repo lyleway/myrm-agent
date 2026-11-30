@@ -108,7 +108,7 @@ def test_auto_yield_whitelist_and_defaults() -> None:
     assert resolve_yield_seconds(0) is None
 
 
-def test_build_auto_yield_return_still_running() -> None:
+async def test_build_auto_yield_return_still_running() -> None:
     info = BackgroundProcessInfo(
         job_id="chat-yield",
         pid=55,
@@ -117,7 +117,7 @@ def test_build_auto_yield_return_still_running() -> None:
         started_at=0.0,
         status="running",
     )
-    payload = build_auto_yield_return(info=info, yield_seconds=10, registry=BackgroundProcessRegistry())
+    payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=BackgroundProcessRegistry())
     assert payload["metadata"]["auto_yielded"] is True
     assert "still running" in str(payload["content"]).lower() or "detached" in str(payload["content"]).lower()
 
@@ -198,7 +198,7 @@ async def test_build_auto_yield_return_completed_in_window() -> None:
     info = registry.get(9021)
     assert info is not None
 
-    payload = build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
+    payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
     assert payload["metadata"]["completed_in_yield_window"] is True
     assert payload["metadata"]["exit_code"] == 0
     assert "build ok" in str(payload["content"])
@@ -217,7 +217,7 @@ async def test_build_auto_yield_return_includes_partial_output() -> None:
 
     info = registry.get(9022)
     assert info is not None
-    payload = build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
+    payload = await build_auto_yield_return(info=info, yield_seconds=10, registry=registry)
     assert payload["metadata"]["background"] is True
     assert "partial" in str(payload["content"])
 

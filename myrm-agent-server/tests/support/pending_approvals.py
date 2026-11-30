@@ -47,7 +47,6 @@ def router_with_agent(agent: ScriptedAgent | None = None, *, record_resumes: boo
     executor = MagicMock()
     executor.execute_stream = agent.execute_stream if agent is not None else None
     router = AgentRouter(bus=bus, pairing_store=MagicMock(), agent_executor=executor)
-    router._resolve_mobile_status_deep_link = AsyncMock(return_value=None)  # type: ignore[method-assign]
     router._resolve_topic = AsyncMock(return_value=None)  # type: ignore[method-assign]
     if record_resumes:
         router._gate.submit = MagicMock()  # type: ignore[method-assign]

@@ -10,6 +10,7 @@
 - CompileResult: compilation result dataclass
 - SourceSnippet: chunk-level snippet for citation linking
 - QueryResult: query result dataclass
+- WikiQueryCoverage: how many retrieved pages a query's answer was built from, and the pages it lacks
 - WikiRetrievalTrace, WikiRetrievalSeedTrace, WikiIndexTraceHit: structured retrieval trace metadata
 - LintIssue: lint issue dataclass
 - LintResult: lint result dataclass
@@ -116,8 +117,28 @@ class WikiRetrievalTrace:
 
 
 @dataclass(frozen=True, slots=True)
+class WikiQueryCoverage:
+    """How many of the retrieved pages a query's answer text was built from, and which pages it lacks.
+
+    A page is left out by the page limit, by the context budget, or because it cannot be read; `unread_pages` lists
+    them in retrieval order.
+    """
+
+    read: int
+    unread_pages: tuple[str, ...] = ()
+
+    @property
+    def retrieved(self) -> int:
+        return self.read + len(self.unread_pages)
+
+
+@dataclass(frozen=True, slots=True)
 class QueryResult:
-    """Result of wiki query."""
+    """Result of wiki query.
+
+    `answer` holds text read from pages only; what it lacks of the retrieved pages is `coverage`, which a consumer that
+    hands the answer to a model reports next to it.
+    """
 
     question: str
     answer: str
@@ -127,6 +148,7 @@ class QueryResult:
     refused: bool = False
     source_snippets: list[SourceSnippet] = field(default_factory=list)
     retrieval_trace: WikiRetrievalTrace | None = None
+    coverage: WikiQueryCoverage | None = None  # None when no page was retrieved
 
 
 @dataclass(frozen=True, slots=True)

@@ -9,7 +9,7 @@ security.script_armor::prepare_armored_command, sweep_stale_materialized_scripts
 utils.runtime.cancellation::OperationCancelledError, run_until_cancelled (POS: Abort an await as soon as the request's token is cancelled)
 
 [OUTPUT]
-PersistentSession: Abstract base for stateful persistent shell sessions.
+PersistentSession: Abstract base for stateful persistent shell sessions (``in_use``, ``execute``, ``close``, ``retire``).
 
 [POS]
 Abstract persistent shell session base. Manages subprocess lifecycle, state machine, bash syntax pre-check and
@@ -21,7 +21,8 @@ its shell is ready (it failed, or its caller was cancelled) stops the shell it s
 session only after ``start()`` returns and nothing else would close that shell. A closed session is final:
 it starts no shell, even through ``start()``; a command that reaches it after ``close()``, or whose shell was still
 starting when it closed, is refused and never reaches a shell; ``close()`` runs to its end even when the caller that
-awaits it is cancelled.
+awaits it is cancelled. ``retire()`` ends a session the same way but only after the command that runs in it, so an
+owner that replaces a shell need not cut that command off.
 """
 
 from __future__ import annotations
@@ -101,7 +102,7 @@ class PersistentSession(CommandStreamMixin, ABC):
         return self.process is not None and self.process.returncode is None
 
     @property
-    def _in_use(self) -> bool:
+    def in_use(self) -> bool:
         """Whether a command runs in the shell or waits for it.
 
         The lock alone does not say: it is free in the moment between one command and the next that waits, and
@@ -314,6 +315,25 @@ class PersistentSession(CommandStreamMixin, ABC):
         self._closed = True
         await asyncio.shield(self._close_under_lock())
 
+    def retire(self) -> asyncio.Task[None]:
+        """End the session for good after the command that runs in it, and return the task that waits for that.
+
+        From this call on the session refuses commands as after ``close()``: one that waits for the shell is refused
+        when its turn comes and runs on the shell that replaces this one. The command that runs is left alone and the
+        shell closes behind it; cancelling the returned task closes the shell at once, with that command in it.
+        """
+        self._closed = True
+        return asyncio.create_task(self._close_when_idle())
+
+    async def _close_when_idle(self) -> None:
+        try:
+            # The lock comes to this waiter after the running command and the commands queued ahead of it, which the
+            # closed session refuses without touching the shell.
+            async with self._command_lock:
+                pass
+        finally:
+            await self.close()
+
     async def _close_under_lock(self) -> None:
         async with self._lock:
             await self._close_unlocked()
@@ -338,7 +358,7 @@ class PersistentSession(CommandStreamMixin, ABC):
         """
         if not self.is_alive:
             return False
-        if self._in_use:
+        if self.in_use:
             return True
         try:
             res = await self.execute("echo ok", timeout=2)

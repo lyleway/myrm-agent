@@ -100,7 +100,7 @@ class GoalTerminalNotifier:
         session_id = str(data.get("session_id", ""))
         if session_id:
             try:
-                from app.remote_access.mobile_deep_link import resolve_web_handoff_components
+                from app.remote_access.web_deep_link import resolve_web_handoff_components
 
                 components = await resolve_web_handoff_components(session_id, locale=locale)
             except Exception:

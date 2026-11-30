@@ -7,7 +7,7 @@
 - WebSearchError: base exception (implements format_for_llm protocol)
 - ErrorContext: structured error context dataclass
 - SearchAPIError: API failure with ErrorContext (retryable, status_code)
-- SearchConfigError: configuration error (missing API key)
+- SearchConfigError: configuration error (a missing key or endpoint, or a key the provider turned away)
 - AllQueriesFailedError: all queries failed with failure details
 
 [POS]
@@ -17,6 +17,7 @@ tool_interceptor_middleware can pass structured diagnostics to the LLM.
 
 import time
 from dataclasses import dataclass, field
+from typing import Self
 
 
 @dataclass
@@ -84,11 +85,20 @@ class SearchAPIError(WebSearchError):
 
 
 class SearchConfigError(WebSearchError):
-    """Search configuration error (e.g. missing API key)."""
+    """Search configuration error: a missing credential or endpoint, or a key the provider turned away."""
 
     def __init__(self, message: str, config_key: str | None = None):
         super().__init__(message)
         self.config_key = config_key
+
+    @classmethod
+    def key_rejected(cls, provider: str) -> Self:
+        """The provider answered that it does not accept the key.
+
+        The wording carries the phrase the retry and message classifiers read as a credential no retry fixes, so every
+        adapter that recognises such an answer raises this error instead of composing its own text.
+        """
+        return cls(f"{provider} search reported an invalid API key", config_key="api_key")
 
     def __str__(self) -> str:
         if self.config_key:

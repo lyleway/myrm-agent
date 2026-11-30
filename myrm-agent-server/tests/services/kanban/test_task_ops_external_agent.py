@@ -19,14 +19,38 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import TypedDict, Unpack
 from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
-from myrm_agent_harness.toolkits.kanban.types import KanbanBoard, KanbanTask
+from myrm_agent_harness.toolkits.kanban.types import ExternalPermissionMode, KanbanBoard, KanbanTask
 
 from app.core.kanban.adapters.sqlalchemy_store import SqlAlchemyKanbanStore
 from app.services.kanban.task_ops import add_task, update_task
+
+
+class _EditWorker(TypedDict, total=False):
+    """What shapes the built-in worker, as an update may set it."""
+
+    agent_id: str
+    model_override: str
+
+
+class _NewWorker(_EditWorker, total=False):
+    """What shapes the built-in worker, as a new task may set it."""
+
+    goal_mode: bool
+
+
+class _NewTask(_NewWorker, total=False):
+    external_agent: str | None
+    external_permission_mode: ExternalPermissionMode
+
+
+class _TaskEdit(_EditWorker, total=False):
+    title: str
+    external_agent: str | None
 
 
 @dataclass(frozen=True)
@@ -36,7 +60,7 @@ class _Board:
     store: SqlAlchemyKanbanStore
     board_id: str
 
-    async def add(self, **fields: object) -> KanbanTask:
+    async def add(self, **fields: Unpack[_NewTask]) -> KanbanTask:
         return await add_task(
             self.store,
             {},
@@ -44,11 +68,11 @@ class _Board:
             "Fix it",
             validate_agent_id=AsyncMock(),
             wake_dispatcher=lambda _board_id: None,
-            **fields,  # type: ignore[arg-type]
+            **fields,
         )
 
-    async def update(self, task_id: str, **fields: object) -> KanbanTask | None:
-        return await update_task(self.store, task_id, validate_agent_id=AsyncMock(), **fields)  # type: ignore[arg-type]
+    async def update(self, task_id: str, **fields: Unpack[_TaskEdit]) -> KanbanTask | None:
+        return await update_task(self.store, task_id, validate_agent_id=AsyncMock(), **fields)
 
 
 @pytest_asyncio.fixture
@@ -76,7 +100,7 @@ async def test_a_name_that_is_empty_or_longer_than_a_column_holds_is_refused(boa
     [{"agent_id": "writer"}, {"model_override": "anthropic/claude-sonnet-4"}, {"goal_mode": True}],
     ids=["agent", "model", "goal"],
 )
-async def test_a_new_task_cannot_pair_the_agent_with_what_shapes_the_worker(board: _Board, worker: dict[str, object]) -> None:
+async def test_a_new_task_cannot_pair_the_agent_with_what_shapes_the_worker(board: _Board, worker: _NewWorker) -> None:
     with pytest.raises(ValueError, match="cannot be combined"):
         await board.add(external_agent="claude", **worker)
 
@@ -84,7 +108,7 @@ async def test_a_new_task_cannot_pair_the_agent_with_what_shapes_the_worker(boar
 @pytest.mark.parametrize(
     "worker", [{"agent_id": "writer"}, {"model_override": "anthropic/claude-sonnet-4"}], ids=["agent", "model"]
 )
-async def test_a_worker_setting_cannot_be_added_to_a_task_on_an_external_agent(board: _Board, worker: dict[str, object]) -> None:
+async def test_a_worker_setting_cannot_be_added_to_a_task_on_an_external_agent(board: _Board, worker: _EditWorker) -> None:
     task = await board.add(external_agent="claude")
 
     with pytest.raises(ValueError, match="cannot be combined"):

@@ -153,7 +153,7 @@ async def test_the_reply_is_still_delivered_when_the_button_cannot_be_built(monk
     async def _exploding_button(_chat_id: str, *, locale: str) -> tuple[tuple[ActionButton, ...], ...]:
         raise RuntimeError("DB connection lost")
 
-    monkeypatch.setattr("app.remote_access.mobile_deep_link.resolve_web_handoff_components", _exploding_button)
+    monkeypatch.setattr("app.remote_access.web_deep_link.resolve_web_handoff_components", _exploding_button)
     result = _reply(await _store_chat("telegram:dm:crash-peer"))
 
     patched = await RouterExecutionMixin._attach_web_handoff(

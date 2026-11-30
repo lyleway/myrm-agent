@@ -2,6 +2,7 @@
 
 [INPUT]
 - mcp.types (POS: MCP SDK notification and elicitation types)
+- call_scope::snapshot_caller_context (POS: the context a queued call is served in)
 
 [OUTPUT]
 - MCPElicitationHandler, MCPActorResolver: type aliases
@@ -22,6 +23,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
+
+from .call_scope import snapshot_caller_context
 
 if TYPE_CHECKING:
     from .session_actor import MCPSessionActor
@@ -48,13 +51,13 @@ class _ServeOutcome(Enum):
 class _ToolCall:
     """A queued tool invocation awaiting execution on the warm session.
 
-    It is made by the calling task and keeps that task's context: what the call produces for its caller is delivered in it.
+    It is made by the calling task and keeps a copy of that task's context: the call is served in it.
     """
 
     tool_name: str
     params: dict[str, object]
     future: asyncio.Future[object]
-    caller: contextvars.Context = field(default_factory=contextvars.copy_context)
+    caller: contextvars.Context = field(default_factory=snapshot_caller_context)
 
 
 @dataclass(slots=True)

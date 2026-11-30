@@ -8,7 +8,11 @@ import httpx
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_context
-from myrm_agent_harness.toolkits.web_search.core.exceptions import AllQueriesFailedError, SearchAPIError
+from myrm_agent_harness.toolkits.web_search.core.exceptions import (
+    AllQueriesFailedError,
+    SearchAPIError,
+    SearchConfigError,
+)
 from myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search import (
     VolcengineDoubaoSearch,
 )
@@ -188,15 +192,19 @@ async def test_volcengine_search_http_500_raises() -> None:
         await client.search("server error", num_results=1)
 
 
-def _answering_http_status(status: int) -> MagicMock:
-    """An HTTP client whose every post is answered with ``status`` and a plain-text body."""
-    response = httpx.Response(status, text="denied")
+def _answering(response: httpx.Response) -> MagicMock:
+    """An HTTP client whose every post is answered with ``response``."""
     response.request = httpx.Request("POST", "https://example.com")
     http = MagicMock()
     http.post = AsyncMock(return_value=response)
     http.__aenter__ = AsyncMock(return_value=http)
     http.__aexit__ = AsyncMock(return_value=None)
     return http
+
+
+def _answering_http_status(status: int) -> MagicMock:
+    """An HTTP client whose every post is answered with ``status`` and a plain-text body."""
+    return _answering(httpx.Response(status, text="denied"))
 
 
 @pytest.mark.asyncio
@@ -234,6 +242,37 @@ async def test_a_rejected_volcengine_key_ends_the_search_as_a_credential_failure
     assert raised.value.primary_context is not None
     assert raised.value.primary_context.status_code == status
     assert is_config_or_auth_context(raised.value.primary_context)
+
+
+@pytest.mark.asyncio
+async def test_a_key_the_envelope_calls_unknown_ends_the_search_as_a_credential_failure() -> None:
+    """The refusal is recorded from the real endpoint: HTTP 200, so the answer's own error code is its only verdict."""
+    envelope = {
+        "ResponseMetadata": {
+            "Action": "",
+            "Version": "",
+            "Service": "",
+            "Region": "",
+            "Error": {"CodeN": 700901, "Code": "invalid_api_key", "Message": "invalid api key"},
+        },
+        "Result": None,
+    }
+    searcher = WebSearcher(SearchServiceConfig(search_service="volcengine_doubao", api_key="key", search_max_retries=0))
+
+    with (
+        patch(
+            "myrm_agent_harness.toolkits.web_search.providers.volcengine_doubao_search.create_httpx_client",
+            return_value=_answering(httpx.Response(200, json=envelope)),
+        ),
+        pytest.raises(AllQueriesFailedError) as raised,
+    ):
+        await searcher.multi_query_parallel_search(["unknown key"], 3)
+
+    context = raised.value.primary_context
+    assert context is not None
+    assert context.error_code == SearchConfigError.__name__
+    assert is_config_or_auth_context(context)
+    assert not context.retryable
 
 
 @pytest.mark.asyncio

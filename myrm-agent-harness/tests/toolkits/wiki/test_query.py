@@ -139,7 +139,7 @@ async def test_load_articles_context_extraction(wiki_structure: WikiStructure, m
         encoding="utf-8",
     )
 
-    context, snippets = await engine._load_articles_context([p], [])
+    context, snippets, _coverage = await engine._load_articles_context([p], [])
     assert "The real content" in context
     assert "Raw Notes" not in context
     assert "sources:" in context
@@ -160,7 +160,7 @@ async def test_load_articles_context_emits_sidecar_snippets(wiki_structure: Wiki
     await engine._indexer.upsert_sidecar("teama", level=0, content="TeamA abstract summary.")
     await engine._indexer.upsert_sidecar("teama", level=1, content="TeamA overview notes.")
 
-    _context, snippets = await engine._load_articles_context([p], [])
+    _context, snippets, _coverage = await engine._load_articles_context([p], [])
     levels = {snippet.level for snippet in snippets}
     assert {"L0", "L1", "L2"} <= levels
     assert any(snippet.article_path == "teama/.abstract.md" for snippet in snippets)
@@ -233,7 +233,7 @@ async def test_load_articles_context_no_compiled_truth(wiki_structure: WikiStruc
     p = wiki_structure.get_concept_file_path("PlainArticle")
     p.write_text("Just plain text without any section headers.", encoding="utf-8")
 
-    context, snippets = await engine._load_articles_context([p], [])
+    context, snippets, _coverage = await engine._load_articles_context([p], [])
     assert "plain text" in context
     assert len(snippets) == 1
     assert "plain text" in snippets[0].snippet
@@ -246,7 +246,7 @@ async def test_load_articles_context_missing_file(wiki_structure: WikiStructure,
     engine = WikiQueryEngine(llm=mock_llm, structure=wiki_structure, config=config)
 
     missing = wiki_structure.get_concept_file_path("NonExistent")
-    context, snippets = await engine._load_articles_context([missing], [])
+    context, snippets, _coverage = await engine._load_articles_context([missing], [])
     assert context == ""
     assert snippets == []
 
@@ -286,7 +286,7 @@ Budget fact
     )
     raw_file.write_bytes(b"modified body")
 
-    _context, snippets = await engine._load_articles_context([concept_path], [])
+    _context, snippets, _coverage = await engine._load_articles_context([concept_path], [])
     claim_snippets = [snippet for snippet in snippets if snippet.section == "Claim"]
     assert len(claim_snippets) == 1
     assert claim_snippets[0].evidence_snapshot_status == "stale"

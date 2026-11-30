@@ -46,7 +46,6 @@ class _Harness:
         executor = MagicMock()
         executor.execute_stream = self._stream
         self.router = AgentRouter(bus=bus, pairing_store=MagicMock(), agent_executor=executor)
-        self.router._resolve_mobile_status_deep_link = AsyncMock(return_value=None)  # type: ignore[method-assign]
         self.gate = SessionGate(SessionGateConfig(debounce_window_ms=0, max_pending_per_session=10), on_ready=self._run)
         self.router._gate = self.gate
 
