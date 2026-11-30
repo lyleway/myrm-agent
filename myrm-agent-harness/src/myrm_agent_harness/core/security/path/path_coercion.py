@@ -11,7 +11,7 @@ either importing the other.
 [OUTPUT]
 - MAX_PATH_LENGTH: int — longest text read as a path (4096 characters)
 - is_content_not_path(value) -> bool — whether a string is multiline, fenced or oversized text content rather than a path
-- coerce_filesystem_path(value) -> Path | None — runtime path coercion; rejects unittest.mock objects and text content
+- coerce_filesystem_path(value) -> Path | None — runtime path coercion; rejects blank text, unittest.mock objects and text content
 
 [POS]
 Path coercion and content disambiguation — the type guard in front of every path check.
@@ -56,7 +56,7 @@ def coerce_filesystem_path(value: object) -> Path | None:
     """Coerce a runtime value to a filesystem path, or return None if invalid.
 
     Only ``str``, ``Path``, and non-mock ``os.PathLike`` are accepted. Rejects
-    MagicMock, multiline text, oversized content, and other non-path objects.
+    MagicMock, blank text, multiline text, oversized content, and other non-path objects.
     """
     if value is None:
         return None

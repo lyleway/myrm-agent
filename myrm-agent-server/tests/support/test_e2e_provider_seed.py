@@ -205,3 +205,49 @@ def test_probe_llm_api_key_once_injects_opencode_session(
     headers_lower = {k.lower(): v for k, v in captured_headers.items()}
     assert headers_lower.get("x-opencode-session") == "e2e-preflight-session"
     assert headers_lower.get("user-agent") == "Myrm-E2E/1.0"
+
+
+def _upstream_that_answers_after(latency_sec: float, monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Make the chat probe talk to an upstream whose answer takes ``latency_sec``; the waits the probe allowed, per attempt."""
+    import time
+    import urllib.request
+
+    allowed: list[float] = []
+
+    class Answer:
+        status = 200
+
+        def __enter__(self) -> Answer:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+    def urlopen(_request: urllib.request.Request, *, timeout: float) -> Answer:
+        allowed.append(timeout)
+        if timeout < latency_sec:
+            raise TimeoutError("the upstream has not answered yet")
+        return Answer()
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    return allowed
+
+
+def test_probe_llm_api_key_waits_for_a_slow_upstream_that_does_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A free upstream took 18 seconds for a one-word prompt on a loaded host: that is a working model, not a refusal."""
+    from tests.support.e2e_provider_seed import probe_llm_api_key
+
+    allowed = _upstream_that_answers_after(18.2, monkeypatch)
+
+    assert probe_llm_api_key("https://llm.example.test/v1", "sk-test", "openai-like/example-model") is True
+    assert allowed == [30.0]
+
+
+def test_probe_llm_api_key_gives_up_on_an_upstream_that_never_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.support.e2e_provider_seed import probe_llm_api_key
+
+    allowed = _upstream_that_answers_after(float("inf"), monkeypatch)
+
+    assert probe_llm_api_key("https://llm.example.test/v1", "sk-test", "openai-like/example-model") is False
+    assert allowed == [30.0, 30.0, 30.0]

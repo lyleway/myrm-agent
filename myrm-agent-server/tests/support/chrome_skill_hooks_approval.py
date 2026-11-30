@@ -9,7 +9,7 @@
 [OUTPUT]
 - wait_for_approval_card() / click_approve() / click_reject(): the tool-approval card of a HITL-parked run and its two buttons
 - approve_cards_until_reply() / reject_cards_until_reply(): answer every card the run parks behind until its reply is stored
-- wait_for_reply_without_card(): wait for the reply of a run that must never park behind a card
+- wait_for_reply_without_card(): wait for the closing reply, whatever its wording, of a run that must never park behind a card
 - describe_unanswered_resume(): failure text for an approved run that never answered
 
 [POS]
@@ -23,14 +23,18 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+import pytest
+
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, wait_for_state
 from tests.support.chrome_skill_hooks_composer import describe_page
 from tests.support.chrome_skill_hooks_live_e2e import SkillChat
 from tests.support.chrome_skill_hooks_observe import (
     backend_log_since,
+    completed_assistant_replies,
     completed_reply_containing,
     reply_ending_with,
     stored_messages,
+    transcript_text,
     wait_assistant_reply_ending_with,
     wait_completed_assistant_reply_containing,
 )
@@ -182,20 +186,22 @@ def reject_cards_until_reply(
     )
 
 
-def wait_for_reply_without_card(
-    client: ChromeMcpClient, page: McpPage, probe: SkillChat, token: str, *, timeout_sec: float = 240.0
-) -> str:
-    """Wait for the reply containing ``token`` of a run that must never park behind an approval card; a card fails it at once."""
+def wait_for_reply_without_card(client: ChromeMcpClient, page: McpPage, probe: SkillChat, *, timeout_sec: float = 240.0) -> str:
+    """Wait for the newest complete reply of a run that must never park behind an approval card; a card fails it at once.
+
+    Only that the run ended counts, not the model's words: a run whose tool call was refused closes in whatever wording
+    the model picks, and what the caller checks is that nothing in it asked for a card.
+    """
     api_url = get_e2e_api_url()
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
         queued = client.evaluate(page, _QUEUE_LEN_JS, timeout_sec=15.0)
         assert queued == 0, "the run parked behind an approval card"
-        reply = completed_reply_containing(stored_messages(probe.chat_id, api_url), token)
-        if reply is not None:
-            return reply
+        replies = completed_assistant_replies(stored_messages(probe.chat_id, api_url))
+        if replies:
+            return replies[-1]
         time.sleep(2.0)
-    return wait_completed_assistant_reply_containing(probe.chat_id, api_url, token, timeout_sec=1.0)
+    pytest.fail(f"no assistant reply was marked complete within {timeout_sec}s: {transcript_text(probe.chat_id, api_url)[:1500]}")
 
 
 def describe_unanswered_resume(
