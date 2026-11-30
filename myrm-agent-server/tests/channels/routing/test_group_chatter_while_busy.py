@@ -140,8 +140,13 @@ class _Chat:
         yield OutboundMessage(channel=msg.channel, recipient_id=msg.chat_id or "", content="ok", user_id=user_id)
 
     async def start_busy_turn(self) -> None:
+        """Start the turn that holds the chat, and return once the executor has it.
+
+        Not once the gate marks the turn running: that happens a loop iteration before the turn reads the chat's
+        buffered context, and chatter arriving in between is the context of that turn, not of the next one.
+        """
         await self.router._dispatch_inbound_message(_group("/ask hold"))
-        await eventually(lambda: self.router._gate.running_turn(self.key) > 0)
+        await eventually(lambda: len(self.turns) == 1)
 
     async def say(self, msg: InboundMessage, *, until: Callable[[], bool] | None = None) -> None:
         """Deliver ``msg``, wait for what it must cause when that is named, then leave time for what it must not."""
