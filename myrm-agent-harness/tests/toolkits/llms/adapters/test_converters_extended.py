@@ -39,6 +39,7 @@ _TRUNCATED_TOOL_CALL = {
     "id": "call_truncated",
     "function": {"name": "write_file", "arguments": '{"path": "/tmp/x"'},
 }
+_CACHE_MARKER = {"type": "ephemeral", "ttl": "1h"}
 
 
 class TestLcToolCallFormat:
@@ -133,6 +134,44 @@ class TestConvertMessageToDict:
     def test_unknown_message_type_raises(self) -> None:
         with pytest.raises(ValueError, match="unknown type"):
             convert_message_to_dict(OddMessage(content="z"))
+
+
+class TestCacheMarkerDelivery:
+    """The pipeline's breakpoint rides in ``additional_kwargs``; the wires read it from the message dict."""
+
+    @pytest.mark.parametrize(
+        "message",
+        [
+            SystemMessage(content="s"),
+            HumanMessage(content="h"),
+            AIMessage(content="a", tool_calls=[ToolCall(name="t", args={}, id="c1")]),
+            ToolMessage(content="r", tool_call_id="c1"),
+            ChatMessage(role="custom", content="c"),
+            FunctionMessage(content="f", name="fn"),
+        ],
+        ids=["system", "human", "assistant", "tool", "chat", "function"],
+    )
+    def test_a_marked_message_dict_carries_the_marker_of_every_role(self, message: BaseMessage) -> None:
+        message.additional_kwargs["cache_control"] = _CACHE_MARKER
+
+        assert convert_message_to_dict(message)["cache_control"] == _CACHE_MARKER
+
+    def test_the_dict_holds_a_copy_so_one_wire_cannot_change_the_pipelines_marker(self) -> None:
+        message = HumanMessage(content="h", additional_kwargs={"cache_control": dict(_CACHE_MARKER)})
+
+        sent = convert_message_to_dict(message)
+        sent["cache_control"]["ttl"] = "5m"
+
+        assert message.additional_kwargs["cache_control"] == _CACHE_MARKER
+
+    def test_an_unmarked_message_dict_is_unchanged(self) -> None:
+        assert convert_message_to_dict(HumanMessage(content="h")) == {"content": "h", "role": "user"}
+
+    @pytest.mark.parametrize("value", [None, True, "ephemeral", ["ephemeral"]])
+    def test_a_marker_that_is_no_mapping_is_not_carried(self, value: object) -> None:
+        message = HumanMessage(content="h", additional_kwargs={"cache_control": value})
+
+        assert "cache_control" not in convert_message_to_dict(message)
 
 
 class TestConvertDictToMessage:

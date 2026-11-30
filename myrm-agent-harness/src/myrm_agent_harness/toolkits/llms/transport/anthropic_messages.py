@@ -7,6 +7,7 @@
 - transport.http (POS: PreparedRequest)
 - transport.anthropic_schema (POS: structured-output schema conversion)
 - transport.anthropic_thinking (POS: thinking block and effort of a request)
+- transport.cache_marks (POS: where a message-level cache breakpoint sits among the message's content blocks)
 - transport.capabilities (POS: what the model accepts)
 
 [OUTPUT]
@@ -15,8 +16,9 @@
 [POS]
 Request half of the Anthropic wire (answers are read by ``anthropic_response``). Messages and tools arrive
 OpenAI-shaped and leave as content blocks; cache_control markers on content parts, tools and system blocks are
-carried through unchanged; consecutive turns of one role are merged because the API demands alternation; the signed
-reasoning blocks of an assistant message lead the turn that replays it. What the
+carried through unchanged, and a message-level marker (the context pipeline's breakpoint) is set on the last block
+of that message that can carry one; consecutive turns of one role are merged because the API demands alternation;
+the signed reasoning blocks of an assistant message lead the turn that replays it. What the
 model itself accepts shapes the body: the newest generation takes no sampling parameters, and an unstated output
 budget is the model's ceiling. A request that replays tool calls but declares no tools gets a placeholder tool,
 which the API demands. An API key travels as ``x-api-key``; a Claude subscription token (``sk-ant-oat…``) travels as
@@ -35,6 +37,7 @@ from urllib.parse import urlsplit
 from myrm_agent_harness.core.thinking_blocks import THINKING_BLOCKS_KEY, coerce_thinking_blocks
 from myrm_agent_harness.toolkits.llms.transport.anthropic_schema import to_output_schema
 from myrm_agent_harness.toolkits.llms.transport.anthropic_thinking import request_thinking
+from myrm_agent_harness.toolkits.llms.transport.cache_marks import place_message_marker
 from myrm_agent_harness.toolkits.llms.transport.capabilities import claude_traits
 from myrm_agent_harness.toolkits.llms.transport.http import PreparedRequest
 from myrm_agent_harness.toolkits.llms.transport.params import CallOptions, merge_headers, split_params
@@ -198,27 +201,32 @@ def _to_messages(messages: Sequence[Mapping[str, object]]) -> tuple[list[Block],
         else:
             turns.append((role, list(blocks)))
 
+    # A message's breakpoint is placed while its blocks are still its own: merging turns of one role below would
+    # otherwise leave no way to tell which block closed which message.
     for message in messages:
         role = message.get("role")
         if role in ("system", "developer"):
-            system.extend(_content_blocks(message.get("content")))
+            system.extend(place_message_marker(message, _content_blocks(message.get("content"))))
         elif role == "assistant":
             push(
                 "assistant",
-                _thinking_blocks(message)
-                + _content_blocks(message.get("content"))
-                + _tool_use_blocks(message.get("tool_calls")),
+                place_message_marker(
+                    message,
+                    _thinking_blocks(message)
+                    + _content_blocks(message.get("content"))
+                    + _tool_use_blocks(message.get("tool_calls")),
+                ),
             )
         elif role == "tool":
             # tool_result blocks must lead the user turn that answers the tool calls
-            result = _tool_result_block(message)
+            (result,) = place_message_marker(message, [_tool_result_block(message)])
             if turns and turns[-1][0] == "user":
                 blocks = turns[-1][1]
                 blocks.insert(sum(1 for b in blocks if b.get("type") == "tool_result"), result)
             else:
                 push("user", [result])
         elif role == "user":
-            push("user", _content_blocks(message.get("content")))
+            push("user", place_message_marker(message, _content_blocks(message.get("content"))))
     if turns and turns[-1][0] == "assistant":
         _trim_prefill(turns[-1][1])
     if not turns or turns[0][0] != "user":
