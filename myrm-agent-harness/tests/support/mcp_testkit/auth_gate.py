@@ -5,8 +5,9 @@
 
 [OUTPUT]
 - BearerGate: wraps an ASGI app; answers ``401`` with a ``WWW-Authenticate`` challenge to every HTTP request whose
-  ``Authorization`` header is not in ``accepted`` (a set the test edits while the server runs), and records each
-  request's ``Authorization`` header and the status it was answered with
+  ``Authorization`` header is not in ``accepted`` (a set the test edits while the server runs; ``None`` in it admits
+  requests that carry no header), and records each request's ``Authorization`` header and the status it was answered
+  with
 
 [POS]
 Harness pytest-only helper so tests of lost, refreshed and rotated credentials run against a real server that
@@ -26,9 +27,9 @@ _REFUSAL_BODY = b'{"error":"invalid_token"}'
 class BearerGate:
     """Serve *app* only to requests whose ``Authorization`` header value is in ``accepted``."""
 
-    def __init__(self, app: ASGIApp, accepted: Iterable[str] = ()) -> None:
+    def __init__(self, app: ASGIApp, accepted: Iterable[str | None] = ()) -> None:
         self._app = app
-        self.accepted: set[str] = set(accepted)
+        self.accepted: set[str | None] = set(accepted)
         self.requests: list[tuple[str | None, int]] = []
 
     @property
