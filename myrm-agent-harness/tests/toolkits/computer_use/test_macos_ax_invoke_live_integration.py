@@ -1,9 +1,10 @@
 """The macOS AX invoke against a window this test builds and owns (real osascript, no mock).
 
 The window belongs to a throw-away accessory app compiled from `fixtures/ax_fixture_app.m`, placed off every display
-and never frontmost. The snapshot and every invoke name that process, so nothing on the user's desktop is read or
-touched. What is checked is the delivery itself: a click that reaches a control is counted by the app, and one that
-must not reach any control leaves the count at zero.
+and never frontmost. Every read and every invoke names that process, and a read the system answers with an empty tree
+is retried rather than handed to the application in front, which is what `capture_ax_snapshot` does for a target it
+cannot read: nothing on the user's desktop is read or touched. What is checked is the delivery itself: a click that
+reaches a control is counted by the app, and one that must not reach any control leaves the count at zero.
 
 Marked ``integration``: run on purpose with ``-m integration``. Skipped off macOS, without ``clang``, and when the
 host has not granted macOS Accessibility.
@@ -23,10 +24,12 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.computer_use.dref.errors import AXPermissionRequiredError
+from myrm_agent_harness.toolkits.computer_use.dref.errors import AXPermissionRequiredError, AXTreeEmptyError
 from myrm_agent_harness.toolkits.computer_use.dref.types import ElementRef
 from myrm_agent_harness.toolkits.computer_use.perception.ax_result import AxFailure, AxInvokeResult
-from myrm_agent_harness.toolkits.computer_use.perception.macos_ax import capture_ax_snapshot, invoke_ax_element
+from myrm_agent_harness.toolkits.computer_use.perception.macos_ax import invoke_ax_element
+from myrm_agent_harness.toolkits.computer_use.perception.macos_ax.capture import _parse_ax_output, _run_ax_snapshot
+from myrm_agent_harness.toolkits.computer_use.perception.macos_ax.scripts import _build_ax_snapshot_script
 
 pytestmark = [
     pytest.mark.integration,
@@ -36,6 +39,8 @@ pytestmark = [
 
 _SOURCE = Path(__file__).parent / "fixtures" / "ax_fixture_app.m"
 _STARTUP_SECONDS = 15
+# Under load the system answers a read with an empty tree for a moment; the window has not gone anywhere.
+_EMPTY_READ_SECONDS = 15
 _SETTLE_SECONDS = 0.4
 
 
@@ -88,9 +93,23 @@ class FixtureApp:
         time.sleep(_SETTLE_SECONDS)
 
     def snapshot(self) -> dict[str, ElementRef]:
-        snapshot = capture_ax_snapshot("target", app_name=self.name)
-        assert snapshot.meta.app_name == self.name, "the snapshot is not of the fixture app"
-        return snapshot.refs
+        """What the fixture window shows now.
+
+        `capture_ax_snapshot` answers a target it cannot read with the application in front; this read only runs the
+        script that names the fixture process, so an empty answer is retried and in the end fails.
+        """
+        script = _build_ax_snapshot_script(target_app=self.name)
+        deadline = time.monotonic() + _EMPTY_READ_SECONDS
+        while True:
+            try:
+                snapshot = _parse_ax_output(_run_ax_snapshot(script), effective_scope="target")
+            except AXTreeEmptyError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.5)
+            else:
+                assert snapshot.meta.app_name == self.name, "the snapshot is not of the fixture app"
+                return snapshot.refs
 
     def element(self, role: str, name: str) -> ElementRef:
         return next(ref for ref in self.snapshot().values() if (ref.role, ref.name) == (role, name))

@@ -32,4 +32,4 @@
 | `registry.rs` | 纯数据的登记表（Tauri 托管状态）：哪些应用有托盘项、哪个应用占了哪个全局快捷键（`Claim`：新占用 / 已是本应用的 / 被他人占用），每应用上限 `MAX_SHORTCUTS_PER_APP` | ✅ |
 | `accelerator.rs` | 组合键写法的规范化与解析，与服务端 `capabilities.normalize_accelerator`、前端 `lib/app-bridge/accelerator.ts` 是同一条规则 | ✅ |
 | `shortcuts.rs` | 注册、注销、触发分发（事件 `app-surface:shortcut` 按窗口标签发给所属应用）、全局重置后的恢复；核心流程对「向插件注册、注销」参数化 | ✅ |
-| `tray.rs` | 应用自己的托盘项（macOS 菜单栏项）：菜单为「显示窗口 / 权限… / 退出应用」，窗口藏着时撤托盘项会先把窗口显示出来 | ✅ |
+| `tray.rs` | 应用自己的托盘项（macOS 菜单栏项）：菜单为「显示窗口 / 权限… / 退出应用」，窗口藏着时撤托盘项会先把窗口显示出来；菜单项 ID 带着应用 ID，点击由全应用唯一的监听按 ID 分发（Tauri 的菜单事件监听是全局的，ID 不带应用就会与主托盘的 `show`、`quit` 和其他应用互相串） | ✅ |

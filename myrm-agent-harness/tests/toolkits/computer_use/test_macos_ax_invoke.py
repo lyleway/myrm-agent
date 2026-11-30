@@ -2,7 +2,8 @@
 
 Covers:
 - invoke_ax_element: targeted invoke, unsupported actions, timeout, permission, the delivered action of every verb
-  (type and scroll are refused as unsupported), a launch the kernel refuses for its arguments' size
+  (type and scroll are refused as unsupported), a launch the kernel refuses for its arguments' size, and a string no
+  process can be given (NUL, lone surrogate) that is refused before any launch
 - the role and name the capture reported travel to the script, and its STALE and UNSUPPORTED answers are failures
   that prove nothing was delivered
 - ax_dispatch.invoke_element: the macOS route passes the app name and the element's identity to the script
@@ -88,6 +89,37 @@ class TestInvokeAxElement:
     def test_any_other_launch_failure_is_not_classified(self) -> None:
         with patch("subprocess.run", side_effect=OSError(errno.EMFILE, "Too many open files")), pytest.raises(OSError):
             invoke_ax_element("1", "click", **_SEND)
+
+    @pytest.mark.parametrize(
+        ("text", "name"),
+        [("hello", "a\x00b"), ("a\x00b", "x"), ("hello", "a\ud800b"), ("a\ud800b", "x")],
+        ids=["nul-in-name", "nul-in-text", "surrogate-in-name", "surrogate-in-text"],
+    )
+    def test_a_string_no_process_can_be_given_is_refused_before_the_script_runs(self, text: str, name: str) -> None:
+        # A NUL ends a C string and a lone surrogate has no bytes: Python refuses such a launch, so nothing reached
+        # the element and the caller's coordinate fallback may take over, as it does for arguments that are too long.
+        with patch("subprocess.run", return_value=_answer()) as mock_run:
+            result = invoke_ax_element("1", "fill", text, role="AXTextField", name=name)
+        assert result.failure is AxFailure.UNSUPPORTED
+        mock_run.assert_not_called()
+
+    def test_an_application_name_no_process_can_be_given_is_refused_too(self) -> None:
+        # The name enters the script text, which is itself an argument of the launch.
+        with patch("subprocess.run", return_value=_answer()) as mock_run:
+            result = invoke_ax_element("1", "click", app_name="a\x00b", **_SEND)
+        assert result.failure is AxFailure.UNSUPPORTED
+        mock_run.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "value",
+        ["日本語", "😀", "a\udc80b", 'say "hi" \\ done', "line\nbreak\ttab"],
+        ids=["cjk", "astral", "escaped-byte-surrogate", "quote-and-backslash", "line-break-and-tab"],
+    )
+    def test_every_other_string_still_reaches_the_script(self, value: str) -> None:
+        with patch("subprocess.run", return_value=_answer()) as mock_run:
+            result = invoke_ax_element("1", "fill", value, role="AXTextField", name=value)
+        assert result.success
+        assert mock_run.call_args[0][0][-3:] == [value, "AXTextField", value]
 
     def test_permission_error(self) -> None:
         mock_result = subprocess.CompletedProcess(

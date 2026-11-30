@@ -19,7 +19,7 @@
 mod accelerator;
 mod registry;
 pub mod shortcuts;
-mod tray;
+pub mod tray;
 
 use tauri::{AppHandle, Manager, Runtime, State, WebviewWindow};
 
