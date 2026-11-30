@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同名 PyPI 包）、`myrm-agent-server`（业务后端）、`myrm-agent-frontend`（Web UI）、`myrm-agent-desktop`（Tauri 桌面）、`myrm-agent-extension`（Chrome MV3 浏览器桥）。**运行时**经 `[tool.uv.sources]` 把同仓 `myrm-agent-harness/` 装为 editable path 依赖（`uv sync`，`dev/setup.sh` 同路径）（见 [scripts/_ARCH.md](scripts/_ARCH.md)）。仓库边界、三部署模式与启动序见 **[ARCHITECTURE.md](ARCHITECTURE.md)**；贡献流程见 **[CONTRIBUTING.md](CONTRIBUTING.md)**。桌面安装包发布于 [lyleway/myrm-agent Releases](https://github.com/lyleway/myrm-agent/releases)。
+MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同名 PyPI 包）、`myrm-agent-server`（业务后端）、`myrm-agent-frontend`（Web UI）、`myrm-agent-desktop`（Tauri 桌面）、`myrm-agent-extension`（Chrome MV3 浏览器桥）、`myrm-agent-relay`（自托管中继：桌面出站连接、手机经它访问）。**运行时**经 `[tool.uv.sources]` 把同仓 `myrm-agent-harness/` 装为 editable path 依赖（`uv sync`，`dev/setup.sh` 同路径）（见 [scripts/_ARCH.md](scripts/_ARCH.md)）。仓库边界、三部署模式与启动序见 **[ARCHITECTURE.md](ARCHITECTURE.md)**；贡献流程见 **[CONTRIBUTING.md](CONTRIBUTING.md)**。桌面安装包发布于 [lyleway/myrm-agent Releases](https://github.com/lyleway/myrm-agent/releases)。
 
 ## 根目录文件
 
@@ -30,6 +30,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 | `myrm-agent-frontend/` | 核心 | Next.js Web UI、设置与对话界面 | 本地 :3000 / 静态导出 · [\_ARCH.md](myrm-agent-frontend/_ARCH.md) |
 | `myrm-agent-desktop/` | 核心 | Tauri 壳 + server sidecar · [\_ARCH.md](myrm-agent-desktop/_ARCH.md) | GitHub Releases |
 | `myrm-agent-extension/` | 辅助 | Chrome MV3 浏览器 CDP 桥（WebSocket 客户端） | 开发者 unpacked / 未来商店 · [\_ARCH.md](myrm-agent-extension/_ARCH.md) |
+| `myrm-agent-relay/` | 辅助 | 自托管中继：桌面主动拨出的 WebSocket 与手机的 HTTP 请求在此对接，看不到 E2EE 正文 · [\_ARCH.md](myrm-agent-relay/_ARCH.md) | Docker（用户自备公网主机） |
 
 ## 模块依赖
 
@@ -43,6 +44,7 @@ MIT 开源仓库，包含 `myrm-agent-harness`（Agent 执行引擎框架，同�
 - [myrm-agent-frontend/_ARCH.md](myrm-agent-frontend/_ARCH.md)
 - [myrm-agent-desktop/_ARCH.md](myrm-agent-desktop/_ARCH.md)
 - [myrm-agent-extension/_ARCH.md](myrm-agent-extension/_ARCH.md)
+- [myrm-agent-relay/_ARCH.md](myrm-agent-relay/_ARCH.md)
 - [scripts/_ARCH.md](scripts/_ARCH.md)
 - [.github/_ARCH.md](.github/_ARCH.md)
 

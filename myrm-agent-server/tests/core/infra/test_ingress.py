@@ -5,8 +5,11 @@ import pytest
 from app.core.infra.ingress import (
     get_public_ingress_base_url,
     invalidate_public_ingress_cache,
+    resolve_mobile_link_base,
     resolve_public_link_base,
 )
+from app.remote_access.relay import LinkState, RelayManager
+from app.remote_access.relay.config import RelaySettings
 from app.remote_access.tunnel_manager import TunnelManager, TunnelState
 
 
@@ -23,6 +26,20 @@ def tunnel(monkeypatch: pytest.MonkeyPatch) -> TunnelManager:
     manager = TunnelManager()
     monkeypatch.setattr("app.remote_access.tunnel_manager.get_tunnel_manager", lambda: manager)
     return manager
+
+
+@pytest.fixture(autouse=True)
+def relay(monkeypatch: pytest.MonkeyPatch) -> RelayManager:
+    """A relay manager with no relay; tests that need a connected one set its settings and state."""
+    manager = RelayManager()
+    monkeypatch.setattr("app.remote_access.relay.manager._manager", manager)
+    return manager
+
+
+def _use_relay(manager: RelayManager, state: LinkState) -> str:
+    manager._settings = RelaySettings(base_url="https://relay.example.com", token="k" * 32, device_id="d" * 22, enabled=True)
+    manager._state = state
+    return f"https://relay.example.com/d/{'d' * 22}"
 
 
 @pytest.fixture
@@ -143,6 +160,51 @@ async def test_resolve_public_link_base_ignores_a_tunnel_without_a_live_address(
 ):
     tunnel._state = state
     tunnel._public_url = public_url
+    mock_settings.cp_public_ingress_url = "https://cp.example.com"
+
+    assert await resolve_public_link_base() == "https://cp.example.com"
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_prefers_a_connected_relay_over_tunnel_and_ingress(
+    relay, tunnel, mock_settings, mock_load_personal_settings
+):
+    link = _use_relay(relay, LinkState.CONNECTED)
+    tunnel._state = TunnelState.RUNNING
+    tunnel._public_url = "https://tunnel.example.com"
+    mock_settings.cp_public_ingress_url = "https://cp.example.com"
+
+    assert await resolve_mobile_link_base() == link
+    mock_load_personal_settings.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", [LinkState.OFF, LinkState.CONNECTING, LinkState.FAILED])
+async def test_resolve_mobile_link_base_ignores_a_relay_that_cannot_be_reached_right_now(
+    relay, tunnel, mock_settings, mock_load_personal_settings, state
+):
+    _use_relay(relay, state)
+    tunnel._state = TunnelState.RUNNING
+    tunnel._public_url = "https://tunnel.example.com"
+
+    assert await resolve_mobile_link_base() == "https://tunnel.example.com"
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_falls_back_like_the_public_base_without_a_relay(
+    mock_settings, mock_load_personal_settings
+):
+    mock_settings.cp_public_ingress_url = None
+    mock_load_personal_settings.return_value = {}
+
+    assert await resolve_mobile_link_base() == ""
+    assert await resolve_mobile_link_base(fallback="http://origin") == "http://origin"
+
+
+@pytest.mark.asyncio
+async def test_links_that_are_not_mobile_pages_never_point_at_the_relay(relay, mock_settings, mock_load_personal_settings):
+    """The relay serves only the mobile surface: a share or artifact link to it would open a refusal."""
+    _use_relay(relay, LinkState.CONNECTED)
     mock_settings.cp_public_ingress_url = "https://cp.example.com"
 
     assert await resolve_public_link_base() == "https://cp.example.com"

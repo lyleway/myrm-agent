@@ -60,12 +60,28 @@ class TestPrefixForms:
             ("bash -lc 'rm -rf /'", "rm -rf /"),
             ("sh -c 'rm -rf /'", "rm -rf /"),
             ("zsh -c 'rm -rf /'", "rm -rf /"),
+            # An option with its own value, or ``-c`` followed by more options, still hands the script on.
+            ("bash -o pipefail -c 'rm -rf ~'", "rm -rf ~"),
+            ("bash -c -l 'rm -rf ~'", "rm -rf ~"),
+            ("bash --rcfile rc -c 'rm -rf ~'", "rm -rf ~"),
+            ("bash -O extglob -c 'rm -rf ~'", "rm -rf ~"),
+            ("bash +o history -c 'rm -rf ~'", "rm -rf ~"),
         ],
     )
     def test_a_shell_script_or_eval_is_read_as_its_own_line(self, command: str, reading: str) -> None:
         assert reading in deny_readings(command)
 
-    @pytest.mark.parametrize("command", ["bash script.sh", "bash", "bash --version", "sh -s"])
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "bash script.sh",
+            "bash",
+            "bash --version",
+            "sh -s",
+            "bash -o pipefail script.sh",
+            "bash script.sh -c 'rm -rf ~'",
+        ],
+    )
     def test_a_shell_reading_a_file_is_not_read_as_one(self, command: str) -> None:
         """A ``-c`` script's text is readable; a file the shell reads is not, so nothing is vouched for."""
         assert deny_readings(command) == ()
@@ -80,6 +96,10 @@ class TestShellScript:
             (["sh", "-c", "rm -rf /"], 0, "rm -rf /"),
             (["/bin/bash", "-lc", "rm -rf /"], 0, "rm -rf /"),
             (["bash", "--noprofile", "-c", "rm -rf /"], 0, "rm -rf /"),
+            (["bash", "-eo", "pipefail", "-c", "rm -rf /"], 0, "rm -rf /"),
+            (["bash", "-co", "pipefail", "rm -rf /"], 0, "rm -rf /"),
+            (["bash", "-c", "--", "rm -rf /"], 0, "rm -rf /"),
+            (["bash", "-c", "-", "rm -rf /"], 0, "rm -rf /"),
             (["FOO=1", "sh", "-c", "rm -rf /"], 0, "rm -rf /"),
             (["eval", "--", "rm", "-rf", "/"], 0, "rm -rf /"),
             (["docker", "exec", "ctr", "sh", "-c", "rm -rf /"], 3, "rm -rf /"),
@@ -95,6 +115,9 @@ class TestShellScript:
             (["bash", "script.sh"], 0),
             (["sh", "-s"], 0),
             (["sh", "-c"], 0),
+            (["sh", "-c", "-o"], 0),
+            (["bash", "-e", "-", "-c", "rm -rf /"], 0),
+            (["bash", "script.sh", "-c", "rm -rf /"], 0),
             (["ls", "-la"], 0),
         ],
     )

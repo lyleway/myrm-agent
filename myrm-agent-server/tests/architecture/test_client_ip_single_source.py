@@ -13,7 +13,9 @@ _APP_ROOT = Path(__file__).resolve().parent.parent.parent / "app"
 _ADDRESS_HEADERS = frozenset({"x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip", "x-client-ip"})
 
 # trust_zone.py reads them to tell tunnel ingress from local dev proxying; it never picks an address a limit keys on.
-_ALLOWED_FILES = frozenset({"remote_access/trust_zone.py"})
+# relay/policy.py writes the one forwarding header on the loopback hop to this daemon's own WebUI, from the address the
+# relay reported (taken only when it parses as an IP); every forwarding header a phone sent is dropped there.
+_ALLOWED_FILES = frozenset({"remote_access/trust_zone.py", "remote_access/relay/policy.py"})
 
 
 def _files_naming_address_headers(root: Path) -> set[str]:
