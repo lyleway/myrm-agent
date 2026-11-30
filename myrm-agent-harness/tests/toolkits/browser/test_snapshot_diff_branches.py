@@ -1,10 +1,15 @@
-"""Tests for snapshot_diff.py uncovered branches: render_diff, fold threshold, reset, generate_diff."""
+"""Tests for snapshot_diff.py uncovered branches: render_diff, fold threshold, reset, diff text."""
 
 from __future__ import annotations
 
+import itertools
+import logging
 from dataclasses import dataclass
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
+import pytest
+
+from myrm_agent_harness.toolkits.browser.session import snapshot_diff
 from myrm_agent_harness.toolkits.browser.session.snapshot_diff import (
     _IDENTICAL_NOTICE,
     DiffOutput,
@@ -37,47 +42,79 @@ class TestSnapshotDiffEngine:
         engine.update_baseline("line1", {})
         assert engine.has_baseline()
 
-    def test_generate_diff_insert_delete(self) -> None:
+    def test_diff_text_insert_delete(self) -> None:
         engine = SnapshotDiffEngine()
         engine.update_baseline("line1\nline2\nline3", {})
-        result = engine.generate_diff("line1\nlineNew\nline3", {}, max_tokens=0, chars_per_token=4)
+        result = engine.compute_diff("line1\nlineNew\nline3", {}, max_tokens=0, chars_per_token=4).diff_text
         assert "+" in result or "-" in result
 
-    def test_generate_diff_replace(self) -> None:
+    def test_diff_text_replace(self) -> None:
         engine = SnapshotDiffEngine()
         engine.update_baseline("old_content", {})
-        result = engine.generate_diff("new_content", {}, max_tokens=0, chars_per_token=4)
+        result = engine.compute_diff("new_content", {}, max_tokens=0, chars_per_token=4).diff_text
         assert "+" in result
 
-    def test_generate_diff_no_change(self) -> None:
+    def test_diff_text_no_change(self) -> None:
         engine = SnapshotDiffEngine()
         engine.update_baseline("same\ncontent", {})
-        result = engine.generate_diff("same\ncontent", {}, max_tokens=0, chars_per_token=4)
+        result = engine.compute_diff("same\ncontent", {}, max_tokens=0, chars_per_token=4).diff_text
         assert "diff" in result.lower()
 
-    def test_generate_diff_fold_long_equal(self) -> None:
+    def test_diff_text_fold_long_equal(self) -> None:
         lines = "\n".join(f"line{i}" for i in range(20))
         engine = SnapshotDiffEngine()
         engine.update_baseline(lines, {})
         new_lines = "new_first\n" + "\n".join(f"line{i}" for i in range(1, 20))
-        result = engine.generate_diff(new_lines, {}, max_tokens=0, chars_per_token=4)
+        result = engine.compute_diff(new_lines, {}, max_tokens=0, chars_per_token=4).diff_text
         assert "unchanged" in result
 
-    def test_generate_diff_interactive_changes(self) -> None:
+    def test_diff_text_interactive_changes(self) -> None:
         engine = SnapshotDiffEngine()
         old_refs = {"e1": FakeRefInfo("button", "Submit"), "e2": FakeRefInfo("link", "Home")}
         engine.update_baseline("button Submit\nlink Home", old_refs)
         new_refs = {"e3": FakeRefInfo("button", "Submit"), "e4": FakeRefInfo("button", "New")}
-        result = engine.generate_diff("button Submit\nbutton New", new_refs, max_tokens=0, chars_per_token=4)
+        result = engine.compute_diff("button Submit\nbutton New", new_refs, max_tokens=0, chars_per_token=4).diff_text
         assert "New interactive" in result or "Removed interactive" in result
 
-    def test_generate_diff_unchanged_interactive(self) -> None:
+    def test_diff_text_unchanged_interactive(self) -> None:
         engine = SnapshotDiffEngine()
         old_refs = {"e1": FakeRefInfo("button", "OK")}
         engine.update_baseline("button OK", old_refs)
-        new_refs = {"e2": FakeRefInfo("button", "OK")}
-        result = engine.generate_diff("button OK\nnew line", new_refs, max_tokens=0, chars_per_token=4)
-        assert "Unchanged interactive" in result
+        result = engine.compute_diff("button OK\nnew line", old_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1" in result
+
+    def test_an_element_keeps_its_ref_when_its_label_changes(self) -> None:
+        # A container is labelled by its text, so the label changes with the text; the ref, and so the element, stays.
+        engine = SnapshotDiffEngine()
+        old_refs = {"e1": FakeRefInfo("main", "A"), "e2": FakeRefInfo("button", "Buy")}
+        engine.update_baseline("main A\nbutton Buy", old_refs)
+        new_refs = {"e1": FakeRefInfo("main", "B A"), "e2": FakeRefInfo("button", "Buy")}
+        result = engine.compute_diff("main B A\nbutton Buy", new_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1, e2" in result
+        assert "New interactive" not in result
+        assert "Removed interactive" not in result
+
+    def test_a_re_created_element_is_new_and_the_old_one_removed(self) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("button Buy", {"e1": FakeRefInfo("button", "Buy")})
+        new_refs = {"e9": FakeRefInfo("button", "Buy")}
+        result = engine.compute_diff("button Buy\nnew line", new_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert 'New interactive: e9 (button "Buy")' in result
+        assert 'Removed interactive: (button "Buy")' in result
+        assert "Unchanged interactive" not in result
+
+    def test_elements_sharing_role_and_name_are_told_apart(self) -> None:
+        engine = SnapshotDiffEngine()
+        old_refs = {"e1": FakeRefInfo("link", "Open"), "e2": FakeRefInfo("link", "Open")}
+        engine.update_baseline("link Open\nlink Open", old_refs)
+        identical = engine.compute_diff("link Open\nlink Open", old_refs, max_tokens=0, chars_per_token=4).diff_text
+        assert "Unchanged interactive: e1, e2" in identical
+        grown = {**old_refs, "e3": FakeRefInfo("link", "Open")}
+        result = engine.compute_diff(
+            "link Open\nlink Open\nlink Open", grown, max_tokens=0, chars_per_token=4
+        ).diff_text
+        assert 'New interactive: e3 (link "Open")' in result
+        assert "Unchanged interactive: e1, e2" in result
 
     def test_calculate_fold_threshold_zero_max_tokens(self) -> None:
         engine = SnapshotDiffEngine()
@@ -108,16 +145,17 @@ class TestSnapshotDiffEngine:
         assert "--- Snapshot diff ---" in output.diff_text
         assert output.tokens_saved > 0
 
-    def test_compute_diff_normalized_identical_fast_path(self) -> None:
-        baseline_tree = "\n".join(f'  e{i}: [button] "Item {i}"' for i in range(25))
-        current_tree = "\n".join(f'  e{i + 50}: [button] "Item {i}"' for i in range(25))
+    def test_compute_diff_re_created_elements_are_changes_not_identical(self) -> None:
+        # A ref is the browser's own handle, so the same element keeps it: a new ref means a new element, and the
+        # model must be handed it (here every line changed, so the whole tree is returned).
+        baseline_tree = "\n".join(f'  - button "Item {i}" [ref=e{i}]' for i in range(25))
+        current_tree = "\n".join(f'  - button "Item {i}" [ref=e{i + 50}]' for i in range(25))
         engine = SnapshotDiffEngine()
         engine.update_baseline(baseline_tree, {})
         output = engine.compute_diff(current_tree, {}, max_tokens=0, chars_per_token=4)
-        assert output.is_identical is True
-        assert _IDENTICAL_NOTICE in output.diff_text
-        assert "--- Snapshot diff ---" in output.diff_text
-        assert output.tokens_saved > 0
+        assert output.is_identical is False
+        assert output.is_fallback_full is True
+        assert output.diff_text == current_tree
 
     def test_compute_diff_adaptive_fallback_large_page(self) -> None:
         baseline_lines = [f"line_{i}_content" for i in range(20)]
@@ -199,7 +237,7 @@ class TestSnapshotDiffEngine:
             engine._normalize_line(f"line_{i}")
         assert len(engine._normalization_cache) <= 2048
 
-    def test_generate_diff_pure_deletion(self) -> None:
+    def test_diff_text_pure_deletion(self) -> None:
         engine = SnapshotDiffEngine()
         baseline = "\n".join(f"line_{i}" for i in range(15))
         # Keep first 10 lines, remove last 5 (pure deletion)
@@ -248,3 +286,51 @@ class TestSnapshotDiffEngine:
         assert "Save Changes Immediately" in output.diff_text
         assert output.additions == 1
         assert output.removals == 1
+
+    def test_lines_that_differ_only_past_the_comparison_limit_read_as_unchanged(self) -> None:
+        engine = SnapshotDiffEngine()
+        refs = {"e1": FakeRefInfo("button", "Go"), "e2": FakeRefInfo("link", "Home")}
+        long_line = '- button "Go" [ref=e1] ' + "x" * 600
+        short_line = '- link "Home" [ref=e2]'
+        engine.update_baseline(f"{long_line}tail-a\n{short_line}", refs)
+
+        output = engine.compute_diff(f"{long_line}tail-b\n{short_line}", refs, max_tokens=0, chars_per_token=4)
+
+        assert output.is_identical
+        assert output.unchanged == 2
+        assert output.diff_text.splitlines() == [
+            "--- Snapshot diff ---",
+            _IDENTICAL_NOTICE,
+            "--- Unchanged interactive: e1, e2 ---",
+        ]
+
+    def test_an_identical_snapshot_without_refs_lists_no_interactive_elements(self) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("line1\nline2", {})
+
+        output = engine.compute_diff("line1\nline2", {}, max_tokens=0, chars_per_token=4)
+
+        assert output.diff_text.splitlines() == ["--- Snapshot diff ---", _IDENTICAL_NOTICE]
+
+    def test_a_slow_diff_is_logged_with_its_size(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("a\nb\nc", {})
+        ticks = itertools.count(0.0, 1.0)
+        monkeypatch.setattr(snapshot_diff, "time", SimpleNamespace(time=lambda: next(ticks)))
+
+        with caplog.at_level(logging.WARNING, logger=snapshot_diff.logger.name):
+            output = engine.compute_diff("a\nX\nc", {}, max_tokens=0, chars_per_token=4)
+
+        assert output.additions == 1
+        assert "Diff generation slow: 1000.00ms for 3 lines (+1 -1)" in caplog.text
+
+    def test_a_fast_diff_is_not_logged(self, caplog: pytest.LogCaptureFixture) -> None:
+        engine = SnapshotDiffEngine()
+        engine.update_baseline("a\nb\nc", {})
+
+        with caplog.at_level(logging.WARNING, logger=snapshot_diff.logger.name):
+            engine.compute_diff("a\nX\nc", {}, max_tokens=0, chars_per_token=4)
+
+        assert caplog.records == []

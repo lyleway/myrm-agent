@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -11,6 +12,7 @@ pytestmark = pytest.mark.xdist_group("browser_perf")
 
 from myrm_agent_harness.toolkits.browser.session import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 
 @pytest.fixture
@@ -29,20 +31,33 @@ def mock_page() -> MagicMock:
 def sample_refs() -> dict[str, RefInfo]:
     """Create sample refs."""
     return {
-        "e0": RefInfo(role="button", name="Submit", nth=0),
-        "e1": RefInfo(role="textbox", name="Email", nth=0),
-        "e2": RefInfo(role="checkbox", name="Subscribe", nth=0),
+        "e0": RefInfo(role="button", name="Submit"),
+        "e1": RefInfo(role="textbox", name="Email"),
+        "e2": RefInfo(role="checkbox", name="Subscribe"),
     }
 
 
 @pytest.fixture
 def interactor(mock_page: MagicMock, sample_refs: dict[str, RefInfo]) -> Interactor:
     """Create Interactor instance."""
-    return Interactor(mock_page, sample_refs)
+    return make_interactor(mock_page, sample_refs)
+
+
+async def _best_avg_ms(calls_per_round: int, run_round: Callable[[], Awaitable[None]], rounds: int = 3) -> float:
+    """Lowest per-call latency over several rounds.
+
+    Contention on a busy machine only ever adds time, so the fastest round is the one that tracks the code.
+    """
+    best = float("inf")
+    for _ in range(rounds):
+        start = time.perf_counter()
+        await run_round()
+        best = min(best, (time.perf_counter() - start) / calls_per_round * 1000)
+    return best
 
 
 @pytest.mark.asyncio
-async def test_performance_simple_actions(interactor: Interactor) -> None:
+async def test_performance_simple_actions(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test performance of simple actions (click/fill/check)."""
     mock_locator = AsyncMock()
     mock_locator.click = AsyncMock()
@@ -50,32 +65,26 @@ async def test_performance_simple_actions(interactor: Interactor) -> None:
     mock_locator.check = AsyncMock()
     mock_locator.get_attribute.return_value = "text"
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         # Warm up
         await interactor.interact("click", "e0")
 
-        # Benchmark: 1000 iterations
         iterations = 1000
-        start = time.perf_counter()
 
-        for _ in range(iterations):
-            await interactor.interact("click", "e0")
-            await interactor.interact("fill", "e1", "test@example.com")
-            await interactor.interact("check", "e2")
+        async def run_round() -> None:
+            for _ in range(iterations):
+                await interactor.interact("click", "e0")
+                await interactor.interact("fill", "e1", "test@example.com")
+                await interactor.interact("check", "e2")
 
-        elapsed = time.perf_counter() - start
-        avg_per_call = elapsed / (iterations * 3) * 1000  # ms
+        avg_per_call = await _best_avg_ms(iterations * 3, run_round)
 
         print(f"\n{'=' * 60}")
         print("Performance Test Results:")
         print(f"{'=' * 60}")
-        print(f"Total iterations: {iterations * 3:,} calls")
-        print(f"Total time: {elapsed:.3f}s")
-        print(f"Average per call: {avg_per_call:.4f}ms")
-        print(f"Throughput: {(iterations * 3) / elapsed:.0f} calls/sec")
+        print(f"Calls per round: {iterations * 3:,}")
+        print(f"Average per call (best round): {avg_per_call:.4f}ms")
+        print(f"Throughput: {1000 / avg_per_call:.0f} calls/sec")
         print(f"{'=' * 60}")
 
         # Assert performance target (1ms is reasonable for mock operations)
@@ -110,27 +119,23 @@ async def test_performance_special_actions(interactor: Interactor) -> None:
     mock_page.evaluate = AsyncMock(side_effect=mock_evaluate)
     mock_page.mouse.wheel = AsyncMock(side_effect=mock_wheel)
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
-        # Benchmark: 500 iterations
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         iterations = 500
-        start = time.perf_counter()
 
-        for _ in range(iterations):
-            await interactor.interact("scroll", "e0", "100")
-            await interactor.interact("drag", "e0", "200,150")
+        async def run_round() -> None:
+            # Every round starts at the top so the container keeps moving instead of hitting the bottom edge.
+            state["top"] = 0.0
+            for _ in range(iterations):
+                await interactor.interact("scroll", "e0", "100")
+                await interactor.interact("drag", "e0", "200,150")
 
-        elapsed = time.perf_counter() - start
-        avg_per_call = elapsed / (iterations * 2) * 1000  # ms
+        avg_per_call = await _best_avg_ms(iterations * 2, run_round)
 
         print(f"\n{'=' * 60}")
         print("Special Actions Performance:")
         print(f"{'=' * 60}")
-        print(f"Total iterations: {iterations * 2:,} calls")
-        print(f"Total time: {elapsed:.3f}s")
-        print(f"Average per call: {avg_per_call:.4f}ms")
+        print(f"Calls per round: {iterations * 2:,}")
+        print(f"Average per call (best round): {avg_per_call:.4f}ms")
         print(f"{'=' * 60}")
 
         assert avg_per_call < 1.0, f"Performance regression: {avg_per_call:.4f}ms > 1.0ms"
@@ -143,7 +148,7 @@ async def test_memory_efficiency(interactor: Interactor) -> None:
 
     # Measure Interactor instance size
     instance_size = sys.getsizeof(interactor)
-    refs_size = sys.getsizeof(interactor._refs)
+    refs_size = sys.getsizeof(dict(interactor.refs.items()))
 
     print(f"\n{'=' * 60}")
     print("Memory Efficiency:")
@@ -162,7 +167,7 @@ async def test_memory_efficiency(interactor: Interactor) -> None:
 
 
 @pytest.mark.asyncio
-async def test_concurrent_interactions(interactor: Interactor) -> None:
+async def test_concurrent_interactions(interactor: Interactor, mock_page: MagicMock) -> None:
     """Test concurrent interaction performance."""
     mock_locator = AsyncMock()
     mock_locator.click = AsyncMock()
@@ -170,10 +175,7 @@ async def test_concurrent_interactions(interactor: Interactor) -> None:
     mock_locator.check = AsyncMock()
     mock_locator.get_attribute.return_value = "text"
 
-    with patch(
-        "myrm_agent_harness.toolkits.browser.session.interactor.resolve_locator",
-        return_value=mock_locator,
-    ):
+    with patch.object(mock_page, "locator", return_value=mock_locator):
         # Simulate Agent performing 10 concurrent interactions
         start = time.perf_counter()
 

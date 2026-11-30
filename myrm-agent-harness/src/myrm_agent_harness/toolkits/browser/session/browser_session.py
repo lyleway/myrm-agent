@@ -300,7 +300,6 @@ class BrowserSession(
         selector: str = "",
         max_tokens: int = 0,
         diff: bool = True,
-        cursor_interactive: bool = True,
         include_iframes: bool = True,
         max_depth: int | None = None,
         include_bbox: bool = False,
@@ -325,7 +324,6 @@ class BrowserSession(
             selector=selector,
             max_tokens=max_tokens,
             diff=diff,
-            cursor_interactive=cursor_interactive,
             include_iframes=include_iframes,
             max_depth=max_depth,
             include_bbox=include_bbox,
@@ -337,7 +335,13 @@ class BrowserSession(
         current_url = page.url
 
         self._tab_controller.update_snapshot_url(tab_id, current_url)
-        interactor.update_refs(result.refs, last_snapshot_url=current_url)
+        interactor.refs.merge(
+            result.refs,
+            blocked=result.blocked,
+            document=result.document,
+            reach=result.reach,
+            url=current_url,
+        )
 
         if publish_inspector_view:
             await self._publish_inspector_view(snapshot_result=result)
@@ -356,13 +360,13 @@ class BrowserSession(
         """Get RefInfo for a given ref_id."""
         if self._interactor is None:
             return None
-        return self._interactor._refs.get(ref_id)
+        return self._interactor.refs.get(ref_id)
 
     def get_all_refs(self) -> MappingProxyType[str, RefInfo]:
-        """Get all RefInfo mappings from last snapshot."""
+        """Get the RefInfo of every ref the snapshots of the current document handed out."""
         if self._interactor is None:
             return MappingProxyType({})
-        return MappingProxyType(self._interactor._refs)
+        return self._interactor.refs.view()
 
     def get_session_hash(self, domain: str) -> str | None:
         """Get cached session hash for a domain.

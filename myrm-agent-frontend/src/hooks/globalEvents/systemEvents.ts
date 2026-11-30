@@ -1,16 +1,15 @@
 /**
  * [INPUT]
  * - @/services/backgroundTasksRefresh (POS: 后台任务列表刷新通知)
- * - ./memoryOperationToasts / locatorHealedToast / kanbanTaskToast / reauthToasts / subsumptionUndoToast / systemNotificationToast (POS: 各事件的 toast)
+ * - ./memoryOperationToasts / kanbanTaskToast / reauthToasts / subsumptionUndoToast / systemNotificationToast (POS: 各事件的 toast)
  *
  * [OUTPUT]
- * - systemEventHandlers: 空闲状态 / 运行摘要 / 系统通知 / 记忆 / 定位器自愈 / 重新授权 / 看板事件的处理器表
+ * - systemEventHandlers: 空闲状态 / 运行摘要 / 系统通知 / 记忆 / 重新授权 / 看板事件的处理器表
  *
  * [POS]
  * 全局事件中与后台运行状态相关的部分：把事件转给订阅它的页面，并在需要时提示用户。
  */
 import { showKanbanTaskToast } from '@/hooks/globalEvents/kanbanTaskToast';
-import { showLocatorHealedToast } from '@/hooks/globalEvents/locatorHealedToast';
 import { showMemoryOperationToasts } from '@/hooks/globalEvents/memoryOperationToasts';
 import { showMcpAuthRequiredToast, showOAuthReauthRequiredToast } from '@/hooks/globalEvents/reauthToasts';
 import { showSubsumptionUndoToast } from '@/hooks/globalEvents/subsumptionUndoToast';
@@ -77,11 +76,6 @@ const handleMemoryOperation: GlobalEventHandler = (payload, { t, router }) => {
   window.dispatchEvent(new CustomEvent(payload.type, { detail: payload.data }));
 };
 
-const handleLocatorHealed: GlobalEventHandler = (payload, { t }) => {
-  showLocatorHealedToast(payload.data, { t });
-  window.dispatchEvent(new CustomEvent(payload.type, { detail: payload.data }));
-};
-
 const handleMcpAuthRequired: GlobalEventHandler = (payload, { t, router, pushToast, notifyIfLeader }) => {
   showMcpAuthRequiredToast(payload.data, { t, router, toast: pushToast, notifyIfLeader });
 };
@@ -100,7 +94,6 @@ export const systemEventHandlers: Record<string, GlobalEventHandler> = {
   run_digest_updated: handleRunDigestUpdated,
   system_notification: handleSystemNotification,
   memory_operation: handleMemoryOperation,
-  locator_healed: handleLocatorHealed,
   mcp_auth_required: handleMcpAuthRequired,
   oauth_reauth_required: handleOAuthReauthRequired,
   kanban_task_updated: handleKanbanTaskUpdated,

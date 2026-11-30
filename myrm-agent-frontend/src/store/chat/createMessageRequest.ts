@@ -4,6 +4,8 @@
  * ./modelSelection (POS: Model slot resolution)
  * ./mentionReferences (POS: Mention reference rules)
  * ./requestInstructions (POS: The client's share of user_instructions)
+ * ./agentConfigRequest (POS: The agent_config request field, shared with approval resume)
+ * ./agentTurnBuild (POS: The build part of an agent turn's request, kept for the approval resume of the turn)
  *
  * [OUTPUT]
  * resolveEffectiveAgentId: Resolve the agent identity used for chat memory bindings.
@@ -29,16 +31,16 @@ import { useScopedArtifactStore } from '../useScopedArtifactStore';
 import useAuthStore from '../useAuthStore';
 import useRetrievalStore from '../useRetrievalStore';
 import useQuoteStore from '../useQuoteStore';
-import { resolveKanbanDefaultBoardIdForRequest } from '@/lib/kanban/kanbanChatBoard';
 import { createAISearchStream } from '@/services/chat';
 import { getBrowserTimezone } from '@/lib/utils/messageUtils';
 import { getClientLocale, resolveBackendLocale } from '@/lib/utils/locale';
 import { getCurrentTimestamp } from '@/lib/utils/timeUtils';
 import { normalizeMCPServiceConfigs } from '@/lib/utils/mcp-config';
 import { consumeMigrationReadinessAnchorForAgent, peekMigrationBoundProjectId } from '@/lib/migrationChatHandoff';
+import { buildAgentConfigRequest } from './agentConfigRequest';
+import { rememberAgentTurnBuild } from './agentTurnBuild';
 import type { ChatActionsState } from './chatActions';
 import { consentsToShareChat } from './externalHistoryConsent';
-import { resolveKanbanProjectScope } from './kanbanProjectScope';
 import { buildMentionPayload } from './mentionReferences';
 import { buildClientInstructions } from './requestInstructions';
 import {
@@ -95,6 +97,7 @@ export const createMessageRequest = async (
 
   const isAgentMode = actionMode === 'agent';
   const isStreamingMode = actionMode === 'agent' || actionMode === 'fast';
+  const agentConfigRequest = isAgentMode ? buildAgentConfigRequest(agentConfig, currentBuiltinTools) : null;
 
   const normalizedMCPConfigs = normalizeMCPServiceConfigs(mcpConfigs);
   const enabledMCPConfigs = agentConfig
@@ -132,8 +135,6 @@ export const createMessageRequest = async (
     configStore.personalSettings?.reasoningDisplayMode ?? configStore.reasoningDisplayMode ?? 'collapsed';
 
   const migrationBoundProjectId = peekMigrationBoundProjectId();
-  const kanbanProjectScope = resolveKanbanProjectScope(migrationBoundProjectId);
-  const kanbanDefaultBoardId = resolveKanbanDefaultBoardIdForRequest(currentBuiltinTools, kanbanProjectScope);
   const migrationReadinessAnchor = effectiveAgentId ? consumeMigrationReadinessAnchorForAgent(effectiveAgentId) : null;
 
   const activeMoaPresetId = useChatStore.getState().activeMoaPresetId;
@@ -229,19 +230,10 @@ export const createMessageRequest = async (
     ...(isAgentMode && {
       enable_advanced_retrieval: useRetrievalStore.getState().enableAdvancedRetrieval ?? false,
     }),
-    ...(isAgentMode && {
+    ...(agentConfigRequest && {
       agent_config: {
-        skill_ids: agentConfig?.selectedSkillIds ?? [],
-        // The saved prompt is read by the server; only a rewrite made in this chat travels with the request.
-        ...(agentConfig?.systemPromptEdited && { system_prompt: agentConfig.systemPrompt }),
-        skill_configs: agentConfig?.skillConfigs,
-        enabled_builtin_tools: currentBuiltinTools,
-        browser_source: agentConfig?.browserSource,
-        dialog_policy: agentConfig?.dialogPolicy,
-        session_recording: agentConfig?.sessionRecording,
-        auto_restore_domains: agentConfig?.autoRestoreDomains ?? [],
+        ...agentConfigRequest,
         orchestration_mode: state.isWorkflowMode ? 'orchestrated' : (agentConfig?.orchestrationMode ?? 'standard'),
-        ...(kanbanDefaultBoardId && { kanban_default_board_id: kanbanDefaultBoardId }),
       },
     }),
     ...(isAgentMode &&
@@ -352,6 +344,8 @@ export const createMessageRequest = async (
     });
     quoteState.clearQuote();
   }
+
+  rememberAgentTurnBuild(requestBody);
 
   const response = await createAISearchStream(requestBody, abortController || undefined);
   return response;

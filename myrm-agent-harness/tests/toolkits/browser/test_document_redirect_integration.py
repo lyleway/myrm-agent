@@ -1,6 +1,6 @@
 """Real-Chromium proof that document navigations keep browser semantics next to the page scripts of a pooled context.
 
-A pooled context registers the DOM enhancer as an init script, which puts patchright's document pipeline between the
+A pooled context registers the SPA tracker as an init script, which puts patchright's document pipeline between the
 server and the page. The pipeline must leave the browser's own handling intact: a redirect changes the page URL and
 origin and stays visible to the SSRF checks, and no document is requested twice (a form POST would be submitted
 twice), however long the answer takes and even when it never comes. Each scenario counts what reached the server.
@@ -30,7 +30,7 @@ pytestmark = [
     pytest.mark.skipif(not chromium_available(), reason="Chromium not available"),
 ]
 
-_ENHANCER_PRESENT = "window.__myrm_enhancer_initialized === true"
+_TRACKER_PRESENT = "window.__myrm_spa_tracker_initialized === true"
 _MAIN_WORLD = {"isolated_context": False}
 
 
@@ -191,14 +191,14 @@ async def test_attachment_download_still_works_with_a_single_request() -> None:
         assert site.hits == [("GET", "/file")]
 
 
-async def test_html_documents_still_receive_the_dom_enhancer() -> None:
+async def test_html_documents_still_receive_the_spa_tracker() -> None:
     plain_html = Reply(
         body=b"<!DOCTYPE html><html><head><title>t</title></head><body>x</body></html>", content_type=HTML
     )
     with serve({"/start": redirect("/page"), "/page": plain_html}) as site:
         async with _tab(site) as tab:
             await tab.goto(site.url("/start"))
-            assert await tab.evaluate(_ENHANCER_PRESENT, **_MAIN_WORLD) is True
+            assert await tab.evaluate(_TRACKER_PRESENT, **_MAIN_WORLD) is True
 
 
 async def test_compressed_responses_are_delivered_intact() -> None:
@@ -213,4 +213,4 @@ async def test_compressed_responses_are_delivered_intact() -> None:
             assert await tab.inner_text("body") == "plain words"
             await tab.goto(site.url("/html"))
             assert await tab.inner_text("body") == "zipped page"
-            assert await tab.evaluate(_ENHANCER_PRESENT, **_MAIN_WORLD) is True
+            assert await tab.evaluate(_TRACKER_PRESENT, **_MAIN_WORLD) is True

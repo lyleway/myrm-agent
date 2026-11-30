@@ -10,17 +10,18 @@ import pytest
 from myrm_agent_harness.toolkits.browser.exceptions import RefNotFoundError
 from myrm_agent_harness.toolkits.browser.session.interactor import Interactor
 from myrm_agent_harness.toolkits.browser.snapshot import RefInfo
+from tests.toolkits.browser._interactor_factory import make_interactor
 
 
 @pytest.fixture
 def refs_map() -> dict[str, RefInfo]:
     """Sample refs with various roles and names."""
     return {
-        "e0": RefInfo(role="button", name="Submit", nth=None, bbox={}, position=""),
-        "e1": RefInfo(role="button", name="Cancel", nth=None, bbox={}, position=""),
-        "e2": RefInfo(role="textbox", name="Username", nth=None, bbox={}, position=""),
-        "e3": RefInfo(role="textbox", name="Password", nth=None, bbox={}, position=""),
-        "e4": RefInfo(role="link", name="Forgot password", nth=None, bbox={}, position=""),
+        "e0": RefInfo(role="button", name="Submit", bbox={}, position=""),
+        "e1": RefInfo(role="button", name="Cancel", bbox={}, position=""),
+        "e2": RefInfo(role="textbox", name="Username", bbox={}, position=""),
+        "e3": RefInfo(role="textbox", name="Password", bbox={}, position=""),
+        "e4": RefInfo(role="link", name="Forgot password", bbox={}, position=""),
     }
 
 
@@ -33,7 +34,7 @@ def mock_page() -> Any:
 @pytest.fixture
 def interactor(mock_page: Any, refs_map: dict[str, RefInfo]) -> Interactor:
     """Create Interactor with mocked page and refs."""
-    return Interactor(mock_page, refs_map, last_snapshot_url=None)
+    return make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
 
 @pytest.mark.asyncio
@@ -65,15 +66,15 @@ async def test_get_context_refs(interactor: Interactor, refs_map: dict[str, RefI
 async def test_smart_sampling_prioritizes_named_refs(mock_page: Any) -> None:
     """Test context refs prioritize elements with names over empty names."""
     refs = {
-        "e0": RefInfo(role="button", name="", nth=None, bbox={}, position=""),
-        "e1": RefInfo(role="button", name="", nth=None, bbox={}, position=""),
-        "e2": RefInfo(role="button", name="", nth=None, bbox={}, position=""),
-        "e3": RefInfo(role="button", name="Submit", nth=None, bbox={}, position=""),
-        "e4": RefInfo(role="button", name="Cancel", nth=None, bbox={}, position=""),
-        "e5": RefInfo(role="link", name="", nth=None, bbox={}, position=""),
-        "e6": RefInfo(role="link", name="Home", nth=None, bbox={}, position=""),
+        "e0": RefInfo(role="button", name="", bbox={}, position=""),
+        "e1": RefInfo(role="button", name="", bbox={}, position=""),
+        "e2": RefInfo(role="button", name="", bbox={}, position=""),
+        "e3": RefInfo(role="button", name="Submit", bbox={}, position=""),
+        "e4": RefInfo(role="button", name="Cancel", bbox={}, position=""),
+        "e5": RefInfo(role="link", name="", bbox={}, position=""),
+        "e6": RefInfo(role="link", name="Home", bbox={}, position=""),
     }
-    interactor = Interactor(mock_page, refs, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs, last_snapshot_url=None)
 
     context = interactor._get_context_refs(max_total=6)
 
@@ -120,7 +121,7 @@ async def test_ref_not_found_context_refs_included(interactor: Interactor, refs_
 @pytest.mark.asyncio
 async def test_ref_not_found_empty_refs(mock_page: Any) -> None:
     """Test RefNotFoundError when no refs exist at all."""
-    empty_interactor = Interactor(mock_page, {}, last_snapshot_url=None)
+    empty_interactor = make_interactor(mock_page, {}, last_snapshot_url=None)
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await empty_interactor.interact("click", "nonexistent")
@@ -152,9 +153,9 @@ async def test_context_refs_max_total_early_return(mock_page: Any) -> None:
     """Test context refs early return when approaching max_total."""
     refs = {}
     for i in range(20):
-        refs[f"e{i}"] = RefInfo(role=f"role{i}", name=f"Name{i}", nth=None, bbox={}, position="")
+        refs[f"e{i}"] = RefInfo(role=f"role{i}", name=f"Name{i}", bbox={}, position="")
 
-    interactor = Interactor(mock_page, refs)
+    interactor = make_interactor(mock_page, refs)
 
     context = interactor._get_context_refs(max_total=3)
 
@@ -166,9 +167,9 @@ async def test_context_refs_max_total_early_return(mock_page: Any) -> None:
 async def test_ref_not_found_url_change_detection(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test RefNotFoundError detects page navigation and provides smart suggestions."""
     mock_page.url = "https://example.com/login"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/login")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/login")
 
     mock_page.url = "https://example.com/dashboard"
 
@@ -186,9 +187,9 @@ async def test_ref_not_found_url_change_detection(mock_page: Any, refs_map: dict
 async def test_ref_not_found_url_unchanged(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test RefNotFoundError suggests dynamic content when URL unchanged."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/page")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/page")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -205,7 +206,7 @@ async def test_ref_not_found_url_unchanged(mock_page: Any, refs_map: dict[str, R
 async def test_ref_not_found_no_url_history(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test RefNotFoundError falls back to generic suggestion when no URL history."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -218,37 +219,27 @@ async def test_ref_not_found_no_url_history(mock_page: Any, refs_map: dict[str, 
 
 
 @pytest.mark.asyncio
-async def test_update_refs_captures_url(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
-    """Test update_refs captures snapshot URL for later diagnosis."""
+async def test_the_table_remembers_the_url_of_the_latest_snapshot(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
+    """The URL of the latest snapshot is what a later failure is compared against."""
     mock_page.url = "https://example.com/initial"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    assert interactor._last_snapshot_url is None
+    assert interactor.refs.last_snapshot_url is None
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/snapshot1")
-    assert interactor._last_snapshot_url == "https://example.com/snapshot1"
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/snapshot1")
+    assert interactor.refs.last_snapshot_url == "https://example.com/snapshot1"
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/snapshot2")
-    assert interactor._last_snapshot_url == "https://example.com/snapshot2"
-
-
-@pytest.mark.asyncio
-async def test_update_refs_without_url_preserves_state(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
-    """Test update_refs preserves last_snapshot_url when not provided."""
-    mock_page.url = "https://example.com/current"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url="https://example.com/preserved")
-
-    interactor.update_refs(refs_map)
-    assert interactor._last_snapshot_url == "https://example.com/preserved"
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/snapshot2")
+    assert interactor.refs.last_snapshot_url == "https://example.com/snapshot2"
 
 
 @pytest.mark.asyncio
 async def test_url_normalization_trailing_slash(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test URL normalization treats trailing slash as same page."""
     mock_page.url = "https://example.com/page/"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/page")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/page")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -263,9 +254,9 @@ async def test_url_normalization_trailing_slash(mock_page: Any, refs_map: dict[s
 async def test_url_change_hash_only(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test hash-only changes are classified as anchor scrolling."""
     mock_page.url = "https://example.com/page#section2"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/page#section1")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/page#section1")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -280,9 +271,9 @@ async def test_url_change_hash_only(mock_page: Any, refs_map: dict[str, RefInfo]
 async def test_url_change_query_params(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test query parameter changes are classified correctly."""
     mock_page.url = "https://example.com/search?page=2"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/search?page=1")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/search?page=1")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -297,9 +288,9 @@ async def test_url_change_query_params(mock_page: Any, refs_map: dict[str, RefIn
 async def test_url_normalization_case_insensitive_scheme_host(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test URL normalization is case-insensitive for scheme and host."""
     mock_page.url = "HTTPS://EXAMPLE.COM/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/page")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/page")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -312,9 +303,9 @@ async def test_url_normalization_case_insensitive_scheme_host(mock_page: Any, re
 async def test_url_change_path_navigation(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test path changes are classified as full navigation."""
     mock_page.url = "https://example.com/dashboard/settings"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
-    interactor.update_refs(refs_map, last_snapshot_url="https://example.com/dashboard")
+    interactor.refs.merge(refs_map, blocked={}, document="doc", reach=None, url="https://example.com/dashboard")
 
     with pytest.raises(RefNotFoundError) as exc_info:
         await interactor.interact("click", "e99")
@@ -384,7 +375,7 @@ def test_classify_url_change_identical_fast_path() -> None:
 async def test_metrics_failure_rate_calculation(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test failure rate is calculated correctly."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     assert interactor.metrics.failure_rate == 0.0
 
@@ -411,7 +402,7 @@ async def test_metrics_failure_rate_calculation(mock_page: Any, refs_map: dict[s
 async def test_metrics_top_failed_refs(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test top_failed_refs returns sorted list."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     with pytest.raises(RefNotFoundError):
         await interactor.interact("click", "e99")
@@ -432,7 +423,7 @@ async def test_metrics_top_failed_refs(mock_page: Any, refs_map: dict[str, RefIn
 async def test_metrics_failure_by_action(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test failure_by_action tracks failures per action type."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     with pytest.raises(RefNotFoundError):
         await interactor.interact("click", "e99")
@@ -455,7 +446,7 @@ async def test_metrics_recent_failure_rate(mock_page: Any, refs_map: dict[str, R
 
     mock_page.url = "https://example.com/page"
     mock_page.locator.return_value.click = AsyncMock()
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     assert interactor.metrics.recent_failure_rate == 0.0
 
@@ -483,7 +474,7 @@ async def test_metrics_recent_failure_rate(mock_page: Any, refs_map: dict[str, R
 async def test_metrics_cache_invalidation(mock_page: Any, refs_map: dict[str, RefInfo]) -> None:
     """Test top_failed_refs cache is invalidated on new failures."""
     mock_page.url = "https://example.com/page"
-    interactor = Interactor(mock_page, refs_map, last_snapshot_url=None)
+    interactor = make_interactor(mock_page, refs_map, last_snapshot_url=None)
 
     with pytest.raises(RefNotFoundError):
         await interactor.interact("click", "e99")

@@ -13,19 +13,26 @@
 [OUTPUT]
 - ActivePageSource: the one thing the guards need from a session, its active page (any session mixin host provides it)
 - ScriptApprovalRequiredError: a script's step needs a person's approval, which a script cannot ask for
+- BatchApprovalRequiredError: a step that follows others in a batch needs a person's approval, which it cannot ask for
+- following_earlier_steps: marks the gate calls made inside as steps that follow others of the same tool call
 - enforce_semantic_interaction_guard: Gate click/dblclick on high-risk ARIA refs
 - enforce_js_eval_guard: Gate mutating browser_manage evaluate expressions
 
 [POS]
 Single HITL approval path for browser_interact_tool, browser_execute_script
-(session.interact / session.evaluate), and browser_manage evaluate — prevents guard bypass. Inside a script the
-path cannot ask: an interrupt would unwind the script, and resuming would run its earlier steps again. A high-risk
-step there is refused with `ScriptApprovalRequiredError`, which stops the script.
+(session.interact / session.evaluate), and browser_manage evaluate — prevents guard bypass. Resuming an approval
+runs the interrupted tool call again from its first line, so the path may ask only where nothing has run yet in that
+call. Inside a script it cannot ask: an interrupt would unwind the script, and resuming would run its earlier steps
+again. A high-risk step there is refused with `ScriptApprovalRequiredError`, which stops the script. A step that
+follows others of a batch is refused the same way with `BatchApprovalRequiredError`, which the batch turns into a
+notice; only the first step of a batch may ask.
 """
 
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Protocol
 
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserError
@@ -37,11 +44,15 @@ from myrm_agent_harness.toolkits.browser.tools._semantic_risk import (
 from myrm_agent_harness.utils.runtime.user_control import in_plan
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from patchright.async_api import Page
 
     from myrm_agent_harness.toolkits.browser.snapshot.aria_types import RefInfo
 
 logger = logging.getLogger(__name__)
+
+_after_earlier_steps: ContextVar[bool] = ContextVar("browser_hitl_after_earlier_steps", default=False)
 
 
 class ActivePageSource(Protocol):
@@ -67,6 +78,33 @@ class ScriptApprovalRequiredError(BrowserError):
         )
 
 
+class BatchApprovalRequiredError(BrowserError):
+    """A step that follows others in a batch needs a person's approval, and it cannot ask for it.
+
+    Asking would interrupt the tool call, and resuming it runs the call again from its first step: the steps before
+    this one would run twice. So the step is not run; the batch ends here and the model asks for it in a call of its own.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            f"[APPROVAL_NEEDED] This step needs a person's approval ({reason}) and was not run: a step that "
+            "follows others in a batch cannot ask for it. The steps before it already ran. Do this step in its own "
+            "browser_interact_tool call (without steps), which asks the person, then take a fresh snapshot "
+            "and plan the rest from what the page shows.",
+            error_code="BATCH_STEP_NEEDS_APPROVAL",
+        )
+
+
+@contextmanager
+def following_earlier_steps() -> Iterator[None]:
+    """Mark the gate calls made inside as a step that follows others of the same tool call."""
+    token = _after_earlier_steps.set(True)
+    try:
+        yield
+    finally:
+        _after_earlier_steps.reset(token)
+
+
 async def _require_hitl_approval(
     *,
     session: ActivePageSource,
@@ -75,7 +113,10 @@ async def _require_hitl_approval(
     tool_input: dict[str, object],
     element: dict[str, str] | None = None,
 ) -> str | None:
-    """Return a block message when the user rejects; None when approved; raise inside a script, which cannot ask."""
+    """Return a block message when the user rejects; None when approved; raise where nobody can be asked.
+
+    Nobody can be asked inside a script, nor in a batch after its first step: resuming runs the call again.
+    """
     from langgraph.types import interrupt
 
     from myrm_agent_harness.core.context_vars import stash_approval_note
@@ -102,6 +143,9 @@ async def _require_hitl_approval(
     if in_plan():
         record_decision(tool_name, "DENY", f"Semantic DOM guard: a script cannot ask for approval: {reason}")
         raise ScriptApprovalRequiredError(reason)
+    if _after_earlier_steps.get():
+        record_decision(tool_name, "DENY", f"Semantic DOM guard: a batch step after the first cannot ask: {reason}")
+        raise BatchApprovalRequiredError(reason)
 
     record_decision(tool_name, "ASK", f"Semantic DOM guard: {reason}")
 

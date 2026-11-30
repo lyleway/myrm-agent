@@ -52,7 +52,8 @@ export interface ToolImageOutputStreamEvent extends BaseAgentEvent {
 export interface BrowserRefInfo {
   role: string;
   name: string;
-  nth: number | null;
+  /** Badge number of the desktop inspector's element overlay; browser refs carry none. */
+  nth?: number | null;
   bbox: {
     x: number;
     y: number;

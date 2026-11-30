@@ -33,15 +33,17 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
     class SnapshotInput(BaseModel):
         scope: str = Field(
             default="content",
-            description="Snapshot scope: 'interactive' (buttons/links/inputs only), "
-            "'content-only' (headings/cells/articles/images/code blocks only), "
-            "'content' (default: interactive + content elements for full context), "
+            description="Which elements get a ref (the page text is shown in every scope): "
+            "'interactive' (buttons/links/inputs), "
+            "'content-only' (headings/cells/articles/images/code blocks; buttons and links get no ref), "
+            "'content' (default: interactive + content elements), "
             "'full' (all elements including structural). "
-            "Use 'interactive' for action planning, 'content-only' for text extraction.",
+            "Use 'interactive' for action planning.",
         )
         compact: bool = Field(
             default=False,
-            description="Compact single-line format for element tree. "
+            description="Compact format: leaves out the lines that carry no name, text or ref "
+            "(structural wrappers), keeping the nesting of the rest. "
             "Recommended for large pages to keep context concise.",
         )
         selector: str = Field(
@@ -52,7 +54,7 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
         max_tokens: int = Field(
             default=0,
             description="Truncate output to this token budget (0 = unlimited). "
-            "Set 1500-2000 for extremely long pages. Prefer using 'selector' or 'scope' first.",
+            "Set 1500-2000 for extremely long pages. Prefer using 'selector' or 'compact' first.",
         )
         diff: bool = Field(
             default=True,
@@ -60,15 +62,9 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
             "First call returns full content. Automatically resets on navigation. "
             "Set False to force a full snapshot (e.g. after major page transitions).",
         )
-        cursor_interactive: bool = Field(
-            default=True,
-            description="Detect clickable elements without explicit ARIA roles (cursor:pointer, onclick, tabindex). "
-            "Disable if detection includes too many non-essential elements.",
-        )
         include_iframes: bool = Field(
             default=True,
             description="Include iframe content (auto-traverses all iframes). "
-            "Iframe element refs use format f1_e0, f2_e1 (frame_index + ref_id). "
             "Disable to skip iframes for faster snapshots. Automatically disabled when selector is set.",
         )
         max_depth: int | None = Field(
@@ -84,17 +80,16 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
         selector: str = "",
         max_tokens: int = 0,
         diff: bool = True,
-        cursor_interactive: bool = True,
         include_iframes: bool = True,
         max_depth: int | None = None,
     ) -> str:
         """Get the ARIA accessibility tree of the current page (including iframes).
 
-        Output starts with metadata header: [N refs | ~M tokens | title | url].
-        Each interactive/content element gets a unique ref ID (e0, e1, …) usable with browser_interact_tool.
-        Iframe elements use format f1_e0, f2_e1 (frame_index + ref_id).
+        Each interactive/content element is listed with its role, name and ref, e.g. `button "Delete" [ref=e16]`.
+        Pass a ref to browser_interact_tool exactly as shown, prefix included (`e16`, `f2e5`).
+        `[blocked]` marks an element that an open dialog or overlay covers; it has no ref until that layer is closed.
         ALWAYS call this tool to inspect the page before using browser_interact_tool.
-        Pending dialog alerts and OS-level blocking warnings will appear at the top if present.
+        A pending JavaScript dialog appears at the top if present.
         """
         result = await session.snapshot(
             scope=scope,
@@ -102,7 +97,6 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
             selector=selector,
             max_tokens=max_tokens,
             diff=diff,
-            cursor_interactive=cursor_interactive,
             include_iframes=include_iframes,
             max_depth=max_depth,
         )
