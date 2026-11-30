@@ -4,7 +4,7 @@
 - channels.core.outbound_attachment_guard::withhold_sensitive_attachments (POS: key/credential attachment guard)
 - channels.i18n::channel_t, get_locale_from_metadata (POS: channel-scoped localized text)
 - channels.types::OutboundMessage, ChannelCapabilities, CorrelationContext, MediaType, METADATA_SYSTEM_LINKS_KEY (POS: channel message value types)
-- services.risk.detection::get_detection_service (POS: stateful risk detection engine with compiled regex cache)
+- services.risk.detection::get_detection_service, RiskMatch (POS: stateful risk detection engine with compiled regex cache; the match record it returns)
 
 [OUTPUT]
 - set_correlation_context / get_correlation_context: implicit routing lineage across async tasks
@@ -31,6 +31,7 @@ import contextvars
 import dataclasses
 import logging
 import uuid
+from typing import TYPE_CHECKING
 
 from app.channels.core.outbound_attachment_guard import withhold_sensitive_attachments
 from app.channels.i18n import channel_t, get_locale_from_metadata
@@ -47,6 +48,9 @@ from app.channels.types import (
     render_components_as_text,
     render_quick_replies_as_text,
 )
+
+if TYPE_CHECKING:
+    from app.services.risk.detection import RiskMatch
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +126,7 @@ def apply_outbound_risk_gate(msg: OutboundMessage) -> OutboundMessage:
     return dataclasses.replace(msg, content=blocked_content)
 
 
-async def _record_outbound_risk_hits(matches: tuple[object, ...], msg: OutboundMessage) -> None:
+async def _record_outbound_risk_hits(matches: tuple[RiskMatch, ...], msg: OutboundMessage) -> None:
     """Fire-and-forget: persist risk hit records for outbound blocked messages."""
     try:
         from app.platform_utils import get_session_factory
@@ -133,7 +137,7 @@ async def _record_outbound_risk_hits(matches: tuple[object, ...], msg: OutboundM
         async with session_factory() as db:
             await service.record_hits(
                 db,
-                matches,  # type: ignore[arg-type]
+                matches,
                 trace_id=str(uuid.uuid4()),
                 session_id=msg.recipient_id,
             )

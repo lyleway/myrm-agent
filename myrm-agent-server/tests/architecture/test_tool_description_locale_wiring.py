@@ -43,11 +43,7 @@ _EXEMPT = {
     "server:api/mcp/wiki_scope.py::create_wiki_agent_tools": "an MCP client has no session language",
 }
 # Calls that still leave it out and are to be fixed. An entry fails as stale as soon as its call passes the locale.
-_KNOWN_GAPS = {
-    "server:ai_agents/general_agent/tool_setup/cron.py::create_cron_tools": (
-        "the cron description gets the session language together with the rewrite of its Chinese text"
-    ),
-}
+_KNOWN_GAPS: dict[str, str] = {}
 _REGISTERED = frozenset(_EXEMPT) | frozenset(_KNOWN_GAPS)
 
 
