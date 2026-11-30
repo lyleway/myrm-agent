@@ -57,6 +57,7 @@ import { QuoteCard } from './QuoteCard';
 import { ReferenceMentionPopover } from './ReferenceMentionPopover';
 import { ScopedArtifactChip } from './ScopedArtifactChip';
 import SessionAccessRootsBar from './SessionAccessRootsBar';
+import ExternalAgentRulesBar from './ExternalAgentRulesBar';
 import { ChatInlineTeamRunVisibilityStrip } from './subagent/ChatInlineTeamRunVisibilityStrip';
 import { WechatArticleComposerHint } from './WechatArticleComposerHint';
 import WorkspaceDirPicker from './WorkspaceDirPicker';
@@ -265,6 +266,7 @@ const MessageInput = ({ loading, focusOnMount }: MessageInputProps) => {
             <QuoteCard />
             <ProjectBoundaryBadge />
             <SessionAccessRootsBar />
+            <ExternalAgentRulesBar />
             {pendingClarification ? (
               <ClarificationInput
                 messageId={pendingClarification.messageId}

@@ -43,9 +43,9 @@ and the chat client (`recordMediaGenerated`) those of the live one, both held to
 rejected request announce nothing, and a `status` call registers no card. The collector reads no workspace field:
 `workspace_files` and `workspace_files_error` change no card. The announcement comes after the tasks are queued or the
 media is stored, and a stream that cannot be told is logged and never fails the call. These tools push no inline
-artifact for the same result, so a result is rendered once, as the card of its registered entry. Only they announce
-their results: announcing every tool's result would change the stream shape of every entry point and is a
-cross-cutting decision, not made here.
+artifact for the same result, so a result is rendered once, as the card of its registered entry. Announcing is opt-in
+per tool: announcing every tool's result would change the stream shape of every entry point and is a cross-cutting
+decision, not made here.
 
 ## Workspace copies
 

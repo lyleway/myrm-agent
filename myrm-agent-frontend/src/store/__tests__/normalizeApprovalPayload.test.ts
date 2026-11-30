@@ -200,5 +200,45 @@ describe('normalizeApprovalPayload', () => {
 
       expect(normalized.payload?.paths).toBeUndefined();
     });
+
+    it('keeps what the agent is working on when no chat shows it', () => {
+      const normalized = normalizeApprovalPayload({
+        ...request,
+        payload: { ...request.payload, subject: 'Weekly digest' },
+      });
+
+      expect(normalized.payload?.subject).toBe('Weekly digest');
+      expect(normalizeApprovalPayload(request).payload?.subject).toBeUndefined();
+    });
+
+    describe('the standing rule it offers', () => {
+      const offered = (offer: unknown) =>
+        normalizeApprovalPayload({ ...request, payload: { ...request.payload, rule_offer: offer } }).payload?.ruleOffer;
+
+      it('reads the offer in camelCase', () => {
+        expect(offered({ kind: 'execute', label: 'make test', ttl_seconds: 28800 })).toEqual({
+          kind: 'execute',
+          label: 'make test',
+          ttlSeconds: 28800,
+        });
+        expect(offered({ kind: 'edit', label: '/work', ttl_seconds: 3600 })?.kind).toBe('edit');
+      });
+
+      it('has none when the request made none', () => {
+        expect(normalizeApprovalPayload(request).payload?.ruleOffer).toBeUndefined();
+      });
+
+      it.each([
+        ['a kind it does not know', { kind: 'delete', label: '/work', ttl_seconds: 60 }],
+        ['no label', { kind: 'execute', ttl_seconds: 60 }],
+        ['an empty label', { kind: 'execute', label: '', ttl_seconds: 60 }],
+        ['no duration', { kind: 'execute', label: 'ls' }],
+        ['a duration that is not a number', { kind: 'execute', label: 'ls', ttl_seconds: '60' }],
+        ['a duration that is not positive', { kind: 'execute', label: 'ls', ttl_seconds: 0 }],
+        ['something that is not an object', 'execute'],
+      ])('offers nothing for %s', (_, offer) => {
+        expect(offered(offer)).toBeUndefined();
+      });
+    });
   });
 });

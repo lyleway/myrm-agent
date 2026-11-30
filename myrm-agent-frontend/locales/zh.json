@@ -2952,6 +2952,15 @@
       "copyPath": "复制路径",
       "copied": "已复制路径"
     },
+    "externalAgentRules": {
+      "label": "无需再次确认",
+      "execute": "{agent}：{command}",
+      "edit": "{agent}：修改 {folders} 中的文件",
+      "until": "有效至 {time}",
+      "revoke": "撤回",
+      "revokeAll": "全部撤回",
+      "revokeFailed": "撤回失败，请重试"
+    },
     "planConfirmation": {
       "title": "研究计划",
       "badge": "执行前请审阅",
@@ -9742,7 +9751,17 @@
       "paths": "涉及的文件",
       "workspace": "工作区",
       "details": "程序传来的完整内容",
-      "refuseHint": "拒绝时，能接收理由的外部程序（如 Claude Code）会收到你的评论；其余的只会得知被拒绝。"
+      "refuseHint": "拒绝时，能接收理由的外部程序（如 Claude Code）会收到你的评论；其余的只会得知被拒绝。",
+      "rule": {
+        "title": "在本对话中始终允许？",
+        "executeIntro": "{agent} 之后可以直接执行这条命令，无需再次确认：",
+        "editIntro": "{agent} 之后可以直接修改以下文件夹中的文件，无需再次确认：",
+        "limitExecute": "仅限这一条命令；更长或不同的命令仍会询问。它运行的文件若有改动，效果也可能随之不同。",
+        "limitEdit": "不包括删除或移动文件、运行程序，以及修改设置、钩子、工作流和构建文件。",
+        "limitScope": "仅限本对话、仅限 {agent}，持续 {hours} 小时，或直到你撤回。",
+        "confirm": "始终允许",
+        "remote": "常驻授权只能在运行本应用的设备上设置。你仍然可以仅允许这一次。"
+      }
     },
     "payloadData": "审批数据",
     "commentsOptional": "备注（可选）",
