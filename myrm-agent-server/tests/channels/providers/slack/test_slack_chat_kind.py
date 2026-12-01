@@ -25,7 +25,7 @@ async def _emitted(event_data: dict[str, object]) -> InboundMessage:
     """The one message the channel hands to the router for ``event_data``."""
     channel = make_channel()
     emitted: list[InboundMessage] = []
-    channel._emit_inbound = AsyncMock(side_effect=emitted.append)  # type: ignore[method-assign]
+    channel._emit_inbound = AsyncMock(side_effect=emitted.append)
     await channel.handle_event(event_data)
     assert len(emitted) == 1
     return emitted[0]
