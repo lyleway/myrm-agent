@@ -6,7 +6,7 @@ A context file is removed once nothing has read or written it for ``retention_da
 - otherwise it is removed.
 
 [INPUT]
-- runtime.paths.execution_paths::CONTEXT_SUBDIRS, get_context_root
+- runtime.paths.execution_paths::CONTEXT_SUBDIRS, SYSTEM_CONTEXT_DIR, get_context_root
 - runtime.context.instance_metrics::record_cleanup_phase_duration, record_protection_rule_hit, record_batch_query
 - runtime.context.file_access_tracker::FileAccessTracker, get_file_access_tracker (POS: SQLite record of context file reads)
 
@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .file_access_tracker import FileAccessTracker
 
-from myrm_agent_harness.runtime.paths.execution_paths import CONTEXT_SUBDIRS, get_context_root
+from myrm_agent_harness.runtime.paths.execution_paths import CONTEXT_SUBDIRS, SYSTEM_CONTEXT_DIR, get_context_root
 
 from .instance_metrics import (
     record_batch_query,
@@ -49,7 +49,7 @@ logger = logging.getLogger(__name__)
 
 
 def _session_dirs(context_root: Path) -> list[Path]:
-    return [d for d in context_root.iterdir() if d.is_dir() and d.name != "system"]
+    return [d for d in context_root.iterdir() if d.is_dir() and d.name != SYSTEM_CONTEXT_DIR]
 
 
 async def cleanup_context_files_async(

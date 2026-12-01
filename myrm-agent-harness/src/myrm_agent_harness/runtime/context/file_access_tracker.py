@@ -294,14 +294,7 @@ class FileAccessTracker:
             return 0
 
     async def delete_session_records(self, session_id: str) -> int:
-        """Delete all access records of a session.
-
-        Args:
-            session_id: Session identifier
-
-        Returns:
-            Number of records deleted
-        """
+        """Delete the access records keyed by exactly ``session_id``; returns how many were removed."""
         await self._ensure_initialized()
 
         try:

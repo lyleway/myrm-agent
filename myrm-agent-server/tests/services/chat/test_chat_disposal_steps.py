@@ -149,6 +149,8 @@ async def test_remove_chat_files_erases_what_a_chat_wrote_into_the_context_root(
             write_pinned_files(chat_id, ["notes.md"])
             append_context_branch(chat_id, snapshot_path=snapshot.format(chat=chat_id), label="bookmark")
             await tracker.record_access(str(tmp_path / snapshot.format(chat=chat_id)), chat_id)
+        assert (tmp_path / ".context" / CHAT_ID / "branches.json").is_file()
+        assert len(await tracker.get_session_files(CHAT_ID)) == 1
 
         await chat_disposal.remove_chat_files([CHAT_ID])
 
