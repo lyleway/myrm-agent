@@ -64,8 +64,7 @@ async def verify_search_engine(request: SearchEngineVerifyRequest) -> JSONRespon
     verdict = await probe_search_config(cfg, query=request.query)
     if verdict is ProbeVerdict.CREDENTIALS_REJECTED:
         # Its own code: waiting or retrying changes nothing, so Settings tells the user to check the key and not that the
-        # provider is down. The status stays 502, so a client that only reads the status still treats it as an upstream
-        # failure and lets the configuration be saved as before.
+        # provider is down. The status stays 502: to a client that reads only the status it is an upstream failure.
         raise StandardHTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             business_code=BusinessCode.SEARCH_CREDENTIALS_REJECTED,

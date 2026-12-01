@@ -1,22 +1,25 @@
-"""Tests for the confined write primitive: new files below a trusted directory that no link can redirect.
+"""Tests for the confined primitive: files below a trusted directory that no link can redirect, written or read.
 
 [INPUT]
 - core.security.path::open_directory_beneath, ConfinedDirectory, UnsafeDirectoryError (POS: the primitive under test,
   imported through the package facade)
 
 [OUTPUT]
-- Fails when a symlink or hard link, planted before the write or swapped in during it, lets a write land outside the
-  directory it was made for, or when the primitive refuses a plain directory or creates a file that is not new.
+- Fails when a symlink or hard link, planted before an access or swapped in during it, lets a write or read leave the
+  directory it was made for, when a read waits for a pipe, when a link in the way is not replaced where replacing was
+  asked for, or when a plain directory is refused or a file that is not new is created.
 
 [POS]
-Unit contract of the primitive the download storage saves through. Each attack runs against real links and records what
-happened to a victim file outside the trusted root; the checks that do not depend on a descriptor-anchored directory run
-a second time on the ``lstat`` fallback (Windows), which is what ``os.supports_dir_fd`` being empty selects.
+Unit contract of the primitive the download storage saves through and the file-copy snapshot store copies with. Each
+attack runs against real links and records what happened to a victim file outside the trusted root; checks that need no
+descriptor-anchored directory run again on the ``lstat`` fallback, selected by an empty ``os.supports_dir_fd``.
 """
 
 from __future__ import annotations
 
+import errno
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -27,6 +30,7 @@ from myrm_agent_harness.core.security.path import (
     UnsafeDirectoryError,
     open_directory_beneath,
 )
+from tests.support.deadline import within_deadline
 
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="creating links needs privileges on Windows")
 _ORIGINAL = b"outside, must stay as it is"
@@ -216,6 +220,13 @@ class TestCreatingFiles:
 
         assert victim.read_bytes() == _ORIGINAL
 
+    def test_a_new_file_has_the_mode_asked_for_from_its_first_instant(self, root: Path) -> None:
+        with _downloads(root) as directory:
+            fd = directory.create_new("private.txt", 0o600)  # no window before a chmod in which others could read it
+
+        assert stat.S_IMODE(os.fstat(fd).st_mode) == 0o600
+        os.close(fd)
+
     @pytest.mark.parametrize("name", ["", ".", "..", "../escape.pdf", "sub/escape.pdf"])
     def test_a_name_that_is_not_one_segment_is_refused(self, root: Path, name: str) -> None:
         with _downloads(root) as directory:
@@ -223,6 +234,8 @@ class TestCreatingFiles:
                 directory.create_new(name)
             with pytest.raises(ValueError, match="single path segment"):
                 directory.unlink(name)
+            with pytest.raises(ValueError, match="single path segment"):
+                directory.open_existing(name)
 
         assert not (root / ".agent" / "escape.pdf").exists()
 
@@ -265,6 +278,73 @@ class TestCreatingFiles:
                 assert entry.stat(follow_symlinks=False).st_size == 5
 
 
+@pytest.mark.usefixtures("anchoring")
+class TestOpeningExistingFiles:
+    """The read counterpart of ``create_new``: a file of this very directory, never through a link."""
+
+    def test_an_existing_file_is_opened_for_reading(self, root: Path) -> None:
+        with _downloads(root) as directory:
+            (directory.path / "a.pdf").write_bytes(b"body")
+
+            with os.fdopen(directory.open_existing("a.pdf"), "rb") as handle:
+                assert handle.read() == b"body"
+
+    @POSIX_ONLY
+    def test_a_link_at_the_name_is_refused_and_not_read(self, root: Path, victim: Path) -> None:
+        with _downloads(root) as directory:
+            (directory.path / "a.pdf").symlink_to(victim)
+
+            with pytest.raises(OSError, match="symbolic links") as refused:
+                directory.open_existing("a.pdf")
+
+        assert refused.value.errno == errno.ELOOP
+
+    @POSIX_ONLY
+    def test_a_pipe_is_opened_without_waiting_for_a_writer(self, root: Path) -> None:
+        """The caller looks at the kind of what it got before it reads; a pipe must not hold it up first."""
+        with _downloads(root) as directory:
+            os.mkfifo(directory.path / "events.pipe")
+
+            fd = within_deadline(lambda: directory.open_existing("events.pipe"), blocked="the open waited for a writer")
+
+        assert stat.S_ISFIFO(os.fstat(fd).st_mode)
+        os.close(fd)
+
+
+@POSIX_ONLY
+@pytest.mark.usefixtures("anchoring")
+class TestReplacingLinks:
+    """A restore puts a recorded tree back, so a link standing where a directory was recorded gives way to one."""
+
+    def test_links_on_the_way_are_replaced_not_followed(self, root: Path, victim: Path, tmp_path: Path) -> None:
+        (root / "docs").symlink_to(victim.parent)
+        (root / "a").mkdir()
+        (root / "a" / "dangling").symlink_to(tmp_path / "does-not-exist")
+
+        for parts in (("docs",), ("a", "dangling", "c")):
+            with open_directory_beneath(root, parts, replace_links=True) as directory:
+                _write(directory.create_new("f.txt"), b"body")
+
+            assert (root.joinpath(*parts) / "f.txt").read_bytes() == b"body"
+
+        assert not (root / "docs").is_symlink()
+        assert not (root / "a" / "dangling").is_symlink()
+        assert sorted(entry.name for entry in victim.parent.iterdir()) == ["victim.txt"]
+        assert not (tmp_path / "does-not-exist").exists()
+
+    def test_a_file_in_the_way_is_not_removed(self, root: Path) -> None:
+        (root / "docs").write_text("x", encoding="utf-8")
+
+        with pytest.raises(NotADirectoryError):
+            open_directory_beneath(root, ("docs",), replace_links=True)
+
+        assert (root / "docs").read_text(encoding="utf-8") == "x"
+
+    def test_replacing_links_needs_creating_directories(self, root: Path) -> None:
+        with pytest.raises(ValueError, match="create"):
+            open_directory_beneath(root, ("docs",), create=False, replace_links=True)
+
+
 @POSIX_ONLY
 class TestAnchoring:
     def test_a_directory_replaced_after_it_was_opened_keeps_the_files_it_was_opened_for(
@@ -293,6 +373,8 @@ class TestAClosedDirectory:
             directory.create_new("a.pdf")
         with pytest.raises(ValueError, match="closed"):
             directory.unlink("a.pdf")
+        with pytest.raises(ValueError, match="closed"):
+            directory.open_existing("a.pdf")
         with pytest.raises(ValueError, match="closed"), directory.scandir():
             pass
 

@@ -185,6 +185,27 @@ async def test_a_file_that_turns_into_a_link_after_the_scan_is_not_copied(
     assert _SECRET not in _stored_text(store, snapshot_id)
 
 
+async def test_a_directory_that_turns_into_a_link_after_the_scan_is_not_copied_through(
+    store: LocalFileSnapshotStore, workspace: Path, outside: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A link on the way to a scanned file redirects its copy as well as a link at the file does."""
+    (outside / "readme.txt").write_text(_SECRET)
+    real_scan = local_store_module.scan_workspace
+
+    def scan_then_swap(directory: Path, max_files: int | None = None) -> dict[str, FileState]:
+        found = real_scan(directory, max_files)
+        shutil.rmtree(directory / "docs")
+        _link(directory / "docs", outside)
+        return found
+
+    monkeypatch.setattr(local_store_module, "scan_workspace", scan_then_swap)
+
+    snapshot_id = await _snapshot(store, workspace)
+
+    assert _recorded(store, snapshot_id) == _HELD - {os.path.join("docs", "readme.txt")}
+    assert _SECRET not in _stored_text(store, snapshot_id)
+
+
 async def test_a_restore_replaces_a_link_standing_where_a_file_was_recorded(
     store: LocalFileSnapshotStore, workspace: Path, outside: Path
 ) -> None:

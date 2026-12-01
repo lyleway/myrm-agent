@@ -88,6 +88,8 @@ class TestClassifyToolFaultSide:
             # coverage guard above, which only checks "mapped != UNKNOWN" and would not
             # catch this member being silently reclassified onto the wrong side.
             "output_limit",
+            # A key the provider turned away is the configuration owner's to fix, not a tool defect.
+            "config_or_auth",
         ],
     )
     def test_owner_categories(self, error_category: str) -> None:

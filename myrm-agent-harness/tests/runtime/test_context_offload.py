@@ -13,15 +13,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from myrm_agent_harness.runtime.context.offload import (
-    cleanup_session_context_files,
-    create_compress_offload_callback,
-)
+from myrm_agent_harness.runtime.context.offload import create_compress_offload_callback
 from myrm_agent_harness.runtime.quota.errors import QuotaExceededError
-from myrm_agent_harness.toolkits.code_execution.executors.base import (
-    CodeExecutor,
-    ExecutionContext,
-)
+from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
 
 class MockAccessTracker:
@@ -29,14 +23,9 @@ class MockAccessTracker:
 
     def __init__(self) -> None:
         self.accesses: list[tuple[str, str]] = []
-        self.deleted_sessions: list[str] = []
 
     async def record_access(self, path: str, session_id: str) -> None:
         self.accesses.append((path, session_id))
-
-    async def delete_session_records(self, session_id: str) -> int:
-        self.deleted_sessions.append(session_id)
-        return 1
 
 
 @pytest.fixture(autouse=True)
@@ -89,23 +78,10 @@ class MockExecutor:
         await self.write_file_bytes(path, content)
 
 
-class MockCleanupExecutor:
-    """Mock executor for cleanup tests."""
-
-    def __init__(self) -> None:
-        self.workspace_path = "/tmp/workspace"
-        self.executed_contexts: list[ExecutionContext] = []
-
-    async def execute_bash(self, context: ExecutionContext) -> None:
-        self.executed_contexts.append(context)
-
-
 class MockQuotaChecker:
     """Mock quota checker for testing."""
 
-    def __init__(
-        self, allow_write: bool = True, remaining_quota: int = 1024000
-    ) -> None:
+    def __init__(self, allow_write: bool = True, remaining_quota: int = 1024000) -> None:
         self.allow_write = allow_write
         self.remaining_quota = remaining_quota
         self.check_calls: list[tuple[str, int]] = []
@@ -352,13 +328,9 @@ async def test_content_addressed_offload_rewrites_corrupted_archive() -> None:
         quota_checker=None,
     )
 
-    first = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    first = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
     executor.written_files[first.path] = "corrupted data"
-    second = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    second = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
 
     assert first.path == second.path
     assert not second.reused
@@ -366,9 +338,7 @@ async def test_content_addressed_offload_rewrites_corrupted_archive() -> None:
 
 
 @pytest.mark.asyncio
-async def test_content_addressed_offload_rebuilds_invalid_restore_map_on_reuse() -> (
-    None
-):
+async def test_content_addressed_offload_rebuilds_invalid_restore_map_on_reuse() -> None:
     """Retry reuse must self-heal a corrupted restore-map sidecar."""
     executor = MockExecutor()
     callback = create_compress_offload_callback(
@@ -377,9 +347,7 @@ async def test_content_addressed_offload_rebuilds_invalid_restore_map_on_reuse()
         quota_checker=None,
     )
 
-    first = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    first = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
     restore_map_path = f"{first.path}.restore.json"
     executor.written_files[restore_map_path] = json.dumps(
         {
@@ -390,9 +358,7 @@ async def test_content_addressed_offload_rebuilds_invalid_restore_map_on_reuse()
         }
     )
 
-    second = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    second = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
 
     assert second.reused
     restored_map = json.loads(str(executor.written_files[restore_map_path]))
@@ -402,9 +368,7 @@ async def test_content_addressed_offload_rebuilds_invalid_restore_map_on_reuse()
 
 
 @pytest.mark.asyncio
-async def test_content_addressed_offload_rebuilds_schema_v1_restore_map_on_reuse() -> (
-    None
-):
+async def test_content_addressed_offload_rebuilds_schema_v1_restore_map_on_reuse() -> None:
     """Retry reuse must keep the restore-map sidecar on the current schema."""
     executor = MockExecutor()
     callback = create_compress_offload_callback(
@@ -413,9 +377,7 @@ async def test_content_addressed_offload_rebuilds_schema_v1_restore_map_on_reuse
         quota_checker=None,
     )
 
-    first = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    first = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
     restore_map_path = f"{first.path}.restore.json"
     executor.written_files[restore_map_path] = json.dumps(
         {
@@ -426,9 +388,7 @@ async def test_content_addressed_offload_rebuilds_schema_v1_restore_map_on_reuse
         }
     )
 
-    second = await callback(
-        content="stable content", tool_name="test_tool", scope_id="chat_a"
-    )
+    second = await callback(content="stable content", tool_name="test_tool", scope_id="chat_a")
 
     assert second.reused
     restored_map = json.loads(str(executor.written_files[restore_map_path]))
@@ -438,9 +398,7 @@ async def test_content_addressed_offload_rebuilds_schema_v1_restore_map_on_reuse
 
 
 @pytest.mark.asyncio
-async def test_compressed_archive_restore_map_ranges_reference_uncompressed_lines() -> (
-    None
-):
+async def test_compressed_archive_restore_map_ranges_reference_uncompressed_lines() -> None:
     """Gzip archives must still provide ranges that recover the original source lines."""
     executor = MockExecutor()
     callback = create_compress_offload_callback(
@@ -453,9 +411,7 @@ async def test_compressed_archive_restore_map_ranges_reference_uncompressed_line
     lines[219] = "ERROR: target failure line"
     content = "\n".join(lines)
 
-    result = await callback(
-        content=content, tool_name="test_tool", scope_id="chat_gzip"
-    )
+    result = await callback(content=content, tool_name="test_tool", scope_id="chat_gzip")
 
     assert result.path.endswith(".txt.gz")
     stored = executor.written_files[result.path]
@@ -500,54 +456,6 @@ async def test_compression_failure_then_quota_check() -> None:
         assert len(quota_checker.check_calls) == 1
         _, write_size = quota_checker.check_calls[0]
         assert write_size >= 5000
-
-
-@pytest.mark.asyncio
-async def test_cleanup_session_context_files_uses_bound_workspace_contract(
-    mock_runtime_side_effects: MockAccessTracker,
-) -> None:
-    executor = MockCleanupExecutor()
-
-    with patch(
-        "myrm_agent_harness.runtime.context.cleanup_ops.os.path.isdir",
-        return_value=True,
-    ):
-        await cleanup_session_context_files(
-            "session_cleanup", cast(CodeExecutor, executor)
-        )
-
-    assert len(executor.executed_contexts) == 1
-    context = executor.executed_contexts[0]
-    assert context.session_id == "session_cleanup"
-    assert context.work_dir == executor.workspace_path
-    assert context.workspace_root == executor.workspace_path
-    assert "rm -rf" not in context.code
-    assert "shutil.rmtree(target)" in context.code
-    assert "refusing to remove path outside context root" in context.code
-    assert mock_runtime_side_effects.deleted_sessions == ["session_cleanup"]
-
-
-@pytest.mark.asyncio
-async def test_cleanup_session_context_files_skips_when_context_root_missing(
-    mock_runtime_side_effects: MockAccessTracker,
-) -> None:
-    executor = MockCleanupExecutor()
-
-    await cleanup_session_context_files("session_cleanup", cast(CodeExecutor, executor))
-
-    assert len(executor.executed_contexts) == 0
-    assert mock_runtime_side_effects.deleted_sessions == []
-
-
-@pytest.mark.asyncio
-async def test_cleanup_session_context_files_skips_empty_chat_id(
-    mock_runtime_side_effects: MockAccessTracker,
-) -> None:
-    executor = MockCleanupExecutor()
-
-    await cleanup_session_context_files("", cast(CodeExecutor, executor))
-
-    assert len(executor.executed_contexts) == 0
 
 
 @pytest.mark.asyncio
@@ -639,9 +547,7 @@ async def test_offload_oserror_returns_temporary_failure() -> None:
         quota_checker=None,
     )
 
-    result = await callback(
-        content="content", tool_name="test_tool", scope_id="chat_oserr"
-    )
+    result = await callback(content="content", tool_name="test_tool", scope_id="chat_oserr")
 
     assert not result.succeeded
     assert result.failure_kind == "temporary_failure"
@@ -661,9 +567,7 @@ async def test_offload_generic_exception_returns_temporary_failure() -> None:
         quota_checker=None,
     )
 
-    result = await callback(
-        content="content", tool_name="test_tool", scope_id="chat_exc"
-    )
+    result = await callback(content="content", tool_name="test_tool", scope_id="chat_exc")
 
     assert not result.succeeded
     assert result.failure_kind == "temporary_failure"
@@ -683,9 +587,7 @@ async def test_offload_access_tracker_failure_is_swallowed() -> None:
             enable_compression=False,
             quota_checker=None,
         )
-        result = await callback(
-            content="content", tool_name="test_tool", scope_id="chat_tracker"
-        )
+        result = await callback(content="content", tool_name="test_tool", scope_id="chat_tracker")
 
     assert result.succeeded
     assert len(executor.written_files) == 3
@@ -722,9 +624,7 @@ async def test_offload_store_reuse_after_write() -> None:
             enable_compression=False,
             quota_checker=None,
         )
-        result = await callback(
-            content="content", tool_name="test_tool", scope_id="chat_reuse"
-        )
+        result = await callback(content="content", tool_name="test_tool", scope_id="chat_reuse")
 
     assert result.succeeded
     assert result.reused

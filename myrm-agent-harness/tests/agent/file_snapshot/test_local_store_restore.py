@@ -112,24 +112,13 @@ async def test_restore_skips_missing_snapshot_file(store: LocalFileSnapshotStore
 
 
 @pytest.mark.asyncio
-async def test_restore_failure_reports_how_far_it_got(
-    store: LocalFileSnapshotStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_restore_failure_reports_how_far_it_got(store: LocalFileSnapshotStore, workspace: Path):
     sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
-    real_copy = shutil.copy2
-    restored_to: list[Path] = []
-
-    def fail_second_restore_copy(src: Path, dst: Path) -> object:
-        # Only the copies into the workspace count: the pre-rollback snapshot copies into the store.
-        if Path(dst).is_relative_to(workspace.resolve()):
-            restored_to.append(Path(dst))
-            if len(restored_to) == 2:
-                raise OSError("disk full")
-        return real_copy(src, dst)
-
-    monkeypatch.setattr(shutil, "copy2", fail_second_restore_copy)
+    shutil.rmtree(workspace / "docs")
+    (workspace / "docs" / "readme.txt").mkdir(parents=True)  # a directory where the second file was recorded
     result = await store.restore(sid)
     assert result.success is False
-    assert result.error == "disk full"
+    assert result.error is not None
+    assert "readme.txt" in result.error
     assert result.files_restored == 1
     assert result.pre_rollback_snapshot_id is not None

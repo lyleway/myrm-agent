@@ -36,8 +36,8 @@ class PickleSerde:
     Uses dill for enhanced serialization to support complex objects (e.g., TransportChatModel)
     that contain module references. Falls back to pickle on failure.
 
-    A checkpoint holds the full channel state, so its size grows with the conversation; those above
-    ``_LARGE_CHECKPOINT_THRESHOLD`` are logged.
+    A checkpoint holds the full channel state, so every step of a long conversation writes one above
+    ``_LARGE_CHECKPOINT_THRESHOLD``: routine, so its size is logged at debug level rather than warned about.
     """
 
     def dumps_typed(self, obj: object) -> tuple[str, bytes]:
@@ -55,7 +55,7 @@ class PickleSerde:
 
         size = len(serialized)
         if size > _LARGE_CHECKPOINT_THRESHOLD:
-            logger.warning("Large checkpoint detected: %.1fKB", size / 1024)
+            logger.debug("Large checkpoint detected: %.1fKB", size / 1024)
 
         return (type_prefix, serialized)
 

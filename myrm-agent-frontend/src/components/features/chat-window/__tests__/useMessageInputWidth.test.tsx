@@ -3,41 +3,39 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useMessageInputWidth } from '../useMessageInputWidth';
+import { installResizeObserverStub, ResizeObserverStub } from './resizeObserverStub';
 
 const WIDTH_VAR = '--message-input-width';
 const publishedWidth = () => document.documentElement.style.getPropertyValue(WIDTH_VAR);
 
-/** A column whose width can change between measurements, like a message list being resized; counts every read. */
+/** A column whose width can change between measurements, like a message list beside a side panel. */
 function makeColumn(initialWidth: number) {
   const element = document.createElement('div');
-  const measurement = { width: initialWidth, reads: 0 };
-  Object.defineProperty(element, 'scrollWidth', {
-    get: () => {
-      measurement.reads += 1;
-      return measurement.width;
-    },
-  });
+  const measurement = { width: initialWidth };
+  Object.defineProperty(element, 'scrollWidth', { get: () => measurement.width });
   return { ref: { current: element }, measurement };
 }
 
 describe('useMessageInputWidth', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    installResizeObserverStub();
   });
 
   afterEach(() => {
-    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     document.documentElement.style.removeProperty(WIDTH_VAR);
   });
 
-  it('publishes the column width 100ms after mount, not before', () => {
+  it('publishes the column width once the column reports its size, not before', () => {
     const { ref } = makeColumn(812);
     renderHook(() => useMessageInputWidth(ref));
-
-    vi.advanceTimersByTime(99);
+    const [observer] = ResizeObserverStub.instances;
+    expect(observer.observed).toEqual([ref.current]);
     expect(publishedWidth()).toBe('');
 
-    vi.advanceTimersByTime(1);
+    observer.notify();
+
     expect(publishedWidth()).toBe('812px');
   });
 
@@ -45,40 +43,48 @@ describe('useMessageInputWidth', () => {
     const { ref } = makeColumn(0);
     renderHook(() => useMessageInputWidth(ref));
 
-    vi.advanceTimersByTime(100);
+    ResizeObserverStub.instances[0].notify();
 
     expect(publishedWidth()).toBe('740px');
   });
 
-  it('measures once, after the window stops resizing', () => {
+  it('follows the column when its width changes without the window resizing', () => {
+    const { ref, measurement } = makeColumn(143);
+    renderHook(() => useMessageInputWidth(ref));
+    const [observer] = ResizeObserverStub.instances;
+    observer.notify();
+    expect(publishedWidth()).toBe('143px');
+
+    measurement.width = 820;
+    observer.notify();
+
+    expect(publishedWidth()).toBe('820px');
+  });
+
+  it('writes only when the width changed, so a column that only grows taller costs nothing', () => {
     const { ref, measurement } = makeColumn(800);
     renderHook(() => useMessageInputWidth(ref));
-    vi.advanceTimersByTime(100);
-    expect(publishedWidth()).toBe('800px');
-    measurement.reads = 0;
+    const [observer] = ResizeObserverStub.instances;
+    const setProperty = vi.spyOn(document.documentElement.style, 'setProperty');
+
+    observer.notify();
+    observer.notify();
+    observer.notify();
+    expect(setProperty).toHaveBeenCalledTimes(1);
 
     measurement.width = 900;
-    window.dispatchEvent(new Event('resize'));
-    vi.advanceTimersByTime(60);
-    measurement.width = 1000;
-    window.dispatchEvent(new Event('resize'));
-    vi.advanceTimersByTime(60);
-    expect(publishedWidth()).toBe('800px');
-
-    vi.advanceTimersByTime(40);
-    expect(publishedWidth()).toBe('1000px');
-    expect(measurement.reads).toBe(1);
+    observer.notify();
+    expect(setProperty).toHaveBeenCalledTimes(2);
   });
 
   it('leaves the width alone while there is no column to measure', () => {
     renderHook(() => useMessageInputWidth({ current: null }));
 
-    vi.advanceTimersByTime(100);
-
+    expect(ResizeObserverStub.instances).toHaveLength(0);
     expect(publishedWidth()).toBe('');
   });
 
-  it('measures the new column when the ref changes, and never the one it replaced', () => {
+  it('observes the new column when the ref changes, and releases the one it replaced', () => {
     const first = makeColumn(500);
     const second = makeColumn(900);
     const { rerender } = renderHook(({ columnRef }) => useMessageInputWidth(columnRef), {
@@ -86,21 +92,20 @@ describe('useMessageInputWidth', () => {
     });
 
     rerender({ columnRef: second.ref });
-    vi.advanceTimersByTime(100);
 
+    const [replaced, current] = ResizeObserverStub.instances;
+    expect(replaced.disconnect).toHaveBeenCalledTimes(1);
+    expect(current.observed).toEqual([second.ref.current]);
+    current.notify();
     expect(publishedWidth()).toBe('900px');
-    expect(first.measurement.reads).toBe(0);
   });
 
-  it('stops measuring once unmounted, for a pending measurement and for later resizes alike', () => {
-    const { ref, measurement } = makeColumn(700);
+  it('releases the observer when unmounted', () => {
+    const { ref } = makeColumn(700);
     const { unmount } = renderHook(() => useMessageInputWidth(ref));
 
     unmount();
-    window.dispatchEvent(new Event('resize'));
-    vi.advanceTimersByTime(500);
 
-    expect(measurement.reads).toBe(0);
-    expect(publishedWidth()).toBe('');
+    expect(ResizeObserverStub.instances[0].disconnect).toHaveBeenCalledTimes(1);
   });
 });

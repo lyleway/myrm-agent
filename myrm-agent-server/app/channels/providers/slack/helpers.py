@@ -11,6 +11,7 @@ All functions are stateless and have no side effects, making them easy to test.
 - verify_slack_signature: Verify Slack request signature (HMAC-SHA256).
 - parse_block_action: Parse a Slack block_actions payload into structured fields.
 - strip_mention: Remove <@BOT_ID> mention from message text.
+- is_group_conversation: Whether a conversation id names a conversation shared by several people.
 - parse_media_attachments: Extract MediaAttachment list from a Slack message event.
 
 [POS]
@@ -130,6 +131,17 @@ def strip_mention(text: str, bot_user_id: str) -> str:
     if not text or not bot_user_id:
         return text.strip()
     return re.sub(rf"<@{re.escape(bot_user_id)}>\s*", "", text).strip()
+
+
+def is_group_conversation(channel_id: str) -> bool:
+    """Whether the conversation ``channel_id`` is shared by several people.
+
+    The id is the one thing every payload names its conversation by: a reaction and a block action carry no
+    ``channel_type``, and a ``message`` event names a group direct message ``mpim`` apart from ``channel`` and
+    ``group``. Only a direct message's id starts with ``D``, so a payload that names no conversation counts as a group:
+    the standing of a direct message goes only to what is known to be one.
+    """
+    return not channel_id.startswith("D")
 
 
 def parse_media_attachments(event: dict[str, object]) -> list[MediaAttachment]:

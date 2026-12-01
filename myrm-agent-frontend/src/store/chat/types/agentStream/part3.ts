@@ -3,7 +3,7 @@
  * ./part1::AgentEventType, BaseAgentEvent (POS: SSE 事件类型前半段)
  *
  * [OUTPUT]
- * FileDiff, Browser/Desktop view, ToolImageOutput 等 SSE 事件。
+ * FileDiff, Browser/Desktop view, ToolImageOutput 等 SSE 事件，以及服务端流层自发的 progress / 两个 blocked 帧。
  *
  * [POS]
  * SSE 事件类型末段。
@@ -184,4 +184,34 @@ export interface FissionTopologyUpdateStreamEvent extends BaseAgentEvent {
     nodes: FissionTopologyNode[];
     total_cost_usd: number;
   };
+}
+
+/** The first frame of a turn, sent before any message exists, so it carries no message id. */
+export interface ProgressStreamEvent {
+  type: typeof AgentEventType.PROGRESS;
+  messageId?: string;
+  data: {
+    status: string;
+    progress_pct: number;
+  };
+}
+
+/** A privacy-ladder block; the localized explanation follows as a `message` and the turn ends with `message_end`. */
+export interface PrivacyLadderBlockedStreamEvent extends BaseAgentEvent {
+  type: typeof AgentEventType.PRIVACY_LADDER_BLOCKED;
+  level: string;
+  violation_type: string;
+  reason: string;
+  target_path: string;
+}
+
+/** A fail-closed gate block; the localized explanation follows as a `message` and the turn ends with `message_end`. */
+export interface MissingSemanticsBlockedStreamEvent extends BaseAgentEvent {
+  type: typeof AgentEventType.MISSING_SEMANTICS_BLOCKED;
+  error_code: string;
+  category: string;
+  policy: string;
+  message: string;
+  remediation_hint: string;
+  detail: string | null;
 }

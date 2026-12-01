@@ -80,6 +80,9 @@ import type {
   FileDiffStreamEvent,
   FileMutationFailedStreamEvent,
   FissionTopologyUpdateStreamEvent,
+  MissingSemanticsBlockedStreamEvent,
+  PrivacyLadderBlockedStreamEvent,
+  ProgressStreamEvent,
   PtcNotifyStreamEvent,
   ToolImageOutputStreamEvent,
 } from './part3';
@@ -150,4 +153,7 @@ export type AgentStreamEvent =
   | GoalStatusStreamEvent
   | FissionTopologyUpdateStreamEvent
   | VerificationVerdictStreamEvent
-  | DesktopEnvelopeProgressStreamEvent;
+  | DesktopEnvelopeProgressStreamEvent
+  | ProgressStreamEvent
+  | PrivacyLadderBlockedStreamEvent
+  | MissingSemanticsBlockedStreamEvent;

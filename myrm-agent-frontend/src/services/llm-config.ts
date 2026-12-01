@@ -185,22 +185,6 @@ export const testProxyConnection = async (proxyUrl: string, targetUrl?: string):
   }
 };
 
-const softSearchServiceValidationFailurePatterns =
-  /quota exceeded|apiconnectionerror|rate limit|service unavailable|temporarily unavailable/i;
-
-export const isSoftSearchServiceValidationFailure = (
-  result: Pick<ValidationResult, 'message' | 'retriable'>,
-): boolean => {
-  return result.retriable === true || softSearchServiceValidationFailurePatterns.test(result.message ?? '');
-};
-
-/** The server's business code for a search probe the provider answered by turning the credentials away. */
-export const SEARCH_CREDENTIALS_REJECTED_CODE = '52004';
-
-/** Whether a failed search verification is the provider refusing the credentials, as opposed to any other failure. */
-export const isSearchCredentialsRejected = (result: Pick<ValidationResult, 'businessCode'>): boolean =>
-  result.businessCode === SEARCH_CREDENTIALS_REJECTED_CODE;
-
 export interface SearchProviderManifestEntry {
   slug: string;
   name: string;
@@ -233,6 +217,8 @@ export const validateSearchServiceConfig = async (config: SearchServiceConfig): 
     await apiRequest('/integrations/search/verify', {
       method: 'POST',
       body: JSON.stringify(config),
+      // The form that asked shows the failure beside itself; a toast would repeat it in the server's English.
+      silent: true,
     });
 
     const latency = Math.round(performance.now() - startTime);

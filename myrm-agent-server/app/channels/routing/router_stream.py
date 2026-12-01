@@ -281,8 +281,6 @@ class RouterStreamMixin:
                 )
             return result, last_edit_at
 
-    _EMOJI_APPROVAL_HINT: str = "\n\n\U0001f44d Allow once  ·  \u267e\ufe0f Allow always  ·  \U0001f44e Deny"
-
     async def _send_interactive_progress(
         self: RouterStreamHost,
         msg: InboundMessage,
@@ -293,9 +291,10 @@ class RouterStreamMixin:
 
         Used for tool approval prompts: the text shows the approval request,
         and quick_replies provide /approve and /deny buttons. For reaction-
-        capable channels, also append a three-tier reaction hint mirroring the
-        emoji decision model recognised by ``parse_approval_command``:
-        👍 once · ♾️ always · 👎 deny.
+        capable channels, also append a reaction hint (a catalog message)
+        mirroring the emoji decision model recognised by ``parse_approval_command``:
+        👍 once · ♾️ always · 👎 deny. A group's hint leaves out ♾️: an
+        always-answer from a group approves once, so the card does not offer it.
 
         Everyone who can read the chat can read the prompt, so it carries the
         answer buttons only, never a link that grants access to this instance.
@@ -305,7 +304,8 @@ class RouterStreamMixin:
         content = progress.label
         channel_obj = self._bus.get_channel(msg.channel)
         if channel_obj and getattr(channel_obj.capabilities, "reactions", False):
-            content += self._EMOJI_APPROVAL_HINT
+            hint_key = "approval_reaction_hint_group" if msg.is_group else "approval_reaction_hint"
+            content += f"\n\n{get_text(msg, hint_key)}"
 
         reply = OutboundMessage(
             channel=msg.channel,
