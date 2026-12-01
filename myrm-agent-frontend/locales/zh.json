@@ -4212,7 +4212,8 @@
       "benchmark_blocked": "评测内容拦截",
       "policy_denied": "策略拦截",
       "user_declined": "用户已拒绝",
-      "approval_timeout": "审批超时"
+      "approval_timeout": "审批超时",
+      "config_or_auth": "密钥或配置有误"
     },
     "categoryStageLabels": {
       "thinking": "思考中",
@@ -19501,6 +19502,7 @@
     "currentEnabledConfigs": "当前已启用的配置",
     "searxngSandboxWarning": "SearXNG 需要本地部署，在 Sandbox 模式下不可用。如需使用，请切换到本地部署模式或选择其他搜索服务。",
     "searchServiceValidationFailed": "搜索服务配置验证失败",
+    "searchServiceCredentialsRejected": "搜索服务商拒绝了这个 API Key。请检查它是否正确、是否已过期或被撤销，然后重新验证。",
     "webTts": {
       "sectionTitle": "朗读设置",
       "providerLabel": "朗读服务",

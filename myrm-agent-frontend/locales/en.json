@@ -4212,7 +4212,8 @@
       "benchmark_blocked": "Benchmark Blocked",
       "policy_denied": "Blocked by Policy",
       "user_declined": "Declined by User",
-      "approval_timeout": "Approval Timed Out"
+      "approval_timeout": "Approval Timed Out",
+      "config_or_auth": "Key or Config Error"
     },
     "categoryStageLabels": {
       "thinking": "Thinking",
@@ -19501,6 +19502,7 @@
     "currentEnabledConfigs": "Currently Enabled Configurations",
     "searxngSandboxWarning": "SearXNG requires local deployment and is not available in Sandbox mode. Please switch to local deployment mode or choose another search service.",
     "searchServiceValidationFailed": "Search service configuration validation failed",
+    "searchServiceCredentialsRejected": "The search provider rejected this API key. Check that it is correct and has not expired or been revoked, then validate again.",
     "webTts": {
       "sectionTitle": "Read Aloud",
       "providerLabel": "TTS Provider",
