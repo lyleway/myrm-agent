@@ -17,6 +17,10 @@ real speech (a system voice), the model of ``.env.test``, the kanban dispatcher 
 engine. Stand-ins: the text-to-speech engine (a local Voicebox-protocol server that records what the bridge asks to be spoken)
 and the listener (this test reads the socket frames).
 
+A task that stopped for approval goes on once the user does what its reason says: allows the command in the security policy and
+moves the task back to ready. Its worker then runs under the policy as saved now, and the chat is told once more, that it
+finished.
+
 Formal run::
 
     ./myrm-dev test -m chrome_e2e \\
@@ -29,12 +33,10 @@ import asyncio
 import json
 import subprocess
 import tempfile
-import threading
 import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -44,12 +46,14 @@ from websockets.asyncio.client import ClientConnection
 
 from app.api.voice.agent_bridge.common import _VOICE_SUPERVISOR_TIMEOUT_S
 from app.core.channel_bridge.persistent_background import INHERIT_APPROVAL_POLICY_KEY
+from app.database.models.chat import VOICE_BACKGROUND_TASK_NOTICE_KEY
 from app.services.kanban.task_runner.outcomes import APPROVAL_NEEDED_BLOCK_REASON
 from tests.support.chrome_mcp_e2e import get_e2e_api_url, http_json
 from tests.support.e2e_provider_seed import seed_live_e2e_providers
 from tests.support.e2e_runtime_guard import e2e_lease_heartbeat_loop
-from tests.support.hitl_live_e2e import pin_private_hitl_mode
+from tests.support.hitl_live_e2e import pin_private_hitl_mode, pin_private_yolo_mode
 from tests.support.spoken_audio import SPOKEN_WORDS, synthesize_speech, whisper_base_model_cached
+from tests.support.voicebox_capture import VoiceboxCapture
 
 _SPEECH_CHUNK_BYTES = 64 * 1024
 # The slow step that carries the turn past the supervisor's limit, which hands the turn to the background.
@@ -64,41 +68,6 @@ _TASK_ENDED = frozenset({"blocked", "completed", "failed", "in_review"})
 _ATTEMPTS = 2
 
 
-class _VoiceboxCapture:
-    """A Voicebox-protocol text-to-speech server that records every text it is asked to speak."""
-
-    def __init__(self) -> None:
-        self.spoken: list[str] = []
-        capture = self
-
-        class _Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:  # noqa: N802 - http.server API
-                length = int(self.headers.get("Content-Length", "0"))
-                payload = json.loads(self.rfile.read(length) or b"{}")
-                capture.spoken.append(str(payload.get("text", "")))
-                audio = b"\xff\xfb\x90\x00" + bytes(2048)
-                self.send_response(200)
-                self.send_header("Content-Type", "audio/mpeg")
-                self.send_header("Content-Length", str(len(audio)))
-                self.end_headers()
-                self.wfile.write(audio)
-
-            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
-                return
-
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
-        self.base_url = f"http://127.0.0.1:{self._server.server_address[1]}"
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
-
-    def __enter__(self) -> _VoiceboxCapture:
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        self._server.shutdown()
-        self._server.server_close()
-
-
 @dataclass(frozen=True, slots=True)
 class _Turn:
     """What one slow voice turn left behind: what the listener saw, what was spoken, and what became of the task."""
@@ -107,7 +76,14 @@ class _Turn:
     spoken: list[str]
     task: dict[str, object]
     notice: dict[str, object] | None
-    branch_exists: bool
+    chat_id: str
+    repo: Path
+    branch: str
+
+    @property
+    def branch_exists(self) -> bool:
+        """Whether the command ran, looked up when asked: a task that goes on later creates the branch later."""
+        return bool(_git("branch", "--list", self.branch, cwd=self.repo))
 
     @property
     def tried_the_command(self) -> bool:
@@ -200,12 +176,17 @@ def _wait_for_the_worker_to_stop(api: str, task_id: str) -> dict[str, object]:
     raise AssertionError(f"task {task_id} did not end within {_TASK_ENDS_WITHIN_SEC:.0f}s: {task}")
 
 
-def _wait_for_the_notice(api: str, chat_id: str, task_id: str) -> dict[str, object] | None:
-    """The message the voice work notifier leaves in the source chat for ``task_id``, once it has been delivered."""
+def _wait_for_the_notice(api: str, chat_id: str, task_id: str, status: str) -> dict[str, object] | None:
+    """The message the voice work notifier leaves in the source chat to tell that ``task_id`` is ``status``, once delivered."""
     deadline = time.monotonic() + _NOTICE_WITHIN_SEC
     while time.monotonic() < deadline:
         for message in fetch_chat_messages(chat_id, api_url=api):
-            if message.get("messageId") == f"voice_bg_done_{task_id}":
+            meta = _json_object(message.get("metadata"))
+            if (
+                meta.get(VOICE_BACKGROUND_TASK_NOTICE_KEY) is True
+                and meta.get("task_id") == task_id
+                and meta.get("status") == status
+            ):
                 return message
         time.sleep(2.0)
     return None
@@ -254,7 +235,7 @@ def _speak_to_the_agent(api: str, workdir: Path, wav: bytes, *, yolo: bool) -> _
         {"chat_id": chat_id, "title": "Voice handoff", "agent_id": agent_id, "action_mode": "agent", "messages": []},
     )
 
-    with _VoiceboxCapture() as capture, e2e_lease_heartbeat_loop():
+    with VoiceboxCapture() as capture, e2e_lease_heartbeat_loop():
         put_config_value(
             "voice",
             {
@@ -270,7 +251,7 @@ def _speak_to_the_agent(api: str, workdir: Path, wav: bytes, *, yolo: bool) -> _
         )
         config = {"type": "config", "mode": "agent_bridge", "agent_id": agent_id, "chat_id": chat_id, "keyterms": []}
         frames, task = asyncio.run(_speak_and_follow(api, config, wav, chat_id))
-        notice = _wait_for_the_notice(api, chat_id, str(task["task_id"]))
+        notice = _wait_for_the_notice(api, chat_id, str(task["task_id"]), str(task.get("status")))
         spoken = list(capture.spoken)
 
     turn = _Turn(
@@ -278,7 +259,9 @@ def _speak_to_the_agent(api: str, workdir: Path, wav: bytes, *, yolo: bool) -> _
         spoken=spoken,
         task=task,
         notice=notice,
-        branch_exists=bool(_git("branch", "--list", branch, cwd=repo)),
+        chat_id=chat_id,
+        repo=repo,
+        branch=branch,
     )
     timeline = [(frame["t"], frame.get("type")) for frame in frames]
     print(
@@ -358,7 +341,7 @@ def test_handed_off_voice_task_stops_for_the_approval_the_user_asked_for(sandbox
     assert turn.task.get("blocked_reason") == APPROVAL_NEEDED_BLOCK_REASON, f"the block does not say why: {turn.task}"
     assert not turn.branch_exists, "the command ran although nobody approved it"
     assert turn.notice is not None, f"the source chat was not told that the task is blocked: {turn.task}"
-    assert _json_object(turn.notice.get("metadata")).get("status") == "blocked", f"the notice does not say blocked: {turn.notice}"
+    assert APPROVAL_NEEDED_BLOCK_REASON in str(turn.notice.get("content")), f"the notice does not say why: {turn.notice}"
 
 
 @pytest.mark.e2e_search_policy("empty")
@@ -372,3 +355,27 @@ def test_handed_off_voice_task_runs_unattended_when_the_user_switched_yolo_on(sa
         f"the worker asked for the approval the user had switched off: {turn.task}"
     )
     assert turn.branch_exists, f"the command did not run although nothing asked for approval: {turn.task}"
+
+
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="GLOBAL_WRITE", workload="LIVE", private_reason="live_shpoib")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_blocked_voice_task_goes_on_and_tells_the_chat_once_the_user_allows_the_command(sandbox_writable_dir: Path) -> None:
+    turn = _slow_voice_turn(sandbox_writable_dir, yolo=False)
+    task_id = str(turn.task["task_id"])
+    assert turn.task.get("blocked_reason") == APPROVAL_NEEDED_BLOCK_REASON and not turn.branch_exists, (
+        f"the task did not stop for the approval first: {turn.task}"
+    )
+
+    # What the blocked task asks of the user: allow the command in the security policy, then continue.
+    api = get_e2e_api_url()
+    pin_private_yolo_mode(api)
+    http_json("POST", f"{api}/api/v1/kanban/tasks/{task_id}/move", {"status": "ready"})
+    task = _wait_for_the_worker_to_stop(api, task_id)
+
+    assert task.get("status") == "completed", f"the task did not go on after the user allowed the command: {task}"
+    assert turn.branch_exists, f"the command did not run after the user allowed it: {task}"
+    assert _wait_for_the_notice(api, turn.chat_id, task_id, "completed") is not None, (
+        f"the chat was not told that the task went on and finished: {task}"
+    )
