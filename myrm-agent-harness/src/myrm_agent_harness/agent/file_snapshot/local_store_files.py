@@ -1,5 +1,9 @@
 """Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what
-changed since, the copy back.
+changed since, the copy in and back.
+
+A snapshot holds plain files only. A symbolic link is never followed, in either direction: its target may lie outside
+the workspace, where a copy would carry a credential into snapshot storage and a restore would overwrite a file that is
+not the workspace's.
 
 [INPUT]
 - core.security.path::is_sensitive_file (POS: path security domain)
@@ -13,7 +17,8 @@ FileState, RecordedFile, scan_workspace: the files a snapshot would hold with th
     and the size, mtime and ctime a manifest recorded for one.
 unchanged_since: whether a scan equals the tree a stored manifest describes.
 changes_since: the deleted, modified and added files of a workspace against a manifest.
-copy_back: put the files a snapshot holds back over the workspace's.
+copy_in: copy the scanned files into a snapshot and return what its manifest records.
+copy_back: put the files a snapshot holds back over the workspace's, replacing a link that stands in their way.
 
 [POS]
 Synchronous, thread-safe functions. The store runs them through ``asyncio.to_thread``: walking and copying a workspace
@@ -26,11 +31,15 @@ import os
 import shutil
 from collections.abc import Iterable, Mapping
 from pathlib import Path
+from stat import S_IRGRP, S_IROTH, S_IRUSR, S_ISLNK, S_ISREG
 from typing import NamedTuple, TypedDict
 
 from myrm_agent_harness.core.security.path import is_sensitive_file
+from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .types import FileChange
+
+logger = get_agent_logger(__name__)
 
 # Default patterns to exclude from snapshots
 DEFAULT_EXCLUDES: frozenset[str] = frozenset(
@@ -78,6 +87,9 @@ MAX_FILE_COUNT = 50_000
 # (2 s on FAT): the file may have changed again with the same size under the same stamp.
 _TIMESTAMP_DOUBT_S = 2.0
 
+# A mode that lets the owner, the group and everyone else read leaves nothing to ask the kernel about.
+_READ_BY_ALL = S_IRUSR | S_IRGRP | S_IROTH
+
 
 class FileState(NamedTuple):
     size: int
@@ -112,8 +124,21 @@ def resolve_workspace(working_dir: str) -> Path:
     return workspace
 
 
+def _is_readable(path: Path, mode: int) -> bool:
+    """Whether the process can read ``path``, whose mode is ``mode``.
+
+    ``os.access`` costs a system call per file on every scan, more than the ``lstat`` the scan makes anyway, so the
+    kernel is asked only about a file that some class of users may not read.
+    """
+    return mode & _READ_BY_ALL == _READ_BY_ALL or os.access(path, os.R_OK)
+
+
 def scan_workspace(workspace: Path, max_files: int | None = None) -> dict[str, FileState]:
     """Every file a snapshot of ``workspace`` holds, keyed by its path relative to ``workspace``.
+
+    A snapshot holds the plain files the process can read, up to ``MAX_FILE_SIZE``. A symbolic link is none, whatever
+    it points to. A socket, a pipe or a device is no file to copy, and a file the process cannot read cannot be copied:
+    counted here, each would stay out of the manifest and keep every later scan from matching it.
 
     With ``max_files`` the scan stops with ``ValueError`` at the first file beyond it, so a workspace too large to
     snapshot is never walked to its end.
@@ -133,10 +158,10 @@ def scan_workspace(workspace: Path, max_files: int | None = None) -> dict[str, F
                 continue
 
             try:
-                stat = src.stat()
+                stat = src.lstat()  # not stat(): that reports what a link points to, not the link
             except OSError:
                 continue
-            if stat.st_size <= MAX_FILE_SIZE:
+            if S_ISREG(stat.st_mode) and stat.st_size <= MAX_FILE_SIZE and _is_readable(src, stat.st_mode):
                 found[rel_path] = FileState(stat.st_size, stat.st_mtime, stat.st_ctime_ns)
                 if max_files is not None and len(found) > max_files:
                     raise ValueError(f"Workspace exceeds file count limit ({max_files})")
@@ -170,20 +195,23 @@ def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list
     """The deleted, modified and added files of ``workspace`` against the files a snapshot recorded.
 
     A file reads as modified by its mtime alone: where ctime is the inode change time, a restore writes the recorded
-    mtime back under a new ctime, so ctime would report every restored file as modified.
+    mtime back under a new ctime, so ctime would report every restored file as modified. What stands at a recorded
+    path is judged as itself: a link there reads as modified whatever its target's mtime, since a restore replaces it.
     """
     changes: list[FileChange] = []
     for rel_path, meta in recorded.items():
-        current = workspace / rel_path
-        if not current.exists():
+        try:
+            current = (workspace / rel_path).lstat()
+        except OSError:  # nothing can be looked up at the path
             changes.append(FileChange(path=rel_path, change_type="deleted", old_size=meta.get("size")))
-        elif current.stat().st_mtime > meta.get("mtime", 0):
+            continue
+        if not S_ISREG(current.st_mode) or current.st_mtime > meta.get("mtime", 0):
             changes.append(
                 FileChange(
                     path=rel_path,
                     change_type="modified",
                     old_size=meta.get("size"),
-                    new_size=current.stat().st_size,
+                    new_size=current.st_size,
                 )
             )
 
@@ -194,18 +222,45 @@ def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list
     return changes
 
 
+def copy_in(workspace: Path, files_dir: Path, scanned: Mapping[str, FileState]) -> dict[str, RecordedFile]:
+    """Copy the scanned files into ``files_dir``; return what the manifest records for each file copied.
+
+    The manifest keeps the size, mtime and ctime the scan saw: a write after the scan then shows as a change. A file
+    that is no plain file by the time it is copied, or fails to copy, is left out: on a large workspace the scan is
+    seconds old at its last file, and ``copy2`` follows a link to a target that may lie outside the workspace.
+    """
+    copied: dict[str, RecordedFile] = {}
+    for rel_path, state in scanned.items():
+        src = workspace / rel_path
+        dst = files_dir / rel_path
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if not S_ISREG(src.lstat().st_mode):
+                logger.debug("Skipping %s: it is no plain file any more", rel_path)
+                continue
+            shutil.copy2(src, dst)
+        except OSError as e:
+            logger.debug("Skipping file %s: %s", rel_path, e)
+            continue
+        copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime, ctime_ns=state.ctime_ns)
+    return copied
+
+
 def copy_back(files_dir: Path, working_dir: str, relative_paths: Iterable[str]) -> tuple[int, str | None]:
     """Copy the snapshot's files over the workspace's; return how many were restored and the error that stopped the copy.
 
-    A file the snapshot no longer holds is skipped. The count is of the files restored before the error, so a restore
-    that fails still reports how far it got.
+    A file the snapshot no longer holds is skipped. A symbolic link standing at a file's path, or on the way to it, is
+    replaced rather than written through: the file would land where the link points, possibly outside the workspace.
+    The count is of the files restored before the error, so a restore that fails still reports how far it got.
     """
     restored = 0
+    no_link: set[str] = set()
     try:
         for rel_path in relative_paths:
             src = files_dir / rel_path
             if not src.exists():
                 continue
+            _remove_links(working_dir, rel_path, no_link)
             dst = Path(working_dir) / rel_path
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dst)
@@ -213,3 +268,36 @@ def copy_back(files_dir: Path, working_dir: str, relative_paths: Iterable[str]) 
     except Exception as e:
         return restored, str(e)
     return restored, None
+
+
+def _remove_links(workspace: str, rel_path: str, no_link: set[str]) -> None:
+    """Remove each symbolic link on the way from ``workspace`` down to ``rel_path``, ``rel_path`` included.
+
+    ``no_link`` holds the directories already found to be none: a directory is looked at once per restore, not once
+    per file in it. A ``rel_path`` that leaves the workspace is refused with ``ValueError``: links are removed only
+    inside it. It works on strings: the ``Path`` objects it would build for every file cost more than the ``lstat`` they
+    lead to.
+    """
+    parts = rel_path.split(os.sep)
+    if os.path.isabs(rel_path) or ".." in parts:
+        raise ValueError(f"Snapshot path leaves the workspace: {rel_path}")
+    if os.path.dirname(rel_path) not in no_link:
+        walked = ""
+        for part in parts[:-1]:
+            walked = os.path.join(walked, part)
+            if walked not in no_link:
+                if not _unlink_if_link(os.path.join(workspace, walked)):
+                    return  # nothing is left below a missing path or a removed link
+                no_link.add(walked)
+    _unlink_if_link(os.path.join(workspace, rel_path))
+
+
+def _unlink_if_link(path: str) -> bool:
+    """Remove ``path`` when it is a symbolic link; whether a file or directory that is no link stands there."""
+    try:
+        if not S_ISLNK(os.lstat(path).st_mode):
+            return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    os.unlink(path)
+    return False
