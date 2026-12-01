@@ -21,8 +21,8 @@ only where that ``cd`` ends in the root: ``PythonProgram`` records the targets, 
 - extract_python_from_bash: The Python source a command carries, for PTC detection and approval.
 
 [POS]
-Reader that decides which commands the bash tool hands to Python. Shared by the language router, the skill executor and
-the PTC verifier, so all three see the same program in the same command.
+Reader that decides which commands the bash tool hands to Python. Shared by the language router, the skill executor,
+the PTC verifier and the bash executor, so all four see the same program in the same command.
 """
 
 from __future__ import annotations
