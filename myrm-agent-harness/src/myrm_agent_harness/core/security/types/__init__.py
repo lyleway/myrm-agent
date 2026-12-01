@@ -18,7 +18,7 @@ as the single foundation layer.
 - PrivacyPolicy: PII protection configuration
 - PrivacyRoutingConfig: privacy-aware model routing configuration
 - ReviewDecision / ReviewResult / RecentToolCall / SecurityReviewerProtocol: Layer 5.5 Transcript Classifier
-- SecurityConfig / InjectionPolicy: complete per-session security configuration
+- SecurityConfig / InjectionPolicy / DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS: complete per-session security configuration and the default budget of a security review
 - EphemeralUserCredential / user_credentials_ctx / with_user_credentials / propagate_user_credentials: context-bound user credentials
 - ToolClarificationError: a tool needs the person to clarify
 
@@ -71,10 +71,15 @@ from myrm_agent_harness.core.security.types.rules import (
     PermissionRule,
     PermissionRuleset,
 )
-from myrm_agent_harness.core.security.types.security_config import InjectionPolicy, SecurityConfig
+from myrm_agent_harness.core.security.types.security_config import (
+    DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS,
+    InjectionPolicy,
+    SecurityConfig,
+)
 
 __all__ = [
     "CAPABILITY_SURFACE_PERMISSIONS",
+    "DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS",
     "DEFAULT_CAPABILITIES",
     "DEFAULT_RULESET",
     "AccessRoot",

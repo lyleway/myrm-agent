@@ -355,7 +355,7 @@ class TaintLabel(StrEnum):
 
 1. `tool_interceptor_middleware` 在工具执行后调用 `record_tool_output(tool_name, tool_args)` 记录污点及其具体来源（如 URL：导航的 `url`、抓取的 `urls`，一次调用的网址合成一个来源标签，不含凭据、查询串与片段）。污点来源通过 `tool_registry.py` 中的 `SafetyMetadata.taint_extractor` 动态提取，实现了解耦。
 2. `approval/middleware` 在 ALLOW 分支增加 taint 检查：如果当前会话有污点冲突，将 ALLOW 提升为 ASK
-3. **Reasoning-Blind Transcript Classifier**：如果启用了 `auto_mode_enabled`，在污点冲突提升为 ASK 之前（以及所有其他 engine 返回 ASK 的场景），会调用 Transcript Classifier（优先使用用户配置的轻量级 `auto_review_model`）。Classifier 采用 Reasoning-Blind 设计——只看用户消息（`intent_context`）和最近工具调用序列（`recent_tool_calls`，只含工具名+参数，不含 assistant 文本和工具输出），以防止 agent 通过自我合理化绕过审查。Classifier 同时接收当前会话的 Taint 标签（由 `middleware` 从 `TaintTracker.labels` 提取）和 Trust Context（用户配置的 `network_allowlist` 作为 `trusted_domains` 传递，帮助区分内部可信域名与外部不可信目标），其 Prompt 内置 Taint Context Rules 和 Trust Context Rules。Taint Context 使 Classifier 能理解 `EXTERNAL_NETWORK`（不可信网络数据）和 `SECRET`（凭据/密钥）的安全含义，在存在 taint 的会话中做出更谨慎的判断；Trust Context 使 Classifier 知道用户显式信任的域名（如公司内部 API），避免将 shell 命令中针对可信域名的网络操作误判为数据外泄（Trust Context 不覆盖 BLOCK RULES）。Classifier 根据四大阻止规则类别（销毁/外泄、降低安全态势、跨信任边界、绕过审查）和用户授权意图进行分步判断。如果符合用户预期则静默 ALLOW；如果违反阻止规则或超出用户授权范围则 DENY；如果无法判断（UNCERTAIN），则回退到 ASK 弹窗，**并将 Classifier 的疑虑分析（Reason）注入到弹窗提示中**，辅助用户决策（所有场景均已覆盖）。审查结果通过 Structured Output (Pydantic) 强制约束，确保解析鲁棒性。所有分类决策（ALLOW/DENY/UNCERTAIN）均通过 `record_decision` 记录到安全审计链。
+3. **Reasoning-Blind Transcript Classifier**：如果启用了 `auto_mode_enabled`，在污点冲突提升为 ASK 之前（以及所有其他 engine 返回 ASK 的场景），会调用 Transcript Classifier（优先使用用户配置的轻量级 `auto_review_model`）。Classifier 采用 Reasoning-Blind 设计——只看用户消息（`intent_context`）和最近工具调用序列（`recent_tool_calls`，只含工具名+参数，不含 assistant 文本和工具输出），以防止 agent 通过自我合理化绕过审查。Classifier 同时接收当前会话的 Taint 标签（由 `middleware` 从 `TaintTracker.labels` 提取）和 Trust Context（用户配置的 `network_allowlist` 作为 `trusted_domains` 传递，帮助区分内部可信域名与外部不可信目标），其 Prompt 内置 Taint Context Rules 和 Trust Context Rules。Taint Context 使 Classifier 能理解 `EXTERNAL_NETWORK`（不可信网络数据）和 `SECRET`（凭据/密钥）的安全含义，在存在 taint 的会话中做出更谨慎的判断；Trust Context 使 Classifier 知道用户显式信任的域名（如公司内部 API），避免将 shell 命令中针对可信域名的网络操作误判为数据外泄（Trust Context 不覆盖 BLOCK RULES）。Classifier 根据四大阻止规则类别（销毁/外泄、降低安全态势、跨信任边界、绕过审查）和用户授权意图进行分步判断。如果符合用户预期则静默 ALLOW；如果违反阻止规则或超出用户授权范围则 DENY；如果无法判断（UNCERTAIN），则回退到 ASK 弹窗，**并将 Classifier 的疑虑分析（Reason）注入到弹窗提示中**，辅助用户决策（所有场景均已覆盖）。审查结果通过 Structured Output (Pydantic) 强制约束，确保解析鲁棒性。所有分类决策（ALLOW/DENY/UNCERTAIN）均通过 `record_decision` 记录到安全审计链。**审核员没有给出结论时**——抛出异常、超出 `SecurityConfig.auto_review_timeout_seconds`（默认 `DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS` = 8 秒；用户配置与 agent 配置合并时，agent 显式写了非默认值就用它，否则用用户的）、返回的不是 `ReviewResult`——由审批层（`approval/_batch_review.py::_run_llm_review`，失败与时限只在这一处处理，审核员自己不带时钟和兜底）一律当作 UNCERTAIN：ASK、污点升级、ALLOW 后的 shell 复核、ALLOW 后的外部委托复核四个审核点都因此把调用交给人，没有一处把「没有结论」读成放行；弹窗里的理由是固定措辞（「审核员不可用 / 未在时限内答复」），不含异常文本。污点阶段已把调用交给审核员且无结论（UNCERTAIN 或失败）后，随后的 ASK 阶段不再把同一个调用重复交给它（重复审核会让审核员宕机时的等待翻倍，并可能让信息更少的第二次审核推翻第一次）。
 4. 每次 Agent run 开始时 `reset_taint_tracker()` 重置
 
 **可信主机豁免**：`check_sink` 在 `trusted_hosts`（用户配置的 `network_allowlist`）非空时，只有接收网址的工具可以豁免：调用的权限类型属 `URL_BEARING_PERMISSIONS`（`web_fetch_tool` 的 `urls`、`browser_navigate_tool` 的 `url`），且其中每个网址的 hostname 都落在其中，这次调用不算汇；只要有一个网址不在其中，或调用没有网址参数，仍按汇处理。其他工具（shell、文件写改、快照、提取、写进进程 stdin）不享受豁免，调用里带不带 `url` 或 `urls` 键都一样：这些工具不接收网址，键不代表它们要去的地方。条目按 `core/security/domain_match.py` 读取：`example.com` 只信任该主机本身，信任其子域要写 `*.example.com` 或 `.example.com`。
@@ -831,13 +831,13 @@ class AllowlistEntry:
    批次高风险双保险、资金类工具、社交不可逆动作、只能由人答复的写入（都按引擎写下的码判定：受保护指令文件审计 `PROTECTED_INSTRUCTION_ALLOWLIST_BLOCKED`，git 钩子与配置审计 `PROTECTED_WRITE_ALLOWLIST_BLOCKED`）不可由两类命中放行；组织策略（MAP）可让该模型忽略 allowlist（前缀命中一并忽略）
 4. ALLOW → 升级检查（命中任一项即改为 ASK）：社交不可逆动作；资金类工具（审计 `FINANCIAL_GATE_ESCALATED`）；破坏性 shell（同时创建工作区快照）；auto-mode 下拒绝阈值被突破（定时运行除外）；
    污点冲突（auto-mode 下先交 LLM 审核：ALLOW 放行 / DENY 拒绝 / UNCERTAIN 回到 ASK）
-   auto-mode 下，invoke_external_agent 与非平凡 shell 在放行前还要过一次 LLM 审核（拒绝或存疑时不放行）
+   auto-mode 下，invoke_external_agent 与非平凡 shell 在放行前还要过一次 LLM 审核（拒绝、存疑或审核员没有结论时不放行）
    全部通过 → 执行工具
 5. DENY → 记录审计 → 记录拒绝计数 → 返回错误 ToolMessage
 6. ASK 的后续裁决，依次：
      a. 定时运行 → `_cron_settle.settle_ask`（`resolve_cron_ask`）：能力声明视为预授权，四类调用除外（`cron_never_class`：付款类工具调用、读过凭据文件后的外发请求、越界路径（含 shell 命令改写受保护指令文件）、集成写入命令；识别范围见「Cron 渠道安全配置」）；未声明能力集 fail-closed 拒绝
      b. domain_hitl_enabled 且域名已在会话运行时白名单 → ALLOW
-     c. auto-mode LLM 审核（社交不可逆动作、资金类工具与只能由人答复的写入（受保护指令文件、git 钩子与配置）不交审核模型，直接进 d）：ALLOW → 放行；DENY → 交互会话转为待审并附审核意见，非交互会话直接拒绝；UNCERTAIN → 待审
+     c. auto-mode LLM 审核（社交不可逆动作、资金类工具与只能由人答复的写入（受保护指令文件、git 钩子与配置）不交审核模型，直接进 d）：ALLOW → 放行；DENY → 交互会话转为待审并附审核意见，非交互会话直接拒绝；UNCERTAIN（含审核员出错或超时）→ 待审
      d. 其余 → 待审，并附带风险上下文（高风险标记、隐藏 allow_always、资金/不可逆信息、受保护指令文件、脚本内容哈希）；资金类调用另带动作摘要，批准时须原样回传，不符即拒绝（`DIGEST_MISMATCH_REJECT`），社交不可逆调用不带摘要，批准即放行
      定时运行没有人答复待审：本批做完后仍待审的调用（例如审核模型对外发检查或 shell 升级审核无法裁决的调用），由 `evaluate_tool_batch` 末尾交 `_cron_settle.settle_pending`，按 a 的规则放行或拒绝；allowlist 或审核模型已放行的调用也在这里过一遍 `_cron_settle.veto_never_classes`，落入 a 里那四类的改为拒绝（审计 `CRON_DENY`）；返回的待审列表恒为空
 7. 限流（evaluate_target）：同一用户在滑动窗口内审批请求过多 → 本批待审调用全部拒绝
@@ -1621,7 +1621,7 @@ MemoryConfig(
 当 `auto_mode_enabled` 且 `permission_type == "invoke_external_agent"` 时，即使 Permission Engine 返回 ALLOW（默认规则 `PermissionRule("invoke_external_agent", "*", PermissionAction.ALLOW)`），`batch_processor/` 仍强制进行 Transcript Classifier 审查：
 
 - **DENY** → 自动拒绝委派，记录拒绝原因，返回引导消息
-- **UNCERTAIN** → 升级到 HITL 人工审批
+- **UNCERTAIN**（含审核员出错或超时）→ 升级到 HITL 人工审批
 - **ALLOW** → 正常放行
 
 此检查仅在 Auto Mode 下激活。HITL 模式不受影响（用户手动审批），YOLO 模式下 DENY 规则仍强制执行（仅跳过 ASK 审批）。阈值已突破时跳过检查（由 denial tracking 管理）。

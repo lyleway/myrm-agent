@@ -5,7 +5,7 @@ Each channel type (web_chat, IM, cron) has a preset that defines:
 - Which permission rules restrict the user's config
 
 [INPUT]
-- .types::Capability, SecurityConfig, DEFAULT_CAPABILITIES, DEFAULT_RULESET
+- .types::Capability, SecurityConfig, DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS, DEFAULT_CAPABILITIES, DEFAULT_RULESET
   (POS: Foundation layer of the security type hierarchy.)
 - .engine::merge (POS: Layers 1-5 of the security architecture. Pure deterministic evaluation.)
 - .config::parse_security_config (POS: Called at application startup and on config updates. Pure functions.)
@@ -36,6 +36,7 @@ from myrm_agent_harness.agent.security.config import parse_security_config
 from myrm_agent_harness.agent.security.engine import merge
 from myrm_agent_harness.agent.security.restrictions import restriction_layer
 from myrm_agent_harness.agent.security.types import (
+    DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS,
     DEFAULT_CAPABILITIES,
     DEFAULT_RULESET,
     Capability,
@@ -193,7 +194,7 @@ def build_channel_security_config(
     - allowed_roots: union (Agent can grant additional paths)
     - forbidden_paths: always preserved (cannot be overridden)
     - ruleset: the agent's own rules restrict the user's (they never loosen it)
-    - timeout: Agent overrides user (if configured)
+    - approval and auto-review timeouts: Agent overrides user (if configured)
 
     For Cron jobs, a **non-empty** ``declared_capabilities`` replaces the capability
     set with that exact list. When empty, the CRON channel preset capabilities are kept and
@@ -251,7 +252,7 @@ def build_channel_security_config(
     domain_hitl_enabled = False
     auto_mode_enabled = True
     auto_review_model: str | None = None
-    auto_review_timeout: float = 3.0
+    auto_review_timeout = DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS
     plan_confirm_enabled = False
     yolo_mode_enabled = False
     yolo_mode_enabled_at: float | None = None

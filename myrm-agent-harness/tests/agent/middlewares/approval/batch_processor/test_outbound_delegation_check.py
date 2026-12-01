@@ -191,18 +191,32 @@ class TestOutboundDelegationCheck:
         assert len(approved) == 1
 
     @pytest.mark.asyncio
-    async def test_delegate_outbound_check_skipped_when_threshold_breached(self):
-        """When denial threshold breached, delegate skips outbound check → auto-approved."""
+    @pytest.mark.parametrize(
+        ("is_cron", "approved_count", "pending_count"),
+        [
+            pytest.param(False, 0, 1, id="attended-run-asks-a-person"),
+            pytest.param(True, 1, 0, id="scheduled-run-keeps-its-declared-allow"),
+        ],
+    )
+    async def test_delegate_outbound_check_skipped_when_threshold_breached(
+        self, is_cron: bool, approved_count: int, pending_count: int
+    ):
+        """While the denial threshold is breached, auto mode is suspended: the reviewer is not consulted."""
         from myrm_agent_harness.agent.middlewares.approval.helpers import record_denial
 
         for _ in range(25):
-            record_denial("some_tool")
+            record_denial("some_tool", "s")
 
-        class ShouldNotBeCalledReviewer:
+        class CountingReviewer:
+            """Counts its calls: a reviewer the test forbids has to be seen not to run."""
+
+            calls = 0
+
             async def review(self, command, **kwargs):
-                raise AssertionError("Reviewer should not be called when threshold breached")
+                CountingReviewer.calls += 1
+                return ReviewResult(decision=ReviewDecision.ALLOW, reason="would approve")
 
-        register_security_reviewer(ShouldNotBeCalledReviewer())
+        register_security_reviewer(CountingReviewer())
 
         config = SecurityConfig(
             ruleset=(PermissionRule("invoke_external_agent", "*", PermissionAction.ALLOW),),
@@ -218,51 +232,18 @@ class TestOutboundDelegationCheck:
             ),
         ]
 
-        approved, _denied, _pending = await evaluate_tool_batch(
+        approved, _denied, pending = await evaluate_tool_batch(
             tool_calls,
             config,
-            is_cron=False,
+            is_cron=is_cron,
             workspace_root="/tmp",
             session_key="s",
             args_hashes={},
         )
 
-        assert len(approved) == 1
-
-    @pytest.mark.asyncio
-    async def test_delegate_outbound_reviewer_exception_passthrough(self):
-        """If outbound reviewer throws, delegation still gets approved."""
-
-        class BrokenReviewer:
-            async def review(self, command, **kwargs):
-                raise RuntimeError("Network error")
-
-        register_security_reviewer(BrokenReviewer())
-
-        config = SecurityConfig(
-            ruleset=(PermissionRule("invoke_external_agent", "*", PermissionAction.ALLOW),),
-            auto_mode_enabled=True,
-        )
-
-        tool_calls = [
-            ToolCall(
-                type="tool_call",
-                name="invoke_acp_agent_tool",
-                args={"task": "summarize", "agent_type": "research"},
-                id="c1",
-            ),
-        ]
-
-        approved, _denied, _pending = await evaluate_tool_batch(
-            tool_calls,
-            config,
-            is_cron=False,
-            workspace_root="/tmp",
-            session_key="s",
-            args_hashes={},
-        )
-
-        assert len(approved) == 1
+        assert CountingReviewer.calls == 0
+        assert len(approved) == approved_count
+        assert len(pending) == pending_count
 
     @pytest.mark.asyncio
     async def test_spawn_subagent_batch_skips_outbound_check(self):

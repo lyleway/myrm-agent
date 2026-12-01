@@ -4,7 +4,7 @@ Converts raw JSON/dict configuration into typed SecurityConfig, PermissionRulese
 CapabilitySet, and PathPolicy objects.
 
 [INPUT]
-  PermissionRuleset, SecurityConfig, DEFAULT_CAPABILITIES, DEFAULT_RULESET
+  PermissionRuleset, SecurityConfig, DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS, DEFAULT_CAPABILITIES, DEFAULT_RULESET
   restrictions::DENY_EVERYTHING, restriction_layer (POS: the layers a config's restrictions are made of, and what an unreadable one becomes)
   core.security.tool_registry::PERSISTENT_STATE_MUTATOR_TOOLS (POS: the tools whose writes outlive the session)
 
@@ -29,6 +29,7 @@ from typing import TypeGuard
 from myrm_agent_harness.agent.security.engine import merge
 from myrm_agent_harness.agent.security.restrictions import DENY_EVERYTHING, restriction_layer
 from myrm_agent_harness.agent.security.types import (
+    DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS,
     DEFAULT_CAPABILITIES,
     DEFAULT_RULESET,
     Capability,
@@ -319,8 +320,9 @@ def parse_security_config(
         auto_review_enabled = True
     auto_review_model_raw = raw.get("autoReviewModel")
     auto_review_model = str(auto_review_model_raw) if auto_review_model_raw else None
-    auto_review_timeout_raw = raw.get("autoReviewTimeoutSeconds", 3.0)
-    auto_review_timeout = parse_float(auto_review_timeout_raw, 3.0, min_val=0.1, max_val=60.0)
+    auto_review_timeout = parse_float(
+        raw.get("autoReviewTimeoutSeconds"), DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS, min_val=0.1, max_val=60.0
+    )
 
     transcript_window_raw = raw.get("transcriptWindowSize", 20)
     transcript_window_size = parse_int(transcript_window_raw, 20, min_val=1, max_val=200)

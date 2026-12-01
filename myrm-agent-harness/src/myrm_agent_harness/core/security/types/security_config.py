@@ -7,6 +7,7 @@
 
 [OUTPUT]
 - InjectionPolicy: log_only / fail_closed
+- DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS: how long a security review may take unless the config says otherwise
 - SecurityConfig: complete per-session security configuration, with the factory profiles readonly / workspace / full_access / remote_exposed
 
 [POS]
@@ -30,6 +31,10 @@ from myrm_agent_harness.core.security.types.rules import (
 )
 
 type InjectionPolicy = Literal["log_only", "fail_closed"]
+
+# A review that has not answered by then counts as UNCERTAIN and the ask goes to a person. The budget covers a
+# reasoning-capable model's structured verdict: set it shorter and a slow but correct verdict becomes an interruption.
+DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS = 8.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +72,7 @@ class SecurityConfig:
     privacy_policy: PrivacyPolicy = field(default_factory=_default_privacy_policy)
     auto_mode_enabled: bool = True
     auto_review_model: str | None = None
-    auto_review_timeout_seconds: float = 3.0
+    auto_review_timeout_seconds: float = DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS
     transcript_window_size: int = 20
     plan_confirm_enabled: bool = False
     command_denylist: tuple[str, ...] = ()
