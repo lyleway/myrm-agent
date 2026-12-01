@@ -72,9 +72,10 @@ class TestTryFetchAndProcess:
     @pytest.mark.asyncio
     async def test_page_without_the_usual_body_markup_is_read(self) -> None:
         engine = FetchEngine()
-        engine._http_fetcher.fetch = AsyncMock(return_value=http_result(_MARKUP_POOR_ESSAY))  # type: ignore[method-assign]
+        served = AsyncMock(return_value=http_result(_MARKUP_POOR_ESSAY))
 
-        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+        with patch.object(engine._http_fetcher, "fetch", served):
+            doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
 
         assert doc is not None
         assert "The best work is done by people" in doc.page_content

@@ -68,6 +68,7 @@ Harness test suite: unit, integration, architecture gates, and performance bench
 | `utils/test_url_syntax_chromium_integration.py` | 集成 | 真实 Chromium 拨的是规范 URL 所指的主机：Chromium 把所有主机名都解析到本机监听口，监听口收到的 Host 头就是它从 URL 推出的主机；写法表里的每个写法（大小写、尾点、各进制的 IPv4、UTS 46 映射、全角与不可见字符、IPv6 与方括号、凭据段）取规范 URL 拨号，收到的都是规范主机（IPv6 按地址比较）；按原写法拨号时与规范化器读法不同的写法是一组声明过的（保留尾点、判为无效 URL 而拒绝），多一个或少一个都变红。写法表来自 `support/host_spellings.py`，监听口与判定来自 `support/dial_probe.py` |
 | `utils/test_url_syntax_libcurl.py` | 单元 | 同一对照落在 libcurl（`curl_cffi`）上：用解析覆盖把规范主机名送到本机监听口，数字主机以连接到达监听口为证（libcurl 把数字主机原样写进 Host 头），IPv6 字面量因监听口只收 IPv4 而不测；写法表里的每个写法取规范 URL 拨号，收到的都是规范主机（L1 HTTP 层每一跳请求的就是规范 URL，见 `toolkits/web_fetch/test_http_fetcher_dial.py`；libcurl 背后的 IDN 库随平台而异，所以在 macOS 与 CI 的 Linux 上都跑） |
 | `toolkits/web_fetch/test_http_fetcher_dial.py` | 单元 | L1 HTTP 层请求的是判定过的规范写法，以 `AsyncFetcher.get` 为边界：写法表里的每个写法作为入口 URL 与重定向的 `Location`，在本地与云端两种策略下，收到的都是规范 URL（云端的钉住判定收到的也是规范 URL，钉住请求失败后按名字重试用的是规范名字，相对重定向从规范 URL 接着走，结果归在规范 URL 名下）；没有规范写法的入口 URL 与 `Location` 在发出前被拒绝（`SSRFSecurityError`，该跳零请求）；关闭 SSRF 防护时按原写法请求 |
+| `toolkits/web_fetch/test_engine_pages_loopback.py` | 单元 | 真实 `FetchEngine` 对本机源站页面的整条链（真实 HTTP 层、体积上限、拦截分类、剪枝、转换），断言交给模型的文档与引擎记住的失败：带菜单、侧栏与页脚的文章只留正文；几乎全是链接的索引页、一段正文加一串链接的首页，剪枝只留下一小片时整页交付（按保留量与页面所示量的相对比例判定）；表格加 `font` 标记的老式随笔照常阅读（没有 `<p>`、`<article>` 之类标记也不被预筛掉）；没有任何可读内容的页面记为 `needs_javascript` 空壳；脚本撑满体积上限的页面仍交付正文。文章一项守着剪枝的默认配置，其余各项分别守着相对充分性判定、不预筛页面与先剥离再截断，对应实现被还原时该项失败 |
 
 ## Test file placement
 

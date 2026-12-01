@@ -38,7 +38,7 @@ Compression strategy:
 - agent.context_management.infra.schemas::ContextCompressOffloadCallback (POS: Planner Schema Definitions)
 - runtime.quota.errors::QuotaExceededError (POS: Storage quota related errors.)
 - runtime.quota.protocols::StorageQuotaChecker (POS: Storage quota checking protocol.)
-- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns the orphan cleanup entrypoints.)
+- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content in the context root. The context root keeps a session's files until they age out or the session is deleted; an agent or a turn ending never removes them.)
 - runtime.context.file_access_tracker::get_file_access_tracker (POS: Context archive access tracking)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
 
@@ -47,6 +47,7 @@ Compression strategy:
 - create_compress_offload_callback: Build async callback: write full tool content before compaction, return workspace-relative path.
 - cleanup_orphan_context_files_async: re-export orphan cleanup that honours recorded reads.
 - cleanup_orphan_context_files: re-export local orphan cleanup.
+- remove_session_context: re-export removal of the directory and access records a deleted session left in the context root.
 
 [POS]
 Context offload: persist full tool outputs and conversation snapshots to persistent volume.
@@ -72,6 +73,7 @@ from myrm_agent_harness.runtime.context.archive_store import (
 from myrm_agent_harness.runtime.context.cleanup_ops import (
     cleanup_orphan_context_files,
     cleanup_orphan_context_files_async,
+    remove_session_context,
 )
 from myrm_agent_harness.runtime.context.instance_metrics import (
     record_compression,
@@ -104,6 +106,7 @@ __all__ = [
     "cleanup_orphan_context_files_async",
     "create_compress_offload_callback",
     "create_context_snapshot_callback",
+    "remove_session_context",
 ]
 
 

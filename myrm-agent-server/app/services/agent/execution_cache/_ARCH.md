@@ -13,15 +13,15 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | 公共导出 | ✅ |
-| `registry.py` | 核心 | acquire（`holds_turn_guard` 标明调用方即持锁回合，`reuse_parked` 标明调用方在续一个停在中断上的回合，见“指纹变化的生效路径”）/release（`parked` 记下该回合是否停在没等到答案的中断上）/refresh_unit/guard_turn/idle_evict（支持动态空闲回收超时配置、原子移出与 gc.collect）；`snapshot_warm_units` / `is_scope_turn_active` 供 catalog 热更新；进程级 singleton | ✅ |
+| `registry.py` | 核心 | acquire（`holds_turn_guard` 标明调用方即持锁回合，`reuse_parked` 标明调用方在续一个停在中断上的回合，见“指纹变化的生效路径”）/release（`parked` 记下该回合是否停在没等到答案的中断上）/refresh_unit（这两个只改已有条目的字段，不取全局锁、没有 await，见“回合收尾：单元交还”）/guard_turn/idle_evict（支持动态空闲回收超时配置、原子移出与 gc.collect）；`snapshot_warm_units` / `is_scope_turn_active` 供 catalog 热更新；进程级 singleton | ✅ |
 | `types.py` | 核心 | `ExecutionMode`、`BuiltExecutionUnit.teardown()`（依次关闭浏览器、桌面会话、单元 agent 的执行器与 agent；执行器关闭失败只记 WARNING，不阻止 agent 关闭） | ✅ |
 | `fingerprint.py` | 核心 | `compute_execution_fingerprint`（模型类字段统一经 `_model_sig` 提取 build 固化签名，含主/兜底/推理/轻量/视觉/视频模型，且将 temperature/model_kwargs（LLM 实例 build 期固化）与 credential_pool_strategy（CredentialPool build 期固化）纳入签名；结构化配置经 `_credential_free_json` 剔除 api_key/api_keys/apiKeys/_oauthToken/localApiKey/bearer_token 等凭据后进哈希（媒体生成/搜索服务/嵌入/重排/provider 池/OpenAPI 服务/隐私路由）；技能/凭证轨道/MCP/harness epoch/`engine_params` 含 MoA preset 激活态/安全配置/记忆配置（含确认开关/隔离策略/会话搜索/高级检索）/执行网络/通知/看板（含默认看板）/子代理/委托/网页抓取/域名恢复——覆盖所有 build 期固化的用户可配置输入；活跃 Goal 经关键字参数 `has_active_goal`、stdio MCP 的已存密钥经关键字参数 `stdio_secrets_digest`（均为存储真值）进指纹；排除凭据、传输头、每 run 状态与全局静态配置；YOLO 启用时间戳 `yolo_mode_enabled_at` 不进指纹） | ✅ |
 | `stdio_secrets.py` | 核心 | `read_stdio_secrets_digest`：stdio MCP 服务的 `required_secrets` 在装配执行单元时就烘进进程环境，所以单元是否过期取决于密钥库里的值；本模块对该 agent 声明的密钥键读出已存密文并求摘要（无 agent 或没有声明密钥的 stdio 服务时为空串，不查库），由调用方在装配之前读出并传给指纹，所以密钥一变，任何进程里缓存的单元都会失效重建；外部引用（`op://`、`bw://`）按引用本身计，库外变化不被感知 | ✅ |
 | `unit_ops.py` | 核心 | capture/apply/detach wrapper ↔ unit | ✅ |
-| `session_lifecycle.py` | 核心 | `resolve_execution_mode`；`hand_back_pooled_unit`（回合的单元交还：先 `refresh_unit` 写回包装器持有的会话，再 `release`，`parked` 取自流水线记在包装器上的判定；每个包装器每次运行只做一次，见“回合收尾：单元交还”）；`finalize_agent_session`（POOLED：释放外部 Agent 运行时池、对流水线没交还的运行兜底交还、解除包装器引用；EPHEMERAL：关闭 agent） | ✅ |
+| `session_lifecycle.py` | 核心 | `resolve_execution_mode`；`hand_back_pooled_unit`（回合的单元交还：先 `refresh_unit` 写回包装器持有的会话，再 `release`，`parked` 取自流水线记在包装器上的判定；两步都不会挂起，回合被取消也照常做完；每个包装器每次运行只做一次，见“回合收尾：单元交还”）；`finalize_agent_session`（POOLED：先对流水线没交还的运行兜底交还，再释放外部 Agent 运行时池、解除包装器引用；EPHEMERAL：关闭 agent） | ✅ |
 | `prewarm/` | 核心 | Turn1 冷启动预热（见 [prewarm/_ARCH.md](prewarm/_ARCH.md)） | ✅ |
 
-测试：`tests/services/agent/execution_cache/`（registry + fingerprint 全 build 配置 bust 覆盖 + prewarm coordinator + 单元交还时序 `test_pooled_unit_hand_back.py`）· `tests/api/agent/test_prewarm_api.py` · Chrome E2E `tests/e2e/test_execution_cache_chrome_e2e.py`（prewarm log + 2msg1build）。
+测试：`tests/services/agent/execution_cache/`（registry + fingerprint 全 build 配置 bust 覆盖 + prewarm coordinator + 单元交还时序 `test_pooled_unit_hand_back.py` + 交还不被取消打断 `test_pooled_unit_hand_back_cancellation.py`）· `tests/api/agent/test_prewarm_api.py` · Chrome E2E `tests/e2e/test_execution_cache_chrome_e2e.py`（prewarm log + 2msg1build）。
 
 ---
 
@@ -42,7 +42,7 @@ POOLED 回合在 `stream_pipeline` 里持有该 scope 的 `guard_turn`，回合�
 
 交还必须在回合锁内完成：锁一放开，同 scope 的下一个回合（恢复请求、预热、新消息）就能拿到条目，那时条目要已是写回后的最新单元并带着 parked 标记；放在锁外，恢复请求读到的是 `parked=False` 的旧条目，会按指纹替换单元、丢掉等答案的浏览器会话，迟到的写回还可能把已拆除的单元写进新条目。
 
-每个包装器每次运行只交还一次：`_unit_handed_back` 在第一个 await 之前置位，`stream_pipeline` 每次运行开头把它与 `_turn_awaits_answer` 复位（同一个包装器可以跑多段，如蜂群裂变）。`finalize_agent_session` 对流水线没交还的运行兜底交还：指定外部 Agent 的直连运行在进入池之前就返回（不取回合锁、不取单元，没有会话可写回，只剩 `release` 记下回合终点）；消费者提前停读（取消、中断）时异步生成器不会被关闭，它的 `finally` 可能晚于请求的收尾，这时由收尾先交还（流还握着回合锁），迟到的 `finally` 看到标记什么也不做。`refresh_unit` 或 `release` 失败只记 WARNING，不阻断收尾；回合在交还的 await 上被取消时标记已置位，剩下的步骤不再重做。
+每个包装器每次运行只交还一次：`_unit_handed_back` 在第一个 await 之前置位，`stream_pipeline` 每次运行开头把它与 `_turn_awaits_answer` 复位（同一个包装器可以跑多段，如蜂群裂变）。`finalize_agent_session` 对流水线没交还的运行兜底交还：指定外部 Agent 的直连运行在进入池之前就返回（不取回合锁、不取单元，没有会话可写回，只剩 `release` 记下回合终点）；消费者提前停读（取消、中断）时异步生成器不会被关闭，它的 `finally` 可能晚于请求的收尾，这时由收尾先交还（流还握着回合锁），迟到的 `finally` 看到标记什么也不做。交还里没有会挂起的 await：`refresh_unit` 与 `release` 只改已有条目的字段，不取缓存的全局锁（`acquire` 在构建、拆除单元期间一直持有它），所以回合收尾不会排在别的聊天的单元构建后面，取消持续生效（如客户端断开）时也没有挂起点可落。`finalize_agent_session` 同理把兜底交还放在释放外部 Agent 运行时池之前：释放池要取运行时池登记表自己的锁、或关闭自建的池，都会挂起，先释放再交还，取消落在那里就会让交还被整个跳过。`refresh_unit` 或 `release` 失败只记 WARNING，不阻断收尾。
 
 ---
 

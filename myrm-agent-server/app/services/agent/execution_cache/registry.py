@@ -181,20 +181,23 @@ class ChatAgentExecutionCache:
             return entry is not None and entry.config_fingerprint == config_fingerprint
 
     async def release(self, scope_key: str, *, parked: bool = False) -> None:
-        """Mark the end of a turn; ``parked`` says it ended at an interrupt that still waits for its answer."""
-        async with self._lock:
-            entry = self._entries.get(scope_key)
-            if entry is not None:
-                entry.last_used = time.monotonic()
-                entry.parked = parked
+        """Mark the end of a turn; ``parked`` says it ended at an interrupt that still waits for its answer.
+
+        Takes no ``_lock``, like ``refresh_unit``: both only set fields of an existing entry and never await. A finishing
+        turn therefore does not queue behind another chat's unit build (``acquire`` holds the lock across it), and a
+        cancellation has no suspension point inside them to land in.
+        """
+        entry = self._entries.get(scope_key)
+        if entry is not None:
+            entry.last_used = time.monotonic()
+            entry.parked = parked
 
     async def refresh_unit(self, scope_key: str, unit: BuiltExecutionUnit) -> None:
-        """Persist wrapper mutations (browser and desktop sessions) into the cache entry."""
-        async with self._lock:
-            entry = self._entries.get(scope_key)
-            if entry is not None:
-                entry.unit = unit
-                entry.last_used = time.monotonic()
+        """Persist wrapper mutations (browser and desktop sessions) into the cache entry; lock-free, see ``release``."""
+        entry = self._entries.get(scope_key)
+        if entry is not None:
+            entry.unit = unit
+            entry.last_used = time.monotonic()
 
     async def snapshot_warm_units(self) -> list[tuple[str, BuiltExecutionUnit]]:
         """Return a snapshot of all warm scope keys and their execution units."""

@@ -11,8 +11,8 @@
 GeneralAgent teardown. A pooled agent is reused across turns of a chat, so release_pooled_session frees only what a
 turn owns while close frees everything, including the browser, the executor and the harness SkillAgent. The chat's
 context files belong to the chat rather than to the agent that happened to run it (a later turn restores from them),
-so neither release removes them; the harness retention sweep does. Every release is guarded on its own: one that
-fails is logged and never keeps the next from running.
+so neither release removes them; deleting the chat does, through chat_disposal. Every release is guarded on its own:
+one that fails is logged and never keeps the next from running.
 """
 
 from __future__ import annotations

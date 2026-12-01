@@ -163,6 +163,36 @@ async def test_the_latest_turn_end_decides_whether_a_unit_is_parked(latest_turn_
 
 
 @pytest.mark.asyncio
+async def test_a_turn_end_is_recorded_while_another_scope_builds_its_unit() -> None:
+    """A finishing turn does not queue behind another chat's unit build, and what it records is there for the next turn."""
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+    build_started, finish_build = asyncio.Event(), asyncio.Event()
+
+    async def build_unit() -> BuiltExecutionUnit:
+        return _make_unit()
+
+    async def slow_build_unit() -> BuiltExecutionUnit:
+        build_started.set()
+        await finish_build.wait()
+        return _make_unit()
+
+    await registry.acquire("chat-1:default", "fp-a", build_unit)
+    building = asyncio.create_task(registry.acquire("chat-2:default", "fp-b", slow_build_unit))
+    await build_started.wait()
+    written_back = _make_unit()
+    try:
+        await asyncio.wait_for(registry.refresh_unit("chat-1:default", written_back), timeout=1)
+        await asyncio.wait_for(registry.release("chat-1:default", parked=True), timeout=1)
+    finally:
+        finish_build.set()
+        await building
+
+    taken = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=True, reuse_parked=True)
+
+    assert taken is written_back
+
+
+@pytest.mark.asyncio
 async def test_a_turn_that_is_not_a_resume_replaces_a_parked_unit_whose_fingerprint_changed() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
 

@@ -81,6 +81,11 @@ class ScriptedWebFetchModel:
         return self._endpoint.base_url
 
     @property
+    def requests(self) -> list[ChatRequest]:
+        """Every request the model was given, the agent's own calls and the chat's helper calls alike."""
+        return self._endpoint.requests
+
+    @property
     def tool_texts(self) -> list[str]:
         """What the tool returned to the model, as the conversation carried it when the model was last given any."""
         return next((texts for request in reversed(self._endpoint.requests) if (texts := _tool_texts(request))), [])
