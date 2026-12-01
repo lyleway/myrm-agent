@@ -65,7 +65,6 @@ if TYPE_CHECKING:
 class RouterStreamHost(Protocol):
     """Structural contract for `RouterStreamMixin` (execute_stream consumption, throttled edits)."""
 
-    _EMOJI_APPROVAL_HINT: str
     _executor: AgentExecutor
     _bus: MessageBus
     _fx: MessageEffects

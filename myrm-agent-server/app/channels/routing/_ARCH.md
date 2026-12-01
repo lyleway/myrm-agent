@@ -37,8 +37,8 @@ text aliases.
 
 ### Who may answer
 
-One rule, `_may_decide(msg, asked)`, serves every way of answering — a typed word, a reaction, a
-button click — so the three cannot disagree. It judges the answer against the chat's open request
+One rule, `may_decide(msg, asked)` (`commands/router_commands/approval_policy.py`), serves every way of answering — a
+typed word, a reaction, a button click — so the three cannot disagree. It judges the answer against the chat's open request
 (`asked`, a `PendingApproval`), whose message says who asked:
 
 - in a **DM**, whoever writes decides (the chat is one person's);
@@ -51,11 +51,14 @@ group. A channel that cannot tell reports a direct chat, so the message that ans
 must not turn that group into a DM. A button click's chat kind depends on the channel: Telegram takes it from the
 chat of the message the button sits on; a Feishu card callback, which names its chat but not its kind, takes it from
 the group chats that chat's typed messages were seen in (`providers/feishu/group_chats.py`, a bounded memory; a chat it
-does not hold, never seen or evicted, counts as direct); Slack always says group; LINE reports `is_group` but is not a
-mention; Teams names no kind and counts as direct. A click reported as a group is a group message like a typed one,
-sharing the group's session and admission policy and, except LINE's, counting as addressing the bot (`mentioned`), so a
-request it started is a group request that another member's click cannot take. The answer is not judged against the
-chat's registry entry (`_ActiveTask.requester_id`): a delegated run asks while another member's turn can hold it.
+does not hold, never seen or evicted, counts as direct); Slack takes it from the conversation id (every payload
+carries one; only a direct message's starts with `D`, and a payload that names none counts as a group), the same
+for a typed message, a reaction and a click; a Teams card click reports the `isGroup` of its conversation as a typed
+message does; LINE reports `is_group` but is not a mention. A click reported as a group is a group message like a
+typed one, sharing the group's session and admission policy and, except LINE's, counting as addressing the bot
+(`mentioned`), so a request it started is a group request that another member's click cannot take. The answer is not
+judged against the chat's registry entry (`_ActiveTask.requester_id`): a delegated run asks while another member's
+turn can hold it.
 
 The question is asked at the moment the request is taken. `_handle_approval_command` asks it after the last
 `await` of the handler (the risk screening of a `/deny <reason>`) and directly before `PendingApprovals.pop`.
@@ -72,13 +75,27 @@ exact payload `myrm-agent-harness.apply_approval_decisions` expects:
 - `allow_once`   → `{"type": "approve"}`
 - `allow_always` → `{"type": "approve", "extensions": {"allowAlways": True}}`
   — drives `add_to_allowlist_if_needed` once the channel agent executor has
-  bound the user via `set_approval_user_id`.
+  bound the user via `set_approval_user_id`; only a direct chat's answer keeps it
+  (see *What a group's answer saves*).
 - `deny`         → `{"type": "reject", "feedback": "Denied via {channel} channel command"}`
   — when the user provides a reason via `/deny <reason>` (capped at 280 chars),
   an additional `"guidance": "<reason>"` field is included; the harness injects
   it as a `HumanMessage` for the agent to course-correct. The IM status message
   also displays the reason (i18n key `approval_denial_with_reason_processing`).
   Without a reason, `guidance` is omitted and only the generic feedback is sent.
+
+### What a group's answer saves
+
+A standing approval (`allow_always`) is saved under the answering member's account, not the chat's, and every later
+request of that account rides it, in this group and outside it. A group is a mixed-trust surface (other members'
+messages reach the agent as context), so only a direct chat may save one. When `is_group_chat(msg, asked)` holds,
+`without_standing_grant` turns every `allow_always` of the answer (a typed word, a reaction, an item of a batch)
+into `allow_once`: the request is approved once, the card says below its status line that nothing was saved
+(`approval_always_group_note`), and the downgrade is logged at WARNING. The chat-kind rule above decides it: a
+request asked in a group stays a group request when its answer reaches the router flagged as a DM. A button carries
+no standing approval (approve and deny only). The reaction hint on the approval prompt follows the same rule: a
+direct chat's hint offers all three tiers (`approval_reaction_hint`), a group's leaves out ♾️
+(`approval_reaction_hint_group`); both are catalog messages in the chat's language.
 
 ## ActionButton Callback Approval
 

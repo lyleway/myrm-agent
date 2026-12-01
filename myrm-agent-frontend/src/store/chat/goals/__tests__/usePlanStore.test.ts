@@ -65,7 +65,8 @@ describe('usePlanStore', () => {
       expect(usePlanStore.getState().plan).toEqual(plan);
     });
 
-    // Components subscribe to the whole store, so every write is a render of each of them.
+    // A component subscribed to the whole store renders at most once per write,
+    // so the write count is the most a fetch can cost it.
     it('writes the store once for a fetched plan and not at all for a failed fetch', async () => {
       const onChange = vi.fn();
       const unsubscribe = usePlanStore.subscribe(onChange);

@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
+from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import analyze_command
 
 
 def _route(command: str) -> str:
@@ -219,3 +220,24 @@ def test_python_runs_in_the_wrapper(command: str, note: str) -> None:
 @pytest.mark.parametrize(("command", "route", "reason"), DOCUMENTED_LIMITS)
 def test_a_documented_limit_keeps_its_route(command: str, route: str, reason: str) -> None:
     assert _route(command) == route, reason
+
+
+def _refused_as_inline_python(command: str) -> bool:
+    """Whether the analyzer refuses *command* for the ``python -c`` it starts."""
+    return any(t.detail.startswith("Python inline execution") for t in analyze_command(command))
+
+
+@pytest.mark.parametrize(("command", "note"), [row for row in PYTHON_AMONG_SHELL if "-c" in row[0]])
+def test_the_rule_refuses_every_python_c_the_router_leaves_to_a_shell_unless_it_is_only_mentioned(
+    command: str, note: str
+) -> None:
+    """What the router declines is judged from its words: a ``python -c`` that runs is refused, a mention is not."""
+    assert _refused_as_inline_python(command) is (note != "mention")
+
+
+@pytest.mark.parametrize(("command", "note"), [row for row in PYTHON_IN_A_WRAPPER if "-c" in row[0]])
+def test_every_python_c_the_router_takes_is_one_the_rule_would_refuse_beside_other_commands(
+    command: str, note: str
+) -> None:
+    """Router and rule agree on what a ``python -c`` is: nothing the router runs in the wrapper is invisible to the rule."""
+    assert _refused_as_inline_python(command), note

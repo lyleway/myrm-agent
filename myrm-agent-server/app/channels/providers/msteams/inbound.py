@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, cast
 
 from fastapi import Request
 from pydantic import ValidationError
@@ -37,7 +39,19 @@ from app.channels.types import (
     MediaType,
 )
 
+if TYPE_CHECKING:
+    from app.channels.protocols.route_registrar import GenericRequest, GenericResponse
+
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class _WebhookResponse:
+    """Webhook HTTP response implementing the GenericResponse protocol."""
+
+    status_code: int
+    body: bytes
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 class MSTeamsInboundMixin(BaseChannel):
@@ -172,13 +186,19 @@ class MSTeamsInboundMixin(BaseChannel):
         return result
 
     async def _handle_invoke(self, act: BotActivity) -> None:
-        """Handle Adaptive Card Action.Submit invoke activities."""
+        """Handle Adaptive Card Action.Submit invoke activities.
+
+        The click is on the bot's own card, so it is addressed to the bot (``mentioned``) as a mention would be, and it
+        reports the kind of its conversation like a typed message: a group admits only what mentions the bot, and the
+        click is answered under the group's rules.
+        """
         value = act.value
         if not value:
             return
 
         sender_id = act.from_user.id if act.from_user else ""
-        conv_id = act.conversation.id if act.conversation else ""
+        conversation = act.conversation
+        conv_id = conversation.id if conversation else ""
 
         if value.get("quick_reply"):
             text = str(value["quick_reply"])
@@ -191,6 +211,8 @@ class MSTeamsInboundMixin(BaseChannel):
             sender_id=sender_id,
             content=text,
             chat_id=conv_id,
+            is_group=conversation.is_group if conversation else False,
+            mentioned=True,
             message_id=act.id,
         )
         await self._emit_inbound(msg)
@@ -271,6 +293,7 @@ class MSTeamsInboundMixin(BaseChannel):
         from app.channels.protocols.route_registrar import (
             HttpMethod,
             RouteMetadata,
+            RouteRegistrar,
         )
         from app.channels.security import (
             SecurityLimits,
@@ -278,6 +301,10 @@ class MSTeamsInboundMixin(BaseChannel):
             WebhookResponseError,
             WebhookSecurityMiddleware,
         )
+
+        if not isinstance(registrar, RouteRegistrar):
+            logger.warning("MSTeams: registrar does not implement RouteRegistrar; webhook route not registered")
+            return
 
         middleware = WebhookSecurityMiddleware(
             limits=SecurityLimits(
@@ -288,48 +315,24 @@ class MSTeamsInboundMixin(BaseChannel):
             protocols=SecurityProtocols(signature_verifier=self),
         )
 
-        async def webhook_handler(request):
+        async def webhook_handler(request: GenericRequest) -> GenericResponse:
             """Handle MS Teams Bot Framework activities."""
-            import json
-
             try:
-                ctx = await middleware.process_request(request, "teams")
+                # The registrar hands over an adapter that forwards every FastAPI Request attribute the middleware reads.
+                ctx = await middleware.process_request(cast("Request", request), "teams")
 
                 if ctx.parsed_data is None:
-
-                    class _ErrorResponse:
-                        status_code = 400
-                        headers = {}
-                        body = b"Invalid JSON"
-
-                    return _ErrorResponse()
+                    return _WebhookResponse(400, b"Invalid JSON")
 
                 await self.handle_activity(ctx.parsed_data)
 
             except WebhookResponseError as e:
-
-                class _WebhookErrorResponse:
-                    status_code = e.status_code
-                    headers = {}
-                    body = json.dumps(e.to_dict()).encode("utf-8")
-
-                return _WebhookErrorResponse()
+                return _WebhookResponse(e.status_code, json.dumps(e.to_dict()).encode("utf-8"))
             except Exception as e:
                 logger.warning("Teams webhook error: %s", e, exc_info=True)
+                return _WebhookResponse(500, b"Internal error")
 
-                class _InternalErrorResponse:
-                    status_code = 500
-                    headers = {}
-                    body = b"Internal error"
-
-                return _InternalErrorResponse()
-
-            class _SuccessResponse:
-                status_code = 200
-                headers = {}
-                body = b""
-
-            return _SuccessResponse()
+            return _WebhookResponse(200, b"")
 
         registrar.add_route(
             method=HttpMethod.POST,
