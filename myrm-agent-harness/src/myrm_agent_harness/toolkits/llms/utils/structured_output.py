@@ -1,11 +1,11 @@
 """Structured output for the harness chat models: JSON mode, the reply contract, the answer settling and the parser.
 
-LangChain's default ``with_structured_output`` asks the model to call a tool named after the schema with
-``tool_choice=auto``, which a model is free to ignore. A wrapper that kept it would answer differently from the
-transport model it wraps, so the key pool and privacy routing inherit ``StructuredOutputMixin`` and the fallback
-wrapper hands the call to its main model. The settling is a step of the chain rather than of one model, so every model
-that inherits the mixin answers alike, and the arguments of a binding travel through a wrapper to whichever model
-answers, which leaves the wrapper's own routing intact.
+LangChain's default ``with_structured_output`` binds a tool named after the schema with ``tool_choice="any"``, which
+``bind_tools`` normalizes to ``auto`` (``binding.py``), so a model is free to answer in prose instead. A wrapper that
+kept it would answer differently from the transport model it wraps, so the key pool and privacy routing inherit
+``StructuredOutputMixin`` and the fallback wrapper hands the call to its main model. The settling is a step of the chain
+rather than of one model, so every model that inherits the mixin answers alike, and the arguments of a binding travel
+through a wrapper to whichever model answers, which leaves the wrapper's own routing intact.
 
 [INPUT]
 - langchain_core (POS: messages, prompt values, runnables and output parsers the chain is built from)
