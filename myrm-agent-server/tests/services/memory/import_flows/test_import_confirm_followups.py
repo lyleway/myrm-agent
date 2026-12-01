@@ -30,6 +30,8 @@ from app.services.migration.source.source_migration_types import InstructionAppl
 from tests.services.memory.import_flows.support import session_context
 from tests.services.memory.test_import_sessions import _FakeMemoryManager
 
+_ACQUIRE_MANAGER = "app.services.migration.memory_import_binding.create_global_import_memory_manager"
+
 
 @pytest.mark.asyncio
 async def test_instruction_lane_records_rollback_and_model_side_effects(db_session: AsyncSession) -> None:
@@ -180,10 +182,7 @@ async def test_confirm_wires_instruction_and_cron_lanes(db_session: AsyncSession
             "app.services.memory.operations.crud.import_flows.confirm_flow.get_session",
             session_context(db_session),
         ),
-        patch(
-            "app.services.migration.memory_import_binding.create_global_import_memory_manager",
-            return_value=_FakeMemoryManager(),
-        ),
+        patch(_ACQUIRE_MANAGER, return_value=_FakeMemoryManager()),
         patch(
             "app.services.memory.operations.crud.import_flows.confirm_flow.apply_instruction_lane",
             instruction_lane,
@@ -234,6 +233,7 @@ async def test_post_import_diagnostic_records_the_snapshot(db_session: AsyncSess
     session_service = SimpleNamespace(save_post_import_diagnostic=AsyncMock())
 
     with (
+        patch(_ACQUIRE_MANAGER, return_value=_FakeMemoryManager()),
         patch(
             "app.services.memory.command_center.command_center.MemoryCommandCenterService.build_snapshot",
             AsyncMock(return_value=snapshot),
@@ -245,7 +245,6 @@ async def test_post_import_diagnostic_records_the_snapshot(db_session: AsyncSess
     ):
         outcome = await run_post_import_diagnostic(
             db_session,
-            manager=_FakeMemoryManager(),  # type: ignore[arg-type]
             session_service=session_service,  # type: ignore[arg-type]
             import_batch_id="memory-import-batch:test",
         )
@@ -260,18 +259,66 @@ async def test_post_import_diagnostic_records_the_snapshot(db_session: AsyncSess
 
 
 @pytest.mark.asyncio
+async def test_post_import_diagnostic_runs_on_a_manager_it_acquires_when_it_starts(db_session: AsyncSession) -> None:
+    """The lanes before it may have closed the cached managers, so it never reuses one taken earlier."""
+    acquired = _FakeMemoryManager()
+    snapshot = SimpleNamespace(health=SimpleNamespace(cache_status="ok"), runtime=object())
+    diagnostic = SimpleNamespace(id="diagnostic-1", status="passed", failed_count=0)
+    command_center, diagnostics = Mock(), Mock()
+    command_center.return_value.build_snapshot = AsyncMock(return_value=snapshot)
+    diagnostics.return_value.run_diagnostics = AsyncMock(return_value=diagnostic)
+
+    with (
+        patch(_ACQUIRE_MANAGER, return_value=acquired),
+        patch("app.services.memory.command_center.command_center.MemoryCommandCenterService", command_center),
+        patch("app.services.memory.diagnostics.diagnostics.MemoryDiagnosticsService", diagnostics),
+    ):
+        outcome = await run_post_import_diagnostic(
+            db_session,
+            session_service=SimpleNamespace(save_post_import_diagnostic=AsyncMock()),  # type: ignore[arg-type]
+            import_batch_id="memory-import-batch:test",
+        )
+
+    assert outcome.status == "passed"
+    command_center.assert_called_once_with(db_session, acquired)
+    diagnostics.assert_called_once_with(db_session, acquired)
+
+
+@pytest.mark.asyncio
+async def test_post_import_diagnostic_records_a_manager_that_cannot_be_acquired(db_session: AsyncSession) -> None:
+    session_service = SimpleNamespace(save_post_import_diagnostic=AsyncMock())
+
+    with patch(_ACQUIRE_MANAGER, side_effect=RuntimeError("store unavailable")):
+        outcome = await run_post_import_diagnostic(
+            db_session,
+            session_service=session_service,  # type: ignore[arg-type]
+            import_batch_id="memory-import-batch:test",
+        )
+
+    assert outcome == DiagnosticOutcome(status="failed", run_id=None, failed_count=1)
+    session_service.save_post_import_diagnostic.assert_awaited_once_with(
+        import_batch_id="memory-import-batch:test",
+        diagnostic_run_id="post-import-diagnostic:failed",
+        diagnostic_status="failed",
+        failed_count=1,
+    )
+
+
+@pytest.mark.asyncio
 async def test_post_import_diagnostic_survives_a_persistence_failure(db_session: AsyncSession) -> None:
     session_service = SimpleNamespace(
         save_post_import_diagnostic=AsyncMock(side_effect=RuntimeError("ledger locked")),
     )
 
-    with patch(
-        "app.services.memory.command_center.command_center.MemoryCommandCenterService.build_snapshot",
-        AsyncMock(side_effect=RuntimeError("store unavailable")),
+    with (
+        patch(_ACQUIRE_MANAGER, return_value=_FakeMemoryManager()),
+        patch(
+            "app.services.memory.command_center.command_center.MemoryCommandCenterService.build_snapshot",
+            AsyncMock(side_effect=RuntimeError("store unavailable")),
+        ),
     ):
         outcome = await run_post_import_diagnostic(
             db_session,
-            manager=_FakeMemoryManager(),  # type: ignore[arg-type]
             session_service=session_service,  # type: ignore[arg-type]
             import_batch_id="memory-import-batch:test",
         )

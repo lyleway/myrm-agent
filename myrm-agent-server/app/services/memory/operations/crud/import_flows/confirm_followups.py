@@ -5,6 +5,7 @@ app.services.migration.hermes.hermes_cron_migration (POS: Hermes cron 迁移)
 app.services.migration.session_lane (POS: 会话迁移)
 app.services.memory.command_center.command_center (POS: 记忆指挥中心快照)
 app.services.memory.diagnostics.diagnostics (POS: 记忆诊断)
+app.services.migration.memory_import_binding (POS: 迁移导入用的全局记忆管理器)
 
 [OUTPUT]
 apply_cron_lane / apply_session_lane / run_post_import_diagnostic / build_readiness /
@@ -21,7 +22,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from myrm_agent_harness.toolkits.memory import MemoryManager
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.memory.archive import CronImportSummary, MemoryImportReadiness
@@ -114,16 +114,21 @@ async def apply_session_lane(
 async def run_post_import_diagnostic(
     db: AsyncSession,
     *,
-    manager: MemoryManager,
     session_service: MemoryImportSessionService,
     import_batch_id: str,
 ) -> DiagnosticOutcome:
-    """Run diagnostics on the imported store; a failure is recorded, never raised."""
+    """Run diagnostics on the imported store; a failure is recorded, never raised.
+
+    The manager is acquired here, not handed in: the lanes before it can save the providers (the model migration), which
+    closes the cached managers, so one taken before the lanes may be closed by now.
+    """
 
     from app.services.memory.command_center.command_center import MemoryCommandCenterService
     from app.services.memory.diagnostics.diagnostics import MemoryDiagnosticsService
+    from app.services.migration.memory_import_binding import create_global_import_memory_manager
 
     try:
+        manager = await create_global_import_memory_manager()
         snapshot = await MemoryCommandCenterService(db, manager).build_snapshot()
         diagnostic = await MemoryDiagnosticsService(db, manager).run_diagnostics(
             health_cache_status=snapshot.health.cache_status,

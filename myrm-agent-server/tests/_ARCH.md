@@ -182,6 +182,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/config/test_privacy_routing_secret.py` | 模块 | 本地模型端点密钥独立成封存行：配置服务保存的值在主行与审计历史里都是密文；启动迁移把偏好里的密钥搬进该行并从当前偏好与全部 `personalSettings` 快照清除（其余偏好与快照保留、偏好换新版本）、已有密文行优先、清空的密钥不留痕、失败不改任何库行、换主密钥不改写、第二次运行无事可做、不加密的模式同样搬走 |
 | `services/config/test_migration_encrypted_flag.py` | 模块 | 启动迁移封存明文敏感行后置 `is_encrypted`，读回原值；已封的行（裸密文、配置服务写入的信封）与不含密钥的行原样保留，第二次运行不改任何行 |
 | `services/config/test_seal_stored_configs.py` | 模块 | 沙箱模式的服务把语音与远程备份设置的明文行及其审计历史封存、非敏感配置不动；不加密的模式里每一行都原样不动 |
+| `services/config/test_service_providers_effects.py` | 模块 | 保存或删除 providers 都让进程重建按旧供应商建成的状态，不管哪条路径写的（真实配置库 + 真实写入方）：`set` 新建与更新、`delete`、批量同步、竞品密钥导入、向导的模型迁移，断言管理器被关闭、平台去重 LLM 重新解析；配置缓存与去重单例在管理器关闭之前已清掉；其它配置、版本冲突、内容相同的幂等写入、删除不存在的行什么都不动；重建失败只记日志，保存与删除照常成功 |
 | `services/instance_archive/test_uploads.py` | 模块 | 分块上传会话：块几何、续传、校验与路径安全 |
 | `api/memory/test_evidence_playback_api.py` | 单元 | 记忆证据链溯源、上下文切片回放与凭据脱敏 API 集成测试 |
 | `api/memory/test_command_center_graph_api.py` | 单元 | 记忆指挥中心知识图谱双视图（Hub 聚合排序、孤岛三态与连通度度数）API 单元与契约测试 |
@@ -882,7 +883,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/config/test_readiness_empty_install.py` | 模块 | 全新安装、没选默认模型的供应商、封存供应商配置的密钥丢失，都按「供应商未就绪」的正常答案返回（不降级），引导标志取自数据库；配置齐全即就绪；真正的加载失败仍报降级 |
 | `services/channels/test_credential_hot_register.py` | 模块 | 凭据保存后的热加载：每个声明凭据的渠道，其配置键都在 `CREDENTIAL_KEY_TO_CHANNEL` 里（voice 声明的 `twilioCredentials` 不在表内，以严格 xfail 记录）；GitHub 与 OneBot 的保存经真实 `from_credentials` 构建渠道并交给网关 `swap_channel` |
 | `api/config/test_sync_channel_credentials_reload.py` | 模块 | 渠道凭据保存后落到运行中的网关，单独保存与批量同步一致：`PUT /config/{key}` 与 `POST /config/sync` 都重载对应渠道；批量里只重载写入成功的凭据键（非凭据键、版本冲突的凭据都不动）；某个渠道换装失败既不使整批失败，也不挡住其余渠道 |
-| `api/config/test_providers_save_applies.py` | 模块 | 保存的 providers 在运行中的系统里生效，单独保存、回滚与批量同步（UI 实际使用的 `POST /config/sync`）一致：有 xAI 供应商就启用 x-live-search 技能，并清掉按旧供应商建成的平台去重 LLM 与记忆管理器（效果层断言：批量同步后 `get_platform_dedup_llm` 按新配置重新解析）；批量里没有 providers、或 providers 因版本冲突没写入时什么都不动；生效失败不使整批同步失败 |
+| `api/config/test_providers_save_applies.py` | 模块 | 保存的 providers 经路由在运行中的系统里生效，单独保存、回滚与批量同步（UI 实际使用的 `POST /config/sync`）一致：有 xAI 供应商就启用 x-live-search 技能（路由层效果），并清掉按旧供应商建成的平台去重 LLM 与记忆管理器（配置服务层的效果，路由只验证恰好生效一次：批量同步后 `get_platform_dedup_llm` 按新配置重新解析）；批量里没有 providers、或 providers 因版本冲突没写入时什么都不动；生效失败不使单独保存与整批同步失败 |
 | `api/config/test_search_services_validation.py` | 模块 | searchServices Omni 422：unknown slug、duplicate enabled priority、non-selectable enabled slug |
 | `api/config/test_browser_hot_reload.py` | 模块 | 保存云浏览器或代理设置只重配运行中的池、绝不建池：没有池时什么也不建不重载；运行中的池取到保存的云端点与代理（关闭则清空）；设置可读之前建成的池就地补全（同一个池、从不关闭）；保存发生在建池期间时，重载等建池结束并落到建成的池上；不合法的值不动运行中的池 |
 | `api/config/test_omni_config.py` | 模块 | Omni-Config schema/sync/history/rollback；batch sync duplicate search priority 422 |
@@ -1121,6 +1122,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `../scripts/dev/profile_test_memory.py` | 辅助 | 按 test 文件采样 peak RSS，定位高内存用例 |
 | `services/migration/_ARCH.md` | 模块 | 迁移业务层测试清单（六源 discover/load/e2e） |
 | `services/memory/test_import_sessions.py` | 模块 | import session lifecycle；readiness/first-turn 持久化；`recheck_facts` SSOT + readiness recheck facts fallback |
+| `services/memory/import_flows/test_import_confirm_providers_write.py` | 模块 | 导入向导 confirm 过程中模型迁移保存了 providers（真实配置服务与真实管理器缓存语义）：此前取得的管理器被关闭，导入后诊断改用自己取到的活管理器，仍通过 |
 | `services/memory/test_import_readiness.py` | 模块 | 导入后 `readiness` 合同规则单测（ready/warning/critical + issue codes + settings_path） |
 | `services/agent/stream_session/test_migration_readiness_preflight.py` | 模块 | migration readiness live preflight：`from_readiness` SSE + async `resolve_and_build_*`（warning→/settings/mcp） |
 | `services/agent/stream_session/test_migration_readiness_anchor_live_fallback.py` | 模块 | finalize 缺 preflight live 时再 resolve；resolve 失败不落 stale anchor |
