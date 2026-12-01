@@ -25,7 +25,7 @@ PTC（程序化工具调用）
 
 | 分支 | 脚本调什么 | 实现 | 代码锚点 |
 |------|-----------|------|----------|
-| **MCP PTC** | MCP 工具（经 Skill 文档） | bash 沙箱 + `skills.*/tools.*` IPC | `mcp_routing.py`, `bash_code_execute` |
+| **MCP PTC** | MCP 工具与 OpenAPI 服务的端点（经 Skill 文档；OpenAPI 端点同样命名为 `mcp__{service}__{operation}`） | bash 沙箱 + `skills.*/tools.*` IPC | `agent/_factory/external_tools.py`, `bash_code_execute` |
 | **DW PTC** | 子 agent 编排 + 进度 | `ptc/` Workflow RPC 桥 | `dynamic_workflow/`, `inject_ptc_for_python_execution` |
 
 **实现边界**：
