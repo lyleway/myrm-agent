@@ -14,6 +14,7 @@ import json
 import secrets
 import time
 from pathlib import Path
+from typing import TypedDict
 
 from app.config.settings import settings
 
@@ -68,7 +69,15 @@ def create_pairing_token(
     return f"{body_b64}.{_sign(body_b64)}"
 
 
-def _decode_pairing_body(token: str | None) -> dict[str, object] | None:
+class PairingBody(TypedDict):
+    """Claims of a pairing token whose signature and field types have been checked."""
+
+    chat_id: str | None
+    purpose: str
+    exp: int
+
+
+def _decode_pairing_body(token: str | None) -> PairingBody | None:
     if not token or "." not in token:
         return None
     body_b64, signature = token.rsplit(".", 1)
@@ -93,7 +102,7 @@ def _decode_pairing_body(token: str | None) -> dict[str, object] | None:
     return {"chat_id": chat_id, "purpose": purpose, "exp": expires_at}
 
 
-def parse_pairing_token(token: str | None) -> dict[str, object] | None:
+def parse_pairing_token(token: str | None) -> PairingBody | None:
     body = _decode_pairing_body(token)
     if body is None:
         return None
@@ -121,12 +130,7 @@ def refresh_pairing_token(
         return None
     if body["exp"] + grace_seconds < int(time.time()):
         return None
-    chat_id = body.get("chat_id")
-    purpose = body["purpose"]
-    return create_pairing_token(
-        chat_id=chat_id if isinstance(chat_id, str) else None,
-        purpose=purpose,
-    )
+    return create_pairing_token(chat_id=body["chat_id"], purpose=body["purpose"])
 
 
 __all__ = [
@@ -135,6 +139,7 @@ __all__ = [
     "MOBILE_HUB_LIST_PURPOSE",
     "PAIRING_REFRESH_GRACE_SECONDS",
     "PAIRING_TOKEN_TTL_SECONDS",
+    "PairingBody",
     "create_pairing_token",
     "parse_pairing_token",
     "refresh_pairing_token",
