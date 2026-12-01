@@ -22,6 +22,9 @@ _DNS_ANSWERS: dict[str, str | None] = {
     "xn--rbind-bsa.example": "127.0.0.1",
     "linklocal.example": "169.254.10.10",
     "creds.example": "169.254.169.254",
+    "wireserver.example": "168.63.129.16",
+    "aliyun.example": "100.100.100.200",
+    "awsv6.example": "fd00:ec2::254",
     "proxied.example": "198.18.0.7",
     "dead.example": None,
 }
@@ -148,6 +151,13 @@ class TestLocalPolicy:
             "http://metadata.google.internal/computeMetadata/v1/",
             "http://2852039166/",  # 169.254.169.254 as a decimal integer
             "http://169.254.169.%32%35%34/latest/meta-data/",  # 169.254.169.254 with percent-encoded octets
+            "http://168.63.129.16/machine/",  # a public address: only the named list stops it
+            "http://[::ffff:168.63.129.16]/machine/",  # the same address written as an IPv4-mapped IPv6 literal
+            "http://100.100.100.200/latest/meta-data/",  # inside the CGNAT range the name lookup leaves unjudged
+            "http://[::ffff:100.100.100.200]/latest/meta-data/",
+            "http://[fd00:ec2::254]/latest/meta-data/",  # inside the ULA range a private origin can be granted
+            "http://instance-data/latest/api/token",
+            "http://metadata.tencentyun.com/latest/meta-data/",
         ],
     )
     async def test_cloud_metadata_is_never_reachable_not_even_when_requested(self, metadata: str) -> None:
@@ -162,6 +172,9 @@ class TestLocalPolicy:
             "http://rebind.example/",  # resolves to 127.0.0.1
             "http://linklocal.example:8080/",
             "http://creds.example/latest/meta-data/",  # resolves to 169.254.169.254
+            "http://wireserver.example/machine/",  # resolves to 168.63.129.16
+            "http://aliyun.example/latest/meta-data/",  # resolves to 100.100.100.200
+            "http://awsv6.example/latest/meta-data/",  # resolves to fd00:ec2::254
         ],
     )
     async def test_hostnames_resolving_to_a_local_address_are_blocked_as_redirect_hops(self, hop: str) -> None:
@@ -175,11 +188,12 @@ class TestLocalPolicy:
 
         assert await guard.pin("http://rebind.example:3000/final") == ("127.0.0.1",)
 
-    async def test_cloud_metadata_behind_a_hostname_is_never_reachable_not_even_when_requested(self) -> None:
-        guard = _local("http://creds.example/")
+    @pytest.mark.parametrize("host", ["creds.example", "wireserver.example", "aliyun.example", "awsv6.example"])
+    async def test_cloud_metadata_behind_a_hostname_is_never_reachable_not_even_when_requested(self, host: str) -> None:
+        guard = _local(f"http://{host}/")
 
         with pytest.raises(SSRFSecurityError, match="metadata"):
-            await guard.pin("http://creds.example/")
+            await guard.pin(f"http://{host}/")
 
     @pytest.mark.parametrize(
         ("hop", "pinned"),
@@ -247,7 +261,16 @@ class TestLocalPolicy:
 class TestCloudPolicy:
     @pytest.mark.parametrize(
         "hop",
-        ["http://127.0.0.1/", "http://localhost/", "http://[::1]/", "http://10.0.0.5/", "http://169.254.169.254/"],
+        [
+            "http://127.0.0.1/",
+            "http://localhost/",
+            "http://[::1]/",
+            "http://10.0.0.5/",
+            "http://169.254.169.254/",
+            "http://168.63.129.16/machine/",  # a public address: only the named list stops it
+            "http://100.100.100.200/latest/meta-data/",
+            "http://[fd00:ec2::254]/latest/meta-data/",
+        ],
     )
     async def test_private_targets_are_blocked(self, hop: str) -> None:
         with pytest.raises(SSRFSecurityError):
