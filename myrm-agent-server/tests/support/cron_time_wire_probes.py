@@ -1,4 +1,5 @@
-"""The page-side scripts of the cron time-wire Chrome E2E: read a job's card, open its panel, set the expiry and save.
+"""The page-side scripts of the cron time-wire Chrome E2E: read a job's card and the heartbeat panel, open a job's panel, set
+the expiry and save.
 
 [INPUT]
 - tests.support.cron_delivery_health_probes::HOST_PRELUDE, probe (POS: the page binding and the placeholder filler that the

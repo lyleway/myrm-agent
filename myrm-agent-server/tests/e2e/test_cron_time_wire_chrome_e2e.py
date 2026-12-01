@@ -16,8 +16,8 @@ and a zone west of Greenwich, so each check holds or fails with the stack, not w
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: the real Chrome session, the zone pin, the loopback API helpers and the settings page opener)
-- tests.support.cron_time_wire_probes (POS: the page-side scripts that read the card and the heartbeat panel, open the panel and
-  press Save)
+- tests.support.cron_time_wire_probes (POS: the page-side scripts that read the card and the heartbeat panel, open the panel, set
+  the expiry and press Save)
 - tests.support.cron_page_copy::cron_messages, heartbeat_messages, relative_time_messages (POS: the copy the page must show, so
   the test follows it instead of restating it)
 - POST /api/v1/cron/, POST /api/v1/cron/{id}/trigger, GET /api/v1/cron/{id}[/runs], PATCH /api/v1/cron/{id} (POS: the real

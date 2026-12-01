@@ -8,10 +8,11 @@
 - cron_messages(locale): the ``cron`` messages of one language
 - heartbeat_messages(locale): the ``heartbeat`` messages of one language (the panel's "Last check" / "Next check" labels, ...)
 - relative_time_messages(locale): the ``common.relativeDate`` messages of one language ("Just now", "{count}m ago", ...)
-- Both let a Chrome E2E check the page against the copy it ships and not against a restated sentence that would drift from it
+- All three let a Chrome E2E check the page against the copy it ships and not against a restated sentence that would drift from it
 
 [POS]
-Used by the cron Chrome E2E tests (tests/e2e/test_cron_time_wire_chrome_e2e.py, tests/e2e/test_cron_manage_tool_live_chrome_e2e.py).
+Used by the cron Chrome E2E tests (tests/e2e/test_cron_time_wire_chrome_e2e.py, tests/e2e/test_cron_manage_tool_live_chrome_e2e.py,
+tests/e2e/test_cron_manage_tool_live_flows_chrome_e2e.py).
 """
 
 from __future__ import annotations
