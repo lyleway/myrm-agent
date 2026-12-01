@@ -3,7 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { ListTodo, Loader2, CheckCircle2, Circle, XCircle, AlertCircle } from 'lucide-react';
 import type { PlanStep } from '@/store/chat/goals/usePlanStore';
-import useChatStore from '@/store/useChatStore';
+import { useTurnStoppable } from '@/hooks/chat/useTurnStoppable';
 import { cn } from '@/lib/utils/classnameUtils';
 
 interface GoalPlanStepsListProps {
@@ -14,7 +14,8 @@ interface GoalPlanStepsListProps {
 
 /**
  * `turnRunning` separates "the step is marked in progress" from "something is working on it right now": a plan outlives
- * its turn, so a stopped or failed turn must not leave a spinner turning on a plan nobody is executing.
+ * its turn, so a stopped or failed turn must not leave a spinner turning on a plan nobody is executing. The signal is
+ * the one Stop reads: `loading` also holds while a chat's history loads, and does not hold for a turn the server runs.
  */
 function StepStatusIcon({ status, turnRunning }: { status: PlanStep['status']; turnRunning: boolean }) {
   switch (status) {
@@ -37,7 +38,7 @@ function StepStatusIcon({ status, turnRunning }: { status: PlanStep['status']; t
 
 export function GoalPlanStepsList({ goal, steps, compact = false }: GoalPlanStepsListProps) {
   const t = useTranslations('Goal');
-  const turnRunning = useChatStore((s) => s.loading);
+  const turnRunning = useTurnStoppable();
 
   return (
     <div className={cn('space-y-3', compact ? 'p-0' : 'p-4')}>

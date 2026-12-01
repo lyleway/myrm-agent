@@ -35,7 +35,6 @@ export type Plan = {
 
 interface PlanStore {
   plan: Plan | null;
-  isLoading: boolean;
   clearPlan: () => void;
   fetchPlan: (chatId: string) => Promise<void>;
 }
@@ -45,15 +44,13 @@ let _lastFetchId = 0;
 
 export const usePlanStore = create<PlanStore>((set) => ({
   plan: null,
-  isLoading: false,
   clearPlan: () => {
     // A reply still on its way belongs to a chat the user has left; it must not bring that plan back.
     _lastFetchId++;
-    set({ plan: null, isLoading: false });
+    set({ plan: null });
   },
   fetchPlan: async (chatId: string) => {
     const fetchId = ++_lastFetchId;
-    set({ isLoading: true });
     try {
       const res = await fetchWithTimeout(`/goals/${chatId}/plan`);
       const data: { plan?: Plan | null } | undefined = res.ok ? await res.json() : undefined;
@@ -69,10 +66,6 @@ export const usePlanStore = create<PlanStore>((set) => ({
         return;
       }
       console.error('Failed to fetch goal progress:', error);
-    } finally {
-      if (fetchId === _lastFetchId) {
-        set({ isLoading: false });
-      }
     }
   },
 }));

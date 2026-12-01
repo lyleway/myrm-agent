@@ -41,7 +41,7 @@ describe('plan_update stream event', () => {
 
   beforeEach(() => {
     fetchPlan.mockClear();
-    usePlanStore.setState({ plan: null, isLoading: false, fetchPlan });
+    usePlanStore.setState({ plan: null, fetchPlan });
     useChatStore.setState({ chatId: OPEN_CHAT });
     useFeatureGateStore.setState({ enabledFeatures: new Set(['goals_system']) });
   });

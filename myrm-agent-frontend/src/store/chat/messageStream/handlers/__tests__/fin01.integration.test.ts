@@ -132,7 +132,7 @@ function makeBaseCtx(type: string, extra: Record<string, unknown> = {}): StreamC
 describe('FIN-01 Integration: SSE event → handler → real usePlanStore', () => {
   beforeEach(() => {
     vi.mocked(fetchWithTimeout).mockClear();
-    usePlanStore.setState({ plan: null, isLoading: false });
+    usePlanStore.setState({ plan: null });
   });
 
   afterEach(() => {
