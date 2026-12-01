@@ -8,6 +8,19 @@ from pathlib import Path
 
 import pytest
 
+from app.services.agent.params.models import MentionReferenceRequest
+
+_STAGED = MentionReferenceRequest(type="git_staged", label="@staged")
+
+
+def _file(path: str) -> MentionReferenceRequest:
+    return MentionReferenceRequest(type="workspace_file", path=path, label=path)
+
+
+def _folder(path: str = "") -> MentionReferenceRequest:
+    """The reference the page sends for ``@folder:<path>``; an empty path is the workspace root."""
+    return MentionReferenceRequest(type="workspace_folder", path=path or ".", label=f"@folder:{path}")
+
 
 class TestRichContextReferences:
     """Tests for @staged and @folder: references."""
@@ -31,10 +44,10 @@ class TestRichContextReferences:
 
     @pytest.mark.asyncio
     async def test_staged_reference_no_changes(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_git_workspace({"test.txt": "hello"})
-        result, warnings, tokens = await _build_mentioned_file_context(["@staged"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_STAGED], workspace)
 
         assert "<mentioned_file" in result
         assert 'path="@staged"' in result
@@ -45,7 +58,7 @@ class TestRichContextReferences:
     async def test_staged_reference_with_changes(self) -> None:
         import subprocess
 
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_git_workspace({"test.txt": "original"})
         subprocess.run(["git", "add", "test.txt"], cwd=workspace, check=True, capture_output=True)
@@ -55,7 +68,7 @@ class TestRichContextReferences:
             f.write("modified")
         subprocess.run(["git", "add", "test.txt"], cwd=workspace, check=True, capture_output=True)
 
-        result, warnings, tokens = await _build_mentioned_file_context(["@staged"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_STAGED], workspace)
 
         assert 'path="@staged"' in result
         assert 'type="git-diff"' in result
@@ -63,17 +76,17 @@ class TestRichContextReferences:
 
     @pytest.mark.asyncio
     async def test_folder_reference_empty(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
-        result, warnings, tokens = await _build_mentioned_file_context(["@folder:"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_folder()], workspace)
 
         assert "<mentioned_file" in result
         assert 'path="@folder:"' in result
 
     @pytest.mark.asyncio
     async def test_folder_reference_with_files(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
         os.makedirs(os.path.join(workspace, "src"))
@@ -81,7 +94,7 @@ class TestRichContextReferences:
         Path(os.path.join(workspace, "src", "main.py")).write_text("print('hello')")
         Path(os.path.join(workspace, "src", "utils", "helper.py")).write_text("def helper(): pass")
 
-        result, warnings, tokens = await _build_mentioned_file_context(["@folder:src"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_folder("src")], workspace)
 
         assert 'path="@folder:src"' in result
         assert 'type="folder-tree"' in result
@@ -91,16 +104,16 @@ class TestRichContextReferences:
 
     @pytest.mark.asyncio
     async def test_folder_reference_outside_workspace(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
-        result, warnings, tokens = await _build_mentioned_file_context(["@folder:../../etc"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_folder("../../etc")], workspace)
 
         assert 'error="path outside workspace"' in result
 
     @pytest.mark.asyncio
     async def test_folder_reference_filters_excluded_dirs(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
         os.makedirs(os.path.join(workspace, ".git"))
@@ -110,7 +123,7 @@ class TestRichContextReferences:
         Path(os.path.join(workspace, "node_modules", "package.json")).write_text("{}")
         Path(os.path.join(workspace, "src", "main.py")).write_text("code")
 
-        result, warnings, tokens = await _build_mentioned_file_context(["@folder:"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_folder()], workspace)
 
         assert "main.py" in result
         assert ".git" not in result
@@ -118,11 +131,11 @@ class TestRichContextReferences:
 
     @pytest.mark.asyncio
     async def test_mixed_references(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_git_workspace({"test.txt": "hello", "data.md": "# Data"})
 
-        result, warnings, tokens = await _build_mentioned_file_context(["@staged", "test.txt", "@folder:"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([_STAGED, _file("test.txt"), _folder()], workspace)
 
         assert 'path="@staged"' in result
         assert 'path="test.txt"' in result

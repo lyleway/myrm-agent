@@ -1,10 +1,11 @@
 /**
  * [INPUT]
- * @/store/chat/types::Source, ProgressItem, ClarificationForm, GoalStatusPayload, ErrorKind (POS: Chat SSE types)
+ * @/store/chat/types::Source, ProgressItem, ClarificationForm, GoalStatusPayload, ErrorKind, ContextReferenceWarningStreamEvent (POS: Chat SSE types)
  * @/components/features/chat-window/goals/GoalStatusCard::GoalState (POS: Goal UI state)
  *
  * [OUTPUT]
- * Pure helpers: task step status, source merge, goal/clarification normalization, SSE clarify unwrap, friendly errors
+ * Pure helpers: task step status, source merge, goal/clarification normalization, SSE clarify unwrap, friendly errors,
+ * the wording of an `@` reference warning
  *
  * [POS]
  * Shared utilities for messageStream/handlers/* event slices.
@@ -21,6 +22,8 @@ import type {
   ClarificationQuestion,
   GoalStatusPayload,
   ErrorKind,
+  ContextReferenceWarningCode,
+  ContextReferenceWarningStreamEvent,
 } from '@/store/chat/types';
 import { resolveSourceClickUrl } from '@/store/chat/types/sources';
 import type { GoalState } from '@/components/features/chat-window/goals/goalStatusTypes';
@@ -163,6 +166,26 @@ export function getContextOverflowMessage(): string {
   return lang?.startsWith('zh')
     ? '对话已超出模型上下文限制，当前消息未发送。请开始新对话。'
     : 'Context limit exceeded. Message not sent. Please start a new conversation.';
+}
+
+const CONTEXT_REFERENCE_WARNING_KEYS: Readonly<Record<ContextReferenceWarningCode, string>> = {
+  reference_limit: 'chat.fileMention.warning.referenceLimit',
+  workspace_unavailable: 'chat.fileMention.warning.workspaceUnavailable',
+  injection_over_budget: 'chat.fileMention.warning.injectionOverBudget',
+};
+
+/**
+ * The notice of one `@` reference warning in the user's language, the numbers filled in. The code comes off the wire:
+ * one this page has no wording for (a server newer than the page) reads as the generic notice, not as a key path.
+ */
+export function getContextReferenceWarningMessage({
+  code,
+  params,
+}: ContextReferenceWarningStreamEvent['data']): string {
+  const key = Object.hasOwn(CONTEXT_REFERENCE_WARNING_KEYS, code)
+    ? CONTEXT_REFERENCE_WARNING_KEYS[code]
+    : 'chat.fileMention.warning.generic';
+  return translateI18nKey(key, undefined, params);
 }
 
 interface FriendlyError {

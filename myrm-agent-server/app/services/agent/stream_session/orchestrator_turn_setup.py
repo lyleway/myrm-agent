@@ -2,6 +2,7 @@
 
 [INPUT]
 - app.services.agent.params::convert_to_general_agent_params (POS: AgentRequest → GeneralAgentParams conversion)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - app.services.agent.params.routing_memory::remember_turn_routing (POS: per-chat routing memory reused when a HITL turn resumes)
 - app.services.agent.session_access_service::apply_directory_resume_grant (POS: directory grant carried by a resume)
 - app.services.agent.goals.goal_registry::GoalRegistry (POS: registry of the goal providers of running turns)
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
     from app.ai_agents import GeneralAgentParams
     from app.services.agent.params import AgentRequest
     from app.services.agent.params.models import GoalBudgetRequest
+    from app.services.agent.params.reference_warnings import ContextReferenceWarning
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +53,7 @@ class TurnParams:
     routing_tier: str | None
     routing_specialty: str | None
     routing_reason: str | None
-    context_warnings: list[str]
+    context_warnings: list[ContextReferenceWarning]
     archive_restore_results: list[dict[str, object]]
     # Seed of the run context: a resume marks its HITL session active so the prompt cache is preserved.
     extra_context: dict[str, object] | None

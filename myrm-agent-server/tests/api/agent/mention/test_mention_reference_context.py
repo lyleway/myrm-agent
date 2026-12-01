@@ -2,6 +2,7 @@
 
 [INPUT]
 - app.services.agent.params.mention (POS: mention context builder)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: the warning the builder returns)
 - myrm_agent_harness path security (POS: patched collaborator)
 
 [OUTPUT]
@@ -15,6 +16,7 @@ context, so a regression that turns a refusal into an exception (or a silent dro
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,6 +32,7 @@ from app.services.agent.params.mention.references import prior_chat as mention_p
 from app.services.agent.params.mention.references import stored_file as mention_stored_file
 from app.services.agent.params.mention.references import wiki as mention_wiki
 from app.services.agent.params.models import MentionReferenceRequest
+from app.services.agent.params.reference_warnings import ContextReferenceWarning
 
 _PATH_SECURITY = "myrm_agent_harness.agent.security.path_security"
 
@@ -59,7 +62,7 @@ async def test_context_reports_a_staged_diff_too_large(monkeypatch: pytest.Monke
 async def test_context_inlines_an_unstaged_diff(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(mention_git, "hardened_git_argv", _plain_git_argv)
     monkeypatch.setattr(
-        mention_git.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="diff --git a b\n+x", stderr=""),
     )
@@ -76,7 +79,7 @@ async def test_context_inlines_an_unstaged_diff(monkeypatch: pytest.MonkeyPatch,
 async def test_context_reports_an_unstaged_diff_too_large(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(mention_git, "hardened_git_argv", _plain_git_argv)
     monkeypatch.setattr(
-        mention_git.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="x" * 32, stderr=""),
     )
@@ -94,7 +97,7 @@ async def test_context_reports_a_failed_unstaged_diff(monkeypatch: pytest.Monkey
     def _raise(*args: object, **kwargs: object) -> object:
         raise RuntimeError("git boom")
 
-    monkeypatch.setattr(mention_git.subprocess, "run", _raise)
+    monkeypatch.setattr(subprocess, "run", _raise)
 
     part, _warnings, _tokens = await mention._build_mention_reference_context(
         _context_refs(MentionReferenceRequest(type="git_diff", label="@diff")), str(tmp_path)
@@ -296,7 +299,7 @@ async def test_context_warns_when_the_hard_token_limit_is_exceeded(monkeypatch: 
         max_context_tokens=100,
     )
 
-    assert warnings and "50% limit" in warnings[0]
+    assert warnings == [ContextReferenceWarning("injection_over_budget", {"tokens": 100, "limit": 50, "percent": 50})]
 
 
 @pytest.mark.asyncio
@@ -310,4 +313,4 @@ async def test_context_warns_when_the_soft_token_limit_is_exceeded(monkeypatch: 
         max_context_tokens=30,
     )
 
-    assert warnings and "25% soft limit" in warnings[0]
+    assert warnings == [ContextReferenceWarning("injection_over_budget", {"tokens": 10, "limit": 7, "percent": 25})]

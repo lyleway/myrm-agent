@@ -1,5 +1,5 @@
 """[INPUT]
-- none (imports no other project module)
+- ..reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 
 [OUTPUT]
 - MentionContext: per-turn accumulation state shared by the pipeline and every reference handler
@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..reference_warnings import ContextReferenceWarning
+
 
 @dataclass(slots=True)
 class MentionContext:
@@ -24,4 +26,4 @@ class MentionContext:
     web_fetch_enabled: bool = True
     parts: list[str] = field(default_factory=list)
     total_bytes: int = 0
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[ContextReferenceWarning] = field(default_factory=list)

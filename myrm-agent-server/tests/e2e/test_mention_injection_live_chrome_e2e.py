@@ -3,8 +3,8 @@
 The server reads every ``@`` reference of a turn itself and hands the content to the model inside that turn, so the model
 answers from it without a retrieval tool, and at most ten references are read per turn: the rest are named to the model and
 announced to the user. Nothing between the composer and the answer is stubbed. The real composer turns the typed tokens into
-payload references, the real stream carries them to the real server, a real model answers, and the page draws the server's
-warning as a toast.
+payload references, the real stream carries them to the real server, a real model answers, and the page words the server's
+warning code as a toast in the language it speaks.
 
 Contract asserted:
 
@@ -57,7 +57,12 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
     prepare_e2e_ui_session,
     wait_e2e_provider_ready,
 )
-from tests.support.chrome_workspace_files import SeededChat, open_chat_page, seed_chat_with_files  # noqa: E402
+from tests.support.chrome_workspace_files import (  # noqa: E402
+    SeededChat,
+    locale_labels,
+    open_chat_page,
+    seed_chat_with_files,
+)
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 
@@ -95,7 +100,7 @@ _FileReference = tuple[str, int | None, int | None]
 
 def _use_live_model() -> str:
     """Make the runtime under test answer with a real model; returns its API url."""
-    api_url = get_e2e_api_url()
+    api_url: str = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
     seed_live_e2e_providers(api_url)
     assert wait_e2e_provider_ready(timeout_sec=90.0), "providers are not ready: run through ./myrm-dev test -m chrome_e2e"
@@ -113,11 +118,12 @@ def _seed_workspace_chat(files: Mapping[str, str]) -> SeededChat:
 
 
 @asynccontextmanager
-async def _live_chat_page(chat: SeededChat) -> AsyncIterator[tuple[ChromeMcpClient, McpPage]]:
+async def _live_chat_page(seeded: SeededChat) -> AsyncIterator[tuple[ChromeMcpClient, McpPage]]:
     """The seeded chat open in a page that answers with the pinned live model and records its agent-stream requests."""
-    with open_chat_page(chat) as (client, page):
+    with open_chat_page(seeded) as (client, page):
         composer.wait_for_composer(client, page)
-        await pin_lite_model_for_e2e(McpChatSession(client, page))
+        chat = McpChatSession(client, page)
+        await pin_lite_model_for_e2e(chat)
         composer.hook_agent_stream(client, page)
         yield client, page
 
@@ -152,7 +158,8 @@ async def test_prior_chat_mention_is_read_into_the_turn_of_a_real_model() -> Non
 
     with open_mcp_page(f"{get_e2e_ui_url().rstrip('/')}{seed.composer_path}", timeout_ms=120_000) as (client, page):
         composer.wait_for_composer(client, page)
-        await pin_lite_model_for_e2e(McpChatSession(client, page))
+        chat = McpChatSession(client, page)
+        await pin_lite_model_for_e2e(chat)
         composer.hook_agent_stream(client, page)
 
         composer_value = composer.select_prior_chat_mention(client, page, seed.marker)
@@ -188,11 +195,15 @@ async def test_references_past_the_limit_are_announced_to_the_user_and_named_by_
     concepts = [f"ZetaNote{number:02d}" for number in range(1, _ATTACHED + 1)]
     skipped = concepts[_READ_LIMIT:]
     message = f"{' '.join(f'@wiki:{name}' for name in concepts)} {_SKIPPED_QUESTION}"
-    warning = f"Only the first {_READ_LIMIT} of {_ATTACHED} references were read; {len(skipped)} skipped"
+    # The server sends a code and the numbers; the page words them in the language it speaks.
+    warnings = locale_labels(
+        "chat", "fileMention.warning.referenceLimit", limit=_READ_LIMIT, total=_ATTACHED, skipped=len(skipped)
+    )
 
     with open_mcp_page(f"{get_e2e_ui_url().rstrip('/')}{seed.composer_path}", timeout_ms=120_000) as (client, page):
         composer.wait_for_composer(client, page)
-        await pin_lite_model_for_e2e(McpChatSession(client, page))
+        chat = McpChatSession(client, page)
+        await pin_lite_model_for_e2e(chat)
         composer.hook_agent_stream(client, page)
         composer.watch_toasts(client, page)
 
@@ -200,12 +211,12 @@ async def test_references_past_the_limit_are_announced_to_the_user_and_named_by_
         composer.send_live_message(client, page, message)
 
         sent = composer.wait_for_stream_request(client, page)
-        shown = composer.wait_for_toast(client, page, warning, timeout_sec=_TOAST_TIMEOUT_SEC)
+        shown = composer.wait_for_toast(client, page, *warnings, timeout_sec=_TOAST_TIMEOUT_SEC)
         answered = composer.wait_for_live_reply(client, page, timeout_sec=_TURN_TIMEOUT_SEC)
 
     sent_concepts = composer.sent_wiki_concepts(sent)
     assert sent_concepts == concepts, f"the page must send every reference and leave the limit to the server: {sent}"
-    assert warning in shown, shown
+    assert any(warning in shown for warning in warnings), shown
 
     reply = str(answered["reply"])
     print(f"E2E_MENTION_OMITTED_REPLY: reply={reply!r} toast={shown!r}", flush=True)

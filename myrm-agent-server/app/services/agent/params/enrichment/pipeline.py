@@ -1,6 +1,7 @@
 """[INPUT]
 - app.services.agent.params.models::AgentRequest, MultimodalQuery (POS: Agent API request DTO)
 - app.services.agent.params.mention (POS: @-mention reference materialization)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - app.services.agent.params.enrichment.upload_sync (POS: uploaded file workspace sync)
 - app.services.agent.params.enrichment.archive_restore (POS: typed archive restore materialization)
 - app.services.chat.context_bomb_guard (POS: oversized prompt spillover)
@@ -31,6 +32,7 @@ from ..mention import (
     _inject_mentioned_files_into_query,
 )
 from ..models import AgentRequest, MultimodalQuery
+from ..reference_warnings import ContextReferenceWarning
 from .archive_restore import (
     build_archive_restore_action_context_with_results,
     inject_archive_restore_actions_into_query,
@@ -48,7 +50,7 @@ class EnrichedQuery:
     """User query after every server-side context block has been appended."""
 
     query: MultimodalQuery
-    mention_warnings: list[str] = field(default_factory=list)
+    mention_warnings: list[ContextReferenceWarning] = field(default_factory=list)
     archive_restore_results: list[dict[str, object]] = field(default_factory=list)
     jit_subagents: dict[str, object] | None = None
 
@@ -67,7 +69,7 @@ async def enrich_query(
     """
 
     final_query = request.query
-    mention_warnings: list[str] = []
+    mention_warnings: list[ContextReferenceWarning] = []
     archive_restore_results: list[dict[str, object]] = []
     jit_subagents = context.jit_subagents
 
@@ -86,7 +88,7 @@ async def enrich_query(
         prior_chat_refs = [ref for ref in request.mention_references if ref.type == "prior_chat"]
         workspace_refs = [ref for ref in request.mention_references if ref.type != "prior_chat"]
         if workspace_refs and not context.chat_workspace_dir:
-            mention_warnings.append("Workspace unavailable; file and workspace references were skipped")
+            mention_warnings.append(ContextReferenceWarning("workspace_unavailable"))
         refs_to_inject = [
             *prior_chat_refs,
             *(workspace_refs if context.chat_workspace_dir else []),

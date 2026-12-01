@@ -3,6 +3,7 @@
 - app.services.agent.params.conversion (POS: conversion stages — model plan, sources, profile, chat context, tool surface)
 - app.services.agent.params.routing (POS: specialty / complexity / retry-floor routing + cross-turn routing memory)
 - app.services.agent.params.enrichment (POS: server-side query context blocks)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 
 [OUTPUT]
 - convert_to_general_agent_params(): build runtime params and routing metadata for GeneralAgent
@@ -50,6 +51,7 @@ from .helpers import _declared_capabilities, _extract_code_execution_network, _r
 from .media import _extract_media_generation_params
 from .model_config import _resolve_model_config
 from .models import AgentRequest
+from .reference_warnings import ContextReferenceWarning
 from .routing import resolve_routing_outcome
 
 logger = logging.getLogger(__name__)
@@ -74,7 +76,7 @@ async def convert_to_general_agent_params(
     str | None,
     str | None,
     str | None,
-    list[str],
+    list[ContextReferenceWarning],
     list[dict[str, object]],
 ]:
     """将 Agent API 请求转换为 General Agent 参数。

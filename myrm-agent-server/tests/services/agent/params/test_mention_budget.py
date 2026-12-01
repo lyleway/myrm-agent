@@ -2,11 +2,13 @@
 
 [INPUT]
 - app.services.agent.params.mention (POS: mention context builder)
+- app.services.agent.params.reference_warnings (POS: user-facing notice of a turn's @ references)
 
 [OUTPUT]
 - Pins that references past the limit are named to the model with an instruction to tell the user which
-  were skipped (and, when the list of names stops short, how many), reported once, and that the token-budget
-  warnings only claim what actually happened
+  were skipped (and, when the list of names stops short, how many), reported once as a code with its numbers, and
+  that the token-budget warning carries the measured size and the threshold it crossed while the references stay in
+  the turn
 
 [POS]
 The pipeline reads at most `_MENTION_MAX_FILES` references per message. What it cannot read must stay
@@ -22,6 +24,7 @@ import pytest
 from app.services.agent.params import mention
 from app.services.agent.params.mention import xml as mention_xml
 from app.services.agent.params.models import MentionReferenceRequest
+from app.services.agent.params.reference_warnings import ContextReferenceWarning
 
 _LIMIT = mention._MENTION_MAX_FILES
 
@@ -49,7 +52,7 @@ async def test_references_past_the_limit_are_named_instead_of_dropped(tmp_path: 
     assert f"note_{_LIMIT}.txt" in omitted_block
     assert f"note_{_LIMIT + 1}.txt" in omitted_block
     assert f'path="note_{_LIMIT}.txt"' not in context
-    assert warnings == [f"Only the first {_LIMIT} of {_LIMIT + 2} references were read; 2 skipped"]
+    assert warnings == [ContextReferenceWarning("reference_limit", {"limit": _LIMIT, "total": _LIMIT + 2, "skipped": 2})]
 
 
 @pytest.mark.asyncio
@@ -115,15 +118,25 @@ async def test_omitted_labels_cannot_break_out_of_their_element(tmp_path: Path) 
 
 
 @pytest.mark.asyncio
-async def test_hard_limit_warning_states_the_size_without_claiming_truncation(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("window_tokens", "expected"),
+    [
+        (1000, []),
+        (300, [ContextReferenceWarning("injection_over_budget", {"tokens": 100, "limit": 75, "percent": 25})]),
+        (100, [ContextReferenceWarning("injection_over_budget", {"tokens": 100, "limit": 50, "percent": 50})]),
+    ],
+    ids=["within a quarter of the window", "above a quarter", "above half"],
+)
+async def test_a_budget_warning_states_the_size_and_the_threshold_and_leaves_the_references_in(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, window_tokens: int, expected: list[ContextReferenceWarning]
 ) -> None:
     refs = _note_refs(tmp_path, 3)
     monkeypatch.setattr("myrm_agent_harness.utils.text_utils.get_token_count", lambda text: 100)
 
-    context, warnings, _tokens = await mention._build_mention_reference_context(refs, str(tmp_path), max_context_tokens=100)
+    context, warnings, tokens = await mention._build_mention_reference_context(
+        refs, str(tmp_path), max_context_tokens=window_tokens
+    )
 
-    assert len(warnings) == 1
-    assert "50% limit" in warnings[0]
-    assert "truncated" not in warnings[0]
+    assert warnings == expected
+    assert tokens == 100
     assert all(f"body {index}" in context for index in range(3))

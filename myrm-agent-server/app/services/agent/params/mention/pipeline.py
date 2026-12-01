@@ -2,6 +2,7 @@
 - ..models::MentionReferenceRequest / MultimodalQuery (POS: request DTOs)
 - ..helpers::_append_text_to_query (POS: query text append that leaves the passed query untouched)
 - .context::MentionContext (POS: per-turn accumulation state)
+- ..reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - .references::HANDLERS (POS: reference type → handler registry)
 - .xml (POS: XML fragment and inline budget primitives)
 
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from ..helpers import _append_text_to_query
 from ..models import MentionReferenceRequest, MultimodalQuery
+from ..reference_warnings import ContextReferenceWarning
 from .context import MentionContext
 from .references import HANDLERS
 from .xml import _xml_error, _xml_omitted
@@ -29,6 +31,9 @@ from .xml import _xml_error, _xml_omitted
 logger = logging.getLogger(__name__)
 
 _MENTION_MAX_FILES = 10
+# Shares of the model's context window above which the expanded references are reported to the user.
+_SOFT_LIMIT_PERCENT = 25
+_HARD_LIMIT_PERCENT = 50
 
 
 async def _build_mention_reference_context(
@@ -37,7 +42,7 @@ async def _build_mention_reference_context(
     max_context_tokens: int | None = None,
     agent_id: str | None = None,
     web_fetch_enabled: bool = True,
-) -> tuple[str, list[str], int]:
+) -> tuple[str, list[ContextReferenceWarning], int]:
     """Read structured GUI @ references and build prompt context.
 
     ``web_fetch_enabled`` says whether the turn's agent has web_fetch_tool; @url references point the model at it.
@@ -48,9 +53,8 @@ async def _build_mention_reference_context(
     workspace_real = str(Path(workspace_dir).expanduser().resolve())
     context = MentionContext(workspace_real=workspace_real, agent_id=agent_id, web_fetch_enabled=web_fetch_enabled)
 
-    # Token budget limits (25% soft, 50% hard)
-    soft_limit = int(max_context_tokens * 0.25) if max_context_tokens else 999_999_999
-    hard_limit = int(max_context_tokens * 0.50) if max_context_tokens else 999_999_999
+    soft_limit = max_context_tokens * _SOFT_LIMIT_PERCENT // 100 if max_context_tokens else 999_999_999
+    hard_limit = max_context_tokens * _HARD_LIMIT_PERCENT // 100 if max_context_tokens else 999_999_999
 
     for ref in mention_references[:_MENTION_MAX_FILES]:
         handler = HANDLERS.get(ref.type)
@@ -64,7 +68,10 @@ async def _build_mention_reference_context(
     if omitted:
         context.parts.append(_xml_omitted(_MENTION_MAX_FILES, [ref.label or ref.path or ref.type for ref in omitted]))
         context.warnings.append(
-            f"Only the first {_MENTION_MAX_FILES} of {len(mention_references)} references were read; {len(omitted)} skipped"
+            ContextReferenceWarning(
+                "reference_limit",
+                {"limit": _MENTION_MAX_FILES, "total": len(mention_references), "skipped": len(omitted)},
+            )
         )
 
     if not context.parts:
@@ -74,11 +81,15 @@ async def _build_mention_reference_context(
     total_tokens = get_token_count(final_content)
 
     if total_tokens > hard_limit:
-        context.warnings.append(f"Context size {total_tokens} tokens exceeds 50% limit ({hard_limit} tokens)")
+        context.warnings.append(_over_budget(total_tokens, hard_limit, _HARD_LIMIT_PERCENT))
     elif total_tokens > soft_limit:
-        context.warnings.append(f"Warning: Context size {total_tokens} tokens exceeds 25% soft limit ({soft_limit} tokens)")
+        context.warnings.append(_over_budget(total_tokens, soft_limit, _SOFT_LIMIT_PERCENT))
 
     return final_content, context.warnings, total_tokens
+
+
+def _over_budget(tokens: int, limit: int, percent: int) -> ContextReferenceWarning:
+    return ContextReferenceWarning("injection_over_budget", {"tokens": tokens, "limit": limit, "percent": percent})
 
 
 def _inject_mentioned_files_into_query(
