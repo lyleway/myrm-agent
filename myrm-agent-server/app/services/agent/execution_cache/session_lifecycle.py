@@ -1,14 +1,15 @@
-"""Finalize GeneralAgent sessions for pooled vs ephemeral execution modes.
+"""Hand a pooled run's unit back to the cache and finalize GeneralAgent sessions per execution mode.
 
 [INPUT]
 - execution_cache.registry::get_execution_cache (POS: chat 级 BuiltExecutionUnit 池)
 - execution_cache.unit_ops::capture_built_unit (POS: wrapper ↔ unit 捕获)
 
 [OUTPUT]
-- resolve_execution_mode, finalize_agent_session
+- resolve_execution_mode, hand_back_pooled_unit, finalize_agent_session
 
 [POS]
-execution_cache 会话收尾。按 execution_mode 决定 release 或 refresh 缓存单元。
+execution_cache 会话收尾。池化回合的单元在流水线持有 scope 回合锁时交还（写回会话并标记回合终点，停在中断上则标 parked），
+finalize 只兜底交还未走到流水线终点的 wrapper 并解除其引用；临时模式关闭 agent。
 """
 
 from __future__ import annotations
@@ -36,40 +37,51 @@ def resolve_execution_mode(extra_context: dict[str, object] | None) -> Execution
     return ExecutionMode.POOLED
 
 
+async def hand_back_pooled_unit(agent: GeneralAgent, scope_key: str) -> None:
+    """Return a pooled run's unit to the cache: persist the sessions the wrapper holds, then mark the run's end.
+
+    The stream pipeline calls it inside the scope's turn guard, so the scope's next turn, a resume of the answer above
+    all, finds the unit settled the moment the guard opens. A run that ended at an interrupt still waiting for its
+    answer marks the unit parked, for ``ChatAgentExecutionCache.acquire(reuse_parked=True)``. The request's finalize
+    calls it too, for a stream abandoned before its end; whichever comes first does the work, once per run.
+    """
+    if agent._unit_handed_back:
+        return
+    agent._unit_handed_back = True
+    cache = get_execution_cache()
+    if agent.agent is not None:
+        try:
+            await cache.refresh_unit(scope_key, capture_built_unit(agent, agent.agent))
+        except Exception:
+            logger.warning("execution_cache_refresh failed scope=%s", scope_key, exc_info=True)
+    try:
+        await cache.release(scope_key, parked=agent._turn_awaits_answer)
+    except Exception:
+        logger.warning("execution_cache_release failed scope=%s", scope_key, exc_info=True)
+
+
 async def finalize_agent_session(
     agent: GeneralAgent,
     *,
     chat_id: str | None,
     agent_id: str | None,
     extra_context: dict[str, object] | None = None,
-    parked: bool = False,
 ) -> None:
-    """Release pooled resources or fully close an ephemeral agent run.
+    """End a request's agent session: a pooled wrapper lets go of its unit, an ephemeral agent is fully closed.
 
-    ``parked`` says the run ended at an interrupt that still waits for its answer: the pooled unit it parked in
-    is kept for the resume (``ChatAgentExecutionCache.acquire(reuse_parked=True)``).
+    A pooled run's unit goes back to the cache from the stream pipeline; the hand-back here only covers a wrapper whose
+    pipeline never reached it (a forced delegate run, a stream abandoned before its end).
     """
     mode = resolve_execution_mode(extra_context)
     if mode == ExecutionMode.POOLED:
-        scope_key = build_execution_scope_key(chat_id, agent_id)
         try:
             await agent.release_pooled_session()
         except Exception:
             logger.warning("release_pooled_session failed chat=%s", chat_id, exc_info=True)
-        if scope_key is not None and agent.agent is not None:
-            try:
-                await get_execution_cache().refresh_unit(
-                    scope_key,
-                    capture_built_unit(agent, agent.agent),
-                )
-            except Exception:
-                logger.warning("execution_cache_refresh failed scope=%s", scope_key, exc_info=True)
-        detach_wrapper_refs(agent)
+        scope_key = build_execution_scope_key(chat_id, agent_id)
         if scope_key is not None:
-            try:
-                await get_execution_cache().release(scope_key, parked=parked)
-            except Exception:
-                logger.warning("execution_cache_release failed scope=%s", scope_key, exc_info=True)
+            await hand_back_pooled_unit(agent, scope_key)
+        detach_wrapper_refs(agent)
         return
 
     await agent.close()

@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 from app.services.agent.approval_payload import (
+    event_awaits_answer,
     extract_approval_registry_payload,
     is_browser_takeover_request,
     is_held_for_person_request,
@@ -81,6 +86,29 @@ class TestIsToolStuckPause:
         assert not is_tool_stuck_pause({})
         assert not is_tool_stuck_pause(None)
         assert not is_tool_stuck_pause("tool_stuck")
+
+
+class TestEventAwaitsAnswer:
+    @pytest.mark.parametrize("event_type", ["approval_required", "tool_approval_request", "clarification_required"])
+    def test_an_approval_or_a_clarification_waits_on_the_user(self, event_type: str) -> None:
+        assert event_awaits_answer({"type": event_type, "data": {"action_type": "shell_execute"}})
+
+    def test_the_loop_guard_pause_waits_on_nobody(self) -> None:
+        assert not event_awaits_answer({"type": "approval_required", "data": {"action_type": "tool_stuck"}})
+
+    def test_any_other_event_does_not(self) -> None:
+        assert not event_awaits_answer({"type": "message", "data": "hello"})
+        assert not event_awaits_answer({"data": {}})
+        assert not event_awaits_answer({"type": ["approval_required"]})
+
+    def test_an_event_without_a_payload_still_waits(self) -> None:
+        assert event_awaits_answer({"type": "clarification_required"})
+
+    def test_an_event_object_is_read_by_its_attributes(self) -> None:
+        assert event_awaits_answer(SimpleNamespace(type="tool_approval_request", data={"tool": "bash"}))
+        assert not event_awaits_answer(SimpleNamespace(type="approval_required", data={"action_type": "tool_stuck"}))
+        assert not event_awaits_answer(SimpleNamespace(type="message"))
+        assert not event_awaits_answer("approval_required")
 
 
 class TestIsBrowserTakeoverRequest:
