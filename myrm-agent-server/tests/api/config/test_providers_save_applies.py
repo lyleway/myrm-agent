@@ -25,7 +25,7 @@ app = build_minimal_app(preset="config")
 client = TestClient(app)
 
 _ENABLE_X_LIVE = "app.core.skills.gates.x_live_search_skill_enable.maybe_enable_x_live_search_skill"
-_SHUTDOWN_MANAGERS = "app.core.memory.adapters.setup.shutdown_cached_memory_managers"
+_CLOSE_MANAGERS = "app.core.memory.adapters.setup.close_cached_memory_managers"
 _XAI = {"providers": [{"id": "xai", "name": "xAI", "apiKey": "xai-key", "isEnabled": True}], "defaultModelConfig": {}}
 _OTHER = {"providers": [{"id": "openai", "name": "OpenAI", "apiKey": "openai-key", "isEnabled": True}]}
 
@@ -33,19 +33,19 @@ _OTHER = {"providers": [{"id": "openai", "name": "OpenAI", "apiKey": "openai-key
 @dataclass(frozen=True)
 class _Applied:
     enable_x_live: AsyncMock
-    shutdown_managers: AsyncMock
+    close_managers: AsyncMock
 
     def reset(self) -> None:
         self.enable_x_live.reset_mock()
-        self.shutdown_managers.reset_mock()
+        self.close_managers.reset_mock()
 
     def assert_applied_once(self) -> None:
         self.enable_x_live.assert_awaited_once()
-        self.shutdown_managers.assert_awaited_once()
+        self.close_managers.assert_awaited_once()
 
     def assert_not_applied(self) -> None:
         self.enable_x_live.assert_not_awaited()
-        self.shutdown_managers.assert_not_awaited()
+        self.close_managers.assert_not_awaited()
 
     def x_live_providers(self) -> object:
         """The providers list the x-live-search auto-enable was last awaited with."""
@@ -74,9 +74,9 @@ async def clean_state() -> AsyncIterator[None]:
 def applied() -> Iterator[_Applied]:
     with (
         patch(_ENABLE_X_LIVE, new_callable=AsyncMock) as enable_x_live,
-        patch(_SHUTDOWN_MANAGERS, new_callable=AsyncMock) as shutdown_managers,
+        patch(_CLOSE_MANAGERS, new_callable=AsyncMock) as close_managers,
     ):
-        yield _Applied(enable_x_live, shutdown_managers)
+        yield _Applied(enable_x_live, close_managers)
 
 
 def _put_providers(value: Mapping[str, object]) -> str:
@@ -158,7 +158,7 @@ async def test_providers_that_lose_a_version_conflict_are_not_applied(applied: _
 
 
 async def test_a_providers_application_that_fails_does_not_fail_the_sync(applied: _Applied) -> None:
-    applied.shutdown_managers.side_effect = RuntimeError("embedded store is busy")
+    applied.close_managers.side_effect = RuntimeError("a manager would not close")
 
     result = _sync_providers(_XAI)
 
