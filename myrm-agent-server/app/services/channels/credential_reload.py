@@ -9,6 +9,7 @@
 [OUTPUT]
 - CREDENTIAL_KEY_TO_CHANNEL: Maps the config key a credentials save arrives under to the channel it applies to
 - reload_channel_credentials: Rebuild a channel from its saved credentials and swap it into the gateway
+- reload_saved_channel_credentials: Apply every channel credentials key a stored batch of config saves contains
 
 [POS]
 Business-layer step that makes a credentials save take effect without a restart. Every provider that declares
@@ -18,6 +19,7 @@ credentials needs its config key in the table; ``tests/services/channels/test_cr
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 
 logger = logging.getLogger(__name__)
 
@@ -106,3 +108,19 @@ async def reload_channel_credentials(config_key: str) -> None:
         instance.display_name = existing.display_name
     await channel_gateway.swap_channel(instance, existing)
     logger.info("Channel '%s' hot-registered after credential save", channel_name)
+
+
+async def reload_saved_channel_credentials(config_keys: Iterable[str]) -> None:
+    """Apply the channel credentials found among the keys a batch of config saves has stored.
+
+    The batch is already stored, so a channel that fails to swap (it keeps its previous instance) is logged instead of
+    failing a save that succeeded, and the other channels still reload; a restart builds every channel from the stored
+    credentials.
+    """
+    for config_key in config_keys:
+        if config_key not in CREDENTIAL_KEY_TO_CHANNEL:
+            continue
+        try:
+            await reload_channel_credentials(config_key)
+        except Exception:
+            logger.warning("Hot-register of '%s' failed after a batch save", config_key, exc_info=True)

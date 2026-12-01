@@ -871,6 +871,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `integration/test_chat_share_integration.py` | 模块 | 会话分享真实全链路集成（无 mock 关键路径）：SQLite 内存库 + TestClient 进程内——create 非加密分享 → status 反映活跃链接 → public GET 200；revoke → status revoked → public GET 404 → 重建链接不可复活已撤销链接；密码分享 gate（错误密码 403）→ 签名 unlock cookie → 放行 → revoke 后死链（含**无 cookie 新访客直接 404「Link Revoked」，不显示密码 gate**）；未分享/过期链接按 unshared 上报；chat 删除后 public GET 404 |
 | `api/config/test_readiness_empty_install.py` | 模块 | 全新安装、没选默认模型的供应商、封存供应商配置的密钥丢失，都按「供应商未就绪」的正常答案返回（不降级），引导标志取自数据库；配置齐全即就绪；真正的加载失败仍报降级 |
 | `services/channels/test_credential_hot_register.py` | 模块 | 凭据保存后的热加载：每个声明凭据的渠道，其配置键都在 `CREDENTIAL_KEY_TO_CHANNEL` 里（voice 声明的 `twilioCredentials` 不在表内，以严格 xfail 记录）；GitHub 与 OneBot 的保存经真实 `from_credentials` 构建渠道并交给网关 `swap_channel` |
+| `api/config/test_sync_channel_credentials_reload.py` | 模块 | 渠道凭据保存后落到运行中的网关，单独保存与批量同步一致：`PUT /config/{key}` 与 `POST /config/sync` 都重载对应渠道；批量里只重载写入成功的凭据键（非凭据键、版本冲突的凭据都不动）；某个渠道换装失败既不使整批失败，也不挡住其余渠道 |
 | `api/config/test_search_services_validation.py` | 模块 | searchServices Omni 422：unknown slug、duplicate enabled priority、non-selectable enabled slug |
 | `api/config/test_browser_hot_reload.py` | 模块 | 保存云浏览器或代理设置只重配运行中的池、绝不建池：没有池时什么也不建不重载；运行中的池取到保存的云端点与代理（关闭则清空）；设置可读之前建成的池就地补全（同一个池、从不关闭）；保存发生在建池期间时，重载等建池结束并落到建成的池上；不合法的值不动运行中的池 |
 | `api/config/test_omni_config.py` | 模块 | Omni-Config schema/sync/history/rollback；batch sync duplicate search priority 422 |

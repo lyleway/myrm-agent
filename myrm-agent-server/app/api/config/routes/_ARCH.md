@@ -13,7 +13,7 @@
 | `catalog.py` | 路由 | `GET /schema/{key}`、`GET /readiness` | ✅ |
 | `onboarding.py` | 路由 | 引导完成、Second Brain 状态/应用、SearXNG 启停与探测 | ✅ |
 | `media_health.py` | 路由 | `POST /vision-health`、`POST /video-health` | ✅ |
-| `crud.py` | 路由 | `GET/PUT/DELETE /{config_key}`、历史、回滚、批量同步 | ✅ |
+| `crud.py` | 路由 | `GET/PUT/DELETE /{config_key}`、历史、回滚、批量同步；渠道凭据（`*Credentials`）落库后即时换装运行中的渠道：`PUT` 把换装失败报给调用方，批量同步对整批已落库的凭据键逐个换装、失败只记日志（整批不因某个渠道失败，其余渠道照常换装） | ✅ |
 | `diagnostics.py` | 路由 | `POST /test-local-model`、`POST /test-proxy` | ✅ |
 
 ## 依赖关系
