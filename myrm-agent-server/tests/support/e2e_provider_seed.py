@@ -134,6 +134,17 @@ def resolve_e2e_llm_endpoints(
     basic_key = resolved.basic_api_key
     lite_key = resolved.lite_api_key or basic_key
 
+    missing = [
+        name
+        for name, value in (("BASIC_API_KEY", basic_key), ("BASIC_BASE_URL", basic_url), ("BASIC_MODEL", basic_model))
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            f"LIVE E2E needs {', '.join(missing)} from .env.test or the process environment, and neither sets it "
+            "(is every model group in .env.test commented out?)"
+        )
+
     uses_local_gateway = _LOCAL_GATEWAY_HOST in basic_url or _LOCAL_GATEWAY_HOST in lite_url
     if uses_local_gateway:
         gateway_reachable = probe_openai_compatible_base(basic_url)

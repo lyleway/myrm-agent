@@ -7,7 +7,7 @@
  * @/store/config/searchServiceReady::checkSearchServiceReady (POS: The one gate in front of every entry into the Quick Search mode)
  *
  * [OUTPUT]
- * sendMessage: Submit user input into the chat stream lifecycle (sendBlocked toasts for a busy chat, missing chat, kanban board guard, processing lock; the search setup prompt when the turn needs a search service the account lacks); resolves whether the turn was dispatched (false when refused locally, by the server with a non-retryable HTTP error, or because the workspace stream was not ready before the first request; an ordinary send tells the user why, a resume with `resumeValue` does not and its store wrapper throws instead), a server busy refusal retracts the optimistic bubble, a text a risk rule holds retracts it too and resolves false with only the risk notice (no failure notice), a resume that someone else (the timeout or another device) already resolved rejects with `ApprovalAlreadyResolvedError` without a failure notice, queued messages send their own attachments, a turn that ends after a newer one took over leaves the turn state (loading, Stop handle, request id, attachments) to the newer one.
+ * sendMessage: Submit user input into the chat stream lifecycle (sendBlocked toasts for a busy chat, missing chat, kanban board guard, processing lock; the search setup prompt when the turn needs a search service the account lacks); resolves whether the turn was dispatched (false when refused locally, by the server with a non-retryable HTTP error, or because the workspace stream was not ready before the first request; an ordinary send tells the user why, a resume with `resumeValue` does not and its store wrapper throws instead), a server busy refusal retracts the optimistic bubble, a text a risk rule holds retracts it too and resolves false with only the risk notice (no failure notice), a resume that someone else (the timeout or another device) already resolved rejects with `ApprovalAlreadyResolvedError` without a failure notice, queued messages send their own attachments, a turn that ends after a newer one took over leaves the turn state (loading, Stop handle, request id, attachments) to the newer one; in an E2E build a turn that ended by itself then looks for an approval card its stream missed, a turn the user stopped does not.
  *
  * [POS]
  * Chat send orchestration: guards, optimistic user bubble, stream lifecycle and failure handling of one turn.
@@ -306,9 +306,13 @@ export const sendMessage = async (
     // Always release the processing lock on finally
     useToolApprovalStore.getState().unmarkProcessing(requestMessageId);
 
+    // E2E only: look for an approval card the POST stream missed. A turn the user stopped has no card to find, and the
+    // server's snapshot of the run it is still winding down has no cancelled step, so attaching would wipe the one the
+    // page just wrote.
     if (
       typeof window !== 'undefined' &&
       resolveE2eApiBase() &&
+      !abortController.signal.aborted &&
       state.chatId?.trim() &&
       useToolApprovalStore.getState().queue.length === 0
     ) {

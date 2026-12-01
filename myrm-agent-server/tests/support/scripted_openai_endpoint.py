@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import threading
@@ -47,11 +48,17 @@ class ChatRequest:
 
 @dataclass(frozen=True)
 class Reply:
-    """Either an answer (``text``) or one tool call (``tool_name`` with ``tool_args``)."""
+    """Either an answer (``text``) or one tool call (``tool_name`` with ``tool_args``).
+
+    A streamed reply may open with ``reasoning`` (sent as ``reasoning_content``, before any answer text) and then wait ``hold_seconds``
+    (or until the endpoint closes) before the answer: the model is still thinking for that long.
+    """
 
     text: str = ""
     tool_name: str = ""
     tool_args: dict[str, object] = field(default_factory=dict)
+    reasoning: str = ""
+    hold_seconds: float = 0.0
 
 
 Script = Callable[[ChatRequest], Reply]
@@ -77,6 +84,7 @@ class ScriptedOpenAIEndpoint:
     def __init__(self, script: Script) -> None:
         self._script = script
         self._call_ids = itertools.count(1)
+        self._released = threading.Event()
         self.requests: list[ChatRequest] = []
         endpoint = self
 
@@ -111,6 +119,7 @@ class ScriptedOpenAIEndpoint:
         return f"http://127.0.0.1:{self._server.server_address[1]}/v1"
 
     def close(self) -> None:
+        self._released.set()
         self._server.shutdown()
         self._server.server_close()
         self._thread.join(timeout=5)
@@ -170,7 +179,19 @@ class ScriptedOpenAIEndpoint:
         handler.send_response(200)
         handler.send_header("content-type", "text/event-stream")
         handler.end_headers()
-        for chunk in chunks:
-            handler.wfile.write(f"data: {json.dumps({**base, 'object': 'chat.completion.chunk', **chunk})}\n\n".encode())
-        handler.wfile.write(b"data: [DONE]\n\n")
-        handler.wfile.flush()
+        # A client that left (the user pressed Stop, a run was cancelled) closed the connection: what is written after has no reader.
+        with contextlib.suppress(OSError):
+            if reply.reasoning:
+                reasoning_delta = {"role": "assistant", "reasoning_content": reply.reasoning}
+                self._write_chunk(handler, base, {"choices": [{"index": 0, "delta": reasoning_delta, "finish_reason": None}]})
+                handler.wfile.flush()
+            if reply.hold_seconds:
+                self._released.wait(reply.hold_seconds)
+            for chunk in chunks:
+                self._write_chunk(handler, base, chunk)
+            handler.wfile.write(b"data: [DONE]\n\n")
+            handler.wfile.flush()
+
+    @staticmethod
+    def _write_chunk(handler: BaseHTTPRequestHandler, base: dict[str, object], chunk: dict[str, object]) -> None:
+        handler.wfile.write(f"data: {json.dumps({**base, 'object': 'chat.completion.chunk', **chunk})}\n\n".encode())

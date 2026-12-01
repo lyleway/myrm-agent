@@ -4,11 +4,13 @@
 [INPUT]
 - core.common::SearchResult, Citation (POS: search result and citation data models)
 - core.exceptions::AllQueriesFailedError, SearchAPIError, etc. (POS: web search error hierarchy)
+- core.error_handling::is_config_or_auth_failure (POS: search failure classification)
 - processing.search_results_processor::combine_search_results_unified, search_results_to_documents (POS: result processing utilities)
 
 [OUTPUT]
 - SearchResult, Citation, WebSearchTools, RestSearch, SearchServiceConfig: core search types and tools
 - Error types: AllQueriesFailedError, SearchAPIError, SearchConfigError, WebSearchError, ErrorContext
+- is_config_or_auth_failure: whether a search failed for a reason only the owner of its configuration can fix
 - combine_search_results_unified, search_results_to_documents: result processors
 
 [POS]
@@ -19,6 +21,7 @@ and error hierarchy for unified import.
 from typing import TYPE_CHECKING
 
 from .core.common import Citation, SearchResult
+from .core.error_handling import is_config_or_auth_failure
 from .core.exceptions import AllQueriesFailedError, ErrorContext, SearchAPIError, SearchConfigError, WebSearchError
 from .processing.search_results_processor import (
     combine_search_results_unified,
@@ -42,6 +45,7 @@ __all__ = [
     "WebSearchError",
     "WebSearchTools",
     "combine_search_results_unified",
+    "is_config_or_auth_failure",
     "search_results_to_documents",
 ]
 

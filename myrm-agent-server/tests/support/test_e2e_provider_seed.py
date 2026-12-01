@@ -61,8 +61,9 @@ def test_resolve_e2e_llm_endpoints_follows_a_model_set_in_the_process_environmen
         ),
     )
     monkeypatch.setenv("BASIC_MODEL", "openai-like/live-model")
-    monkeypatch.delenv("BASIC_API_KEY", raising=False)
-    monkeypatch.delenv("BASIC_BASE_URL", raising=False)
+    # conftest copies the real .env.test into the environment, so the settings this test does not name are cleared, whatever model group is on.
+    for key in ("BASIC_API_KEY", "BASIC_BASE_URL", "LITE_API_KEY", "LITE_BASE_URL", "LITE_MODEL"):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setattr(
         "tests.support.e2e_provider_seed.probe_openai_compatible_base",
         lambda _url, timeout_sec=3.0: True,
@@ -79,6 +80,15 @@ def test_resolve_e2e_llm_endpoints_follows_a_model_set_in_the_process_environmen
 
     assert resolved.basic_model == resolved.lite_model == "openai-like/live-model"
     assert probed == ["openai-like/live-model"]
+
+
+def test_resolve_e2e_llm_endpoints_names_the_model_settings_nothing_provides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("tests.support.test_secrets.load_test_secrets", lambda: TestSecrets(raw={"SEARCH_SERVICE": "tavily"}))
+    for key in ("BASIC_API_KEY", "BASIC_BASE_URL", "BASIC_MODEL"):
+        monkeypatch.delenv(key, raising=False)
+
+    with pytest.raises(RuntimeError, match="needs BASIC_API_KEY, BASIC_BASE_URL, BASIC_MODEL from .env.test"):
+        resolve_e2e_llm_endpoints()
 
 
 def test_resolve_e2e_llm_endpoints_raises_when_local_gateway_down(

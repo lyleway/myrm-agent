@@ -15,6 +15,10 @@ from dotenv import dotenv_values
 
 _SERVER_ROOT = Path(__file__).resolve().parent.parent.parent
 
+# The model endpoints of a run. The process environment may name them even when ``.env.test`` declares none (every model group
+# commented out), so the file never decides whether a run can be pointed at a model.
+_MODEL_ENDPOINT_KEYS = frozenset(f"{role}_{field}" for role in ("BASIC", "LITE") for field in ("API_KEY", "BASE_URL", "MODEL"))
+
 
 @dataclass(frozen=True)
 class TestSecrets:
@@ -86,10 +90,11 @@ def load_test_secrets() -> TestSecrets:
 def effective_test_secrets() -> TestSecrets:
     """The secrets a run acts on: ``.env.test``, each key overridden by a non-empty process-environment value.
 
-    A run can point at another model or key for its own lifetime without editing the file.
+    A run can point at another model or key for its own lifetime without editing the file. The keys the file declares and the
+    model endpoint keys can be overridden; any other environment variable stays out of the table.
     """
     from_file = load_test_secrets()
-    overrides = {key: value for key in from_file.raw if (value := os.environ.get(key, "").strip())}
+    overrides = {key: value for key in from_file.raw.keys() | _MODEL_ENDPOINT_KEYS if (value := os.environ.get(key, "").strip())}
     return TestSecrets(raw={**from_file.raw, **overrides})
 
 

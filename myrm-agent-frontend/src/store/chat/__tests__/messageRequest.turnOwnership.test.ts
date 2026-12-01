@@ -263,6 +263,65 @@ describe('turn ownership of the shared turn state', () => {
     expect(requests).toHaveLength(1);
   });
 
+  describe('the E2E-only attach that looks for a parked approval card when a turn ends', () => {
+    const attachRequests = () =>
+      vi.mocked(fetchWithTimeout).mock.calls.filter(([path]) => String(path).endsWith('/attach'));
+
+    const passThrough = vi.mocked(fetchWithTimeout).getMockImplementation();
+
+    /** Moves the fake clock until the turn has ended: each probe waits between its attempts. */
+    const untilEnded = async (turn: Promise<boolean>) => {
+      let ended = false;
+      void turn.then(() => {
+        ended = true;
+      });
+      for (let step = 0; step < 40 && !ended; step += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      await turn;
+    };
+
+    beforeEach(() => {
+      window.__MYRM_E2E_API_BASE__ = 'http://127.0.0.1:18084';
+      // Neither the attach nor the approval probe finds a parked turn: the probe gives up after its attempts.
+      vi.mocked(fetchWithTimeout).mockClear();
+      vi.mocked(fetchWithTimeout).mockImplementation(async () => new Response(null, { status: 404 }));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+      delete window.__MYRM_E2E_API_BASE__;
+      if (passThrough) {
+        vi.mocked(fetchWithTimeout).mockImplementation(passThrough);
+      }
+    });
+
+    it('looks for a parked approval card after a turn that ended by itself', async () => {
+      resetWorld(false);
+      const only = endingStream();
+      answerRequests(async () => only.response);
+
+      const turn = store().sendMessage('only question');
+      await eventually(() => expect(requests).toHaveLength(1));
+      only.end();
+      await untilEnded(turn);
+
+      expect(attachRequests().length).toBeGreaterThan(0);
+    });
+
+    it('does not attach to the run of a turn the user stopped, whose server snapshot has no cancelled step yet', async () => {
+      resetWorld(false);
+      answerRequests(async () => runningStream(requests[0]));
+
+      const turn = store().sendMessage('only question');
+      await eventually(() => expect(requests).toHaveLength(1));
+      store().stopMessage();
+      await untilEnded(turn);
+
+      expect(attachRequests()).toHaveLength(0);
+    });
+  });
+
   it('keeps a re-attached turn from ending the next turn when its reconcile outlives that turn', async () => {
     resetWorld(false);
     reconcile.hold = true;
