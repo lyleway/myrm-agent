@@ -18,9 +18,10 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeConfig,
     RuntimeEvent,
 )
+from tests.toolkits.acp.host_paths import absolute
 
 _POOL_FACTORY = "myrm_agent_harness.toolkits.acp.runtime.pool._create_runtime"
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 class _FakeBackend:
@@ -100,8 +101,8 @@ async def test_release_resident_closes_the_acp_backend_of_every_workspace() -> N
     factory = _Factory()
 
     with patch(_POOL_FACTORY, factory):
-        in_a = pool.get("resident", "/work/a")
-        in_b = pool.get("resident", "/work/b")
+        in_a = pool.get("resident", absolute("work", "a"))
+        in_b = pool.get("resident", absolute("work", "b"))
         await pool.release_resident()
 
     assert in_a.closed

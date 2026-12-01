@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.drivers import DriverSpec, PermissionFlags, driver_for
+from tests.toolkits.acp.host_paths import absolute
 
 _APPROVAL_FLAGS = PermissionFlags(
     names=frozenset({"-y", "--yolo", "--approval-mode"}), value_names=frozenset({"--approval-mode"})
@@ -165,13 +166,10 @@ class TestWhatASpecDerives:
     def test_a_variable_that_stands_in_for_the_user_home_leaves_the_agent_its_own_subdirectory(self) -> None:
         gemini = _spec("gemini")
 
-        assert gemini.resolve_home({"HOME": "/home/u", "GEMINI_CLI_HOME": "/accounts/work"}) == Path(
-            "/accounts/work/.gemini"
-        )
-        assert gemini.isolated_env(Path("/accounts/work")) == {
-            "GEMINI_CLI_HOME": "/accounts/work",
-            "GEMINI_FORCE_FILE_STORAGE": "true",
-        }
+        work = absolute("accounts", "work")
+
+        assert gemini.resolve_home({"HOME": "/home/u", "GEMINI_CLI_HOME": work}) == Path(work) / ".gemini"
+        assert gemini.isolated_env(Path(work)) == {"GEMINI_CLI_HOME": work, "GEMINI_FORCE_FILE_STORAGE": "true"}
         assert gemini.relocation_vars == ("GEMINI_CLI_HOME", "GEMINI_FORCE_FILE_STORAGE")
 
     def test_a_login_for_a_browser_elsewhere_uses_the_remote_args_when_the_agent_has_them(self) -> None:
