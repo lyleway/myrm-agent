@@ -20,6 +20,9 @@ Layer 2 (quote-stripped, BLOCK):
   commands (rm -rf /, sudo, fork bombs, etc.), and encoded/inline execution.
   Runs on quote-stripped input so ``echo "rm -rf /"`` won't false-positive.
   ``;`` chains commands like ``&&`` does and is no threat of its own.
+  Inline Python (``python -c`` among other commands) is no pattern of that text: ``inline_python`` reads it from the
+  words of each command line, so a run behind a wrapper, a path or interpreter options is found and a sentence that
+  only names it is not.
 
 Layer 2.5 (ORIGINAL reading, ESCALATE):
   SQL statement guard — detects destructive SQL in DB client commands
@@ -52,6 +55,7 @@ Consumers:
 - toolkits/cron/runners.ShellJobRunner — pre-execution check
 
 [INPUT]
+- security.inline_python::find_inline_python (POS: Word-level reader of ``python -c`` for the shell command analyzer, so the refusal judges what a shell starts and not what a command line mentions)
 - security.shell_command_readings::command_readings, UNREAD_EVIDENCE (POS: The texts the rule tables are matched against, bounded; says when a line does not fit them)
 - security.protected_instruction_command::protected_instruction_mutation_target (POS: The shell-side reading of the protected instruction files, shared with the permission engine and the allow-always guard)
 - security.shell_command_rules (POS: Pattern catalogue for layers 1-3; this module holds the engine)
@@ -78,6 +82,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
 
+from .inline_python import find_inline_python
 from .protected_instruction_command import protected_instruction_mutation_target
 from .shell_command_readings import UNREAD_EVIDENCE, command_readings
 from .shell_command_rules import (
@@ -87,6 +92,7 @@ from .shell_command_rules import (
     INJECTION_VECTORS_COMPILED,
     INVISIBLE_UNICODE,
     LOCALE_QUOTE_RE,
+    PYTHON_INLINE_EXECUTION,
     SUSPICIOUS_PATTERNS_COMPILED,
 )
 from .shell_command_strip import _strip_quoted_content
@@ -251,6 +257,7 @@ def analyze_command(command: str) -> tuple[CommandThreat, ...]:
     the command: the line as written, each command of it apart, and each command a wrapper (``bash -c '...'``,
     ``eval``, ``sudo``, ``$(...)``, ``trap '...'``) hands control to. The line as written is read first, so the
     threat it carries is reported before the one a wrapper hides, and a threat several readings share is reported once.
+    A ``python -c`` run is found in the words of those command lines and reported after the threats of the readings.
     A line the readings cannot hold is refused, because a payload may sit in the part left unread.
     """
     if not command or not command.strip():
@@ -260,6 +267,8 @@ def analyze_command(command: str) -> tuple[CommandThreat, ...]:
     readings = command_readings(command)
     for reading in readings.texts:
         threats.extend(_reading_threats(reading))
+    if (inline_python := find_inline_python(readings.lines)) is not None:
+        threats.append(CommandThreat(ThreatLevel.BLOCK, "dangerous_command", PYTHON_INLINE_EXECUTION, inline_python))
     if not readings.complete:
         threats.append(_UNREAD_THREAT)
     return tuple(sorted(dict.fromkeys(threats), key=lambda threat: threat.level is not ThreatLevel.BLOCK))

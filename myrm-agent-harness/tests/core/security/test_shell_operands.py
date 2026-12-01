@@ -11,6 +11,7 @@ import random
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -72,12 +73,30 @@ class TestSplitHeredocs:
             ('cat <<"E O"\nbody\nE O\n', 'cat <<"E O"\n', ("body\n",)),
             ("cat << EOF > out\nbody\nEOF\n", "cat << EOF > out\n", ("body\n",)),
             ("cat <<A\na\nA\ncat <<B\nb\nB\n", "cat <<A\ncat <<B\n", ("a\n", "b\n")),
+            # Each heredoc is closed by the first terminator after its own line, not by an earlier line or the last one.
+            ("A\ncat <<A\nx\nA\n", "A\ncat <<A\n", ("x\n",)),
+            ("cat <<A\na\nA\ncat <<A\nb\nA\n", "cat <<A\ncat <<A\n", ("a\n", "b\n")),
+            ("cat <<A\nx\nA\nA\n", "cat <<A\nA\n", ("x\n",)),
+            # Leading tabs close a ``<<-`` heredoc only.
+            ("cat <<A\n\tA\nA\n", "cat <<A\n", ("\tA\n",)),
+            ("cat <<-A\n\tx\n\t\tA\nlater", "cat <<-A\nlater", ("\tx\n",)),
+            # The terminator may be the last line, with no line break after it.
+            ("cat <<A\nx\nA", "cat <<A\n", ("x\n",)),
         ],
     )
     def test_the_body_of_a_heredoc_that_only_feeds_a_command_is_cut(
         self, script: str, main: str, bodies: tuple[str, ...]
     ) -> None:
         assert split_heredocs(script) == (main, bodies)
+
+    def test_thousands_of_heredocs_that_never_close_are_read_in_linear_time(self) -> None:
+        """Each unclosed heredoc used to read to the end of the script: 8,000 of them cost seconds of CPU."""
+        script = "".join(f"cat <<A{number}\n" for number in range(8_000))
+
+        started = time.process_time()
+        assert split_heredocs(script) == (script, ())
+
+        assert time.process_time() - started < 1.0
 
     @pytest.mark.parametrize(
         "script",

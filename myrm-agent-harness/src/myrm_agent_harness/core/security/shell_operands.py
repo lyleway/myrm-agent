@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import re
+from bisect import bisect_left
 from collections.abc import Sequence
 from typing import Final, NamedTuple
 
@@ -172,14 +173,15 @@ def split_heredocs(script: str) -> tuple[str, tuple[str, ...]]:
     kept: list[str] = []
     bodies: list[str] = []
     keep_from = 0
-    # Every search resumes where no quote is open (just after a ``<<`` or a terminator line), so the text is walked
-    # once however many heredocs it holds.
+    terminators = _TerminatorLines(script)
+    # Every search resumes where no quote is open (just after a ``<<`` or a terminator line), and the terminator of a
+    # heredoc is looked up, not read on to, so the text is walked once however many heredocs it holds, closed or not.
     scan_from = 0
     line_start = 0
     while (found := _next_heredoc(script, scan_from, line_start)) is not None:
         marker, line_start, line_end = found
         scan_from = marker + 2
-        span = _body_span(script, marker, line_start, line_end)
+        span = _body_span(script, marker, line_start, line_end, terminators)
         if span is None:
             continue
         start, end, after = span
@@ -213,7 +215,42 @@ def _next_heredoc(text: str, start: int, line_start: int) -> tuple[int, int, int
     return None
 
 
-def _body_span(text: str, marker: int, line_start: int, line_end: int) -> tuple[int, int, int] | None:
+class _TerminatorLines:
+    """The lines of one script by their text, to find the line that closes a heredoc without reading on to it.
+
+    A heredoc that is never closed would otherwise read to the end of the script, once for each of them: a script made
+    of thousands of unclosed openers would cost the square of its length. The lines are indexed once, when the first
+    heredoc asks, and a lookup is a binary search.
+    """
+
+    def __init__(self, text: str) -> None:
+        self._text = text
+        self._starts: dict[bool, dict[str, list[int]]] = {}
+
+    def first_at_or_after(self, line: str, position: int, *, strip_tabs: bool) -> int | None:
+        """Where the first line that is *line* starts at or after *position*; ``<<-`` ignores a line's leading tabs."""
+        starts = self._starts.get(strip_tabs)
+        if starts is None:
+            starts = self._starts[strip_tabs] = self._index(strip_tabs)
+        positions = starts.get(line, ())
+        found = bisect_left(positions, position)
+        return positions[found] if found < len(positions) else None
+
+    def _index(self, strip_tabs: bool) -> dict[str, list[int]]:
+        starts: dict[str, list[int]] = {}
+        position = 0
+        while True:
+            end = self._text.find("\n", position)
+            line = self._text[position : len(self._text) if end < 0 else end]
+            starts.setdefault(line.lstrip("\t") if strip_tabs else line, []).append(position)
+            if end < 0:
+                return starts
+            position = end + 1
+
+
+def _body_span(
+    text: str, marker: int, line_start: int, line_end: int, terminators: _TerminatorLines
+) -> tuple[int, int, int] | None:
     """Where the body of the heredoc at *marker* starts, ends and where the text after its terminator resumes."""
     operator = _HEREDOC_OPERATOR.match(text, marker)
     if operator is None:
@@ -223,18 +260,11 @@ def _body_span(text: str, marker: int, line_start: int, line_end: int) -> tuple[
         return None
     if "((" in text[line_start:marker] or _runs_a_script(text[line_start:line_end]):
         return None
-    strip_tabs = bool(operator.group(1))
-    position = line_end + 1
-    while position <= len(text):
-        end = text.find("\n", position)
-        stop = len(text) if end < 0 else end
-        line = text[position:stop]
-        if (line.lstrip("\t") if strip_tabs else line) == delimiter[0]:
-            return line_end + 1, position, stop + 1
-        if end < 0:
-            return None
-        position = end + 1
-    return None
+    position = terminators.first_at_or_after(delimiter[0], line_end + 1, strip_tabs=bool(operator.group(1)))
+    if position is None:
+        return None
+    end = text.find("\n", position)
+    return line_end + 1, position, (len(text) if end < 0 else end) + 1
 
 
 def _runs_a_script(line: str) -> bool:
