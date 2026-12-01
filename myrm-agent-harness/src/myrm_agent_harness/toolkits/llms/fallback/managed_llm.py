@@ -10,7 +10,7 @@
 [POS]
 LLM wrapper that transparently integrates ModelFallbackManager into LangChain's
 LLM call chain. Enables automatic failover with cooldown, probing, and scenario-aware
-selection without modifying LangGraph agent code.
+selection without modifying LangGraph agent code. Tool binding and structured output go straight to the main LLM.
 """
 
 from __future__ import annotations
@@ -20,9 +20,11 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
+from langchain_core.runnables import Runnable
+from pydantic import BaseModel
 
 from .config import ProbeConfig
 from .events import FailoverCallback, RecoveryCallback
@@ -350,6 +352,21 @@ class ManagedLLM(BaseChatModel):
     ) -> Any:
         """Delegate tool binding to the main LLM."""
         return self._main_llm.bind_tools(tools, **kwargs)
+
+    def with_structured_output(
+        self,
+        schema: dict[str, object] | type,
+        *,
+        include_raw: bool = False,
+        **kwargs: object,
+    ) -> Runnable[LanguageModelInput, dict[str, object] | BaseModel]:
+        """Delegate structured output to the main LLM, like tool binding.
+
+        The main LLM carries the reply contract (JSON mode, format instructions, parser). The binding is not run
+        through ``_agenerate``: that path keeps the call it is serving in instance state, which a second concurrent
+        call would overwrite.
+        """
+        return self._main_llm.with_structured_output(schema, include_raw=include_raw, **kwargs)
 
     # ------------------------------------------------------------------
     # Identity passthrough (model / api_base / base_url / wire_protocol)

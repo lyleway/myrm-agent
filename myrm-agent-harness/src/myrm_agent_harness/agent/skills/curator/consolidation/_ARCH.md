@@ -10,13 +10,13 @@ Skill consolidation (umbrella merge). Groups skills that share a name prefix, le
 | __init__.py | Package | Re-exports orchestrator and consolidation types | — |
 | types.py | Core | SkillCluster, ConsolidationAction, ConsolidationPlan (with `failed_clusters`), ConsolidationReport, `occupied_names`, `is_consolidation_eligible` | ✅ |
 | cluster_detector.py | Core | Groups skills sharing a name prefix into candidate clusters (the judge decides whether a family belongs together) | ✅ |
-| judge.py | Core | LLM judge for merge strategy: the prompt spells out the judgment schema, the judge names the members that stay standalone, drops actions aimed at a taken umbrella name or an unknown target, and counts every cluster it has no usable verdict for | ✅ |
+| judge.py | Core | LLM judge for merge strategy: the prompt states the task and the judgment schema reaches the model as the reply contract of the model binding, the judge names the members that stay standalone, drops actions aimed at a taken umbrella name or an unknown target, and counts every cluster it has no usable verdict for | ✅ |
 | executor.py | Core | Applies MERGE/CREATE_UMBRELLA/DEMOTE actions; leaves alone a source that is gone or no longer eligible; archives sources only after their content landed | ✅ |
 | orchestrator.py | Core | SkillConsolidator: `propose` (filter → detect → judge, executes nothing) and `apply` (carries out a plan it is handed, no judge call) | ✅ |
 
 ## Judgment shape
 
-The model client runs structured output in JSON mode, which guarantees valid JSON but not the fields, so the judge prompt carries the judgment schema (`PydanticOutputParser` format instructions). An action covers every cluster member except its target and the members the judge lists in `keep_standalone`; an action left with no member is dropped like KEEP.
+The model client runs structured output in JSON mode, which guarantees valid JSON but not the fields, so it ends the prompt with the format instructions of the judgment schema (`utils.structured_output`); the prompt itself carries no output-format text. An action covers every cluster member except its target and the members the judge lists in `keep_standalone`; an action left with no member is dropped like KEEP.
 
 ## Untrusted targets
 
@@ -40,4 +40,3 @@ An empty plan means "nothing to consolidate" only when every cluster was judged.
 
 - `backends.skills.creation_protocols` (SkillWriteBackend)
 - `langchain_core.language_models` (BaseChatModel)
-- `langchain_core.output_parsers` (PydanticOutputParser)

@@ -4,8 +4,7 @@ Receives SkillCluster candidates and calls an LLM to determine optimal
 consolidation actions (MERGE / CREATE_UMBRELLA / DEMOTE / KEEP).
 
 [INPUT]
-- langchain_core.language_models::BaseChatModel (POS: LangChain LLM base class)
-- langchain_core.output_parsers::PydanticOutputParser (POS: Renders the judgment schema as prompt instructions)
+- langchain_core.language_models::BaseChatModel (POS: LangChain LLM base class; its ``with_structured_output`` carries the reply contract)
 - .types::SkillCluster, ConsolidationAction, ConsolidationPlan, occupied_names (POS: consolidation types)
 - backends.skills.types::SkillMetadata (POS: Skill system core data types.)
 
@@ -13,13 +12,13 @@ consolidation actions (MERGE / CREATE_UMBRELLA / DEMOTE / KEEP).
 - ConsolidationJudge: LLM-driven judge that produces a ConsolidationPlan.
 
 [POS]
-LLM judge layer for skill consolidation. Determines merge strategy per cluster. The prompt spells out the
-judgment schema because JSON mode only guarantees valid JSON, not the fields. The target name is the
-LLM's to propose and never trusted: an action aimed at a taken umbrella name or an unknown skill is dropped,
-so the preview never promises what the executor would refuse. A cluster with no usable verdict (the call failed,
-the answer was unusable or the action was dropped) is counted in ``ConsolidationPlan.failed_clusters`` and
-never passes for a cluster that needs nothing: a plan with no actions only means 'nothing to consolidate' when
-that count is 0.
+LLM judge layer for skill consolidation. Determines merge strategy per cluster. The prompt states the task only:
+the field names and their meaning reach the model through the judgment schema, which the model binding appends
+as the reply contract. The target name is the LLM's to propose and never trusted: an action aimed at a taken
+umbrella name or an unknown skill is dropped, so the preview never promises what the executor would refuse.
+A cluster with no usable verdict (the call failed, the answer was unusable or the action was dropped) is counted
+in ``ConsolidationPlan.failed_clusters`` and never passes for a cluster that needs nothing: a plan with no
+actions only means 'nothing to consolidate' when that count is 0.
 """
 
 from __future__ import annotations
@@ -27,7 +26,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Literal
 
-from langchain_core.output_parsers import PydanticOutputParser
 from pydantic import BaseModel, Field
 
 from .types import (
@@ -97,8 +95,6 @@ class _ClusterNotJudgedError(Exception):
     """The judge has no usable verdict for a cluster, which is not the same as a verdict that it needs nothing."""
 
 
-_FORMAT_INSTRUCTIONS = PydanticOutputParser(pydantic_object=_ClusterJudgment).get_format_instructions()
-
 _JUDGE_PROMPT_TEMPLATE = """You are an expert skill architect evaluating a cluster of similar agent skills.
 
 **Context**: The system has detected a cluster of {cluster_size} skills whose names share a prefix.
@@ -129,9 +125,6 @@ Your task is to determine the optimal consolidation strategy.
 5. Choose 'keep' if consolidation would lose important distinctions.
 6. Every cluster member except the target is absorbed. List the members that must stay standalone in
    keep_standalone instead of describing them as exceptions in the reasoning.
-
-**Output**:
-{format_instructions}
 """
 
 
@@ -216,7 +209,6 @@ class ConsolidationJudge:
             shared_domain=cluster.shared_domain,
             skills_detail=skills_detail,
             broader_skills=broader_detail,
-            format_instructions=_FORMAT_INSTRUCTIONS,
         )
 
         try:

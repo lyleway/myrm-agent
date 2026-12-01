@@ -18,6 +18,7 @@ latest sensitivity level and messages already carry whatever the policy did to t
 - core.security.types::PrivacyRoutingConfig, SensitivityLevel (POS: Foundation layer of the security type hierarchy. All other security modules import from here; this module imports from none of them.)
 - core.security.guards.privacy_tracker::get_privacy_tracker (POS: Per-turn privacy state tracker. ContextVar session-scoped, independently evaluates each turn for privacy-sensitive content.)
 - core.security.audit::record_decision (POS: Cross-cutting concern. Called from tool_interceptor_middleware and all security guard modules at every decision point.)
+- toolkits.llms.utils.structured_output::StructuredOutputMixin (POS: ``with_structured_output``, the same contract as the models it routes to)
 
 [OUTPUT]
 - PrivacyRoutingModel: BaseChatModel wrapper with privacy-aware routing
@@ -25,7 +26,8 @@ latest sensitivity level and messages already carry whatever the policy did to t
 [POS]
 LLM routing layer. Sits between the Agent and actual LLM backends, providing
 transparent privacy-based model selection. Zero-intrusion to Agent, Middleware,
-and StreamExecutor — they see a normal BaseChatModel.
+and StreamExecutor — they see a normal BaseChatModel. A structured answer is bound on this wrapper, not on a backend,
+so it is routed by the turn's sensitivity like any other call.
 """
 
 from __future__ import annotations
@@ -47,13 +49,14 @@ from myrm_agent_harness.core.security.types import (
     PrivacyRoutingConfig,
     SensitivityLevel,
 )
+from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin
 
 logger = logging.getLogger(__name__)
 
 _ROUTING_RETRY_COUNT = 1
 
 
-class PrivacyRoutingModel(BaseChatModel):
+class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel):
     """BaseChatModel wrapper that routes to cloud or local model based on privacy level.
 
     When ``local_llm`` is None, all requests pass through to ``cloud_llm``

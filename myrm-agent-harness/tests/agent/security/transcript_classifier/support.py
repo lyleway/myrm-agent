@@ -4,50 +4,24 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
-from myrm_agent_harness.agent.security.transcript_classifier import ClassifierResultSchema
-
 
 def make_mock_llm(
-    response: ClassifierResultSchema | None = None,
+    response: object | None = None,
     side_effect: Exception | None = None,
 ) -> tuple[MagicMock, AsyncMock]:
-    """Build a mock LLM that mimics the RunnableSequence from with_structured_output.
+    """Build a model whose ``with_structured_output(...)`` runnable answers ``response`` or raises ``side_effect``.
 
-    Returns (mock_llm, chain_ainvoke_mock) where chain_ainvoke_mock captures
-    the final chain.ainvoke() call arguments.
-
-    The real code does:
-        raw_chain = self._llm.with_structured_output(schema)  # RunnableSequence
-        deterministic = raw_chain.first.bind(**overrides)      # rebound LLM step
-        chain = deterministic | raw_chain.last                 # new RunnableSequence
-        response = await chain.ainvoke(messages)
-
-    We mock `deterministic | raw_chain.last` to return a mock chain whose
-    ainvoke we control.
+    Returns (mock_llm, chain): ``chain.ainvoke`` is the one call the classifier makes, so its arguments are the
+    messages the model was asked to judge.
     """
+    chain = AsyncMock()
+    if side_effect is not None:
+        chain.ainvoke.side_effect = side_effect
+    else:
+        chain.ainvoke.return_value = response
     mock_llm = MagicMock()
-
-    mock_first = MagicMock()
-    mock_last = MagicMock()
-    mock_bound = MagicMock()
-
-    mock_raw_chain = MagicMock()
-    mock_raw_chain.first = mock_first
-    mock_raw_chain.last = mock_last
-
-    mock_first.bind.return_value = mock_bound
-
-    final_chain = AsyncMock()
-    if side_effect:
-        final_chain.ainvoke.side_effect = side_effect
-    elif response:
-        final_chain.ainvoke.return_value = response
-
-    mock_bound.__or__ = MagicMock(return_value=final_chain)
-
-    mock_llm.with_structured_output.return_value = mock_raw_chain
-
-    return mock_llm, final_chain
+    mock_llm.with_structured_output.return_value = chain
+    return mock_llm, chain
 
 
 def get_messages_from_chain(chain_mock: AsyncMock) -> list:

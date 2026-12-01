@@ -9,7 +9,10 @@
 
 [POS]
 Server-layer security reviewer that dynamically fetches the user's latest LLM
-configuration for each review request, rather than binding to a static model.
+configuration for each review request, rather than binding to a static model, and builds it
+with temperature 0 so repeated reviews of one command vary as little as the provider allows. It owns neither a clock nor a failure
+policy: a model that cannot be built or fails to answer makes ``review`` raise, and the approval layer
+times the call and holds it for a person.
 """
 
 from __future__ import annotations
@@ -33,9 +36,6 @@ logger = logging.getLogger(__name__)
 class DynamicLLMSecurityReviewer(SecurityReviewerProtocol):
     """Server-layer security reviewer that fetches the LLM dynamically."""
 
-    def __init__(self, timeout_seconds: float = 3.0) -> None:
-        self._timeout = timeout_seconds
-
     async def review(
         self,
         command: str,
@@ -47,30 +47,20 @@ class DynamicLLMSecurityReviewer(SecurityReviewerProtocol):
         model_id: str | None = None,
         trusted_domains: tuple[str, ...] = (),
     ) -> ReviewResult:
-        try:
-            if not model_id:
-                logger.warning(
-                    "Transcript classifier running with user's default model "
-                    "(no auto_review_model configured). "
-                    "Consider selecting a dedicated reviewer model for consistent security quality."
-                )
-            llm = await get_llm_for_user(model_id=model_id)
-
-            classifier = TranscriptClassifier(llm=llm, timeout_seconds=self._timeout)
-            return await classifier.review(
-                command,
-                workspace_root=workspace_root,
-                intent_context=intent_context,
-                taint_labels=taint_labels,
-                recent_tool_calls=recent_tool_calls,
-                model_id=model_id,
-                trusted_domains=trusted_domains,
+        if not model_id:
+            logger.warning(
+                "Transcript classifier running with user's default model "
+                "(no auto_review_model configured). "
+                "Consider selecting a dedicated reviewer model for consistent security quality."
             )
-        except Exception as e:
-            logger.warning("Dynamic transcript classifier failed to initialize LLM: %s", e)
-            from myrm_agent_harness.agent.security.types import ReviewDecision
+        llm = await get_llm_for_user(model_id=model_id, temperature=0)
 
-            return ReviewResult(
-                decision=ReviewDecision.UNCERTAIN,
-                reason="LLM initialization error",
-            )
+        return await TranscriptClassifier(llm=llm).review(
+            command,
+            workspace_root=workspace_root,
+            intent_context=intent_context,
+            taint_labels=taint_labels,
+            recent_tool_calls=recent_tool_calls,
+            model_id=model_id,
+            trusted_domains=trusted_domains,
+        )

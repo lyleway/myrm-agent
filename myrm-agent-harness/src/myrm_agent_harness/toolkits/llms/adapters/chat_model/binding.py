@@ -1,4 +1,4 @@
-"""Tool-binding and structured-output assembly for TransportChatModel.
+"""Tool-binding assembly for TransportChatModel.
 
 [INPUT]
 - adapters.schema::normalize_tool_schema (POS: provider-compatible OpenAI tool schemas)
@@ -7,28 +7,19 @@
 
 [OUTPUT]
 - tool_bind_kwargs(): the keyword arguments ``bind_tools`` hands to ``bind`` (tool-schema conversion, tool-choice normalization, constrained tool-call transport)
-- structured_output_bind_kwargs() / structured_output_chain(): JSON-mode binding arguments and the parser chain behind ``with_structured_output``
 
 [POS]
-Pure assembly with no provider call. ``TransportChatModel.bind_tools`` / ``with_structured_output`` in ``model.py`` keep the
-LangChain-facing signatures and delegate here.
+Pure assembly with no provider call. ``TransportChatModel.bind_tools`` in ``model.py`` keeps the LangChain-facing signature
+and delegates here. Structured output has its own module, ``utils.structured_output``, shared with the models that wrap this one.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from operator import itemgetter
-from typing import cast
 
-from langchain_core.language_models import LanguageModelInput
-from langchain_core.messages import AIMessage
-from langchain_core.output_parsers import JsonOutputParser, PydanticOutputParser
-from langchain_core.runnables import Runnable, RunnableMap, RunnablePassthrough
 from langchain_core.tools import BaseTool
 from langchain_core.utils.function_calling import convert_to_openai_tool
-from langchain_core.utils.pydantic import is_basemodel_subclass
-from pydantic import BaseModel
 
 from myrm_agent_harness.toolkits.llms.adapters.schema import normalize_tool_schema
 
@@ -136,41 +127,3 @@ def tool_bind_kwargs(
     bind_kwargs.update(extra)
 
     return bind_kwargs
-
-
-def structured_output_bind_kwargs(schema: JsonObject | type | None, *, skip_response_format: bool) -> JsonObject:
-    """Keyword arguments for ``bind`` that put the model in JSON mode for ``schema``."""
-    bind_kwargs: JsonObject = {
-        "_json_mode_fallback": True,
-        "stream": False,
-        "ls_structured_output_format": {"kwargs": {}, "schema": schema},
-    }
-    if not skip_response_format:
-        bind_kwargs["response_format"] = {"type": "json_object"}
-    return bind_kwargs
-
-
-def structured_output_chain[BM: BaseModel](
-    llm: Runnable[LanguageModelInput, AIMessage],
-    schema: JsonObject | type[BM] | type | None,
-    *,
-    include_raw: bool,
-) -> Runnable[LanguageModelInput, JsonObject | BM]:
-    """Chain the JSON-mode ``llm`` into the output parser that matches ``schema``."""
-    if isinstance(schema, type) and is_basemodel_subclass(schema):
-        # schema is guaranteed to be Type[BaseModel] when is_basemodel_subclass holds
-        output_parser: PydanticOutputParser[BaseModel] | JsonOutputParser = PydanticOutputParser(
-            pydantic_object=cast(type[BaseModel], schema)
-        )
-    else:
-        output_parser = JsonOutputParser()
-
-    if include_raw:
-        parser_assign = RunnablePassthrough.assign(
-            parsed=itemgetter("raw") | output_parser, parsing_error=lambda _: None
-        )
-        parser_none = RunnablePassthrough.assign(parsed=lambda _: None)
-        parser_with_fallback = parser_assign.with_fallbacks([parser_none], exception_key="parsing_error")
-        return RunnableMap(raw=llm) | parser_with_fallback
-
-    return llm | output_parser

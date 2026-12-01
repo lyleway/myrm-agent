@@ -119,8 +119,10 @@ class TestConsolidationJudge:
         assert plan.is_empty
 
     @pytest.mark.asyncio
-    async def test_judge_prompt_spells_out_the_judgment_shape(self, mock_llm: MagicMock) -> None:
-        """JSON mode only guarantees valid JSON; the model fills the shape the prompt describes."""
+    async def test_judge_asks_for_the_judgment_schema_the_reply_contract_is_built_from(
+        self, mock_llm: MagicMock
+    ) -> None:
+        """The model learns the reply shape from the schema it is asked for, not from the prompt."""
         from myrm_agent_harness.agent.skills.curator.consolidation.judge import _ClusterJudgment
 
         mock_structured = AsyncMock(
@@ -135,8 +137,13 @@ class TestConsolidationJudge:
 
         await ConsolidationJudge(mock_llm).judge_clusters([cluster], [])
 
-        prompt = mock_structured.await_args.args[0]
-        assert [field for field in _ClusterJudgment.model_fields if field not in prompt] == []
+        mock_llm.with_structured_output.assert_called_once_with(_ClusterJudgment)
+
+    def test_every_judgment_field_describes_itself_to_the_model(self) -> None:
+        """A field without a description reaches the model as a bare name it has to guess the meaning of."""
+        from myrm_agent_harness.agent.skills.curator.consolidation.judge import _ClusterJudgment
+
+        assert [name for name, field in _ClusterJudgment.model_fields.items() if not field.description] == []
 
 
 class TestConsolidationJudgeEdgeCases:

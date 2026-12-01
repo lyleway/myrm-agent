@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, call
+from typing import get_args
+from unittest.mock import MagicMock
 
 import pytest
 from pydantic import ValidationError
 
-from myrm_agent_harness.agent.security.transcript_classifier import (
-    _CLASSIFIER_LLM_OVERRIDES,
-    ClassifierResultSchema,
-    TranscriptClassifier,
-)
+from myrm_agent_harness.agent.security.transcript_classifier import ClassifierResultSchema, TranscriptClassifier
 from myrm_agent_harness.agent.security.types import RecentToolCall, ReviewDecision
 from tests.agent.security.transcript_classifier.support import get_messages_from_chain, make_mock_llm
 
@@ -66,106 +62,45 @@ async def test_transcript_classifier_uncertain():
 
 
 @pytest.mark.asyncio
-async def test_transcript_classifier_timeout():
-    mock_llm = MagicMock()
-    mock_first = MagicMock()
-    mock_last = MagicMock()
-    mock_bound = MagicMock()
-    mock_raw_chain = MagicMock()
-    mock_raw_chain.first = mock_first
-    mock_raw_chain.last = mock_last
-    mock_first.bind.return_value = mock_bound
-
-    async def slow_invoke(*args, **kwargs):
-        await asyncio.sleep(0.5)
-        return ClassifierResultSchema(decision="allow", reason="safe")
-
-    final_chain = MagicMock()
-    final_chain.ainvoke = slow_invoke
-    mock_bound.__or__ = MagicMock(return_value=final_chain)
-    mock_llm.with_structured_output.return_value = mock_raw_chain
-
-    classifier = TranscriptClassifier(mock_llm, timeout_seconds=0.1)
-    res = await classifier.review("ls")
-
-    assert res.decision == ReviewDecision.UNCERTAIN
-    assert "timed out" in res.reason
-
-
-@pytest.mark.asyncio
-async def test_transcript_classifier_exception():
+async def test_model_failure_is_raised_not_turned_into_a_verdict():
+    """The approval layer owns failure and budget; a verdict read out of a failed call would be a guess."""
     mock_llm, _ = make_mock_llm(side_effect=ValueError("API error"))
 
     classifier = TranscriptClassifier(mock_llm)
-    res = await classifier.review("ls")
 
-    assert res.decision == ReviewDecision.UNCERTAIN
-    assert "error" in res.reason
-
-
-@pytest.mark.asyncio
-async def test_deterministic_overrides_applied():
-    """Verify temperature=0 and max_tokens=200 are bound to the LLM step."""
-    response = ClassifierResultSchema(decision="allow", reason="ok")
-    mock_llm = MagicMock()
-
-    mock_first = MagicMock()
-    mock_last = MagicMock()
-    mock_bound = MagicMock()
-    mock_raw_chain = MagicMock()
-    mock_raw_chain.first = mock_first
-    mock_raw_chain.last = mock_last
-    mock_first.bind.return_value = mock_bound
-
-    final_chain = AsyncMock()
-    final_chain.ainvoke.return_value = response
-    mock_bound.__or__ = MagicMock(return_value=final_chain)
-    mock_llm.with_structured_output.return_value = mock_raw_chain
-
-    classifier = TranscriptClassifier(mock_llm)
-    await classifier.review("ls")
-
-    mock_first.bind.assert_called_once_with(**_CLASSIFIER_LLM_OVERRIDES)
-    assert mock_first.bind.call_args == call(temperature=0, max_tokens=200)
+    with pytest.raises(ValueError, match="API error"):
+        await classifier.review("ls")
 
 
 @pytest.mark.asyncio
-async def test_chain_is_recomposed_with_last():
-    """Verify the chain is recomposed as: deterministic_llm_step | raw_chain.last."""
-    response = ClassifierResultSchema(decision="allow", reason="ok")
-    mock_llm = MagicMock()
-
-    mock_first = MagicMock()
-    mock_last = MagicMock()
-    mock_bound = MagicMock()
-    mock_raw_chain = MagicMock()
-    mock_raw_chain.first = mock_first
-    mock_raw_chain.last = mock_last
-    mock_first.bind.return_value = mock_bound
-
-    final_chain = AsyncMock()
-    final_chain.ainvoke.return_value = response
-    mock_bound.__or__ = MagicMock(return_value=final_chain)
-    mock_llm.with_structured_output.return_value = mock_raw_chain
+@pytest.mark.parametrize(
+    "reply",
+    [
+        None,
+        "allow",
+        {"decision": "allow"},
+        {"decision": "maybe", "reason": "not sure"},
+        MagicMock(decision="allow", reason="a mock is not a verdict"),
+    ],
+    ids=["nothing", "bare-token", "no-reason", "unknown-decision", "foreign-object"],
+)
+async def test_a_reply_outside_the_contract_never_becomes_a_verdict(reply: object):
+    mock_llm, _ = make_mock_llm(response=reply)
 
     classifier = TranscriptClassifier(mock_llm)
-    await classifier.review("ls")
 
-    mock_bound.__or__.assert_called_once_with(mock_last)
+    with pytest.raises(ValidationError):
+        await classifier.review("rm -rf /")
 
 
 @pytest.mark.asyncio
-async def test_unknown_decision_defaults_to_uncertain():
-    """If LLM returns an unexpected decision string, it maps to UNCERTAIN."""
-    response = ClassifierResultSchema(decision="allow", reason="ok")
-    mock_llm, chain = make_mock_llm(response=response)
-
-    chain.ainvoke.return_value = MagicMock(decision="maybe", reason="not sure")
+async def test_a_reply_that_is_a_plain_mapping_of_the_contract_is_a_verdict():
+    mock_llm, _ = make_mock_llm(response={"decision": "deny", "reason": "destructive"})
 
     classifier = TranscriptClassifier(mock_llm)
-    res = await classifier.review("ls")
+    res = await classifier.review("rm -rf /")
 
-    assert res.decision == ReviewDecision.UNCERTAIN
+    assert (res.decision, res.reason) == (ReviewDecision.DENY, "destructive")
 
 
 @pytest.mark.asyncio
@@ -180,8 +115,13 @@ async def test_structured_output_called_with_correct_schema():
     mock_llm.with_structured_output.assert_called_once_with(ClassifierResultSchema)
 
 
-@pytest.mark.asyncio
-async def test_classifier_result_schema_validation():
+def test_the_schema_offers_exactly_the_decisions_the_approval_layer_understands():
+    offered = set(get_args(ClassifierResultSchema.model_fields["decision"].annotation))
+
+    assert offered == {decision.value for decision in ReviewDecision}
+
+
+def test_classifier_result_schema_validation():
     """ClassifierResultSchema enforces Literal type for decision."""
     valid = ClassifierResultSchema(decision="allow", reason="ok")
     assert valid.decision == "allow"

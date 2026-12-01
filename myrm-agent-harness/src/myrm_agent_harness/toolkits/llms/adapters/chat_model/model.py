@@ -4,20 +4,21 @@
 - langchain_core (POS: BaseChatModel base class, message, runnable, tool and env-lookup helpers)
 - transport::LLMTransport, get_transport (POS: provider transport the adapter calls; injectable for tests)
 - adapters.chat_model.message_mixin / output_cap_recovery / cache_marker_recovery / session_affinity / sync_mixin / async_mixin / async_stream_mixin (POS: request assembly, output-limit and cache-marker recovery and generation behavior composed into the aggregate root)
-- adapters.chat_model.binding (POS: bind_tools and with_structured_output assembly)
+- adapters.chat_model.binding (POS: bind_tools assembly)
 - adapters.chat_model.exceptions (POS: adapter exceptions and constants)
 - adapters.metrics::EmptyRetryMetrics (POS: empty-response retry counters)
 - adapters.gateway_normalizer::drop_rejected_reasoning_params (POS: reasoning controls an endpoint already rejected are not sent again)
 - core.config.wire::WireProtocol (POS: wire protocol selection)
 - core.context_vars::prompt_routing_key_var, chat_id_var (POS: Session-scoped routing key for OpenCode gateway session affinity)
 - toolkits.llms.utils.proxy::normalize_proxy_url (POS: Egress proxy URL normalization)
-- toolkits.llms.utils.model_kwargs::clean_model_kwargs, should_skip_response_format (POS: Model-parameter compatibility helpers)
+- toolkits.llms.utils.model_kwargs::clean_model_kwargs (POS: Model-parameter compatibility helpers)
+- toolkits.llms.utils.structured_output::StructuredOutputMixin (POS: ``with_structured_output``, shared with the models that wrap this one)
 - toolkits.llms.utils.json_document::is_json_document (POS: whether reasoning text is a JSON document the output parser accepts)
 
 [OUTPUT]
 - TransportChatModel: LangChain-compatible chat model aggregate root (config, bind_tools, structured_output)
 - chat_model.message_mixin / chat_model.cache_marker_recovery / chat_model.session_affinity / chat_model.sync_mixin / chat_model.async_mixin / chat_model.async_stream_mixin : message assembly, cache-marker recovery, session-affinity and generation mixins
-- chat_model.binding: tool_bind_kwargs / structured_output_bind_kwargs / structured_output_chain (bind_tools and with_structured_output assembly)
+- chat_model.binding: tool_bind_kwargs (bind_tools assembly)
 - chat_model.exceptions: EmptyChoicesError, EmptyStreamError, adapter constants
 - clean_model_kwargs(): utility function to clean model parameters
 
@@ -48,10 +49,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from typing import (
-    Any,
-    TypeVar,
-)
+from typing import Any
 
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -61,16 +59,12 @@ from langchain_core.runnables import (
     RunnableConfig,
 )
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field, PrivateAttr, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_mixin import TransportChatModelAsyncMixin
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.async_stream_mixin import TransportChatModelAsyncStreamMixin
-from myrm_agent_harness.toolkits.llms.adapters.chat_model.binding import (
-    structured_output_bind_kwargs,
-    structured_output_chain,
-    tool_bind_kwargs,
-)
+from myrm_agent_harness.toolkits.llms.adapters.chat_model.binding import tool_bind_kwargs
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.cache_marker_recovery import (
     TransportChatModelCacheMarkerMixin,
 )
@@ -91,12 +85,8 @@ from myrm_agent_harness.toolkits.llms.utils.json_document import is_json_documen
 from myrm_agent_harness.toolkits.llms.utils.model_kwargs import (
     clean_model_kwargs as utils_clean_model_kwargs,
 )
-from myrm_agent_harness.toolkits.llms.utils.model_kwargs import (
-    should_skip_response_format,
-)
 from myrm_agent_harness.toolkits.llms.utils.proxy import normalize_proxy_url
-
-_BM = TypeVar("_BM", bound=BaseModel)
+from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +108,7 @@ class TransportChatModel(
     TransportChatModelSyncMixin,
     TransportChatModelAsyncMixin,
     TransportChatModelAsyncStreamMixin,
+    StructuredOutputMixin,
     BaseChatModel,
 ):
     """Minimal LangChain ChatModel adapter over the model transport.
@@ -293,10 +284,6 @@ class TransportChatModel(
         return "transport-chat"
 
     @staticmethod
-    def should_skip_response_format(model: str) -> bool:
-        return should_skip_response_format(model)
-
-    @staticmethod
     def clean_model_kwargs(
         kwargs: dict[str, Any],
         model: str,
@@ -336,20 +323,6 @@ class TransportChatModel(
         fallback_kwargs = self.clean_model_kwargs(kwargs, self._get_model_name())
         fallback_kwargs["_in_fallback"] = True
         return await super().ainvoke(input, config, **fallback_kwargs)
-
-    def with_structured_output(
-        self,
-        schema: dict[str, Any] | type[_BM] | type | None = None,
-        *,
-        include_raw: bool = False,
-        **kwargs: Any,
-    ) -> Runnable[LanguageModelInput, dict[str, Any] | _BM]:
-        if kwargs:
-            raise ValueError(f"Received unsupported arguments {kwargs}")
-        bind_kwargs = structured_output_bind_kwargs(
-            schema, skip_response_format=self.should_skip_response_format(self._get_model_name())
-        )
-        return structured_output_chain(self.bind(**bind_kwargs), schema, include_raw=include_raw)
 
     def bind_tools(
         self,

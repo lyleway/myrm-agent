@@ -116,11 +116,8 @@ class TestWithStructuredOutput:
         assert runnable is not None
 
     def test_skips_response_format_for_denylisted_model(self) -> None:
-        with (
-            patch.object(TransportChatModel, "should_skip_response_format", return_value=True),
-            patch.object(TransportChatModel, "bind", return_value=MagicMock()) as mock_bind,
-        ):
-            _make_model().with_structured_output({"type": "object"})
+        with patch.object(TransportChatModel, "bind", return_value=MagicMock()) as mock_bind:
+            _make_model("qwen-plus").with_structured_output({"type": "object"})
         assert "response_format" not in mock_bind.call_args.kwargs
 
     def test_include_raw_uses_fallback_chain(self) -> None:
