@@ -50,6 +50,7 @@ NON_SKILL_FAILURE_CATEGORIES: frozenset[str] = frozenset(
     {
         ToolErrorCategory.BENCHMARK_BLOCKED,
         ToolErrorCategory.CIRCUIT_BREAKER,
+        ToolErrorCategory.CONFIG_OR_AUTH,
         ToolErrorCategory.CONTEXT_VALIDATION,
         ToolErrorCategory.ESTOP,
         ToolErrorCategory.GUARDRAIL_BLOCKED,
