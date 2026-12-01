@@ -5,7 +5,7 @@ needs a construct a shell line cannot be. A text that does not parse is still Py
 the interpreter's SyntaxError names the model's own line where a shell would only answer "command not found".
 
 [INPUT]
-- utils.python_parse::PYTHON_PARSE_ERRORS (POS: What the Python parser raises for text that is not a usable program)
+- utils.python_parse::COMMAND_TEXT_FILENAME, PYTHON_PARSE_ERRORS (POS: What the Python parser raises for text that is not a usable program, and the file name command text is parsed under)
 
 [OUTPUT]
 - python_evidence: Why a text is Python source, or ``None`` when a shell should run it.
@@ -20,17 +20,11 @@ from __future__ import annotations
 
 import ast
 import re
-import warnings
 
-from myrm_agent_harness.utils.python_parse import PYTHON_PARSE_ERRORS
+from myrm_agent_harness.utils.python_parse import COMMAND_TEXT_FILENAME, PYTHON_PARSE_ERRORS
 
 # Parsing is synchronous and runs on the event loop, so past this size the text is judged by its opening line alone.
 _MAX_PARSE_CHARS = 32_768
-
-# Parsing a shell command can make the compiler warn (``grep "\d+"`` holds an invalid Python escape). The text is parsed
-# under its own file name, so one process-wide filter silences exactly that and leaves every other warning alone.
-_PARSE_FILENAME = "<command-text>"
-warnings.filterwarnings("ignore", category=SyntaxWarning, module=re.escape(_PARSE_FILENAME))
 
 # Constructs a shell command line cannot contain: text that parses and holds one of them is Python.
 _PYTHON_ONLY_NODES: tuple[type[ast.AST], ...] = (
@@ -97,7 +91,7 @@ def _parse(text: str) -> ast.Module | None:
     if len(text) > _MAX_PARSE_CHARS:
         return None
     try:
-        return ast.parse(text, filename=_PARSE_FILENAME)
+        return ast.parse(text, filename=COMMAND_TEXT_FILENAME)
     except PYTHON_PARSE_ERRORS:
         return None
 
