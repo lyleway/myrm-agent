@@ -27,7 +27,6 @@ type Props = ComponentProps<typeof CredentialsDialogs>;
 
 function buildProps(overrides: Partial<Props> = {}): Props {
   return {
-    clearSyncedMemory: false,
     closeConnectModal: vi.fn(),
     connectModalTarget: XAI,
     deleteTarget: null,
@@ -43,9 +42,7 @@ function buildProps(overrides: Partial<Props> = {}): Props {
     handleGoogleWorkspaceConnect: vi.fn(),
     handleSaveVaultCredential: vi.fn(),
     handleXaiOAuthConnect: vi.fn(),
-    providerTreeCount: 0,
     scopeInput: '',
-    setClearSyncedMemory: vi.fn(),
     setDeleteTarget: vi.fn(),
     setDeleteVaultTarget: vi.fn(),
     setDisconnectConfirmTarget: vi.fn(),
@@ -113,15 +110,39 @@ describe('CredentialsDialogs: xAI device-code login', () => {
 });
 
 describe('CredentialsDialogs: disconnect confirmation', () => {
-  it('offers to clear synced memory with the number of sources', () => {
-    render(<CredentialsDialogs {...buildProps({ disconnectConfirmTarget: XAI, providerTreeCount: 3 })} />);
+  it('names the integration and disconnects only after the confirmation click', () => {
+    const handleDisconnectOauth = vi.fn();
+    render(
+      <CredentialsDialogs
+        {...buildProps({ connectModalTarget: null, disconnectConfirmTarget: XAI, handleDisconnectOauth })}
+      />,
+    );
 
-    expect(screen.getByLabelText('clearSyncedMemory:{"count":3}')).toBeInTheDocument();
+    expect(screen.getByText('disconnectConfirmTitle:{"name":"xAI / SuperGrok"}')).toBeInTheDocument();
+    expect(handleDisconnectOauth).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'disconnect' }));
+
+    expect(handleDisconnectOauth).toHaveBeenCalledOnce();
   });
 
-  it('hides the synced memory option when nothing was synced', () => {
-    render(<CredentialsDialogs {...buildProps({ disconnectConfirmTarget: XAI, providerTreeCount: 0 })} />);
+  it('closes without disconnecting when cancelled', () => {
+    const handleDisconnectOauth = vi.fn();
+    const setDisconnectConfirmTarget = vi.fn();
+    render(
+      <CredentialsDialogs
+        {...buildProps({
+          connectModalTarget: null,
+          disconnectConfirmTarget: XAI,
+          handleDisconnectOauth,
+          setDisconnectConfirmTarget,
+        })}
+      />,
+    );
 
-    expect(screen.queryByLabelText(/clearSyncedMemory/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'deleteCancel' }));
+
+    expect(setDisconnectConfirmTarget).toHaveBeenCalledWith(null);
+    expect(handleDisconnectOauth).not.toHaveBeenCalled();
   });
 });

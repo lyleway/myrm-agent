@@ -18,7 +18,6 @@ from myrm_agent_harness.backends.skills.protocols import SkillBackend
 from myrm_agent_harness.core.hooks.types import HookEvent, HookRegistryProtocol, HookResult
 from myrm_agent_harness.toolkits.cron.protocols import CronStore
 from myrm_agent_harness.toolkits.kanban.protocols import KanbanStore
-from myrm_agent_harness.toolkits.memory.integration.protocols import IntegrationProvider
 
 StorefrontBackend = StorefrontBackendProtocol
 MerchantBackend = MerchantBackendProtocol
@@ -32,7 +31,6 @@ __all__ = [
     "HookEvent",
     "HookRegistryProtocol",
     "HookResult",
-    "IntegrationProvider",
     "KanbanStore",
     "MerchantBackend",
     "MerchantBackendProtocol",

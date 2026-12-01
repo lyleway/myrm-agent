@@ -51,7 +51,6 @@ export const SETTINGS_TABS = [
   'memory-cloud-backup',
   'memory-migration',
   'integrationCatalog',
-  'integrationMemory',
   'extensionBridge',
   'connect',
   'workspaceRules',
@@ -90,6 +89,7 @@ export const SETTINGS_TAB_REDIRECTS: Readonly<Record<string, SettingsTabRedirect
   about: { parent: 'system', sub: 'about' },
   skillQuality: { parent: 'toolStability' },
   toolQuality: { parent: 'toolStability' },
+  integrationMemory: { parent: 'integrationCatalog' },
 };
 
 const SETTINGS_TAB_SET: ReadonlySet<string> = new Set(SETTINGS_TABS);

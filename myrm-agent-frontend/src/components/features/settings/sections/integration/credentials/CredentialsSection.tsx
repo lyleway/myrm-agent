@@ -52,11 +52,10 @@ const CredentialsSection = memo(() => {
         isOauthLoading={state.isOauthLoading}
         oauthCreds={state.oauthCreds}
         openConnectModal={state.openConnectModal}
-        prepareDisconnect={state.prepareDisconnect}
+        setDisconnectConfirmTarget={state.setDisconnectConfirmTarget}
       />
 
       <CredentialsDialogs
-        clearSyncedMemory={state.clearSyncedMemory}
         closeConnectModal={state.closeConnectModal}
         connectModalTarget={state.connectModalTarget}
         deleteTarget={state.deleteTarget}
@@ -72,9 +71,7 @@ const CredentialsSection = memo(() => {
         handleGoogleWorkspaceConnect={state.handleGoogleWorkspaceConnect}
         handleSaveVaultCredential={state.handleSaveVaultCredential}
         handleXaiOAuthConnect={state.handleXaiOAuthConnect}
-        providerTreeCount={state.providerTreeCount}
         scopeInput={state.scopeInput}
-        setClearSyncedMemory={state.setClearSyncedMemory}
         setDeleteTarget={state.setDeleteTarget}
         setDeleteVaultTarget={state.setDeleteVaultTarget}
         setDisconnectConfirmTarget={state.setDisconnectConfirmTarget}

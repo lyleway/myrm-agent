@@ -31,7 +31,6 @@ export const PREVIEW_BUCKET_CODES = [
   'conversation',
   'claim',
   'task_digest',
-  'integration',
 ] as const;
 
 const LOCALIZED_PREVIEW_BUCKETS = new Set<string>(PREVIEW_BUCKET_CODES);

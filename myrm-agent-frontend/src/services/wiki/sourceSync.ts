@@ -27,7 +27,6 @@ export interface WikiSourceSyncConfig {
   zotero_base_url: string;
   auto_compile: boolean;
   max_items_per_run: number;
-  mirror_integrations_to_wiki: boolean;
 }
 
 export interface WikiSourceSyncSourceState {

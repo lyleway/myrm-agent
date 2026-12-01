@@ -338,28 +338,6 @@ class TestProceduralExportIntegration:
         assert "## Claim" in md
         assert "User consistently uses Python" in md
 
-    def test_integration_memory_roundtrip(self) -> None:
-        from myrm_agent_harness.toolkits.memory.types import IntegrationMemory
-
-        mem = IntegrationMemory(
-            content="PR #42: Fix login bug",
-            provider="github",
-            title="Fix login bug",
-            summary="Resolved authentication timeout",
-            importance=0.8,
-            tags=["bugfix", "auth"],
-        )
-        dumped = mem.model_dump(mode="json", exclude={"embedding"})
-        md = _memory_to_markdown(dumped, "integration")
-
-        assert "type: integration" in md
-        assert "provider: github" in md
-        assert "title: Fix login bug" in md
-        assert "importance: 0.8" in md
-        assert "tags: [bugfix, auth]" in md
-        assert "## Summary" in md
-        assert "Resolved authentication timeout" in md
-
 
 class TestYamlSafeValue:
     """Verify that newlines in field values don't break YAML frontmatter."""

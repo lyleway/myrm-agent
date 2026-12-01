@@ -27,7 +27,7 @@ function renderPanel(oauthCreds: OauthCredentialRecord[]) {
     isOauthLoading: false,
     oauthCreds,
     openConnectModal: vi.fn(),
-    prepareDisconnect: vi.fn(),
+    setDisconnectConfirmTarget: vi.fn(),
   };
   return render(<CredentialsOAuthPanel {...props} />);
 }

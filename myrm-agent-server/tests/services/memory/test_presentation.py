@@ -14,7 +14,6 @@ from myrm_agent_harness.toolkits.memory.types import (
     ClaimMemory,
     ConversationMemory,
     EpisodicMemory,
-    IntegrationMemory,
     ProceduralMemory,
     ProfileEntry,
     SemanticMemory,
@@ -34,15 +33,15 @@ class TestParseMemoryType:
             ("conversation", MemoryType.CONVERSATION),
             ("claim", MemoryType.CLAIM),
             ("task_digest", MemoryType.TASK_DIGEST),
-            ("integration", MemoryType.INTEGRATION),
         ]:
             assert parse_memory_type(raw) == expected
 
-    def test_invalid_type_raises_400(self) -> None:
+    @pytest.mark.parametrize("raw", ["invalid_type", "integration"])
+    def test_invalid_type_raises_400(self, raw: str) -> None:
         from fastapi import HTTPException
 
         with pytest.raises(HTTPException) as exc_info:
-            parse_memory_type("invalid_type")
+            parse_memory_type(raw)
         assert exc_info.value.status_code == 400
 
 
@@ -162,17 +161,6 @@ class TestSourceChatIdProjection:
         assert item.source_chat_id == "conv-fix"
         assert item.source_message_id == "msg-fix"
 
-    def test_integration_memory_no_source_field(self) -> None:
-        """IntegrationMemory has no source_chat_id field — getattr returns None."""
-        mem = IntegrationMemory(
-            content="gmail data",
-            provider="gmail",
-            account_key="user@test.com",
-        )
-        item = memory_to_item(mem, MemoryType.INTEGRATION)
-        assert item.source_chat_id is None
-        assert item.source_message_id is None
-
 
 class TestBaseFieldProjection:
     """Verify base fields are correctly projected for every memory type."""
@@ -258,15 +246,6 @@ class TestBaseFieldProjection:
         item = memory_to_item(mem, MemoryType.CLAIM)
         assert item.projected_category == "verified_knowledge"
         assert item.projected_label == "Verified Knowledge"
-
-    def test_integration_projection_category(self) -> None:
-        mem = IntegrationMemory(
-            content="github PR data",
-            provider="github",
-            account_key="user",
-        )
-        item = memory_to_item(mem, MemoryType.INTEGRATION)
-        assert item.projected_category == "other"
 
     def test_status_archived_projected(self) -> None:
         mem = SemanticMemory(content="archived fact", status=MemoryStatus.ARCHIVED)

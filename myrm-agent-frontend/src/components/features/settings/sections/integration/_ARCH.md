@@ -48,7 +48,6 @@
 | `connect`                               | `ConnectSection`                            |
 | `extensionBridge`                       | `ExtensionBridgeSection`                    |
 | `integrationCatalog`                    | `integrations/IntegrationCatalogSection`    |
-| `integrationMemory`                     | `integrations/IntegrationMemorySection`     |
 | `channels` / `channelRouting` / `voice` | `CommunicationSection`（Tauri：`channels`） |
 | `openaiApi`                             | `OpenAIApiSection`                          |
 
