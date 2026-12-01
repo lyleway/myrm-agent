@@ -279,6 +279,7 @@ class MSTeamsInboundMixin(BaseChannel):
         from app.channels.protocols.route_registrar import (
             HttpMethod,
             RouteMetadata,
+            RouteRegistrar,
         )
         from app.channels.security import (
             SecurityLimits,
@@ -286,6 +287,10 @@ class MSTeamsInboundMixin(BaseChannel):
             WebhookResponseError,
             WebhookSecurityMiddleware,
         )
+
+        if not isinstance(registrar, RouteRegistrar):
+            logger.warning("MSTeams: registrar does not implement RouteRegistrar; webhook route not registered")
+            return
 
         middleware = WebhookSecurityMiddleware(
             limits=SecurityLimits(

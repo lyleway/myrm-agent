@@ -132,7 +132,7 @@ class SlackInboundMixin(SlackContextMixin):
             return
 
         sent_at = __import__("time").time()
-        message_ts = parsed.get("message_ts")
+        message_ts = str(parsed.get("message_ts") or "")
         if message_ts:
             with contextlib.suppress(ValueError, TypeError):
                 sent_at = float(message_ts)
