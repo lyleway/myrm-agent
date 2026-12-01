@@ -1,13 +1,13 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query, status
 from fastapi.responses import JSONResponse
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 from pydantic import BaseModel, Field
 
 from app.core.integrations.search_catalog.registry import SearchProviderCatalogRegistry
-from app.core.utils.errors import external_service_error, validation_error
+from app.core.utils.errors import StandardHTTPException, external_service_error, validation_error
 from app.core.utils.response_utils import success_response
-from app.schemas.responses import StandardSuccessResponse
-from app.services.integrations.search_verify import invalidate_search_verify_cache, verify_search_config_live
+from app.schemas.responses import BusinessCode, StandardSuccessResponse
+from app.services.integrations.search_verify import ProbeVerdict, invalidate_search_verify_cache, probe_search_config
 
 router = APIRouter()
 
@@ -29,35 +29,14 @@ class SearchVerifyData(BaseModel):
     results_count: int = Field(default=1, description="Result count from probe")
 
 
-class SearchProviderResponse(BaseModel):
-    slug: str
-    name: str
-    name_zh: str
-    deployment_scope: str
-    requires_api_key: bool
-    requires_api_base: bool
-    backend_ready: bool
-
-
 @router.get("/providers", response_model=StandardSuccessResponse)
 async def list_search_providers(
     is_local: bool = Query(default=True, alias="isLocal", description="Local/Tauri vs cloud sandbox"),
 ) -> JSONResponse:
-    """Return search provider manifest entries for Settings UI."""
+    """Return search provider manifest entries for Settings UI, keyed the way the Settings client reads them."""
     registry = SearchProviderCatalogRegistry.get_instance()
     entries = registry.list_for_deploy_mode(is_local=is_local)
-    payload = [
-        SearchProviderResponse(
-            slug=entry.slug,
-            name=entry.name,
-            name_zh=entry.name_zh,
-            deployment_scope=entry.deployment_scope.value,
-            requires_api_key=entry.requires_api_key,
-            requires_api_base=entry.requires_api_base,
-            backend_ready=entry.backend_ready,
-        ).model_dump(by_alias=True)
-        for entry in entries
-    ]
+    payload = [entry.model_dump(by_alias=True, mode="json") for entry in entries]
     return success_response(data={"providers": payload, "maxChainSize": registry.max_chain_size()})
 
 
@@ -82,14 +61,18 @@ async def verify_search_engine(request: SearchEngineVerifyRequest) -> JSONRespon
         api_key=request.api_key,
         api_base=request.api_base,
     )
-    try:
-        ok = await verify_search_config_live(cfg, query=request.query)
-        if not ok:
-            raise external_service_error("Search service", "Search probe returned no results")
-        invalidate_search_verify_cache()
-        data = SearchVerifyData(service_type=request.search_service, results_count=1)
-        return success_response(data=data.model_dump())
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise external_service_error("Search service", str(exc)) from exc
+    verdict = await probe_search_config(cfg, query=request.query)
+    if verdict is ProbeVerdict.CREDENTIALS_REJECTED:
+        # Its own code: waiting or retrying changes nothing, so Settings tells the user to check the key and not that the
+        # provider is down. The status stays 502, so a client that only reads the status still treats it as an upstream
+        # failure and lets the configuration be saved as before.
+        raise StandardHTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            business_code=BusinessCode.SEARCH_CREDENTIALS_REJECTED,
+            message="Search provider rejected the credentials",
+        )
+    if verdict is not ProbeVerdict.AVAILABLE:
+        raise external_service_error("Search service", "Search probe returned no results")
+    invalidate_search_verify_cache()
+    data = SearchVerifyData(service_type=request.search_service, results_count=1)
+    return success_response(data=data.model_dump())

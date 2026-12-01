@@ -51,7 +51,8 @@
     "deploymentScope": "all_modes",
     "requiresApiKey": true,
     "requiresApiBase": false,
-    "backendReady": true
+    "backendReady": true,
+    "acceptsNewConfig": false
   },
   {
     "slug": "dataforseo",

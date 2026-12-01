@@ -1,6 +1,6 @@
 """@input: http.server, json, threading (stdlib), app.core.channel_bridge (user configs, search config parser)
-@output: KEY, SERVED_KEY, SERVED_TITLE, RefusingSearchProvider, ServingSearchProvider (url, tokens), search_services, route_search_through
-@pos: [T] Brave-shaped search APIs on loopback: one refuses every request the way Brave refuses a key it does not accept, one answers every request with a result. A test puts them in the user's search chain, in process through route_search_through or in a running backend by saving search_services as its searchServices setting, and runs a real agent through them.
+@output: KEY, SERVED_KEY, SERVED_TITLE, RefusingSearchProvider, ServingSearchProvider, EmptySearchProvider (url, tokens), search_services, route_search_through
+@pos: [T] Brave-shaped search APIs on loopback: one refuses every request the way Brave refuses a key it does not accept, one answers every request with a result, one answers every request with no result. A test puts them in the user's search chain, in process through route_search_through or in a running backend by saving search_services as its searchServices setting, and runs a real agent through them; or points a configuration at one by its url and verifies it.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ _REFUSAL = json.dumps(
 _SERVED = json.dumps(
     {"web": {"results": [{"title": SERVED_TITLE, "url": "https://example.com/headline", "description": "Demand for AI chips."}]}}
 ).encode()
+_EMPTY = json.dumps({"web": {"results": []}}).encode()
 
 
 class _BraveStandIn:
@@ -106,6 +107,13 @@ class ServingSearchProvider(_BraveStandIn):
 
     def __init__(self) -> None:
         super().__init__(200, _SERVED, SERVED_KEY, "brave-serving")
+
+
+class EmptySearchProvider(_BraveStandIn):
+    """Answers every request with no result: a search that works and finds nothing; ``SERVED_KEY`` is the key it accepts."""
+
+    def __init__(self) -> None:
+        super().__init__(200, _EMPTY, SERVED_KEY, "brave-empty")
 
 
 def search_services(*providers: _BraveStandIn) -> dict[str, object]:

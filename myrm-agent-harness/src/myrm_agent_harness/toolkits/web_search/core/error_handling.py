@@ -13,6 +13,8 @@
 - is_config_or_auth_context: Whether a context records a rejected credential (401, 403) or a configuration error (a
   missing key, or a key an adapter recognised as turned away)
 - failure_context: The context a SearchAPIError or an AllQueriesFailedError carries
+- is_config_or_auth_failure: Whether a search failed for a reason only the owner of its configuration can fix (a missing
+  key or endpoint, or a credential the provider turned away)
 - batch_failure_context: The context standing for a batch of queries that all failed under one credential
 - chain_failure_context: The context standing for a provider chain none of whose hops answered
 
@@ -205,6 +207,16 @@ def failure_context(error: BaseException) -> ErrorContext | None:
     if isinstance(error, AllQueriesFailedError):
         return error.primary_context
     return None
+
+
+def is_config_or_auth_failure(error: BaseException) -> bool:
+    """Whether a search failed for a reason only the owner of its configuration can fix.
+
+    A missing key or endpoint is raised as a ``SearchConfigError`` as it is; a key the provider turned away reaches the
+    caller as the ``SearchAPIError`` of a provider, or the ``AllQueriesFailedError`` a chain or a batch of queries ends
+    with, and its context records it. No retry, another query or another model changes the outcome.
+    """
+    return isinstance(error, SearchConfigError) or is_config_or_auth_context(failure_context(error))
 
 
 def batch_failure_context(errors: Iterable[BaseException]) -> ErrorContext | None:
