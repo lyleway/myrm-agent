@@ -357,8 +357,12 @@ def extract_mcp_app_metadata(result: object) -> dict[str, object] | None:
     return extracted
 
 
-async def emit_mcp_app_event(raw_result: object, tool_name: str) -> None:
-    """Emit an MCP_APP_VIEW event if the raw result carries ext-apps UI metadata."""
+async def emit_mcp_app_event(raw_result: object, tool_name: str, credential_owner: str | None = None) -> None:
+    """Emit an MCP_APP_VIEW event if the raw result carries ext-apps UI metadata.
+
+    The event names the *credential_owner* of the session that made the call, so the UI resource is read back through
+    that session and not through another owner's.
+    """
     mcp_app_meta = extract_mcp_app_metadata(raw_result)
     if mcp_app_meta is None:
         return
@@ -376,17 +380,16 @@ async def emit_mcp_app_event(raw_result: object, tool_name: str) -> None:
     parsed = parse_mcp_tool_name(tool_name)
     if parsed is not None:
         server_name = parsed[0]
-    event: dict[str, object] = {
-        "type": AgentEventType.TOOL_END.value,
-        "tool_name": tool_name,
-        "mcp_app": {
-            "resource_uri": mcp_app_meta["resource_uri"],
-            "server_name": server_name,
-        },
+    mcp_app: dict[str, object] = {
+        "resource_uri": mcp_app_meta["resource_uri"],
+        "server_name": server_name,
     }
     structured = mcp_app_meta.get("structured_content")
     if structured is not None:
-        event["mcp_app"]["structured_content"] = structured  # type: ignore[index]
+        mcp_app["structured_content"] = structured
+    if credential_owner is not None:
+        mcp_app["credential_owner"] = credential_owner
+    event: dict[str, object] = {"type": AgentEventType.TOOL_END.value, "tool_name": tool_name, "mcp_app": mcp_app}
     try:
         await sink.emit(event)
     except Exception as exc:

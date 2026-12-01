@@ -33,8 +33,15 @@ router = APIRouter()
 async def read_mcp_resource(
     uri: str = Query(..., description="MCP resource URI (e.g. ui://server/path)"),
     server: str = Query(..., description="MCP server name that owns the resource"),
+    credential_owner: str | None = Query(
+        None, description="Owner of the credentials the view's session presented, as the view event names it"
+    ),
 ) -> JSONResponse:
-    """Proxy endpoint for frontend to fetch MCP App UI resources."""
+    """Proxy endpoint for frontend to fetch MCP App UI resources.
+
+    The resource is read through the session of the credential owner the view named, never through another agent's
+    session of the same server: that would present the other agent's credentials for it.
+    """
     import base64
 
     from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
@@ -47,12 +54,13 @@ async def read_mcp_resource(
     if not connections:
         raise external_service_error("MCP", "No active MCP connections")
 
+    owner = credential_owner or None  # an empty value names no owner
     resource_bytes: bytes | None = None
     last_error: str = ""
     for conn in connections.values():
         try:
             resource_bytes = await asyncio.wait_for(
-                conn.read_resource(server, uri),
+                conn.read_resource(server, uri, credential_owner=owner),
                 timeout=settings.mcp.verify_timeout,
             )
             break

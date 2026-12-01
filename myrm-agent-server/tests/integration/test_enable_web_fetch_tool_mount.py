@@ -24,7 +24,6 @@ def _minimal_tool_setup_mixin(**overrides: object) -> ToolSetupMixin:
         "enable_web_fetch": True,
         "enable_web_search": False,
         "search_service_cfg": None,
-        "search_depth": "standard",
         "fetch_raw_webpage": False,
         "enable_advanced_retrieval": False,
         "reranker_config": None,

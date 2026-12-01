@@ -10,8 +10,11 @@
 - Transport: the two HTTP transports the gate can front
 - MutableCredential: an auth provider whose current ``Authorization`` value, or none, a test edits, as the user's
   stored token is
-- GatedPool: gate, pool and config of one served probe, with ``echo()`` to connect and fetch its ``echo`` tool
-- serve_gated: async context manager that serves the probe and tears it and the pool down
+- OwnedCredential: a ``MutableCredential`` that belongs to one agent and presents ``Bearer <agent>``, as that agent's
+  stored secret does
+- GatedPool: gate, pool and config of one served probe, with ``presenting()`` to ask for it with another auth provider
+  and ``tool()`` / ``echo()`` to connect and fetch one of its tools
+- serve_gated: async context manager that serves the probe (or another server) and tears it and the pool down
 
 [POS]
 Harness pytest-only helper so tests of refused, refreshed and rotated credentials share one real server, one real
@@ -22,10 +25,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from langchain_core.tools import BaseTool
+from mcp.server.mcpserver import MCPServer
 
 from myrm_agent_harness.toolkits.mcp.config import MCPAuthProvider, MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
@@ -49,27 +53,47 @@ class MutableCredential:
         return {} if self.value is None else {"Authorization": self.value}
 
 
+class OwnedCredential(MutableCredential):
+    """A credential that belongs to one agent, as the one read from that agent's secrets does."""
+
+    def __init__(self, owner: str) -> None:
+        super().__init__(f"Bearer {owner}")
+        self.credential_owner = owner
+
+
 @dataclass(slots=True)
 class GatedPool:
     gate: BearerGate
     manager: MCPConnectionManager
     config: MCPConfig
 
-    async def echo(self) -> tuple[MCPConnection, BaseTool]:
+    def presenting(self, provider: MCPAuthProvider) -> GatedPool:
+        """The same served probe, asked for by a config that carries *provider*, as every chat builds one."""
+        return replace(self, config=self.config.model_copy(update={"headers": None, "auth_provider": provider}))
+
+    async def tool(self, declared: str) -> tuple[MCPConnection, BaseTool]:
+        """Connect as a chat does and take the tool the server declares as *declared*."""
         connection = await self.manager.get_connection([self.config])
-        [echo] = [tool for tool in connection.tools_by_server[GATED_SERVER_NAME] if tool.name.endswith("__echo")]
-        return connection, echo
+        [found] = [t for t in connection.tools_by_server[GATED_SERVER_NAME] if t.name.endswith(f"__{declared}")]
+        return connection, found
+
+    async def echo(self) -> tuple[MCPConnection, BaseTool]:
+        return await self.tool("echo")
 
 
 @asynccontextmanager
 async def serve_gated(
-    transport: Transport, *, accepted: set[str | None], auth_provider: MCPAuthProvider | None = None
+    transport: Transport,
+    *,
+    accepted: set[str | None],
+    auth_provider: MCPAuthProvider | None = None,
+    server: MCPServer | None = None,
 ) -> AsyncIterator[GatedPool]:
-    """The probe server behind a gate that serves *accepted* ``Authorization`` values, seen through a fresh pool.
+    """The probe server (or *server*) behind a gate that serves *accepted* ``Authorization`` values, seen through a pool.
 
     The pool presents what *auth_provider* gives when there is one, otherwise the fixed value ``Bearer granted``.
     """
-    server = build_probe_mcp_server()
+    server = server if server is not None else build_probe_mcp_server()
     gate = BearerGate(server.sse_app() if transport == "sse" else server.streamable_http_app(), accepted)
     live = await start_live_server(gate)
     manager = MCPConnectionManager()

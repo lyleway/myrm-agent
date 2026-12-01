@@ -46,4 +46,4 @@
 - 依赖 `app.remote_access.mobile_gate` 与 `app.remote_access.e2ee`：移动面路径判定与 E2EE 头名
 - 依赖 `app.remote_access.trust_zone`：中继标记头与公网主机判断
 - 被 `app/api/remote_access/relay.py`（设置接口）、`app/server/lifespan/`（启动恢复与关闭）、`app/core/infra/ingress.py`（链接基址）、`app/middleware/host_allowlist.py`（中继主机放行）消费
-- 测试：`tests/remote_access/test_relay_*.py`；`test_relay_e2e.py` 在回环上放真中继、真连接器、真 E2EE 中间件，在中继前面放一个录制转发器，断言线上看不到明文与配对令牌；`test_relay_pairing_e2e.py` 在同一套装置上把本机 WebUI 换成服务器实际运行的中间件链与真实配对路由，手机经真中继从 Hub 走到接管链接并逐个续期，泄露的控制令牌够不到自己聊天以外的令牌，没有令牌的请求被拒，线上看不到任何一枚令牌
+- 测试：`tests/remote_access/test_relay_*.py`；`test_relay_e2e.py` 在回环上放真中继、真连接器、真 E2EE 中间件，在中继前面放一个录制转发器，断言线上看不到明文与配对令牌；`test_relay_pairing_e2e.py` 在同一套装置上把本机 WebUI 换成服务器实际运行的中间件链与真实配对路由，手机经真中继从 Hub 走到接管链接并逐个续期，泄露的控制令牌够不到自己聊天以外的令牌，没有令牌的请求被拒，线上看不到任何一枚令牌；其中 `-m e2e` 的一条让手机一侧换成 Web 端自己的手机端代码（`src/lib/mobileRemote.ts` 与 `src/services/remoteAccess.ts`，由 bun 打成一个页面，`tests/support/phone_client.py`）在真实 Chromium 里走完同一条路，随附的越权尝试得到的都是 403，地址里不再留配对令牌

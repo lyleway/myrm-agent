@@ -4,10 +4,8 @@
 [INPUT]
 - toolkits.web_search.engine::SearchServiceConfig, WebSearchTools (POS: Web search tools wrapper, the toolkit's external interface) [WebSearchTools lazy]
 - toolkits.web_search.processing.citation_resolver::enrich_sources_with_resolved_urls (POS: Redirect-chain resolution and tracking-parameter cleanup of source URLs) [lazy]
-- toolkits.retriever.sufficiency (POS: Retrieval Sufficiency Guard for quality evaluation)
 - toolkits.web_search._web_search_tool_description::resolve_web_search_tool_description (POS: Locale-aware prompt SSOT)
 - toolkits.web_search.processing._explicit_params::describe_time_range_caveats (POS: Explicit constraint mapper; states how the providers that served the results fall short of a requested time range) [lazy]
-- core.config.llm::LLMConfig (POS: Framework-agnostic LLM configuration SSOT)
 - utils.context_format::wrap_with_external_sources_tag (POS: Context formatting utilities; wraps search text as untrusted data) [lazy]
 - utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling with structured tool errors)
 - langchain.tools::tool (POS: LangChain tool decorator)
@@ -20,9 +18,6 @@
 Web search meta-tool. Integrates web search capability as a meta-tool (high frequency, 80%+ queries require search).
 Supports batch queries, query rewriting, and cost control. Provides real-time information retrieval via
 SearchServiceConfig-configured search engines.
-
-When sufficiency evaluation is enabled, post-search results are evaluated for completeness
-and negative constraint violations, with guidance appended for the agent to act upon.
 
 Contains:
 1. create_web_search_tool: web search tool
@@ -37,8 +32,6 @@ from langchain.tools import BaseTool, tool
 from pydantic import BaseModel, Field, field_validator
 
 if TYPE_CHECKING:
-    from myrm_agent_harness.core.config.llm import LLMConfig
-    from myrm_agent_harness.toolkits.retriever.sufficiency import SufficiencyConfig
     from myrm_agent_harness.toolkits.web_search.engine import SearchServiceConfig
 
 from myrm_agent_harness.toolkits.web_search._web_search_tool_description import (
@@ -62,8 +55,6 @@ def _split_serving_providers(sources: list[dict[str, object]]) -> tuple[list[dic
 
 def create_web_search_tool(
     search_service_cfg: SearchServiceConfig,
-    sufficiency_config: SufficiencyConfig | None = None,
-    sufficiency_llm_config: LLMConfig | None = None,
     *,
     description_locale: str | None = None,
     blocked_terms: tuple[str, ...] | None = None,
@@ -73,8 +64,6 @@ def create_web_search_tool(
 
     Args:
         search_service_cfg: Search service configuration
-        sufficiency_config: RSG configuration (optional); enables retrieval quality evaluation
-        sufficiency_llm_config: LLM config for the sufficiency evaluator (required if sufficiency_config.enabled)
         description_locale: BCP-47 locale for LLM-facing tool description (default English).
         blocked_terms: Optional substring blocklist for search queries. When set, any query
             containing a blocked term (case-insensitive) is rejected before the search runs —
@@ -167,36 +156,6 @@ def create_web_search_tool(
             content = wrap_with_external_sources_tag(formatted_context, source="web_search")
         else:
             content = formatted_context
-
-        if sufficiency_config and sufficiency_config.enabled and sufficiency_llm_config and content:
-            from myrm_agent_harness.toolkits.retriever.sufficiency import (
-                evaluate_sufficiency,
-            )
-
-            original_query = " | ".join(questions)
-            verdict = await evaluate_sufficiency(
-                query=original_query,
-                snippets=content,
-                llm_config=sufficiency_llm_config,
-                config=sufficiency_config,
-            )
-
-            if not verdict.is_sufficient and verdict.confidence >= sufficiency_config.confidence_threshold:
-                guidance_parts: list[str] = []
-                if verdict.missing_aspects:
-                    guidance_parts.append("**Missing information**: " + "; ".join(verdict.missing_aspects))
-                if verdict.suggested_queries:
-                    guidance_parts.append(
-                        "**Suggested follow-up searches**: " + ", ".join(f'"{q}"' for q in verdict.suggested_queries)
-                    )
-                if verdict.negative_constraint_violations:
-                    guidance_parts.append(
-                        "**Exclusion violations** (user requested these be excluded): "
-                        + "; ".join(verdict.negative_constraint_violations)
-                    )
-                if guidance_parts:
-                    notice = "\n\n---\n⚠️ **Retrieval Sufficiency Notice**: The search results may be incomplete.\n"
-                    content += notice + "\n".join(guidance_parts)
 
         # Outside the untrusted-content wrapper: this line is the tool's own statement, not search-result text.
         if time_range and content:

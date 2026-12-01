@@ -26,7 +26,6 @@ class _Stub(ToolSetupMixin):
     channel_name = None
     enable_web_fetch = True
     fetch_raw_webpage = False
-    search_depth = "basic"
     enable_web_search = False
     search_service_cfg = None
     model_cfg = None

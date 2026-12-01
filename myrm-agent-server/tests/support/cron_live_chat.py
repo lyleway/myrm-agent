@@ -14,6 +14,8 @@
 - LiveTurn: the cron tool calls the model made, its last words, the task card the chat stored and the page's text
 - tasks_named / delete_tasks_named: the stored tasks whose name carries a run's token, and their removal
 - as_utc / as_dict / trace: shared helpers of the scenarios
+- ZONE / DONE_MARKER: the time zone every scenario states its local times in, and the words each prompt asks the model to end
+  its reply with, which the page must show once the turn is over
 
 [POS]
 Everything the LIVE scenarios share besides their prompt and assertions. Nothing between the page and the stored job is

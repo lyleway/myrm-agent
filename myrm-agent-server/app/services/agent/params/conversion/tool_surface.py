@@ -81,7 +81,7 @@ async def resolve_tool_surface(request: AgentRequest, profile: ProfileContext, s
             refreshed_configs = await reload_user_configs()
             if refreshed_configs is not None and refreshed_configs.search_cfg is not None:
                 sources.search_cfg = refreshed_configs.search_cfg
-        # Deep vs normal differs by search_depth (sufficiency, prompt suffix, limits),
+        # Deep vs normal differs by search_depth (prompt suffix, limits),
         # not browser — deep workflow is web_search → web_fetch → answer.
         tool_flags = resolve_agent_mount(ExecutionSurface.WEB_FAST, resolve_builtin_tool_flags([]))
         prompt_mode = "search"

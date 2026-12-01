@@ -31,6 +31,8 @@ export interface McpAppView {
   serverName: string;
   structuredContent?: Record<string, unknown>;
   toolName?: string;
+  /** Owner of the credentials the session that produced the view presented; echoed back when its resource is read. */
+  credentialOwner?: string;
 }
 
 export interface TurnLoadedSkillReceipt {

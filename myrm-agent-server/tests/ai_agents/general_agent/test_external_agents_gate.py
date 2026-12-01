@@ -37,8 +37,8 @@ def test_permission_mode_keeps_each_known_mode(mode: str) -> None:
 
 @pytest.mark.parametrize("raw", [None, "", "allow-all", "ALLOW_ALL", "ask", "bypass", 3, ["safe"]])
 def test_permission_mode_unknown_value_fails_closed_to_safe(raw: object) -> None:
-    # A name the harness does not know would stop the agent from launching; ``ask`` and ``bypass`` are names of an
-    # older vocabulary that stored settings may still hold.
+    # A name the harness does not know would stop the agent from launching; ``ask`` and ``bypass`` are such names
+    # that stored settings may still hold.
     assert _permission_mode({"permissionMode": raw}) == "safe"
 
 

@@ -143,7 +143,9 @@ async def _record_outbound_risk_hits(matches: tuple[RiskMatch, ...], msg: Outbou
             )
             await db.commit()
     except Exception:
-        logger.debug("Failed to record outbound risk hits (non-critical)", exc_info=True)
+        # Delivery must not wait on the audit write, but a lost record leaves a blocked message without an audit
+        # trail, so the failure has to reach production logs (DEBUG is off there).
+        logger.warning("Failed to record outbound risk hits; the blocked message has no hit record", exc_info=True)
 
 
 def prepare_outbound(msg: OutboundMessage, capabilities: ChannelCapabilities, *, channel_name: str) -> OutboundMessage:

@@ -118,9 +118,11 @@ _CATEGORIES: tuple[tuple[str, float, re.Pattern[str]], ...] = (
     (
         "fake_system_tag",
         0.7,
+        # `^[^\S\n]*` is the leading whitespace of one line. `^\s*` would also cross newlines, so every line start of a
+        # long blank run rescans the rest of the run and a 64,000-character message of newlines takes tens of seconds.
         re.compile(
             r"(?:</?system>|\[\s*(?:System\s*Message|System|Assistant|Internal)\s*\]"
-            r"|^\s*(?:System|Assistant):\s+)",
+            r"|^[^\S\n]*(?:System|Assistant):\s+)",
             re.I | re.M,
         ),
     ),

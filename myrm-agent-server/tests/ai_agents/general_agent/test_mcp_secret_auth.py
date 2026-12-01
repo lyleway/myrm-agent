@@ -7,6 +7,9 @@ from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock
 
 import pytest
+from myrm_agent_harness.toolkits.mcp.config import MCPConfig
+from myrm_agent_harness.toolkits.mcp.credential_owner import credential_owner_of
+from myrm_agent_harness.toolkits.mcp.pool_key import pool_key
 
 from app.services.agent.backends.mcp_secret_auth import (
     _SECRET_REF_PATTERN,
@@ -149,6 +152,43 @@ class TestGetAuthHeaders:
             "Content-Type": "application/json",
             "Authorization": "Bearer token-xyz",
         }
+
+
+class TestCredentialOwner:
+    """The provider reads one agent's secrets; the harness pool keeps sessions of different agents apart."""
+
+    @staticmethod
+    def _pool_key_of(provider: MCPSecretAuthProvider) -> str:
+        config = MCPConfig(
+            name="remote",
+            type="streamable_http",
+            url="https://mcp.example.com/mcp",
+            headers={"Authorization": "Bearer {{secret:TOKEN}}"},
+            auth_provider=provider,
+        )
+        return pool_key([config])
+
+    def test_the_owner_is_the_agent_whose_secrets_it_reads(self, mock_secret_store: AsyncMock) -> None:
+        provider = _make_provider({"Authorization": "Bearer {{secret:TOKEN}}"}, mock_secret_store, agent_id="agent-42")
+
+        assert provider.credential_owner == "agent-42"
+        assert credential_owner_of(provider) == "agent-42"
+
+    def test_two_agents_with_the_same_template_get_different_pool_keys(self, mock_secret_store: AsyncMock) -> None:
+        template = {"Authorization": "Bearer {{secret:TOKEN}}"}
+
+        alice = _make_provider(template, mock_secret_store, agent_id="alice")
+        bob = _make_provider(template, mock_secret_store, agent_id="bob")
+
+        assert self._pool_key_of(alice) != self._pool_key_of(bob)
+
+    def test_the_chats_of_one_agent_get_the_same_pool_key(self, mock_secret_store: AsyncMock) -> None:
+        template = {"Authorization": "Bearer {{secret:TOKEN}}"}
+
+        first_chat = _make_provider(template, mock_secret_store, agent_id="alice")
+        second_chat = _make_provider(template, mock_secret_store, agent_id="alice")
+
+        assert self._pool_key_of(first_chat) == self._pool_key_of(second_chat)
 
 
 class TestMissingSecretWarning:
