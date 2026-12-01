@@ -1,25 +1,47 @@
-"""JSON Schema documentation utilities for MCP tool documentation.
+"""JSON Schema documentation for MCP tools: the L3 parameters section and the tool document template.
 
 [INPUT]
-- JSON Schema parameter and output definitions from MCP tool schemas.
+- agent.skills.mcp.schema_signature::render_type, render_shape, is_nullable, required_names, is_printable_name (POS: the type, shape and schema facts of one parameter as the signature reads them)
+- agent.skills.mcp.schema_examples::declared_examples (POS: the real, size-capped examples of a parameter)
 
 [OUTPUT]
-- extract_schema_constraints: Formats JSON Schema constraints as markdown documentation lines.
-- build_params_section: Builds full parameters documentation section from JSON Schema.
-- build_call_example / build_call_example_section: Minimal calls, emitted only for real examples.
-- render_signature / render_type / render_constraint: Compact one-line signatures for L2.
-- render_output_type / build_returns_section / TOOL_DOC_TEMPLATE: Return rendering and L3 template; output names are untrusted and sanitized.
+- TOOL_DOC_TEMPLATE: the L3 tool document template
+- build_params_section: the full parameters section of one tool, with the fields of its objects and the items of its arrays
+- extract_schema_constraints: constraint lines of one parameter
+- normalize_input_schema: a tool inputSchema (dict or Pydantic model) as a JSON Schema dict
+- NESTED_FIELDS_MAX_BYTES: what the nested field lines of one document may add
 
 [POS]
-Extracts and renders JSON Schema constraints and output types as markdown for correct MCP arguments.
+Extracts and renders JSON Schema constraints as markdown for correct MCP arguments. A model can only pass a field
+it can read, so object fields and array item fields are listed down to ``SHAPE_MAX_DEPTH`` levels; a document that
+would outgrow ``NESTED_FIELDS_MAX_BYTES`` says so instead of cutting a line in half.
 """
 
 from __future__ import annotations
 
-import re
+from myrm_agent_harness.agent.skills.mcp.schema_examples import declared_examples
+from myrm_agent_harness.agent.skills.mcp.schema_signature import (
+    SHAPE_MAX_DEPTH,
+    is_nullable,
+    is_printable_name,
+    render_shape,
+    render_type,
+    required_names,
+)
 
 type JsonDict = dict[str, object]
 
+NESTED_FIELDS_MAX_BYTES = 2_048
+"""Bytes the nested field lines of one tool document may add; past it the remaining fields are named as unlisted."""
+
+FIELD_DESCRIPTION_CHARS = 120
+"""Characters of a nested field's description; the full text stays with the server."""
+
+FIELD_ENUM_MAX = 8
+"""Allowed values listed for a nested field; the rest are marked with an ellipsis."""
+
+FIELD_VALUE_MAX_CHARS = 40
+"""Longest single allowed value or example shown for a nested field."""
 
 TOOL_DOC_TEMPLATE = """# {tool_name}
 
@@ -34,7 +56,6 @@ TOOL_DOC_TEMPLATE = """# {tool_name}
 {call_example_section}
 """
 
-# JSON Schema constraint keys that Agent needs for correct parameter formatting.
 _CONSTRAINT_RENDERERS: list[tuple[str, str]] = [
     ("pattern", "Pattern (regex)"),
     ("format", "Format"),
@@ -50,6 +71,103 @@ _CONSTRAINT_RENDERERS: list[tuple[str, str]] = [
 ]
 
 
+class _NestedBudget:
+    """The bytes of nested field lines one document may still add."""
+
+    def __init__(self) -> None:
+        self.remaining = NESTED_FIELDS_MAX_BYTES
+        self.exhausted = False
+
+    def take(self, line: str) -> bool:
+        cost = len(line.encode("utf-8")) + 1
+        if self.exhausted or cost > self.remaining:
+            self.exhausted = True
+            return False
+        self.remaining -= cost
+        return True
+
+
+def _brief(value: object, limit: int) -> str:
+    """One line of at most ``limit`` characters, cut at a space when there is one."""
+    if not isinstance(value, str):
+        return ""
+    flat = " ".join(value.split())
+    if len(flat) <= limit:
+        return flat
+    head = flat[:limit]
+    cut = head.rfind(" ")
+    return f"{head[: cut if cut > limit // 2 else limit].rstrip()}…"
+
+
+def _values(items: list[object]) -> str:
+    return ", ".join(f"`{_brief(str(value), FIELD_VALUE_MAX_CHARS)}`" for value in items)
+
+
+def _owner(info: JsonDict) -> tuple[str, JsonDict] | None:
+    """The object schema whose fields to list: the parameter itself, or the items of an array parameter."""
+    declared = render_type(info)
+    if declared == "object" and isinstance(info.get("properties"), dict):
+        return "Fields", info
+    items = info.get("items")
+    if (
+        declared == "array"
+        and isinstance(items, dict)
+        and render_type(items) == "object"
+        and isinstance(items.get("properties"), dict)
+    ):
+        return "Item fields", items
+    return None
+
+
+def _field_line(name: str, info: JsonDict, *, required: bool, depth: int, cut_below: bool) -> str:
+    kind = render_shape(info, 1)
+    if is_nullable(info) and kind != "any":
+        kind = f"{kind}|null"
+    line = f"{'  ' * depth}- `{name}` (`{kind}`, {'required' if required else 'optional'})"
+    notes = [_brief(info.get("description"), FIELD_DESCRIPTION_CHARS).rstrip(".")]  # notes are joined by "; "
+    enum_values = info.get("enum")
+    if isinstance(enum_values, list) and enum_values:
+        shown = _values(enum_values[:FIELD_ENUM_MAX])
+        notes.append(f"allowed: {shown}{', …' if len(enum_values) > FIELD_ENUM_MAX else ''}")
+    fmt = info.get("format")
+    if isinstance(fmt, str) and fmt:
+        notes.append(f"format: `{_brief(fmt, FIELD_VALUE_MAX_CHARS)}`")
+    if examples := declared_examples(info, limit=1):
+        notes.append(f"example: {_values(examples)}")
+    if cut_below:
+        notes.append("deeper fields not listed")
+    text = "; ".join(note for note in notes if note)
+    return f"{line} — {text}" if text else line
+
+
+def _nested_lines(info: JsonDict, depth: int, budget: _NestedBudget) -> list[str]:
+    """The field bullets of an object parameter (or of the objects an array parameter holds), recursively."""
+    owner = _owner(info)
+    if owner is None or depth > SHAPE_MAX_DEPTH:
+        return []
+    label, schema = owner
+    properties = schema["properties"]
+    if not isinstance(properties, dict):
+        return []
+    required = required_names(schema)
+    body: list[str] = []
+    for name, child in properties.items():
+        if not is_printable_name(name) or not isinstance(child, dict):
+            continue
+        line = _field_line(
+            name,
+            child,
+            required=name in required,
+            depth=depth,
+            cut_below=depth == SHAPE_MAX_DEPTH and _owner(child) is not None,
+        )
+        if not budget.take(line):
+            break
+        body.append(line)
+        body.extend(_nested_lines(child, depth + 1, budget))
+    return [f"- **{label}**:", *body] if depth == 1 and body else body
+
+
 def build_params_section(input_schema: JsonDict) -> str:
     """Build parameters documentation section with full JSON Schema constraints.
 
@@ -61,27 +179,24 @@ def build_params_section(input_schema: JsonDict) -> str:
     if not isinstance(properties, dict) or not properties:
         return "## Parameters\n\nNo parameters required."
 
-    required = input_schema.get("required")
-    required_names = set(required) if isinstance(required, list) else set()
+    required = required_names(input_schema)
+    budget = _NestedBudget()
 
     lines = ["## Parameters\n"]
     for param_name, param_info in properties.items():
         if not isinstance(param_info, dict):
             continue
-        param_type = render_type(param_info)
         param_desc = param_info.get("description", "No description")
-        is_required = param_name in required_names
-
-        required_tag = " **(required)**" if is_required else " (optional)"
+        required_tag = " **(required)**" if param_name in required else " (optional)"
         lines.append(f"### {param_name}{required_tag}")
-        lines.append(f"- **Type**: `{param_type}`")
+        lines.append(f"- **Type**: `{render_type(param_info, keep_null=True)}`")
         lines.append(f"- **Description**: {param_desc}")
-
-        constraint_lines = extract_schema_constraints(param_info)
-        lines.extend(constraint_lines)
-
+        lines.extend(extract_schema_constraints(param_info))
+        lines.extend(_nested_lines(param_info, 1, budget))
         lines.append("")
 
+    if budget.exhausted:
+        lines.append("More nested fields exist than are listed above; the server validates the rest.\n")
     return "\n".join(lines)
 
 
@@ -102,10 +217,8 @@ def extract_schema_constraints(param_info: JsonDict) -> list[str]:
         formatted = ", ".join(f"`{v}`" for v in enum_values)
         lines.append(f"- **Allowed values**: {formatted}")
 
-    examples = param_info.get("examples")
-    if examples and isinstance(examples, list):
-        formatted = ", ".join(f"`{v}`" for v in examples[:5])
-        lines.append(f"- **Examples**: {formatted}")
+    if examples := declared_examples(param_info):
+        lines.append(f"- **Examples**: {', '.join(f'`{v}`' for v in examples)}")
 
     items = param_info.get("items")
     if isinstance(items, dict):
@@ -120,225 +233,6 @@ def extract_schema_constraints(param_info: JsonDict) -> list[str]:
     return lines
 
 
-_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
-
-
-_MISSING = object()
-
-
-def _concrete_value(info: JsonDict) -> object:
-    """Return a real example/default value, or ``_MISSING`` when only nulls exist."""
-    examples = info.get("examples")
-    if isinstance(examples, list):
-        for value in examples:
-            if value is not None:
-                return value
-    default = info.get("default")
-    if "default" in info and default is not None:
-        return default
-    return _MISSING
-
-
-def _render_value(info: JsonDict, ptype: str) -> str:
-    """Render a concrete example/default value for a parameter, or a typed placeholder."""
-    example = _concrete_value(info)
-    if example is not _MISSING:
-        return f'"{example}"' if ptype == "string" else str(example)
-    if ptype == "string":
-        return '"..."'
-    if ptype in ("integer", "number"):
-        return "0"
-    if ptype == "boolean":
-        return "True"
-    return "..."
-
-
-def build_call_example(input_schema: JsonDict) -> str:
-    """Build a minimal call example string from required parameters.
-
-    Flattened schemas use dot-path names (``config.timeout``) which are not valid
-    Python keywords, so those examples switch to a ``**{...}`` dict splat; emitting
-    ``config.timeout=...`` directly would be a SyntaxError the model would copy.
-
-    A malformed ``properties``/``required`` from a third-party server yields an empty
-    example instead of raising on the Level-3 read path.
-    """
-    properties = input_schema.get("properties") if isinstance(input_schema, dict) else None
-    if not isinstance(properties, dict) or not properties:
-        return ""
-
-    required = input_schema.get("required")
-    required_names = set(required) if isinstance(required, list) else set()
-
-    names: list[str] = []
-    values: list[str] = []
-    for name, info in properties.items():
-        if name not in required_names or not isinstance(info, dict):
-            continue
-        ptype = render_type(info)
-        names.append(name)
-        values.append(_render_value(info, ptype))
-
-    if not names:
-        return ""
-    if all(_IDENTIFIER.match(name) for name in names):
-        return ", ".join(f"{name}={value}" for name, value in zip(names, values, strict=True))
-    pairs = ", ".join(f'"{name}": {value}' for name, value in zip(names, values, strict=True))
-    return f"**{{{pairs}}}"
-
-
-def _has_examples(input_schema: JsonDict) -> bool:
-    """Return True when a required parameter carries a concrete example/default.
-
-    Without either, a generated call example can only contain placeholders such as
-    ``"..."``. Those placeholders are not executable and add no domain knowledge, so
-    the L3 example section is omitted instead of presenting a fake call. Optional
-    defaults do not help: the example only renders required parameters.
-    """
-    properties = input_schema.get("properties") if isinstance(input_schema, dict) else None
-    if not isinstance(properties, dict):
-        return False
-    required = input_schema.get("required")
-    required_names = set(required) if isinstance(required, list) else set()
-    return any(
-        name in required_names and isinstance(info, dict) and _concrete_value(info) is not _MISSING
-        for name, info in properties.items()
-    )
-
-
-def build_call_example_section(skill_name: str, tool_name: str, input_schema: JsonDict) -> str:
-    """Render the L3 import/call example only when the schema has a real example."""
-    if not _has_examples(input_schema):
-        return ""
-    call_example = build_call_example(input_schema)
-    if not call_example:
-        return ""
-    return (
-        "## Import & Call Example\n\n"
-        "```python\n"
-        f"from skills.{skill_name} import {tool_name}\n\n"
-        f"result = await {tool_name}({call_example})\n"
-        "print(result)\n"
-        "```"
-    )
-
-
-MAX_OUTPUT_FIELD_NAME_CHARS = 64
-"""Upper bound for a rendered output field name."""
-
-_OUTPUT_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
-
-
-def _safe_output_field_name(name: object, used: set[str]) -> str:
-    """Return a prompt-safe identifier for an untrusted output field name.
-
-    MCP servers are external processes. Their outputSchema property names are
-    data, not instructions; rendering arbitrary prose lets a malicious schema
-    inject into L2/L3. Valid identifiers are preserved; anything else becomes a
-    neutral placeholder rather than a cleaned-up copy of the attacker's text.
-    """
-    raw = str(name)
-    if _OUTPUT_IDENTIFIER.match(raw) and len(raw) <= MAX_OUTPUT_FIELD_NAME_CHARS:
-        candidate = raw
-    else:
-        candidate = f"field_{len(used) + 1}"
-    counter = 2
-    while candidate in used:
-        candidate = f"field_{counter}"[:MAX_OUTPUT_FIELD_NAME_CHARS]
-        counter += 1
-    used.add(candidate)
-    return candidate
-
-
-def render_output_type(
-    schema: object,
-    *,
-    defs: dict[str, object] | None = None,
-    _seen: set[str] | None = None,
-    _depth: int = 0,
-) -> str:
-    """Render a compact, recursive Python-like type for an MCP outputSchema.
-
-    Object fields are expanded until they reach primitive types. Recursive ``$ref``
-    cycles and malformed schema fragments degrade to ``?`` instead of inventing a
-    shape. This is deliberately a type string, not a second JSON Schema dump: the
-    full schema remains available in L3, while L2 only needs enough shape to decide
-    how to consume the value.
-    """
-    if not isinstance(schema, dict) or _depth > 32:
-        return "?"
-
-    defs = defs or schema.get("$defs") or schema.get("definitions") or {}
-    seen = _seen or set()
-
-    ref = schema.get("$ref")
-    if isinstance(ref, str):
-        key = ref.split("/")[-1]
-        if key in seen or not isinstance(defs, dict) or key not in defs:
-            return "?"
-        return render_output_type(defs[key], defs=defs, _seen=seen | {key}, _depth=_depth + 1)
-
-    for union_key in ("anyOf", "oneOf"):
-        branches = schema.get(union_key)
-        if isinstance(branches, list) and branches:
-            rendered = [render_output_type(branch, defs=defs, _seen=seen, _depth=_depth + 1) for branch in branches]
-            return "|".join(dict.fromkeys(part for part in rendered if part))
-
-    schema_type = schema.get("type")
-    if isinstance(schema_type, list):
-        rendered = [
-            render_output_type({**schema, "type": item}, defs=defs, _seen=seen, _depth=_depth + 1)
-            for item in schema_type
-        ]
-        return "|".join(dict.fromkeys(part for part in rendered if part))
-
-    if schema_type == "array":
-        return f"array<{render_output_type(schema.get('items', {}), defs=defs, _seen=seen, _depth=_depth + 1)}>"
-
-    if schema_type == "object" or "properties" in schema:
-        properties = schema.get("properties")
-        if not isinstance(properties, dict) or not properties:
-            return "object"
-        required = schema.get("required")
-        required_names = set(required) if isinstance(required, list) else set()
-        parts: list[str] = []
-        used_names: set[str] = set()
-        for name, info in properties.items():
-            marker = "" if name in required_names else "?"
-            safe_name = _safe_output_field_name(name, used_names)
-            parts.append(f"{safe_name}{marker}:{render_output_type(info, defs=defs, _seen=seen, _depth=_depth + 1)}")
-        return "object{" + ",".join(parts) + "}"
-
-    if schema_type in ("string", "integer", "number", "boolean", "null"):
-        return str(schema_type)
-    return "?"
-
-
-def build_returns_section(output_schema: object) -> str:
-    """Render the L3 Returns section from an MCP outputSchema, or the safe fallback."""
-    if isinstance(output_schema, dict) and output_schema:
-        rendered = render_output_type(
-            output_schema, defs=output_schema.get("$defs") or output_schema.get("definitions")
-        )
-        if rendered != "?":
-            return (
-                "## Returns\n\n"
-                "```python\n"
-                f"{rendered}\n"
-                "```\n\n"
-                "Returns a parsed Python object, NOT a JSON string. Do NOT call `json.loads()`; "
-                "the actual result is authoritative if a server returns a variant."
-            )
-    return (
-        "## Returns\n\n"
-        "Returns a **parsed Python object** (dict, list, str, int, etc.), NOT a JSON string.\n"
-        "Do NOT call `json.loads()` on the result. Only access fields explicitly documented above; "
-        "if the return structure is not specified, print the real value as `[OBSERVATION]` "
-        "and continue in the same block, and never index a field you have not seen documented or printed. "
-        "Split only when later arguments cannot be built without seeing the result."
-    )
-
-
 def normalize_input_schema(raw: object) -> JsonDict:
     """Normalize MCP tool inputSchema (dict or Pydantic model) to JSON Schema dict."""
     if raw is None:
@@ -351,92 +245,3 @@ def normalize_input_schema(raw: object) -> JsonDict:
         if isinstance(result, dict):
             return result
     return {}
-
-
-# --- Compact signatures (SKILL.md / L2) -------------------------------------------------
-
-ENUM_INLINE_MAX_CHARS = 28
-"""Longest rendered enum list inlined into a signature; longer sets stay in the doc."""
-
-PATTERN_INLINE_MAX_CHARS = 20
-"""Longest regex inlined into a signature; longer patterns stay in the doc."""
-
-
-def render_type(info: JsonDict) -> str:
-    """Render a JSON Schema property type as a compact signature type."""
-    declared = info.get("type")
-    if isinstance(declared, str):
-        return declared
-    if isinstance(declared, list):
-        non_null = [str(item) for item in declared if item != "null"]
-        return "|".join(non_null) if non_null else "any"
-    for key in ("anyOf", "oneOf"):
-        branches = info.get(key)
-        if not isinstance(branches, list):
-            continue
-        names: list[str] = []
-        for branch in branches:
-            if not isinstance(branch, dict):
-                continue
-            branch_type = branch.get("type")
-            if isinstance(branch_type, str) and branch_type != "null" and branch_type not in names:
-                names.append(branch_type)
-            elif "items" in branch and "array" not in names:
-                names.append("array")
-        if names:
-            return "|".join(names)
-    return "string" if "enum" in info else "any"
-
-
-def render_constraint(info: JsonDict) -> str:
-    """Render an enum or regex constraint when it fits inline."""
-    enum_values = info.get("enum")
-    if isinstance(enum_values, list) and enum_values:
-        rendered = "|".join(str(value) for value in enum_values)
-        if 0 < len(rendered) <= ENUM_INLINE_MAX_CHARS:
-            return f"={rendered}"
-    pattern = info.get("pattern")
-    if isinstance(pattern, str) and 0 < len(pattern) <= PATTERN_INLINE_MAX_CHARS:
-        return f"~{pattern}"
-    return ""
-
-
-def render_signature(func_name: str, input_schema: JsonDict, *, required_only: bool = False) -> str:
-    """Render ``name(*, param:type, optional?:type~constraint)`` for one tool.
-
-    The ``*`` matches the runtime proxy's keyword-only ``__call__``: a model that
-    copies a signature with positional arguments would fail at invoke time.
-    Required parameters come first so a long optional tail cannot bury them; both
-    groups keep the schema's (canonicalised) order for a deterministic prompt.
-
-    ``required_only`` is the middle rung of the L2 budget ladder: optionals are
-    replaced by ``…`` so the model knows they exist and can read the tool doc for them.
-
-    A schema that declares properties but none of them renderable echoes ``(…)``
-    rather than ``()``: an empty signature would read as a zero-argument tool and
-    send the model to a call the server then rejects.
-    """
-    properties = input_schema.get("properties") if isinstance(input_schema, dict) else None
-    if not isinstance(properties, dict) or not properties:
-        return f"{func_name}()"
-    required = input_schema.get("required")
-    required_names = set(required) if isinstance(required, list) else set()
-    params: list[tuple[bool, str]] = []
-    omitted = False
-    for name, info in properties.items():
-        if not isinstance(info, dict):
-            continue
-        is_optional = name not in required_names
-        if required_only and is_optional:
-            omitted = True
-            continue
-        marker = "?" if is_optional else ""
-        params.append((is_optional, f"{name}{marker}:{render_type(info)}{render_constraint(info)}"))
-    if omitted:
-        params.append((True, "…"))
-    if not params:
-        return f"{func_name}(…)"
-    params.sort(key=lambda item: (item[0], item[1]))
-    # MCP runtime proxies accept **kwargs only; the bare ``*`` makes that contract
-    # visible before the model writes a positional call that would fail at invoke time.
-    return f"{func_name}(*, {', '.join(text for _, text in params)})"

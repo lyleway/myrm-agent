@@ -92,9 +92,31 @@ def _search(report: OfflineReport) -> str:
     return table(("catalog", "query", "n", "recall@1", "recall@5", "MRR", "no hit", "p95 ms"), rows)
 
 
+def _heldout(report: OfflineReport) -> str:
+    held = report.heldout
+    row = held.search
+    return table(
+        ("servers", "requests", "recall@1", "recall@5", "MRR", "no hit", "unserved requests answered"),
+        [
+            (
+                held.skills,
+                row.queries,
+                row.recall_at_1,
+                row.recall_at_5,
+                row.mrr,
+                row.no_hit,
+                f"{held.false_hits}/{held.negatives}",
+            )
+        ],
+    )
+
+
 def render_offline(report: OfflineReport) -> str:
     openapi = report.openapi
-    nested = [(kind, report.nested.l2[kind], report.nested.l3[kind]) for kind in sorted(report.nested.l2)]
+    nested = [
+        (kind, report.nested.l2_small[kind], report.nested.l2[kind], report.nested.l3[kind])
+        for kind in sorted(report.nested.l2)
+    ]
     floor = [
         (row.workload, row.leaves, "refused" if row.refused else "allowed", row.median_ms, row.p95_ms, row.max_ms)
         for row in report.floor.rows
@@ -116,10 +138,20 @@ def render_offline(report: OfflineReport) -> str:
             _volumes(report),
             "== search over the PTC servers (arm only) ==",
             _search(report),
+            "== search over a second catalog the synonym lexicon was not tuned to (Chinese requests) ==",
+            _heldout(report),
             f"== OpenAPI: {openapi.operations} operations, {openapi.direct_schema_tokens} schema tokens, "
             f"budget {openapi.direct_budget}, production outcome: {openapi.production_outcome} ==",
             "== hidden parameters: share of facts a document shows ==",
-            table(("fact kind", "in L2", "in L3"), nested),
+            table(
+                (
+                    "fact kind",
+                    f"in L2 ({report.nested.small_tools} tools)",
+                    f"in L2 ({report.nested.tools} tools)",
+                    "in L3",
+                ),
+                nested,
+            ),
             f"== path floor: cost of one call (budget {report.floor.call_budget} units) ==",
             table(("workload", "leaves", "verdict", "median ms", "p95 ms", "max ms"), floor),
             security_line,

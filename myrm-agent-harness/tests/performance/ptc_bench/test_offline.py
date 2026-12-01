@@ -33,6 +33,8 @@ def test_every_catalog_is_measured_under_the_three_arms_in_order(report: Offline
     assert [c.label for c in report.catalogs] == [
         "one_server_20",
         "one_server_160",
+        "one_server_400",
+        "one_server_600",
         "one_server_800",
         "ten_servers_100",
         "ten_servers_300",
@@ -49,7 +51,7 @@ def test_one_small_server_is_direct_unless_forced(report: OfflineReport) -> None
 
 
 def test_one_large_server_goes_to_ptc_unless_the_off_arm_keeps_it_direct(report: OfflineReport) -> None:
-    for label, tools in (("one_server_160", 160), ("one_server_800", 800)):
+    for label, tools in (("one_server_160", 160), ("one_server_400", 400), ("one_server_800", 800)):
         off, auto, only = _catalog(report, label).arms
         assert off.direct_tools == tools and off.ptc_servers == 0
         assert auto.direct_tools == 0 and auto.ptc_servers == 1
@@ -84,6 +86,17 @@ def test_a_ptc_server_never_signs_more_tools_than_it_lists_and_a_small_one_signs
     assert only.l2_listed == only.l2_signed == 20
 
 
+@pytest.mark.parametrize(
+    ("label", "tools"),
+    [("one_server_160", 160), ("one_server_400", 400), ("one_server_600", 600), ("one_server_800", 800)],
+)
+def test_a_large_server_keeps_a_signature_for_every_tool_it_lists(
+    report: OfflineReport, label: str, tools: int
+) -> None:
+    only = _catalog(report, label).arms[2]
+    assert only.l2_listed == only.l2_signed == tools
+
+
 def test_forcing_ptc_leaves_only_the_catalog_block_on_every_call(report: OfflineReport) -> None:
     for catalog in report.catalogs:
         only = catalog.arms[2]
@@ -111,6 +124,13 @@ def test_one_server_catalogs_have_nothing_to_search(report: OfflineReport) -> No
     assert all(not catalog.search for catalog in report.catalogs if catalog.servers == 1)
 
 
+def test_the_second_catalog_is_measured_beside_the_first(report: OfflineReport) -> None:
+    held = report.heldout
+    assert held.skills == 11
+    assert 0 <= held.search.recall_at_1 <= held.search.recall_at_5 <= 1
+    assert 0 <= held.false_hits <= held.negatives
+
+
 def test_the_openapi_outcome_follows_the_budget(report: OfflineReport) -> None:
     openapi = report.openapi
     assert openapi.tools == openapi.operations
@@ -122,9 +142,11 @@ def test_the_openapi_outcome_follows_the_budget(report: OfflineReport) -> None:
 
 def test_hidden_parameter_coverage_is_a_share_of_each_fact_kind(report: OfflineReport) -> None:
     nested = report.nested
-    assert set(nested.l2) == set(nested.l3) == FACT_KINDS
-    assert all(0.0 <= share <= 1.0 for share in (*nested.l2.values(), *nested.l3.values()))
-    assert nested.l3["top"] == nested.l2["top"] == 1.0  # a top-level parameter is always visible
+    assert set(nested.l2) == set(nested.l3) == set(nested.l2_small) == FACT_KINDS
+    assert all(0.0 <= share <= 1.0 for share in (*nested.l2.values(), *nested.l3.values(), *nested.l2_small.values()))
+    assert (
+        nested.l3["top"] == nested.l2["top"] == nested.l2_small["top"] == 1.0
+    )  # a top-level parameter is always visible
     assert all(
         nested.l3[kind] >= nested.l2[kind] for kind in FACT_KINDS
     )  # the tool's own document shows at least its listing

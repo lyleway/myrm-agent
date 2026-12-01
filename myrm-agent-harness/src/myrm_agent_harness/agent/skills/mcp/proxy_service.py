@@ -80,7 +80,7 @@ def _missing_required_params_error(
     if not missing:
         return None
 
-    from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import render_signature
+    from myrm_agent_harness.agent.skills.mcp.schema_signature import render_signature
 
     return (
         f"Missing required argument(s): {', '.join(missing)}. The tool was NOT invoked. "

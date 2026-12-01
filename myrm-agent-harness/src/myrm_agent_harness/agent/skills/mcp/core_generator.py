@@ -30,15 +30,16 @@ from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
     instructions_token_cap,
     l2_ceiling,
     text_field,
+    tier_note,
     tool_section_budget,
 )
 from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
     TOOL_DOC_TEMPLATE,
-    build_call_example_section,
     build_params_section,
-    build_returns_section,
     normalize_input_schema,
 )
+from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example_section
+from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section
 from myrm_agent_harness.agent.skills.mcp.tool_name_utils import (
     build_tool_name_map,
     resolve_mcp_tool_name,
@@ -180,17 +181,7 @@ class MCPSkillGenerator:
         tool_list, tier = build_tool_section(
             tools, tool_schemas, skill_name, tool_section_budget(instructions, fixed_tokens)
         )
-        index_note = {
-            "names": (
-                f"\nThis server exposes {tool_count} tools, so only names are listed. "
-                f"Read `/mcp/{skill_name}/<func_name>.md` with `file_read_tool` for the 1-2 tools "
-                "you will call, then write the call.\n"
-            ),
-            "required": (
-                "\nSignatures list required parameters only (`…` marks the omitted optionals); "
-                "read the tool doc when an optional parameter matters.\n"
-            ),
-        }.get(tier, "")
+        index_note = tier_note(tier, tool_count, skill_name)
         intro = f"{instructions}\n\n" if instructions else ""
         content = f"""# {title} Skill
 

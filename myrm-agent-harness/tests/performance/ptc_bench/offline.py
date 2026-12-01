@@ -4,7 +4,7 @@
 - .catalog::build_catalog, build_queries (POS: the deterministic tool surface and its queries)
 - .sources::stdio_fleet (POS: real MCP servers over stdio)
 - .volumes::measure_arm, measure_openapi, routing_thresholds (POS: per-arm prompt volume and the OpenAPI outcome)
-- .search_probe::measure_search, .nested_probe::measure_nested, .floor_probe::measure_floor, .security_probe::run_security_suites (POS: the other sections)
+- .search_probe::measure_search, measure_heldout, .nested_probe::measure_nested, .floor_probe::measure_floor, .security_probe::run_security_suites (POS: the other sections)
 
 [OUTPUT]
 - OfflineReport, CatalogReport, FloorReport: the typed report, ``dataclasses.asdict`` makes it JSON
@@ -33,7 +33,7 @@ from tests.performance.ptc_bench.arms import Arm
 from tests.performance.ptc_bench.catalog import ToolSpec, build_catalog, build_queries
 from tests.performance.ptc_bench.floor_probe import FloorRow, measure_floor
 from tests.performance.ptc_bench.nested_probe import NestedCoverage, measure_nested
-from tests.performance.ptc_bench.search_probe import SearchRow, measure_search
+from tests.performance.ptc_bench.search_probe import HeldoutSearch, SearchRow, measure_heldout, measure_search
 from tests.performance.ptc_bench.security_probe import SecurityReport, run_security_suites
 from tests.performance.ptc_bench.sources import stdio_fleet
 from tests.performance.ptc_bench.volumes import (
@@ -45,7 +45,7 @@ from tests.performance.ptc_bench.volumes import (
 )
 
 MULTI_SERVER_SIZES = (100, 300, 800)
-ONE_SERVER_SIZES = (20, 160, 800)
+ONE_SERVER_SIZES = (20, 160, 400, 600, 800)
 OPENAPI_OPERATIONS = 300
 NESTED_TOOLS_PER_SHAPE = 40
 
@@ -72,6 +72,7 @@ class OfflineReport:
     catalogs: tuple[CatalogReport, ...]
     openapi: OpenApiVolume
     nested: NestedCoverage
+    heldout: HeldoutSearch
     floor: FloorReport
     security: SecurityReport | None
 
@@ -130,6 +131,7 @@ async def run_offline(
         catalogs=tuple(catalogs),
         openapi=await measure_openapi(openapi_operations),
         nested=nested,
+        heldout=measure_heldout(),
         floor=FloorReport(call_budget=CALL_BUDGET, rows=tuple(measure_floor())),
         security=run_security_suites() if security else None,
     )

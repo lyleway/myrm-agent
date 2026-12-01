@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from myrm_agent_harness.agent.meta_tools.bash._tool.tool_description import TOOL_DESCRIPTION_EN
 from myrm_agent_harness.agent.skills.mcp.core_generator import SKILL_USAGE_TEMPLATE
-from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-    TOOL_DOC_TEMPLATE,
-    build_call_example_section,
-    build_returns_section,
-)
+from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import TOOL_DOC_TEMPLATE
+from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example_section
+from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section
 
 
 def test_function_example_awaits_async_mcp_proxy() -> None:

@@ -13,6 +13,7 @@ from tests.performance.ptc_bench.e2e_types import Pricing
 from tests.performance.ptc_bench.floor_probe import FloorRow
 from tests.performance.ptc_bench.nested_probe import NestedCoverage
 from tests.performance.ptc_bench.offline import CatalogReport, FloorReport, OfflineReport
+from tests.performance.ptc_bench.search_probe import HeldoutSearch, SearchRow
 from tests.performance.ptc_bench.volumes import ArmVolume, OpenApiVolume
 
 SCRIPTED_AGENT = "tests.performance.ptc_bench.scripted_agent:ScriptedAgent"
@@ -107,7 +108,8 @@ class TestOfflineCommand:
             thresholds={"per_server_tokens": 1, "aggregate_tokens": 2},
             catalogs=(CatalogReport("c", 1, 1, (volume,), ()),),
             openapi=OpenApiVolume(1, 1, 10, 15_000, "direct"),
-            nested=NestedCoverage(1, {"top": 1.0}, {"top": 1.0}),
+            nested=NestedCoverage(1, {"top": 1.0}, {"top": 1.0}, 1, {"top": 1.0}),
+            heldout=HeldoutSearch(2, SearchRow("zh", "all", 4, 0.5, 0.75, 0.6, 0.25, 0.1, 0.2), 3, 1),
             floor=FloorReport(2048, (FloorRow("w", 1, False, "", 0.1, 0.2, 0.3),)),
             security=None,
         )

@@ -21,17 +21,17 @@ from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
     INDEX_NOTE_TOKENS,
     L2_NAMES_MAX_TOKENS,
     L2_SIGNATURE_MAX_TOKENS,
+    SIGNATURE_TIERS,
     ToolSectionBudget,
     build_tool_section,
     clean_markdown,
     l2_ceiling,
+    tier_note,
     tool_section_budget,
     truncate_to_sentence,
 )
-from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-    build_returns_section,
-    render_signature,
-)
+from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section
+from myrm_agent_harness.agent.skills.mcp.schema_signature import render_signature
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.utils.text_utils import get_token_count
 
@@ -114,8 +114,8 @@ def many_tools_skill_meta() -> SkillMetadata:
 
 @pytest.fixture
 def large_skill_meta() -> SkillMetadata:
-    """SkillMetadata whose tool section exceeds the budget ladder's signature rungs."""
-    tools = [f"tool-{i}" for i in range(400)]
+    """SkillMetadata whose tool section exceeds every signature rung of the budget ladder."""
+    tools = [f"tool-{i}" for i in range(1_500)]
     schemas: dict[str, dict[str, object]] = {
         name: {
             "description": f"Tool {i} description",
@@ -223,7 +223,7 @@ class TestBuildToolListFewTools:
 
 
 class TestBuildToolListIndex:
-    """Above the signature limit only names and first sentences are listed."""
+    """Past the last signature rung only names are listed."""
 
     def test_large_server_has_no_signatures(
         self, generator: MCPSkillGenerator, large_skill_meta: SkillMetadata
@@ -412,18 +412,14 @@ class TestBuildCallExample:
     """build_call_example should generate correct parameter examples."""
 
     def test_string_param(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-            build_call_example,
-        )
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         schema = {"properties": {"name": {"type": "string"}}, "required": ["name"]}
         result = build_call_example(schema)
         assert 'name="..."' in result
 
     def test_example_value_used(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-            build_call_example,
-        )
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         schema = {
             "properties": {"city": {"type": "string", "examples": ["Beijing"]}},
@@ -433,9 +429,7 @@ class TestBuildCallExample:
         assert 'city="Beijing"' in result
 
     def test_optional_params_excluded(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-            build_call_example,
-        )
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         schema = {
             "properties": {
@@ -449,18 +443,14 @@ class TestBuildCallExample:
         assert "limit=" not in result
 
     def test_empty_schema(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-            build_call_example,
-        )
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         assert build_call_example({}) == ""
         assert build_call_example({"properties": {}}) == ""
 
     def test_dot_path_uses_dict_splat(self) -> None:
         """Flattened schemas use dotted names that are not valid Python keywords."""
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-            build_call_example,
-        )
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         schema = {"properties": {"config.timeout": {"type": "integer"}}, "required": ["config.timeout"]}
         example = build_call_example(schema)
@@ -759,12 +749,8 @@ class TestToolSectionLadder:
         assert tool_section_budget("token " * (L2_SIGNATURE_MAX_TOKENS + 1)) == ToolSectionBudget(0, 0)
 
         long_skill = "mcp_" + "x" * 200 + "_skill"
-        note = (
-            f"\nThis server exposes 300 tools, so only names are listed. "
-            f"Read `/mcp/{long_skill}/<func_name>.md` with `file_read_tool` for the 1-2 tools "
-            "you will call, then write the call.\n"
-        )
-        assert get_token_count(note) <= INDEX_NOTE_TOKENS
+        for tier in (*SIGNATURE_TIERS, "names"):
+            assert get_token_count(tier_note(tier, 9_999, long_skill)) <= INDEX_NOTE_TOKENS, tier
 
     def test_names_tier_respects_budget(self) -> None:
         # A verbose server with hundreds of tools cannot fit every name inside the ceiling.
@@ -782,10 +768,12 @@ class TestToolSectionLadder:
         assert "…" in tool_list
         assert get_token_count(tool_list) <= 1_200
 
-    def test_four_hundred_tools_fall_back_to_names(self) -> None:
+    def test_four_hundred_tools_keep_required_signatures_without_descriptions(self) -> None:
         schemas = self._schemas(400)
         tool_list = _tool_section(mcp_skill_generator, list(schemas), schemas)
-        assert "(" not in tool_list
+        assert "p0:string" in tool_list
+        assert "p5?:string" not in tool_list
+        assert "Query records" not in tool_list
         assert tool_list.count("- tool_") == 400
 
     @pytest.mark.parametrize(("count", "optionals_listed"), [(100, True), (200, False)])
@@ -808,4 +796,4 @@ class TestToolSectionLadder:
 
     def test_ceiling_follows_the_chosen_tier(self) -> None:
         assert l2_ceiling("names") == L2_NAMES_MAX_TOKENS
-        assert l2_ceiling("full") == l2_ceiling("required") == L2_SIGNATURE_MAX_TOKENS
+        assert {l2_ceiling(tier) for tier in SIGNATURE_TIERS} == {L2_SIGNATURE_MAX_TOKENS}

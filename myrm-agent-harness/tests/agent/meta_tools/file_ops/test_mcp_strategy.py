@@ -190,7 +190,7 @@ class TestMissingPathMessage:
 class TestDocTemplateOwnsCallContract:
     def test_doc_template_names_observation(self) -> None:
         """L3 must still tell the model how to inspect an undocumented return shape."""
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import build_returns_section
+        from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section
 
         fallback = build_returns_section(None)
         assert "[OBSERVATION]" in fallback
