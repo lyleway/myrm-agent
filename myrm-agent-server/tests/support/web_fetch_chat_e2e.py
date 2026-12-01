@@ -10,10 +10,11 @@
 
 [OUTPUT]
 - WebFetchChat: a new chat of an agent that holds web_fetch_tool (and, when given, a network blocklist of hosts it must
-  never read); ``send`` puts one message through the real composer and returns the turn once its server run is stored and
-  the page has settled (``hook_stream`` records the agent-stream request bodies the page sends, for ``inspect`` to read);
-  ``backend_log`` is what the private backend logged since the chat opened. The agent runs on the model the process
-  environment names (see tests.support.scripted_web_fetch_model for a scripted one)
+  never read, or a capability set that leaves web_fetch_tool out); ``send`` puts one message through the real composer
+  and returns the turn once its server run is stored and the page has settled (``hook_stream`` records the agent-stream
+  request bodies the page sends, for ``inspect`` to read); ``backend_log`` is what the private backend logged since the
+  chat opened. The agent runs on the model the process environment names (see tests.support.scripted_web_fetch_model for
+  a scripted one)
 - WebFetchTurn: the stored turn (reply, web_fetch steps, the tool of each step that holds a stored full copy, citation
   sources) and the page's own account of it (the store's row of the reply, the links the reply shows, whatever the node's
   ``inspect`` read off the open page)
@@ -234,14 +235,25 @@ def _bound_and_hooked(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], Non
 
 
 class WebFetchChat:
-    """A new chat of an agent that holds web_fetch_tool and runs its calls without asking; each ``send`` is one more turn."""
+    """A new chat of an agent that holds web_fetch_tool and runs its calls without asking; each ``send`` is one more turn.
+
+    ``capabilities``, when given, is the only set the agent holds: one without ``net_fetch`` has no web_fetch_tool.
+    """
 
     def __init__(
-        self, tmp_path: Path, ledger: E2EResourceLedger, prefix: str, *, network_blocklist: tuple[str, ...] = ()
+        self,
+        tmp_path: Path,
+        ledger: E2EResourceLedger,
+        prefix: str,
+        *,
+        network_blocklist: tuple[str, ...] = (),
+        capabilities: tuple[str, ...] = (),
     ) -> None:
         self._api_url = get_e2e_api_url()
         self._ui_url = get_e2e_ui_url()
-        self._agent_id = setup_auto_approving_agent(ledger, _SYSTEM_PROMPT, (), network_blocklist=network_blocklist)
+        self._agent_id = setup_auto_approving_agent(
+            ledger, _SYSTEM_PROMPT, (), network_blocklist=network_blocklist, capabilities=capabilities
+        )
         self._probe = new_agent_chat(tmp_path, ledger, prefix, self._agent_id)
         self._turns_sent = 0
 

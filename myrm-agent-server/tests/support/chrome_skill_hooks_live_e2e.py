@@ -129,14 +129,18 @@ def _create_agent(
     system_prompt: str = _AGENT_SYSTEM_PROMPT,
     tools: tuple[str, ...] = ("code_execute",),
     network_blocklist: tuple[str, ...] = (),
+    capabilities: tuple[str, ...] = (),
 ) -> str:
     """Custom agent with the given built-in tools (the bash tool by default); ``yolo`` decides whether approval cards interrupt the turn.
 
-    ``network_blocklist`` is the agent's own list of hosts it must never read.
+    ``network_blocklist`` is the agent's own list of hosts it must never read; ``capabilities``, when given, is the only set
+    of capabilities the agent holds (one without ``net_fetch`` has no web_fetch_tool).
     """
     overrides: dict[str, object] = {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()} if yolo else {}
     if network_blocklist:
         overrides["networkBlocklist"] = list(network_blocklist)
+    if capabilities:
+        overrides["capabilities"] = list(capabilities)
     created = http_json(
         "POST",
         f"{api_url}/api/v1/user-agents",
@@ -300,10 +304,11 @@ def setup_auto_approving_agent(
     tools: tuple[str, ...],
     *,
     network_blocklist: tuple[str, ...] = (),
+    capabilities: tuple[str, ...] = (),
 ) -> str:
     """Providers and an agent that follows ``system_prompt`` with the given built-in tools; its tool calls need no approval.
 
-    ``network_blocklist`` lists the hosts the agent must never read.
+    ``network_blocklist`` lists the hosts the agent must never read; ``capabilities``, when given, is the only set it holds.
     """
     api_url = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
@@ -317,6 +322,7 @@ def setup_auto_approving_agent(
         system_prompt=system_prompt,
         tools=tools,
         network_blocklist=network_blocklist,
+        capabilities=capabilities,
     )
     ledger.register("agent", agent_id)
     return agent_id

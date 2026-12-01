@@ -6,6 +6,8 @@ so each scenario proves what was (or was never) contacted.
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from myrm_agent_harness.core.security.guards.ssrf import SSRFResult, SSRFSecurityError
@@ -56,12 +58,36 @@ class TestLocalMode:
 
     @pytest.mark.parametrize(
         "metadata_url",
-        ["http://169.254.169.254/latest/meta-data/", "http://metadata.google.internal/computeMetadata/v1/"],
+        [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://metadata.google.internal/computeMetadata/v1/",
+            "http://168.63.129.16/machine/",  # a public address: only the named list stops it
+            "http://100.100.100.200/latest/meta-data/",
+            "http://[fd00:ec2::254]/latest/meta-data/",
+            "http://metadata.tencentyun.com/latest/meta-data/",
+        ],
     )
-    async def test_cloud_metadata_is_blocked_even_when_requested(self, metadata_url: str) -> None:
+    async def test_cloud_metadata_is_blocked_even_when_requested(
+        self, metadata_url: str, caplog: pytest.LogCaptureFixture
+    ) -> None:
         engine = _engine(allow_private_networks=True)
 
-        assert await engine.crawl(metadata_url, allow_escalation=False) is None
+        with caplog.at_level(logging.WARNING):
+            assert await engine.crawl(metadata_url, allow_escalation=False) is None
+
+        # The guard's own verdict, not a failed connection, ended the fetch.
+        assert f"SSRF blocked request: {metadata_url}" in caplog.text
+
+    async def test_a_redirect_to_cloud_metadata_is_never_followed(self, caplog: pytest.LogCaptureFixture) -> None:
+        engine = _engine(allow_private_networks=True)
+        metadata_url = "http://168.63.129.16/machine/"
+
+        with serve({"/start": redirect(metadata_url)}) as entry, caplog.at_level(logging.WARNING):
+            doc = await engine.crawl(entry.url("/start"), allow_escalation=False)
+
+        assert doc is None
+        assert entry.paths() == ["/start"]
+        assert f"SSRF blocked request: {metadata_url}" in caplog.text
 
     async def test_blocked_url_is_remembered_as_failed(self) -> None:
         engine = _engine(allow_private_networks=True)
