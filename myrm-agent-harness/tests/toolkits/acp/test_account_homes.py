@@ -11,8 +11,9 @@ from myrm_agent_harness.toolkits.acp.drivers import driver_for, known_backends
 from myrm_agent_harness.toolkits.acp.runtime._base import build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+from tests.toolkits.acp.host_paths import absolute
 
-_ROOT = Path("/vol/accounts/work")
+_ROOT = Path(absolute("vol", "accounts", "work"))
 
 # What each CLI honours to keep everything under one directory, and where in it the CLI then looks.
 _ISOLATED = {

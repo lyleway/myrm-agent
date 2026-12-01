@@ -14,6 +14,7 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
 - toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
+- toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure: a notification that no route of the client handles)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
 - toolkits.acp.runtime.acp.startup::StartRefusedError, launch_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
@@ -75,6 +76,7 @@ from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_to_ask_mod
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt
+from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions, OpenedSession
 from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, leave_transport
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
@@ -299,6 +301,7 @@ class AcpRuntime(BaseRuntime):
     async def _ensure_connection(self) -> None:
         """Spawn the external agent process and establish ACP connection."""
         require_acp_sdk()
+        quiet_vendor_notifications()
         await self._stop_agent()
 
         from acp import PROTOCOL_VERSION, spawn_agent_process

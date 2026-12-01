@@ -1,8 +1,8 @@
 """The contract of every known external agent: the one place its login, install, launch, transport and permission facts live.
 
-Login, status, launch, install and the settings screens each used to keep their own copy of what a CLI is
-(where its login is kept, which flags it takes, which package installs it). They all read ``DriverSpec`` now, so a
-fact changes in one place and an agent is added by one entry.
+Login, status, launch, install and the settings screens all read ``DriverSpec`` for what a CLI is (where its login
+is kept, which flags it takes, which package installs it), so a fact changes in one place and an agent is added by one
+entry.
 
 [INPUT]
 - toolkits.acp.drivers.spec::DriverSpec, PermissionFlags, Transport (POS: The shape of a known agent's contract)

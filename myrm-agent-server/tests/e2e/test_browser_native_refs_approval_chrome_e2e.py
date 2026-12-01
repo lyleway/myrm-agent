@@ -12,6 +12,9 @@ enough: the resumed run continues in the browser session it was parked in, so th
 A second card means the session was lost and the model started the task again. When the run has ended, no approval of
 the chat is left waiting for a decision.
 
+The second test reloads the page behind the card. The reloaded page has no memory of the turn it answers, and its chat
+state is not the state the turn was sent with, yet the resume must still land in the parked session.
+
 Formal run::
 
     ./myrm-dev test -m chrome_e2e \\
@@ -27,6 +30,7 @@ import re
 import sys
 import time
 import urllib.request
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -158,18 +162,33 @@ async def _card_on_screen(chat: McpChatSession) -> dict[str, object] | None:
     return card if isinstance(card, dict) and card.get("ready") is True else None
 
 
-async def _approve_cards_until_reply(chat: McpChatSession, chat_id: str, api_url: str, log: FlowLogger) -> tuple[list[str], str]:
+async def _reload_the_page(chat: McpChatSession) -> None:
+    """Reload the page as a user does: its stores start empty, so it no longer knows the turn it will answer."""
+    await chat.cdp("Page.reload", recv_timeout=120.0)
+    await chat.wait_shell_ready(timeout_sec=120.0, require_bridge=True)
+
+
+async def _approve_cards_until_reply(
+    chat: McpChatSession, chat_id: str, api_url: str, log: FlowLogger, *, reload_behind_the_card: bool
+) -> tuple[list[str], str]:
     """The target-element line of the approval card the turn parked behind (opened from its toast, answered with Approve), and the reply.
 
+    With ``reload_behind_the_card`` the page is reloaded the first time the card shows, and the card that comes back is the one answered.
     A second card fails the test at once: it means the resumed run lost the session its click was parked in.
     """
     cards: list[str] = []
+    reloaded = not reload_behind_the_card
     deadline = time.monotonic() + TURN_TIMEOUT_SEC
     while time.monotonic() < deadline:
         if (reply := await _finished_reply(chat_id, api_url)) is not None:
             return cards, reply
         card = await _card_on_screen(chat)
         if card is not None:
+            if not reloaded:
+                reloaded = True
+                log.emit("approval card on screen: reloading the page behind it")
+                await _reload_the_page(chat)
+                continue
             target = str(card.get("target") or "")
             assert not cards, (
                 f"a second approval card appeared ({target!r}) after the first ({cards[0]!r}) was approved: "
@@ -209,7 +228,9 @@ async def _wait_until_no_approval_waits(chat_id: str, api_url: str) -> None:
     assert not waiting, f"approval(s) {waiting} still wait for a decision {SETTLE_TIMEOUT_SEC:.0f}s after the approved run ended"
 
 
-async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger: E2EResourceLedger) -> str:
+async def run_native_refs_flow(
+    chat: McpChatSession, *, log: FlowLogger, ledger: E2EResourceLedger, reload_behind_the_card: bool = False
+) -> str:
     del ledger
     api_url = get_e2e_api_url()
     with BrowserRefLab() as lab:
@@ -228,7 +249,9 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
         log.emit(f"send_message chat_id={chat_id}")
         assert chat_id
 
-        cards, reply = await _approve_cards_until_reply(chat, chat_id, api_url, log)
+        cards, reply = await _approve_cards_until_reply(
+            chat, chat_id, api_url, log, reload_behind_the_card=reload_behind_the_card
+        )
         saved = [event.get("name") for event in lab.events_of("save")]
         removed = [event.get("row") for event in lab.events_of("remove")]
         print(f"E2E_PAGE_RECORD: saved={saved} removed={removed} cards={len(cards)} chat_id={chat_id}", flush=True)
@@ -246,6 +269,22 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
         return chat_id
 
 
+async def _run_node(ledger: E2EResourceLedger, *, reload_behind_the_card: bool) -> None:
+    if not wait_e2e_provider_ready():
+        pytest.fail("Provider not ready: configure the model in the WebUI or .env.test")
+    if not wait_e2e_cdp_ready(timeout_sec=45.0):
+        pytest.fail("E2E Chrome CDP not ready: run ./myrm-dev ready --chrome")
+
+    _pin_yolo_the_page_leaves_alone(get_e2e_api_url())
+    ensure_e2e_memory_disabled()
+    if not wait_e2e_backend_ready(timeout_sec=90.0):
+        pytest.fail("Backend not healthy before the native refs approval acceptance")
+
+    run_flow = partial(run_native_refs_flow, reload_behind_the_card=reload_behind_the_card)
+    chat_id = await run_browser_takeover_live_session(ledger=ledger, run_flow=run_flow)
+    assert chat_id
+
+
 @pytest.mark.chrome_e2e(
     execution_mode="PRIVATE",
     access_scope="NAMESPACE_WRITE",
@@ -259,15 +298,20 @@ async def run_native_refs_flow(chat: McpChatSession, *, log: FlowLogger, ledger:
 async def test_the_approval_card_names_the_native_ref_a_live_model_chose_and_approving_removes_that_row(
     e2e_resource_ledger: E2EResourceLedger,
 ) -> None:
-    if not wait_e2e_provider_ready():
-        pytest.fail("Provider not ready: configure the model in the WebUI or .env.test")
-    if not wait_e2e_cdp_ready(timeout_sec=45.0):
-        pytest.fail("E2E Chrome CDP not ready: run ./myrm-dev ready --chrome")
+    await _run_node(e2e_resource_ledger, reload_behind_the_card=False)
 
-    _pin_yolo_the_page_leaves_alone(get_e2e_api_url())
-    ensure_e2e_memory_disabled()
-    if not wait_e2e_backend_ready(timeout_sec=90.0):
-        pytest.fail("Backend not healthy before the native refs approval acceptance")
 
-    chat_id = await run_browser_takeover_live_session(ledger=e2e_resource_ledger, run_flow=run_native_refs_flow)
-    assert chat_id
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.asyncio
+@pytest.mark.timeout(600)
+async def test_approving_after_a_page_reload_still_removes_that_row_with_one_approval(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    await _run_node(e2e_resource_ledger, reload_behind_the_card=True)

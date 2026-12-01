@@ -1,8 +1,8 @@
 """Running a real ``codex app-server`` against a scripted model the way the server runs it: through a ``RuntimePool``.
 
 Codex finds its model API in its own ``config.toml`` (under an isolated ``CODEX_HOME``), so no login, no network and no
-billed model are involved. The agent is registered as a CLI, the way every config stored before the move to the app
-server says, which the pool then runs over the transport the agent's contract names.
+billed model are involved. The agent is registered with the type ``cli``, which the pool runs over the transport the
+agent's contract names (the app server).
 """
 
 from __future__ import annotations

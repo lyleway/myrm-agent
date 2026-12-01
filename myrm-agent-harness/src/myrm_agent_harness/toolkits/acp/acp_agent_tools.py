@@ -351,7 +351,10 @@ async def _run_turn_and_collect(
                         message = getattr(error_data, "message", None)
                         logger.warning("acp_delegate_event_error agent=%s msg=%s", agent_name, message)
                         exc = RuntimeError(message)
-                        exc.retryable = getattr(error_data, "retryable", False)  # type: ignore[attr-defined]
+                        # A turn that timed out used its whole budget: running it again would use the budget a second
+                        # time and hand the agent the same task twice.
+                        retryable = getattr(error_data, "retryable", False) and code is not AcpErrorCode.TIMEOUT
+                        exc.retryable = retryable  # type: ignore[attr-defined]
                         raise exc
             elif event.type == RuntimeEventType.DONE:
                 stop = StopReason.of(event.data.get("stop_reason"))

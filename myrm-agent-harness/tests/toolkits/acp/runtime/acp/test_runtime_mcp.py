@@ -24,10 +24,11 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp.host_paths import absolute
 
 from ._fakes import MemorySessionStore, make_pool
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 _FS = StdioMcpServer(name="fs", command="mcp-fs", args=["--ro"], env={"FOO": "bar"})
 _MEMORY = HttpMcpServer(name="memory", url="http://127.0.0.1:9/mcp", headers={"Authorization": "Bearer t0ken"})
 _SERVERS = [_FS]

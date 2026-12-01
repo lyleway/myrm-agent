@@ -48,7 +48,7 @@ def scripted_pool(
     account_home: Path | None = None,
     extra_env: Mapping[str, str] | None = None,
 ) -> RuntimePool:
-    """A pool with the agent registered the way every config stored before the move to ACP says: as a CLI.
+    """A pool with the agent registered with the type ``cli``, which the pool runs over the transport its contract names.
 
     ``account_home`` runs it as the account whose home that is; ``home`` stays what the process calls its own.
     ``extra_env`` is added to the agent's environment.

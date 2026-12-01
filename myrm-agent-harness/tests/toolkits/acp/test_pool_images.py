@@ -17,8 +17,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp.host_paths import absolute
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 def _pool_with_backend(supports_images: bool, captured: list[list[str] | None]) -> RuntimePool:
