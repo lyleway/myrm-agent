@@ -130,7 +130,7 @@ class RouterCommandsApprovalMixin:
 
         An always-answer from a group chat (``is_group_chat``) is taken as ``allow_once``: a standing approval would
         be saved under the answering member's account and ridden by every later request of that account, in and
-        outside this group. The card says the approval was not saved, and the downgrade is logged.
+        outside this group. The chat says the approval was not saved, and the downgrade is logged.
         """
         chat_id = msg.chat_id or msg.sender_id
         session_key = routing_state_key(msg.channel, chat_id, msg.thread_id)
@@ -177,10 +177,13 @@ class RouterCommandsApprovalMixin:
             # The wait ended while the decision was being checked (the timeout resumed the run, or /stop ended it).
             await _reply_text(self._bus, msg, chat_id, "approval_already_handled")
             return
-        if answered.card_message_id:
-            await self._bus.edit_channel_message(msg.channel, chat_id, answered.card_message_id, status_msg)
-
+        shown = bool(answered.card_message_id) and await self._bus.edit_channel_message(
+            msg.channel, chat_id, answered.card_message_id, status_msg
+        )
         self._gate.submit(answer_resume_message(msg, resume_value, answered))
+        if effective != decision and not shown:
+            # No card carries the note, so it goes to the chat; after the resume, so a failed send cannot strand the run.
+            await _reply_text(self._bus, msg, chat_id, "approval_always_group_note")
 
     async def _handle_action_button_approval(
         self: RouterCommandsHost,

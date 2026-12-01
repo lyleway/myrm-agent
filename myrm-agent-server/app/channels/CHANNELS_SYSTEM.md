@@ -290,7 +290,7 @@ Agent，只记一条 INFO 日志、不回复，审批保持待答，所以群里
 `_handle_approval_command` 在 `set_approval_user_id`
 绑定下游用户身份后，把 `allowAlways` 透传给 harness，触发
 `add_to_allowlist_if_needed` 完成永久允许。永久允许记在作答成员的账号上，之后该账号的每条同类请求都直接放行，在群里和群外都一样；群聊是混合信任的场合（其他成员的消息会作为上下文进入 Agent），所以只有私聊作答才保存：
-按上面的规则判为群聊时（`is_group_chat`：请求或回答任一方说是群聊），文字回答、反应、批量里的永久允许一律按「允许一次」处理（`without_standing_grant`），请求照常被批准，审批卡在状态行下注明没有保存（`approval_always_group_note`），并记一条 WARNING 日志；群聊里提出的请求不会因为回答被标成私聊而被保存。审批提示里的反应提示同理：私聊三档齐全（`approval_reaction_hint`），群聊的不含 ♾️（`approval_reaction_hint_group`），两条都是目录消息、随聊天语言。按钮只有批准与拒绝，不带永久允许。
+按上面的规则判为群聊时（`is_group_chat`：请求或回答任一方说是群聊），文字回答、反应、批量里的永久允许一律按「允许一次」处理（`without_standing_grant`），请求照常被批准，审批卡在状态行下注明没有保存（`approval_always_group_note`；渠道没有返回卡片 id 或平台没有应用编辑时，同一句作为对该回答的回复发出），并记一条 WARNING 日志；群聊里提出的请求不会因为回答被标成私聊而被保存。审批提示里的反应提示同理：私聊三档齐全（`approval_reaction_hint`），群聊的不含 ♾️（`approval_reaction_hint_group`），两条都是目录消息、随聊天语言。按钮只有批准与拒绝，不带永久允许。
 
 **审批按钮（ActionButton）**：审批请求以 `approval:{approve|deny}:{record_id}` 按钮发往 IM。
 目前只有 Telegram 入站解析器会把点击转成 `callback_prefix="act"` 的消息并交给

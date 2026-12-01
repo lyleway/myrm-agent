@@ -90,8 +90,8 @@ A standing approval (`allow_always`) is saved under the answering member's accou
 request of that account rides it, in this group and outside it. A group is a mixed-trust surface (other members'
 messages reach the agent as context), so only a direct chat may save one. When `is_group_chat(msg, asked)` holds,
 `without_standing_grant` turns every `allow_always` of the answer (a typed word, a reaction, an item of a batch)
-into `allow_once`: the request is approved once, the card says below its status line that nothing was saved
-(`approval_always_group_note`), and the downgrade is logged at WARNING. The chat-kind rule above decides it: a
+into `allow_once`: the request is approved once and the chat says nothing was saved (`approval_always_group_note`:
+on the card, else as a reply), and the downgrade is logged at WARNING. The chat-kind rule above decides it: a
 request asked in a group stays a group request when its answer reaches the router flagged as a DM. A button carries
 no standing approval (approve and deny only). The reaction hint on the approval prompt follows the same rule: a
 direct chat's hint offers all three tiers (`approval_reaction_hint`), a group's leaves out ♾️

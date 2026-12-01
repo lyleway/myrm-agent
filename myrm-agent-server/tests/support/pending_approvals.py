@@ -122,10 +122,15 @@ CARD_ID = "card-1"
 _message_ids = itertools.count(1)
 
 
-def router_waiting_on(asked_by: str = "alice", *, group: bool = True) -> tuple[AgentRouter, MagicMock]:
-    """A real router whose chat ``c1`` waits on an approval that ``asked_by`` asked, as a finished turn leaves it."""
+def router_waiting_on(
+    asked_by: str = "alice", *, group: bool = True, card_message_id: str = CARD_ID
+) -> tuple[AgentRouter, MagicMock]:
+    """A real router whose chat ``c1`` waits on an approval that ``asked_by`` asked, as a finished turn leaves it.
+
+    ``card_message_id`` is the id of the approval card, ``""`` for a channel that returned none.
+    """
     router, bus = router_with_agent(record_resumes=True)
-    asked = asked_in(sender_id=asked_by, user_id=asked_by, is_group=group, card_message_id=CARD_ID)
+    asked = asked_in(sender_id=asked_by, user_id=asked_by, is_group=group, card_message_id=card_message_id)
     router._pending_approvals.register(CHAT_KEY, asked, None)
     router._active_tasks[CHAT_KEY] = finished_turn(asked_by)
     return router, bus
