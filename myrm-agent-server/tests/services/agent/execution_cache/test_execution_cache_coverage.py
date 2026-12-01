@@ -345,32 +345,7 @@ async def test_finalize_pooled_swallows_release_errors() -> None:
             extra_context={"execution_mode": ExecutionMode.POOLED},
         )
 
+    # A failing write-back must not keep the run's end from being marked, nor the wrapper from letting go.
+    cache_mock.return_value.refresh_unit.assert_awaited_once()
+    cache_mock.return_value.release.assert_awaited_once()
     assert wrapper.agent is None
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("parked", [True, False])
-async def test_finalize_pooled_tells_the_release_whether_the_turn_ended_at_an_interrupt(parked: bool) -> None:
-    wrapper = GeneralAgent(
-        model_cfg=ModelConfig(model="m", api_key="k", base_url="http://x"),
-        mcp_config=None,
-        chat_id="c3",
-        agent_id="a3",
-    )
-    wrapper.agent = MagicMock()
-
-    with (
-        patch.object(wrapper, "release_pooled_session", AsyncMock()),
-        patch("app.services.agent.execution_cache.session_lifecycle.get_execution_cache") as cache_mock,
-    ):
-        cache_mock.return_value.refresh_unit = AsyncMock()
-        cache_mock.return_value.release = AsyncMock()
-        await finalize_agent_session(
-            wrapper,
-            chat_id="c3",
-            agent_id="a3",
-            extra_context={"execution_mode": ExecutionMode.POOLED},
-            parked=parked,
-        )
-
-    cache_mock.return_value.release.assert_awaited_once_with("c3:a3", parked=parked)
