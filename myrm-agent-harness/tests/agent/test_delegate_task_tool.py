@@ -989,7 +989,7 @@ class TestPayloadDeadlock:
         assert first["success"] is True
         assert repeated["success"] is False
         assert "Safety interception" in repeated["error"]
-        assert repeated["task_id"] == "deadlock-prevented"
+        assert repeated["task_id"] == "repeat-prevented"
         parent._spawn_child.assert_awaited_once()
 
 

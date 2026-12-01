@@ -11,9 +11,10 @@
 - runtime.events.system_events::SubagentLifecycleData, to_json_object
 
 [OUTPUT]
-- SubagentSpawnMixin: Mixin providing _run_subagent, _run_subagent_core,
-  spawn_child (SSOT read-only capability floor), the per-manager approval_journal and awaited_children,
-  and _should_wake_parent (the one test of whether a settled child restarts its parent)
+- SubagentSpawnMixin: Mixin providing _run_in_slot (a child holds one of the manager's concurrency slots while it
+  runs; the rest queue), _run_subagent, _run_subagent_core, spawn_child (SSOT read-only capability floor; the wait for
+  a child's result times its run, not its time queued for a slot), the per-manager approval_journal and
+  awaited_children, and _should_wake_parent (the one test of whether a settled child restarts its parent)
 
 [POS]
 Spawn and execution lifecycle for SubagentManager.
@@ -25,9 +26,9 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
-from functools import cached_property
+from functools import cached_property, partial
 from typing import TYPE_CHECKING
 
 from langchain_core.tools import BaseTool
@@ -139,48 +140,59 @@ class SubagentSpawnMixin:
         parent_progress_sink: ToolProgressSink | None = None,
         complexity_tier: str | None = None,
     ) -> SubAgentResult:
+        inner_coro = self._run_subagent_core(
+            task_id,
+            agent_type,
+            task_description,
+            config,
+            context,
+            tool_registry_getter,
+            trace_id,
+            steering_token,
+            cancel_token=cancel_token,
+            resume_command=resume_command,
+            parent_progress_sink=parent_progress_sink,
+            complexity_tier=complexity_tier,
+        )
+        if config.timeout_seconds is None:
+            return await inner_coro
+        hard_timeout = config.timeout_seconds * _HARD_TIMEOUT_MULTIPLIER
+        try:
+            async with asyncio.timeout(hard_timeout) as deadline:
+                result = await inner_coro
+            # The executor answers the deadline's cancellation with a CANCELLED result instead of raising,
+            # so only a CANCELLED result under an expired deadline is a timeout; any other result is kept.
+            if not (deadline.expired() and result.status is SubAgentStatus.CANCELLED):
+                return result
+        except TimeoutError:
+            pass
+        logger.warning(
+            "[subagent:%s] Hard timeout after %ss (config timeout=%ss)",
+            task_id,
+            hard_timeout,
+            config.timeout_seconds,
+        )
+        return SubAgentResult(
+            success=False,
+            task_id=task_id,
+            agent_type=agent_type,
+            error=f"Hard timeout after {hard_timeout}s",
+            completed_at=time.time(),
+            status=SubAgentStatus.TIMED_OUT,
+            trace_id=trace_id,
+        )
+
+    async def _run_in_slot(
+        self, started: asyncio.Future[None], run: Callable[[], Awaitable[SubAgentResult]]
+    ) -> SubAgentResult:
+        """Run a child once it holds a concurrency slot; ``started`` resolves at that moment.
+
+        Children past the concurrency queue here, so the hard timeout inside ``run`` and the wait of a caller
+        (``spawn_child``) time the child's run, never its place in the queue.
+        """
         async with self._semaphore:
-            inner_coro = self._run_subagent_core(
-                task_id,
-                agent_type,
-                task_description,
-                config,
-                context,
-                tool_registry_getter,
-                trace_id,
-                steering_token,
-                cancel_token=cancel_token,
-                resume_command=resume_command,
-                parent_progress_sink=parent_progress_sink,
-                complexity_tier=complexity_tier,
-            )
-            if config.timeout_seconds is None:
-                return await inner_coro
-            hard_timeout = config.timeout_seconds * _HARD_TIMEOUT_MULTIPLIER
-            try:
-                async with asyncio.timeout(hard_timeout) as deadline:
-                    result = await inner_coro
-                # The executor answers the deadline's cancellation with a CANCELLED result instead of raising,
-                # so only a CANCELLED result under an expired deadline is a timeout; any other result is kept.
-                if not (deadline.expired() and result.status is SubAgentStatus.CANCELLED):
-                    return result
-            except TimeoutError:
-                pass
-            logger.warning(
-                "[subagent:%s] Hard timeout after %ss (config timeout=%ss)",
-                task_id,
-                hard_timeout,
-                config.timeout_seconds,
-            )
-            return SubAgentResult(
-                success=False,
-                task_id=task_id,
-                agent_type=agent_type,
-                error=f"Hard timeout after {hard_timeout}s",
-                completed_at=time.time(),
-                status=SubAgentStatus.TIMED_OUT,
-                trace_id=trace_id,
-            )
+            started.set_result(None)
+            return await run()
 
     async def _run_subagent_core(
         self,
@@ -298,22 +310,27 @@ class SubagentSpawnMixin:
         ACTIVE_SUBAGENTS[task_id] = self  # type: ignore[assignment]
         parent_progress_sink = get_tool_progress_sink()
 
+        started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         # The task copies the context at creation, so the floor must be bound here for a detached child to keep it.
         with capability_scope(readonly_floor) if readonly_floor is not None else nullcontext():
             task = asyncio.create_task(
-                self._run_subagent(
-                    task_id=task_id,
-                    agent_type=agent_type,
-                    task_description=task_description,
-                    config=config,
-                    context=context,
-                    tool_registry_getter=tool_registry_getter,
-                    trace_id=trace_id,
-                    steering_token=steering_token,
-                    cancel_token=cancel_token,
-                    resume_command=resume_command,
-                    parent_progress_sink=parent_progress_sink,
-                    complexity_tier=complexity_tier,
+                self._run_in_slot(
+                    started,
+                    partial(
+                        self._run_subagent,
+                        task_id=task_id,
+                        agent_type=agent_type,
+                        task_description=task_description,
+                        config=config,
+                        context=context,
+                        tool_registry_getter=tool_registry_getter,
+                        trace_id=trace_id,
+                        steering_token=steering_token,
+                        cancel_token=cancel_token,
+                        resume_command=resume_command,
+                        parent_progress_sink=parent_progress_sink,
+                        complexity_tier=complexity_tier,
+                    ),
                 )
             )
         self._children[task_id] = task
@@ -375,10 +392,10 @@ class SubagentSpawnMixin:
         if wait:
             # Held until this caller resumes: a child that settles meanwhile hands its result here, not to a wakeup.
             with self.awaited_children.held((task_id,)):
-                done, _pending = await asyncio.wait(
-                    {task},
-                    timeout=config.timeout_seconds,
-                )
+                # The timeout bounds the child's run, so it starts once the child holds a concurrency slot.
+                slot_or_end: set[asyncio.Future[SubAgentResult] | asyncio.Future[None]] = {task, started}
+                await asyncio.wait(slot_or_end, return_when=asyncio.FIRST_COMPLETED)
+                done, _pending = await asyncio.wait({task}, timeout=config.timeout_seconds)
             if done:
                 result = task.result()
                 if isinstance(result, SubAgentResult) and internal:

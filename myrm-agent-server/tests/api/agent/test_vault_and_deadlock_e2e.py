@@ -100,7 +100,7 @@ class TestVaultAndDeadlock:
                     # 检查是不是拦截了
                     if data.get("type") == "error" or data.get("type") == "tasks_steps":
                         text_val = str(data)
-                        if "死循环委派" in text_val or "deadlock-prevented" in text_val:
+                        if "死循环委派" in text_val or "repeat-prevented" in text_val:
                             deadlock_prevented = True
                             print("\n✅ 成功捕获到死锁拦截事件！")
                             break

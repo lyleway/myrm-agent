@@ -10,6 +10,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent.base_agent import BaseAgent
+from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.builder import (
     build_parent_delegatable_toolkit,
     filter_tools,
@@ -104,8 +105,8 @@ def test_get_capacity_snapshot_initial_state() -> None:
 
     snap = manager.get_capacity_snapshot()
     assert snap.active_children == 0
-    assert snap.max_children == 5
-    assert snap.remaining_slots == 5
+    assert snap.max_children == DEFAULT_MAX_CHILDREN_PER_AGENT
+    assert snap.remaining_slots == DEFAULT_MAX_CHILDREN_PER_AGENT
     assert snap.spawned_descendants == 0
     assert snap.max_descendants == 20
     assert snap.remaining_descendants == 20
@@ -3513,7 +3514,7 @@ class TestCapacitySnapshotAfterSpawns:
 
         snap = manager.get_capacity_snapshot()
         assert snap.active_children == 3
-        assert snap.remaining_slots == 2  # max_children=5, 3 active
+        assert snap.remaining_slots == DEFAULT_MAX_CHILDREN_PER_AGENT - 3
 
     def test_snapshot_tracks_descendants(self) -> None:
         """get_capacity_snapshot reflects spawned_descendants from budget state."""
