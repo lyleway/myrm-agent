@@ -1,12 +1,14 @@
-"""Approval authority: who may answer a chat's open approval request, and when the chat counts as a group.
+"""Approval authority: who may answer a chat's open request, when the chat is a group, and what a group's answer saves.
 
 [INPUT]
+- channels.routing.commands.parsers::ApprovalDecision, DenyWithReason (POS: the decisions an approval answer parses to.)
 - channels.routing.pending_approvals::PendingApproval (POS: one open approval request of a chat; the message of the turn that asked says who asked.)
 - channels.types::InboundMessage (POS: channel message types.)
 
 [OUTPUT]
 - is_group_chat: whether the chat of an answer counts as a group
 - may_decide: whether the sender of an answer may take the chat's open request
+- without_standing_grant: an answer with every standing approval taken as a one-time approval
 - log_refusal: the log record of an answer that was not taken
 
 [POS]
@@ -22,6 +24,8 @@ import logging
 
 from app.channels.routing.pending_approvals import PendingApproval
 from app.channels.types import InboundMessage
+
+from ..parsers import ApprovalDecision, DenyWithReason
 
 logger = logging.getLogger("app.channels.routing.router")
 
@@ -44,6 +48,23 @@ def may_decide(msg: InboundMessage, asked: PendingApproval) -> bool:
     if not is_group_chat(msg, asked):
         return True
     return bool(msg.sender_id) and msg.sender_id == asked.message.sender_id
+
+
+def without_standing_grant(
+    decision: ApprovalDecision | DenyWithReason | list[ApprovalDecision],
+) -> ApprovalDecision | DenyWithReason | list[ApprovalDecision]:
+    """``decision`` with every standing approval (``allow_always``) taken as a one-time approval (``allow_once``).
+
+    A standing approval is saved under the answering member's account, and every later request of that account rides
+    it, in this chat and outside it. A group is a mixed-trust surface (other members' messages reach the agent as
+    context), so only a direct chat may save one. The answer is still taken: it approves this request once, which is
+    what the member was deciding on. A new value is returned; the parsed answer is left as it was.
+    """
+    if decision == "allow_always":
+        return "allow_once"
+    if isinstance(decision, list):
+        return ["allow_once" if d == "allow_always" else d for d in decision]
+    return decision
 
 
 def log_refusal(msg: InboundMessage, requester_id: str | None) -> None:

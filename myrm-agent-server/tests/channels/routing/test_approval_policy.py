@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.channels.routing.commands.router_commands.approval_policy import is_group_chat
+from app.channels.routing.commands import ApprovalDecision, DenyWithReason
+from app.channels.routing.commands.router_commands.approval_policy import is_group_chat, without_standing_grant
 from app.channels.types import InboundMessage
 from tests.support.pending_approvals import asked_in
 
@@ -34,3 +35,28 @@ def test_the_chat_counts_as_a_group_when_the_request_or_the_answer_says_so(
 @pytest.mark.parametrize("group", [True, False])
 def test_a_chat_that_waits_on_no_request_counts_as_the_answer_says(group: bool) -> None:
     assert is_group_chat(_answer(group=group), None) is group
+
+
+@pytest.mark.parametrize(
+    ("decision", "expected"),
+    [
+        pytest.param("allow_always", "allow_once", id="always"),
+        pytest.param("allow_once", "allow_once", id="once"),
+        pytest.param("deny", "deny", id="deny"),
+    ],
+)
+def test_only_an_always_answer_loses_its_standing(decision: ApprovalDecision, expected: ApprovalDecision) -> None:
+    assert without_standing_grant(decision) == expected
+
+
+def test_a_batch_loses_the_standing_of_its_always_items_only() -> None:
+    batch: list[ApprovalDecision] = ["allow_once", "allow_always", "deny", "allow_always"]
+
+    assert without_standing_grant(batch) == ["allow_once", "allow_once", "deny", "allow_once"]
+    assert batch[1] == "allow_always", "the answer as parsed is left as it was"
+
+
+def test_a_denial_with_a_reason_is_left_as_it_is() -> None:
+    denial = DenyWithReason(reason="not now")
+
+    assert without_standing_grant(denial) is denial
