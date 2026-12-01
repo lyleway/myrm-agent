@@ -131,6 +131,7 @@ jobs:
           tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py
           tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
           tests/toolkits/acp/runtime/acp/test_real_acp_history.py
           tests/toolkits/acp/runtime/acp/test_real_acp_sessions.py
@@ -268,6 +269,7 @@ jobs:
           tests/toolkits/acp/runtime/acp/test_real_acp_handshake.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_mode.py
           tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py
+          tests/toolkits/acp/runtime/acp/test_real_acp_stop_before_session.py
           tests/toolkits/acp/runtime/acp/test_real_acp_session_continuity.py
           tests/toolkits/acp/runtime/acp/test_real_acp_history.py
           tests/toolkits/acp/runtime/acp/test_real_acp_sessions.py
