@@ -35,7 +35,7 @@ Server memory adapter 会将其追加为 `shared:<context_id>` recall namespace�
 | 文件 | 地位 | 职责| I/O/P |
 |------|------|------|-------|
 | `agent.py` | ✅ 核心 | GeneralAgent 门面：初始化与流式执行入口；持有本回合的凭证轨道 `credential_track`，技能后端据此判定集成技能可用性；资源释放继承自 `lifecycle.py` | ✅ |
-| `lifecycle.py` | ✅ 核心 | GeneralAgent 资源生命周期 mixin：`release_pooled_session()` 释放 per-turn 资源但不关闭池化 SkillAgent/Browser；`close()` 全量 teardown（浏览器、执行器、harness SkillAgent、自建 runtime pool）；会话录屏信息采集；每一步释放各自受保护，单步失败只记日志、不阻断后续步骤（上下文文件清理失败仍会关闭执行器） | ✅ |
+| `lifecycle.py` | ✅ 核心 | GeneralAgent 资源生命周期 mixin：`release_pooled_session()` 释放 per-turn 资源（外部 Agent 运行时池）但不关闭池化 SkillAgent/Browser；`close()` 全量 teardown（浏览器、执行器、harness SkillAgent、自建 runtime pool）；会话录屏信息采集；每一步释放各自受保护，单步失败只记日志、不阻断后续步骤；聊天的上下文文件归聊天、不归恰好跑它的 agent（后续回合要从中还原），两条释放路径都不删，由 harness 保留期清理扫除 | ✅ |
 | `mount_resolver.py` | ✅ 核心 | 渠道与 Profile 工具物理挂载解析器（`resolve_agent_mount`）：对齐 IM 渠道安全边界，剥离 Browser/Desktop 物理实例化与桌面控制提示词，根除 Token 浪费与工具幻觉被拒。 | ✅ |
 | `factory/` | ✅ 核心 | Agent 实例组装包：`builder.py` 编排（LLM → 技能 → 工具 → 沙箱 → 中间件 → 提示词 → create_skill_agent），`llms.py`/`skills.py`/`runtime.py`/`middlewares.py`/`prompt.py` 分阶段实现，`support.py` 放工具/Kanban/回调构造；详见 [factory/_ARCH.md](factory/_ARCH.md) |
 | `active_tool_groups.py` | ✅ 核心 | GeneralAgent enable 标志 → harness `TOOL_GROUP_MAP` 组名列表（技能显隐 + `AgentRuntimeSpec.tool_groups`）。 | ❌ |

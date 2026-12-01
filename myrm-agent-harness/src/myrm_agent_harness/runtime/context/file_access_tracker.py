@@ -343,29 +343,6 @@ class FileAccessTracker:
 
         return "unknown"
 
-    async def delete_session_records(self, session_id: str) -> int:
-        """Delete all access records for a session.
-
-        Args:
-            session_id: Session identifier
-
-        Returns:
-            Number of records deleted
-        """
-        await self._ensure_initialized()
-
-        try:
-            async with connect_async(self._db_path) as db:
-                cursor = await db.execute(
-                    "DELETE FROM file_access WHERE session_id = ?",
-                    (session_id,),
-                )
-                await db.commit()
-                return cursor.rowcount
-        except Exception as exc:
-            logger.warning(f"Failed to delete session records for {session_id}: {exc}")
-            return 0
-
 
 _tracker_db_path: str | None = None
 

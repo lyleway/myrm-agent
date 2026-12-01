@@ -3897,7 +3897,7 @@
     "folding": {
       "showMore": "展开中间 {count} 个步骤",
       "showLess": "收起中间步骤",
-      "stepSummary": "已完成 {completed}/{total} 个步骤"
+      "stepSummary": "共 {total} 个步骤"
     },
     "viewDetailTooltip": "查看执行详情与入参数据",
     "evictedOutput": {

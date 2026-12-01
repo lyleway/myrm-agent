@@ -70,7 +70,7 @@ export function StepTreeList({ roots, showAll, onShowAllChange, ctx }: StepTreeL
             {t('folding.showMore', { count: folded.length })}
           </span>
           <Badge variant="outline" className="text-[10px] font-mono h-5 px-2 bg-background/50 border-border/40">
-            {t('folding.stepSummary', { completed: folded.length, total: roots.length })}
+            {t('folding.stepSummary', { total: roots.length })}
           </Badge>
         </button>
       </div>

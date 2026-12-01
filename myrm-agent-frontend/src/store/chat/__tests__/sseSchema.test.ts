@@ -60,4 +60,31 @@ describe('sse schema', () => {
   it('isKnownSseEventType covers harness pass-through without alias', () => {
     expect(isKnownSseEventType('tool_approval_request')).toBe(true);
   });
+
+  it('accepts the frames the server stream layer emits itself, the first of which has no messageId', () => {
+    const started = parseSseEnvelope({ type: 'progress', data: { status: 'started', progress_pct: 5 } });
+    expect(started?.type).toBe(AgentEventType.PROGRESS);
+
+    const privacy = parseSseEnvelope({
+      type: 'privacy_ladder_blocked',
+      messageId: 'm1',
+      level: 'L3',
+      violation_type: 'path',
+      reason: 'blocked',
+      target_path: '/tmp/a',
+    });
+    expect(privacy?.type).toBe(AgentEventType.PRIVACY_LADDER_BLOCKED);
+
+    const gate = parseSseEnvelope({
+      type: 'missing_semantics_blocked',
+      messageId: 'm1',
+      error_code: 'ERR_MISSING_SANDBOX',
+      category: 'sandbox',
+      policy: 'fail_closed',
+      message: 'The sandbox is unavailable.',
+      remediation_hint: '',
+      detail: null,
+    });
+    expect(gate?.type).toBe(AgentEventType.MISSING_SEMANTICS_BLOCKED);
+  });
 });

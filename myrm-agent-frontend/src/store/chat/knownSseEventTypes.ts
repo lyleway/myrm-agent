@@ -6,7 +6,7 @@
  * KNOWN_SSE_EVENT_TYPE_VALUES, normalizeSseEventType, HARNESS_SSE_EVENT_ALIASES
  *
  * [POS]
- * 允许进入 reducer 的 SSE type 白名单；与 harness AgentEventType StrEnum 对齐。
+ * 允许进入 reducer 的 SSE type 白名单；与 harness AgentEventType StrEnum 对齐，并包含服务端流层自己拼的帧（登记在前端 AgentEventType）。
  */
 
 import { AgentEventType } from './types';

@@ -1,9 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isUrl,
   isValidExternalUrl,
   isValidPublicIngressBaseUrl,
   normalizePublicIngressBaseUrl,
 } from '../urlUtils';
+
+describe('isUrl', () => {
+  it('accepts http and https URLs', () => {
+    expect(isUrl('https://example.com/a?b=1')).toBe(true);
+    expect(isUrl('http://localhost:3000')).toBe(true);
+  });
+
+  it.each([
+    "javascript:alert('https://example.com')",
+    'data:text/html,https://example.com',
+    'file:///tmp/a.txt?from=https://example.com',
+  ])('rejects the non-web scheme in %s even though it mentions a web URL', (text) => {
+    expect(isUrl(text)).toBe(false);
+  });
+
+  it.each(['see https://example.com', 'www.example.com', 'plain words', ''])(
+    'rejects %j, which is not a URL on its own',
+    (text) => {
+      expect(isUrl(text)).toBe(false);
+    },
+  );
+});
 
 describe('isValidExternalUrl', () => {
   it('should accept standard http and https URLs', () => {

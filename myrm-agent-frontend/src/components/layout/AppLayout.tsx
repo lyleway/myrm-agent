@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type CSSProperties } from 'react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils/classnameUtils';
 import useAuthStore from '@/store/useAuthStore';
@@ -106,6 +106,8 @@ function AppLayout({ children, configReadinessDegraded = false, onRetryConfigRea
   const { crashLoopActive, errorMessage: crashError, dismiss: dismissCrashLoop } = useCrashLoopGuard();
 
   const frame = pageFrame(layout);
+  // The chat's composer floats over the viewport, so it reads the page's left padding from here to stay centred under the page's column.
+  const mainStyle = { paddingLeft: layout.paddingLeft, '--main-padding-left': layout.paddingLeft } as CSSProperties;
 
   return (
     <>
@@ -179,7 +181,7 @@ function AppLayout({ children, configReadinessDegraded = false, onRetryConfigRea
           !layout.isSidebarDragging && 'transition-all duration-300 ease-in-out',
           frame.main,
         )}
-        style={{ paddingLeft: layout.paddingLeft }}
+        style={mainStyle}
       >
         <div className={frame.content}>
           <LocalBackendUnavailableBanner />

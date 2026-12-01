@@ -378,7 +378,7 @@ class ContextMetrics:
         """Record context cleanup operation.
 
         Args:
-            cleanup_type: Type of cleanup ('session', 'orphan')
+            cleanup_type: Type of cleanup (the orphan sweep reports 'orphan')
             files_removed: Number of files removed
         """
         self.cleanup_count[cleanup_type] += 1
@@ -562,7 +562,7 @@ def record_cleanup(cleanup_type: str, files_removed: int) -> None:
     """Record context cleanup operation.
 
     Args:
-        cleanup_type: Type of cleanup ('session', 'orphan')
+        cleanup_type: Type of cleanup (the orphan sweep reports 'orphan')
         files_removed: Number of files removed
     """
     metrics = get_context_metrics()
