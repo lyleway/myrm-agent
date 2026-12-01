@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,8 @@ _GIF89 = b"GIF89a" + b"\x00" * 8
 _WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 "
 _WAV = b"RIFF\x24\x00\x00\x00WAVEfmt "
 _LOGGER = "myrm_agent_harness.toolkits.acp.runtime.image_blocks"
+# What opening a directory as a file raises: Windows refuses it as a permission, POSIX names it.
+_OPENING_A_DIRECTORY = "PermissionError" if sys.platform == "win32" else "IsADirectoryError"
 
 
 class TestFormats:
@@ -123,7 +126,7 @@ class TestLoadImageBlocks:
         assert blocks == []
         assert [record.getMessage() for record in caplog.records] == [
             "image_skipped reason=unreadable error=FileNotFoundError",
-            "image_skipped reason=unreadable error=IsADirectoryError",
+            f"image_skipped reason=unreadable error={_OPENING_A_DIRECTORY}",
         ]
         assert "secret-user" not in caplog.text
 

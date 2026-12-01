@@ -23,9 +23,10 @@ from myrm_agent_harness.toolkits.acp.types import (
     mcp_not_attached_event,
     roots_not_attached_event,
 )
+from tests.toolkits.acp.host_paths import absolute
 
 _TOOLS = "myrm_agent_harness.toolkits.acp.acp_agent_tools"
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 def _pool(command: str, *, max_turns: int = 25, name: str = "agent") -> MagicMock:

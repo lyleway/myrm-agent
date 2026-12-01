@@ -56,6 +56,10 @@ export interface ExternalAgentAuthStatus {
   subscriptionLoginAllowed: boolean;
   /** False where the deployment does not run this agent at all (a hosted deployment), however it would be signed in. */
   availableInDeployment: boolean;
+  /** False where the server cannot install the agent for the user (Windows): the user installs it with `installCommand`. */
+  managedInstall: boolean;
+  /** The command that installs the agent's CLI by hand. */
+  installCommand: string;
 }
 
 /** One frame of an install's progress; `success` or `error` ends it. */

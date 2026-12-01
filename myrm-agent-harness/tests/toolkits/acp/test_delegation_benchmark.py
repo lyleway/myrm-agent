@@ -50,8 +50,10 @@ def test_every_metric_is_reported_with_its_sample_count(report: dict[str, object
         "warm_turn": 3,
         "approval_round_trip": 3,
     }
-    for summary in metrics.values():
-        assert 0 < summary["min_ms"] <= summary["median_ms"] <= summary["p95_ms"] <= summary["max_ms"]
+    for name, summary in metrics.items():
+        # The process clock ticks about every 16 ms on Windows, so a cold turn cheaper than a tick costs it nothing.
+        assert (0 if name == "cold_turn_host_cpu" else 1e-9) <= summary["min_ms"], name
+        assert summary["min_ms"] <= summary["median_ms"] <= summary["p95_ms"] <= summary["max_ms"], name
 
 
 def test_a_warm_turn_costs_less_than_starting_the_agent(report: dict[str, object]) -> None:

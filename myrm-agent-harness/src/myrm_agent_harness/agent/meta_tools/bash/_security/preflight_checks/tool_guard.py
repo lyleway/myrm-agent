@@ -2,6 +2,7 @@
 
 [INPUT]
 - toolkits.code_execution.security.shell_command_readings::command_readings (POS: The texts the shell command rule tables are matched against, bounded)
+- utils.python_parse::COMMAND_TEXT_FILENAME, PYTHON_PARSE_ERRORS (POS: What the Python parser raises for text that is not a usable program, and the file name command text is parsed under)
 
 [POS]
 bash 预检子包的一部分；由 __init__.py 聚合导出。
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from myrm_agent_harness.core.security.redact import command_preview
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_readings import command_readings
-from myrm_agent_harness.utils.python_parse import PYTHON_PARSE_ERRORS
+from myrm_agent_harness.utils.python_parse import COMMAND_TEXT_FILENAME, PYTHON_PARSE_ERRORS
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +79,9 @@ def _shell_command_references_myrm_tools(command: str) -> bool:
 def _python_ast_references_myrm_tools(code: str) -> bool:
     """Return True when parsed Python references the ``myrm_tools`` namespace."""
     try:
-        tree = ast.parse(code)
+        # The text may be a shell command, not a program: parsed under this name, the compiler's warning for a shell
+        # regex stays silent.
+        tree = ast.parse(code, filename=COMMAND_TEXT_FILENAME)
     except PYTHON_PARSE_ERRORS:
         return False
 

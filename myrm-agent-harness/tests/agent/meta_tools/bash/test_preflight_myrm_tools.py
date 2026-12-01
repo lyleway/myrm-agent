@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -227,3 +230,70 @@ def test_myrm_tools_block_hint_routes_to_correct_apis() -> None:
     assert "session_store" not in hint
     assert "skills" in hint
     assert "file_read_tool" in hint
+
+
+# The guard reads a command, and every script it hands to a shell, as Python. A regex in a shell argument holds an
+# invalid Python escape (``"\d+"``): the compiler warns about it on each parse, which is noise on the server's stderr,
+# and when warnings are errors it raises, which the guard would read as "not Python" and let a ``myrm_tools`` import
+# through. Warning filters belong to the interpreter and pytest replaces them around each test, so these cases run in
+# a fresh interpreter.
+_SHELL_REGEX_COMMANDS = ('result = "\\d+"', "bash -c 'result = \"\\d+\"'", 'rg -n "AGENT_ID\\s*=" src')
+_IMPORT_BESIDE_AN_ESCAPE = 'import myrm_tools\nx = "\\d+"'
+
+_PARSE_SCRIPT = """
+import ast
+import json
+import sys
+
+for command in json.loads(sys.argv[1]):
+    try:
+        ast.parse(command)
+    except SyntaxError:
+        pass
+"""
+
+_GUARD_SCRIPT = """
+import json
+import sys
+
+from myrm_agent_harness.agent.meta_tools.bash._security.preflight_checks import check_myrm_tools_import
+from myrm_agent_harness.utils.errors import ToolError
+
+
+def verdict(command):
+    try:
+        check_myrm_tools_import(command)
+    except ToolError:
+        return "blocked"
+    return "allowed"
+
+
+print(json.dumps([verdict(command) for command in json.loads(sys.argv[1])]))
+"""
+
+
+def _run_in_fresh_interpreter(
+    script: str, commands: tuple[str, ...], warning_option: str
+) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        [sys.executable, "-W", warning_option, "-c", script, json.dumps(commands)],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done
+
+
+def test_the_compiler_warns_about_a_shell_regex_parsed_under_the_default_name() -> None:
+    """The control: the guard is quiet because of the name it parses under, not because the interpreter never warns."""
+    done = _run_in_fresh_interpreter(_PARSE_SCRIPT, _SHELL_REGEX_COMMANDS, "default")
+    assert "SyntaxWarning" in done.stderr
+
+
+@pytest.mark.parametrize("warning_option", ["default", "error::SyntaxWarning"], ids=["warn", "escalated"])
+def test_myrm_tools_guard_reads_shell_regexes_in_silence_and_still_blocks_the_import(warning_option: str) -> None:
+    done = _run_in_fresh_interpreter(_GUARD_SCRIPT, (*_SHELL_REGEX_COMMANDS, _IMPORT_BESIDE_AN_ESCAPE), warning_option)
+    assert json.loads(done.stdout) == ["allowed", "allowed", "allowed", "blocked"], done.stderr
+    assert "SyntaxWarning" not in done.stderr
