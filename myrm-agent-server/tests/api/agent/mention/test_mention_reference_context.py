@@ -2,11 +2,11 @@
 
 [INPUT]
 - app.services.agent.params.mention (POS: mention context builder)
-- myrm_agent_harness path security / web fetch (POS: patched collaborators)
+- myrm_agent_harness path security (POS: patched collaborator)
 
 [OUTPUT]
-- One test per refusal, truncation and inline branch of ``_build_mention_reference_context`` for the git, folder, URL,
-  workspace file, upload, wiki, prior chat and artifact kinds
+- One test per refusal, truncation and inline branch of ``_build_mention_reference_context`` for the git, folder,
+  workspace file, upload, wiki, prior chat and artifact kinds (``test_mention_url_reference.py`` covers URLs)
 
 [POS]
 The builder answers with an XML refusal instead of raising; these tests pin every refusal branch of the assembled
@@ -28,7 +28,6 @@ from app.services.agent.params.mention.references import folder as mention_folde
 from app.services.agent.params.mention.references import git as mention_git
 from app.services.agent.params.mention.references import prior_chat as mention_prior_chat
 from app.services.agent.params.mention.references import stored_file as mention_stored_file
-from app.services.agent.params.mention.references import url as mention_url
 from app.services.agent.params.mention.references import wiki as mention_wiki
 from app.services.agent.params.models import MentionReferenceRequest
 
@@ -42,28 +41,6 @@ def _context_refs(*refs: MentionReferenceRequest) -> list[MentionReferenceReques
 def _plain_git_argv(args: Sequence[str], *, repo_dir: str) -> list[str]:
     """Stands in for the hardening query, which would otherwise consume the stubbed ``subprocess.run``."""
     return ["git", *args]
-
-
-@pytest.mark.asyncio
-async def test_fetch_url_content_returns_the_page_text(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _Engine:
-        async def crawl(self, url: str) -> SimpleNamespace:
-            return SimpleNamespace(page_content="  hello  ")
-
-    monkeypatch.setattr("myrm_agent_harness.toolkits.web_fetch.engine.FetchEngine", _Engine)
-
-    assert await mention._fetch_url_content("https://example.com") == "hello"
-
-
-@pytest.mark.asyncio
-async def test_fetch_url_content_returns_empty_when_the_fetch_fails(monkeypatch: pytest.MonkeyPatch) -> None:
-    class _Engine:
-        async def crawl(self, url: str) -> SimpleNamespace:
-            raise RuntimeError("blocked")
-
-    monkeypatch.setattr("myrm_agent_harness.toolkits.web_fetch.engine.FetchEngine", _Engine)
-
-    assert await mention._fetch_url_content("https://example.com") == ""
 
 
 @pytest.mark.asyncio
@@ -168,43 +145,6 @@ async def test_context_reports_a_folder_tree_too_large(monkeypatch: pytest.Monke
     )
 
     assert "Tree too large" in part
-
-
-@pytest.mark.asyncio
-async def test_context_reports_url_content_too_large(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(mention_url, "_fetch_url_content", AsyncMock(return_value="x" * 32))
-    monkeypatch.setattr(mention_url, "_MENTION_MAX_TOTAL_BYTES", 1)
-
-    part, _warnings, _tokens = await mention._build_mention_reference_context(
-        _context_refs(MentionReferenceRequest(type="url", url="https://example.com", label="@url:example")),
-        str(tmp_path),
-    )
-
-    assert "Content too large" in part
-
-
-@pytest.mark.asyncio
-async def test_context_reports_a_failed_url_fetch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(mention_url, "_fetch_url_content", AsyncMock(return_value=""))
-
-    part, _warnings, _tokens = await mention._build_mention_reference_context(
-        _context_refs(MentionReferenceRequest(type="url", url="https://example.com", label="@url:example")),
-        str(tmp_path),
-    )
-
-    assert "failed to fetch URL" in part
-
-
-@pytest.mark.asyncio
-async def test_context_inlines_url_content(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(mention_url, "_fetch_url_content", AsyncMock(return_value="page text"))
-
-    part, _warnings, _tokens = await mention._build_mention_reference_context(
-        _context_refs(MentionReferenceRequest(type="url", url="https://example.com", label="@url:example")),
-        str(tmp_path),
-    )
-
-    assert "page text" in part
 
 
 @pytest.mark.asyncio

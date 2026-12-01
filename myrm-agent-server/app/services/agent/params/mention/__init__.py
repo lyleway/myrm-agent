@@ -34,7 +34,6 @@ from .references.prior_chat import (
     _prior_chat_part,
 )
 from .references.stored_file import _stored_file_part
-from .references.url import _fetch_url_content
 from .references.wiki import _wiki_concept_part, _wiki_raw_file_part
 from .references.workspace_file import _read_file_lines, _workspace_file_part
 from .text_references import _build_mentioned_file_context, _text_reference_to_structured
@@ -61,7 +60,6 @@ __all__ = [
     "_build_mentioned_file_context",
     "_can_inline",
     "_codebase_overview_part",
-    "_fetch_url_content",
     "_format_size",
     "_get_folder_tree",
     "_get_git_staged_diff",

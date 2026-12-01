@@ -1,4 +1,4 @@
-"""Tests for @staged, @diff, @folder: and @url: references over real git repositories and temp workspaces."""
+"""Tests for @staged, @diff and @folder: references over real git repositories and temp workspaces."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 
 
 class TestRichContextReferences:
-    """Tests for @staged, @folder:, @url: references."""
+    """Tests for @staged and @folder: references."""
 
     def _make_git_workspace(self, files: dict[str, str]) -> str:
         """Create a temporary git workspace with staged files."""
@@ -115,16 +115,6 @@ class TestRichContextReferences:
         assert "main.py" in result
         assert ".git" not in result
         assert "node_modules" not in result
-
-    @pytest.mark.asyncio
-    async def test_url_reference_invalid_url(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
-
-        workspace = tempfile.mkdtemp()
-        result, warnings, tokens = await _build_mentioned_file_context(["@url:not-a-valid-url"], workspace)
-
-        assert 'path="@url:not-a-valid-url"' in result
-        assert 'error="failed to fetch URL"' in result
 
     @pytest.mark.asyncio
     async def test_mixed_references(self) -> None:
