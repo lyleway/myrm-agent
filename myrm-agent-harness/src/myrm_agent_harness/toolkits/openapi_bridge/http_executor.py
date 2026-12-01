@@ -10,13 +10,15 @@ authentication injection, timeout handling, and retry logic.
 - core.security.http.secure_fetch::secure_request / ContentTooLargeError (POS: SSRF-protected request execution with size cap)
 - core.security.types::EphemeralUserCredential / user_credentials_ctx (POS: security type foundation — ephemeral user credential, the hosts it is bound to, and its context holder)
 - utils.url_syntax::parse_outbound_url (POS: canonical spelling of a URL's host, the spelling a credential's allowed hosts are compared in)
+- .errors::OpenAPICallError / OpenAPIHttpError (POS: the failures a structured call raises)
 
 [OUTPUT]
-- OpenAPIExecutor: Async HTTP request executor for OpenAPI endpoints
+- OpenAPIExecutor: Async HTTP request executor for OpenAPI endpoints; ``execute`` answers with text for a model, ``call`` with the parsed body or an exception for a script
 
 [POS]
 OpenAPI Bridge HTTP Executor. Handles the actual HTTP call lifecycle:
 path param encoding → auth injection → request → retry (GET, HEAD and OPTIONS only) → response parsing.
+Both tracks share one dispatch, so retry, credential renewal and the SSRF policy cannot differ between them.
 A user credential reaches a request only through a service that has no authentication of its own, under the
 service's exact name, and on an HTTPS host the credential lists in ``allowed_hosts``.
 """
@@ -27,6 +29,7 @@ import json
 import logging
 import re
 import time
+from dataclasses import dataclass
 from urllib.parse import quote
 
 import httpx
@@ -42,6 +45,7 @@ from myrm_agent_harness.utils.url_syntax import parse_outbound_url
 
 from .auth import OpenAPIAuthProvider
 from .config import AuthConfig, AuthType
+from .errors import OpenAPICallError, OpenAPIHttpError
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +54,14 @@ _PATH_PARAM_PATTERN = re.compile(r"\{(\w+)\}")
 # when the server sees them twice are sent again; every other method is sent once.
 _RETRY_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _REFRESH_MARGIN_SECONDS = 300
+
+
+@dataclass(frozen=True, slots=True)
+class _Reply:
+    """What a dispatch got back: the last response of the service (none when it never answered) and the sends made."""
+
+    response: httpx.Response | None
+    attempts: int
 
 
 def _https_hostname(base_url: str) -> str | None:
@@ -146,7 +158,7 @@ class OpenAPIExecutor:
         body: dict[str, object] | list[object] | str | None = None,
         headers: dict[str, str] | None = None,
     ) -> str:
-        """Execute an HTTP request against the OpenAPI endpoint.
+        """Execute an HTTP request and answer with text a model can read.
 
         Args:
             method: HTTP method (GET, POST, PUT, DELETE, PATCH)
@@ -157,12 +169,69 @@ class OpenAPIExecutor:
             headers: Additional request headers
 
         Returns:
-            Response body as string (JSON formatted if possible, raw otherwise)
+            Response body as string (JSON formatted if possible, raw otherwise); a failure is text starting with
+            ``Error``.
+        """
+        try:
+            reply = await self._dispatch(method, path, path_params, query_params, body, headers)
+        except OpenAPICallError as exc:
+            return f"Error: {exc}"
+        if reply.response is None:
+            return f"Error after {reply.attempts} attempt{'' if reply.attempts == 1 else 's'}"
+        return self._format_response(reply.response)
+
+    async def call(
+        self,
+        method: str,
+        path: str,
+        *,
+        path_params: dict[str, str] | None = None,
+        query_params: dict[str, str] | None = None,
+        body: dict[str, object] | list[object] | str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> object:
+        """Execute an HTTP request and answer with the parsed response body, for a script.
+
+        Nothing is truncated or reformatted, and a failure is an exception, never a value: a script that gets a
+        value back holds the service's data.
+
+        Returns:
+            The decoded JSON value, the text of a non-JSON body, or ``None`` for an empty body.
+
+        Raises:
+            OpenAPIHttpError: the service answered with a 3xx, 4xx or 5xx status (redirects are never followed)
+            OpenAPICallError: the request was refused by the host, was too large, or got no answer
+        """
+        reply = await self._dispatch(method, path, path_params, query_params, body, headers)
+        response = reply.response
+        if response is None:
+            raise OpenAPICallError(f"No response after {reply.attempts} attempt{'' if reply.attempts == 1 else 's'}")
+        parsed = self._parse_body(response)
+        if response.status_code >= 300:
+            raise OpenAPIHttpError(response.status_code, response.reason_phrase, parsed)
+        return parsed
+
+    async def _dispatch(
+        self,
+        method: str,
+        path: str,
+        path_params: dict[str, str] | None,
+        query_params: dict[str, str] | None,
+        body: dict[str, object] | list[object] | str | None,
+        headers: dict[str, str] | None,
+    ) -> _Reply:
+        """Send the request: path encoding, authentication, retry, and one credential renewal.
+
+        Returns:
+            The last response the service sent, whatever its status, or none when no answer ever arrived.
+
+        Raises:
+            OpenAPICallError: a path value is refused, the SSRF policy blocks the request, or the body is too large
         """
         try:
             resolved_path = self._resolve_path(path, path_params or {})
         except ValueError as exc:
-            return f"Error: {exc}"
+            raise OpenAPICallError(str(exc)) from exc
         url = f"{self._base_url}{resolved_path}"
         method = method.upper()
 
@@ -189,6 +258,7 @@ class OpenAPIExecutor:
             )
 
         attempts = self._max_retries + 1 if method in _RETRY_SAFE_METHODS else 1
+        last: httpx.Response | None = None
         for attempt in range(attempts):
             retry_note = ", retrying" if attempt < attempts - 1 else ""
             try:
@@ -200,22 +270,23 @@ class OpenAPIExecutor:
                         merged_headers["Authorization"] = f"Bearer {renewed}"
                         # One resend that answers for itself: the service rejected the first copy before acting, but
                         # a 5xx to the resend must not fall into the retry loop below.
-                        return self._format_response(await send())
+                        return _Reply(await send(), attempt + 1)
 
                 if response.status_code < 500:
-                    return self._format_response(response)
+                    return _Reply(response, attempt + 1)
+                last = response
                 logger.warning("OpenAPI request %s %s returned %d%s", method, url, response.status_code, retry_note)
 
             except SSRFSecurityError as exc:
                 logger.warning("SSRF policy blocked request: %s", exc)
-                return "Error: Blocked by SSRF policy"
+                raise OpenAPICallError("Blocked by SSRF policy") from exc
             except ContentTooLargeError as exc:
                 logger.warning("OpenAPI response body too large: %s", exc)
-                return "Error: Response body exceeded the download size limit"
+                raise OpenAPICallError("Response body exceeded the download size limit") from exc
             except httpx.RequestError as exc:
                 logger.warning("OpenAPI request %s %s failed: %s%s", method, url, exc, retry_note)
 
-        return f"Error after {attempts} attempt{'' if attempts == 1 else 's'}"
+        return _Reply(last, attempts)
 
     async def close(self) -> None:
         """Close the underlying HTTP client."""
@@ -246,6 +317,19 @@ class OpenAPIExecutor:
             return quote(value, safe="")
 
         return _PATH_PARAM_PATTERN.sub(replacer, path_template)
+
+    @staticmethod
+    def _parse_body(response: httpx.Response) -> object:
+        """The decoded JSON value of a body, its text when it is not JSON, ``None`` when it is empty."""
+        body = response.text
+        if response.status_code == 204 or not body.strip():
+            return None
+        if "json" in response.headers.get("content-type", "") or body.lstrip().startswith(("{", "[")):
+            try:
+                return json.loads(body)
+            except json.JSONDecodeError:
+                pass
+        return body
 
     @staticmethod
     def _format_response(response: httpx.Response) -> str:

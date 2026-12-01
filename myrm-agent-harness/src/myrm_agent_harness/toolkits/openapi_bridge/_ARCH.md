@@ -4,18 +4,26 @@
 OpenAPI Bridge toolkit. Provides zero-code REST API integration via OpenAPI 3.x
 and Swagger 2.0 specifications. Parses specs, generates LangChain StructuredTool
 instances with namespace isolation, and handles HTTP execution with authentication.
+One `OpenAPIService` serves two readers of the same endpoints: a model that calls
+direct tools and reads text, and a script that calls functions and receives the parsed
+response (a failed call is an exception).
 
 ## File & Submodule Index
 
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
 | __init__.py | Package | OpenAPI Bridge toolkit entry point. Exports bridge facade, config models, and parser functions. | ✅ |
-| config.py | Config | Configuration models: OpenAPIServiceConfig, AuthConfig, AuthType, ParsedEndpoint. | ✅ |
+| config.py | Config | Configuration models: OpenAPIServiceConfig, AuthConfig, AuthType, ParsedEndpoint (carries the parameter schema and the bounded response excerpt). | ✅ |
+| errors.py | Core | `OpenAPICallError` / `OpenAPIHttpError(status, reason, body)`: what the structured call raises. | ✅ |
 | spec_parser.py | Core | OpenAPI 3.x / Swagger 2.0 parser. Fetches remote specs via `core.security.http.secure_fetch`. | ✅ |
 | auth.py | Core | Authentication resolver: API Key, Bearer, Basic, OAuth2 client_credentials. Caches OAuth2 tokens. | ✅ |
-| http_executor.py | Core | Async HTTP executor via `secure_request` (SSRF + redirect-safe). Path params (each value percent-encoded as one segment; an empty value or `.`/`..` is refused), auth (own `AuthConfig`, or the one bound ephemeral user credential), timeout, retry of GET/HEAD/OPTIONS only. | ✅ |
-| param_schema.py | Core | Merged per-endpoint parameter JSON Schema extraction (path/query/body) with local `$ref` inlining via `mcp.schema.normalize::flatten_json_schema`. | ✅ |
-| tool_generator.py | Core | Endpoint → `SafeStructuredTool` converter. Namespace isolation, parameter schema propagation. OpenAPIBridge facade. Uses `SafeStructuredTool` (from `mcp.structured_tool`) so an endpoint parameter named `config`/`run_manager` is never swallowed by langchain-core's `_run`/`_arun`. | ✅ |
+| http_executor.py | Core | Async HTTP executor via `secure_request` (SSRF + redirect-safe). One dispatch (path params, each value percent-encoded as one segment, an empty value or `.`/`..` refused; auth: own `AuthConfig` or the one bound ephemeral user credential; timeout; retry of GET/HEAD/OPTIONS only; one renewal resend after a 401) behind two tracks: `execute` answers text for a model, `call` answers the parsed response for a script and raises on a status of 300 or more. | ✅ |
+| param_schema.py | Core | Merged per-endpoint parameter JSON Schema extraction (path/query/body) with local `$ref` inlining via `mcp.schema.normalize::flatten_json_schema`. A parameter keeps its own description, examples and (Swagger 2.0) inline `format`/`enum`/`items`/bounds. | ✅ |
+| response_schema.py | Core | Bounded structural excerpt of the success response schema (depth 4, 40 properties per object, 120 nodes; types, names and required names only). | ✅ |
+| endpoint_tool.py | Core | `EndpointTool` / `describe_endpoint`: the name, description, input schema and output shape one endpoint presents. The one source of direct tools, the routing token estimate and script function documents. | ✅ |
+| request_mapping.py | Core | `split_arguments`: flat arguments (coerced against the parameter schema) → path values, query values and body of one request. Shared by both tracks. | ✅ |
+| service.py | Core | `OpenAPIService`: selected, non-deprecated endpoints behind one executor; `direct_tools()`, `script_descriptions()`, `direct_schema_tokens()` (equals what the built tools measure), structured `call()`, `call_budget_seconds`. | ✅ |
+| tool_generator.py | Core | `generate_tools` and the `OpenAPIBridge` facade (spec cache, `load_service`, `get_tools`). Direct tools are `SafeStructuredTool`s (from `mcp.structured_tool`) so an endpoint parameter named `config`/`run_manager` is never swallowed by langchain-core's `_run`/`_arun`. | ✅ |
 
 ## Key Dependencies
 
@@ -33,14 +41,17 @@ OpenAPIServiceConfig (user config)
    spec_parser.py ──► ParsedSpec (endpoints, tags, base_url)
         │
         ▼
-  tool_generator.py ──► list[SafeStructuredTool]
+  tool_generator.py ──► OpenAPIService (service.py)
         │                    │
-        │              (each tool bound to)
-        ▼                    ▼
-   http_executor.py ◄── auth.py
+        │      ┌─────────────┴─────────────┐
+        │      ▼                           ▼
+        │  direct tools                structured call
+        │  (text result)               (parsed result, exception on failure)
+        ▼      │                           │
+   http_executor.py ◄── auth.py ◄──────────┘
         │
         ▼
-   HTTP Response → formatted string
+   HTTP Response → text (execute) | parsed value or exception (call)
 ```
 
 ## Design Decisions
@@ -69,8 +80,9 @@ OpenAPIServiceConfig (user config)
    `#/parameters/...`) are resolved inline via `flatten_json_schema` (shared with
    MCP schema normalization) plus `param_schema.py`'s own pointer walker;
    unresolvable external refs degrade to permissive schemas so strict providers never
-   receive a bare `$ref`. `tool_generator` builds the tool's `args_schema` from this
-   schema and runs `coerce_arguments_by_schema` (shared with MCP, from
+   receive a bare `$ref`. `endpoint_tool.py` builds the tool's `args_schema` from this
+   schema (an endpoint without parameters gets an explicit empty object schema) and
+   `request_mapping.split_arguments` runs `coerce_arguments_by_schema` (shared with MCP, from
    `mcp/schema/coerce.py`) on LLM-emitted arguments before dispatch — string `"25"` →
    `int 25`, big-int precision preserved, float-form whole literals (`"25.0"`, `"1e3"`,
    `"9007199254740993.0"`) → exact `int` via `Decimal` (never rounded through
@@ -112,10 +124,27 @@ OpenAPIServiceConfig (user config)
    zero tools (bad spec, auth, or endpoint selection), `create_skill_agent` raises
    `ConfigIncompleteError` (`openapi_load_failed`) — no silent zero-tool agent.
 
+12. **Two tracks, one dispatch**: `execute` returns text a model can read (JSON pretty-printed and
+   clipped, a failure is text starting with `Error`). `call` returns what a script can compute on:
+   the decoded JSON value, the text of a non-JSON body, or `None` for an empty one; nothing is
+   clipped, and a failure is an exception (`OpenAPIHttpError` carries `status`, `reason` and the
+   parsed `body`; `OpenAPICallError` covers a refused host, an oversized body, a refused path value
+   and no answer) so a value that comes back is always the service's data. Retry, credential
+   renewal and the SSRF policy live in the shared `_dispatch`, so the tracks cannot disagree.
+   When retries are exhausted the last answer of the service is reported, not an attempt count.
+
+13. **Response excerpt**: `response_schema.py` reduces the success response schema (lowest `2xx`,
+   else `default`; JSON media only) to types, property names and required names. Prose, enums,
+   formats and examples never enter it, because the spec may be untrusted and the excerpt is
+   rendered into script documents. Bounded in depth, properties per object and nodes in all:
+   what it cannot show is omitted or named by type only, and the documents state that the actual
+   result is authoritative.
+
 ## Verification
 
 | Layer | Tests |
 | --- | --- |
 | Unit / integration | `tests/agent/_factory/test_builder_openapi_*.py`, `tests/integration/test_openapi_fail_loud_integration.py` |
+| Bridge units | `tests/toolkits/openapi_bridge/test_{http_executor_call,response_schema,request_mapping,endpoint_tool,service,param_schema}.py` |
 | Live HTTP integration | `tests/toolkits/openapi_bridge/test_live_http_integration.py`（`-m integration`：真实本地 HTTP server 全链路——spec fetch → tool 生成 → coercion → 真实请求，服务端类型断言，含 2^53 边界大整数/float-form 字面量无损） |
 | Chrome E2E | `myrm-agent-server/tests/e2e/test_openapi_fail_loud_chrome_e2e.py` |

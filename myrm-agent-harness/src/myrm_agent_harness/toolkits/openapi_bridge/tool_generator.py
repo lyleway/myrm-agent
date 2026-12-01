@@ -1,283 +1,52 @@
 """OpenAPI Bridge Tool Generator.
 
-Converts parsed OpenAPI endpoints into LangChain StructuredTool instances
-with namespace isolation, parameter constraint propagation, and proper descriptions.
+Turns an OpenAPI service config into an ``OpenAPIService`` (or, for callers that only want tools, LangChain tools), and
+caches the parsed spec.
 
 [INPUT]
-- mcp.structured_tool::SafeStructuredTool (POS: reserved-name-safe StructuredTool subclass)
+- .service::OpenAPIService (POS: the endpoints of one service behind one executor)
 - .spec_parser::ParsedSpec (POS: parsed spec intermediate representation)
-- .http_executor::OpenAPIExecutor (POS: HTTP request executor)
-- .config::OpenAPIServiceConfig, ParsedEndpoint (POS: configuration models)
-- mcp.schema.coerce::coerce_arguments_by_schema (POS: schema-driven argument coercion)
+- .config::OpenAPIServiceConfig (POS: configuration models)
 
 [OUTPUT]
 - generate_tools: Convert OpenAPIServiceConfig + ParsedSpec into list[BaseTool]
-- OpenAPIBridge: High-level facade for spec parsing and tool generation
+- OpenAPIBridge: High-level facade for spec parsing, service loading and tool generation
 
 [POS]
-OpenAPI Bridge Tool Generator. The core conversion engine that transforms
-OpenAPI endpoints into LangChain tools with namespace isolation.
+OpenAPI Bridge entry point. Tool names are namespaced ``{service_name}_{operation_id}`` so two services never collide.
 """
 
 from __future__ import annotations
 
-import json
 import logging
-import re
 import time
 from typing import ClassVar
 
 from langchain_core.tools import BaseTool
 
-from myrm_agent_harness.toolkits.mcp.schema import coerce_arguments_by_schema
-from myrm_agent_harness.toolkits.mcp.structured_tool import SafeStructuredTool
-
-from .config import OpenAPIServiceConfig, ParsedEndpoint
-from .http_executor import OpenAPIExecutor
+from .config import OpenAPIServiceConfig
+from .service import OpenAPIService
 from .spec_parser import ParsedSpec, parse_spec_from_content, parse_spec_from_url
 
 logger = logging.getLogger(__name__)
-
-_PATH_PARAM_PATTERN = re.compile(r"\{(\w+)\}")
 
 
 async def generate_tools(
     config: OpenAPIServiceConfig,
     spec: ParsedSpec,
 ) -> list[BaseTool]:
-    """Generate LangChain tools from an OpenAPI service configuration.
+    """Generate one LangChain tool per selected, non-deprecated endpoint of a service.
 
-    Each selected endpoint becomes a SafeStructuredTool with:
-    - Namespaced name: {service_name}_{operation_id}
-    - Description from endpoint summary/description
-    - Parameters extracted from path/query/body schema
-    - Bound to an OpenAPIExecutor for actual HTTP calls
-
-    Args:
-        config: Service configuration with auth and endpoint selection
-        spec: Parsed spec with resolved endpoints
-
-    Returns:
-        List of LangChain SafeStructuredTool instances ready for agent use
+    Raises:
+        ValueError: neither the config nor the spec names a base URL
     """
-    base_url = config.base_url or spec.base_url
-    if not base_url:
-        raise ValueError(f"No base URL available for service '{config.name}'")
-
-    executor = OpenAPIExecutor(
-        base_url=base_url,
-        auth_config=config.auth,
-        service_name=config.name,
-        timeout=config.request_timeout,
-        max_retries=config.max_retries,
-    )
-
-    # Filter endpoints based on selection
-    endpoints = spec.endpoints
-    if config.selected_endpoints:
-        selected_set = set(config.selected_endpoints)
-        endpoints = [ep for ep in endpoints if ep.operation_id in selected_set]
-
-    tools: list[BaseTool] = []
-    for endpoint in endpoints:
-        if endpoint.deprecated:
-            continue
-
-        tool = _create_tool_for_endpoint(config.name, endpoint, executor, spec)
-        if tool:
-            tools.append(tool)
-
-    logger.info(
-        "Generated %d tools for OpenAPI service '%s' (%d endpoints available)",
-        len(tools),
-        config.name,
-        len(spec.endpoints),
-    )
-    return tools
-
-
-def _create_tool_for_endpoint(
-    service_name: str,
-    endpoint: ParsedEndpoint,
-    executor: OpenAPIExecutor,
-    spec: ParsedSpec,
-) -> BaseTool | None:
-    """Create a single SafeStructuredTool for an endpoint."""
-    tool_name = f"{service_name}_{endpoint.operation_id}"
-
-    # Build description
-    description = _build_description(endpoint)
-    if not description:
-        description = f"{endpoint.method} {endpoint.path}"
-
-    # Extract parameters from path
-    path_params = _extract_path_params(endpoint.path)
-
-    # Build the tool function
-    method = endpoint.method
-    path = endpoint.path
-    endpoint_param_schema = endpoint.param_schema
-    # Prefer schema-declared path keys, always union with the path template
-    # regex so parameters missing from a sloppy spec still route correctly.
-    path_keys = endpoint.path_param_keys | path_params
-    query_keys = endpoint.query_param_keys
-
-    async def _execute_endpoint(**kwargs: object) -> str:
-        # Coerce LLM-emitted types against the endpoint's parameter schema
-        # (string "25" -> int, big-int precision preserved) before dispatch.
-        coerced_kwargs = coerce_arguments_by_schema(endpoint_param_schema, kwargs)
-        has_param_schema = bool(endpoint_param_schema)
-
-        # Separate path params from body/query params
-        p_params: dict[str, str] = {}
-        q_params: dict[str, str] = {}
-        body: dict[str, object] | list[object] | str | None = None
-
-        for key, value in coerced_kwargs.items():
-            if key in path_keys:
-                p_params[key] = str(value)
-            elif key == "body" or key == "_body" or key == "request_body":
-                # Primitive/array/object request bodies (spec-declared `body`
-                # parameter or LLM-emitted `_body`/`request_body`) become the
-                # request body directly, never a nested {"body": ...} wrapper.
-                # JSON containers were already parsed by schema coercion; a
-                # residual string is sent verbatim unless it itself parses to a
-                # JSON container (weak models emit stringified objects).
-                if isinstance(value, str):
-                    try:
-                        parsed = json.loads(value)
-                    except json.JSONDecodeError:
-                        parsed = None
-                    body = parsed if isinstance(parsed, (dict, list)) else value
-                else:
-                    body = value
-            elif has_param_schema:
-                # Schema-defined endpoints: query keys go to the query string,
-                # every other declared field belongs to the JSON body.
-                if key in query_keys:
-                    if value is not None:
-                        q_params[key] = _serialize_query_value(value)
-                else:
-                    if body is None:
-                        body = {}
-                    if not isinstance(body, dict):
-                        raise TypeError(f"Cannot merge field '{key}' into a non-object request body")
-                    body[key] = value
-            else:
-                # For GET/DELETE: query params; for POST/PUT/PATCH: body fields
-                if method in ("GET", "HEAD", "OPTIONS", "DELETE"):
-                    if value is not None:
-                        q_params[key] = _serialize_query_value(value)
-                else:
-                    if body is None:
-                        body = {}
-                    if not isinstance(body, dict):
-                        raise TypeError(f"Cannot merge field '{key}' into a non-object request body")
-                    body[key] = value
-
-        return await executor.execute(
-            method=method,
-            path=path,
-            path_params=p_params or None,
-            query_params=q_params or None,
-            body=body,
-        )
-
-    # Build parameter schema for LLM
-    param_schema = _build_param_schema(endpoint, path_params)
-
-    try:
-        tool = SafeStructuredTool.from_function(
-            func=lambda **kwargs: None,
-            coroutine=_execute_endpoint,
-            name=tool_name,
-            description=description,
-            args_schema=None,
-        )
-        # Manually set args_schema as dict for tools with dynamic params
-        if param_schema:
-            tool.args_schema = param_schema
-        return tool
-    except Exception as e:
-        logger.warning("Failed to create tool for %s: %s", tool_name, e)
-        return None
-
-
-def _build_description(endpoint: ParsedEndpoint) -> str:
-    """Build a concise tool description from endpoint metadata."""
-    parts: list[str] = []
-
-    if endpoint.summary:
-        parts.append(endpoint.summary)
-    elif endpoint.description:
-        # Take first sentence/line
-        first_line = endpoint.description.split("\n")[0].strip()
-        if len(first_line) > 200:
-            first_line = first_line[:200] + "..."
-        parts.append(first_line)
-
-    parts.append(f"[{endpoint.method} {endpoint.path}]")
-
-    return " ".join(parts)
-
-
-def _serialize_query_value(value: object) -> str:
-    """Serialize a query parameter value for the URL query string.
-
-    Objects/arrays encode as compact JSON (``str()`` would emit invalid
-    Python repr), booleans lowercase per URL conventions, scalars plain.
-    """
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    return str(value)
-
-
-def _extract_path_params(path: str) -> set[str]:
-    """Extract parameter names from a path template."""
-    return set(_PATH_PARAM_PATTERN.findall(path))
-
-
-def _build_param_schema(
-    endpoint: ParsedEndpoint,
-    path_params: set[str],
-) -> dict[str, object] | None:
-    """Build a JSON Schema for the tool's parameters.
-
-    Prefers the schema extracted from the spec (path/query/body); falls back
-    to path-only parameters for legacy specs without parameter definitions.
-    """
-    if endpoint.param_schema:
-        return endpoint.param_schema
-
-    properties: dict[str, object] = {}
-    required: list[str] = []
-
-    for param_name in sorted(path_params):
-        properties[param_name] = {
-            "type": "string",
-            "description": f"Path parameter: {param_name}",
-        }
-        required.append(param_name)
-
-    if not properties:
-        return None
-
-    schema: dict[str, object] = {
-        "type": "object",
-        "properties": properties,
-    }
-    if required:
-        schema["required"] = required
-
-    return schema
+    return OpenAPIService(config, spec).direct_tools()
 
 
 class OpenAPIBridge:
     """High-level facade for OpenAPI service integration.
 
-    Handles the full flow: config → parse spec → generate tools.
+    Handles the full flow: config → parse spec → service or tools.
     Includes TTL-based spec caching to avoid redundant remote fetches.
 
     Example::
@@ -288,6 +57,14 @@ class OpenAPIBridge:
 
     _spec_cache: ClassVar[dict[str, tuple[float, ParsedSpec]]] = {}
     _CACHE_TTL_SECONDS: float = 300.0
+
+    async def load_service(self, config: OpenAPIServiceConfig) -> OpenAPIService:
+        """Parse the spec of a service config and bind it to an executor.
+
+        Raises:
+            ValueError: If spec cannot be parsed or no base URL available
+        """
+        return OpenAPIService(config, await self._parse_spec(config))
 
     async def get_tools(self, config: OpenAPIServiceConfig) -> list[BaseTool]:
         """Parse spec and generate tools from an OpenAPI service config.
@@ -301,8 +78,7 @@ class OpenAPIBridge:
         Raises:
             ValueError: If spec cannot be parsed or no base URL available
         """
-        spec = await self._parse_spec(config)
-        return await generate_tools(config, spec)
+        return (await self.load_service(config)).direct_tools()
 
     async def get_tools_batch(self, configs: list[OpenAPIServiceConfig]) -> list[BaseTool]:
         """Generate tools from multiple OpenAPI service configs.

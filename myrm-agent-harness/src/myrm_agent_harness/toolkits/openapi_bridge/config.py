@@ -11,7 +11,7 @@ to parse specs and generate tools.
 - OpenAPIServiceConfig: Per-service configuration (URL, auth, endpoint selection)
 - AuthConfig: Authentication configuration for API calls
 - AuthType: Enum of supported auth methods
-- ParsedEndpoint: Lightweight endpoint metadata from spec parsing
+- ParsedEndpoint: Lightweight endpoint metadata from spec parsing, including the excerpt of its response shape
 
 [POS]
 OpenAPI Bridge Configuration. Provides typed config models for spec source,
@@ -108,6 +108,10 @@ class ParsedEndpoint(BaseModel):
     query_param_keys: set[str] = Field(
         default_factory=set,
         description="Parameter names bound to the query string",
+    )
+    response_schema: dict[str, object] | None = Field(
+        default=None,
+        description="Bounded excerpt of the success response schema (None when the spec declares no JSON shape)",
     )
 
 

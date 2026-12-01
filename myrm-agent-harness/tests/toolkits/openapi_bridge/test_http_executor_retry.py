@@ -42,7 +42,7 @@ class TestRetrySafeMethods:
 
         result = await _executor(max_retries=2).execute(method="GET", path="/data")
 
-        assert (result, len(sent.sent)) == ("Error after 3 attempts", 3)
+        assert (result, len(sent.sent)) == ("Error 500: status 500", 3)
 
     @pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ReadTimeout("slow")])
     async def test_dropped_connection_is_retried(self, wire: Callable[..., Wire], failure: httpx.RequestError):
@@ -67,7 +67,7 @@ class TestWriteMethods:
 
         result = await _executor().execute(method=method, path="/data", body={"k": "v"})
 
-        assert (result, len(sent.sent)) == ("Error after 1 attempt", 1)
+        assert (result, len(sent.sent)) == ("Error 503: status 503", 1)
 
     @pytest.mark.parametrize("method", _WRITES)
     @pytest.mark.parametrize("failure", [httpx.ConnectError("refused"), httpx.ReadTimeout("slow")])

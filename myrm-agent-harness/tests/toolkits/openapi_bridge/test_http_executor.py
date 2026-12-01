@@ -201,7 +201,8 @@ class TestExecuteRequest:
         ) as mock_secure_request:
             result = await executor.execute(method="GET", path="/fail")
 
-        assert "Error after 2 attempts" in result
+        # The last answer of the service is shown, not just the number of tries: a model needs the status and body.
+        assert result == "Error 500: Internal Error"
         assert mock_secure_request.await_count == 2
 
     @pytest.mark.asyncio
