@@ -437,7 +437,7 @@ class TestNpmInstall:
         with pytest.raises(ToolchainError, match="did not finish"):
             await _run(manager)
 
-        assert not _alive(int(pidfile.read_text()))
+        assert await _gone(int(pidfile.read_text()))
 
     async def test_closing_the_stream_stops_npm(self, manager: IsolatedToolchainManager, tmp_path: Path) -> None:
         pidfile = tmp_path / "npm.pid"
@@ -449,7 +449,7 @@ class TestNpmInstall:
                 break
         await stream.aclose()
 
-        assert not _alive(int(pidfile.read_text()))
+        assert await _gone(int(pidfile.read_text()))
 
     async def test_the_install_lock_is_released_after_a_failure(self, manager: IsolatedToolchainManager) -> None:
         _fake_npm(manager, "exit 1\n")
@@ -461,9 +461,16 @@ class TestNpmInstall:
         free.release()
 
 
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+async def _gone(pid: int, within: float = 5.0) -> bool:
+    """Whether ``pid`` is gone, waiting for it to leave: the stop returns once the root has exited, and a
+    descendant signalled at the same moment can still be on its way out."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + within
+    while True:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        if loop.time() >= deadline:
+            return False
+        await asyncio.sleep(0.01)
