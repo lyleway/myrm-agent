@@ -1,7 +1,8 @@
 """The page-level capture, on a scripted page: depth, secrets, open layers and failures, with no browser.
 
-The same pipeline against a real Chromium is pinned by ``tests/toolkits/browser/test_ref_identity_real_browser.py``;
-the log line of a slow capture by ``test_aria_acquisition_slow_capture.py``.
+The same pipeline against a real Chromium is pinned by ``tests/toolkits/browser/test_ref_identity_real_browser.py`` and
+``tests/toolkits/browser/test_ref_snapshot_real_browser.py``; the log line of a slow capture by
+``test_aria_acquisition_slow_capture.py``.
 """
 
 from __future__ import annotations
