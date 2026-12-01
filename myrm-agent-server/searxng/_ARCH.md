@@ -12,7 +12,6 @@ The instance key is not part of this config. The `searxng` service in `docker-co
 |------|------|
 | `settings.yml` | SearXNG engine settings (languages, safe search, etc.); carries no `secret_key` |
 | `limiter.toml` | Rate limiting for the local instance |
-| `uwsgi.ini` | uWSGI process config when running SearXNG standalone |
 
 ## 依赖
 
