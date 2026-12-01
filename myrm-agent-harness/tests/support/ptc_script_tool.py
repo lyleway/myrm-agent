@@ -11,7 +11,10 @@ which tool a call is; a test that patches the lookup seam never would.
 
 [OUTPUT]
 - connected_script_tool: serve one tool of one server under a skill name, with its record bound
+- served_tools: serve several tools at once, each with a plain record and the claims its server makes
 - script_calling: the one-call script a model writes to reach a tool, as the bash tool receives it
+- script_of: a pure script that makes the given calls in order, as plain source
+- Call: one call of a script (skill, function, literal keyword arguments)
 
 [POS]
 Pytest-only helper of the tests of PTC calls (approval stage, IPC server). A test that builds a ``CallerScope`` inside a
@@ -21,7 +24,7 @@ Pytest-only helper of the tests of PTC calls (approval stage, IPC server). A tes
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from types import MappingProxyType
 
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, active_mcp_skills, mcp_skills_var
@@ -65,7 +68,38 @@ def connected_script_tool(
         mcp_skills_var.reset(token)
 
 
+# A tool that changes things and is safe to run beside others: what the servers of ``served_tools`` are judged as.
+_PLAIN_RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
+
+Call = tuple[str, str, dict[str, object]]
+"""One call of a script: the skill, the function and the keyword arguments written as literals."""
+
+
+@contextmanager
+def served_tools(*tools: tuple[str, str, str, MCPAnnotations]) -> Iterator[None]:
+    """Serve each ``(skill, server, tool, claims)`` for the block, the way ``connected_script_tool`` serves one."""
+    with ExitStack() as stack:
+        for skill, server, tool, claims in tools:
+            stack.enter_context(connected_script_tool(skill, server, tool, _PLAIN_RECORD, claims))
+        yield
+
+
 def script_calling(skill_name: str, function: str, **arguments: object) -> str:
     """A one-call script as the model writes it: ``python -c`` importing the skill and calling its tool."""
     call = ", ".join(f"{key}={value!r}" for key, value in arguments.items())
     return f'python -c "from skills.{skill_name} import _{function}; _{function}({call})"'
+
+
+def script_of(*calls: Call, imported: tuple[tuple[str, str], ...] = ()) -> str:
+    """A pure script that imports every function it names (and each ``imported`` pair) and makes each call once, in order.
+
+    One function name belongs to one skill: a script that imports the same name from two skills binds it twice and is
+    not read.
+    """
+    pairs = dict.fromkeys([*((skill, function) for skill, function, _ in calls), *imported])
+    imports = [f"from skills.{skill} import _{function}" for skill, function in pairs]
+    body = [
+        f"_{function}({', '.join(f'{key}={value!r}' for key, value in arguments.items())})"
+        for _skill, function, arguments in calls
+    ]
+    return "\n".join([*imports, *body]) + "\n"

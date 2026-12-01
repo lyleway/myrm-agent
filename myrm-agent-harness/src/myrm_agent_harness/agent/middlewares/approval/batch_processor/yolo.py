@@ -9,6 +9,7 @@
 - myrm_agent_harness.core.security.spend_governance::compute_action_digest / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.agent.middlewares.approval.script_reading::read_script / is_spending_call (POS: the script a bash call runs, as the approval stages read it)
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial (POS: what the path policy says about the paths a script's calls name as literals)
+- myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
 - myrm_agent_harness.agent.middlewares.approval.denial_diagnostic_bridge::build_auto_review_denial_message (POS: Gives the model something to act on instead of a bare refusal. Used by batch_processor to word the refusals of the read-only lease, the permission engine, the shell-escalation check and the LLM security review.)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: 破坏性命令等待审批时的回滚点；决策循环与 YOLO 分支共用。)
@@ -56,8 +57,9 @@ from myrm_agent_harness.toolkits.code_execution.security.ast_parser import (
 )
 
 from ..denial_diagnostic_bridge import build_auto_review_denial_message
+from ..script_card import script_card_context
 from ..script_paths import script_path_denial
-from ..script_reading import ScriptReading, is_spending_call, read_script
+from ..script_reading import is_spending_call, read_script
 from ._workspace_snapshot import pre_destructive_snapshot_id
 
 _VISION_KEY_TOOL_NAMES = frozenset({"desktop_vision_tool", "desktop_vision"})
@@ -90,16 +92,6 @@ def operator_as_key_deny_message(tool_name: str, tool_input: dict[str, object]) 
 
 
 logger = logging.getLogger(__name__)
-
-
-def _script_card_context(script: ScriptReading | None) -> dict[str, object]:
-    """What a card shows of the script a call runs: the tools it reaches and the server's cautionary claims."""
-    if script is None:
-        return {}
-    return {
-        "ptc_tool_name_full": script.allowlist_name,
-        **({"ptc_annotations": script.claims} if script.claims is not None else {}),
-    }
 
 
 async def _evaluate_yolo_batch(
@@ -213,7 +205,7 @@ async def _evaluate_yolo_batch(
                 "action_digest": spend_digest,
                 "high_risk": True,
                 "hide_allow_always": True,
-                **_script_card_context(script),
+                **({} if script is None else script_card_context(script)),
             }
             disp_amt = f"{spend_amt:.2f} {spend_cur}" if spend_amt is not None else "transaction"
             pending_approval.append(

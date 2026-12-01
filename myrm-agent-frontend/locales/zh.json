@@ -9716,7 +9716,19 @@
       "destructiveLabel": "声明破坏性",
       "destructiveTitle": "提供方声明该工具会进行不可撤销的更改，请格外留意。",
       "openWorldLabel": "声明访问外部",
-      "openWorldTitle": "提供方声明该工具会访问外部系统或网络。"
+      "openWorldTitle": "提供方声明该工具会访问外部系统或网络。",
+      "spendLabel": "可能涉及付款",
+      "spendTitle": "该工具看起来是付款或转账。批准前请在脚本里核对金额与收款方。"
+    },
+    "ptcTrace": {
+      "label": "这段脚本会调用什么",
+      "summary": "调用 {tools, plural, other {# 个工具}}（共 {calls, plural, other {# 次}}）",
+      "partial": "清单不完整",
+      "callCount": "{count, plural, other {# 次调用}}",
+      "notCalledDirectly": "未直接调用",
+      "paths": "脚本里点名的文件",
+      "moreTools": "{count, plural, other {另有 # 个工具未列出}}",
+      "incomplete": "这份概览可能没有列全脚本做的事。批准前请阅读脚本本身。"
     },
     "toolCallPendingBanner": "{count, plural, other {# 个工具调用等待审批}}",
     "viewChanges": "查看变更",

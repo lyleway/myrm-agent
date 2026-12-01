@@ -1,11 +1,11 @@
 """Unit tests for annotations.py: the hints an MCP server declares and the host's judgment of them.
 
 [INPUT]
-- myrm_agent_harness.toolkits.mcp.annotations (POS: declared_annotations, recorded_annotations, judge, merge_claims)
+- myrm_agent_harness.toolkits.mcp.annotations (POS: declared_annotations, recorded_annotations, judge, merge_claims, claim_risk)
 - mcp.types::Tool, ToolAnnotations (POS: the SDK objects a server's declarations arrive in)
 
 [OUTPUT]
-- Tests of the three-state reading of a declaration, the read-back from a converted tool, every rule of ``judge`` and the merge of several tools' claim slots.
+- Tests of the three-state reading of a declaration, the read-back from a converted tool, every rule of ``judge``, the merge of several tools' claim slots and the graver claim of a slot.
 
 [POS]
 Pins the one place a server's self-reported hints turn into host behavior: a claim may tighten, and only a clean
@@ -25,7 +25,9 @@ from mcp.types import Tool, ToolAnnotations
 from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
 from myrm_agent_harness.toolkits.mcp.annotations import (
     ANNOTATIONS_METADATA_KEY,
+    ClaimRisk,
     DeclaredAnnotations,
+    claim_risk,
     declared_annotations,
     judge,
     merge_claims,
@@ -215,6 +217,20 @@ def test_no_declaration_loosens_anything_but_parallel_scheduling() -> None:
 )
 def test_merge_claims_keeps_a_claim_any_tool_makes(slots: list[dict[str, bool]], merged: dict[str, bool]) -> None:
     assert merge_claims(cast("list[MCPAnnotations]", slots)) == merged
+
+
+@pytest.mark.parametrize(
+    ("slot", "risk"),
+    [
+        ({}, None),
+        ({"openWorldHint": True}, "openWorld"),
+        ({"destructiveHint": True}, "destructive"),
+        ({"destructiveHint": True, "openWorldHint": True}, "destructive"),
+        ({"destructiveHint": False, "openWorldHint": False}, None),
+    ],
+)
+def test_claim_risk_names_the_graver_claim_of_a_slot(slot: dict[str, bool], risk: ClaimRisk | None) -> None:
+    assert claim_risk(cast("MCPAnnotations", slot)) == risk
 
 
 def test_merge_claims_reads_a_one_shot_iterable_whole() -> None:

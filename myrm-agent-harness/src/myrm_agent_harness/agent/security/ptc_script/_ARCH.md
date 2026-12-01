@@ -14,11 +14,11 @@ Residual: `str.format` and `str.format_map` are allowed, and a format string may
 
 | File | Role | Description | I/O/P |
 |------|------|-------------|-------|
-| `__init__.py` | Package | Facade: `extract_ptc_script`, `PtcScript`, `PtcCall`, `PTCArgumentValue`. | ✅ |
+| `__init__.py` | Package | Facade: `extract_ptc_script`, `PtcScript`, `PtcCall`, `PTCArgumentValue`, `MAX_TOOL_CALL_SITES`. | ✅ |
 | `reader.py` | Core | `extract_ptc_script(command)`: the Python the bash tool runs, parsed, its bindings collected flow-insensitively (a name with two meanings is not read), then every name and attribute checked against the vocabulary. Skill modules are reached by `from <skill> import f`, `from skills.<skill> import f`, `import skills.<skill> as m` and `import skills.<skill>` (the forms the bash tool runs as a skill script); a module name is only ever dotted into. The tool name a script's identifier stands for drops one leading `_` (`_read_file` is `read_file`). | ✅ |
 | `vocabulary.py` | Core | `SAFE_BUILTINS` (no `open`, `eval`, `getattr`, `type`, `__import__`), `MODULE_ATTRIBUTES` per standard-library module (`asyncio` offers `run`, `gather`, `sleep`, `wait_for`, `timeout` and the lock types, never a loop, task or subprocess function), `VALUE_ATTRIBUTES` (the public methods of the value types plus the members of the objects those modules hand out), `MAX_TOOL_CALL_SITES`. | ✅ |
 
 ## Key Dependencies
 
 - `toolkits/code_execution/python_program.py` (`extract_python_from_bash`), `utils/python_parse.py` (`PYTHON_PARSE_ERRORS`, `PYTHON_LITERAL_ERRORS`)
-- Read by `agent/middlewares/approval/script_reading.py` (the approval stages and the cron policy) and `agent/meta_tools/bash/_executor/prepare_mixin.py` (the IPC server's scope)
+- Read by `agent/middlewares/approval/script_reading.py` (the approval stages and the cron policy), `agent/middlewares/approval/script_card.py` (`MAX_TOOL_CALL_SITES`: a count of call sites at the cap is a lower bound) and `agent/meta_tools/bash/_executor/prepare_mixin.py` (the IPC server's scope)

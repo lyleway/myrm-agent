@@ -10,7 +10,7 @@
 - toolkits.mcp.annotations::merge_claims (POS: the single place a server's self-reported hints turn into host behavior)
 
 [OUTPUT]
-- ScriptReading: the tools a script reaches, the arguments of its call sites and what they mean to the gates.
+- ScriptReading: the tools a script reaches, the arguments of its call sites, what each server claims about its tool and what the arguments mean to the gates.
 - read_script: read the script a call carries; ``None`` unless it is a pure PTC script.
 - is_spending_call: whether a call, or the script it carries, pays.
 - approve_script_run: record that a person approved the script a call runs.
@@ -23,6 +23,7 @@ same set of tools: a payment anywhere in the script is the script's, however man
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -41,17 +42,26 @@ _BASH_TOOL = "bash_code_execute_tool"
 class ScriptReading:
     """A pure script and what the gates need to know about it.
 
-    ``tools`` are the prefixed names of every tool the script's imports reach that a skill answers to; ``sites`` are
-    its call sites with their literal arguments, each under its tool's prefixed name or, when no skill answers to it,
-    under ``skill.function``.
+    ``tools`` are the prefixed names of every tool the script's imports reach that a skill answers to; ``unserved`` are
+    the ``skill.function`` names of the imports no skill answers to (the call cannot run, but what it names is still
+    judged); ``sites`` are its call sites with their literal arguments, each under one of those names;
+    ``tool_claims`` holds what the server of each tool claims about it, for the tools the agent holds a record of.
     """
 
     script: PtcScript
     tools: tuple[str, ...]
+    unserved: tuple[str, ...]
     sites: tuple[tuple[str, dict[str, object]], ...]
     allowlist_name: str
-    claims: MCPAnnotations | None
+    tool_claims: Mapping[str, MCPAnnotations]
     spend_arguments: dict[str, object] | None
+
+    @property
+    def claims(self) -> MCPAnnotations | None:
+        """What the servers claim about the tools, merged; ``None`` when no tool of the script has a record."""
+        from myrm_agent_harness.toolkits.mcp.annotations import merge_claims
+
+        return merge_claims(self.tool_claims.values()) if self.tool_claims else None
 
     @property
     def spends(self) -> bool:
@@ -70,7 +80,6 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
     from myrm_agent_harness.agent.security.tool_registry import active_mcp_tool_safety, resolve_permission_type
     from myrm_agent_harness.agent.skills.mcp.skill_set import active_mcp_skills
     from myrm_agent_harness.toolkits.code_execution.code_detector import runs_as_python
-    from myrm_agent_harness.toolkits.mcp.annotations import merge_claims
 
     command = command_text(resolve_permission_type(tool_name, tool_input), tool_input)
     if not runs_as_python(command, run_in_background=bool(tool_input.get("run_in_background"))):
@@ -80,10 +89,9 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
         return None
 
     resolved = active_mcp_skills().resolve_tools(script.tools)
-    # What the servers claim about the tools, merged; ``None`` when no tool of the script has a record.
+    # What the servers claim about each tool; a tool the agent holds no record of has no entry.
     records = active_mcp_tool_safety()
-    annotations = [recorded[1] for tool in resolved.values() if (recorded := records.get(tool)) is not None]
-    claims = merge_claims(annotations) if annotations else None
+    tool_claims = {tool: recorded[1] for tool in resolved.values() if (recorded := records.get(tool)) is not None}
 
     # A pair no skill answers to is named by its import: the call cannot run, but what it names is still judged.
     names = {pair: resolved.get(pair, f"{pair[0]}.{pair[1]}") for pair in script.tools}
@@ -98,9 +106,10 @@ def read_script(tool_name: str, tool_input: dict[str, object]) -> ScriptReading 
     return ScriptReading(
         script=script,
         tools=tuple(sorted(set(resolved.values()))),
+        unserved=tuple(sorted(name for pair, name in names.items() if pair not in resolved)),
         sites=sites,
         allowlist_name="ptc:" + "+".join(f"{skill}.{function}" for skill, function in script.tools),
-        claims=claims,
+        tool_claims=tool_claims,
         spend_arguments=spend_arguments,
     )
 

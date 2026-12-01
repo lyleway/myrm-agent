@@ -18,6 +18,7 @@ and it loosens exactly one thing: letting tools of different servers run side by
 - judge: declarations → the host's safety record and the claims worth showing
 - judge_tools: the records of the converted tools of one server, keyed by prefixed name
 - merge_claims: the claim slots of several tools as one
+- claim_risk: the graver thing a claim slot says, for a card that names one risk per tool
 
 [POS]
 The single place a server's self-reported hints turn into host behavior; every other consumer reads the record
@@ -27,13 +28,15 @@ The single place a server's self-reported hints turn into host behavior; every o
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, SafetyMetadata
 
 ANNOTATIONS_METADATA_KEY = "mcp_annotations"
+
+ClaimRisk = Literal["destructive", "openWorld"]
 
 # (wire spelling, SDK attribute): the SDK exposes snake_case attributes and keeps the wire spelling only as an alias.
 _HINTS: tuple[tuple[str, str], ...] = (
@@ -120,3 +123,13 @@ def merge_claims(slots: Iterable[MCPAnnotations]) -> MCPAnnotations:
         if slot.get("openWorldHint"):
             merged["openWorldHint"] = True
     return merged
+
+
+def claim_risk(slot: MCPAnnotations) -> ClaimRisk | None:
+    """The graver of the two things a claim slot can say; ``None`` when it says neither.
+
+    A card that names one risk per tool (a script's overview) reads it here rather than looking a hint up by its name.
+    """
+    if slot.get("destructiveHint"):
+        return "destructive"
+    return "openWorld" if slot.get("openWorldHint") else None

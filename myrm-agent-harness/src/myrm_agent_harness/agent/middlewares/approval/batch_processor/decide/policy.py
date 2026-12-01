@@ -4,6 +4,7 @@
 - myrm_agent_harness.agent.security.tool_registry::resolve_permission_type (POS: Tool safety registry — re-exported from core.security.tool_registry.)
 - myrm_agent_harness.agent.security.types::PermissionAction (POS: Security type definitions — re-exported from core.security.types.)
 - myrm_agent_harness.agent.middlewares.approval.script_reading::ScriptReading (POS: the script a bash call runs, as the approval stages read it)
+- myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context (POS: the card fields of a script, built once for every stage that holds one)
 - myrm_agent_harness.agent.middlewares.approval.script_paths::script_path_denial / script_path_ask (POS: what the path policy says about the paths a script's calls name as literals)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor.decide.state::BatchContext / CallState (POS: Shared state of the decision stages in ``decide/``: the stages read the batch context, write the call state, and settle a call by writing it into the verdict lists.)
 
@@ -27,6 +28,7 @@ from myrm_agent_harness.agent.security.engine import evaluate_tool_call
 from myrm_agent_harness.agent.security.tool_registry import resolve_permission_type
 from myrm_agent_harness.agent.security.types import PermissionAction
 
+from ...script_card import script_card_context
 from ...script_paths import script_path_ask, script_path_denial
 from ...script_reading import ScriptReading
 from .state import BatchContext, CallState
@@ -49,10 +51,7 @@ def evaluate_policy(ctx: BatchContext, call: CallState) -> None:
 
 def _apply_script(ctx: BatchContext, call: CallState, script: ScriptReading) -> None:
     """Name the tool set on the card and narrow the verdict by the paths the script's calls name."""
-    extra_ctx = call.context()
-    extra_ctx["ptc_tool_name_full"] = script.allowlist_name
-    if script.claims is not None:
-        extra_ctx["ptc_annotations"] = script.claims
+    call.context().update(script_card_context(script))
 
     denial = script_path_denial(script, ctx.config.path_policy, ctx.workspace_root)
     if denial is not None:

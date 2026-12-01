@@ -9716,7 +9716,19 @@
       "destructiveLabel": "Declared destructive",
       "destructiveTitle": "The tool's provider declares that it makes irreversible changes. Take extra care.",
       "openWorldLabel": "Declared external access",
-      "openWorldTitle": "The tool's provider declares that it reaches external systems or the network."
+      "openWorldTitle": "The tool's provider declares that it reaches external systems or the network.",
+      "spendLabel": "May spend money",
+      "spendTitle": "This tool looks like a payment or transfer. Check the amount and the recipient in the script before approving."
+    },
+    "ptcTrace": {
+      "label": "What this script calls",
+      "summary": "Calls {tools, plural, one {# tool} other {# tools}} ({calls, plural, one {# call} other {# calls}})",
+      "partial": "Partial list",
+      "callCount": "{count, plural, one {# call} other {# calls}}",
+      "notCalledDirectly": "Not called directly",
+      "paths": "Files named in the script",
+      "moreTools": "{count, plural, one {# more tool is not listed} other {# more tools are not listed}}",
+      "incomplete": "This overview may not show everything the script does. Read the script itself before approving."
     },
     "toolCallPendingBanner": "{count, plural, one {# tool call awaiting approval} other {# tool calls awaiting approval}}",
     "viewChanges": "View changes",
