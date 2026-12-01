@@ -51,6 +51,19 @@ def pin_private_hitl_mode(api_url: str) -> None:
     assert not probe.get("yolo") and probe.get("expects_ask") is True, f"HITL not pinned on {api_url}: {probe!r}"
 
 
+def enable_private_auto_review(api_url: str) -> None:
+    """Turn auto mode's security reviewer back on, on one probe's own backend only.
+
+    ``pin_private_hitl_mode`` turns it off so every command asks; call this after it for a probe whose commands the reviewer
+    must judge. YOLO stays off, so a command the reviewer does not allow still asks a person.
+    """
+    current = fetch_config_value("securityConfig", api_url=api_url)
+    put_config_value("securityConfig", {**current, "autoModeEnabled": True}, api_url=api_url)
+    persisted = fetch_config_value("securityConfig", api_url=api_url)
+    assert persisted.get("autoModeEnabled") is True, persisted
+    assert not persisted.get("yoloModeEnabled"), persisted
+
+
 def set_private_approval_timeout(api_url: str, seconds: int, behavior: str = "deny") -> None:
     """Shorten how long an unanswered approval card waits and say what the expiry does ("deny" or "allow").
 
