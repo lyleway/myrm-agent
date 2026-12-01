@@ -8,8 +8,9 @@
 - resolve_execution_mode, hand_back_pooled_unit, finalize_agent_session
 
 [POS]
-execution_cache 会话收尾。池化回合的单元在流水线持有 scope 回合锁时交还（写回会话并标记回合终点，停在中断上则标 parked），
-finalize 只兜底交还未走到流水线终点的 wrapper 并解除其引用；临时模式关闭 agent。
+execution_cache 会话收尾。池化回合的单元在流水线持有 scope 回合锁时交还（写回会话并标记回合终点，停在中断上则标 parked；
+交还不含可挂起的 await，回合被取消也照常完成），finalize 先兜底交还未走到流水线终点的 wrapper，再释放外部 agent 池并解除其引用；
+临时模式关闭 agent。
 """
 
 from __future__ import annotations
@@ -43,7 +44,8 @@ async def hand_back_pooled_unit(agent: GeneralAgent, scope_key: str) -> None:
     The stream pipeline calls it inside the scope's turn guard, so the scope's next turn, a resume of the answer above
     all, finds the unit settled the moment the guard opens. A run that ended at an interrupt still waiting for its
     answer marks the unit parked, for ``ChatAgentExecutionCache.acquire(reuse_parked=True)``. The request's finalize
-    calls it too, for a stream abandoned before its end; whichever comes first does the work, once per run.
+    calls it too, for a stream abandoned before its end; whichever comes first does the work, once per run. Neither
+    cache call it makes can suspend, so a run that is cancelled at its end still settles its unit.
     """
     if agent._unit_handed_back:
         return
@@ -70,17 +72,18 @@ async def finalize_agent_session(
     """End a request's agent session: a pooled wrapper lets go of its unit, an ephemeral agent is fully closed.
 
     A pooled run's unit goes back to the cache from the stream pipeline; the hand-back here only covers a wrapper whose
-    pipeline never reached it (a forced delegate run, a stream abandoned before its end).
+    pipeline never reached it (a forced delegate run, a stream abandoned before its end). It comes before the release of
+    the external-agent pool, which can wait: a cancellation landing there must not cost the run its unit.
     """
     mode = resolve_execution_mode(extra_context)
     if mode == ExecutionMode.POOLED:
+        scope_key = build_execution_scope_key(chat_id, agent_id)
+        if scope_key is not None:
+            await hand_back_pooled_unit(agent, scope_key)
         try:
             await agent.release_pooled_session()
         except Exception:
             logger.warning("release_pooled_session failed chat=%s", chat_id, exc_info=True)
-        scope_key = build_execution_scope_key(chat_id, agent_id)
-        if scope_key is not None:
-            await hand_back_pooled_unit(agent, scope_key)
         detach_wrapper_refs(agent)
         return
 
