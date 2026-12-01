@@ -177,10 +177,23 @@ services:
       - myrm
     ports:
       - "127.0.0.1:8081:8080"
+    # SearXNG refuses its template key and a key committed here would be shared by every install, so each container
+    # start derives its own and hands it to the image's entrypoint. The key is never written to disk.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        SEARXNG_SECRET="$$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9')"
+        [ "$${#SEARXNG_SECRET}" -ge 32 ] || { echo "could not generate SEARXNG_SECRET" >&2; exit 1; }
+        export SEARXNG_SECRET
+        exec /usr/local/searxng/entrypoint.sh
     volumes:
-      - ./searxng:/etc/searxng:rw
+      # Read-only: with the key injected, nothing in the container has a reason to rewrite the tracked config.
+      - ./searxng:/etc/searxng:ro
     environment:
       - SEARXNG_BASE_URL=https://${SEARXNG_HOSTNAME:-localhost}/
+      # Without this the entrypoint chowns the mounted (tracked) directory to the container's own user.
+      - FORCE_OWNERSHIP=false
       - UWSGI_WORKERS=${SEARXNG_UWSGI_WORKERS:-4}
       - UWSGI_THREADS=${SEARXNG_UWSGI_THREADS:-4}
     cap_drop:
