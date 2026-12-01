@@ -5,7 +5,7 @@
 - app.services.channels::credential_reload (POS: Channel bridge business services.)
 - app.services.config.service::VersionConflictError / config_service (POS: 配置服务)
 - app.services.integrations.search_verify::invalidate_search_verify_cache (POS: Settings/API search provider verify endpoint and readiness gate backing service.)
-- app.api.config.routes.support::_VALID_CONFIG_KEYS / _hot_reload_browser_proxy / _hot_reload_cloud_browser / _validate_config_value (POS: 配置 API 的域子模块；由 app/api/config/router.py 按原顺序挂载。)
+- app.api.config.routes.support::_VALID_CONFIG_KEYS / _apply_saved_providers / _hot_reload_browser_proxy / _hot_reload_cloud_browser / _validate_config_value (POS: 配置 API 的域子模块；由 app/api/config/router.py 按原顺序挂载。)
 
 [OUTPUT]
 - get_config: 获取单个配置
@@ -41,6 +41,7 @@ from app.services.integrations.search_verify import invalidate_search_verify_cac
 
 from .support import (
     _VALID_CONFIG_KEYS,
+    _apply_saved_providers,
     _hot_reload_browser_proxy,
     _hot_reload_cloud_browser,
     _validate_config_value,
@@ -100,18 +101,7 @@ async def set_config(
         invalidate_search_verify_cache()
         invalidate_ingress_requirement_cache()
         if config_key == "providers":
-            try:
-                from app.core.skills.gates.x_live_search_skill_enable import maybe_enable_x_live_search_skill
-
-                providers_value = request.value if isinstance(request.value, dict) else None
-                await maybe_enable_x_live_search_skill(providers_value)
-            except Exception as exc:
-                logger.warning("x-live-search skill auto-enable skipped: %s", exc)
-            from app.core.channel_bridge.config_cache import (
-                await_memory_manager_config_invalidation,
-            )
-
-            await await_memory_manager_config_invalidation()
+            await _apply_saved_providers(request.value)
         if config_key == "channels":
             from app.core.channel_bridge.channel_policy import SqlChannelPolicyProvider
             from app.core.channel_bridge.setup import refresh_reaction_policy
@@ -201,18 +191,7 @@ async def rollback_config(config_key: str, version: str, device_id: str = Query(
         invalidate_user_configs_cache()
         invalidate_ingress_requirement_cache()
         if config_key == "providers":
-            try:
-                from app.core.skills.gates.x_live_search_skill_enable import maybe_enable_x_live_search_skill
-
-                providers_value = new_value if isinstance(new_value, dict) else None
-                await maybe_enable_x_live_search_skill(providers_value)
-            except Exception as exc:
-                logger.warning("x-live-search skill auto-enable skipped on rollback: %s", exc)
-            from app.core.channel_bridge.config_cache import (
-                await_memory_manager_config_invalidation,
-            )
-
-            await await_memory_manager_config_invalidation()
+            await _apply_saved_providers(new_value)
         if config_key == "searchServices":
             invalidate_search_verify_cache()
 
@@ -257,7 +236,7 @@ async def sync_configs(
     """批量同步配置
 
     逐项落库：版本冲突的键进入冲突列表、不影响其余键，返回冲突列表和新版本号。
-    已落库的键随后生效到运行中的系统（缓存失效、渠道策略、渠道凭据换装、浏览器池热重载）。
+    已落库的键随后生效到运行中的系统（缓存失效、providers 生效、渠道策略、渠道凭据换装、浏览器池热重载）。
     """
     try:
         changes = []
@@ -291,6 +270,14 @@ async def sync_configs(
             invalidate_user_configs_cache()
             invalidate_search_verify_cache()
             invalidate_ingress_requirement_cache()
+            if "providers" in result.new_versions:
+                providers_change = next((c for c in changes if c.key == "providers"), None)
+                if providers_change:
+                    try:
+                        await _apply_saved_providers(providers_change.value)
+                    except Exception:
+                        # The batch is already stored; failing the response would only make the client retry it.
+                        logger.warning("Applying the providers stored by config sync failed", exc_info=True)
             if "channels" in result.new_versions:
                 from app.core.channel_bridge.channel_policy import (
                     SqlChannelPolicyProvider,
