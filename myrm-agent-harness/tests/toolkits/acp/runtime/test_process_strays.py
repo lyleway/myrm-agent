@@ -5,7 +5,8 @@ an agent that was stopped would run on with nobody to end it. The stop lists tho
 it waits for anything: a thread pool that is busy or closed, or a stop cancelled as it begins, does not keep them
 alive. A walk of the process table or a signal to one of them that fails costs those processes, never the agent. A
 stop that a closing event loop cancels while it waits out its grace period kills what ignored the SIGTERM, also when
-the loop is the one of a host process that then exits.
+the loop is the one of a host process that then exits. An agent that leaves by itself once its input ends is not
+stopped, and what it started and left running is ended when the process is closed.
 """
 
 from __future__ import annotations
@@ -297,3 +298,49 @@ time.sleep(60)
 
     assert stopped_in < 4.0  # the pipes the child holds open are not waited on
     assert await _gone(child)
+
+
+def _leaving_agent_code(tmp_path: Path, *, deaf: bool) -> str:
+    """The program of an agent that starts a child in a process group of its own and leaves when its input ends.
+
+    A ``deaf`` child ignores a SIGTERM; the agent never needs one.
+    """
+    ignore_sigterm = "signal.signal(signal.SIGTERM, signal.SIG_IGN)" if deaf else ""
+    return f"""
+import os, signal, subprocess, sys
+{ignore_sigterm}
+child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+open({str(tmp_path / "pids")!r}, "w").write(f"{{os.getpid()}} {{child.pid}}")
+print("ready", flush=True)
+sys.stdin.read()
+"""
+
+
+@pytest.mark.parametrize("deaf", [False, True], ids=["obeys_sigterm", "ignores_sigterm"])
+async def test_what_an_agent_leaves_running_when_it_exits_after_its_input_ends_is_ended_with_the_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, deaf: bool
+) -> None:
+    monkeypatch.setattr(process_module, "_TERMINATE_GRACE_SECONDS", 1.0)
+    started: list[psutil.Process] = []
+    try:
+        async with spawn_managed_process(
+            [sys.executable, "-c", _leaving_agent_code(tmp_path, deaf=deaf)],
+            env=dict(os.environ),
+            cwd=str(tmp_path),
+            interactive=True,
+        ) as agent:
+            async for _ in agent.lines():
+                break
+            child = int((tmp_path / "pids").read_text().split()[1])
+            started = [psutil.Process(child)]
+            agent.close_stdin()
+
+            assert await agent.wait() == 0  # it left by itself, and what it started did not leave with it
+            assert started[0].is_running()
+
+        assert not agent.killed_by_us
+        assert await _gone(child)
+    finally:
+        for process in started:
+            with suppress(psutil.Error):
+                process.kill()

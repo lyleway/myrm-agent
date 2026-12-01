@@ -22,7 +22,9 @@ Process ownership of every runtime that starts an agent: CliRuntime (one process
 CodexRuntime (one resident process, driven line by line). Knows nothing about the agent's output format or sessions.
 The command is resolved to the file Windows runs before it is spawned, so ``gemini`` finds the ``gemini.cmd`` npm wrote.
 Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
-starts each MCP server in a group of its own, which a group signal does not reach).
+starts each MCP server in a group of its own, which a group signal does not reach). An agent whose input ends and that
+leaves by itself is not stopped, but what it started is listed when its input ends and what it left running is ended
+when the process is closed.
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
 stream-json input is read only after its start hooks have run), and a prompt of several MB, an image, waits in the
 pipe until then. A run that waited for the write could neither stream nor be stopped in the meantime.
@@ -91,6 +93,22 @@ def _signal_strays(strays: Sequence[psutil.Process], sig: int) -> None:
             logger.warning("managed_process_stray_signal_failed pid=%d signal=%d", stray.pid, sig, exc_info=True)
 
 
+def _is_running(stray: psutil.Process) -> bool:
+    """Whether ``stray`` is still the process it was listed as and has not ended (a zombie has)."""
+    try:
+        return stray.is_running() and stray.status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+    except (OSError, SystemError):  # the failures ``_descendants`` names: this stray is left alone, the rest are not
+        logger.warning("managed_process_stray_unreadable pid=%d", stray.pid, exc_info=True)
+        return False
+
+
+async def _until_gone(strays: Sequence[psutil.Process]) -> None:
+    while any(_is_running(stray) for stray in strays):
+        await asyncio.sleep(_EXIT_POLL_SECONDS)
+
+
 class ProcessLaunchError(Exception):
     """The agent executable does not exist, so no process was started."""
 
@@ -117,6 +135,8 @@ class ManagedProcess:
         self._termination: asyncio.Future[None] | None = None
         self._killed_by_us = False
         self._prompt_writer: asyncio.Task[None] | None = None
+        # What the agent had started when its input ended: it re-parents to init when the agent leaves by itself.
+        self._strays: list[psutil.Process] = []
 
     @property
     def returncode(self) -> int | None:
@@ -168,9 +188,13 @@ class ManagedProcess:
         await stdin.drain()
 
     def close_stdin(self) -> None:
-        """End the input of an interactive process: a well-behaved agent finishes what it holds and exits."""
+        """End the input of an interactive process: a well-behaved agent finishes what it holds and exits.
+
+        What the agent started is listed first, so ``close`` can still end what it leaves running when it exits.
+        """
         stdin = self._process.stdin
         if stdin is not None and not stdin.is_closing():
+            self._strays = _descendants(self._process.pid)
             with contextlib.suppress(OSError, RuntimeError):
                 stdin.close()
 
@@ -234,10 +258,11 @@ class ManagedProcess:
         await asyncio.shield(self._termination)
 
     async def close(self) -> None:
-        """Stop the process if it is still running and release the prompt writer and the stderr drain."""
+        """Stop the process if it runs, end what it left running, and release the prompt writer and the stderr drain."""
         try:
             if self._process.returncode is None:
                 await self.terminate()
+            await self._end_strays()
         finally:
             self._stderr_task.cancel()
             writer = self._prompt_writer
@@ -269,6 +294,19 @@ class ManagedProcess:
                 await asyncio.wait_for(self._exit_code(), _TERMINATE_GRACE_SECONDS)
         # The waits above end with the agent: a descendant that is still alive by then is ended here.
         _signal_strays(strays, _KILL)
+
+    async def _end_strays(self) -> None:
+        """End what the agent left running when it exited by itself: SIGTERM, then SIGKILL after a grace period."""
+        running = [stray for stray in self._strays if _is_running(stray)]
+        if not running:
+            return
+        _signal_strays(running, signal.SIGTERM)
+        try:
+            await asyncio.wait_for(_until_gone(running), _TERMINATE_GRACE_SECONDS)
+        except TimeoutError:
+            logger.warning("managed_process_strays_ignored_sigterm pid=%d", self._process.pid)
+        finally:
+            _signal_strays(running, _KILL)
 
     async def _drain_stderr(self) -> None:
         stderr = self._process.stderr
