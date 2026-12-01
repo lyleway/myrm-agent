@@ -242,20 +242,28 @@ class TurnPrewarmCoordinator:
         build_unit: BuildUnitFn,
         *,
         holds_turn_guard: bool = False,
+        reuse_parked: bool = False,
     ) -> BuiltExecutionUnit:
         """Return the unit for ``fingerprint``; concurrent callers share one in-flight acquire.
 
         ``holds_turn_guard`` marks the caller as the turn holding the scope's turn guard (see
         ``ChatAgentExecutionCache.acquire``). Such a caller can join an acquire a prewarm started without
         the guard; that one defers its replacement to the unit the turn is about to replace, so the
-        caller checks the outcome and finishes the replacement itself.
+        caller checks the outcome and finishes the replacement itself. ``reuse_parked`` makes the unit a turn
+        parked in at an interrupt win over the fingerprint, as in ``ChatAgentExecutionCache.acquire``.
         """
         self._prune_agent_ready_at()
         task_key = self._task_key(scope_key, fingerprint)
         cache = get_execution_cache()
         if await cache.is_warm(scope_key, fingerprint):
             self._agent_ready_at[task_key] = time.monotonic()
-            return await cache.acquire(scope_key, fingerprint, build_unit, holds_turn_guard=holds_turn_guard)
+            return await cache.acquire(
+                scope_key,
+                fingerprint,
+                build_unit,
+                holds_turn_guard=holds_turn_guard,
+                reuse_parked=reuse_parked,
+            )
 
         async with self._lock:
             existing = self._inflight_acquire.get(task_key)
@@ -264,7 +272,13 @@ class TurnPrewarmCoordinator:
             else:
 
                 async def _run() -> BuiltExecutionUnit:
-                    unit = await cache.acquire(scope_key, fingerprint, build_unit, holds_turn_guard=holds_turn_guard)
+                    unit = await cache.acquire(
+                        scope_key,
+                        fingerprint,
+                        build_unit,
+                        holds_turn_guard=holds_turn_guard,
+                        reuse_parked=reuse_parked,
+                    )
                     self._agent_ready_at[task_key] = time.monotonic()
                     return unit
 
@@ -280,7 +294,7 @@ class TurnPrewarmCoordinator:
                     del self._inflight_acquire[task_key]
 
         if holds_turn_guard and not await cache.is_warm(scope_key, fingerprint):
-            return await cache.acquire(scope_key, fingerprint, build_unit, holds_turn_guard=True)
+            return await cache.acquire(scope_key, fingerprint, build_unit, holds_turn_guard=True, reuse_parked=reuse_parked)
         return unit
 
     async def _schedule_agent_warm(
@@ -312,7 +326,8 @@ class TurnPrewarmCoordinator:
             )
             return capture_built_unit(wrapper, skill_agent)
 
-        asyncio.create_task(self.coalesced_acquire(scope_key, fingerprint, build_unit))
+        # A prewarm only moves a build ahead of its turn: the unit a turn is parked in at an interrupt is not its to replace.
+        asyncio.create_task(self.coalesced_acquire(scope_key, fingerprint, build_unit, reuse_parked=True))
 
     async def _schedule_brief_warm(
         self,

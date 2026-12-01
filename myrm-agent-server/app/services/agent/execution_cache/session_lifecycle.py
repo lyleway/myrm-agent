@@ -42,8 +42,13 @@ async def finalize_agent_session(
     chat_id: str | None,
     agent_id: str | None,
     extra_context: dict[str, object] | None = None,
+    parked: bool = False,
 ) -> None:
-    """Release pooled resources or fully close an ephemeral agent run."""
+    """Release pooled resources or fully close an ephemeral agent run.
+
+    ``parked`` says the run ended at an interrupt that still waits for its answer: the pooled unit it parked in
+    is kept for the resume (``ChatAgentExecutionCache.acquire(reuse_parked=True)``).
+    """
     mode = resolve_execution_mode(extra_context)
     if mode == ExecutionMode.POOLED:
         scope_key = build_execution_scope_key(chat_id, agent_id)
@@ -62,7 +67,7 @@ async def finalize_agent_session(
         detach_wrapper_refs(agent)
         if scope_key is not None:
             try:
-                await get_execution_cache().release(scope_key)
+                await get_execution_cache().release(scope_key, parked=parked)
             except Exception:
                 logger.warning("execution_cache_release failed scope=%s", scope_key, exc_info=True)
         return

@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 from app.ai_agents.general_agent.agent import GeneralAgent
 from app.ai_agents.general_agent.stream_pipeline import execute_stream_pipeline
 from app.services.agent.execution_cache import ExecutionMode
+
+if TYPE_CHECKING:
+    from langgraph.types import Command
 
 
 def skill_agent_mock() -> MagicMock:
@@ -44,7 +48,7 @@ async def collect_pipeline_events(
     wrapper: GeneralAgent,
     *,
     chat_id: str,
-    query: str = "hello",
+    query: str | Command[object] = "hello",
 ) -> list[dict[str, object]]:
     events: list[dict[str, object]] = []
     async for event in execute_stream_pipeline(
