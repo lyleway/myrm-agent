@@ -30,7 +30,6 @@
 │ replan_middleware                         │  ← 动态重规划
 │ GuardrailMiddleware (guardrails/)       │  ← 技能边界等
 │ security_*_middleware                   │  ← 安全边界/护栏
-│ subagent_limit_middleware               │  ← 委派 fan-out 限制
 │ tool_history_hygiene.py                 │  ← ToolMessage dedup + within/cross-turn tool_call_id re-id
 │ dangling_tool_call_middleware           │  ← 悬空 tool_call 修复 + invalid 重放隔离
 │ skill_attenuation_middleware (tooling/)  │  ← skill attenuation + runtime intent gating
@@ -72,7 +71,6 @@
 | `memory_context/` | `memory_context_middleware.py`（记忆上下文注入编排：请求局部，每次模型调用按本轮记忆上下文（预取快照，或本轮读一次的 manager 上下文）重建，不写回线程状态，靠消息标记识别已有块）、`memory_context_format.py`（注入格式化纯函数与块的消息构造：存储值先过 `defang_markup`，块是带标记的 SystemMessage）、`proactive_pack_middleware.py`（当轮知识包：片段包成不可信数据信封，追加到最后一条 HumanMessage 的尾部，不动 System 与此前历史） |
 | `concurrency/` | `conflict_gate.py`（先到先得的共享/独占闸门，取消安全）、`tool_conflict_gate.py`（并发安全的调用共享、其余调用——含未声明工具与 host-serial MCP 工具——独占，永不与同一 Agent 的任何其他调用重叠；同一条模型消息里相互冲突（至少一方不并发安全）的调用按模型给出的顺序开始：调用先等排在它前面的冲突调用到达闸门（只等到达，不等执行完），再入队，先到先得的队列因此承载模型顺序，并发安全的调用仍然一起运行；`turn_ledger.py` 从图状态读出同一条消息里尚无结果的调用，所以换一个 Agent 实例继续运行也能认出；超过到达宽限期仍未到达的调用不再被等待，认不出所属消息的调用按到达顺序放行，`tool_call_order_total` 按 held_for_order / predecessor_absent / turn_unidentified 计数；一个调用失败不影响同一轮里的其他调用，各自返回自己的结果；装配在所有其他包装工具调用的中间件（含 `tool_interceptor_middleware`）外侧，调用等待期间超时不计时；用户按 Stop 之后才被闸门放行的排队调用，由拦截器的前置守卫（紧随急停检查、先于循环守卫）以「未启动」结果（`TOOL_CANCELLED`）拒绝，不进工具体，已在运行的调用仍由执行器的宽限期收尾） |
 | `security/` | `security_boundary_middleware.py`（SECURITY_BOUNDARY_SYSTEM_RULES 每次运行注入一次，state 以追加方式合并，落在最新用户消息之后）、`canary_middleware.py`（canary 指令作为独立 SystemMessage 每个对话线程注入一次，落在最新用户消息之后；线程已带 canary 指令就沿用，system prompt 不含任何每会话随机文本，前缀缓存跨会话共享；护栏对线程历史里带的每个 token 都做泄露检测）、`security_guardrail_middleware.py`（八层防御：circuit-breaker cognition / intent router / prompt guard / PII / leak / canary / history redact）、`user_input_guard.py`（意图 / 注入 / PII 三层筛查用户亲写消息，文本或图文块均可；runtime 追加的 `is_system_synthetic` 消息不筛。最新一条完整筛查：审计、日志、安全告诫前缀与 PII 改写只在该输入的首次模型调用写入，之后每轮工具调用字节不变；更早的用户消息随历史在每轮再次送入模型，故静默执行同一策略（PII 改写；注入 / 危险意图为 `fail_closed` 时拦截），不写审计、日志与告诫，且无任何策略生效时整段跳过）、`pii_actions.py`（按级别执行 warn / redact / pseudonymize / block，入站、出站、工具结果与模型调用出口共用）、`outbound_privacy_guard.py`（模型调用出口闸门：注册到 `toolkits.llms` 的 `outbound_guard`，对每一次 TransportChatModel 调用的非 system 消息按隐私策略处理（直连模型传输层 / 厂商 SDK 的调用与 embedding、语音、图像、视频等非对话调用不经过它）——运行策略优先，其次进程级策略；与主循环同一动作语义，主循环已处理过的文本字节不变，不伤 prompt cache；主循环自带 `privacy_enforced_by_loop` 标记避免重复处理；出错即中止调用，不放行）、`text_blocks.py`（文本与图文块内容的统一文本变换） |
-| `subagent_limit_middleware.py` | 单轮 delegate 上限 |
 | `plan_confirm_middleware.py` | 计划阶段人机协同确认与重大 Re-plan 拦截门禁 |
 | `progress_middleware.py` | 活跃 todo 紧凑焦点：首个请求渲染一次，整次运行内原样写在用户亲写最新消息的尾部（并幂等清洗它的旧块）；仅持有 `todo_write` 的 Agent 注入 |
 | `advisor_risk_trigger_router.py` | 自适应事件门禁路由：多维感知 Replan 连续失败与 LoopGuard 异常模式，兼具致命错误旁路与冷却免疫/会话配额门禁 |

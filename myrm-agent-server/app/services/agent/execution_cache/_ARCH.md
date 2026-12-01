@@ -18,10 +18,10 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 | `fingerprint.py` | 核心 | `compute_execution_fingerprint`（模型类字段统一经 `_model_sig` 提取 build 固化签名，含主/兜底/推理/轻量/视觉/视频模型，且将 temperature/model_kwargs（LLM 实例 build 期固化）与 credential_pool_strategy（CredentialPool build 期固化）纳入签名；结构化配置经 `_credential_free_json` 剔除 api_key/api_keys/apiKeys/_oauthToken/localApiKey/bearer_token 等凭据后进哈希（媒体生成/搜索服务/嵌入/重排/provider 池/OpenAPI 服务/隐私路由）；技能/凭证轨道/MCP/harness epoch/`engine_params` 含 MoA preset 激活态/安全配置/记忆配置（含确认开关/隔离策略/会话搜索/高级检索）/执行网络/通知/看板（含默认看板）/子代理/委托/网页抓取/域名恢复——覆盖所有 build 期固化的用户可配置输入；活跃 Goal 经关键字参数 `has_active_goal`、stdio MCP 的已存密钥经关键字参数 `stdio_secrets_digest`（均为存储真值）进指纹；排除凭据、传输头、每 run 状态与全局静态配置；YOLO 启用时间戳 `yolo_mode_enabled_at` 不进指纹） | ✅ |
 | `stdio_secrets.py` | 核心 | `read_stdio_secrets_digest`：stdio MCP 服务的 `required_secrets` 在装配执行单元时就烘进进程环境，所以单元是否过期取决于密钥库里的值；本模块对该 agent 声明的密钥键读出已存密文并求摘要（无 agent 或没有声明密钥的 stdio 服务时为空串，不查库），由调用方在装配之前读出并传给指纹，所以密钥一变，任何进程里缓存的单元都会失效重建；外部引用（`op://`、`bw://`）按引用本身计，库外变化不被感知 | ✅ |
 | `unit_ops.py` | 核心 | capture/apply/detach wrapper ↔ unit | ✅ |
-| `session_lifecycle.py` | 核心 | `resolve_execution_mode`、`finalize_agent_session`（release 前 refresh_unit；`parked` 随 release 记到缓存条目） | ✅ |
+| `session_lifecycle.py` | 核心 | `resolve_execution_mode`；`hand_back_pooled_unit`（回合的单元交还：先 `refresh_unit` 写回包装器持有的会话，再 `release`，`parked` 取自流水线记在包装器上的判定；每个包装器每次运行只做一次，见“回合收尾：单元交还”）；`finalize_agent_session`（POOLED：释放外部 Agent 运行时池、对流水线没交还的运行兜底交还、解除包装器引用；EPHEMERAL：关闭 agent） | ✅ |
 | `prewarm/` | 核心 | Turn1 冷启动预热（见 [prewarm/_ARCH.md](prewarm/_ARCH.md)） | ✅ |
 
-测试：`tests/services/agent/execution_cache/`（registry + fingerprint 全 build 配置 bust 覆盖 + prewarm coordinator）· `tests/api/agent/test_prewarm_api.py` · Chrome E2E `tests/e2e/test_execution_cache_chrome_e2e.py`（prewarm log + 2msg1build）。
+测试：`tests/services/agent/execution_cache/`（registry + fingerprint 全 build 配置 bust 覆盖 + prewarm coordinator + 单元交还时序 `test_pooled_unit_hand_back.py`）· `tests/api/agent/test_prewarm_api.py` · Chrome E2E `tests/e2e/test_execution_cache_chrome_e2e.py`（prewarm log + 2msg1build）。
 
 ---
 
@@ -36,6 +36,16 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 
 ---
 
+## 回合收尾：单元交还
+
+POOLED 回合在 `stream_pipeline` 里持有该 scope 的 `guard_turn`，回合的最后一步（`finally`：正常结束、失败、取消都走）仍在锁内调用 `hand_back_pooled_unit`：把包装器持有的浏览器、桌面会话写回缓存条目（`refresh_unit`），再 `release` 条目；回合以没等到答案的审批或澄清中断结束时，条目同时标为 parked。判定逐个事件做，用 `approval_payload.event_awaits_answer`（`streaming.py` 登记审批记录、发 `awaiting_approval` 用的是同一个函数），结论记在包装器的 `_turn_awaits_answer` 上。
+
+交还必须在回合锁内完成：锁一放开，同 scope 的下一个回合（恢复请求、预热、新消息）就能拿到条目，那时条目要已是写回后的最新单元并带着 parked 标记；放在锁外，恢复请求读到的是 `parked=False` 的旧条目，会按指纹替换单元、丢掉等答案的浏览器会话，迟到的写回还可能把已拆除的单元写进新条目。
+
+每个包装器每次运行只交还一次：`_unit_handed_back` 在第一个 await 之前置位，`stream_pipeline` 每次运行开头把它与 `_turn_awaits_answer` 复位（同一个包装器可以跑多段，如蜂群裂变）。`finalize_agent_session` 对流水线没交还的运行兜底交还：指定外部 Agent 的直连运行在进入池之前就返回（不取回合锁、不取单元，没有会话可写回，只剩 `release` 记下回合终点）；消费者提前停读（取消、中断）时异步生成器不会被关闭，它的 `finally` 可能晚于请求的收尾，这时由收尾先交还（流还握着回合锁），迟到的 `finally` 看到标记什么也不做。`refresh_unit` 或 `release` 失败只记 WARNING，不阻断收尾；回合在交还的 await 上被取消时标记已置位，剩下的步骤不再重做。
+
+---
+
 ## 指纹变化的生效路径
 
 `acquire` 遇到指纹变化时替换旧单元：先把旧条目从缓存摘除并 `teardown()`（关闭其浏览器/桌面会话、执行器与 SkillAgent），再重建。摘除在拆除之前，所以拆除或重建失败后缓存里不会残留已关闭的单元，之后的 `acquire` 会重新构建。
@@ -43,7 +53,7 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 - **其他回合正在运行**：该 scope 的 turn lock 被另一个回合持有时，只推迟替换并复用旧单元（保护运行中的回合），回合结束后的下一次 `acquire` 再替换。
 - **持锁回合自己 acquire**：`guard_turn` 保证同 scope 的回合串行，持锁者就是唯一使用该单元的回合，经 `holds_turn_guard=True` 声明身份后立即替换。`stream_pipeline` 整个回合都在 `guard_turn` 内，经 `coalesced_acquire(..., holds_turn_guard=True)` acquire，所以所有 POOLED 入口（编排器、无人值守目标触发、自动续跑、语音、OpenAI 兼容、fast 模式）在指纹变化后的第一个回合就跑在新单元上，不依赖回合前的预热。
 - **合并到预热的在途 acquire**：`coalesced_acquire` 会把持锁回合合并到预热（不持锁）已在途的 acquire 上，该 acquire 可能已被推迟。持锁方在合并结束后复核 `is_warm`，不匹配就以持锁身份自己完成替换。
-- **停在中断上的单元**：回合以一个没等到答案的审批或澄清中断结束时（`streaming.py` 的 `_pending_attention`；循环守卫暂停不算），`finalize_agent_session(parked=True)` 经 `release` 把条目标为 parked，下一个回合结束时按那个回合覆盖。等答案的调用（如浏览器点击）作用在该单元的标签页与工具上，所以续写它的调用——恢复请求（`stream_pipeline` 的 query 是 `Command`）与预热（`_schedule_agent_warm`）——经 `reuse_parked=True` 取 parked 单元，不论自己的指纹是否一致：页面重载、另一个标签页或设备上批准时，恢复请求只带精简的构建，指纹对不上，替换就会新建单元与浏览器会话，重放的点击报没有活动标签页。用户发新消息（不是恢复）仍按指纹替换。空闲回收仍会拆掉等得太久的 parked 单元，之后的恢复新建单元。
+- **停在中断上的单元**：回合以一个没等到答案的审批或澄清中断结束时（`approval_payload.event_awaits_answer`；循环守卫暂停不算），流水线在回合锁内经 `hand_back_pooled_unit` 把条目标为 parked（见“回合收尾：单元交还”），下一个回合结束时按那个回合覆盖。等答案的调用（如浏览器点击）作用在该单元的标签页与工具上，所以续写它的调用——恢复请求（`stream_pipeline` 的 query 是 `Command`）与预热（`_schedule_agent_warm`）——经 `reuse_parked=True` 取 parked 单元，不论自己的指纹是否一致：页面重载、另一个标签页或设备上批准时，恢复请求只带精简的构建，指纹对不上，替换就会新建单元与浏览器会话，重放的点击报没有活动标签页。用户发新消息（不是恢复）仍按指纹替换。空闲回收仍会拆掉等得太久的 parked 单元，之后的恢复新建单元。续写沿用的是停靠前的构建：停靠期间改过的构建配置（模型、MCP、技能等），要到续写之后的下一条新消息（按指纹替换）才生效。
 - **预热的作用**：`join_for_turn` / `ensure_warming` 只把构建挪到回合之前以缩短首 token 延迟，不决定单元是否被替换，也不替换 parked 单元。
 
 同一 chat 在交互与无人值守之间每翻转一次（指纹含 `unattended_mode`、`channel_name`），就重建一次单元。同一目标的连续无人值守回合共享一个单元：目标触发器每次触发都会重写 YOLO 启用时间戳，它不进指纹（不论有无 YOLO 超时），所以回合之间不重建，单元持有的浏览器会话也不被关闭。

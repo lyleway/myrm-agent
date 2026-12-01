@@ -2,6 +2,7 @@
 
 [INPUT]
 - agent._internals.base_agent_children_mixin::BaseAgentChildrenMixin (POS: the parent's spawn, wait and cancel surface)
+- agent.sub_agents.checkpointer::close_subagent_checkpointer (POS: ends the worker thread of the shared SQLite saver)
 - agent.sub_agents.manager::SubagentManager (POS: spawn, queue, wait and cleanup of children)
 - agent.meta_tools.spawn_subagent.delegate_task_tool::create_delegate_task_tool (POS: the tool a model delegates with)
 - agent.sub_agents.types (POS: the configuration, result and status of a child)
@@ -33,6 +34,7 @@ from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent._internals.base_agent_children_mixin import BaseAgentChildrenMixin
 from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
+from myrm_agent_harness.agent.sub_agents.checkpointer import close_subagent_checkpointer
 from myrm_agent_harness.agent.sub_agents.manager import SubagentManager
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentResult, SubAgentStatus
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
@@ -74,12 +76,17 @@ class DelegatingParent(BaseAgentChildrenMixin):
         self.woken.append(result.task_id)
 
     async def settle(self) -> None:
-        """Stop every child still running and let the wakeups the cleanup started run to the end."""
+        """Stop every child still running and let the wakeups the cleanup started run to the end.
+
+        The shared checkpointer is closed as well: a delegation opens it, and a worker thread that is still answering a
+        call when the test's event loop closes dies with an unhandled thread exception.
+        """
         manager = self._subagent_manager
         manager.cancel_all(include_detached=True)
         await asyncio.gather(*manager.children.values(), return_exceptions=True)
         await asyncio.sleep(0)
         await asyncio.gather(*manager._background_tasks, return_exceptions=True)
+        await close_subagent_checkpointer()
 
 
 class ScriptedChildren:

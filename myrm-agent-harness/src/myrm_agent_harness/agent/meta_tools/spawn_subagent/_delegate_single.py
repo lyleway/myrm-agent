@@ -4,6 +4,7 @@
 - _delegate_budget::_compute_payload_hash, _normalize_role, _policy_denied (POS: repeat fingerprint, role normalization, policy denial)
 - delegation_pause_gate::is_delegation_paused (POS: Session delegation pause check)
 - agent.sub_agents.approval_journal::ApprovalJournal, delegation_task_id (POS: replay-safe id and approval round-trips of one delegation)
+- agent.sub_agents.budget::CHILD_LIMIT_TYPE (POS: marks the refusal a full set of children in flight causes)
 - agent.sub_agents.spawn_capability::derive_spawn_capability (POS: per-spawn OCap handle minted from the parent's authoritative scope)
 - agent.sub_agents.spawn_prep (POS: spawn preparation SSOT shared with Dynamic Workflow: readonly floor, spawn policy, child context)
 - agent.sub_agents.verifier_selection::resolve_verifier (POS: read-only verifier choice shared with Dynamic Workflow; refuses a verifier that cannot run commands)
@@ -19,7 +20,8 @@ Single-mode executor behind delegate_task_tool. Admits the requested agent type 
 catalog, refuses an identical repeated delegation, applies the role/readonly/spawn policy, binds the child's
 capability handle, then spawns the worker (directly, or inside the verification loop) and carries it through the
 UI approvals it raises. LangGraph re-executes this whole call after each approval, so the delegation id and the
-approval steps come from the manager's approval journal rather than from this call's local state.
+approval steps come from the manager's approval journal rather than from this call's local state. A delegation the
+manager turned away for lack of room never ran, so its fingerprint is released: the same call may be sent again.
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from myrm_agent_harness.agent.parallel.summary import (
     inject_capacity_signal as _inject_capacity_signal,
 )
 from myrm_agent_harness.agent.sub_agents.approval_journal import ApprovalJournal, delegation_task_id
+from myrm_agent_harness.agent.sub_agents.budget import CHILD_LIMIT_TYPE
 from myrm_agent_harness.agent.sub_agents.types import (
     ControlScope,
     DelegateRole,
@@ -81,6 +84,13 @@ def _approval_interrupt_payload(task_id: str, result: SubAgentResult) -> dict[st
     if tool_calls:
         payload["tool_calls"] = tool_calls
     return payload
+
+
+def _forget_payload_hash(parent_ctx: dict[str, object], payload_hash: str) -> None:
+    """Take ``payload_hash`` out of the delegations this run has made, so that the same delegation is not a repeat."""
+    registered = parent_ctx.get("subagent_payload_hashes")
+    if isinstance(registered, list) and payload_hash in registered:
+        registered.remove(payload_hash)
 
 
 def _compose_task(objective: str, context_files: list[str] | None, context: dict[str, object] | None) -> str:
@@ -186,7 +196,7 @@ async def execute_single_delegation(
         return {
             "success": False,
             "error": f"Safety interception: Detected meaningless repeated delegation loop. You are attempting to call '{agent_type}' with identical parameters (fingerprint: {payload_hash[:8]}). Reflect on the failure reason from the last call, modify the instructions or provide new context before retrying.",
-            "task_id": "deadlock-prevented",
+            "task_id": "repeat-prevented",
         }
 
     if payload_hash not in history_hashes:
@@ -343,7 +353,9 @@ async def execute_single_delegation(
             else:
                 result = await approvals.settle(spawn)
 
-            if isinstance(result, SubAgentResult) and single_wait:
+            if isinstance(result, SubAgentResult):
+                if isinstance(result.payload, dict) and result.payload.get("limit_type") == CHILD_LIMIT_TYPE:
+                    _forget_payload_hash(parent_ctx, payload_hash)
                 return _inject_capacity_signal(result.to_dict(), parent_agent)
 
             final_result = result if isinstance(result, dict) else {"success": False, "error": str(result)}

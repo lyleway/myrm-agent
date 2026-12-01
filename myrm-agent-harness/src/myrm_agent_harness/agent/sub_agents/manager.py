@@ -10,7 +10,7 @@ verified orchestration) in ``orchestrator``.
 - agent._internals._agent_helpers::release_child_run_state (POS: Drop what a finished child's session kept.)
 - utils.token_economics.tracker (POS: Token 用量追踪)
 - .builder (POS: 子 agent 构建辅助)
-- .budget::DelegationBudgetState (POS: Delegation budget guard. Tracks descendant spawn count for a root agent run without business-layer coupling.)
+- .budget::CHILD_LIMIT_TYPE, DelegationBudgetState (POS: Delegation budget guard. Tracks descendant spawn count for a root agent run without business-layer coupling.)
 - .checkpoint.saver::SubagentCheckpointStorage (POS: 子Agent检查点保存/恢复)
 - agent.hooks.graceful_shutdown::get_shutdown_manager (POS: Graceful shutdown管理器)
 - runtime.events.system_events::SubagentLifecycleData (POS: Framework-level system event DTOs. They keep lifecycle and resource payloads typed without business-layer, GUI, approval, or tenant dependencies.)
@@ -49,7 +49,8 @@ from myrm_agent_harness.runtime.events.system_events import (
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
-from .budget import DelegationBudgetExceededError, DelegationBudgetState
+from .budget import CHILD_LIMIT_TYPE, DelegationBudgetExceededError, DelegationBudgetState
+from .budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from .checkpoint.checkpoint_manager import SubagentCheckpointManager
 from .checkpoint.saver import SubagentCheckpointStorage
 from .checkpointer import drop_subagent_checkpoint_if_terminal
@@ -64,7 +65,6 @@ logger = get_agent_logger(__name__)
 
 _MAX_GLOBAL_SPAWN_DEPTH = 3
 _DEFAULT_CONCURRENCY = 5
-_DEFAULT_ACTIVE_CHILDREN_PER_AGENT = 5
 _DEFAULT_DESCENDANTS_PER_RUN = 20
 
 SubagentTask = asyncio.Task[SubAgentResult]
@@ -155,7 +155,7 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
     - Parent context auto-inheritance (session_id/user_id/workspace_path)
     - Checkpointer isolation (child agents don't inherit parent's checkpointer)
     - Numeric depth control (max_spawn_depth)
-    - asyncio.Semaphore concurrency enforcement
+    - asyncio.Semaphore concurrency enforcement; children past it queue, up to the in-flight limit max_children_per_agent
     - 4-layer tool safety (L0 type admission + L1 global blacklist + L2 config + L3 child⊆parent)
     - Cross-agent taint propagation (child taint labels → parent taint_tracker)
     - sync/async dual modes, single/parallel/chain orchestration
@@ -200,7 +200,7 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
         parent_agent: BaseAgent,
         current_depth: int = 0,
         budget_state: DelegationBudgetState | None = None,
-        max_children_per_agent: int = _DEFAULT_ACTIVE_CHILDREN_PER_AGENT,
+        max_children_per_agent: int = DEFAULT_MAX_CHILDREN_PER_AGENT,
     ) -> None:
         self._parent_agent = parent_agent
         self._children: dict[str, SubagentTask] = {}
@@ -374,8 +374,8 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
         )
         if active_children >= max_active_children:
             error_msg = (
-                f"Active child limit exceeded: {active_children}/{max_active_children} children already running. "
-                f"Wait for existing subagents to complete before spawning new ones."
+                f"Active child limit exceeded: {active_children}/{max_active_children} subagents are still running. "
+                f"Try again later, once one of them has finished."
             )
             logger.warning(
                 "Child limit rejected task %s (type=%s): %s",
@@ -393,7 +393,7 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
                 status=SubAgentStatus.FAILED,
                 payload={
                     "reason": "budget_exceeded",
-                    "limit_type": "max_children_per_agent",
+                    "limit_type": CHILD_LIMIT_TYPE,
                     "active_children": active_children,
                     "max_children_per_agent": max_active_children,
                 },

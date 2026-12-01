@@ -45,9 +45,6 @@ from myrm_agent_harness.agent.middlewares.security.security_guardrail_middleware
 from myrm_agent_harness.agent.middlewares.session_access_middleware import (
     SessionAccessMiddleware,
 )
-from myrm_agent_harness.agent.middlewares.subagent_limit_middleware import (
-    subagent_limit_middleware,
-)
 from myrm_agent_harness.agent.middlewares.thinking_replay_guard_middleware import ThinkingReplayGuardMiddleware
 from myrm_agent_harness.agent.middlewares.tooling.dangling_tool_call_middleware import (
     dangling_tool_call_middleware,
@@ -80,7 +77,7 @@ def build_middlewares(
 ) -> list[Any]:
     """Build the full middleware chain for a BaseAgent.
 
-    The ordering matters: model-call-cancel -> dedup -> dangling -> subagent-limit -> conflict-gate ->
+    The ordering matters: model-call-cancel -> dedup -> dangling -> conflict-gate ->
     interceptor -> guidance-delivery -> path-pin-guard -> approval -> approval-evaluation -> clarification-guard ->
     completion -> progress -> goal-focus -> replan -> call-limits -> budget -> security -> user ->
     completion-directive -> skill-attenuation -> json-args -> parallel-tool-calls (only when the engine sets it) ->
@@ -139,7 +136,6 @@ def build_middlewares(
         ModelCallCancelMiddleware(),
         tool_history_hygiene_middleware,
         dangling_tool_call_middleware,
-        subagent_limit_middleware,
         ToolConflictGateMiddleware(),
         tool_interceptor_middleware,
         approval_guidance_delivery,

@@ -8,6 +8,7 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.builder import filter_tools
 from myrm_agent_harness.agent.sub_agents.types import (
     ControlScope,
@@ -162,6 +163,11 @@ class TestMaterializeJitConfigs:
         assert config.max_children_per_agent == 2
         assert config.max_descendants_per_run == 7
         assert config.max_batch_size == 2
+
+    def test_a_blueprint_that_sets_no_child_limit_gets_the_harness_default(self):
+        result = materialize_jit_configs({"helper": {"display_name": "@Helper"}})
+
+        assert result["helper"].max_children_per_agent == DEFAULT_MAX_CHILDREN_PER_AGENT
 
     def test_orchestrator_role_never_has_zero_spawn_depth(self):
         raw_configs = {

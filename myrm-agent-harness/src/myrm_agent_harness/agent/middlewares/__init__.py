@@ -60,9 +60,6 @@ from myrm_agent_harness.agent.middlewares.replan_middleware import (
     get_replan_error_summary,
     reset_replan_attempts,
 )
-from myrm_agent_harness.agent.middlewares.subagent_limit_middleware import (
-    subagent_limit_middleware,
-)
 from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
     reset_loop_guard,
     tool_interceptor_middleware,
@@ -98,7 +95,6 @@ __all__ = [
     "reset_loop_guard",
     "reset_plan_confirm_state",
     "reset_replan_attempts",
-    "subagent_limit_middleware",
     "tool_interceptor_middleware",
     "validate_tool_result",
 ]
