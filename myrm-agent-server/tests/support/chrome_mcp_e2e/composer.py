@@ -342,8 +342,9 @@ def stored_user_messages(api_url: str, chat_id: str) -> list[str]:
 def wait_for_stored_reply(api_url: str, chat_id: str, *, after: str, timeout_sec: float) -> str:
     """The reply the server stored to the user message ``after``, once it is there: what a reload of the chat shows.
 
-    A follow-up turn is judged by what the server stored, not by what the page rendered: after every turn the E2E build keeps
-    re-attaching the page to the chat for seconds, and the page did not always show the reply of a later turn.
+    A follow-up turn is judged by what the server stored, not by what the page rendered: after every turn the user did not
+    stop, the E2E build keeps re-attaching the page to the chat for seconds, and the page did not always show the reply of a
+    later turn.
     """
     deadline = time.monotonic() + timeout_sec
     while True:
