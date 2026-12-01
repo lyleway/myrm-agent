@@ -7,9 +7,12 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 _SSE_DONE_RE = re.compile(r"(?:\bOK\b|GOAL_OK|\bDONE\b)", re.IGNORECASE)
+
+# What a run answers a tool call that names a tool it was not built with.
+_UNKNOWN_TOOL_MARKER = "is not a valid tool"
 
 
 def cancel_chat_via_api(*, api_base: str, chat_id: str) -> bool:
@@ -21,7 +24,7 @@ def cancel_chat_via_api(*, api_base: str, chat_id: str) -> bool:
     req = urllib.request.Request(url, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=15.0) as resp:
-            return 200 <= resp.status < 300
+            return 200 <= int(resp.status) < 300
     except urllib.error.HTTPError as exc:
         return exc.code == 404
     except (OSError, urllib.error.URLError):
@@ -38,7 +41,7 @@ def reset_hitl_runtime_via_api(*, api_base: str) -> bool:
     )
     try:
         with urllib.request.urlopen(req, timeout=15.0) as resp:
-            return 200 <= resp.status < 300
+            return 200 <= int(resp.status) < 300
     except (OSError, urllib.error.URLError, urllib.error.HTTPError):
         return False
 
@@ -211,3 +214,19 @@ def log_resume_reply_diagnostic(
         raw = msg.get("content")
         text = raw if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
         log(f"ResumeReplyDiagnostic[{index}] len={len(text)} content={text[:200]!r}")
+
+
+def assert_resume_ran_on_the_interrupted_unit(
+    stored_messages: Sequence[object], chat_id: str
+) -> None:
+    """Fail when a stored message of the chat answers a tool call as unknown.
+
+    A model recovers from that error and still says DONE, so the DONE gate alone
+    passes a resume that landed on an execution unit other than the one the
+    interrupted turn parked on.
+    """
+    stored = json.dumps(stored_messages, ensure_ascii=False, default=str)
+    assert _UNKNOWN_TOOL_MARKER not in stored, (
+        "The resume landed on an execution unit without the interrupted turn's "
+        f"tools: a stored message of chat {chat_id} says a tool is not valid"
+    )
