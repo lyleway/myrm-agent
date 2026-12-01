@@ -123,8 +123,9 @@ async def cleanup_test_hardened_mock_approval(
             await ApprovalRegistry.resolve_approval(approval_id, "reject")
             cleaned_ids.append(approval_id)
     else:
-        approvals = await ApprovalRegistry.list_approvals(limit=100)
-        for item in approvals:
+        # Only a pending approval is still waiting for an answer; a resolved one needs no cleanup.
+        pending = await ApprovalRegistry.list_pending(limit=100)
+        for item in pending:
             if str(item.chat_id or "").startswith("e2ehardened") or item.agent_id == "e2e-hardened-automode":
                 await ApprovalRegistry.resolve_approval(item.id, "reject")
                 cleaned_ids.append(item.id)

@@ -1384,7 +1384,7 @@ pytest marker 是收集过滤器。四层金字塔（server 侧）：
 - CI 默认套件：`scripts/ci/run_default_tests.sh`（串行 `-n0`，标记过滤取自 `pyproject.toml` 的 `addopts`，workflow `server-unit-tests.yml`）
 - `tests/api/skills/test_drafts_seed_mock.py`：seed-mock HTTP 单测（含 `agent_id` 查询参数，默认套件执行）
 - `tests/core/cron/test_seo_weekly_audit_blueprint.py`：SEO 巡检蓝图与 `web-project-seo-optimization` 技能元数据/实例化单测
-- `tests/api/approvals/test_seed_mock.py`：approvals push deeplink seed-mock HTTP 单测（local guard + pending list）
+- `tests/api/approvals/test_seed_mock.py`：approvals push deeplink seed-mock HTTP 单测（local guard + pending list）；`cleanup-hardened-mock` 不带 id 时只驳回待处理的 hardened mock、不碰其余审批（Chrome E2E 开场清场走的就是这条分支）
 - `tests/api/approvals/test_list_pending_growth_filter.py`：`GET /approvals` 排除后台 growth、保留 inline `thread_id` skill_draft
 - `tests/api/skills/conftest.py`：minimal app 含 drafts/curator/sync/evolution/skill-growth 路由；`mock_local_skills_dir` 把主本地技能目录与本地扫描路径指向临时目录（成长生命周期、草稿通知、草稿路由与复盘名字解析的测试共用）
 - `tests/api/integrations/test_llm_speed_test.py`：`POST /api/v1/integrations/llm/speed-test`
