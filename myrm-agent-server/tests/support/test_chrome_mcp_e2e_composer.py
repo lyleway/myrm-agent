@@ -1,4 +1,4 @@
-"""Unit tests for the composer helpers: the references a captured request carries and the seeded prior chat."""
+"""Unit tests for the composer helpers: the references a captured request carries, the popover picks, the stored messages and the seeded prior chat."""
 
 from __future__ import annotations
 
@@ -153,3 +153,199 @@ def test_seed_refuses_a_response_that_does_not_name_both_fixture_chats(
 
     with pytest.raises(AssertionError):
         composer.seed_prior_chat_for_composer("http://127.0.0.1:18081")
+
+
+def test_sent_file_references_read_the_path_and_lines_of_workspace_files_only() -> None:
+    captured = _captured(
+        {"type": "workspace_file", "path": "notes.txt"},
+        {"type": "wiki_concept", "concept_name": "Alpha"},
+        {"type": "workspace_file", "path": "src/app.py", "start_line": 3, "end_line": 4},
+    )
+
+    assert composer.sent_file_references(captured) == [("notes.txt", None, None), ("src/app.py", 3, 4)]
+
+
+def test_sent_file_references_take_a_line_only_when_it_is_a_number() -> None:
+    captured = _captured({"type": "workspace_file", "path": "a.txt", "start_line": "3", "end_line": True})
+
+    assert composer.sent_file_references(captured) == [("a.txt", None, None)]
+    assert composer.sent_file_references({}) == []
+
+
+def test_sent_reference_count_counts_references_of_every_type() -> None:
+    assert composer.sent_reference_count(_captured({"type": "prior_chat"}, {"type": "workspace_file"})) == 2
+    assert composer.sent_reference_count(_captured()) == 0
+    assert composer.sent_reference_count({"refs": "not-a-list"}) == 0
+    assert composer.sent_reference_count({}) == 0
+
+
+def test_stored_user_messages_are_the_user_turns_oldest_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    requested: list[tuple[str, str]] = []
+    messages = [
+        {"role": "user", "content": "first"},
+        {"role": "assistant", "content": "reply"},
+        {"role": "user", "content": "second"},
+    ]
+
+    def http_json(method: str, url: str) -> dict[str, object]:
+        requested.append((method, url))
+        return {"data": {"messages": messages}}
+
+    monkeypatch.setattr(composer, "http_json", http_json)
+
+    assert composer.stored_user_messages("http://127.0.0.1:18081", "chat1") == ["first", "second"]
+    assert requested == [("GET", "http://127.0.0.1:18081/api/v1/chats/chat1/messages")]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"data": None}, {"data": {"messages": "none"}}, ["not", "a", "body"]],
+    ids=["empty", "no-data", "messages-not-a-list", "body-not-an-object"],
+)
+def test_stored_user_messages_refuse_a_body_without_a_message_list(monkeypatch: pytest.MonkeyPatch, body: object) -> None:
+    monkeypatch.setattr(composer, "http_json", lambda method, url: body)
+
+    with pytest.raises(AssertionError):
+        composer.stored_user_messages("http://127.0.0.1:18081", "chat1")
+
+
+class _Clock:
+    """A stand-in for the ``time`` module that moves only when the code under test sleeps."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def _stored_chat(monkeypatch: pytest.MonkeyPatch, *snapshots: list[dict[str, str]]) -> _Clock:
+    """Make the stored chat read back one snapshot per request, the last one from then on."""
+    clock = _Clock()
+    served = iter(snapshots)
+    latest: list[dict[str, str]] = []
+
+    def http_json(method: str, url: str) -> dict[str, object]:
+        nonlocal latest
+        latest = next(served, latest)
+        return {"data": {"messages": latest}}
+
+    monkeypatch.setattr(composer, "http_json", http_json)
+    monkeypatch.setattr(composer, "time", clock)
+    return clock
+
+
+def test_the_stored_reply_is_the_answer_that_follows_the_last_copy_of_the_asked_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = _stored_chat(
+        monkeypatch,
+        [
+            {"role": "user", "content": "hello"},
+            {"role": "assistant", "content": "first answer"},
+            {"role": "user", "content": "hello"},
+            {"role": "assistant", "content": "second answer"},
+        ],
+    )
+
+    assert composer.wait_for_stored_reply("http://127.0.0.1:18081", "chat1", after="hello", timeout_sec=30.0) == "second answer"
+    assert clock.sleeps == []
+
+
+def test_a_reply_the_server_has_not_stored_yet_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = {"role": "user", "content": "hello"}
+    clock = _stored_chat(
+        monkeypatch,
+        [{"role": "user", "content": "earlier"}],
+        [asked],
+        [asked, {"role": "assistant", "content": ""}],
+        [asked, {"role": "assistant", "content": "hi"}],
+    )
+
+    assert composer.wait_for_stored_reply("http://127.0.0.1:18081", "chat1", after="hello", timeout_sec=30.0) == "hi"
+    assert len(clock.sleeps) == 3
+
+
+def test_a_reply_that_never_gets_stored_is_reported_with_what_the_server_holds(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = _stored_chat(monkeypatch, [{"role": "user", "content": "hello"}])
+
+    with pytest.raises(AssertionError, match=r"no reply to 'hello' within 5\.0s.*\('user', 'hello'\)"):
+        composer.wait_for_stored_reply("http://127.0.0.1:18081", "chat1", after="hello", timeout_sec=5.0)
+    assert sum(clock.sleeps) >= 5.0
+
+
+def _fake_popover_page(monkeypatch: pytest.MonkeyPatch, composer_text: str) -> list[str]:
+    """Replace every page call of a popover pick; the returned list records them in order."""
+    calls: list[str] = []
+    monkeypatch.setattr(composer, "type_composer_text", lambda client, page, text: calls.append(f"type:{text}"))
+
+    def wait_for_state(client: ChromeMcpClient, page: McpPage, expression: str, *, timeout_sec: float) -> dict[str, object]:
+        calls.append(f"wait:{expression}")
+        return {"ready": True}
+
+    def evaluate(client: ChromeMcpClient, page: McpPage, expression: str, *, timeout_sec: float) -> dict[str, object]:
+        calls.append(f"evaluate:{expression}")
+        return {"ready": True, "ok": True, "value": composer_text}
+
+    monkeypatch.setattr(composer, "wait_for_state", wait_for_state)
+    monkeypatch.setattr(composer, "_evaluate", evaluate)
+    return calls
+
+
+def test_pick_mention_types_the_query_picks_the_entry_and_waits_for_its_reference(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake_popover_page(monkeypatch, "  @notes.txt  ")
+
+    token = composer.pick_mention(_CLIENT, _PAGE, "@notes", "notes.txt", "workspace_file")
+
+    assert token == "@notes.txt"
+    assert calls[0] == "type:@notes"
+    assert calls[1].startswith("wait:") and '"notes.txt"' in calls[1] and "if (false && match)" in calls[1]
+    assert calls[2].startswith("evaluate:") and '"notes.txt"' in calls[2] and "if (true && match)" in calls[2]
+    assert calls[3].startswith("wait:") and "mentionReferences" in calls[3] and '"workspace_file"' in calls[3]
+
+
+def test_select_prior_chat_mention_picks_the_history_hit_of_its_marker(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake_popover_page(monkeypatch, "@chat:e2eabc")
+
+    assert composer.select_prior_chat_mention(_CLIENT, _PAGE, "e2eabc") == "@chat:e2eabc"
+    assert calls[0] == "type:@chat:e2eabc"
+    assert '"e2eabc"' in calls[1] and '"prior_chat"' in calls[3]
+
+
+@pytest.mark.parametrize(("typed", "expected"), [(None, "/context"), ("ctx", "/ctx")], ids=["own-name", "alias"])
+def test_pick_slash_command_types_the_alias_but_picks_the_command(
+    monkeypatch: pytest.MonkeyPatch, typed: str | None, expected: str
+) -> None:
+    calls = _fake_popover_page(monkeypatch, "")
+
+    composer.pick_slash_command(_CLIENT, _PAGE, "context", typed=typed)
+
+    assert calls[0] == f"type:{expected}"
+    assert '"/context"' in calls[1] and '"/context"' in calls[2]
+
+
+@pytest.mark.parametrize("request_count", [1, 2])
+def test_wait_for_stream_request_waits_for_the_requested_number_of_requests(
+    monkeypatch: pytest.MonkeyPatch, request_count: int
+) -> None:
+    waited: list[str] = []
+
+    def wait_for_state(client: ChromeMcpClient, page: McpPage, expression: str, *, timeout_sec: float) -> dict[str, object]:
+        waited.append(expression)
+        return {"ready": True, "refs": []}
+
+    monkeypatch.setattr(composer, "wait_for_state", wait_for_state)
+
+    composer.wait_for_stream_request(_CLIENT, _PAGE, request_count=request_count)
+
+    assert f"capture.length >= {request_count}" in waited[0]
+
+
+def test_a_stream_request_that_never_comes_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(composer, "wait_for_state", lambda client, page, expression, *, timeout_sec: {"ready": False})
+
+    with pytest.raises(AssertionError):
+        composer.wait_for_stream_request(_CLIENT, _PAGE, request_count=2)

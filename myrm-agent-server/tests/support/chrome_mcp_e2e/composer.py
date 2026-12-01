@@ -1,15 +1,16 @@
 """The chat composer: type into it, pick from its popovers, send a live turn, and read what the chat sends, shows and answers.
 
 Nothing about the product is stubbed. The agent-stream request body is captured by wrapping ``window.fetch``, a turn is sent
-through the real E2E bridge with the live profile, and what the user sees (a toast, the reply) is read from the page. A
-mention token only counts while its text is still in the composer, so the helpers type through the controlled input instead
-of writing the store. The prior chat to mention is seeded here too, because the ``@chat:`` picker finds it reliably only by
-the marker its messages carry.
+through the real E2E bridge with the live profile, and what the user sees (a toast, the reply) is read from the page, what the
+server kept of a turn from the stored chat. A mention token only counts while its text is still in the composer, so the
+helpers type through the controlled input instead of writing the store. The prior chat to mention is seeded here too, because
+the ``@chat:`` picker finds it reliably only by the marker its messages carry.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass
 
 from chrome_mcp.client import ChromeMcpClient, McpPage
@@ -53,34 +54,37 @@ _FETCH_HOOK_JS = """(() => {
   return { hooked: true };
 })()"""
 
-_STREAM_CAPTURE_JS = """(() => {
+
+def _stream_capture_js(request_count: int) -> str:
+    """The last captured request body, ready once the page has sent ``request_count`` agent-stream requests."""
+    return f"""(() => {{
   const capture = window.__MYRM_STREAM_CAPTURE__ || [];
   const body = capture.length > 0 ? capture[capture.length - 1]?.body ?? null : null;
   const refs = body && Array.isArray(body.mention_references) ? body.mention_references : [];
   const agents = body && Array.isArray(body.mentioned_agent_ids) ? body.mentioned_agent_ids : [];
-  const hasPriorChat = refs.some((r) => r?.type === 'prior_chat');
-  const hasWiki = refs.some((r) => r?.type === 'wiki_concept');
-  return {
-    ready: capture.length > 0,
-    hasPriorChat,
-    hasWiki,
+  return {{
+    ready: capture.length >= {request_count},
+    hasPriorChat: refs.some((r) => r?.type === 'prior_chat'),
+    hasWiki: refs.some((r) => r?.type === 'wiki_concept'),
     refs,
     agents,
     incognito: body?.incognito_mode === true,
     userText: typeof body?.content === 'string' ? body.content : null,
-  };
-})()"""
+  }};
+}})()"""
 
-_MENTION_CHIP_READY_JS = """(() => {
+
+def _mention_picked_js(reference_type: str) -> str:
+    """Ready once the chat store holds a reference of ``reference_type``: what the send path turns into the request."""
+    return f"""(() => {{
   const store = window.__myrmChatStore?.getState?.();
   const mentions = Array.isArray(store?.mentionReferences) ? store.mentionReferences : [];
-  const priorMention = mentions.find((m) => m?.type === 'prior_chat');
-  return {
-    ready: Boolean(priorMention),
+  return {{
+    ready: mentions.some((m) => m?.type === {json.dumps(reference_type)}),
     mentionTypes: mentions.map((m) => m?.type),
-    priorLabel: String(priorMention?.label || '').slice(0, 120),
-  };
-})()"""
+  }};
+}})()"""
+
 
 _INPUT_VALUE_JS = """(() => {
   const el = document.querySelector('[data-chat-input]');
@@ -212,22 +216,30 @@ def _mention_item_js(needle: str, *, click: bool) -> str:
 }})()"""
 
 
+def pick_mention(client: ChromeMcpClient, page: McpPage, typed: str, needle: str, reference_type: str) -> str:
+    """Type the ``@`` query ``typed``, pick the popover entry that shows ``needle`` and return what the composer then holds.
+
+    The pick counts once the chat store holds a ``reference_type`` reference, the thing the send path turns into the request.
+    """
+    type_composer_text(client, page, typed)
+    listed = wait_for_state(client, page, _mention_item_js(needle, click=False), timeout_sec=_warm_ui_parallel_wait_sec(60.0))
+    assert listed.get("ready") is True, listed
+    clicked = _evaluate(client, page, _mention_item_js(needle, click=True), timeout_sec=15.0)
+    assert clicked.get("ready") is True, clicked
+    picked = wait_for_state(client, page, _mention_picked_js(reference_type), timeout_sec=_warm_ui_parallel_wait_sec(30.0))
+    assert picked.get("ready") is True, picked
+    composer = _evaluate(client, page, _INPUT_VALUE_JS, timeout_sec=10.0)
+    assert composer.get("ok") is True, composer
+    return str(composer.get("value") or "").strip()
+
+
 def select_prior_chat_mention(client: ChromeMcpClient, page: McpPage, marker: str) -> str:
     """Type ``@chat:<marker>``, pick the history hit that shows ``marker`` and return what the composer then holds.
 
     The search runs over the message text, so a word every seed shares (the fixture's ``Alpha``) also finds the chats that
     earlier runs left behind, and the first hit is then someone else's chat; the seed's own ``marker`` finds only that seed.
     """
-    type_composer_text(client, page, f"@chat:{marker}")
-    listed = wait_for_state(client, page, _mention_item_js(marker, click=False), timeout_sec=_warm_ui_parallel_wait_sec(60.0))
-    assert listed.get("ready") is True, listed
-    clicked = _evaluate(client, page, _mention_item_js(marker, click=True), timeout_sec=15.0)
-    assert clicked.get("ready") is True, clicked
-    chip = wait_for_state(client, page, _MENTION_CHIP_READY_JS, timeout_sec=_warm_ui_parallel_wait_sec(30.0))
-    assert chip.get("ready") is True, chip
-    composer = _evaluate(client, page, _INPUT_VALUE_JS, timeout_sec=10.0)
-    assert composer.get("ok") is True, composer
-    return str(composer.get("value") or "").strip()
+    return pick_mention(client, page, f"@chat:{marker}", marker, "prior_chat")
 
 
 def _slash_item_js(command: str, *, click: bool) -> str:
@@ -242,9 +254,9 @@ def _slash_item_js(command: str, *, click: bool) -> str:
 }})()"""
 
 
-def pick_slash_command(client: ChromeMcpClient, page: McpPage, command: str) -> None:
-    """Type ``/<command>`` and pick that command from the slash palette, the way the user does."""
-    type_composer_text(client, page, f"/{command}")
+def pick_slash_command(client: ChromeMcpClient, page: McpPage, command: str, *, typed: str | None = None) -> None:
+    """Type ``/<typed>`` (by default the command's own name, or one of its aliases) and pick ``/<command>`` from the slash palette."""
+    type_composer_text(client, page, f"/{typed or command}")
     listed = wait_for_state(client, page, _slash_item_js(command, click=False), timeout_sec=_warm_ui_parallel_wait_sec(60.0))
     assert listed.get("ready") is True, listed
     picked = _evaluate(client, page, _slash_item_js(command, click=True), timeout_sec=15.0)
@@ -267,9 +279,9 @@ def send_live_message(client: ChromeMcpClient, page: McpPage, message: str) -> N
     assert sent.get("ok") is True, sent
 
 
-def wait_for_stream_request(client: ChromeMcpClient, page: McpPage) -> dict[str, object]:
-    """The last agent-stream request body the page sent, summed up for the reference checks."""
-    captured = wait_for_state(client, page, _STREAM_CAPTURE_JS, timeout_sec=_warm_ui_parallel_wait_sec(45.0))
+def wait_for_stream_request(client: ChromeMcpClient, page: McpPage, *, request_count: int = 1) -> dict[str, object]:
+    """The last agent-stream request body the page sent, once it has sent ``request_count`` of them, summed up for the checks."""
+    captured = wait_for_state(client, page, _stream_capture_js(request_count), timeout_sec=_warm_ui_parallel_wait_sec(45.0))
     assert captured.get("ready") is True, captured
     return captured
 
@@ -291,9 +303,66 @@ def sent_prior_chat_ids(captured: dict[str, object]) -> list[str]:
     return [str(ref.get("path")) for ref in _sent_refs(captured, "prior_chat")]
 
 
+def _line_number(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def sent_file_references(captured: dict[str, object]) -> list[tuple[str, int | None, int | None]]:
+    """The ``(path, start_line, end_line)`` of the ``workspace_file`` references of a captured request, in the order sent."""
+    return [
+        (str(ref.get("path")), _line_number(ref.get("start_line")), _line_number(ref.get("end_line")))
+        for ref in _sent_refs(captured, "workspace_file")
+    ]
+
+
+def sent_reference_count(captured: dict[str, object]) -> int:
+    """How many references of any type a captured agent-stream request carries."""
+    refs = captured.get("refs")
+    return len(refs) if isinstance(refs, list) else 0
+
+
 def sent_incognito(captured: dict[str, object]) -> bool:
     """Whether the captured agent-stream request told the server the chat is incognito."""
     return captured.get("incognito") is True
+
+
+def _stored_messages(api_url: str, chat_id: str) -> list[dict[str, object]]:
+    body = http_json("GET", f"{api_url}/api/v1/chats/{chat_id}/messages")
+    data = body.get("data") if isinstance(body, dict) else None
+    messages = data.get("messages") if isinstance(data, dict) else None
+    assert isinstance(messages, list), body
+    return [message for message in messages if isinstance(message, dict)]
+
+
+def stored_user_messages(api_url: str, chat_id: str) -> list[str]:
+    """The text of every user message the server stored for ``chat_id``, oldest first: what a reload of the chat shows."""
+    return [str(message.get("content")) for message in _stored_messages(api_url, chat_id) if message.get("role") == "user"]
+
+
+def wait_for_stored_reply(api_url: str, chat_id: str, *, after: str, timeout_sec: float) -> str:
+    """The reply the server stored to the user message ``after``, once it is there: what a reload of the chat shows.
+
+    A follow-up turn is judged by what the server stored, not by what the page rendered: after every turn the E2E bridge keeps
+    re-attaching to the chat for seconds, and an attach that lands in the next turn reads that turn's events next to the turn's own
+    stream, so the page is not the only reader of the turn.
+    """
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        messages = _stored_messages(api_url, chat_id)
+        asked = [i for i, message in enumerate(messages) if message.get("role") == "user" and message.get("content") == after]
+        if asked:
+            replies = [
+                str(message.get("content"))
+                for message in messages[asked[-1] + 1 :]
+                if message.get("role") == "assistant" and message.get("content")
+            ]
+            if replies:
+                return replies[0]
+        stored = [(message.get("role"), str(message.get("content"))[:60]) for message in messages[-3:]]
+        assert time.monotonic() < deadline, (
+            f"the server stored no reply to {after!r} within {timeout_sec}s; its last messages: {stored}"
+        )
+        time.sleep(1.0)
 
 
 def wait_for_toast(client: ChromeMcpClient, page: McpPage, *needles: str, timeout_sec: float) -> str:
