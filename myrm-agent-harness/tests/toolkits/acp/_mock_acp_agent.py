@@ -20,6 +20,8 @@ the client the way a real agent does, over the real SDK, and report what came ba
 ``/story`` says "before", runs a tool call and then says "after", as an agent that speaks around a tool call does;
 ``/mcp`` -> ``[mcp] <the MCP servers the session was opened with, as JSON>``;
 ``/roots`` -> ``[roots] <the additional directories the session was last opened or reopened with, as JSON>``;
+``/notify {"method", "params"}`` sends the client that JSON-RPC notification, as an agent's own vendor protocol does,
+and reports ``[notify] <method>``;
 ``/stop <reason>`` ends the prompt with that ACP stop reason;
 ``/sleep <seconds>`` works that long, then reports ``[slept] <seconds>``, as an agent on a long task does.
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
@@ -352,6 +354,8 @@ class MockAcpAgent:
         if verb == "/sleep":
             await asyncio.sleep(float(rest))
             return f"[slept] {rest}"
+        if verb == "/notify":
+            return await self._notify(json.loads(rest))
         if verb not in ("/permission", "/write", "/edit"):
             return None
         args = json.loads(rest)
@@ -368,6 +372,11 @@ class MockAcpAgent:
         except Exception as error:
             # Reported instead of raised, so a test sees what broke rather than a bare JSON-RPC "Internal error".
             return f"[{verb[1:]}] crashed {type(error).__name__}: {error}"
+
+    async def _notify(self, args: dict[str, Any]) -> str:
+        """Send a notification outside the ACP method names (the SDK itself sends only ``_``-prefixed ones)."""
+        await cast(Any, self._client)._conn.send_notification(args["method"], args["params"])
+        return f"[notify] {args['method']}"
 
     async def _tell_around_a_tool_call(self, session_id: str) -> str:
         """Say "before", run a tool call, and leave "after" to be said as the prompt's reply."""
