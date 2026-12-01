@@ -2,6 +2,7 @@
 
 [INPUT]
 - agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_types::CallerScope (POS: per-execution MCP IPC server and the run it serves)
+- agent.skills.mcp.result_images::ResultImageStore, images_dir (POS: saves the pictures a tool returns to a script under the chat's context folder and records where they went)
 - agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.skill_set::McpSkillSet (POS: the tools a pure script's code names, resolved in the agent's skills the way approval and the proxy resolve them)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
 - toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
@@ -38,6 +39,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.error import (
 from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
 from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
+from myrm_agent_harness.agent.skills.mcp.result_images import ResultImageStore, images_dir
 from myrm_agent_harness.agent.skills.runtime.command_paths import (
     detect_skill_script_command,
     rewrite_skill_paths,
@@ -56,6 +58,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
     from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution import Workspace
+    from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
     from myrm_agent_harness.toolkits.code_execution.executors.mcp_config import MCPConfigItem
 
 logger = logging.getLogger(__name__)
@@ -79,6 +82,7 @@ class BashExecutorPrepareMixin:
     if TYPE_CHECKING:
         # Provided by BashExecutor and BashExecutorContextMixin.
         _enable_skill_execution: bool
+        _executor: CodeExecutor
         _skill_executor: SkillExecutor | None
         _mcp_skills: McpSkillSet
         _workspace_manager: WorkspaceManager
@@ -118,6 +122,7 @@ class BashExecutorPrepareMixin:
             tool_call_id=call_id,
             script_approved=is_script_call_approved(call_id),
             mcp_skills=self._mcp_skills,
+            result_images=ResultImageStore(self._executor, images_dir(session_id)),
         )
 
     def _script_tools(self, command: str) -> frozenset[str] | None:

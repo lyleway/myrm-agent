@@ -3,6 +3,7 @@
 [INPUT]
 - core.security.types::PathPolicy (POS: the path zones of a run's security configuration)
 - skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
 
 [OUTPUT]
 - IPCCallContext: Frozen per-call context (session_id, workspace_root, trace_id).
@@ -22,6 +23,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from myrm_agent_harness.agent.skills.mcp.result_images import ResultImageStore
 from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.core.security.types import PathPolicy
 
@@ -82,6 +84,10 @@ class CallerScope:
     mcp_skills: McpSkillSet = NO_MCP_SKILLS
     """The MCP skills of the agent the run belongs to: the only tools a request of this server can reach. Every name
     a gate judges and every tool the proxy calls is resolved in this set."""
+    result_images: ResultImageStore = field(default_factory=ResultImageStore, compare=False)
+    """Where the pictures a tool returns to the script are saved: a script receives a reference to the file, never the
+    pixels. The host reads the paths back after the run; the default store saves nothing and turns every picture
+    into a note. A recorder, not part of whom the scope serves, so it stays out of equality."""
 
 
 @dataclass(frozen=True, slots=True)

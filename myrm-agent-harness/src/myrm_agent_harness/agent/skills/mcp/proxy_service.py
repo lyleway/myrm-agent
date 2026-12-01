@@ -3,6 +3,7 @@
 [INPUT]
 - agent.skills.mcp.cache_policy::resolve_cache_ttl (POS: PTC result-cache TTL policy)
 - agent.skills.mcp.call_backstop::call_within_backstop (POS: outer time bound for one script tool call)
+- agent.skills.mcp.result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
 - agent.skills.mcp.result_parsing::parse_mcp_result (POS: the Python value a script receives for a tool's raw result)
 - agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
 - backends.skills.types::SkillMetadata (POS: skill metadata: frontmatter fields plus load-time computed state)
@@ -12,13 +13,14 @@
 - toolkits.mcp.errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 
 [OUTPUT]
-- MCPSkillProxyService: invokes the MCP tools of one skill set, with required-argument validation and the session result cache
+- MCPSkillProxyService: invokes the MCP tools of one skill set, with required-argument validation, the session result cache and the pictures of a result saved as files
 
 [POS]
 Core logic of a PTC tool call (pure Python). The IPC server builds one service per request from the skills of the
 agent it serves, so a call can only reach what that agent's skills name. A call whose arguments and tool name are the
 same and that the server's config allowlists (``cache_ttl_seconds`` plus ``cacheable_tools``) is cached per session;
-every other call clears the cache, since it may be a write.
+every other call clears the cache, since it may be a write. The raw result passes through the run's
+``ResultImageStore`` before it is parsed, so neither the script nor the cache ever holds the pixels of a picture.
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     resolve_cache_ttl,
 )
 from myrm_agent_harness.agent.skills.mcp.call_backstop import call_within_backstop
+from myrm_agent_harness.agent.skills.mcp.result_images import ResultImageStore
 from myrm_agent_harness.agent.skills.mcp.result_parsing import parse_mcp_result
 from myrm_agent_harness.toolkits.mcp.call_scope import oversized_handler_scope
 from myrm_agent_harness.toolkits.mcp.errors import MCPToolFailure
@@ -93,11 +96,12 @@ class MCPSkillProxyService:
 
     Serves a script call: finds the skill in the agent's set, cleans the arguments against the tool's schema,
     answers from the session cache when the server's config allows it, and otherwise calls the tool on the warm
-    pooled session.
+    pooled session. The pictures of a result are saved through ``images``; without one they become notes.
     """
 
-    def __init__(self, skills: McpSkillSet) -> None:
+    def __init__(self, skills: McpSkillSet, images: ResultImageStore | None = None) -> None:
         self._skills = skills
+        self._images = images or ResultImageStore()
 
     async def invoke_tool(
         self,
@@ -253,7 +257,7 @@ class MCPSkillProxyService:
             )
         if isinstance(raw_result, MCPToolFailure):
             raise RuntimeError(str(raw_result))
-        return parse_mcp_result(raw_result)
+        return parse_mcp_result(await self._images.externalize(raw_result))
 
     def _convert_skill_meta_config(self, skill_meta: SkillMetadata) -> list[MCPConfig]:
         """The skill's saved MCP config as ``MCPConfig`` objects.

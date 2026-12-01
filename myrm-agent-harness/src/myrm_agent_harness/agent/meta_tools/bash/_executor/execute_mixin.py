@@ -18,7 +18,8 @@
 - BashExecutorExecuteMixin.execute
 
 [POS]
-Primary synchronous bash/python/skill execution orchestration for BashExecutor.
+Primary synchronous bash/python/skill execution orchestration for BashExecutor. The ``generated_files`` it returns are
+the files the run left in the workspace plus the pictures MCP tools returned to the script (``CallerScope.result_images``).
 """
 
 from __future__ import annotations
@@ -143,10 +144,11 @@ class BashExecutorExecuteMixin:
         workspace_root_str = self._workspace_manager.get_workspace_path(workspace)
 
         # A skill command gets its own MCP IPC server; it stops with this block, however the script ends.
+        scope = self._caller_scope(session_id, workspace_root_str)
         async with AsyncExitStack() as ipc_servers:
             use_python_execution, prepared_code, mcp_config_items, trace_nonce = await self._prepare_execution(
                 command,
-                self._caller_scope(session_id, workspace_root_str),
+                scope,
                 ipc_servers,
             )
 
@@ -332,7 +334,9 @@ class BashExecutorExecuteMixin:
             "container_id": result.container_id or "",
             "mcp_metadata": mcp_metadata,
             "workspace_root": context.workspace_root or "",
-            "generated_files": list(result.generated_files or []),
+            # The pictures MCP tools returned to the script: saved under `.context`, which the scan skips, and
+            # not artifacts, but a vision model sees them like any chart the script drew.
+            "generated_files": [*(result.generated_files or []), *scope.result_images.saved],
             "evicted_ref": eviction_result.evicted_ref,
             "evicted_stored_chars": eviction_result.stored_chars,
             "evicted_total_lines": eviction_result.total_lines,

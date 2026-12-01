@@ -259,7 +259,7 @@ Python wrapper 在用户代码运行前注入一个 import 钩子，惰性拦截
 | 调用后备 | `max(L) + 10 s`，只包 `conn.call`，不含连接阶段 | `agent/skills/mcp/call_backstop.py` |
 | 宿主终止脚本 | `max(MCP_MIN_TIMEOUT, ceil(max(L) + 30 s))` | `bash/_executor/prepare_mixin._maybe_extend_timeout_for_mcp`、`constants.py` |
 
-`max(L)` 取被检测到的 skill 的各 server（`MCPConfigItem.execute_timeout`）。IPC 服务端自己没有固定期限。IPC 服务端按脚本执行各起一个，随该次执行结束而停止（`agent/skills/mcp/ipc_endpoint.py`）；它替谁调用（会话、Agent、工作区、是否只读）由宿主在启动时定下，请求里重述这些字段会被忽略。失败对脚本是异常：`proxy_service` 对 `MCPToolFailure` 抛 `RuntimeError`，读缓存因此不会保存失败。
+`max(L)` 取被检测到的 skill 的各 server（`MCPConfigItem.execute_timeout`）。IPC 服务端自己没有固定期限。IPC 服务端按脚本执行各起一个，随该次执行结束而停止（`agent/skills/mcp/ipc_endpoint.py`）；它替谁调用（会话、Agent、工作区、是否只读）由宿主在启动时定下，请求里重述这些字段会被忽略。失败对脚本是异常：`proxy_service` 对 `MCPToolFailure` 抛 `RuntimeError`，读缓存因此不会保存失败。工具返回给脚本的图片不以像素交给脚本：`agent/skills/mcp/result_images.py` 的 `ResultImageStore` 把每张 PNG、JPEG、GIF、WebP（类型按字节判断，不信服务端声明）经执行器的文件接口存进 `.context/{chat}/mcp_images`（上下文留存任务清理），脚本拿到 `{"type": "image", "path", "mime_type", "bytes"}`；存不下的（无工作区、过大、不是这四种图片、写入被拒、一个结果超过 8 张）变成文字说明，绝不是 base64；这些路径并入 bash 结果的 `generated_files`，视觉模型照常看到。
 
 ---
 

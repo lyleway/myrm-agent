@@ -35,7 +35,7 @@ _RECORD = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
-    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: recording)
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills, _images: recording)
     return recording
 
 

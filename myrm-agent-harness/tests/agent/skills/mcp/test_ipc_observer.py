@@ -71,7 +71,7 @@ def hooks() -> Iterator[Hooks]:
 @pytest.fixture
 def service(monkeypatch: pytest.MonkeyPatch) -> RecordingService:
     recording = RecordingService()
-    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: recording)
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills, _images: recording)
     return recording
 
 
@@ -183,7 +183,7 @@ class TestHookEvents:
             async def invoke_tool(self, *_: object, **__: object) -> None:
                 raise RuntimeError("server went away")
 
-        monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills: Failing())
+        monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills, _images: Failing())
         hooks.on(HookEvent.POST_TOOL_USE_FAILURE)
         hooks.on(HookEvent.POST_TOOL_USE)
 

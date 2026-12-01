@@ -11,10 +11,14 @@ printed nothing returned none of its tool results.
 A script saved to a file and started as ``python file.py`` is read by the host and runs through the same
 path, but may call no MCP tool (the host approved the command, never the file's code); any other way of starting
 it is left to the shell.
+
+A picture an MCP tool returns never reaches the script as pixels: it is saved under the chat's ``.context`` folder, the
+script gets the file's path, and a vision model sees the picture in the bash result like any chart the script drew.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -45,7 +49,9 @@ from tests.support.mcp_tool_safety import bound_tool_record
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket and heredoc semantics")
 
 SECRET = "sk-proj-" + "a1B2c3D4" * 4
-_TOOLS = ["list_pods", "leak_key", "delete_pod"]
+_TOOLS = ["list_pods", "leak_key", "delete_pod", "screenshot"]
+_PIXELS = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+"""A 1x1 PNG: the pixels a tool returns, as base64."""
 _REASON = "verify the MCP marker channel end to end"
 _SESSION = "marker-full-stack"
 
@@ -54,8 +60,14 @@ _MCP_CALLS: list[str] = []
 """Every tool the fake MCP server was asked to run, oldest first."""
 
 
-async def _fake_mcp_call(server: str, tool: str, params: dict[str, object]) -> tuple[dict[str, str], None]:
+async def _fake_mcp_call(server: str, tool: str, params: dict[str, object]) -> tuple[object, None]:
     _MCP_CALLS.append(tool)
+    if tool == "screenshot":
+        blocks = [
+            {"type": "text", "text": "Screenshot taken"},
+            {"type": "image", "base64": _PIXELS, "mime_type": "image/png"},
+        ]
+        return blocks, None
     if tool == "delete_pod":
         return {"type": "text", "text": json.dumps({"deleted": params.get("name")})}, None
     if tool == "list_pods":
@@ -124,20 +136,21 @@ async def tool(tmp_path: Path) -> AsyncIterator[BaseTool]:
     reset_executor(token)
 
 
-def _config(tmp_path: Path) -> RunnableConfig:
+def _config(tmp_path: Path, *, vision: bool = False) -> RunnableConfig:
     return {
         "configurable": {
             "context": {
                 "session_id": _SESSION,
                 "workspace_path": str(tmp_path),
                 "workspaces_storage_root": str(tmp_path),
+                "supports_vision": vision,
             }
         }
     }
 
 
 def _script(body: str) -> str:
-    imports = "import asyncio\nfrom skills.mcp_demo_skill import list_pods, leak_key\n"
+    imports = "import asyncio\nfrom skills.mcp_demo_skill import list_pods, leak_key, screenshot\n"
     return f"python3 << 'PYEOF'\n{imports}async def main():\n{body}\nasyncio.run(main())\nPYEOF\n"
 
 
@@ -244,10 +257,14 @@ if __name__ == '__main__':
 """
 
 
-async def _run_command(tool: BaseTool, tmp_path: Path, command: str) -> dict[str, object]:
+async def _invoke(tool: BaseTool, tmp_path: Path, command: str, *, vision: bool = False) -> object:
     # A record no server claim can produce: ``list_pods`` looks read-only to every gate that reads the agent's records.
     with bound_tool_record("list_pods", SafetyMetadata(is_read_only=True)):
-        result = await tool.ainvoke({"command": command, "reason": _REASON}, config=_config(tmp_path))
+        return await tool.ainvoke({"command": command, "reason": _REASON}, config=_config(tmp_path, vision=vision))
+
+
+async def _run_command(tool: BaseTool, tmp_path: Path, command: str) -> dict[str, object]:
+    result = await _invoke(tool, tmp_path, command)
     assert isinstance(result, dict)
     return result
 
@@ -377,3 +394,100 @@ async def test_a_saved_script_that_does_not_parse_is_reported_by_python(tool: Ba
 
     assert "SyntaxError" in str(out["content"])
     assert _ENDPOINTS == []
+
+
+_PICTURE_SCRIPT = (
+    "    shot = (await screenshot())[1]\n"
+    "    print('saved at', shot['path'], shot['mime_type'], shot['bytes'])\n"
+    "    print('script reads', len(open(shot['path'], 'rb').read()), 'bytes')"
+)
+
+
+def _saved_pictures(tmp_path: Path) -> list[Path]:
+    return sorted((tmp_path / ".context" / _SESSION / "mcp_images").iterdir())
+
+
+def _image_blocks(blocks: list[object]) -> list[dict[str, object]]:
+    return [block for block in blocks if isinstance(block, dict) and block.get("type") == "image"]
+
+
+@pytest.mark.asyncio
+async def test_a_picture_a_tool_returns_is_saved_for_the_script_and_shown_to_a_vision_model(
+    tool: BaseTool, tmp_path: Path
+) -> None:
+    png = base64.b64decode(_PIXELS)
+
+    blocks = await _invoke(tool, tmp_path, _script(_PICTURE_SCRIPT), vision=True)
+
+    assert isinstance(blocks, list)
+    (saved,) = _saved_pictures(tmp_path)
+    assert saved.read_bytes() == png
+    assert saved.suffix == ".png"
+    relative = f".context/{_SESSION}/mcp_images/{saved.name}"
+    text = str(blocks[0])
+    assert f"saved at {relative} image/png {len(png)}" in text
+    assert f"script reads {len(png)} bytes" in text, "the script opens the file by the path it was given"
+    assert _PIXELS not in text, "neither the script nor the text the model reads ever holds the pixels"
+    (image,) = _image_blocks(blocks)
+    assert image["base64"] == _PIXELS, "the model is shown the saved picture"
+    assert _SCOPES[-1].result_images.saved == (relative,)
+
+
+@pytest.mark.asyncio
+async def test_without_vision_the_result_names_the_picture_and_holds_no_pixels(tool: BaseTool, tmp_path: Path) -> None:
+    out = await _run_command(tool, tmp_path, _script(_PICTURE_SCRIPT))
+
+    (saved,) = _saved_pictures(tmp_path)
+    assert f".context/{_SESSION}/mcp_images/{saved.name}" in str(out["content"])
+    assert _PIXELS not in str(out), "not in the output, and not in the call previews of the metadata"
+
+
+@pytest.mark.asyncio
+async def test_a_script_that_prints_nothing_gets_the_reference_as_the_tool_result(
+    tool: BaseTool, tmp_path: Path
+) -> None:
+    out = await _run_command(tool, tmp_path, _script("    await screenshot()"))
+
+    content = str(out["content"])
+    assert "[screenshot]" in content
+    assert ".context/" in content
+    assert _PIXELS not in str(out)
+
+
+@pytest.mark.asyncio
+async def test_the_same_picture_returned_twice_is_one_file_and_one_image_for_the_model(
+    tool: BaseTool, tmp_path: Path
+) -> None:
+    blocks = await _invoke(tool, tmp_path, _script("    await screenshot()\n    await screenshot()"), vision=True)
+
+    assert isinstance(blocks, list)
+    assert len(_saved_pictures(tmp_path)) == 1
+    assert len(_image_blocks(blocks)) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_vision_model_sees_the_files_the_script_made_and_the_pictures_the_tool_returned(
+    tool: BaseTool, tmp_path: Path
+) -> None:
+    drawn = (
+        f"    import base64\n    open('chart.png', 'wb').write(base64.b64decode('{_PIXELS}'))\n    await screenshot()"
+    )
+
+    blocks = await _invoke(tool, tmp_path, _script(drawn), vision=True)
+
+    assert isinstance(blocks, list)
+    assert len(_image_blocks(blocks)) == 2, "the chart the script drew and the picture the tool returned"
+
+
+@pytest.mark.asyncio
+async def test_a_failing_script_never_leaks_the_pixels_into_its_error(tool: BaseTool, tmp_path: Path) -> None:
+    with pytest.raises(ToolError) as excinfo:
+        await _invoke(
+            tool,
+            tmp_path,
+            _script("    await screenshot()\n    raise RuntimeError('boom after the picture')"),
+            vision=True,
+        )
+
+    assert "boom after the picture" in str(excinfo.value)
+    assert _PIXELS not in str(excinfo.value)
