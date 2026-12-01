@@ -2,13 +2,14 @@
 
 [INPUT]
 - app.services.locked_use.service.MacScreenUnlocker（POS: server 侧锁屏原语）
-- app.services.locked_use.curtain_bridge（POS: 状态桥）
+- app.services.locked_use.curtain_bridge / bridge_io（POS: 状态桥及其重试预算）
 - myrm-agent-desktop/src-tauri/src/{utils/screen_credential.rs, commands/privacy_curtain.rs,
-  commands/privacy_curtain_state.rs, commands/desktop_runtime_state.rs, runtime/python_backend.rs}
+  commands/privacy_curtain_state.rs, commands/privacy_curtain_state_io.rs,
+  commands/desktop_runtime_state.rs, runtime/python_backend.rs}
   （POS: Tauri 侧锁屏/帷幕/runtime 桥与壳进程身份注入，源码字符串契约提取目标）
 
 [OUTPUT]
-- Keychain service/account、帷幕窗 title、curtain_state 字段、壳 PID 环境变量四契约对齐断言
+- Keychain service/account、帷幕窗 title、curtain_state 字段、壳 PID 环境变量、状态文件重试预算五契约对齐断言
 - curtain_state.json 跨进程读写协议 round-trip
 
 [POS]
@@ -19,12 +20,14 @@ serde 字段）钉死为单一事实源，任何单侧漂移立即变红。
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 from pathlib import Path
 
 import pytest
 
+from app.services.locked_use import bridge_io
 from app.services.locked_use.curtain_bridge import (
     DESKTOP_RUNTIME_FILE_ENV,
     EXCLUDED_CAPTURE_TITLES,
@@ -124,6 +127,22 @@ def test_curtain_state_fields_contract_aligned() -> None:
         f"curtain_state.json serde contract drifted: rust={sorted(expected_keys)} "
         f"server={sorted(server_keys)} shell_only={sorted(shell_only_keys)}"
     )
+
+
+def test_state_file_retry_budget_contract_aligned() -> None:
+    """状态文件重试预算两侧必须同值：Windows 上读者撞上对端整文件替换的瞬时错误靠它吸收，单侧改动会让一侧先放弃。"""
+    rust = _tauri_source("src/commands/privacy_curtain_state_io.rs")
+    attempts = re.search(r"const IO_ATTEMPTS:\s*u32\s*=\s*(\d+);", rust)
+    pause = re.search(r"const IO_RETRY_PAUSE:\s*Duration\s*=\s*Duration::from_millis\((\d+)\);", rust)
+    assert attempts is not None, "Tauri IO_ATTEMPTS constant not found"
+    assert pause is not None, "Tauri IO_RETRY_PAUSE constant not found"
+    # 本目录的 autouse 夹具把共享模块的重试间隔置零，预算要拿全新加载的那份来比。
+    spec = importlib.util.spec_from_file_location("bridge_io_pristine", bridge_io.__file__)
+    assert spec is not None and spec.loader is not None
+    pristine = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(pristine)
+    assert int(attempts.group(1)) == pristine.IO_ATTEMPTS
+    assert int(pause.group(1)) == round(pristine.IO_RETRY_PAUSE_SECONDS * 1000)
 
 
 def test_curtain_state_roundtrip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
