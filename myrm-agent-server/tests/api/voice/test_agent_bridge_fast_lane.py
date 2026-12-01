@@ -2,7 +2,8 @@
 
 Covers:
   - VoiceAgentBridge._build_agent_params: web fetch gate
-  - VoiceAgentBridge fast lane: query classification, no working hint, supervisor handoff on timeout, fallback
+  - VoiceAgentBridge fast lane: query classification, no working hint, supervisor handoff on timeout (the handed-over task
+    asks for the saved approval policy), fallback
 """
 
 from __future__ import annotations
@@ -243,6 +244,8 @@ class TestVoiceFastLaneAndSupervisor:
             await bridge.handle_stt_final("帮我做一个长耗时分析")
 
         mock_handler.spawn_background.assert_awaited_once()
+        # The handed-over turn is judged under the saved approval policy, as the turn it continues was.
+        assert mock_handler.spawn_background.await_args.kwargs.get("inherit_approval_policy") is True
         mock_stream_tts.assert_called()
 
     @pytest.mark.asyncio

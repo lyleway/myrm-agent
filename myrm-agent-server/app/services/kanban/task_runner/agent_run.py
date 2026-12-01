@@ -3,6 +3,7 @@
 [INPUT]
 - app.ai_agents.agents::AgentFactory, GeneralAgentParams (POS: Agent construction.)
 - app.core.channel_bridge.config_loader::load_user_configs (POS: User provider, retrieval and security configuration.)
+- app.core.channel_bridge.persistent_background::inherits_approval_policy (POS: Persistent background work metadata helpers (Kanban /btw + voice spawn SSOT))
 - app.services.agent.tool_mount::ExecutionSurface, resolve_agent_mount (POS: Tool mount of the kanban surface.)
 - app.services.agent.profile.profile_resolver::DEFAULT_ENABLED_BUILTIN_TOOLS, resolve_builtin_tool_flags (POS: Builtin tool defaults and flags.)
 - task_runner.stream::_StreamAccumulator (POS: Stream-event accumulation; owned by the caller, who reads what the stream ended on.)
@@ -15,9 +16,10 @@
 
 [POS]
 Agent assembly and stream draining for a single kanban task: resolves the user's model and
-security configuration, mounts the kanban worker tools, streams the agent and folds its events
-into a result. Kept apart from ``KanbanTaskRunner`` so the runner owns scheduling and outcome
-decisions while this module owns the agent build.
+security configuration (approval-free unless the task asks to be judged under the saved approval
+policy), mounts the kanban worker tools, streams the agent and folds its events into a result.
+Kept apart from ``KanbanTaskRunner`` so the runner owns scheduling and outcome decisions while
+this module owns the agent build.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
+from app.core.channel_bridge.persistent_background import inherits_approval_policy
 from app.services.agent.profile.profile_resolver import (
     DEFAULT_ENABLED_BUILTIN_TOOLS,
     resolve_builtin_tool_flags,
@@ -54,6 +57,22 @@ def declared_roots(workspace_root: str | None, extra_roots: Sequence[str]) -> tu
     A task without a workspace has no folder to write in, whatever its further repositories are.
     """
     return (workspace_root, *extra_roots) if workspace_root else ()
+
+
+def _worker_security_config(saved: dict[str, object] | None, *, inherit_approval_policy: bool) -> dict[str, object]:
+    """The security config a worker is built with: the user's saved one, made approval-free unless the task asks for that policy.
+
+    Nobody is there to answer an approval in a kanban run, so a worker is approval-free by default. A task handed over from a
+    live conversation asks to be judged under the saved approval policy instead: its worker keeps the approvals that
+    conversation had, and a run that reaches one blocks for the user. The agent applies the policy it was built with on its
+    first run, so this config decides the first turn of the task.
+    """
+    config = dict(saved or {})
+    if not inherit_approval_policy and not config.get("yolo_mode_enabled", False):
+        config["yolo_mode_enabled"] = True
+        config["yolo_mode_enabled_at"] = time.time()
+        config["yolo_mode_timeout"] = None
+    return config
 
 
 async def execute_agent(
@@ -122,11 +141,10 @@ async def execute_agent(
         },
     )
 
-    security_config_raw = dict(user_cfgs.security_config_dict or {})
-    if not security_config_raw.get("yolo_mode_enabled", False):
-        security_config_raw["yolo_mode_enabled"] = True
-        security_config_raw["yolo_mode_enabled_at"] = time.time()
-        security_config_raw["yolo_mode_timeout"] = None
+    security_config_raw = _worker_security_config(
+        user_cfgs.security_config_dict,
+        inherit_approval_policy=inherits_approval_policy(task.metadata),
+    )
 
     model_override = task.model_override or (profile.model if profile else None)
     model_cfg = resolve_model_config(
