@@ -1,8 +1,9 @@
-"""Chrome E2E: the nav rail's tools menu is a readable popover and each entry opens the panel it names.
+"""Chrome E2E: the rail's More menu keeps the utility panels in a readable Tools group and each entry opens its panel.
 
-One nav-rail entry gathers the utility panels in a menu. The unit tests mock Radix, so only a real browser shows
-that the popover sits inside the viewport, is not covered by the phone drawer, stays readable in both themes, and that
-every entry reaches its panel. The menu is client state only, so the lane is SHARED+READ.
+The rail's single More entry opens a menu whose Tools group gathers the utility panels. The unit tests mock Radix, so
+only a real browser shows that the menu sits inside the viewport, is not covered by the phone drawer, stays readable in
+both themes, and that every Tools entry reaches its panel and closes the menu. The menu is client state only, so the
+lane is SHARED+READ.
 
 The app runs in a fixed-size same-origin frame: ``window.resizeTo`` is a no-op in this Chrome and the layout switches to
 the phone shell below 1024px, so only a frame pins the shell under test. Labels and panel titles come from the shipped
@@ -52,7 +53,7 @@ _MIN_TEXT_CONTRAST = 4.5
 
 @dataclass(frozen=True)
 class _Panel:
-    """One menu entry and the marker of the panel it has to open."""
+    """One Tools entry and the marker of the panel it has to open."""
 
     name: str
     entry_label: tuple[str, str]  # (namespace, key) of the entry's label
@@ -71,7 +72,8 @@ _PANELS = (
 
 @cache
 def _messages(locale: str) -> dict[str, dict[str, object]]:
-    return json.loads((_LOCALES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+    messages: dict[str, dict[str, object]] = json.loads((_LOCALES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+    return messages
 
 
 def _labels(namespace: str, key: str) -> list[str]:
@@ -79,8 +81,9 @@ def _labels(namespace: str, key: str) -> list[str]:
     return list(dict.fromkeys(str(_messages(locale)[namespace][key]) for locale in _LOCALES))
 
 
-# Every probe runs against the app inside the frame. `findButton` matches by accessible name because the controls carry
-# no test ids; the rest of the helpers are shared by the probes below.
+# Every probe runs against the app inside the frame. The More trigger, its menu and the Tools group are found by the
+# test ids and ARIA wiring the component ships (the Tools group is labelled by `#nav-more-tools`); the phone drawer
+# opener carries no test id and is found by its accessible name.
 _FRAME_PRELUDE = """
   const frame = document.getElementById('e2e-app-frame');
   const win = frame ? frame.contentWindow : null;
@@ -88,12 +91,18 @@ _FRAME_PRELUDE = """
   const isHydrated = (el) => !!el && Object.keys(el).some((key) => key.startsWith('__reactProps'));
   const findButton = (labels) =>
     Array.from(doc.querySelectorAll('button')).find((el) => labels.includes(el.getAttribute('aria-label') || ''));
-  const menuContent = () => {
-    const trigger = findButton(__TRIGGER__);
-    const id = trigger ? trigger.getAttribute('aria-controls') : null;
-    return id ? doc.getElementById(id) : null;
+  const moreTrigger = () => doc.querySelector('[data-testid="nav-more-trigger"]');
+  const menuContent = () => doc.querySelector('[data-testid="nav-more-menu"]');
+  const toolItems = () => {
+    const content = menuContent();
+    const group = content ? content.querySelector('[role="group"][aria-labelledby="nav-more-tools"]') : null;
+    return group ? Array.from(group.querySelectorAll('[role^="menuitem"]')) : [];
   };
-  // Radix positions and animates the popover after mounting and the phone drawer slides in, so a rectangle that is
+  const itemLabel = (item) => {
+    const label = item.querySelector('span');
+    return label ? label.textContent.trim() : '';
+  };
+  // Radix positions and animates the menu after mounting and the phone drawer slides in, so a rectangle that is
   // unchanged since the previous poll is one that has stopped moving.
   const settled = (slot, el) => {
     const box = el.getBoundingClientRect();
@@ -115,7 +124,7 @@ _FRAME_STATE = """
     document.body.appendChild(created);
     return { ready: false, stage: 'loading' };
   }
-  const trigger = findButton(__TRIGGER__);
+  const trigger = moreTrigger();
   const opener = findButton(__OPENER__);
   const hydrated = __LAYOUT__ === 'phone' ? isHydrated(opener) : isHydrated(trigger) && !opener;
   return {
@@ -129,7 +138,7 @@ _FRAME_STATE = """
 """
 
 _TRIGGER_SETTLED = """
-  const trigger = findButton(__TRIGGER__);
+  const trigger = moreTrigger();
   if (!isHydrated(trigger)) {
     return { ready: false, stage: 'hydrating' };
   }
@@ -147,46 +156,56 @@ _CLICK_BUTTON = """
   return { clicked: true };
 """
 
+# Radix opens a dropdown on pointerdown, so a bare click() on the trigger would not open it. The event is built by the
+# frame's own constructor, the realm the app listens in.
+_OPEN_MENU = """
+  const trigger = moreTrigger();
+  if (!isHydrated(trigger) || trigger.getAttribute('aria-expanded') === 'true') {
+    return { dispatched: false, expanded: trigger ? trigger.getAttribute('aria-expanded') : null };
+  }
+  trigger.dispatchEvent(
+    new win.PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse', isPrimary: true }),
+  );
+  return { dispatched: true };
+"""
+
 _CLICK_ENTRY = """
-  const content = menuContent();
-  const entry = content
-    ? Array.from(content.querySelectorAll('button')).find((el) => {
-        const label = el.querySelector('span');
-        return __LABELS__.includes(label ? label.textContent.trim() : '');
-      })
-    : null;
+  const entry = toolItems().find((item) => __LABELS__.includes(itemLabel(item)));
   if (!entry) {
-    return { clicked: false };
+    return { clicked: false, labels: toolItems().map(itemLabel) };
   }
   entry.click();
   return { clicked: true };
 """
 
 _MENU_STATE = """
-  const trigger = findButton(__TRIGGER__);
+  const trigger = moreTrigger();
   const content = menuContent();
-  if (!content) {
+  const items = toolItems();
+  if (!content || items.length === 0) {
     return { ready: false, expanded: trigger ? trigger.getAttribute('aria-expanded') : null };
   }
-  const entries = Array.from(content.querySelectorAll('button'));
   const unchanged = settled('__e2eMenu', content);
   const box = content.getBoundingClientRect();
   const root = doc.documentElement;
+  const heading = doc.getElementById('nav-more-tools');
   return {
-    ready: entries.length > 0 && unchanged,
+    ready: unchanged,
     haspopup: trigger.getAttribute('aria-haspopup'),
     expanded: trigger.getAttribute('aria-expanded'),
     role: content.getAttribute('role'),
+    groupTitle: heading ? heading.textContent.trim() : '',
     viewportWidth: win.innerWidth,
     insideViewport: box.left >= 0 && box.top >= 0 && box.right <= win.innerWidth && box.bottom <= win.innerHeight,
     pageOverflowsX: root.scrollWidth > root.clientWidth,
-    entries: entries.map((entry) => {
+    entries: items.map((entry) => {
       const label = entry.querySelector('span');
       const shortcut = entry.querySelector('kbd');
       const rect = entry.getBoundingClientRect();
       const hit = doc.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
       return {
-        label: label ? label.textContent.trim() : '',
+        label: itemLabel(entry),
+        role: entry.getAttribute('role'),
         shortcut: shortcut ? shortcut.textContent.trim() : '',
         truncated: !!label && label.scrollWidth > label.clientWidth,
         reachable: !!hit && entry.contains(hit),
@@ -199,7 +218,8 @@ _MENU_STATE = """
 # resolves whatever color syntax the theme variables use, then WCAG relative luminance is compared.
 _CONTRAST = """
   const content = menuContent();
-  if (!content) {
+  const items = toolItems();
+  if (!content || items.length === 0) {
     return { ready: false };
   }
   if (!doc.getElementById('e2e-no-transition')) {
@@ -244,16 +264,16 @@ _CONTRAST = """
   return {
     ready: true,
     theme: __THEME__,
-    heading: contrast(content.querySelector('p')),
-    label: contrast(content.querySelector('button span')),
-    shortcut: contrast(content.querySelector('button kbd')),
+    heading: contrast(doc.getElementById('nav-more-tools')),
+    label: contrast(items[0].querySelector('span')),
+    shortcut: contrast(items[0].querySelector('kbd')),
   };
 """
 
 # `dialog`: panels render a modal <dialog> that is open and carries the title (the presentation dialog stays mounted
 # while closed, so `open` is what counts). `aside`: the workbench is a labelled region that only exists while open.
 _PANEL_OPEN = """
-  const trigger = findButton(__TRIGGER__);
+  const trigger = moreTrigger();
   const menuClosed = !!trigger && trigger.getAttribute('aria-expanded') === 'false';
   const texts = __TEXTS__;
   const panel =
@@ -274,7 +294,6 @@ _PANEL_OPEN = """
 
 def _probe(body: str, **values: object) -> str:
     """Wraps a probe body so it can reach the app frame, filling its `__NAME__` placeholders with JSON values."""
-    values = {"trigger": _labels("nav", "tools"), **values}
     source = _FRAME_PRELUDE + body
     for name, value in values.items():
         source = source.replace(f"__{name.upper()}__", json.dumps(value))
@@ -304,17 +323,21 @@ def _click_button(client: ChromeMcpClient, page: McpPage, labels: list[str]) -> 
 
 def _open_menu(client: ChromeMcpClient, page: McpPage) -> dict[str, object]:
     wait_for_state(client, page, _probe(_TRIGGER_SETTLED), timeout_sec=30.0)
-    _click_button(client, page, _labels("nav", "tools"))
+    opened = client.evaluate(page, _probe(_OPEN_MENU))
+    assert opened.get("dispatched") is True, opened
     return wait_for_state(client, page, _probe(_MENU_STATE), timeout_sec=30.0)
 
 
 def _assert_menu_usable(menu: dict[str, object], *, viewport_width: int) -> None:
     assert menu["viewportWidth"] == viewport_width, menu
-    assert (menu["haspopup"], menu["expanded"], menu["role"]) == ("dialog", "true", "dialog"), menu
+    assert (menu["haspopup"], menu["expanded"], menu["role"]) == ("menu", "true", "menu"), menu
+    assert menu["groupTitle"] in _labels("nav", "tools"), menu
     assert menu["insideViewport"] is True, menu
     assert menu["pageOverflowsX"] is False, menu
     entries = cast(list[dict[str, object]], menu["entries"])
     assert len(entries) == len(_PANELS), menu
+    # The workbench docks beside the page and reports a state, so it is the one checkbox row of the group.
+    assert [entry["role"] for entry in entries].count("menuitemcheckbox") == 1, menu
     for entry in entries:
         assert entry["label"] and entry["shortcut"], menu
         assert entry["truncated"] is False, menu
