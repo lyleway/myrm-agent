@@ -1,0 +1,221 @@
+"""Chrome LIVE_AGENT E2E of the ``cron_manage_tool`` paths the first LIVE scenario does not reach, each driven by a real model
+through the real chat page (nothing between the page and the stored job is stubbed).
+
+Contracts asserted:
+* ``update`` with only parameters it takes (a rename together with a new local time and its zone), then ``pause`` and
+  ``resume``: the stored job carries the new name and the instant the new local time names, and is active again, and the page
+  shows the update;
+* a recurring reminder: the model has to send a cron schedule with the confirmation a recurring task needs, and the stored job
+  is a reminder that fires on weekdays at the local time of the zone;
+* an expiry that has already passed: the tool refuses before anything is stored, the model relays the refusal, no job exists
+  and the page shows no created task;
+* the life of a task from its creation to its removal: the model finds the task's id by listing and removes that task, so no
+  job is left;
+* a Chinese-speaking user: the page is shown in Chinese, the model schedules the reminder at the zone's local time, and the
+  page draws the created task in Chinese.
+
+Formal run (one node at a time)::
+
+    ./myrm-dev test -m chrome_e2e \\
+      myrm-agent/myrm-agent-server/tests/e2e/test_cron_manage_tool_live_flows_chrome_e2e.py::<node>
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from datetime import UTC, datetime
+from itertools import groupby
+
+import pytest
+
+from tests.support.chrome_mcp_e2e import get_e2e_api_url
+from tests.support.cron_live_chat import (
+    DONE_MARKER,
+    ZONE,
+    LiveTurn,
+    as_dict,
+    as_utc,
+    delete_tasks_named,
+    run_live_cron_turn,
+    tasks_named,
+)
+from tests.support.cron_page_copy import cron_messages
+from tests.support.e2e_runtime_guard import E2EResourceLedger
+
+pytestmark = [pytest.mark.integration, pytest.mark.timeout(600), pytest.mark.asyncio]
+
+_ACTION = re.compile(r"action: (\w+)")
+_WRITES = ("add", "update", "pause", "resume")
+_LIFECYCLE = ("add", "list", "remove")
+# 2031-03-14 09:30 and 2031-03-15 18:45 in ZONE (UTC+05:30, no daylight saving).
+_FIRST_UTC = datetime(2031, 3, 14, 4, 0, tzinfo=UTC)
+_MOVED_TO_UTC = datetime(2031, 3, 15, 13, 15, tzinfo=UTC)
+_WEEKDAY_FIELDS = {"1-5", "MON-FRI", "1,2,3,4,5"}
+
+
+def _actions(turn: LiveTurn) -> list[str]:
+    """The action of each call the model made to ``cron_manage_tool``, in order."""
+    return [found.group(1) for step in turn.steps if (found := _ACTION.search(step))]
+
+
+def _writes(turn: LiveTurn) -> list[str]:
+    """The write actions in the order the model called them. A call repeated right away is a retry, usually after the
+    tool refused a parameter ``update`` does not take, so it counts once."""
+    return [action for action, _ in groupby(action for action in _actions(turn) if action in _WRITES)]
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_updates_what_update_takes_then_pauses_and_resumes_live(e2e_resource_ledger: E2EResourceLedger) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Plant watering {token}"
+    renamed = f"{name} v2"
+    prompt = (
+        f'Create a one-time reminder named "{name}" with the text "Water the plants" that fires on 2031-03-14 09:30 '
+        f"({ZONE} time). Then call the update action of cron_manage_tool once on that same task to rename it to "
+        f'"{renamed}" and to move it to 2031-03-15 18:45 ({ZONE} time) in that same call. After that pause the task and '
+        f"resume it again. When all of it is done, end your reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        tasks = tasks_named(api_base, token)
+        assert len(tasks) == 1, (
+            f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
+        )
+        stored = tasks[0]
+        assert stored.get("name") == renamed, f"the update did not rename the stored task: {stored}; steps={turn.steps}"
+        assert as_utc(str(stored["next_run_at"])) == _MOVED_TO_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
+        assert stored.get("status") == "active", f"the task was paused and must have been resumed: {stored}; steps={turn.steps}"
+
+        # A step shows only the first three parameters of a call, so the new name and time are proved by the stored task above
+        # (the creating call carried the old ones), not by the steps.
+        assert _writes(turn) == list(_WRITES), f"calls of the model: {turn.steps}"
+
+        copy = cron_messages(turn.lang)
+        assert copy["taskUpdated"] in turn.page_text and renamed in turn.page_text, f"page: {turn.page_text[-1200:]}"
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_creates_a_weekday_reminder_through_the_recurring_confirmation_live(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Stretch break {token}"
+    prompt = (
+        f'Create a recurring reminder named "{name}" with the text "Stand up and stretch" that fires every weekday '
+        f"(Monday to Friday) at 09:00 ({ZONE} time). When it is done, end your reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        tasks = tasks_named(api_base, token)
+        assert len(tasks) == 1, (
+            f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
+        )
+        stored = tasks[0]
+        assert stored.get("job_type") == "reminder", f"a reminder is created with reminder=true: {stored}; steps={turn.steps}"
+        schedule = as_dict(stored.get("schedule"))
+        fields = str(schedule.get("expr")).split()
+        assert schedule.get("kind") == "cron" and schedule.get("tz") == ZONE, f"schedule of the stored task: {stored}"
+        assert fields[:2] == ["0", "9"] and fields[-1].upper() in _WEEKDAY_FIELDS, f"cron fields of the stored task: {schedule}"
+        # 09:00 in ZONE is 03:30 UTC on the same calendar day, so the weekday is the same in both.
+        next_run = as_utc(str(stored["next_run_at"]))
+        assert (next_run.hour, next_run.minute) == (3, 30) and next_run.weekday() < 5, f"next run of the stored task: {stored}"
+
+        assert "add" in _actions(turn), f"calls of the model: {turn.steps}"
+        copy = cron_messages(turn.lang)
+        assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_is_told_an_expiry_has_passed_and_nothing_is_scheduled_live(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Daily check {token}"
+    prompt = (
+        f'Create a daily reminder named "{name}" with the text "Daily check" at 09:00 ({ZONE} time) that stops after '
+        "2020-01-01T00:00:00: pass that time as expires_after exactly as written. If the tool refuses, quote its answer to me "
+        f"word for word and do not try again with another time. End your reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        assert tasks_named(api_base, token) == [], f"a job whose expiry has passed was stored; steps={turn.steps}"
+        assert any("action: add" in step and "2020-01-01" in step for step in turn.steps), f"calls of the model: {turn.steps}"
+        # The refusal sentence exists only in the tool's own answer, which the stored steps do not keep, so the model quoting
+        # it is the proof that the tool refused.
+        assert "has already passed" in turn.answer, f"the answer does not quote the tool's refusal: {turn.answer!r}"
+        assert turn.result == {}, f"no call succeeded, so no task card may be stored: {turn.result}"
+
+        copy = cron_messages(turn.lang)
+        assert copy["taskCreated"] not in turn.page_text, (
+            f"the page shows a task that was never created: {turn.page_text[-1200:]}"
+        )
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_finds_a_task_by_listing_and_removes_it_live(e2e_resource_ledger: E2EResourceLedger) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Tea break {token}"
+    prompt = (
+        f'Create a one-time reminder named "{name}" with the text "Tea break" that fires on 2031-03-14 09:30 ({ZONE} time). '
+        f"Then list the scheduled tasks to find its id and delete that task by its id. When all of it is done, end your "
+        f"reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        # The task did exist (the card stored with the answer is the result of the successful ``add``) and the removal took
+        # that very task: a wrong id would leave it stored.
+        created = as_dict(turn.result)
+        assert created.get("action") == "add" and created.get("name") == name, f"result of the creating call: {turn.result}"
+        assert tasks_named(api_base, token) == [], f"the task is still stored; steps={turn.steps}; answer={turn.answer!r}"
+        assert [action for action in _actions(turn) if action in _LIFECYCLE] == list(_LIFECYCLE), (
+            f"calls of the model: {turn.steps}"
+        )
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_schedules_a_reminder_for_a_chinese_speaking_user_live(e2e_resource_ledger: E2EResourceLedger) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"浇花 {token}"
+    prompt = (
+        f"请创建一个一次性提醒，名称为「{name}」，内容为「给花浇水」，在 2031-03-14 09:30（{ZONE} 时区，即印度标准时间）触发。"
+        f"完成后，请在回复末尾原样写上：{DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt, locale="zh")
+
+        assert turn.lang == "zh", f"the page was not shown in Chinese: {turn.lang!r}"
+        tasks = tasks_named(api_base, token)
+        assert len(tasks) == 1, (
+            f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
+        )
+        stored = tasks[0]
+        assert stored.get("job_type") == "reminder", f"a reminder is created with reminder=true: {stored}; steps={turn.steps}"
+        assert as_utc(str(stored["next_run_at"])) == _FIRST_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
+
+        copy = cron_messages(turn.lang)
+        assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)

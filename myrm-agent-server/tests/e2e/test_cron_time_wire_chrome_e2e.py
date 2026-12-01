@@ -1,4 +1,5 @@
-"""Chrome E2E: the cron page shows the server's UTC job times on the viewer's clock, and an expiry that has passed is refused.
+"""Chrome E2E: the cron page shows the server's UTC job times on the viewer's clock, saves the expiry the viewer types as the
+instant it names, and refuses an expiry that has passed.
 
 The server stores job times as naive UTC and some responses carry them without an offset, which a browser reads as its own
 local time. A reminder created through the API runs once through the real executor, and the page is pinned to a zone east
@@ -8,6 +9,8 @@ and a zone west of Greenwich, so each check holds or fails with the stack, not w
   the start of the run in the viewer's zone;
 - the heartbeat panel's last and next check, which the scheduler's first run of the heartbeat produces, read on the viewer's
   clock too;
+- the panel's expiry editor saves what the viewer sees: pressed unchanged it keeps the stored instant, and a time typed on
+  the viewer's clock is stored as the instant it names in the viewer's zone;
 - an expiry that has passed is refused by the API with a 400 that says so and by the panel's editor with the message of the
   page's language, and the stored expiry stays as it was.
 
@@ -27,6 +30,8 @@ and a zone west of Greenwich, so each check holds or fails with the stack, not w
   start as the page's locale formats it
 - In both zones: the heartbeat panel's last-check and next-check lines carry the heartbeat's own times as the page's locale
   formats them on the page's clock, which differs from what the same server texts read as local times
+- In both zones: the editor's unchanged Save leaves the stored expiry as it was to the minute, and a typed time ends as the
+  instant it names in that zone, the page confirming each save with the ``expiresAtUpdated`` message
 - A past expiry sent to PATCH answers 400 "has already passed"; typed into the panel it ends in the ``expiresAtPast`` message;
   neither changes the stored expiry
 
@@ -45,6 +50,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -67,6 +73,8 @@ pytestmark = [pytest.mark.integration, pytest.mark.timeout(600)]
 
 _EAST = "Asia/Shanghai"
 _WEST = "America/Los_Angeles"
+# A time the user types into the expiry input: a wall-clock time without a zone, read on the page's own clock.
+_PICKED = "2031-07-15T09:30"
 
 _INTERVAL_HOURS = 3
 _EXPIRY_AHEAD = timedelta(hours=5)
@@ -277,6 +285,50 @@ def _check_times_on_the_viewers_clock(time_zone: str) -> None:
                 )
 
 
+def _save_expiry(time_zone: str, job: _Reminder, shown: datetime, text: str | None) -> None:
+    """Open ``job``'s panel on a page whose clock is in ``time_zone``, check that its expiry input shows the stored expiry
+    ``shown`` on that clock, type ``text`` into it (``None`` keeps what it shows) and press Save, as a user does."""
+    api_url = get_e2e_api_url()
+    prepare_e2e_ui_session(api_url)
+    warm_ui_route("/settings/cron")
+    page_url = f"{get_e2e_ui_url().rstrip('/')}/settings/cron"
+    with open_settings_subroute("/settings/cron", timeout_ms=90_000) as (client, page):
+        with emulated_time_zone(client, page, time_zone):
+            # A fresh load: the save's confirmation is told apart by a mark on the document, which a reload clears.
+            reload_mcp_page(client, page, target_url=page_url, timeout_ms=90_000)
+            card = wait_for_state(
+                client, page, probe(HOST_PRELUDE, CARD, name=job.name), timeout_sec=_PAGE_TIMEOUT_SEC, page_url=page_url
+            )
+            messages = cron_messages(str(card["lang"]))
+            spec = {
+                "expiresMs": _epoch_ms(shown),
+                "startedMs": 0,
+                "expiresLabel": messages["expiresAtLabel"],
+                "requireStart": False,
+            }
+            panel = wait_for_state(
+                client,
+                page,
+                probe(HOST_PRELUDE, OPEN_PANEL, name=job.name, spec=spec),
+                timeout_sec=_PAGE_TIMEOUT_SEC,
+                page_url=page_url,
+            )
+            assert card["zone"] == time_zone and panel["value"] == panel["expected"], (card, panel)
+            save = {"text": text, "saveLabel": messages["save"], "message": messages["expiresAtUpdated"]}
+            wait_for_state(
+                client,
+                page,
+                probe(HOST_PRELUDE, SET_EXPIRY_AND_SAVE, spec=save),
+                timeout_sec=_PAGE_TIMEOUT_SEC,
+                page_url=page_url,
+            )
+
+
+def _picked_instant(time_zone: str) -> datetime:
+    """The instant ``_PICKED`` names when it is typed on a page whose clock is in ``time_zone``."""
+    return datetime.fromisoformat(_PICKED).replace(tzinfo=ZoneInfo(time_zone)).astimezone(UTC)
+
+
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
 def test_cron_page_shows_server_times_on_the_viewers_clock_east_of_utc() -> None:
     _check_times_on_the_viewers_clock(_EAST)
@@ -292,6 +344,21 @@ def test_heartbeat_panel_shows_its_checks_on_the_viewers_clock_east_and_west_of_
     with _heartbeat_that_has_run(get_e2e_api_url()) as beat:
         for time_zone in (_EAST, _WEST):
             _check_heartbeat_times_on_the_viewers_clock(time_zone, beat)
+
+
+@pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
+def test_expiry_editor_saves_the_time_the_viewer_sees_east_and_west_of_utc() -> None:
+    api_url = get_e2e_api_url()
+    with _reminder(api_url) as job:
+        for time_zone in (_EAST, _WEST):
+            before = _stored_expiry(api_url, job.job_id)
+            _save_expiry(time_zone, job, before, None)
+            # The input holds the expiry to the minute on the viewer's clock, so saving it unchanged keeps the instant to the
+            # minute, whatever the zone's offset. A save that read the text in another zone than it was written in moves it.
+            assert _stored_expiry(api_url, job.job_id) == before.replace(second=0), (time_zone, before)
+
+            _save_expiry(time_zone, job, _stored_expiry(api_url, job.job_id), _PICKED)
+            assert _stored_expiry(api_url, job.job_id) == _picked_instant(time_zone), time_zone
 
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")

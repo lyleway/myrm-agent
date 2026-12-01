@@ -9,8 +9,9 @@
 - OPEN_PANEL: one poll step that opens the job from its card and reports, side by side, what the panel's expiry input holds
   and what the same instant reads on the page's own clock, and whether the panel shows the start of the job's run the way
   the page formats a time
-- SET_EXPIRY_AND_SAVE: type a time that has passed into the expiry input and press Save the way a user does, then report
-  whether the message the test waits for was on the page
+- SET_EXPIRY_AND_SAVE: type a time into the expiry input (the one the spec's ``text`` names, none when it is ``null``, or the
+  time ``daysAgo`` days back when the spec has no ``text``) and press Save the way a user does, then report whether the
+  message the test waits for was on the page
 - HEARTBEAT: one poll step that reports the heartbeat panel's last-check and next-check lines next to what the same instants
   read on the page's own clock, and what the next check would read if its server text were taken for local time
 
@@ -109,13 +110,15 @@ SET_EXPIRY_AND_SAVE = (
   }
   if (!input.dataset.e2eTyped) {
     const pad = (n) => String(n).padStart(2, '0');
-    const typed = new Date(Date.now() - spec.daysAgo * 86400000);
-    const text = `${typed.getFullYear()}-${pad(typed.getMonth() + 1)}-${pad(typed.getDate())}T${pad(typed.getHours())}:${pad(typed.getMinutes())}`;
-    const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
-    setter.call(input, text);
-    input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    const written = (at) => `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+    const text = 'text' in spec ? spec.text : written(new Date(Date.now() - spec.daysAgo * 86400000));
+    if (text !== null) {
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
+      setter.call(input, text);
+      input.dispatchEvent(new win.Event('input', { bubbles: true }));
+    }
     input.dataset.e2eTyped = '1';
-    return { ...page, ready: false, stage: 'typed' };
+    return { ...page, ready: false, stage: 'typed', typed: text };
   }
   if (!save.dataset.e2ePressed) {
     save.dataset.e2ePressed = '1';
