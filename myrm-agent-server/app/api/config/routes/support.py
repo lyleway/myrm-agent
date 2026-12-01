@@ -10,7 +10,7 @@
 - _require_local_deploy_mode: _require_local_deploy_mode
 - _hot_reload_cloud_browser: Hot-reload the running browser pool's remote endpoint after cloud browser config changes.
 - _hot_reload_browser_proxy: Hot-reload the running browser pool's proxy pool after browser proxy config changes.
-- _apply_saved_providers: Make a stored providers config take effect: enable the x-live-search skill for an xAI provider and evict what was built from the previous providers (the platform dedup LLM and the memory managers holding it).
+- _enable_x_live_search_for_providers: Enable the x-live-search skill when the saved providers hold an xAI provider (a failure is only logged).
 
 [POS]
 配置 API 的域子模块；由 app/api/config/router.py 按原顺序挂载。
@@ -185,12 +185,11 @@ async def _hot_reload_browser_proxy(value: dict[str, object]) -> None:
         logger.debug("Hot-reload browser proxy failed (non-critical)", exc_info=True)
 
 
-async def _apply_saved_providers(value: dict[str, object]) -> None:
-    """Make a stored providers config take effect in the running process.
+async def _enable_x_live_search_for_providers(value: dict[str, object]) -> None:
+    """Enable the x-live-search skill when the saved providers hold an xAI provider; a failure is only logged.
 
-    The x-live-search skill is enabled when an xAI provider is present. The platform dedup LLM and the memory managers
-    were built from the previous providers and keep using them until evicted, so they are evicted here and rebuilt from
-    the new config on their next use. A failed skill auto-enable is only logged; a failed eviction is raised.
+    This stays a route effect, unlike the rebuild of what the providers fed (done by the config service on every write):
+    the skill system is not up yet when the startup seed saves the providers.
     """
     try:
         from app.core.skills.gates.x_live_search_skill_enable import maybe_enable_x_live_search_skill
@@ -198,7 +197,3 @@ async def _apply_saved_providers(value: dict[str, object]) -> None:
         await maybe_enable_x_live_search_skill(value)
     except Exception as exc:
         logger.warning("x-live-search skill auto-enable skipped: %s", exc)
-
-    from app.core.channel_bridge.config_cache import await_memory_manager_config_invalidation
-
-    await await_memory_manager_config_invalidation()

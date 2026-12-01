@@ -113,7 +113,6 @@ async def confirm_import_memories(
 
             diagnostic = await run_post_import_diagnostic(
                 db,
-                manager=manager,
                 session_service=session_service,
                 import_batch_id=result.import_batch_id,
             )
