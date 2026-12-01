@@ -25,7 +25,7 @@ import json
 import re
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -221,6 +221,13 @@ async def expires_after(w: World) -> None:
     job = await w.accepted_job(**_DAILY)
     reply = await w.call(action="update", job_id=job.id, expires_after="2020-01-01T00:00:00")
     assert _SUCCESS not in reply and (await w.stack.stored(job.id)).expires_at is None
+    # So is a time that is still ahead but comes before the task's first run, and a new schedule that first runs after it.
+    soon = (datetime.now(UTC) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    assert "first run" in await w.refused(at=MEETING, expires_after=soon)
+    expiring = await w.accepted_job(expires_after="3d", **_DAILY)
+    reply = await w.call(action="update", job_id=expiring.id, at=MEETING)
+    assert _SUCCESS not in reply and "first run" in reply
+    assert (await w.stack.stored(expiring.id)).schedule == expiring.schedule
 
 
 async def run_is_a_trial(w: World) -> None:

@@ -13,8 +13,8 @@ orchestration's persistence ordering and scheduler notification, so they can be 
 [OUTPUT]
 - CronValidationMixin: _validate_create / _validate_name / _validate_rename / _validate_job_content /
   _validate_update_content / _validate_schedule / _validate_expiry / _validate_expiry_change /
-  _validate_context_from / _validate_resume_preconditions / _book_slot / _ensure_webhook_credentials /
-  _resolve_name_conflict
+  _validate_expiry_outlasts_first_run / _validate_context_from / _validate_resume_preconditions / _book_slot /
+  _ensure_webhook_credentials / _resolve_name_conflict
 
 [POS]
 Validation half of the cron CRUD manager. A mixin rather than free functions because every
@@ -24,8 +24,10 @@ of which belong to the manager instance. ``_book_slot`` is the one booking a use
 schedule never reaches. ``_validate_name`` and ``_validate_rename`` keep the reserved names (the
 ``__`` prefix) for the application's own jobs: a system job takes one and no other job does, and no
 rename moves a job into or out of that set. ``_validate_expiry`` refuses an expiry that has passed,
-at creation and for an edit that moves the expiry (``_validate_expiry_change``), so every entry point
-that sets one (the tool, the REST routes) is covered by the one rule.
+at creation and for an edit that moves the expiry (``_validate_expiry_change``), and
+``_validate_expiry_outlasts_first_run`` refuses one that is not later than the first run a schedule books, at
+creation and for an edit that sets a new schedule, so every entry point that sets one (the tool, the REST routes)
+is covered by the same rules.
 """
 
 from __future__ import annotations
@@ -174,6 +176,27 @@ class CronValidationMixin:
         if job.expires_at is not None and _ensure_utc(patch.expires_at) == _ensure_utc(job.expires_at):
             return
         cls._validate_expiry(patch.expires_at, now)
+
+    @staticmethod
+    def _validate_expiry_outlasts_first_run(job: CronJob) -> None:
+        """Refuse an expiry that is not later than the first run the job's new schedule books.
+
+        The engine expires a job at its first dispatch once ``now >= expires_at``, so such a job is created, answered
+        with a ``next_run`` and paused without one run, and nothing says so at creation. A job with no slot has no first
+        run to compare. An edit that moves only the expiry is not judged: that job already runs, and an expiry before
+        its next run then reads as a stop date.
+        """
+        if job.expires_at is None or job.next_run_at is None:
+            return
+        expiry = _ensure_utc(job.expires_at)
+        first_run = _ensure_utc(job.next_run_at)
+        if expiry <= first_run:
+            example = first_run.replace(microsecond=0) + timedelta(days=1)
+            raise ValueError(
+                f"expires_at {expiry.isoformat(timespec='seconds')} is not later than the first run at "
+                f"{first_run.isoformat(timespec='seconds')}, so the task would expire without running; "
+                f"choose a time after the first run, e.g. {example.isoformat()}"
+            )
 
     @staticmethod
     def _validate_job_content(
