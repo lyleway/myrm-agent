@@ -28,7 +28,7 @@ Submodules, primitives first: each imports only modules listed before it, except
   they show.
 - ``composer``: Drive the chat composer (typing, the ``@`` mention popover, the slash palette, sending a live turn) and read
   what the chat sends, shows, answers and stores: the captured agent-stream request, the toasts, the live reply and the
-  user messages the server kept; it also seeds the prior chat to mention.
+  user messages and replies the server kept; it also seeds the prior chat to mention.
 - ``devtools_session``: A DevTools session of its own on one page, next to the one the orchestrator holds; the base of
   ``time_zone`` and ``user_activation``.
 - ``time_zone``: Pin the time zone of one page for the length of a block, through a DevTools session of its own.
