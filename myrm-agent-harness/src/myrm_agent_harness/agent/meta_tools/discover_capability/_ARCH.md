@@ -13,8 +13,8 @@ Unified Capability Discovery gateway. Indexes agent-bound searchable skills (MCP
 
 | Outcome | When |
 |---------|------|
-| **Direct FC Turn1** | Per-server schema ≤ `compute_direct_threshold()` (11,250 tok) **and** aggregate direct pool ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET` (15,000 tok) |
-| **MCP PTC** | Per-server schema > threshold **or** aggregate overflow (largest servers demoted first) |
+| **Direct FC Turn1** | The service stays inside the one pool every MCP server and OpenAPI service of the agent shares: together ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET` (15,000 tok); the largest are demoted first until the rest fit |
+| **PTC** | The service is demoted (one skill per server or service); a known window ≤ `SMALL_CONTEXT_WINDOW_TOKENS` (32,768 tok) with scripts available demotes all of them |
 
 Whether a further routing outcome is worth adding is under evaluation: `TOOL_DESIGN_STRATEGY.md` §10.2.
 

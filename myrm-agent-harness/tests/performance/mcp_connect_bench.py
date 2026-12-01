@@ -5,7 +5,7 @@ The workload spawns real stdio MCP servers (the same stub the production
 processes were actually spawned:
 
 - ``sequential_distinct``: connect N distinct servers one after another (the call
-  pattern of the pre-parallel ``route_mcp_servers`` loop);
+  pattern of the pre-parallel ``discover_mcp_servers`` loop);
 - ``gather_distinct``: connect the same N servers with ``asyncio.gather`` (the
   current routing pattern);
 - ``gather_identical``: N concurrent callers asking for the *same* server.

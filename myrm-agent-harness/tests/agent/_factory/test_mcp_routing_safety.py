@@ -1,7 +1,7 @@
 """The routing judges the safety record of every tool an agent reaches, from that agent's own config of the server.
 
 [INPUT]
-- myrm_agent_harness.agent._factory.mcp_routing::route_mcp_servers (POS: splits servers into direct tools and PTC skills, and judges their tools)
+- myrm_agent_harness.agent._factory.external_tools::route_external_tools (POS: binds servers as tools or offers them to scripts, and carries the records of their tools)
 - myrm_agent_harness.toolkits.mcp.annotations::ANNOTATIONS_METADATA_KEY (POS: where a converted tool carries what its server declared)
 
 [OUTPUT]
@@ -9,23 +9,24 @@
 
 [POS]
 The routing result is the agent's only source of MCP tool records; these tests pin that it holds one per tool of every
-connected server, on the direct path and the PTC path alike.
+connected server, whether the server is bound as tools or offered to scripts.
 """
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain_core.tools import StructuredTool
 
-from myrm_agent_harness.agent._factory.mcp_routing import MCPRoutingResult, route_mcp_servers
+from myrm_agent_harness.agent._factory.external_tools import ExternalTools, route_external_tools
 from myrm_agent_harness.toolkits.mcp.annotations import ANNOTATIONS_METADATA_KEY
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
+from tests.support.external_routing import connected_pool, spec_of
 
-_STAYS_DIRECT = 10_000_000
-_GOES_PTC = 0
+_GENERATOR = "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only"
+_ROOMY_WINDOW = None
+_WINDOW_THAT_FITS_NO_TOOL = 8_192
 
 _Server = tuple[MCPConfig, list[StructuredTool]]
 
@@ -48,30 +49,11 @@ def _config(name: str, *, host_serial: bool = False) -> MCPConfig:
 
 
 async def _route(
-    servers: list[_Server], *, threshold: int = _STAYS_DIRECT, unreachable: tuple[MCPConfig, ...] = ()
-) -> MCPRoutingResult:
-    tools_by_server = {cfg.name: tools for cfg, tools in servers}
-
-    async def get_connection(configs: list[MCPConfig]) -> SimpleNamespace:
-        (cfg,) = configs
-        if cfg.name not in tools_by_server:
-            raise RuntimeError("connection refused")
-        return SimpleNamespace(tools_by_server={cfg.name: tools_by_server[cfg.name]})
-
-    manager = MagicMock()
-    manager.get_connection = AsyncMock(side_effect=get_connection)
-    with (
-        patch(
-            "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
-            AsyncMock(return_value=manager),
-        ),
-        patch("myrm_agent_harness.agent._factory.mcp_routing.compute_direct_threshold", return_value=threshold),
-        patch(
-            "myrm_agent_harness.agent.skills.mcp.core_generator.mcp_skill_generator.generate_metadata_only",
-            AsyncMock(return_value=[]),
-        ),
-    ):
-        return await route_mcp_servers([*(cfg for cfg, _ in servers), *unreachable])
+    servers: list[_Server], *, window: int | None = _ROOMY_WINDOW, unreachable: tuple[MCPConfig, ...] = ()
+) -> ExternalTools:
+    spec = spec_of(mcp=[*(cfg for cfg, _ in servers), *unreachable])
+    with connected_pool({cfg.name: tools for cfg, tools in servers}), patch(_GENERATOR, AsyncMock(return_value=[])):
+        return await route_external_tools(spec, script_execution=True, context_window=window)
 
 
 @pytest.mark.asyncio
@@ -97,7 +79,7 @@ async def test_every_tool_of_a_direct_server_gets_the_record_its_declarations_ma
 async def test_the_tools_of_a_server_that_went_the_ptc_way_get_records_too() -> None:
     result = await _route(
         [(_config("crm"), [_tool("mcp__crm__read", {"readOnlyHint": True}), _tool("mcp__crm__plain")])],
-        threshold=_GOES_PTC,
+        window=_WINDOW_THAT_FITS_NO_TOOL,
     )
 
     assert result.direct_tools == []

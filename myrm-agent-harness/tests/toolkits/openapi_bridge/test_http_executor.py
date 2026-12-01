@@ -56,6 +56,11 @@ class TestPathResolution:
 
         assert result == f"/users/{encoded}/profile"
 
+    @pytest.mark.parametrize("template", ["@evil.io/x", ".evil.io/x", "\\@evil.io/x", ":8443/x", "x", "", "{id}/x"])
+    def test_template_that_does_not_start_with_a_slash_is_refused(self, template: str):
+        with pytest.raises(ValueError, match="must start with '/'"):
+            OpenAPIExecutor._resolve_path(template, {"id": "@evil.io"})
+
     @pytest.mark.parametrize("value", ["", ".", ".."])
     def test_empty_or_dot_segment_value_is_refused(self, value: str):
         with pytest.raises(ValueError, match="path parameter 'id' must not be empty or a dot segment"):

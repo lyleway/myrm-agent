@@ -326,7 +326,7 @@ async def test_custom_agent_factory_build_resolves_model_from_config(monkeypatch
     )
     monkeypatch.setattr(
         "app.core.channel_bridge.model_resolver.resolve_model_config",
-        lambda providers_dict, **kwargs: SimpleNamespace(api_keys=None),
+        lambda providers_dict, **kwargs: SimpleNamespace(api_keys=None, max_context_tokens=None),
     )
     monkeypatch.setattr(
         "myrm_agent_harness.toolkits.llms.llm_manager.get_llm_from_config",

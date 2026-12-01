@@ -958,8 +958,6 @@
         "clientSecret": "Client Secret",
         "scopes": "Scopes (逗号分隔)"
       },
-      "turn1BudgetWarning": "预估 Turn1 schema（约 {tokens} tokens）超出直接绑定预算（{budget}）。请减少已选 endpoint，否则 Agent 无法使用这些 API 工具。",
-      "turn1BudgetServiceWarning": "该服务已选 endpoint 可能超出 Turn1 绑定预算。请减少选择，避免 Agent 启动失败。",
       "atLeastOneEndpoint": "必须至少保留一个端点。",
       "presetAdded": "已添加 {name} 连接器",
       "presetsLoading": "正在加载预设...",

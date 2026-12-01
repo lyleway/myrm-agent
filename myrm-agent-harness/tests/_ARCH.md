@@ -26,10 +26,13 @@ Harness test suite: unit, integration, architecture gates, and performance bench
 | `integration/` | 集成 | 跨模块集成（含浏览器 wait-strategies 等） |
 | `agent/skills/curator/test_curator_engine.py` | 单元 | SkillCurator 生命周期与豁免规则（勿用通用名 `test_engine.py`，会与 `agent/dynamic_workflow/test_engine.py` 触发 collect import mismatch） |
 | `agent/skills/` | 单元 | 技能子系统测试树 · [agent/skills/_ARCH.md](agent/skills/_ARCH.md) |
-| `agent/_factory/test_mcp_routing_route.py` | 单元 | `route_mcp_servers` direct/PTC/aggregate demotion + compress 边界（mock connection） |
+| `agent/_factory/test_mcp_routing_route.py` | 单元 | `discover_mcp_servers` 并行连接（屏障证明并发）与单服隔离、`direct_mcp_tools` 的结果缓存封装、`mcp_script_skills`（mock connection） |
+| `agent/_factory/test_direct_budget.py` | 单元 | 共享 15K 池与小窗口围栏（已知窗口 ≤ 32,768 且脚本可运行时池为 0；32,769、64,000 与未知窗口取标准池；没有脚本时恒为标准池）、最大者优先的整服降级（同样大时先到者先降、与排列顺序无关、服务变大不会被换回） |
+| `agent/_factory/test_external_tools.py`、`test_external_tools_budget.py` | 单元 | `route_external_tools`：无外部服务、MCP 与 OpenAPI 同一个池（按总量而非按种类降级）、需要脚本的 skill 在关闭脚本的 Agent 上被拒、被委派且不能执行代码的子 Agent 跳过它们、窗口决定池的大小 |
+| `agent/_factory/test_builder_context_window.py` | 单元 | `create_skill_agent` 交给路由的窗口：spec 的 `max_context_tokens` 优先，否则取主模型自己的窗口，都不知道则不传 |
 | `agent/_factory/test_builder_compactor.py` | 单元 | `create_skill_agent` 上下文管道辅助压缩模型 `summarizer_llm` 注入装配 |
 | `agent/_factory/test_builder_locale_hand_off.py` | 单元 | `create_skill_agent` 把 spec 的 `locale`、`prompt_locale` 交给运行时配置：显式的 `prompt_locale` 优先，缺省取 `locale`，都没有则为空 |
-| `agent/_factory/test_mcp_routing_real_stdio_integration.py` | 集成 | 真实 MCPServer stdio **160 tools**（超过 11250 token 阈值）→ PTC/Skill 路径（无 mock） |
+| `agent/_factory/test_mcp_routing_real_stdio_integration.py` | 集成 | 真实 MCPServer stdio **200 tools**（schema 超过 15,000 token 共享池）→ PTC/Skill 路径（无 mock） |
 | `agent/meta_tools/skill_search/test_engine_mcp_index.py` | 单元 | MCP skill BM25 index enrichment（>3 tools） |
 | `agent/meta_tools/skill_search/test_engine_identifiers.py` | 单元 | 标识符检索：`snake_case`/`camelCase` 的技能名与工具名既按原样也按词命中（查询与索引同一规则）、`+term` 命中原样工具名、`search_regex` 扫完整索引文档、一两个技能的目录里单词查询不被阈值吞掉而四个及以上的目录保持配置阈值、工具首句描述不在 `api.github.com`、`v1.2`、`e.g.` 处截断 |
 | `agent/meta_tools/skill_manage/` | 单元 | `skill_manage_tool` 并发锁语义（同用户同技能串行、不同技能/用户并行、出错后释放；经批次入参）· 批次运行器的快照来源（快照读取器优先于轮次后端，缺省回退）、patch 的读取来源（先读写入侧存储：轮次后端看不到的技能也能 patch，且改的正是写入侧将要覆盖的正文；该存储没有的技能回退轮次后端）与删除终局（删除批次不调提交 hook、结果无批次 id/脚注/撤销提示，中英各一条）· lock/unlock 的批次语义（不进快照、文件操作全部成功后才执行；操作失败或持久化 hook 失败时各锁恢复到批次前状态，包括「已加锁再 lock」不被误解锁；只含 lock 的批次无撤销记录；混合批次的提示说明撤销不含锁，中英各一条；结果按列出顺序；工具描述向模型说明锁何时落地与撤销范围，中英各一条）· 共享假件 `batch_fakes.py`（假提交 hook、假写入后端、假读取器） |

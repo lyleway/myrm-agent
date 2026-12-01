@@ -116,11 +116,11 @@ sorted_entries = sorted(
 
 **原则（框架 11.1）**：严禁在 `awrap_model_call` 中 append 非 Turn1 工具 schema 到 `bind_tools`。
 
-**MCP/OpenAPI 超 Turn1 预算**：整服 **MCP PTC**，见 `mcp_routing.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
+**MCP/OpenAPI 超 Turn1 预算**：整服降级为 **PTC**，见 `direct_budget.py` + `external_tools.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
 
 | 组件 | 路径 | 作用 |
 |------|------|------|
-| MCP 路由 | `agent/_factory/mcp_routing.py` | direct FC vs MCP PTC；单服 11,250 tok，aggregate 上限 15,000 tok |
+| 外部工具路由 | `agent/_factory/direct_budget.py` + `agent/_factory/external_tools.py` | direct FC vs PTC；MCP 与 OpenAPI 共用 15,000 tok 池，已知窗口 ≤ 32,768 tok 且脚本可运行时池为 0 |
 | Skill attenuation | `middlewares/tooling/_skill_tool_choice.py` + `middlewares/tooling/skill_attenuation_middleware.py` | 技能加载后 `tool_choice.allowed_tools` 收窄；执行层 `check_trust_attenuation` |
 
 **缓存效果**：Tools 前缀在长对话中保持稳定；discover 网关 description 无动态工具名嵌入；skill 加载后仍保持 Tools+System 前缀命中（`tool_choice` 变化仅影响 Messages 段，见 CONTEXT_ENGINEERING §6.2）。

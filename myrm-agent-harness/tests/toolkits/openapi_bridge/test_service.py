@@ -75,6 +75,11 @@ class TestEndpointsOfTheService:
         ]
         assert [tool.name for tool in service.script_descriptions()] == ["listPets", "getPet", "createPet"]
 
+    def test_the_endpoint_count_is_what_the_user_selection_and_deprecation_leave(self):
+        assert OpenAPIService(_config(), _spec()).endpoint_count == 3
+        assert OpenAPIService(_config(selected_endpoints=["getPet", "oldPet"]), _spec()).endpoint_count == 1
+        assert OpenAPIService(_config(selected_endpoints=["nonexistent"]), _spec()).endpoint_count == 0
+
     def test_the_description_is_the_one_the_user_wrote(self):
         assert OpenAPIService(_config(description="Our pet store"), _spec()).description == "Our pet store"
         assert OpenAPIService(_config(), _spec()).description == ""

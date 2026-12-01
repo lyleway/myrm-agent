@@ -8,7 +8,7 @@ produces.
 
 [INPUT]
 - tests.support.mcp_testkit.annotations_probe_server (POS: a real server declaring every kind of hint, run as a stdio child)
-- myrm_agent_harness.agent._factory.mcp_routing::route_mcp_servers (POS: names the skills of a pool's servers and judges their tools)
+- myrm_agent_harness.agent._factory.external_tools::route_external_tools (POS: names the skills of a pool's servers and judges their tools)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor::evaluate_tool_batch (POS: approval verdicts and cards)
 
 [OUTPUT]
@@ -33,7 +33,7 @@ import pytest
 import pytest_asyncio
 from langchain_core.messages import ToolCall
 
-from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
+from myrm_agent_harness.agent._factory.external_tools import route_external_tools
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
 from myrm_agent_harness.agent.security.ptc_script import extract_ptc_script
 from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
@@ -45,9 +45,12 @@ from myrm_agent_harness.core.context_vars import scoped_value
 from myrm_agent_harness.core.security.tool_registry import MCPAnnotations, McpToolSafety, mcp_tool_safety_var
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig, mcp_tool_prefix
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
+from tests.support.external_routing import spec_of
 from tests.support.mcp_testkit import annotations_probe_server
 
 _SCRIPT = Path(annotations_probe_server.__file__)
+
+_TINY_WINDOW = 8_192
 
 # Two servers that fold to the same skill name: the generator numbers the second, and the case-sensitive prefixes
 # keep their tool names apart.
@@ -87,16 +90,18 @@ async def _served_once(tmp_path_factory: pytest.TempPathFactory) -> AsyncIterato
         for index, name in enumerate(_SERVERS)
     ]
     try:
-        # A threshold of zero routes every server to PTC: a probe server is far too small to leave the direct path.
-        with (
-            patch(
-                "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
-                AsyncMock(return_value=manager),
-            ),
-            patch("myrm_agent_harness.agent._factory.mcp_routing.compute_direct_threshold", return_value=0),
+        # A window too small for any tool schema offers every server to scripts: a probe server is far too small to
+        # leave the direct path otherwise.
+        with patch(
+            "myrm_agent_harness.toolkits.mcp.connection_manager.get_mcp_connection_manager",
+            AsyncMock(return_value=manager),
         ):
-            routed = await route_mcp_servers(configs)
-            first_only = await route_mcp_servers(configs[:1])
+            routed = await route_external_tools(
+                spec_of(mcp=configs), script_execution=True, context_window=_TINY_WINDOW
+            )
+            first_only = await route_external_tools(
+                spec_of(mcp=configs[:1]), script_execution=True, context_window=_TINY_WINDOW
+            )
         assert routed.direct_tools == []
         yield Served(skills=routed.skills, safety=routed.safety, first_only=first_only.safety)
     finally:

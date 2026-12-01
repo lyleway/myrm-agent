@@ -79,6 +79,11 @@ class OpenAPIService:
         return self._config.description
 
     @property
+    def endpoint_count(self) -> int:
+        """How many endpoints the service offers once the user's selection and deprecation are applied."""
+        return len(self._endpoints)
+
+    @property
     def call_budget_seconds(self) -> float:
         """The longest one call may take: every send times out, plus a credential-renewal resend."""
         sends = self._config.max_retries + 1 + _WORST_CASE_SENDS_AFTER_RETRIES

@@ -1,8 +1,8 @@
-"""Architecture gate: pins the current MCP routing result shape, the removed catalog_invoke artifacts and the absence of a surface switch.
+"""Architecture gate: pins the shape of what external routing returns, the removed catalog_invoke artifacts and the absence of a surface switch.
 
-MCP overflow currently uses Direct FC or MCP PTC; the result also carries the safety records judged for the agent's own
-tools. Every agent is routed by the same thresholds: no field, parameter or profile value selects another surface.
-Adding a routing outcome means changing this gate together with the decision.
+External services are bound as tools or offered to scripts; the result also carries the safety records judged for the
+agent's own tools. Every agent is routed by the same budget rule: no field, parameter or profile value selects another
+surface. Adding a routing outcome means changing this gate together with the decision.
 See FRAMEWORK_DESIGN_PRINCIPLES.md §7 and TOOL_DESIGN_STRATEGY.md §2.5.
 """
 
@@ -14,20 +14,20 @@ from pathlib import Path
 _HARNESS_SRC = Path(__file__).resolve().parents[2] / "src" / "myrm_agent_harness"
 
 
-def test_mcp_routing_result_has_no_catalog_invoke_fields() -> None:
-    """MCPRoutingResult must not carry removed catalog_invoke / runtime_tools fields."""
-    routing_path = _HARNESS_SRC / "agent" / "_factory" / "mcp_routing.py"
+def test_external_tools_result_has_no_catalog_invoke_fields() -> None:
+    """ExternalTools must not carry removed catalog_invoke / runtime_tools fields."""
+    routing_path = _HARNESS_SRC / "agent" / "_factory" / "external_tools.py"
     tree = ast.parse(routing_path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef) and node.name == "MCPRoutingResult":
+        if isinstance(node, ast.ClassDef) and node.name == "ExternalTools":
             field_names = {
                 stmt.target.id
                 for stmt in node.body
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
             }
-            assert field_names == {"skills", "direct_tools", "safety"}, field_names
+            assert field_names == {"direct_tools", "skills", "safety"}, field_names
             return
-    msg = "MCPRoutingResult not found"
+    msg = "ExternalTools not found"
     raise AssertionError(msg)
 
 
@@ -54,14 +54,27 @@ def test_mcp_surface_switch_is_removed() -> None:
     assert not hits, f"Removed MCP surface terms are back in: {hits}"
 
 
-def test_route_mcp_servers_takes_only_the_servers() -> None:
-    routing_path = _HARNESS_SRC / "agent" / "_factory" / "mcp_routing.py"
-    tree = ast.parse(routing_path.read_text(encoding="utf-8"))
-    (route,) = (
-        node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == "route_mcp_servers"
+def _parameters_of(module: str, function: str) -> list[str]:
+    tree = ast.parse((_HARNESS_SRC / "agent" / "_factory" / module).read_text(encoding="utf-8"))
+    (found,) = (
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef | ast.FunctionDef) and node.name == function
     )
-    parameters = [arg.arg for arg in (*route.args.posonlyargs, *route.args.args, *route.args.kwonlyargs)]
-    assert parameters == ["mcp_servers"]
+    return [arg.arg for arg in (*found.args.posonlyargs, *found.args.args, *found.args.kwonlyargs)]
+
+
+def test_mcp_discovery_takes_only_the_servers() -> None:
+    assert _parameters_of("mcp_routing.py", "discover_mcp_servers") == ["mcp_servers"]
+
+
+def test_external_routing_takes_only_the_spec_the_script_switch_and_the_window() -> None:
+    """Nothing else can steer the routing: the same spec on the same model is routed the same way for every agent."""
+    assert _parameters_of("external_tools.py", "route_external_tools") == [
+        "spec",
+        "script_execution",
+        "context_window",
+    ]
 
 
 def test_session_context_has_no_runtime_capability_catalog() -> None:

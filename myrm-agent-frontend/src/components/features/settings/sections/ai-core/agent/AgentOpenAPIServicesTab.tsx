@@ -6,20 +6,7 @@ import { Button } from '@/components/primitives/button';
 import { type OpenAPIServiceConfig, type OpenAPIAuthType } from '@/services/agent';
 import { getSaaSPresets, type SaaSPreset } from '@/services/agentOpenApi';
 import { toast } from '@/hooks/shared/useToast';
-import { OPENAPI_DIRECT_TOKEN_BUDGET, estimateEndpointTokenLoad } from './openApiTokenBudget';
 import { ServiceEditor } from './OpenAPIServiceEditor';
-
-function countExplicitSelectedEndpoints(services: OpenAPIServiceConfig[]): number {
-  return services
-    .filter((service) => service.enabled !== false)
-    .reduce((total, service) => {
-      const selected = service.selected_endpoints;
-      if (!selected || selected.length === 0) {
-        return total;
-      }
-      return total + selected.length;
-    }, 0);
-}
 
 interface AgentOpenAPIServicesTabProps {
   services: OpenAPIServiceConfig[];
@@ -88,10 +75,6 @@ export function AgentOpenAPIServicesTab({ services, onChange, readonly }: AgentO
     onChange(services.filter((_, i) => i !== index));
   };
 
-  const explicitEndpointCount = countExplicitSelectedEndpoints(services);
-  const estimatedAggregateTokens = estimateEndpointTokenLoad(explicitEndpointCount);
-  const aggregateOverBudget = explicitEndpointCount > 0 && estimatedAggregateTokens > OPENAPI_DIRECT_TOKEN_BUDGET;
-
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-center justify-between mb-3">
@@ -110,15 +93,6 @@ export function AgentOpenAPIServicesTab({ services, onChange, readonly }: AgentO
           </div>
         )}
       </div>
-
-      {aggregateOverBudget && (
-        <p className="mb-3 text-xs text-amber-600 dark:text-amber-400">
-          {t('turn1BudgetWarning', {
-            tokens: estimatedAggregateTokens,
-            budget: OPENAPI_DIRECT_TOKEN_BUDGET,
-          })}
-        </p>
-      )}
 
       {showPresets && (
         <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3 bg-muted/30 rounded-lg border border-border/50">

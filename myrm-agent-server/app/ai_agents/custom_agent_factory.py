@@ -75,6 +75,12 @@ def _coerce_str_frozenset(value: object) -> frozenset[str]:
     return frozenset(item for item in value if isinstance(item, str))
 
 
+def _context_window_of(agent: object) -> int | None:
+    """The context window the model configuration of *agent* states, None when it states none."""
+    window = getattr(getattr(agent, "model_cfg", None), "max_context_tokens", None)
+    return window if isinstance(window, int) and window > 0 else None
+
+
 class CustomAgentFactory:
     """AgentFactory implementation that creates SkillAgent from DB profile.
 
@@ -218,6 +224,7 @@ class CustomAgentFactory:
 
         # --- 1. Resolve LLM ---
         llm: BaseChatModel | None = None
+        llm_window: int | None = None
         if config.llm is not None:
             llm = cast("BaseChatModel", config.llm)
         elif config.model:
@@ -232,6 +239,7 @@ class CustomAgentFactory:
                     model_override=config.model,
                 )
                 llm = await llm_manager.get_llm_from_config(model_cfg, api_keys=getattr(model_cfg, "api_keys", None))
+                llm_window = model_cfg.max_context_tokens
             except Exception as e:
                 logger.warning(
                     "[CustomAgentFactory] Failed to resolve model '%s', falling back to parent LLM: %s",
@@ -240,6 +248,7 @@ class CustomAgentFactory:
                 )
         if llm is None:
             llm = cast("BaseAgent", parent_agent).llm
+            llm_window = _context_window_of(parent_agent)
 
         # --- 2. Memory Manager (respects memory_isolation policy) ---
         memory_manager = None
@@ -312,6 +321,7 @@ class CustomAgentFactory:
             engine_params=engine_params,
             max_iterations=max_iterations,
             security_config=inherit_parent_security_config(parent_agent),
+            max_context_tokens=llm_window,
         )
 
         enabled_builtin = getattr(profile, "enabled_builtin_tools", ())

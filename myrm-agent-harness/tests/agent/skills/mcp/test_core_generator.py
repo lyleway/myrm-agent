@@ -403,7 +403,7 @@ class TestCreateSkillMetadata:
     def test_builds_metadata_with_instructions_key(self) -> None:
         gen = MCPSkillGenerator()
         tools = [SimpleNamespace(name="get_temp", description="Get temp", args_schema=None)]
-        meta = gen._create_skill_metadata(
+        meta = gen.create_skill_metadata(
             "weather", tools, user_description="Weather skill", instructions="Handle weather"
         )
         assert meta.name == "mcp_weather_skill"

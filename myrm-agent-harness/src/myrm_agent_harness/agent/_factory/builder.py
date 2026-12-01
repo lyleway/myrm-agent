@@ -1,10 +1,9 @@
 """SkillAgent assembly pipeline — LLM, MCP, skills, middleware, and runtime config.
 
 [INPUT]
-- agent._factory.mcp_routing::route_mcp_servers (POS: MCP hybrid direct/PTC routing)
-- agent._factory.openapi_tools::load_openapi_direct_tools (POS: the tools of the spec's enabled OpenAPI services)
+- agent._factory.external_tools::route_external_tools (POS: the MCP servers and OpenAPI services of an agent, bound as tools or offered to scripts)
+- toolkits.llms.utils.model_utils::get_model_context_limit (POS: the context window of a model, also behind a wrapper)
 - agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
-- core.security.tool_registry::NO_MCP_TOOL_SAFETY (POS: the empty set of MCP tool safety records)
 - agent.skill_agent::SkillAgent (POS: Skill Agent implementation)
 - agent.types::AgentRuntimeSpec, AgentRuntimeConfig (POS: Agent runtime types)
 
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
     from myrm_agent_harness.agent.security.types import PrivacyRoutingConfig
     from myrm_agent_harness.agent.skill_agent import SkillAgent
-    from myrm_agent_harness.agent.skills import SkillMetadata
     from myrm_agent_harness.agent.types import AgentRuntimeSpec
     from myrm_agent_harness.backends.skills.creation_protocols import SkillWriteBackend
     from myrm_agent_harness.backends.skills.protocols import (
@@ -50,10 +48,8 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.manager import MemoryManager
     from myrm_agent_harness.toolkits.storage.base import StorageProvider
 
-from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
-from myrm_agent_harness.agent._factory.openapi_tools import load_openapi_direct_tools
+from myrm_agent_harness.agent._factory.external_tools import route_external_tools
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
-from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY
 
 logger = logging.getLogger(__name__)
 
@@ -161,23 +157,17 @@ async def create_skill_agent(
             privacy_routing_config.s3_strategy,
         )
 
-    mcp_skills: list[SkillMetadata] = []
-    mcp_direct_tools: list[BaseTool] = []
-    mcp_tool_safety = NO_MCP_TOOL_SAFETY
-    if spec.mcp_servers:
-        routing_result = await route_mcp_servers(spec.mcp_servers)
-        mcp_skills = routing_result.skills
-        mcp_direct_tools = routing_result.direct_tools
-        mcp_tool_safety = routing_result.safety
+    from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 
-    openapi_direct_tools = await load_openapi_direct_tools(spec)
-
-    if tools is None:
-        tools = []
-    tools = list(tools) + openapi_direct_tools + mcp_direct_tools
+    external = await route_external_tools(
+        spec,
+        script_execution=enable_shell_tools and not spec.no_builtin_tools,
+        context_window=spec.max_context_tokens or get_model_context_limit(llm),
+    )
+    tools = [*(tools or []), *external.direct_tools]
 
     final_skill_backend: SkillBackendProtocol | None = skill_backend
-    if mcp_skills:
+    if external.skills:
         from myrm_agent_harness.backends.skills import (
             CompositeSkillBackend,
             InMemorySkillBackend,
@@ -186,7 +176,7 @@ async def create_skill_agent(
             SkillBackend as SkillBackendProto,
         )
 
-        mcp_backend = InMemorySkillBackend(skills=mcp_skills)
+        mcp_backend = InMemorySkillBackend(skills=external.skills)
 
         if skill_backend is None:
             final_skill_backend = mcp_backend
@@ -342,6 +332,6 @@ async def create_skill_agent(
         or (spec.workspace_binding.root_path if spec.workspace_binding else None),
         available_tool_names=(frozenset(spec.allowed_tools) if spec.allowed_tools else None),
         available_tool_groups=frozenset(spec.tool_groups) if spec.tool_groups else None,
-        mcp_skills=McpSkillSet.of(mcp_skills),
-        mcp_tool_safety=mcp_tool_safety,
+        mcp_skills=McpSkillSet.of(external.skills),
+        mcp_tool_safety=external.safety,
     )

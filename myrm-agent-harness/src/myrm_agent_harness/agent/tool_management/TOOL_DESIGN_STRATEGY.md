@@ -105,7 +105,7 @@ class ToolLayer(IntEnum):
 2. 遥测显示某类会话的 web_fetch 占比很低：先做策略级关闭（能力白名单不含 `net_fetch`），而不是工具级延迟（该遥测尚未建立）。
 3. 评测显示默认工具集的工具选择错误率上升。
 4. 目标模型普遍支持原生的「延迟且保缓存」机制。
-5. §10.2 要求的 >11.25K 真实服务器基准完成，且评审结论改变。
+5. 15K 共享池的实测标定（`tests/performance/ptc_bench` 与线上读数）完成，且评审结论改变。
 
 #### 2.2.2 HIGH_PRIORITY 层 (Layer 2) - 高优层
 
@@ -192,26 +192,26 @@ class ToolLayer(IntEnum):
 
 新增 LLM 工具时必须同步：`register_tool_layer()` + product_id 映射 + 跑 `validate_tool_registry.py`（含 pre-commit `--incremental` 静态层门禁）。
 
-### 2.5 MCP 路由（当前：Direct FC / MCP PTC）
+### 2.5 外部工具路由（当前：Direct FC / PTC）
 
-**Harness 层当前对 MCP/OpenAPI 溢出有两种结局；是否增加新的结局仍在评估（见 §10.2）** — 证据：`agent/_factory/mcp_routing.py` · CI：`tests/architecture/test_mcp_routing_two_outcomes.py` · PTC 家族 SSOT：`toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族
+**Harness 层当前对 MCP 服务器与 OpenAPI 服务的工具溢出有两种结局，两类服务同一规则；是否增加新的结局仍在评估（见 §10.2）** — 证据：`agent/_factory/direct_budget.py`（预算与降级）、`agent/_factory/external_tools.py`（路由） · CI：`tests/architecture/test_mcp_routing_two_outcomes.py` · PTC 家族 SSOT：`toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族
 
 | 结局 | 条件 | LLM 如何调用 |
 |------|------|-------------|
-| **Direct FC** | 单服 schema ≤ `compute_direct_threshold()`（`FALLBACK_PTC_OVERHEAD_TOKENS` 450 × `PTC_OVERHEAD_MULTIPLIER` 25 = **11,250 tok**）且 aggregate direct ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**） | Turn1 完整 JSON Schema，`tool_call` |
-| **MCP PTC** | 单服超大 **或** aggregate 超标（最大服优先 demote） | `skill_select`（L2 携带工具签名）→ `bash_code_execute` Python；`file_read(/mcp/...)` 仅在签名被缩写或需要返回结构时按需读取 |
-| **OpenAPI direct** | 选中 endpoint 生成 schema ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**） | Turn1 direct tools |
+| **Direct FC** | 服务留在共享池内：所有 MCP 服务器与 OpenAPI 服务（OpenAPI 按选中 endpoint 生成的 schema 计）合计 ≤ `AGGREGATE_DIRECT_TOKEN_BUDGET`（**15,000 tok**）；超出时最大的整服先被降级，直到剩下的装得下 | Turn1 完整 JSON Schema，`tool_call` |
+| **PTC** | 被降级的服务：最大者优先，同样大时 MCP 先于 OpenAPI、先配置者先降级 | 每个服务一个 skill（MCP：`mcp_{server}_skill`；OpenAPI：`mcp_{service}_skill`，函数名 `mcp__{service}__{operation}`）：`skill_select`（L2 携带工具签名）→ `bash_code_execute` Python；`file_read(/mcp/...)` 仅在签名被缩写或需要返回结构时按需读取；OpenAPI 函数返回解析后的响应，失败抛异常 |
+| **小窗口围栏** | 已知上下文窗口 ≤ `SMALL_CONTEXT_WINDOW_TOKENS`（**32,768 tok**）且脚本可运行 | 池为 0，所有服务走 PTC。窗口取 `AgentRuntimeSpec.max_context_tokens`，未设置时取主模型的窗口（包装器取其背后各模型中较小者）；窗口未知按标准池；脚本不可运行时保持标准池，因为被降级的服务将无法调用 |
+| **脚本守卫** | 存在 skill（MCP 或 OpenAPI 的 PTC）而 Agent 没有可运行脚本的工具（shell 工具关闭或 `no_builtin_tools`） | `ConfigIncompleteError`（`external_tools_require_shell`）；skill 只能从脚本调用，开启代码执行或移除这些服务。被委派的子 Agent 若能力句柄不含 EXECUTE：跳过这些 skill 并记 warning，直挂工具照常 |
 | **OpenAPI 拒绝** | enabled 但 0 tools 加载失败 | `ConfigIncompleteError`（`openapi_load_failed`）；检查 spec/认证/endpoint |
-| **OpenAPI 拒绝** | schema > `AGGREGATE_DIRECT_TOKEN_BUDGET` | `ConfigIncompleteError`（`openapi_direct_budget_exceeded`）；Agent 设置减少 endpoint |
 
 **不采用的形态及其问题（评估输入）**：
 
 1. **catalog_invoke / capability_invoke_tool** — RUNTIME 池 + Turn1 proxy gateway，schema 藏在 catalog 一行摘要里，模型盲调；准确性与 PTC 重叠且更差。
-2. **多档 aggregate 阈值**（11,250 单服 + 15,000 聚合之外再加档位）— 会制造灰色地带，维护与认知成本上升；当前只有这两个数。
+2. **多档阈值**（在合计预算与小窗口围栏之外再加单服门槛、按服务种类分池或按窗口比例缩放预算）— 会让同样的工具因提供方的拆分方式、服务的种类或模型窗口的大小走不同的路，维护与认知成本上升；当前只有两个数：合计 15,000 与小窗口 32,768。
 
 **评估新的集成或调用形态时需回答**：
 
-- 现有 **Direct** 或 **MCP PTC** 能否满足？若能，增量在哪里。
+- 现有 **Direct** 或 **PTC** 能否满足？若能，增量在哪里。
 - 是否牺牲参数 schema 可见性（盲调）？若是，准确性代价要实测。
 - 相对现状的收益是否有实测基准（见 §10.2）。
 
@@ -491,15 +491,15 @@ def get_tool_layer(tool_name: str) -> ToolLayer:
 | 核心/外围技能分层 | 核心常驻，外围按需加载 |
 | 工具层级体系 | CORE / HIGH_PRIORITY / EXTENDED / EXTERNAL 四层 |
 | Prompt Cache 优化 | 工具分层排序保证 harness 前缀稳定 |
-| MCP 工具路由 | Direct FC + MCP PTC + 三级 `/mcp/*.md` 渐进披露 |
+| 外部工具路由 | Direct FC + PTC（MCP 与 OpenAPI 共用一个预算池）+ 三级 `/mcp/*.md` 渐进披露 |
 
 ### 10.2 工具级延迟加载
 
-Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（且仅在 `hidden_skill_count > 0` 时挂载）；MCP 工具走 Direct FC 或 MCP PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
+Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_tool`（且仅在 `hidden_skill_count > 0` 时挂载）；MCP 与 OpenAPI 的工具走 Direct FC 或 PTC（§2.5）。准确表述是：只有「技能级检索 + PTC」，没有「工具级延迟加载」。
 
 不提供盲调形态的网关：`catalog_invoke` / `capability_invoke` / RUNTIME proxy gateway 只给工具名与 `arguments: dict`，不把真实 schema 交给模型，准确性劣于 PTC；`invoke_deferred_tool`（入参就是 `arguments: dict`）同属此类。
 
-`PTC_OVERHEAD_MULTIPLIER=25` 的 11.25K 是理论 crossover × 0.4（`agent/_factory/mcp_routing.py`），不是实测；Anthropic 公开门槛是 >10K。
+15K 共享池（`agent/_factory/direct_budget.py::AGGREGATE_DIRECT_TOKEN_BUDGET`）是经验预算（两到三个约 5K 的中型服务直挂），不是实测的盈亏平衡点；Anthropic 公开门槛是 >10K。标定入口是 `tests/performance/ptc_bench`。
 
 **内置记忆工具延迟的实测（2026-11-06，英文，MiniMax-M3.1-Flash-Preview，温度 0.5）**：把 `memory_save_tool`、`memory_manage_tool` 换成一个 86 token 的 `load_tool`（枚举这两个名字，载入后才把真实定义加进请求），Turn 1 工具块从 1,508 降到 337，净省 1,171 token/轮。19 个场景各 5 次，对照同一文本的常驻版（各 10 次）：需要写入的场景成功率 67/75（89%）对 146/150（97%），单侧 Fisher p=0.016；全部场景 87/95 对 186/190，低 6.3 个点（p=0.017）。差距几乎全在「用户夸召回准 → `rate`」一个场景（1/5 对 10/10），去掉它后 86/90 对 176/180（p=0.26）。每个真要用工具的场景多一轮往返（平均 2.32 步对 1.52 步）。按各步请求的原始 prompt token 累计（未折算缓存），这类场景每条对话为 3,188 对 3,403，只少 215（6.3%），不是 1,171 乘以步数：载入后的定义和多出的一轮往返都要付。缓存没有测：载入使 tools 变化，其后的 System 与消息前缀缓存失效（`PROMPT_CACHE_PRACTICE.md` §2.1），所以 1,171 只在缓存未命中的轮次才是真节省；把载入提示写详细会缩小 `rate` 的差距，但要吃掉这笔节省（未测）。样本小、单模型、合成最小提示：只能说没有证据支持延迟这两个工具。
 

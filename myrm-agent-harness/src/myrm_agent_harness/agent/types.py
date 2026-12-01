@@ -186,6 +186,12 @@ class AgentRuntimeSpec:
     channel_name: str | None = None
     security_config: SecurityConfig | None = None
     engine_params: dict[str, object] | None = None
+    max_context_tokens: int | None = None
+    """The context window of the agent's model in tokens, as the host's model settings state it.
+
+    The window decides how many external tool schemas the agent is given. ``None`` leaves it to what the model object
+    reports (``get_model_context_limit``); a window nobody knows is planned for as a large one.
+    """
 
 
 @dataclass(frozen=True, slots=True)

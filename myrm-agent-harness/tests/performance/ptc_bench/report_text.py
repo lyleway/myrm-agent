@@ -132,8 +132,8 @@ def render_offline(report: OfflineReport) -> str:
     return "\n".join(
         [
             f"python {report.meta['python']}  {report.meta['platform']}  tokenizer {report.meta['tokenizer']}",
-            f"routing limits: {report.thresholds['per_server_tokens']} tokens per server, "
-            f"{report.thresholds['aggregate_tokens']} aggregate",
+            f"routing limits: {report.thresholds['pool_tokens']} direct tokens shared by every service, "
+            f"none direct in a window of {report.thresholds['small_window_tokens']} or less",
             "== prompt volume per arm ==",
             _volumes(report),
             "== search over the PTC servers (arm only) ==",

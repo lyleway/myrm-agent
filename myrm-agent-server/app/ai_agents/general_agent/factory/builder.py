@@ -268,15 +268,16 @@ async def build_general_agent(
         channel_name=agent_wrapper.channel_name,
         security_config=security_ext._build_security_config(),
         engine_params=agent_wrapper.engine_params,
+        max_context_tokens=agent_wrapper.model_cfg.max_context_tokens,
     )
 
-    # PTC dependency auto-injection: MCP/PTC skills require bash + file_read
-    from app.services.agent.tool_mount import apply_ptc_meta_mount
+    # PTC dependency auto-injection: skills of MCP servers and OpenAPI services require bash + file_read
+    from app.services.agent.tool_mount import apply_ptc_meta_mount, reaches_external_services
 
     effective_file_access, effective_enable_shell = apply_ptc_meta_mount(
         agent_wrapper.file_access_mode,
         agent_wrapper.enable_shell_tools,
-        has_mcp=bool(agent_wrapper.mcp_config),
+        has_external_services=reaches_external_services(agent_wrapper.mcp_config, agent_wrapper.openapi_services),
     )
 
     mount_skill_market = getattr(agent_wrapper, "enable_skill_market", False)

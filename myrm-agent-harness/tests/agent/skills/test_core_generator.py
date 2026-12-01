@@ -483,7 +483,7 @@ class TestCreateSkillMetadata:
         tool.description = "Query tickets"
         tool.args_schema = None
 
-        meta = generator._create_skill_metadata("12306", [tool], user_description="12306 tickets")
+        meta = generator.create_skill_metadata("12306", [tool], user_description="12306 tickets")
         assert meta.always is True
         assert meta.is_mcp_skill is True
 

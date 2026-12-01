@@ -958,8 +958,6 @@
         "clientSecret": "Client Secret",
         "scopes": "Scopes (comma-separated)"
       },
-      "turn1BudgetWarning": "Estimated Turn1 schema (~{tokens} tokens) exceeds the direct bind budget ({budget}). Reduce selected endpoints or the agent cannot use these API tools.",
-      "turn1BudgetServiceWarning": "This service's selected endpoints may exceed the Turn1 bind budget. Reduce the selection to avoid agent startup errors.",
       "atLeastOneEndpoint": "At least one endpoint must remain selected.",
       "presetAdded": "Added {name} connector",
       "presetsLoading": "Loading presets...",

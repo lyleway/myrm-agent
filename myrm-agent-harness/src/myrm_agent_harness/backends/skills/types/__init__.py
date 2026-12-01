@@ -10,7 +10,7 @@
   - types_enums: SkillTrust, SkillLifecycleStatus, SkillPermission enums
   - types_instance: SkillInstanceConfig, SkillStateProtocol, SkillInstance
   - types_metadata: SkillMetadata runtime representation
-  - types_requires: SkillRequires and MCPSkillData dependency types
+  - types_requires: SkillRequires and MCPSkillData dependency types, and the ToolInvoker a host-answered skill carries
   - types_security: SecurityFindingDetail and SecurityScanSummary
   - types_usage: SkillUsageStats / SkillUsageRecord usage statistics
   - types_visibility: skill_visible_for_tools tool-conditional visibility filter
@@ -40,7 +40,7 @@ from myrm_agent_harness.backends.skills.types.types_instance import (
     SkillStateProtocol,
 )
 from myrm_agent_harness.backends.skills.types.types_metadata import SkillMetadata
-from myrm_agent_harness.backends.skills.types.types_requires import MCPSkillData, SkillRequires
+from myrm_agent_harness.backends.skills.types.types_requires import MCPSkillData, SkillRequires, ToolInvoker
 from myrm_agent_harness.backends.skills.types.types_security import SecurityFindingDetail, SecurityScanSummary
 from myrm_agent_harness.backends.skills.types.types_usage import SkillUsageStats
 from myrm_agent_harness.backends.skills.types.types_visibility import skill_visible_for_tools
@@ -63,5 +63,6 @@ __all__ = [
     "SkillTrust",
     "SkillTrustRecommendation",
     "SkillUsageStats",
+    "ToolInvoker",
     "skill_visible_for_tools",
 ]

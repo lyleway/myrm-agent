@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 
-from myrm_agent_harness.agent._factory.mcp_routing import AGGREGATE_DIRECT_TOKEN_BUDGET
+from myrm_agent_harness.agent._factory.direct_budget import AGGREGATE_DIRECT_TOKEN_BUDGET
 from myrm_agent_harness.agent.security.path_floor import CALL_BUDGET
 from tests.performance.ptc_bench.offline import CatalogReport, OfflineReport, run_offline
 from tests.performance.ptc_bench.report_text import render_offline
@@ -136,7 +136,7 @@ def test_the_openapi_outcome_follows_the_budget(report: OfflineReport) -> None:
     assert openapi.tools == openapi.operations
     assert openapi.direct_budget == AGGREGATE_DIRECT_TOKEN_BUDGET
     assert openapi.production_outcome == (
-        "direct" if openapi.direct_schema_tokens <= openapi.direct_budget else "refused"
+        "direct" if openapi.direct_schema_tokens <= openapi.direct_budget else "scripts"
     )
 
 

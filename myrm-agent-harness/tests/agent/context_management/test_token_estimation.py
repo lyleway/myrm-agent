@@ -14,6 +14,7 @@ from myrm_agent_harness.utils.token_estimation import (
     estimate_request_tools_tokens,
     estimate_tool_descriptions_tokens,
     estimate_tool_schema_tokens,
+    estimate_tools_schema_tokens,
     tool_input_schema,
 )
 
@@ -243,6 +244,38 @@ class TestEstimateContextTokens:
         tool = MagicMock()
         tool.description = None
         assert estimate_tool_descriptions_tokens([tool]) == SCHEMA_WRAPPER_TOKENS_PER_TOOL
+
+
+class TestEstimateToolsSchemaTokens:
+    """The cost of a tool list is the sum of what its tools cost, so servers and services can be weighed together."""
+
+    @staticmethod
+    def _tool(name: str, description_size: int) -> StructuredTool:
+        return StructuredTool.from_function(func=lambda q="": q, name=name, description="x" * description_size)
+
+    def test_an_empty_list_costs_nothing(self) -> None:
+        assert estimate_tools_schema_tokens([]) == 0
+
+    def test_the_cost_is_the_sum_of_the_tools(self) -> None:
+        tools = [self._tool(f"t{n}", 40) for n in range(3)]
+        assert estimate_tools_schema_tokens(tools) == sum(estimate_tool_schema_tokens(tool) for tool in tools) > 0
+
+    def test_more_tools_cost_more(self) -> None:
+        few = [self._tool(f"t{n}", 40) for n in range(3)]
+        many = [self._tool(f"t{n}", 40) for n in range(10)]
+        assert estimate_tools_schema_tokens(many) > estimate_tools_schema_tokens(few)
+
+    def test_a_longer_description_costs_more(self) -> None:
+        assert estimate_tools_schema_tokens([self._tool("l", 500)]) > estimate_tools_schema_tokens(
+            [self._tool("s", 10)]
+        )
+
+    def test_a_tool_without_an_input_schema_still_costs_its_name_and_description(self) -> None:
+        tool = MagicMock()
+        tool.name = "broken"
+        tool.description = "no schema"
+        del tool.get_input_schema
+        assert estimate_tools_schema_tokens([tool]) > 0
 
 
 class TestEstimateRequestToolsTokens:

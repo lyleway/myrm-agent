@@ -13,7 +13,7 @@
 
 [POS]
 A catalog reaches the measurements the way a deployed one reaches an agent: as MCP servers that answer ``initialize`` and
-``tools/list`` from a child process, read through the connection pool by ``route_mcp_servers``. Nothing is read from the
+``tools/list`` from a child process, read through the connection pool by ``discover_mcp_servers``. Nothing is read from the
 specs directly, so the tools measured passed the same adapter and connection code a real server's tools do. The pool is a
 process singleton with no reset, so the fleet clears it before it starts and after it stops.
 """

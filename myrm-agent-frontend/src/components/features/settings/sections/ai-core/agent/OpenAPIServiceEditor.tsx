@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * [INPUT] @/services/agent::OpenAPIServiceConfig, @/services/agentOpenApi::parseOpenAPISpec (POS: OpenAPI 服务配置与规格解析), ./OpenAPIAuthEditor, ./openApiTokenBudget
+ * [INPUT] @/services/agent::OpenAPIServiceConfig, @/services/agentOpenApi::parseOpenAPISpec (POS: OpenAPI 服务配置与规格解析), ./OpenAPIAuthEditor
  * [OUTPUT] ServiceEditor: 单个 OpenAPI 服务的编辑卡片（名称、规格地址或内容的解析、端点勾选、鉴权、超时、启停与删除）
  * [POS] AgentOpenAPIServicesTab 列表里的服务条目，字段变化经 onUpdate / onRemove 回传。
  */
@@ -15,7 +15,6 @@ import { Switch } from '@/components/primitives/switch';
 import { type OpenAPIServiceConfig, type OpenAPIAuthConfig } from '@/services/agent';
 import { type ParseSpecResponse, parseOpenAPISpec } from '@/services/agentOpenApi';
 import { toast } from '@/hooks/shared/useToast';
-import { OPENAPI_DIRECT_TOKEN_BUDGET, estimateEndpointTokenLoad } from './openApiTokenBudget';
 import { AuthEditor } from './OpenAPIAuthEditor';
 
 interface ServiceEditorProps {
@@ -71,13 +70,6 @@ export function ServiceEditor({ service, index, onUpdate, onRemove, readonly }: 
   const updateAuth = (auth: OpenAPIAuthConfig | undefined) => {
     onUpdate(index, { ...service, auth });
   };
-
-  const selectedEndpointCount =
-    !service.selected_endpoints || service.selected_endpoints.length === 0
-      ? (parsedSpec?.endpoint_count ?? 0)
-      : service.selected_endpoints.length;
-  const estimatedServiceTokens = estimateEndpointTokenLoad(selectedEndpointCount);
-  const serviceOverBudget = parsedSpec !== null && estimatedServiceTokens > OPENAPI_DIRECT_TOKEN_BUDGET;
 
   return (
     <div className="rounded-lg border border-border/60 bg-background/50 p-3 space-y-3">
@@ -245,10 +237,6 @@ export function ServiceEditor({ service, index, onUpdate, onRemove, readonly }: 
                 })}
               </div>
             </div>
-          )}
-
-          {serviceOverBudget && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">{t('turn1BudgetServiceWarning')}</p>
           )}
 
           {/* Auth Section */}

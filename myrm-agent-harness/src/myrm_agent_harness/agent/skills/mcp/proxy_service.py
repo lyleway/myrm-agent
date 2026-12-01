@@ -6,14 +6,14 @@
 - agent.skills.mcp.result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
 - agent.skills.mcp.result_parsing::parse_mcp_result (POS: the Python value a script receives for a tool's raw result)
 - agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
-- backends.skills.types::SkillMetadata (POS: skill metadata: frontmatter fields plus load-time computed state)
+- backends.skills.types::MCPSkillData, SkillMetadata (POS: skill metadata: frontmatter fields plus load-time computed state)
 - toolkits.mcp::MCPConfig (POS: MCP toolkit entry point. Aggregates client management, agent tool fetching, connection pooling, configuration, and security validation for unified MCP protocol support.)
 - toolkits.mcp.call_scope::oversized_handler_scope (POS: names the handler that persists the oversized results of this script's calls on a shared session)
 - toolkits.mcp.client::MCPServerConfigProtocol (POS: MCP client management layer. Handles MCP server connection setup, transport config conversion, and multi-server client initialization with optional auth injection.)
 - toolkits.mcp.errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
 
 [OUTPUT]
-- MCPSkillProxyService: invokes the MCP tools of one skill set, with required-argument validation, the session result cache and the pictures of a result saved as files
+- MCPSkillProxyService: invokes the MCP tools of one skill set, with required-argument validation, the session result cache and the pictures of a result saved as files; a skill the host serves itself (OpenAPI) is answered by its own invoker under the same time bound
 
 [POS]
 Core logic of a PTC tool call (pure Python). The IPC server builds one service per request from the skills of the
@@ -44,7 +44,7 @@ from myrm_agent_harness.toolkits.mcp.schema import prepare_mcp_call_arguments
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
-    from myrm_agent_harness.backends.skills.types import SkillMetadata
+    from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
     from myrm_agent_harness.toolkits.mcp import MCPConfig
 
 logger = logging.getLogger(__name__)
@@ -194,9 +194,7 @@ class MCPSkillProxyService:
         if not skill_meta.is_mcp_skill:
             raise RuntimeError(f"Skill '{skill_name}' is not an MCP skill")
 
-        mcp_config = self._convert_skill_meta_config(skill_meta)
         assert skill_meta.mcp is not None
-        mcp_server = skill_meta.mcp.server
 
         matched_tool_name = resolve_mcp_tool_name(tool_name, skill_meta.mcp.tools)
         if not matched_tool_name:
@@ -215,7 +213,31 @@ class MCPSkillProxyService:
         if missing_error is not None:
             raise ValueError(missing_error)
 
-        return await self._find_and_invoke(mcp_config, mcp_server, matched_tool_name, params)
+        if skill_meta.mcp.invoker is not None:
+            return await self._invoke_hosted(skill_meta.mcp, matched_tool_name, params)
+        return await self._find_and_invoke(
+            self._convert_skill_meta_config(skill_meta), skill_meta.mcp.server, matched_tool_name, params
+        )
+
+    async def _invoke_hosted(self, data: MCPSkillData, tool_name: str, params: dict[str, object]) -> object:
+        """Call a function the host answers itself, under the outer time bound an MCP call has.
+
+        The skill's config carries the longest one call may take, so the script's run time and this bound are sized
+        the way they are for an MCP server.
+
+        Raises:
+            Exception: whatever the invoker raises for a failed call; a failure is raised, not returned, so a script
+                never takes the text of an error for data and the read cache never keeps it.
+            TimeoutError: the host never answered within the skill's limit.
+        """
+        from myrm_agent_harness.toolkits.code_execution.executors.mcp_config import MCPConfigItem
+
+        assert data.invoker is not None
+        return await call_within_backstop(
+            data.invoker(tool_name, params),
+            execute_timeouts=[item.execute_timeout for item in MCPConfigItem.from_dict_list(data.config)],
+            label=f"{data.server}.{tool_name}",
+        )
 
     async def _find_and_invoke(
         self,

@@ -3,6 +3,7 @@
 from app.services.agent.tool_mount.resolver import (
     ChildMetaMount,
     apply_ptc_meta_mount,
+    reaches_external_services,
     resolve_agent_mount,
     resolve_child_meta_mount,
 )
@@ -12,6 +13,7 @@ __all__ = [
     "ChildMetaMount",
     "ExecutionSurface",
     "apply_ptc_meta_mount",
+    "reaches_external_services",
     "resolve_agent_mount",
     "resolve_child_meta_mount",
 ]

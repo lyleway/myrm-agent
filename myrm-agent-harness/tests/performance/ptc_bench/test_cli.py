@@ -105,7 +105,7 @@ class TestOfflineCommand:
         volume = ArmVolume("off", 1, 10, 0, 0, 0, 0, 0, 0.0, 10)
         return OfflineReport(
             meta={"python": "3", "platform": "p", "tokenizer": "t"},
-            thresholds={"per_server_tokens": 1, "aggregate_tokens": 2},
+            thresholds={"pool_tokens": 1, "small_window_tokens": 2},
             catalogs=(CatalogReport("c", 1, 1, (volume,), ()),),
             openapi=OpenApiVolume(1, 1, 10, 15_000, "direct"),
             nested=NestedCoverage(1, {"top": 1.0}, {"top": 1.0}, 1, {"top": 1.0}),

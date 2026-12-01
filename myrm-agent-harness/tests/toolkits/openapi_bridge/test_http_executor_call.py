@@ -178,6 +178,17 @@ class TestRefusalsAreCallErrors:
 
         assert sent.sent == []
 
+    @pytest.mark.parametrize("path", ["@evil.example/x", ".evil.example/x", "x", ""])
+    async def test_a_template_that_would_choose_the_host_is_refused_before_anything_is_sent(
+        self, wire: Callable[..., Wire], path: str
+    ):
+        sent = wire(Reply(200, "{}"))
+
+        with pytest.raises(OpenAPICallError, match="must start with '/'"):
+            await _executor().call("GET", path)
+
+        assert sent.sent == []
+
     async def test_the_ssrf_policy_refusal_is_a_call_error(self, monkeypatch: pytest.MonkeyPatch):
         async def blocked(*_: object, **__: object) -> httpx.Response:
             raise SSRFSecurityError("private address")

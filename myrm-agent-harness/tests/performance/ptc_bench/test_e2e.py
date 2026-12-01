@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from myrm_agent_harness.agent._factory import mcp_routing
+from myrm_agent_harness.agent._factory import external_tools
 from tests.performance.ptc_bench.arms import Arm
 from tests.performance.ptc_bench.e2e import E2EReport, run_e2e
 from tests.performance.ptc_bench.e2e_types import BenchTask, Pricing, RunRecord, TaskRun, Usage
@@ -110,11 +110,11 @@ class TestExecution:
 
     async def test_the_arm_is_in_force_while_the_agent_runs_and_gone_afterwards(self) -> None:
         agent = ScriptedAgent()
-        production = mcp_routing.PTC_OVERHEAD_MULTIPLIER
+        production = external_tools.direct_budget(None, scripts_available=True)
         await _run(agent)
-        seen = {arm: {multiplier for _, a, multiplier in agent.calls if a == arm} for arm in ("off", "auto", "only")}
+        seen = {arm: {pool for _, a, pool in agent.calls if a == arm} for arm in ("off", "auto", "only")}
         assert seen == {"off": {sys.maxsize}, "auto": {production}, "only": {0}}
-        assert production == mcp_routing.PTC_OVERHEAD_MULTIPLIER
+        assert production == external_tools.direct_budget(None, scripts_available=True)
 
 
 class TestReport:

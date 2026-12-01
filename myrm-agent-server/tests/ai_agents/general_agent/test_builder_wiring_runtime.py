@@ -13,6 +13,7 @@ import pytest
 from myrm_agent_harness.agent.security import CredentialTrack
 
 from app.ai_agents.extensions import SubagentManagementExtension
+from app.core.types.business import ModelConfig
 from app.services.agent.runtime_context import SINGLE_TENANT_USER_ID
 from tests.ai_agents.general_agent.builder_wiring_testkit import BUILDER, CHAT_ID, BuilderHarness, mcp_server, spec_of
 
@@ -197,6 +198,20 @@ class TestWorkspace:
 
         assert spec_of(handed).workspace_binding is None
         assert handed["task_workspace_root"] is None
+
+
+class TestContextWindow:
+    async def test_the_window_the_model_is_configured_with_reaches_the_spec(self, harness: BuilderHarness) -> None:
+        wrapper = harness.wrapper(model_cfg=ModelConfig(model="gpt-4o", api_key="test-key", max_context_tokens=24_000))
+
+        handed = await harness.build(wrapper)
+
+        assert spec_of(handed).max_context_tokens == 24_000
+
+    async def test_a_model_that_states_no_window_leaves_it_to_the_harness(self, harness: BuilderHarness) -> None:
+        handed = await harness.build(harness.wrapper())
+
+        assert spec_of(handed).max_context_tokens is None
 
 
 class TestSessionLanguage:

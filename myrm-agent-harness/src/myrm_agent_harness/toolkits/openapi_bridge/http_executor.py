@@ -17,7 +17,7 @@ authentication injection, timeout handling, and retry logic.
 
 [POS]
 OpenAPI Bridge HTTP Executor. Handles the actual HTTP call lifecycle:
-path param encoding → auth injection → request → retry (GET, HEAD and OPTIONS only) → response parsing.
+path template check and param encoding → auth injection → request → retry (GET, HEAD and OPTIONS only) → response parsing.
 Both tracks share one dispatch, so retry, credential renewal and the SSRF policy cannot differ between them.
 A user credential reaches a request only through a service that has no authentication of its own, under the
 service's exact name, and on an HTTPS host the credential lists in ``allowed_hosts``.
@@ -226,7 +226,8 @@ class OpenAPIExecutor:
             The last response the service sent, whatever its status, or none when no answer ever arrived.
 
         Raises:
-            OpenAPICallError: a path value is refused, the SSRF policy blocks the request, or the body is too large
+            OpenAPICallError: the path template or a path value is refused, the SSRF policy blocks the request, or the
+                body is too large
         """
         try:
             resolved_path = self._resolve_path(path, path_params or {})
@@ -301,11 +302,15 @@ class OpenAPIExecutor:
         Encoding every reserved character (``/``, ``?``, ``#``, ``@``) keeps a value from adding segments or from
         reaching the query or the authority. An empty value or a dot segment is refused: an empty one addresses the
         collection instead of the item, and a client or a server resolves ``..`` to the parent path, so no spelling
-        of it stays inside its segment.
+        of it stays inside its segment. The template itself must start with ``/``: it is appended to the base URL,
+        and one that does not (``@host/x``, ``.host/x``) would choose the host the request, and any credential on
+        it, goes to.
 
         Raises:
-            ValueError: A substituted value is empty, ``.`` or ``..``.
+            ValueError: The template does not start with ``/``, or a substituted value is empty, ``.`` or ``..``.
         """
+        if not path_template.startswith("/"):
+            raise ValueError(f"path template '{path_template}' must start with '/'")
 
         def replacer(match: re.Match[str]) -> str:
             param_name = match.group(1)

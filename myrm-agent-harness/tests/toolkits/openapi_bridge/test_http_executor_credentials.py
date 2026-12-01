@@ -7,10 +7,12 @@ credential's refresh callback.
 
 from __future__ import annotations
 
+import itertools
 import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 
 from myrm_agent_harness.core.security.types import EphemeralUserCredential, with_user_credentials
@@ -22,6 +24,26 @@ if TYPE_CHECKING:
 
 _BASE = "https://api.example.com"
 _HOSTS = frozenset({"api.example.com"})
+
+# Templates and values that read as a host where a URL would take one.
+_HOST_LOOKALIKE_TEMPLATES = (
+    "/{id}",
+    "//{id}",
+    "/{id}@x",
+    "/@x/{id}",
+    "/{id}:80",
+    "/a/{id}/b",
+    "//evil.example/x",
+    "/\\evil.example/x",
+)
+_HOST_LOOKALIKE_VALUES = (
+    "@evil.example",
+    "evil.example:8443",
+    "//evil.example",
+    "\\evil.example",
+    "%2f%2fevil.example",
+    "\uff0fevil.example",
+)
 
 Renewal = Callable[[], Awaitable[EphemeralUserCredential | None]]
 
@@ -79,6 +101,11 @@ async def _call(executor: OpenAPIExecutor, *credentials: EphemeralUserCredential
 
 def _authorization(wire: Wire, index: int = 0) -> str | None:
     return wire.sent[index].headers.get("Authorization")
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    reached = httpx.URL(url)
+    return reached.scheme, reached.host, reached.port
 
 
 class TestBinding:
@@ -153,6 +180,33 @@ class TestBinding:
         await _call(executor, credential)
 
         assert _authorization(sent) is None
+
+    @pytest.mark.parametrize("path", ["@evil.example/x", ".evil.example/x", "\\@evil.example/x", "x"])
+    async def test_path_template_that_would_choose_the_host_sends_nothing(self, wire: Callable[..., Wire], path: str):
+        """The binding is checked on the base URL, so the template must not be able to move the request elsewhere."""
+        sent = wire(200)
+
+        async with with_user_credentials((_cred(),)):
+            result = await _executor().execute(method="GET", path=path)
+
+        assert sent.sent == []
+        assert result.startswith("Error")
+
+    @pytest.mark.parametrize("track", ["execute", "call"])
+    @pytest.mark.parametrize("base_url", [_BASE, "https://api.example.com:8443/v1/"])
+    async def test_the_request_reaches_the_origin_of_the_base_url_whatever_the_template_and_value(
+        self, wire: Callable[..., Wire], track: str, base_url: str
+    ):
+        """The binding is checked on the base URL, so scheme, host and port of every request must be that URL's."""
+        combinations = list(itertools.product(_HOST_LOOKALIKE_TEMPLATES, _HOST_LOOKALIKE_VALUES))
+        sent = wire(*[200] * len(combinations))
+        executor = _executor(base_url=base_url)
+
+        for template, value in combinations:
+            await getattr(executor, track)(method="GET", path=template, path_params={"id": value})
+
+        assert len(sent.sent) == len(combinations)
+        assert [request.url for request in sent.sent if _origin(request.url) != _origin(base_url)] == []
 
     async def test_only_the_credential_of_the_service_is_used(self, wire: Callable[..., Wire]):
         sent = wire(200)

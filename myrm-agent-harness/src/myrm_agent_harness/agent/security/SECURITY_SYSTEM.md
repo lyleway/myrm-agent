@@ -1380,7 +1380,7 @@ LangChain 工具有具体名称（如 `bash_code_execute_tool`），而安全策
 `resolve_safety_metadata(tool_name)` 使用三级 fallback 策略：
 
 1. **内置工具静态表** (`TOOL_SAFETY_METADATA`)：最高优先级，所有内置工具在此声明
-2. **运行中 Agent 自己的 MCP 工具记录** (`McpToolSafety` 不可变快照，键是带前缀的工具名 `mcp__{server}__{tool}`，一个名字一条记录)：路由（`route_mcp_servers`）在组装 Agent 时对每个已连接服务端的工具（直连与 PTC 都算）调用 `toolkits/mcp/annotations.judge_tools`，按该 Agent 自己对服务端的配置（含 `host_serial`）把服务端的 hint annotations 判成安全记录；快照随 Agent 走（`SkillAgent(mcp_tool_safety=)`），运行入口在图启动前绑定（`bind_run_mcp`，嵌套运行由 `isolated_run_guards` 还原调用方的快照）。同进程两个 Agent 即使有同名工具也各读各的记录，记录随 Agent 结束而消失，不存在需要清理的全局表；不在运行上下文里执行的代码（例如没有拷贝上下文的裸线程）读不到记录，落到第 3 级 fail-closed 默认值
+2. **运行中 Agent 自己的 MCP 工具记录** (`McpToolSafety` 不可变快照，键是带前缀的工具名 `mcp__{server}__{tool}`，一个名字一条记录)：路由（`discover_mcp_servers`）在组装 Agent 时对每个已连接服务端的工具（直连与 PTC 都算）调用 `toolkits/mcp/annotations.judge_tools`，按该 Agent 自己对服务端的配置（含 `host_serial`）把服务端的 hint annotations 判成安全记录；快照随 Agent 走（`SkillAgent(mcp_tool_safety=)`），运行入口在图启动前绑定（`bind_run_mcp`，嵌套运行由 `isolated_run_guards` 还原调用方的快照）。同进程两个 Agent 即使有同名工具也各读各的记录，记录随 Agent 结束而消失，不存在需要清理的全局表；不在运行上下文里执行的代码（例如没有拷贝上下文的裸线程）读不到记录，落到第 3 级 fail-closed 默认值
 3. **fail-closed 默认值**：未知工具获得保守默认（is_concurrent_safe=False）
 
 MCP annotations 是服务端对自己工具的声明，宿主无法核实，所以只能让宿主更谨慎，判定入口唯一（`judge`）：

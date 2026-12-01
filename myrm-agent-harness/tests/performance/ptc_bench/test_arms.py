@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.agent._factory import mcp_routing
-from myrm_agent_harness.toolkits.mcp.config import MCPConfig
+from myrm_agent_harness.agent._factory import external_tools
+from myrm_agent_harness.agent._factory.direct_budget import AGGREGATE_DIRECT_TOKEN_BUDGET
 from tests.performance.ptc_bench.arms import Arm, parse_arms, routing_arm
 from tests.performance.ptc_bench.catalog import build_catalog
 from tests.performance.ptc_bench.sources import stdio_fleet
@@ -27,37 +27,45 @@ class TestParseArms:
 
 
 class TestRoutingArm:
-    def test_off_lifts_both_limits(self) -> None:
-        config = MCPConfig(name="big", type="stdio", command="unused", args=[])
-        oversize = mcp_routing._DirectServerBundle(config, (), mcp_routing.AGGREGATE_DIRECT_TOKEN_BUDGET + 1)
-        assert mcp_routing.demote_direct_servers_over_budget([oversize]) == ([], [config])
-        with routing_arm(Arm.OFF):
-            assert sys.maxsize == mcp_routing.PTC_OVERHEAD_MULTIPLIER
-            assert mcp_routing.demote_direct_servers_over_budget([oversize]) == ([oversize], [])
+    @staticmethod
+    def _pool() -> int:
+        return external_tools.direct_budget(None, scripts_available=True)
 
-    def test_only_removes_the_per_server_allowance(self) -> None:
+    def test_off_lifts_the_limit(self) -> None:
+        assert self._pool() == AGGREGATE_DIRECT_TOKEN_BUDGET
+        with routing_arm(Arm.OFF):
+            assert self._pool() == sys.maxsize
+
+    def test_only_removes_the_pool(self) -> None:
         with routing_arm(Arm.ONLY):
-            assert mcp_routing.PTC_OVERHEAD_MULTIPLIER == 0
+            assert self._pool() == 0
+
+    def test_off_and_only_hold_whatever_the_window_and_the_agent_can_run(self) -> None:
+        for arm, pool in ((Arm.OFF, sys.maxsize), (Arm.ONLY, 0)):
+            with routing_arm(arm):
+                assert [
+                    external_tools.direct_budget(window, scripts_available=scripts)
+                    for window in (None, 8_192, 200_000)
+                    for scripts in (True, False)
+                ] == [pool] * 6
 
     def test_auto_is_production(self) -> None:
-        multiplier, demote = mcp_routing.PTC_OVERHEAD_MULTIPLIER, mcp_routing.demote_direct_servers_over_budget
+        production = external_tools.direct_budget
         with routing_arm(Arm.AUTO):
-            assert multiplier == mcp_routing.PTC_OVERHEAD_MULTIPLIER
-            assert mcp_routing.demote_direct_servers_over_budget is demote
+            assert external_tools.direct_budget is production
 
     @pytest.mark.parametrize("arm", list(Arm))
     def test_nothing_outlives_the_block(self, arm: Arm) -> None:
-        multiplier, demote = mcp_routing.PTC_OVERHEAD_MULTIPLIER, mcp_routing.demote_direct_servers_over_budget
+        production = external_tools.direct_budget
         with routing_arm(arm):
             pass
-        assert multiplier == mcp_routing.PTC_OVERHEAD_MULTIPLIER
-        assert mcp_routing.demote_direct_servers_over_budget is demote
+        assert external_tools.direct_budget is production
 
     def test_a_failing_block_still_restores_production_routing(self) -> None:
-        multiplier = mcp_routing.PTC_OVERHEAD_MULTIPLIER
+        production = external_tools.direct_budget
         with pytest.raises(RuntimeError), routing_arm(Arm.ONLY):
             raise RuntimeError("the agent failed to build")
-        assert multiplier == mcp_routing.PTC_OVERHEAD_MULTIPLIER
+        assert external_tools.direct_budget is production
 
 
 @pytest.mark.integration

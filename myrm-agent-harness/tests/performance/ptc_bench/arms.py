@@ -1,15 +1,15 @@
 """The three arms of the end-to-end comparison and the switch that realises them in this process only.
 
 [INPUT]
-- agent._factory.mcp_routing (POS: the per-server and aggregate schema thresholds that send an MCP server to direct tools or to a PTC skill)
+- agent._factory.external_tools (POS: the routing whose pool of direct schema tokens sends a service to direct tools or to a PTC skill)
 
 [OUTPUT]
 - Arm: ``off`` (every MCP server direct), ``auto`` (production routing), ``only`` (every MCP server through PTC)
 - routing_arm(): context in which routing follows the arm; agents built inside it keep that surface afterwards
 
 [POS]
-The benchmark's comparison switch. It rewrites the routing thresholds of the running benchmark process and nothing else:
-no configuration key, environment variable or production code path carries an arm, so a deployment cannot be put on one
+The benchmark's comparison switch. It rewrites the size of the direct pool in the running benchmark process and nothing
+else: no configuration key, environment variable or production code path carries an arm, so a deployment cannot be put on one
 by accident and the whole switch goes away with this package. Routing happens when an agent is built, so build inside
 the context; the patch is process-wide, so build one arm at a time.
 """
@@ -22,7 +22,7 @@ from contextlib import ExitStack, contextmanager
 from enum import StrEnum
 from unittest.mock import patch
 
-from myrm_agent_harness.agent._factory import mcp_routing
+from myrm_agent_harness.agent._factory import external_tools
 
 
 class Arm(StrEnum):
@@ -34,19 +34,14 @@ class Arm(StrEnum):
 @contextmanager
 def routing_arm(arm: Arm) -> Iterator[None]:
     """Route the MCP servers of every agent built in this block as *arm* says."""
+    pool = sys.maxsize if arm is Arm.OFF else 0
+
+    def fixed_pool(context_window: int | None, *, scripts_available: bool) -> int:
+        return pool
+
     with ExitStack() as stack:
-        if arm is Arm.OFF:
-            demote = mcp_routing.demote_direct_servers_over_budget
-            stack.enter_context(patch.object(mcp_routing, "PTC_OVERHEAD_MULTIPLIER", sys.maxsize))
-            stack.enter_context(
-                patch.object(
-                    mcp_routing,
-                    "demote_direct_servers_over_budget",
-                    lambda bundles, budget=sys.maxsize: demote(bundles, budget),
-                )
-            )
-        elif arm is Arm.ONLY:
-            stack.enter_context(patch.object(mcp_routing, "PTC_OVERHEAD_MULTIPLIER", 0))
+        if arm is not Arm.AUTO:
+            stack.enter_context(patch.object(external_tools, "direct_budget", fixed_pool))
         yield
 
 

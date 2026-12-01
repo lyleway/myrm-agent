@@ -103,7 +103,7 @@ async def test_real_server_tools_render_into_skill_and_tool_docs() -> None:
 
         # --- Build SkillMetadata from the real tools ---
         generator = MCPSkillGenerator()
-        skill_meta = generator._create_skill_metadata("livesrv", tools, user_description="live skill probe")
+        skill_meta = generator.create_skill_metadata("livesrv", tools, user_description="live skill probe")
         assert skill_meta.is_mcp_skill is True
         assert skill_meta.mcp is not None
         assert len(skill_meta.mcp.tools) == 4
