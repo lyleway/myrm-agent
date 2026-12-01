@@ -4,6 +4,7 @@
 - .types::HopDisposition, HopEvaluationResult
 - .origin_grants::PrivateOriginGrants (POS: set of origins that may be loaded although they are private)
 - .name_resolution::IPAddress, resolve_addresses (POS: bounded, briefly cached hostname lookup)
+- utils.url_utils::CLOUD_METADATA_ADDRESSES, CLOUD_METADATA_HOSTNAMES (POS: the one definition of the cloud metadata endpoints)
 - stdlib ipaddress, urllib.parse
 
 [OUTPUT]
@@ -26,19 +27,9 @@ from urllib.parse import urlparse
 from myrm_agent_harness.core.security.redirect_hop_guard.name_resolution import IPAddress, resolve_addresses
 from myrm_agent_harness.core.security.redirect_hop_guard.origin_grants import PrivateOriginGrants
 from myrm_agent_harness.core.security.redirect_hop_guard.types import HopDisposition, HopEvaluationResult
+from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES, CLOUD_METADATA_HOSTNAMES
 
 _PUBLIC_TARGET = "PUBLIC_TARGET"
-
-_CLOUD_METADATA_ADDRESSES: frozenset[IPAddress] = frozenset(
-    {
-        ipaddress.ip_address("169.254.169.254"),  # AWS / Azure / GCP IMDS
-        ipaddress.ip_address("100.100.100.200"),  # Alibaba Cloud IMDS
-    }
-)
-
-_CLOUD_METADATA_HOSTS: frozenset[str] = frozenset(
-    {"instance-data", "metadata.google.internal", *(str(address) for address in _CLOUD_METADATA_ADDRESSES)}
-)
 
 _SPECIAL_LOCAL_HOSTNAMES: frozenset[str] = frozenset(
     {
@@ -139,7 +130,7 @@ class RedirectHopEvaluator:
             )
 
         # 1. Cloud metadata hostnames check (highest priority IMDS attribution)
-        if hostname in _CLOUD_METADATA_HOSTS:
+        if hostname in CLOUD_METADATA_HOSTNAMES:
             return self._build_blocked_result(
                 target_url=target_url,
                 resource_type=resource_type,
@@ -198,7 +189,7 @@ class RedirectHopEvaluator:
             return verdict
         answers = await resolve_addresses(hostname)
         addresses = [_unmapped(address) for address in answers]
-        metadata = next((address for address in addresses if address in _CLOUD_METADATA_ADDRESSES), None)
+        metadata = next((address for address in addresses if address in CLOUD_METADATA_ADDRESSES), None)
         if metadata is not None:
             return self._build_blocked_result(
                 target_url,
@@ -263,16 +254,17 @@ class RedirectHopEvaluator:
         ip: ipaddress.IPv4Address | ipaddress.IPv6Address,
     ) -> tuple[str, str] | None:
         """Check if an IP address belongs to blocked private/link-local/IMDS ranges."""
+        # IPv4 mapped IPv6 (e.g., ::ffff:169.254.169.254)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+            return self._check_ip_address(ip.ipv4_mapped)
+        # Before the range rules: an endpoint inside a private range (AWS's fd00:ec2::254) must not be grantable.
+        if ip in CLOUD_METADATA_ADDRESSES:
+            return "CLOUD_METADATA_IMDS", f"IP {ip} is a cloud instance metadata endpoint"
         if isinstance(ip, ipaddress.IPv4Address):
-            if ip in _CLOUD_METADATA_ADDRESSES:
-                return "CLOUD_METADATA_IMDS", f"IP {ip} is a cloud instance metadata endpoint"
             for net in _IPV4_PRIVATE_NETWORKS:
                 if ip in net:
                     return f"PRIVATE_IPV4_{net}", f"IP {ip} belongs to private/link-local network {net}"
-        elif isinstance(ip, ipaddress.IPv6Address):
-            # IPv4 mapped IPv6 (e.g., ::ffff:169.254.169.254)
-            if ip.ipv4_mapped is not None:
-                return self._check_ip_address(ip.ipv4_mapped)
+        else:
             for v6_net in _IPV6_PRIVATE_NETWORKS:
                 if ip in v6_net:
                     return f"PRIVATE_IPV6_{v6_net}", f"IPv6 {ip} belongs to private network {v6_net}"

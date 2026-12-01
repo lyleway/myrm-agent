@@ -91,7 +91,7 @@ class FetchEngineFetchMixin:
             return None, False, None
 
         # Files (PDF, Office, images) reach here as raw bytes with empty html, so they are routed to a file parser
-        # before the empty-shell check.
+        # before any HTML handling.
         if fetch_result.raw_body is not None:
             from ..processing.binary_router import route_binary_content
 
@@ -102,7 +102,7 @@ class FetchEngineFetchMixin:
                 return doc, False, fetch_result
 
         # Text (plain, markdown, csv, feeds, source files) is already the content; the HTML-only checks below
-        # (empty shell, body heuristics) would reject it for lacking markup, but protocol WAF headers still apply.
+        # (anti-bot body heuristics) would reject it for lacking markup, but protocol WAF headers still apply.
         if fetch_result.kind is PayloadKind.TEXT and fetch_result.status_code < 400:
             challenge_reason = check_challenge_headers(fetch_result.headers)
             if challenge_reason is not None:
@@ -110,16 +110,6 @@ class FetchEngineFetchMixin:
                 logger.warning("Anti-bot detected [blocked] (%s): %s", challenge_reason, url)
                 return None, True, None
             return await self._pipeline.aprocess(fetch_result), True, fetch_result
-
-        if not fetch_result.has_content:
-            kind, reason = classify_block(fetch_result.status_code, fetch_result.html, headers=fetch_result.headers)
-            if kind is not None:
-                self._record_failure_reason(url, kind, reason)
-                logger.warning("Fetch %s (%s): %s", kind, reason, url)
-            else:
-                self._record_failure_reason(url, "needs_javascript", "L1 HTTP returned empty shell")
-                logger.warning("L1 HTTP returned empty shell: %s", url)
-            return None, True, None
 
         from ..extractors.weixin_extractor import has_weixin_js_content, parse_weixin_article_html
         from ..processing.pipeline import run_on_conversion_thread
@@ -141,7 +131,11 @@ class FetchEngineFetchMixin:
             logger.warning("Anti-bot detected [%s] (%s): %s", kind, reason, url)
             return None, True, None
 
-        return await self._pipeline.aprocess(fetch_result), True, fetch_result
+        document = await self._pipeline.aprocess(fetch_result)
+        if document is None:
+            self._record_failure_reason(url, "needs_javascript", "L1 HTTP returned empty shell")
+            logger.warning("L1 HTTP returned empty shell: %s", url)
+        return document, True, fetch_result
 
     async def _try_and_report(
         self,

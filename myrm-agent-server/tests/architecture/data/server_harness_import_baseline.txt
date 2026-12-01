@@ -468,7 +468,6 @@ myrm_agent_harness.toolkits.vector.pool
 myrm_agent_harness.toolkits.vector.qdrant
 myrm_agent_harness.toolkits.vnc
 myrm_agent_harness.toolkits.web_fetch
-myrm_agent_harness.toolkits.web_fetch.engine
 myrm_agent_harness.toolkits.web_fetch.escalation.context
 myrm_agent_harness.toolkits.web_fetch.escalation.protocols
 myrm_agent_harness.toolkits.web_fetch.extractors

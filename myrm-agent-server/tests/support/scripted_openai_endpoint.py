@@ -35,6 +35,15 @@ class ChatRequest:
                 return " ".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
         return ""
 
+    @property
+    def last_tool_text(self) -> str | None:
+        """What the newest tool message of the conversation says; None while no tool has answered yet."""
+        for message in reversed(self.messages):
+            if message.get("role") == "tool":
+                content = message.get("content")
+                return content if isinstance(content, str) else json.dumps(content)
+        return None
+
 
 @dataclass(frozen=True)
 class Reply:
@@ -105,6 +114,14 @@ class ScriptedOpenAIEndpoint:
         self._server.shutdown()
         self._server.server_close()
         self._thread.join(timeout=5)
+
+    def calls_offering(self, tool_name: str) -> list[ChatRequest]:
+        """The agent's own calls to the model: only they offer its tools.
+
+        The chat's helper calls (an analysis after the turn, say) offer none, and one can reach the endpoint after the
+        agent's last call, so the newest request of the endpoint is not necessarily the agent's.
+        """
+        return [request for request in self.requests if tool_name in request.tool_names]
 
     @staticmethod
     def _embeddings(body: dict[str, object]) -> dict[str, object]:

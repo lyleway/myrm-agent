@@ -14,7 +14,7 @@ LLM toollayer: JSON handles, modelparameter, log
 | model_kwargs.py | Core | Model-parameter compatibility: strip internal keys (`_in_fallback`, `_json_mode_fallback`), drop `response_format` for unsupported models (qwen-plus), and apply the Kimi function-calling temperature floor. | ✅ |
 | model_utils.py | Core | Model introspection — best-effort context window limit extraction from BaseChatModel, and the documented per-response output ceiling of a model (`get_model_output_ceiling`) with `clamp_budget_to_model_ceiling`, which limits an upward output-budget adjustment to that ceiling and never below a budget the provider already accepted | ✅ |
 | logger.py | Core | LLM API request/response logging utility. Provides detailed LLM API call logging with toggle sup | ✅ |
-| proxy.py | Core | Egress proxy utilities: URL normalization (socks to socks5), credential masking, URL validation with link-local/IMDS SSRF protection, HTTP status discrimination, and connectivity probing with TTL caching. | ✅ |
+| proxy.py | Core | Egress proxy utilities: URL normalization (socks to socks5), credential masking, URL validation with link-local/IMDS SSRF protection (probe targets too; the metadata endpoints are the shared `utils.url_utils` definitions), HTTP status discrimination, and connectivity probing with TTL caching. | ✅ |
 
 ## Key Dependencies
 

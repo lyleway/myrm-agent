@@ -1,7 +1,7 @@
 """External L4 endpoint policy, validation, and DNS-pinned resolution.
 
 [INPUT]
-- myrm_agent_harness.utils.url_utils::SSRF_BLOCKED_HOSTNAMES, is_blocked_ip (POS: SSRF IP & hostname SSOT)
+- myrm_agent_harness.utils.url_utils::CLOUD_METADATA_ADDRESSES, SSRF_BLOCKED_HOSTNAMES, is_blocked_ip (POS: SSRF IP & hostname SSOT)
 
 [OUTPUT]
 - EndpointPolicyError: Raised when a custom L4 api_base violates endpoint policy.
@@ -21,25 +21,13 @@ import os
 import socket
 from urllib.parse import urlsplit
 
-from myrm_agent_harness.utils.url_utils import SSRF_BLOCKED_HOSTNAMES, is_blocked_ip
+from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES, SSRF_BLOCKED_HOSTNAMES, is_blocked_ip
 
 DEFAULT_FIRECRAWL_API_BASE = "https://api.firecrawl.dev"
 
 _TRUTHY_ENV_VALUES = frozenset({"1", "true", "yes", "denied", "on"})
 
-# Cloud metadata IPs that are NEVER allowed even when network_isolation_confirmed=True:
-# - AWS / GCP / Azure IMDS: 169.254.169.254, fd00:ec2::254
-# - Azure WireServer (public range): 168.63.129.16
-# - Alibaba Cloud IMDS (CGNAT range): 100.100.100.200
-_ALWAYS_FORBIDDEN_IPS = frozenset(
-    {
-        ipaddress.ip_address("169.254.169.254"),
-        ipaddress.ip_address("168.63.129.16"),
-        ipaddress.ip_address("100.100.100.200"),
-        ipaddress.ip_address("fd00:ec2::254"),
-    }
-)
-
+# Cloud metadata hosts are NEVER allowed, even when network_isolation_confirmed=True.
 _ALWAYS_FORBIDDEN_HOSTNAMES = SSRF_BLOCKED_HOSTNAMES - frozenset({"localhost"})
 
 _INTERNAL_HOST_SUFFIXES = (
@@ -87,7 +75,7 @@ def _is_always_forbidden_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -
     v4 = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) else None
     check_targets = (ip, v4) if v4 is not None else (ip,)
     for candidate in check_targets:
-        if candidate in _ALWAYS_FORBIDDEN_IPS:
+        if candidate in CLOUD_METADATA_ADDRESSES:
             return True
         if candidate.is_link_local or candidate.is_unspecified or candidate.is_multicast:
             return True

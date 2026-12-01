@@ -3,7 +3,8 @@
 
 [OUTPUT]
 - MentionContext: per-turn accumulation state shared by the pipeline and every reference handler
-  (resolved workspace, agent id, emitted fragments, bytes consumed so far, warnings)
+  (resolved workspace, agent id, whether the agent can fetch web pages, emitted fragments, bytes consumed so far,
+  warnings)
 
 [POS]
 The mutable state of one @-mention expansion. Handlers append fragments, add their byte cost and judge it
@@ -20,6 +21,7 @@ from dataclasses import dataclass, field
 class MentionContext:
     workspace_real: str
     agent_id: str | None = None
+    web_fetch_enabled: bool = True
     parts: list[str] = field(default_factory=list)
     total_bytes: int = 0
     warnings: list[str] = field(default_factory=list)

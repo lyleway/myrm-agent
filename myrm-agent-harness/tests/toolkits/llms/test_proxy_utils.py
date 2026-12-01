@@ -29,10 +29,7 @@ def test_normalize_proxy_url() -> None:
     # Rewrites socks:// to socks5://
     assert normalize_proxy_url("socks://127.0.0.1:1080") == "socks5://127.0.0.1:1080"
     assert normalize_proxy_url("SOCKS://127.0.0.1:1080") == "socks5://127.0.0.1:1080"
-    assert (
-        normalize_proxy_url("  socks://user:pass@proxy.corp:1080  ")
-        == "socks5://user:pass@proxy.corp:1080"
-    )
+    assert normalize_proxy_url("  socks://user:pass@proxy.corp:1080  ") == "socks5://user:pass@proxy.corp:1080"
 
     # Leaves standard schemes untouched
     assert normalize_proxy_url("http://127.0.0.1:7890") == "http://127.0.0.1:7890"
@@ -51,10 +48,7 @@ def test_mask_proxy_url() -> None:
     assert mask_proxy_url("socks5://proxy.example.com:1080") == "socks5://proxy.example.com:1080"
 
     # URL with credentials
-    assert (
-        mask_proxy_url("http://user:supersecret@127.0.0.1:7890")
-        == "http://user:***@127.0.0.1:7890"
-    )
+    assert mask_proxy_url("http://user:supersecret@127.0.0.1:7890") == "http://user:***@127.0.0.1:7890"
     assert (
         mask_proxy_url("socks5://admin:p@ssw0rd!@gateway.corp.internal:1080/subpath")
         == "socks5://admin:***@gateway.corp.internal:1080/subpath"
@@ -178,6 +172,27 @@ async def test_probe_proxy_health_blocked_target() -> None:
         "http://127.0.0.1:7890",
         target_url="http://169.254.169.254/latest/meta-data/",
     )
+    assert ok is False
+    assert err is not None and "probe target url blocked" in err.lower()
+
+
+# Metadata endpoints that are not link-local: no range rule names them, only the shared metadata list does.
+_METADATA_HOSTS = ["100.100.100.200", "168.63.129.16", "[fd00:ec2::254]", "[::ffff:100.100.100.200]", "metadata.google"]
+
+
+@pytest.mark.parametrize("host", _METADATA_HOSTS)
+def test_validate_proxy_url_blocks_every_cloud_metadata_endpoint(host: str) -> None:
+    is_valid, err = validate_proxy_url(f"http://{host}:8080")
+
+    assert is_valid is False
+    assert err is not None and "metadata" in err.lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("host", _METADATA_HOSTS)
+async def test_probe_proxy_health_blocks_every_cloud_metadata_target(host: str) -> None:
+    ok, err = await probe_proxy_health("http://127.0.0.1:7890", target_url=f"http://{host}/latest/meta-data/")
+
     assert ok is False
     assert err is not None and "probe target url blocked" in err.lower()
 
@@ -380,6 +395,3 @@ async def test_probe_proxy_health_cache_eviction() -> None:
         ok, _ = await probe_proxy_health("http://127.0.0.1:9999", target_url="https://1.1.1.1", cache_ttl_s=60.0)
         assert ok is True
         assert ("http://127.0.0.1:9999", "https://1.1.1.1") in _probe_cache
-
-
-

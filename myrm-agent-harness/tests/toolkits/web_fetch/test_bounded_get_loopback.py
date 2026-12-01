@@ -29,6 +29,13 @@ _REQUEST = {"timeout": 10, "allow_redirects": False}
 _HTML_BLOCK = (b"<p>" + b"x" * 1000 + b"</p>\n") * 64
 _FILE_BLOCK = b"0123456789" * 6400
 _SMALL_PAGE = b"<html><body><article><p>" + b"hello world " * 40 + b"</p></article></body></html>"
+# The inline script alone fills the page's ceiling, so a cut before the strip would leave no text at all.
+_SCRIPTY_PAGE = (
+    b"<html><head><script>"
+    + b"x" * MAX_HTML_BODY_BYTES
+    + b"</script></head><body><article><p>the article text</p></article></body></html>"
+)
+_STATIC_PAGES = {"/small": _SMALL_PAGE, "/scripty": _SCRIPTY_PAGE}
 
 
 def _blocks(content_type: str) -> Iterator[bytes]:
@@ -72,9 +79,10 @@ class _Origin:
             target = request.split(" ")[1]
             parsed = urlparse(target)
             query = {key: values[0] for key, values in parse_qs(parsed.query).items()}
-            if parsed.path == "/small":
-                writer.write(self._head(200, {"Content-Type": "text/html; charset=utf-8"}, len(_SMALL_PAGE)))
-                writer.write(_SMALL_PAGE)
+            static_page = _STATIC_PAGES.get(parsed.path)
+            if static_page is not None:
+                writer.write(self._head(200, {"Content-Type": "text/html; charset=utf-8"}, len(static_page)))
+                writer.write(static_page)
                 await writer.drain()
             else:
                 await self._stream(target, parsed.path, query, reader, writer)
@@ -144,6 +152,15 @@ async def test_page_over_the_bound_is_cut_and_the_origin_is_not_read_to_the_end(
     assert result.source_truncated
     assert len(result.html) == MAX_HTML_BODY_BYTES
     assert origin.sent[target] < 100 * _MIB
+
+
+async def test_page_whose_script_fills_the_ceiling_arrives_with_its_text(origin: _Origin) -> None:
+    result = await _fetcher().fetch(origin.url("/scripty"))
+
+    assert result is not None
+    assert not result.source_truncated
+    assert "the article text" in result.html
+    assert len(result.html) < 1_000
 
 
 async def test_gzip_body_is_bounded_by_its_decoded_size(origin: _Origin) -> None:

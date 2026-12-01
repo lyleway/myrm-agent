@@ -36,13 +36,17 @@ async def _build_mention_reference_context(
     workspace_dir: str,
     max_context_tokens: int | None = None,
     agent_id: str | None = None,
+    web_fetch_enabled: bool = True,
 ) -> tuple[str, list[str], int]:
-    """Read structured GUI @ references and build prompt context."""
+    """Read structured GUI @ references and build prompt context.
+
+    ``web_fetch_enabled`` says whether the turn's agent has web_fetch_tool; @url references point the model at it.
+    """
 
     from myrm_agent_harness.utils.text_utils import get_token_count
 
     workspace_real = str(Path(workspace_dir).expanduser().resolve())
-    context = MentionContext(workspace_real=workspace_real, agent_id=agent_id)
+    context = MentionContext(workspace_real=workspace_real, agent_id=agent_id, web_fetch_enabled=web_fetch_enabled)
 
     # Token budget limits (25% soft, 50% hard)
     soft_limit = int(max_context_tokens * 0.25) if max_context_tokens else 999_999_999

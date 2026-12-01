@@ -2,13 +2,16 @@
 - （无跨模块依赖）
 
 [OUTPUT]
+- CLOUD_METADATA_ADDRESSES
+- CLOUD_METADATA_HOSTNAMES
+- SSRF_BLOCKED_HOSTNAMES
 - register_blocked_hostnames
 - unregister_blocked_hostnames
 - clear_dynamic_blocked_hostnames
 - is_blocked_ip
 
 [POS]
-SSRF 黑名单、动态主机名注册与 IP 拦截；持有进程内可变黑名单状态。
+SSRF 黑名单、云元数据端点（地址与主机名）的唯一定义、动态主机名注册与 IP 拦截；持有进程内可变黑名单状态。
 """
 
 from __future__ import annotations
@@ -24,20 +27,33 @@ logger = logging.getLogger(__name__)
 # ============================================================================
 
 
-SSRF_BLOCKED_HOSTNAMES = frozenset(
+# Cloud instance-metadata (IMDS) endpoints. A request that reaches one is handed the host's cloud credentials, so no
+# policy relaxation (a private-origin grant, confirmed network isolation) ever admits them. Range rules alone miss
+# two of them: 168.63.129.16 is a public address, and 100.100.100.200 lies in the CGNAT range that the local-mode
+# resolver check deliberately leaves unjudged.
+CLOUD_METADATA_ADDRESSES: frozenset[ipaddress.IPv4Address | ipaddress.IPv6Address] = frozenset(
+    ipaddress.ip_address(address)
+    for address in (
+        "169.254.169.254",  # AWS, Azure, GCP
+        "fd00:ec2::254",  # AWS over IPv6
+        "168.63.129.16",  # Azure WireServer
+        "100.100.100.200",  # Alibaba Cloud
+    )
+)
+
+CLOUD_METADATA_HOSTNAMES: frozenset[str] = frozenset(
     {
-        "localhost",
-        # AWS
-        "169.254.169.254",
-        # GCP
-        "metadata.google.internal",
+        "instance-data",  # AWS
+        "metadata.google.internal",  # GCP
         "metadata.google",
         "metadata",
-        # 阿里云
-        "100.100.100.200",
-        # 腾讯云
-        "metadata.tencentyun.com",
+        "metadata.tencentyun.com",  # Tencent Cloud
     }
+)
+
+# Hosts a URL can spell to reach a metadata endpoint or this machine, by name or as a literal address.
+SSRF_BLOCKED_HOSTNAMES: frozenset[str] = frozenset(
+    {"localhost", *CLOUD_METADATA_HOSTNAMES, *(str(address) for address in CLOUD_METADATA_ADDRESSES)}
 )
 
 # Hostname suffixes that resolve to internal/container networks.
@@ -85,7 +101,8 @@ def is_blocked_ip(addr: str | ipaddress.IPv4Address | ipaddress.IPv6Address) -> 
     """Check if an IP address belongs to a private/internal/reserved network.
 
     Uses Python's built-in ipaddress properties for comprehensive RFC coverage,
-    plus explicit CGNAT check (Python's is_private doesn't cover 100.64.0.0/10).
+    plus explicit CGNAT check (Python's is_private doesn't cover 100.64.0.0/10)
+    and the named cloud metadata endpoints (one of them is a public address).
     Exempts 198.18.0.0/15 for Fake-IP proxy compatibility (Clash, etc.).
     Handles IPv4-mapped IPv6 addresses (e.g. ::ffff:10.0.0.1).
 
@@ -113,4 +130,5 @@ def is_blocked_ip(addr: str | ipaddress.IPv4Address | ipaddress.IPv6Address) -> 
         or ip.is_reserved
         or ip.is_unspecified
         or (v4 or ip) in _CGNAT_NETWORK
+        or (v4 or ip) in CLOUD_METADATA_ADDRESSES
     )
