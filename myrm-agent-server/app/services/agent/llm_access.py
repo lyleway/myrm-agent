@@ -54,8 +54,7 @@ async def get_optional_llm_for_user(model_id: str | None = None) -> BaseChatMode
     try:
         return await get_llm_for_user(model_id)
     except Exception:
-        from typing import Any
-
+        from langchain_core.callbacks import CallbackManagerForLLMRun
         from langchain_core.language_models.chat_models import BaseChatModel
         from langchain_core.messages import BaseMessage
         from langchain_core.outputs import ChatResult
@@ -65,8 +64,8 @@ async def get_optional_llm_for_user(model_id: str | None = None) -> BaseChatMode
                 self,
                 messages: list[BaseMessage],
                 stop: list[str] | None = None,
-                run_manager: Any | None = None,
-                **kwargs: Any,
+                run_manager: CallbackManagerForLLMRun | None = None,
+                **kwargs: object,
             ) -> ChatResult:
                 raise NotImplementedError("LLM is not configured")
 
