@@ -14,6 +14,7 @@
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `service.py` | 核心 | 配置 CRUD：set/get/get_all/sync/delete，含加密/解密管道和版本冲突检测；`set` 起手取写锁（版本检查读行后写行与审计，读与写之间别的写入方提交会让写入以 `database is locked` 失败、`/config/sync` 回 500）；`create_initial_version` / `increment_version` 是版本号的唯一生成处，启动迁移同用 | ✅ |
+| `runtime_effects.py` | 核心 | 配置落库后的进程级生效：`set` / `delete` 在提交并释放会话后调用（`sync` 经 `set` 同样覆盖，所以 PUT、`/config/sync`、回滚、删除与内部写入方——竞品密钥导入、向导的模型迁移、启动种子——一视同仁）。`personalSettings` → 重新发布 harness 进程级隐私策略（发布失败照常抛出，隐私没生效的保存不能看起来成功）；`providers` → 按固定顺序丢弃按旧供应商建成的状态：先配置缓存（重建出的管理器才不会读到旧配置），再平台去重 LLM 单例，最后关闭缓存的记忆管理器（嵌入式向量库与级联管理器不动），失败只记日志不抛出（配置已落库，抛出会把已生效的保存报成失败、或中断导入向导） | ✅ |
 | `encryption.py` | 核心 | 业务层加密策略：密钥注入、敏感配置判定、encrypt/decrypt 委托到 harness ConfigCrypto | ✅ |
 | `migration.py` | 核心 | 配置加密迁移：明文→密文自动升级；`seal_stored_configs` 是启动时的整体入口（一个会话里先封配置行、再封审计历史、最后迁移本地模型密钥） | ✅ |
 | `key_consolidation.py` | 核心 | 合并分裂的 providers 子键（defaultModelConfig/customModelInfo）到 providers bundle；providers 行因密钥丢失读不出（`unreadable`）时整体跳过，不覆盖也不删子键 | ✅ |
@@ -34,7 +35,7 @@
 - `set_config()`：写入配置（自动加密敏感字段）
 - `get_config()` / `get_all_configs()`：读取配置（自动解密）
 - `sync_configs()`：批量同步（含版本冲突检测；内容相同则幂等接受）
-- `_apply_runtime_effects()`：提交后让配置的运行时副作用生效（`personalSettings` → 重新发布 harness 进程级隐私策略；`set` / `delete` / `sync` 共用写入口，因此 PUT、`/config/sync`、回滚都覆盖）
+- `apply_runtime_effects()`（`runtime_effects.py`）：提交后让配置的运行时副作用生效（`personalSettings` → 重新发布 harness 进程级隐私策略；`providers` → 重建按旧供应商建成的平台去重 LLM 与记忆管理器；`set` / `delete` / `sync` 共用写入口，因此 PUT、`/config/sync`、回滚与内部写入方都覆盖）
 - `_encrypt_if_sensitive()`：写入前条件加密（含双重加密防护）
 - `_decrypt_with_status()`：读取后解密，返回 `(值, unreadable)`（含旧 key fallback 迁移 + 双重加密修复）；`_decrypt_if_needed()` 是只取值的薄封装
 

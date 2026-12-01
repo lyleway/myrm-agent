@@ -365,13 +365,18 @@ async def test_diagnostic_failure_is_recorded_instead_of_raised(db_session: Asyn
         async def save_post_import_diagnostic(self, **kwargs: object) -> None:
             saved.append(kwargs)
 
-    with patch(
-        "app.services.memory.command_center.command_center.MemoryCommandCenterService",
-        side_effect=RuntimeError("snapshot failed"),
+    with (
+        patch(
+            "app.services.migration.memory_import_binding.create_global_import_memory_manager",
+            return_value=_FakeMemoryManager(),
+        ),
+        patch(
+            "app.services.memory.command_center.command_center.MemoryCommandCenterService",
+            side_effect=RuntimeError("snapshot failed"),
+        ),
     ):
         outcome = await run_post_import_diagnostic(
             db_session,
-            manager=_FakeMemoryManager(),
             session_service=_RecordingSessionService(),  # type: ignore[arg-type]
             import_batch_id="memory-import-batch:test",
         )

@@ -73,7 +73,7 @@ class _BootstrapLayout(_BootstrapShellReady):
                         intent=EvaluateIntent.SYNC_PROBE,
                     )
                 )
-                done, pending = await asyncio.wait(
+                _done, pending = await asyncio.wait(
                     {evaluate_task},
                     timeout=eval_timeout,
                 )

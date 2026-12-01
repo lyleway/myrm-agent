@@ -355,53 +355,34 @@ async def execute_with_retry(
     raise RuntimeError(f"Unexpected: execute_with_retry loop completed without return for {tool_name}")
 
 
-async def _emit_timeout_event(tool_name: str, timeout: float, attempt: int, elapsed: float) -> None:
-    """Emit TOOL_TIMEOUT to stream for real-time visibility."""
+async def _emit_tool_event(event_name: str, data: dict[str, str | float]) -> None:
+    """Emit the ``AgentEventType`` member ``event_name`` to the stream; a failing sink never fails the call."""
     try:
         from myrm_agent_harness.agent.streaming.types import AgentEventType
-        from myrm_agent_harness.utils.runtime.progress_sink import (
-            get_tool_progress_sink,
-        )
+        from myrm_agent_harness.utils.runtime.progress_sink import get_tool_progress_sink
 
         sink = get_tool_progress_sink()
         if sink:
-            await sink.emit(
-                {
-                    "type": AgentEventType.TOOL_TIMEOUT.value,
-                    "data": {
-                        "tool_name": tool_name,
-                        "timeout_seconds": timeout,
-                        "attempt": attempt + 1,
-                        "elapsed_ms": int(elapsed),
-                    },
-                }
-            )
+            await sink.emit({"type": AgentEventType[event_name].value, "data": data})
     except Exception as exc:
-        logger.debug("Failed to emit TOOL_TIMEOUT event: %s", exc)
+        logger.warning("Failed to emit %s event: %s", event_name, exc)
+
+
+async def _emit_timeout_event(tool_name: str, timeout: float, attempt: int, elapsed: float) -> None:
+    await _emit_tool_event(
+        "TOOL_TIMEOUT",
+        {"tool_name": tool_name, "timeout_seconds": timeout, "attempt": attempt + 1, "elapsed_ms": int(elapsed)},
+    )
 
 
 async def _emit_retry_event(tool_name: str, attempt: int, backoff: float) -> None:
-    """Emit TOOL_RETRY to stream for real-time visibility."""
-    try:
-        from myrm_agent_harness.agent.streaming.types import AgentEventType
-        from myrm_agent_harness.utils.runtime.progress_sink import (
-            get_tool_progress_sink,
-        )
-
-        sink = get_tool_progress_sink()
-        if sink:
-            step_data = {
-                "tool_name": tool_name,
-                "attempt": attempt + 2,
-                "max_attempts": _MAX_ATTEMPTS,
-                "reason": "timeout",
-                "backoff_seconds": backoff,
-            }
-            await sink.emit(
-                {
-                    "type": AgentEventType.TOOL_RETRY.value,
-                    "data": step_data,
-                }
-            )
-    except Exception as exc:
-        logger.warning("Failed to emit TOOL_RETRY event: %s", exc)
+    await _emit_tool_event(
+        "TOOL_RETRY",
+        {
+            "tool_name": tool_name,
+            "attempt": attempt + 2,
+            "max_attempts": _MAX_ATTEMPTS,
+            "reason": "timeout",
+            "backoff_seconds": backoff,
+        },
+    )

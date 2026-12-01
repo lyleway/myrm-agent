@@ -14,7 +14,7 @@ describe('useGoalPlanSync', () => {
 
   beforeEach(() => {
     fetchPlan = vi.fn<(chatId: string) => Promise<void>>().mockResolvedValue(undefined);
-    usePlanStore.setState({ plan: null, isLoading: false, fetchPlan });
+    usePlanStore.setState({ plan: null, fetchPlan });
   });
 
   it('asks the server for the plan when the chat opens', () => {

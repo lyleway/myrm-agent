@@ -9,7 +9,8 @@
  *
  * [POS]
  * `loading` also covers the load of a chat's history, when no turn is attached yet: Stop pressed then reaches nothing.
- * The controls that offer Stop read this instead of `loading`; it holds exactly when `stopMessage` has a turn to stop.
+ * The controls that offer Stop, and the spinner of an in-progress plan step, read this instead of `loading`; it holds
+ * exactly when `stopMessage` has a turn to stop.
  */
 import { selectChatGenerating } from '@/store/chat/serverTurn';
 import useChatStore from '@/store/useChatStore';

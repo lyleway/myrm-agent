@@ -1,11 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import useChatStore from '@/store/useChatStore';
+import useWorkspaceStore from '@/store/useWorkspaceStore';
 import { GoalPlanStepsList } from '../GoalPlanStepsList';
+
+const CHAT_ID = 'chat-1';
 
 describe('GoalPlanStepsList', () => {
   beforeEach(() => {
-    useChatStore.setState({ loading: false });
+    useChatStore.setState({ chatId: CHAT_ID, loading: false, abortController: null, sessionStatuses: {} });
+    useWorkspaceStore.setState({ panes: [], activePaneId: null });
   });
 
   it('renders goal title and step descriptions', () => {
@@ -61,13 +65,29 @@ describe('GoalPlanStepsList', () => {
       return screen.getAllByTestId('goal-plan-step');
     }
 
-    it('spins the in-progress step while a turn is running', () => {
-      useChatStore.setState({ loading: true });
+    it('spins the in-progress step while this client holds the controller of a turn', () => {
+      useChatStore.setState({ loading: true, abortController: new AbortController() });
 
       const [inProgress, pending] = renderUnfinishedPlan();
 
       expect(inProgress.querySelector('svg.animate-spin')).not.toBeNull();
       expect(pending.querySelector('svg.animate-spin')).toBeNull();
+    });
+
+    it('spins the in-progress step for a turn the server runs without a controller in this client', () => {
+      useChatStore.setState({ sessionStatuses: { [CHAT_ID]: 'generating' } });
+
+      const [inProgress] = renderUnfinishedPlan();
+
+      expect(inProgress.querySelector('svg.animate-spin')).not.toBeNull();
+    });
+
+    it('keeps the in-progress step still while the page only loads the history of the chat', () => {
+      useChatStore.setState({ loading: true });
+
+      const [inProgress] = renderUnfinishedPlan();
+
+      expect(inProgress.querySelector('svg.animate-spin')).toBeNull();
     });
 
     it('keeps the in-progress step still, yet apart from a pending one, when no turn is running', () => {

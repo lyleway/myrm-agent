@@ -1,8 +1,9 @@
 """A providers save takes effect in the running process through every route that writes it.
 
-The platform dedup LLM and the memory managers that hold it are built from the providers config, and the x-live-search
-skill is enabled once an xAI provider is present. The single save and the rollback apply a stored config; the batch sync
-the settings UI saves through used to store it and leave the process on what it had built from the previous one.
+The platform dedup LLM and the memory managers that hold it are rebuilt when the config service stores the providers
+(``tests/services/config/test_service_providers_effects.py`` covers every writer); the route enables the x-live-search
+skill once an xAI provider is present. The single save, the rollback and the batch sync the settings UI saves through
+each apply the stored config exactly once.
 """
 
 from __future__ import annotations
@@ -164,4 +165,13 @@ async def test_a_providers_application_that_fails_does_not_fail_the_sync(applied
 
     assert result.success is True
     assert "providers" in result.new_versions
+    applied.enable_x_live.assert_awaited_once()
+
+
+async def test_a_providers_application_that_fails_does_not_fail_the_single_save(applied: _Applied) -> None:
+    applied.close_managers.side_effect = RuntimeError("a manager would not close")
+
+    response = client.put("/api/v1/config/providers", json={"value": _XAI, "deviceId": "device-a"})
+
+    assert response.status_code == 200
     applied.enable_x_live.assert_awaited_once()

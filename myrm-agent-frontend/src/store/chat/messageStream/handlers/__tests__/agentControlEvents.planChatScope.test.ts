@@ -84,7 +84,7 @@ const terminalEvents = [
 describe('agentControlEvents plan scope', () => {
   beforeEach(() => {
     vi.mocked(fetchWithTimeout).mockClear();
-    usePlanStore.setState({ plan: makeActivePlan(), isLoading: false });
+    usePlanStore.setState({ plan: makeActivePlan() });
     useChatStore.setState({ chatId: OPEN_CHAT });
   });
 

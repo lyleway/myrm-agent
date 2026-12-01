@@ -169,7 +169,8 @@ class _BootstrapBinding(_BootstrapClock):
                 flush=True,
             )
             return False
-        except Exception:
+        except (OSError, RuntimeError, ValueError):
+            # Advisory probe: a failed request, an unusable API base and an undecodable reply all read as "not ready".
             return False
 
     async def _wait_providers_hydrated(self, *, timeout_sec: float) -> None:

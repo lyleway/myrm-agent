@@ -20,6 +20,7 @@ from app.database.models import ConfigAuditLog, UserConfig
 from app.platform_utils import get_session_factory
 from app.schemas.config import ConfigChange, ConfigKey, ConfigRecord, ConfigSyncResponse
 from app.services.config.encryption import get_encryption_service
+from app.services.config.runtime_effects import apply_runtime_effects
 
 if TYPE_CHECKING:
     from app.services.config.encryption import ConfigEncryptionService
@@ -47,18 +48,6 @@ def _config_values_equal(a: dict[str, object], b: dict[str, object]) -> bool:
     import json
 
     return json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
-
-
-def _apply_runtime_effects(config_key: str, value: dict[str, object] | None) -> None:
-    """Make a saved (or, with None, removed) setting that governs the whole process take effect at once.
-
-    Every write path (WebUI save, batch sync, rollback, internal writers) ends in ``set`` or ``delete``, so hooking
-    here leaves no path that saves privacy settings without enforcing them.
-    """
-    if config_key == "personalSettings":
-        from app.core.security.privacy_policy_sync import sync_privacy_policy
-
-        sync_privacy_policy(value)
 
 
 def increment_version(current: str) -> str:
@@ -324,8 +313,7 @@ class ConfigService:
                 await session.refresh(existing)
 
                 logger.warning("Updated config '%s', version=%s", config_key, existing.version)
-                _apply_runtime_effects(config_key, value)
-                return _build_config_record(existing, value)
+                record = _build_config_record(existing, value)
             else:
                 new_version = create_initial_version()
                 new_config = UserConfig(
@@ -353,8 +341,11 @@ class ConfigService:
                 await session.refresh(new_config)
 
                 logger.warning("Created config '%s', version=%s", config_key, new_version)
-                _apply_runtime_effects(config_key, value)
-                return _build_config_record(new_config, value)
+                record = _build_config_record(new_config, value)
+
+        # Outside the session: the effects may close a memory manager, which must not hold a pooled connection meanwhile.
+        await apply_runtime_effects(config_key, value)
+        return record
 
     async def delete(self, config_key: str) -> bool:
         session_factory = get_session_factory()
@@ -365,11 +356,11 @@ class ConfigService:
             deleted = False
             if isinstance(result, CursorResult):
                 deleted = (result.rowcount or 0) > 0
-            if deleted:
-                logger.warning("Deleted config '%s'", config_key)
-                _apply_runtime_effects(config_key, None)
 
-            return deleted
+        if deleted:
+            logger.warning("Deleted config '%s'", config_key)
+            await apply_runtime_effects(config_key, None)
+        return deleted
 
     async def sync(
         self,

@@ -9,7 +9,11 @@ import time
 from dev_gate.contract import EvaluateIntent
 
 from cdp_chat.bootstrap.layout import _BootstrapLayout
-from cdp_chat.support import PAGE_PROBE_JS, chat_id_from_path, shpoib_parallel_shell_timeout_sec
+from cdp_chat.support import (
+    PAGE_PROBE_JS,
+    chat_id_from_path,
+    shpoib_parallel_shell_timeout_sec,
+)
 
 
 def _parallel_shpoib_shell_timeout(timeout_sec: float) -> float:
