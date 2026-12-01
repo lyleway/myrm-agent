@@ -4,7 +4,8 @@ Verifies that when an approval/clarification/tool_approval event is yielded
 during agent streaming, the streaming finally-block publishes
 'awaiting_approval' session_status via WorkspaceMultiplexer. A loop guard pause
 travels as an approval_required event too, but nothing waits on an answer, so it
-is neither filed as an approval nor announced as awaiting one.
+is neither filed as an approval nor announced as awaiting one. The turn's finalize is told the same fact as
+``parked``, so the pooled unit stays in place for the resume of the answer.
 """
 
 from __future__ import annotations
@@ -68,7 +69,7 @@ async def test_publishes_awaiting_approval_when_approval_event_yielded() -> None
         patch(
             "app.services.agent.execution_cache.finalize_agent_session",
             new_callable=AsyncMock,
-        ),
+        ) as finalize,
         patch(
             "app.services.approvals.registry.ApprovalRegistry.create_approval",
             new_callable=AsyncMock,
@@ -83,6 +84,7 @@ async def test_publishes_awaiting_approval_when_approval_event_yielded() -> None
 
     assert len(events) >= 1
     mock_multiplexer.publish_session_status.assert_called_with("chat-attention-test", "awaiting_approval", "general")
+    assert finalize.await_args.kwargs["parked"] is True
 
 
 @pytest.mark.asyncio
@@ -114,7 +116,7 @@ async def test_no_awaiting_approval_when_no_approval_event() -> None:
         patch(
             "app.services.agent.execution_cache.finalize_agent_session",
             new_callable=AsyncMock,
-        ),
+        ) as finalize,
     ):
         mock_gateway = MagicMock()
         mock_gateway.execute_stream = _fake_execute_stream
@@ -124,6 +126,7 @@ async def test_no_awaiting_approval_when_no_approval_event() -> None:
 
     assert len(events) >= 1
     mock_multiplexer.publish_session_status.assert_not_called()
+    assert finalize.await_args.kwargs["parked"] is False
 
 
 @pytest.mark.asyncio
@@ -158,7 +161,7 @@ async def test_publishes_awaiting_approval_for_clarification_event() -> None:
         patch(
             "app.services.agent.execution_cache.finalize_agent_session",
             new_callable=AsyncMock,
-        ),
+        ) as finalize,
     ):
         mock_gateway = MagicMock()
         mock_gateway.execute_stream = _fake_execute_stream
@@ -168,6 +171,7 @@ async def test_publishes_awaiting_approval_for_clarification_event() -> None:
 
     assert len(events) >= 1
     mock_multiplexer.publish_session_status.assert_called_with("chat-attention-test", "awaiting_approval", "general")
+    assert finalize.await_args.kwargs["parked"] is True
 
 
 @pytest.mark.asyncio
@@ -236,7 +240,7 @@ async def test_a_loop_guard_pause_is_not_filed_as_an_approval_nor_announced_as_a
         patch("app.services.budget.enforcer.reset_session_budget"),
         patch("app.services.agent.streaming.get_agent_gateway") as mock_get_gateway,
         patch("app.services.agent.streaming_support.multiplexer.WorkspaceMultiplexer", mock_multiplexer_cls),
-        patch("app.services.agent.execution_cache.finalize_agent_session", new_callable=AsyncMock),
+        patch("app.services.agent.execution_cache.finalize_agent_session", new_callable=AsyncMock) as finalize,
         patch(
             "app.services.approvals.registry.ApprovalRegistry.create_approval",
             new_callable=AsyncMock,
@@ -254,3 +258,4 @@ async def test_a_loop_guard_pause_is_not_filed_as_an_approval_nor_announced_as_a
     assert "approval_id" not in pause_data
     create_approval.assert_not_awaited()
     mock_multiplexer.publish_session_status.assert_not_called()
+    assert finalize.await_args.kwargs["parked"] is False
