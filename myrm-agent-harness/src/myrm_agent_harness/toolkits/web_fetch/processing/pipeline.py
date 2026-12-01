@@ -91,18 +91,7 @@ class ContentPipeline:
     def _create_markdown_generator(self) -> MarkdownGenerator | None:
         if self._use_raw_markdown:
             return None
-        return MarkdownGenerator(
-            content_filter=ContentPruningFilter(
-                threshold=0.48,
-                metric_weights={
-                    "text_density": 0.32,
-                    "link_density": 0.25,
-                    "tag_weight": 0.33,
-                    "class_id_weight": 0.08,
-                    "text_length": 0.02,
-                },
-            ),
-        )
+        return MarkdownGenerator(content_filter=ContentPruningFilter())
 
     def _extract_raw_markdown(self, html: str, base_url: str) -> str:
         from .html_to_markdown import HTML2Markdown
