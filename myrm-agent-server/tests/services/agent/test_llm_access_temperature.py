@@ -28,7 +28,10 @@ async def _built_config(*, configured: float | None, requested: float | None, mo
         patch(_FACTORY, new=AsyncMock()) as factory,
     ):
         await get_llm_for_user(model_id=model_id, temperature=requested)
-    return factory.await_args.args[0]
+    factory.assert_awaited_once()
+    config = factory.await_args_list[0].args[0]
+    assert isinstance(config, ModelConfig)
+    return config
 
 
 @pytest.mark.asyncio

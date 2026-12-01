@@ -157,7 +157,7 @@ class TestSmartDeniedOverride:
 
     @pytest.mark.asyncio
     async def test_is_interactive_defaults_to_true(self):
-        """is_interactive defaults to True (backward compat) — DENY routes to pending."""
+        """is_interactive defaults to True — DENY routes to pending."""
 
         class FakeReviewer:
             async def review(self, command, **kwargs):
