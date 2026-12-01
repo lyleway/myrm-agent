@@ -66,11 +66,13 @@ jobs:
       # The full suite is not run here. These are the contracts no static gate can see: the shared provider remap, the
       # copy that is read through a key built at run time or through a translator the component picks itself (a wrong
       # namespace or a missing key shows the person a raw key path), the Retry button of a failure toast (a retry that
-      # re-sends the wrong request raises no error and the failed operation is never redone), and the Web Push chain
+      # re-sends the wrong request raises no error and the failed operation is never redone), the search verification
+      # (a refused key must read the same on the card and in the dialog, still save and enable, and raise no retry
+      # toast: a wrong message or a lost enable raises no error), and the Web Push chain
       # (worker display and click routing, the URL allowlist, the subscription and install hooks, the registrar), which
       # fails silently: no error, the notification just never arrives. The two directories are passed whole so a new
       # test beside them runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, Web Push chain)
+      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, search verification, Web Push chain)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -81,6 +83,15 @@ jobs:
             src/components/features/background-tasks/__tests__/BackgroundTaskRow.test.tsx
             src/lib/__tests__/api.retry.test.ts
             src/lib/__tests__/api-error-toast.test.tsx
+            src/lib/__tests__/api-error.test.ts
+            src/lib/search/__tests__/searchVerification.test.ts
+            src/services/__tests__/llm-config.searchVerify.test.ts
+            src/store/config/__tests__/searchServicePriorityChain.test.ts
+            src/components/features/settings/__tests__/SearchServiceCard.test.tsx
+            src/components/features/settings/__tests__/SearchServiceCard.verification.test.tsx
+            src/components/features/settings/__tests__/SearchServiceEditDialog.verification.test.tsx
+            src/components/features/settings/__tests__/SearchServiceEditDialog.flows.test.tsx
+            src/components/features/settings/__tests__/SearchServiceEditDialog.form.test.tsx
             src/lib/web-push
             src/hooks/pwa
             src/components/features/app-shell/__tests__/service-worker-registrar.test.tsx
