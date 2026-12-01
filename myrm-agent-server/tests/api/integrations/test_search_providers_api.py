@@ -84,7 +84,7 @@ class TestVerify:
             response = _verify_through(client, provider, KEY)
 
         assert response.status_code == 502
-        # The Settings client tells a refused key apart by this exact number (SEARCH_CREDENTIALS_REJECTED_CODE).
+        # The Settings client tells a refused key apart by this exact number (`isSearchCredentialsRejected`).
         assert response.json()["detail"]["code"] == 52004
 
     def test_a_search_that_finds_nothing_is_not_reported_as_a_rejected_key(self, client: TestClient) -> None:
@@ -100,6 +100,28 @@ class TestVerify:
 
         assert response.status_code == 200
         assert response.json()["success"] is True
+
+    @pytest.mark.parametrize(
+        ("body", "message"),
+        [
+            pytest.param({"search_service": "no-such-provider", "api_key": "k"}, "Unknown or unavailable", id="unknown_provider"),
+            pytest.param({"search_service": "tavily"}, "API key is required", id="key_missing"),
+            pytest.param({"search_service": "searxng"}, "api_base is required", id="endpoint_missing"),
+        ],
+    )
+    def test_a_request_that_lacks_what_the_provider_needs_is_refused_before_any_probe(
+        self, client: TestClient, body: dict[str, str], message: str
+    ) -> None:
+        probe = AsyncMock(return_value=ProbeVerdict.AVAILABLE)
+
+        with patch("app.api.integrations.search.probe_search_config", probe):
+            response = client.post("/api/v1/integrations/search/verify", json=body)
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert detail["code"] == BusinessCode.VALIDATION_ERROR.value
+        assert message in detail["message"]
+        probe.assert_not_awaited()
 
     def test_a_configuration_of_a_provider_closed_to_new_ones_is_still_verified(self, client: TestClient) -> None:
         probe = AsyncMock(return_value=ProbeVerdict.AVAILABLE)
