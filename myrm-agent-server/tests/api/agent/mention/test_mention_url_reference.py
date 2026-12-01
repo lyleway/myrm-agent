@@ -6,7 +6,8 @@
 
 [OUTPUT]
 - Pins the pointer fragment, the explicit error fragment of an agent without web_fetch_tool, the missing-address
-  refusal, the fragment's escaping and that building the context costs no inline budget
+  refusal, the fragment's escaping, that building the context costs no inline budget, and that an address beside a
+  file keeps both fragments and counts toward the per-message limit
 
 [POS]
 A page read while the user message is built would sit outside everything that guards web_fetch_tool (the user's network
@@ -114,3 +115,32 @@ async def test_the_fragment_costs_no_inline_budget(tmp_path: Path) -> None:
 
     assert context.total_bytes == 0
     assert len(context.parts) == 1
+
+
+async def test_an_address_beside_a_file_keeps_both_fragments_in_the_order_typed(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("Hello World")
+    file_reference = MentionReferenceRequest(type="workspace_file", path="notes.txt", label="@notes.txt")
+
+    context, warnings, _tokens = await mention._build_mention_reference_context(
+        [file_reference, _reference()], str(tmp_path), None, None, True
+    )
+
+    # The file is read into the message; the address is only pointed at, and neither fragment disturbs the other.
+    assert "Hello World" in context
+    assert "Read it with web_fetch_tool" in context
+    assert context.index('path="@notes.txt"') < context.index('path="@url:example"')
+    assert warnings == []
+
+
+async def test_addresses_count_toward_the_reference_limit_and_the_rest_are_announced(tmp_path: Path) -> None:
+    references = [_reference(f"https://example.com/{n}", f"@url:{n}") for n in range(11)]
+
+    context, warnings, _tokens = await mention._build_mention_reference_context(references, str(tmp_path), None, None, True)
+
+    assert context.count("Read it with web_fetch_tool") == 10
+    assert "These references were not read because a message carries at most 10" in context
+    assert 'path="@url:10"' not in context
+    assert "@url:10" in context
+    assert [(warning.code, dict(warning.params)) for warning in warnings] == [
+        ("reference_limit", {"limit": 10, "total": 11, "skipped": 1})
+    ]
