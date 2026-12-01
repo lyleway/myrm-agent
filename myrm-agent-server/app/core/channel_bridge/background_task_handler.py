@@ -7,11 +7,12 @@ zombie detection, and restart recovery. Maintains in-memory runtime tokens
 [INPUT]
 - app.channels.types::InboundMessage (POS: Channel message types)
 - app.channels.protocols.background_task (POS: Background task handler protocol)
+- app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_BTW, BACKGROUND_SOURCE_VOICE, INHERIT_APPROVAL_POLICY_KEY (POS: Persistent background work metadata helpers (Kanban /btw + voice spawn SSOT))
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask, TaskStatus (POS: Kanban domain types)
 
 [OUTPUT]
-- ChannelBackgroundTaskHandler: BackgroundTaskHandler protocol implementation for channel background tasks
+- ChannelBackgroundTaskHandler: BackgroundTaskHandler protocol implementation for channel background tasks; a spawn can mark its task to be judged under the user's saved approval policy
 
 [POS]
 Business-layer adapter connecting /background (/btw /bg) slash commands to the
@@ -37,6 +38,7 @@ from app.channels.types import InboundMessage
 from app.core.channel_bridge.persistent_background import (
     BACKGROUND_SOURCE_BTW,
     BACKGROUND_SOURCE_VOICE,
+    INHERIT_APPROVAL_POLICY_KEY,
 )
 
 logger = logging.getLogger(__name__)
@@ -103,8 +105,13 @@ class ChannelBackgroundTaskHandler:
         *,
         background_source: str = BACKGROUND_SOURCE_BTW,
         agent_id: str | None = None,
+        inherit_approval_policy: bool = False,
     ) -> str:
-        """Spawn a new background task as a persistent KanbanTask."""
+        """Spawn a new background task as a persistent KanbanTask.
+
+        A task runs approval-free by default, as nobody is there to answer an approval. ``inherit_approval_policy`` is for
+        work handed over from a live conversation: the task is judged under the user's saved policy, as that conversation was.
+        """
         from myrm_agent_harness.toolkits.kanban.types import (
             KANBAN_SOURCE_CHAT_METADATA_KEY,
             TaskPriority,
@@ -146,6 +153,8 @@ class ChannelBackgroundTaskHandler:
         task.metadata["thread_id"] = msg.thread_id
         if chat_id and background_source == BACKGROUND_SOURCE_VOICE:
             task.metadata[KANBAN_SOURCE_CHAT_METADATA_KEY] = chat_id
+        if inherit_approval_policy:
+            task.metadata[INHERIT_APPROVAL_POLICY_KEY] = True
         meta = msg.metadata or {}
         task.metadata["locale"] = meta.get("locale") or meta.get("platform_locale") or "en"
         await svc.store.save_task(task)
