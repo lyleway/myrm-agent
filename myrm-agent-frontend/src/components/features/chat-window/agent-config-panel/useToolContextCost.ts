@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 import { toast } from '@/hooks/shared/useToast';
 import { getApiUrl } from '@/lib/api';
@@ -8,32 +8,23 @@ import type { BuiltinToolId } from '@/store/chat/types';
 import type { Skill } from '@/store/skill/types';
 import type { AgentSkillConfigMap } from '@/types/agentSkillConfig';
 
-import type { Turn1CatalogPreview } from './ActionSpaceAccuracyRadar';
+import type { ToolCost, Turn1CatalogPreview } from './ToolContextCostMeter';
 
 /** 用户停手这么久才向服务端估算：连续勾选只估算最后一次。 */
 const ESTIMATE_DEBOUNCE_MS = 500;
 
-/** 服务端还没回答时雷达显示的初值：行动空间不拥挤。 */
-const NO_ESTIMATE = {
-  accuracyLevel: 100,
-  actionSpaceScore: 0,
-  maxSafeScore: 1500,
-  isNoiseHigh: false,
-  isNoiseCritical: false,
-};
+/** 服务端还没回答时的初值：没有任何可计量的工具。 */
+const NO_COST: { toolCosts: ToolCost[]; mcpServerCount: number } = { toolCosts: [], mcpServerCount: 0 };
 
-interface EstimateResponse {
+interface CostResponse {
   data?: {
-    accuracy_level: number;
-    ascs_score: number;
-    max_safe_score: number;
-    is_high: boolean;
-    is_critical: boolean;
+    tool_costs?: unknown;
+    mcp_server_count?: unknown;
     catalog_preview?: unknown;
   };
 }
 
-interface ActionSpaceRadarOptions {
+interface ToolContextCostOptions {
   /** 当前卡片不展示估算时不向服务端请求。 */
   estimate: boolean;
   enabledSkills: Skill[];
@@ -44,7 +35,15 @@ interface ActionSpaceRadarOptions {
   onRefreshSkills?: () => Promise<void>;
 }
 
-/** 服务端的目录预览缺任何一项都不展示，避免雷达渲染半截数据。 */
+function isToolCost(value: unknown): value is ToolCost {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const cost = value as Record<string, unknown>;
+  return typeof cost.id === 'string' && typeof cost.tokens === 'number';
+}
+
+/** 服务端的目录预览缺任何一项都不展示，避免面板渲染半截数据。 */
 function isCatalogPreview(value: unknown): value is Turn1CatalogPreview {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -60,11 +59,12 @@ function isCatalogPreview(value: unknown): value is Turn1CatalogPreview {
 }
 
 /**
- * 行动空间雷达：向服务端估算草稿的行动空间拥挤度，并清理已过期的核心技能。
+ * 工具上下文占用：向服务端询问草稿的内置工具与技能目录每轮占多少 token，并清理已过期的核心技能。
  *
  * 估算以请求体为标识：草稿内容不变就不重新请求，较早发出的请求在草稿变化后被中止，它的迟到应答不会覆盖新结果。
+ * 工具描述随界面语言而异，所以语言也是请求体的一部分。
  */
-export function useActionSpaceRadar({
+export function useToolContextCost({
   estimate,
   enabledSkills,
   skillIds,
@@ -72,9 +72,10 @@ export function useActionSpaceRadar({
   mcpNames,
   builtinTools,
   onRefreshSkills,
-}: ActionSpaceRadarOptions) {
+}: ToolContextCostOptions) {
   const tPanel = useTranslations('agent.configPanel');
-  const [estimateResult, setEstimateResult] = useState(NO_ESTIMATE);
+  const locale = useLocale();
+  const [cost, setCost] = useState(NO_COST);
   const [catalogPreview, setCatalogPreview] = useState<Turn1CatalogPreview | null>(null);
   const [answeredBody, setAnsweredBody] = useState<string | null>(null);
   const [isSmartPruning, setIsSmartPruning] = useState(false);
@@ -86,8 +87,9 @@ export function useActionSpaceRadar({
         skill_configs: skillConfigs,
         mcp_servers: mcpNames,
         enabled_builtin_tools: builtinTools,
+        locale,
       }),
-    [skillIds, skillConfigs, mcpNames, builtinTools],
+    [skillIds, skillConfigs, mcpNames, builtinTools, locale],
   );
 
   useEffect(() => {
@@ -106,21 +108,18 @@ export function useActionSpaceRadar({
         if (!response.ok) {
           return;
         }
-        const resData: EstimateResponse = await response.json();
+        const resData: CostResponse = await response.json();
         if (controller.signal.aborted || !resData.data) {
           return;
         }
-        setEstimateResult({
-          accuracyLevel: resData.data.accuracy_level,
-          actionSpaceScore: resData.data.ascs_score,
-          maxSafeScore: resData.data.max_safe_score,
-          isNoiseHigh: resData.data.is_high,
-          isNoiseCritical: resData.data.is_critical,
-        });
-        setCatalogPreview(isCatalogPreview(resData.data.catalog_preview) ? resData.data.catalog_preview : null);
+        const { tool_costs: toolCosts, mcp_server_count: mcpServerCount, catalog_preview: preview } = resData.data;
+        if (Array.isArray(toolCosts) && toolCosts.every(isToolCost) && typeof mcpServerCount === 'number') {
+          setCost({ toolCosts, mcpServerCount });
+        }
+        setCatalogPreview(isCatalogPreview(preview) ? preview : null);
       } catch (error) {
         if (!controller.signal.aborted) {
-          console.error('Failed to evaluate action space', error);
+          console.error('Failed to evaluate the context cost of the draft', error);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -135,8 +134,6 @@ export function useActionSpaceRadar({
   }, [estimate, requestBody]);
 
   const isEvaluating = estimate && answeredBody !== requestBody;
-  const { actionSpaceScore, maxSafeScore } = estimateResult;
-  const noiseLevel = Math.min(100, Math.round((actionSpaceScore / maxSafeScore) * 100));
 
   const staleCoreSkills = useMemo(
     () =>
@@ -155,10 +152,10 @@ export function useActionSpaceRadar({
     }
     setIsSmartPruning(true);
     try {
-      toast({ title: tPanel('actionSpaceRadar.smartPruneRunning') });
+      toast({ title: tPanel('contextCost.smartPruneRunning') });
       const result = await runCuratorSweep();
       toast({
-        title: tPanel('actionSpaceRadar.smartPruneSuccess', {
+        title: tPanel('contextCost.smartPruneSuccess', {
           stale: result.stale_count,
           archived: result.archived_count,
         }),
@@ -168,15 +165,14 @@ export function useActionSpaceRadar({
       }
     } catch (error) {
       console.error('Curator sweep failed', error);
-      toast({ title: tPanel('actionSpaceRadar.smartPruneFailed'), variant: 'destructive' });
+      toast({ title: tPanel('contextCost.smartPruneFailed'), variant: 'destructive' });
     } finally {
       setIsSmartPruning(false);
     }
   }, [isSmartPruning, onRefreshSkills, tPanel]);
 
   return {
-    ...estimateResult,
-    noiseLevel,
+    ...cost,
     catalogPreview,
     isEvaluating,
     staleCoreSkills,

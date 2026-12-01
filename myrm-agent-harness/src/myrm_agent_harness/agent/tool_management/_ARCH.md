@@ -27,11 +27,10 @@ LLM tools: **54** (Harness 49: CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36; External 
 | __init__.py | Package | Tool management subsystem — unified tool registration, dedup, ordering, and lifecycle. | — |
 | lifecycle_manager.py | Core | Orchestrates tool lifecycle: initialize_tools() -> cleanup_tools() | ✅ |
 | registry.py | Core | Single registry for the tools one build cycle binds: accumulates them from every source, de-duplicates them by source priority and orders them by layer. ``ToolBindMode``: TURN1 (LLM Action Tools) + RUNTIME_ONLY (middleware-injected tools kept out of the Turn1 schema; none in the default stack). ``has_tool`` / ``tool_names`` answer what a run holds, whatever the source or bind mode. Built with ``no_builtin_tools`` it refuses the built-in meta tools (``ToolSource.META``) at ``register``, so every view of it is the host's whole action space. | ✅ |
-| action_space.py | Core | ActionSpaceProfiler: 动作空间量化引擎，计算工具 Schema 复杂度 (ASCS)。 | ✅ |
 | tool_layers.py | Core | Tool layer priority registry + **Tool loading dual-track SSOT** (CORE/HIGH_PRIORITY/EXTENDED/EXTERNAL). HIGH_PRIORITY layer sorts with stable rank (search -> memory -> skill_select); EXTENDED layer sorts alphabetically. CORE: web_fetch/bash/file_*/glob/grep — General Agent baseline, no GUI toggle. | ✅ |
 | tool_catalog.py | Core | Action Tool catalog: load conditions; layer-product CI gate (`validate_layer_product_consistency`); `product_id` derived from `TOOL_TO_GROUP` + `BUILTIN_TOOL_ID_TO_GROUP`. | ✅ |
 | env_dependency.py | Core | Action Tool 宿主/沙箱环境依赖规格清单（`TOOL_ENV_DEPENDENCY_REGISTRY`）与双向相关性探针/自检矩阵引擎。 | ✅ |
 | types.py | Config | Core types for the tool management subsystem. ``ToolSnapshot.builtin_tool_id`` maps GUI togglable products. | ✅ |
 | DEFAULT_AGENT_TOKEN_INVENTORY.md | Doc | 默认 Agent Turn1 token 清单；§4.18 控制面；P3 重测见 `scripts/measure_turn1_token_inventory.py` | — |
-| TOOL_DESIGN_STRATEGY.md | Doc | 工具设计策略完整指南 — 工具层级/核心外围/ASCS/框架vs业务边界/Token预算/设计取舍 | — |
+| TOOL_DESIGN_STRATEGY.md | Doc | 工具设计策略完整指南 — 工具层级/核心外围/上下文占用展示/框架vs业务边界/Token预算/设计取舍 | — |
 

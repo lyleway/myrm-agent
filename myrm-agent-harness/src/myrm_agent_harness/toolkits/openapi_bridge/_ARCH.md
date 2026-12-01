@@ -57,7 +57,7 @@ OpenAPIServiceConfig (user config)
 ## Design Decisions
 
 1. **Parallel to MCP, not nested**: OpenAPI Bridge is a separate toolkit alongside MCP.
-   Both produce `list[BaseTool]` consumed by the same ToolRegistry/ActionSpaceProfiler.
+   Both produce `list[BaseTool]` consumed by the same ToolRegistry.
 
 2. **Namespace isolation**: Tool names use `{service_name}_{operation_id}` pattern to
    prevent collisions when multiple OpenAPI services are configured.

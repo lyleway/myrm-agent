@@ -1201,7 +1201,7 @@
         "research_squad": "Deep Research Squad (Multi-Agent)",
         "code_audit_squad": "Code Red Team Audit (Multi-Agent)"
       },
-      "actionSpaceRadar": {
+      "contextCost": {
         "smartPruneFailed": "Smart prune failed",
         "smartPruneRunning": "Pruning action space...",
         "smartPruneSuccess": "Pruned {stale} stale, archived {archived}"
@@ -1300,17 +1300,17 @@
       "noEnabledMcp": "No enabled MCP",
       "goToSettings": "Go to Settings",
       "addMore": "Add More",
-      "actionSpaceRadar": {
-        "title": "Decision accuracy forecast",
-        "loadMeterLabel": "Action space complexity",
-        "evaluating": "Calculating...",
-        "evaluatingHint": "Connecting to the engine for action-space analysis...",
-        "statusCritical": "Accuracy crash risk: too many tools! Severe hallucination risk — clean up now.",
-        "statusHigh": "Balanced trade-off: many tools; similar capabilities may confuse the model.",
-        "statusGood": "Excellent accuracy: action space is lean; agent can call tools with minimal hallucination.",
-        "staleSkillsNotice": "Reminder: {count} dormant skill(s) are hurting accuracy.",
-        "smartPrune": "Prune dormant skills to free action space",
-        "smartPruneRunning": "Pruning action space...",
+      "contextCost": {
+        "title": "Context used per turn",
+        "evaluating": "Measuring...",
+        "evaluatingHint": "Measuring what your selections add to every turn...",
+        "tokens": "~{tokens, number} tokens",
+        "skillCatalog": "Skill catalog",
+        "mcpServers": "{count, plural, one {# MCP server: its tools are counted once it connects} other {# MCP servers: their tools are counted once they connect}}",
+        "baselineNote": "Not counted: the always-on basics (files, shell, web fetch).",
+        "staleSkillsNotice": "{count, plural, one {# dormant skill is still using context.} other {# dormant skills are still using context.}}",
+        "smartPrune": "Prune dormant skills",
+        "smartPruneRunning": "Pruning...",
         "turn1CatalogTitle": "Turn 1 skill catalog",
         "turn1CatalogSummary": "{inline} inline · {hidden} on demand · search {searchState} · ~{tokens, number} tokens",
         "turn1CatalogSearchOn": "ON",

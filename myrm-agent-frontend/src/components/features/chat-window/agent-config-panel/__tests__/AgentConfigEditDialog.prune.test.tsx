@@ -11,7 +11,7 @@ import type { CuratorRunResponse } from '@/services/skill';
 import { deferred } from '@/test-utils/deferred';
 
 import type { ConfigCardType } from '../AgentConfigCards';
-import { dialogProps, kit, resetKit, skill, skillsPanel, type DialogProps } from './editDialogKit';
+import { dialogProps, kit, resetKit, skill, type DialogProps } from './editDialogKit';
 import { installFakeServer } from './editDialogRequests';
 
 const { stableT } = vi.hoisted(() => ({
@@ -34,7 +34,7 @@ vi.mock('@/services/skill', async (importOriginal) => {
     runCuratorSweep: () => shared.runCuratorSweep(),
   };
 });
-vi.mock('../ActionSpaceAccuracyRadar', async () => (await import('./editDialogKit')).radarMock());
+vi.mock('../ToolContextCostMeter', async () => (await import('./editDialogKit')).costMeterMock());
 vi.mock('../SkillsSectionPanel', async () => (await import('./editDialogKit')).skillsPanelMock());
 vi.mock('../BuiltinToolsPanel', async () => (await import('./editDialogKit')).builtinToolsPanelMock());
 vi.mock('../SubagentsPanel', async () => (await import('./editDialogKit')).subagentsPanelMock());
@@ -42,7 +42,7 @@ vi.mock('../InstructionPanel', async () => (await import('./editDialogKit')).ins
 
 import AgentConfigEditDialog from '../AgentConfigEditDialog';
 
-const radar = () => screen.getByTestId('radar');
+const costMeter = () => screen.getByTestId('cost-meter');
 
 function show(type: ConfigCardType, overrides: Partial<DialogProps> = {}) {
   return render(<AgentConfigEditDialog {...dialogProps(type, overrides)} />);
@@ -97,8 +97,7 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
       skillConfigs: { s1: { is_core: true }, s2: {}, s3: { is_core: true } },
     });
 
-    expect(radar()).toHaveAttribute('data-stale', '1');
-    expect(screen.getByTestId('skills-panel')).toHaveAttribute('data-stale', 's1');
+    expect(costMeter()).toHaveAttribute('data-stale', '1');
   });
 
   it('prunes through the curator, refreshes the skills and reports the counts', async () => {
@@ -109,22 +108,11 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
     await prune();
 
     expect(toastTitles()).toEqual([
-      'actionSpaceRadar.smartPruneRunning',
-      'actionSpaceRadar.smartPruneSuccess:{"stale":2,"archived":1}',
+      'contextCost.smartPruneRunning',
+      'contextCost.smartPruneSuccess:{"stale":2,"archived":1}',
     ]);
     expect(refresh).toHaveBeenCalledOnce();
-    expect(radar()).toHaveAttribute('data-pruning', 'false');
-  });
-
-  it('prunes when the skills panel asks for it as well', async () => {
-    kit.runCuratorSweep.mockResolvedValue(sweep);
-    show('skills');
-
-    await act(async () => {
-      skillsPanel().onSmartPrune();
-    });
-
-    expect(kit.runCuratorSweep).toHaveBeenCalledOnce();
+    expect(costMeter()).toHaveAttribute('data-pruning', 'false');
   });
 
   it('prunes just as well when there is nothing to refresh', async () => {
@@ -134,8 +122,8 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
     await prune();
 
     expect(toastTitles()).toEqual([
-      'actionSpaceRadar.smartPruneRunning',
-      'actionSpaceRadar.smartPruneSuccess:{"stale":2,"archived":1}',
+      'contextCost.smartPruneRunning',
+      'contextCost.smartPruneSuccess:{"stale":2,"archived":1}',
     ]);
   });
 
@@ -146,9 +134,9 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
 
     await prune();
 
-    expect(kit.toast).toHaveBeenLastCalledWith({ title: 'actionSpaceRadar.smartPruneFailed', variant: 'destructive' });
+    expect(kit.toast).toHaveBeenLastCalledWith({ title: 'contextCost.smartPruneFailed', variant: 'destructive' });
     expect(refresh).not.toHaveBeenCalled();
-    expect(radar()).toHaveAttribute('data-pruning', 'false');
+    expect(costMeter()).toHaveAttribute('data-pruning', 'false');
   });
 
   it('runs one prune at a time', async () => {
@@ -157,7 +145,7 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
     show('skills');
 
     fireEvent.click(screen.getByRole('button', { name: 'prune' }));
-    expect(radar()).toHaveAttribute('data-pruning', 'true');
+    expect(costMeter()).toHaveAttribute('data-pruning', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'prune' }));
     expect(kit.runCuratorSweep).toHaveBeenCalledOnce();
 
@@ -165,6 +153,6 @@ describe('AgentConfigEditDialog: stale core skills and pruning', () => {
       pending.reject(new Error('stop'));
       await pending.promise.catch(() => undefined);
     });
-    expect(radar()).toHaveAttribute('data-pruning', 'false');
+    expect(costMeter()).toHaveAttribute('data-pruning', 'false');
   });
 });

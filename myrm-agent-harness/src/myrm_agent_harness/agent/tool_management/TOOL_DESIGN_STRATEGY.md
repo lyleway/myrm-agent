@@ -1,6 +1,6 @@
 # 工具设计策略 (Tool Design Strategy)
 
-> **范围**: 工具层级体系、核心/外围技能机制、动作空间复杂度评估（ASCS）、智能剪枝、Token 预算、工具加载策略、MCP 工具处理与前端反馈  
+> **范围**: 工具层级体系、核心/外围技能机制、每轮上下文占用的实测展示、智能剪枝、Token 预算、工具加载策略、MCP 工具处理与前端反馈  
 > **作者**: MyrmAgent Team | **维护**: Agent Engineering
 
 <!-- TOOL_COUNT_BEGIN -->
@@ -15,7 +15,7 @@ LLM tools: **54** (Harness 49: CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36; External 
 
 **减少可用工具数量 = 降低认知负载 = 提高决策准确性**
 
-证据来源: [action_space.py](action_space.py), [tool_layers.py](tool_layers.py)
+证据来源: [tool_layers.py](tool_layers.py)
 
 大语言模型在面对工具选择时，与人类面对选择困难症类似：
 - 工具越多 → 动作空间越大 → 决策难度指数增长
@@ -45,8 +45,8 @@ LLM tools: **54** (Harness 49: CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36; External 
 
 新增 harness 工具前自问：**去掉 Myrm 品牌后，别的 Agent 框架是否也会需要这个模块？** 若否 → skill 或 MCP。
 
-**关键指标: ASCS (Action Space Complexity Score)**  
-科学量化工具集的认知负担，指导用户优化工具配置。
+**关键指标: 每轮上下文占用（token，实测）**  
+展示每个内置工具开关与技能目录给每一轮多带来的上下文，指导用户取舍工具配置（§四）。
 
 ---
 
@@ -223,7 +223,7 @@ class ToolLayer(IntEnum):
 
 **差异化认知负载管理**
 
-证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:241-246](myrm-agent-server/app/api/agents/agent_extras.py)（`evaluate_action_space` 逐个技能累加成本）
+证据来源: `myrm-agent-server/app/api/agents/agent_extras.py::_build_catalog_preview`（`evaluate_action_space` 的技能目录预览，与运行时同一个解析器和渲染器）
 
 ### 3.2 核心技能 (Core Skills)
 - **特征**: 常驻在模型 Prompt 中
@@ -259,73 +259,36 @@ class ToolLayer(IntEnum):
 
 **实测依据**：真实模型会话对照（两个小模型，全部外围技能）显示，加上名字清单后每个会话的检索次数显著减少，通过率没有显著差别；代价是首次提示多出名字行的 token（130 个技能约 780）。
 
-### 3.5 成本计算公式
-
-```python
-cost = ActionSpaceProfiler.BASE_TOOL_COST + (len(skill.description or "") // 50)
-if not is_core:
-    cost = int(cost * 0.5)  # 外围工具因按需加载，常驻认知负载减半
-```
-
-证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:243-245](myrm-agent-server/app/api/agents/agent_extras.py)
-
 ---
 
-## 四、动作空间复杂度评估 (ASCS)
+## 四、上下文占用展示 (Context Cost Meter)
 
-### 4.1 核心引擎: ActionSpaceProfiler
+### 4.1 展示什么
 
-证据来源: [action_space.py:20-112](action_space.py)
+Agent 配置面板展示草稿配置每一轮对话会带进上下文的 token：每个已开启的内置工具开关各占多少，加上技能目录。数字是实测，面板不评分、不下「准确度」结论：工具多少如何影响模型表现，只有 §10.2 那样逐场景的实测才能回答，面板只负责把成本摆出来。
 
-**ASCS (Action Space Complexity Score)**: 量化大模型的动作空间复杂度
+证据来源: `myrm-agent-server/app/services/agent/builtin_specs/builtin_tool_wire_cost.py`（`BUILTIN_TOOL_TOKENS`、`toggle_tool_costs`）、`myrm-agent-server/app/api/agents/agent_extras.py::evaluate_action_space`
 
-### 4.2 计算策略
+### 4.2 数字从哪来
 
-#### 4.2.1 基础成本
+| 部分 | 来源 | 说明 |
+|------|------|------|
+| 内置工具开关（15 个可开关项） | 服务端实测表 `BUILTIN_TOOL_TOKENS`：每个开关 × 描述语言（英 / 中）各一个值 | 值是该开关挂载的真实工具定义，经 `estimate_tools_schema_tokens`（与运行时预算、离线快测同一把尺）计量的结果；表由 `tests/services/agent/test_builtin_tool_wire_cost.py` 钉住，工具描述或 schema 改动后测试失败并给出新值，须重新生成 |
+| 技能目录 | 与运行时同一个解析器和渲染器得到的目录 token（`catalog_preview.catalog_tokens`） | 随所选技能与核心 / 外围配置变化 |
+| MCP 服务 | 只给个数 | 工具定义要连上服务才知道；面板写明「连接后才会计入」，不用估算值冒充 |
+| 基线（文件、命令行、网页读取） | 不展示 | 每个 Agent 都带，不随开关变化 |
 
-| 成本类型 | 数值 | 说明 |
-|---------|-----:|------|
-| BASE_TOOL_COST | 10 | 每个工具的存在都会分散 LLM 的注意力 |
-| PARAM_COST | 5 | 每个参数的复杂度 |
-| NESTING_COST | 10 | 嵌套对象的额外惩罚 |
+工具部分是查表，不连接 MCP、不访问外部服务；技能目录预览读取所选技能，与 Agent 工厂是同一套加载。
 
-#### 4.2.2 外部工具估算
+边界：成本假设开关对应的工具确实挂载（联网搜索需要配置了搜索服务；媒体类需要选定模型和凭据）；桌面控制按空凭据库计量；媒体类按参考模型计量；任务看板按编排模式计量。
 
-| 工具类型 | 估算成本 | 说明 |
-|---------|--------:|------|
-| MCP 工具 | 400 | 外部服务往往包含多个具备极深嵌套对象的工具 |
-| 内置工具 | 100 | 系统内置的 web_search, browser 等 |
+### 4.3 接口
 
-#### 4.2.3 技能工具计算
+`POST /user-agents/evaluate-action-space`：请求 `{skill_ids, skill_configs, mcp_servers, enabled_builtin_tools, locale?}`；响应 `{tool_costs: [{id, tokens}]（按 token 从大到小）, mcp_server_count, catalog_preview}`。`locale` 决定工具描述的语言，描述随界面语言变化，token 也随之变化；无法识别时按英文。
 
-```python
-# 启发式估算
-cost = BASE_TOOL_COST + (len(skill.description) // 50)
+### 4.4 不设阈值
 
-# 核心/外围差异化
-if not is_core:
-    cost = int(cost * 0.5)
-```
-
-### 4.3 准确度计算
-
-```python
-max_safe_score = 1500
-noise_level = min(100, round((total_score / max_safe_score) * 100))
-accuracy_level = 100 - noise_level
-```
-
-证据来源: [myrm-agent-server/app/api/agents/agent_extras.py:253-255](myrm-agent-server/app/api/agents/agent_extras.py)
-
-### 4.4 警告阈值
-
-阈值由服务端给出：`is_high = noise_level > 50`、`is_critical = noise_level >= 80`（`agent_extras.py:264-265`）；`noise_level` 与 `accuracy_level` 都是整数。
-
-| 等级 | 阈值 | 准确度 | 提示 |
-|------|-----:|-------:|------|
-| 绿色 ✨ | noise_level ≤ 50 | ≥ 50% | "极佳决策准确率：动作空间极度精简，Agent 能发挥最高级别的零幻觉调用" |
-| 黄色 ⚖️ | 50 < noise_level < 80 | 21-49% | "能力与准确率平衡：工具较多，部分相似功能可能导致模型混淆" |
-| 红色 ⚠️ | noise_level ≥ 80 | ≤ 20% | "准确率暴跌风险：工具过度泛滥！模型面临极严重的幻觉风险，请清理" |
+面板不画红黄绿等级：多少 token 算多取决于模型窗口与用途，没有可依据的实测分界，不编造。
 
 ---
 
@@ -333,7 +296,7 @@ accuracy_level = 100 - noise_level
 
 ### 5.1 闲置技能检测
 
-证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:141-150](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)
+证据来源: `myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useToolContextCost.ts::staleCoreSkills`
 
 **检测逻辑**:
 ```typescript
@@ -349,11 +312,11 @@ const staleCoreSkills = useMemo(
 );
 ```
 
-**判定标准**: Curator 把连续 `stale_after_days`（默认 30）天没有使用的技能标为 `lifecycle_status = 'stale'`（`CuratorConfig`，可配置）；雷达只统计其中显式配置为核心的技能，没有配置项的技能按非核心处理。
+**判定标准**: Curator 把连续 `stale_after_days`（默认 30）天没有使用的技能标为 `lifecycle_status = 'stale'`（`CuratorConfig`，可配置）；面板只统计其中显式配置为核心的技能，没有配置项的技能按非核心处理。
 
 ### 5.2 一键净化功能
 
-证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:152-175](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)、[myrm-agent-server/app/api/skills/curator.py:214-219](myrm-agent-server/app/api/skills/curator.py)
+证据来源: `myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useToolContextCost.ts::handleSmartPrune`、[myrm-agent-server/app/api/skills/curator.py:214-219](myrm-agent-server/app/api/skills/curator.py)
 
 **实际动作**: 手动触发一次 Curator 清扫（`POST /skills/curator/run`，`run_curator_sweep(force=True)`）：按 `CuratorConfig` 的阈值把长期未用的技能标为 `stale`、闲置更久的归档（默认 30 天标 `stale`、90 天归档）。创建不足 7 天、已固定、被 Agent 档案 / cron / 看板绑定的技能不动，保护开启时已安装的技能也不动。清扫不读写 `is_core`，不会把核心技能降级为外围技能。
 
@@ -447,35 +410,32 @@ def get_tool_layer(tool_name: str) -> ToolLayer:
     return _TOOL_LAYERS.get(tool_name, ToolLayer.EXTERNAL)
 ```
 
-### 8.2 高成本估算
+### 8.2 配置面板不估算 MCP 成本
 
-**MCP 工具成本 = 400 tokens**
-
-原因: 外部服务往往包含多个具备极深嵌套对象的工具，保守估算值确保准确性
+MCP 工具的定义要连上服务才知道真实 token，配置面板只数服务个数（§4.2），不用估算值冒充实测。
 
 ---
 
 ## 九、前端可视化与反馈
 
-### 9.1 实时准确度预测雷达
+### 9.1 上下文占用面板
 
-证据来源: [myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/ActionSpaceAccuracyRadar.tsx:28-157](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/ActionSpaceAccuracyRadar.tsx)、[myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts:93-135](myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/useActionSpaceRadar.ts)
+证据来源: `myrm-agent-frontend/src/components/features/chat-window/agent-config-panel/ToolContextCostMeter.tsx`、`useToolContextCost.ts`
 
-**位置**: Agent 配置编辑面板
+**位置**: Agent 配置编辑面板（指令卡除外）
 
 **功能**:
 - 实时调用后端 `/user-agents/evaluate-action-space`
-- 500ms debounce 防抖；请求体不变不重复请求，草稿变化时中止较早发出的请求
-- 动态计算准确度百分比
-- 三色进度条可视化（绿/黄/红）
-- 实时文案反馈
+- 500ms debounce 防抖；请求体（含界面语言）不变不重复请求，草稿变化时中止较早发出的请求，迟到的旧应答不会覆盖新结果
+- 合计 token，加上按占用从大到小排列的占比条与逐项明细（已开启的内置工具、技能目录）；MCP 服务只显示个数
+- 不设红黄绿阈值，不给准确度结论
 - 可选展示 Turn1 技能目录预览（内联条目数、仅列名字的条目数、被预算挤掉的核心技能数、目录 token、搜索是否挂载）
 
 ### 9.2 智能管家提醒
 
-**💡 提示**: "管家提醒：发现 X 个沉睡技能，正在拖累您的准确度！"
+**提示**: 「有 X 个沉睡技能仍在占用上下文」
 
-**一键操作**: "一键净化释放动作空间"
+**一键操作**: 「一键清理沉睡技能」
 
 ---
 
@@ -485,8 +445,8 @@ def get_tool_layer(tool_name: str) -> ToolLayer:
 
 | 维度 | MyrmAgent 的做法 |
 |------|------------------|
-| 工具选择准确性评估 | 动态科学计算（ASCS） |
-| 实时准确度预测 | 实时雷达图 + 三色警告 |
+| 每轮上下文占用 | 内置工具开关与技能目录的实测 token（服务端实测表，MCP 只计个数） |
+| 配置时即时反馈 | 调整配置即时展示占用的变化，按占比从大到小列出 |
 | 智能管家提醒 | 自动检测闲置技能 + 一键净化 |
 | 核心/外围技能分层 | 核心常驻，外围按需加载 |
 | 工具层级体系 | CORE / HIGH_PRIORITY / EXTENDED / EXTERNAL 四层 |
@@ -505,10 +465,10 @@ Myrm 没有原生的工具级延迟机制，现存只有技能级 `skill_search_
 
 SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 · CI `test_mcp_routing_two_outcomes.py`
 
-### 10.3 工程化的准确性管理
+### 10.3 工程化的成本管理
 
-- **可量化、可验证**：把「减少工具提高准确性」做成可量化的系统，而不是主观建议
-- **实时反馈闭环**：用户调整工具配置 → 实时看到准确度变化 → 引导用户优化
+- **可量化、可验证**：每个开关的成本由测试钉住的实测值给出，而不是主观估算
+- **实时反馈闭环**：用户调整工具配置 → 实时看到占用变化 → 引导用户取舍
 - **智能化推荐**：自动发现问题并提供解决方案，零学习成本
 
 ---
@@ -558,9 +518,9 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 | 文档 | 路径 | 说明 |
 |------|------|------|
 | 工具层级定义 | [tool_layers.py](tool_layers.py) | CORE/HIGH_PRIORITY/EXTENDED/EXTERNAL 四层架构 |
-| 动作空间计算 | [action_space.py](action_space.py) | ASCS 计算引擎 |
+| 占用实测表 | `myrm-agent-server/app/services/agent/builtin_specs/builtin_tool_wire_cost.py` | 每个内置工具开关 × 描述语言的实测 token |
 | Token 清单 | [DEFAULT_AGENT_TOKEN_INVENTORY.md](DEFAULT_AGENT_TOKEN_INVENTORY.md) | 完整 Token 预算明细 |
-| 前端准确度雷达 | `myrm-agent-frontend/.../agent-config-panel/ActionSpaceAccuracyRadar.tsx` | 实时准确度预测 UI |
+| 前端占用面板 | `myrm-agent-frontend/.../agent-config-panel/ToolContextCostMeter.tsx` | 上下文占用展示 UI |
 | 后端评估接口 | `myrm-agent-server/.../agent_extras.py` | `/user-agents/evaluate-action-space` |
 
 ---
@@ -581,5 +541,5 @@ SSOT：`FRAMEWORK_DESIGN_PRINCIPLES.md` §7 · `TOOL_DESIGN_STRATEGY.md` §2.5 �
 
 **文档维护**:
 - 任何工具层级调整，更新 §2
-- 任何 ASCS 公式调整，更新 §4
+- 任何内置工具描述或 schema 调整，重新生成占用实测表并更新 §4
 - 任何新的工具加载策略，更新 §7

@@ -1,6 +1,6 @@
 # Tool Management System Design
 
-> LLM 工具（Action Tool）注册、分层、去重、排序与生命周期管理 SSOT。控制 LLM 动作空间复杂度（ASCS）与 token 预算。
+> LLM 工具（Action Tool）注册、分层、去重、排序与生命周期管理 SSOT。控制 LLM 动作空间与 token 预算。
 
 ---
 
@@ -24,7 +24,7 @@ LLM tools: **54** (Harness 49: CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36; External 
 
 ## 设计目标
 
-1. **减少动作空间**：工具越少 → 决策越准（见 ASCS 指标）
+1. **减少动作空间**：工具越少 → 决策越准（每个开关的实测成本见 `TOOL_DESIGN_STRATEGY.md` §四）
 2. **四层分级**：CORE / HIGH_PRIORITY / EXTENDED / EXTERNAL — profile 可开关 HIGH_PRIORITY/EXTENDED；EXTERNAL 为框架外集成
 3. **统一注册**：替代 BaseAgent 内 scattered dedup/sort
 4. **框架 vs 业务边界**：harness 只放通用原语；SaaS 集成走 skill/MCP/server
@@ -41,8 +41,6 @@ tool_layers.py — CORE/HIGH_PRIORITY/EXTENDED/EXTERNAL SSOT
 registry.py — dedup + sort + ToolBindMode (TURN1 LLM tools; RUNTIME_ONLY middleware-injected tools, none in the default stack)
         ↓
 lifecycle_manager.py — init_tools / cleanup_tools
-        ↓
-action_space.py — ASCS _profiler
 ```
 
 ---
@@ -55,7 +53,6 @@ action_space.py — ASCS _profiler
 | `tool_catalog.py` | LLM Tool 角色/加载条件；Product ID 由 `TOOL_TO_GROUP` + `BUILTIN_TOOL_ID_TO_GROUP` 派生 |
 | `registry.py` | 去重、排序、`ToolBindMode` 三分绑定；提供 `ToolRegistry.register_external_layer_specs` 显式批量注册入口 |
 | `lifecycle_manager.py` | 工具 init/cleanup 编排 |
-| `action_space.py` | ActionSpaceProfiler / ASCS |
 | `types.py` | `ToolBindMode` + 子系统类型 |
 | `TOOL_DESIGN_STRATEGY.md` | 设计策略与取舍 |
 | `DEFAULT_AGENT_TOKEN_INVENTORY.md` | tiktoken 逐项计量 |
