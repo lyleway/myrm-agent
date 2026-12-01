@@ -37,9 +37,9 @@ def _request(body: bytes) -> GenericRequest:
 
 def _bound(*, signed_in: bool = True) -> tuple[AsyncMock, MockRouteRegistrar]:
     channel = MSTeamsChannel(app_id="test_app_id", app_password="test_app_password")
-    channel._jwt_verifier.verify = AsyncMock(return_value=signed_in)  # type: ignore[method-assign]
+    channel._jwt_verifier.verify = AsyncMock(return_value=signed_in)
     process = AsyncMock()
-    channel.handle_activity = process  # type: ignore[method-assign]
+    channel.handle_activity = process
     registrar = MockRouteRegistrar()
     channel.register_routes(registrar)
     return process, registrar

@@ -6,7 +6,6 @@ ready to be injected into the DatabaseSubagentCatalog.
 [INPUT]
 - app.ai_agents.ephemeral_agent_factory::EphemeralAgentFactory (POS: builds the SkillAgent of an in-memory blueprint subagent)
 - myrm_agent_harness.agent.sub_agents.types::SubagentConfig (POS: Subagent subsystem core type definitions. Defines all subagent-related data types, enums, and protocols.)
-- myrm_agent_harness.agent.sub_agents.budget_scaling::DEFAULT_MAX_CHILDREN_PER_AGENT (POS: the in-flight child limit of a subagent that sets none)
 
 [OUTPUT]
 - materialize_jit_configs(): Converts frontend ephemeral subagent dictionaries into validated Harness SubagentConfig objects.
@@ -18,7 +17,6 @@ Single-machine business adapter. Translates user-agent blueprint data into Harne
 import logging
 from collections.abc import Mapping, Sequence
 
-from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.types import ControlScope, MemoryIsolationPolicy, SubagentConfig
 
 from app.ai_agents.ephemeral_agent_factory import EphemeralAgentFactory
@@ -147,7 +145,6 @@ def materialize_jit_configs(
                 "model": _optional_string_field(data, "model"),
                 "tools": tools,
                 "max_turns": _int_field(data, "max_turns", 25),
-                "max_children_per_agent": _int_field(data, "max_children_per_agent", DEFAULT_MAX_CHILDREN_PER_AGENT),
                 "max_descendants_per_run": _int_field(data, "max_descendants_per_run", 20),
                 "max_batch_size": _int_field(data, "max_batch_size", 5),
                 "control_scope": control_scope,
@@ -157,6 +154,10 @@ def materialize_jit_configs(
                 "max_spawn_depth": max_spawn_depth,
                 "agent_factory": factory,
             }
+            # A blueprint that sets no child limit keeps the harness's own default, so the number lives in one place.
+            max_children = _optional_int_field(data, "max_children_per_agent")
+            if max_children is not None:
+                config_kwargs["max_children_per_agent"] = max_children
             if auto_vault is not None:
                 config_kwargs["auto_vault_threshold"] = auto_vault
 

@@ -49,9 +49,9 @@ def router_with_agent(agent: ScriptedAgent | None = None, *, record_resumes: boo
     executor = MagicMock()
     executor.execute_stream = agent.execute_stream if agent is not None else None
     router = AgentRouter(bus=bus, pairing_store=MagicMock(), agent_executor=executor)
-    router._resolve_topic = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    router._resolve_topic = AsyncMock(return_value=None)
     if record_resumes:
-        router._gate.submit = MagicMock()  # type: ignore[method-assign]
+        router._gate.submit = MagicMock()
     return router, bus
 
 
@@ -93,7 +93,7 @@ def finished_turn(requester_id: str = "u1", *, channel: str = "telegram", chat_i
     finally:
         loop.close()
     return _ActiveTask(
-        task=done,  # type: ignore[arg-type]
+        task=done,
         cancel_token=MagicMock(),
         channel=channel,
         chat_id=chat_id,

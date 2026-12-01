@@ -232,7 +232,7 @@ class TestHandleApprovalContract:
     async def test_deny_reason_a_risk_rule_holds_is_not_relayed_and_the_approval_stays_pending(self) -> None:
         host, msg = self._setup()
         service = build_service_with_rules([API_KEY_RULE])
-        service.record_hits = AsyncMock()  # type: ignore[method-assign]
+        service.record_hits = AsyncMock()
 
         with patch("app.services.risk.detection.get_detection_service", return_value=service):
             await host._handle_approval_command(msg, DenyWithReason(reason=f"use {SECRET}"))
