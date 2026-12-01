@@ -21,10 +21,12 @@ _MESSAGES = [HumanMessage(content="hi")]
 _CallPath = Callable[[KeyPoolLLM], Awaitable[object]]
 
 
-def _provider_error(status_code: int, text: str) -> Exception:
-    error = Exception(text)
-    error.status_code = status_code  # type: ignore[attr-defined]
-    return error
+class _ProviderError(Exception):
+    """A provider failure carrying the HTTP status the key pool classifies it by."""
+
+    def __init__(self, status_code: int, text: str) -> None:
+        super().__init__(text)
+        self.status_code = status_code
 
 
 def _failing_model(key: str, attempts: list[str], error: Exception) -> MagicMock:
@@ -76,7 +78,7 @@ async def test_exhausted_pool_raises_the_last_key_error(call: _CallPath) -> None
     attempts: list[str] = []
     pool = CredentialPool(keys)
     instances = {
-        key: _failing_model(key, attempts, _provider_error(429, f"Rate limit exceeded on {key}")) for key in keys
+        key: _failing_model(key, attempts, _ProviderError(429, f"Rate limit exceeded on {key}")) for key in keys
     }
     llm = KeyPoolLLM(instances=instances, pool=pool)
 
@@ -92,7 +94,7 @@ async def test_exhausted_pool_raises_the_last_key_error(call: _CallPath) -> None
 @pytest.mark.asyncio
 async def test_key_without_a_model_is_reported_instead_of_returning_nothing(call: _CallPath) -> None:
     attempts: list[str] = []
-    stray = _failing_model("stray", attempts, _provider_error(429, "Rate limit exceeded"))
+    stray = _failing_model("stray", attempts, _ProviderError(429, "Rate limit exceeded"))
     llm = KeyPoolLLM(instances={"stray": stray}, pool=CredentialPool(["orphan"]))
 
     with pytest.raises(RuntimeError, match="failed to locate a credential pool instance"):
@@ -107,7 +109,7 @@ async def test_error_no_other_key_can_fix_stops_at_the_first_key(call: _CallPath
     keys = ["k1", "k2"]
     attempts: list[str] = []
     pool = CredentialPool(keys)
-    overflow = _provider_error(400, "maximum context length exceeded")
+    overflow = _ProviderError(400, "maximum context length exceeded")
     llm = KeyPoolLLM(instances={key: _failing_model(key, attempts, overflow) for key in keys}, pool=pool)
 
     with pytest.raises(Exception, match="maximum context length"):
@@ -120,7 +122,7 @@ async def test_error_no_other_key_can_fix_stops_at_the_first_key(call: _CallPath
 def test_pool_state_is_visible_and_recoverable_through_the_model() -> None:
     keys = ["k1", "k2"]
     pool = CredentialPool(keys)
-    instances = {key: _failing_model(key, [], _provider_error(429, "Rate limit exceeded")) for key in keys}
+    instances = {key: _failing_model(key, [], _ProviderError(429, "Rate limit exceeded")) for key in keys}
     llm = KeyPoolLLM(instances=instances, pool=pool)
 
     assert llm.pool is pool

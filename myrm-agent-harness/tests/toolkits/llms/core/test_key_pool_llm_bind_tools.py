@@ -30,6 +30,12 @@ def probe(query: str) -> str:
     return query
 
 
+class _RateLimitError(Exception):
+    """The provider's HTTP 429, carrying the status the key pool rotates on."""
+
+    status_code = 429
+
+
 class _ProviderDouble(LLMTransport):
     """Records every provider request; keys in ``rate_limited`` answer HTTP 429."""
 
@@ -49,9 +55,7 @@ class _ProviderDouble(LLMTransport):
             }
         )
         if key in self._rate_limited:
-            error = Exception("Rate limit exceeded")
-            error.status_code = 429  # type: ignore[attr-defined]
-            raise error
+            raise _RateLimitError("Rate limit exceeded")
         if params.get("stream"):
             return self._stream()
         return {

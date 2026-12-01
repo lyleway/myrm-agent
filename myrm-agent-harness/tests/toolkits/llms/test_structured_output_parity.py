@@ -59,6 +59,12 @@ def _says(content: str, reasoning: str | None = None) -> dict[str, object]:
     return message
 
 
+class _RateLimitError(Exception):
+    """The provider's HTTP 429, carrying the status the key pool rotates on."""
+
+    status_code = 429
+
+
 class _ProviderDouble(LLMTransport):
     """Records every provider request and answers with ``answers`` in turn (the last one again and again).
 
@@ -73,9 +79,7 @@ class _ProviderDouble(LLMTransport):
     async def acompletion(self, *, messages: Messages, **params: object) -> dict[str, object]:
         self.requests.append({"messages": list(messages), **params})
         if str(params.get("api_key")) in self._rate_limited:
-            error = Exception("Rate limit exceeded")
-            error.status_code = 429  # type: ignore[attr-defined]
-            raise error
+            raise _RateLimitError("Rate limit exceeded")
         answer = self._answers[min(len(self.requests), len(self._answers)) - 1]
         return {
             "id": "chatcmpl-1",
