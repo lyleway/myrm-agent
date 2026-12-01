@@ -106,7 +106,7 @@ MCP / OpenAPI 工具溢出目前走两条路（`agent/_factory/mcp_routing.py`�
 - 阈值目前只有 11,250（单服）与 15,000（合计）两个。
 - 目前的工具暴露模型与动作空间就是上述两个结局；连接稳定性、OAuth、stdio 生命周期、重试属于实现细节，可独立演进。
 
-**门禁现状**：`tests/architecture/test_mcp_routing_two_outcomes.py`（5 个断言）跑在 `harness-test.yml` 的全量单测里；该文件未打 `architecture` marker，`harness-boundary.yml` 的 `-m "architecture and not slow"` 会把它 deselect（实测 5 deselected）。86 个架构测试文件中有 19 个处于同样状态（`-m architecture` 只收到其中 67 个文件）。
+**门禁现状**：`tests/architecture/test_mcp_routing_two_outcomes.py` 与 `test_openapi_fail_loud_gate.py` 跑在 `harness-boundary.yml` 的 `-m "architecture and not slow"` 里。`tests/conftest.py::pytest_collection_modifyitems` 按目录给 `tests/architecture` 下的所有测试打 `architecture` marker，不依赖各文件自己写 marker；`tests/architecture/test_architecture_marker.py` 断言这一点。
 
 ## 8. 已知偏离（规则已定，代码未达）
 
@@ -119,6 +119,5 @@ MCP / OpenAPI 工具溢出目前走两条路（`agent/_factory/mcp_routing.py`�
 | §6 路径规则（单一状态根入口） | 一批状态目录仍用 cwd 相对的 `.myrm/…` 默认路径：不碰主目录，但依赖工作目录。harness：子 agent checkpoint、Camoufox 指纹、动态工作流事件库回退、技能进化库（`.myrm/skills_evolution.db`）、嵌入缓存（`.myrm/embeddings.db`）、技能状态（`.myrm/skills`）；server：功能配置、任务气囊、评测数据集与报告、认证审计日志。改成状态根之前要先迁移已有 cwd 相对目录里的数据 | `agent/sub_agents/checkpoint/saver.py::_default_checkpoint_storage_path`、`toolkits/browser/pool/pool_scheduling.py::_resolve_fingerprint_dir`、`agent/dynamic_workflow/paths.py`、`agent/skills/evolution/infra/integration.py`、`backends/skills/state_manager.py`；server `app/services/features/feature_config_service.py`、`app/services/checkpoint/task_airbag_service.py`、`app/core/eval/`、`app/middleware/auth_audit.py` |
 | §5 发行状态 | `[compiled-core]` / `[compiled-core-musl]` 指向的 rc6 平台包未发布，两个 musl 项目在 PyPI 不存在，装 `[compiled-core]` 会解析失败 | PyPI 最新 0.1.0rc5；`pyproject.toml` 已 0.1.0rc6 |
 | §2 类型目标 | 无 lint / 类型门禁；mypy 2252、ruff 1331 未清 | 见 §2 实测表 |
-| §7 门禁覆盖 | MCP 双结局门禁未进入 `-m architecture` job | 见 §7 门禁现状 |
 
 维护要求：修改框架行为、阈值、发布路径或门禁时同步更新本文对应条款。新增偏离要么修掉，要么在本表登记，不允许只在代码里悄悄存在。

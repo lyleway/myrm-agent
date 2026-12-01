@@ -374,7 +374,7 @@ const staleCoreSkills = useMemo(
 |------|--------:|----------:|------|
 | 最小场景 | 8 个 | ~4,330 | CORE 8 工具（`web_fetch` + bash×2 + file×3 + glob/grep） |
 | 典型场景 | 13 个 | ~8,510 | CORE + HIGH_PRIORITY（web_search + memory×3 + skill_select） |
-| 满载场景 | 55 个 | ~17,890（粗估） | 所有层级同轮 bind；EXTENDED/EXTERNAL 为清单文档 §四 各行描述值求和（`delegate_task_tool` 只计固定部分，kanban 两组角色同时计入） |
+| 满载场景 | 54 个 | ≥ ~17,640（下限） | 所有层级同轮 bind；EXTENDED/EXTERNAL 只有清单文档 §四 各行描述值求和，不含它们的参数 schema（`delegate_task_tool` 只计固定部分，kanban 两组角色同时计入） |
 
 ### 6.2 Token 消耗构成（典型场景 · 默认 profile）
 

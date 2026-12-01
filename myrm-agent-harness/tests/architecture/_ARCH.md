@@ -50,6 +50,7 @@ CI 架构门禁：层边界、分形文档、PyPI wheel 打包不变量、tool r
 | `test_acp_names_no_deployment_mode.py` | Gate | AST：`toolkits/acp/` 下任何模块都不得读取或命名部署形态（`DEPLOY_MODE` 环境变量、`deploy_mode`、`DeployMode`：变量、属性、参数、关键字、定义、导入与字符串，docstring 与注释除外）；是否允许某个 Agent 在某个部署上运行由宿主决定，库在本机、桌面与托管沙箱里行为一致；检查扫描范围含运行时与 `auth/`（不会空扫通过）；自带扫描器正反例（不含拼出来的键） | — |
 | `test_mcp_annotations_gate.py` | Gate | AST：MCP 服务器自报的工具提示（`readOnlyHint` 等）只经 `toolkits/mcp/annotations.judge` 变成行为——并行安全位只有冲突闸门与回合台账两处读取者；除内置安全表与 `judge` 外没有任何调用点能抬高 `SafetyMetadata` 的 `is_concurrent_safe`，除内置表外没有调用点能抬高 `is_read_only` / `is_idempotent`；声明字段（`mcp_annotations`）只由转换器写、`recorded_annotations` 读；四个提示的名字（`readOnlyHint` 等及其 SDK 属性名）只出现在 `annotations.py`，其余模块不按名取用任何提示 | — |
 | `test_openapi_fail_loud_gate.py` | Gate | OpenAPI enabled 但 0 tools 须 fail-loud（`openapi_load_failed`，守卫在 `_factory/openapi_tools.py`）；预算 guard 回归；builder 只经该加载器绑定 OpenAPI 工具 | — |
+| `test_architecture_marker.py` | Gate | 本目录每个用例都带 `architecture` marker：`tests/conftest.py` 的收集钩子按目录补标（不靠文件自己写），`harness-boundary.yml` 的 `architecture and not slow` 因此不会静默跳过漏标的文件；钩子单测（目录内任意深度被标、目录外含同前缀的兄弟目录不被标）+ 会话内全量断言 | — |
 | `test_skill_tool_boundary.py` | Gate | `skill_search_tool` ↔ `skill_market_tool` description 互指 + `<BoundSkills>` 运行时 XML 不回归（单元/集成覆盖） | — |
 | `test_boundary_config.py` | Gate | boundary 配置完整性 | — |
 | `test_boundary_autofix.py` | Gate | boundary `--fix` 行为 | — |

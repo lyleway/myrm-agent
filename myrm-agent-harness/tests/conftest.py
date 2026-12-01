@@ -132,6 +132,7 @@ def _isolate_skill_content_memos() -> Iterator[None]:
 _BROWSER_TEST_ROOT = Path(__file__).resolve().parent / "toolkits" / "browser"
 _TESTS_ROOT = Path(__file__).resolve().parent
 _INTEGRATION_TEST_ROOT = _TESTS_ROOT / "integration"
+_ARCHITECTURE_TEST_ROOT = _TESTS_ROOT / "architecture"
 
 
 def _needs_browser_singleton_reset(request: pytest.FixtureRequest) -> bool:
@@ -155,6 +156,10 @@ def _needs_browser_singleton_reset(request: pytest.FixtureRequest) -> bool:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Align markers with CI/local memory-safe test selection.
 
+    Every test under ``tests/architecture`` is an architecture test. The ``harness-boundary.yml`` job selects
+    ``architecture and not slow``, so a file that forgot its own marker would be skipped by the very gate it
+    belongs to; the directory decides instead of the author.
+
     ``@pytest.mark.benchmark`` tests spawn large corpora or heavy fixtures but were
     not excluded by ``-m "not performance"``. Treat them as performance tests.
 
@@ -162,10 +167,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     when pytest-xdist is enabled to avoid N workers each launching a browser.
     """
     for item in items:
+        item_path = Path(item.path).resolve()
+        if item_path.is_relative_to(_ARCHITECTURE_TEST_ROOT):
+            item.add_marker(pytest.mark.architecture)
+
         if item.get_closest_marker("benchmark") is not None and item.get_closest_marker("performance") is None:
             item.add_marker(pytest.mark.performance)
 
-        item_path = Path(item.path).resolve()
         in_browser_tree = item_path.is_relative_to(_BROWSER_TEST_ROOT)
         in_integration_tree = item_path.is_relative_to(_INTEGRATION_TEST_ROOT)
         if not in_browser_tree and not in_integration_tree:
