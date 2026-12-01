@@ -13,7 +13,8 @@ Contract asserted:
   outside any workspace the model's file tools reach, so the turn itself is the only place the code can come from. (In an
   ordinary chat a model may search its memory instead, and a reply then proves nothing about the injection.)
 * twelve ``@wiki:`` references are all sent by the page, the server reads ten and announces the two it left out, the page shows
-  that announcement, and the model names exactly those two when asked which references the per-message limit skipped.
+  that announcement in the language it speaks (the node runs once per shipped language), and the model names exactly those two
+  when asked which references the per-message limit skipped.
 * a workspace file picked with ``@`` reaches the model without a tool round trip: the reply carries a one-off code that exists
   only in that file, the message the server stores keeps what the user typed and not the injected text, and the next turn does
   not send the reference again.
@@ -58,8 +59,9 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
     wait_e2e_provider_ready,
 )
 from tests.support.chrome_workspace_files import (  # noqa: E402
+    LOCALES,
     SeededChat,
-    locale_labels,
+    locale_label,
     open_chat_page,
     seed_chat_with_files,
 )
@@ -188,19 +190,21 @@ async def test_prior_chat_mention_is_read_into_the_turn_of_a_real_model() -> Non
 @pytest.mark.e2e_search_policy("empty")
 @pytest.mark.integration
 @pytest.mark.timeout(600)
+@pytest.mark.parametrize("locale", LOCALES)
 @pytest.mark.asyncio
-async def test_references_past_the_limit_are_announced_to_the_user_and_named_by_the_model() -> None:
-    """Twelve references: the page sends them all, the user is warned, and the model names the two the server left out."""
+async def test_references_past_the_limit_are_announced_to_the_user_and_named_by_the_model(locale: str) -> None:
+    """Twelve references: the page sends them all, warns the user in its language, and the model names the two the server left out."""
     seed = _seed_for_live_model()
     concepts = [f"ZetaNote{number:02d}" for number in range(1, _ATTACHED + 1)]
     skipped = concepts[_READ_LIMIT:]
     message = f"{' '.join(f'@wiki:{name}' for name in concepts)} {_SKIPPED_QUESTION}"
-    # The server sends a code and the numbers; the page words them in the language it speaks.
-    warnings = locale_labels(
-        "chat", "fileMention.warning.referenceLimit", limit=_READ_LIMIT, total=_ATTACHED, skipped=len(skipped)
+    # The server sends a code and the numbers; the page words them in the language it speaks, which the query selects.
+    warning = locale_label(
+        locale, "chat", "fileMention.warning.referenceLimit", limit=_READ_LIMIT, total=_ATTACHED, skipped=len(skipped)
     )
 
-    with open_mcp_page(f"{get_e2e_ui_url().rstrip('/')}{seed.composer_path}", timeout_ms=120_000) as (client, page):
+    page_url = f"{get_e2e_ui_url().rstrip('/')}{seed.composer_path}?locale={locale}"
+    with open_mcp_page(page_url, timeout_ms=120_000) as (client, page):
         composer.wait_for_composer(client, page)
         chat = McpChatSession(client, page)
         await pin_lite_model_for_e2e(chat)
@@ -211,12 +215,12 @@ async def test_references_past_the_limit_are_announced_to_the_user_and_named_by_
         composer.send_live_message(client, page, message)
 
         sent = composer.wait_for_stream_request(client, page)
-        shown = composer.wait_for_toast(client, page, *warnings, timeout_sec=_TOAST_TIMEOUT_SEC)
+        shown = composer.wait_for_toast(client, page, warning, timeout_sec=_TOAST_TIMEOUT_SEC)
         answered = composer.wait_for_live_reply(client, page, timeout_sec=_TURN_TIMEOUT_SEC)
 
     sent_concepts = composer.sent_wiki_concepts(sent)
     assert sent_concepts == concepts, f"the page must send every reference and leave the limit to the server: {sent}"
-    assert any(warning in shown for warning in warnings), shown
+    assert warning in shown, shown
 
     reply = str(answered["reply"])
     print(f"E2E_MENTION_OMITTED_REPLY: reply={reply!r} toast={shown!r}", flush=True)
