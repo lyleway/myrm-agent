@@ -553,7 +553,7 @@ const SearchServiceEditDialog = memo(
                 <IconCheck className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
                 <p className="text-sm text-green-700 dark:text-green-400 font-medium">
                   {t('validationSuccess')}
-                  {validationLatency && ` (${validationLatency}ms)`}
+                  {!!validationLatency && ` (${validationLatency}ms)`}
                 </p>
               </div>
             )}
