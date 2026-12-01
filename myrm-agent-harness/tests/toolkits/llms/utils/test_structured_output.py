@@ -1,4 +1,5 @@
-"""What a harness chat model asks for when a caller wants a structured answer, and what it accepts back.
+"""What a harness chat model asks for when a caller wants a structured answer, what it accepts back, and what it does
+when the answer comes back empty.
 
 The chain runs against a stand-in model that records the messages it was handed, so each test reads the request
 the real model would have received (JSON mode itself is covered at the transport boundary in
@@ -9,18 +10,20 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Literal, TypedDict
+from types import SimpleNamespace
+from typing import Literal, TypedDict, cast
 
 import pytest
 from langchain_core.exceptions import OutputParserException
-from langchain_core.language_models import LanguageModelInput
+from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.output_parsers import PydanticOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.runnables import Runnable, RunnableLambda
+from langchain_core.runnables import Runnable, RunnableConfig, RunnableLambda
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.toolkits.llms.utils.structured_output import (
+    model_name_of,
     structured_output_bind_kwargs,
     structured_output_chain,
 )
@@ -44,14 +47,20 @@ _CONTRACT = PydanticOutputParser(pydantic_object=Verdict).get_format_instruction
 _VALID_REPLY = json.dumps({"decision": "allow", "reason": "ok"})
 
 
+def _reasoning_only(reasoning: str) -> AIMessage:
+    return AIMessage(content="", additional_kwargs={"reasoning_content": reasoning})
+
+
 def _stand_in_model(
-    reply: str = _VALID_REPLY,
+    *replies: str | AIMessage,
 ) -> tuple[Runnable[LanguageModelInput, AIMessage], list[LanguageModelInput]]:
+    """A model that answers with ``replies`` in turn (the last one again and again) and records what it was asked."""
     received: list[LanguageModelInput] = []
+    answers = [AIMessage(content=reply) if isinstance(reply, str) else reply for reply in replies or (_VALID_REPLY,)]
 
     def answer(model_input: LanguageModelInput) -> AIMessage:
         received.append(model_input)
-        return AIMessage(content=reply)
+        return answers[min(len(received), len(answers)) - 1]
 
     return RunnableLambda(answer), received
 
@@ -181,7 +190,6 @@ class TestJsonModeBinding:
         bind_kwargs = structured_output_bind_kwargs(Verdict, skip_response_format=False)
 
         assert bind_kwargs == {
-            "_json_mode_fallback": True,
             "stream": False,
             "ls_structured_output_format": {"kwargs": {}, "schema": Verdict},
             "response_format": {"type": "json_object"},
@@ -191,3 +199,91 @@ class TestJsonModeBinding:
         bind_kwargs = structured_output_bind_kwargs(Verdict, skip_response_format=True)
 
         assert "response_format" not in bind_kwargs
+
+    @pytest.mark.parametrize(
+        ("attributes", "expected"),
+        [({"model": "gpt-4o"}, "gpt-4o"), ({"model_name": "qwen-plus"}, "qwen-plus"), ({"model": ""}, ""), ({}, "")],
+        ids=["model", "model-name", "empty", "none"],
+    )
+    def test_a_chat_model_is_named_by_the_model_it_carries(self, attributes: dict[str, str], expected: str) -> None:
+        assert model_name_of(cast(BaseChatModel, SimpleNamespace(**attributes))) == expected
+
+
+class TestEmptyAnswer:
+    @pytest.mark.parametrize("empty", ["", "  \n"], ids=["empty", "blank"])
+    async def test_an_empty_answer_is_asked_again_in_the_same_way_and_the_second_is_parsed(self, empty: str) -> None:
+        model, received = _stand_in_model(empty, _VALID_REPLY)
+
+        result = await structured_output_chain(model, Verdict, include_raw=False).ainvoke("q")
+
+        assert result == Verdict(decision="allow", reason="ok")
+        assert len(received) == 2
+        assert received[1] == received[0]
+
+    @pytest.mark.parametrize("reasoning", [_VALID_REPLY, f"```json\n{_VALID_REPLY}\n```"], ids=["plain", "fenced"])
+    async def test_reasoning_that_is_a_json_document_stands_in_without_asking_again(self, reasoning: str) -> None:
+        model, received = _stand_in_model(_reasoning_only(reasoning))
+
+        result = await structured_output_chain(model, Verdict, include_raw=False).ainvoke("q")
+
+        assert result == Verdict(decision="allow", reason="ok")
+        assert len(received) == 1
+
+    async def test_reasoning_that_is_not_a_json_document_is_not_taken_for_the_answer(self) -> None:
+        model, received = _stand_in_model(_reasoning_only("weighing it up: deny"), _VALID_REPLY)
+
+        result = await structured_output_chain(model, Verdict, include_raw=False).ainvoke("q")
+
+        assert result == Verdict(decision="allow", reason="ok")
+        assert len(received) == 2
+
+    async def test_a_second_empty_answer_is_refused_like_any_other_reply(self) -> None:
+        model, received = _stand_in_model("", "")
+
+        with pytest.raises(OutputParserException):
+            await structured_output_chain(model, Verdict, include_raw=False).ainvoke("q")
+
+        assert len(received) == 2
+
+    async def test_an_answer_is_asked_for_once(self) -> None:
+        model, received = _stand_in_model()
+
+        await structured_output_chain(model, Verdict, include_raw=False).ainvoke("q")
+
+        assert len(received) == 1
+
+    def test_a_synchronous_call_is_a_plain_ask(self) -> None:
+        model, received = _stand_in_model()
+
+        result = structured_output_chain(model, Verdict, include_raw=False).invoke("q")
+
+        assert result == Verdict(decision="allow", reason="ok")
+        assert len(received) == 1
+
+    async def test_a_schema_nothing_validates_is_settled_the_same_way(self) -> None:
+        model, received = _stand_in_model("", '{"text": "t"}')
+
+        result = await structured_output_chain(model, Summary, include_raw=False).ainvoke("q")
+
+        assert result == {"text": "t"}
+        assert len(received) == 2
+
+    async def test_include_raw_returns_the_settled_answer(self) -> None:
+        model, _ = _stand_in_model(_reasoning_only(_VALID_REPLY))
+
+        result = await structured_output_chain(model, Verdict, include_raw=True).ainvoke("q")
+
+        assert result["raw"].content == _VALID_REPLY
+        assert result["parsed"] == Verdict(decision="allow", reason="ok")
+
+    async def test_both_asks_run_under_the_callers_config(self) -> None:
+        turns: list[object] = []
+
+        def answer(model_input: LanguageModelInput, config: RunnableConfig) -> AIMessage:
+            turns.append(config["metadata"]["turn"])
+            return AIMessage(content="" if len(turns) == 1 else _VALID_REPLY)
+
+        chain = structured_output_chain(RunnableLambda(answer), Verdict, include_raw=False)
+        await chain.ainvoke("q", config={"metadata": {"turn": 7}})
+
+        assert turns == [7, 7]

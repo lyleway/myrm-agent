@@ -130,16 +130,7 @@ class TransportChatModelAsyncMixin:
         message_dicts, params = self._create_message_dicts(messages, stop)
 
         # Filter out internal LangChain parameters that shouldn't be passed to the transport
-        filtered_kwargs = {
-            k: v
-            for k, v in kwargs.items()
-            if k
-            not in (
-                "ls_structured_output_format",
-                "_json_mode_fallback",
-                "_in_fallback",
-            )
-        }
+        filtered_kwargs = {k: v for k, v in kwargs.items() if k != "ls_structured_output_format"}
 
         params = {**params, **filtered_kwargs}
         self._apply_output_budget(params)

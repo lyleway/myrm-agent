@@ -1,16 +1,15 @@
 """Edge-path coverage for TransportChatModel core generation surface.
 
-Complements the chat_model unit suites by exercising the fallback branches,
-structured-output variants, tool_choice mapping, message-mixin normalization
-edges, and converter utilities that the happy-path tests skip.
+Complements the chat_model unit suites by exercising the structured-output
+variants, tool_choice mapping, message-mixin normalization edges, and
+converter utilities that the happy-path tests skip.
 """
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
-from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel
 
@@ -57,41 +56,6 @@ class TestConvertResponseToDict:
     def test_unsupported_type_raises(self) -> None:
         with pytest.raises(ValueError, match="Unable to convert"):
             _make_model()._convert_response_to_dict(object())
-
-
-# ---------------------------------------------------------------------------
-# ainvoke fallback branches
-# ---------------------------------------------------------------------------
-
-
-class TestAinvokeFallbacks:
-    async def test_in_fallback_cleans_kwargs(self) -> None:
-        with patch.object(BaseChatModel, "ainvoke", new_callable=AsyncMock) as mock_ainvoke:
-            mock_ainvoke.return_value = AIMessage(content="ok")
-            result = await _make_model().ainvoke("hi", config=None, _in_fallback=True, temperature=0.5)
-        assert result.content == "ok"
-        mock_ainvoke.assert_awaited_once()
-        fallback_kwargs = mock_ainvoke.await_args_list[-1].kwargs
-        assert "temperature" in fallback_kwargs
-
-    async def test_json_mode_fallback_returns_reasoning_content(self) -> None:
-        reasoning = '{"answer": 42}'
-        with patch.object(BaseChatModel, "ainvoke", new_callable=AsyncMock) as mock_ainvoke:
-            mock_ainvoke.return_value = AIMessage(
-                content="",
-                additional_kwargs={"reasoning_content": reasoning},
-            )
-            result = await _make_model().ainvoke("hi", config=None, _json_mode_fallback=True)
-        assert result.content == reasoning
-
-    async def test_json_mode_fallback_retries_with_clean_kwargs(self) -> None:
-        with patch.object(BaseChatModel, "ainvoke", new_callable=AsyncMock) as mock_ainvoke:
-            mock_ainvoke.side_effect = [AIMessage(content="   "), AIMessage(content="ok")]
-            result = await _make_model().ainvoke("hi", config=None, _json_mode_fallback=True)
-        assert result.content == "ok"
-        assert mock_ainvoke.await_count == 2
-        second_kwargs = mock_ainvoke.await_args_list[-1].kwargs
-        assert second_kwargs["_in_fallback"] is True
 
 
 # ---------------------------------------------------------------------------

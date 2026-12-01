@@ -13,7 +13,6 @@
 - toolkits.llms.utils.proxy::normalize_proxy_url (POS: Egress proxy URL normalization)
 - toolkits.llms.utils.model_kwargs::clean_model_kwargs (POS: Model-parameter compatibility helpers)
 - toolkits.llms.utils.structured_output::StructuredOutputMixin (POS: ``with_structured_output``, shared with the models that wrap this one)
-- toolkits.llms.utils.json_document::is_json_document (POS: whether reasoning text is a JSON document the output parser accepts)
 
 [OUTPUT]
 - TransportChatModel: LangChain-compatible chat model aggregate root (config, bind_tools, structured_output)
@@ -32,8 +31,6 @@ with TTFT/duration stats collected on the streaming path.
 Stream only supports fully empty stream retry (mid-stream interruptions cannot be retried).
 **Metrics observability**: instance-level EmptyRetryMetrics tracks retry count, success rate, total delay;
 business layer exports via retry_metrics.to_dict() for monitoring integration.
-**Structured output**: an empty answer retries once without ``response_format``; the model's reasoning
-replaces it only when the reasoning is itself a JSON document the output parser accepts.
 **Parameter fidelity**: every parameter the framework or the caller sets reaches the provider request; the transport
 never filters by a provider capability table. Each protocol wire translates the OpenAI-shaped parameters into the
 provider's own request body, so protocol-specific rejections are handled in one place per wire.
@@ -47,17 +44,13 @@ following OpenAI's recommended priority hierarchy (system > developer > user).
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from typing import Any
 
 from langchain_core.language_models import LanguageModelInput
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
-from langchain_core.runnables import (
-    Runnable,
-    RunnableConfig,
-)
+from langchain_core.runnables import Runnable
 from langchain_core.tools import BaseTool
 from pydantic import Field, PrivateAttr, model_validator
 
@@ -81,14 +74,11 @@ from myrm_agent_harness.toolkits.llms.adapters.chat_model.sync_mixin import Tran
 from myrm_agent_harness.toolkits.llms.adapters.gateway_normalizer import drop_rejected_reasoning_params
 from myrm_agent_harness.toolkits.llms.adapters.metrics import EmptyRetryMetrics
 from myrm_agent_harness.toolkits.llms.transport import LLMTransport, get_transport
-from myrm_agent_harness.toolkits.llms.utils.json_document import is_json_document
 from myrm_agent_harness.toolkits.llms.utils.model_kwargs import (
     clean_model_kwargs as utils_clean_model_kwargs,
 )
 from myrm_agent_harness.toolkits.llms.utils.proxy import normalize_proxy_url
 from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin
-
-logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEVELOPER_ROLE_PATTERN",
@@ -293,36 +283,6 @@ class TransportChatModel(
 
     def _get_model_name(self) -> str:
         return getattr(self, "model", "") or getattr(self, "model_name", "") or ""
-
-    async def ainvoke(
-        self,
-        input: LanguageModelInput,
-        config: RunnableConfig | None = None,
-        **kwargs: Any,
-    ) -> AIMessage:
-        logger.debug(f"ainvoke kwargs keys: {list(kwargs.keys())}")
-        if "tools" in kwargs:
-            logger.debug(f"ainvoke tools count: {len(kwargs.get('tools', []))}")
-        if kwargs.get("_in_fallback", False):
-            return await super().ainvoke(input, config, **self.clean_model_kwargs(kwargs, self._get_model_name()))
-
-        result = await super().ainvoke(input, config, **kwargs)
-        if not kwargs.get("_json_mode_fallback", False):
-            return result
-
-        if result.content and (isinstance(result.content, str) and result.content.strip()):
-            return result
-
-        reasoning_content = getattr(result, "additional_kwargs", {}).get("reasoning_content")
-        if isinstance(reasoning_content, str) and is_json_document(reasoning_content):
-            return AIMessage(
-                content=reasoning_content.strip(),
-                additional_kwargs=getattr(result, "additional_kwargs", {}),
-            )
-
-        fallback_kwargs = self.clean_model_kwargs(kwargs, self._get_model_name())
-        fallback_kwargs["_in_fallback"] = True
-        return await super().ainvoke(input, config, **fallback_kwargs)
 
     def bind_tools(
         self,
