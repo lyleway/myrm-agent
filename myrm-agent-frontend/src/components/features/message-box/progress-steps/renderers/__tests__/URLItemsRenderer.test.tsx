@@ -61,4 +61,13 @@ describe('URLItemsRenderer', () => {
       expect(warn).not.toHaveBeenCalled();
     },
   );
+
+  it('renders a web address wrapped in whitespace that new URL cannot parse as plain text instead of throwing', () => {
+    const value = 'https://example.com\u3000';
+
+    renderUrls([value]);
+
+    expect(screen.getByText(value, { normalizer: (text) => text })).toBeInTheDocument();
+    expect(screen.queryByTitle('agentBrowse')).not.toBeInTheDocument();
+  });
 });
