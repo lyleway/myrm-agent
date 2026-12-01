@@ -1,4 +1,4 @@
-"""The probe MCP server behind a ``BearerGate``, seen through a fresh production connection pool.
+"""An ASGI gate in front of a real MCP server, seen through a fresh production connection pool.
 
 [INPUT]
 - auth_gate::BearerGate (POS: the gate that refuses every request whose ``Authorization`` value is not granted)
@@ -12,13 +12,15 @@
   stored token is
 - OwnedCredential: a ``MutableCredential`` that belongs to one agent and presents ``Bearer <agent>``, as that agent's
   stored secret does
-- GatedPool: gate, pool and config of one served probe, with ``presenting()`` to ask for it with another auth provider
+- GatedPool: gate, pool and config of one served server, with ``presenting()`` to ask for it with another auth provider
   and ``tool()`` / ``echo()`` to connect and fetch one of its tools
-- serve_gated: async context manager that serves the probe (or another server) and tears it and the pool down
+- serve_behind: async context manager that serves any gate (an ASGI app wrapping a real server) and tears it and the
+  pool down
+- serve_gated: ``serve_behind`` for the probe (or another server) behind a ``BearerGate``
 
 [POS]
-Harness pytest-only helper so tests of refused, refreshed and rotated credentials share one real server, one real
-pool and one way to connect, instead of each rebuilding them.
+Harness pytest-only helper so tests of refused, refreshed and rotated credentials and of forgotten sessions share one
+real server, one real pool and one way to connect, instead of each rebuilding them.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from typing import Literal
 
 from langchain_core.tools import BaseTool
 from mcp.server.mcpserver import MCPServer
+from starlette.types import ASGIApp
 
 from myrm_agent_harness.toolkits.mcp.config import MCPAuthProvider, MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
@@ -62,12 +65,12 @@ class OwnedCredential(MutableCredential):
 
 
 @dataclass(slots=True)
-class GatedPool:
-    gate: BearerGate
+class GatedPool[GateT: ASGIApp]:
+    gate: GateT
     manager: MCPConnectionManager
     config: MCPConfig
 
-    def presenting(self, provider: MCPAuthProvider) -> GatedPool:
+    def presenting(self, provider: MCPAuthProvider) -> GatedPool[GateT]:
         """The same served probe, asked for by a config that carries *provider*, as every chat builds one."""
         return replace(self, config=self.config.model_copy(update={"headers": None, "auth_provider": provider}))
 
@@ -82,28 +85,23 @@ class GatedPool:
 
 
 @asynccontextmanager
-async def serve_gated(
+async def serve_behind[GateT: ASGIApp](
+    gate: GateT,
     transport: Transport,
     *,
-    accepted: set[str | None],
+    headers: dict[str, str] | None = None,
     auth_provider: MCPAuthProvider | None = None,
-    server: MCPServer | None = None,
-) -> AsyncIterator[GatedPool]:
-    """The probe server (or *server*) behind a gate that serves *accepted* ``Authorization`` values, seen through a pool.
-
-    The pool presents what *auth_provider* gives when there is one, otherwise the fixed value ``Bearer granted``.
-    """
-    server = server if server is not None else build_probe_mcp_server()
-    gate = BearerGate(server.sse_app() if transport == "sse" else server.streamable_http_app(), accepted)
+) -> AsyncIterator[GatedPool[GateT]]:
+    """Serve *gate*, an ASGI app that wraps a real MCP server, and yield the production pool that reaches it."""
     live = await start_live_server(gate)
     manager = MCPConnectionManager()
     await manager.start()
     config = MCPConfig(
         name=GATED_SERVER_NAME,
-        description="auth probe",
+        description="gated probe",
         type=transport,
         url=f"{live.base_url}{HTTP_ENDPOINT_PATH[transport]}",
-        headers=None if auth_provider is not None else {"Authorization": _FIXED_AUTHORIZATION},
+        headers=headers,
         auth_provider=auth_provider,
         connect_timeout=5.0,
         execute_timeout=1.0,
@@ -113,3 +111,22 @@ async def serve_gated(
     finally:
         await manager.stop()
         await live.stop()
+
+
+@asynccontextmanager
+async def serve_gated(
+    transport: Transport,
+    *,
+    accepted: set[str | None],
+    auth_provider: MCPAuthProvider | None = None,
+    server: MCPServer | None = None,
+) -> AsyncIterator[GatedPool[BearerGate]]:
+    """The probe server (or *server*) behind a gate that serves *accepted* ``Authorization`` values, seen through a pool.
+
+    The pool presents what *auth_provider* gives when there is one, otherwise the fixed value ``Bearer granted``.
+    """
+    server = server if server is not None else build_probe_mcp_server()
+    gate = BearerGate(server.sse_app() if transport == "sse" else server.streamable_http_app(), accepted)
+    headers = None if auth_provider is not None else {"Authorization": _FIXED_AUTHORIZATION}
+    async with serve_behind(gate, transport, headers=headers, auth_provider=auth_provider) as served:
+        yield served
