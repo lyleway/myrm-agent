@@ -19,6 +19,10 @@ vi.mock('../ExternalAgentInstallDialog', () => ({
   default: ({ open, backend }: { open: boolean; backend: string }) =>
     open ? <div>install-dialog:{backend}</div> : null,
 }));
+vi.mock('../ExternalAgentManualInstallDialog', () => ({
+  default: ({ open, backend, command }: { open: boolean; backend: string; command: string }) =>
+    open ? <div>{`manual-install-dialog:${backend}:${command}`}</div> : null,
+}));
 vi.mock('../ExternalAgentTerminalLoginDialog', () => ({
   default: ({ open, status, account }: { open: boolean; status: ExternalAgentAuthStatus; account?: string }) =>
     open ? (
@@ -61,6 +65,26 @@ describe('ExternalAgentAuthControls', () => {
     await userEvent.click(screen.getByRole('button', { name: 'install' }));
 
     expect(screen.getByText('install-dialog:codex')).toBeInTheDocument();
+  });
+
+  it('hands the user the command to install by hand where the server cannot install the agent', async () => {
+    render(
+      <ExternalAgentAuthControls
+        status={status({
+          installed: false,
+          path: null,
+          version: null,
+          managedInstall: false,
+          installCommand: 'npm install -g @openai/codex',
+        })}
+        onChanged={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'install' }));
+
+    expect(screen.getByText('manual-install-dialog:codex:npm install -g @openai/codex')).toBeInTheDocument();
+    expect(screen.queryByText('install-dialog:codex')).not.toBeInTheDocument();
   });
 
   it('shows the logged-out badge with a login entry that opens the terminal login', async () => {

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -150,3 +150,30 @@ def test_external_agent_install_claude_mocked_no_network(client: TestClient, mon
     assert any(e.get("type") == "success" for e in events)
     messages = [e.get("message") for e in events if e.get("type") == "progress"]
     assert any("Mock: Successfully installed" in str(m) for m in messages)
+
+
+def _status_rows(client: TestClient) -> dict[str, dict[str, object]]:
+    detector = MagicMock()
+    detector.detect = AsyncMock(return_value=[])
+    with patch("myrm_agent_harness.toolkits.acp.core.backend_detector.BackendDetector", return_value=detector):
+        body = client.get("/api/v1/external-agents/auth/status").json()
+    return {row["backend"]: row for row in body["backends"]}
+
+
+def test_status_names_the_npm_command_each_agent_is_installed_with(client: TestClient) -> None:
+    rows = _status_rows(client)
+
+    assert {name: row["installCommand"] for name, row in rows.items()} == {
+        "claude": "npm install -g @anthropic-ai/claude-code",
+        "codex": "npm install -g @openai/codex",
+        "gemini": "npm install -g @google/gemini-cli",
+        "qwen": "npm install -g @qwen-code/qwen-code",
+    }
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_status_says_whether_this_host_installs_the_agents_itself(client: TestClient, supported: bool) -> None:
+    with patch("myrm_agent_harness.toolkits.acp.toolchains.managed_install_supported", return_value=supported):
+        rows = _status_rows(client)
+
+    assert {row["managedInstall"] for row in rows.values()} == {supported}
