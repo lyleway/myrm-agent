@@ -111,7 +111,7 @@ class RouterInboundMixin:
         """Hand an answer to an approval (a button click, a reaction, a typed word) to the approval handlers.
 
         A reaction never starts a turn, so one that answers no open request is dropped here. Whether the sender may
-        decide is the handlers' question (``_may_decide``): an answer they refuse is claimed all the same, so it is
+        decide is the handlers' question (``may_decide``): an answer they refuse is claimed all the same, so it is
         never read as chat text.
         """
         if msg.metadata.get("callback_prefix") == "act" and isinstance(msg.content, str) and msg.content.startswith("approval:"):

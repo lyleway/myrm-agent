@@ -271,7 +271,7 @@ Discord / Signal / Feishu / iMessage / **Mattermost** / **Matrix**）会把
 | `deny`          | 👎 / ❌ / `/deny` / `2` / `n` / 拒绝            | `{"type": "reject", "feedback": "Denied via ..."}`       |
 | `deny` + reason | `/deny <reason>`（≤280 字符）                   | `{"type": "reject", "feedback": "...", "guidance": "<reason>"}` |
 
-谁能作答由一条规则 `_may_decide` 统一裁定，文字回答（`/approve`、`1`、同意等）、emoji
+谁能作答由一条规则 `may_decide`（`routing/commands/router_commands/approval_policy.py`）统一裁定，文字回答（`/approve`、`1`、同意等）、emoji
 反应与按钮点击都走它，并且都对照聊天里正在等待的那条审批请求（`PendingApproval`）：私聊里谁发的
 都算（对话只有一个人），群聊里只有发起这次审批的成员——发送者必须有名字且与请求登记的发起者
 （`PendingApproval.message.sender_id`）一致，消息没有发送者、或审批的发起者未知，都无人可答。

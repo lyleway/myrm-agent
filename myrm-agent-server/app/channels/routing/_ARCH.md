@@ -37,7 +37,7 @@ text aliases.
 
 ### Who may answer
 
-One rule, `_may_decide(msg, asked)`, serves every way of answering — a typed word, a reaction, a
+One rule, `may_decide(msg, asked)` (`commands/router_commands/approval_policy.py`), serves every way of answering — a typed word, a reaction, a
 button click — so the three cannot disagree. It judges the answer against the chat's open request
 (`asked`, a `PendingApproval`), whose message says who asked:
 

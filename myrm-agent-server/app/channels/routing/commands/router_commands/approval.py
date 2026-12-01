@@ -5,7 +5,8 @@
 - channels.routing.router_host::RouterCommandsHost (POS: typing protocol for mixin host attributes.)
 - channels.routing.router_keys::routing_state_key (POS: channel+peer+topic state-map key format.)
 - channels.routing.inbound_risk_gate::hold_risky_inbound (POS: risk screening of a sender's text before any agent reads it.)
-- channels.routing.pending_approvals::PendingApproval, answer_resume_message (POS: one open approval request of a chat; the message that resumes the asking turn's run with a person's answer.)
+- channels.routing.pending_approvals::answer_resume_message (POS: the message that resumes the asking turn's run with a person's answer.)
+- channels.routing.commands.router_commands.approval_policy::log_refusal, may_decide (POS: who may answer a chat's open approval request.)
 - channels.types::InboundMessage, OutboundMessage (POS: channel message types.)
 - channels.i18n::get_text (POS: multi-language gateway command replies and system-generated channel messages.)
 - services.approvals.registry::ApprovalRegistry (POS: unified approval flow scheduler that persists, pushes and resolves approvals.)
@@ -16,7 +17,7 @@
 [POS]
 Router approval mixin segment. Validates reaction/button approvals and builds harness-compatible resume_value for
 LangGraph interrupt resume. A person's answer ends the chat's open request in ``_pending_approvals`` before the run
-resumes. Who may answer is decided where the answer is taken, against that open request (``_may_decide``), the same way
+resumes. Who may answer is decided where the answer is taken, against that open request (``may_decide``), the same way
 for a typed word, a reaction and a button click: in a group only the member who asked. A button click on an approval the
 chat holds no request for (one raised outside the chat, an external agent's permission request) is decided by the owner;
 one on an approval already settled is not authorised and only marks the card settled. The ends of a request without an
@@ -30,13 +31,14 @@ from typing import TYPE_CHECKING
 
 from app.channels.i18n import get_text
 from app.channels.routing.inbound_risk_gate import hold_risky_inbound
-from app.channels.routing.pending_approvals import PendingApproval, answer_resume_message
+from app.channels.routing.pending_approvals import answer_resume_message
 from app.channels.routing.router_host import RouterCommandsHost
 from app.channels.routing.router_keys import routing_state_key
 from app.channels.types import InboundMessage, OutboundMessage
 from app.services.approvals.external_agent_permission import ACTION_TYPE as EXTERNAL_AGENT_PERMISSION
 
 from ..parsers import ApprovalDecision, DenyWithReason
+from .approval_policy import log_refusal, may_decide
 
 if TYPE_CHECKING:
     from app.channels.core.bus import MessageBus
@@ -64,30 +66,6 @@ async def _reply_text(bus: MessageBus, msg: InboundMessage, chat_id: str, text_k
             thread_id=msg.thread_id,
             reply_to_id=((msg.message_id or str(msg.metadata.get("message_id", ""))) if msg.is_group else None),
         )
-    )
-
-
-def _may_decide(msg: InboundMessage, asked: PendingApproval) -> bool:
-    """Whether the sender of ``msg`` may answer the chat's open request ``asked``.
-
-    The request is the message of the turn that asked, so it says who asked. The chat counts as a group when the request
-    or the answer says so: a flag is only evidence when it says group, because a channel that cannot tell what chat an
-    event came from reports a direct chat. In a DM whoever writes decides; in a group only the member who asked. A
-    missing identity never matches: nobody qualifies when ``msg`` names no sender, or when no member is known to have
-    asked.
-    """
-    if not (asked.message.is_group or msg.is_group):
-        return True
-    return bool(msg.sender_id) and msg.sender_id == asked.message.sender_id
-
-
-def _log_refusal(msg: InboundMessage, requester_id: str | None) -> None:
-    logger.info(
-        "Approval answer refused: sender=%s requester=%s channel=%s chat=%s",
-        msg.sender_id,
-        requester_id,
-        msg.channel,
-        msg.chat_id,
     )
 
 
@@ -143,7 +121,7 @@ class RouterCommandsApprovalMixin:
         Supports both single and batch decisions; LangGraph resumes the
         interrupted graph state via ``Command(resume=resume_value)``.
 
-        The request is taken only by someone who may decide it (``_may_decide``, against the request itself): the
+        The request is taken only by someone who may decide it (``may_decide``, against the request itself): the
         answer of anyone else is dropped and the request stays open, with no reply that would show the chat an
         approval is pending. The check runs after the last ``await`` of this handler and directly before the request
         is taken, so the request judged is the request taken.
@@ -175,8 +153,8 @@ class RouterCommandsApprovalMixin:
         resume_value: dict[str, object] = {"decisions": decisions}
 
         asked = self._pending_approvals.get(session_key)
-        if asked is not None and not _may_decide(msg, asked):
-            _log_refusal(msg, asked.message.sender_id)
+        if asked is not None and not may_decide(msg, asked):
+            log_refusal(msg, asked.message.sender_id)
             return
         answered = self._pending_approvals.pop(session_key)
         if answered is None:
@@ -206,7 +184,7 @@ class RouterCommandsApprovalMixin:
              to say so and the handler exits. A held channel reply
              (``outbound_draft``) is decided by the owner alone; any other
              approval by the member whose message started the chat's open
-             request (``_may_decide``), and, when the chat holds no open
+             request (``may_decide``), and, when the chat holds no open
              request, by the owner.
           3. Resolve via ``ApprovalRegistry`` (only PENDING records; one
              settled in the meantime gets the same card edit and the handler
@@ -261,10 +239,10 @@ class RouterCommandsApprovalMixin:
             # chat, or by an external agent), and everyone who can see the card would otherwise get to decide: the
             # owner does, as for a held reply.
             if not await self._check_admin_permission(msg):
-                _log_refusal(msg, None)
+                log_refusal(msg, None)
                 return
-        elif not _may_decide(msg, asked):
-            _log_refusal(msg, asked.message.sender_id)
+        elif not may_decide(msg, asked):
+            log_refusal(msg, asked.message.sender_id)
             return
 
         # --- Resolve in DB ---
