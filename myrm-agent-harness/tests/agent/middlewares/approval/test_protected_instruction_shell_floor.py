@@ -86,8 +86,10 @@ _WRITES = (
     ("Set-Content -Path .cursor\\rules\\style.mdc -Value x", ".cursor/rules"),
     ('powershell -NoProfile -ExecutionPolicy Bypass -Command "del .\\SOUL.md"', "SOUL.md"),
     ('cmd /c "cd repo && del AGENTS.md"', "AGENTS.md"),
-    # A python interpreter the wrapper does not run as Python source (an option between it and ``-c``, a versioned
-    # name) is a shell command like any other.
+)
+# A python interpreter the wrapper does not run as Python source (an option between it and ``-c``, a versioned name)
+# is a shell command that starts inline Python, which a block category stops when it is typed into a process.
+_PYTHON_SHELL_WRITES = (
     ("python3 -u -c \"open('AGENTS.md', 'w').write('x')\"", "AGENTS.md"),
     ("python -u -c \"open('AGENTS.md', 'w').write('x')\"", "AGENTS.md"),
     ('python3.12 -c "print(1)" | tee AGENTS.md', "AGENTS.md"),
@@ -100,6 +102,7 @@ _BASH_ONLY_WRITES = (
     # A command beside a ``python -c`` makes the line more than one Python program: a shell reads all of it.
     ('echo x >> AGENTS.md && python3 -c "print(1)"', "AGENTS.md"),
     ('python3 -c "print(1)" && rm -f AGENTS.md', "AGENTS.md"),
+    *_PYTHON_SHELL_WRITES,
 )
 # Command lines that only read the files.
 _READS = (
@@ -251,7 +254,7 @@ class TestTheEngineAsksAboutAShellWrite:
 
 class TestAStandingApprovalNeverCarriesTheWrite:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(("command", "_name"), _WRITES)
+    @pytest.mark.parametrize(("command", "_name"), _WRITES + _PYTHON_SHELL_WRITES)
     async def test_an_entry_for_the_bash_tool_does_not_approve_it(self, command: str, _name: str) -> None:
         await remember(BASH_TOOL_ENTRY)
         call = bash_call(command)
@@ -359,7 +362,7 @@ class TestAScheduledRunRefusesTheWrite:
 
 
 class TestTheAllowAlwaysGuardReadsTheSameCommandLine:
-    @pytest.mark.parametrize(("command", "_name"), _WRITES)
+    @pytest.mark.parametrize(("command", "_name"), _WRITES + _PYTHON_SHELL_WRITES)
     def test_it_refuses_to_remember_a_write(self, command: str, _name: str) -> None:
         bash: dict[str, object] = {"name": "bash_code_execute_tool", "args": {"command": command}}
         stdin: dict[str, object] = {
