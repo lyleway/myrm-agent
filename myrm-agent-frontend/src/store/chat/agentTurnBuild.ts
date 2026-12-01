@@ -9,13 +9,13 @@
  *
  * [POS]
  * The server keeps the run parked at an interrupt (an approval, a browser takeover) in a pooled unit (agent, executor,
- * browser session) that it finds by chat, agent id and a fingerprint of the build configuration. It takes the chat and
- * the configuration from the resume request, and the agent id from the chat row when the row stores an agent (a stored
- * agent wins over the one the request names). A resume that leaves out what the interrupted turn was sent with lands on
- * a new unit: the browser tab the resumed action names is gone, and a tool the new agent lacks is rejected as an invalid
- * tool. The live chat state cannot stand in for the turn's request: binding the chat's agent after the turn replaces the
- * tools the user switched on, and the user can change models and settings while the turn waits. Turns on the workflow
- * lane are not kept, their resume belongs to the workflow engine.
+ * browser session) and hands that unit to the resume of the turn, whatever build the resume request names, so a resume
+ * that leaves out what the turn was sent with still finds its browser tab. The request still decides what the server
+ * re-applies to a reused unit on every turn (security policy, privacy, plan confirmation), and the live chat state cannot
+ * stand in for the turn's request: it moves on while the turn waits (the user changes models and settings, the chat's
+ * agent gets bound). So a resume repeats the turn's own build part; a tab that remembers none (a reloaded page, another
+ * tab or device) sends the live chat state's. Turns on the workflow lane are not kept, their resume belongs to the
+ * workflow engine.
  */
 
 import type { StreamRequestBody } from '@/services/chat';

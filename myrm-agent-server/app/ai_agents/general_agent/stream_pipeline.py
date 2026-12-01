@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - execute_stream_pipeline: Primary LangGraph execution loop for streamed general agent runs; starts the turn's workspace snapshot just before the agent run.
-- POOLED path: execution_cache acquire/apply + guard_turn per chat scope.
+- POOLED path: execution_cache acquire/apply + guard_turn per chat scope; a resume (``Command`` query) takes the unit its turn parked in.
 """
 
 import logging
@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
+from langgraph.types import Command
+
 from app.ai_agents.general_agent.forced_delegate import stream_forced_delegate
 from app.core.utils.delivery_provenance import (
     apply_general_agent_pipeline_banner,
@@ -25,7 +27,6 @@ from app.core.utils.delivery_provenance import (
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
-    from langgraph.types import Command
     from myrm_agent_harness.agent.goals.protocols import GoalProvider
     from myrm_agent_harness.utils.chat_utils import ChatHistoryReq
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
@@ -182,11 +183,14 @@ async def execute_stream_pipeline(
                 )
 
                 # _core_stream runs inside guard_turn(scope_key): this turn is the scope's only active one.
+                # A resume continues the turn that parked at an interrupt, so it takes that turn's unit whatever
+                # build its own request carries: the call waiting on the answer acts on that unit's browser tab.
                 unit = await get_turn_prewarm_coordinator().coalesced_acquire(
                     scope_key,
                     fingerprint,
                     build_unit,
                     holds_turn_guard=True,
+                    reuse_parked=isinstance(query, Command),
                 )
                 apply_built_unit(agent_wrapper, unit)
                 if isinstance(extra_context, dict):

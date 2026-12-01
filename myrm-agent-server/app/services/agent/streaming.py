@@ -345,6 +345,7 @@ async def _ai_agent_service_stream_inner(
             chat_id=params.chat_id,
             agent_id=params.agent_id,
             extra_context=extra_context,
+            parked=_pending_attention,
         )
         if _pending_attention and params.chat_id:
             from app.services.agent.streaming_support.multiplexer import (
