@@ -89,7 +89,7 @@ describe('cleanAgent', () => {
     expect(cleanAgent(toDraft(agent), KNOWN)).toMatchObject({ timeout: 600, maxResponseChars: 20000 });
   });
 
-  it('trims the text, drops blank arguments and replaces a mode of an older vocabulary', () => {
+  it('trims the text, drops blank arguments and replaces a mode that is not on offer', () => {
     const cleaned = cleanAgent(
       {
         ...toDraft(stored({ name: '  claude-code ', command: ' claude ', args: ['-p', '  ', ''] })),

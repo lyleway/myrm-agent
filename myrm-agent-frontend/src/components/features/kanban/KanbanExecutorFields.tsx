@@ -15,8 +15,8 @@
  * - KanbanModelOption: a model a task can be pointed at.
  *
  * [POS]
- * An external agent brings its own model and runs its own turns, so once one is chosen the worker's agent, model and goal
- * mode no longer apply and are not shown; what the agent may do without asking is offered in their place. The executor
+ * An external agent brings its own model and runs its own turns, so when one is chosen the worker's agent, model and goal
+ * mode do not apply and are not shown; what the agent may do without asking is offered in their place. The executor
  * choice appears only where there is an external agent to choose.
  */
 

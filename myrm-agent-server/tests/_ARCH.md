@@ -171,7 +171,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `services/instance_archive/test_restore_points.py` | 模块 | 恢复点：一致性快照、staging 校验、下次启动换入、拒绝更新版 schema 与被篡改快照 |
 | `services/instance_archive/test_sealed_row_shapes.py` | 模块 | 配置服务写入的各种形状（信封、裸密文、被再封一层的信封）的密钥行，在口令导出下都被携带、导入后目标密钥下恰好一层可读；真实写入器 → 重启清扫 → 导出 → 导入的完整往返 |
 | `services/instance_archive/test_schema_reconciliation.py` | 模块 | 把归档策略钉到真实 ORM schema，表/列改名（含配置审计历史表的列与看板任务的完全自主列）或新增密钥列不会悄悄使策略失效；远程备份设置与语音设置按 PORTABLE_SECRET 携带 |
-| `services/instance_archive/test_task_autonomy_scrub.py` | 模块 | 看板任务的完全自主不随归档走：导出与导入暂存两条共用 scrub 之后，每张卡回到先询问且保留它的外部 Agent 名，空值与手工构造的怪值也被改回，没有这一列的旧版本归档与没有任务表的库照常通过；暂存数出带完全自主的卡（只数恰为 `allow_all` 的）供导入报告 |
+| `services/instance_archive/test_task_autonomy_scrub.py` | 模块 | 看板任务的完全自主不随归档走：导出与导入暂存两条共用 scrub 之后，每张卡回到先询问且保留它的外部 Agent 名，空值与手工构造的怪值也被改回，不含这一列的归档与没有任务表的库照常通过；暂存数出带完全自主的卡（只数恰为 `allow_all` 的）供导入报告 |
 | `services/instance_archive/test_config_history_scrub.py` | 模块 | 配置审计历史不比主行活得久：导出与导入暂存两条共用 scrub 之后，不随主行走的配置行（PORTABLE_SECRET / HOST_BOUND）的历史行全部消失、普通配置的历史保留，明文旧值连同空闲页都不在导出文件字节里，没有审计表的库照常处理；完整往返：远程备份设置只在口令下携带、导入后重新加密到目标密钥且不带来历史 |
 | `services/config/test_backup_sync_encryption.py` | 模块 | 远程备份设置按敏感配置落盘加密；加密之前保存的明文行迁移后读回原值；审计历史里敏感键的明文旧值被封存且仍可解密，已封与非敏感的历史不动、重复运行不改任何行、不加密的模式不动历史；需要加密却没有密钥时抛带配置名的 `EncryptionError` |
 | `services/config/test_config_key_classification.py` | 单元 | 每个公开 `ConfigKey` 要么在敏感名单里、要么在测试里明列的「不含密钥」清单里，新增配置键不表态即红；清单里不能混进已封存的键；本地模型端点的密钥行既封存、又在口令归档下携带 |

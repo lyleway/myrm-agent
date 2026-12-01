@@ -165,7 +165,7 @@ PermissionVerdict (frozen dataclass)   # allowed；message 是拒绝的理由，
 - `safe`：外部 Agent 不经人同意不能改任何东西。能询问的 Agent 逐条询问，不能询问的 Agent 只能读取。
 - `allow_all`：Agent 无人值守地做事。
 
-模式名只有这两个；宿主存下来的旧词表（`ask`、`bypass`）不属于库，由业务层在读取处归为 `safe`。
+模式名只有这两个；宿主存下来的其他取值（如 `ask`、`bypass`）不属于库，由业务层在读取处归为 `safe`。
 
 **`safe` 怎么问**，按后端（`BackendCapabilities.supports_permission_requests` 声明该后端会不会问）：
 
