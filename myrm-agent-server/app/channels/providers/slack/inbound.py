@@ -2,7 +2,7 @@
 
 [INPUT]
 - channels.providers.slack.context::SlackContextMixin (POS: thread-parent cache and mention annotation)
-- channels.providers.slack.helpers (POS: signature verification, block action and media parsing)
+- channels.providers.slack.helpers (POS: signature verification, block action and media parsing, conversation kind)
 - channels.types::InboundMessage, ReplyContext (POS: channel message value types)
 
 [OUTPUT]
@@ -10,6 +10,8 @@
 
 [POS]
 Inbound half of SlackChannel. The host owns credentials, the API client and the caches; the mixin only parses events.
+A typed message, a reaction and a button click all report the kind of their conversation from its id
+(``is_group_conversation``), the one thing every payload carries.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from app.channels.types import (
 
 from .context import SlackContextMixin
 from .helpers import (
+    is_group_conversation,
     parse_block_action,
     parse_media_attachments,
     strip_mention,
@@ -117,7 +120,7 @@ class SlackInboundMixin(SlackContextMixin):
             sender_id=user,
             content=emoji,
             chat_id=channel_id,
-            is_group=True,
+            is_group=is_group_conversation(channel_id),
             mentioned=True,
             message_id=target_ts,
             metadata={"reaction": True, "target_message_id": target_ts},
@@ -134,14 +137,15 @@ class SlackInboundMixin(SlackContextMixin):
             with contextlib.suppress(ValueError, TypeError):
                 sent_at = float(message_ts)
 
+        channel_id = str(parsed["channel_id"])
         inbound = self._build_inbound(
             sender_id=str(parsed["user_id"]),
             content=str(parsed["content"]),
             sent_at=sent_at,
             sent_timezone="UTC",
-            chat_id=str(parsed["channel_id"]),
+            chat_id=channel_id,
             sender_name=(str(parsed["sender_name"]) if parsed.get("sender_name") else None),
-            is_group=True,
+            is_group=is_group_conversation(channel_id),
             mentioned=True,
             metadata=(dict(parsed["metadata"]) if isinstance(parsed["metadata"], dict) else {}),
             message_id=str(parsed["message_ts"]),
@@ -159,8 +163,7 @@ class SlackInboundMixin(SlackContextMixin):
 
         text = str(event.get("text", ""))
         channel_id = str(event.get("channel", ""))
-        channel_type = str(event.get("channel_type", ""))
-        is_group = channel_type in ("channel", "group")
+        is_group = is_group_conversation(channel_id)
         ts = str(event.get("ts", ""))
         thread_ts = event.get("thread_ts")
 
@@ -173,7 +176,7 @@ class SlackInboundMixin(SlackContextMixin):
         metadata: dict[str, object] = {
             "ts": ts,
             "thread_ts": str(thread_ts) if thread_ts else None,
-            "channel_type": channel_type,
+            "channel_type": str(event.get("channel_type", "")),
         }
 
         # Annotate mentions before stripping bot mention

@@ -51,8 +51,10 @@ group. A channel that cannot tell reports a direct chat, so the message that ans
 must not turn that group into a DM. A button click's chat kind depends on the channel: Telegram takes it from the
 chat of the message the button sits on; a Feishu card callback, which names its chat but not its kind, takes it from
 the group chats that chat's typed messages were seen in (`providers/feishu/group_chats.py`, a bounded memory; a chat it
-does not hold, never seen or evicted, counts as direct); Slack always says group; LINE reports `is_group` but is not a
-mention; Teams names no kind and counts as direct. A click reported as a group is a group message like a typed one,
+does not hold, never seen or evicted, counts as direct); Slack takes it from the conversation id (every payload carries one; only a direct message's starts with `D`, and a
+payload that names none counts as a group), the same for a typed message, a reaction and a click; a Teams card click
+reports the `isGroup` of its conversation as a typed message does; LINE reports `is_group` but is not a
+mention. A click reported as a group is a group message like a typed one,
 sharing the group's session and admission policy and, except LINE's, counting as addressing the bot (`mentioned`), so a
 request it started is a group request that another member's click cannot take. The answer is not judged against the
 chat's registry entry (`_ActiveTask.requester_id`): a delegated run asks while another member's turn can hold it.

@@ -172,13 +172,19 @@ class MSTeamsInboundMixin(BaseChannel):
         return result
 
     async def _handle_invoke(self, act: BotActivity) -> None:
-        """Handle Adaptive Card Action.Submit invoke activities."""
+        """Handle Adaptive Card Action.Submit invoke activities.
+
+        The click is on the bot's own card, so it is addressed to the bot (``mentioned``) as a mention would be, and it
+        reports the kind of its conversation like a typed message: a group admits only what mentions the bot, and the
+        click is answered under the group's rules.
+        """
         value = act.value
         if not value:
             return
 
         sender_id = act.from_user.id if act.from_user else ""
-        conv_id = act.conversation.id if act.conversation else ""
+        conversation = act.conversation
+        conv_id = conversation.id if conversation else ""
 
         if value.get("quick_reply"):
             text = str(value["quick_reply"])
@@ -191,6 +197,8 @@ class MSTeamsInboundMixin(BaseChannel):
             sender_id=sender_id,
             content=text,
             chat_id=conv_id,
+            is_group=conversation.is_group if conversation else False,
+            mentioned=True,
             message_id=act.id,
         )
         await self._emit_inbound(msg)
