@@ -203,17 +203,6 @@ async def test_http_fetcher_shutdown():
     await fetcher.shutdown()
 
 
-def test_fetch_result_has_content():
-    """测试 FetchResult.has_content 属性"""
-    long_html = "<html><body><p>" + ("This is a test paragraph with content. " * 20) + "</p></body></html>"
-    result_with_content = FetchResult(html=long_html, url="https://example.com", status_code=200)
-
-    result_no_content = FetchResult(html="<html></html>", url="https://example.com", status_code=200)
-
-    assert result_with_content.has_content is True
-    assert result_no_content.has_content is False
-
-
 def test_fetch_result_etag():
     """测试 FetchResult.etag 属性"""
     result = FetchResult(

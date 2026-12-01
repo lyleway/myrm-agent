@@ -12,15 +12,8 @@ from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetcherType
 
 
 def success_result() -> FetchResult:
-    body = (
-        "<html><body><article>"
-        "<p>Real article content here with enough text to pass has_content checks. "
-        "Additional paragraph padding to exceed the two-hundred character minimum "
-        "required by FetchResult.has_content for L1 success detection.</p>"
-        "</article></body></html>"
-    )
     return FetchResult(
-        html=body,
+        html="<html><body><article><p>Real article content here.</p></article></body></html>",
         url="https://blocked.example/article",
         status_code=200,
         fetcher_type=FetcherType.HTTP,

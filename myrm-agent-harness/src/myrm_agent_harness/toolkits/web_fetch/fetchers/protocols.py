@@ -49,14 +49,6 @@ class FetchResult:
             self.kind = PayloadKind.BINARY
 
     @property
-    def has_content(self) -> bool:
-        """Whether HTML contains substantial content (not an empty JS shell)."""
-        if not self.html or len(self.html.strip()) < 200:
-            return False
-        body_markers = ("<p", "<article", "<main", "<section", "<div class")
-        return any(m in self.html.lower() for m in body_markers)
-
-    @property
     def etag(self) -> str | None:
         """Extract ETag from headers for HTTP conditional requests."""
         return self.headers.get("etag") or self.headers.get("ETag")
