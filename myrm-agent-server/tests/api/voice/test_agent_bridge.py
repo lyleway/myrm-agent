@@ -4,7 +4,8 @@ Covers:
   - _extract_speakable_segments: sentence splitting
   - _log_turn_latency: latency logging format
   - VoiceAgentBridge: cancel_tts, _cancel_current_turn, _send_json error handling
-  - VoiceAgentBridge.handle_stt_final: turn lifecycle with mocked dependencies
+  - VoiceAgentBridge.handle_stt_final: turn lifecycle with mocked dependencies (tool-use announcement, the unterminated
+    tail is spoken, a newer turn stops the stream)
 
 Approval handling is in test_agent_bridge_approval.py; params and the fast lane in test_agent_bridge_fast_lane.py.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 from typing import AsyncIterator
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -317,3 +318,48 @@ class TestVoiceAgentBridgeHandleSttFinal:
 
         mock_handle.assert_awaited_once()
         mock_fb.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_handle_stt_final_announces_tool_use_and_speaks_the_unterminated_tail(self) -> None:
+        """A tool call is announced to the client; text still waiting for a sentence end when the stream finishes is spoken."""
+        ws = AsyncMock()
+        bridge = make_bridge(ws)
+        mock_params = MagicMock()
+
+        async def fake_stream(params: object, cancel_token: object, **kwargs: object) -> AsyncIterator[dict[str, object]]:
+            yield {"type": "tool_use", "data": {"name": "web_search"}}
+            yield {"type": "message", "data": "Done searching"}
+
+        with (
+            patch.object(bridge, "_build_agent_params", return_value=mock_params),
+            patch.object(bridge, "_tts_working_hint", new_callable=AsyncMock),
+            patch.object(bridge, "_stream_tts_segment", new_callable=AsyncMock) as mock_tts,
+            patch("app.services.agent.streaming.ai_agent_service_stream", side_effect=fake_stream),
+        ):
+            await bridge.handle_stt_final("look it up")
+
+        sent = [json.loads(call.args[0]) for call in ws.send_text.await_args_list]
+        assert [frame["tool_name"] for frame in sent if frame["type"] == "agent_tool_use"] == ["web_search"]
+        assert any(frame["type"] == "agent_response" and frame["text"] == "Done searching" and frame["done"] for frame in sent)
+        mock_tts.assert_awaited_once_with("Done searching", ANY)
+        assert bridge._transcript[1].text == "Done searching"
+
+    @pytest.mark.asyncio
+    async def test_handle_stt_final_stops_when_a_newer_turn_took_over(self) -> None:
+        """The user spoke again mid-stream: the stale answer is not spoken."""
+        bridge = make_bridge()
+        mock_params = MagicMock()
+
+        async def fake_stream(params: object, cancel_token: object, **kwargs: object) -> AsyncIterator[dict[str, object]]:
+            bridge._current_turn = "newer-turn"
+            yield {"type": "message", "data": "A stale answer."}
+
+        with (
+            patch.object(bridge, "_build_agent_params", return_value=mock_params),
+            patch.object(bridge, "_tts_working_hint", new_callable=AsyncMock),
+            patch.object(bridge, "_stream_tts_segment", new_callable=AsyncMock) as mock_tts,
+            patch("app.services.agent.streaming.ai_agent_service_stream", side_effect=fake_stream),
+        ):
+            await bridge.handle_stt_final("what is the weather")
+
+        mock_tts.assert_not_awaited()
