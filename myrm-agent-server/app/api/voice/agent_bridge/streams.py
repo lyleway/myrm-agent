@@ -5,7 +5,8 @@
 - StreamMixin
 
 [POS]
-Voice bridge mixin: fast-lane and agent-stream consumption for a voice turn.
+Voice bridge mixin: fast-lane and agent-stream consumption for a voice turn. The session state and the send, TTS and
+approval helpers it uses belong to the host bridge and are declared in the class body for the type checker.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, Can
 
 if TYPE_CHECKING:
     from app.ai_agents.agents import GeneralAgentParams
+    from app.channels.types import VoiceConfig
 
 from .common import (
     _HANDOFF_HINT_EN,
@@ -28,6 +30,20 @@ from .common import (
 
 
 class StreamMixin:
+    # Session state held by the host VoiceAgentBridge; declared with its types for the type checker.
+    _voice_config: VoiceConfig
+    _agent_id: str | None
+    _chat_id: str | None
+    _closed: bool
+    _current_turn: str | None
+
+    if TYPE_CHECKING:
+        # Provided by the host's other mixins; declared with their signatures for the type checker. They exist for the
+        # type checker only, so they can never shadow the real methods in the host's MRO.
+        async def _send_json(self, data: dict[str, object]) -> None: ...
+        async def _handle_approval_required(self, event: dict[str, object], turn_id: str) -> None: ...
+        async def _stream_tts_segment(self, text: str, turn_id: str) -> None: ...
+
     def _is_fast_lane_query(self, query: str, params: GeneralAgentParams) -> bool:
         """Classify if the query can take the Fast Lane.
 
