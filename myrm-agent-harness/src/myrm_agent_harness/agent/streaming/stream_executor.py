@@ -15,6 +15,7 @@
 - core.context_vars::source_indexer_var (POS: Foundation ContextVar registry shared by agent/ and toolkits/)
 
 [OUTPUT]
+- StreamCallbacks: the host callbacks a run strips from its checkpointed context (goal_provider, on_goal_terminal, on_loop_restart, on_goal_hold, file_content_reader), typed as the StreamContext fields they feed
 - StreamContext: execution context dataclass (optional callbacks: drain_subagent_notifications, on_loop_restart, on_goal_hold, file_content_reader for media/vision recovery)
 - StreamExecutor: streaming execution engine; binds the run's source numbering (``SourceTracker.index_for``, continuing the thread's earlier numbers) for the tools it streams
 
@@ -28,7 +29,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 
 from langchain.agents.middleware.types import AgentState
 from langchain_core.runnables.config import RunnableConfig
@@ -78,6 +79,16 @@ if TYPE_CHECKING:
 logger = get_agent_logger(__name__)
 
 STREAM_DONE = object()
+
+
+class StreamCallbacks(TypedDict, total=False):
+    """The host callbacks of a run, held back from the checkpointed context and handed to ``StreamContext``."""
+
+    goal_provider: GoalProvider
+    on_goal_terminal: Callable[[Goal, list[BaseMessage], GoalExecutionSummary], Awaitable[None]]
+    on_loop_restart: Callable[[str, Goal], Awaitable[None]]
+    on_goal_hold: Callable[[Goal, ProviderWindowHint], Awaitable[None]]
+    file_content_reader: FileContentReader
 
 
 @dataclasses.dataclass

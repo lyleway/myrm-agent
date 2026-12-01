@@ -306,6 +306,7 @@ overflow_count= 候选 - 显示（预算挤掉的候选；外围技能不算）
 1. `always` 只是优先，不保证。MCP 由 `core_generator.py` 设 `always=True`，会优先占用预算（含已配置 `skill_configs` 的智能体）；预算耗尽后剩余 MCP 和用户技能只有名字出现在 `<hidden_skill_names>` 里。
 2. 预算外技能有两种到达方式：名字已在目录里（或用户点名）→ 直接 `skill_select_tool`；能力已知、名字未知 → `skill_search_tool`。真实模型会话对照显示，有名字清单时检索往返显著减少、通过率无显著差别；代价是首次提示多出名字行的 token（130 个技能约 780）。
 3. `skill_select_tool` 的白名单和 `skill_search_tool` 的索引都来自全量 `filtered_skills`；`hidden_count` 只表示“没有完整条目”，不表示“不可选”。
+4. 续接线程的工具数组只增不减：线程里任一目录块写过 `hidden_count`（路由规则已把模型指向 `skill_search_tool`），此后每个回合与 HITL 恢复都保留该工具，即使绑定集缩到全部内联；工具数组少一个工具会让整段前缀的服务商缓存失效，保留它只多几百 token，索引仍随绑定集更新。模型绑定的是 agent graph 编译时的工具数组，所以工具的增减要重新编译 graph 才到达模型。新建对话（`append` / `replace`）重新决定。
 
 **如何被发现**：L1 完整条目 → 直接 select；`<hidden_skill_names>` 里的名字或用户点名 → 直接 select；能力已知/名字未知 → search（BM25 + jieba，MCP 工具名与 80 字符短描述也进索引）→ select。
 

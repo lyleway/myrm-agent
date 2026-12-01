@@ -8,6 +8,7 @@
 
 [OUTPUT]
 - TurnHistory: the resolved mode, the thread messages a ``continue`` turn extends, and what a ``replace`` discarded
+- read_thread_messages(): the messages of a thread's checkpoint, for a turn that continues it without resolving history
 - resolve_turn_history(): read or clear the thread according to the declared mode
 - resumed_turn_facts(): telemetry of a resume, which continues a paused thread without resolving history
 
@@ -75,6 +76,13 @@ def _thread_messages(raw: list[object]) -> tuple[BaseMessage, ...]:
     return tuple(message for message in raw if isinstance(message, BaseMessage))
 
 
+async def read_thread_messages(
+    checkpointer: BaseCheckpointSaver[str] | None, thread_id: str
+) -> tuple[BaseMessage, ...]:
+    """The messages of ``thread_id``'s checkpoint; empty when there is none or it cannot be read."""
+    return _thread_messages(await read_checkpoint_messages(checkpointer, thread_id))
+
+
 async def resolve_turn_history(
     checkpointer: BaseCheckpointSaver[str] | None,
     thread_id: str,
@@ -89,7 +97,7 @@ async def resolve_turn_history(
     if mode == "append":
         return TurnHistory(mode="append")
 
-    existing = _thread_messages(await read_checkpoint_messages(checkpointer, thread_id))
+    existing = await read_thread_messages(checkpointer, thread_id)
     if mode == "continue":
         if existing:
             return TurnHistory(mode="continue", thread_messages=existing)
@@ -116,6 +124,7 @@ def resumed_turn_facts() -> dict[str, int | str]:
 
 __all__ = [
     "TurnHistory",
+    "read_thread_messages",
     "resolve_turn_history",
     "resumed_turn_facts",
 ]

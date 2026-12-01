@@ -13,6 +13,7 @@
 - ensure_skill_catalog_in_messages(): strip + baseline on the first HumanMessage of a rebuilt history
 - first_human_index(): where a baseline or an update is written
 - last_delivered_catalog_key() / plan_catalog_update() / prepend_catalog_update(): tail delivery for a continued thread
+- thread_announced_hidden_skills(): whether the thread ever sent the model to ``skill_search_tool``
 
 [POS]
 Prompt-cache-safe skill catalog delivery. The baseline is written once, into the first
@@ -61,6 +62,7 @@ _BOUND_SKILLS_UPDATE_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 _DELIVERED_KEY_RE = re.compile(r'<bound_skills(?:_update)?\s+hash="([0-9a-f]{16}|' + EMPTY_CATALOG_KEY + r')"')
+_HIDDEN_ANNOUNCED_RE = re.compile(r'<bound_skills(?:_update)?\s+hash="[0-9a-f]{16}"\s+hidden_count="[1-9][0-9]*"')
 
 _UPDATE_NOTICE = (
     "Your bound skills changed. The list below is the current bound skills list. "
@@ -281,6 +283,22 @@ def last_delivered_catalog_key(thread_messages: Sequence[BaseMessage]) -> str:
     return EMPTY_CATALOG_KEY
 
 
+def thread_announced_hidden_skills(thread_messages: Sequence[BaseMessage]) -> bool:
+    """Whether any catalog block of the thread named skills left out of the list.
+
+    Such a block carries the routing rules that send the model to ``skill_search_tool``, so the tool array of every
+    later turn of the thread must keep the tool. The thread is the record, since a new request builds a new agent that
+    knows only what the thread says; a compaction that erased the blocks takes the record with them, and only an agent
+    that still offers the tool keeps it then.
+    """
+    return any(
+        isinstance(message, HumanMessage)
+        and isinstance(message.content, (str, list))
+        and _HIDDEN_ANNOUNCED_RE.search(_message_text(message.content)) is not None
+        for message in thread_messages
+    )
+
+
 def plan_catalog_update(
     thread_messages: Sequence[BaseMessage],
     rendered: RenderedCatalog | None,
@@ -318,4 +336,5 @@ __all__ = [
     "render_bound_skills_catalog",
     "strip_catalog_blocks",
     "strip_catalog_blocks_from_message",
+    "thread_announced_hidden_skills",
 ]

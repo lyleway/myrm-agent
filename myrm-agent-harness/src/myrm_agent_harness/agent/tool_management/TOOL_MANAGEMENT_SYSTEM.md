@@ -150,7 +150,7 @@ Only **LLM tools** (`_TOOL_LAYERS` + ToolRegistry) appear here. Orchestration si
 | `kanban_unblock` | EXTENDED | user_capability | kanban | enabled_builtin_tools: kanban |
 | `skill_manage_tool` | EXTENDED | user_capability | — | enabled_builtin_tools: skill_manage or /learn force_skill_manage (server Turn1) |
 | `skill_market_tool` | EXTENDED | user_capability | — | enabled_builtin_tools: skill_market (server ToolSetupMixin Turn1) |
-| `skill_search_tool` | EXTENDED | user_capability | — | Turn1 when searchable skills exist |
+| `skill_search_tool` | EXTENDED | user_capability | — | Turn1 when the inline skill catalog leaves bound skills out (hidden_count > 0); a thread told about it keeps it |
 | `subagent_control_tool` | EXTENDED | user_capability | — | SubagentManagementExtension + entitlements |
 | `todo_write` | EXTENDED | user_capability | planning | planning, or existing workspace todos for a top-level agent (not a delegated child) |
 | `wiki_apply_tool` | EXTENDED | user_capability | wiki | enabled_builtin_tools: wiki |

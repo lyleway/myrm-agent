@@ -15,6 +15,7 @@ from myrm_agent_harness.agent.skills.runtime.skill_catalog_delivery import (
     prepend_catalog_update,
     render_bound_skills_catalog,
     strip_catalog_blocks,
+    thread_announced_hidden_skills,
 )
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 
@@ -111,6 +112,64 @@ class TestLastDelivered:
         block = build_bound_skills_block([_skill("alpha_skill")])
 
         assert last_delivered_catalog_key([AIMessage(content=f"you sent {block}")]) == EMPTY_CATALOG_KEY
+
+
+def _naming_hidden(*, update: bool = False) -> HumanMessage:
+    rendered = RenderedCatalog.from_display([_skill("alpha_skill")], hidden_skill_names=["beta_skill"])
+    if update:
+        return HumanMessage(content=f"{build_bound_skills_update_block(rendered)}\n\nlater question")
+    return HumanMessage(
+        content=f"{build_bound_skills_block([_skill('alpha_skill')], hidden_skill_names=['beta_skill'])}\n\nfirst"
+    )
+
+
+class TestThreadAnnouncedHiddenSkills:
+    def test_a_thread_without_a_block_never_sent_the_model_to_the_search_tool(self) -> None:
+        assert not thread_announced_hidden_skills([HumanMessage(content="hi"), AIMessage(content="hello")])
+
+    def test_a_baseline_that_lists_every_skill_does_not_send_the_model_there(self) -> None:
+        assert not thread_announced_hidden_skills([_baseline(_skill("alpha_skill"))])
+
+    def test_a_baseline_that_left_skills_out_does(self) -> None:
+        assert thread_announced_hidden_skills([_naming_hidden()])
+
+    def test_an_update_that_left_skills_out_does(self) -> None:
+        thread = [_baseline(_skill("alpha_skill")), AIMessage(content="ok"), _naming_hidden(update=True)]
+
+        assert thread_announced_hidden_skills(thread)
+
+    def test_a_later_block_that_lists_everything_does_not_take_it_back(self) -> None:
+        thread = [_naming_hidden(), AIMessage(content="ok"), _update(_skill("alpha_skill"))]
+
+        assert thread_announced_hidden_skills(thread)
+
+    def test_a_block_in_multimodal_text_counts(self) -> None:
+        block = build_bound_skills_block([_skill("alpha_skill")], hidden_skill_names=["beta_skill"])
+        message = HumanMessage(
+            content=[
+                {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+                {"type": "text", "text": f"{block}\n\nwhat is this"},
+            ]
+        )
+
+        assert thread_announced_hidden_skills([message])
+
+    def test_a_block_quoted_by_the_assistant_does_not_count(self) -> None:
+        block = build_bound_skills_block([_skill("alpha_skill")], hidden_skill_names=["beta_skill"])
+
+        assert not thread_announced_hidden_skills([AIMessage(content=f"you sent {block}")])
+
+    @pytest.mark.parametrize(
+        "head",
+        [
+            '<bound_skills hash="0123456789abcdef" hidden_count="0">',
+            '<bound_skills hash="abc" hidden_count="3">',
+            '<bound_skills hash="0123456789abcdef">',
+        ],
+        ids=["zero hidden", "hash that is no catalog hash", "no hidden count"],
+    )
+    def test_a_head_the_catalog_never_writes_does_not_count(self, head: str) -> None:
+        assert not thread_announced_hidden_skills([HumanMessage(content=f"{head}\nbody\n</bound_skills>\n\nquestion")])
 
 
 class TestPlanUpdate:

@@ -203,7 +203,7 @@ class SkillAgent(
         self._task_workspace_root = task_workspace_root
         self._available_tool_names = available_tool_names
         self._available_tool_groups = available_tool_groups
-        # Fingerprint of the bound set the skill_search index was last built from (None: not synced yet).
+        # What the skill_search index was last built for: the bound set and whether the thread keeps the tool (None: not synced yet).
         self._synced_skill_fingerprint: str | None = None
 
     async def _get_cached_skills(self) -> list[SkillMetadata]:

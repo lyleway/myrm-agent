@@ -10,6 +10,7 @@ usage ledger initialization.
 - agent.skills.mcp.skill_set::McpSkillSet, mcp_skills_var (POS: the MCP skills of the run in progress, which a nested run hands back)
 - core.security.tool_registry::McpToolSafety, mcp_tool_safety_var (POS: the MCP tool safety records of the run in progress, which a nested run hands back)
 - agent.background_worker (POS: idle task scheduling)
+- agent.streaming.stream_executor::StreamCallbacks (POS: the host callbacks of a run, each typed as the StreamContext field it feeds)
 - utils.token_economics (POS: UsageLedger)
 
 [OUTPUT]
@@ -25,7 +26,7 @@ usage ledger initialization.
 - extract_query_text: Extract human-readable query string from various input types.
 - schedule_post_run_idle_tasks: Enqueue background idle tasks after a successful agent run.
 - init_usage_ledger: Attach a UsageLedger to the current request scope.
-- pop_checkpoint_incompatible_merged_context: Strip non-serializable callbacks from merged_context before LangGraph checkpoint.
+- pop_checkpoint_incompatible_merged_context: Strip non-serializable callbacks from merged_context before LangGraph checkpoint; returns them as StreamCallbacks.
 
 [POS]
 Agent runtime helper functions — round budget and graph step limit, guard resets, child-run guard isolation, query extraction, idle tasks, usage ledger, checkpoint-safe context stripping.
@@ -36,7 +37,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Coroutine, Iterator
 from contextlib import ExitStack, contextmanager
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from myrm_agent_harness.agent.security.guards.loop_guard import DEFAULT_ROUND_BUDGET
 from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet, mcp_skills_var
@@ -52,6 +53,7 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_economics.tracker import set_usage_ledger
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.agent.streaming.stream_executor import StreamCallbacks
     from myrm_agent_harness.core.security.types import SecurityConfig
 
 logger = get_agent_logger(__name__)
@@ -377,10 +379,14 @@ _CHECKPOINT_INCOMPATIBLE_CONTEXT_KEYS: tuple[str, ...] = (
 
 def pop_checkpoint_incompatible_merged_context(
     merged_context: dict[str, object],
-) -> dict[str, object]:
-    """Strip non-serializable callbacks before LangGraph checkpoint persistence."""
+) -> StreamCallbacks:
+    """Strip non-serializable callbacks before LangGraph checkpoint persistence.
+
+    The host supplies the callbacks through the untyped run context; the result is typed as the ``StreamContext``
+    fields they feed, which is the contract a host callback has to meet.
+    """
     stripped: dict[str, object] = {}
     for key in _CHECKPOINT_INCOMPATIBLE_CONTEXT_KEYS:
         if key in merged_context:
             stripped[key] = merged_context.pop(key)
-    return stripped
+    return cast("StreamCallbacks", stripped)

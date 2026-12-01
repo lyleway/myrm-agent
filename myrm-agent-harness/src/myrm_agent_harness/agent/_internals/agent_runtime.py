@@ -107,7 +107,6 @@ if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
 
     from myrm_agent_harness.agent.base_agent import BaseAgent
-    from myrm_agent_harness.agent.goals.protocols import GoalProvider
     from myrm_agent_harness.utils.chat_utils import ChatHistoryReq
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
     from myrm_agent_harness.utils.runtime.steering import SteeringToken
@@ -402,7 +401,7 @@ async def run_agent_loop(
         agent_input: Command[Any] | AgentState[Any]
 
         if isinstance(query, Command):
-            await sync_bound_skills_for_resume(agent_state)
+            await sync_bound_skills_for_resume(agent_state, thread_id)
             record_turn_context(resumed_turn_facts())
             resume_command = await address_resume_to_pending(agent_state._agent, query, thread_id)
             agent_input = cast("Command[Any] | AgentState[Any]", resume_command)
@@ -493,7 +492,7 @@ async def run_agent_loop(
 
         # Strip non-serializable callbacks before LangGraph checkpoint (passed via StreamContext).
         stripped_callbacks = pop_checkpoint_incompatible_merged_context(merged_context)
-        goal_provider = cast("GoalProvider | None", stripped_callbacks.get("goal_provider"))
+        goal_provider = stripped_callbacks.get("goal_provider")
         on_goal_terminal = stripped_callbacks.get("on_goal_terminal")
         on_loop_restart = stripped_callbacks.get("on_loop_restart")
         on_goal_hold = stripped_callbacks.get("on_goal_hold")
@@ -602,7 +601,7 @@ async def run_agent_loop(
                     exc_info=True,
                 )
                 error_kind = classify_error(e)
-                error_event = {
+                error_event: dict[str, object] = {
                     "type": AgentEventType.ERROR.value,
                     "error": error_msg,
                     "error_type": error_type,
