@@ -6,7 +6,7 @@
 [OUTPUT]
 - MemoryTokenStore: holds one token, answers each refresh exchange with the next scripted outcome (a new token, a
   typed failure, or an exception to raise) and then with its standing ``repeat`` outcome, and counts the reads,
-  exchanges and deletions it was asked for
+  exchanges and deletions it was asked for, and gives an unbound token the origin that first uses it
 - Outcome: what one scripted exchange can be
 
 [POS]
@@ -56,6 +56,11 @@ class MemoryTokenStore:
     async def delete_token(self, server_name: str) -> None:
         self.token = None
         self.deletions += 1
+
+    async def bind_server_origin(self, server_name: str, server_origin: str) -> None:
+        """Give an unbound token its origin and change nothing else, as the real store does."""
+        if self.token is not None and self.token.server_origin is None:
+            self.token = self.token.model_copy(update={"server_origin": server_origin})
 
     async def refresh_token_exchange(
         self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
