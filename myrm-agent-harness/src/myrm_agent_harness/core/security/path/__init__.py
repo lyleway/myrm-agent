@@ -10,7 +10,7 @@ Nine modules, one responsibility each:
 - ``respelling`` — the on-disk name of a path typed with quotes, compatibility characters or decomposed accents
 - ``rules``      — protected-path policy: which files must not be touched, and the predicates that read the rules
 - ``bounded_read`` — text reads of untrusted files that cannot exhaust memory or block on a FIFO or device
-- ``confined_write`` — new files below a trusted directory that a symlink or hard link cannot redirect
+- ``confined_write`` — files below a trusted directory, created or read through descriptors that a symlink or hard link cannot redirect
 
 Consumers import predicates from this package (``core.security.path``) and reach for
 ``core.security.path.pattern`` only when they need the raw matcher. ``__all__`` is
@@ -20,7 +20,7 @@ bypass the predicates that carry the security policy.
 
 [INPUT]
 - path.bounded_read (POS: Bounded text read of files in an untrusted folder)
-- path.confined_write (POS: Exclusive file creation below a trusted directory, decided on descriptors so no link redirects it)
+- path.confined_write (POS: Exclusive file creation and non-blocking reads below a trusted directory, decided on descriptors so no link redirects them)
 - path.containment (POS: Prefix containment of paths that are already canonical — resolves nothing)
 - path.filesystem (POS: Generic filesystem path safety — no product protection policy)
 - path.path_coercion (POS: Path coercion and content disambiguation — the type guard in front of every path check)

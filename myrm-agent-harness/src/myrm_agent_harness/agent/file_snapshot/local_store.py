@@ -10,9 +10,11 @@ Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snap
 [OUTPUT]
 LocalFileSnapshotStore: file-copy snapshot store whose scan, copy and diff walk all skip credential paths and
 symbolic links, so a snapshot never carries secrets out of the workspace and a restore never writes through a link.
-A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, a workspace
-it must not copy (missing, the filesystem root or home directory, too many files) is refused with ValueError, and the
-file work of taking, restoring, diffing, listing, reading, deleting and cleaning up snapshots runs in a worker thread.
+On Linux and macOS this holds against a link swapped in while the copy runs, because the copies go through directory
+descriptors; Windows checks each name just before its use. A workspace that has not changed since the latest
+snapshot yields that snapshot instead of a copy, a workspace it must not copy (missing, the filesystem root or home
+directory, too many files) is refused with ValueError, and the file work of taking, restoring, diffing, listing,
+reading, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
 Local filesystem-based file snapshot store. Copies the workspace excluding configured directories, oversized

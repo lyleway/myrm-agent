@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import os
 import sys
-import threading
-from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
 import pytest
 
-from myrm_agent_harness.core.security.path import ReadRefusal, read_text_bounded
+from myrm_agent_harness.core.security.path import BoundedRead, ReadRefusal, read_text_bounded
+from tests.support.deadline import within_deadline
 from tests.support.read_spy import record_read_sizes
 
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="FIFOs, device nodes and sparse files are POSIX")
@@ -36,14 +35,8 @@ def read_sizes(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     return record_read_sizes(monkeypatch)
 
 
-def _within_deadline[T](call: Callable[[], T], seconds: float = 5.0) -> T:
-    """Run *call* on a thread and fail instead of hanging when it does not return in *seconds*."""
-    outcome: list[T] = []
-    worker = threading.Thread(target=lambda: outcome.append(call()), daemon=True)
-    worker.start()
-    worker.join(seconds)
-    assert not worker.is_alive(), "the read blocked on a special file"
-    return outcome[0]
+def _read_without_waiting(path: Path) -> BoundedRead:
+    return within_deadline(lambda: read_text_bounded(path, 10), blocked="the read blocked on a special file")
 
 
 class TestRegularFiles:
@@ -162,7 +155,7 @@ class TestKindOfFile:
         fifo = tmp_path / "pipe"
         os.mkfifo(fifo)
 
-        result = _within_deadline(lambda: read_text_bounded(fifo, 10))
+        result = _read_without_waiting(fifo)
 
         assert result.refusal is ReadRefusal.NOT_A_REGULAR_FILE
 
@@ -173,7 +166,7 @@ class TestKindOfFile:
         link = tmp_path / "link"
         link.symlink_to(fifo)
 
-        result = _within_deadline(lambda: read_text_bounded(link, 10))
+        result = _read_without_waiting(link)
 
         assert result.refusal is ReadRefusal.NOT_A_REGULAR_FILE
 
@@ -182,7 +175,7 @@ class TestKindOfFile:
         link = tmp_path / "zero"
         link.symlink_to("/dev/zero")
 
-        result = _within_deadline(lambda: read_text_bounded(link, 10))
+        result = _read_without_waiting(link)
 
         assert result.refusal is ReadRefusal.NOT_A_REGULAR_FILE
         assert read_sizes == []

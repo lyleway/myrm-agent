@@ -20,7 +20,7 @@ import pytest
 from myrm_agent_harness.agent.file_snapshot import local_store as local_store_module
 from myrm_agent_harness.agent.file_snapshot import shadow_git_maintenance
 from myrm_agent_harness.agent.file_snapshot.local_store import LocalFileSnapshotStore
-from myrm_agent_harness.agent.file_snapshot.local_store_files import changes_since, copy_back, scan_workspace
+from myrm_agent_harness.agent.file_snapshot.local_store_files import changes_since, copy_back, copy_in, scan_workspace
 from myrm_agent_harness.agent.file_snapshot.shadow_git_store import ShadowGitSnapshotStore
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 from myrm_agent_harness.core.security.path import is_sensitive_file
@@ -91,7 +91,7 @@ class TestLocalStoreFileWork:
         scanned: set[int] = set()
         copied: set[int] = set()
         monkeypatch.setattr(local_store_module, "scan_workspace", _recording(scanned, scan_workspace))
-        monkeypatch.setattr(shutil, "copy2", _recording(copied, shutil.copy2))
+        monkeypatch.setattr(local_store_module, "copy_in", _recording(copied, copy_in))
 
         await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL)
 
