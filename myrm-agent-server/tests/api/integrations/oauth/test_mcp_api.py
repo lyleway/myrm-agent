@@ -48,6 +48,18 @@ def _clean_pending_auth() -> Iterator[None]:
     _pending_auth.clear()
 
 
+def _start_body(**changes: str) -> dict[str, str]:
+    """A valid /start request, with *changes* applied."""
+    return {
+        "server_name": "my-mcp",
+        "server_url": "https://mcp.example.com/mcp",
+        "authorization_endpoint": "https://auth.example.com/authorize",
+        "token_endpoint": "https://auth.example.com/token",
+        "client_id": "cid",
+        "redirect_uri": "http://localhost:3000/auth/mcp-callback",
+    } | changes
+
+
 class TestStartEndpoint:
     """POST /start — start MCP OAuth authorization flow."""
 
@@ -56,6 +68,7 @@ class TestStartEndpoint:
             f"{API_PREFIX}/start",
             json={
                 "server_name": "my-mcp",
+                "server_url": "https://mcp.example.com/mcp",
                 "authorization_endpoint": "https://auth.example.com/authorize",
                 "token_endpoint": "https://auth.example.com/token",
                 "client_id": "cid-123",
@@ -84,6 +97,7 @@ class TestStartEndpoint:
             f"{API_PREFIX}/start",
             json={
                 "server_name": "my-mcp",
+                "server_url": "https://mcp.example.com/mcp",
                 "authorization_endpoint": "https://auth.example.com/authorize",
                 "token_endpoint": "https://auth.example.com/token",
                 "client_id": "cid",
@@ -94,6 +108,7 @@ class TestStartEndpoint:
         assert state in _pending_auth
         pending = _pending_auth[state]
         assert pending["server_name"] == "my-mcp"
+        assert pending["server_origin"] == "https://mcp.example.com"
         assert pending["client_id"] == "cid"
         assert "code_verifier" in pending
         assert pending["token_endpoint"] == "https://auth.example.com/token"
@@ -103,6 +118,7 @@ class TestStartEndpoint:
             f"{API_PREFIX}/start",
             json={
                 "server_name": "no-scope-mcp",
+                "server_url": "https://mcp.example.com/mcp",
                 "authorization_endpoint": "https://auth.example.com/authorize",
                 "token_endpoint": "https://auth.example.com/token",
                 "client_id": "cid",
@@ -120,6 +136,7 @@ class TestStartEndpoint:
             f"{API_PREFIX}/start",
             json={
                 "server_name": "confidential-mcp",
+                "server_url": "https://mcp.example.com/mcp",
                 "authorization_endpoint": "https://auth.example.com/authorize",
                 "token_endpoint": "https://auth.example.com/token",
                 "client_id": "cid",
@@ -130,6 +147,33 @@ class TestStartEndpoint:
         state = resp.json()["data"]["state"]
         assert _pending_auth[state]["client_secret"] == "secret-xyz"
 
+    @pytest.mark.parametrize(
+        "server_url",
+        ["HTTPS://MCP.Example.com:443/mcp?x=1", "https://user:pw@mcp.example.com/other"],
+    )
+    def test_start_binds_the_flow_to_the_normalised_origin_of_the_server(self, client: TestClient, server_url: str) -> None:
+        from app.api.integrations.oauth.mcp import _pending_auth
+
+        resp = client.post(f"{API_PREFIX}/start", json=_start_body(server_url=server_url))
+
+        assert resp.status_code == 200
+        assert _pending_auth[resp.json()["data"]["state"]]["server_origin"] == "https://mcp.example.com"
+
+    @pytest.mark.parametrize("server_url", ["", "not a url", "stdio://server", "ftp://mcp.example.com", "/relative"])
+    def test_start_refuses_an_address_that_is_no_http_url(self, client: TestClient, server_url: str) -> None:
+        from app.api.integrations.oauth.mcp import _pending_auth
+
+        resp = client.post(f"{API_PREFIX}/start", json=_start_body(server_url=server_url))
+
+        assert resp.status_code == 422
+        assert _pending_auth == {}, "no flow may start for a token that could not be bound to a server"
+
+    def test_start_requires_the_server_address(self, client: TestClient) -> None:
+        body = _start_body()
+        del body["server_url"]
+
+        assert client.post(f"{API_PREFIX}/start", json=body).status_code == 422
+
 
 class TestCallbackEndpoint:
     """GET /callback — exchange auth code for tokens (browser redirect)."""
@@ -139,6 +183,7 @@ class TestCallbackEndpoint:
 
         _pending_auth[state] = {
             "server_name": "my-mcp",
+            "server_origin": "https://mcp.example.com",
             "code_verifier": "test-verifier-12345",
             "token_endpoint": "https://auth.example.com/token",
             "client_id": "cid",
@@ -191,6 +236,8 @@ class TestCallbackEndpoint:
         assert "Authorization complete" in resp.text
         assert "window.close" in resp.text
         mock_store.save_token_with_config.assert_called_once()
+        saved_token = mock_store.save_token_with_config.call_args.args[1]
+        assert saved_token.server_origin == "https://mcp.example.com", "the token is bound to the server the flow started for"
 
     def test_callback_makes_the_pool_reconnect_the_server_after_the_token_is_saved(self, client: TestClient) -> None:
         order: list[str] = []

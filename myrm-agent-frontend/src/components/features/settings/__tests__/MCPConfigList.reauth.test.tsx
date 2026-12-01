@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { MCPServiceConfig } from '@/store/config/types';
 import type { MCPOAuthStatusMap } from '@/services/llm-config';
 
 const mocks = vi.hoisted(() => ({
   getMCPOAuthStatus: vi.fn(),
+  startMCPOAuth: vi.fn(),
 }));
 
 const stableT = (key: string) => key;
@@ -17,7 +18,7 @@ vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: vi.fn() })
 vi.mock('@/lib/api', () => ({ BACKEND_BASE_URL: '' }));
 vi.mock('@/lib/deploy-mode', () => ({ isTauriRuntime: () => false }));
 vi.mock('@/services/llm-config', () => ({
-  startMCPOAuth: vi.fn(),
+  startMCPOAuth: mocks.startMCPOAuth,
   checkMCPOAuthStateStatus: vi.fn(),
   disconnectMCPOAuth: vi.fn(),
   getMCPOAuthStatus: mocks.getMCPOAuthStatus,
@@ -56,6 +57,7 @@ const renderList = (configs: MCPServiceConfig[], status: MCPOAuthStatusMap) => {
 describe('MCP 服务列表的 OAuth 徽标反映服务器是否拒绝凭据', () => {
   beforeEach(() => {
     mocks.getMCPOAuthStatus.mockReset();
+    mocks.startMCPOAuth.mockReset();
   });
 
   it('shows the plain OAuth badge and Disconnect while the credentials are accepted', async () => {
@@ -90,5 +92,29 @@ describe('MCP 服务列表的 OAuth 徽标反映服务器是否拒绝凭据', ()
     expect(mocks.getMCPOAuthStatus).not.toHaveBeenCalled();
     expect(screen.queryByText('mcpOAuthReauthRequired')).toBeNull();
     expect(screen.queryByText('mcpOAuthAuthorize')).toBeNull();
+  });
+
+  it('names the server address when starting the authorization, so the token is bound to that server', async () => {
+    mocks.startMCPOAuth.mockResolvedValue({ authorization_url: 'https://auth.example.com/authorize?state=s', state: 's' });
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderList([oauthServer('svc')], { svc: { connected: true, reauth_required: true, scope: null } });
+
+    fireEvent.click(await screen.findByText('mcpOAuthAuthorize'));
+
+    await waitFor(() => expect(mocks.startMCPOAuth).toHaveBeenCalledTimes(1));
+    expect(mocks.startMCPOAuth.mock.calls[0][0]).toMatchObject({
+      server_name: 'svc',
+      server_url: 'https://mcp.example.com/mcp',
+    });
+    openSpy.mockRestore();
+  });
+
+  it('does not start an authorization for a server that has no address', async () => {
+    const noAddress: MCPServiceConfig = { ...oauthServer('svc'), url: null };
+    renderList([noAddress], { svc: { connected: true, reauth_required: true, scope: null } });
+
+    fireEvent.click(await screen.findByText('mcpOAuthAuthorize'));
+
+    expect(mocks.startMCPOAuth).not.toHaveBeenCalled();
   });
 });

@@ -588,6 +588,7 @@ export type MCPOAuthStatusMap = Record<string, { connected: boolean; reauth_requ
 
 export const startMCPOAuth = async (params: {
   server_name: string;
+  server_url: string;
   authorization_endpoint: string;
   token_endpoint: string;
   client_id: string;

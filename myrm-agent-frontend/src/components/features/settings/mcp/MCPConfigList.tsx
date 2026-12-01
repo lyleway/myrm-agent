@@ -97,7 +97,7 @@ export function MCPConfigList({
 
   const handleOAuthAuthorize = useCallback(
     async (config: MCPServiceConfig) => {
-      if (!config.oauth?.clientId) {
+      if (!config.oauth?.clientId || !config.url) {
         return;
       }
       setOauthLoading(config.name);
@@ -106,6 +106,7 @@ export function MCPConfigList({
         const backendCallbackUrl = `${callbackBase}/api/v1/integrations/mcp/oauth/callback`;
         const resp = await startMCPOAuth({
           server_name: config.name,
+          server_url: config.url,
           authorization_endpoint: config.oauth.authorizationEndpoint,
           token_endpoint: config.oauth.tokenEndpoint,
           client_id: config.oauth.clientId,
