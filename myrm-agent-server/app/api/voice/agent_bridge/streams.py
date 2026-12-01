@@ -254,6 +254,8 @@ class StreamMixin:
                     prompt,
                     background_source=BACKGROUND_SOURCE_VOICE,
                     agent_id=self._agent_id,
+                    # The turn this continues was judged under the saved approval policy; the task must not widen it.
+                    inherit_approval_policy=True,
                 )
                 logger.info("Voice turn %s successfully handed off to background task %s", turn_id, task_id)
             except Exception:

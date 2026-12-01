@@ -11,7 +11,7 @@ a program that really ran can know. Four nodes run the turn through the real UI,
   after the approval, so the user is asked for the refused command and again for what the model sends instead.
 - ``behind_cd``: the command first goes into a subdirectory of the chat's workspace (``cd sub && python3 -c ...``). The Python
   program always starts in the workspace root, so the bash tool refuses that command too and names the ways out: the chat
-  stores that step as failed, with the refusal as its error, and a bash step after it runs without failing.
+  stores that step as failed, with the refusal as its error, and a bash step after it runs Python without failing.
 
 In every node the number is in the rendered chat and in the stored answer.
 """
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 import sys
 import time
 import uuid
@@ -169,6 +170,15 @@ def _code(step: dict[str, object]) -> str:
 def _refused(steps: list[dict[str, object]], refusal: str) -> list[dict[str, object]]:
     """The steps the bash tool refused with one rule: a failed step whose error carries the ``refusal`` text of that rule."""
     return [step for step in steps if step.get("status") == "error" and refusal in str(step.get("error") or "")]
+
+
+def _python_steps_after(steps: list[dict[str, object]], refused: dict[str, object]) -> list[dict[str, object]]:
+    """The steps after the refused one that run Python and did not fail: where the way out the refusal names ends up."""
+    return [
+        step
+        for step in steps[steps.index(refused) + 1 :]
+        if step.get("status") != "error" and re.search(r"\bpython3?\b", _code(step))
+    ]
 
 
 def _outline(steps: list[dict[str, object]]) -> str:
@@ -358,10 +368,9 @@ async def test_the_number_a_python_c_program_prints_is_rendered_in_the_chat_live
         assert presses >= 2, f"the user was asked {presses} time(s); steps: {_outline(steps)}"
     if behind:
         assert refused, f"the bash tool never refused the command that does not stand alone: {_outline(steps)}"
-        # The number is a product only the program can know, so a step after the refusal ran without failing.
-        assert any(step.get("status") != "error" for step in steps[steps.index(refused[0]) + 1 :]), (
-            f"no bash step ran after the refusal: {_outline(steps)}"
-        )
+        # A model that answers with the product without running anything would still show the number, so the program
+        # must have run after the refusal.
+        assert _python_steps_after(steps, refused[0]), f"no Python ran after the refusal: {_outline(steps)}"
     else:
         assert not refused, f"the bash tool refused the program that stands alone: {_outline(steps)}"
         assert all(step.get("status") != "error" for step in steps), f"a bash step failed: {_outline(steps)}"

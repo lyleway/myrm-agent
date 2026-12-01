@@ -9,6 +9,10 @@ Covers the real-user flow on the settings memory page:
 3. Confirm the benchmark trend section renders latency p50/p95 once at least
    two benchmarked runs exist (the test pre-seeds one run via the same API the
    UI uses, so the trend section deterministically appears after the click).
+4. Read the "Migration integrity" row of the ledger the migration engine wrote
+   when the backend started: ready with nothing drifted, pending or unknown, both
+   in the check list when the page loads and in the diagnostic run after the
+   click.
 
 The embedding-backed golden recall benchmark runs against the real dev stack;
 no critical path is mocked.
@@ -279,3 +283,60 @@ def test_memory_economics_panel_chrome_e2e() -> None:
 
         refreshed = wait_for_state(client, page, _CLICK_REFRESH_ECONOMICS_JS, timeout_sec=30.0)
         assert refreshed.get("clicked") is True, refreshed
+
+
+# Every "Migration integrity" row on the page: the check list built when the page loads (a status badge and a fixed
+# description) and, once a diagnostic run exists, the run's probe row with its evidence line. A row is the smallest block
+# around the title that also holds a status badge. Elements are read, not ``body.textContent``: the page ships its locale
+# strings inside scripts, so a text match on the body is true whether or not the row is rendered.
+_MIGRATION_ROWS_JS = """(() => {
+  const isStatus = (el) => /^(就绪|警告|严重|缺失|Ready|Warning|Critical|Missing)$/.test((el.textContent || '').trim());
+  const rows = Array.from(document.querySelectorAll('div'))
+    .filter((el) => el.children.length === 0 && /^(迁移完整性|Migration integrity)$/.test((el.textContent || '').trim()))
+    .map((title) => {
+      let row = title.parentElement;
+      while (row && !Array.from(row.querySelectorAll('span')).some(isStatus)) row = row.parentElement;
+      const pill = row ? Array.from(row.querySelectorAll('span')).find(isStatus) : null;
+      return { status: pill ? (pill.textContent || '').trim() : '', text: row ? (row.textContent || '').trim() : '' };
+    });
+  return { ready: __READY__, rows };
+})()"""
+_CHECK_LIST_ROW_JS = _MIGRATION_ROWS_JS.replace("__READY__", "rows.length > 0")
+_RUN_PROBE_ROW_JS = _MIGRATION_ROWS_JS.replace("__READY__", "rows.some((row) => /Migration ledger checked/.test(row.text))")
+
+_READY_BADGES = ("就绪", "Ready")
+
+
+def _migration_integrity_rows(state: dict[str, object]) -> list[tuple[str, str]]:
+    """The (status badge, text) of every Migration integrity row in a ``_MIGRATION_ROWS_JS`` result."""
+    rows = state["rows"]
+    assert isinstance(rows, list), state
+    return [(str(row["status"]), str(row["text"])) for row in rows]
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_memory_doctor_shows_the_migration_ledger_the_app_started_on_as_ready_chrome_e2e() -> None:
+    """Real user flow: the Memory Doctor reads the ledger the migration engine wrote as ready, in the list and in a run."""
+    require_memory_labs(get_e2e_api_url())
+    with _memory_center_page() as (client, page):
+        opened = wait_for_state(client, page, _OPEN_VERIFY_TAB_JS, timeout_sec=60.0)
+        assert opened.get("clicked") is True, opened
+
+        # Before any run only the check list shows the row; it is built from the live ledger when the page loads.
+        loaded = _migration_integrity_rows(wait_for_state(client, page, _CHECK_LIST_ROW_JS, timeout_sec=90.0))
+        assert len(loaded) == 1 and loaded[0][0] in _READY_BADGES, loaded
+
+        clicked = wait_for_state(client, page, _CLICK_RUN_DIAGNOSTICS_JS, timeout_sec=30.0)
+        assert clicked.get("clicked") is True, clicked
+        ran = _migration_integrity_rows(wait_for_state(client, page, _RUN_PROBE_ROW_JS, timeout_sec=240.0))
+        assert all(status in _READY_BADGES for status, _ in ran), ran
+        probes = [text for _, text in ran if "Migration ledger checked" in text]
+        assert len(probes) == 1 and "drifted=0, pending=0, unknown=0." in probes[0], ran

@@ -5,10 +5,10 @@ tests.support.minimal_app::build_minimal_app (POS: 按需挂载 API 路由的测
 app.api.chats.test_fixtures.prior_chat::seed_prior_chat_fixture (POS: @chat E2E seed with a pinnable message time)
 
 [OUTPUT]
-TestPriorChatRecallIntegration: HTTP recall search matches seeded prior chat index; the seed pins the message send time, tags its messages with a marker, and is 404 outside local mode.
+TestPriorChatRecallIntegration: HTTP recall search matches seeded prior chat index; the seed pins the message send time, tags its messages with a marker, can open the composer chat as incognito, and is 404 outside local mode.
 
 [POS]
-Chats API 集成测。验证 @chat picker SSOT（/recall/search）与 inject 共用 recall 索引，以及 seed 的 sent_at / marker 参数与非 local 模式的 404（真 DB，无 mock）。
+Chats API 集成测。验证 @chat picker SSOT（/recall/search）与 inject 共用 recall 索引，以及 seed 的 sent_at / marker / incognito_composer 参数与非 local 模式的 404（真 DB，无 mock）。
 """
 
 from __future__ import annotations
@@ -45,6 +45,14 @@ async def _seed_visible_agent(agent_id: str, *, display_name: str) -> None:
             ),
         )
         await db.commit()
+
+
+async def _is_incognito(chat_id: str) -> bool:
+    from app.services.chat.chat_service import ChatService
+
+    chat = await ChatService.get_chat_metadata(chat_id)
+    assert chat is not None, chat_id
+    return chat.is_incognito
 
 
 class TestPriorChatRecallIntegration:
@@ -146,6 +154,27 @@ class TestPriorChatRecallIntegration:
             seed_resp = client.post("/api/v1/chats/test/seed-prior-chat-fixture", params={"marker": "not a token"})
 
         assert seed_resp.status_code == 422
+
+    def test_seed_opens_only_the_composer_chat_as_incognito_on_request(self, client: TestClient) -> None:
+        agent_id = f"agent_{uuid.uuid4().hex[:8]}"
+        asyncio.run(_seed_visible_agent(agent_id, display_name="Prior Chat Incognito Composer Agent"))
+
+        with patch("app.api.chats.test_fixtures.prior_chat.is_local_mode", return_value=True):
+            plain = client.post("/api/v1/chats/test/seed-prior-chat-fixture")
+            private = client.post("/api/v1/chats/test/seed-prior-chat-fixture", params={"incognito_composer": "true"})
+
+        assert plain.status_code == 200
+        assert private.status_code == 200
+        # The prior chat must stay referenceable: a mention refuses incognito web chats.
+        flags = {
+            name: asyncio.run(_is_incognito(chat_id))
+            for name, chat_id in {
+                "plain composer": plain.json()["composer_chat_id"],
+                "incognito composer": private.json()["composer_chat_id"],
+                "prior chat of the incognito seed": private.json()["prior_chat_id"],
+            }.items()
+        }
+        assert flags == {"plain composer": False, "incognito composer": True, "prior chat of the incognito seed": False}
 
     @pytest.mark.parametrize(
         "params",

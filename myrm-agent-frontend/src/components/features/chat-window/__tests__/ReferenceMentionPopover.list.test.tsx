@@ -3,9 +3,27 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReferenceSuggestion } from '@/services/chat';
 import { ReferenceMentionPopover } from '../ReferenceMentionPopover';
 
+// What the list tells the popover primitive about focus and outside interaction, kept for the test to fire.
+const popoverContent = vi.hoisted(() => ({
+  onOpenAutoFocus: undefined as ((event: Event) => void) | undefined,
+  onInteractOutside: undefined as ((event: Event) => void) | undefined,
+}));
+
 vi.mock('@/components/primitives/popover', () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  PopoverContent: ({
+    children,
+    onOpenAutoFocus,
+    onInteractOutside,
+  }: {
+    children: React.ReactNode;
+    onOpenAutoFocus?: (event: Event) => void;
+    onInteractOutside?: (event: Event) => void;
+  }) => {
+    popoverContent.onOpenAutoFocus = onOpenAutoFocus;
+    popoverContent.onInteractOutside = onInteractOutside;
+    return <div>{children}</div>;
+  },
   PopoverAnchor: () => null,
 }));
 
@@ -33,6 +51,10 @@ const UTILS: ReferenceSuggestion = {
   file_id: 'f2',
   size: 512,
 };
+
+function suggestion(name: string, fields: Partial<ReferenceSuggestion> = {}): ReferenceSuggestion {
+  return { ...MAIN, label: name, basename: name, relative_path: name, ...fields };
+}
 
 // The translator is the global identity one, so a rendered key is the sentence that was chosen.
 function renderPopover(results: ReferenceSuggestion[], props: { open?: boolean; onSelect?: () => void } = {}) {
@@ -76,5 +98,51 @@ describe('ReferenceMentionPopover with suggestions', () => {
 
     expect(screen.getByText('Codex')).toBeInTheDocument();
     expect(screen.getByText('externalSource')).toBeInTheDocument();
+  });
+
+  it('shows each size in the unit that reads best', () => {
+    renderPopover([512, 2048, 3 * 1024 * 1024].map((size) => suggestion(`file-${size}.ts`, { size })));
+
+    expect(screen.getByText('512B')).toBeInTheDocument();
+    expect(screen.getByText('2KB')).toBeInTheDocument();
+    expect(screen.getByText('3.0MB')).toBeInTheDocument();
+  });
+
+  it('shows no size for a reference that has none', () => {
+    renderPopover([suggestion('note.ts', { size: null })]);
+
+    expect(screen.queryByText(/^\d+(\.\d)?(B|KB|MB)$/)).not.toBeInTheDocument();
+  });
+
+  it('highlights the matched part of a name', () => {
+    renderPopover([suggestion('alpha.ts', { match_ranges: [[0, 3]] })]);
+
+    expect(screen.getByText('alp', { selector: '.font-semibold' })).toBeInTheDocument();
+  });
+
+  it('leaves a name whose match range does not fit it plain', () => {
+    const malformed: Array<[number, number]> = [
+      [4, 2],
+      [-1, 2],
+      [50, 60],
+    ];
+    renderPopover(malformed.map((range, index) => suggestion(`name-${index}.ts`, { match_ranges: [range] })));
+
+    // A highlighted name is split across nodes, so only an untouched one is found whole.
+    for (const index of malformed.keys()) {
+      expect(screen.getByText(`name-${index}.ts`)).toBeInTheDocument();
+    }
+  });
+
+  it('keeps the composer focused and the list open when the pointer lands elsewhere', () => {
+    renderPopover([MAIN]);
+    const opened = new Event('focus', { cancelable: true });
+    const outside = new Event('pointerdown', { cancelable: true });
+
+    popoverContent.onOpenAutoFocus?.(opened);
+    popoverContent.onInteractOutside?.(outside);
+
+    expect(opened.defaultPrevented).toBe(true);
+    expect(outside.defaultPrevented).toBe(true);
   });
 });

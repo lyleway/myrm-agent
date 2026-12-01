@@ -26,6 +26,9 @@ Submodules, primitives first: each imports only modules listed before it, except
 - ``chat``: Chat page helpers: route readiness, agent binding, the security preset trigger and the send-idle wait.
 - ``chat_search``: Drive the Cmd+K history search and the shared-context history panel, and read the dates and times
   they show.
+- ``composer``: Drive the chat composer (typing, the ``@`` mention popover, the slash palette, sending a live turn) and read
+  what the chat sends, shows and answers: the captured agent-stream request, the toasts and the live reply; it also seeds
+  the prior chat to mention.
 - ``devtools_session``: A DevTools session of its own on one page, next to the one the orchestrator holds; the base of
   ``time_zone`` and ``user_activation``.
 - ``time_zone``: Pin the time zone of one page for the length of a block, through a DevTools session of its own.
@@ -56,7 +59,7 @@ from cdp_chat.support import (
 )
 from chrome_mcp.client import ChromeMcpClient, McpPage
 
-from . import chat_search
+from . import chat_search, composer
 from .api import (
     get_first_enabled_model,
     guarded_httpx_request,
@@ -100,6 +103,7 @@ __all__ = [
     "_warm_ui_parallel_wait_sec",
     "attach_chat_and_wait_agent_binding",
     "chat_search",
+    "composer",
     "dismiss_blocking_modals",
     "e2e_runtime_binding",
     "e2e_runtime_bootstrap_apply_js",

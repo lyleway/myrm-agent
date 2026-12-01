@@ -6,7 +6,7 @@
 - app.database.repositories.conversation_recall::ConversationRecallRepository (POS: rebuild recall index)
 
 [OUTPUT]
-- router: POST /test/seed-prior-chat-fixture (POS: E2E seed for @chat mention picker and search-result time checks; optional sent_at pins the message time, optional marker makes the seed searchable by itself; 404 outside local mode whatever the query holds)
+- router: POST /test/seed-prior-chat-fixture (POS: E2E seed for @chat mention picker and search-result time checks; optional sent_at pins the message time, optional marker makes the seed searchable by itself, optional incognito_composer opens the composer chat as an incognito chat; 404 outside local mode whatever the query holds)
 
 [POS]
 app.api.chats — Chrome E2E fixture: a prior conversation for the composer @chat mention, with a pinnable message time for the search-result time checks.
@@ -44,12 +44,16 @@ def _require_local_mode() -> None:
 async def seed_prior_chat_fixture(
     sent_at: datetime | None = None,
     marker: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9]{1,40}$")] = None,
+    incognito_composer: bool = False,
 ) -> dict[str, str]:
     """Local dev/test only: seed prior + composer chats indexed for @chat picker.
 
     ``sent_at`` stamps the prior chat's messages (default: now), so a check can pin the instant that time-window and
     date-display assertions depend on; it must carry a UTC offset. ``marker`` (one alphanumeric token) is appended to
     both messages, so a check can search for exactly this seed however many earlier seeds the database holds.
+    ``incognito_composer`` opens the composer chat as an incognito chat, which mounts no memory tools: a check that
+    mentions the prior chat from it knows the model can learn the chat's content only from its own turn. The prior chat
+    stays an ordinary chat because a mention refuses incognito ones.
     """
     if sent_at is not None and sent_at.tzinfo is None:
         raise HTTPException(status_code=422, detail="sent_at must include a UTC offset")
@@ -88,6 +92,7 @@ async def seed_prior_chat_fixture(
             title="Prior chat composer E2E",
             agent_id=agent.id,
             messages=[],
+            is_incognito=incognito_composer,
         ),
     )
 

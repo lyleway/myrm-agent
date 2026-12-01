@@ -256,7 +256,8 @@ async def sync_configs(
 ) -> ConfigSyncResponse:
     """批量同步配置
 
-    支持多个配置的原子性同步，返回冲突列表和新版本号。
+    逐项落库：版本冲突的键进入冲突列表、不影响其余键，返回冲突列表和新版本号。
+    已落库的键随后生效到运行中的系统（缓存失效、渠道策略、渠道凭据换装、浏览器池热重载）。
     """
     try:
         changes = []
@@ -298,6 +299,7 @@ async def sync_configs(
 
                 SqlChannelPolicyProvider._invalidate_cache()
                 await refresh_reaction_policy()
+            await credential_reload.reload_saved_channel_credentials(result.new_versions)
             if "browserCloudProvider" in result.new_versions:
                 browser_change = next((c for c in changes if c.key == "browserCloudProvider"), None)
                 if browser_change:

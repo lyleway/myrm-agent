@@ -118,6 +118,58 @@ class TestSyncUploadedFilesToWorkspace:
         assert result == []
 
     @pytest.mark.asyncio
+    async def test_skips_a_file_whose_content_cannot_be_read(self, tmp_path: Path):
+        """A file the storage cannot read is left out; the readable upload of the same message still syncs."""
+        from app.core.storage.models import File
+        from app.core.storage.types import FilePurpose
+
+        content = b"x" * (_SYNC_THRESHOLD_BYTES + 1)
+        files = {
+            file_id: File(
+                id=file_id,
+                purpose=FilePurpose.UPLOAD,
+                filename=f"{file_id}.csv",
+                content_type="text/csv",
+                size=len(content),
+                storage_path=f"uploads/{file_id}/{file_id}.csv",
+            )
+            for file_id in ("file_lost", "file_ok")
+        }
+
+        mock_svc = AsyncMock()
+        mock_svc.get_file = AsyncMock(side_effect=files.get)
+        mock_svc.get_file_content_by_path = AsyncMock(side_effect=[None, content])
+        with patch("app.core.storage.files_service", mock_svc):
+            result = await sync_uploaded_files_to_workspace(["file_lost", "file_ok"], str(tmp_path))
+
+        assert result == [("file_ok.csv", "_uploaded/file_ok.csv")]
+        assert not Path(tmp_path, "_uploaded", "file_lost.csv").exists()
+
+    @pytest.mark.asyncio
+    async def test_a_file_that_fails_to_sync_costs_only_itself(self, tmp_path: Path):
+        """A storage error on one upload is logged and the next upload of the message still syncs."""
+        from app.core.storage.models import File
+        from app.core.storage.types import FilePurpose
+
+        content = b"x" * (_SYNC_THRESHOLD_BYTES + 1)
+        healthy = File(
+            id="file_ok",
+            purpose=FilePurpose.UPLOAD,
+            filename="file_ok.csv",
+            content_type="text/csv",
+            size=len(content),
+            storage_path="uploads/file_ok/file_ok.csv",
+        )
+
+        mock_svc = AsyncMock()
+        mock_svc.get_file = AsyncMock(side_effect=[OSError("storage offline"), healthy])
+        mock_svc.get_file_content_by_path = AsyncMock(return_value=content)
+        with patch("app.core.storage.files_service", mock_svc):
+            result = await sync_uploaded_files_to_workspace(["file_broken", "file_ok"], str(tmp_path))
+
+        assert result == [("file_ok.csv", "_uploaded/file_ok.csv")]
+
+    @pytest.mark.asyncio
     async def test_deduplicates_filenames(self, tmp_path: Path):
         """Duplicate filenames across turns should not overwrite each other."""
         from app.core.storage.models import File

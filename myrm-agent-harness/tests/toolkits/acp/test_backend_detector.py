@@ -209,35 +209,65 @@ class TestGetVersion:
 
 
 class TestCacheCrossConversion:
-    """Versioned ↔ non-versioned cache cross-hydration/stripping."""
+    """The versioned and the plain answer are cached apart, yet one search serves both readers: a plain answer is
+    given its versions, a versioned one is stripped of them, and the executables are never searched twice."""
+
+    @staticmethod
+    def _names_and_versions(backends: list[DetectedBackend]) -> list[tuple[str, str | None]]:
+        return [(backend.name, backend.version) for backend in backends]
 
     @pytest.mark.asyncio
-    async def test_versioned_cache_strips_for_non_versioned(self) -> None:
+    async def test_a_versioned_detection_leaves_the_plain_answer_behind(self) -> None:
         detector = BackendDetector()
-        # detect() calls _find_executable(name) synchronously and _get_version(path) async
         with (
-            patch.object(detector, "_find_executable", return_value="/usr/bin/claude"),
-            patch.object(detector, "_get_version", new_callable=AsyncMock, return_value="1.2.3"),
+            patch.object(detector, "_find_executable", return_value="/usr/bin/claude") as find,
+            patch.object(detector, "_get_version", new_callable=AsyncMock, return_value="1.2.3") as probe,
         ):
-            first = await detector.detect(include_version=True)
-            assert first[0].version == "1.2.3"
-            # Non-versioned read from versioned cache → _strip_versions (L98-102)
-            second = await detector.detect(include_version=False)
-        assert second[0].version is None
-        assert second[0].name == "claude"
+            versioned = await detector.detect(include_version=True)
+            searched, probed = find.call_count, probe.await_count
+            plain = await detector.detect(include_version=False)
+
+        assert self._names_and_versions(versioned) == [(name, "1.2.3") for name in known_backends()]
+        assert self._names_and_versions(plain) == [(name, None) for name in known_backends()]
+        assert (find.call_count, probe.await_count) == (searched, probed)
 
     @pytest.mark.asyncio
-    async def test_non_versioned_cache_hydrates_for_versioned(self) -> None:
+    async def test_a_plain_detection_is_given_its_versions_without_searching_again(self) -> None:
         detector = BackendDetector()
         with (
-            patch.object(detector, "_find_executable", return_value="/usr/bin/claude"),
-            patch.object(detector, "_get_version", new_callable=AsyncMock, return_value="4.5.6"),
+            patch.object(detector, "_find_executable", return_value="/usr/bin/claude") as find,
+            patch.object(detector, "_get_version", new_callable=AsyncMock, return_value="4.5.6") as probe,
         ):
-            first = await detector.detect(include_version=False)
-            assert first[0].version is None
-            # Versioned read from non-versioned cache → _hydrate_versions (L92-96)
-            second = await detector.detect(include_version=True)
-            assert second[0].version == "4.5.6"
+            plain = await detector.detect(include_version=False)
+            searched = find.call_count
+            versioned = await detector.detect(include_version=True)
+
+        assert self._names_and_versions(plain) == [(name, None) for name in known_backends()]
+        assert self._names_and_versions(versioned) == [(name, "4.5.6") for name in known_backends()]
+        assert find.call_count == searched
+        assert probe.await_count == len(versioned)
+
+    @pytest.mark.asyncio
+    async def test_a_plain_answer_that_ran_out_is_made_again_from_the_versioned_one(self) -> None:
+        detector = BackendDetector()
+        with (
+            patch.object(detector, "_find_executable", return_value="/usr/bin/claude") as find,
+            patch.object(detector, "_get_version", new_callable=AsyncMock, return_value="1.2.3") as probe,
+        ):
+            await detector.detect(include_version=False)
+            await detector.detect(include_version=True)
+            # Giving the plain answer its versions dates only the versioned answer anew, so the plain one runs out first.
+            plain_dated = BackendDetector._cache_without_version_at
+            assert plain_dated is not None
+            BackendDetector._cache_without_version_at = plain_dated - BackendDetector._cache_ttl_seconds - 1
+            searched, probed = find.call_count, probe.await_count
+
+            plain = await detector.detect(include_version=False)
+            again = await detector.detect(include_version=False)
+
+        assert self._names_and_versions(plain) == [(name, None) for name in known_backends()]
+        assert (find.call_count, probe.await_count) == (searched, probed)
+        assert again is plain
 
 
 class TestDetectWithAuth:

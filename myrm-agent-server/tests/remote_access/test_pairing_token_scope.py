@@ -5,8 +5,11 @@ reaches the issue endpoint (the status page asks it for the takeover link of its
 answers has to stay within the caller's own reach: a leaked control token must not turn into a hub list token (every
 chat, new sessions) or into a token of another chat.
 
-The rule holds when the token travels in the sealed header of an E2EE session as well. That is the only way a phone
-behind a relay can call these endpoints, and a sealed token is in no plain header.
+The rule holds on every way a token reaches the server: the plain header through a tunnel, the sealed header of an E2EE
+session through a tunnel, and the sealed header in a request the relay connector forwards. The last is the only way a
+phone behind a relay can call these endpoints: the relay lets only ``X-E2EE-`` headers through, so a sealed token is in
+no plain header. The app carries the middleware chain the server runs, and the caller is a loopback peer, as a tunnel
+daemon and the relay connector both are.
 """
 
 from __future__ import annotations
@@ -20,10 +23,6 @@ from fastapi import FastAPI
 from starlette.testclient import TestClient
 
 from app.api.remote_access.router import router as remote_access_router
-from app.config.deploy_mode import get_deploy_mode
-from app.config.settings import settings
-from app.middleware.auth import AuthMiddleware
-from app.middleware.e2ee import E2EEMiddleware
 from app.remote_access.e2ee import E2EE_PAIR_CIPHERTEXT_HEADER, b64url_decode, b64url_encode, load_or_create_daemon_keypair
 from app.remote_access.mobile_gate import PAIR_TOKEN_HEADER
 from app.remote_access.pairing import (
@@ -33,10 +32,15 @@ from app.remote_access.pairing import (
     create_pairing_token,
     parse_pairing_token,
 )
+from app.remote_access.relay.policy import Ingress, admit, upstream_headers
+from app.remote_access.relay.protocol import OpenRequest
+from app.server.middlewares import register_middlewares
 from app.services.chat.chat_service import ChatService
 from tests.support.e2ee_browser import E2EEBrowser
 
-_REMOTE = {"Host": "abc.trycloudflare.com"}
+_TUNNEL = {"Host": "abc.trycloudflare.com"}
+_RELAY = Ingress(host="phone.example.com", scheme="https")
+_HANDSHAKE = "/api/v1/remote-access/e2ee/handshake"
 _ISSUE = "/api/v1/remote-access/pairing-token"
 _REFRESH = f"{_ISSUE}/refresh"
 _OWN = "chat-own"
@@ -51,65 +55,67 @@ class _Post(Protocol):
     def __call__(self, path: str, token: str | None, payload: dict[str, str] | None) -> tuple[int, object]: ...
 
 
+pytestmark = pytest.mark.usefixtures("remote_webui")
+
+
 @pytest.fixture(autouse=True)
-def _local_remote_webui(tmp_path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    monkeypatch.setenv("DEPLOY_MODE", "local")
-    monkeypatch.setenv("WEBUI_MODE", "true")
-    monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
-    monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
+def _chats(monkeypatch: pytest.MonkeyPatch) -> None:
+    """One chat exists; the chat lookup is the only part of the server that needs a database."""
     monkeypatch.setattr(
         ChatService, "get_chat_metadata", AsyncMock(side_effect=lambda chat_id: object() if chat_id == _EXISTING else None)
     )
-    get_deploy_mode.cache_clear()
-    from app.platform_utils.deployment_capabilities import _reset_capabilities_cache_for_testing
-
-    _reset_capabilities_cache_for_testing()
-    yield
-    get_deploy_mode.cache_clear()
-    _reset_capabilities_cache_for_testing()
 
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     app = FastAPI()
     app.include_router(remote_access_router, prefix="/api/v1/remote-access")
-    app.add_middleware(AuthMiddleware)
-    app.add_middleware(E2EEMiddleware)
-    with TestClient(app) as test_client:
+    register_middlewares(app)
+    with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
         yield test_client
 
 
-def _handshake(client: TestClient) -> E2EEBrowser:
+def _headers(ingress: str, path: str, phone: list[tuple[str, str]]) -> dict[str, str]:
+    """The headers of a phone's POST as the server receives them: through a tunnel, or forwarded by the relay connector."""
+    if ingress == "tunnel":
+        return {**_TUNNEL, **dict(phone)}
+    request = OpenRequest(method="POST", target=path, headers=phone, peer="203.0.113.7")
+    assert admit(request) is None, "the relay does not forward this request"
+    return dict(upstream_headers(request, _RELAY))
+
+
+def _handshake(client: TestClient, ingress: str) -> E2EEBrowser:
     handshake, hello = E2EEBrowser.begin(load_or_create_daemon_keypair().public_key)
     response = client.post(
-        "/api/v1/remote-access/e2ee/handshake",
-        headers=_REMOTE,
+        _HANDSHAKE,
+        headers=_headers(ingress, _HANDSHAKE, [("content-type", "application/json")]),
         json={"type": "e2ee_hello", "version": 2, "msg": b64url_encode(hello)},
     )
     assert response.status_code == 200
     return E2EEBrowser.finish(handshake, b64url_decode(response.json()["data"]["msg"]))
 
 
-@pytest.fixture(params=["plain", "sealed"])
+@pytest.fixture(params=["tunnel-plain", "tunnel-sealed", "relay-sealed"])
 def post(request: pytest.FixtureRequest, client: TestClient) -> _Post:
-    """POST as a phone does: the token in the plain header, or sealed inside an E2EE session."""
-    if request.param == "plain":
+    """POST as a phone does: the token in the plain header of a tunnel request, or sealed inside an E2EE session."""
+    ingress, _, form = request.param.partition("-")
+    if form == "plain":
 
         def plain(path: str, token: str | None, payload: dict[str, str] | None) -> tuple[int, object]:
-            headers = {**_REMOTE, **({PAIR_TOKEN_HEADER: token} if token is not None else {})}
-            response = client.post(path, headers=headers, json=payload)
+            phone = [(PAIR_TOKEN_HEADER, token)] if token is not None else []
+            response = client.post(path, headers=_headers(ingress, path, phone), json=payload)
             return response.status_code, response.json()
 
         return plain
 
-    browser = _handshake(client)
+    browser = _handshake(client, ingress)
 
     def sealed(path: str, token: str | None, payload: dict[str, str] | None) -> tuple[int, object]:
-        headers = {**_REMOTE, **dict(browser.headers())}
+        phone = browser.headers()
         if token is not None:
-            headers[E2EE_PAIR_CIPHERTEXT_HEADER] = browser.pair_header("POST", path, token)
+            phone.append((E2EE_PAIR_CIPHERTEXT_HEADER, browser.pair_header("POST", path, token)))
         content = browser.body("POST", path, payload) if payload is not None else None
-        response = client.post(path, headers=headers, content=content)
+        response = client.post(path, headers=_headers(ingress, path, phone), content=content)
         return response.status_code, browser.open_json("POST", path, response.content)
 
     return sealed

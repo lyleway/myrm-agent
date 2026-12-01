@@ -45,8 +45,9 @@ async def test_a_program_after_a_cd_to_the_root_runs_in_the_root(shared_real_sta
         f'cd sub && python3 -c "{_WRITE_FILE}"',
         f"cd sub && python3 - <<'PY'\n{_WRITE_FILE}\nPY",
         f"cd sub && cat > job.py <<'PY'\n{_WRITE_FILE}\nPY\npython3 job.py",
+        f'```bash\ncd sub && python3 -c "{_WRITE_FILE}"\n```',
     ],
-    ids=["python-c", "heredoc", "cat-heredoc"],
+    ids=["python-c", "heredoc", "cat-heredoc", "fenced"],
 )
 async def test_a_program_after_a_cd_into_a_subdirectory_is_refused_not_run_in_the_root(
     shared_real_stack: RealBashStack, subdirectory: Path, command: str
@@ -76,6 +77,17 @@ async def test_the_other_way_out_the_refusal_names_moves_the_program_itself(
     """``os.chdir(<dir>)`` in the program is the way out without a file: the wrapper lets it move the program."""
     await shared_real_stack.run(f"python3 - <<'PY'\nimport os\nos.chdir('sub')\n{_WRITE_FILE}\nPY")
 
+    assert (subdirectory / "o.txt").read_text(encoding="utf-8") == "x"
+    assert not (shared_real_stack.workspace / "o.txt").exists()
+
+
+async def test_a_background_job_behind_a_cd_is_read_by_a_shell_and_runs_in_the_directory(
+    shared_real_stack: RealBashStack, subdirectory: Path
+) -> None:
+    """A background spawn is never read as a program: the shell enters the directory and the tool refuses nothing."""
+    job = await shared_real_stack.run_background(f'cd sub && python3 -c "{_WRITE_FILE}"')
+
+    assert job.exit_code == 0
     assert (subdirectory / "o.txt").read_text(encoding="utf-8") == "x"
     assert not (shared_real_stack.workspace / "o.txt").exists()
 
