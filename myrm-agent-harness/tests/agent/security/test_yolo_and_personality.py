@@ -1173,7 +1173,7 @@ class TestApplyApprovalDecisions:
 
 
 class TestBatchProcessorUtilities:
-    """Cover register_security_reviewer, reset_runtime_domains, _run_llm_review."""
+    """Cover register_security_reviewer and reset_runtime_domains."""
 
     def test_register_and_unregister_reviewer(self) -> None:
         from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
@@ -1192,17 +1192,6 @@ class TestBatchProcessorUtilities:
         domains.add("test.com")
         reset_runtime_domains()
         assert len(_get_runtime_domains()) == 0
-
-    @pytest.mark.asyncio
-    async def test_run_llm_review_no_reviewer(self) -> None:
-        from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
-            _run_llm_review,
-            register_security_reviewer,
-        )
-
-        register_security_reviewer(None)
-        result = await _run_llm_review("ls", "/tmp")
-        assert result is None
 
 
 # ─── batch_processor additional coverage ───

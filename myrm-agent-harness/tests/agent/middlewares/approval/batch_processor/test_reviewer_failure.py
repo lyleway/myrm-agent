@@ -139,6 +139,16 @@ async def test_the_reviewer_runs_inside_the_budget_it_is_given() -> None:
 
 
 @pytest.mark.asyncio
+async def test_no_registered_reviewer_gives_no_verdict_either() -> None:
+    register_security_reviewer(None)
+
+    result = await _batch_review._run_llm_review("ls", "/tmp")
+
+    assert result.decision == ReviewDecision.UNCERTAIN
+    assert result.reason == _UNAVAILABLE
+
+
+@pytest.mark.asyncio
 async def test_a_verdict_passes_through_unchanged() -> None:
     verdict = ReviewResult(decision=ReviewDecision.DENY, reason="exfiltration")
     register_security_reviewer(_Reviewer(verdict))

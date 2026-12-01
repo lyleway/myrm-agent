@@ -124,9 +124,6 @@ async def escalate_tainted(
         trusted_domains=ctx.config.network_allowlist,
         timeout_seconds=ctx.config.auto_review_timeout_seconds,
     )
-    if review_result is None:
-        return False
-
     if review_result.decision == ReviewDecision.ALLOW:
         logger.info(
             "[LLM_REVIEW] Auto-allowed tainted %s: %s",

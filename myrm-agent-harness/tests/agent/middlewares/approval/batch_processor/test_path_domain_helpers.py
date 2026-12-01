@@ -6,7 +6,6 @@ from langchain_core.messages import ToolCall
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
     _truncate_tool_args,
     evaluate_tool_batch,
-    register_security_reviewer,
 )
 from myrm_agent_harness.agent.security.types import PermissionAction, PermissionRule, SecurityConfig
 from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
@@ -124,32 +123,22 @@ class TestPTCPathPolicy:
 
 
 class TestInternalHelpers:
-    @pytest.mark.asyncio
-    async def test_run_llm_review_with_none_reviewer(self):
-        """_run_llm_review returns None when no reviewer registered."""
-        from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
-            _run_llm_review,
-        )
-
-        register_security_reviewer(None)
-        result = await _run_llm_review("ls", "/tmp")
-        assert result is None
-
-    def test_get_runtime_domains_lookup_error(self):
-        """_get_runtime_domains initializes ContextVar on first access (lines 91-94)."""
-        from contextvars import copy_context
+    def test_get_runtime_domains_creates_the_set_on_first_access(self):
+        """A context that never reset the runtime domains gets an empty set, and keeps using that one."""
+        from contextvars import Context
 
         from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
             _get_runtime_domains,
         )
 
-        def _access_in_fresh_context() -> set[str]:
-            return _get_runtime_domains()
+        def _access_twice() -> tuple[set[str], set[str]]:
+            return _get_runtime_domains(), _get_runtime_domains()
 
-        ctx = copy_context()
-        result = ctx.run(_access_in_fresh_context)
-        assert isinstance(result, set)
-        assert len(result) == 0
+        # An empty Context, unlike a copy of the current one, has not been through the isolation fixture's reset.
+        first, second = Context().run(_access_twice)
+
+        assert first == set()
+        assert first is second
 
 
 class TestDomainHITL:
@@ -187,6 +176,39 @@ class TestDomainHITL:
         )
 
         assert len(approved) == 1, "Runtime-approved domain should auto-approve"
+
+    @pytest.mark.asyncio
+    async def test_domain_not_yet_approved_still_asks(self):
+        """A navigation to a domain the session has not approved is asked about, however many others it has."""
+        from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
+            _get_runtime_domains,
+        )
+
+        _get_runtime_domains().add("api.example.com")
+        config = SecurityConfig(
+            ruleset=(PermissionRule("browser_navigate_tool", "*", PermissionAction.ASK),),
+            domain_hitl_enabled=True,
+        )
+        tool_calls = [
+            ToolCall(
+                type="tool_call",
+                name="browser_navigate_tool",
+                args={"url": "https://other.example.org/page"},
+                id="c1",
+            ),
+        ]
+
+        approved, _denied, pending = await evaluate_tool_batch(
+            tool_calls,
+            config,
+            is_cron=False,
+            workspace_root="/tmp",
+            session_key="s",
+            args_hashes={},
+        )
+
+        assert approved == []
+        assert len(pending) == 1
 
 
 class TestTruncateToolArgs:

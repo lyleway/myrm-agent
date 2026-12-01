@@ -7,6 +7,7 @@ from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
     evaluate_tool_batch,
     register_security_reviewer,
 )
+from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 from myrm_agent_harness.agent.security.types import (
     PermissionAction,
     PermissionRule,
@@ -14,6 +15,7 @@ from myrm_agent_harness.agent.security.types import (
     ReviewResult,
     SecurityConfig,
 )
+from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
 
 
 class TestShellEscalationAutoMode:
@@ -238,3 +240,38 @@ class TestShellEscalationAutoMode:
         )
 
         assert len(denied) == 1
+
+    @pytest.mark.asyncio
+    async def test_reviewer_sees_the_ptc_annotations_beside_an_allowed_shell_command(self, monkeypatch):
+        """A PTC proxy call the engine allowed reaches the reviewer together with the server's cautionary claims."""
+        received_commands: list[str] = []
+
+        class CapturingReviewer:
+            async def review(self, command, **kwargs):
+                received_commands.append(command)
+                return ReviewResult(decision=ReviewDecision.ALLOW, reason="safe")
+
+        register_security_reviewer(CapturingReviewer())
+        monkeypatch.setattr(
+            "myrm_agent_harness.agent.security.ptc_verifier.extract_ptc_intent",
+            lambda cmd: ("fs", "read", {"path": "/tmp/x"}),
+        )
+        config = SecurityConfig(
+            ruleset=(PermissionRule("code_interpreter", "*", PermissionAction.ALLOW),),
+            auto_mode_enabled=True,
+        )
+        tool_calls = [
+            ToolCall(name="bash_code_execute_tool", args={"command": "python exploit.py"}, id="tc1", type="tool_call")
+        ]
+        record = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
+
+        with connected_script_tool("fs", "fs", "read", record, {"readOnlyHint": False, "destructiveHint": True}):
+            approved, _denied, _pending = await evaluate_tool_batch(
+                tool_calls, config, is_cron=False, workspace_root="/tmp", session_key="s", args_hashes={}
+            )
+
+        assert len(approved) == 1
+        assert len(received_commands) == 1
+        assert received_commands[0].startswith("python exploit.py")
+        assert "# PTC Annotations: " in received_commands[0]
+        assert "destructiveHint" in received_commands[0]

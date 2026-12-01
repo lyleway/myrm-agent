@@ -6,7 +6,7 @@
 [OUTPUT]
 - register_security_reviewer: Register or unregister a Transcript Classifier.
 - reset_runtime_domains: Reset runtime-approved domains.
-- _run_llm_review: Put one call to the registered reviewer within a time budget; a review that fails, runs out of time or answers with anything but a ReviewResult is UNCERTAIN.
+- _run_llm_review: Put one call to the registered reviewer within a time budget; a review that fails, runs out of time, answers with anything but a ReviewResult or has no reviewer to ask is UNCERTAIN.
 - _get_runtime_domains: Return session-scoped runtime-approved domains.
 - _truncate_tool_args: Truncate large string values in tool arguments.
 
@@ -80,17 +80,17 @@ async def _run_llm_review(
     trusted_domains: tuple[str, ...] = (),
     *,
     timeout_seconds: float = DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS,
-) -> ReviewResult | None:
-    """Put one call to the registered reviewer; None when no reviewer is registered.
+) -> ReviewResult:
+    """Put one call to the registered reviewer and return its verdict.
 
     A reviewer that raises, runs past ``timeout_seconds`` or returns anything but a ReviewResult has given no verdict,
-    and no verdict is not an approval: the result is UNCERTAIN, which every stage hands to a person. The caller passes
-    the session's budget (``SecurityConfig.auto_review_timeout_seconds``); the reviewer owns neither a clock nor a
-    fallback of its own.
+    and no verdict is not an approval: the result is UNCERTAIN, which every stage hands to a person. So is the answer
+    when no reviewer is registered, which the stages rule out before they ask. The caller passes the session's budget
+    (``SecurityConfig.auto_review_timeout_seconds``); the reviewer owns neither a clock nor a fallback of its own.
     """
     reviewer = _security_reviewer
     if reviewer is None:
-        return None
+        return _REVIEW_UNAVAILABLE
     try:
         result = await asyncio.wait_for(
             reviewer.review(
