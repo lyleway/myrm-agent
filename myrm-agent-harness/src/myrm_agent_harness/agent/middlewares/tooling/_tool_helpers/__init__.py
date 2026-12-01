@@ -29,7 +29,7 @@ from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.hook_results imp
     emit_archive_restore_block_status,
     emit_hook_failure_event,
 )
-from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.timeouts import get_tool_timeout
+from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.timeouts import get_tool_timeout, is_self_timed
 from myrm_agent_harness.agent.middlewares.tooling._tool_helpers.truncation import (
     extract_text_content,
     smart_truncate_output,
@@ -49,6 +49,7 @@ __all__ = [
     "format_tool_error",
     "get_tool_timeout",
     "is_non_retryable",
+    "is_self_timed",
     "is_semantic_business_error",
     "make_error_msg",
     "run_content_validation",

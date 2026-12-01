@@ -3,12 +3,24 @@
 
 [OUTPUT]
 - get_tool_timeout: 按工具名与参数推导默认超时
+- is_self_timed: 工具是否自带时钟与重试（执行器不设期限、只跑一次）
 
 [POS]
 `_tool_helpers/` 的超时策略；只读工具名与参数。
 """
 
 from __future__ import annotations
+
+# A delegated agent's turn limit (``RuntimeConfig.timeout_seconds``) stands still while a person decides on one of its
+# permission requests, and the delegation retries a transient failure itself. A wall-clock deadline of the executor
+# would cut a turn that is in order, and replaying it would start the delegated agent's work over and ask the person
+# again, so the executor leaves the clock and the retry of these tools to the tool.
+SELF_TIMED_TOOLS: frozenset[str] = frozenset({"invoke_acp_agent_tool"})
+
+
+def is_self_timed(tool_name: str) -> bool:
+    """Whether the tool keeps its own clock and retry: the executor gives it no deadline and runs it once."""
+    return tool_name in SELF_TIMED_TOOLS
 
 
 def get_tool_timeout(tool_name: str, tool_args: dict[str, object] | None = None) -> float:

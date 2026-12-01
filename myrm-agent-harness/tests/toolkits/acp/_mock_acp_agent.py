@@ -20,7 +20,8 @@ the client the way a real agent does, over the real SDK, and report what came ba
 ``/story`` says "before", runs a tool call and then says "after", as an agent that speaks around a tool call does;
 ``/mcp`` -> ``[mcp] <the MCP servers the session was opened with, as JSON>``;
 ``/roots`` -> ``[roots] <the additional directories the session was last opened or reopened with, as JSON>``;
-``/stop <reason>`` ends the prompt with that ACP stop reason.
+``/stop <reason>`` ends the prompt with that ACP stop reason;
+``/sleep <seconds>`` works that long, then reports ``[slept] <seconds>``, as an agent on a long task does.
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
 
@@ -348,6 +349,9 @@ class MockAcpAgent:
         if verb == "/stop":
             self._stop_reason = cast(StopReason, rest)
             return f"[stop] {rest}"
+        if verb == "/sleep":
+            await asyncio.sleep(float(rest))
+            return f"[slept] {rest}"
         if verb not in ("/permission", "/write", "/edit"):
             return None
         args = json.loads(rest)
