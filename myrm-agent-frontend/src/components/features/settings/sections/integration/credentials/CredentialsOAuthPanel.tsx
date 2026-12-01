@@ -17,7 +17,7 @@ type CredentialsOAuthPanelProps = Pick<
   | 'isOauthLoading'
   | 'oauthCreds'
   | 'openConnectModal'
-  | 'prepareDisconnect'
+  | 'setDisconnectConfirmTarget'
 >;
 
 export function CredentialsOAuthPanel({
@@ -27,7 +27,7 @@ export function CredentialsOAuthPanel({
   isOauthLoading,
   oauthCreds,
   openConnectModal,
-  prepareDisconnect,
+  setDisconnectConfirmTarget,
 }: CredentialsOAuthPanelProps) {
   const t = useTranslations('settings.credentials');
   const locale = useLocale();
@@ -170,7 +170,7 @@ export function CredentialsOAuthPanel({
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => void prepareDisconnect(plat)}
+                      onClick={() => setDisconnectConfirmTarget(plat)}
                       className="text-red-500 border-red-500/30 hover:border-red-500 hover:bg-red-500/10"
                     >
                       {t('disconnect')}

@@ -35,7 +35,6 @@ class WikiSourceSyncConfig(BaseModel):
     )
     auto_compile: bool = True
     max_items_per_run: int = Field(default=10, ge=1, le=50)
-    mirror_integrations_to_wiki: bool = True
 
 
 class WikiSourceSyncResult(BaseModel):

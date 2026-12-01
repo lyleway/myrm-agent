@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -86,9 +87,20 @@ def _focus(window: str) -> bool:
         return False
 
 
+class _Ruler:
+    """The focused Tk window: calling it reads the content; `pid` lets a test stop and resume the application."""
+
+    def __init__(self, out: Path, pid: int) -> None:
+        self._out = out
+        self.pid = pid
+
+    def __call__(self) -> str:
+        return self._out.read_text(encoding="utf-8")
+
+
 @pytest.fixture
-def ruler(tmp_path: Path) -> Iterator[Callable[[], str]]:
-    """A focused Tk text window; yields a callable returning its current content."""
+def ruler(tmp_path: Path) -> Iterator[_Ruler]:
+    """A focused Tk text window."""
     out = tmp_path / "content.txt"
     out.write_text("")
     app = subprocess.Popen([_TK_PYTHON, "-c", _TK_APP, str(out)])
@@ -108,7 +120,7 @@ def ruler(tmp_path: Path) -> Iterator[Callable[[], str]]:
             time.sleep(0.1)
         else:
             pytest.fail("the Tk window never appeared or never took the focus")
-        yield lambda: out.read_text(encoding="utf-8")
+        yield _Ruler(out, app.pid)
     finally:
         app.terminate()
         app.wait(timeout=5)
@@ -188,6 +200,27 @@ class TestRealTextEntry:
         _set_clipboard("what the user copied")
 
         result = await backend.type_text(_CJK)
+
+        assert result.success is True
+        assert await _content_after(ruler, _CJK) == _CJK
+        assert _clipboard() == "what the user copied"
+
+    @pytest.mark.asyncio
+    async def test_an_application_that_handles_ctrl_v_late_still_gets_the_text(
+        self, backend: LinuxBackend, ruler: _Ruler
+    ) -> None:
+        # A loaded machine can delay the application's handling of Ctrl+V past any fixed pause; stopping the
+        # application makes that delay exact. A clipboard restored on a timer would hand it the user's old text.
+        _set_clipboard("what the user copied")
+        os.kill(ruler.pid, signal.SIGSTOP)
+        paste = asyncio.create_task(backend.type_text(_CJK))
+        try:
+            await asyncio.sleep(0.5)
+            assert not paste.done()
+        finally:
+            os.kill(ruler.pid, signal.SIGCONT)
+
+        result = await paste
 
         assert result.success is True
         assert await _content_after(ruler, _CJK) == _CJK

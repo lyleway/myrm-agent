@@ -53,8 +53,18 @@ class EnrichedQuery:
     jit_subagents: dict[str, object] | None = None
 
 
-async def enrich_query(request: AgentRequest, context: ChatContext, model_cfg: ModelConfig | None) -> EnrichedQuery:
-    """Materialize mentions, uploaded files, restore actions, @agent directives and spillover."""
+async def enrich_query(
+    request: AgentRequest,
+    context: ChatContext,
+    model_cfg: ModelConfig | None,
+    *,
+    web_fetch_enabled: bool = True,
+) -> EnrichedQuery:
+    """Materialize mentions, uploaded files, restore actions, @agent directives and spillover.
+
+    ``web_fetch_enabled`` is the turn's web_fetch_tool gate: an @url mention points the model at that tool, or says
+    plainly that the agent has none.
+    """
 
     final_query = request.query
     mention_warnings: list[str] = []
@@ -88,6 +98,7 @@ async def enrich_query(request: AgentRequest, context: ChatContext, model_cfg: M
                 mention_workspace_dir,
                 max_ctx_tokens,
                 request.agent_id,
+                web_fetch_enabled,
             )
             mention_warnings.extend(mention_context_warnings)
             if mention_ctx:

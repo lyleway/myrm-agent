@@ -30,7 +30,6 @@ import {
   ChevronUp,
   XCircle,
   Brain,
-  Database,
   Cable,
   Share2,
   Building2,
@@ -86,7 +85,6 @@ const menuItems: MenuItem[] = [
 
   // 通信与集成
   { id: 'integrationCatalog', icon: Plug, labelKey: 'integrationCatalog', group: 'integration' },
-  { id: 'integrationMemory', icon: Database, labelKey: 'integrationMemory', group: 'integration' },
   { id: 'extensionBridge', icon: Cable, labelKey: 'extensionBridge', group: 'integration' },
   { id: 'connect', icon: Share2, labelKey: 'connect', group: 'integration' },
   { id: 'channels', icon: Radio, labelKey: 'channels', group: 'integration', tauriOnly: true },

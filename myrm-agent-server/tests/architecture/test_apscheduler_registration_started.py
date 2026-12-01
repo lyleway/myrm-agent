@@ -16,10 +16,7 @@ import ast
 from pathlib import Path
 
 _SERVER_ROOT = Path(__file__).resolve().parent.parent.parent
-_SCHEDULER_SOURCES = (
-    *sorted((_SERVER_ROOT / "app" / "lifecycle" / "schedulers").glob("*.py")),
-    _SERVER_ROOT / "app" / "services" / "memory" / "imports" / "integration_sync_daemon.py",
-)
+_SCHEDULER_SOURCES = tuple(sorted((_SERVER_ROOT / "app" / "lifecycle" / "schedulers").glob("*.py")))
 # APScheduler 4.x only processes schedules after one of these calls (`start()` no longer exists).
 _START_CALLS = frozenset({"start_in_background", "run_until_stopped"})
 # The one spawn entry point that attaches a done callback retrieving the task's exception.
@@ -61,7 +58,7 @@ def _spawn_calls() -> list[tuple[Path, ast.Call]]:
 def test_every_async_scheduler_block_starts_the_scheduler() -> None:
     blocks = _scheduler_blocks()
 
-    assert len(blocks) >= 8, f"expected the known AsyncScheduler registrations, found {len(blocks)}"
+    assert len(blocks) >= 7, f"expected the known AsyncScheduler registrations, found {len(blocks)}"
     dead = [f"{source.name}:{node.lineno}" for source, node in blocks if not _starts_scheduler(node)]
     assert not dead, "these AsyncScheduler blocks never start the scheduler, so their jobs would never run: " + ", ".join(dead)
 

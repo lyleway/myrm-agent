@@ -17,7 +17,7 @@ Bug ledgers (local-only: git-ignored and excluded from the wheel): `memory_<star
 | __init__.py              | Package  | Facade that re-exports only the names production code imports; everything else is imported from its defining submodule. | —     |
 | manager.py               | Core     | Public import path for ``MemoryManager`` and memory error types. | ✅    |
 | setup.py                 | Core     | Out-of-the-box local memory factory. Combines SQLite and embedded Qdrant for zero-config persistence in standalone deployments. `_probe_embedding_dimension` returns the embedder's real size, or `0` when the probe fails — collections are then created by their first write (which sizes them from the vectors that write carries) instead of freezing a guessed size every later write would fail against. `embedding_config=None` assembles a sparse-authoritative manager (BM25 mirror is the store). The consolidation model is the explicit `consolidation_llm` when given and `dedup_llm` otherwise; consolidation, staleness review and recurrence checks share it. `open_local_graph_store` opens the claim graph (`graph.db` beside the memory stores): the factory attaches it to the manager it builds and any other process that deletes memories opens the same file, so a delete reaches the claims compiled from what it removes. | ✅    |
-| types/                  | Core     | 记忆类型体系子包：`enums.py`（分类/层级/状态/冲突处置）、`base.py`（BaseMemory / Scope / Lifecycle / 证据与变更 DTO）、`records.py`（八类具体记忆模型）、`search.py`（检索结果与待审候选）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) | ✅    |
+| types/                  | Core     | 记忆类型体系子包：`enums.py`（分类/层级/状态/冲突处置）、`base.py`（BaseMemory / Scope / Lifecycle / 证据与变更 DTO）、`records.py`（七类具体记忆模型）、`search.py`（检索结果与待审候选）；门面保持原导入面。详见 [types/_ARCH.md](types/_ARCH.md) | ✅    |
 | config.py                | Core     | Memory configuration — functional switches and retrieval params only.                                         | ✅    |
 | threshold_strategy.py    | Core     | Adaptive similarity-threshold strategies: the protocol and the library-size based default used by `RetrievalConfig`. | ✅    |
 | _assistant_retrieval.py  | Internal | Two-Pass Assistant Retrieval for assistant-reference queries.                         | ✅    |
@@ -50,7 +50,6 @@ Bug ledgers (local-only: git-ignored and excluded from the wheel): `memory_<star
 | _internal/ | Internal implementation details — not part of the public API.                     |
 | conversation_search/ | Protocol-backed conversation recall (served via `memory_search_tool(corpus=sessions)`), source refs, scope/lineage DTOs, **expand_message_id window**, format `message_id`. |
 | graph/      | Graph Store — async graph storage with SQLite CTE backend.                        |
-| integration/ | Integration Memory — pulls data from third-party services into local memory for cross-source semantic retrieval. |
 | protocols/  | Storage-agnostic protocols for the memory system.                                 |
 | relational/ | Relational Store — abstract interface and SQLite implementation.                  |
 | strategies/ | Optional memory strategies: forgetting, extraction, deduplication, consolidation, preference stability, recurrence-triggered consolidation, and staleness review. |

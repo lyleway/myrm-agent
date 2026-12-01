@@ -5,14 +5,6 @@ import pytest
 from myrm_agent_harness.toolkits.web_fetch.processing.content_pruning import ContentPruningFilter
 
 
-def test_filter_initialization():
-    """测试过滤器初始化"""
-    filter = ContentPruningFilter()
-
-    assert filter.threshold > 0
-    assert "text_density" in filter.metric_weights
-
-
 def test_filter_simple_content():
     """测试简单内容过滤"""
     filter = ContentPruningFilter()

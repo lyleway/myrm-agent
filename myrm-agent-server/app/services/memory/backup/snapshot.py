@@ -30,8 +30,8 @@ SNAPSHOT_VERSION: Final = 3
 
 # The user-memory types MemoryManager.get_enabled_types() designates: the ones export_all()
 # lists, import_memories() writes back and delete_by_type() can clear. Task digests already
-# live in the episodic collection, CLAIM/INTEGRATION are derived and not listable, and the
-# verbatim CONVERSATION channel can neither be cleared nor deduplicated on restore.
+# live in the episodic collection, CLAIM is derived and not listable, and the verbatim
+# CONVERSATION channel can neither be cleared nor deduplicated on restore.
 SNAPSHOT_MEMORY_TYPES: Final[tuple[MemoryType, ...]] = (
     MemoryType.PROFILE,
     MemoryType.PROCEDURAL,

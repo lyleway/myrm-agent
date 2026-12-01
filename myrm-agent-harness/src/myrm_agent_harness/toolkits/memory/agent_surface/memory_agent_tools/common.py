@@ -24,7 +24,6 @@ CATEGORY_TO_TYPE: dict[str, MemoryType] = {
     "preference": MemoryType.PROFILE,
     "rule": MemoryType.PROCEDURAL,
     "instruction": MemoryType.PROCEDURAL,
-    "integration": MemoryType.INTEGRATION,
 }
 
 

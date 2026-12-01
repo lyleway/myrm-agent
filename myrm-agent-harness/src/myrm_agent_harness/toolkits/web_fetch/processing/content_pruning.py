@@ -1,6 +1,6 @@
 """DOM-tree pruning content filter for fetched HTML.
 
-Scores every node by text density, link density, tag weight, class/id hints and text length, drops the nodes below a
+Scores every node by text density, link density, tag weight and text length, drops the nodes below a
 threshold and removes navigation, ads and other boilerplate. A ``header`` inside a content region is kept.
 
 [INPUT]
@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import math
-import re
 from collections import deque
 from typing import cast
 
@@ -31,8 +30,6 @@ from .language_switcher import strip_language_switchers
 from .pruning_metrics import compute_subtree_metrics, dom_path_units
 
 logger = logging.getLogger(__name__)
-
-_NEGATIVE_PATTERNS = re.compile(r"nav|footer|header|sidebar|ads|comment|promo|advert|social|share", re.I)
 
 _EXCLUDED_TAGS = frozenset(
     {
@@ -68,6 +65,31 @@ _BREAKPOINT_HIDDEN = frozenset(f"{breakpoint}:hidden" for breakpoint in ("sm", "
 # a page far above it is a nesting bomb that would hold the conversion thread for minutes.
 _MAX_SCORING_PATH_UNITS = 600_000
 
+# Weights of one block's score. They sum to 0.92 on purpose: the score is used as-is, without dividing by the
+# weight sum, because ``threshold`` is calibrated on that scale.
+_METRIC_WEIGHTS = {"text_density": 0.32, "link_density": 0.25, "tag_weight": 0.33, "text_length": 0.02}
+
+_TAG_WEIGHTS = {
+    "div": 0.5,
+    "span": 0.5,
+    "p": 1.1,
+    "li": 0.5,
+    "ul": 0.5,
+    "ol": 0.5,
+    "h1": 1.2,
+    "h2": 1.1,
+    "h3": 1.0,
+    "h4": 0.9,
+    "h5": 0.8,
+    "h6": 0.7,
+    "strong": 0.7,
+    "b": 0.7,
+    "body": 0.9,
+    "section": 1.5,
+    "main": 1.5,
+    "article": 1.5,
+}
+
 
 class ContentPruningFilter:
     """Prunes a page's DOM tree down to its main content.
@@ -77,46 +99,9 @@ class ContentPruningFilter:
     3. Weights emphasis tags such as ``strong`` and ``b`` higher.
     """
 
-    def __init__(
-        self,
-        *,
-        threshold: float = 0.48,
-        metric_weights: dict[str, float] | None = None,
-    ):
+    def __init__(self, *, threshold: float = 0.48) -> None:
         self.threshold = threshold
-
         self.excluded_tags: set[str] = set(_EXCLUDED_TAGS)
-
-        self.metric_weights: dict[str, float] = {
-            "text_density": 0.4,
-            "link_density": 0.2,
-            "tag_weight": 0.2,
-            "class_id_weight": 0.1,
-            "text_length": 0.1,
-        }
-        if metric_weights:
-            self.metric_weights.update(metric_weights)
-
-        self.tag_weights: dict[str, float] = {
-            "div": 0.5,
-            "span": 0.5,
-            "p": 1.1,
-            "li": 0.5,
-            "ul": 0.5,
-            "ol": 0.5,
-            "h1": 1.2,
-            "h2": 1.1,
-            "h3": 1.0,
-            "h4": 0.9,
-            "h5": 0.8,
-            "h6": 0.7,
-            "strong": 0.7,
-            "b": 0.7,
-            "body": 0.9,
-            "section": 1.5,
-            "main": 1.5,
-            "article": 1.5,
-        }
 
     # ------------------------------------------------------------------
     # DOM tree pruning
@@ -161,17 +146,6 @@ class ContentPruningFilter:
                 tag_children = [child for child in node.children if isinstance(child, Tag)]
                 for child in reversed(tag_children):
                     stack.append(child)
-
-    def _compute_class_id_weight(self, node: Tag) -> float:
-        class_id_score = 0.0
-        attrs = node.attrs
-        if "class" in attrs:
-            classes = " ".join(attrs["class"])
-            if _NEGATIVE_PATTERNS.match(classes):
-                class_id_score -= 0.5
-        if "id" in attrs and _NEGATIVE_PATTERNS.match(str(attrs["id"])):
-            class_id_score -= 0.5
-        return class_id_score
 
     # ------------------------------------------------------------------
     # Region detection
@@ -360,11 +334,9 @@ class ContentPruningFilter:
     ) -> float:
         node = cast(Tag, metrics["node"])
         score = 0.0
-        total_weight = 0.0
 
         density = text_len / tag_len if tag_len > 0 else 0
-        score += self.metric_weights["text_density"] * density
-        total_weight += self.metric_weights["text_density"]
+        score += _METRIC_WEIGHTS["text_density"] * density
 
         link_ratio = link_text_len / text_len if text_len > 0 else 0
         if link_ratio > 0.5:
@@ -380,20 +352,14 @@ class ContentPruningFilter:
                 density = 1.0
         else:
             density = 1.0
-        score += self.metric_weights["link_density"] * density
-        total_weight += self.metric_weights["link_density"]
+        score += _METRIC_WEIGHTS["link_density"] * density
 
         tag_name = str(metrics["tag_name"])
         if tag_name == "header":
             tag_score = 0.7 if self._check_in_content_area(node) else 0.1
         else:
-            tag_score = self.tag_weights.get(tag_name, 0.5)
-        score += self.metric_weights["tag_weight"] * tag_score
-        total_weight += self.metric_weights["tag_weight"]
-
-        class_score = self._compute_class_id_weight(node)
-        score += self.metric_weights["class_id_weight"] * max(0.0, class_score)
-        total_weight += self.metric_weights["class_id_weight"]
+            tag_score = _TAG_WEIGHTS.get(tag_name, 0.5)
+        score += _METRIC_WEIGHTS["tag_weight"] * tag_score
 
         if text_len < 10:
             length_score = 0.8
@@ -403,17 +369,14 @@ class ContentPruningFilter:
             length_score = 0.9
         else:
             length_score = min(1.0, math.log(text_len) / math.log(200))
-        score += self.metric_weights["text_length"] * length_score
-        total_weight += self.metric_weights["text_length"]
-
-        final_score = score / total_weight if total_weight > 0 else 0.0
+        score += _METRIC_WEIGHTS["text_length"] * length_score
 
         area = self._check_element_area(node)
         if area == "navigation":
-            final_score *= 0.90
+            score *= 0.90
         elif area == "content":
-            final_score = min(1.0, final_score * 1.3)
+            score = min(1.0, score * 1.3)
         else:
-            final_score *= 1.1
+            score *= 1.1
 
-        return final_score
+        return score

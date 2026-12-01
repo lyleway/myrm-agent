@@ -8,11 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from myrm_agent_harness.toolkits.memory.integration.types import IntegrationSyncResult
 from myrm_agent_harness.toolkits.wiki import WikiStructure
 from myrm_agent_harness.toolkits.wiki.pipeline.corpus_dedup import CorpusDedupGovernor, CorpusDedupScanner
 
-from app.services.wiki.source_sync.integration_mirror import mirror_integration_sync_results_to_wiki
 from app.services.wiki.source_sync.publish_helpers import publish_source_markdown
 from app.services.wiki.source_sync.runner import run_wiki_source_sync
 from app.services.wiki.source_sync.schemas import WikiSourceSyncConfig, WikiSourceSyncResult
@@ -175,25 +173,4 @@ async def test_nothing_is_deferred_or_queued_when_auto_compile_is_off(flow: Flow
         await run_wiki_source_sync(llm=MagicMock(), config=_config(auto_compile=False))
 
     assert seen["compiler_enqueue"] is None
-    assert flow.queued == []
-
-
-async def test_mirrored_integration_items_go_through_the_enqueuer_they_are_given(flow: Flow) -> None:
-    result = IntegrationSyncResult(
-        tree_id="t1",
-        provider="mcp:notion",
-        new_items=[{"title": "Roadmap", "text": "Ship it", "external_id": "page-1"}],
-    )
-    held: list[Path] = []
-
-    summary = await mirror_integration_sync_results_to_wiki(
-        [result],
-        llm=MagicMock(),
-        agent_id=None,
-        auto_compile=True,
-        compiler_enqueue=SimpleNamespace(enqueue_file=held.append),
-    )
-
-    assert summary.published == 1
-    assert [path.name for path in held] == ["page-1.md"]
     assert flow.queued == []

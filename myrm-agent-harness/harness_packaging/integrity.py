@@ -96,7 +96,6 @@ _PARENT_WATCH_ZONES: tuple[tuple[str, frozenset[str]], ...] = (
         frozenset(
             {
                 "graph",
-                "integration",
                 "protocols",
                 "relational",
                 "_manager",

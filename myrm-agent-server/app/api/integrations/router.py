@@ -11,7 +11,6 @@ from fastapi import APIRouter
 from app.api.integrations import (
     catalog,
     credential_pool,
-    integration_memory,
     llms,
     mcp,
     models_dev,
@@ -48,7 +47,6 @@ router.include_router(
     prefix="/google-workspace/oauth",
     tags=["integrations-google-workspace-oauth"],
 )
-router.include_router(integration_memory.router, prefix="/memory", tags=["integrations-memory"])
 router.include_router(xai_oauth.router, prefix="/xai/oauth", tags=["integrations-xai-oauth"])
 router.include_router(
     provider_oauth.router,

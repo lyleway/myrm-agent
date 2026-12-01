@@ -4,6 +4,7 @@
 - .bounded_get::bounded_get, RequestParams (POS: direct curl_cffi bounded GET with CURLOPT_RESOLVE connection pinning)
 - .target_guard::FetchTargetGuard (POS: per-fetch SSRF policy and network blocklist for web_fetch)
 - toolkits.web_fetch.processing.charset_detector::detect_and_decode_html (POS: Multi-tier charset detection)
+- toolkits.web_fetch.processing.html_scan::strip_script_and_style_bytes (POS: Linear-time scans of raw HTML text)
 - toolkits.browser.pool.proxy::ProxyPool (POS: Proxy rotation pool for FetchEngine)
 - utils.content_sniff::classify_payload (POS: web page, text or binary file, decided once for every fetch)
 
@@ -13,6 +14,7 @@
 [POS]
 L1 lightweight HTTP fetcher using curl_cffi directly with Chrome TLS impersonation.
 Every body is received through ``bounded_get``, so one response never holds more than the transfer bound.
+A web page above its ceiling loses its script and style blocks before it is cut.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from myrm_agent_harness.core.security.http.secure_fetch import (
     parse_allowed_internal_hosts,
 )
 from myrm_agent_harness.toolkits.web_fetch.processing.charset_detector import detect_and_decode_html
+from myrm_agent_harness.toolkits.web_fetch.processing.html_scan import strip_script_and_style_bytes
 from myrm_agent_harness.utils.content_sniff import PayloadKind, classify_payload
 
 from .bounded_get import FetchedResponse, RequestParams, bounded_get
@@ -197,7 +200,8 @@ class HttpFetcher:
                     redirect_count += 1
                     continue
 
-                return self._response_to_fetch_result(response, current_url)
+                # Off the loop: stripping a page above its ceiling scans a body of up to the transfer bound.
+                return await asyncio.to_thread(self._response_to_fetch_result, response, current_url)
             except SSRFSecurityError:
                 raise
             except Exception as exc:
@@ -249,9 +253,14 @@ class HttpFetcher:
 
         if kind is not PayloadKind.BINARY:
             ceiling = MAX_HTML_BODY_BYTES if kind is PayloadKind.WEB else MAX_PLAIN_TEXT_BODY_BYTES
+            received = len(body)
+            # Inline scripts and styles are never read, yet on a large page they can fill the whole budget before the
+            # first paragraph, and the cut then leaves no text at all. Dropping them first keeps the cut for the text.
+            if kind is PayloadKind.WEB and received > ceiling:
+                body = strip_script_and_style_bytes(body)
             source_truncated = len(body) > ceiling
             if source_truncated:
-                logger.warning("L1 HTTP response body capped: %d -> %d bytes for %s", len(body), ceiling, current_url)
+                logger.warning("L1 HTTP response body capped: %d -> %d bytes for %s", received, ceiling, current_url)
                 body = body[:ceiling]
             # The cut can leave half a character at the end; decoding it as partial keeps that from failing the decode.
             html, _detected_enc = detect_and_decode_html(body, encoding, partial=source_truncated)

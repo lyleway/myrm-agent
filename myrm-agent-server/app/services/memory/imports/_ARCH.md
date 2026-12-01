@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-记忆导入 adapter 目录、服务端绑定导入审查会话、纯导入计划校验、关系型导入批次/条目事务账本、崩溃安全回滚 journal、导入后自动诊断、账本权威回滚预演与基于 exact mutation refs 的精准回滚、回滚后完整性探针、画像 revision 乐观并发保护、Integration Memory 业务服务与 Integration Sync Daemon、MCP Server→IntegrationProvider 桥接。
+记忆导入 adapter 目录、服务端绑定导入审查会话、纯导入计划校验、关系型导入批次/条目事务账本、崩溃安全回滚 journal、导入后自动诊断、账本权威回滚预演与基于 exact mutation refs 的精准回滚、回滚后完整性探针、画像 revision 乐观并发保护、已下线的集成记忆同步所留存量数据的启动清除。
 
 导入来源词汇表由 `app/schemas/memory/import_sources.py` 唯一声明（SSOT）；API 请求白名单、适配器分发、迁移来源清单与命令中心投影全部从该模块派生，新增来源只需声明一次。
 
@@ -32,12 +32,10 @@
 | `import_trae.py` | 辅助 | TRAE 竞品导入解析器。解析 TRAE project/user rules 与 settings，映射到 procedural 与 profile 记忆分桶（Memory Center 手动导入层） | ✅ |
 | `import_windsurf.py` | 辅助 | Windsurf 竞品导入解析器。解析 Windsurf cascade memories 与 settings，映射到 semantic 与 profile 记忆分桶（Memory Center 手动导入层） | ✅ |
 | `readiness.py` | 核心 | 导入后运行就绪合同聚合（provider/diagnostic/MCP/rules → ready/warning/critical + issue codes）；`build_readiness_issue` 填充 issue.settings_path；issue→settings_path SSOT 与 gap 文案；供确认车道、审查会话与 agent stream preflight 共用 | ✅ |
+| `retired_integration_memory_purge.py` | 辅助 | 已下线的集成记忆同步所留存量数据的启动清除：删除向量集合 `integration_memory` 与记忆目录下的 `integration_graph.db`（含 `-wal` / `-shm` 旁文件）；幂等，由 `app/server/warmup.py` 在后台预热时调用。wiki 原文 `raw/integrations/` 下镜像过来的页面不动，由 wiki 自己的「遗忘原文」流程处理 | ✅ |
 | `secret_scrubber.py` | 辅助 | 敏感凭据过滤管道。在外部会话建索前脱敏 API Key、Bearer Token、AWS 秘钥和私钥；粘贴导入同样先过该管道 | ✅ |
 | `external_transcript_sync.py` | 核心 | 外部 Agent 转录增量同步服务。管理 Watermark 游标，驱动隐身会话存储与 ConversationRecall FTS5 建索 | ✅ |
 | `import_rollback.py` | 核心 | 记忆导入回滚辅助。封装账本条目分类、profile revision 并发冲突检测、结构化 warning 生成、普通记忆 exact mutation refs 回滚和 profile 乐观回滚 | ✅ |
 | `import_session_data.py` | 辅助 | 记忆导入会话数据转换。负责 payload 指纹、纯导入计划、normalized data JSON 转换、内容型 profile 条目补键、有界预览样本、导入 metadata 注入、transaction item 构建和 profile 导入前后 revision snapshot 采集 | ✅ |
 | `import_session_models.py` | 辅助 | 记忆导入会话 DTO。定义 confirm、rollback preview 和含 exact ref drilldown / integrity status 的 rollback result 服务层返回对象 | ✅ |
 | `import_sessions/` | 核心 | 记忆导入审查会话子包：`service.py`（组合与 db/ledger 状态）、`queries.py`（批次/会话查询、清理与指标）、`dry_run.py`（dry-run 创建与确认）、`rollback.py`（回滚预览/执行/恢复）、`readiness.py`（诊断与就绪复核）、`base.py`（异常、事实类型与共享状态）。详见 [import_sessions/_ARCH.md](import_sessions/_ARCH.md) | ✅ |
-| `integration_memory.py` | 核心 | Integration Memory 业务服务。封装框架层 IntegrationFetcher/TreeManager/Summariser，提供 sync/browse/status/remove facade 和类型安全 DTO（IntegrationStatusSnapshot/IntegrationTreeNodeDTO）供 API 层消费 | ✅ |
-| `integration_sync_daemon.py` | 核心 | Integration Sync Daemon — 基于 APScheduler 的后台定时同步守护进程。每次触发时动态加载用户 MCP 配置（含 Control Plane 推送的 org MCP，经 `merge_org_mcp_configs` 合并），将符合条件的 MCP Server 注册为 MCPBridgeProvider，然后调用 IntegrationMemoryService.sync_all() 保持知识源新鲜。调度器任务经 `app.core.infra.background_task.spawn_observed_task` 起，初始化崩溃记 ERROR 而非静默 | ✅ |
-| `mcp_bridge_provider.py` | 核心 | MCPBridgeProvider — 将任意 MCP Server 桥接为 IntegrationProvider。通过 DI 注入 MCPConnection，自动探测 fetch 工具并将结果转换为 IntegrationLeaf | ✅ |

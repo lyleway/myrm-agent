@@ -50,6 +50,7 @@ def test_public_https_endpoint_allowed() -> None:
         "https://metadata.google.internal",
         "https://metadata.tencentyun.com",
         "https://metadata",
+        "https://instance-data",
         "https://0.0.0.0",
         "https://0",
         "https://[::]",

@@ -1,4 +1,4 @@
-"""Tests for the L1 static long-page fallback gate."""
+"""Tests for the pruned-page sufficiency gate."""
 
 from __future__ import annotations
 
@@ -14,87 +14,40 @@ from myrm_agent_harness.toolkits.web_fetch.fetchers.protocols import FetcherType
 from myrm_agent_harness.toolkits.web_fetch.processing.pipeline import ContentPipeline
 from myrm_agent_harness.toolkits.web_fetch.processing.static_page_gate import (
     count_visible_markdown_chars,
-    should_fallback_to_raw_markdown,
+    pruned_away_the_page,
 )
 
 
-def _long_raw_markdown(chars: int = 3500) -> str:
-    unit = "ManualEntry "
-    return unit * ((chars // len(unit)) + 5)
+def _gate(*, raw: str, fit: str = "", status_code: int = 200) -> bool:
+    return pruned_away_the_page(status_code=status_code, fit_markdown=fit, raw_markdown=raw)
 
 
-class TestStaticPageGateConditions:
-    """单测覆盖每一个门不触发的条件。"""
+class TestPrunedAwayThePage:
+    """Each condition of the gate, at its boundary."""
 
-    def test_accepts_l1_2xx_long_dense_markdown(self) -> None:
-        raw = _long_raw_markdown(3600)
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown=raw,
-                html_length=40_000,
-            )
-            is True
-        )
+    def test_fires_when_pruning_emptied_a_page_that_shows_text(self) -> None:
+        assert _gate(raw="a" * 1_500) is True
+
+    def test_fires_when_pruning_kept_only_a_sliver(self) -> None:
+        assert _gate(fit="a" * 299, raw="a" * 3_000) is True
+
+    def test_does_not_fire_when_pruning_kept_a_tenth_of_the_page(self) -> None:
+        assert _gate(fit="a" * 300, raw="a" * 3_000) is False
+
+    def test_does_not_fire_once_pruning_kept_enough_to_read(self) -> None:
+        # Both are far below a tenth of the page; only the amount kept differs.
+        assert _gate(fit="a" * 1_499, raw="a" * 30_000) is True
+        assert _gate(fit="a" * 1_500, raw="a" * 30_000) is False
+
+    def test_does_not_fire_for_a_page_that_shows_too_little(self) -> None:
+        assert _gate(raw="a" * 1_499) is False
 
     @pytest.mark.parametrize("status_code", [199, 301, 403, 404, 500, 503])
-    def test_rejects_non_2xx_status_codes(self, status_code: int) -> None:
-        raw = _long_raw_markdown(3600)
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=status_code,
-                raw_markdown=raw,
-                html_length=10_000,
-            )
-            is False
-        )
+    def test_does_not_fire_on_a_non_2xx_status(self, status_code: int) -> None:
+        assert _gate(raw="a" * 4_000, status_code=status_code) is False
 
-    def test_rejects_below_3000_visible_chars(self) -> None:
-        raw = "a" * 2999
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown=raw,
-                html_length=5_000,
-            )
-            is False
-        )
-
-    def test_rejects_below_4_percent_ratio(self) -> None:
-        raw = "a" * 3500
-        # 3500 / 100_000 = 3.5% < 4%
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown=raw,
-                html_length=100_000,
-            )
-            is False
-        )
-
-    def test_rejects_empty_html_or_markdown(self) -> None:
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown="",
-                html_length=10_000,
-            )
-            is False
-        )
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown="a" * 4000,
-                html_length=0,
-            )
-            is False
-        )
+    def test_does_not_fire_on_empty_markdown(self) -> None:
+        assert _gate(raw="") is False
 
     def test_images_link_urls_and_punctuation_do_not_inflate_visible_count(self) -> None:
         noise = (
@@ -103,15 +56,7 @@ class TestStaticPageGateConditions:
             "--- *** ||| !!! "
         ) * 50
         assert count_visible_markdown_chars(noise) == len("go") * 50
-        assert (
-            should_fallback_to_raw_markdown(
-                fetcher_type=FetcherType.HTTP,
-                status_code=200,
-                raw_markdown=noise,
-                html_length=50_000,
-            )
-            is False
-        )
+        assert _gate(raw=noise) is False
 
 
 _REFERENCE_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
@@ -172,6 +117,63 @@ def test_pipeline_delivers_link_heavy_static_index_page_on_l1_without_reconverti
     assert "syscall_entry_0000" in doc.page_content
     assert "syscall_entry_0259" in doc.page_content
     assert doc.metadata["title"] == "Man Pages Index"
+
+
+def test_pipeline_delivers_the_whole_front_page_when_pruning_keeps_only_its_lead() -> None:
+    """头版：剪枝只留下导语（链接列表被当成导航剪掉）时，导语在前，整页的全部标题紧随其后。"""
+    lead = "Markets opened higher on Monday as investors weighed new inflation data and the central bank's latest statement on rates."
+    stories = "".join(
+        f'<li><a href="/story/{i}">Headline number {i:03d} about something that happened today</a></li>'
+        for i in range(80)
+    )
+    html = (
+        "<html><head><title>Front page</title></head><body>"
+        f'<article><p>{lead}</p></article><div class="feed"><ul>{stories}</ul></div></body></html>'
+    )
+    fetch_result = FetchResult(
+        html=html, url="https://news.example.org/", status_code=200, fetcher_type=FetcherType.HTTP
+    )
+
+    doc = ContentPipeline(use_raw_markdown=False).process(fetch_result)
+
+    assert doc is not None
+    content = doc.page_content
+    assert content.startswith(lead)
+    assert content.index(lead) < content.index("Headline number 000")
+    assert "Headline number 079" in content
+
+
+def test_pipeline_keeps_the_pruned_page_when_pruning_kept_enough_of_it() -> None:
+    """正文足够长时，剪枝结果原样交付，导航里的链接不会随整页一起回来。"""
+    paragraph = (
+        "This paragraph of the article explains one point of the story in plain words that a reader can follow. "
+    )
+    article = "".join(f"<p>{paragraph}</p>" for _ in range(25))
+    sidebar = "".join(f'<li><a href="/s/{i}">SidebarLink_{i:03d} with a few more words</a></li>' for i in range(100))
+    html = (
+        "<html><head><title>Long article</title></head><body>"
+        f"<article>{article}</article><nav><ul>{sidebar}</ul></nav></body></html>"
+    )
+    fetch_result = FetchResult(
+        html=html, url="https://news.example.org/a", status_code=200, fetcher_type=FetcherType.HTTP
+    )
+
+    doc = ContentPipeline(use_raw_markdown=False).process(fetch_result)
+
+    assert doc is not None
+    assert "explains one point of the story" in doc.page_content
+    assert "SidebarLink_" not in doc.page_content
+
+
+def test_pipeline_does_not_deliver_the_whole_page_of_an_error_status() -> None:
+    """非 2xx 的页面即使文字很多，剪枝剪空后也不整页交付（错误页不当正文）。"""
+    stories = "".join(f'<li><a href="/story/{i}">Headline number {i:03d} about something</a></li>' for i in range(120))
+    html = f"<html><head><title>Oops</title></head><body><div><ul>{stories}</ul></div></body></html>"
+    fetch_result = FetchResult(
+        html=html, url="https://news.example.org/gone", status_code=404, fetcher_type=FetcherType.HTTP
+    )
+
+    assert ContentPipeline(use_raw_markdown=False).process(fetch_result) is None
 
 
 def test_pipeline_still_rejects_thin_js_shell_on_l1() -> None:

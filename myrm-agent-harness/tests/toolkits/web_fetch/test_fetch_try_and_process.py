@@ -18,6 +18,15 @@ from tests.toolkits.web_fetch._degradation_support import (
     stub_fetchers,
 )
 
+# An essay laid out with a table and a font tag: no <p>, <article>, <main>, <section> or <div class> anywhere.
+_MARKUP_POOR_ESSAY = (
+    "<html><head><title>How to Do Great Work</title></head>"
+    '<body bgcolor="#ffffff"><table border="0"><tr><td width="435"><font size="2" face="verdana">'
+    + "The best work is done by people who care about the problem more than about what others will think. <br /><br />"
+    * 25
+    + "</font></td></tr></table></body></html>"
+)
+
 
 class TestTryFetchAndProcess:
     @pytest.mark.asyncio
@@ -58,6 +67,36 @@ class TestTryFetchAndProcess:
 
         assert doc is None
         assert degradable is True
+        await engine.shutdown()
+
+    @pytest.mark.asyncio
+    async def test_page_without_the_usual_body_markup_is_read(self) -> None:
+        engine = FetchEngine()
+        engine._http_fetcher.fetch = AsyncMock(return_value=http_result(_MARKUP_POOR_ESSAY))  # type: ignore[method-assign]
+
+        doc, degradable, result = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+
+        assert doc is not None
+        assert "The best work is done by people" in doc.page_content
+        assert degradable is True
+        assert result is not None
+        await engine.shutdown()
+
+    @pytest.mark.asyncio
+    async def test_page_the_pipeline_reads_nothing_from_is_recorded_as_needing_javascript(self) -> None:
+        engine = FetchEngine()
+        http = stub_fetchers(engine)
+        http.fetch.return_value = http_result(RICH_HTML)
+        engine._pipeline.aprocess.return_value = None
+
+        doc, degradable, _ = await engine._try_fetch_and_process("http://example.com/page", FetcherType.HTTP)
+
+        assert doc is None
+        assert degradable is True
+        assert engine.get_failure_reason("http://example.com/page") == (
+            "needs_javascript",
+            "L1 HTTP returned empty shell",
+        )
         await engine.shutdown()
 
     @pytest.mark.asyncio

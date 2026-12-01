@@ -10,7 +10,6 @@
 |------|------|------|-------|
 | `__init__.py` | 入口 | External integrations API module | ✅ |
 | `catalog.py` | 模块 | Integration Catalog API endpoints；透传 registry 归一化后的显式 `deployment_scope`（`local_tauri_only` / `all_modes`），透传 `post_connect_guide`。 | ✅ |
-| `integration_memory.py` | 模块 | REST API layer for Integration Memory. | ✅ |
 | `credential_pool.py` | 模块 | 密钥池运行时观测与外部凭证（1Password / Bitwarden）安全验证端点 | ✅ |
 | `llms/` | 子包 | LLM 探测端点：`discover-models`（SSRF 保护 + 环境自适应白名单，本地/桌面模式放行 loopback、RFC1918 私网、Tailscale CGNAT 与 .local mDNS 分机免密探测，显式阻断 169.254.0.0/16 Link-Local；SaaS 模式严格隔离）、`verify` / `check-reachability`（真实上游探针、OAuth marker、可达性缓存）、`model-info/batch`（模型目录批量查询）、`speed-test`（首字延迟）、`model-switch-preflight`（上下文窗口与压缩估算）。见 [llms/_ARCH.md](llms/_ARCH.md) | ✅ |
 | `mcp/` | 子包 | MCP verify / scan / options / resource 端点，以及并入同一路由的 Registry 搜索 / 详情代理与本地连通性探测 `/probe`；详见 [mcp/_ARCH.md](mcp/_ARCH.md) | ✅ |

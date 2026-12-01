@@ -4,7 +4,6 @@
 - app.services.connect::ConnectorStatus, get_connect_service (POS: External agent connection management — profiles, MCP snippet builder, connection state, verification and doctor checks for external agent plugins.)
 - app.config.computer_use_deploy::is_computer_use_deploy_supported (POS: Deploy-mode gates for computer_use.)
 - app.services.agent.profile.profile_resolver::get_agent_profile_resolver, resolve_builtin_tool_flags (POS: 统一智能体配置解析服务。)
-- app.services.memory.imports.integration_memory::get_integration_memory_service (POS: Business-layer service that wires framework-layer IntegrationFetcher, TreeManager, and Summariser to server-specific infrastructure (embedding config, vector store, graph store, LLM calls).)
 
 [OUTPUT]
 - router: FastAPI router for /connect endpoints
@@ -66,13 +65,11 @@ class DoctorResponse(BaseModel):
 
 class RevokeRequest(BaseModel):
     profile_id: str
-    clear_synced_memory: bool = False
 
 
 class RevokeResponse(BaseModel):
     profile_id: str
     revoked: bool
-    trees_removed: int = 0
 
 
 class AgentPluginRequest(BaseModel):
@@ -183,23 +180,9 @@ async def generate_agent_plugin(body: AgentPluginRequest) -> AgentPluginResponse
 
 @router.post("/connect/revoke")
 async def revoke_connector(body: RevokeRequest) -> RevokeResponse:
-    """Revoke a connector's token and disconnect.
-
-    If clear_synced_memory is True, also removes all integration memory trees
-    synced via this connector's provider.
-    """
+    """Revoke a connector's token and disconnect."""
     service = get_connect_service()
-    revoked = service.revoke(body.profile_id)
-
-    trees_removed = 0
-    if body.clear_synced_memory and revoked:
-        from app.services.memory.imports.integration_memory import get_integration_memory_service
-
-        svc = await get_integration_memory_service()
-        if svc:
-            trees_removed = await svc.remove_trees_by_provider(body.profile_id)
-
-    return RevokeResponse(profile_id=body.profile_id, revoked=revoked, trees_removed=trees_removed)
+    return RevokeResponse(profile_id=body.profile_id, revoked=service.revoke(body.profile_id))
 
 
 @router.get("/connect/status")

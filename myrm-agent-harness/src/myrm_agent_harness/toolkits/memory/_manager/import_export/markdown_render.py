@@ -288,47 +288,10 @@ def _claim_to_markdown(
     return "\n".join(lines) + "\n\n" + ("\n\n".join(body_parts) if body_parts else content) + "\n"
 
 
-def _integration_to_markdown(
-    d: dict[str, object],
-    mem_id: str,
-    content: str,
-    created_at: str,
-    updated_at: str,
-    tags_line: str,
-) -> str:
-    """Render IntegrationMemory with provider/source metadata."""
-    lines = [
-        "---",
-        f"id: {mem_id}",
-        "type: integration",
-        f"provider: {_yaml_safe_value(d.get('provider', ''))}",
-        f"title: {_yaml_safe_value(d.get('title', ''))}",
-        f"importance: {d.get('importance', 0.5)}",
-    ]
-    observed = d.get("observed_at")
-    if observed:
-        lines.append(f"observed_at: {observed}")
-    int_tags = d.get("tags")
-    if isinstance(int_tags, list) and int_tags:
-        lines.append(f"tags: {_list_to_yaml_inline(int_tags)}")
-    lines.append(f"created_at: {created_at}")
-    lines.append(f"updated_at: {updated_at}{tags_line}")
-    lines.append("---")
-
-    body_parts: list[str] = []
-    summary = d.get("summary")
-    if summary:
-        body_parts.append(f"## Summary\n\n{summary}")
-    if content and content != summary:
-        body_parts.append(content)
-    return "\n".join(lines) + "\n\n" + ("\n\n".join(body_parts) if body_parts else content) + "\n"
-
-
 _TYPE_RENDERERS: dict[str, _RendererFn] = {
     "procedural": _procedural_to_markdown,
     "semantic": _semantic_to_markdown,
     "episodic": _episodic_to_markdown,
     "conversation": _conversation_to_markdown,
     "claim": _claim_to_markdown,
-    "integration": _integration_to_markdown,
 }

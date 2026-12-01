@@ -1,6 +1,6 @@
 """[INPUT]
 - enums::MemoryType / PendingResolutionAction (POS: 记忆枚举)
-- records::ClaimMemory / ConversationMemory / EpisodicMemory / IntegrationMemory / ProceduralMemory / SemanticMemory / TaskDigestMemory (POS: 具体记忆模型)
+- records::ClaimMemory / ConversationMemory / EpisodicMemory / ProceduralMemory / SemanticMemory / TaskDigestMemory (POS: 具体记忆模型)
 - pydantic::BaseModel / Field (POS: 校验与序列化)
 
 [OUTPUT]
@@ -25,7 +25,6 @@ from .records import (
     ClaimMemory,
     ConversationMemory,
     EpisodicMemory,
-    IntegrationMemory,
     ProceduralMemory,
     SemanticMemory,
     TaskDigestMemory,
@@ -63,15 +62,7 @@ class MemorySearchResult(BaseModel):
     ``ranking_score`` reflects the multi-stage pipeline ranking outcome.
     """
 
-    memory: (
-        SemanticMemory
-        | EpisodicMemory
-        | ConversationMemory
-        | ProceduralMemory
-        | ClaimMemory
-        | IntegrationMemory
-        | TaskDigestMemory
-    )
+    memory: SemanticMemory | EpisodicMemory | ConversationMemory | ProceduralMemory | ClaimMemory | TaskDigestMemory
     score: float = Field(default=0.0, description="Normalized relevance score in [0, 1]")
     raw_score: float | None = Field(
         default=None, description="Physical cosine/BM25 similarity before multi-stage reranking"

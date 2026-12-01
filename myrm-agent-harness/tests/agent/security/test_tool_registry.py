@@ -439,51 +439,6 @@ class TestPtcSafetyMetadata:
         assert resolve_safety_metadata(tool_name) == meta
 
 
-class TestSanitizeUrlForTaint:
-    def test_strips_query_and_fragment(self) -> None:
-        from myrm_agent_harness.core.security.tool_registry.taint_extractors import (
-            sanitize_url_for_taint,
-        )
-
-        assert sanitize_url_for_taint("https://example.com/a?token=secret#frag") == "https://example.com/a"
-
-    def test_none_returns_none(self) -> None:
-        from myrm_agent_harness.core.security.tool_registry.taint_extractors import (
-            sanitize_url_for_taint,
-        )
-
-        assert sanitize_url_for_taint(None) is None
-
-    def test_invalid_url_redacted(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from myrm_agent_harness.core.security.tool_registry.taint_extractors import (
-            sanitize_url_for_taint,
-        )
-
-        def _boom(_url: str) -> object:
-            raise ValueError("parse fail")
-
-        monkeypatch.setattr("urllib.parse.urlparse", _boom)
-        assert sanitize_url_for_taint("https://example.com/x") == "invalid_or_redacted_url"
-
-
-class TestTaintUrlFromArgs:
-    def test_extracts_str_url(self) -> None:
-        from myrm_agent_harness.core.security.tool_registry.taint_extractors import (
-            taint_url_from_args,
-        )
-
-        assert taint_url_from_args({"url": "https://example.com/a?token=secret#frag"}) == "https://example.com/a"
-
-    def test_drops_non_str_and_missing_url(self) -> None:
-        from myrm_agent_harness.core.security.tool_registry.taint_extractors import (
-            taint_url_from_args,
-        )
-
-        assert taint_url_from_args({"url": 12345}) is None
-        assert taint_url_from_args({"u": "https://example.com"}) is None
-        assert taint_url_from_args({}) is None
-
-
 class TestGovernanceSsoT:
     def test_dynamically_resolved_ssot_exported(self) -> None:
         """The dynamic-resolver tool set is a single SSOT in registry.py,

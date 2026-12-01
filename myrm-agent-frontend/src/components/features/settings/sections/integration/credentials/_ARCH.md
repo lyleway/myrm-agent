@@ -29,6 +29,5 @@
 - `@/hooks/shared/useXaiDeviceLogin`
 - `@/services/provider-oauth`
 - `@/store/config/providerSubscription`
-- `@/services/memory/integration`
 - `@/services/sshVault`
 - 父模块 [integration/_ARCH.md](../_ARCH.md)

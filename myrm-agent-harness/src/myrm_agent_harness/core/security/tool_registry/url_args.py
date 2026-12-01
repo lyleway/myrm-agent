@@ -12,9 +12,9 @@
 - url_arg_error: why a URL of the call has no canonical form, or None
 
 [POS]
-Shared by the permission engine (blocklist, per-domain approval and rule targets) and the taint exemption so
-that a URL sent as ``url`` or inside ``urls`` is judged the same way, and so that no judgement reads an
-argument the tool does not have: ``URL_BEARING_PERMISSIONS`` names the tools that have them
+Shared by the permission engine (blocklist, per-domain approval and rule targets), the taint exemption and the
+taint source label so that a URL sent as ``url`` or inside ``urls`` is judged the same way, and so that no
+judgement reads an argument the tool does not have: ``URL_BEARING_PERMISSIONS`` names the tools that have them
 (``web_fetch_tool`` receives its pages in ``urls``, ``browser_navigate_tool`` in ``url``).
 """
 

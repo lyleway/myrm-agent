@@ -113,7 +113,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.backends.skills.scanning.rescan_engine",
         "InstalledSkillRescanEngine",
     ),
-    "IntegrationProvider": ("myrm_agent_harness.api.protocols", "IntegrationProvider"),
     "KanbanStore": ("myrm_agent_harness.api.protocols", "KanbanStore"),
     "InMemoryCronStore": ("myrm_agent_harness.toolkits.cron.stores", "InMemoryCronStore"),
     "InMemoryKanbanStore": ("myrm_agent_harness.toolkits.kanban.stores", "InMemoryKanbanStore"),

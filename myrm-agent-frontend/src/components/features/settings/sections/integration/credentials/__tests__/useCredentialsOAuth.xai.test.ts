@@ -25,7 +25,6 @@ vi.mock('@/store/config/providerSubscription', () => ({
   connectProviderSubscription: mockConnect,
   disconnectProviderSubscription: mockDisconnect,
 }));
-vi.mock('@/services/memory/integration', () => ({ countProviderTrees: vi.fn().mockResolvedValue(0) }));
 vi.mock('@/services/google-workspace-oauth', () => ({
   disconnectGoogleWorkspaceOAuth: vi.fn(),
   fetchGoogleWorkspaceOAuthConfig: vi.fn(),
@@ -179,8 +178,8 @@ describe('useCredentialsOAuth: xAI subscription', () => {
     async function confirmDisconnect(
       hook: ReturnType<typeof renderHook<ReturnType<typeof useCredentialsOAuth>, unknown>>,
     ) {
-      await act(async () => {
-        await hook.result.current.prepareDisconnect(XAI);
+      act(() => {
+        hook.result.current.setDisconnectConfirmTarget(XAI);
       });
       await act(async () => {
         await hook.result.current.handleDisconnectOauth();

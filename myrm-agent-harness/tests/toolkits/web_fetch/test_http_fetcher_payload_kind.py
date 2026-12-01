@@ -89,6 +89,42 @@ def test_web_page_above_its_ceiling_is_cut_and_flagged() -> None:
     assert result.source_truncated is True
 
 
+def test_web_page_above_its_ceiling_loses_its_scripts_and_styles_before_the_cut() -> None:
+    # Inline script fills the whole budget before the first paragraph: cut first, the page would arrive without text.
+    page = (
+        b"<html><head><script>"
+        + b"x" * MAX_HTML_BODY_BYTES
+        + b"</script><style>p{}</style></head><body><p>the article text</p></body></html>"
+    )
+    result = _convert(page, "text/html")
+
+    assert result.source_truncated is False
+    assert result.html == "<html><head></head><body><p>the article text</p></body></html>"
+
+
+def test_web_page_still_above_its_ceiling_after_the_strip_is_cut_and_flagged() -> None:
+    page = b"<script>x()</script><p>" + b"a" * MAX_HTML_BODY_BYTES + b"</p>"
+    result = _convert(page, "text/html")
+
+    assert result.source_truncated is True
+    assert len(result.html) == MAX_HTML_BODY_BYTES
+    assert result.html.startswith("<p>aaa")
+
+
+def test_web_page_within_its_ceiling_keeps_its_scripts() -> None:
+    page = b"<html><body><script>x()</script><p>text</p></body></html>"
+
+    assert _convert(page, "text/html").html == page.decode()
+
+
+def test_text_above_the_web_ceiling_is_not_stripped() -> None:
+    body = b"<script>x()</script>" + b"a" * MAX_HTML_BODY_BYTES
+    result = _convert(body, "text/plain")
+
+    assert result.kind is PayloadKind.TEXT
+    assert result.html == body.decode()
+
+
 def test_text_has_a_higher_ceiling_than_a_web_page() -> None:
     whole = _convert(b"a" * (MAX_HTML_BODY_BYTES + 1_000), "text/plain")
     assert whole.kind is PayloadKind.TEXT

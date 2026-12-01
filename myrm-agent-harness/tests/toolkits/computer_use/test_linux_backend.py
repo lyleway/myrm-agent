@@ -63,11 +63,21 @@ async def test_type_text_ascii(backend):
         assert res.success is True
 
 
+# How non-ASCII text reaches the application (clipboard, restore, error cases) is covered end to end against real
+# subprocesses in test_linux_exit_codes.py; here only the backend's own part is checked.
 @pytest.mark.asyncio
-async def test_type_text_non_ascii(backend):
-    with patch.object(backend, "_run_cmd", return_value=("", "", 0)):
+async def test_type_text_hands_the_text_to_the_text_bridge(backend):
+    with patch.object(backend._text_input, "enter", new=AsyncMock()) as enter:
+        res = await backend.type_text("你好", delay_ms=5, chunk_size=7)
+    assert res.success is True
+    enter.assert_awaited_once_with("你好", 5, 7)
+
+
+@pytest.mark.asyncio
+async def test_type_text_reports_a_failing_text_bridge(backend):
+    with patch.object(backend._text_input, "enter", new=AsyncMock(side_effect=RuntimeError("xclip failed"))):
         res = await backend.type_text("你好")
-        assert res.success is True
+    assert (res.success, res.error) == (False, "xclip failed")
 
 
 @pytest.mark.asyncio

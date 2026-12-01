@@ -203,7 +203,9 @@ def _content_div_to_markdown(content_div: Tag) -> str:
     from ..processing.html_to_markdown import HTML2Markdown
 
     _normalize_lazy_images(content_div)
-    fragment = str(content_div)
+    # The page hides the wrapper itself (``visibility: hidden``) until a script reveals it, so the converter must
+    # see the article inside it, not the wrapper. Hidden elements inside the article are still dropped.
+    fragment = content_div.decode_contents()
     converter = HTML2Markdown(baseurl=_REFERER.rstrip("/"))
     converter.update_params(body_width=0, ignore_images=False)
     markdown = converter.handle(fragment).strip()
