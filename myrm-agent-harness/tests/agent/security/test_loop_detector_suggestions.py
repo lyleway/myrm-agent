@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from myrm_agent_harness.agent.security.guards.loop_guard import (
     CallRecord,
     ErrorPattern,
@@ -193,6 +195,43 @@ class TestEvaluateSuccessLevelExecutorVerdict:
     def test_browser_error_deep_in_the_page_is_still_a_failure(self) -> None:
         page = "Loading...\n" * 5 + "Page 404 not found"
         assert evaluate_success_level("browser_navigate_tool", page) == SuccessLevel.FAILURE
+
+
+class TestEvaluateSuccessLevelJsonFieldNames:
+    """A JSON object is read for what its values say, not for what its fields are called."""
+
+    def test_a_receipt_whose_field_names_read_like_failures_is_a_success(self) -> None:
+        receipt = '{"success": true, "status": "running", "budget": {"timeout_seconds": 600}, "agent_type": "explore"}'
+        assert evaluate_success_level("delegate_task_tool", receipt) == SuccessLevel.FULL_SUCCESS
+
+    @pytest.mark.parametrize("name", ["timeout", "connection", "network_status", "invalid"])
+    def test_a_field_name_is_no_wording_of_a_failure(self, name: str) -> None:
+        answer = f'{{"status": "ok", "{name}": 1}}'
+        assert evaluate_success_level("delegate_task_tool", answer) == SuccessLevel.FULL_SUCCESS
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            '{"status": "running", "note": "Request timed out while polling"}',
+            '{"level": "error", "msg": "connection refused"}',
+            '{"note": "he said \\"timeout\\": soon", "status": "running"}',
+        ],
+        ids=["timeout_value", "connection_value", "quoted_name_inside_a_value"],
+    )
+    def test_a_value_that_reads_like_a_failure_still_is_one(self, text: str) -> None:
+        assert evaluate_success_level("delegate_task_tool", text) == SuccessLevel.FAILURE
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            'Request failed: "timeout": 30s exceeded',
+            'config entry "invalid": rejected',
+            'The step failed: "permission denied": see logs',
+        ],
+        ids=["timeout", "invalid", "permission_denied"],
+    )
+    def test_a_quoted_word_outside_an_object_is_part_of_the_sentence(self, text: str) -> None:
+        assert evaluate_success_level("delegate_task_tool", text) == SuccessLevel.FAILURE
 
 
 class TestPrioritizeSuggestions:

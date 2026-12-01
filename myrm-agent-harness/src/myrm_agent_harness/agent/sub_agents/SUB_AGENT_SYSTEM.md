@@ -345,6 +345,7 @@ Level 4: parent LLM (继承父 agent 的 LLM，兜底)
 - **硬安全超时 (hard safety timeout)**：`config.timeout_seconds * 3`，作为最终安全网终止真正的 runaway agent；到期后结果为 `SubAgentResult(status=TIMED_OUT, error="Hard timeout after Ns")`（不带 `still_running`），而不是 `cancelled`；执行器在到期瞬间自己给出的失败或成功结果原样保留。
 - **LLM 决策权**：超时后 Parent Agent 可选择等待（`subagent_control_tool action=list`）、做别的事、或主动 cancel。
 - **`still_running` 字段**：`SubAgentResult.still_running: bool` 为 True 表示 agent 仍在后台运行。
+- **与工具执行器的关系**：`delegate_task_tool` 登记为自带时钟的工具（`agent/middlewares/tooling/_tool_helpers/timeouts.py::SELF_TIMED_TOOLS`），工具执行器对它不设期限、只跑一次：阻塞式委派（`wait=true` 的单个、批量、council、alternatives）等多久只由 `timeout_seconds` 决定，没有设置时由 `max_turns` 与用户的停止约束；执行器不会因期限把同一个任务重放成第二个子 agent（同一任务再次委派会被当作重复拒绝）。停止照常生效：令牌取消后，这次工具调用经 5 s 宽限结束。
 
 ### 12. Chain 错误上下文
 
