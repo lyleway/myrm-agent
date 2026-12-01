@@ -47,7 +47,7 @@ describe('SearchServiceCard enabling a configuration whose verification failed',
     expect(screen.queryByText(SERVER_SENTENCE)).toBeNull();
   });
 
-  it('still enables a configuration whose key was rejected, as the edit dialog still saves one', async () => {
+  it('enables a configuration whose key was rejected, the way the edit dialog saves one', async () => {
     enableWith({ success: false, message: SERVER_SENTENCE, retriable: false, businessCode: '52004' });
 
     await waitFor(() => expect(onEnable).toHaveBeenCalledTimes(1));

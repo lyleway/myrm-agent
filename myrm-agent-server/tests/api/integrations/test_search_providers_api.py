@@ -7,15 +7,23 @@ nothing.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 
+from app.core.utils.errors import MyrmError
 from app.schemas.responses import BusinessCode
-from app.services.integrations.search_verify import ProbeVerdict
+from app.services.integrations import search_verify
+from app.services.integrations.search_verify import (
+    ProbeVerdict,
+    invalidate_search_verify_cache,
+    verify_search_config_cached,
+)
 from tests.support.minimal_app import build_minimal_app
 from tests.support.search_provider_standins import (
     KEY,
@@ -44,6 +52,14 @@ def client() -> Iterator[TestClient]:
     """TestClient with auth bypassed via loopback IP mock."""
     with patch("app.core.security.auth.identity.is_loopback_ip", return_value=True):
         yield TestClient(app)
+
+
+@pytest.fixture
+def verdict_cache() -> Iterator[None]:
+    """The readiness gate's verdict cache, empty before and after the test."""
+    invalidate_search_verify_cache()
+    yield
+    invalidate_search_verify_cache()
 
 
 def _verify_through(
@@ -86,6 +102,8 @@ class TestVerify:
         assert response.status_code == 502
         # The Settings client tells a refused key apart by this exact number (`isSearchCredentialsRejected`).
         assert response.json()["detail"]["code"] == 52004
+        # Code that raises the business error instead of this route's exception answers with the same status.
+        assert MyrmError(BusinessCode.SEARCH_CREDENTIALS_REJECTED).status_code == response.status_code
 
     def test_a_search_that_finds_nothing_is_not_reported_as_a_rejected_key(self, client: TestClient) -> None:
         with EmptySearchProvider() as provider:
@@ -100,6 +118,21 @@ class TestVerify:
 
         assert response.status_code == 200
         assert response.json()["success"] is True
+
+    @pytest.mark.usefixtures("verdict_cache")
+    def test_a_verified_configuration_is_probed_afresh_by_the_readiness_gate(self, client: TestClient) -> None:
+        """The gate remembers a verdict for a minute; the one Settings has just disproved must not outlive the verify."""
+        cfg = SearchServiceConfig(search_service="brave", api_key=SERVED_KEY)
+        with patch.object(search_verify, "verify_search_config_live", AsyncMock(return_value=False)):
+            assert asyncio.run(verify_search_config_cached(cfg)) is False
+
+        with ServingSearchProvider() as provider:
+            assert _verify_through(client, provider, SERVED_KEY).status_code == 200
+
+        probed_again = AsyncMock(return_value=True)
+        with patch.object(search_verify, "verify_search_config_live", probed_again):
+            assert asyncio.run(verify_search_config_cached(cfg)) is True
+        probed_again.assert_awaited_once()
 
     @pytest.mark.parametrize(
         ("body", "message"),

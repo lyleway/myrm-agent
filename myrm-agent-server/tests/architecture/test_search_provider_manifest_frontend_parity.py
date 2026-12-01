@@ -10,7 +10,7 @@ tests/architecture/test_search_provider_manifest_frontend_parity.py
 [OUTPUT]
 - Fails when the server sends a key the client does not declare, or the client declares one the server does not send.
   Neither side fails on its own: a key the client never declares is dead weight, and one the server never sends reads
-  as `undefined`, which once left the verify and save buttons of the search dialog disabled.
+  as `undefined`: the search dialog then treats every provider as not ready and disables its verify and save buttons.
 """
 
 from __future__ import annotations
