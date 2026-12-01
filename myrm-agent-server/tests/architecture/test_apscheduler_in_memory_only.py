@@ -86,7 +86,7 @@ def test_every_server_scheduler_runs_in_memory_only() -> None:
     sources = _apscheduler_sources()
 
     constructions = sum(len(_scheduler_calls(ast.parse(text))) for text in sources.values())
-    assert constructions >= 8, (
+    assert constructions >= 7, (
         f"expected the known scheduler constructions, found {constructions}: the scan no longer reaches them"
     )
     violations = {

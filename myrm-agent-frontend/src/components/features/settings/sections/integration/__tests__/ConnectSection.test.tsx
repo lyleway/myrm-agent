@@ -104,7 +104,7 @@ describe('ConnectSection', () => {
       config_json: {},
       instructions: 'Add to cursor',
     });
-    revokeConnectMock.mockResolvedValue({ profile_id: 'cursor', revoked: true, trees_removed: 0 });
+    revokeConnectMock.mockResolvedValue({ profile_id: 'cursor', revoked: true });
   });
 
   it('renders the connector card with its status badge', async () => {

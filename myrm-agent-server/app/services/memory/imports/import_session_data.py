@@ -87,7 +87,6 @@ _PREVIEW_BUCKET_ORDER: tuple[str, ...] = (
     "conversation",
     "claim",
     "task_digest",
-    "integration",
 )
 
 

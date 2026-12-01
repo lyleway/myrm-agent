@@ -48,7 +48,6 @@ from app.server.shutdown import (
     safe_wait_background_tasks,
 )
 from app.services.agent.evolution.evolution_runtime import shutdown_evolution_runtime
-from app.services.memory.imports.integration_sync_daemon import stop_integration_sync_daemon
 
 from . import state
 from .background import cancel_scheduled_background_work
@@ -207,7 +206,6 @@ async def _shutdown(app_instance: FastAPI) -> None:
         safe_wait_background_tasks(),
         safe_shutdown_observability(),
         shutdown_evolution_runtime(),
-        stop_integration_sync_daemon(),
         harness_bridge_task,
         _shutdown_mcp(),
         _stop_extract_retry_worker(),

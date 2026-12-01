@@ -74,7 +74,7 @@
 | `context_management/` | **消息流**上的预算、压缩、摘要、cache 标记 |
 | `context_bundle/` (toolkits) | 磁盘卷布局 SSOT |
 
-context_management **不实现**向量检索；通过 IntegrationProvider / pre_compact 回调与 memory 协作。
+context_management **不实现**向量检索；通过 pre_compact 回调与 memory 协作。
 
 ---
 

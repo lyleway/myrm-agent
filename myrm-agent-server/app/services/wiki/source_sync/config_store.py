@@ -29,7 +29,6 @@ _LEGACY_KEYS = (
     "gdrive_folder_id",
     "rss_feeds",
     "auto_compile",
-    "mirror_integrations_to_wiki",
 )
 
 

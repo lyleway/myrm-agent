@@ -27,7 +27,7 @@ MemoryManager.export_all()/import_memories()      ← 框架提供的可移植�
 - 恢复写入必须使用直接写入的 `MemoryManager`（`get_crud_memory_manager`）；走审批队列的管理器会把恢复内容堆进待审批队列，`apply_snapshot` 会直接拒绝。
 
 快照覆盖 `PROFILE / PROCEDURAL / SEMANTIC / EPISODIC`（`SNAPSHOT_MEMORY_TYPES`，与 `MemoryManager.get_enabled_types()` 一致；任务摘要存放在 episodic 集合内随之备份）。
-原文对话（CONVERSATION）、派生的 CLAIM/INTEGRATION 既不能被清空也不能在恢复时去重，不属于备份范围。
+原文对话（CONVERSATION）、派生的 CLAIM 既不能被清空也不能在恢复时去重，不属于备份范围。
 
 快照取自备份所用 `MemoryManager` 的默认绑定命名空间，即 `global`（所有智能体共享）与 `agent:default`（默认智能体）（`toolkits/memory/_internal/scope.py::_candidate_namespaces`）；其他命名智能体（`agent:<id>`）、项目（`project:<id>`）与渠道/会话/任务（`channel:`/`conversation:`/`task:`）各自命名空间里的记忆不在其中，界面的备份说明按这一范围写。
 
