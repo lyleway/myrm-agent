@@ -17,8 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import StopSignal
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
+from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
     AuthMode,

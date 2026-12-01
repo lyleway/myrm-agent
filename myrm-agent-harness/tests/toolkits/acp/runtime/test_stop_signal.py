@@ -1,7 +1,8 @@
 """``StopSignal``: a wait that a stop cuts short, and what it leaves behind.
 
-The waits themselves are exercised through ``CodexRuntime`` in ``test_codex_runtime_stop.py``; here the signal is
-checked on its own, with the orderings a server process cannot be made to produce on demand.
+The waits themselves are exercised through ``CodexRuntime`` in ``codex/test_codex_runtime_stop.py`` and through
+``AcpRuntime`` in ``acp/test_runtime_stop_before_session.py``; here the signal is checked on its own, with the
+orderings an agent process cannot be made to produce on demand.
 """
 
 from __future__ import annotations
@@ -10,7 +11,8 @@ import asyncio
 
 import pytest
 
-from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import StopSignal, WaitStoppedError
+from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal, WaitStoppedError, stopped_error
+from myrm_agent_harness.toolkits.acp.types import AcpErrorCode
 
 
 async def _stuck(entered: asyncio.Event, log: list[str]) -> None:
@@ -117,3 +119,10 @@ async def test_a_new_turn_starts_without_the_stop_of_the_one_before() -> None:
 
     assert not stop.requested
     assert await stop.guard(work()) == 1
+
+
+def test_a_stopped_turn_ends_with_a_cancellation_that_is_not_retried() -> None:
+    error = stopped_error()
+
+    assert error.code is AcpErrorCode.CANCELLED
+    assert not error.retryable

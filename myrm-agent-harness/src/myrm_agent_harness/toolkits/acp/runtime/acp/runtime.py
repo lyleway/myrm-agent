@@ -7,18 +7,18 @@ and communicates via the standard ACP JSON-RPC protocol over stdin/stdout.
 - toolkits.acp.context_brief::brief_prompt, history_relayed_event (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::McpServerConfig, read_only_names (POS: The MCP servers a host hands a delegated agent)
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, BackendStatus, CliSessionStore, PermissionBroker, images_not_sent_event, mcp_not_attached_event, roots_not_attached_event (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
-- toolkits.acp.drivers::resolve_acp_args (POS: The command line of a known agent: one resolver per transport)
 - toolkits.acp.drivers::command_driver (POS: The contract of every known agent: its login, launch, transport and permission facts)
 - toolkits.acp.runtime._base::BaseRuntime, build_safe_env (POS: Base class for RuntimeBackend implementations.)
 - toolkits.acp.runtime.acp.ask_mode::hold_to_ask_mode (POS: The mode an ACP agent reports a session to be in: the one fact ``safe`` holds the agent to)
 - toolkits.acp.runtime.acp.callback::AcpCallbackHandler, client_capabilities (POS: ACP callback handler for the AcpRuntime backend.)
 - toolkits.acp.runtime.acp.capabilities::AgentCapabilities (POS: What an ACP agent said it can do in ``initialize``)
-- toolkits.acp.runtime.acp.prompting::consume_events, run_prompt (POS: One ACP prompt of a turn and the events it causes)
+- toolkits.acp.runtime.acp.prompting::consume_events, run_prompt, settle_prompt (POS: One ACP prompt of a turn and the events it causes)
 - toolkits.acp.runtime.acp.sdk_log::quiet_vendor_notifications (POS: The one record of the ACP SDK's logging that is not a failure: a notification that no route of the client handles)
 - toolkits.acp.runtime.acp.sessions::AUTH_REQUIRED_CODE, AgentSessions, OpenedSession (POS: The continuity half of AcpRuntime)
-- toolkits.acp.runtime.acp.startup::StartRefusedError, launch_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
+- toolkits.acp.runtime.acp.startup::StartRefusedError, agent_argv, require_acp_sdk, require_supported_version (POS: What must hold before an ACP agent takes a turn: the SDK is installed, the command can be started with its arguments, and the agent is not older than the host speaks to)
 - toolkits.acp.runtime.image_blocks::ImageBlock, load_image_blocks (POS: Image input shared by CliRuntime and AcpRuntime)
-- toolkits.acp.runtime.acp.stalled_agent::cancel_session, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
+- toolkits.acp.runtime.acp.stalled_agent::cancel_session, end_agent, leave_transport (POS: Bounded stop of an ACP agent that has stopped reading its stdin)
+- toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
 
 [OUTPUT]
 - AcpRuntime: RuntimeBackend implementation using the ACP protocol (stdin/stdout JSON-RPC).
@@ -35,6 +35,9 @@ back in the mode that asks, or the turn is refused: the agent's own report is th
 The mode that asks is the contract's, or the config's ``ask_mode`` for an agent outside the contract; an agent with
 neither, and one that reports no mode, cannot be held to ``safe`` and is refused too (``ask_mode``).
 A cancel answers the permission requests still waiting as cancelled, so the agent can end its prompt.
+A stop that comes before the session exists (the agent is starting, or is asked to open the session) ends that wait at
+once; the agent whose start was cut short (by a stop, a timeout or a cancelled turn) is ended with everything it
+started, so no later turn is handed one that never finished starting.
 A refused login (JSON-RPC ``auth_required``) ends the turn as ``AUTH_FAILED`` with the agent's own words.
 An agent whose output has ended counts as gone even before its exit is reported, so the turn after a crash starts a
 new one.
@@ -66,26 +69,27 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.acp.context_brief import brief_prompt, history_relayed_event
-from myrm_agent_harness.toolkits.acp.drivers import command_driver, resolve_acp_args
+from myrm_agent_harness.toolkits.acp.drivers import command_driver
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig, read_only_names
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.acp.ask_mode import hold_to_ask_mode
 from myrm_agent_harness.toolkits.acp.runtime.acp.callback import AcpCallbackHandler, client_capabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
-from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt
+from myrm_agent_harness.toolkits.acp.runtime.acp.prompting import consume_events, run_prompt, settle_prompt
 from myrm_agent_harness.toolkits.acp.runtime.acp.sdk_log import quiet_vendor_notifications
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions, OpenedSession
-from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, leave_transport
+from myrm_agent_harness.toolkits.acp.runtime.acp.stalled_agent import cancel_session, end_agent, leave_transport
 from myrm_agent_harness.toolkits.acp.runtime.acp.startup import (
     StartRefusedError,
-    launch_argv,
+    agent_argv,
     require_acp_sdk,
     require_supported_version,
 )
 from myrm_agent_harness.toolkits.acp.runtime.image_blocks import ImageBlock, load_image_blocks
+from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal, WaitStoppedError, stopped_error
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
@@ -138,6 +142,7 @@ class AcpRuntime(BaseRuntime):
         self._handler: AcpCallbackHandler | None = None
         self._agent = AgentCapabilities()
         self._sessions = AgentSessions(runtime_name, self._workspace, session_store)
+        self._stop = StopSignal()
 
     @property
     def capabilities(self) -> BackendCapabilities:
@@ -171,25 +176,34 @@ class AcpRuntime(BaseRuntime):
         permissions: PermissionBroker | None = None,
         history: HistoryProvider | None = None,
     ) -> AsyncGenerator[RuntimeEvent]:
-        if not self.is_alive:
-            yield create_event(
-                RuntimeEventType.STATUS_UPDATE,
-                session_id,
-                status="starting",
-                message="Spawning ACP agent process",
-            )
-            try:
-                await self._ensure_connection()
-            except StartRefusedError as refusal:
-                logger.warning("acp_start_refused name=%s reason=%s", self._name, refusal.reason)
-                yield create_event(RuntimeEventType.ERROR, session_id, error=refusal.error)
-                return
+        self._stop.reset()
+        try:
+            if not self.is_alive:
+                yield create_event(
+                    RuntimeEventType.STATUS_UPDATE,
+                    session_id,
+                    status="starting",
+                    message="Spawning ACP agent process",
+                )
+                try:
+                    await self._ensure_connection()
+                except StartRefusedError as refusal:
+                    logger.warning("acp_start_refused name=%s reason=%s", self._name, refusal.reason)
+                    yield create_event(RuntimeEventType.ERROR, session_id, error=refusal.error)
+                    return
 
-        handler, conn = self._handler, self._conn
-        if handler is None or conn is None:
-            msg = "Handler not initialized"
-            raise RuntimeError(msg)
-        opened = await self._open_session(handler, session_id, mcp_servers, roots or ())
+            handler, conn = self._handler, self._conn
+            if handler is None or conn is None:
+                msg = "Handler not initialized"
+                raise RuntimeError(msg)
+            opened = await self._open_session(handler, session_id, mcp_servers, roots or ())
+        except WaitStoppedError:
+            await self._stop_agent(with_tools=True)
+            yield create_event(RuntimeEventType.ERROR, session_id, error=stopped_error())
+            return
+        except asyncio.CancelledError:
+            await asyncio.shield(self._stop_agent(with_tools=True))
+            raise
         handler.begin_turn(permissions, session_id, read_only_names(mcp_servers), opened.roots)
         if opened.notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
@@ -216,6 +230,11 @@ class AcpRuntime(BaseRuntime):
                 len(images),
             )
             yield images_not_sent_event(session_id, len(images))
+        if self._stop.requested:
+            # A stop that came while the earlier messages and the images were prepared found no prompt to cancel.
+            handler.end_turn()
+            yield create_event(RuntimeEventType.ERROR, session_id, error=stopped_error())
+            return
         prompt_task = asyncio.create_task(run_prompt(conn, prompt, blocks, handler, opened.agent_session_id))
 
         drained = False
@@ -225,26 +244,11 @@ class AcpRuntime(BaseRuntime):
             drained = True
         finally:
             handler.end_turn()
-            if not prompt_task.done():
-                prompt_task.cancel()
-            try:
-                await prompt_task
-            except asyncio.CancelledError:
-                pass
-            except Exception as exc:
-                if not drained:
-                    # The turn is closed or cancelled while events still flow (a stop that ended the agent): the
-                    # caller is gone, and raising here would replace that close, so the base runtime would yield
-                    # an error event from a generator that is being closed.
-                    logger.info("acp_prompt_task_failed_after_close name=%s error=%s", self._name, exc)
-                else:
-                    logger.error("acp_prompt_task_failed name=%s", self._name, exc_info=True)
-                    # Re-raise so the failure surfaces as an ERROR event and the
-                    # BaseRuntime cleans up the process, matching CliRuntime
-                    # behavior instead of degrading to a silent DONE.
-                    raise
+            await settle_prompt(prompt_task, drained=drained, owner=self._name)
 
     async def _do_cancel(self, session_id: str) -> None:
+        # Before the session exists there is no prompt to cancel: the stop ends the wait the turn is in.
+        self._stop.request()
         agent_session_id = self._sessions.agent_session(session_id)
         if self._conn is None or agent_session_id is None:
             return
@@ -261,8 +265,13 @@ class AcpRuntime(BaseRuntime):
         await self._stop_agent()
         self._sessions.clear_memory()
 
-    async def _stop_agent(self) -> None:
-        """Stop the agent process, and with it the sessions it held; the conversations recorded stay resumable."""
+    async def _stop_agent(self, *, with_tools: bool = False) -> None:
+        """Stop the agent process, and with it the sessions it held; the conversations recorded stay resumable.
+
+        ``with_tools`` ends every process the agent started first, as an agent that does not answer must be ended.
+        """
+        if with_tools:
+            await end_agent(self._process)
         # ACP: a client MUST NOT call `session/close` unless the agent advertised sessionCapabilities.close.
         if self._conn is not None and self._agent.close_session:
             try:
@@ -315,16 +324,10 @@ class AcpRuntime(BaseRuntime):
             msg = "AcpRuntime requires 'command' in RuntimeConfig"
             raise ValueError(msg)
 
-        # The host's policy answers this agent's permission requests; a flag that makes the agent skip asking
-        # (``--yolo``) would walk past it, whatever mode the host selected.
-        launch = resolve_acp_args(command, self._config.args)
-        if launch.dropped:
-            logger.warning("acp_approval_flags_dropped name=%s flags=%s", self._name, launch.dropped)
-
         # AcpCallbackHandler implements the acp.Client callbacks used here
         # (permission/session/file); terminal & elicitation callbacks are never
         # invoked because the connection declares terminal=False.
-        argv = launch_argv(command, launch.args, safe_env)
+        argv = agent_argv(command, self._config.args, safe_env, self._name)
         ctx = spawn_agent_process(
             self._handler,  # type: ignore[arg-type]
             *argv,
@@ -338,10 +341,12 @@ class AcpRuntime(BaseRuntime):
         self._alive = True
 
         client = self._config.client
-        init_response = await conn.initialize(
-            protocol_version=PROTOCOL_VERSION,
-            client_capabilities=client_capabilities(),
-            client_info=Implementation(name=client.name, title=client.title, version=client.version),
+        init_response = await self._stop.guard(
+            conn.initialize(
+                protocol_version=PROTOCOL_VERSION,
+                client_capabilities=client_capabilities(),
+                client_info=Implementation(name=client.name, title=client.title, version=client.version),
+            )
         )
         try:
             require_supported_version(init_response, command_driver(command), self._name)
@@ -362,8 +367,8 @@ class AcpRuntime(BaseRuntime):
         if self._conn is None:
             msg = "Cannot open a session: connection not established"
             raise RuntimeError(msg)
-        opened = await self._sessions.open(self._conn, session_id, self._agent, mcp_servers, roots)
-        await self._require_ask_mode(self._conn, opened)
+        opened = await self._stop.guard(self._sessions.open(self._conn, session_id, self._agent, mcp_servers, roots))
+        await self._stop.guard(self._require_ask_mode(self._conn, opened))
         return opened
 
     async def _require_ask_mode(self, conn: ClientSideConnection, opened: OpenedSession) -> None:
@@ -377,12 +382,8 @@ class AcpRuntime(BaseRuntime):
         expected = profile.acp_ask_mode if profile is not None else self._config.ask_mode
         problem = await hold_to_ask_mode(conn, opened.agent_session_id, opened.reported, expected, self._name)
         if problem is not None:
-            await self._refuse_session(problem)
-
-    async def _refuse_session(self, reason: str) -> NoReturn:
-        """End the agent whose session cannot be run safely, so no later turn finds it half set up, and fail the turn."""
-        await self._stop_agent()
-        raise RuntimeError(reason)
+            await self._stop_agent()  # no later turn finds an agent whose session cannot be run safely half set up
+            raise RuntimeError(problem)
 
     def _classify_failure(self, exc: Exception) -> AcpError | None:
         if isinstance(exc, ConnectionError):

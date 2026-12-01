@@ -3,10 +3,10 @@
 [INPUT]
 - toolkits.acp.runtime.codex.protocol::TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
 - toolkits.acp.runtime.codex.rpc::JsonRpcPeer, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
-- toolkits.acp.runtime.codex.stopping::StopSignal (POS: How a Codex turn is stopped)
 - toolkits.acp.runtime.codex.usage::UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.session_book::CliSessionBook (POS: Session continuity state of the runtimes that continue an agent's own conversation)
+- toolkits.acp.runtime.stop_signal::StopSignal (POS: The stop that cuts short the waits before a turn exists)
 - toolkits.acp.types::CliSessionRecord, CliSessionStore, ContinuityStatus, McpServerConfig (POS: ACP runtime type definitions layer.)
 
 [OUTPUT]
@@ -29,10 +29,10 @@ from dataclasses import dataclass
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import TurnPolicy, resume_params, thread_params
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import JsonRpcPeer, RpcError
-from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import StopSignal
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
 from myrm_agent_harness.toolkits.acp.runtime.session_book import CliSessionBook
+from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal
 from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionStore, ContinuityStatus
 
 logger = logging.getLogger(__name__)
