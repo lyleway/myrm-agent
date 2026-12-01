@@ -117,7 +117,6 @@ class TestBuildMiddlewares:
 
         class_names = _middleware_class_names(build_middlewares(create_registry(), []))
         gate = class_names.index("ToolConflictGateMiddleware")
-        assert class_names[gate - 1] == "SubagentLimitMiddleware"
         assert class_names[gate + 1] == "tool_interceptor_middleware"
 
     def test_conflict_gate_is_the_first_middleware_to_wrap_a_tool_call(self):

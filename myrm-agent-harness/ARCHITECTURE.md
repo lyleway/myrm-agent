@@ -439,8 +439,8 @@ class UserService:
 
 **大并发委派限流防崩**：
 
-- 单轮上限：单次模型响应中超出 `MAX_CONCURRENT_SUBAGENTS`（3）的 `delegate_task_tool` 调用被截断（`agent/middlewares/subagent_limit_middleware.py`），防止模型一次扇出过多子任务触达 API 限流
-- 并发收束：`SubAgentManager` 以 `asyncio.Semaphore`（默认 5，`agent/sub_agents/manager.py`）限制同时运行的子 Agent 数
+- 在途上限：每个父 Agent 在途的子 Agent（排队中与运行中合计）受 `max_children_per_agent`（默认 10，`agent/sub_agents/budget_scaling/types.py`）限制；超过的委派得到可重试的失败回执，同参数的下一次调用照常受理，模型一轮发出的委派不会被截断
+- 并发收束：`SubagentManager` 以 `asyncio.Semaphore`（默认 5，`agent/sub_agents/manager.py`）限制同时运行的子 Agent 数，多出的排队等槽位，排队的时间不计入 `timeout_seconds`
 
 #### LLM降级管理（toolkits/llms/fallback）
 

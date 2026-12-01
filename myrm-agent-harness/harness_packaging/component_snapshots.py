@@ -57,7 +57,6 @@ def export_middleware_stack_snapshot() -> list[dict[str, Any]]:
         "ToolConflictGateMiddleware",
         "PlanConfirmMiddleware",
         "goal_focus_middleware",
-        "subagent_limit_middleware",
         "replan_middleware",
         "moa_advisor_middleware",
         "progress_middleware",
