@@ -3,6 +3,7 @@
 [INPUT]
 - app.services.agent.params.enrichment::enrich_query (POS: enrichment stage under test)
 - app.services.agent.params.models::AgentRequest, MentionReferenceRequest (POS: request DTO and its references)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - tests.support.oversized_paste (POS: text sized from the limit that parks it)
 
 [OUTPUT]
@@ -30,6 +31,7 @@ from myrm_agent_harness.agent.context_guard import KEPT_SPILLOVER_DIR
 from app.services.agent.params.conversion.chat_context import ChatContext
 from app.services.agent.params.enrichment import enrich_query
 from app.services.agent.params.models import AgentRequest, MentionReferenceRequest
+from app.services.agent.params.reference_warnings import ContextReferenceWarning
 from app.services.chat.context_bomb_guard import ContextBombDefenseService
 from tests.support.oversized_paste import paste_over_the_limit
 
@@ -109,7 +111,7 @@ class TestReferencesAndUploads:
         enriched = await enrich_query(request, ChatContext(), None)
 
         assert enriched.query == "read it"
-        assert enriched.mention_warnings == ["Workspace unavailable; file and workspace references were skipped"]
+        assert enriched.mention_warnings == [ContextReferenceWarning("workspace_unavailable")]
 
     async def test_a_failing_upload_sync_costs_the_uploaded_files_block_and_not_the_turn(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

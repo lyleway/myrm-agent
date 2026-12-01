@@ -373,10 +373,15 @@ export interface ContextOverflowResetStreamEvent extends BaseAgentEvent {
   };
 }
 
+/** What the server states about the `@` references of a turn; the client words each code (`chat.fileMention.warning.*`). */
+export type ContextReferenceWarningCode = 'reference_limit' | 'workspace_unavailable' | 'injection_over_budget';
+
 export interface ContextReferenceWarningStreamEvent extends BaseAgentEvent {
   type: typeof AgentEventType.CONTEXT_REFERENCE_WARNING;
   data: {
-    message: string;
+    code: ContextReferenceWarningCode;
+    /** The numbers behind the code, named as the `{placeholders}` of its message. */
+    params: Record<string, number>;
   };
 }
 

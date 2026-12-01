@@ -76,31 +76,6 @@ async def test_codebase_reference_returns_index_or_unavailable(tmp_path: Path) -
     assert tokens >= 0
 
 
-def test_text_reference_codebase_parsed() -> None:
-    """_text_reference_to_structured recognizes @codebase token."""
-    from app.services.agent.params.mention import _text_reference_to_structured
-
-    ref = _text_reference_to_structured("@codebase")
-    assert ref.type == "codebase"
-    assert ref.label == "@codebase"
-
-
-def test_text_reference_staged_parsed() -> None:
-    """_text_reference_to_structured recognizes @staged token."""
-    from app.services.agent.params.mention import _text_reference_to_structured
-
-    ref = _text_reference_to_structured("@staged")
-    assert ref.type == "git_staged"
-
-
-def test_text_reference_diff_parsed() -> None:
-    """_text_reference_to_structured recognizes @diff token."""
-    from app.services.agent.params.mention import _text_reference_to_structured
-
-    ref = _text_reference_to_structured("@diff")
-    assert ref.type == "git_diff"
-
-
 @pytest.mark.asyncio
 async def test_codebase_reference_invalid_workspace() -> None:
     """@codebase with missing workspace dir returns metadata error."""

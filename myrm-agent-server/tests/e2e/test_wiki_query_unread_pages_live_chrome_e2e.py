@@ -171,7 +171,8 @@ async def test_a_list_kept_across_more_pages_than_one_query_reads_is_answered_in
     warm_ui_route(f"/{chat_id}")
     with open_mcp_page(f"{get_e2e_ui_url().rstrip('/')}/{chat_id}", timeout_ms=120_000) as (client, page):
         composer.wait_for_composer(client, page)
-        await pin_lite_model_for_e2e(McpChatSession(client, page))
+        chat = McpChatSession(client, page)
+        await pin_lite_model_for_e2e(chat)
         composer.send_live_message(client, page, question)
         answered = composer.wait_for_live_reply(client, page, timeout_sec=_TURN_TIMEOUT_SEC)
 

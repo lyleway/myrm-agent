@@ -37,6 +37,7 @@ from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
     ChromeMcpClient,
     McpPage,
+    _warm_ui_parallel_wait_sec,
     composer,
     dismiss_blocking_modals,
     ensure_desktop_viewport,
@@ -57,6 +58,10 @@ _LOCALES_DIR = Path(__file__).resolve().parents[3] / "myrm-agent-frontend" / "lo
 
 _LIVE_PROMPT = "Reply with exactly one word: hello."
 _SETTING_SYNC_TIMEOUT_SEC = 30.0
+# What the chat page gets to bind to its chat on an idle host; ``_warm_ui_parallel_wait_sec`` stretches it with the Chrome E2E
+# peers that contend for the shared UI.
+_CHAT_PAGE_WAIT_BASE_SEC = 90.0
+_CHAT_PAGE_REQUEST_FLOOR_SEC = 300.0
 
 _BRIDGE_READY_JS = """(() => ({
   ready: !!window.__MYRM_E2E_CHAT__?.attachToChat && !!document.querySelector('[data-chat-input]'),
@@ -177,13 +182,17 @@ def _set_usage_ring_setting(api_url: str, *, on: bool) -> None:
 @contextmanager
 def _open_chat_page(chat_id: str, chat_path: str) -> Iterator[tuple[ChromeMcpClient, McpPage]]:
     """A desktop-sized page of the seeded chat, attached to it and ready for the composer."""
+    wait_sec = _warm_ui_parallel_wait_sec(_CHAT_PAGE_WAIT_BASE_SEC)
     warm_ui_route(chat_path)
-    with open_mcp_page(f"{get_e2e_ui_url().rstrip('/')}{chat_path}", request_timeout_sec=300.0) as (client, page):
+    # The request ceiling must not undercut the stretched wait, or the evaluate below would give up at the ceiling.
+    with open_mcp_page(
+        f"{get_e2e_ui_url().rstrip('/')}{chat_path}", request_timeout_sec=max(_CHAT_PAGE_REQUEST_FLOOR_SEC, wait_sec)
+    ) as (client, page):
         ensure_desktop_viewport(client, page)
         dismiss_blocking_modals(client, page)
-        bridge = wait_for_state(client, page, _BRIDGE_READY_JS, timeout_sec=90.0)
+        bridge = wait_for_state(client, page, _BRIDGE_READY_JS, timeout_sec=wait_sec)
         assert bridge.get("ready") is True, bridge
-        attached = client.evaluate(page, _ATTACH_CHAT_JS.replace("__MYRM_CHAT_ID__", json.dumps(chat_id)), timeout_sec=60.0)
+        attached = client.evaluate(page, _ATTACH_CHAT_JS.replace("__MYRM_CHAT_ID__", json.dumps(chat_id)), timeout_sec=wait_sec)
         assert isinstance(attached, dict) and attached.get("ok") is True, attached
         yield client, page
 
@@ -282,7 +291,8 @@ async def test_context_command_opens_the_panel_with_the_usage_of_a_real_turn() -
     chat_id, chat_path = _seed(api_url, "seed-skill-chip-composer-fixture", "e2eslashchip")
 
     with _open_chat_page(chat_id, chat_path) as (client, page):
-        await pin_lite_model_for_e2e(McpChatSession(client, page))
+        chat = McpChatSession(client, page)
+        await pin_lite_model_for_e2e(chat)
         before = wait_for_state(client, page, _usage_js("true"), timeout_sec=60.0)
         assert before.get("hasRing") is False, f"a chat without replies must have no usage ring: {before}"
 
@@ -296,6 +306,9 @@ async def test_context_command_opens_the_panel_with_the_usage_of_a_real_turn() -
         panel = wait_for_state(client, page, _PANEL_USAGE_JS, timeout_sec=30.0)
 
     print(f"E2E_CONTEXT_COMMAND_LIVE: reply={answered['reply']!r} panel={panel}", flush=True)
-    assert panel["currentTokens"] > 0, f"the reply carries no measured usage: {panel}"
-    assert panel["expectedTotal"] in str(panel["breakdownText"]), f"the panel does not show the usage of the reply: {panel}"
+    tokens, expected_total = panel["currentTokens"], panel["expectedTotal"]
+    assert isinstance(tokens, int | float) and tokens > 0, f"the reply carries no measured usage: {panel}"
+    assert isinstance(expected_total, str) and expected_total in str(panel["breakdownText"]), (
+        f"the panel does not show the usage of the reply: {panel}"
+    )
     assert isinstance(panel["turnCount"], int) and panel["turnCount"] >= 1, f"the panel has no server turn count: {panel}"

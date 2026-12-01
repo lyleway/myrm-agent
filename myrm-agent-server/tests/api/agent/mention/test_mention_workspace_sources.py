@@ -1,4 +1,4 @@
-"""References read from the workspace: text tokens, git diffs, folder trees, workspace files and the codebase overview.
+"""References read from the workspace: git diffs, folder trees, workspace files and the codebase overview.
 
 [INPUT]
 - app.services.agent.params.mention (POS: mention handlers)
@@ -14,6 +14,7 @@ the user's working tree.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,7 +24,6 @@ import pytest
 from app.services.agent.params import mention
 from app.services.agent.params.mention.references import codebase as mention_codebase
 from app.services.agent.params.mention.references import folder as mention_folder
-from app.services.agent.params.mention.references import git as mention_git
 from app.services.agent.params.mention.references import workspace_file as mention_workspace_file
 
 _PATH_SECURITY = "myrm_agent_harness.agent.security.path_security"
@@ -37,29 +37,9 @@ def test_read_file_lines_returns_the_requested_range(tmp_path: Path) -> None:
     assert mention._read_file_lines(str(path), 4, None).splitlines() == ["line4", "line5"]
 
 
-@pytest.mark.parametrize(
-    ("raw", "expected_type"),
-    [
-        ("@diff", "git_diff"),
-        ("@codebase", "codebase"),
-        ("@folder:src", "workspace_folder"),
-        ("@url:https://example.com", "url"),
-    ],
-)
-def test_text_reference_kinds_map_to_structured_types(raw: str, expected_type: str) -> None:
-    assert mention._text_reference_to_structured(raw).type == expected_type
-
-
-def test_text_reference_line_range_swaps_reversed_bounds() -> None:
-    ref = mention._text_reference_to_structured("app.py:9-4")
-
-    assert (ref.start_line, ref.end_line) == (4, 9)
-    assert mention._text_reference_to_structured("app.py:7").start_line == 7
-
-
 def test_git_staged_diff_non_zero_exit_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        mention_git.subprocess,
+        subprocess,
         "run",
         lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr="boom"),
     )
@@ -75,7 +55,7 @@ def test_git_staged_diff_error_paths_return_empty(monkeypatch: pytest.MonkeyPatc
     def _raise(*args: object, **kwargs: object) -> object:
         raise failure
 
-    monkeypatch.setattr(mention_git.subprocess, "run", _raise)
+    monkeypatch.setattr(subprocess, "run", _raise)
 
     assert mention._get_git_staged_diff("/tmp") == ""
 
@@ -96,7 +76,7 @@ def test_folder_tree_survives_a_walk_failure(monkeypatch: pytest.MonkeyPatch, tm
     def _raise(*args: object, **kwargs: object) -> object:
         raise OSError("walk boom")
 
-    monkeypatch.setattr(mention_folder.os, "walk", _raise)
+    monkeypatch.setattr(os, "walk", _raise)
 
     assert mention._get_folder_tree(str(tmp_path), str(tmp_path)) == ""
 
@@ -117,7 +97,7 @@ def test_workspace_file_part_survives_a_missing_size(monkeypatch: pytest.MonkeyP
     def _raise(path: str) -> int:
         raise OSError("stat boom")
 
-    monkeypatch.setattr(mention_workspace_file.os.path, "getsize", _raise)
+    monkeypatch.setattr(os.path, "getsize", _raise)
 
     part, consumed = mention._workspace_file_part(str(path), "note.txt", None, None, 0)
 

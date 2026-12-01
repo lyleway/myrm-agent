@@ -5,11 +5,13 @@
 - app.services.agent.agent_service::AgentService (POS: resolve default agent)
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_VOICE (POS: voice task source)
 - app.services.kanban.event_publisher::emit_source_chat_done (POS: BACKGROUND_TASK_DONE publisher)
-- myrm_agent_harness.toolkits.kanban.types::KanbanTask/TaskPriority/TaskStatus (POS: Kanban DTOs)
+- app.services.kanban.task_runner.outcomes::APPROVAL_NEEDED_BLOCK_REASON (POS: why an unattended task stops for an approval)
+- myrm_agent_harness.toolkits.kanban.types::BlockKind/KanbanTask/TaskPriority/TaskStatus (POS: Kanban DTOs)
 
 [OUTPUT]
 - POST /background-tasks/test/seed-voice-done: seed a completed voice Kanban task and
-  publish BACKGROUND_TASK_DONE through the real Kanban event publisher.
+  publish BACKGROUND_TASK_DONE through the real Kanban event publisher; with
+  `blocked_first` the same task is told as blocked on an approval before it completes.
 
 [POS]
 Voice background task E2E fixture. The running WebuiVoiceWorkNotifier appends the
@@ -20,6 +22,7 @@ over SSE — exactly what the WebUI voice-bg-done announcement consumes.
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 
 from fastapi import APIRouter, HTTPException
 
@@ -32,7 +35,7 @@ router = APIRouter()
 
 
 @router.post("/test/seed-voice-done", include_in_schema=False)
-async def seed_voice_done() -> dict[str, str]:
+async def seed_voice_done(blocked_first: bool = False) -> dict[str, str]:
     """Local dev/test only: seed a completed voice background task for Chrome E2E.
 
     Walks the real delivery path end to end: creates a web chat, then builds a
@@ -40,6 +43,9 @@ async def seed_voice_done() -> dict[str, str]:
     event publisher. The running WebuiVoiceWorkNotifier appends the result to
     the chat and broadcasts SYSTEM_NOTIFICATION (kind=voice_background_task_done)
     over SSE — exactly what the WebUI voice-bg-done announcement consumes.
+
+    `blocked_first` seeds a task that stopped for an approval nobody could give,
+    was allowed and went on: the chat is told once per outcome, blocked first.
 
     A KanbanTask is constructed in memory (no dispatcher wake) so the seed
     stays deterministic and does not start a real agent run.
@@ -49,6 +55,7 @@ async def seed_voice_done() -> dict[str, str]:
 
     from myrm_agent_harness.toolkits.kanban.types import (
         KANBAN_SOURCE_CHAT_METADATA_KEY,
+        BlockKind,
         KanbanTask,
         TaskPriority,
         TaskStatus,
@@ -56,6 +63,7 @@ async def seed_voice_done() -> dict[str, str]:
 
     from app.core.channel_bridge.persistent_background import BACKGROUND_SOURCE_VOICE
     from app.services.kanban.event_publisher import emit_source_chat_done
+    from app.services.kanban.task_runner.outcomes import APPROVAL_NEEDED_BLOCK_REASON
 
     agents, _total = await AgentService.get_agent_list(1, 100)
     agent_id = agents[0].id if agents else None
@@ -83,6 +91,14 @@ async def seed_voice_done() -> dict[str, str]:
         },
     )
 
+    if blocked_first:
+        blocked = replace(
+            task,
+            status=TaskStatus.BLOCKED,
+            block_kind=BlockKind.HUMAN,
+            blocked_reason=APPROVAL_NEEDED_BLOCK_REASON,
+        )
+        emit_source_chat_done("task_blocked", blocked)
     emit_source_chat_done("task_completed", task)
 
     return {"chat_id": chat_id, "task_id": task_id, "board_id": task.board_id}

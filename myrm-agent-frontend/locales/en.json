@@ -2771,7 +2771,13 @@
       "removeReference": "Remove {label}",
       "agentsCategory": "Agents",
       "contextCategory": "Context",
-      "externalSource": "External"
+      "externalSource": "External",
+      "warning": {
+        "referenceLimit": "Only the first {limit} of {total} references were read; {skipped} skipped",
+        "workspaceUnavailable": "Workspace unavailable; file and workspace references were skipped",
+        "injectionOverBudget": "Referenced content is about {tokens} tokens, over {percent}% of the context window ({limit} tokens)",
+        "generic": "Some references could not be fully included in this message"
+      }
     },
     "message": {
       "edit": "Edit",

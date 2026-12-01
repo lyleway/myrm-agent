@@ -1,13 +1,12 @@
 """[INPUT]
 - .pipeline::_build_mention_reference_context / _inject_mentioned_files_into_query (POS: @-mention pipeline)
-- .text_references::_text_reference_to_structured / _build_mentioned_file_context (POS: plain-text @ adapter)
 - .references (POS: one handler per reference type)
 - .documents (POS: Office parsing + file classification)
 - .xml (POS: XML fragment and inline budget primitives)
 
 [OUTPUT]
 - The public @-mention API consumed by the request conversion layer: context building, query
-  injection, the plain-text adapter, and the direct references the existing tests exercise.
+  injection, and the direct references the existing tests exercise.
 
 [POS]
 Aggregate exit of the @-mention subpackage. Callers keep importing `params.mention` and see the same
@@ -36,7 +35,6 @@ from .references.prior_chat import (
 from .references.stored_file import _stored_file_part
 from .references.wiki import _wiki_concept_part, _wiki_raw_file_part
 from .references.workspace_file import _read_file_lines, _workspace_file_part
-from .text_references import _build_mentioned_file_context, _text_reference_to_structured
 from .xml import (
     _MENTION_MAX_INLINE_BYTES,
     _MENTION_MAX_TOTAL_BYTES,
@@ -57,7 +55,6 @@ __all__ = [
     "_MENTION_PRIOR_CHAT_FALLBACK_WORKSPACE",
     "_build_codebase_overview",
     "_build_mention_reference_context",
-    "_build_mentioned_file_context",
     "_can_inline",
     "_codebase_overview_part",
     "_format_size",
@@ -70,7 +67,6 @@ __all__ = [
     "_prior_chat_part",
     "_read_file_lines",
     "_stored_file_part",
-    "_text_reference_to_structured",
     "_wiki_concept_part",
     "_wiki_raw_file_part",
     "_workspace_file_part",

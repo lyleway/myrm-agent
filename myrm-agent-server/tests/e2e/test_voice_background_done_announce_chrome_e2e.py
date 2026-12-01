@@ -27,10 +27,15 @@ its own EventSource handles the events directly; both cases dispatch
 
 Also asserts the completion message lands in the chat timeline so the
 ChatWindow refresh path is covered end to end.
+
+The `blocked_then_completed` variant seeds a task that stopped for an approval,
+was allowed and went on: the chat shows one notice per outcome, so the user who
+was told to allow the command is also told that the task finished.
 """
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
@@ -187,18 +192,24 @@ _SSE_BRIDGE_INSTALL_JS_TEMPLATE = """(() => {
   }
 })()"""
 
-_CHAT_MESSAGE_VISIBLE_JS = """(() => {
+_COMPLETED_NOTICE = "E2E voice background task result"
+# What the blocked notice shows: its headline and the reason it was blocked for.
+_BLOCKED_NOTICE = ("Background task blocked", "allow it in the security policy")
+
+_CHAT_MESSAGE_VISIBLE_JS_TEMPLATE = """(() => {
   const text = document.body?.innerText || '';
+  const needles = {needles};
   return {
-    ready: /E2E voice background task result/.test(text),
+    ready: needles.every((needle) => text.includes(needle)),
     textSample: text.slice(0, 600),
   };
 })()"""
 
 
+@pytest.mark.parametrize("blocked_first", [False, True], ids=["completed", "blocked_then_completed"])
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
 @pytest.mark.timeout(480)
-def test_voice_background_done_dispatches_announce_event() -> None:
+def test_voice_background_done_dispatches_announce_event(blocked_first: bool) -> None:
     api_base = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
 
@@ -277,7 +288,7 @@ def test_voice_background_done_dispatches_announce_event() -> None:
 
                 seed = http_json(
                     "POST",
-                    f"{api_base}/api/v1/background-tasks/test/seed-voice-done",
+                    f"{api_base}/api/v1/background-tasks/test/seed-voice-done" + ("?blocked_first=true" if blocked_first else ""),
                 )
                 assert isinstance(seed, dict)
                 chat_id = str(seed.get("chat_id") or "")
@@ -312,7 +323,13 @@ def test_voice_background_done_dispatches_announce_event() -> None:
                     f"{ui_url}/{chat_id}",
                     timeout_ms=60_000,
                 )
-                message_ready = wait_for_state(client, page, _CHAT_MESSAGE_VISIBLE_JS, timeout_sec=60.0)
+                shown = [*_BLOCKED_NOTICE, _COMPLETED_NOTICE] if blocked_first else [_COMPLETED_NOTICE]
+                message_ready = wait_for_state(
+                    client,
+                    page,
+                    _CHAT_MESSAGE_VISIBLE_JS_TEMPLATE.replace("{needles}", json.dumps(shown)),
+                    timeout_sec=60.0,
+                )
                 assert message_ready.get("ready") is True, message_ready
             break
         except (RuntimeError, TimeoutError, AssertionError) as exc:

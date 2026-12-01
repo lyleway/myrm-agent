@@ -53,6 +53,7 @@ import type { StreamHandlerState } from '../types';
 export type { ProgressFileItem } from '../types';
 export {
   getContextOverflowMessage,
+  getContextReferenceWarningMessage,
   getUserFriendlyError,
   mapTaskStepStatus,
   mergeMessageSources,
