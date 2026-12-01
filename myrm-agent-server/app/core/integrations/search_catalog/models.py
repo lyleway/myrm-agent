@@ -40,3 +40,7 @@ class SearchProviderManifestEntry(BaseModel):
         default=True,
         description="When false, provider is listed but not selectable until backend ships",
     )
+    accepts_new_config: bool = Field(
+        default=True,
+        description="When false, existing configurations keep working but Settings offers the provider to no new one",
+    )

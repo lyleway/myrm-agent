@@ -3,13 +3,13 @@
 [INPUT]
 - agent.middlewares._session_context::get_terminal_errors (POS: Middleware session context; the run's registry of errors no retry can fix)
 - toolkits.browser.exceptions::BrowserLaunchError (POS: Browser tool exceptions)
-- toolkits.web_search.core.error_handling::failure_context, is_config_or_auth_context (POS: Search error classification; reads the context a search failure carries)
-- toolkits.web_search.core.exceptions::SearchConfigError (POS: Structured config/auth search errors for terminal classification)
+- toolkits.web_search.core.error_handling::is_config_or_auth_failure (POS: Search error classification; tells a search failure only the owner of its configuration can fix)
 - utils.errors::ToolError, ToolErrorCategory (POS: Framework-level error handling. Defines ToolError (implementing format_for_llm protocol) and ModelOutputValidator for structured error reporting.)
 
 [OUTPUT]
 - TERMINAL_CONFIG_OR_AUTH: category prefix of a configuration or credential failure, scoped by tool family
 - classify_terminal_error(): the family-scoped category of a typed configuration, credential or launch failure, else None
+- is_search_config_or_auth_error(): whether an error is a search failure only the owner of the search configuration can fix
 - register_config_or_auth_error(): files the category of a typed configuration, credential or launch failure in the run's registry
 - register_terminal_error(): also files the sandbox category a ToolError declares
 
@@ -26,8 +26,7 @@ from __future__ import annotations
 
 from myrm_agent_harness.agent.middlewares._session_context import get_terminal_errors
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError
-from myrm_agent_harness.toolkits.web_search.core.error_handling import failure_context, is_config_or_auth_context
-from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError
+from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_failure
 from myrm_agent_harness.utils.errors import ToolError, ToolErrorCategory
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -35,7 +34,7 @@ logger = get_agent_logger(__name__)
 
 # A configuration or credential failure is scoped per tool family, so a broken search configuration does not disable
 # the browser tools (independent infrastructure) and the other way round.
-TERMINAL_CONFIG_OR_AUTH = "config_or_auth"
+TERMINAL_CONFIG_OR_AUTH = ToolErrorCategory.CONFIG_OR_AUTH.value
 _CONFIG_OR_AUTH_FAMILY_SEARCH = f"{TERMINAL_CONFIG_OR_AUTH}:search"
 _CONFIG_OR_AUTH_FAMILY_BROWSER = f"{TERMINAL_CONFIG_OR_AUTH}:browser"
 
@@ -60,13 +59,22 @@ def classify_terminal_error(e: Exception) -> str | None:
     The returned category is scoped to the tool family (``:search`` / ``:browser``) so the circuit breaker only blocks
     tools of the same family, never unrelated network tooling.
     """
-    if isinstance(e, SearchConfigError) or is_config_or_auth_context(failure_context(e)):
+    if is_config_or_auth_failure(e):
         return _CONFIG_OR_AUTH_FAMILY_SEARCH
 
     if isinstance(e, BrowserLaunchError):
         return _CONFIG_OR_AUTH_FAMILY_BROWSER
 
     return None
+
+
+def is_search_config_or_auth_error(error: Exception) -> bool:
+    """Whether ``error`` is a search failure that only the owner of the search configuration can fix.
+
+    A key the provider turned away, a missing key or endpoint: a retry, another query or another model changes nothing,
+    so a step that ends this way is attributed to the configuration and not to the search tool.
+    """
+    return classify_terminal_error(error) == _CONFIG_OR_AUTH_FAMILY_SEARCH
 
 
 def _declared_terminal_category(error: Exception) -> str | None:
@@ -108,6 +116,7 @@ def register_terminal_error(error: Exception, tool_name: str) -> str | None:
 __all__ = [
     "TERMINAL_CONFIG_OR_AUTH",
     "classify_terminal_error",
+    "is_search_config_or_auth_error",
     "register_config_or_auth_error",
     "register_terminal_error",
 ]

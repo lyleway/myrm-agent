@@ -194,6 +194,13 @@ export const isSoftSearchServiceValidationFailure = (
   return result.retriable === true || softSearchServiceValidationFailurePatterns.test(result.message ?? '');
 };
 
+/** The server's business code for a search probe the provider answered by turning the credentials away. */
+export const SEARCH_CREDENTIALS_REJECTED_CODE = '52004';
+
+/** Whether a failed search verification is the provider refusing the credentials, as opposed to any other failure. */
+export const isSearchCredentialsRejected = (result: Pick<ValidationResult, 'businessCode'>): boolean =>
+  result.businessCode === SEARCH_CREDENTIALS_REJECTED_CODE;
+
 export interface SearchProviderManifestEntry {
   slug: string;
   name: string;
@@ -202,6 +209,8 @@ export interface SearchProviderManifestEntry {
   requiresApiKey: boolean;
   requiresApiBase: boolean;
   backendReady: boolean;
+  /** False when the provider keeps working for existing configurations but Settings offers it to no new one. */
+  acceptsNewConfig: boolean;
 }
 
 export interface SearchProvidersResponse {
