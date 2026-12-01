@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, NonCallableMagicMock, create_autospec
 
 import pytest
 from myrm_agent_harness.agent.skills.market.service import EnrichedSearchResult
-from myrm_agent_harness.backends.skills.market_protocols import SkillInstallResult, SkillSearchResult
+from myrm_agent_harness.backends.skills.market_protocols import (
+    SkillInstallResult,
+    SkillMarketBackend,
+    SkillSearchResult,
+)
 
 from app.core.skills.discovery.agent_market_install import (
     AgentSessionSkillMarketBackend,
@@ -67,6 +71,10 @@ def flow_from_url(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     flow = AsyncMock(return_value=_flow_result(_MOUNTED))
     monkeypatch.setattr(f"{_ADAPTER}.run_market_install_flow_from_url", flow)
     return flow
+
+
+def test_the_adapter_provides_every_method_of_the_harness_market_protocol() -> None:
+    assert isinstance(AgentSessionSkillMarketBackend(_market()), SkillMarketBackend)
 
 
 @pytest.mark.asyncio
