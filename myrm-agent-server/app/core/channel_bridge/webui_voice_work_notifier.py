@@ -37,6 +37,16 @@ logger = logging.getLogger(__name__)
 
 _MAX_DELIVERED_NOTICES = 512
 
+# The level the WebUI styles a notice's toast by; a toast without one is shown as a success. It follows the headline icon
+# of `_format_notification`: only a task that finished is a success, one that waits for the user's say or for a review is
+# not, and any other outcome (failed) is an error.
+_NOTICE_LEVELS = {
+    "completed": "success",
+    "pending_review": "info",
+    "blocked": "warning",
+    "rejected": "warning",
+}
+
 
 class WebuiVoiceWorkNotifier:
     """Append voice background task results to the originating WebUI chat.
@@ -149,6 +159,7 @@ class WebuiVoiceWorkNotifier:
                             "chat_id": source_chat_id,
                             "task_id": task_id,
                             "status": status,
+                            "level": _NOTICE_LEVELS.get(status, "error"),
                         },
                     },
                 )

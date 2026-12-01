@@ -151,6 +151,35 @@ class TestWebuiVoiceWorkNotifier:
         assert ("task-v1", "completed") in notifier._delivered
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("status", "level"),
+        [
+            ("completed", "success"),
+            ("pending_review", "info"),
+            ("blocked", "warning"),
+            ("rejected", "warning"),
+            ("failed", "error"),
+        ],
+    )
+    async def test_deliver_declares_the_level_the_toast_is_styled_by(self, status: str, level: str) -> None:
+        from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
+
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+        publish = MagicMock()
+
+        with (
+            _web_chat_recording_messages(),
+            patch(
+                "app.core.channel_bridge.webui_voice_work_notifier.get_event_bus",
+                return_value=MagicMock(publish=publish),
+            ),
+        ):
+            await notifier._deliver(_voice_done_payload(status=status))
+
+        # A WebUI toast without a declared level is a success: a task waiting for the user's say must not look like one.
+        assert publish.call_args[0][0].data["meta_data"]["level"] == level
+
+    @pytest.mark.asyncio
     async def test_deliver_dedupes_the_same_outcome_of_a_task(self) -> None:
         from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
 
