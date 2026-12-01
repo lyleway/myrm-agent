@@ -61,7 +61,8 @@ async def _metadata_created_by(spawn: _Spawn) -> dict[str, object]:
         await spawn(handler, _message())
 
     assert add_task.await_args is not None
-    return add_task.await_args.kwargs["metadata_patch"]
+    metadata: dict[str, object] = add_task.await_args.kwargs["metadata_patch"]
+    return metadata
 
 
 @pytest.mark.asyncio
