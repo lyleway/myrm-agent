@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import socket
 from typing import NoReturn
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from myrm_agent_harness.core.security.guards.ssrf import (
     async_validate_url_for_ssrf,
 )
 from myrm_agent_harness.utils.url_utils import (
+    CLOUD_METADATA_ADDRESSES,
     extract_domain,
     is_blocked_ip,
     is_file_url,
@@ -190,6 +192,19 @@ class TestCheckIpBlocked:
     def test_link_local_blocked(self) -> None:
         assert is_blocked_ip("169.254.169.254") is True
 
+    @pytest.mark.parametrize("address", ["169.254.169.254", "fd00:ec2::254", "168.63.129.16", "100.100.100.200"])
+    def test_cloud_metadata_endpoints_are_blocked(self, address: str) -> None:
+        """168.63.129.16 is a public address: only the named list stops it."""
+        assert ipaddress.ip_address(address) in CLOUD_METADATA_ADDRESSES
+        assert is_blocked_ip(address) is True
+
+    @pytest.mark.parametrize("address", ["::ffff:169.254.169.254", "::ffff:168.63.129.16", "::ffff:100.100.100.200"])
+    def test_cloud_metadata_endpoints_are_blocked_in_ipv4_mapped_form(self, address: str) -> None:
+        assert is_blocked_ip(address) is True
+
+    def test_the_address_next_to_azure_wireserver_stays_public(self) -> None:
+        assert is_blocked_ip("168.63.129.17") is False
+
 
 class TestValidateSchemeAndHostname:
     def test_valid_https(self) -> None:
@@ -216,6 +231,22 @@ class TestValidateSchemeAndHostname:
         hostname, error = validate_scheme_and_hostname("http://169.254.169.254/latest/meta-data/")
         assert hostname is None
         assert "blocked" in error.lower()
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://168.63.129.16/machine/",
+            "http://[fd00:ec2::254]/latest/meta-data/",
+            "http://100.100.100.200/latest/meta-data/",
+            "http://instance-data/latest/meta-data/",
+            "http://metadata.google.internal/computeMetadata/v1/",
+            "http://metadata.tencentyun.com/latest/meta-data/",
+        ],
+    )
+    def test_every_cloud_metadata_spelling_blocked(self, url: str) -> None:
+        hostname, error = validate_scheme_and_hostname(url)
+        assert hostname is None
+        assert "blocked hostname" in error.lower()
 
     def test_parser_confusing_tab_blocked(self) -> None:
         hostname, error = validate_scheme_and_hostname("http://evil.com\t@169.254.169.254/")

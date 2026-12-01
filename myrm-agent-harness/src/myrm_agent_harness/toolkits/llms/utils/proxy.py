@@ -3,6 +3,7 @@
 [INPUT]
 - urllib.parse: URL parsing and unparsing
 - httpx: Async HTTP client with proxy support
+- utils.url_utils::CLOUD_METADATA_ADDRESSES, CLOUD_METADATA_HOSTNAMES (POS: the one definition of the cloud metadata endpoints)
 
 [OUTPUT]
 - normalize_proxy_url(): Normalize proxy URL string (canonical scheme rewriting and whitespace stripping)
@@ -24,16 +25,11 @@ import re
 import time
 from urllib.parse import quote, urlparse, urlunparse
 
+from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES, CLOUD_METADATA_HOSTNAMES
+
 logger = logging.getLogger(__name__)
 
 ALLOWED_PROXY_SCHEMES = frozenset({"http", "https", "socks5", "socks5h"})
-_BLOCKED_METADATA_HOSTNAMES = frozenset(
-    {
-        "instance-data",
-        "metadata.google.internal",
-        "metadata",
-    }
-)
 
 _CREDENTIAL_URL_PATTERN = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.-]*://)(?P<user>[^:\s/@]+):(?P<pass>[^@\s]+)@")
 
@@ -68,7 +64,7 @@ def _is_blocked_proxy_target(hostname: str) -> tuple[bool, str | None]:
     while blocking cloud IMDS / link-local addresses (169.254.0.0/16, fe80::/10) and known metadata hostnames.
     """
     clean_host = hostname.strip("[]").lower()
-    if clean_host in _BLOCKED_METADATA_HOSTNAMES:
+    if clean_host in CLOUD_METADATA_HOSTNAMES:
         return True, f"Proxy host '{clean_host}' is blocked for security reasons (metadata service)"
 
     try:
@@ -79,6 +75,10 @@ def _is_blocked_proxy_target(hostname: str) -> tuple[bool, str | None]:
             return True, f"Proxy host '{clean_host}' is an IPv4-mapped link-local address, which is blocked"
         if ip.is_unspecified:
             return True, f"Proxy host '{clean_host}' is an unspecified address, which is blocked"
+        # The metadata endpoints no range rule above catches: public (Azure WireServer), CGNAT (Alibaba), ULA (AWS IPv6).
+        mapped = ip.ipv4_mapped if isinstance(ip, ipaddress.IPv6Address) else None
+        if ip in CLOUD_METADATA_ADDRESSES or mapped in CLOUD_METADATA_ADDRESSES:
+            return True, f"Proxy host '{clean_host}' is blocked for security reasons (metadata service)"
     except ValueError:
         pass
 
