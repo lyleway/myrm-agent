@@ -105,8 +105,7 @@ def test_get_capacity_snapshot_initial_state() -> None:
 
     snap = manager.get_capacity_snapshot()
     assert snap.active_children == 0
-    assert snap.max_children == DEFAULT_MAX_CHILDREN_PER_AGENT
-    assert snap.remaining_slots == DEFAULT_MAX_CHILDREN_PER_AGENT
+    assert snap.max_children == snap.remaining_slots == DEFAULT_MAX_CHILDREN_PER_AGENT
     assert snap.spawned_descendants == 0
     assert snap.max_descendants == 20
     assert snap.remaining_descendants == 20

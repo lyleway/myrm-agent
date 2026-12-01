@@ -16,6 +16,8 @@ Single-machine business adapter. Translates user-agent blueprint data into Harne
 
 import logging
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import Literal
 
 from myrm_agent_harness.agent.sub_agents.types import ControlScope, MemoryIsolationPolicy, SubagentConfig
 
@@ -125,7 +127,7 @@ def materialize_jit_configs(
             factory = EphemeralAgentFactory(agent_id=type_id)
 
             context_mode_str = _string_field(data, "context_mode", "isolated")
-            context_mode = "fork" if context_mode_str == "fork" else "isolated"
+            context_mode: Literal["isolated", "fork"] = "fork" if context_mode_str == "fork" else "isolated"
             max_fork_tokens = data.get("max_fork_tokens")
             if max_fork_tokens is not None:
                 try:
@@ -137,31 +139,31 @@ def materialize_jit_configs(
                 max_spawn_depth = max(1, _int_field(data, "max_spawn_depth", 1))
 
             auto_vault = _resolve_auto_vault_threshold(data)
-            config_kwargs: dict[str, object] = {
-                "system_prompt": _string_field(data, "system_prompt"),
-                "description": _string_field(data, "description"),
-                "display_name": _string_field(data, "display_name", type_id),
-                "theme_color": _string_field(data, "theme_color"),
-                "model": _optional_string_field(data, "model"),
-                "tools": tools,
-                "max_turns": _int_field(data, "max_turns", 25),
-                "max_descendants_per_run": _int_field(data, "max_descendants_per_run", 20),
-                "max_batch_size": _int_field(data, "max_batch_size", 5),
-                "control_scope": control_scope,
-                "memory_isolation": memory_policy,
-                "context_mode": context_mode,
-                "max_fork_tokens": max_fork_tokens,
-                "max_spawn_depth": max_spawn_depth,
-                "agent_factory": factory,
-            }
+            config = SubagentConfig(
+                system_prompt=_string_field(data, "system_prompt"),
+                description=_string_field(data, "description"),
+                display_name=_string_field(data, "display_name", type_id),
+                theme_color=_string_field(data, "theme_color"),
+                model=_optional_string_field(data, "model"),
+                tools=tools,
+                max_turns=_int_field(data, "max_turns", 25),
+                max_descendants_per_run=_int_field(data, "max_descendants_per_run", 20),
+                max_batch_size=_int_field(data, "max_batch_size", 5),
+                control_scope=control_scope,
+                memory_isolation=memory_policy,
+                context_mode=context_mode,
+                max_fork_tokens=max_fork_tokens,
+                max_spawn_depth=max_spawn_depth,
+                agent_factory=factory,
+            )
             # A blueprint that sets no child limit keeps the harness's own default, so the number lives in one place.
             max_children = _optional_int_field(data, "max_children_per_agent")
             if max_children is not None:
-                config_kwargs["max_children_per_agent"] = max_children
+                config = replace(config, max_children_per_agent=max_children)
             if auto_vault is not None:
-                config_kwargs["auto_vault_threshold"] = auto_vault
+                config = replace(config, auto_vault_threshold=auto_vault)
 
-            configs[type_id] = SubagentConfig(**config_kwargs)  # type: ignore[arg-type]
+            configs[type_id] = config
         except Exception as e:
             logger.warning(f"Failed to materialize ephemeral subagent '{type_id}': {e}")
             continue
