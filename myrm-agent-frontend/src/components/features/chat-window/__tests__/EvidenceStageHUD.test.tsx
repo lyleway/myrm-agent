@@ -124,6 +124,57 @@ describe('EvidenceStageHUD Component', () => {
     expect(screen.getByTestId('evidence-stage-executing').className).toContain('rose');
   });
 
+  describe('steps that carry no status', () => {
+    // The stream gives a step a status only when it fails or when the last tool_end closes it.
+    const silentSteps: ProgressItem[] = [
+      { step_key: 'tool_search', tool_name: 'web_search_tool' },
+      { step_key: 'tool_fetch', tool_name: 'web_fetch_tool' },
+    ];
+    // What the stream appends when a run is stopped; the steps it interrupted keep no status.
+    const stopMarker: ProgressItem = { step_key: 'agent_cancelled', status: 'cancelled' };
+
+    it('count as observed evidence once the turn is over, as the drawer already calls them done', () => {
+      render(<EvidenceStageHUD steps={silentSteps} loading={false} />);
+
+      const observed = screen.getByTestId('evidence-stage-observed');
+      expect(observed.className).toContain('emerald');
+      expect(observed).toHaveTextContent('(2)');
+    });
+
+    it('are no evidence yet while the turn is still running', () => {
+      render(<EvidenceStageHUD steps={silentSteps} loading />);
+
+      expect(screen.getByTestId('evidence-stage-observed').className).not.toContain('emerald');
+    });
+
+    it('are no evidence in a stopped run, which cut them short instead of finishing them', () => {
+      render(<EvidenceStageHUD steps={[...silentSteps, stopMarker]} loading={false} />);
+
+      expect(screen.getByTestId('evidence-stage-observed').className).not.toContain('emerald');
+    });
+
+    it('pass a verification tool of a finished turn, and a failed one does not', () => {
+      const verify = (status?: 'error'): ProgressItem[] => [
+        { step_key: 'tool_verify', tool_name: 'pytest_runner', status, error: status === 'error' },
+      ];
+
+      const passed = render(<EvidenceStageHUD steps={verify()} loading={false} />);
+      expect(screen.getByTestId('evidence-stage-verified').className).toContain('emerald');
+      passed.unmount();
+
+      render(<EvidenceStageHUD steps={verify('error')} loading={false} />);
+      expect(screen.getByTestId('evidence-stage-verified').className).toContain('rose');
+    });
+
+    it('are listed under the observed stage', () => {
+      render(<EvidenceStageHUD steps={silentSteps} loading={false} defaultExpanded />);
+
+      fireEvent.click(screen.getByTestId('evidence-stage-observed'));
+
+      expect(screen.getAllByTestId('evidence-step-card')).toHaveLength(2);
+    });
+  });
+
   describe('step outcome in the evidence drawer', () => {
     const openDrawer = (steps: ProgressItem[], loading = false) => {
       render(<EvidenceStageHUD steps={steps} loading={loading} defaultExpanded />);
@@ -174,6 +225,18 @@ describe('EvidenceStageHUD Component', () => {
 
       render(<EvidenceStageHUD steps={steps} loading={false} defaultExpanded />);
       expect(screen.getByText('progressSteps.statusLabels.done')).toBeInTheDocument();
+    });
+
+    it('says a call without a status was cancelled when the run was stopped', () => {
+      const steps: ProgressItem[] = [
+        { step_key: 'tool_edit', tool_name: 'edit_file' },
+        { step_key: 'agent_cancelled', status: 'cancelled' },
+      ];
+
+      render(<EvidenceStageHUD steps={steps} loading={false} defaultExpanded />);
+
+      expect(screen.getByText('progressSteps.statusLabels.cancelled')).toBeInTheDocument();
+      expect(screen.queryByText('progressSteps.statusLabels.done')).toBeNull();
     });
 
     it('says whose side a problem is on in words of the interface language, and says nothing for an unknown side', () => {

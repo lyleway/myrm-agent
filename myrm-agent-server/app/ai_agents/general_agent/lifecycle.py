@@ -2,7 +2,6 @@
 
 [INPUT]
 - app.services.external_agents.runtime_pool_registry::close_runtime_pool_bounded, get_chat_runtime_pool_registry (POS: the pool a chat shares across turns, and the bounded close of one an agent built itself)
-- myrm_agent_harness.runtime.context.offload::cleanup_session_context_files (POS: removes the context files a session offloaded through its executor)
 - app.config.settings::get_settings (POS: harness directory a recorded session video path is made relative to)
 
 [OUTPUT]
@@ -10,8 +9,10 @@
 
 [POS]
 GeneralAgent teardown. A pooled agent is reused across turns of a chat, so release_pooled_session frees only what a
-turn owns while close frees everything, including the browser, the executor and the harness SkillAgent. Every release is
-guarded on its own: one that fails is logged and never keeps the next from running.
+turn owns while close frees everything, including the browser, the executor and the harness SkillAgent. The chat's
+context files belong to the chat rather than to the agent that happened to run it (a later turn restores from them),
+so neither release removes them; the harness retention sweep does. Every release is guarded on its own: one that
+fails is logged and never keeps the next from running.
 """
 
 from __future__ import annotations
@@ -64,21 +65,9 @@ class AgentLifecycleMixin:
             self._runtime_pool = None
             self._owned_runtime_pool = None
 
-    async def _cleanup_context_files(self) -> None:
-        """Remove the context files this chat offloaded through its executor; a failure is logged, never raised."""
-        if self._executor is None or self._current_chat_id is None:
-            return
-        try:
-            from myrm_agent_harness.runtime.context.offload import cleanup_session_context_files
-
-            await cleanup_session_context_files(self._current_chat_id, self._executor)
-        except Exception as e:
-            logger.warning("Context cleanup failed for chat_id=%s: %s", self._current_chat_id, e)
-
     async def release_pooled_session(self) -> None:
         """Release per-turn server resources without closing pooled SkillAgent/Browser."""
         await self._release_runtime_pool()
-        await self._cleanup_context_files()
 
     async def close(self) -> None:
         """Close Agent and release resources."""
@@ -94,7 +83,6 @@ class AgentLifecycleMixin:
                 self._browser_session = None
 
         if self._executor is not None:
-            await self._cleanup_context_files()
             try:
                 await self._executor.close()
             except Exception as e:

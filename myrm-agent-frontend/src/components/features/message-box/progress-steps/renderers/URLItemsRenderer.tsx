@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Globe, Bot } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
-import { isWebpageUrl } from '@/lib/utils/urlUtils';
+import { isUrl, isWebpageUrl } from '@/lib/utils/urlUtils';
 import {
   Carousel,
   CarouselContent,
@@ -14,6 +14,21 @@ import useChatStore from '@/store/useChatStore';
 import useBrowserInspectorStore from '@/store/useBrowserInspectorStore';
 import { useTranslations } from 'next-intl';
 import { activateOnKey, REVEAL_ON_HOVER } from '@/lib/utils/a11y';
+
+/** What a card shows for one item: a web address as host and path, any other text verbatim with nothing to browse. */
+function describeUrl(raw: string) {
+  if (!isUrl(raw)) {
+    return { hostName: raw, urlPath: '', faviconUrl: '', browsable: false };
+  }
+  const { hostname, pathname, search } = new URL(raw);
+  const path = pathname.replace(/^\//, '').replace(/\/$/, '');
+  return {
+    hostName: hostname.replace(/^www\./, ''),
+    urlPath: path || search ? `/${path}${search}` : '',
+    faviconUrl: isWebpageUrl(raw) ? `https://www.google.com/s2/favicons?domain=${hostname}&sz=64` : '',
+    browsable: true,
+  };
+}
 
 interface URLItemsRendererProps {
   items: { url: string }[];
@@ -87,25 +102,7 @@ const URLItemsRenderer: React.FC<URLItemsRendererProps> = ({
         <Carousel orientation="vertical" className="w-full">
           <CarouselContent>
             {items.map((item, itemIndex) => {
-              let urlPath = '';
-              let hostName = '';
-              let faviconUrl = '';
-
-              try {
-                const url = new URL(item.url);
-                hostName = url.hostname.replace(/^www\./, '');
-                const pathname = url.pathname.replace(/^\//, '').replace(/\/$/, '');
-                const search = url.search;
-                urlPath = pathname || search ? `/${pathname}${search}` : '';
-
-                if (isWebpageUrl(item.url)) {
-                  faviconUrl = `https://www.google.com/s2/favicons?domain=${url.hostname}&sz=64`;
-                }
-              } catch (error) {
-                console.warn('Failed to parse URL:', item.url, error);
-                hostName = item.url;
-                urlPath = '';
-              }
+              const { hostName, urlPath, faviconUrl, browsable } = describeUrl(item.url);
 
               return (
                 <CarouselItem key={`${messageId}-url-${stepIndex}-${itemIndex}`}>
@@ -176,17 +173,19 @@ const URLItemsRenderer: React.FC<URLItemsRendererProps> = ({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      className={cn(
-                        'flex-shrink-0 p-1.5 rounded-md transition-opacity hover:bg-chart-2/10',
-                        REVEAL_ON_HOVER,
-                      )}
-                      onClick={(e) => handleAgentBrowse(e, item.url)}
-                      title={t('agentBrowse')}
-                    >
-                      <Bot className="w-4 h-4 text-chart-2" />
-                    </button>
+                    {browsable && (
+                      <button
+                        type="button"
+                        className={cn(
+                          'flex-shrink-0 p-1.5 rounded-md transition-opacity hover:bg-chart-2/10',
+                          REVEAL_ON_HOVER,
+                        )}
+                        onClick={(e) => handleAgentBrowse(e, item.url)}
+                        title={t('agentBrowse')}
+                      >
+                        <Bot className="w-4 h-4 text-chart-2" />
+                      </button>
+                    )}
                   </div>
                 </CarouselItem>
               );

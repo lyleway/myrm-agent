@@ -1,5 +1,6 @@
 """Checkpointer factory mode validation and fail-fast behavior."""
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,15 @@ class TestPickleSerde:
 
         assert len(blob) > 100_000
         assert serde.loads_typed((kind, blob)) == big
+
+    def test_large_payload_size_is_debug_noise_not_a_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        from myrm_agent_harness.runtime.checkpointing.factory import PickleSerde
+
+        with caplog.at_level(logging.DEBUG, logger="myrm_agent_harness.runtime.checkpointing.factory"):
+            PickleSerde().dumps_typed({"blob": "x" * 200_000})
+
+        large = [record for record in caplog.records if "Large checkpoint detected" in record.getMessage()]
+        assert [record.levelno for record in large] == [logging.DEBUG]
 
     def test_unknown_serialization_kind_is_rejected(self) -> None:
         from myrm_agent_harness.runtime.checkpointing.factory import PickleSerde

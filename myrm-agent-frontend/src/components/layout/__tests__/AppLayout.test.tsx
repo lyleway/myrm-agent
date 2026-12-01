@@ -319,6 +319,17 @@ describe('AppLayout: desktop window', () => {
     expect(main()).not.toHaveClass('transition-all');
   });
 
+  it('hands the page padding down as the inset the chat composer centres itself in', () => {
+    useLayout({ paddingLeft: '340px' });
+    const first = render(page());
+    expect(main().style.getPropertyValue('--main-padding-left')).toBe('340px');
+    first.unmount();
+
+    useLayout({ paddingLeft: '412px', isSidebarDragging: true });
+    render(page());
+    expect(main().style.getPropertyValue('--main-padding-left')).toBe('412px');
+  });
+
   it.each<[string, Partial<LayoutState>, string, string]>([
     ['an ordinary page', {}, 'max-w-screen-lg mx-auto px-4 pt-4 overflow-visible', 'min-h-screen'],
     ['the settings page', { isSettingsPage: true }, 'h-full overflow-y-auto', 'h-screen overflow-hidden'],
@@ -404,6 +415,7 @@ describe('AppLayout: phone', () => {
     render(page());
 
     expect(main().style.paddingLeft).toBe('0px');
+    expect(main().style.getPropertyValue('--main-padding-left')).toBe('0px');
   });
 });
 

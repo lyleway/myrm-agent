@@ -16,13 +16,12 @@ import Tooltip from './Tooltip';
 import OptionSelect from './OptionSelect';
 import { useDeployMode } from '@/hooks/shared/useDeployMode';
 import useConfigStore from '@/store/useConfigStore';
-import {
-  fetchSearchProviders,
-  isSearchCredentialsRejected,
-  isSoftSearchServiceValidationFailure,
-  type SearchProviderManifestEntry,
-} from '@/services/llm-config';
+import { fetchSearchProviders, type SearchProviderManifestEntry } from '@/services/llm-config';
 import { offerableSearchProviders } from '@/lib/search/searchProviders';
+import {
+  isSoftSearchServiceValidationFailure,
+  searchVerificationFailureMessage,
+} from '@/lib/search/searchVerification';
 import { buildSearxngExtraParams, detectSearxngPreset, type SearxngRegionPreset } from '@/lib/search/searxngPresets';
 import { getSearchServiceDisplayName, suggestNextPriority } from '@/store/config/searchService';
 
@@ -211,11 +210,6 @@ const SearchServiceEditDialog = memo(
       return Object.keys(newErrors).length === 0;
     };
 
-    const failureMessage = (result: ValidationResult) =>
-      isSearchCredentialsRejected(result)
-        ? t('searchServiceCredentialsRejected')
-        : result.message || t('searchServiceValidationFailed');
-
     const handleValidate = async () => {
       if (!validateForm()) {
         return;
@@ -243,7 +237,7 @@ const SearchServiceEditDialog = memo(
           setValidationSuccess(true);
           setValidationLatency(result.latency || null);
         } else {
-          setValidationError(failureMessage(result));
+          setValidationError(searchVerificationFailureMessage(result, t));
           setValidationLatency(result.latency || null);
         }
       } catch (error) {
@@ -291,7 +285,7 @@ const SearchServiceEditDialog = memo(
         });
 
         if (!result.success) {
-          setValidationError(failureMessage(result));
+          setValidationError(searchVerificationFailureMessage(result, t));
           setValidationSuccess(false);
           if (searchService !== 'searxng' && !isSoftSearchServiceValidationFailure(result)) {
             return;

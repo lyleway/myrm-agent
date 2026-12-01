@@ -38,14 +38,13 @@ Compression strategy:
 - agent.context_management.infra.schemas::ContextCompressOffloadCallback (POS: Planner Schema Definitions)
 - runtime.quota.errors::QuotaExceededError (POS: Storage quota related errors.)
 - runtime.quota.protocols::StorageQuotaChecker (POS: Storage quota checking protocol.)
-- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns session directory cleanup and orphan cleanup entrypoints.)
+- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns the orphan cleanup entrypoints.)
 - runtime.context.file_access_tracker::get_file_access_tracker (POS: Context archive access tracking)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
 
 [OUTPUT]
 - create_context_snapshot_callback: Build async callback: serialize full messages to gzip-compressed JSONL before compaction.
 - create_compress_offload_callback: Build async callback: write full tool content before compaction, return workspace-relative path.
-- cleanup_session_context_files: re-export session context cleanup.
 - cleanup_orphan_context_files_async: re-export orphan cleanup that honours recorded reads.
 - cleanup_orphan_context_files: re-export local orphan cleanup.
 
@@ -73,7 +72,6 @@ from myrm_agent_harness.runtime.context.archive_store import (
 from myrm_agent_harness.runtime.context.cleanup_ops import (
     cleanup_orphan_context_files,
     cleanup_orphan_context_files_async,
-    cleanup_session_context_files,
 )
 from myrm_agent_harness.runtime.context.instance_metrics import (
     record_compression,
@@ -104,7 +102,6 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "cleanup_orphan_context_files",
     "cleanup_orphan_context_files_async",
-    "cleanup_session_context_files",
     "create_compress_offload_callback",
     "create_context_snapshot_callback",
 ]

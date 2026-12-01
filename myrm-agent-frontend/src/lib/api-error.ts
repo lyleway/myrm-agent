@@ -157,6 +157,9 @@ export function inferRetriable(httpCode: number, businessCode?: number | string)
     if (code === 53003) {
       return false;
     } // AI_AUTH_ERROR
+    if (code === 52004) {
+      return false;
+    } // SEARCH_CREDENTIALS_REJECTED: a retry sends the same credentials
   }
 
   // 备选：根据HTTP状态码推断

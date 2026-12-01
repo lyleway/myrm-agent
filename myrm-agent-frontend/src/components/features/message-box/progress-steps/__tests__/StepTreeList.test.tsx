@@ -73,7 +73,7 @@ describe('StepTreeList folded', () => {
     const [head, tail] = screen.getAllByTestId('nodes');
     const showMore = screen.getByRole('button');
     expect(showMore).toHaveTextContent('folding.showMore:{"count":4}');
-    expect(showMore).toHaveTextContent('folding.stepSummary:{"completed":4,"total":9}');
+    expect(showMore).toHaveTextContent('folding.stepSummary:{"total":9}');
     expect(head.compareDocumentPosition(showMore) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(showMore.compareDocumentPosition(tail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

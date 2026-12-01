@@ -1,27 +1,10 @@
 /**
- * 检查文本是否是有效的URL。
+ * 检查文本是否是 http(s) URL。
+ * 其他协议（javascript:、data:、file: 等）即便文本里提到了 http(s) 地址也不算，只是夹带了 URL 的文本同样不算。
  * @param text 要检查的文本。
- * @returns 如果文本是URL，则返回true，否则返回false。
+ * @returns 如果文本是 http(s) URL，则返回true，否则返回false。
  */
-export const isUrl = (text: string): boolean => {
-  try {
-    // 基本检查
-    if (!text || typeof text !== 'string' || text.length === 0) {
-      return false;
-    }
-
-    // 只检查包含 http:// 或 https:// 的文本
-    if (!text.includes('http://') && !text.includes('https://')) {
-      return false;
-    }
-
-    // 使用 URL 构造函数验证
-    new URL(text);
-    return true;
-  } catch {
-    return false;
-  }
-};
+export const isUrl = (text: string): boolean => isValidExternalUrl(text);
 
 /**
  * 从URL中提取根域名。

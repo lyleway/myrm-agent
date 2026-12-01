@@ -241,13 +241,13 @@ async def test_a_provider_that_never_answers_is_abandoned_within_the_probe_budge
     default_quota_tracker.reset_all()
     started = time.perf_counter()
     with patch.object(WebSearcher, "_get_search_service", build_hung_client):
-        verdict = await verify_search_config_live(_member("searxng", api_base="http://127.0.0.1:9"))
+        verdict = await probe_search_config(_member("searxng", api_base="http://127.0.0.1:9"))
     elapsed = time.perf_counter() - started
     invalidate_search_verify_cache()
     reset_search_coalescing_state_for_tests()
     default_quota_tracker.reset_all()
 
-    assert verdict is False
+    assert verdict is ProbeVerdict.UNAVAILABLE
     assert elapsed < 1.5, f"probe must give up on its own budget, not the provider's retries (took {elapsed:.2f}s)"
 
 
@@ -377,3 +377,12 @@ async def test_a_configuration_without_credentials_is_unavailable_without_contac
 ) -> None:
     assert await probe_search_config(_member("tavily")) is ProbeVerdict.UNAVAILABLE
     assert providers.calls == []
+
+
+async def test_a_refused_key_is_never_ready_for_the_readiness_gate(providers: ProviderStub) -> None:
+    """The verdict is a non-empty string, so a caller that only checked its truthiness would call a refusal ready."""
+    providers.outcomes = {"key": SearchConfigError.key_rejected("tavily")}
+    cfg = _member("tavily", "key")
+
+    assert await verify_search_config_live(cfg) is False
+    assert await search_verify.verify_search_config_cached(cfg) is False

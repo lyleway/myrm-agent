@@ -88,6 +88,10 @@ export const AgentEventType = {
   CAPABILITY_GAP: 'capability_gap',
   SKILL_GAP: 'skill_gap',
   PHASE_TRANSITION: 'phase_transition',
+  // Frames the server's stream layer emits itself, outside the harness event enum.
+  PROGRESS: 'progress',
+  PRIVACY_LADDER_BLOCKED: 'privacy_ladder_blocked',
+  MISSING_SEMANTICS_BLOCKED: 'missing_semantics_blocked',
 } as const;
 
 export interface BaseAgentEvent {

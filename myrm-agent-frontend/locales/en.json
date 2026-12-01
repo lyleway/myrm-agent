@@ -3897,7 +3897,7 @@
     "folding": {
       "showMore": "Expand {count} intermediate steps",
       "showLess": "Collapse intermediate steps",
-      "stepSummary": "Completed {completed}/{total} steps"
+      "stepSummary": "{total} steps in total"
     },
     "viewDetailTooltip": "View execution details and payloads",
     "evictedOutput": {
