@@ -13,6 +13,9 @@
 //! 整文件原子替换让另一进程的读者永远读到完整文档；Windows 上另一进程恰在替换同一文件时，
 //! 读 / 改名会短暂得到 PermissionDenied 之类的错误，所以读写都先短重试。
 //! 重试只在出错时才睡眠，正常路径零开销，最坏约 90 ms。
+//! 替换不保证读者读不到 NotFound（Windows CI 压力实测：同进程与跨进程的读者都会撞上），而 `read_document`
+//! 把 NotFound 当作确定的「没有状态」，所以进程内的读者必须与写者串行化（privacy_curtain_state.rs）；
+//! 跨进程的读者撞上对端替换时仍会得到 Empty。
 
 use std::fs;
 use std::io;
@@ -87,9 +90,7 @@ pub(super) fn replace_document(path: &Path, content: &str, pause: Duration) -> b
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        is_absent_or_invalid, read_document, replace_document, retry, Document, IO_ATTEMPTS,
-    };
+    use super::{read_document, replace_document, Document, IO_ATTEMPTS};
     use std::cell::Cell;
     use std::io;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -189,10 +190,9 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
     }
 
-    /// Windows 上读者在原子替换的瞬间会短暂得到 PermissionDenied：读者同样重试，
-    /// 重试预算内一定读得到，且读到的永远是完整文档。读者还断言从不把替换中的文件看成
-    /// 「不存在 / 内容无效」：`read_document` 把这两种错误当作确定的「没有状态」且不重试，
-    /// 替换期间若会出现它们，这个前提就不成立（在 Windows CI 上实测，而不是假设）。
+    /// 替换的内容是原子的：读成功时拿到的永远是完整文档。这一层不保证读者读得到——撞上替换的读者在
+    /// Windows 上会得到 NotFound 或 PermissionDenied（CI 压力实测，同进程与跨进程的读者都会），
+    /// 读不到时怎么收敛是 privacy_curtain_state.rs 的锁与策略。
     #[test]
     fn concurrent_reader_never_sees_a_torn_document() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -205,26 +205,18 @@ mod tests {
         let reader = {
             let (stop, path) = (Arc::clone(&stop), path.clone());
             thread::spawn(move || {
-                let mut torn = 0_u32;
+                let (mut torn, mut complete) = (0_u32, 0_u32);
                 while !stop.load(Ordering::Relaxed) {
-                    let content = retry(
-                        BRIEF_PAUSE,
-                        |error| {
-                            assert!(
-                                !is_absent_or_invalid(error),
-                                "a reader saw the file as {:?} while it was being replaced",
-                                error.kind()
-                            );
-                            true
-                        },
-                        || std::fs::read_to_string(&path),
-                    )
-                    .expect("file readable within the retry budget");
-                    if serde_json::from_str::<serde_json::Value>(&content).is_err() {
+                    let Ok(content) = std::fs::read_to_string(&path) else {
+                        continue;
+                    };
+                    if serde_json::from_str::<serde_json::Value>(&content).is_ok() {
+                        complete += 1;
+                    } else {
                         torn += 1;
                     }
                 }
-                torn
+                (torn, complete)
             })
         };
         for round in 1..3000_u64 {
@@ -232,10 +224,8 @@ mod tests {
         }
         stop.store(true, Ordering::Relaxed);
 
-        assert_eq!(
-            reader.join().expect("reader"),
-            0,
-            "reader saw a torn document"
-        );
+        let (torn, complete) = reader.join().expect("reader");
+        assert_eq!(torn, 0, "reader saw a torn document");
+        assert!(complete > 0, "the reader never read a document at all");
     }
 }
