@@ -7,7 +7,8 @@ myrm_agent_harness.toolkits.memory.setup::create_local_memory_manager (POS: 开�
 resolve_context_binding: 统一解析业务侧上下文绑定合同
 create_memory_manager: 业务层记忆管理器工厂（dedup_llm=None 时使用平台 lite 单例；默认注入 on_conflict）
 create_conflict_callback: 冲突持久化回调工厂（importance>=0.9 写时分级：high_risk 不设 auto_resolve_at 永不静默保旧，低风险 72h 自动保留旧记忆；同源冲突去重）
-shutdown_cached_memory_managers: 释放进程级记忆管理器缓存（联动清理 harness 嵌入式 Qdrant 单例）
+close_cached_memory_managers: 仅关闭并清空记忆管理器缓存（配置变更后让下一次请求按新配置重建；嵌入式 Qdrant 单例与级联管理器保持打开）
+shutdown_cached_memory_managers: 进程级关停（关闭级联管理器与记忆管理器缓存，并释放 harness 嵌入式 Qdrant 单例）
 evict_cached_memory_manager: 关闭并逐出指定 base_path 的 MemoryManager，联动释放对应嵌入式 Qdrant 单例（隔离评测卷专用）
 
 [POS]
@@ -302,24 +303,33 @@ def resolve_context_binding(
     )
 
 
+async def close_cached_memory_managers() -> None:
+    """Close every cached MemoryManager and empty the cache, so the next request builds one on the current config.
+
+    The embedded vector stores and the cascade manager stay open: neither depends on the model config, and the stores
+    are shared per path with other long-lived holders (the FAQ interceptor, the cascade manager) for which a closed
+    store never reopens.
+    """
+    async with _memory_manager_cache_lock:
+        managers = list(_memory_manager_cache.values())
+        _memory_manager_cache.clear()
+
+    results = await asyncio.gather(*(manager.close() for manager in managers), return_exceptions=True)
+    for result in results:
+        if isinstance(result, Exception):
+            logger.warning("Failed to close cached MemoryManager: %s", result)
+
+
 async def shutdown_cached_memory_managers() -> None:
-    """Close all cached MemoryManager instances and clear the cache."""
+    """Process-level shutdown: close the cascade manager and the cached MemoryManagers, then release the embedded stores."""
     from myrm_agent_harness.toolkits.vector.qdrant import (
         clear_embedded_stores,
     )
 
     from app.core.memory.adapters.cascade import shutdown_cascade_manager
 
-    async with _memory_manager_cache_lock:
-        managers = list(_memory_manager_cache.values())
-        _memory_manager_cache.clear()
-
     await shutdown_cascade_manager()
-
-    results = await asyncio.gather(*(manager.close() for manager in managers), return_exceptions=True)
-    for result in results:
-        if isinstance(result, Exception):
-            logger.warning("Failed to close cached MemoryManager: %s", result)
+    await close_cached_memory_managers()
 
     # Embedded Qdrant stores are cached per path for process lifetime; the
     # process-level shutdown must release them so no QdrantClient survives.
@@ -354,6 +364,7 @@ async def evict_cached_memory_manager(base_path: str | Path) -> None:
 
 
 __all__ = [
+    "close_cached_memory_managers",
     "create_conflict_callback",
     "create_memory_manager",
     "evict_cached_memory_manager",
