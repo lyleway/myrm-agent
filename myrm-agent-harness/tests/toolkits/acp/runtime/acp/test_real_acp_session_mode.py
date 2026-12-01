@@ -153,7 +153,7 @@ async def test_a_missing_login_is_refused_with_the_error_code_of_a_refused_login
 async def test_the_runtime_ends_a_turn_without_a_login_as_an_authentication_failure(agent: str, tmp_path: Path) -> None:
     home, workspace, _ = _prepare(agent, tmp_path, settings=False, login=False)
     pool = RuntimePool(max_concurrent=1)
-    # Registered as a CLI, as every config stored before the agent moved to ACP says: the contract decides.
+    # Registered with the type ``cli``: the contract, not the stored type, decides that the agent runs over ACP.
     pool.register(
         agent,
         RuntimeConfig(
