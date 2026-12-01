@@ -12,16 +12,15 @@ Layering:  KeyPoolLLM (key rotation) → ManagedLLM (model failover)
 - errors.classifier::ErrorKind, classify_error (POS: LLM error classifier for failover decisions.)
 - errors.exceptions::EgressChallengeBlockedError (POS: Standardized LLM exceptions for the Harness framework)
 - errors.provider_window::extract_provider_window (POS: provider-stated retry boundary for key cooldown)
-- utils.structured_output::StructuredOutputMixin (POS: ``with_structured_output``, the same contract as the transport model it wraps)
+- utils.structured_output::StructuredOutputMixin (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
 - KeyPoolLLM: BaseChatModel with transparent key rotation and strategy-aware observability
 
 [POS]
-Framework-level LLM wrapper. Sits below ManagedLLM in the call chain.
-Enables high-throughput multi-pane scenarios where a single API key
-would hit rate limits or become invalid. A structured answer is asked for exactly as on a single key: the JSON-mode
-arguments of the binding are handed to whichever pooled model the rotation picks.
+Framework-level LLM wrapper below ManagedLLM in the call chain, for high-throughput multi-pane scenarios where a
+single API key would hit rate limits or become invalid. A structured answer is asked for exactly as on a single key:
+the JSON-mode arguments of the binding are handed to whichever pooled model the rotation picks.
 """
 
 from __future__ import annotations

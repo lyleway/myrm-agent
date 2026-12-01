@@ -12,7 +12,7 @@
 - core.context_vars::prompt_routing_key_var, chat_id_var (POS: Session-scoped routing key for OpenCode gateway session affinity)
 - toolkits.llms.utils.proxy::normalize_proxy_url (POS: Egress proxy URL normalization)
 - toolkits.llms.utils.model_kwargs::clean_model_kwargs (POS: Model-parameter compatibility helpers)
-- toolkits.llms.utils.structured_output::StructuredOutputMixin (POS: ``with_structured_output``, shared with the models that wrap this one)
+- toolkits.llms.utils.structured_output::StructuredOutputMixin (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
 - TransportChatModel: LangChain-compatible chat model aggregate root (config, bind_tools, structured_output)

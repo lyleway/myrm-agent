@@ -1,22 +1,20 @@
 """Transcript Classifier — Reasoning-Blind LLM-based action classifier for auto-mode.
 
+Reasoning-Blind: the classifier only sees user messages and bare tool call sequences, never assistant reasoning or tool
+outputs, which prevents the agent from rationalising dangerous actions past it. No verdict is ever read out of free
+text: a model that fails, answers in prose or answers outside the schema makes ``review`` raise.
+
 [INPUT]
 - security.types::ReviewDecision, ReviewResult, RecentToolCall (POS: Security type defs)
-- langchain_core.language_models::BaseChatModel (LLM interface; its ``with_structured_output`` carries the reply contract)
+- langchain_core.language_models::BaseChatModel (POS: LLM interface; its ``with_structured_output`` carries the reply contract)
 
 [OUTPUT]
 - TranscriptClassifier: default SecurityReviewerProtocol implementation
 
 [POS]
-Layer 5.5 — semantic-level safety classifier for tool calls that the deterministic
-security engine cannot classify. Uses a Reasoning-Blind approach: the classifier
-only sees user messages and bare tool call sequences, never assistant reasoning
-or tool outputs. This prevents the agent from rationalising dangerous actions
-past the classifier.
-
-A verdict is the structured reply the schema describes and nothing else. A model that fails, answers in prose
-or answers outside the schema makes ``review`` raise: the approval layer owns the time budget and holds the call for a
-person, so no verdict is ever read out of free text.
+Layer 5.5 — semantic-level safety classifier for tool calls that the deterministic security engine cannot classify.
+A verdict is the structured reply the schema describes and nothing else; when ``review`` raises, the approval layer,
+which owns the time budget, holds the call for a person.
 """
 
 from __future__ import annotations

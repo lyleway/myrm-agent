@@ -18,17 +18,16 @@ latest sensitivity level and messages already carry whatever the policy did to t
 - core.security.types::PrivacyRoutingConfig, SensitivityLevel (POS: Foundation layer of the security type hierarchy. All other security modules import from here; this module imports from none of them.)
 - core.security.guards.privacy_tracker::get_privacy_tracker (POS: Per-turn privacy state tracker. ContextVar session-scoped, independently evaluates each turn for privacy-sensitive content.)
 - core.security.audit::record_decision (POS: Cross-cutting concern. Called from tool_interceptor_middleware and all security guard modules at every decision point.)
-- toolkits.llms.utils.structured_output::StructuredOutputMixin, model_name_of (POS: ``with_structured_output``, the same contract as the models it routes to, and the name of the model that binding is made for)
+- toolkits.llms.utils.structured_output::StructuredOutputMixin, model_name_of (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
 - PrivacyRoutingModel: BaseChatModel wrapper with privacy-aware routing
 
 [POS]
-LLM routing layer. Sits between the Agent and actual LLM backends, providing
-transparent privacy-based model selection. Zero-intrusion to Agent, Middleware,
-and StreamExecutor — they see a normal BaseChatModel. A structured answer is bound on this wrapper, not on a backend,
-so it is routed by the turn's sensitivity like any other call; its JSON-mode arguments follow the cloud model's name,
-because the binding is made before a turn picks a backend.
+LLM routing layer between the Agent and the actual LLM backends, providing transparent privacy-based model selection:
+Agent, Middleware and StreamExecutor see a normal BaseChatModel. A structured answer is bound on this wrapper, not on a
+backend, so it is routed by the turn's sensitivity like any other call; its JSON-mode arguments follow the cloud model's
+name, because the binding is made before a turn picks a backend.
 """
 
 from __future__ import annotations

@@ -9,8 +9,8 @@
 - tool_bind_kwargs(): the keyword arguments ``bind_tools`` hands to ``bind`` (tool-schema conversion, tool-choice normalization, constrained tool-call transport)
 
 [POS]
-Pure assembly with no provider call. ``TransportChatModel.bind_tools`` in ``model.py`` keeps the LangChain-facing signature
-and delegates here. Structured output has its own module, ``utils.structured_output``, shared with the models that wrap this one.
+Pure assembly with no provider call. ``TransportChatModel.bind_tools`` in ``model.py`` keeps the LangChain-facing
+signature and delegates here.
 """
 
 from __future__ import annotations

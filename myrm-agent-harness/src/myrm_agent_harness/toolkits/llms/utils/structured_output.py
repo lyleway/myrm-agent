@@ -1,5 +1,12 @@
 """Structured output for the harness chat models: JSON mode, the reply contract, the answer settling and the parser.
 
+LangChain's default ``with_structured_output`` asks the model to call a tool named after the schema with
+``tool_choice=auto``, which a model is free to ignore. A wrapper that kept it would answer differently from the
+transport model it wraps, so the key pool and privacy routing inherit ``StructuredOutputMixin`` and the fallback
+wrapper hands the call to its main model. The settling is a step of the chain rather than of one model, so every model
+that inherits the mixin answers alike, and the arguments of a binding travel through a wrapper to whichever model
+answers, which leaves the wrapper's own routing intact.
+
 [INPUT]
 - langchain_core (POS: messages, prompt values, runnables and output parsers the chain is built from)
 - utils.json_document::is_json_document (POS: whether reasoning text is a JSON document the output parser accepts)
@@ -11,17 +18,10 @@
 - structured_output_bind_kwargs() / structured_output_chain(): the JSON-mode binding arguments and the chain behind them
 
 [POS]
-A Pydantic schema reaches the model three ways at once, so the answer does not depend on the model's habits: the
-provider's JSON mode, the schema's format instructions at the tail of the last human message, and a parser that
-raises on anything that is not that JSON. Any other schema (a dict, a dataclass, none) keeps JSON mode and the lenient
-JSON parser: nothing validates its shape, so there is no format to promise in words. An answer that comes back empty is
-settled before it is parsed: the model's reasoning stands in when it is itself a JSON document, otherwise the model is
-asked once more. LangChain's default asks the model to call a tool named after the schema with ``tool_choice=auto``,
-which a model is free to ignore; a wrapper that kept it would answer differently from the transport model it wraps, so
-the key pool and privacy routing inherit this method and the fallback wrapper hands it to its main model. The settling
-is a step of the chain rather than of one model, so every model that inherits the method answers alike, and the
-arguments of a binding travel through a wrapper to whichever model answers, which leaves the wrapper's own routing
-intact.
+The one ``with_structured_output`` the harness chat models share. A Pydantic schema is asked for through the provider's
+JSON mode and the schema's format instructions at the tail of the last human message, and read back by a parser that
+raises on anything else; any other schema keeps JSON mode and the lenient JSON parser, and an empty answer is settled
+before either parser runs.
 """
 
 from __future__ import annotations
@@ -118,7 +118,12 @@ def structured_output_chain[BM: BaseModel](
     *,
     include_raw: bool,
 ) -> Runnable[LanguageModelInput, JsonObject | BM]:
-    """Chain the JSON-mode ``llm`` into the parser that matches ``schema``; a Pydantic schema is also put in words."""
+    """Chain the JSON-mode ``llm`` into the parser that matches ``schema``.
+
+    A Pydantic schema is also put in words, so the answer does not depend on the model's habits, and its parser raises
+    on anything that does not fit. Any other schema (a dict, a dataclass, none) keeps the lenient JSON parser: nothing
+    validates its shape, so there is no format to promise.
+    """
     asking = _settled_answer_step(llm)
     if isinstance(schema, type) and is_basemodel_subclass(schema):
         # schema is guaranteed to be Type[BaseModel] when is_basemodel_subclass holds

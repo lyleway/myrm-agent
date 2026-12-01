@@ -10,7 +10,7 @@
 [POS]
 LLM wrapper that transparently integrates ModelFallbackManager into LangChain's
 LLM call chain. Enables automatic failover with cooldown, probing, and scenario-aware
-selection without modifying LangGraph agent code. Tool binding and structured output go straight to the main LLM.
+selection without modifying LangGraph agent code.
 """
 
 from __future__ import annotations
