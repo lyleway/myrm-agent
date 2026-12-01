@@ -60,3 +60,29 @@ def test_seed_endpoint_publishes_voice_background_done(client: TestClient) -> No
         assert found["title"]
     finally:
         bus.unsubscribe(queue)
+
+
+def test_seed_endpoint_tells_a_task_that_goes_on_once_per_outcome(client: TestClient) -> None:
+    """`blocked_first` publishes the blocked outcome and then the completed one, both for the same task."""
+    from app.services.event.app_event_bus import AppEventType, get_event_bus
+    from app.services.kanban.task_runner.outcomes import APPROVAL_NEEDED_BLOCK_REASON
+
+    bus = get_event_bus()
+    queue = bus.subscribe()
+    try:
+        with patch("app.api.background_tasks.test_seed_voice_done.is_local_mode", return_value=True):
+            resp = client.post("/api/v1/background-tasks/test/seed-voice-done", params={"blocked_first": "true"})
+        assert resp.status_code == 200, resp.text
+        task_id = str(resp.json()["task_id"])
+
+        told: list[tuple[str, str, str]] = []
+        while not queue.empty():
+            event = queue.get_nowait()
+            if event.event_type == AppEventType.BACKGROUND_TASK_DONE:
+                told.append((str(event.data["status"]), str(event.data["task_id"]), str(event.data["result"])))
+        assert told == [
+            ("blocked", task_id, APPROVAL_NEEDED_BLOCK_REASON),
+            ("completed", task_id, "E2E voice background task result"),
+        ]
+    finally:
+        bus.unsubscribe(queue)

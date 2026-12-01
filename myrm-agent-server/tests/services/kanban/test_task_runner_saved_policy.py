@@ -7,9 +7,9 @@
 
 [OUTPUT]
 Pins that a worker is built approval-free unless its task asks to be judged under the saved policy, and that a task which
-asks is built with the saved security config as it is. The run is the production factory, builder and stream pipeline: only the
-model (scripted) and the settings store (a stand-in loader) are replaced, so the approval the saved policy asks for is the one
-the run stops on.
+asks is built with the saved security config as it is, also when the user saved none. The run is the production factory,
+builder and stream pipeline: only the model (scripted) and the settings store (a stand-in loader) are replaced, so the approval
+the saved policy asks for is the one the run stops on, and a task that does not ask runs the same call to its end.
 
 An agent applies the policy its build was given once more when it first runs, after the per-turn reload: the config a worker is
 built with decides the first turn of its task.
@@ -40,7 +40,7 @@ from app.core.channel_bridge.config_loader import UserConfigs
 from app.core.channel_bridge.persistent_background import INHERIT_APPROVAL_POLICY_KEY
 from app.core.types import ModelConfig
 from app.platform_utils import _reset_checkpointer_for_testing, set_checkpointer
-from app.services.kanban.task_runner.agent_run import execute_agent
+from app.services.kanban.task_runner.agent_run import _worker_security_config, execute_agent
 from app.services.kanban.task_runner.outcomes import APPROVAL_NEEDED_BLOCK_REASON
 from app.services.kanban.task_runner.stream import _StreamAccumulator
 
@@ -145,3 +145,32 @@ async def test_a_task_that_does_not_ask_is_built_approval_free(tmp_path: Path) -
     assert run.params.security_config_raw["yolo_mode_timeout"] is None
     assert _SAVED_TO_ASK == {"yoloModeEnabled": False}
     assert run.acc.unanswered_request_reason is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_production_pipeline")
+async def test_a_task_that_does_not_ask_runs_the_call_the_saved_policy_asks_approval_for(tmp_path: Path) -> None:
+    run = await _run_worker(_task(inherits=False), _asks_for_a_shell_call(), tmp_path)
+
+    assert run.acc.unanswered_request_reason is None
+    # The model's second reply comes after the shell call returned to it: the run did not stop for approval.
+    assert run.acc.answer.text.strip() == "finished"
+
+
+_TIMED_YOLO: dict[str, object] = {"yolo_mode_enabled": True, "yolo_mode_enabled_at": 1.0, "yolo_mode_timeout": 60}
+
+
+@pytest.mark.parametrize("saved", [None, _SAVED_TO_ASK, _TIMED_YOLO], ids=["none-saved", "ask-saved", "timed-yolo-saved"])
+def test_a_task_that_asks_is_built_with_the_saved_config_whatever_it_is(saved: dict[str, object] | None) -> None:
+    assert _worker_security_config(saved, inherit_approval_policy=True) == (saved or {})
+
+
+def test_a_user_with_no_saved_config_gets_an_approval_free_worker_for_a_task_that_does_not_ask() -> None:
+    config = _worker_security_config(None, inherit_approval_policy=False)
+
+    assert config["yolo_mode_enabled"] is True
+    assert config["yolo_mode_timeout"] is None
+
+
+def test_a_timed_yolo_the_user_saved_is_left_as_saved_for_a_task_that_does_not_ask() -> None:
+    assert _worker_security_config(_TIMED_YOLO, inherit_approval_policy=False) == _TIMED_YOLO

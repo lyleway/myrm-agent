@@ -8,7 +8,7 @@
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_VOICE (POS: voice spawn marker)
 
 [OUTPUT]
-- WebuiVoiceWorkNotifier: BACKGROUND_TASK_DONE subscriber for web-originated voice work
+- WebuiVoiceWorkNotifier: BACKGROUND_TASK_DONE subscriber for web-originated voice work; one notice per outcome of a task
 
 [POS]
 Server business layer. Closes the WebUI loop when BtwTaskNotifier skips web chats.
@@ -35,18 +35,22 @@ from app.services.event.app_event_bus import (
 
 logger = logging.getLogger(__name__)
 
-_MAX_DELIVERED_IDS = 512
+_MAX_DELIVERED_NOTICES = 512
 
 
 class WebuiVoiceWorkNotifier:
-    """Append voice background task results to the originating WebUI chat."""
+    """Append voice background task results to the originating WebUI chat.
+
+    A task is told once per outcome: a task that stopped as blocked and goes on after the user allowed what it waited
+    for finishes with a notice of its own, while a repeat of an outcome already told is dropped.
+    """
 
     def __init__(self, event_bus: ServerEventBus) -> None:
         self._bus = event_bus
         self._queue: asyncio.Queue[AppEvent] | None = None
         self._task: asyncio.Task[None] | None = None
-        self._delivered: set[str] = set()
-        self._delivered_order: deque[str] = deque()
+        self._delivered: set[tuple[str, str]] = set()
+        self._delivered_order: deque[tuple[str, str]] = deque()
 
     async def start(self) -> None:
         self._queue = self._bus.subscribe()
@@ -85,12 +89,12 @@ class WebuiVoiceWorkNotifier:
                 # One undeliverable event must not stop the notifier for every later task.
                 logger.exception("WebuiVoiceWorkNotifier delivery failed")
 
-    def _remember_delivery(self, task_id: str) -> None:
-        if task_id in self._delivered:
+    def _remember_delivery(self, notice: tuple[str, str]) -> None:
+        if notice in self._delivered:
             return
-        self._delivered.add(task_id)
-        self._delivered_order.append(task_id)
-        while len(self._delivered_order) > _MAX_DELIVERED_IDS:
+        self._delivered.add(notice)
+        self._delivered_order.append(notice)
+        while len(self._delivered_order) > _MAX_DELIVERED_NOTICES:
             old = self._delivered_order.popleft()
             self._delivered.discard(old)
 
@@ -103,20 +107,21 @@ class WebuiVoiceWorkNotifier:
             return
 
         task_id = str(data.get("task_id", ""))
-        if not task_id or task_id in self._delivered:
+        status = str(data.get("status", ""))
+        if not task_id or (task_id, status) in self._delivered:
             return
 
         chat = await ChatService.get_chat_by_id(source_chat_id)
         if chat is None or chat.source != "web":
             return
 
-        status = str(data.get("status", ""))
         title = str(data.get("title", ""))
         result = str(data.get("result", ""))
         locale = str(data.get("locale", "en"))
         content = _format_notification(status, title, result, locale)
         title_line = content.split("\n", maxsplit=1)[0][:120]
-        message_id = f"voice_bg_done_{task_id}"
+        # The id is the message's row key in the chat, so each outcome of a task needs its own.
+        message_id = f"voice_bg_done_{task_id}_{status}"
         sent_at = datetime.now(tz=timezone.utc)
 
         try:
@@ -148,7 +153,7 @@ class WebuiVoiceWorkNotifier:
                     },
                 )
             )
-            self._remember_delivery(task_id)
+            self._remember_delivery((task_id, status))
             logger.info(
                 "Voice background task result recorded for web chat=%s task=%s",
                 source_chat_id,
