@@ -8,8 +8,8 @@
 
 [POS]
 Grep output formatter. Transforms raw search matches into LLM-friendly output
-with intelligent truncation, non-code file capping (a search over a directory only: a search that names one file
-asked for that file's matches, so it shows them all), and path-grouped
+with intelligent truncation, non-code file capping (a directory search and a search that names one file alike: the
+note says where the hidden matches start and how to read them), and path-grouped
 densification (eliminates repeated path strings when >= 5 matches).
 """
 
@@ -107,7 +107,6 @@ def format_grep_results(
     *,
     scan_limit: int | None = None,
     timed_out: bool = False,
-    single_file: bool = False,
 ) -> str:
     """Format grep results with non-code truncation and path-grouped densification.
 
@@ -124,9 +123,9 @@ def format_grep_results(
     count is then left out. ``scan_limit`` is the file cap that cut the scan short, when one did, and ``timed_out``
     says that the time limit did.
 
-    A non-code file (``.md``, ``.json``, a lock file) shows ``NON_CODE_MATCH_CAP`` matches in a search over a
-    directory, where such files only add noise to an overview, and says how many it left out. ``single_file`` is set
-    when the search path is that one file: its matches are what was asked for, so all of them are shown.
+    A non-code file (``.md``, ``.json``, a lock file) shows ``NON_CODE_MATCH_CAP`` matches, whether the search runs
+    over a directory or names that one file: every shown match is billed again on each later model call. The note
+    under it counts the matches it left out, gives the line the first of them is on, and says how to read the rest.
     """
     notes: list[str] = []
     if scan_limit is not None:
@@ -158,13 +157,15 @@ def format_grep_results(
     for fp in sorted(matches_by_file, key=PurePosixPath):
         file_matches = matches_by_file[fp]
 
-        capped = not single_file and _is_non_code_file(fp)
+        capped = _is_non_code_file(fp)
         visible_matches: list[dict[str, str | int]] = []
         shown = 0
+        first_hidden_line: int | None = None
 
         for m in file_matches:
             is_match = m.get("type", "match") == "match"
             if capped and is_match and shown == NON_CODE_MATCH_CAP:
+                first_hidden_line = int(m["line"])
                 break
             shown += is_match
             visible_matches.append(m)
@@ -191,9 +192,10 @@ def format_grep_results(
             else:
                 lines.append(f"{fp}{sep}{line_num}{sep} {content}")
 
-        if omitted_count > 0:
+        if first_hidden_line is not None:
             lines.append(
-                f"  ... {omitted_count} more non-code matches omitted in {fp} (search that file by path to see them)"
+                f"  ... {omitted_count} more non-code matches omitted in {fp} from line {first_hidden_line}"
+                " (narrow the pattern, or read the file with file_read_tool by line range)"
             )
 
     if limited:
