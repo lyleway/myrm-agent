@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MCP_STARTUP_SECONDS
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list, as_obj
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
@@ -137,7 +138,15 @@ async def test_the_mcp_servers_of_the_host_are_offered_to_the_thread(tmp_path: P
 
     (thread,) = server.received("thread/start")
     assert thread["config"] == {
-        "mcp_servers": {"my-server_1": {"command": "mcp", "args": ["--x"], "required": True, "env": {"A": "b"}}}
+        "mcp_servers": {
+            "my-server_1": {
+                "command": "mcp",
+                "args": ["--x"],
+                "required": True,
+                "env": {"A": "b"},
+                "startup_timeout_sec": MCP_STARTUP_SECONDS,
+            }
+        }
     }
 
 

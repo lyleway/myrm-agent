@@ -1,7 +1,7 @@
 """The conversations of a Codex app server: which thread a harness session is on, and how it is found again.
 
 [INPUT]
-- toolkits.acp.runtime.codex.protocol::TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
+- toolkits.acp.runtime.codex.protocol::MCP_STARTUP_SECONDS, TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
 - toolkits.acp.runtime.codex.rpc::JsonRpcPeer, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.usage::UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
@@ -27,7 +27,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
-from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import TurnPolicy, resume_params, thread_params
+from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import (
+    MCP_STARTUP_SECONDS,
+    TurnPolicy,
+    resume_params,
+    thread_params,
+)
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import JsonRpcPeer, RpcError
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
@@ -37,8 +42,10 @@ from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionSt
 
 logger = logging.getLogger(__name__)
 
-# Opening a thread reads a rollout from disk and starts the MCP servers' bookkeeping.
-_THREAD_SECONDS = 30.0
+# Opening a thread reads a rollout from disk and waits for every ``required`` MCP server to answer its handshake. The
+# wait for the servers has a limit of its own, which Codex enforces and reports with the server's name; this one only
+# catches a server process that has stopped answering altogether, so it must outlast that limit.
+_THREAD_SECONDS = MCP_STARTUP_SECONDS + 10.0
 # What the server says of a conversation it does not hold (removed, or never kept); any other refusal is a failure.
 _UNKNOWN_THREAD = "no rollout found"
 

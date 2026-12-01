@@ -8,6 +8,7 @@ from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.drivers import resolve_app_server_args
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import (
+    MCP_STARTUP_SECONDS,
     OPT_OUT_NOTIFICATIONS,
     WorkspaceWriteSettings,
     config_read_params,
@@ -180,8 +181,14 @@ def test_a_stdio_server_has_an_environment_only_when_it_has_one() -> None:
 
     assert config == {
         "mcp_servers": {
-            "my-server_1": {"command": "mcp", "args": ["--x"], "required": True, "env": {"A": "b"}},
-            "plain": {"command": "other", "args": [], "required": True},
+            "my-server_1": {
+                "command": "mcp",
+                "args": ["--x"],
+                "required": True,
+                "env": {"A": "b"},
+                "startup_timeout_sec": MCP_STARTUP_SECONDS,
+            },
+            "plain": {"command": "other", "args": [], "required": True, "startup_timeout_sec": MCP_STARTUP_SECONDS},
         }
     }
 
@@ -200,8 +207,9 @@ def test_an_http_server_is_a_url_with_its_headers() -> None:
                 "url": "http://127.0.0.1:9/mcp",
                 "required": True,
                 "http_headers": {"Authorization": "Bearer t"},
+                "startup_timeout_sec": MCP_STARTUP_SECONDS,
             },
-            "open": {"url": "https://example.test/mcp", "required": True},
+            "open": {"url": "https://example.test/mcp", "required": True, "startup_timeout_sec": MCP_STARTUP_SECONDS},
         }
     }
 
@@ -228,7 +236,11 @@ def test_a_resumed_thread_is_given_the_servers_again() -> None:
 
     config = resume_params("t-1", "/w", _ASKING, mcp_servers=servers)["config"]
 
-    assert config == {"mcp_servers": {"memory": {"url": "http://127.0.0.1:9/mcp", "required": True}}}
+    assert config == {
+        "mcp_servers": {
+            "memory": {"url": "http://127.0.0.1:9/mcp", "required": True, "startup_timeout_sec": MCP_STARTUP_SECONDS}
+        }
+    }
 
 
 def test_a_resumed_thread_is_asked_for_without_its_history() -> None:
