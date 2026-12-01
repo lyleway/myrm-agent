@@ -49,7 +49,6 @@ from myrm_agent_harness.api.protocols import (
     CronStore as CronStore,
     HookEvent as HookEvent,
     HookRegistryProtocol as HookRegistryProtocol,
-    IntegrationProvider as IntegrationProvider,
     KanbanStore as KanbanStore,
     SkillBackend as SkillBackend,
 )

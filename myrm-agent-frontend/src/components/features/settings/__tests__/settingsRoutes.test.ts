@@ -48,6 +48,8 @@ describe('settingsRoutes', () => {
     // 质量页的旧链接落到工具稳定性页，而不是 404。
     expect(getSettingsTabRedirectPath('toolQuality')).toBe('/settings/toolStability');
     expect(getSettingsTabRedirectPath('skillQuality')).toBe('/settings/toolStability');
+    // 已下线的「集成记忆」页：旧链接落到集成目录页，而不是 404。
+    expect(getSettingsTabRedirectPath('integrationMemory')).toBe('/settings/integrationCatalog');
   });
 
   it('returns null for canonical tabs, unknown ids and inherited object keys', () => {

@@ -3606,10 +3606,6 @@
         "title": "Service Catalog",
         "description": "Browse and connect third-party services"
       },
-      "integrationMemory": {
-        "title": "Integration Memory",
-        "description": "Sync and index data from connected services"
-      },
       "extensionBridge": {
         "title": "Browser Extension",
         "description": "Connect your browser extension for authenticated relay automation"
@@ -5638,8 +5634,7 @@
           "episodic": "Episodes",
           "conversation": "Dialogue",
           "claim": "Verified",
-          "task_digest": "Task summaries",
-          "integration": "Integrations"
+          "task_digest": "Task summaries"
         },
         "pendingSkillsTruncated": "Only the first {kept} of {total} skills are imported; the rest are left out.",
         "mappingStatus": {
@@ -12486,7 +12481,6 @@
     "mcpHeaderAdd": "Add Header",
     "mcpSecretRefSaveHint": "Configuration saved",
     "mcpSecretRefSaveHintDesc": "Secret references in headers will be resolved at runtime.",
-    "clearSyncedMemory": "Also remove synced memory data ({count} sources)",
     "agentPlugin": "Agent Plugins",
     "agentPluginDesc": "One portable bundle for VS Code, Copilot, Kiro, Cursor, and other Agent Plugins clients. Attach Myrm memory without editing client config files.",
     "agentPluginEmbedToken": "Embed the token in the bundle",
@@ -14654,7 +14648,6 @@
       "openaiApi": "Agent API",
       "hosting": "Hosting Targets",
       "integrationCatalog": "Service Catalog",
-      "integrationMemory": "Integration Memory",
       "extensionBridge": "Browser Extension",
       "connect": "External Agents",
       "workspaceRules": "Workspace Rules",
@@ -14966,27 +14959,6 @@
         "api": "API Tools",
         "social": "Social Media"
       }
-    },
-    "integrationMemory": {
-      "title": "Integration Memory",
-      "description": "Sync and index data from connected services for cross-source semantic retrieval.",
-      "statusTitle": "Integration Memory",
-      "noProviders": "No integration providers configured yet.",
-      "statusSummary": "{providers} provider(s), {items} indexed items",
-      "refresh": "Refresh",
-      "syncAll": "Sync All",
-      "syncing": "Syncing...",
-      "lastSync": "Last Sync Results",
-      "failed": "failed",
-      "upToDate": "Up to date",
-      "dataSources": "Data Sources",
-      "items": "items",
-      "confirmRemove": "Confirm Remove",
-      "emptyTitle": "No Integration Data",
-      "emptyDescription": "Connect third-party services from the Service Catalog, then sync their data here for semantic search.",
-      "fetchError": "Failed to load integration status.",
-      "syncError": "Sync failed. Please try again.",
-      "removeError": "Failed to remove integration tree."
     },
     "openaiApi": {
       "title": "Agent API",
@@ -16823,8 +16795,7 @@
       "xaiOauthWaiting": "Waiting...",
       "xaiOauthConnectBtn": "Authorize SuperGrok",
       "oauthExpiredNotice": "This authorization is no longer valid (revoked or expired on the platform). Click Fix Now to re-authorize and restore the service.",
-      "oauthFixNow": "Fix Now",
-      "clearSyncedMemory": "Also remove synced memory data ({count, plural, one {# source} other {# sources}})"
+      "oauthFixNow": "Fix Now"
     },
     "skillQuality": {
       "title": "Skill Quality Management",
@@ -17008,7 +16979,6 @@
         "googleDisconnected": "Connect Google in Integrations first",
         "rssFeedsLabel": "RSS feed URLs (one per line)",
         "rssFeedsPlaceholder": "https://example.com/feed.xml",
-        "mirrorIntegrations": "Mirror integration sync to wiki",
         "autoCompile": "Auto-compile after sync",
         "save": "Save",
         "saving": "Saving…",

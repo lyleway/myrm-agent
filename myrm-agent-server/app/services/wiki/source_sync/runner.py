@@ -7,7 +7,7 @@
 - app.services.wiki.source_sync.deferred_enqueue (POS: holds auto-compile enqueue until the duplicate scan has run)
 
 [OUTPUT]
-- run_wiki_source_sync: Feishu/Gmail/GDrive/RSS/Zotero/mirror orchestration + duplicate scan + optional compile enqueue + ingest SSE + persist scoped sync state
+- run_wiki_source_sync: Feishu/Gmail/GDrive/RSS/Zotero orchestration + duplicate scan + optional compile enqueue + ingest SSE + persist scoped sync state
 
 [POS]
 Server SSOT for deterministic external-source pull into wiki raw/. Pull paths are zero-LLM;
@@ -29,9 +29,6 @@ from app.services.wiki.source_sync.deferred_enqueue import DeferredCompileEnqueu
 from app.services.wiki.source_sync.feishu import sync_feishu_docs_to_wiki
 from app.services.wiki.source_sync.gdrive import sync_gdrive_folder_to_wiki
 from app.services.wiki.source_sync.gmail import sync_gmail_label_to_wiki
-from app.services.wiki.source_sync.integration_mirror import (
-    mirror_integration_sync_results_to_wiki,
-)
 from app.services.wiki.source_sync.rss import sync_rss_feeds_to_wiki
 from app.services.wiki.source_sync.schemas import (
     WikiSourceSyncConfig,
@@ -48,8 +45,6 @@ async def run_wiki_source_sync(
     llm: BaseChatModel | None,
     agent_id: str | None = None,
     config: WikiSourceSyncConfig | None = None,
-    integration_sync_results: list[object] | None = None,
-    sync_gmail_rss: bool = True,
 ) -> WikiSourceSyncRunSummary:
     async with get_session() as db:
         effective_config = config or await load_wiki_source_sync_config(db, agent_id=agent_id)
@@ -74,12 +69,8 @@ async def run_wiki_source_sync(
         run = await _pull_sources(
             structure,
             effective_config,
-            llm=llm,
-            agent_id=agent_id,
             auto_compile=auto_compile,
             compiler_enqueue=deferred,
-            integration_sync_results=integration_sync_results,
-            sync_gmail_rss=sync_gmail_rss,
         )
         if run.total_published > 0 or (deferred is not None and deferred.needs_scan):
             scan_completed = await run_post_sync_dedup_scan(agent_id=agent_id)
@@ -118,17 +109,13 @@ async def _pull_sources(
     structure: WikiStructure,
     effective_config: WikiSourceSyncConfig,
     *,
-    llm: BaseChatModel | None,
-    agent_id: str | None,
     auto_compile: bool,
     compiler_enqueue: DeferredCompileEnqueue | None,
-    integration_sync_results: list[object] | None,
-    sync_gmail_rss: bool,
 ) -> WikiSourceSyncRunSummary:
     max_items = effective_config.max_items_per_run
     run = WikiSourceSyncRunSummary()
 
-    if sync_gmail_rss and effective_config.gmail_enabled:
+    if effective_config.gmail_enabled:
         gmail_result = await sync_gmail_label_to_wiki(
             structure,
             label=effective_config.gmail_label,
@@ -138,7 +125,7 @@ async def _pull_sources(
         )
         run.results.append(gmail_result)
 
-    if sync_gmail_rss and effective_config.rss_feeds:
+    if effective_config.rss_feeds:
         rss_result = await sync_rss_feeds_to_wiki(
             structure,
             feed_urls=effective_config.rss_feeds,
@@ -148,7 +135,7 @@ async def _pull_sources(
         )
         run.results.append(rss_result)
 
-    if sync_gmail_rss and effective_config.gdrive_enabled:
+    if effective_config.gdrive_enabled:
         gdrive_result = await sync_gdrive_folder_to_wiki(
             structure,
             folder_id=effective_config.gdrive_folder_id,
@@ -158,7 +145,7 @@ async def _pull_sources(
         )
         run.results.append(gdrive_result)
 
-    if sync_gmail_rss and effective_config.feishu_enabled:
+    if effective_config.feishu_enabled:
         feishu_result = await sync_feishu_docs_to_wiki(
             structure,
             folder_token=effective_config.feishu_folder_token,
@@ -168,7 +155,7 @@ async def _pull_sources(
         )
         run.results.append(feishu_result)
 
-    if sync_gmail_rss and effective_config.zotero_enabled:
+    if effective_config.zotero_enabled:
         zotero_result = await sync_zotero_library_to_wiki(
             structure,
             api_key=effective_config.zotero_api_key,
@@ -179,22 +166,6 @@ async def _pull_sources(
             base_url=effective_config.zotero_base_url,
         )
         run.results.append(zotero_result)
-
-    if effective_config.mirror_integrations_to_wiki and integration_sync_results and llm is not None:
-        from myrm_agent_harness.toolkits.memory.integration.types import (
-            IntegrationSyncResult,
-        )
-
-        typed_results = [r for r in integration_sync_results if isinstance(r, IntegrationSyncResult)]
-        if typed_results:
-            mirror_result = await mirror_integration_sync_results_to_wiki(
-                typed_results,
-                llm=llm,
-                agent_id=agent_id,
-                auto_compile=auto_compile,
-                compiler_enqueue=compiler_enqueue,
-            )
-            run.results.append(mirror_result)
 
     run.total_published = sum(item.published for item in run.results)
     run.total_skipped = sum(item.skipped for item in run.results)

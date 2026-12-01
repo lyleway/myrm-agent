@@ -74,8 +74,7 @@ def configure_logging() -> None:
     # counts at INFO. At the default WARNING level those lines are dropped, so a scheduler that never
     # starts or a maintenance pass that stops running leaves no trace; pinning them to INFO keeps that
     # evidence in the log without a debug build.
-    for _module in ("app.lifecycle.schedulers", "app.services.memory.imports.integration_sync_daemon"):
-        logging.getLogger(_module).setLevel(logging.INFO)
+    logging.getLogger("app.lifecycle.schedulers").setLevel(logging.INFO)
 
     # Production-visible clarification silence: how often a skipped or timed-out question reaches the model is the
     # evidence for whether silence needs a code-level gate, and at the default WARNING level the line is dropped.

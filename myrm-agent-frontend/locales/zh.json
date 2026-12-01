@@ -3606,10 +3606,6 @@
         "title": "服务目录",
         "description": "浏览并连接第三方服务"
       },
-      "integrationMemory": {
-        "title": "集成记忆",
-        "description": "同步并索引已连接服务的数据"
-      },
       "extensionBridge": {
         "title": "浏览器扩展",
         "description": "连接浏览器扩展，使用真实登录态进行中继自动化"
@@ -5638,8 +5634,7 @@
           "episodic": "情景",
           "conversation": "对话记忆",
           "claim": "已验证",
-          "task_digest": "任务摘要",
-          "integration": "集成数据"
+          "task_digest": "任务摘要"
         },
         "pendingSkillsTruncated": "本次仅导入前 {kept} 个技能（共 {total} 个），其余未纳入。",
         "mappingStatus": {
@@ -12486,7 +12481,6 @@
     "mcpHeaderAdd": "Add Header",
     "mcpSecretRefSaveHint": "配置已保存",
     "mcpSecretRefSaveHintDesc": "请求头中的密钥引用将在运行时解析。",
-    "clearSyncedMemory": "同时删除已同步的记忆数据（{count} 个来源）",
     "agentPlugin": "Agent Plugins 插件",
     "agentPluginDesc": "一份便携插件，适用于 VS Code、Copilot、Kiro、Cursor 等支持 Agent Plugins 标准的客户端。无需手改配置文件即可接入 Myrm 长期记忆。",
     "agentPluginEmbedToken": "将 token 写入插件文件",
@@ -14654,7 +14648,6 @@
       "openaiApi": "智能体 API",
       "hosting": "托管目标",
       "integrationCatalog": "服务目录",
-      "integrationMemory": "集成记忆",
       "extensionBridge": "浏览器扩展",
       "connect": "外部智能体",
       "workspaceRules": "项目规则",
@@ -14966,27 +14959,6 @@
         "api": "API 工具",
         "social": "社交媒体"
       }
-    },
-    "integrationMemory": {
-      "title": "集成记忆",
-      "description": "同步并索引已连接服务的数据，实现跨源语义检索。",
-      "statusTitle": "集成记忆",
-      "noProviders": "尚未配置集成数据源。",
-      "statusSummary": "{providers} 个数据源，{items} 条已索引",
-      "refresh": "刷新",
-      "syncAll": "全部同步",
-      "syncing": "同步中...",
-      "lastSync": "最近同步结果",
-      "failed": "失败",
-      "upToDate": "已是最新",
-      "dataSources": "数据源",
-      "items": "条",
-      "confirmRemove": "确认删除",
-      "emptyTitle": "暂无集成数据",
-      "emptyDescription": "先从服务目录连接第三方服务，然后在此同步数据以支持语义搜索。",
-      "fetchError": "加载集成状态失败。",
-      "syncError": "同步失败，请重试。",
-      "removeError": "删除集成数据树失败。"
     },
     "openaiApi": {
       "title": "智能体 API",
@@ -16823,8 +16795,7 @@
       "xaiOauthWaiting": "等待授权...",
       "xaiOauthConnectBtn": "授权 SuperGrok",
       "oauthExpiredNotice": "当前凭证已失效（可能在三方平台被吊销或到期）。请点击一键修复重新授权，以恢复该服务。",
-      "oauthFixNow": "一键修复",
-      "clearSyncedMemory": "同时清除已同步的记忆数据（{count} 个数据源）"
+      "oauthFixNow": "一键修复"
     },
     "skillQuality": {
       "title": "技能质量管理",
@@ -17008,7 +16979,6 @@
         "googleDisconnected": "请先在集成设置中连接 Google",
         "rssFeedsLabel": "RSS 地址（每行一个）",
         "rssFeedsPlaceholder": "https://example.com/feed.xml",
-        "mirrorIntegrations": "将集成同步镜像到知识库",
         "autoCompile": "同步后自动编译",
         "save": "保存",
         "saving": "保存中…",

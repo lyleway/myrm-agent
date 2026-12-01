@@ -47,7 +47,6 @@ export interface DoctorResponse {
 export interface RevokeResponse {
   profile_id: string;
   revoked: boolean;
-  trees_removed: number;
 }
 
 export interface ConnectorStatus {
@@ -108,10 +107,10 @@ export async function runConnectDoctor(profileId: string): Promise<DoctorRespons
   });
 }
 
-export async function revokeConnect(profileId: string, clearSyncedMemory: boolean = false): Promise<RevokeResponse> {
+export async function revokeConnect(profileId: string): Promise<RevokeResponse> {
   return apiRequest<RevokeResponse>('/connect/revoke', {
     method: 'POST',
-    body: JSON.stringify({ profile_id: profileId, clear_synced_memory: clearSyncedMemory }),
+    body: JSON.stringify({ profile_id: profileId }),
   });
 }
 

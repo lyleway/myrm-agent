@@ -47,7 +47,6 @@ if TYPE_CHECKING:
     from .emulation import EmulationConfig
 
 MAX_CONTEXTS_PER_BROWSER = 5
-MAX_PAGES_PER_CONTEXT = 5
 SCALE_OUT_LOAD_THRESHOLD = 10
 
 

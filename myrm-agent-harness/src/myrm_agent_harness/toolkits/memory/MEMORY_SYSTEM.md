@@ -162,7 +162,6 @@ myrm_agent_harness/
 | **Procedural**       | Relational                 | SQLite              | 行为规则                                  | "用户请求文件时用 Excel 格式"                           |
 | **Claim (L3)**       | Graph                      | GraphStore          | 编译后的知识主张，一等检索对象            | "Deploy policy: Use canary rollout before full release" |
 | **Task Digest (L2)** | Vector (Episodic metadata) | Qdrant              | 会话级任务摘要，作为后续编译/图谱蒸发输入 | `event_type='task_digest'`                              |
-| **Integration**      | Vector + Graph             | Qdrant + GraphStore | 外部服务数据本地缓存，跨源语义检索。                                                                            | Gmail 邮件、GitHub PR、Slack 消息、Notion 页面          |
 
 > **时间约定**：所有 `datetime` 字段（`created_at`、`updated_at`、`last_accessed_at`、`stored_at` 等）统一使用 **UTC timezone-aware** datetime（`datetime.now(UTC)`）。模型默认值、业务逻辑和测试均遵循此约定。
 >

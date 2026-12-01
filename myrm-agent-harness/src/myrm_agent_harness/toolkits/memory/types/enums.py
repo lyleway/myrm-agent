@@ -21,7 +21,6 @@ class MemoryType(StrEnum):
     PROCEDURAL = "procedural"
     CLAIM = "claim"
     TASK_DIGEST = "task_digest"
-    INTEGRATION = "integration"
 
 
 class RuleSource(StrEnum):

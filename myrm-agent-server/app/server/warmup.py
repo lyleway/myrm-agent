@@ -2,13 +2,12 @@
 
 [INPUT]
 - app.lifecycle (POS: 应用生命周期编排)
-- app.config.settings (POS: 应用配置)
 - app.services.agent.wakeup_handler (POS: 异步子代理唤醒处理器)
 - app.database.models (POS: ORM 模型定义)
 - myrm_agent_harness.utils.text_utils::preheat_tiktoken (POS: Text processing utilities)
 
 [OUTPUT]
-- run_async_warmup: 执行后台预热任务（调度器、浏览器池、批量恢复、记忆回滚恢复、分词器等）
+- run_async_warmup: 执行后台预热任务（调度器、浏览器池、批量恢复、记忆回滚恢复、已下线集成记忆数据清除、分词器等）
 
 [POS]
 后台预热引擎。HTTP 就绪后在后台异步执行非阻塞预热任务，减少启动延迟。
@@ -22,7 +21,6 @@ from collections.abc import Awaitable
 
 from myrm_agent_harness.utils.runtime.wakeup_registry import set_global_wakeup_handler
 
-from app.config.settings import settings
 from app.database.repositories.uow import UnitOfWork
 from app.lifecycle import (
     auto_continue_interrupted_turns,
@@ -49,57 +47,16 @@ from app.services.agent.wakeup_handler import ServerWakeupHandler
 logger = logging.getLogger(__name__)
 
 
-async def _init_integration_memory() -> None:
-    """Initialize IntegrationMemoryService and start the sync daemon."""
+async def _purge_retired_integration_memory() -> None:
+    """Drop the stores the retired integration-memory sync left on disk; a no-op once they are gone."""
     try:
-        from myrm_agent_harness.toolkits.context_bundle import ContextBundleFacade
-        from myrm_agent_harness.toolkits.memory.graph.sqlite_store import (
-            SQLiteGraphStore,
-        )
-        from myrm_agent_harness.toolkits.retriever.embedding.factory import (
-            get_embedding_service,
+        from app.services.memory.imports.retired_integration_memory_purge import (
+            purge_retired_integration_memory,
         )
 
-        from app.core.retriever.vector.defaults import create_default_vector_store
-        from app.services.agent.platform_config import require_platform_embedding_config
-        from app.services.memory.imports.integration_memory import (
-            IntegrationMemoryService,
-            set_integration_memory_service,
-        )
-        from app.services.memory.imports.integration_sync_daemon import (
-            start_integration_sync_daemon,
-        )
-
-        vector_store = await create_default_vector_store()
-
-        try:
-            emb_config = await require_platform_embedding_config()
-        except Exception as exc:
-            logger.info(
-                "[Startup] WebUI embedding not configured, skipping IntegrationMemoryService init: %s",
-                exc,
-            )
-            return
-
-        facade = ContextBundleFacade.from_state_dir(settings.database.state_dir, ensure_layout=False)
-        memory_path = facade.memory_path()
-
-        graph_db_path = memory_path / "integration_graph.db"
-        graph_store = SQLiteGraphStore(db_path=str(graph_db_path))
-
-        embedding = get_embedding_service(emb_config)
-
-        svc = IntegrationMemoryService(
-            vector_store=vector_store,
-            embedding=embedding,
-            graph_store=graph_store,
-        )
-        set_integration_memory_service(svc)
-        logger.info("[Startup] IntegrationMemoryService initialized")
-
-        await start_integration_sync_daemon()
+        await purge_retired_integration_memory()
     except Exception as exc:
-        logger.warning("[Startup] IntegrationMemoryService init failed (non-critical): %s", exc)
+        logger.warning("[Startup] Retired integration memory purge failed (non-critical): %s", exc)
 
 
 async def _recover_incomplete_memory_import_rollbacks() -> None:
@@ -370,7 +327,7 @@ async def run_async_warmup() -> None:
             logger.warning("[Startup] Kanban GC warmup failed: %s", exc)
 
     warmup_tasks.append(_kanban_gc_warmup())
-    warmup_tasks.append(_init_integration_memory())
+    warmup_tasks.append(_purge_retired_integration_memory())
     warmup_tasks.append(_warmup_desktop_gate())
 
     results = await asyncio.gather(*warmup_tasks, return_exceptions=True)

@@ -6,6 +6,12 @@ import sys
 import time
 
 
+def part_of(result: dict[str, object], name: str) -> dict[str, object]:
+    """A part of a flow step's result; a part the step did not report is empty."""
+    part = result.get(name)
+    return part if isinstance(part, dict) else {}
+
+
 class FlowLogger:
     """Structured progress log for LIVE chrome_e2e flows."""
 

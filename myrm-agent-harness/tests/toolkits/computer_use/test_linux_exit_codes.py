@@ -1,7 +1,8 @@
 """Linux backend: failing input tools surface as errors, and text entry follows the ASCII/non-ASCII routes.
 
 Uses real subprocesses: an empty PATH makes every tool missing, and stand-in xdotool/xclip scripts record
-what the backend sends them (arguments, stdin) and emulate a clipboard with genuine exit codes.
+what the backend sends them (arguments, stdin) and emulate a clipboard with genuine exit codes and the
+foreground owner's stderr reports.
 """
 
 from __future__ import annotations
@@ -22,13 +23,20 @@ from myrm_agent_harness.toolkits.computer_use.types import ActionResult
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="relies on /bin/sh and POSIX PATH lookup")
 
 # XDOTOOL_RC fails every call; XDOTOOL_FAIL_ON_CALL fails only that call number; XDOTOOL_HANG blocks typing;
-# KEY_DELAY slows the paste keystroke so overlapping pastes interleave.
+# KEY_DELAY slows the paste keystroke so overlapping pastes interleave; READ_DELAY makes the application read the
+# clipboard that long after the keystroke returned (a read is one line in REQUESTS, which the owner reports).
 _FAKE_XDOTOOL = """#!/bin/sh
 echo "$*" >> "$ARGV"
 call=$(wc -l < "$ARGV" | tr -d ' ')
 case "$*" in
   *--file*) [ -n "$XDOTOOL_HANG" ] && { echo $$ >> "$PIDS"; exec sleep 30; }; cat >> "$STDIN";;
-  "key ctrl+v") sleep "${KEY_DELAY:-0}"; cat "$CLIPBOARD" >> "$PASTED"; echo "--" >> "$PASTED";;
+  "key ctrl+v")
+    sleep "${KEY_DELAY:-0}"
+    if [ -n "$READ_DELAY" ]; then
+      ( sleep "$READ_DELAY"; cat "$CLIPBOARD" >> "$PASTED"; echo "--" >> "$PASTED"; echo r >> "$REQUESTS" ) >/dev/null 2>&1 &
+    else
+      cat "$CLIPBOARD" >> "$PASTED"; echo "--" >> "$PASTED"; echo r >> "$REQUESTS"
+    fi;;
   "key -- bogus") echo "(symbol) No such key name 'bogus'. Ignoring it." >&2;;
   *getwindowname*) echo "Title"; echo "$DISPLAY" >> "$DISPLAY_SEEN";;
   *getmouselocation*) echo "x:7 y:9 screen:0 window:1"; echo "$DISPLAY" >> "$DISPLAY_SEEN";;
@@ -44,15 +52,44 @@ exit 0
 """
 
 # A clipboard in a file. Reading an empty clipboard exits 1 like the real tool; XCLIP_HANG makes the read block.
+# `-quiet` is the foreground owner: like the real one it reports on stderr that it owns the clipboard and then every
+# read it answers, until another write replaces it (the OWNER file names the current owner). The owner misbehaves on
+# request: OWNER_FAILS fails at start, OWNER_DEAF never reads its input, OWNER_SILENT holds the text without ever
+# reporting, OWNER_REPLACED loses the clipboard to another owner at once. A plain write is the restore: RESTORE_FAILS
+# makes it fail, RESTORE_LATE makes it take the clipboard that many seconds after the command has returned (the real
+# one forks a child that asserts ownership once it runs).
 _FAKE_XCLIP = """#!/bin/sh
 echo "$*" >> "$XCLIP_USED"
 case "$*" in
   *-o*) [ -n "$XCLIP_HANG" ] && exec sleep 30; [ -s "$CLIPBOARD" ] || exit 1; cat "$CLIPBOARD";;
-  *) cat > "$CLIPBOARD";;
+  *-quiet*)
+    [ -n "$OWNER_FAILS" ] && { echo "Error: Can't open display" >&2; exit 1; }
+    [ -n "$OWNER_DEAF" ] && { echo $$ >> "$PIDS"; exec sleep 30; }
+    cat > "$CLIPBOARD"; echo $$ > "$OWNER"; echo $$ >> "$PIDS"
+    [ -n "$OWNER_SILENT" ] && exec sleep 30
+    echo "Waiting for selection requests, Control-C to quit" >&2
+    echo "  Waiting for selection request number 1" >&2
+    [ -n "$OWNER_REPLACED" ] && exit 0
+    served=0
+    while [ "$(cat "$OWNER")" = "$$" ]; do
+      reads=$(wc -l < "$REQUESTS" | tr -d ' ')
+      while [ "$served" -lt "$reads" ]; do
+        served=$((served + 1)); echo "  Waiting for selection request number $((served + 1))" >&2
+      done
+      sleep 0.02
+    done;;
+  *)
+    [ -n "$RESTORE_FAILS" ] && { echo "xclip: write failed" >&2; exit 1; }
+    if [ -n "$RESTORE_LATE" ]; then
+      data=$(cat; echo x)
+      ( sleep "$RESTORE_LATE"; printf '%s' "${data%x}" > "$CLIPBOARD"; echo "late-$$" > "$OWNER" ) >/dev/null 2>&1 &
+    else
+      cat > "$CLIPBOARD"; echo $$ > "$OWNER"
+    fi;;
 esac
 """
 
-_FILES = ("argv", "stdin", "display_seen", "xclip_used", "clipboard", "pasted", "pids")
+_FILES = ("argv", "stdin", "display_seen", "xclip_used", "clipboard", "pasted", "pids", "requests", "owner")
 
 
 @pytest.fixture
@@ -156,6 +193,17 @@ class TestKey:
 def _pasted(fake_x_tools: dict[str, Path]) -> list[str]:
     """What the focused application would have received for each Ctrl+V."""
     return [chunk for chunk in fake_x_tools["pasted"].read_text().split("--\n") if chunk]
+
+
+async def _process_ends(pid: int) -> bool:
+    """Whether `pid` is gone within five seconds."""
+    for _ in range(100):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        await asyncio.sleep(0.05)
+    return False
 
 
 class TestTypeText:
@@ -299,10 +347,213 @@ class TestTypeText:
         with pytest.raises(asyncio.CancelledError):
             await task
 
+        assert await _process_ends(pid), "xdotool kept running after its caller was cancelled"
+
+
+def _owner_pid(fake_x_tools: dict[str, Path]) -> int:
+    """The stand-in xclip owner (`-quiet`) records its pid."""
+    return int(fake_x_tools["pids"].read_text().split()[0])
+
+
+class TestPasteWaitsForTheRead:
+    """The user's clipboard goes back only once the application has read the pasted text."""
+
+    @pytest.mark.asyncio
+    async def test_an_application_that_reads_late_still_gets_the_text(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("what the user copied")
+        monkeypatch.setenv("READ_DELAY", "0.5")
+
+        result = await backend.type_text("你好")
+
+        assert result.success is True
+        assert _pasted(fake_x_tools) == ["你好"]
+        assert fake_x_tools["clipboard"].read_text() == "what the user copied"
+
+    @pytest.mark.asyncio
+    async def test_an_application_that_never_reads_costs_a_bounded_wait(
+        self,
+        backend: LinuxBackend,
+        fake_x_tools: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setattr(linux_text_io, "_PASTE_READ_TIMEOUT_S", 0.3)
+        monkeypatch.setenv("READ_DELAY", "3")
+
+        result = await asyncio.wait_for(backend.type_text("你好"), 2.5)
+
+        assert result.success is True
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+        assert "No application read the pasted text" in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_a_read_that_already_happened_ends_the_paste_at_the_fixed_pause(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(linux_text_io, "_PASTE_READ_TIMEOUT_S", 30)
+
+        result = await asyncio.wait_for(backend.type_text("你好"), 5)
+
+        assert result.success is True
+        assert _pasted(fake_x_tools) == ["你好"]
+
+    @pytest.mark.asyncio
+    async def test_another_owner_taking_the_clipboard_leaves_only_the_fixed_pause(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A clipboard manager that takes over serves the reads from then on, out of sight: the paste can neither
+        # see them nor wait out the whole bound on every paste, so the fixed pause is what protects the read.
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setattr(linux_text_io, "_PASTE_SETTLE_S", 0.6)
+        monkeypatch.setattr(linux_text_io, "_PASTE_READ_TIMEOUT_S", 30)
+        monkeypatch.setenv("READ_DELAY", "0.3")
+        monkeypatch.setenv("OWNER_REPLACED", "1")
+
+        result = await asyncio.wait_for(backend.type_text("你好"), 5)
+
+        assert result.success is True
+        assert _pasted(fake_x_tools) == ["你好"]
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+
+    @pytest.mark.asyncio
+    async def test_the_original_is_back_when_the_paste_returns_even_if_the_restore_lands_late(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The restoring xclip returns before its child has taken the clipboard; a takeover that late would land in the
+        # middle of the next paste and steal the clipboard from it.
+        fake_x_tools["clipboard"].write_text("what the user copied")
+        monkeypatch.setenv("RESTORE_LATE", "0.4")
+
+        result = await backend.type_text("你好")
+
+        assert result.success is True
+        assert fake_x_tools["clipboard"].read_text() == "what the user copied"
+
+    @pytest.mark.asyncio
+    async def test_a_restore_that_never_lands_costs_a_bounded_wait_and_is_logged(
+        self,
+        backend: LinuxBackend,
+        fake_x_tools: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        monkeypatch.setattr(linux_text_io, "_RESTORE_CONFIRM_TIMEOUT_S", 0.3)
+        monkeypatch.setenv("RESTORE_LATE", "3")
+
+        result = await asyncio.wait_for(backend.type_text("你好"), 2.5)
+
+        assert result.success is True
+        assert "The restored X11 clipboard was not confirmed" in caplog.text
+        assert await _process_ends(_owner_pid(fake_x_tools)), "xclip kept serving the pasted text"
+
+    @pytest.mark.asyncio
+    async def test_a_failed_restore_is_logged_and_xclip_stops_serving_the_text(
+        self,
+        backend: LinuxBackend,
+        fake_x_tools: dict[str, Path],
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        # With the restore failing, nothing replaces the owner: only stopping it keeps the pasted text (a credential,
+        # say) from being served to whoever asks next.
+        monkeypatch.setenv("RESTORE_FAILS", "1")
+
+        result = await backend.type_text("你好")
+
+        assert result.success is True
+        assert _pasted(fake_x_tools) == ["你好"]
+        assert "Failed to restore the X11 clipboard" in caplog.text
+        assert await _process_ends(_owner_pid(fake_x_tools)), "xclip kept serving the pasted text"
+
+    @pytest.mark.asyncio
+    async def test_a_failing_xclip_is_reported_with_its_message_and_the_clipboard_kept(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setenv("OWNER_FAILS", "1")
+
+        result = await backend.type_text("你好")
+
+        assert result.success is False
+        assert "xclip failed (exit 1): Error: Can't open display" in (result.error or "")
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+        assert _pasted(fake_x_tools) == []
+
+    @pytest.mark.asyncio
+    async def test_an_xclip_that_never_reports_ownership_is_stopped_and_reported(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setattr(linux_text_io, "_OWNER_READY_TIMEOUT_S", 0.3)
+        monkeypatch.setenv("OWNER_SILENT", "1")
+
+        result = await asyncio.wait_for(backend.type_text("你好"), 5)
+
+        assert result.success is False
+        assert "xclip did not take the clipboard within 0.3s" in (result.error or "")
+        assert await _process_ends(_owner_pid(fake_x_tools)), "the silent xclip kept running"
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+        assert _pasted(fake_x_tools) == []
+
+    @pytest.mark.asyncio
+    async def test_cancelling_while_the_text_is_being_handed_over_stops_xclip(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setenv("OWNER_DEAF", "1")
+        # Far more than a pipe holds, so the hand-over blocks on an xclip that never reads.
+        task = asyncio.create_task(backend.type_text("你" * 2_000_000))
         for _ in range(100):
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                return
+            if fake_x_tools["pids"].read_text().strip():
+                break
             await asyncio.sleep(0.05)
-        pytest.fail("xdotool kept running after its caller was cancelled")
+        await asyncio.sleep(0.3)
+
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert await _process_ends(_owner_pid(fake_x_tools)), "xclip kept running after its caller was cancelled"
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+
+    @pytest.mark.asyncio
+    async def test_cancelled_paste_restores_the_clipboard_and_stops_xclip(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_x_tools["clipboard"].write_text("keep me")
+        monkeypatch.setenv("READ_DELAY", "3")
+        task = asyncio.create_task(backend.type_text("你好"))
+        for _ in range(100):
+            if "key ctrl+v" in fake_x_tools["argv"].read_text():
+                break
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(0.3)  # past the fixed pause: the paste is now waiting for the read
+
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert fake_x_tools["clipboard"].read_text() == "keep me"
+        assert await _process_ends(_owner_pid(fake_x_tools)), "xclip kept serving after its caller was cancelled"
+
+    @pytest.mark.asyncio
+    async def test_cancelling_while_the_restore_is_awaited_still_stops_xclip(
+        self, backend: LinuxBackend, fake_x_tools: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The restore lands only after the test is over, so nothing but stopping xclip ends the owner in time.
+        monkeypatch.setenv("RESTORE_LATE", "10")
+        task = asyncio.create_task(backend.type_text("你好"))
+        for _ in range(100):
+            if _pasted(fake_x_tools):
+                break
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(0.3)  # the text is read: the paste is now waiting for the restore to land
+
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+        assert await _process_ends(_owner_pid(fake_x_tools)), "xclip kept serving after its caller was cancelled"

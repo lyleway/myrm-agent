@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive 文件夹 / RSS / Zotero 文献库 / Integration mirror → harness `publish_raw` → 可选 compile enqueue（经 `deferred_enqueue` 暂扣到去重扫描之后，重复文档不会被编译两次；用户处理完重复组后幸存文档自动编译）。零 LLM pull；Cron 经 `__wiki_source_sync__` router job 触发。配置与 sync state 按 agent scope 存 UserConfig。
+Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive 文件夹 / RSS / Zotero 文献库 → harness `publish_raw` → 可选 compile enqueue（经 `deferred_enqueue` 暂扣到去重扫描之后，重复文档不会被编译两次；用户处理完重复组后幸存文档自动编译）。零 LLM pull；Cron 经 `__wiki_source_sync__` router job 触发。配置与 sync state 按 agent scope 存 UserConfig。
 
 上级文档：[../_ARCH.md](../_ARCH.md)
 
@@ -11,7 +11,7 @@ Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive �
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包级文档；消费者直接 import runner / schemas / config_store / state_store | — |
-| `schemas.py` | 类型 | `WikiSourceSyncConfig`（Feishu/Gmail/GDrive/RSS/Zotero/mirror）/ state / run summary DTO | ✅ |
+| `schemas.py` | 类型 | `WikiSourceSyncConfig`（Feishu/Gmail/GDrive/RSS/Zotero）/ state / run summary DTO | ✅ |
 | `config_store.py` | 持久化 | UserConfig `wikiSourceSync` 按 agent 读写 + exists 探测 | ✅ |
 | `state_store.py` | 持久化 | UserConfig `wikiSourceSyncState` 上次同步状态（按 agent） | ✅ |
 | `content_convert.py` | 辅助 | 云盘文件 bytes → Markdown（sniff+docx embed→wiki/assets）；文本经 harness `decode_text_bytes` 解码（UTF-8 / Unicode BOM / GBK 等可识别旧编码），编码无法可靠识别的文件记录警告并跳过，不写入替换字符乱码 | ✅ |
@@ -22,12 +22,11 @@ Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive �
 | `gdrive.py` | 连接器 | Google OAuth + Drive API → raw/gdrive/ | ✅ |
 | `rss.py` | 连接器 | RSS/Atom（经 `guarded_fetch`，体积上限 10 MiB，超限整份失败而不是发布半份）→ raw/rss/; an entry's markup is stripped by `utils.html_tags.strip_tags` (linear in the text, whatever the feed holds) | ✅ |
 | `zotero.py` | 连接器 | Zotero Web API v3 文献库 → raw/zotero/<月份>/<item key>.md（top-level items 最新修改优先 + 子项高亮/注释标注 best-effort；`_is_allowed_base_url` 只校验 scheme+netloc 形态，地址本身由 `guarded_fetch` 校验；API key 头不会被重定向守卫剥离，所以不跟随任何重定向） | ✅ |
-| `integration_mirror.py` | 钩子 | IntegrationSyncResult.new_items → raw/integrations/（入队器由 `runner` 注入） | ✅ |
 | `read_it_later_hygiene.py` | 迁移 | 存量 agent-type read-it-later Cron → router `__wiki_source_sync__` | ✅ |
 | `ima/` | 连接器 | 腾讯 ima 知识库与笔记只读导入 — 台账 + 时间盒 cron 切片 + 断点续跑；见 [`ima/_ARCH.md`](ima/_ARCH.md) | ✅ |
 | `defaults.py` | 默认 | Google OAuth / Second Brain apply 默认开 Gmail read-later | ✅ |
 | `deferred_enqueue.py` | 编排 | `DeferredCompileEnqueue`：与 `compiler.enqueue_file` 同形的入队替身，发布时把路径记入 harness 的**持久暂扣账本**（`CorpusDedupGovernor.hold_for_compile`，记录写入时刻）；`await release(scan_completed=…)`：扫描**完成**则放行「扫描已覆盖且不属于 open EXACT/NORMALIZED 重复组」的暂扣文件（含上一轮崩溃遗留的），组成员留在账本里，用户在 Duplicate Review 处理（trash/exclude/dismiss/defer）后由 governor 自动放行幸存者去编译，无需再手动点「编译」；扫描未完成而仍有未被覆盖的暂扣文件时，不信任已存分组、放行本轮文件；没有任何暂扣文件在等扫描时（本轮无发布，或上轮入队失败/崩溃的遗留已被扫描覆盖），同样按「已覆盖且不在 open 组」放行，遗留不必等到下一篇新文档；账本不可读/写入失败时直接入队，不丢文档；`needs_scan` 告诉入口是否还有未被任何扫描覆盖的暂扣文件 | ✅ |
-| `runner.py` | 编排 | `run_wiki_source_sync` SSOT（Feishu/Gmail/GDrive/RSS/Zotero/mirror pull → `run_post_sync_dedup_scan` when published > 0 或仍有未覆盖的暂扣文件 → `finally` 内 `await release(scan_completed=…)` 放行 → ingest 快照 → scoped state）；连接器只收到 `DeferredCompileEnqueue`，入口处才决定放行 | ✅ |
+| `runner.py` | 编排 | `run_wiki_source_sync` SSOT（Feishu/Gmail/GDrive/RSS/Zotero pull → `run_post_sync_dedup_scan` when published > 0 或仍有未覆盖的暂扣文件 → `finally` 内 `await release(scan_completed=…)` 放行 → ingest 快照 → scoped state）；连接器只收到 `DeferredCompileEnqueue`，入口处才决定放行 | ✅ |
 
 ## 测试
 
@@ -41,7 +40,7 @@ Wiki 外部来源确定性同步：Feishu 文档 / Gmail 标签 / Google Drive �
 - `tests/services/wiki/source_sync/test_publish_helpers.py` — 冲突策略透传 + 路径段字节预算
 - `tests/services/wiki/source_sync/test_deferred_enqueue.py` — 延迟入队：扫描看过之前不入 compile 队列；EXACT/NORMALIZED 组成员被留住、NEAR 与已 dismiss 的不留；用户处理组后幸存者编译；崩溃遗留的暂扣文件在下次扫描后放行；未完成扫描时连已存分组的成员也放行；无需扫描的一轮也重试上轮入队失败的遗留、且不放行 open 组成员；账本不可读/写入失败/单个入队失败都不丢文档
 - `tests/api/wiki/test_wiki_dedup_hold_release.py` — 端到端：暂扣的重复文档在用户经 REST 处理后由用户的模型编译，无手动「编译」
-- `tests/services/wiki/source_sync/test_runner_deferred_compile.py` — 一次 source-sync 运行：重复文档不被编译两次且顺序为 扫描 → 放行 → 快照；连接器中途崩溃、扫描失败与扫描被跳过仍放行；本轮没发布但上轮遗留已被扫描覆盖时直接放行；关闭自动编译时不延迟；integration mirror 使用被注入的入队器
+- `tests/services/wiki/source_sync/test_runner_deferred_compile.py` — 一次 source-sync 运行：重复文档不被编译两次且顺序为 扫描 → 放行 → 快照；连接器中途崩溃、扫描失败与扫描被跳过仍放行；本轮没发布但上轮遗留已被扫描覆盖时直接放行；关闭自动编译时不延迟
 - `tests/services/wiki/source_sync/ima/` — 见 [`ima/_ARCH.md`](ima/_ARCH.md)
 - `tests/services/wiki/test_read_it_later_hygiene.py`
 - `tests/services/onboarding/test_second_brain_wiki_gmail.py`

@@ -35,7 +35,7 @@ from __future__ import annotations
 import logging
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.redact import redact_sensitive_text
 
@@ -43,17 +43,6 @@ from .types import AccurateComparisonResult, validate_screenshot_input
 
 if TYPE_CHECKING:
     from patchright.async_api import BrowserContext, Route
-
-
-class _PixelDiffResult(TypedDict):
-    """Type definition for JavaScript pixel diff result."""
-
-    totalPixels: int
-    differentPixels: int
-    mismatchPercentage: float
-    diffBase64: str
-    dimensionMismatch: bool
-
 
 logger = logging.getLogger(__name__)
 
