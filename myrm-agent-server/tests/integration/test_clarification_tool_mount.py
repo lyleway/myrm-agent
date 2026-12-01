@@ -34,7 +34,6 @@ def _make_mixin(**overrides: object) -> ToolSetupMixin:
         "image_generation_params": None,
         "video_generation_params": None,
         "tts_params": None,
-        "search_depth": "normal",
         "model_cfg": MagicMock(model="test-model", api_key="k", base_url="http://localhost"),
         "skill_ids": [],
         "unattended_mode": False,

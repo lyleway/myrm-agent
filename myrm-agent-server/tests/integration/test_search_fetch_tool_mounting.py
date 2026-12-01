@@ -11,8 +11,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain_core.tools import BaseTool
-from myrm_agent_harness.api import LLMConfig
-from myrm_agent_harness.toolkits.retriever.sufficiency import SufficiencyConfig
 from myrm_agent_harness.toolkits.web_search.engine import SearchServiceConfig
 
 from app.ai_agents.general_agent.tool_setup import ToolSetupMixin
@@ -25,7 +23,6 @@ def _mixin(**overrides: object) -> ToolSetupMixin:
         "enable_web_fetch": True,
         "enable_web_search": True,
         "search_service_cfg": SearchServiceConfig(search_service="tavily", api_key="test-key"),
-        "search_depth": "standard",
         "fetch_raw_webpage": False,
         "enable_advanced_retrieval": False,
         "reranker_config": None,
@@ -121,15 +118,3 @@ def test_the_evaluation_blocklists_reach_the_tools_they_filter() -> None:
 
     fetch, search = _created_with(_mixin())
     assert (fetch["blocked_hostnames"], search["blocked_hostnames"], search["blocked_terms"]) == (None, None, None)
-
-
-def test_the_sufficiency_check_is_wired_to_deep_search_only() -> None:
-    fetch, search = _created_with(_mixin(search_depth="deep"))
-
-    config, llm = search["sufficiency_config"], search["sufficiency_llm_config"]
-    assert isinstance(config, SufficiencyConfig) and config.enabled
-    assert isinstance(llm, LLMConfig) and llm.model == "test/model"
-    assert not {"sufficiency_config", "sufficiency_llm_config"} & fetch.keys()
-
-    _, search = _created_with(_mixin(search_depth="standard"))
-    assert (search["sufficiency_config"], search["sufficiency_llm_config"]) == (None, None)
