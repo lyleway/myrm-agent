@@ -2,6 +2,7 @@
 
 [INPUT]
 - myrm_agent_harness.agent.event_log.backends.file_backend::FileEventLogBackend (POS: per-session jsonl event log that keeps the full prompts and tool results of every turn)
+- myrm_agent_harness.runtime.context.offload::remove_session_context (POS: Context offload: persist full tool outputs and conversation snapshots to persistent volume.)
 - myrm_agent_harness.runtime.context.session.session_continuity::clear_checkpoint_threads (POS: framework-neutral SSOT dropping a chat's LangGraph checkpoint threads)
 - myrm_agent_harness.agent.security.approval_flow::get_allowlist, reset_denial_counter (POS: session-scoped approval grants and the cross-turn denial circuit breaker)
 - app.config.settings::get_settings (POS: location of the event log directory)
@@ -20,7 +21,7 @@
 - remove_chat_event_log: the event log file of a chat
 - clear_extract_retry_queue: pending memory-extraction retries of a chat
 - forget_chat_memories: memories derived from a chat plus its retry queue
-- remove_chat_files: storage workspaces and artifact vault objects of one or many chats
+- remove_chat_files: storage workspaces, artifact vault objects and context directories (branch bookmarks, pins, access records) of one or many chats
 - remove_chat_worktrees: the git worktrees of one or many chats, their changes saved on a branch first
 - dispose_permanently_deleted_chats: all of the above, in the order a permanent delete needs
 
@@ -41,6 +42,7 @@ from pathlib import Path
 
 from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
 from myrm_agent_harness.agent.security.approval_flow import get_allowlist, reset_denial_counter
+from myrm_agent_harness.runtime.context.offload import remove_session_context
 from myrm_agent_harness.runtime.context.session.session_continuity import clear_checkpoint_threads
 
 from app.config.settings import get_settings
@@ -143,10 +145,12 @@ async def forget_chat_memories(chat_id: str) -> None:
 
 
 async def remove_chat_files(chat_ids: Sequence[str]) -> None:
-    """Remove the storage workspaces and artifact vault objects of the given chats.
+    """Remove the storage workspaces, artifact vault objects and context directories of the given chats.
 
-    One batch, because every vault scan reads all object metadata: cleaning N chats separately costs N scans.
-    Fail-open, like every teardown step: a leftover is logged and swept later.
+    Workspaces and vault objects go in one batch, because every vault scan reads all object metadata: cleaning N chats
+    separately costs N scans. The context directory (branch bookmarks, pins, access records) lives in the shared context
+    root, outside the workspace, so only this step reaches it. Fail-open, like every teardown step: a leftover is logged
+    and keeps neither the next chat nor the next step from running.
     """
     try:
         from app.services.infra.sandbox_cleanup import cleanup_chat_workspaces
@@ -155,6 +159,12 @@ async def remove_chat_files(chat_ids: Sequence[str]) -> None:
         logger.debug("Chat workspaces cleaned (chats=%d): %s", len(chat_ids), results)
     except Exception as exc:
         logger.error("Chat workspace cleanup failed (chats=%d): %s", len(chat_ids), exc)
+
+    for chat_id in chat_ids:
+        try:
+            await remove_session_context(chat_id)
+        except Exception as exc:
+            logger.warning("Failed to remove the context directory (chat=%s): %s", chat_id, exc)
 
 
 async def remove_chat_worktrees(chat_ids: Sequence[str]) -> None:

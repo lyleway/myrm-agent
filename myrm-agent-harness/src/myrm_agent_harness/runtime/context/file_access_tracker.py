@@ -41,6 +41,7 @@ class FileAccessTracker:
     - Record file creation and access timestamps
     - Query last access time for cleanup decisions
     - Cleanup orphan tracking records
+    - Delete the records of a deleted session
     - Thread-safe with asyncio locks
 
     Usage:
@@ -290,6 +291,29 @@ class FileAccessTracker:
                 return 0
         except Exception as exc:
             logger.warning(f"Failed to cleanup orphan records: {exc}")
+            return 0
+
+    async def delete_session_records(self, session_id: str) -> int:
+        """Delete all access records of a session.
+
+        Args:
+            session_id: Session identifier
+
+        Returns:
+            Number of records deleted
+        """
+        await self._ensure_initialized()
+
+        try:
+            async with connect_async(self._db_path) as db:
+                cursor = await db.execute(
+                    "DELETE FROM file_access WHERE session_id = ?",
+                    (session_id,),
+                )
+                await db.commit()
+                return cursor.rowcount
+        except Exception as exc:
+            logger.warning(f"Failed to delete session records for {session_id}: {exc}")
             return 0
 
     async def get_statistics(self) -> dict[str, int]:

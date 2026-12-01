@@ -28,6 +28,7 @@ class Spies:
     memory_purge: AsyncMock
     retry_queue: AsyncMock
     workspace: AsyncMock
+    context: AsyncMock
     worktrees: AsyncMock
     ephemeral_delta: MagicMock
 
@@ -40,6 +41,7 @@ def install_spies(monkeypatch: pytest.MonkeyPatch) -> Spies:
         memory_purge=AsyncMock(return_value={}),
         retry_queue=AsyncMock(),
         workspace=AsyncMock(return_value={}),
+        context=AsyncMock(),
         worktrees=AsyncMock(),
         ephemeral_delta=MagicMock(),
     )
@@ -49,6 +51,7 @@ def install_spies(monkeypatch: pytest.MonkeyPatch) -> Spies:
     monkeypatch.setattr("app.core.memory.get_cascade_memory_manager", AsyncMock(return_value=manager))
     monkeypatch.setattr("app.services.memory.extract_retry.extract_retry_queue.clear_for_chat", recorded.retry_queue)
     monkeypatch.setattr("app.services.infra.sandbox_cleanup.cleanup_chat_workspaces", recorded.workspace)
+    monkeypatch.setattr(chat_disposal, "remove_session_context", recorded.context)
     monkeypatch.setattr("app.services.workspace.session_worktree.remove.dispose_chat_worktrees", recorded.worktrees)
     monkeypatch.setattr(
         "myrm_agent_harness.toolkits.memory.ephemeral_delta.notify.clear_ephemeral_deltas_for_session",
