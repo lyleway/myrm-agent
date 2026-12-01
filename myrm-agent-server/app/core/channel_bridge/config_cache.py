@@ -9,8 +9,7 @@ Provides in-memory cache for user configs with 30s TTL.
 - _get_cached: retrieve cached configs if valid
 - _set_cached: store configs with timestamp
 - invalidate_user_configs_cache: force invalidation after updates
-- schedule_memory_manager_config_invalidation: sync invalidation (dedup cache only; prefer await_memory_manager_config_invalidation)
-- await_memory_manager_config_invalidation: await MemoryManager shutdown after providers config changes
+- await_memory_manager_config_invalidation: drop the dedup LLM cache and close the cached MemoryManagers after providers config changes (embedded stores stay open)
 
 [POS]
 Business-layer config caching. Simple dict + timestamp implementation.
@@ -18,7 +17,6 @@ Business-layer config caching. Simple dict + timestamp implementation.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from typing import TYPE_CHECKING
@@ -68,24 +66,15 @@ def _invalidate_platform_dedup_llm_cache_sync() -> None:
 
 
 async def await_memory_manager_config_invalidation() -> None:
-    """Evict MemoryManager cache when provider/lite model config may have changed."""
+    """Drop the cached platform dedup LLM and MemoryManagers when the provider/lite model config may have changed.
+
+    Only the managers are closed: the embedded vector stores (shared with the FAQ interceptor) and the cascade manager
+    do not depend on the model config, and a closed embedded store never reopens.
+    """
     _invalidate_platform_dedup_llm_cache_sync()
-    from app.core.memory.adapters.setup import shutdown_cached_memory_managers
+    from app.core.memory.adapters.setup import close_cached_memory_managers
 
-    await shutdown_cached_memory_managers()
-
-
-def schedule_memory_manager_config_invalidation() -> None:
-    """Best-effort async invalidation when no event loop caller can await."""
-    _invalidate_platform_dedup_llm_cache_sync()
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-
-    from app.core.memory.adapters.setup import shutdown_cached_memory_managers
-
-    loop.create_task(shutdown_cached_memory_managers())
+    await close_cached_memory_managers()
 
 
 def invalidate_user_configs_cache() -> None:
@@ -111,7 +100,6 @@ def invalidate_user_configs_cache() -> None:
 __all__ = [
     "invalidate_user_configs_cache",
     "await_memory_manager_config_invalidation",
-    "schedule_memory_manager_config_invalidation",
     "_get_cached",
     "_set_cached",
 ]

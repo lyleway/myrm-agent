@@ -6,7 +6,7 @@
 //!
 //! [OUTPUT]
 //! - CurtainState: 文件桥状态结构（帷幕拉起 / 自动拉起 / 最近物理输入 / 代解锁租约电平）
-//! - try_read_state: 读状态；读不到（瞬时错误重试耗尽）返回 None，由调用方决定怎么办
+//! - try_read_state: 读状态（与进程内写者串行化）；读不到（瞬时错误重试耗尽）返回 None，由调用方决定怎么办
 //! - mutate_state: 读-改-写；读不到或写不进去时返回 false 且不写任何东西（active 变化时广播 `curtain:state-changed`）
 //! - reset_state: 整文件重置为全清状态（启动清理在读不到时的唯一出路）
 //! - CURTAIN_STATE_FILE: 状态文件名（经 MYRM_CURTAIN_STATE_FILE 交给 server 定位）
@@ -16,7 +16,10 @@
 //! 文件不存在或内容无效 = 默认状态；瞬时错误重试耗尽 = 未知。读-改-写在未知时放弃本次写入
 //! （与 server 侧 `_write_pending_flag` 同一立场），绝不拿默认值覆盖一个读不出来的真实状态——
 //! 那会清掉 server 的租约位与静默期基准，让帷幕在 server 仍在代为操作时提前放行。
-//! 进程内的读-改-写由一把锁串行化；跨进程无文件锁，并发写入以后写者为准：被覆盖的租约清除
+//! 进程内对状态文件的读、读-改-写与重置共用一把锁：Windows 上读者恰撞整文件替换会得到 NotFound，
+//! 而 NotFound 在这里意味着「没有状态」，不串行化的读者会把真实状态读成默认状态。
+//! 跨进程无文件锁：读者撞上对端的整文件替换同样会得到 NotFound（Windows CI 压力实测），当前仍按
+//! 「没有状态」处理；并发写入以后写者为准：被覆盖的租约清除
 //! 只让帷幕多保持（安全方向），被覆盖的租约置位会让帷幕提前放行，窗口仅限两侧同一毫秒写盘。
 
 use std::fs;
@@ -34,8 +37,9 @@ use crate::commands::privacy_curtain_state_io::{
 /// 帷幕状态桥文件名（server 侧经 MYRM_CURTAIN_STATE_FILE 环境变量定位）。
 pub const CURTAIN_STATE_FILE: &str = "curtain_state.json";
 
-/// 进程内读-改-写的串行化：各写者共用同一个临时文件名，交错执行会把写了一半的临时文件换成正式文件。
-static MUTATE_LOCK: Mutex<()> = Mutex::new(());
+/// 进程内对状态文件的全部访问串行化。写者共用同一个临时文件名，交错执行会把写了一半的临时文件换成
+/// 正式文件；读者进锁则保证不会撞上写者的整文件替换（见模块说明）。
+static STATE_LOCK: Mutex<()> = Mutex::new(());
 
 /// 文件桥状态：server 无人值守 watcher 与 Tauri 帷幕状态机的共享事实。
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -83,7 +87,7 @@ fn mutate_with(
     store: impl FnOnce(&CurtainState) -> bool,
     apply: impl FnOnce(&mut CurtainState),
 ) -> Option<Mutation> {
-    let _serial = MUTATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    let _serial = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     let mut state = load()?;
     let was_active = state.active;
     apply(&mut state);
@@ -97,9 +101,15 @@ fn state_path(app: &AppHandle) -> PathBuf {
         .join(CURTAIN_STATE_FILE)
 }
 
+/// 与进程内的写者串行化的读取：只会看到某次替换之前或之后的完整状态。
+fn read_serialized(path: &Path) -> Option<CurtainState> {
+    let _serial = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    load_state(path)
+}
+
 /// 读状态。`None` = 读不到：调用方不能把它当成「没有状态」去决策或写回。
 pub(crate) fn try_read_state(app: &AppHandle) -> Option<CurtainState> {
-    load_state(&state_path(app))
+    read_serialized(&state_path(app))
 }
 
 /// 读-改-写。返回 `false` = 状态读不到或没能落盘，此时文件原样保留、不广播事件；
@@ -125,7 +135,7 @@ pub(crate) fn mutate_state(app: &AppHandle, apply: impl FnOnce(&mut CurtainState
 pub(crate) fn reset_state(app: &AppHandle) -> bool {
     let path = state_path(app);
     let stored = {
-        let _serial = MUTATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let _serial = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
         store_state(&path, &CurtainState::default(), IO_RETRY_PAUSE)
     };
     if stored {
@@ -136,9 +146,10 @@ pub(crate) fn reset_state(app: &AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_state, load_with, mutate_with, store_state, CurtainState};
+    use super::{load_state, load_with, mutate_with, read_serialized, store_state, CurtainState};
     use std::cell::Cell;
     use std::io;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
@@ -299,5 +310,56 @@ mod tests {
 
         let stored = load_state(&path).expect("readable");
         assert_eq!(stored.last_physical_input_ms, THREADS * ROUNDS);
+    }
+
+    /// 回归：读者与写者的整文件替换串行化。Windows 上不串行化的读者偶发得到 NotFound，被读成默认状态
+    /// （租约位凭空消失）；串行化后读到的永远是某次替换前或后的完整状态，租约位始终置位、计数只增不减。
+    #[test]
+    fn a_reader_never_mistakes_a_replacement_for_missing_state() {
+        const ROUNDS: u64 = 2000;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = Arc::new(dir.path().join("curtain_state.json"));
+        let lease_held = CurtainState {
+            pending_auto_unlock: true,
+            ..CurtainState::default()
+        };
+        assert!(store_state(&path, &lease_held, BRIEF_PAUSE));
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let reader = {
+            let (stop, path) = (Arc::clone(&stop), Arc::clone(&path));
+            thread::spawn(move || {
+                let (mut misread, mut newest) = (0_u32, 0_u64);
+                while !stop.load(Ordering::Relaxed) {
+                    match read_serialized(&path) {
+                        Some(state)
+                            if state.pending_auto_unlock
+                                && state.last_physical_input_ms >= newest =>
+                        {
+                            newest = state.last_physical_input_ms;
+                        }
+                        _ => misread += 1,
+                    }
+                    // 读者不能把写者饿死在锁外。
+                    thread::yield_now();
+                }
+                misread
+            })
+        };
+        for _ in 0..ROUNDS {
+            let mutation = mutate_with(
+                || load_state(&path),
+                |state| store_state(&path, state, BRIEF_PAUSE),
+                |state| state.last_physical_input_ms += 1,
+            );
+            assert!(mutation.is_some());
+        }
+        stop.store(true, Ordering::Relaxed);
+
+        assert_eq!(
+            reader.join().expect("reader"),
+            0,
+            "the reader saw a state that was never stored"
+        );
     }
 }

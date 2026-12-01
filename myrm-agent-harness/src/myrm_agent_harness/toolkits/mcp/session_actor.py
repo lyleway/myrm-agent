@@ -5,6 +5,7 @@
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 - auth_state::MCPAuthState (POS: whether the server refuses our credentials, fed by the transport's responses)
 - credential_owner::credential_owner_of (POS: whose credentials an auth provider presents to its server)
+- session_loss::SessionLossWatch (POS: whether the server forgot the session, fed by the streamable-HTTP responses)
 - session_actor_processing::process_actor_tools (POS: the actor's tool post-processing, shared by start and refresh)
 - session_actor_types (POS: queue envelopes, error classification, notification/elicitation builders)
 - session_actor_tools (POS: runtime posture enforcement, dynamic refresh, proxy tool builder)
@@ -13,7 +14,8 @@
 - MCPSessionActor: persistent, self-reconnecting per-server session with
   serialised tool calls, resource reads (ext-apps UI), transport-aware keepalive,
   dynamic tool discovery, auth expiry notification, reconnect on request after
-  a re-authorization, and transparent cross-TTL proxy rebinding.
+  a re-authorization, reconnect at the first request a server refuses for a
+  session it forgot, and transparent cross-TTL proxy rebinding.
 
 [POS]
 MCP persistent-session layer. Owns one warm Client per server and routes
@@ -61,6 +63,7 @@ from .session_actor_types import (
     build_notification_handler,
     read_mcp_resource,
 )
+from .session_loss import SessionLossWatch
 from .structured_tool import SafeStructuredTool
 
 if TYPE_CHECKING:
@@ -107,6 +110,7 @@ class MCPSessionActor:
     ) -> None:
         self.server_name = server_name
         self.auth_state = auth_state if auth_state is not None else MCPAuthState(server_name)
+        self._session_watch = SessionLossWatch(server_name)
         self._connection = connection
         self._connect_timeout = connect_timeout
         self._execute_timeout = execute_timeout
