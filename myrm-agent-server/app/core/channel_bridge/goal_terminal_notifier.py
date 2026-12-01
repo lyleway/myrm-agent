@@ -27,7 +27,7 @@ import logging
 
 from app.channels.core.exceptions import ChannelSendError
 from app.channels.i18n import channel_t
-from app.channels.types import OutboundMessage
+from app.channels.types import ComponentRow, OutboundMessage
 from app.core.infra.background_task import spawn_observed_task
 from app.services.event.app_event_bus import AppEvent, AppEventType, ServerEventBus
 
@@ -96,7 +96,7 @@ class GoalTerminalNotifier:
         if thread_id:
             metadata["thread_id"] = thread_id
 
-        components: tuple[tuple[object, ...], ...] = ()
+        components: tuple[ComponentRow, ...] = ()
         session_id = str(data.get("session_id", ""))
         if session_id:
             try:
@@ -112,7 +112,7 @@ class GoalTerminalNotifier:
             content=content,
             user_id="local-user",
             metadata=metadata if metadata else None,
-            components=components or None,
+            components=components,
         )
 
         try:
@@ -136,17 +136,20 @@ def _format_goal_notification(
 ) -> str:
     preview = objective[:120] if objective else "goal"
     turns = data.get("turns_used", 0)
-    duration_s = float(data.get("execution_duration_s", 0))
+    raw_duration = data.get("execution_duration_s", 0)
+    duration_s = float(raw_duration) if isinstance(raw_duration, int | float) else 0.0
     files = data.get("files_modified", 0)
 
     duration_min = round(duration_s / 60, 1) if duration_s > 0 else 0
 
     key = "goal_completed" if status == "complete" else "goal_failed"
-    return channel_t(
-        locale,
-        key,
-        objective=preview,
-        turns=turns,
-        duration=duration_min,
-        files=files,
+    return str(
+        channel_t(
+            locale,
+            key,
+            objective=preview,
+            turns=turns,
+            duration=duration_min,
+            files=files,
+        )
     ).strip()

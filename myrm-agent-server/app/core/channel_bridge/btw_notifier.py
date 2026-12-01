@@ -28,7 +28,7 @@ import logging
 
 from app.channels.core.exceptions import ChannelSendError
 from app.channels.i18n import channel_t
-from app.channels.types import OutboundMessage
+from app.channels.types import ComponentRow, OutboundMessage
 from app.core.infra.background_task import spawn_observed_task
 from app.services.event.app_event_bus import AppEvent, AppEventType, ServerEventBus
 
@@ -104,7 +104,7 @@ class BtwTaskNotifier:
 
         user_id = str(data.get("user_id", "")) or "local-user"
 
-        components: tuple[tuple[object, ...], ...] = ()
+        components: tuple[ComponentRow, ...] = ()
         if task_id:
             try:
                 from app.remote_access.web_deep_link import (
@@ -132,7 +132,7 @@ class BtwTaskNotifier:
             content=content,
             user_id=user_id,
             metadata=metadata if metadata else None,
-            components=components or None,
+            components=components,
         )
 
         try:
@@ -197,4 +197,4 @@ def _format_notification(status: str, title: str, result: str, locale: str = "en
         key = "background_rejected"
     else:
         key = "background_failed"
-    return channel_t(locale, key, title=preview, result=summary).strip()
+    return str(channel_t(locale, key, title=preview, result=summary)).strip()
