@@ -111,7 +111,7 @@ def flow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Flow]:
     monkeypatch.setattr(
         coordinator_module,
         "compute_execution_fingerprint",
-        lambda wrapper, *, has_active_goal=False: "fp-1",
+        lambda wrapper, *, has_active_goal=False, stdio_secrets_digest="": "fp-1",
     )
     monkeypatch.setattr(coordinator_module, "get_turn_prewarm_coordinator", lambda: coordinator)
 
