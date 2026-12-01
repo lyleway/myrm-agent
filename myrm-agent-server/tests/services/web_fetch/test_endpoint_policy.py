@@ -55,6 +55,7 @@ def test_public_https_endpoint_allowed() -> None:
         "https://0",
         "https://[::]",
         "https://224.0.0.1",
+        "https://240.0.0.1",
     ],
 )
 def test_always_forbidden_endpoints_rejected_even_with_confirmation(bad_url: str) -> None:
@@ -62,6 +63,12 @@ def test_always_forbidden_endpoints_rejected_even_with_confirmation(bad_url: str
         validate_firecrawl_endpoint(bad_url, network_isolation_confirmed=False, api_key="k")
     with pytest.raises(EndpointPolicyError):
         validate_firecrawl_endpoint(bad_url, network_isolation_confirmed=True, api_key="k")
+
+
+@pytest.mark.parametrize("bad_url", ["https:///v2/scrape", "https://:3002"])
+def test_endpoint_without_a_hostname_is_rejected(bad_url: str) -> None:
+    with pytest.raises(EndpointPolicyError, match="hostname"):
+        validate_firecrawl_endpoint(bad_url, api_key="k")
 
 
 @pytest.mark.parametrize(
@@ -158,3 +165,67 @@ async def test_resolve_and_validate_endpoint_ips_blocks_dns_rebinding_to_metadat
             await resolve_and_validate_endpoint_ips("https://rebind.example.com/v2/scrape", network_isolation_confirmed=False)
         ips = await resolve_and_validate_endpoint_ips("https://rebind.example.com/v2/scrape", network_isolation_confirmed=True)
         assert ips == ["10.0.0.8"]
+
+
+def _loop_resolving(*addresses: str) -> AsyncMock:
+    loop = AsyncMock()
+    loop.getaddrinfo = AsyncMock(
+        return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 443)) for address in addresses]
+    )
+    return loop
+
+
+@pytest.mark.asyncio
+async def test_an_ip_literal_endpoint_is_judged_without_a_dns_lookup() -> None:
+    with patch("asyncio.get_running_loop") as get_loop:
+        assert await resolve_and_validate_endpoint_ips("https://93.184.216.34/v2/scrape") == ["93.184.216.34"]
+        with pytest.raises(EndpointPolicyError, match="forbidden"):
+            await resolve_and_validate_endpoint_ips("https://169.254.169.254/v2/scrape", network_isolation_confirmed=True)
+        with pytest.raises(EndpointPolicyError, match="private"):
+            await resolve_and_validate_endpoint_ips("https://10.0.0.8/v2/scrape")
+        confirmed = await resolve_and_validate_endpoint_ips("https://10.0.0.8/v2/scrape", network_isolation_confirmed=True)
+        assert confirmed == ["10.0.0.8"]
+
+    get_loop.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_host_that_names_cloud_metadata_is_refused_before_resolving() -> None:
+    with patch("asyncio.get_running_loop") as get_loop:
+        with pytest.raises(EndpointPolicyError, match="forbidden"):
+            await resolve_and_validate_endpoint_ips(
+                "https://metadata.google.internal/v2/scrape", network_isolation_confirmed=True
+            )
+
+    get_loop.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_an_endpoint_url_without_a_hostname_is_rejected_when_resolving() -> None:
+    with pytest.raises(EndpointPolicyError, match="missing hostname"):
+        await resolve_and_validate_endpoint_ips("https:///v2/scrape")
+
+
+@pytest.mark.asyncio
+async def test_a_host_that_does_not_resolve_is_reported_as_a_policy_error() -> None:
+    fake_loop = AsyncMock()
+    fake_loop.getaddrinfo = AsyncMock(side_effect=socket.gaierror(socket.EAI_NONAME, "Name or service not known"))
+    with patch("asyncio.get_running_loop", return_value=fake_loop):
+        with pytest.raises(EndpointPolicyError, match="Failed to resolve"):
+            await resolve_and_validate_endpoint_ips("https://gone.example.com/v2/scrape")
+
+
+@pytest.mark.asyncio
+async def test_addresses_returned_more_than_once_are_listed_once() -> None:
+    fake_loop = _loop_resolving("93.184.216.34", "93.184.216.34", "93.184.216.35")
+    with patch("asyncio.get_running_loop", return_value=fake_loop):
+        ips = await resolve_and_validate_endpoint_ips("https://multi.example.com/v2/scrape")
+
+    assert ips == ["93.184.216.34", "93.184.216.35"]
+
+
+@pytest.mark.asyncio
+async def test_a_host_that_resolves_to_no_address_is_rejected() -> None:
+    with patch("asyncio.get_running_loop", return_value=_loop_resolving()):
+        with pytest.raises(EndpointPolicyError, match="no addresses"):
+            await resolve_and_validate_endpoint_ips("https://empty.example.com/v2/scrape")

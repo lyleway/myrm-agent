@@ -271,15 +271,15 @@ Discord / Signal / Feishu / iMessage / **Mattermost** / **Matrix**）会把
 | `deny`          | 👎 / ❌ / `/deny` / `2` / `n` / 拒绝            | `{"type": "reject", "feedback": "Denied via ..."}`       |
 | `deny` + reason | `/deny <reason>`（≤280 字符）                   | `{"type": "reject", "feedback": "...", "guidance": "<reason>"}` |
 
-谁能作答由一条规则 `_may_decide` 统一裁定，文字回答（`/approve`、`1`、同意等）、emoji
+谁能作答由一条规则 `may_decide`（`routing/commands/router_commands/approval_policy.py`）统一裁定，文字回答（`/approve`、`1`、同意等）、emoji
 反应与按钮点击都走它，并且都对照聊天里正在等待的那条审批请求（`PendingApproval`）：私聊里谁发的
 都算（对话只有一个人），群聊里只有发起这次审批的成员——发送者必须有名字且与请求登记的发起者
 （`PendingApproval.message.sender_id`）一致，消息没有发送者、或审批的发起者未知，都无人可答。
 请求或回答任一方说是群聊，就按群聊判断：群聊标志只在说「是」时才算证据，无法判断的渠道一律报成私聊，
 所以回答群聊请求的那条消息不会把群聊变成私聊。按钮点击所在聊天的种类因渠道而异：Telegram 取自按钮所在消息的聊天类型
 （群组与超级群是群聊），Feishu 的卡片回调只带聊天 ID、不带种类，取自该聊天里文字消息报过的群聊
-（`providers/feishu/group_chats.py` 的有界记忆），不在这份记忆里（没见过消息，或已被挤出）的聊天按私聊报；Slack 的点击恒报群聊，
-LINE 如实报 `is_group` 但不算提及，Teams 的点击不带种类、按私聊算。报为群聊的点击按群聊消息对待：与同一群的文字消息共用会话和准入策略，
+（`providers/feishu/group_chats.py` 的有界记忆），不在这份记忆里（没见过消息，或已被挤出）的聊天按私聊报；Slack 取自会话 ID（每种负载都带；只有私信的 ID 以 `D` 开头，负载没说是哪个会话就按群聊算），文字消息、反应、点击都这样判断；
+Teams 的卡片点击与文字消息一样报所在会话的 `isGroup`；LINE 如实报 `is_group` 但不算提及。报为群聊的点击按群聊消息对待：与同一群的文字消息共用会话和准入策略，
 并且（LINE 除外）与群聊提及一样视为在对机器人说话（`mentioned=True`），由点击发起的审批因此也登记为群聊请求，别的成员无法领走。
 聊天里恰好在跑的回合的发起人（`_ActiveTask.requester_id`）也不参与判断（委派运行提问时，登记项可能属于别的成员）。
 判断紧挨着取走审批的那一步：文字回答与反应由 `_handle_approval_command` 在最后一个 `await` 之后、
@@ -289,7 +289,8 @@ Agent，只记一条 INFO 日志、不回复，审批保持待答，所以群里
 也被吞掉。`_is_reaction_approval_valid` 只核对聊天正在等审批、反应指向的就是审批卡片。各渠道的反应事件都把被回应消息的 id 当作自己的 `message_id`，所以去重键 `dedup_id`（渠道入站去重与路由器去重共用）在卡片 id 之外还带上反应者与表情，旁观者先点的反应、或提问成员自己先点的别的表情，都不会让提问成员之后的反应被当成重复投递丢掉；几位成员的反应同时到达时，请求被其中一条取走，其余反应静默丢弃、不回复（文字回答则得到「没有待审批的请求」的回复）。
 `_handle_approval_command` 在 `set_approval_user_id`
 绑定下游用户身份后，把 `allowAlways` 透传给 harness，触发
-`add_to_allowlist_if_needed` 完成永久允许。
+`add_to_allowlist_if_needed` 完成永久允许。永久允许记在作答成员的账号上，之后该账号的每条同类请求都直接放行，在群里和群外都一样；群聊是混合信任的场合（其他成员的消息会作为上下文进入 Agent），所以只有私聊作答才保存：
+按上面的规则判为群聊时（`is_group_chat`：请求或回答任一方说是群聊），文字回答、反应、批量里的永久允许一律按「允许一次」处理（`without_standing_grant`），请求照常被批准，审批卡在状态行下注明没有保存（`approval_always_group_note`），并记一条 WARNING 日志；群聊里提出的请求不会因为回答被标成私聊而被保存。审批提示里的反应提示同理：私聊三档齐全（`approval_reaction_hint`），群聊的不含 ♾️（`approval_reaction_hint_group`），两条都是目录消息、随聊天语言。按钮只有批准与拒绝，不带永久允许。
 
 **审批按钮（ActionButton）**：审批请求以 `approval:{approve|deny}:{record_id}` 按钮发往 IM。
 目前只有 Telegram 入站解析器会把点击转成 `callback_prefix="act"` 的消息并交给

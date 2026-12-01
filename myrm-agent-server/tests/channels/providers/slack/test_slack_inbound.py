@@ -112,7 +112,7 @@ class TestSlackInbound:
             "type": "message",
             "user": "U_USER",
             "text": "reply in thread",
-            "channel": "C_CHAN",
+            "channel": "D_DM",
             "channel_type": "im",
             "ts": "2222.0001",
             "thread_ts": "1111.0000",

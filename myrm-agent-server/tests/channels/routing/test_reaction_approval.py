@@ -157,12 +157,12 @@ class TestReactionValidity:
 
 
 class TestHandleApprovalContract:
-    def _setup(self) -> tuple[_MixinHost, InboundMessage]:
+    def _setup(self, *, group: bool = True) -> tuple[_MixinHost, InboundMessage]:
         host = _host()
         key = routing_session_key("slack", "C1")
-        asked = asked_in("slack", "C1", sender_id="alice", is_group=True, card_message_id="MSGID")
+        asked = asked_in("slack", "C1", sender_id="alice", is_group=group, card_message_id="MSGID")
         host._pending_approvals.register(key, asked, None)
-        msg = _reaction(sender_id="alice")
+        msg = _reaction(sender_id="alice", is_group=group)
         return host, msg
 
     @pytest.mark.asyncio
@@ -175,7 +175,7 @@ class TestHandleApprovalContract:
 
     @pytest.mark.asyncio
     async def test_allow_always_payload_has_camelcase_extension(self) -> None:
-        host, msg = self._setup()
+        host, msg = self._setup(group=False)
         await host._handle_approval_command(msg, "allow_always")
         resume = host._gate.submit.call_args[0][0].resume_value
         assert resume == {
@@ -195,7 +195,7 @@ class TestHandleApprovalContract:
 
     @pytest.mark.asyncio
     async def test_batch_mixed_decisions(self) -> None:
-        host, msg = self._setup()
+        host, msg = self._setup(group=False)
         await host._handle_approval_command(msg, ["allow_once", "allow_always", "deny"])
         resume = host._gate.submit.call_args[0][0].resume_value
         types = [d["type"] for d in resume["decisions"]]
