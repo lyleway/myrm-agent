@@ -4,6 +4,7 @@
 - none (imports no other project module)
 
 [OUTPUT]
+- CHILD_LIMIT_TYPE: The ``limit_type`` of the refusal a manager gives while its in-flight children fill the limit.
 - DelegationBudgetExceededError: Raised when a delegation tree exceeds runtime budget.
 - DelegationBudgetState: Per-root-run descendant budget counter shared by child managers.
 
@@ -14,6 +15,13 @@ Delegation budget guard. Tracks descendant spawn count for a root agent run with
 from __future__ import annotations
 
 from dataclasses import dataclass
+
+CHILD_LIMIT_TYPE = "max_children_per_agent"
+"""``limit_type`` of a spawn refused because ``max_children_per_agent`` children are in flight.
+
+Room frees as children finish, so unlike the descendant budget, which a run spends for good, it is a refusal to try
+again later.
+"""
 
 
 class DelegationBudgetExceededError(Exception):

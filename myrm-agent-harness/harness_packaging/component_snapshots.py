@@ -38,11 +38,13 @@ def export_tool_surface_snapshot() -> list[dict[str, Any]]:
     """Export the sorted list of declared tools with layer allocations."""
     items: list[dict[str, Any]] = []
     for name, layer in sorted(_TOOL_LAYERS.items(), key=lambda pair: (pair[1].value, pair[0])):
-        items.append({
-            "name": name,
-            "layer": layer.name,
-            "layer_value": layer.value,
-        })
+        items.append(
+            {
+                "name": name,
+                "layer": layer.name,
+                "layer_value": layer.value,
+            }
+        )
     return items
 
 
@@ -57,7 +59,6 @@ def export_middleware_stack_snapshot() -> list[dict[str, Any]]:
         "ToolConflictGateMiddleware",
         "PlanConfirmMiddleware",
         "goal_focus_middleware",
-        "subagent_limit_middleware",
         "replan_middleware",
         "moa_advisor_middleware",
         "progress_middleware",
@@ -66,11 +67,13 @@ def export_middleware_stack_snapshot() -> list[dict[str, Any]]:
     exported: list[dict[str, Any]] = []
     for sym in sorted(middleware_symbols):
         has_symbol = hasattr(mw, sym)
-        exported.append({
-            "symbol": sym,
-            "present": has_symbol,
-            "type": "class" if sym.endswith("Middleware") else "function",
-        })
+        exported.append(
+            {
+                "symbol": sym,
+                "present": has_symbol,
+                "type": "class" if sym.endswith("Middleware") else "function",
+            }
+        )
     return exported
 
 
@@ -90,11 +93,13 @@ def export_context_strategies_snapshot() -> list[dict[str, Any]]:
     ]
     items: list[dict[str, Any]] = []
     for sym in sorted(summary_exports):
-        items.append({
-            "strategy": "summary",
-            "symbol": sym,
-            "present": hasattr(summ, sym),
-        })
+        items.append(
+            {
+                "strategy": "summary",
+                "symbol": sym,
+                "present": hasattr(summ, sym),
+            }
+        )
     return items
 
 

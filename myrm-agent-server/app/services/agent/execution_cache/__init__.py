@@ -2,7 +2,7 @@
 
 [INPUT]
 - execution_cache.registry::get_execution_cache (POS: chat 级 BuiltExecutionUnit 池)
-- execution_cache.session_lifecycle::finalize_agent_session (POS: pooled/ephemeral 收尾)
+- execution_cache.session_lifecycle::finalize_agent_session, hand_back_pooled_unit (POS: pooled 回合单元交还、解除引用 / ephemeral 收尾)
 
 [OUTPUT]
 - ChatAgentExecutionCache, ExecutionMode, fingerprint helpers, unit apply/capture
@@ -23,6 +23,7 @@ from app.services.agent.execution_cache.registry import (
 )
 from app.services.agent.execution_cache.session_lifecycle import (
     finalize_agent_session,
+    hand_back_pooled_unit,
     resolve_execution_mode,
 )
 from app.services.agent.execution_cache.stdio_secrets import read_stdio_secrets_digest
@@ -46,6 +47,7 @@ __all__ = [
     "detach_wrapper_refs",
     "finalize_agent_session",
     "get_execution_cache",
+    "hand_back_pooled_unit",
     "read_stdio_secrets_digest",
     "resolve_execution_mode",
 ]

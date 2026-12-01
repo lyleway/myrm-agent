@@ -52,7 +52,7 @@
 | `agent/sub_agents/handover.py` | 结构化交接单领域模型（HandoffFinding, AgentHandoverState，防止跨 Agent 上下文爆炸与事实证据化） |
 | `agent/sub_agents/checkpointer.py` | 子 agent 共享持久化 checkpointer（`get_subagent_checkpointer` 单例 + `drop_subagent_checkpoint_if_terminal` 终态线程清理 SSOT + `discard_stale_subagent_thread` 新子 agent 启动前清掉同编号的旧线程 + 只读沙箱 `:memory:` 容灾降级），HITL 审批中断恢复的关键 |
 | `agent/sub_agents/hitl_tool_policy.py` | HITL 工具策略 SSOT（`HitlToolPolicy`, `HITL_TOOL_POLICY`），供 subagent 能力清单读取，避免 `meta_tools` 包级循环导入 |
-| `agent/sub_agents/budget.py` | 委派运行树预算计数（max_descendants_per_run），防止递归/批量委派暴走 |
+| `agent/sub_agents/budget.py` | 委派运行树预算计数（max_descendants_per_run），防止递归/批量委派暴走；`CHILD_LIMIT_TYPE` 标记「在途子任务已满」的拒绝，它随子任务结束而腾出，与一次花掉就不再回来的后代额度不同 |
 | `agent/sub_agents/builder.py` | 子 agent 构建（async build_child_agent 支持 AgentFactory 委托、工具过滤、模型解析、结果截断、Token 合并） |
 | `agent/sub_agents/manager.py` | 核心执行器（spawn/cancel/wait/chain/merge + checkpoint save） |
 | `agent/sub_agents/approval_journal.py` | 委派审批往返的重放安全记录（`delegation_task_id` 稳定委派 id、`ApprovalJournal`/`ApprovalScope`）：LangGraph 在每次 `interrupt()` 后会从头重执行整个 `delegate_task` 调用，journal 让重放跳过已答复的审批、只在最前沿继续；记录丢失时旧答复只计数不送出（`stale_answers`），`approvals_unanswerable()` 标记的并行子委派以 `BLOCKED` 拒绝而不弹审批 |
@@ -140,9 +140,13 @@ Layer 5: OCap spawn handle（delegate_task 单/批量模式）
 这确保预算检查在流式执行过程中实时生效，而非等到 generator 完成后。
 
 **委派树预算检查**：`DelegationBudgetState` 在 root run 内共享，`spawn_child()` 先预留
-一个后代额度，再创建 asyncio task。`max_children_per_agent` 限制单节点同时运行子任务数，
+一个后代额度，再创建 asyncio task。`max_children_per_agent`（默认 10）限制单节点在途子任务数（排队中与运行中合计）；
+同一时刻运行的子任务数由 `SubagentManager` 的信号量限制（5），超出的排队等槽位而不是被拒绝，排队不占用 `timeout_seconds`：
+硬超时与 `spawn_child(wait=True)` 的等待都从子任务占到槽位后计时，排队中的子任务在 spawn 时已发出 `SUBAGENT_START`，界面上与运行中的无区别。
 `max_descendants_per_run` 限制整棵委派树累计后代数；`delegate_task_tool` 的 `mode=batch` 受单次批量规模约束。
-预算拒绝返回结构化 `payload.reason="budget_exceeded"`，便于上层 UI 和日志解释。
+预算拒绝返回结构化 `payload.reason="budget_exceeded"`，便于上层 UI 和日志解释；
+其中在途已满的拒绝带 `payload.limit_type="max_children_per_agent"`，是等子任务结束后可再试的拒绝：`delegate_task_tool` 把它写成
+「稍后重试」的文本回执并释放这次委派的重复指纹，同参数的下一次调用照常受理。
 
 **完成后精确合并**：子 agent 完成后，从 `child_agent.last_run_stats` 获取
 最终 token 用量，通过 `merge_child_stats()`（`builder.py`）精确合并到父 tracker。

@@ -46,11 +46,6 @@
   },
   {
     "present": true,
-    "symbol": "subagent_limit_middleware",
-    "type": "function"
-  },
-  {
-    "present": true,
     "symbol": "tool_interceptor_middleware",
     "type": "function"
   }

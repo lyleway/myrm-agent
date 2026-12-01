@@ -6,7 +6,8 @@ in a row) and the rest. A child keeps the clock of its own configuration (``Suba
 deadline of the executor would cut work that is in order and run it again as a second child, which the delegation
 refuses as a repeat. Each test compiles that graph around the real tool over a real ``SubagentManager`` whose children
 only work for a set time (``tests/support/delegation_stack.py``); the tests about the executor's deadline shrink it, so
-that they do not wait a minute for it.
+that they do not wait a minute for it. The only limits on a turn of many delegations are the manager's (children in
+flight, children that run at once).
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from myrm_agent_harness.agent.middlewares.tooling import tool_executor
+from myrm_agent_harness.agent.sub_agents import manager as manager_module
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentStatus
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, OperationCancelledError, set_cancel_token
 from tests.support.delegation_stack import (
@@ -30,8 +32,10 @@ from tests.support.delegation_stack import (
     delegation_tool,
     scripted_children,
 )
+from tests.support.marked_processes import wait_until
 from tests.support.shipped_graph import shipped_agent, shipped_session
 
+CONCURRENCY = manager_module._DEFAULT_CONCURRENCY
 EXECUTOR_DEADLINE_S = 0.3
 STOP_GRACE_S = 0.5
 CHILD_SECONDS = 1.0
@@ -74,6 +78,21 @@ async def test_detached_delegations_in_a_row_are_not_rated_failures_for_the_budg
 
     assert [m.status for m in answers] == ["success"] * 4
     assert all("running" in str(m.content) for m in answers)
+
+
+async def test_a_model_turn_may_delegate_more_than_runs_at_once_and_the_rest_wait_for_a_slot(
+    parent: DelegatingParent,
+) -> None:
+    """No delegation is cut off the model's turn: with the concurrency full, the later ones queue in the manager."""
+    objectives = [f"chore-{i}" for i in range(CONCURRENCY + 3)]
+    with scripted_children(parent, seconds=0.1) as children:
+        answers = await _run(parent, delegate_turn(*objectives), delegate_turn("after"))
+        assert len(answers) == len(objectives) + 1, "delegations of the model's turn were cut"
+        await wait_until(lambda: len(children.finished) == len(answers))
+
+    assert [m.status for m in answers] == ["success"] * len(answers)
+    assert all("running" in str(m.content) for m in answers)
+    assert children.peak == CONCURRENCY
 
 
 @pytest.mark.usefixtures("short_executor_clock")

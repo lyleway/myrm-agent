@@ -26,6 +26,22 @@ describe('isUrl', () => {
       expect(isUrl(text)).toBe(false);
     },
   );
+
+  it.each(['  https://example.com/a\n', 'https://example.com/a\u3000'])(
+    'accepts %j, which new URL parses exactly as given',
+    (text) => {
+      expect(isUrl(text)).toBe(true);
+      expect(() => new URL(text)).not.toThrow();
+    },
+  );
+
+  it.each(['https://example.com\u3000', '\u00a0https://example.com/a', '\ufeffhttps://example.com/a'])(
+    'rejects %j: trim would remove the wrapping whitespace but new URL cannot parse it',
+    (text) => {
+      expect(() => new URL(text)).toThrow();
+      expect(isUrl(text)).toBe(false);
+    },
+  );
 });
 
 describe('isValidExternalUrl', () => {
@@ -51,6 +67,11 @@ describe('isValidExternalUrl', () => {
     expect(isValidExternalUrl('')).toBe(false);
     expect(isValidExternalUrl('   ')).toBe(false);
     expect(isValidExternalUrl('not a url')).toBe(false);
+  });
+
+  it('should judge the text without its surrounding whitespace, which callers must trim before opening it', () => {
+    expect(isValidExternalUrl('\u00a0https://example.com/a\u00a0')).toBe(true);
+    expect(isValidExternalUrl('\u00a0javascript:alert(1)\u00a0')).toBe(false);
   });
 });
 

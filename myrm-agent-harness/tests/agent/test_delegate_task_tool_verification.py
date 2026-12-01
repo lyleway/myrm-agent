@@ -265,7 +265,7 @@ async def test_delegations_differing_in_how_they_run_are_not_repeats(mock_run_wi
     await tool.coroutine(**call, **first)
     result = await tool.coroutine(**call, **second)
 
-    assert result["task_id"] != "deadlock-prevented"
+    assert result["task_id"] != "repeat-prevented"
     assert result["success"] is True
 
 

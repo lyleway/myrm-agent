@@ -1,42 +1,28 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const providersApi = vi.hoisted(() => ({ fetchSearchProviders: vi.fn() }));
-
-vi.mock('@/services/llm-config', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/services/llm-config')>()),
-  fetchSearchProviders: providersApi.fetchSearchProviders,
-}));
-vi.mock('@/hooks/shared/useDeployMode', () => ({ useDeployMode: () => ({ isLocal: false }) }));
-
-const storedConfigs = vi.hoisted(() => ({ searchServiceConfigs: [] as never[] }));
-vi.mock('@/store/useConfigStore', () => ({ default: () => storedConfigs }));
-
 import { TooltipProvider } from '@/components/primitives/tooltip';
-import type { SearchProviderManifestEntry } from '@/services/llm-config';
 import type { SearchServiceConfigItem, ValidationResult } from '@/store/config/types';
 
 import SearchServiceEditDialog from '../SearchServiceEditDialog';
+import {
+  dialogProps,
+  doubles,
+  openProviderMenu,
+  providersLoaded,
+  resetDoubles,
+  save,
+  savedConfig,
+  typeKey,
+  validate,
+} from './searchServiceDialogTestKit';
 
-const provider = (slug: string, name: string, acceptsNewConfig = true): SearchProviderManifestEntry => ({
-  slug,
-  name,
-  nameZh: name,
-  deploymentScope: 'all',
-  requiresApiKey: true,
-  requiresApiBase: false,
-  backendReady: true,
-  acceptsNewConfig,
-});
-
-const MANIFEST = {
-  providers: [
-    provider('tavily', 'Tavily'),
-    provider('google_pse', 'Google PSE', false),
-    provider('brave', 'Brave Search'),
-  ],
-  maxChainSize: 5,
-};
+vi.mock('@/services/llm-config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/llm-config')>()),
+  ...(await import('./searchServiceDialogTestKit')).llmConfigOverrides,
+}));
+vi.mock('@/hooks/shared/useDeployMode', async () => (await import('./searchServiceDialogTestKit')).deployModeMock);
+vi.mock('@/store/useConfigStore', async () => (await import('./searchServiceDialogTestKit')).configStoreMock);
 
 const SERVER_SENTENCE = 'Search provider rejected the credentials';
 const KEY_REJECTED: ValidationResult = {
@@ -52,53 +38,17 @@ const NO_RESULTS: ValidationResult = {
   businessCode: '52003',
 };
 
-const SAVED_GOOGLE_PSE: SearchServiceConfigItem = {
-  id: 'c1',
-  name: 'Old Google setup',
-  enabled: true,
-  priority: 1,
-  search_service: 'google_pse',
-  api_key: 'stored-key',
-  createdAt: 1,
-};
+const SAVED_GOOGLE_PSE = savedConfig({ name: 'Old Google setup', enabled: true, search_service: 'google_pse' });
 
-const onSave = vi.fn();
-const onValidate = vi.fn<(config: unknown) => Promise<ValidationResult>>();
-
-function mount(config: SearchServiceConfigItem | null = null) {
+const mount = (config: SearchServiceConfigItem | null = null) =>
   render(
     <TooltipProvider>
-      <SearchServiceEditDialog
-        isOpen
-        onClose={vi.fn()}
-        config={config}
-        isCreating={config === null}
-        onSave={onSave}
-        onValidate={onValidate}
-      />
+      <SearchServiceEditDialog {...dialogProps(config)} />
     </TooltipProvider>,
   );
-}
 
-const providersLoaded = () => waitFor(() => expect(screen.queryByText('searchServiceLoadingProviders')).toBeNull());
-
-async function openProviderMenu(selectedLabel: string) {
-  await providersLoaded();
-  fireEvent.click(screen.getByRole('button', { name: selectedLabel }));
-}
-
-const typeKey = (apiKey: string) =>
-  fireEvent.change(screen.getByPlaceholderText('apiKeyPlaceholder'), { target: { value: apiKey } });
-const validate = () => fireEvent.click(screen.getByRole('button', { name: 'searchService.validate' }));
-
-beforeEach(() => {
-  providersApi.fetchSearchProviders.mockResolvedValue(MANIFEST);
-});
-
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
+beforeEach(resetDoubles);
+afterEach(cleanup);
 
 describe('SearchServiceEditDialog provider list', () => {
   it('leaves out a provider that takes no new configuration when one is created', async () => {
@@ -118,7 +68,7 @@ describe('SearchServiceEditDialog provider list', () => {
   });
 
   it('applies the same rule to the built-in list shown when the provider manifest cannot be loaded', async () => {
-    providersApi.fetchSearchProviders.mockRejectedValue(new Error('offline'));
+    doubles.fetchSearchProviders.mockRejectedValue(new Error('offline'));
 
     mount();
     await openProviderMenu('Tavily');
@@ -133,7 +83,7 @@ describe('SearchServiceEditDialog provider list', () => {
 
 describe('SearchServiceEditDialog verification failure', () => {
   it('says the provider rejected the key in the interface language, not with the server sentence', async () => {
-    onValidate.mockResolvedValue(KEY_REJECTED);
+    doubles.onValidate.mockResolvedValue(KEY_REJECTED);
 
     mount();
     await providersLoaded();
@@ -145,7 +95,7 @@ describe('SearchServiceEditDialog verification failure', () => {
   });
 
   it('still shows the server message for any other failure', async () => {
-    onValidate.mockResolvedValue(NO_RESULTS);
+    doubles.onValidate.mockResolvedValue(NO_RESULTS);
 
     mount();
     await providersLoaded();
@@ -157,15 +107,29 @@ describe('SearchServiceEditDialog verification failure', () => {
   });
 
   it('still lets the configuration be saved after the key was rejected', async () => {
-    onValidate.mockResolvedValue(KEY_REJECTED);
+    doubles.onValidate.mockResolvedValue(KEY_REJECTED);
 
     mount();
     await providersLoaded();
     typeKey('sk-wrong');
-    fireEvent.click(screen.getByRole('button', { name: 'common.save' }));
+    save();
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ search_service: 'tavily', api_key: 'sk-wrong' }));
+    await waitFor(() => expect(doubles.onSave).toHaveBeenCalledTimes(1));
+    expect(doubles.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ search_service: 'tavily', api_key: 'sk-wrong' }),
+    );
     expect(screen.getByText('searchServiceCredentialsRejected')).toBeInTheDocument();
+  });
+
+  it('lets the same configuration be saved after any failure that only says the provider is busy', async () => {
+    doubles.onValidate.mockResolvedValue({ success: false, message: 'Rate limit reached', retriable: false });
+
+    mount();
+    await providersLoaded();
+    typeKey('sk-busy');
+    save();
+
+    await waitFor(() => expect(doubles.onSave).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Rate limit reached')).toBeInTheDocument();
   });
 });

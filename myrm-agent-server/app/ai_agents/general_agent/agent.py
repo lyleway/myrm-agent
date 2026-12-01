@@ -287,6 +287,10 @@ class GeneralAgent(ToolSetupMixin, AgentLifecycleMixin):
         self._runtime_pool_scope_id: str | None = None
         self._runtime_pool_from_registry = False
         self._owned_runtime_pool: RuntimePool | None = None
+        # A pooled run's hand-back state, kept on the wrapper so whichever of the pipeline and the request's finalize
+        # reaches the cache first settles the unit, and the other sees it done (see ``hand_back_pooled_unit``).
+        self._turn_awaits_answer = False
+        self._unit_handed_back = False
         self.quote = quote
         self.goal = goal
         self.openapi_services = openapi_services or []

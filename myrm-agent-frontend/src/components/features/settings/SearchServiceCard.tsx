@@ -139,8 +139,8 @@ const SearchServiceCard = memo(
               )}
             </div>
 
-            {/* 延迟信息 */}
-            {config.latency && (
+            {/* 延迟信息：0 表示未测得，用 `!!` 避免 `0 && …` 把 0 渲染成文字 */}
+            {!!config.latency && (
               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                 <IconZap className="w-3 h-3 text-amber-500" />
                 <span>{config.latency}ms</span>
