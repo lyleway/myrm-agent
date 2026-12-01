@@ -98,6 +98,20 @@ async def test_extract_session_id(tracker: FileAccessTracker) -> None:
 
 
 @pytest.mark.asyncio
+async def test_delete_session_records(tracker: FileAccessTracker) -> None:
+    """Test deleting all records for a session."""
+    await tracker.record_access("/persistent/.context/chat_abc/compacted/file1.txt", "chat_abc")
+    await tracker.record_access("/persistent/.context/chat_abc/compacted/file2.txt", "chat_abc")
+    await tracker.record_access("/persistent/.context/chat_xyz/compacted/file3.txt", "chat_xyz")
+
+    removed = await tracker.delete_session_records("chat_abc")
+
+    assert removed == 2
+    stats = await tracker.get_statistics()
+    assert stats["total_files"] == 1
+
+
+@pytest.mark.asyncio
 async def test_statistics(tracker: FileAccessTracker) -> None:
     """Test statistics collection."""
     await tracker.record_access("/persistent/.context/chat_abc/compacted/file1.txt", "chat_abc")

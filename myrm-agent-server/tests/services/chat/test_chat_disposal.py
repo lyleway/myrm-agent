@@ -153,6 +153,7 @@ async def test_every_entry_point_tears_down_the_same_state(
     spies.memory_purge.assert_awaited_once_with(CHAT_ID)
     spies.retry_queue.assert_awaited_once_with(CHAT_ID)
     spies.workspace.assert_awaited_once_with([CHAT_ID])
+    spies.context.assert_awaited_once_with(CHAT_ID)
 
 
 @pytest.mark.asyncio
@@ -173,6 +174,7 @@ async def test_emptying_the_trash_cleans_the_workspaces_of_all_chats_in_one_call
     assert workspace_call is not None
     assert sorted(workspace_call.args[0]) == chat_ids
     assert sorted(call.args[0] for call in spies.memory_purge.await_args_list) == chat_ids
+    assert sorted(call.args[0] for call in spies.context.await_args_list) == chat_ids
 
 
 @pytest.mark.asyncio
@@ -198,6 +200,7 @@ async def test_permanent_delete_of_a_chat_outside_the_trash_changes_nothing(
     assert is_granted()
     spies.memory_purge.assert_not_awaited()
     spies.workspace.assert_not_awaited()
+    spies.context.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -230,6 +233,7 @@ async def test_focus_flush_clears_the_conversation_state_but_keeps_the_chat(
     assert not is_granted()
     assert await _count(db_session, Chat) == 1
     spies.workspace.assert_not_awaited()
+    spies.context.assert_not_awaited()
     spies.memory_purge.assert_not_awaited()
 
 
@@ -250,6 +254,7 @@ async def test_soft_delete_stops_runtime_work_but_keeps_everything_restorable(
     spies.retry_queue.assert_awaited_once_with(CHAT_ID)
     spies.memory_purge.assert_not_awaited()
     spies.workspace.assert_not_awaited()
+    spies.context.assert_not_awaited()
     assert await is_stored(checkpointer, CHAT_ID)
     assert is_granted()
 
