@@ -460,7 +460,9 @@ class MockAcpAgent:
 
 async def main() -> None:
     agent = MockAcpAgent()
-    await acp.run_agent(agent)
+    # The SDK looks each route's handler up by name and answers a method the agent has no member for with the route's
+    # default (optional routes) or method-not-found, so the mock holds only the members the tests drive.
+    await acp.run_agent(cast(acp.Agent, agent))
 
 
 if __name__ == "__main__":
