@@ -32,7 +32,6 @@ Root `.py` files are limited to orchestration facade and LangChain adapter; shar
 ## Key Dependencies
 
 - `utils`
-- `[retrieval]` extra — `web_search_agent_tools.py` lazily imports `toolkits/retriever/sufficiency` only when the sufficiency guard is enabled
 
 ## Search Flow
 

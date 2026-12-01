@@ -16,8 +16,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from langchain.tools import BaseTool
 
-from myrm_agent_harness.core.config.llm import LLMConfig
-from myrm_agent_harness.toolkits.retriever.sufficiency import SufficiencyConfig, SufficiencyVerdict
 from myrm_agent_harness.toolkits.web_search import engine as engine_mod
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 from myrm_agent_harness.toolkits.web_search.web_search_agent_tools import create_web_search_tool
@@ -127,27 +125,3 @@ class TestToolDisclosure:
 
         assert result["metadata"] == {"sources": [{"url": "https://example.com/0"}]}
         assert "not passed to perplexity" in str(result["content"])
-
-    @pytest.mark.asyncio
-    async def test_a_sufficiency_verdict_is_stated_in_the_content_only(self) -> None:
-        verdict = SufficiencyVerdict(
-            is_sufficient=False,
-            confidence=0.9,
-            missing_aspects=("release date",),
-            suggested_queries=("release date 2026",),
-        )
-        tool = create_web_search_tool(
-            SearchServiceConfig(search_service="tavily", api_key="key"),
-            SufficiencyConfig(enabled=True),
-            LLMConfig(model="mock-provider/mock-model", api_key="mock-key"),
-        )
-
-        with patch(
-            "myrm_agent_harness.toolkits.retriever.sufficiency.evaluate_sufficiency",
-            AsyncMock(return_value=verdict),
-        ):
-            result, _ = await _run_tool(tool)
-
-        assert "Retrieval Sufficiency Notice" in str(result["content"])
-        assert "release date 2026" in str(result["content"])
-        assert result["metadata"] == {"sources": []}

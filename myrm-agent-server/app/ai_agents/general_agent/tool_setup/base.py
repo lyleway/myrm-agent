@@ -56,7 +56,6 @@ class ToolSetupBaseMixin(ExternalAgentsMixin):
         chat_id: str | None
         declared_allowed_roots: tuple[str, ...]
         model_cfg: ModelConfig
-        search_depth: str
         agent_id: str | None
         memory_require_confirmation: bool
         _lite_llm: BaseChatModel | None

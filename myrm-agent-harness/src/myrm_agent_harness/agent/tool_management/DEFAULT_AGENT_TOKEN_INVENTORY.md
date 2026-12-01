@@ -259,7 +259,7 @@ Token 明细（tiktoken o200k_base）：
 | 子模式 | Turn1 eager 工具 | 说明 |
 |--------|------------------|------|
 | normal | web_search + web_fetch + file_read（只读，spill 与 `_uploaded/`；不挂载记忆工具） | max_tool_calls=8 |
-| deep | 同上 + SufficiencyConfig 增强搜索 | prompt 追加 `<deep_search_mode>`（搜索 → 筛选 1-3 个高价值来源用 web_fetch 深读 → 回答）；max_tool_calls=20 |
+| deep | 同上 | prompt 追加 `<deep_search_mode>`（搜索 → 筛选 1-3 个高价值来源用 web_fetch 深读 → 回答）；max_tool_calls=20 |
 
 **不含**：bash、file_write/file_edit/glob/grep、memory 工具（记忆只经 `<user_memory_context>` 注入，`RecallMode.CONTEXT`）、browser（browser 仅 Agent profile `browser` 开关 opt-in）、kanban、wiki、planning、子 Agent 委托。
 

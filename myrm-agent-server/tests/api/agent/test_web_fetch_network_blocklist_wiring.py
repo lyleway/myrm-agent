@@ -21,7 +21,6 @@ class _Host(ToolSetupMixin):
     channel_name = "web_chat"
     enable_web_fetch = True
     fetch_raw_webpage = False
-    search_depth = "basic"
     enable_web_search = False
     search_service_cfg = None
     model_cfg = None

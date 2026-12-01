@@ -26,7 +26,6 @@
 | **bm25/**、**bm25_retrieval** | BM25 算法实现、分词器与 IDF 区分度词项选择 | 记忆的稀疏检索；技能搜索 |
 | **reranker/** | 检索结果重排序（提高相关性） | 记忆的交叉重排门 |
 | **splitter/** | 文档分块（多种分块策略）、嵌入前的预算切分 | Wiki 入库分块；记忆与 Wiki 的嵌入前切分 |
-| **sufficiency/** | 检索充分性评估（LLM-based 后检索质量判断 + 负面约束检测） | `web_search` 的深度模式 |
 | **cjk_tokenizer** | 确定性单趟保序 CJK/ASCII 分词与两档检索规划（无 C 扩展依赖） | FTS5 索引与 Wiki 检索 |
 | **fusion_strategies** | RRF 融合 | Wiki 检索（全文 + 向量两路）；服务端会话搜索 |
 

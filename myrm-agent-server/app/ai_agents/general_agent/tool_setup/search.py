@@ -32,21 +32,6 @@ class SearchToolsMixin(ToolSetupBaseMixin):
             create_web_search_tool,
         )
 
-        sufficiency_cfg = None
-        sufficiency_llm = None
-        if self.search_depth == "deep":
-            from myrm_agent_harness.api import LLMConfig
-            from myrm_agent_harness.toolkits.retriever.sufficiency import (
-                SufficiencyConfig,
-            )
-
-            sufficiency_cfg = SufficiencyConfig(enabled=True)
-            sufficiency_llm = LLMConfig(
-                model=self.model_cfg.model,
-                api_key=self.model_cfg.api_key,
-                base_url=self.model_cfg.base_url,
-            )
-
         from app.config.deploy_mode import is_local_mode as _is_local
 
         tool_description_locale = self._tool_description_locale()
@@ -68,8 +53,6 @@ class SearchToolsMixin(ToolSetupBaseMixin):
             tools.append(
                 create_web_search_tool(
                     self.search_service_cfg,
-                    sufficiency_config=sufficiency_cfg,
-                    sufficiency_llm_config=sufficiency_llm,
                     description_locale=tool_description_locale,
                     blocked_terms=getattr(self, "benchmark_blocked_terms", ()) or None,
                     blocked_hostnames=getattr(self, "benchmark_blocked_hostnames", ()) or None,
