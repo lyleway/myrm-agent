@@ -8,11 +8,11 @@
 
 [OUTPUT]
 - DelegatingParent: a parent agent with the real children surface over a real manager and no model of its own
-- ScriptedChildren / scripted_children: what a child does once it runs (work for a set time, honour a stop), and what
-  the manager saw of it (started, finished, stopped, how many ran at once)
-- StaticCatalog: the agent types a delegation can name, each with a default configuration
-- delegation_tool / control_tool: the real ``delegate_task_tool`` / ``subagent_control_tool`` of a parent
-- delegate_turn: the model turn that makes one delegation per objective
+- ScriptedChildren / scripted_children: what a child does once it runs (work for a set time, honour a stop or not), and
+  what the manager saw of it (started, finished, stopped, how many ran at once)
+- StaticCatalog: the agent types a delegation can name, each with a default configuration and an optional own timeout
+- delegation_tool: the real ``delegate_task_tool`` of a parent
+- delegate_turn / batch_turn: the model turn that makes one delegation per objective, or one batch of them
 
 [POS]
 Everything between the model's tool call and the child's run is the code a run executes; only the child's own work
@@ -32,7 +32,6 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent._internals.base_agent_children_mixin import BaseAgentChildrenMixin
-from myrm_agent_harness.agent.meta_tools.spawn_subagent.agent_manage_tool import create_subagent_control_tool
 from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
 from myrm_agent_harness.agent.sub_agents.manager import SubagentManager
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentResult, SubAgentStatus
@@ -43,10 +42,15 @@ _POLL_SECONDS = 0.01
 
 
 class StaticCatalog:
-    """Resolves each name in ``AGENT_TYPES`` to a default configuration and no other."""
+    """Resolves each name in ``AGENT_TYPES`` to a default configuration (with ``timeout_seconds`` when given) and no other."""
+
+    def __init__(self, timeout_seconds: int | None = None) -> None:
+        self._timeout_seconds = timeout_seconds
 
     async def resolve(self, type_id: str) -> SubagentConfig | None:
-        return SubagentConfig(system_prompt=type_id) if type_id in AGENT_TYPES else None
+        if type_id not in AGENT_TYPES:
+            return None
+        return SubagentConfig(system_prompt=type_id, timeout_seconds=self._timeout_seconds)
 
     async def list_available(self) -> list[str]:
         return list(AGENT_TYPES)
@@ -81,12 +85,14 @@ class DelegatingParent(BaseAgentChildrenMixin):
 class ScriptedChildren:
     """What the children of one manager do once they run: work for ``seconds``, then succeed, unless stopped first.
 
-    ``stopped`` lists the children whose cancellation token was set or whose task was cancelled; ``peak`` is the most
-    children that ran at the same time.
+    A child that ``heeds_stop`` ends at the next poll once its cancellation token or its manager's cancel flag is set;
+    one that does not (a child waiting on a remote call) ends only when its task is cancelled. ``stopped`` lists the
+    children that ended either way; ``peak`` is the most children that ran at the same time.
     """
 
-    def __init__(self, seconds: float) -> None:
+    def __init__(self, seconds: float, *, heeds_stop: bool = True) -> None:
         self.seconds = seconds
+        self.heeds_stop = heeds_stop
         self.started: list[str] = []
         self.finished: list[str] = []
         self.stopped: list[str] = []
@@ -94,7 +100,13 @@ class ScriptedChildren:
         self.peak = 0
 
     async def run(
-        self, *, task_id: str, agent_type: str, cancel_token: CancellationToken | None = None, **_: object
+        self,
+        *,
+        task_id: str,
+        agent_type: str,
+        cancel_token: CancellationToken | None = None,
+        cancel_flags: dict[str, bool] | None = None,
+        **_: object,
     ) -> SubAgentResult:
         self.started.append(task_id)
         self.running += 1
@@ -102,7 +114,7 @@ class ScriptedChildren:
         deadline = time.monotonic() + self.seconds
         try:
             while time.monotonic() < deadline:
-                if cancel_token is not None and cancel_token.is_cancelled:
+                if self.heeds_stop and _stop_requested(task_id, cancel_token, cancel_flags):
                     self.stopped.append(task_id)
                     return _settled(task_id, agent_type, SubAgentStatus.CANCELLED)
                 await asyncio.sleep(_POLL_SECONDS)
@@ -113,6 +125,11 @@ class ScriptedChildren:
             self.running -= 1
         self.finished.append(task_id)
         return _settled(task_id, agent_type, SubAgentStatus.COMPLETED)
+
+
+def _stop_requested(task_id: str, token: CancellationToken | None, flags: dict[str, bool] | None) -> bool:
+    """What a child's run reads between its turns: the request's cancellation token and the manager's cancel flag."""
+    return (token is not None and token.is_cancelled) or bool(flags and flags.get(task_id))
 
 
 def _settled(task_id: str, agent_type: str, status: SubAgentStatus) -> SubAgentResult:
@@ -129,21 +146,18 @@ def _settled(task_id: str, agent_type: str, status: SubAgentStatus) -> SubAgentR
 
 
 @contextmanager
-def scripted_children(parent: DelegatingParent, seconds: float) -> Iterator[ScriptedChildren]:
+def scripted_children(
+    parent: DelegatingParent, seconds: float, *, heeds_stop: bool = True
+) -> Iterator[ScriptedChildren]:
     """Every child of *parent* works for *seconds*; the queue, the clock and the cleanup around the run stay real."""
-    children = ScriptedChildren(seconds)
+    children = ScriptedChildren(seconds, heeds_stop=heeds_stop)
     with patch.object(parent._subagent_manager._executor, "run_with_retry", children.run):
         yield children
 
 
-def delegation_tool(parent: DelegatingParent) -> BaseTool:
-    """The ``delegate_task_tool`` a run hands the model, over *parent*."""
-    return create_delegate_task_tool(parent, list, StaticCatalog())  # type: ignore[arg-type]
-
-
-def control_tool(parent: DelegatingParent) -> BaseTool:
-    """The ``subagent_control_tool`` a run hands the model, over *parent*."""
-    return create_subagent_control_tool(parent)  # type: ignore[arg-type]
+def delegation_tool(parent: DelegatingParent, *, timeout_seconds: int | None = None) -> BaseTool:
+    """The ``delegate_task_tool`` a run hands the model, over *parent*; its agent types time out after *timeout_seconds*."""
+    return create_delegate_task_tool(parent, list, StaticCatalog(timeout_seconds))  # type: ignore[arg-type]
 
 
 def delegate_turn(*objectives: str, wait: bool | None = None, agent_type: str = "explore") -> AIMessage:
@@ -157,5 +171,20 @@ def delegate_turn(*objectives: str, wait: bool | None = None, agent_type: str = 
                 "args": {"mode": "single", "agent_type": agent_type, "objective": objective, "wait": wait},
             }
             for objective in objectives
+        ],
+    )
+
+
+def batch_turn(*objectives: str, wait: bool | None = None, agent_type: str = "explore") -> AIMessage:
+    """One model turn with a single ``delegate_task_tool`` call that delegates every objective as a batch."""
+    tasks = [{"agent_type": agent_type, "objective": objective} for objective in objectives]
+    return AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "id": f"batch-{'-'.join(objectives)}",
+                "name": "delegate_task_tool",
+                "args": {"mode": "batch", "tasks": tasks, "wait": wait},
+            }
         ],
     )

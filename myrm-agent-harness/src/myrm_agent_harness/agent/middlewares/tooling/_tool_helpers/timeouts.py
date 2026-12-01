@@ -11,11 +11,13 @@
 
 from __future__ import annotations
 
-# A delegated agent's turn limit (``RuntimeConfig.timeout_seconds``) stands still while a person decides on one of its
-# permission requests, and the delegation retries a transient failure itself. A wall-clock deadline of the executor
-# would cut a turn that is in order, and replaying it would start the delegated agent's work over and ask the person
-# again, so the executor leaves the clock and the retry of these tools to the tool.
-SELF_TIMED_TOOLS: frozenset[str] = frozenset({"invoke_acp_agent_tool"})
+# A delegation owns the clock of the agent it starts. An external agent's turn limit (``RuntimeConfig.timeout_seconds``)
+# stands still while a person decides on one of its permission requests and the delegation retries a transient failure
+# itself; a subagent runs for the time of its own configuration (``SubagentConfig.timeout_seconds``, which a type may
+# leave open), and delegating the same task again is refused as a repeat. A wall-clock deadline of the executor would
+# cut work that is in order, and replaying it would start the delegated agent over (a second run, a second question to
+# the person), so the executor leaves the clock and the retry of these tools to the tool.
+SELF_TIMED_TOOLS: frozenset[str] = frozenset({"invoke_acp_agent_tool", "delegate_task_tool"})
 
 
 def is_self_timed(tool_name: str) -> bool:

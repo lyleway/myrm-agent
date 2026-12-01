@@ -1,8 +1,9 @@
 """A tool that keeps its own clock and retry gets no deadline from the executor and is run once.
 
 A delegated agent's turn limit stands still while a person decides on one of its permission requests, and the
-delegation retries a transient failure itself. A wall-clock deadline of the executor would cut a turn that is in order,
-and the retry would run the delegated agent's whole task a second time. Every other tool keeps its deadline and retry.
+delegation retries a transient failure itself; a subagent runs for the time of its own configuration. A wall-clock
+deadline of the executor would cut work that is in order, and the retry would run the delegated agent's whole task a
+second time. Every other tool keeps its deadline and retry.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ from myrm_agent_harness.agent.middlewares.tooling.tool_executor import execute_w
 from myrm_agent_harness.utils.errors import ToolError
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, set_cancel_token
 
-DELEGATION = "invoke_acp_agent_tool"
+DELEGATIONS = ("invoke_acp_agent_tool", "delegate_task_tool")
+each_delegation = pytest.mark.parametrize("delegation", DELEGATIONS)
 # What the executor would give any other tool, shrunk so that a test does not wait for it.
 DEADLINE_S = 0.05
 CALL_S = 0.3
@@ -66,10 +68,13 @@ class _Call:
 
 
 @pytest.mark.asyncio
-async def test_a_self_timed_call_that_outlasts_the_deadline_other_tools_get_completes_in_one_attempt() -> None:
-    call = _Call(DELEGATION)
+@each_delegation
+async def test_a_self_timed_call_that_outlasts_the_deadline_other_tools_get_completes_in_one_attempt(
+    delegation: str,
+) -> None:
+    call = _Call(delegation)
 
-    result = await execute_with_retry(_request(DELEGATION), call, DELEGATION, "tc_1", allowed_domains=None)
+    result = await execute_with_retry(_request(delegation), call, delegation, "tc_1", allowed_domains=None)
 
     assert isinstance(result, ToolMessage)
     assert result.content == "done"
@@ -90,21 +95,23 @@ async def test_the_same_call_under_another_tool_name_is_still_cut_at_the_deadlin
 
 
 @pytest.mark.asyncio
+@each_delegation
 @pytest.mark.parametrize("failure", [ConnectionError("reset"), TimeoutError()], ids=["transient-error", "timeout"])
-async def test_a_self_timed_call_that_fails_is_not_run_again(failure: Exception) -> None:
-    call = _Call(DELEGATION, failure=failure)
+async def test_a_self_timed_call_that_fails_is_not_run_again(delegation: str, failure: Exception) -> None:
+    call = _Call(delegation, failure=failure)
 
     with patch.object(tool_executor, "_backoff_sleep", return_value=None), pytest.raises(type(failure)):
-        await execute_with_retry(_request(DELEGATION), call, DELEGATION, "tc_1", allowed_domains=None)
+        await execute_with_retry(_request(delegation), call, delegation, "tc_1", allowed_domains=None)
 
     assert call.started == 1
 
 
 @pytest.mark.asyncio
-async def test_a_stop_still_ends_a_self_timed_call_that_never_looks_at_it() -> None:
+@each_delegation
+async def test_a_stop_still_ends_a_self_timed_call_that_never_looks_at_it(delegation: str) -> None:
     token = CancellationToken("req-1")
     set_cancel_token(token)
-    call = _Call(DELEGATION, seconds=30)
+    call = _Call(delegation, seconds=30)
 
     async def stop_soon() -> None:
         await asyncio.sleep(0.05)
@@ -113,7 +120,7 @@ async def test_a_stop_still_ends_a_self_timed_call_that_never_looks_at_it() -> N
     stopper = asyncio.create_task(stop_soon())
     started = time.monotonic()
     try:
-        result = await execute_with_retry(_request(DELEGATION), call, DELEGATION, "tc_1", allowed_domains=None)
+        result = await execute_with_retry(_request(delegation), call, delegation, "tc_1", allowed_domains=None)
     finally:
         await stopper
         set_cancel_token(None)
@@ -133,11 +140,12 @@ async def test_a_stop_still_ends_a_self_timed_call_that_never_looks_at_it() -> N
         "browser_navigate_tool",
         "mcp_custom_tool",
         "web_fetch_tool",
-        "delegate_task_tool",
+        # A wait is asked for at most 120 s, which two runs under the executor's 60 s deadline cover.
+        "subagent_control_tool",
         "image_tool",
         "file_read_tool",
     ],
 )
-def test_only_the_delegation_tool_is_self_timed(tool_name: str) -> None:
+def test_only_the_delegation_tools_are_self_timed(tool_name: str) -> None:
     assert not is_self_timed(tool_name)
-    assert is_self_timed(DELEGATION)
+    assert all(is_self_timed(name) for name in DELEGATIONS)
