@@ -22,8 +22,7 @@ the client the way a real agent does, over the real SDK, and report what came ba
 ``/roots`` -> ``[roots] <the additional directories the session was last opened or reopened with, as JSON>``;
 ``/notify {"method", "params"}`` sends the client that JSON-RPC notification, as an agent's own vendor protocol does,
 and reports ``[notify] <method>``;
-``/stop <reason>`` ends the prompt with that ACP stop reason;
-``/sleep <seconds>`` works that long, then reports ``[slept] <seconds>``, as an agent on a long task does.
+``/stop <reason>`` ends the prompt with that ACP stop reason.
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
 
@@ -54,7 +53,7 @@ import json
 import sys
 import uuid
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, TypedDict, cast
 
 import acp
 from acp.schema import (
@@ -108,6 +107,25 @@ def _flag_value(name: str) -> str | None:
 def _failure(verb: str, error: acp.RequestError) -> str:
     """How a JSON-RPC error from the client reads in a report: the code, the message and the error's data."""
     return f"[{verb}] error {error.code} {error} {json.dumps(error.data)}"
+
+
+class _Notification(TypedDict):
+    """The JSON a ``/notify`` prompt carries."""
+
+    method: str
+    params: object
+
+
+class _Wire(Protocol):
+    """The SDK connection under the client."""
+
+    async def send_notification(self, method: str, params: object = None) -> None: ...
+
+
+class _WiredClient(Protocol):
+    """The SDK client object: its connection sends any method name, where ``ext_notification`` prefixes it with ``_``."""
+
+    _conn: _Wire
 
 
 class MockAcpAgent:
@@ -351,9 +369,6 @@ class MockAcpAgent:
         if verb == "/stop":
             self._stop_reason = cast(StopReason, rest)
             return f"[stop] {rest}"
-        if verb == "/sleep":
-            await asyncio.sleep(float(rest))
-            return f"[slept] {rest}"
         if verb == "/notify":
             return await self._notify(json.loads(rest))
         if verb not in ("/permission", "/write", "/edit"):
@@ -373,9 +388,9 @@ class MockAcpAgent:
             # Reported instead of raised, so a test sees what broke rather than a bare JSON-RPC "Internal error".
             return f"[{verb[1:]}] crashed {type(error).__name__}: {error}"
 
-    async def _notify(self, args: dict[str, Any]) -> str:
+    async def _notify(self, args: _Notification) -> str:
         """Send a notification outside the ACP method names (the SDK itself sends only ``_``-prefixed ones)."""
-        await cast(Any, self._client)._conn.send_notification(args["method"], args["params"])
+        await cast(_WiredClient, self._client)._conn.send_notification(args["method"], args["params"])
         return f"[notify] {args['method']}"
 
     async def _tell_around_a_tool_call(self, session_id: str) -> str:
