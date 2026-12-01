@@ -274,7 +274,7 @@ BLOCK → DENY（硬拒绝），ESCALATE → ASK（提升审批）。保留 `|`,
    * **并发刷新防踩踏（Double-Checked Locking）**：针对高并发并行刷新三方 Token 的情况，为了防止单次旋转刷新 Token 废除机制（Refresh Token Rotation）引起授权失效，在 `oauth_refresher.py` 中实现了基于 `asyncio.Lock` 锁和双重检查锁定（Double-Checked Locking）机制。当多个并发协程尝试刷新时，仅第一个请求获取锁并向厂商发起实际的 POST 网络请求，其余协程在锁释放后二次验证，直接从数据库/加密缓存中拉取已刷新的 Token 复用，杜绝多次重复刷新造成的授权下线。
    * **跨 issuer 写合并串行化**：不同 issuer 刷新各自持有独立锁，但共享同一 `oauthCredentials` 加密 blob。写回统一经 `oauth_store.oauth_credentials_lock` 锁内重新读取最新 blob、合并单 issuer 变更后加密落盘，避免并发刷新时快 issuer 覆盖慢 issuer 的更新（lost update）。
 4. **凭证只发往显式绑定的主机**：`EphemeralUserCredential.allowed_hosts` 是 server 为每个令牌声明的可出示主机（精确主机名，或 `*.域名` 覆盖其子域；默认空集合，即不交给任何 HTTP 服务）。`OpenAPIExecutor` 仅当服务自身没有 `AuthConfig`（`type=none`）、`issuer` 与服务名完全相等、且服务基址为 HTTPS 并命中 `allowed_hosts`（`allows_host`，主机名取 `parse_outbound_url` 的规范写法，含 punycode）时才注入 Bearer；不做子串匹配，也从不覆盖服务自带的认证。
-5. **重放与路径安全**：5xx 与断连无法说明服务端是否已执行，所以只有 `GET` / `HEAD` / `OPTIONS` 会被自动重发（`max_retries`），`POST` / `PUT` / `PATCH` / `DELETE` 只发一次。路径参数逐个以 `quote(value, safe="")` 编码为单个路径段（`/`、`?`、`#`、`@` 都不会改变路径结构、查询或主机），空值与 `.` / `..` 直接返回错误且不发请求。
+5. **重放与路径安全**：5xx 与断连无法说明服务端是否已执行，所以只有 `GET` / `HEAD` / `OPTIONS` 会被自动重发（`max_retries`），`POST` / `PUT` / `PATCH` / `DELETE` 只发一次。路径模板必须以 `/` 开头：最终 URL 是基址与模板的拼接，`@host/x`、`.host/x`、`x` 这类模板会改写请求的主机并把凭证带过去，所以直接返回错误且不发请求。路径参数逐个以 `quote(value, safe="")` 编码为单个路径段（`/`、`?`、`#`、`@` 都不会改变路径结构、查询或主机），空值与 `.` / `..` 直接返回错误且不发请求。
 
 ### 3.3 统一安全验证器
 

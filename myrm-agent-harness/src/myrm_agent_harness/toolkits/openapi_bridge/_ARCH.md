@@ -164,5 +164,6 @@ OpenAPIServiceConfig (user config)
 | Routing and assembly | `tests/agent/_factory/test_openapi_routing.py`, `test_external_tools.py`, `test_external_tools_budget.py`, `test_builder_openapi_routing.py`, `tests/integration/test_openapi_fail_loud_integration.py` |
 | Script skill | `tests/agent/skills/mcp/test_openapi_skill.py`, `test_proxy_hosted_skill.py`, `test_openapi_skill_full_stack.py` (script → IPC server → proxy → service → real HTTP) |
 | Bridge units | `tests/toolkits/openapi_bridge/test_{http_executor_call,response_schema,request_mapping,endpoint_tool,service,param_schema}.py` |
+| Executor safety | `tests/toolkits/openapi_bridge/test_http_executor.py` (request execution, path template and value encoding), `test_http_executor_credentials.py` (credential binding, renewal, and every request reaching the base URL's origin), `test_http_executor_retry.py` (only GET, HEAD and OPTIONS are resent) |
 | Live HTTP integration | `tests/toolkits/openapi_bridge/test_live_http_integration.py`（`-m integration`：真实本地 HTTP server 全链路——spec fetch → tool 生成 → coercion → 真实请求，服务端类型断言，含 2^53 边界大整数/float-form 字面量无损） |
 | Chrome E2E | `myrm-agent-server/tests/e2e/test_openapi_fail_loud_chrome_e2e.py` |

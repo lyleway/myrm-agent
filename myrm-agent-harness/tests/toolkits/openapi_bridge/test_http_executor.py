@@ -1,6 +1,6 @@
 """Tests for openapi_bridge.http_executor module.
 
-Validates HTTP request execution, path parameter encoding,
+Validates HTTP request execution, the path template rule and parameter encoding,
 response formatting, and the service's own auth injection.
 Credential binding lives in test_http_executor_credentials.py, retry rules in test_http_executor_retry.py.
 """

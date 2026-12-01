@@ -1,8 +1,8 @@
 """Credential binding of the OpenAPI executor.
 
 A user credential reaches a request only through a service that has no authentication of its own, under the
-service's exact name, on an HTTPS host the credential lists in ``allowed_hosts``. Renewal runs through the
-credential's refresh callback.
+service's exact name, on an HTTPS host the credential lists in ``allowed_hosts``. That host is always the base
+URL's, whatever the path template or a path value says. Renewal runs through the credential's refresh callback.
 """
 
 from __future__ import annotations
