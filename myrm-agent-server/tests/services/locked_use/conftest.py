@@ -5,11 +5,12 @@
 - app.services.locked_use.curtain_bridge.SHELL_PID_ENV（POS: 壳进程身份环境变量名）
 
 [OUTPUT]
-- 每个用例自动复位 watcher 模块级状态、并默认令桌面壳存活、Locked Use 已授权、机前无人的 autouse 夹具
+- 每个用例自动复位 watcher 模块级状态、并默认令桌面壳存活、Locked Use 已授权、机前无人、状态桥读写零重试间隔的 autouse 夹具
 - dead_shell_pid（已退出进程的 PID，模拟壳崩溃）
 
 [POS]
 watcher 的计数器、租约与在途获取状态是模块级全局，复位后用例之间互不串扰。
+状态桥对「文件暂时不存在」会重试，缺失文件的用例默认不真睡眠，重试间隔本身由 test_bridge_io 单独断言。
 状态桥读侧把「壳存活」折进有效帷幕态：默认以本测试进程充当壳，需要失联场景的用例
 改用 dead_shell_pid。授权开关默认开启，需要「未授权」的用例显式关闭。在场探针默认
 判定主人已离开，需要「人在机前」的用例经 set_hid_idle 显式声明，避免结果随开发机上的
@@ -23,7 +24,7 @@ import os
 
 import pytest
 
-from app.services.locked_use import unattended
+from app.services.locked_use import bridge_io, unattended
 from app.services.locked_use.curtain_bridge import SHELL_PID_ENV
 from tests.support.curtain_watcher import AWAY_IDLE_SECONDS, dead_process_pid, set_hid_idle
 
@@ -39,6 +40,7 @@ def _reset_watcher_state(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(unattended, "_lease_guard", asyncio.Lock())
     monkeypatch.setenv(SHELL_PID_ENV, str(os.getpid()))
     monkeypatch.setenv("MYRM_LOCKED_USE_ENABLED", "true")
+    monkeypatch.setattr(bridge_io, "IO_RETRY_PAUSE_SECONDS", 0.0)
     set_hid_idle(monkeypatch, AWAY_IDLE_SECONDS)
 
 
