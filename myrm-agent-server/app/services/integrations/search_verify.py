@@ -23,7 +23,7 @@ import logging
 import time
 from enum import StrEnum
 
-from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_failure
+from myrm_agent_harness.toolkits.web_search import is_config_or_auth_failure
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 
 from app.core.integrations.search_catalog.registry import SearchProviderCatalogRegistry
