@@ -7,9 +7,9 @@ it passes through the same processing pipeline.
 [INPUT]
 web_fetch.processing.content_pruning::ContentPruningFilter (POS: Boilerplate / noise pruning)
 web_fetch.processing.html_scan::extract_title (POS: Linear-time scans of raw HTML text)
-web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol types)
+web_fetch.fetchers.protocols::FetchResult (POS: Fetcher protocol types)
 web_fetch.processing.markdown_generator::MarkdownGenerator (POS: HTML-to-Markdown conversion)
-web_fetch.processing.static_page_gate::should_fallback_to_raw_markdown (POS: L1 static long-page fallback gate)
+web_fetch.processing.static_page_gate::pruned_away_the_page (POS: Sufficiency gate for pruned pages)
 utils.content_sniff::PayloadKind (POS: Tells text responses from web pages)
 utils.text_cleaner::clean_text (POS: Generic text cleaning utility)
 
@@ -33,7 +33,6 @@ import asyncio
 import atexit
 import contextvars
 import json
-import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Final
@@ -47,9 +46,7 @@ from ..fetchers.protocols import FetchResult
 from .content_pruning import ContentPruningFilter
 from .html_scan import extract_title
 from .markdown_generator import MarkdownGenerator
-from .static_page_gate import should_fallback_to_raw_markdown
-
-logger = logging.getLogger(__name__)
+from .static_page_gate import pruned_away_the_page
 
 _MIN_CONTENT_LENGTH = 50
 _FIT_MARKDOWN_THRESHOLD = 100
@@ -110,18 +107,14 @@ class ContentPipeline:
         )
 
         fit = result.fit_markdown.strip()
+        if pruned_away_the_page(
+            status_code=fetch_result.status_code, fit_markdown=fit, raw_markdown=result.raw_markdown
+        ):
+            # What pruning kept leads (it is the part the filter judged to be the content), the page follows whole.
+            whole = clean_text(result.raw_markdown)
+            return f"{fit}\n\n{whole}" if len(fit) > _FIT_MARKDOWN_THRESHOLD else whole
         if len(fit) > _FIT_MARKDOWN_THRESHOLD:
             return fit
-
-        if should_fallback_to_raw_markdown(
-            fetcher_type=fetch_result.fetcher_type,
-            status_code=fetch_result.status_code,
-            raw_markdown=result.raw_markdown,
-            html_length=len(html),
-        ):
-            logger.info("L1 static long-page gate accepted raw_markdown fallback for %s", fetch_result.url)
-            return clean_text(result.raw_markdown)
-
         return ""
 
     def _try_structured_data_bypass(self, fetch_result: FetchResult) -> Document | None:
