@@ -771,6 +771,8 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `ai_agents/general_agent/test_credential_track_threading.py` | 模块 | 回合凭证轨道在 `AgentFactory` → GeneralAgent → 技能后端这条路上不丢：参数选的轨道交给 GeneralAgent，没写轨道的参数按个人轨道；技能后端按该智能体的轨道构建，任何一跳丢掉轨道，所有者凭证门禁的技能就会列给没有这些凭证的回合 |
 | `core/channel_bridge/test_execute_preamble_credential_track.py` | 模块 | 渠道回合按身份解析出的轨道取凭证：绑定共享身份的群话题跑在共享轨道，其余回合跑在个人轨道；构建出的智能体与该回合持有的凭证按同一条轨道装配，两者不会不一致 |
 | `services/agent/execution_cache/test_execution_fingerprint_credential_track.py` | 模块 | 执行单元指纹按凭证轨道区分：两条轨道从不共用池化单元（轨道决定技能后端列出哪些需要凭证的技能），没有轨道的智能体按个人轨道计，同一条轨道的指纹稳定 |
+| `services/agent/execution_cache/test_stdio_secrets_digest.py` | 模块 | stdio MCP 服务的密钥在装配执行单元时就进了进程环境，所以单元的指纹带上这些密钥的已存摘要（真实 DB）：首次保存、覆盖、删除单个与全部密钥都使摘要变化，别的写入方（不经本进程的后端）改了值也能看见，只读取不变；没声明 `required_secrets` 的密钥、别的 agent 的密钥、HTTP 服务（逐请求读密钥）、没有 MCP 服务或没有 agent 时摘要为空串且不被密钥带动 |
+| `services/agent/execution_cache/test_fingerprint_call_sites_follow_stdio_secrets.py` | 模块 | 生产代码里每一处给执行单元算指纹的调用都把当场读出的 stdio 密钥摘要交给它（扫描 `app/` 源码）：漏传、写死空串、传陈旧变量、没有 `await` 的读取、用 `**options` 展开都被判为缺失，新增调用点不读摘要就会红 |
 | `services/agent/execution_cache/test_built_unit_teardown_executor.py` | 模块 | 池化执行单元的 teardown（真实本地执行器与真实 bash 壳）：驱逐或删除聊天时结束该单元 agent 所带执行器里的壳，同一单元被并发 teardown 两次不出错；关闭顺序为浏览器、桌面、执行器、agent；agent 没有执行器照常关 agent；执行器关闭失败只记一条 WARNING、不阻止 agent 关闭 |
 | `ai_agents/test_subagent_catalog_model_resolver.py` | 模块 | 写明了 `model` 的 YAML 预设经目录注入的解析器、按 harness 的调用方式（带路由提示关键字）解析出该模型，委派者的模型不会顶替它；没写 `model` 的预设沿用委派者的模型 |
 | `ai_agents/test_conversation_search_opt_in_integration.py` | 模块 | conversation-search opt-in 与 tool_setup 绑定集成 |
@@ -809,6 +811,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/internal/test_org_mcp_sync_integration.py` | 模块 | org MCP 真实 DB 全链路集成：CP `POST /api/admin/org-mcp-sync` → ConfigService 加密落库 → `load_user_config_entry` 解密加载 → `merge_org_mcp_configs` 合并（scope=org）→ readiness `_check_mcp` 识别绑定 org server（关键路径无 mock） |
 | `api/internal/test_agent_audit.py` | 模块 | Agent audit 内部 API：真实 JSONL 全链路（真实 harness FileEventLogBackend 读事件 → deny 决策计数 BLOCK/DENY/REDACT/LEAK → `security_deny_total` 聚合）、`hours` 时间窗过滤旧事件、非法 CP token 拒绝（关键路径禁 mock） |
 | `services/agent/backends/test_secret_backend_list_keys.py` | 模块 | `DatabaseSecretBackend.list_secret_keys` 真实 DB（保存后键名列表、未知 agent 空列表；FK 预置 agent + 测后清理） |
+| `services/agent/test_stdio_secret_rotation_chain.py` | 模块 | 用户改了的密钥到达 agent 下一个单元的 stdio MCP 进程（真实部件：DB 密钥库、烘进密钥的装配、判定缓存单元是否有效的指纹、生产连接池里启动的真实 stdio 服务）：旧单元正是该重建的原因，重建后新进程拿到新密钥 |
 | `services/skills/test_permission_service.py` | 模块 | 技能权限 service 单测：async/sync checker、per-session 缓存命中/未命中、缓存清理、DB 脏值跳过 |
 | `services/skills/test_permission_gate_integration.py` | 模块 | 技能权限 gate 装配链路集成（真实 checker + SkillBoundaryProvider + GuardrailMiddleware；授权/拒绝/无技能/MCP 绕过/网络工具） |
 | `services/skills/test_permission_gate_real_db_integration.py` | 模块 | 技能权限 gate 真实 DB 全链路集成（无 mock）：grant 行写入 SQLite → 缓存读取 → gate 决策；revoke 清缓存实时失效；脏值跳过 |

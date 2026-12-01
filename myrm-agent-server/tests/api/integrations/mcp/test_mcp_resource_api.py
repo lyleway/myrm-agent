@@ -41,8 +41,9 @@ class TestMCPResourceEndpoint:
             MCPConnectionManager._instance = previous
 
     @staticmethod
-    def _read(client: TestClient, path: str = "a.html") -> Response:
-        return client.get(f"{_RESOURCE_URL}?uri=ui://s/{path}&server=s")
+    def _read(client: TestClient, path: str = "a.html", owner: str | None = None) -> Response:
+        owner_param = "" if owner is None else f"&credential_owner={owner}"
+        return client.get(f"{_RESOURCE_URL}?uri=ui://s/{path}&server=s{owner_param}")
 
     @staticmethod
     def _conn(**read_resource: object) -> MagicMock:
@@ -116,3 +117,28 @@ class TestMCPResourceEndpoint:
 
         assert response.status_code == 502
         assert "corrupt pipe" in response.text
+
+    def test_the_owner_the_view_names_is_the_owner_every_connection_is_asked_for(
+        self, client: TestClient, pool: MagicMock
+    ) -> None:
+        other_agents = self._conn(side_effect=RuntimeError("not served under the credential owner"))
+        owner_of_view = self._conn(return_value=b"<p>mine</p>")
+        pool._connections = {"h1": other_agents, "h2": owner_of_view}
+
+        response = self._read(client, owner="agent-1")
+
+        assert response.status_code == 200, response.text
+        other_agents.read_resource.assert_awaited_once_with("s", "ui://s/a.html", credential_owner="agent-1")
+        owner_of_view.read_resource.assert_awaited_once_with("s", "ui://s/a.html", credential_owner="agent-1")
+
+    @pytest.mark.parametrize("owner", [None, ""], ids=["no owner named", "empty owner named"])
+    def test_a_view_that_names_no_owner_asks_for_the_shared_session(
+        self, client: TestClient, pool: MagicMock, owner: str | None
+    ) -> None:
+        conn = self._conn(return_value=b"<p>shared</p>")
+        pool._connections = {"h1": conn}
+
+        response = self._read(client, owner=owner)
+
+        assert response.status_code == 200, response.text
+        conn.read_resource.assert_awaited_once_with("s", "ui://s/a.html", credential_owner=None)

@@ -8,7 +8,8 @@
 - ConnectionStatus: connection lifecycle state enum
 - ConnectionMetrics: usage and latency counters
 - MCPStartupBackoff: per-config exponential backoff circuit breaker
-- MCPConnection: warm per-config connection wrapper holding per-server session actors
+- MCPConnection: warm per-config connection wrapper holding per-server session actors; reads a resource only through
+  the session of the credential owner the request names
 
 [POS]
 Internal support module for ``connection_manager.py``.
@@ -238,11 +239,18 @@ class MCPConnection:
             if self.status == ConnectionStatus.ACTIVE:
                 self.status = ConnectionStatus.IDLE
 
-    async def read_resource(self, server_name: str, uri: str) -> bytes:
-        """Read a resource from the given MCP server's warm session."""
+    async def read_resource(self, server_name: str, uri: str, *, credential_owner: str | None = None) -> bytes:
+        """Read a resource from the given MCP server's warm session.
+
+        The session has to present *credential_owner*'s credentials (``None``: credentials shared between agents). An
+        app view names the owner of the session that made it and its resource is read through that one: any other
+        session of the same server would present another agent's credentials for it.
+        """
         actor = self._resolve_actor(server_name)
         if actor is None:
             raise RuntimeError(f"MCP server not found: {server_name}. Available servers: {list(self._actors)}")
+        if actor.credential_owner != credential_owner:
+            raise RuntimeError(f"MCP server {server_name} is not served under the credential owner of this request")
 
         self.metrics.last_used = time.time()
         return await actor.read_resource(uri)

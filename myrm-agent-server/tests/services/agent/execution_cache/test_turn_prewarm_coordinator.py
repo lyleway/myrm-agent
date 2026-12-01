@@ -284,7 +284,32 @@ async def test_prewarm_keys_the_agent_by_goal_state(entry_point: str) -> None:
     ):
         await getattr(coordinator, entry_point)(_make_params(chat_id=chat_id))
 
-    assert fingerprint.call_args.kwargs == {"has_active_goal": True}
+    assert fingerprint.call_args.kwargs["has_active_goal"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry_point", ["ensure_warming", "join_for_turn"])
+async def test_prewarm_keys_the_agent_by_the_stored_stdio_secrets(entry_point: str) -> None:
+    """A stdio MCP server is launched with the secrets in storage, so a prewarm keys the unit by them too:
+    a secret rotated since the last turn cannot leave a warm unit that still runs the old process."""
+    coordinator = TurnPrewarmCoordinator()
+
+    with (
+        patch("app.services.agent.execution_cache.prewarm.coordinator.AgentFactory.create_general_agent"),
+        patch(
+            "app.services.agent.execution_cache.prewarm.coordinator.read_stdio_secrets_digest",
+            new=AsyncMock(return_value="digest-in-storage"),
+        ),
+        patch(
+            "app.services.agent.execution_cache.prewarm.coordinator.compute_execution_fingerprint",
+            return_value="fp",
+        ) as fingerprint,
+        patch.object(coordinator, "_should_warm_agent", return_value=False),
+        patch.object(coordinator, "_schedule_brief_warm", new=AsyncMock()),
+    ):
+        await getattr(coordinator, entry_point)(_make_params(chat_id=f"c-secrets-key-{entry_point}"))
+
+    assert fingerprint.call_args.kwargs["stdio_secrets_digest"] == "digest-in-storage"
 
 
 async def _build_while_holding_registry_lock(entered: asyncio.Event, finish: asyncio.Event) -> BuiltExecutionUnit:

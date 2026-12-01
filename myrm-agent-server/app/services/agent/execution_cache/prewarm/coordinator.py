@@ -26,6 +26,7 @@ from app.services.agent.execution_cache.fingerprint import (
 from app.services.agent.execution_cache.prewarm.brief_cache import BriefCache
 from app.services.agent.execution_cache.prewarm.types import TurnPrewarmJoinResult
 from app.services.agent.execution_cache.registry import get_execution_cache
+from app.services.agent.execution_cache.stdio_secrets import read_stdio_secrets_digest
 from app.services.agent.execution_cache.types import ExecutionMode
 from app.services.agent.execution_cache.unit_ops import capture_built_unit
 from app.services.agent.goals.goal_registry import GoalRegistry
@@ -90,7 +91,11 @@ class TurnPrewarmCoordinator:
 
         wrapper = AgentFactory.create_general_agent(params)
         has_active_goal = await GoalRegistry.has_active_goal(params.chat_id)
-        fingerprint = compute_execution_fingerprint(wrapper, has_active_goal=has_active_goal)
+        fingerprint = compute_execution_fingerprint(
+            wrapper,
+            has_active_goal=has_active_goal,
+            stdio_secrets_digest=await read_stdio_secrets_digest(wrapper),
+        )
         task_key = self._task_key(scope_key, fingerprint)
 
         # A chat with an active goal is left to its next turn: an agent warmed now would hold its goal tools over an
@@ -151,6 +156,7 @@ class TurnPrewarmCoordinator:
         fingerprint = compute_execution_fingerprint(
             wrapper,
             has_active_goal=await GoalRegistry.has_active_goal(params.chat_id),
+            stdio_secrets_digest=await read_stdio_secrets_digest(wrapper),
         )
         task_key = self._task_key(scope_key, fingerprint)
 

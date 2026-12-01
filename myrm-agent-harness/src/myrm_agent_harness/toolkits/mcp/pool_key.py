@@ -3,6 +3,7 @@
 [INPUT]
 - config::MCPConfig (POS: the config model whose every field is classified here)
 - client::MCPServerConfigProtocol (POS: the config shape the pool is handed)
+- credential_owner::credential_owner_of (POS: whose credentials an auth provider presents)
 
 [OUTPUT]
 - KEYED_FIELDS: the fields whose value makes a config a different connection
@@ -14,7 +15,8 @@
 MCP connection pool layer. Two configs may share a session only when nothing the session is or does differs between
 them: a field the session reads when it connects or on every call belongs in the key, otherwise the later config
 silently gets the earlier one's value. Every ``MCPConfig`` field is listed in one of the three places, and a test fails
-on a field that is in none, so a new field cannot end up outside the key by accident.
+on a field that is in none, so a new field cannot end up outside the key by accident. The owner of a provider's
+credentials is part of the key as well, so two principals never share a session that presents one's credentials.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import json
 from typing import TYPE_CHECKING, Final
 
 from .config import MCPConfig
+from .credential_owner import credential_owner_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -55,7 +58,9 @@ KEYED_FIELDS: Final[tuple[str, ...]] = (
 # one of the chat that created it. Whether one is set still decides what the session is: a provider takes over the
 # ``{{secret:..}}`` headers (``static_headers``) and is asked for the credentials of every request, a handler decides
 # what becomes of a question from the server. A session made by a caller that sets none (for example a background
-# sync) must not be handed to a chat that sets them, nor the other way round.
+# sync) must not be handed to a chat that sets them, nor the other way round. A provider also decides whose credentials
+# the session presents (``credential_owner_of``): that owner is keyed too, so the chats of one agent share a session
+# and another agent's chat does not borrow it.
 KEYED_BY_PRESENCE: Final[tuple[str, ...]] = (
     "auth_provider",
     "elicitation_handler",
@@ -97,6 +102,7 @@ def _keyed_values(server: MCPServerConfigProtocol) -> dict[str, object]:
         for field in KEYED_FIELDS
     }
     values.update({f"{field}_set": getattr(server, field, None) is not None for field in KEYED_BY_PRESENCE})
+    values["auth_provider_owner"] = credential_owner_of(getattr(server, "auth_provider", None))
     return values
 
 

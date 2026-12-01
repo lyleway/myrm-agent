@@ -17,7 +17,9 @@ credential_pool_strategy——前者固化进 LLM 实例、后者固化进 Crede
 进哈希。skill_manage_tool 是否挂载（enable_skill_manage 或 /learn 的 force_skill_manage）
 以 skill_manage_mounted 折叠后进哈希：挂载是 build 期决策，缓存单元必须与之一致。活跃
 Goal 同理（build 期挂载 complete_goal_tool 并强制 planning），但它是 wrapper 之外的会话状态，
-由调用方以 has_active_goal 传入（读存储真值，不读 provider 注册表）。排除
+由调用方以 has_active_goal 传入（读存储真值，不读 provider 注册表）。stdio MCP 服务器声明的 required_secrets
+同理：它们在装配时烘进进程环境，密钥改动后须重建单元，其存储值的摘要由调用方以 stdio_secrets_digest 传入
+（stdio_secrets.read_stdio_secrets_digest，读存储真值，各后端进程看到的一致）；HTTP 服务器按请求读密钥，不需要。排除
 每 run 状态（kanban_current_task_id、quote）与全局静态配置（event_log_backend、
 tail_budget_ratio）——前者会使缓存永不命中，后者不构成差异源。YOLO 启用时间戳
 （yolo_mode_enabled_at）同样不进哈希：它只在运行时为 YOLO 超时计时，随每 turn 重应用的
@@ -193,11 +195,15 @@ def _skill_content_hashes(skill_ids: list[str]) -> dict[str, str]:
     return skill_content_hashes_for_ids(skill_ids)
 
 
-def compute_execution_fingerprint(agent_wrapper: GeneralAgent, *, has_active_goal: bool = False) -> str:
+def compute_execution_fingerprint(
+    agent_wrapper: GeneralAgent, *, has_active_goal: bool = False, stdio_secrets_digest: str = ""
+) -> str:
     """Hash wrapper-level inputs that affect ``build_general_agent`` output.
 
     ``has_active_goal`` is chat state the wrapper does not carry; callers read it from storage
-    (``GoalRegistry.has_active_goal``) so every call site agrees on the key.
+    (``GoalRegistry.has_active_goal``) so every call site agrees on the key. ``stdio_secrets_digest`` is stored state
+    the wrapper does not carry either: the secrets its stdio MCP servers are launched with
+    (``read_stdio_secrets_digest``).
     """
     from app.core.skills.config_version import get_skill_config_version
     from app.server.stack_epoch import read_stack_epoch
@@ -226,6 +232,7 @@ def compute_execution_fingerprint(agent_wrapper: GeneralAgent, *, has_active_goa
         "skill_configs": _stable_json(agent_wrapper.skill_configs),
         "subagent_ids": sorted(agent_wrapper.subagent_ids or []),
         "mcp_servers": _serialize_mcp_configs(agent_wrapper),
+        "stdio_secrets_digest": stdio_secrets_digest,
         "openapi_services": _openapi_services_sig(agent_wrapper.openapi_services),
         "external_agents": _credential_free_json(agent_wrapper.external_agents_config),
         "user_instructions": agent_wrapper.user_instructions or "",

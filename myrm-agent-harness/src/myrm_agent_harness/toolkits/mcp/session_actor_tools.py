@@ -1,10 +1,10 @@
 """Tool binding, runtime security posture enforcement, dynamic refresh, and proxy creation for MCPSessionActor.
 
 [INPUT]
-- agent::MCPAgent (POS: MCP agent layer — shared tool post-processing)
 - config::mcp_tool_name, mcp_tool_prefix (POS: MCP Configuration — server prefix and the model-visible tool name)
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
+- session_actor_processing::process_actor_tools (POS: the actor's tool post-processing, shared by start and refresh)
 - session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider and auth state)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 
@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from langchain_core.tools import BaseTool
 
 from .config import mcp_tool_name, mcp_tool_prefix
+from .session_actor_processing import process_actor_tools
 from .structured_tool import SafeStructuredTool
 
 if TYPE_CHECKING:
@@ -93,17 +94,7 @@ async def refresh_actor_tools(actor: MCPSessionActor, session: object) -> None:
                 session.call_tool,  # type: ignore[attr-defined]
                 server_name=actor.server_name,
             )
-        from .agent import MCPAgent
-
-        processed = MCPAgent.process_session_tools(
-            raw_tools,
-            actor.server_name,
-            actor._tool_include,
-            actor._tool_exclude,
-            actor._execute_timeout,
-            actor._max_output_chars,
-            actor._host_serial,
-        )
+        processed = process_actor_tools(actor, raw_tools)
         new_names = {tool.name for tool in processed}
         added = new_names - old_names
         if added:

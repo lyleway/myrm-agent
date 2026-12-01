@@ -25,6 +25,7 @@ from app.services.agent.execution_cache.session_lifecycle import (
     finalize_agent_session,
     resolve_execution_mode,
 )
+from app.services.agent.execution_cache.stdio_secrets import read_stdio_secrets_digest
 from app.services.agent.execution_cache.types import BuiltExecutionUnit, ExecutionMode
 from app.services.agent.execution_cache.unit_ops import (
     apply_built_unit,
@@ -45,5 +46,6 @@ __all__ = [
     "detach_wrapper_refs",
     "finalize_agent_session",
     "get_execution_cache",
+    "read_stdio_secrets_digest",
     "resolve_execution_mode",
 ]

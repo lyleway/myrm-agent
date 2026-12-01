@@ -136,6 +136,7 @@ export function applyToolEndToMessage(message: Message, data: ToolEndStreamEvent
       serverName: mcpApp.server_name ?? '',
       structuredContent: mcpApp.structured_content,
       toolName: data.tool_name,
+      credentialOwner: mcpApp.credential_owner,
     };
     message.mcpApps = [...(message.mcpApps ?? []), view];
   }

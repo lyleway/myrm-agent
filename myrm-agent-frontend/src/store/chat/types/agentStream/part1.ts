@@ -267,6 +267,8 @@ export interface ToolEndStreamEvent extends BaseAgentEvent {
     resource_uri: string;
     server_name?: string;
     structured_content?: Record<string, unknown>;
+    /** 产生该视图的会话所用凭据的归属方；资源读取需原样回传，仅归属方自己的连接才会响应。 */
+    credential_owner?: string;
   };
   result?: unknown;
   cited_memory_ids?: string[];

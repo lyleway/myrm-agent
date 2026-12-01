@@ -5,7 +5,8 @@ Resolves ``{{secret:KEY_NAME}}`` references in MCP HTTP headers from the agent's
 
 Implements the harness ``MCPAuthProvider`` protocol. The harness asks for the headers as the requests of a pooled session
 go out, so a secret that is rotated or created reaches the next request without a reconnect. A header whose secret does
-not exist is left out of the answer: the server never receives a placeholder or a half-filled value.
+not exist is left out of the answer: the server never receives a placeholder or a half-filled value. The provider names
+the agent whose secrets it reads (``credential_owner``), so the pool never lets one agent's session present another's.
 """
 
 from __future__ import annotations
@@ -46,6 +47,11 @@ class MCPSecretAuthProvider:
         self._secret_store = secret_store
         self._agent_id = agent_id
         self._missing: frozenset[tuple[str, str]] = frozenset()
+
+    @property
+    def credential_owner(self) -> str:
+        """The agent whose secrets this provider reads: the pool keeps its session apart from every other agent's."""
+        return self._agent_id
 
     async def get_auth_headers(self, server_name: str, server_url: str) -> dict[str, str]:
         """Return the headers whose ``{{secret:KEY}}`` references all resolve; the others are left out."""

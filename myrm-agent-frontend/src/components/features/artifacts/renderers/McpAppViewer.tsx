@@ -51,6 +51,10 @@ export const McpAppViewer: React.FC<McpAppViewerProps> = memo(({ view, className
           uri: view.resourceUri,
           server: view.serverName,
         });
+        // Names the owner of the session that made the view: its resource is read through that session only.
+        if (view.credentialOwner) {
+          params.set('credential_owner', view.credentialOwner);
+        }
         const resp = await fetchWithTimeout(`/integrations/mcp/resource?${params.toString()}`, {}, 15000);
         if (!resp.ok) {
           throw new Error(`HTTP ${resp.status}`);
@@ -79,7 +83,7 @@ export const McpAppViewer: React.FC<McpAppViewerProps> = memo(({ view, className
     return () => {
       cancelled = true;
     };
-  }, [view.resourceUri, view.serverName]);
+  }, [view.resourceUri, view.serverName, view.credentialOwner]);
 
   // Theme bridge: sync when host Theme Profile preset or color scheme changes
   useEffect(() => {

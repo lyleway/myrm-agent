@@ -145,6 +145,7 @@ async def execute_stream_pipeline(
         capture_built_unit,
         compute_execution_fingerprint,
         get_execution_cache,
+        read_stdio_secrets_digest,
         resolve_execution_mode,
     )
     from app.services.agent.goals.goal_registry import GoalRegistry
@@ -165,6 +166,7 @@ async def execute_stream_pipeline(
                 fingerprint = compute_execution_fingerprint(
                     agent_wrapper,
                     has_active_goal=await GoalRegistry.has_active_goal(effective_chat_id),
+                    stdio_secrets_digest=await read_stdio_secrets_digest(agent_wrapper),
                 )
 
                 async def build_unit() -> BuiltExecutionUnit:

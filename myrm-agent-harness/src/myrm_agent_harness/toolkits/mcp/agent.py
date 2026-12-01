@@ -110,6 +110,7 @@ class MCPAgent:
         execute_timeout: float,
         max_output_chars: int = 100_000,
         host_serial: bool = False,
+        credential_owner: str | None = None,
     ) -> list[BaseTool]:
         """Apply the full post-processing chain to tools bound to a live session.
 
@@ -117,6 +118,7 @@ class MCPAgent:
         one-shot enumeration path, so direct and PTC routes get identical
         filtering, schema sanitization, execution timeout, and safety metadata.
         Returns the filtered, in-place-wrapped tool list (timeout(coercion(call))).
+        *credential_owner* is the owner of the session's credentials; the app views the tools emit name it.
 
         Pipeline order:
         filter (uses original names) → prefix → description limit →
@@ -126,7 +128,7 @@ class MCPAgent:
         prefix_tool_names(tools, server_name)
         enforce_description_limits(tools)
         sanitize_tools(tools)
-        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars)
+        wrap_tools_with_timeout(tools, execute_timeout, max_output_chars, credential_owner)
         register_tool_annotations(tools, host_serial)
         return tools
 
