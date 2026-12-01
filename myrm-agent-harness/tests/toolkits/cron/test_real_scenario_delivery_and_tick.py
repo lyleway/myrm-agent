@@ -140,7 +140,10 @@ class TestSchedulerOnTick:
             id="tick-job-1",
             name="Due Job",
             job_type=JobType.AGENT,
-            schedule=Schedule(kind=ScheduleKind.CRON, expr="* * * * *"),
+            # The run books the next slot when it closes. An hourly interval puts that slot an hour out; a
+            # per-minute cron slot can land right after the run when a whole minute falls just then, and the
+            # job would be dispatched a second time inside the polling window.
+            schedule=Schedule(kind=ScheduleKind.INTERVAL, interval_ms=3_600_000),
             status=JobStatus.ACTIVE,
             prompt="run me",
             next_run_at=now - timedelta(seconds=5),
