@@ -20,7 +20,7 @@ and the listener (this test reads the socket frames).
 Formal run::
 
     ./myrm-dev test -m chrome_e2e \\
-      myrm-agent/myrm-agent-server/tests/e2e/test_voice_handoff_approval_posture_live_chrome_e2e.py
+      myrm-agent/myrm-agent-server/tests/e2e/test_voice_handoff_approval_posture_live_e2e.py
 """
 
 from __future__ import annotations
@@ -332,7 +332,11 @@ def sandbox_writable_dir() -> Iterator[Path]:
 
 @pytest.fixture(autouse=True)
 def _seal_live_http_bootstrap(_chrome_e2e_item_runtime: object | None) -> None:
-    """No page is ever opened (the test speaks HTTP and one WebSocket), so the bootstrap phase has nothing left to wait for."""
+    """No page is ever opened (the test speaks HTTP and one WebSocket), so the bootstrap phase has nothing left to wait for.
+
+    A ``*_chrome_e2e.py`` module leaves the bootstrap-to-BODY transition to the page helpers; this module owns no page, which
+    its ``_live_e2e`` name says, and seals the phase itself.
+    """
     _ = _chrome_e2e_item_runtime
     try:
         from e2e_session_runtime.lifecycle import complete_bootstrap_phase
