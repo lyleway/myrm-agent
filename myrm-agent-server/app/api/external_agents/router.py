@@ -19,6 +19,7 @@ gave in a chat are listed and taken back by ``rules_router``, mounted under ``/p
 - myrm_agent_harness.toolkits.acp.auth (POS: ACP subscription auth subsystem)
 - myrm_agent_harness.toolkits.acp.core.backend_detector::BackendDetector (POS: CLI backend detection)
 - myrm_agent_harness.toolkits.acp.drivers::all_drivers, driver_for, known_backends (POS: The contract of every known agent: its login, install, launch, transport and permission facts)
+- myrm_agent_harness.toolkits.acp.toolchains::managed_install_supported (POS: whether the managed install runs on this host)
 - app.api.external_agents._deploy_capability::require_subscription_login_capability, require_backend_allowed (POS: subscription login gate, the gate of an agent the deployment does not run)
 - app.api.external_agents._account_scope::account_env, resolve_account (POS: the account a request names)
 - app.api.external_agents.accounts_router::router (POS: named account endpoints)
@@ -90,13 +91,17 @@ async def external_agent_auth_status() -> dict[str, object]:
     The login state is what each CLI says about itself where it can say it (Claude Code keeps its login in the
     macOS Keychain, which no credential-file check sees); a CLI without a status command is judged by its file.
     An agent the deployment does not run is never started: its row says it is absent and not available, and
-    whether a login is left in its files.
+    whether a login is left in its files. Each row also says whether this host installs the agent itself
+    (``managedInstall``; a Windows host does not) and the npm command a person runs where it does not
+    (``installCommand``).
     """
     from myrm_agent_harness.toolkits.acp.auth import CredentialStore
     from myrm_agent_harness.toolkits.acp.core.backend_detector import BackendDetector
     from myrm_agent_harness.toolkits.acp.drivers import driver_for, known_backends
+    from myrm_agent_harness.toolkits.acp.toolchains import managed_install_supported
 
     capabilities = get_deployment_capabilities()
+    managed_install = managed_install_supported()
     blocked = {name for name in known_backends() if blocked_backend(name) is not None}
     detector = BackendDetector()
     detected = {b.name: b for b in await detector.detect(include_version=True, refresh=True)}
@@ -131,6 +136,8 @@ async def external_agent_auth_status() -> dict[str, object]:
                 "transport": profile.transport,
                 "subscriptionLoginAllowed": capabilities.allows_subscription_login,
                 "availableInDeployment": available,
+                "managedInstall": managed_install,
+                "installCommand": f"npm install -g {profile.npm_package}",
             }
         )
     return {"backends": backends}

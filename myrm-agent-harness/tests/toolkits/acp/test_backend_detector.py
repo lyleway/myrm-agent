@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -11,6 +12,8 @@ from myrm_agent_harness.toolkits.acp.core.backend_detector import BackendDetecto
 from myrm_agent_harness.toolkits.acp.drivers import known_backends
 
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning:unittest.mock")
+
+_NEEDS_A_SHELL = pytest.mark.skipif(sys.platform == "win32", reason="the stand-in CLI is a shell script")
 
 
 @pytest.fixture(autouse=True)
@@ -167,16 +170,19 @@ class TestGetVersion:
         path.chmod(0o755)
         return str(path)
 
+    @_NEEDS_A_SHELL
     @pytest.mark.asyncio
     async def test_extracts_version_string(self, tmp_path: Path) -> None:
         cli = self._cli(tmp_path, 'echo "claude 1.5.0"\necho "second line"\n')
         assert await BackendDetector()._get_version(cli) == "claude 1.5.0"
 
+    @_NEEDS_A_SHELL
     @pytest.mark.asyncio
     async def test_a_failing_command_has_no_version(self, tmp_path: Path) -> None:
         cli = self._cli(tmp_path, 'echo "Error: broken install"\nexit 1\n')
         assert await BackendDetector()._get_version(cli) is None
 
+    @_NEEDS_A_SHELL
     @pytest.mark.asyncio
     async def test_a_silent_command_has_no_version(self, tmp_path: Path) -> None:
         assert await BackendDetector()._get_version(self._cli(tmp_path, "exit 0\n")) is None
@@ -185,6 +191,7 @@ class TestGetVersion:
     async def test_returns_none_on_os_error(self) -> None:
         assert await BackendDetector()._get_version("/bad/path") is None
 
+    @_NEEDS_A_SHELL
     @pytest.mark.asyncio
     async def test_versions_of_several_backends_are_asked_at_once(self, tmp_path: Path) -> None:
         # A probe answers only after all three have started, so an answer can come
@@ -270,6 +277,7 @@ class TestCacheCrossConversion:
         assert again is plain
 
 
+@_NEEDS_A_SHELL
 class TestDetectWithAuth:
     @staticmethod
     def _cli(directory: Path, name: str, body: str) -> str:

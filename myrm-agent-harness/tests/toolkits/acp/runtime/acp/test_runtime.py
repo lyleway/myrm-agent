@@ -26,8 +26,9 @@ from myrm_agent_harness.toolkits.acp.runtime.acp import runtime as acp_runtime
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig, RuntimeEventType
+from tests.toolkits.acp.host_paths import absolute
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 def _make_config(**overrides: object) -> RuntimeConfig:

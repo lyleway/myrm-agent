@@ -19,8 +19,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
     create_event,
 )
+from tests.toolkits.acp.host_paths import absolute
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 def _withheld(events: list[RuntimeEvent]) -> list[object]:

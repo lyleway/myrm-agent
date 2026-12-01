@@ -95,6 +95,8 @@ export function agentRow(
     authStatus: 'not_authenticated',
     subscriptionLoginAllowed: true,
     availableInDeployment: true,
+    managedInstall: true,
+    installCommand: `npm install -g @example/${backend}`,
     ...overrides,
   };
 }

@@ -33,6 +33,11 @@ def _install_stand_in(directory: Path) -> Path:
     directory.mkdir(parents=True)
     implementation = directory / "implementation.py"
     implementation.write_text(_PRINTS_WHAT_IT_GOT, encoding="utf-8")
+    if not _POSIX:
+        # Windows finds a program by an extension of PATHEXT, so the stand-in is the batch file npm writes for a CLI.
+        shim = directory / "claude.cmd"
+        shim.write_text(f'@"{sys.executable}" "{implementation}" %*\r\n', encoding="utf-8")
+        return shim
     executable = directory / "claude"
     executable.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{implementation}" "$@"\n', encoding="utf-8")
     executable.chmod(executable.stat().st_mode | stat.S_IXUSR)

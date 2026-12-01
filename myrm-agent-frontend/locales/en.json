@@ -15224,7 +15224,12 @@
         "installSuccess": "Installed successfully",
         "installing": "Installing {backend}",
         "installingDesc": "This may take a few minutes. The installation log appears below.",
-        "installFailed": "Installation failed"
+        "installFailed": "Installation failed",
+        "manualInstallTitle": "Install {backend}",
+        "manualInstallDesc": "One-click install isn't available on this computer yet. Install it yourself with npm instead.",
+        "manualInstallStepNode": "Install Node.js, which includes npm, if you don't have it yet.",
+        "manualInstallStepRun": "Run the command above in a terminal on this computer.",
+        "manualInstallStepCheck": "Then choose Check again: this window finds the installed {backend}."
       },
       "showSystemMessages": "Show System Messages",
       "showSystemMessagesDesc": "Display AI system prompts (System Prompts) in chat",

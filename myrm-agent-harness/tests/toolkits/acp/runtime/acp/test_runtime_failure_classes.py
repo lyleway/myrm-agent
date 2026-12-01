@@ -7,10 +7,11 @@ import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.acp.runtime import AcpRuntime
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, RuntimeConfig
+from tests.toolkits.acp.host_paths import absolute
 
 
 def _runtime() -> AcpRuntime:
-    return AcpRuntime("agent", RuntimeConfig(backend_type="acp", command="agent"), workspace="/tmp/ws")
+    return AcpRuntime("agent", RuntimeConfig(backend_type="acp", command="agent"), workspace=absolute("tmp", "ws"))
 
 
 @pytest.mark.parametrize(

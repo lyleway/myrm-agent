@@ -15224,7 +15224,12 @@
         "installSuccess": "安装成功",
         "installing": "正在安装 {backend}",
         "installingDesc": "可能需要几分钟。安装日志显示在下方。",
-        "installFailed": "安装失败"
+        "installFailed": "安装失败",
+        "manualInstallTitle": "安装 {backend}",
+        "manualInstallDesc": "这台电脑暂不支持一键安装，请改用 npm 自行安装。",
+        "manualInstallStepNode": "如果还没有 Node.js（自带 npm），请先安装。",
+        "manualInstallStepRun": "在本机的终端里运行上面的命令。",
+        "manualInstallStepCheck": "完成后点击“重新检测”，这里会找到已安装的 {backend}。"
       },
       "showSystemMessages": "显示系统消息",
       "showSystemMessagesDesc": "在聊天中显示 AI 的系统提示词（System Prompts）",

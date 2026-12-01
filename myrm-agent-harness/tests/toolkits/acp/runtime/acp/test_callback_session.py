@@ -20,8 +20,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEventType,
 )
 from tests.support.windows_text_mode import emulate_windows_text_mode
+from tests.toolkits.acp.host_paths import absolute
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 
 
 def _handler() -> AcpCallbackHandler:
