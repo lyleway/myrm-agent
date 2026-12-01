@@ -11,7 +11,7 @@
 
 [OUTPUT]
 - PreparedExecution: what one execution runs and which marker nonce authenticates its output
-- BashExecutorPrepareMixin: _prepare_execution, _caller_scope, skill path rewrite
+- BashExecutorPrepareMixin: _prepare_execution (refuses a Python program behind a ``cd`` that leaves the workspace root), _caller_scope, skill path rewrite
 
 [POS]
 Code-type detection, skill staging, per-execution MCP IPC server startup, and Python execution preparation.

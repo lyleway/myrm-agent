@@ -228,6 +228,7 @@ def wrap_tools_with_timeout(
     tools: list[BaseTool],
     timeout: float,
     max_output_chars: int = 100_000,
+    credential_owner: str | None = None,
 ) -> None:
     """Wrap MCP tool execution with asyncio.timeout, normalize, and guard output size.
 
@@ -243,7 +244,9 @@ def wrap_tools_with_timeout(
     identical to a plain string for the model, and recognizable to a script
     caller that needs an error rather than a result. A lost authorization is
     not decided here: the session knows from the transport's responses that
-    its server refuses the credentials (``MCPAuthState.guard_call``).
+    its server refuses the credentials (``MCPAuthState.guard_call``). An app
+    view a tool emits names *credential_owner*, the owner of the session's
+    credentials, so its resource is read back through that session.
     """
     from myrm_agent_harness.core.security.detection.content_boundary import (
         wrap_untrusted,
@@ -263,6 +266,7 @@ def wrap_tools_with_timeout(
             _name: str = tool_name,
             _timeout: float = timeout,
             _max_chars: int = max_output_chars,
+            _owner: str | None = credential_owner,
             **kwargs: object,
         ) -> str | list[dict[str, object]]:
             try:
@@ -301,7 +305,7 @@ def wrap_tools_with_timeout(
             # ext-apps emission runs outside the call-timeout budget so a
             # slow progress sink can never turn a healthy tool call into a
             # spurious timeout.
-            await emit_mcp_app_event(raw, _name)
+            await emit_mcp_app_event(raw, _name, _owner)
             return normalized
 
         tool.coroutine = _timeout_wrapper

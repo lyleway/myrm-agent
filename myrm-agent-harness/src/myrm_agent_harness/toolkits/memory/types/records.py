@@ -4,7 +4,7 @@
 
 [OUTPUT]
 - ProfileEntry / SemanticMemory / EpisodicMemory / ConversationMemory
-- ProceduralMemory / ClaimMemory / IntegrationMemory / TaskDigestMemory
+- ProceduralMemory / ClaimMemory / TaskDigestMemory
 
 [POS]
 `memory/types/` 的具体记忆模型；字段即持久化契约。
@@ -304,40 +304,6 @@ class ClaimMemory(BaseMemory):
     freshness_days: int = Field(default=0, ge=0)
     contradiction_status: str = "none"
     confidence: float = Field(default=0.75, ge=0.0, le=1.0)
-
-
-class IntegrationMemory(BaseMemory):
-    """External service data cached as local memory for semantic retrieval.
-
-    Integration memories are populated by pulling data from third-party services
-    (Gmail, GitHub, Slack, Notion, etc.) and indexing it locally. This enables
-    cross-source semantic retrieval without live API calls.
-    """
-
-    memory_type: Literal[MemoryType.INTEGRATION] = MemoryType.INTEGRATION
-    embedding: list[float] | None = None
-    provider: str = Field(..., description="Integration source identifier (e.g. 'gmail', 'github')")
-    account_key: str = Field(default="", description="Stable account identifier within the provider")
-    account_label: str = Field(default="", description="Human-readable account label")
-    source_type: str = Field(default="", description="Object type within the provider (e.g. 'email', 'pr')")
-    external_object_id: str | None = Field(default=None, description="Provider-side unique object ID")
-    external_object_type: str | None = Field(default=None, description="Provider-side object type label")
-    title: str = Field(default="", description="Human-readable title")
-    summary: str = Field(default="", description="Compact summary for tree aggregation")
-    tags: list[str] = Field(default_factory=list)
-    observed_at: datetime | None = Field(default=None, description="When this data was originally observed")
-    confidence: float = Field(default=1.0, ge=0.0, le=1.0)
-    tree_id: str = Field(default="", description="ID of the integration tree this leaf belongs to")
-    importance: float = Field(default=0.5, ge=0.0, le=1.0)
-
-    @field_validator("observed_at", mode="before")
-    @classmethod
-    def _ensure_observed_utc(cls, v: datetime | None) -> datetime | None:
-        if v is None:
-            return None
-        if isinstance(v, datetime) and v.tzinfo is None:
-            return v.replace(tzinfo=UTC)
-        return v
 
 
 class TaskDigestMemory(BaseMemory):

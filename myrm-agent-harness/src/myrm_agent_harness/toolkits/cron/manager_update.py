@@ -15,8 +15,9 @@ Update half of the cron CRUD manager, mixed into ``CronManager``. Applies a ``Cr
 content rules and the expiry check pass; a status patch to active on a job that is not enabled is a resume
 (preconditions, failure count, last error and pause reason reset, next slot booked), any other status patch is a
 person's own decision and drops the scheduler's pause reason, and an enabled job whose schedule, cooldown or active
-window changes gets its slot booked again (a one-shot's slot moves only with its schedule). Resets an enabled monitor's
-baseline when its command, prompt or monitor type changes, persists the job and notifies the scheduler.
+window changes gets its slot booked again (a one-shot's slot moves only with its schedule), and a new schedule whose
+first slot is not before the job's expiry is refused. Resets an enabled monitor's baseline when its command, prompt or
+monitor type changes, persists the job and notifies the scheduler.
 """
 
 from __future__ import annotations
@@ -237,6 +238,8 @@ class CronUpdateMixin(CronValidationMixin):
             self._activate(job, now)
         elif job.status == JobStatus.ACTIVE and _moves_slot(job, patch):
             job.next_run_at = self._book_slot(job, now)
+        if patch.schedule is not None and job.status == JobStatus.ACTIVE:
+            self._validate_expiry_outlasts_first_run(job)
         job.updated_at = now
 
         if reset_reason:

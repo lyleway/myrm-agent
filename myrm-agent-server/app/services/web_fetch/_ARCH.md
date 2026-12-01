@@ -13,7 +13,7 @@ Omni-Config `webFetchEscalation.enabled`. Vendor httpx calls live here; harness 
 | binding.py | Core | Per agent-run ContextVar bind via `open_web_fetch_escalation_context` | ✅ |
 | providers/jina.py | Core | Jina Reader httpx provider | ✅ |
 | providers/firecrawl.py | Core | Firecrawl v2 scrape httpx provider (keyless free tier or API key, endpoint-policy gated custom api_base) | ✅ |
-| providers/endpoint_policy.py | Core | External L4 endpoint validation, metadata/userinfo/key-inheritance guard, DNS-pinned IP validation, hosted disable env | ✅ |
+| providers/endpoint_policy.py | Core | External L4 endpoint validation, metadata/userinfo/key-inheritance guard (metadata endpoints are the shared `utils.url_utils` definitions, never allowed even with confirmed isolation), DNS-pinned IP validation, hosted disable env | ✅ |
 | escalation/registry.py | Core | Build provider chain from config + searchServices inherit | ✅ |
 | escalation/session_counter.py | Core | Per chat session L4 attempt cap | ✅ |
 | escalation/_ARCH.md | Doc | Submodule index | ✅ |

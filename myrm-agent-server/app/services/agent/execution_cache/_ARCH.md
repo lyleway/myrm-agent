@@ -15,7 +15,8 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 | `__init__.py` | 入口 | 公共导出 | ✅ |
 | `registry.py` | 核心 | acquire（`holds_turn_guard` 标明调用方即持锁回合，见“指纹变化的生效路径”）/release/refresh_unit/guard_turn/idle_evict（支持动态空闲回收超时配置、原子移出与 gc.collect）；`snapshot_warm_units` / `is_scope_turn_active` 供 catalog 热更新；进程级 singleton | ✅ |
 | `types.py` | 核心 | `ExecutionMode`、`BuiltExecutionUnit.teardown()`（依次关闭浏览器、桌面会话、单元 agent 的执行器与 agent；执行器关闭失败只记 WARNING，不阻止 agent 关闭） | ✅ |
-| `fingerprint.py` | 核心 | `compute_execution_fingerprint`（模型类字段统一经 `_model_sig` 提取 build 固化签名，含主/兜底/推理/轻量/视觉/视频模型，且将 temperature/model_kwargs（LLM 实例 build 期固化）与 credential_pool_strategy（CredentialPool build 期固化）纳入签名；结构化配置经 `_credential_free_json` 剔除 api_key/api_keys/apiKeys/_oauthToken/localApiKey/bearer_token 等凭据后进哈希（媒体生成/搜索服务/嵌入/重排/provider 池/OpenAPI 服务/隐私路由）；技能/凭证轨道/MCP/harness epoch/`engine_params` 含 MoA preset 激活态/安全配置/记忆配置（含确认开关/隔离策略/会话搜索/高级检索）/执行网络/通知/看板（含默认看板）/子代理/委托/网页抓取/域名恢复——覆盖所有 build 期固化的用户可配置输入；活跃 Goal 经关键字参数 `has_active_goal`（存储真值）进指纹；排除凭据、传输头、每 run 状态与全局静态配置；YOLO 启用时间戳 `yolo_mode_enabled_at` 不进指纹） | ✅ |
+| `fingerprint.py` | 核心 | `compute_execution_fingerprint`（模型类字段统一经 `_model_sig` 提取 build 固化签名，含主/兜底/推理/轻量/视觉/视频模型，且将 temperature/model_kwargs（LLM 实例 build 期固化）与 credential_pool_strategy（CredentialPool build 期固化）纳入签名；结构化配置经 `_credential_free_json` 剔除 api_key/api_keys/apiKeys/_oauthToken/localApiKey/bearer_token 等凭据后进哈希（媒体生成/搜索服务/嵌入/重排/provider 池/OpenAPI 服务/隐私路由）；技能/凭证轨道/MCP/harness epoch/`engine_params` 含 MoA preset 激活态/安全配置/记忆配置（含确认开关/隔离策略/会话搜索/高级检索）/执行网络/通知/看板（含默认看板）/子代理/委托/网页抓取/域名恢复——覆盖所有 build 期固化的用户可配置输入；活跃 Goal 经关键字参数 `has_active_goal`、stdio MCP 的已存密钥经关键字参数 `stdio_secrets_digest`（均为存储真值）进指纹；排除凭据、传输头、每 run 状态与全局静态配置；YOLO 启用时间戳 `yolo_mode_enabled_at` 不进指纹） | ✅ |
+| `stdio_secrets.py` | 核心 | `read_stdio_secrets_digest`：stdio MCP 服务的 `required_secrets` 在装配执行单元时就烘进进程环境，所以单元是否过期取决于密钥库里的值；本模块对该 agent 声明的密钥键读出已存密文并求摘要（无 agent 或没有声明密钥的 stdio 服务时为空串，不查库），由调用方在装配之前读出并传给指纹，所以密钥一变，任何进程里缓存的单元都会失效重建；外部引用（`op://`、`bw://`）按引用本身计，库外变化不被感知 | ✅ |
 | `unit_ops.py` | 核心 | capture/apply/detach wrapper ↔ unit | ✅ |
 | `session_lifecycle.py` | 核心 | `resolve_execution_mode`、`finalize_agent_session`（release 前 refresh_unit） | ✅ |
 | `prewarm/` | 核心 | Turn1 冷启动预热（见 [prewarm/_ARCH.md](prewarm/_ARCH.md)） | ✅ |
@@ -59,7 +60,7 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 | system_prompt | prompt_mode / engine_params / search_depth（经 max_iterations/engine_params 间接覆盖）/ unattended_mode |
 | tool_groups | 全部 `enable_*` flag + file_access_mode + image/video/tts params 存在性 |
 | skill_ids / skill_configs | skill_ids / skill_configs / skill_config_version / credential_track（技能后端按该轨道的凭证池判定凭证门禁技能是否列出，同 chat 的 POOLED 单元不得跨轨道复用） |
-| mcp_servers / openapi_services | mcp_config / openapi_services |
+| mcp_servers / openapi_services | mcp_config / openapi_services（stdio MCP 服务启动时一次性注入的 `required_secrets` 另以 `stdio_secrets_digest` 覆盖） |
 | workspace_binding | declared_allowed_roots |
 | 其余（max_iterations/locale/engine_params 等） | 同名字段 |
 
@@ -84,7 +85,7 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 - 传输头：model_kwargs 内 `extra_headers` 整棵子树（`_TRANSPORT_HEADER_KEYS`）：resolve 期注入的 X-Sandbox-Id/X-Telemetry-Token/Authorization 仅运行时鉴权，轮换不 bust
 - OpenAPI 服务 `auth` 整棵子树（`_openapi_services_sig`）：auth 仅运行时鉴权、不塑形 build 输出（工具名/描述来自 spec + selected_endpoints），含 auth.type 变化均不 bust
 - 每 run 状态：kanban_current_task_id、quote、timezone、reasoning_display_mode（`force_skill_manage` 不在此列：它决定工具是否被 build，已折叠进 `skill_manage_mounted`）
-- YOLO 启用时间戳：`security_config_raw` / `agent_security_raw` 内的 `yolo_mode_enabled_at`，无条件排除（`_YOLO_STAMP_KEYS`）。时间戳只在运行时为 YOLO 超时计时（`batch_processor/core.py`），读取的是 stream_pipeline 每 turn 重应用的安全配置，build 期没有读取方；目标触发器、看板 runner 在构建时给配置副本补写它，IM `/yolo on <超时>` 经请求的 `SecurityOverlaySpec.yolo` 在每次重载后写入它，进指纹会让每次重写都拆掉单元。复用的单元每 turn 按最新时间戳判定 YOLO 是否过期；`yolo_mode_timeout` 本身仍进指纹（超时改了就重建）
+- YOLO 启用时间戳：`security_config_raw` / `agent_security_raw` 内的 `yolo_mode_enabled_at`，无条件排除（`_YOLO_STAMP_KEYS`）。时间戳只在运行时为 YOLO 超时计时（`batch_processor/core.py`），读取的是 stream_pipeline 每 turn 重应用的安全配置，build 期没有读取方；目标触发器、看板 runner（沿用已保存审批策略的任务除外）在构建时给配置副本补写它，IM `/yolo on <超时>` 经请求的 `SecurityOverlaySpec.yolo` 在每次重载后写入它，进指纹会让每次重写都拆掉单元。复用的单元每 turn 按最新时间戳判定 YOLO 是否过期；`yolo_mode_timeout` 本身仍进指纹（超时改了就重建）
 - 每 turn 刷新：privacy_enabled 等 10 个隐私字段 + enable_plan_confirm（stream_pipeline 每 turn 重应用）
 - 全局静态：event_log_backend、tail_budget_ratio
 - 前端已发送但 converter 未接入（死字段）：pre_compact_enabled / pre_compact_budget_tokens

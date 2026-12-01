@@ -3,8 +3,9 @@
 [INPUT]
 - mcp::ClientSession (POS: MCP SDK high-level session client)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
-- agent::MCPAgent (POS: MCP agent layer — shared tool post-processing)
 - auth_state::MCPAuthState (POS: whether the server refuses our credentials, fed by the transport's responses)
+- credential_owner::credential_owner_of (POS: whose credentials an auth provider presents to its server)
+- session_actor_processing::process_actor_tools (POS: the actor's tool post-processing, shared by start and refresh)
 - session_actor_types (POS: queue envelopes, error classification, notification/elicitation builders)
 - session_actor_tools (POS: runtime posture enforcement, dynamic refresh, proxy tool builder)
 
@@ -33,6 +34,8 @@ from langchain_core.tools import BaseTool
 
 from .auth_state import MCPAuthState
 from .config import sanitize_mcp_name_component
+from .credential_owner import credential_owner_of
+from .session_actor_processing import process_actor_tools
 from .session_actor_tools import (
     build_actor_client_target,
     check_actor_stdio_security_gates,
@@ -144,6 +147,11 @@ class MCPSessionActor:
     def last_activity(self) -> float:
         """Wall-clock time of the most recent tool call (for TTL accounting)."""
         return self._last_activity
+
+    @property
+    def credential_owner(self) -> str | None:
+        """Whose credentials the session presents, or ``None`` when they are shared between agents."""
+        return credential_owner_of(self._auth_provider)
 
     def request_reconnect(self) -> None:
         """Reconnect once the calls already queued are served, so the session starts again under the credentials now.
@@ -361,17 +369,7 @@ class MCPSessionActor:
         init_result: object | None = None,
     ) -> None:
         """Bind freshly enumerated tools to the live session."""
-        from .agent import MCPAgent
-
-        processed = MCPAgent.process_session_tools(
-            raw_tools,
-            self.server_name,
-            self._tool_include,
-            self._tool_exclude,
-            self._execute_timeout,
-            self._max_output_chars,
-            self._host_serial,
-        )
+        processed = process_actor_tools(self, raw_tools)
         instructions: str | None = None
         if not self._ready.is_set():
             instructions = _extract_instructions(init_result)

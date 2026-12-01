@@ -24,8 +24,11 @@ from myrm_agent_harness.core.security.redirect_hop_guard import (
 _METADATA_URLS = [
     "http://169.254.169.254/latest/meta-data/",
     "http://100.100.100.200/latest/meta-data/",
+    "http://168.63.129.16/machine/",
+    "http://[fd00:ec2::254]/latest/meta-data/",
     "http://instance-data/latest/api/token",
     "http://metadata.google.internal/computeMetadata/v1/",
+    "http://metadata.tencentyun.com/latest/meta-data/",
     "http://[::ffff:169.254.169.254]/",
 ]
 
@@ -220,7 +223,10 @@ class TestResolvedHostnames:
         assert result.matched_rule == "RESOLVES_TO_LOCAL_ADDRESS"
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("address", ["169.254.169.254", "100.100.100.200", "::ffff:169.254.169.254"])
+    @pytest.mark.parametrize(
+        "address",
+        ["169.254.169.254", "100.100.100.200", "168.63.129.16", "fd00:ec2::254", "::ffff:169.254.169.254"],
+    )
     async def test_cloud_metadata_behind_a_hostname_is_blocked_even_when_granted(self, address: str) -> None:
         result = await _resolved("http://creds.example/", address, granted="http://creds.example/")
 

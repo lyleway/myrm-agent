@@ -11,7 +11,6 @@ const getAgentConnectCapabilitiesMock = vi.hoisted(() => vi.fn());
 const revokeConnectMock = vi.hoisted(() => vi.fn());
 const runConnectDoctorMock = vi.hoisted(() => vi.fn());
 const listAgentsMock = vi.hoisted(() => vi.fn());
-const countProviderTreesMock = vi.hoisted(() => vi.fn());
 const triggerDownloadMock = vi.hoisted(() => vi.fn());
 const buildZipFromFilesMock = vi.hoisted(() => vi.fn());
 const toastErrorMock = vi.hoisted(() => vi.fn());
@@ -43,7 +42,6 @@ const TRANSLATIONS: Record<string, string> = {
   revoke: 'Revoke',
   revokeConfirm: 'Confirm revoke',
   close: 'Close',
-  clearSyncedMemory: 'clearSyncedMemory',
   agentPluginReady: 'agentPluginReady',
   pluginFile: 'pluginFile',
   download: 'Download',
@@ -90,10 +88,6 @@ vi.mock('@/services/connect', () => ({
 
 vi.mock('@/services/agent', () => ({
   listAgents: listAgentsMock,
-}));
-
-vi.mock('@/services/memory/integration', () => ({
-  countProviderTrees: countProviderTreesMock,
 }));
 
 vi.mock('@/lib/utils/fileUtils', () => ({
@@ -166,7 +160,6 @@ describe('ConnectWizardDialog bundle download', () => {
     triggerDownloadMock.mockResolvedValue(undefined);
     revokeConnectMock.mockResolvedValue(undefined);
     runConnectDoctorMock.mockResolvedValue({ healthy: true, detail: 'ok' });
-    countProviderTreesMock.mockResolvedValue(0);
   });
 
   it('renders the bundle zip download button on the plugin step', async () => {
@@ -286,8 +279,7 @@ describe('ConnectWizardDialog doctor check', () => {
       instructions: 'Add to cursor',
       config_json: { _toml_snippet: 'snippet' },
     });
-    countProviderTreesMock.mockResolvedValue(0);
-    revokeConnectMock.mockResolvedValue({ profile_id: 'cursor', revoked: true, trees_removed: 0 });
+    revokeConnectMock.mockResolvedValue({ profile_id: 'cursor', revoked: true });
   });
 
   it('renders the green doctor box when the check verifies', async () => {
@@ -457,5 +449,18 @@ describe('ConnectWizardDialog desktop tools exposure', () => {
     });
     await screen.findByText('configReady');
     expect(screen.queryByText('Desktop Automation Enabled')).not.toBeInTheDocument();
+  });
+
+  it('revokes the profile only after the confirming click', async () => {
+    await navigateToConfigStep();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    expect(revokeConnectMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm revoke' }));
+
+    await waitFor(() => {
+      expect(revokeConnectMock).toHaveBeenCalledExactlyOnceWith('cursor');
+    });
   });
 });

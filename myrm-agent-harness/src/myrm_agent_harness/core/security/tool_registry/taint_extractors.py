@@ -2,9 +2,10 @@
 
 [INPUT]
 - core.security.tool_registry.file_args::file_arg_values, strip_read_range (POS: the file-tool path arguments, one definition shared with the engine)
+- core.security.tool_registry.url_args::url_arg_values (POS: the URL arguments of the network tools, one definition shared with the engine)
 
 [OUTPUT]
-- sanitize_url_for_taint / taint_url_from_args: scheme+host+path only, never query or fragment
+- sanitize_url_for_taint / taint_url_from_args: scheme+host+path only, never credentials, query or fragment; the URLs of one call form one label
 - taint_secret_file_from_args: credential-file paths in file-tool arguments (single path or path list)
 - taint_secret_command_from_args: credential-file access inside shell command arguments
 
@@ -18,12 +19,13 @@ from __future__ import annotations
 import re
 
 from .file_args import file_arg_values, strip_read_range
+from .url_args import url_arg_values
 
 
 def sanitize_url_for_taint(url: str | None) -> str | None:
-    """Sanitize a URL to prevent leaking sensitive query parameters or hashes.
+    """Sanitize a URL to prevent leaking credentials, sensitive query parameters or hashes.
 
-    Extracts only the scheme, netloc, and path.
+    Extracts only the scheme, host, and path.
     """
     if not url:
         return None
@@ -31,18 +33,21 @@ def sanitize_url_for_taint(url: str | None) -> str | None:
         from urllib.parse import urlparse
 
         parsed = urlparse(url)
-        # Reconstruct without query (?) and fragment (#)
-        sanitized = f"{parsed.scheme}://{parsed.netloc}{parsed.path}"
-        return sanitized
+        # Reconstruct without credentials (user:pass@), query (?) and fragment (#)
+        host = parsed.netloc.rpartition("@")[2]
+        return f"{parsed.scheme}://{host}{parsed.path}"
     except Exception:
         # If parsing fails, return a generic string rather than leaking the raw input
         return "invalid_or_redacted_url"
 
 
 def taint_url_from_args(args: dict[str, object]) -> str | None:
-    """Extract and sanitize the ``url`` arg for taint labeling (non-str values dropped)."""
-    url = args.get("url")
-    return sanitize_url_for_taint(url if isinstance(url, str) else None)
+    """The sanitized URLs a call names (a navigation's ``url``, a fetch's ``urls``) as one source label, or None.
+
+    The extractor interface returns one string per call; a fetch names at most five pages, so the label stays short.
+    """
+    sources = dict.fromkeys(filter(None, map(sanitize_url_for_taint, url_arg_values(args))))
+    return ", ".join(sources) or None
 
 
 _SECRET_FILE_POSITIVE_RE = re.compile(

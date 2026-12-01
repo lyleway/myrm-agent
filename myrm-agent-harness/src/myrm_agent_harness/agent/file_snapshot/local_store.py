@@ -5,18 +5,18 @@ Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snap
 
 [INPUT]
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
-- .local_store_files::MAX_FILE_COUNT, resolve_workspace, scan_workspace, unchanged_since, changes_since, copy_back (POS: Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what changed since, the copy back)
+- .local_store_files::MAX_FILE_COUNT, resolve_workspace, scan_workspace, unchanged_since, changes_since, copy_in, copy_back (POS: Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what changed since, the copy in and back)
 
 [OUTPUT]
-LocalFileSnapshotStore: file-copy snapshot store whose copy loop and diff walk both
-skip credential paths, so a snapshot never carries secrets out of the workspace.
+LocalFileSnapshotStore: file-copy snapshot store whose scan, copy and diff walk all skip credential paths and
+symbolic links, so a snapshot never carries secrets out of the workspace and a restore never writes through a link.
 A workspace that has not changed since the latest snapshot yields that snapshot instead of a copy, a workspace
 it must not copy (missing, the filesystem root or home directory, too many files) is refused with ValueError, and the
 file work of taking, restoring, diffing, listing, reading, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
-Local filesystem-based file snapshot store. Copies the workspace excluding
-configured directories, oversized files and credential paths.
+Local filesystem-based file snapshot store. Copies the workspace excluding configured directories, oversized
+files, credential paths and whatever is no plain readable file (links, sockets, pipes).
 """
 
 from __future__ import annotations
@@ -35,9 +35,9 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .local_store_files import (
     MAX_FILE_COUNT,
-    RecordedFile,
     changes_since,
     copy_back,
+    copy_in,
     resolve_workspace,
     scan_workspace,
     unchanged_since,
@@ -132,17 +132,7 @@ class LocalFileSnapshotStore:
         files_dir = snap_dir / "files"
         files_dir.mkdir(parents=True, exist_ok=True)
         try:
-            # The manifest keeps the size, mtime and ctime the scan saw: a write after the scan then shows as a change.
-            copied: dict[str, RecordedFile] = {}
-            for rel_path, state in current.items():
-                dst = files_dir / rel_path
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    shutil.copy2(workspace / rel_path, dst)
-                except OSError as e:
-                    logger.debug("Skipping file %s: %s", rel_path, e)
-                    continue
-                copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime, ctime_ns=state.ctime_ns)
+            copied = copy_in(workspace, files_dir, current)
 
             manifest: dict[str, object] = {
                 "snapshot_id": snapshot_id,

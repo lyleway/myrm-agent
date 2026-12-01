@@ -42,6 +42,7 @@ class _Actor:
         self.last_activity = time.time()
         self.closed = False
         self.reconnect_requests = 0
+        self.credential_owner: str | None = None
         self.resource_reads: list[str] = []
 
     def is_healthy(self) -> bool:

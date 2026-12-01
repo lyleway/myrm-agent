@@ -9,7 +9,7 @@
 | `__init__.py` | 子域出口 | `HANDLERS` 注册表：`ref.type` → async 处理器，顺序与调度链一致 | — |
 | `git.py` | 核心 | `@staged` / `@diff`：读 git diff（`hardened_git_argv`），无改动时给明确占位 | ✅ |
 | `folder.py` | 核心 | `@folder:`：工作区受限路径 + 200 条上限的目录树 | ✅ |
-| `url.py` | 核心 | `@url:`：`FetchEngine` 抓取（SSRF 由引擎拦截），失败给错误片段 | ✅ |
+| `url.py` | 核心 | `@url:`：不抓取页面，片段给出网址并指向 `web_fetch_tool`（用户的网络黑名单、`net_fetch` 能力、页面文本的不可信数据边界与污点追踪都在该工具里，消息构建时读页面就绕过了它们）；智能体没有该工具时给明确的未读错误片段，缺网址报 `missing url` | ✅ |
 | `workspace_file.py` | 核心 | `@file`：路径越界/敏感文件拒绝、行区间读取、Office 文档解析、内联预算 | ✅ |
 | `stored_file.py` | 核心 | 上传/生成文件：从 `files_service` 读内容，PDF/Office 解析，二进制与超限降级 | ✅ |
 | `codebase.py` | 核心 | `@codebase`：有上限的 `os.walk` 统计（无索引），引导 Agent 用 grep/glob 工具 | ✅ |
@@ -20,4 +20,4 @@
 ## 依赖关系
 
 - 上游：`../context.py`（累加状态）、`../xml.py`（片段与预算）、`../documents.py`（文档解析）
-- 下游：harness（path security / file parsers / web fetch / wiki / conversation search）、`app.core.storage`、`app.services.chat`
+- 下游：harness（path security / file parsers / wiki / conversation search）、`app.core.storage`、`app.services.chat`

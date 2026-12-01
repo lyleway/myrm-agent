@@ -74,4 +74,4 @@
 
 - `app/api/remote_access/router.py`
 - `app/server/lifespan/` — 启动时 `get_relay_manager().restore()` 恢复中继连接；shutdown 时 `tunnel_manager.shutdown()` 与 `get_relay_manager().shutdown()`
-- `tests/remote_access/` — trust_zone / pairing / mobile_gate / auth / sessions / pairing upgrade / pairing token scope（明文与 E2EE 密封两条路径）
+- `tests/remote_access/` — trust_zone / pairing / mobile_gate / auth / sessions / pairing upgrade / pairing token scope（隧道明文、隧道密封、中继转发三条路径，应用挂的是服务器实际运行的中间件链）/ relay pairing e2e（真中继上手机从 Hub 走到接管链接；`-m e2e` 时手机一侧是 Web 端自己的手机端代码，在真实 Chromium 里走同一条路）

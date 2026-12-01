@@ -75,9 +75,6 @@ const IntegrationCatalogSection = dynamic(
     loading: () => <SettingsSkeleton />,
   },
 );
-const IntegrationMemorySection = dynamic(() => import('./sections/integration/integrations/IntegrationMemorySection'), {
-  loading: () => <SettingsSkeleton />,
-});
 const ExtensionBridgeSection = dynamic(() => import('./sections/integration/ExtensionBridgeSection'), {
   loading: () => <SettingsSkeleton />,
 });
@@ -155,7 +152,6 @@ const SECTION_COMPONENTS: Record<SettingsTab, ComponentType> = {
   openaiApi: OpenAIApiSection,
   hosting: HostingTargetsSection,
   integrationCatalog: IntegrationCatalogSection,
-  integrationMemory: IntegrationMemorySection,
   connect: ConnectSection,
   cron: CronSection,
   kanban: KanbanSection,

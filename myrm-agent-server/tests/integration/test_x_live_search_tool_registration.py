@@ -46,7 +46,6 @@ def _make_search_mixin(*, skill_ids: list[str] | None) -> object:
     mixin.image_generation_params = None
     mixin.video_generation_params = None
     mixin.tts_params = None
-    mixin.search_depth = "normal"
     mixin.model_cfg = MagicMock(model="test-model", api_key="k", base_url="http://localhost")
     mixin.skill_ids = skill_ids or []
     return mixin

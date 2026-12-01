@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from unittest.mock import AsyncMock
 
 import pytest
@@ -139,6 +140,25 @@ class TestOutboundRiskGate:
         assert msg_id is not None
         assert len(ch.sent) == 1
         assert "sk-abc123def456" not in ch.sent[0].content
+
+
+class TestOutboundRiskHitRecording:
+    @pytest.mark.asyncio
+    async def test_a_failed_hit_write_is_logged_at_warning_and_not_raised(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A lost hit record leaves a blocked message without an audit trail, so the failure must reach production logs."""
+        from unittest.mock import patch
+
+        from app.channels.core import outbound_prepare
+
+        with (
+            patch("app.platform_utils.get_session_factory", side_effect=RuntimeError("database is locked")),
+            caplog.at_level(logging.WARNING, logger=outbound_prepare.logger.name),
+        ):
+            await outbound_prepare._record_outbound_risk_hits((), make_out(content="blocked"))
+
+        [record] = [r for r in caplog.records if r.name == outbound_prepare.logger.name]
+        assert record.levelno == logging.WARNING
+        assert record.exc_info is not None
 
 
 class TestCpEgressDispatch:

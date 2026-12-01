@@ -221,8 +221,25 @@ describe('stream handlers write through the live store', () => {
       ]);
 
       expect(message.mcpApps).toEqual([
-        { resourceUri: 'ui://chart', serverName: 'charts', structuredContent: undefined, toolName: 'mcp_chart_tool' },
+        {
+          resourceUri: 'ui://chart',
+          serverName: 'charts',
+          structuredContent: undefined,
+          toolName: 'mcp_chart_tool',
+          credentialOwner: undefined,
+        },
       ]);
+    });
+
+    it('keeps the credential owner an MCP app view names, so its resource is read through the same session', async () => {
+      const message = await streamTurn([
+        stepEvent('mcp_chart_tool', 'call-1'),
+        toolEnd('mcp_chart_tool', {
+          mcp_app: { resource_uri: 'ui://chart', server_name: 'charts', credential_owner: 'agent-1' },
+        }),
+      ]);
+
+      expect(message.mcpApps?.[0]?.credentialOwner).toBe('agent-1');
     });
   });
 

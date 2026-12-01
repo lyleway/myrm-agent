@@ -134,7 +134,7 @@ glob_tool / grep_tool 登记在 CORE 层，Turn1 与 file 工具一并 bind。�
 
 | # | 工具名 | Token (tiktoken) | 来源文件 | 说明 |
 |---|--------|------------------:|----------|------|
-| 47 | cron_manage_tool | 1,312 | `harness/toolkits/cron/cron_agent_tools.py` | 定时任务管理；蓝图目录经 `action=blueprints` 按需拉取，不占 Turn1 描述 |
+| 47 | cron_manage_tool | 1,315 | `harness/toolkits/cron/cron_agent_tools.py` | 定时任务管理；蓝图目录经 `action=blueprints` 按需拉取，不占 Turn1 描述 |
 
 ### 4.10 Wiki 知识库工具（有 Wiki 目录时加载）
 
@@ -259,7 +259,7 @@ Token 明细（tiktoken o200k_base）：
 | 子模式 | Turn1 eager 工具 | 说明 |
 |--------|------------------|------|
 | normal | web_search + web_fetch + file_read（只读，spill 与 `_uploaded/`；不挂载记忆工具） | max_tool_calls=8 |
-| deep | 同上 + SufficiencyConfig 增强搜索 | prompt 追加 `<deep_search_mode>`（搜索 → 筛选 1-3 个高价值来源用 web_fetch 深读 → 回答）；max_tool_calls=20 |
+| deep | 同上 | prompt 追加 `<deep_search_mode>`（搜索 → 筛选 1-3 个高价值来源用 web_fetch 深读 → 回答）；max_tool_calls=20 |
 
 **不含**：bash、file_write/file_edit/glob/grep、memory 工具（记忆只经 `<user_memory_context>` 注入，`RecallMode.CONTEXT`）、browser（browser 仅 Agent profile `browser` 开关 opt-in）、kanban、wiki、planning、子 Agent 委托。
 
@@ -312,11 +312,11 @@ Token 明细（tiktoken o200k_base）：
 | System Prompt 层 | **1,946** |
 | CORE 工具层 | **1,536** |
 | HIGH_PRIORITY 工具层 | **2,452** |
-| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,499（**粗估**：§四 各行描述值求和，EXTENDED 36 个 ~5,905 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它计量） |
+| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,502（**粗估**：§四 各行描述值求和，EXTENDED 36 个 ~5,908 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它计量） |
 | schema wrapper 包装 | **3,510** (54 工具 × 65) |
 | 动态注入 | ~1,200 |
 | 消息格式 | ~500 |
-| **tiktoken 小计** | **~17,640（粗估）** |
+| **tiktoken 小计** | **~17,643（粗估）** |
 
 > 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind，EXTENDED / EXTERNAL 行为 §四 各行描述值求和，仅作量级参考：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
@@ -331,7 +331,7 @@ Token 明细（tiktoken o200k_base）：
 [HIGH_PRIORITY: web_search + memory_* + skill_select (~2,452 tok)]
   ↑ web_search 优先；memory 组紧随；skill_select 承接；GUI 可关
 
-[EXTENDED: 可选工具 (~0~5,905+ tok)]
+[EXTENDED: 可选工具 (~0~5,908+ tok)]
   ↑ 按需变化，不影响 CORE/HIGH_PRIORITY 前缀
 
 [System Prompt: messages[0] 1,173 (ZH·full)]

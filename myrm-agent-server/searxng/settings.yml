@@ -2,7 +2,8 @@
 use_default_settings: true
 server:
   # base_url is defined in the SEARXNG_BASE_URL environment variable, see .env and docker-compose.yml
-  secret_key: "2b014394a3778e5e382693f9a9c76a3c9b8cdb34f9b3f5598fca94792c862fc5"  # change this!
+  # secret_key is absent on purpose: docker-compose.yaml hands every container start its own SEARXNG_SECRET, so no
+  # install shares a key and none is committed here.
   limiter: false  # rate limit the number of request on the instance, block some bots
   image_proxy: true
 

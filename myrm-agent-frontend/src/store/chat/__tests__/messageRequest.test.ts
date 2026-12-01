@@ -1,12 +1,10 @@
 /**
  * The envelope of a turn's request: the reply locale, the effective agent id, a typed archive restore, the
- * one-turn capability telemetry, the transport the turn is answered on and the build of the turn that an
- * approval resume repeats.
+ * one-turn capability telemetry and the transport the turn is answered on.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createAISearchStream } from '@/services/chat';
 import { DEFAULT_PERSONAL_SETTINGS } from '@/services/config/types';
-import { recallAgentTurnBuild } from '@/store/chat/agentTurnBuild';
 import type { AgentConfig } from '@/store/chat/types';
 import { createMessageRequest, resolveEffectiveAgentId, type ChatActionsState } from '@/store/chat/messageRequest';
 import useConfigStore from '@/store/useConfigStore';
@@ -306,93 +304,5 @@ describe('messageRequest - turn transport contract', () => {
     const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
     expect(requestBody).toMatchObject({ message_id: 'msg-transport', action_mode: 'agent' });
     expect(requestBody).not.toHaveProperty('multiplexed');
-  });
-});
-
-describe('messageRequest - build of a turn kept for its approval resume', () => {
-  const makeState = (overrides: Record<string, unknown>) =>
-    ({
-      actionMode: 'agent',
-      agentConfig: null,
-      abortController: new AbortController(),
-      loading: false,
-      loadingOlder: false,
-      messages: [],
-      compactedSummary: null,
-      compactedBeforeId: null,
-      workspaceDir: null,
-      files: [],
-      visionFrames: [],
-      hideAttachList: false,
-      hasUsedImagesInCurrentChat: false,
-      mentionReferences: [],
-      clearMentionReferences: vi.fn(),
-      removeMentionReferencesByTypes: vi.fn(),
-      isGoalMode: false,
-      currentSessionMessageId: null,
-      messageAppeared: false,
-      isMessagesLoaded: true,
-      hasMoreMessages: false,
-      nextCursor: null,
-      notFound: false,
-      loadError: false,
-      newChatCreated: false,
-      currentBuiltinTools: [],
-      ...overrides,
-    }) as unknown as ChatActionsState;
-
-  it('keeps everything that builds the run of an agent turn, and nothing that belongs to its message', async () => {
-    const createAISearchStreamMock = createAISearchStream as ReturnType<typeof vi.fn>;
-    createAISearchStreamMock.mockClear();
-    createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
-
-    await createMessageRequest(
-      'open the page',
-      'msg-agent-turn',
-      makeState({
-        chatId: 'chat-agent-turn',
-        currentBuiltinTools: ['browser'],
-        isGoalMode: true,
-        goalBudgetTokens: null,
-        goalBudgetUsd: null,
-        goalMaxTimeSeconds: null,
-        goalMaxTurns: null,
-        goalProtectedPaths: null,
-        goalLoopOnPause: false,
-        goalConvergenceWindow: null,
-        goalAcceptanceCriteria: null,
-        goalConstraints: null,
-      }),
-      null,
-      undefined,
-      [{ type: 'archive_restore', restoreArg: '.context/chat-agent-turn/compacted/result.txt:1-5' }],
-    );
-
-    const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
-    const kept = recallAgentTurnBuild('chat-agent-turn');
-    expect(kept).toMatchObject({
-      chat_id: 'chat-agent-turn',
-      action_mode: 'agent',
-      agent_id: requestBody.agent_id,
-      agent_config: requestBody.agent_config,
-    });
-    expect(kept?.agent_config?.enabled_builtin_tools).toEqual(['browser']);
-    const dropped = Object.keys(requestBody).filter((field) => !(field in (kept ?? {})));
-    expect(dropped.sort()).toEqual(['archive_restore_actions', 'goal', 'message_id', 'query', 'timestamp']);
-  });
-
-  it('keeps no build for a turn outside agent mode', async () => {
-    const createAISearchStreamMock = createAISearchStream as ReturnType<typeof vi.fn>;
-    createAISearchStreamMock.mockClear();
-    createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
-
-    await createMessageRequest(
-      'quick answer',
-      'msg-fast-turn',
-      makeState({ chatId: 'chat-fast-turn', actionMode: 'fast', currentBuiltinTools: ['browser'] }),
-      null,
-    );
-
-    expect(recallAgentTurnBuild('chat-fast-turn')).toBeUndefined();
   });
 });

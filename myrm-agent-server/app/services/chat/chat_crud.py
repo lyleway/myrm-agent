@@ -281,8 +281,12 @@ class _ChatCrudMixin(_ChatServiceBase):
 
     @staticmethod
     async def update_chat_title(chat_id: str, title: str) -> ChatDTO | None:
-        """更新聊天标题"""
-        async with UnitOfWork() as uow:
+        """Save a chat title, taking the write lock first.
+
+        Its two callers (the web client's auto-save and the IM title generator) do not retry, so a write lost to
+        a writer that commits after this unit's read would leave the chat untitled.
+        """
+        async with UnitOfWork(write=True) as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id)
             if not chat:
                 return None

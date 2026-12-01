@@ -190,6 +190,7 @@ class CronManager(CronQueryMixin, CronUpdateMixin, CronValidationMixin):
             logger.error("Cron job config validation failed: %s", e)
             raise ValueError(f"Config validation failed: {e}") from e
 
+        self._validate_expiry_outlasts_first_run(job)
         job = await self._store.save_job(job)
         self._scheduler.notify_change()
         logger.warning("Cron job created: %s (%s)", name, job.id)

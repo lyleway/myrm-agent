@@ -28,6 +28,13 @@ class _Provider:
         return {}
 
 
+class _OwnedProvider(_Provider):
+    """A provider whose credentials belong to one principal, as the one reading an agent's secrets does."""
+
+    def __init__(self, owner: str) -> None:
+        self.credential_owner = owner
+
+
 async def _handler_a(*_args: object) -> None:
     return None
 
@@ -144,6 +151,29 @@ class TestWhatTheKeyDistinguishes:
 
     def test_an_http_server_ignores_the_launch_command_it_does_not_use(self) -> None:
         assert _key(_HTTP) == _key({**_HTTP, "command": "npx", "args": ["server"]})
+
+
+class TestTheOwnerOfAProvidersCredentials:
+    """Whose credentials a provider presents is part of what the session is, besides whether it has a provider."""
+
+    @staticmethod
+    def _key_with(provider: object) -> str:
+        return _key({**_HTTP, "auth_provider": provider})
+
+    def test_providers_of_different_owners_get_different_keys(self) -> None:
+        assert self._key_with(_OwnedProvider("alice")) != self._key_with(_OwnedProvider("bob"))
+
+    def test_providers_of_one_owner_share_a_key_whichever_objects_they_are(self) -> None:
+        assert self._key_with(_OwnedProvider("alice")) == self._key_with(_OwnedProvider("alice"))
+
+    def test_a_provider_with_an_owner_and_one_without_get_different_keys(self) -> None:
+        assert self._key_with(_OwnedProvider("alice")) != self._key_with(_Provider())
+
+    def test_providers_without_an_owner_share_a_key(self) -> None:
+        assert self._key_with(_Provider()) == self._key_with(_Provider())
+
+    def test_an_empty_owner_is_no_owner(self) -> None:
+        assert self._key_with(_OwnedProvider("")) == self._key_with(_Provider())
 
 
 class TestTheKeyAsAName:

@@ -17,6 +17,7 @@ from cdp_chat.resume_turn_contract import (
 )
 from cdp_chat.support import (
     fetch_browser_takeover_resume_ids,
+    fetch_chat_messages,
     get_e2e_api_url,
     wait_chat_messages_done,
     wait_e2e_backend_ready,
@@ -27,8 +28,9 @@ from e2e_core.dev_ports import shared_ui_base
 from e2e_core.resource_ledger import E2EResourceLedger
 from e2e_session_runtime.heartbeat import heartbeat_once
 
-from e2e_live_flows._flow_base import FlowLogger
+from e2e_live_flows._flow_base import FlowLogger, part_of
 from e2e_live_flows.browser_takeover_live_api import (
+    assert_resume_ran_on_the_interrupted_unit,
     cancel_chat_via_api,
     log_resume_reply_diagnostic,
     reset_hitl_runtime_via_api,
@@ -138,18 +140,19 @@ async def run_browser_takeover_live_flow(
             await chat.ensure_e2e_api_base_binding()
         _p(f"send_message attempt={attempt}")
         send_result = await chat.send_message(last_prompt, last_prompt)
+        started, submit = (
+            part_of(send_result, "started"),
+            part_of(send_result, "submit"),
+        )
         chat_id_hint = (
             str(
-                send_result.get("started", {}).get("chatId")
-                or send_result.get("submit", {}).get("chatId")
-                or chat_id_hint
-                or ""
+                started.get("chatId") or submit.get("chatId") or chat_id_hint or ""
             ).strip()
             or None
         )
         if not chat_id_hint:
             chat_id_hint = str((await chat.bridge_chat_id()) or "").strip() or None
-        submit_mode = str(send_result.get("submit", {}).get("mode") or "")
+        submit_mode = str(submit.get("mode") or "")
         _p(f"send_message sealed chatId={chat_id_hint} submitMode={submit_mode}")
         if submit_mode != "sendTurnSealed":
             raise RuntimeError(
@@ -235,7 +238,7 @@ async def run_browser_takeover_live_flow(
         banner.get("hasExtensionTitle") is True or banner.get("storePending") is True
     ), f"Expected extension banner: {banner}"
 
-    pre_done_diag: dict[str, object] | str = await chat.evaluate(
+    pre_done_diag: object = await chat.evaluate(
         """(() => {
           const bridge = window.__MYRM_E2E_CHAT__;
           const snap = bridge?.getBrowserTakeoverSnapshot?.() ?? {};
@@ -385,6 +388,10 @@ async def run_browser_takeover_live_flow(
         f"for chat {resume_chat_id}; ui_ack={ui_ack}"
     )
 
+    stored = await asyncio.to_thread(
+        fetch_chat_messages, resume_chat_id, api_url=api_base
+    )
+    assert_resume_ran_on_the_interrupted_unit(stored, resume_chat_id)
     chat_id = resume_chat_id
     _p(f"PASSED chat_id={chat_id}")
     assert chat_user_message_count(chat_id, api_url=api_base) >= 1

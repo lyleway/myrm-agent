@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-Settings「Integration」下的第三方集成目录：Catalog 浏览与连接、集成记忆。
+Settings「Integration」下的第三方集成目录：Catalog 浏览与连接。
 
 ## 文件清单
 
@@ -24,7 +24,6 @@ Settings「Integration」下的第三方集成目录：Catalog 浏览与连接�
 | `deploymentGuard.ts`                 | 连接前部署模式守卫：在 cloud/sandbox 下阻断 local-only 条目（含无 probeUrl 兜底）                                                                                                                                                                                     |
 | `deploymentGuard.test.ts`            | 部署守卫单测：覆盖 cloud_not_supported 在 sandbox/local-only 下的阻断决策                                                                                                                                                                                             |
 | `IntegrationConnectDialog.test.tsx`  | Dialog 行为级单测：覆盖无 probeUrl 兜底阻断、probe `shouldBlockConnect=true` 阻断、`reasonCode` 文案分流，以及 `recommendedMode` 三分支动作闭环（`start_local_editor_mcp` / `verify_local_network_and_editor` 重试后自动续接连接，`local_or_tauri` 打开本地部署指引） |
-| `IntegrationMemorySection.tsx`       | 集成相关记忆设置                                                                                                                                                                                                                                                      |
 | `catalog-types.ts`                   | Catalog 类型定义（条目、凭证字段，以及 `mcpConfig` 的连接模板类型视图）                                                                                                                                                                                               |
 | `catalog-icons.tsx`                  | Catalog 内联矢量图标（搜索、外链、勾选）                                                                                                                                                                                                                              |
 | `service-icons.tsx`                  | 服务品牌图标                                                                                                                                                                                                                                                          |

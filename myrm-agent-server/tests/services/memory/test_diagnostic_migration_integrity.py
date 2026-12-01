@@ -75,7 +75,7 @@ async def test_statement_skipped_as_already_in_place_is_not_drift(ledger: AsyncS
 
 
 async def test_baselined_row_is_not_compared(ledger: AsyncSession) -> None:
-    await _record(ledger, "baselined:" + _checksum("a statement this build no longer carries"))
+    await _record(ledger, "baselined:" + _checksum("a statement this build does not carry"))
 
     check = await inspect_migration_integrity(ledger)
 

@@ -4,7 +4,6 @@ import { useTranslations } from 'next-intl';
 import { IconAlertCircle } from '@/components/features/icons/PremiumIcons';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import { Button } from '@/components/primitives/button';
-import { Checkbox } from '@/components/primitives/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -19,7 +18,6 @@ import type { CredentialsSectionState } from './useCredentialsSection';
 
 type CredentialsDialogsProps = Pick<
   CredentialsSectionState,
-  | 'clearSyncedMemory'
   | 'closeConnectModal'
   | 'connectModalTarget'
   | 'deleteTarget'
@@ -35,9 +33,7 @@ type CredentialsDialogsProps = Pick<
   | 'handleGoogleWorkspaceConnect'
   | 'handleSaveVaultCredential'
   | 'handleXaiOAuthConnect'
-  | 'providerTreeCount'
   | 'scopeInput'
-  | 'setClearSyncedMemory'
   | 'setDeleteTarget'
   | 'setDeleteVaultTarget'
   | 'setDisconnectConfirmTarget'
@@ -62,7 +58,6 @@ type CredentialsDialogsProps = Pick<
 >;
 
 export function CredentialsDialogs({
-  clearSyncedMemory,
   closeConnectModal,
   connectModalTarget,
   deleteTarget,
@@ -78,9 +73,7 @@ export function CredentialsDialogs({
   handleGoogleWorkspaceConnect,
   handleSaveVaultCredential,
   handleXaiOAuthConnect,
-  providerTreeCount,
   scopeInput,
-  setClearSyncedMemory,
   setDeleteTarget,
   setDeleteVaultTarget,
   setDisconnectConfirmTarget,
@@ -229,7 +222,6 @@ export function CredentialsDialogs({
           onOpenChange={(open) => {
             if (!open) {
               setDisconnectConfirmTarget(null);
-              setClearSyncedMemory(false);
             }
           }}
         >
@@ -243,30 +235,8 @@ export function CredentialsDialogs({
               </DialogDescription>
             </DialogHeader>
 
-            {providerTreeCount > 0 && (
-              <div className="flex items-start gap-3 py-2">
-                <Checkbox
-                  id="clear-synced-memory"
-                  checked={clearSyncedMemory}
-                  onCheckedChange={(checked) => setClearSyncedMemory(checked === true)}
-                />
-                <label
-                  htmlFor="clear-synced-memory"
-                  className="text-sm leading-relaxed cursor-pointer text-muted-foreground"
-                >
-                  {t('clearSyncedMemory', { count: providerTreeCount })}
-                </label>
-              </div>
-            )}
-
             <DialogFooter>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setDisconnectConfirmTarget(null);
-                  setClearSyncedMemory(false);
-                }}
-              >
+              <Button variant="outline" onClick={() => setDisconnectConfirmTarget(null)}>
                 {t('deleteCancel')}
               </Button>
               <Button variant="destructive" onClick={() => void handleDisconnectOauth()}>

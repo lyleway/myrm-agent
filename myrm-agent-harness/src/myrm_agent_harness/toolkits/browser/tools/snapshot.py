@@ -70,7 +70,7 @@ def create_snapshot_tool(session: BrowserSession) -> BaseTool:
         max_depth: int | None = Field(
             default=None,
             description="Limit ARIA tree depth (e.g. max_depth=3 for deep e-commerce/feed pages). "
-            "None = unlimited depth.",
+            "Omit for unlimited depth.",
         )
 
     @tool("browser_snapshot_tool", args_schema=SnapshotInput)

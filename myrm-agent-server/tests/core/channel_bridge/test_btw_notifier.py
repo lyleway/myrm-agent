@@ -127,7 +127,7 @@ class TestBtwTaskNotifier:
 
         get_chat.assert_not_awaited()
         resolve.assert_not_awaited()
-        assert mock_gateway.bus.send_now.call_args[0][0].components is None
+        assert mock_gateway.bus.send_now.call_args[0][0].components == ()
 
     @pytest.mark.asyncio
     async def test_deliver_adds_no_handoff_button_when_the_source_chat_is_gone(self) -> None:
@@ -147,7 +147,7 @@ class TestBtwTaskNotifier:
 
         resolve.assert_not_awaited()
         mock_gateway.bus.send_now.assert_awaited_once()
-        assert mock_gateway.bus.send_now.call_args[0][0].components is None
+        assert mock_gateway.bus.send_now.call_args[0][0].components == ()
 
     @pytest.mark.asyncio
     async def test_deliver_swallows_undeliverable_channel(self) -> None:

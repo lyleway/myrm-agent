@@ -1,9 +1,11 @@
-"""The cron REST API refuses an expiry that has already passed, on create and on edit.
+"""The cron REST API refuses an expiry that has already passed or comes before the first run, on create and on edit.
 
 [INPUT] The jobs router over a real CronManager and an in-memory store (the scheduler is never started).
 [OUTPUT] Create and update answer 400 naming ``expires_at`` for a passed expiry and store nothing; a future expiry, no
 expiry and clearing the expiry pass; a stored job whose expiry has passed stays editable through its other fields, also
-by a form that sends the stored expiry back, and takes only a future expiry or none for the expiry itself.
+by a form that sends the stored expiry back, and takes only a future expiry or none for the expiry itself. An expiry that is
+not later than the first run answers 400 naming the first run, on create and for an edit that sets a new schedule, and an
+edit that moves only the expiry is judged against now.
 [POS] tests/api/cron/test_cron_expiry_rule.py
 """
 
@@ -95,7 +97,7 @@ def test_a_passed_expiry_is_refused_on_create_and_nothing_is_stored(api: Api) ->
     assert api.stored_count() == 0
 
 
-@pytest.mark.parametrize("fields", [{}, {"expires_at": None}, {"expires_at": _ahead(hours=1)}], ids=["absent", "null", "ahead"])
+@pytest.mark.parametrize("fields", [{}, {"expires_at": None}, {"expires_at": _ahead(days=1)}], ids=["absent", "null", "ahead"])
 def test_a_job_is_created_without_an_expiry_or_with_a_future_one(api: Api, fields: dict[str, object]) -> None:
     created = api.create(**fields)
 
@@ -118,6 +120,42 @@ def test_an_edit_sets_a_future_expiry_or_clears_it(api: Api) -> None:
 
     assert api.client.patch(f"/cron/{job_id}", json={"expires_at": _ahead(days=30)}).status_code == 200
     assert api.client.patch(f"/cron/{job_id}", json={"expires_at": None}).json()["expires_at"] is None
+
+
+def test_an_expiry_before_the_first_run_is_refused_on_create_and_nothing_is_stored(api: Api) -> None:
+    response = api.client.post(
+        "/cron",
+        json={
+            "name": "job",
+            "job_type": "agent",
+            "prompt": "check",
+            "schedule": _EVERY_HOUR,
+            "expires_at": _ahead(minutes=30),
+        },
+    )
+
+    assert response.status_code == 400
+    assert "expires_at" in response.json()["detail"] and "first run" in response.json()["detail"]
+    assert api.stored_count() == 0
+
+
+def test_a_new_schedule_that_first_runs_after_the_expiry_is_refused_and_leaves_the_job_as_it_was(api: Api) -> None:
+    job_id = api.create(expires_at=_ahead(days=1))["id"]
+    before = api.get(job_id)
+
+    response = api.client.patch(f"/cron/{job_id}", json={"schedule": {"kind": "interval", "interval_ms": 3 * 24 * 3_600_000}})
+
+    assert response.status_code == 400
+    assert "first run" in response.json()["detail"]
+    assert api.get(job_id) == before
+
+
+def test_an_edit_that_moves_only_the_expiry_is_judged_against_now_not_the_next_run(api: Api) -> None:
+    job_id = api.create()["id"]
+
+    response = api.client.patch(f"/cron/{job_id}", json={"expires_at": _ahead(minutes=30)})
+
+    assert response.status_code == 200
 
 
 class TestAStoredJobWhoseExpiryHasPassed:

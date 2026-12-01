@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, cast
 from sqlalchemy import delete, select
 from sqlalchemy.engine import CursorResult
 
+from app.database.factory import acquire_write_lock
 from app.database.models import ConfigAuditLog, UserConfig
 from app.platform_utils import get_session_factory
 from app.schemas.config import ConfigChange, ConfigKey, ConfigRecord, ConfigSyncResponse
@@ -283,6 +284,9 @@ class ConfigService:
 
         session_factory = get_session_factory()
         async with session_factory() as session:
+            # Taken before the read: a writer committing between the select and the first write would abort the save with
+            # "database is locked", which busy_timeout does not cover, and /config/sync would answer 500.
+            await acquire_write_lock(session)
             result = await session.execute(select(UserConfig).where(UserConfig.config_key == config_key))
             existing = result.scalar_one_or_none()
 

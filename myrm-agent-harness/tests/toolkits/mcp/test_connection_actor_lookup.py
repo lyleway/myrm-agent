@@ -34,6 +34,7 @@ class _Actor:
     def __init__(self, name: str) -> None:
         self.server_name = name
         self.reconnect_requests = 0
+        self.credential_owner: str | None = None
 
     def request_reconnect(self) -> None:
         self.reconnect_requests += 1

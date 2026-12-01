@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from '@/hooks/shared/useToast';
 import { useXaiDeviceLogin } from '@/hooks/shared/useXaiDeviceLogin';
-import { countProviderTrees } from '@/services/memory/integration';
 import {
   disconnectGoogleWorkspaceOAuth,
   fetchGoogleWorkspaceOAuthConfig,
@@ -32,8 +31,6 @@ export function useCredentialsOAuth() {
   const [isOauthLoading, setIsOauthLoading] = useState(false);
   const [connectModalTarget, setConnectModalTarget] = useState<OauthIntegration | null>(null);
   const [disconnectConfirmTarget, setDisconnectConfirmTarget] = useState<OauthIntegration | null>(null);
-  const [clearSyncedMemory, setClearSyncedMemory] = useState(false);
-  const [providerTreeCount, setProviderTreeCount] = useState(0);
 
   const [tokenInput, setTokenInput] = useState('');
   const [userIdInput, setUserIdInput] = useState('');
@@ -125,26 +122,24 @@ export function useCredentialsOAuth() {
     }
 
     try {
-      const params = clearSyncedMemory ? '?clear_synced_memory=true' : '';
       if (disconnectConfirmTarget.oauthFlow === 'google_workspace') {
         await disconnectGoogleWorkspaceOAuth();
       } else if (disconnectConfirmTarget.oauthFlow === 'xai_device_code') {
         await disconnectProviderOAuth('xai');
         disconnectProviderSubscription('xai');
       } else {
-        await apiRequest(`/integrations/oauth/${disconnectConfirmTarget.id}${params}`, {
+        await apiRequest(`/integrations/oauth/${disconnectConfirmTarget.id}`, {
           method: 'DELETE',
         });
       }
       toast({ title: t('disconnectSuccess', { name: disconnectConfirmTarget.name }) });
       setDisconnectConfirmTarget(null);
-      setClearSyncedMemory(false);
       fetchOauthCreds();
     } catch (error) {
       console.error('Failed to disconnect:', error);
       toast({ title: t('disconnectError', { name: disconnectConfirmTarget.name }), variant: 'destructive' });
     }
-  }, [clearSyncedMemory, disconnectConfirmTarget, fetchOauthCreds, t]);
+  }, [disconnectConfirmTarget, fetchOauthCreds, t]);
 
   const handleGoogleWorkspaceConnect = useCallback(
     async (tier: 'readonly' | 'write' = 'readonly') => {
@@ -247,16 +242,6 @@ export function useCredentialsOAuth() {
     }
   }, []);
 
-  const prepareDisconnect = useCallback(async (plat: OauthIntegration) => {
-    setDisconnectConfirmTarget(plat);
-    try {
-      const count = await countProviderTrees(plat.id);
-      setProviderTreeCount(count);
-    } catch {
-      setProviderTreeCount(0);
-    }
-  }, []);
-
   const closeConnectModal = useCallback(() => {
     if (googlePollRef.current) {
       clearInterval(googlePollRef.current);
@@ -270,7 +255,6 @@ export function useCredentialsOAuth() {
   }, [cancelXaiLogin]);
 
   return {
-    clearSyncedMemory,
     closeConnectModal,
     connectModalTarget,
     disconnectConfirmTarget,
@@ -285,10 +269,7 @@ export function useCredentialsOAuth() {
     isOauthLoading,
     oauthCreds,
     openConnectModal,
-    prepareDisconnect,
-    providerTreeCount,
     scopeInput,
-    setClearSyncedMemory,
     setDisconnectConfirmTarget,
     setScopeInput,
     setTokenInput,

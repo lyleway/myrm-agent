@@ -120,9 +120,7 @@ class TestSpawnBackground:
     async def test_spawn_sets_metadata(self, handler, mock_kanban_svc) -> None:
         msg = _make_msg(channel="telegram", chat_id="tg_chat", user_id="tg_user")
 
-        mock_task = _mock_kanban_task(task_id="meta001")
-        mock_task.metadata = {}
-        mock_kanban_svc.add_task = AsyncMock(return_value=mock_task)
+        mock_kanban_svc.add_task = AsyncMock(return_value=_mock_kanban_task(task_id="meta001"))
         mock_kanban_svc.store.list_tasks = AsyncMock(return_value=[])
 
         with patch("app.services.kanban.KanbanService") as mock_cls:
@@ -130,11 +128,12 @@ class TestSpawnBackground:
             with patch.object(handler, "_count_running", new_callable=AsyncMock, return_value=0):
                 await handler.spawn_background(msg, "research task")
 
-        assert mock_task.metadata["background_source"] == "btw"
-        assert mock_task.metadata["channel"] == "telegram"
-        assert mock_task.metadata["chat_id"] == "tg_chat"
-        assert mock_task.metadata["user_id"] == "tg_user"
-        mock_kanban_svc.store.save_task.assert_called_once_with(mock_task)
+        metadata = mock_kanban_svc.add_task.await_args.kwargs["metadata_patch"]
+        assert metadata["background_source"] == "btw"
+        assert metadata["channel"] == "telegram"
+        assert metadata["chat_id"] == "tg_chat"
+        assert metadata["user_id"] == "tg_user"
+        mock_kanban_svc.store.save_task.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_spawn_voice_sets_source_chat_and_agent(self, handler, mock_kanban_svc) -> None:
@@ -144,9 +143,7 @@ class TestSpawnBackground:
 
         msg = _make_msg(channel="realtime_voice", chat_id="web-chat-1", user_id="u1")
 
-        mock_task = _mock_kanban_task(task_id="voice001")
-        mock_task.metadata = {}
-        mock_kanban_svc.add_task = AsyncMock(return_value=mock_task)
+        mock_kanban_svc.add_task = AsyncMock(return_value=_mock_kanban_task(task_id="voice001"))
         mock_kanban_svc.store.list_tasks = AsyncMock(return_value=[])
 
         with patch("app.services.kanban.KanbanService") as mock_cls:
@@ -159,10 +156,11 @@ class TestSpawnBackground:
                     agent_id="agent-custom",
                 )
 
-        assert mock_task.metadata["background_source"] == BACKGROUND_SOURCE_VOICE
-        assert mock_task.metadata[KANBAN_SOURCE_CHAT_METADATA_KEY] == "web-chat-1"
         mock_kanban_svc.add_task.assert_awaited_once()
-        assert mock_kanban_svc.add_task.await_args.kwargs.get("agent_id") == "agent-custom"
+        kwargs = mock_kanban_svc.add_task.await_args.kwargs
+        assert kwargs["metadata_patch"]["background_source"] == BACKGROUND_SOURCE_VOICE
+        assert kwargs["metadata_patch"][KANBAN_SOURCE_CHAT_METADATA_KEY] == "web-chat-1"
+        assert kwargs.get("agent_id") == "agent-custom"
 
 
 class TestCancelBackground:

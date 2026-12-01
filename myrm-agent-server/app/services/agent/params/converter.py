@@ -12,8 +12,8 @@
 Agent request parameter conversion layer. Orchestrates the conversion stages in a fixed order —
 model plan, routing, config sources, agent profile, model finalization, query enrichment, tool
 surface — then assembles `GeneralAgentParams`. Fast mode (`action_mode='fast'`) overrides builtin
-tools to an empty profile plus forced web search; deep search uses web_fetch + sufficiency, not
-browser eager bind.
+tools to an empty profile plus forced web search; deep search reads sources in full with web_fetch, not
+a browser eager bind.
 """
 
 from __future__ import annotations
@@ -161,7 +161,9 @@ async def convert_to_general_agent_params(
 
     privacy_params = resolve_privacy_params(ps_dict, _requested_privacy_params(request))
 
-    enriched = await enrich_query(request, context, plan.model_cfg)
+    # One decision feeds both the tool bind and the @url fragment, so the message never points at a tool the agent lacks.
+    web_fetch_enabled = resolve_enable_web_fetch(profile.agent_security_raw)
+    enriched = await enrich_query(request, context, plan.model_cfg, web_fetch_enabled=web_fetch_enabled)
     final_query = enriched.query
 
     from app.core.channel_bridge.learn_handler import learn_authoring_prompt_text
@@ -220,7 +222,7 @@ async def convert_to_general_agent_params(
         enable_web_search=surface.enable_web_search,
         web_search_profile_enabled="web_search" in profile.enabled_builtin_tools,
         search_is_user_configured=sources.search_is_user_configured,
-        enable_web_fetch=resolve_enable_web_fetch(profile.agent_security_raw),
+        enable_web_fetch=web_fetch_enabled,
         **surface.tool_flags,
         browser_source=profile.browser_source,
         dialog_policy=profile.dialog_policy,

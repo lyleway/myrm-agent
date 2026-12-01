@@ -1,61 +1,46 @@
 """[INPUT]
-- myrm_agent_harness.toolkits.web_fetch.engine::FetchEngine (POS: layered crawl engine)
-- ..context::MentionContext (POS: per-turn accumulation state)
-- ..xml (POS: XML fragment and inline budget primitives)
+- ..context::MentionContext (POS: per-turn accumulation state, including whether the agent can fetch pages)
+- ..xml (POS: XML fragment primitives)
 
 [OUTPUT]
-- _fetch_url_content: SSRF-guarded URL fetch
 - url_part: @url handler
 
 [POS]
-URL @ references. Fetch failures are reported as an explicit error fragment instead of a silent
-drop, so the model knows the page was not read.
+URL @ references. The page is never fetched while the user message is built: that fetch would sit outside everything
+that guards web_fetch_tool (the user's network blocklist, the net_fetch capability, the untrusted-data boundary around
+page text, taint tracking) and would put page text into the user's own turn. The fragment hands the model the URL and
+points it at that tool; an agent without the tool gets an explicit error fragment, so a page nobody read is never taken
+for read.
 """
 
 from __future__ import annotations
 
-import logging
-
 from ...models import MentionReferenceRequest
 from ..context import MentionContext
-from ..xml import _MENTION_MAX_TOTAL_BYTES, _format_size, _xml_error, _xml_metadata, _xml_part
-
-logger = logging.getLogger(__name__)
-
-
-async def _fetch_url_content(url: str) -> str:
-    """Fetch URL content using FetchEngine.
-
-    Returns empty string on error or if URL is blocked by SSRF protection.
-    """
-    try:
-        from myrm_agent_harness.toolkits.web_fetch.engine import FetchEngine
-
-        engine = FetchEngine()
-        doc = await engine.crawl(url)
-        if doc and doc.page_content:
-            return doc.page_content.strip()
-    except Exception as e:
-        logger.warning("Failed to fetch URL %s: %s", url, e)
-    return ""
+from ..xml import _xml_error, _xml_metadata
 
 
 async def url_part(ref: MentionReferenceRequest, ctx: MentionContext) -> None:
     url = ref.url or ref.path or ""
+    if not url:
+        ctx.parts.append(_xml_error(ref.label or "@url", "missing url"))
+        return
     display_path = ref.label or f"@url:{url}"
-    url_content = await _fetch_url_content(url)
-    if url_content:
-        url_bytes = len(url_content.encode("utf-8"))
-        if ctx.total_bytes + url_bytes <= _MENTION_MAX_TOTAL_BYTES:
-            ctx.parts.append(_xml_part(display_path, "url", url_content))
-            ctx.total_bytes += url_bytes
-        else:
-            ctx.parts.append(
-                _xml_metadata(
-                    display_path,
-                    "url",
-                    f"Content too large ({_format_size(url_bytes)})",
-                )
+    if not ctx.web_fetch_enabled:
+        ctx.parts.append(
+            _xml_error(
+                display_path,
+                f"web_fetch_tool is disabled for this agent, so {url} was not read. "
+                "Tell the user it was not read; do not answer as if you had read it.",
             )
-    else:
-        ctx.parts.append(_xml_error(display_path, "failed to fetch URL"))
+        )
+        return
+    ctx.parts.append(
+        _xml_metadata(
+            display_path,
+            "url",
+            f"The user referenced this URL: {url}\n"
+            "The page itself is not included in this message. "
+            "Read it with web_fetch_tool before answering anything that depends on it.",
+        )
+    )

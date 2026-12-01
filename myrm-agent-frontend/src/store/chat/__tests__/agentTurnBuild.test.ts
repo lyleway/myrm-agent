@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recallAgentTurnBuild, rememberAgentTurnBuild } from '../agentTurnBuild';
+import { recallAgentTurnBuild, rememberAgentTurnBuild, resumeWithTurnBuild } from '../agentTurnBuild';
 
 type TurnBody = Parameters<typeof rememberAgentTurnBuild>[0];
 
@@ -101,6 +101,61 @@ describe('agentTurnBuild', () => {
 
   it('knows no build for a chat this tab sent no turn for', () => {
     expect(recallAgentTurnBuild('chat-never-sent')).toBeUndefined();
+  });
+
+  describe('a resume that goes through the chat stream', () => {
+    const liveResume = (chatId: string, extra: Record<string, unknown> = {}): TurnBody =>
+      buildTurn(chatId, {
+        query: '',
+        timestamp: 2,
+        resume_value: { action: 'completed', message: '' },
+        agent_id: 'agent-bound-after-the-turn',
+        enable_memory: false,
+        mcp_cfg: [],
+        agent_config: { skill_ids: [], enabled_builtin_tools: ['web_search'] },
+        ...extra,
+      });
+
+    it('is sent with the build of the interrupted turn and the fields of the resume itself', () => {
+      rememberAgentTurnBuild(buildTurn('chat-resume'));
+
+      expect(resumeWithTurnBuild(liveResume('chat-resume'))).toEqual({
+        query: '',
+        message_id: 'message-1',
+        timestamp: 2,
+        resume_value: { action: 'completed', message: '' },
+        chat_id: 'chat-resume',
+        action_mode: 'agent',
+        timezone: 'Asia/Shanghai',
+        agent_id: 'builtin-general',
+        locale: 'en',
+        enable_memory: true,
+        mcp_cfg: [{ name: 'files' }],
+        agent_config: { skill_ids: [], enabled_builtin_tools: ['browser'] },
+      });
+    });
+
+    it('carries no build field that the interrupted turn was not sent with', () => {
+      rememberAgentTurnBuild(buildTurn('chat-resume-extra'));
+
+      const resumed = resumeWithTurnBuild(liveResume('chat-resume-extra', { security_preset: 'yolo' }));
+
+      expect(resumed).not.toHaveProperty('security_preset');
+    });
+
+    it('keeps the request of a chat without a kept build as it was built', () => {
+      const live = liveResume('chat-resume-unknown');
+
+      expect(resumeWithTurnBuild(live)).toBe(live);
+    });
+
+    it('hands over a copy, so that the request changing later cannot change the kept build', () => {
+      rememberAgentTurnBuild(buildTurn('chat-resume-copy'));
+
+      resumeWithTurnBuild(liveResume('chat-resume-copy')).agent_config?.enabled_builtin_tools.push('web_search');
+
+      expect(recallAgentTurnBuild('chat-resume-copy')?.agent_config?.enabled_builtin_tools).toEqual(['browser']);
+    });
   });
 
   it('lets the chats that have not sent a turn for long go, and keeps the active ones', () => {

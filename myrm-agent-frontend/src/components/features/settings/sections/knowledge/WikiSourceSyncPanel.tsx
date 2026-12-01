@@ -83,7 +83,6 @@ export default function WikiSourceSyncPanel({ onGoToIntegrations }: WikiSourceSy
           zotero_base_url: status.config.zotero_base_url,
           auto_compile: status.config.auto_compile,
           max_items_per_run: status.config.max_items_per_run,
-          mirror_integrations_to_wiki: status.config.mirror_integrations_to_wiki,
         },
         agentScopeId,
       );
@@ -334,19 +333,6 @@ export default function WikiSourceSyncPanel({ onGoToIntegrations }: WikiSourceSy
             checked={status.config.auto_compile}
             onCheckedChange={(checked) =>
               setStatus((prev) => (prev ? { ...prev, config: { ...prev.config, auto_compile: checked } } : prev))
-            }
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <Label htmlFor="wiki-mirror-integrations">{t('mirrorIntegrations')}</Label>
-          <Switch
-            id="wiki-mirror-integrations"
-            checked={status.config.mirror_integrations_to_wiki}
-            onCheckedChange={(checked) =>
-              setStatus((prev) =>
-                prev ? { ...prev, config: { ...prev.config, mirror_integrations_to_wiki: checked } } : prev,
-              )
             }
           />
         </div>

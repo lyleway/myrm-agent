@@ -5,12 +5,12 @@
 
 [OUTPUT]
 - extract_title: Text of the first <title> element
-- strip_script_and_style: The page without its <script> and <style> blocks
+- strip_script_and_style: The page (text or bytes) without its <script> and <style> blocks
 - body_content: The text between the opening <body> tag and the last </body>
 
 [POS]
-Text scans behind the anti-bot checks and the page title. A fetched page is untrusted, so each scan visits every
-character a bounded number of times. The equivalent single regexes (``<title[^>]*>(.*?)</title>``,
+Text scans behind the anti-bot checks, the page title and the fetcher's size cut. A fetched page is untrusted, so each
+scan visits every character a bounded number of times. The equivalent single regexes (``<title[^>]*>(.*?)</title>``,
 ``<script\\b[\\s\\S]*?</script>``) rescan the rest of the page for every opener that is never closed, which turns a
 crafted page into minutes of CPU time.
 """
@@ -18,13 +18,23 @@ crafted page into minutes of CPU time.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 _TITLE_OPEN = re.compile(r"<title", re.IGNORECASE)
 _TITLE_CLOSE = re.compile(r"</title>", re.IGNORECASE)
 _BODY_OPEN = re.compile(r"<body\b", re.IGNORECASE)
 _BODY_CLOSE = re.compile(r"</body>", re.IGNORECASE)
-_SCRIPT_BLOCK = (re.compile(r"<script\b", re.IGNORECASE), re.compile(r"</script>", re.IGNORECASE))
-_STYLE_BLOCK = (re.compile(r"<style\b", re.IGNORECASE), re.compile(r"</style>", re.IGNORECASE))
+
+# One opener pattern covers comments and both raw-text elements, so the scan meets them in document order. A ``<script>``
+# named inside a style comment, or a ``<style>`` inside a script string, is text there, not a tag; scanning one element
+# type at a time would take it for an opener and cut the real content up to the next closer.
+_OPENER = re.compile(r"<!--|<(script|style)(?=[\s/>])", re.IGNORECASE)
+_CLOSERS = {"script": re.compile(r"</script\s*>", re.IGNORECASE), "style": re.compile(r"</style\s*>", re.IGNORECASE)}
+_OPENER_BYTES = re.compile(rb"<!--|<(script|style)(?=[\s/>])", re.IGNORECASE)
+_CLOSERS_BYTES = {
+    b"script": re.compile(rb"</script\s*>", re.IGNORECASE),
+    b"style": re.compile(rb"</style\s*>", re.IGNORECASE),
+}
 
 
 def extract_title(html: str) -> str | None:
@@ -54,20 +64,52 @@ def body_content(html: str) -> str | None:
 
 
 def strip_script_and_style(html: str) -> str:
-    """Remove every ``<script>...</script>`` block, then every ``<style>...</style>`` block."""
-    return _strip_blocks(_strip_blocks(html, _SCRIPT_BLOCK), _STYLE_BLOCK)
+    """Remove every ``<script>...</script>`` and ``<style>...</style>`` block; comments are left as they are."""
+    return _strip(html, _OPENER, _CLOSERS, "-->")
 
 
-def _strip_blocks(html: str, block: tuple[re.Pattern[str], re.Pattern[str]]) -> str:
-    """Remove every block that runs from an opener to the next closer; an opener without a closer is kept."""
-    opener, closer = block
-    parts: list[str] = []
-    pos = 0
-    while (start := opener.search(html, pos)) is not None:
-        end = closer.search(html, start.end())
+def strip_script_and_style_bytes(body: bytes) -> bytes:
+    """``strip_script_and_style`` for an undecoded page: the markers are ASCII in every charset a page is served in."""
+    return _strip(body, _OPENER_BYTES, _CLOSERS_BYTES, b"-->")
+
+
+def _strip[S: (str, bytes)](
+    html: S,
+    opener: re.Pattern[S],
+    closers: Mapping[S, re.Pattern[S]],
+    comment_end: S,
+) -> S:
+    """Walk the openers front to back; an opener without a closer is kept, and the scan never goes back."""
+    parts: list[S] = []
+    kept_from = scan_from = 0
+    # A closer absent after one opener is absent after every later one, so each kind is searched for at most once.
+    unclosed: set[S | None] = set()
+    while (start := opener.search(html, scan_from)) is not None:
+        element = start.group(1)
+        key = None if element is None else element.lower()
+        end = None if key in unclosed else _closing_of(html, start.end(), key, closers, comment_end)
         if end is None:
-            break
-        parts.append(html[pos : start.start()])
-        pos = end.end()
-    parts.append(html[pos:])
-    return "".join(parts)
+            unclosed.add(key)
+            scan_from = start.end()
+            continue
+        scan_from = end
+        if key is not None:
+            parts.append(html[kept_from : start.start()])
+            kept_from = end
+    parts.append(html[kept_from:])
+    return html[:0].join(parts)
+
+
+def _closing_of[S: (str, bytes)](
+    html: S,
+    after: int,
+    key: S | None,
+    closers: Mapping[S, re.Pattern[S]],
+    comment_end: S,
+) -> int | None:
+    """Where the comment or element opened before ``after`` ends, or None when it never does."""
+    if key is None:
+        found = html.find(comment_end, after)
+        return None if found < 0 else found + len(comment_end)
+    closing = closers[key].search(html, after)
+    return None if closing is None else closing.end()

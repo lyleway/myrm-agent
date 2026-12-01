@@ -5,7 +5,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { CheckCircle2, Copy, Download, FileJson, Link2, Package, RefreshCw, Unlink, Zap } from 'lucide-react';
 
 import { Button } from '@/components/primitives/button';
-import { Checkbox } from '@/components/primitives/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/primitives/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/primitives/select';
 import { Switch } from '@/components/primitives/switch';
@@ -23,7 +22,6 @@ import {
   runConnectDoctor,
 } from '@/services/connect';
 import { listAgents, type AgentListItem } from '@/services/agent';
-import { countProviderTrees } from '@/services/memory/integration';
 import {
   getFileExtension,
   getMimeType,
@@ -74,6 +72,8 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
   const [doctorRunning, setDoctorRunning] = useState(false);
   const [exposeDesktop, setExposeDesktop] = useState(false);
   const [canExposeDesktop, setCanExposeDesktop] = useState(false);
+  const [downloadingBundle, setDownloadingBundle] = useState(false);
+  const [revokeConfirming, setRevokeConfirming] = useState(false);
 
   const loadProfiles = useCallback(async () => {
     try {
@@ -147,7 +147,6 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
     setCopiedFile(false);
     setDoctorResult(null);
     setRevokeConfirming(false);
-    setClearSyncedMemory(false);
     setDownloadingBundle(false);
     setExposeDesktop(false);
     void loadAgents();
@@ -238,8 +237,6 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
     }
   }, [pluginResult, selectedFile]);
 
-  const [downloadingBundle, setDownloadingBundle] = useState(false);
-
   const handleDownloadPluginBundle = useCallback(async () => {
     if (!pluginResult || downloadingBundle) {
       return;
@@ -294,10 +291,6 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
     }
   }, [selectedProfile]);
 
-  const [revokeConfirming, setRevokeConfirming] = useState(false);
-  const [clearSyncedMemory, setClearSyncedMemory] = useState(false);
-  const [providerTreeCount, setProviderTreeCount] = useState(0);
-
   const handleRevokePlugin = useCallback(async () => {
     if (!revokeConfirming) {
       setRevokeConfirming(true);
@@ -321,15 +314,11 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
     }
     if (!revokeConfirming) {
       setRevokeConfirming(true);
-      countProviderTrees(selectedProfile)
-        .then((count) => setProviderTreeCount(count))
-        .catch(() => setProviderTreeCount(0));
       return;
     }
     setRevokeConfirming(false);
     try {
-      await revokeConnect(selectedProfile, clearSyncedMemory);
-      setClearSyncedMemory(false);
+      await revokeConnect(selectedProfile);
       setStep('select');
       setConfigResult(null);
       setDoctorResult(null);
@@ -337,7 +326,7 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
     } catch {
       // Error handled globally
     }
-  }, [selectedProfile, revokeConfirming, clearSyncedMemory, loadProfiles]);
+  }, [selectedProfile, revokeConfirming, loadProfiles]);
 
   return (
     <Dialog open={open} onOpenChange={handleOpen}>
@@ -515,22 +504,6 @@ export function ConnectWizardDialog({ open, onOpenChange }: ConnectWizardDialogP
                 {revokeConfirming ? t('revokeConfirm') : t('revoke')}
               </Button>
             </div>
-
-            {revokeConfirming && providerTreeCount > 0 && (
-              <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
-                <Checkbox
-                  id="revoke-clear-memory"
-                  checked={clearSyncedMemory}
-                  onCheckedChange={(checked) => setClearSyncedMemory(checked === true)}
-                />
-                <label
-                  htmlFor="revoke-clear-memory"
-                  className="text-xs leading-relaxed cursor-pointer text-muted-foreground"
-                >
-                  {t('clearSyncedMemory', { count: providerTreeCount })}
-                </label>
-              </div>
-            )}
 
             {doctorResult !== null && (
               <div

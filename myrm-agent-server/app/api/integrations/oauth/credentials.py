@@ -6,16 +6,14 @@ app.database.models::UserConfig (POS: 用户配置 ORM 模型)
 app.services.agent.oauth_refresher::is_refresh_rejected (POS: 进程内刷新失败记忆的只读查询)
 app.services.agent.oauth_token_policy::is_renewable (POS: 凭证能否自行续期的纯函数)
 app.services.config.encryption::get_encryption_service (POS: AES-256-GCM 加密服务单例)
-app.services.memory.imports.integration_memory::get_integration_memory_service (POS: 集成记忆服务单例)
 
 [OUTPUT]
 OAuth credential CRUD endpoints: GET /oauth, POST /oauth/{issuer}, DELETE /oauth/{issuer}
 GET /oauth 的每项带 renewable（访问令牌可自行续期，expires_at 不限定连接寿命）与 needs_reauth
 （供应商已永久拒绝 refresh token，只能重新登录）；两者只读内存与已存凭证，不发起网络请求。
-DELETE 支持 clear_synced_memory 参数，断开时可选清除该 provider 已同步的记忆数据。
 
 [POS]
-OAuth 凭证管理 API。提供个人 SaaS 集成凭证的加密存储、查询和撤销，支持断开时可选清除同步数据。
+OAuth 凭证管理 API。提供个人 SaaS 集成凭证的加密存储、查询和撤销。
 """
 
 from __future__ import annotations
@@ -92,33 +90,15 @@ async def list_oauth_credentials(
 @router.delete("/{issuer}")
 async def delete_oauth_credential_endpoint(
     issuer: str,
-    clear_synced_memory: bool = False,
     db: AsyncSession = Depends(get_db),
-) -> dict[str, object]:
-    """Disauthorize / delete OAuth credential for a platform.
-
-    Args:
-        clear_synced_memory: If True, also removes all integration memory trees
-                            synced from this provider.
-    """
+) -> dict[str, str]:
+    """Disauthorize / delete OAuth credential for a platform."""
     deleted = await remove_oauth_credential(db, issuer)
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Integration '{issuer}' is not connected")
 
-    trees_removed = 0
-    if clear_synced_memory:
-        from app.services.memory.imports.integration_memory import get_integration_memory_service
-
-        svc = await get_integration_memory_service()
-        if svc:
-            trees_removed = await svc.remove_trees_by_provider(issuer)
-
-    logger.info("Deleted OAuth integration for '%s' (trees_removed=%d)", issuer, trees_removed)
-    return {
-        "status": "success",
-        "message": f"Successfully deleted integration '{issuer}'",
-        "trees_removed": trees_removed,
-    }
+    logger.info("Deleted OAuth integration for '%s'", issuer)
+    return {"status": "success", "message": f"Successfully deleted integration '{issuer}'"}
 
 
 @router.post("/{issuer}")

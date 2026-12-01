@@ -218,7 +218,7 @@ export function autonomyLimit(type: ExternalAgentType, command: string, known: K
   return transport === 'app_server' ? 'sandbox' : 'none';
 }
 
-/** Coerce a stored mode to one on offer; a name of an older vocabulary falls back to `safe` (fail-closed). */
+/** Coerce a stored mode to one on offer; any other name falls back to `safe` (fail-closed). */
 export function normalizePermissionMode(mode: string): ExternalAgentPermissionMode {
   return mode === 'allow_all' ? 'allow_all' : 'safe';
 }

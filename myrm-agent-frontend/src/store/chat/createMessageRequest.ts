@@ -5,7 +5,7 @@
  * ./mentionReferences (POS: Mention reference rules)
  * ./requestInstructions (POS: The client's share of user_instructions)
  * ./agentConfigRequest (POS: The agent_config request field, shared with approval resume)
- * ./agentTurnBuild (POS: The build part of an agent turn's request, kept for the approval resume of the turn)
+ * ./agentTurnBuild (POS: The build part of an agent turn's request, kept for the resume of the turn and repeated by it)
  *
  * [OUTPUT]
  * resolveEffectiveAgentId: Resolve the agent identity used for chat memory bindings.
@@ -38,7 +38,7 @@ import { getCurrentTimestamp } from '@/lib/utils/timeUtils';
 import { normalizeMCPServiceConfigs } from '@/lib/utils/mcp-config';
 import { consumeMigrationReadinessAnchorForAgent, peekMigrationBoundProjectId } from '@/lib/migrationChatHandoff';
 import { buildAgentConfigRequest } from './agentConfigRequest';
-import { rememberAgentTurnBuild } from './agentTurnBuild';
+import { rememberAgentTurnBuild, resumeWithTurnBuild } from './agentTurnBuild';
 import type { ChatActionsState } from './chatActions';
 import { consentsToShareChat } from './externalHistoryConsent';
 import { buildMentionPayload } from './mentionReferences';
@@ -345,8 +345,10 @@ export const createMessageRequest = async (
     quoteState.clearQuote();
   }
 
-  rememberAgentTurnBuild(requestBody);
+  // A resume answers the interrupted turn: it is sent with that turn's build, not with the chat state of now.
+  const sentBody = resumeValue === undefined ? requestBody : resumeWithTurnBuild(requestBody);
+  rememberAgentTurnBuild(sentBody);
 
-  const response = await createAISearchStream(requestBody, abortController || undefined);
+  const response = await createAISearchStream(sentBody, abortController || undefined);
   return response;
 };

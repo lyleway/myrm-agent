@@ -6,8 +6,9 @@
 - tests.support.oversized_paste (POS: text sized from the limit that parks it)
 
 [OUTPUT]
-- Pins that the stage announces @-mentioned agents in a copy of the query, reports the references it skipped, parks an
-  oversized query and keeps the turn alive when a step that may fail (upload sync, agent lookup, sweep) does
+- Pins that the stage announces @-mentioned agents in a copy of the query, reports the references it skipped, tells an
+  @url reference whether the turn's agent can fetch it, parks an oversized query and keeps the turn alive when a step
+  that may fail (upload sync, agent lookup, sweep) does
 
 [POS]
 `enrich_query` is the one place where server-side blocks reach the model as part of the user message. A failing step
@@ -143,6 +144,30 @@ class TestReferencesAndUploads:
         assert [(result["type"], result["outcome"]) for result in enriched.archive_restore_results] == [
             ("archive_restore_result", "restored")
         ]
+
+
+class TestUrlReferences:
+    @staticmethod
+    def _request() -> AgentRequest:
+        reference = MentionReferenceRequest(type="url", url="https://example.com/a", label="@url:https://example.com/a")
+        return _request(query="summarize it", mention_references=[reference])
+
+    async def test_the_reference_points_the_model_at_the_fetch_tool_by_default(self, tmp_path: Path) -> None:
+        enriched = await enrich_query(self._request(), ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert enriched.query.startswith("summarize it")
+        assert "https://example.com/a" in enriched.query
+        assert "Read it with web_fetch_tool" in enriched.query
+
+    async def test_the_reference_says_the_page_was_not_read_when_the_agent_cannot_fetch(self, tmp_path: Path) -> None:
+        enriched = await enrich_query(
+            self._request(), ChatContext(chat_workspace_dir=str(tmp_path)), None, web_fetch_enabled=False
+        )
+
+        assert isinstance(enriched.query, str)
+        assert "https://example.com/a was not read" in enriched.query
+        assert "Read it with web_fetch_tool" not in enriched.query
 
 
 class TestParkedQuery:

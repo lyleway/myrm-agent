@@ -78,7 +78,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 - poll_url: HTTP URL to periodically fetch for change detection.
 - poll_json_path: JSONPath to extract value from polling response.
 - poll_interval_seconds: Polling interval in seconds (minimum 60, default 300).
-- webhook_url: Optional URL receiving the run result as a JSON POST. Feishu/Lark hooks work; hooks needing a "text" field (e.g. Slack) do not.
+- webhook_url: Optional URL receiving the run result as a JSON POST. Feishu/Lark and WeCom hooks work; hooks needing a "text" field (e.g. Slack) do not.
 - failure_webhook_url: Optional webhook URL dedicated for failure alerting.
 - required_capabilities: Comma-separated required capabilities (e.g. "web_search_tool,net_fetch").
 - tools_allowed: Comma-separated tool IDs allowed during task execution (e.g. "web_search,memory").
@@ -139,7 +139,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 - poll_url：定时轮询拉取变更的 HTTP URL。
 - poll_json_path：轮询响应字段提取 JSONPath。
 - poll_interval_seconds：轮询间隔秒数（最小 60 秒，默认 300 秒）。
-- webhook_url：以 JSON POST 接收运行结果的地址。飞书/Lark 机器人可用；Slack 等要求 "text" 字段的地址不可用，不要填入。
+- webhook_url：以 JSON POST 接收运行结果的地址。飞书/Lark 与企业微信机器人可用；Slack 等要求 "text" 字段的地址不可用，不要填入。
 - failure_webhook_url：仅接收失败告警的专用 Webhook 地址。
 - required_capabilities：任务执行所需的系统能力（逗号分隔，如 "web_search_tool,net_fetch"）。
 - tools_allowed：任务执行期间挂载的工具列表（逗号分隔，如 "web_search,memory"）。

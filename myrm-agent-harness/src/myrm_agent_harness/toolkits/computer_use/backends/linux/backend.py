@@ -78,7 +78,7 @@ class LinuxBackend:
     def __init__(self, display_num: int | None = None) -> None:
         self._screen_info: ScreenInfo | None = None
         self._display_num = display_num if display_num is not None else _parse_display_num()
-        self._text_input = X11TextInput(self._run_cmd, self._run_input)
+        self._text_input = X11TextInput(self._run_cmd, self._run_input, self._start_cmd)
 
     def _subprocess_env(self) -> dict[str, str] | None:
         """Environment that selects this backend's display; None inherits the process environment."""
@@ -135,6 +135,36 @@ class LinuxBackend:
         if code != 0 or _UNKNOWN_KEY_MARKER in stderr:
             detail = f": {stderr.strip()}" if stderr.strip() else ""
             raise RuntimeError(f"{cmd.split()[0]} failed (exit {code}){detail}")
+
+    async def _start_cmd(self, cmd: str, stdin: str) -> asyncio.subprocess.Process:
+        """Start a command that keeps running, without a shell: `stdin` is written and closed, stderr stays piped.
+
+        The caller owns the process and must stop it. A command that exits before reading its input is reported
+        through its exit status, not through the closed pipe.
+        """
+        argv = shlex.split(cmd)
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.PIPE,
+                env=self._subprocess_env(),
+            )
+        except FileNotFoundError as exc:
+            raise RuntimeError(f"{argv[0]}: command not found") from exc
+        assert proc.stdin is not None  # PIPE above
+        try:
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                proc.stdin.write(stdin.encode("utf-8"))
+                await proc.stdin.drain()
+            proc.stdin.close()
+        except BaseException:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+            raise
+        return proc
 
     async def resolve_window_target(self, app_name: str, window_index: int = 0) -> tuple[int, int, int, int] | None:
         """Window targeting is unsupported here: no window can be resolved."""

@@ -162,8 +162,8 @@ CLAIMS = (
         "webhook_receives_the_result_without_a_text_field",
         promise.webhook_receives_the_result_without_a_text_field,
         both=("webhook_url",),
-        en=('Feishu/Lark hooks work; hooks needing a "text" field (e.g. Slack) do not',),
-        zh=('飞书/Lark 机器人可用；Slack 等要求 "text" 字段的地址不可用',),
+        en=('Feishu/Lark and WeCom hooks work; hooks needing a "text" field (e.g. Slack) do not',),
+        zh=('飞书/Lark 与企业微信机器人可用；Slack 等要求 "text" 字段的地址不可用',),
     ),
 )
 

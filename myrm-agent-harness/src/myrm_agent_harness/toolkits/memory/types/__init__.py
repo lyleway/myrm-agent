@@ -41,7 +41,6 @@ from .records import (
     ClaimMemory,
     ConversationMemory,
     EpisodicMemory,
-    IntegrationMemory,
     PreferenceType,
     ProceduralMemory,
     ProfileEntry,
@@ -50,9 +49,7 @@ from .records import (
 )
 from .search import HitSource, MemorySearchResult, PendingRecord, PendingStatus, RecallDebugTrace
 
-AnyMemory = (
-    SemanticMemory | EpisodicMemory | ConversationMemory | ProceduralMemory | IntegrationMemory | TaskDigestMemory
-)
+AnyMemory = SemanticMemory | EpisodicMemory | ConversationMemory | ProceduralMemory | TaskDigestMemory
 
 # Forward references are resolved here so every subclass sees the complete model set.
 BaseMemory.model_rebuild()
@@ -60,7 +57,6 @@ SemanticMemory.model_rebuild()
 EpisodicMemory.model_rebuild()
 ProceduralMemory.model_rebuild()
 ClaimMemory.model_rebuild()
-IntegrationMemory.model_rebuild()
 TaskDigestMemory.model_rebuild()
 
 __all__ = [
@@ -77,7 +73,6 @@ __all__ = [
     "EvaporationState",
     "EvidenceReference",
     "HitSource",
-    "IntegrationMemory",
     "MemoryLifecycle",
     "MemoryMutationRef",
     "MemoryMutationResult",

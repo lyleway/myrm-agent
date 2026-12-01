@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-`@/services/memory` 分片实现：记忆 CRUD 核心、Memory Guardian、归档、Personal Brain Command Center、偏好、Shared Context、健康探测、Integration Memory。`memory.ts`（根）为 facade re-export。
+`@/services/memory` 分片实现：记忆 CRUD 核心、Memory Guardian、归档、Personal Brain Command Center、偏好、Shared Context、健康探测。`memory.ts`（根）为 facade re-export。
 
 ## 文件清单
 
@@ -19,7 +19,6 @@
 | `preferences.ts`          | Memory preference facet：生命周期 DTO 与列表 API；偏好雷达客户端——`getPreferenceRadarState` 静默读取，`tunePreferenceRadar` 微调/锁定/重置（`reset_to_neutral`），请求与响应都是与服务端 `app/schemas/memory/radar.py` 一致的扁平字段（服务端拒绝未知字段；线上格式由 `src/services/__tests__/preferenceRadar.test.ts` 钉住） |
 | `sharedContexts.ts`       | Shared Context：状态/提案 DTO、目标绑定、CRUD                                                                                                                                                                                                                                                    |
 | `health.ts`               | Shared Context 记忆依赖健康探测                                                                                                                                                                                                                                                                  |
-| `integration.ts`          | Integration Memory：sync / browse / status                                                                                                                                                                                                                                                       |
 | `cognitiveClock.ts`       | 嵌套多频认知时钟客户端：时钟调度状态查询、用户活跃通知上报与 T1 会话防抖手动提炼触发                                                                                                                                                                                                             |
 | `reindex.ts`              | 更换嵌入模型后的孤儿记忆迁移客户端：估算（`GET /memory/reindex/estimate`）、202 启动（`POST /memory/reindex`，同一嵌入模型已有进行中则加入同一轮，另一模型的进行中为 409）与进度/结果轮询（`GET /memory/reindex/status`）；全部 `silent`，错误由 `useRetrievalStore` 归一成界面状态              |
 

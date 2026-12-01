@@ -10,7 +10,7 @@
 | `common.py` | 辅助 | `_TranscriptEntry`、logger 与全部语音常量（句末正则、transcript 上限、Supervisor 超时、中英文提示文案、打断 TTL） | ✅ |
 | `bridge.py` | 核心 | `@dataclass VoiceAgentBridge(TurnMixin, StreamMixin, ParamsMixin, TtsMixin)`：会话状态字段（ws、config、agent/chat id、锁、取消令牌、transcript、TTS 事件） | ✅ |
 | `turn.py` | 核心 | `handle_stt_final`（一轮语音：取消旧回合 → 跑 Agent → TTS）、`_cancel_current_turn`、`_handle_approval_required`（把审批帧转给页面，不在后端武装计时器：`app/api/voice` 里没有 `arm_interrupt_timeout` 的调用，到期由页面的 `ToolApprovalExpiryWatcher` 按帧里的到期时刻作答；页面不在时没人作答，这种情形没测过）、`_send_json`、延迟日志 | ✅ |
-| `streams.py` | 核心 | Fast-Lane 判定与消费、带监督的 Agent 流消费（超时移交后台）、后台交接、可朗读片段切分 | ✅ |
+| `streams.py` | 核心 | Fast-Lane 判定与消费、带监督的 Agent 流消费（超时移交后台）、后台交接（移交的 Kanban 任务带 `inherit_approval_policy` 标记：按用户保存的审批策略判，不被看板 worker 强制免审批，与前台回合同一份安全配置；该问的步骤会让任务阻塞等人）、可朗读片段切分；用到的宿主会话状态与兄弟 mixin 的方法只在类体里为类型检查声明（运行时不存在，不会盖住宿主上真正的方法） | ✅ |
 | `params.py` | 核心 | `_build_agent_params`：为语音回合构造 `GeneralAgentParams`（profile、已保存的安全配置 `security_config_raw` 与智能体档案的安全覆盖、web fetch 门控、模型 rebuild）；保存的配置必须在构建参数里：新建的智能体第一次运行会再应用构建时的策略，缺了它，新对话第一次运行按默认策略判审批（默认的倒计时秒数，保存的规则与 YOLO 不生效） | ✅ |
 | `tts.py` | 核心 | TTS 分段流式发送、工作中提示、兜底播报、`cancel_tts` 与打断闩锁 | ✅ |
 

@@ -7,11 +7,12 @@ zombie detection, and restart recovery. Maintains in-memory runtime tokens
 [INPUT]
 - app.channels.types::InboundMessage (POS: Channel message types)
 - app.channels.protocols.background_task (POS: Background task handler protocol)
+- app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_BTW, BACKGROUND_SOURCE_VOICE, INHERIT_APPROVAL_POLICY_KEY (POS: Persistent background work metadata helpers (Kanban /btw + voice spawn SSOT))
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask, TaskStatus (POS: Kanban domain types)
 
 [OUTPUT]
-- ChannelBackgroundTaskHandler: BackgroundTaskHandler protocol implementation for channel background tasks
+- ChannelBackgroundTaskHandler: BackgroundTaskHandler protocol implementation for channel background tasks; a task is created with all of its metadata at once, and a spawn can mark it to be judged under the user's saved approval policy
 
 [POS]
 Business-layer adapter connecting /background (/btw /bg) slash commands to the
@@ -37,6 +38,7 @@ from app.channels.types import InboundMessage
 from app.core.channel_bridge.persistent_background import (
     BACKGROUND_SOURCE_BTW,
     BACKGROUND_SOURCE_VOICE,
+    INHERIT_APPROVAL_POLICY_KEY,
 )
 
 logger = logging.getLogger(__name__)
@@ -103,8 +105,16 @@ class ChannelBackgroundTaskHandler:
         *,
         background_source: str = BACKGROUND_SOURCE_BTW,
         agent_id: str | None = None,
+        inherit_approval_policy: bool = False,
     ) -> str:
-        """Spawn a new background task as a persistent KanbanTask."""
+        """Spawn a new background task as a persistent KanbanTask.
+
+        A task runs approval-free by default, as nobody is there to answer an approval. ``inherit_approval_policy`` is for
+        work handed over from a live conversation: the task is judged under the user's saved policy, as that conversation was.
+
+        The metadata goes into ``add_task`` rather than being written afterwards: the dispatcher can run the task as soon
+        as it is queued, and a later write could miss that run or overwrite what the dispatcher has already recorded.
+        """
         from myrm_agent_harness.toolkits.kanban.types import (
             KANBAN_SOURCE_CHAT_METADATA_KEY,
             TaskPriority,
@@ -127,7 +137,19 @@ class ChannelBackgroundTaskHandler:
             )
 
         chat_id = msg.chat_id or msg.sender_id
-        user_id = msg.user_id or ""
+        meta = msg.metadata or {}
+        metadata: dict[str, object] = {
+            "background_source": background_source,
+            "channel": msg.channel,
+            "chat_id": chat_id,
+            "user_id": msg.user_id or "",
+            "thread_id": msg.thread_id,
+            "locale": meta.get("locale") or meta.get("platform_locale") or "en",
+        }
+        if chat_id and background_source == BACKGROUND_SOURCE_VOICE:
+            metadata[KANBAN_SOURCE_CHAT_METADATA_KEY] = chat_id
+        if inherit_approval_policy:
+            metadata[INHERIT_APPROVAL_POLICY_KEY] = True
 
         task = await svc.add_task(
             board_id=board_id,
@@ -136,19 +158,8 @@ class ChannelBackgroundTaskHandler:
             priority=TaskPriority.NORMAL,
             initial_status=TaskStatus.READY,
             agent_id=agent_id,
+            metadata_patch=metadata,
         )
-
-        task.metadata = task.metadata or {}
-        task.metadata["background_source"] = background_source
-        task.metadata["channel"] = msg.channel
-        task.metadata["chat_id"] = chat_id
-        task.metadata["user_id"] = user_id
-        task.metadata["thread_id"] = msg.thread_id
-        if chat_id and background_source == BACKGROUND_SOURCE_VOICE:
-            task.metadata[KANBAN_SOURCE_CHAT_METADATA_KEY] = chat_id
-        meta = msg.metadata or {}
-        task.metadata["locale"] = meta.get("locale") or meta.get("platform_locale") or "en"
-        await svc.store.save_task(task)
 
         logger.info(
             "Background task %s spawned via Kanban for %s/%s: %s",
