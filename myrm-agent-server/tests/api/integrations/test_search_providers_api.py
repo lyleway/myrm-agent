@@ -84,14 +84,15 @@ class TestVerify:
             response = _verify_through(client, provider, KEY)
 
         assert response.status_code == 502
-        assert response.json()["code"] == BusinessCode.SEARCH_CREDENTIALS_REJECTED
+        # The Settings client tells a refused key apart by this exact number (SEARCH_CREDENTIALS_REJECTED_CODE).
+        assert response.json()["detail"]["code"] == 52004
 
     def test_a_search_that_finds_nothing_is_not_reported_as_a_rejected_key(self, client: TestClient) -> None:
         with EmptySearchProvider() as provider:
             response = _verify_through(client, provider, SERVED_KEY)
 
         assert response.status_code == 502
-        assert response.json()["code"] == BusinessCode.EXTERNAL_SERVICE_ERROR
+        assert response.json()["detail"]["code"] == BusinessCode.EXTERNAL_SERVICE_ERROR.value
 
     def test_a_key_the_provider_accepts_is_verified(self, client: TestClient) -> None:
         with ServingSearchProvider() as provider:
