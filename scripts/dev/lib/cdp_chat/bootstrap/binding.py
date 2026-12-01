@@ -169,8 +169,7 @@ class _BootstrapBinding(_BootstrapClock):
                 flush=True,
             )
             return False
-        except (OSError, RuntimeError, ValueError):
-            # Advisory probe: a failed request, an unusable API base and an undecodable reply all read as "not ready".
+        except Exception:  # noqa: BLE001 — advisory probe: urllib, http.client and json errors have no common base below Exception, and each reads as "not ready"
             return False
 
     async def _wait_providers_hydrated(self, *, timeout_sec: float) -> None:

@@ -5,7 +5,8 @@ reading, the line as written first:
 
 - every command line the line hands to a shell, read with the shell's own quoting: the script of ``sh -c`` / ``eval``
   and a ``trap`` handler wherever the interpreter stands in a command (``then sh -c '...'``, ``docker exec ctr sh -c
-  '...'``), and the body of a ``$(...)`` or backtick substitution, however they are quoted;
+  '...'``), and the body of a ``$(...)`` or backtick substitution, however they are quoted and whatever the body
+  holds (``x=$(a | b)``, ``echo "$(f "x; y")"``): each is found in a command of the line and in the line as a whole;
 - each command of the line and of those scripts apart, also without the closer of a grouping glued to its end
   (``(cd d && echo x > uv.lock)``), so a pattern that ends at its command is not hidden by what the line puts behind it.
 
@@ -38,6 +39,7 @@ Shell Command Readings — the texts the shell command rule tables are matched a
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Iterator
 from typing import Final, NamedTuple
 
 from myrm_agent_harness.core.security.shell_command_lexer import read_commands, split_command_spans
@@ -126,25 +128,33 @@ def _embedded_scripts(statement: str) -> tuple[str, ...]:
     return tuple(scripts)
 
 
-def _handed_to_a_shell(statement: str) -> list[str]:
-    """The command lines *statement* hands to a shell: its scripts and the bodies of its substitutions.
+def _handed_to_a_shell(text: str, statements: list[str]) -> Iterator[str]:
+    """The command lines *text* hands to a shell: the scripts and the bodies of the substitutions of its *statements*.
 
-    The statement is read as written and without the closer of a grouping glued to its end, which is how the
-    commands of the line are judged apart.
+    Each statement is read as written and without the closer of a grouping glued to its end, which is how the
+    commands of the line are judged apart. A substitution can span statements, because its body holds a separator
+    (``x=$(a | b)``) or quotes that end the quote the statement starts in (``echo "$(f "x; y")"``), and then no
+    statement holds all of it: the bodies are also read in *text* as a whole.
     """
-    found: list[str] = []
-    for source in dict.fromkeys((statement, _without_closers(statement))):
-        found.extend(_embedded_scripts(source))
-        found.extend(body.strip() for body in substitution_bodies(source))
-    return [text for text in found if text]
+    for statement in statements:
+        for source in dict.fromkeys((statement, _without_closers(statement))):
+            yield from _nonblank(_embedded_scripts(source))
+            yield from _nonblank(substitution_bodies(source))
+    yield from _nonblank(substitution_bodies(text))
+
+
+def _nonblank(scripts: Iterable[str]) -> Iterator[str]:
+    """The *scripts* that say something, each without the blanks around it."""
+    return (script.strip() for script in scripts if script.strip())
 
 
 def command_readings(command: str) -> CommandReadings:
     """The texts to judge for *command*, the line as written first, then what it hands to a shell, then each command.
 
-    The scripts are found first, in every command of the line and, one nesting level at a time, of each script; the
-    commands of the line and of its scripts come last, each apart. A text that no longer fits the bounds leaves
-    ``complete`` False: the texts found so far are all there is to judge, and the caller refuses the line.
+    The scripts are found first, in every command of the line and in the line as a whole and, one nesting level at a
+    time, of each script; the commands of the line and of its scripts come last, each apart. A text that no longer fits
+    the bounds leaves ``complete`` False: the texts found so far are all there is to judge, and the caller refuses the
+    line.
     """
     root = command.strip()
     readings: dict[str, None] = {root: None}
@@ -152,17 +162,17 @@ def command_readings(command: str) -> CommandReadings:
     pending = [root]
     parsed: list[list[str]] = []
     while pending:
-        statements = _statements(pending.pop())
+        text = pending.pop()
+        statements = _statements(text)
         parsed.append(statements)
-        for statement in statements:
-            for script in _handed_to_a_shell(statement):
-                if script in readings:
-                    continue
-                room -= len(script)
-                if len(readings) >= MAX_COMMAND_READINGS or room < 0:
-                    return CommandReadings(tuple(readings), complete=False, line_count=len(readings))
-                readings[script] = None
-                pending.append(script)
+        for script in _handed_to_a_shell(text, statements):
+            if script in readings:
+                continue
+            room -= len(script)
+            if len(readings) >= MAX_COMMAND_READINGS or room < 0:
+                return CommandReadings(tuple(readings), complete=False, line_count=len(readings))
+            readings[script] = None
+            pending.append(script)
     line_count = len(readings)
     for statements in reversed(parsed):
         for statement in statements:

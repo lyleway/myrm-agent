@@ -13,13 +13,14 @@ Layers served:
 - Layer 3 (quote-stripped, ESCALATE): ``SUSPICIOUS_PATTERNS_COMPILED``.
 
 [INPUT]
-- None (stdlib ``re`` only; no dependency on analyzer types)
+- None (stdlib only; no dependency on analyzer types)
 
 [OUTPUT]
 - BINARY_INJECTION / INVISIBLE_UNICODE: (literal, description) pairs checked on the raw string.
 - ANSI_C_QUOTE_RE / LOCALE_QUOTE_RE: compiled quoting-evasion detectors.
 - INJECTION_VECTORS_COMPILED: syntax-injection vectors (``$()``, backtick, ``${}``, process substitution).
 - DANGEROUS_COMMANDS_COMPILED: BLOCK-level dangerous command patterns (case-insensitive).
+- PYTHON_INLINE_EXECUTION: The refusal text of a ``python -c`` that is not the whole command, the one rule of layer 2 read from words and not matched as text.
 - SUSPICIOUS_PATTERNS_COMPILED: ESCALATE-level suspicious patterns (case-insensitive).
 
 [POS]
@@ -29,6 +30,7 @@ Data tier of the shell command analyzer; consumed only by ``shell_command_analyz
 from __future__ import annotations
 
 import re
+from typing import Final
 
 # ---------------------------------------------------------------------------
 # Layer 1: BLOCK — binary injection & Unicode obfuscation (raw string)
@@ -149,15 +151,7 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
     (r"\becho\s+\S+\s*\|\s*base64\s+-d\s*\|\s*(ba)?sh\b", "Base64-encoded shell execution"),
     (r"\bprintf\s+.*\|\s*(ba)?sh\b", "Printf-piped shell execution"),
     (r"\bxxd\s+-r\s*\|\s*(ba)?sh\b", "Hex-decoded shell execution"),
-    # --- interpreter inline execution ---
-    # A ``python -c`` that is the whole command runs in the Python wrapper and never reaches this table; any other
-    # ``python -c`` (behind a pipe, a wrapper, an interpreter path, other commands) is a shell command, refused with
-    # the way to run it.
-    (
-        r"\bpython3?\s+-c\s+",
-        "Python inline execution: send `python -c` alone as the whole command, "
-        "or use a heredoc (`python3 - <<'PY'`) or a script file",
-    ),
+    # --- interpreter inline execution (``python -c`` is read from words, see ``PYTHON_INLINE_EXECUTION``) ---
     (r"\bnode\s+(-e|--eval)\s+", "Node.js inline execution"),
     (r"\bperl\s+-e\s+", "Perl inline execution"),
     (r"\bruby\s+-e\s+", "Ruby inline execution"),
@@ -191,6 +185,15 @@ _DANGEROUS_COMMANDS: tuple[tuple[str, str], ...] = (
 
 DANGEROUS_COMMANDS_COMPILED: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern, re.IGNORECASE), desc) for pattern, desc in _DANGEROUS_COMMANDS
+)
+
+# The refusal of a ``python -c`` that is not the whole command. A ``python -c`` that is runs in the Python wrapper and
+# never reaches the analyzer; any other (behind a pipe, a wrapper, an interpreter path or option, other commands) is a
+# shell command, refused with the way to run it. It is no pattern of the tables above: ``inline_python`` reads the
+# words of each command line, so a run is found behind options and a version and a sentence that names it is not.
+PYTHON_INLINE_EXECUTION: Final = (
+    "Python inline execution: send `python -c` alone as the whole command, "
+    "or use a heredoc (`python3 - <<'PY'`) or a script file"
 )
 
 

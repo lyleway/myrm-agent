@@ -7,6 +7,7 @@
 //! [OUTPUT]
 //! - CurtainState: 文件桥状态结构（帷幕拉起 / 自动拉起 / 最近物理输入 / 代解锁租约电平）
 //! - try_read_state: 读状态（与进程内写者串行化）；读不到（瞬时错误重试耗尽）返回 None，由调用方决定怎么办
+//! - ensure_state_file: 状态文件不存在时落一份默认状态（启动时调用，确认缺失已付满重试预算）
 //! - mutate_state: 读-改-写；读不到或写不进去时返回 false 且不写任何东西（active 变化时广播 `curtain:state-changed`）
 //! - reset_state: 整文件重置为全清状态（启动清理在读不到时的唯一出路）
 //! - CURTAIN_STATE_FILE: 状态文件名（经 MYRM_CURTAIN_STATE_FILE 交给 server 定位）
@@ -18,8 +19,11 @@
 //! 那会清掉 server 的租约位与静默期基准，让帷幕在 server 仍在代为操作时提前放行。
 //! 进程内对状态文件的读、读-改-写与重置共用一把锁：Windows 上读者恰撞整文件替换会得到 NotFound，
 //! 而 NotFound 在这里意味着「没有状态」，不串行化的读者会把真实状态读成默认状态。
-//! 跨进程无文件锁：读者撞上对端的整文件替换同样会得到 NotFound（Windows CI 压力实测），当前仍按
-//! 「没有状态」处理；并发写入以后写者为准：被覆盖的租约清除
+//! 跨进程无文件锁（server 的 `os.replace` 同样会让本进程的读者得到 NotFound，Windows CI 压力实测），
+//! 由 `read_document` 对 NotFound 的重试兜住：撞上替换的读者重试后读到替换后的完整状态，
+//! 重试耗尽仍不存在才是「没有状态」。因此状态文件在启动时就建出来（`ensure_state_file`）：
+//! server 的读-改-写以文件存在为前提（缺失即放弃，拿不到租约），缺失读也每次都付满重试预算。
+//! 并发写入以后写者为准：被覆盖的租约清除
 //! 只让帷幕多保持（安全方向），被覆盖的租约置位会让帷幕提前放行，窗口仅限两侧同一毫秒写盘。
 
 use std::fs;
@@ -70,6 +74,17 @@ fn load_state(path: &Path) -> Option<CurtainState> {
     load_with(|| fs::read_to_string(path), IO_RETRY_PAUSE)
 }
 
+/// 确认文件不存在才落默认状态，绝不覆盖读得出来的状态。返回此刻文件里是否有可用状态。
+/// 缺失由 `read_document` 的重试确认，撞上 server 替换窗口的 NotFound 不会被当成缺失。
+fn ensure_file(path: &Path, pause: Duration) -> bool {
+    let _serial = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+    match read_document(|| fs::read_to_string(path), pause) {
+        Document::Text(_) => true,
+        Document::Empty => store_state(path, &CurtainState::default(), pause),
+        Document::Unreadable => false,
+    }
+}
+
 /// 返回是否真的落盘。
 fn store_state(path: &Path, state: &CurtainState, pause: Duration) -> bool {
     serde_json::to_string_pretty(state).is_ok_and(|content| replace_document(path, &content, pause))
@@ -105,6 +120,11 @@ fn state_path(app: &AppHandle) -> PathBuf {
 fn read_serialized(path: &Path) -> Option<CurtainState> {
     let _serial = STATE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
     load_state(path)
+}
+
+/// 启动时保证状态文件存在：server 只改已有文件，从不创建它。返回 `false` = 读不到或没能落盘。
+pub(crate) fn ensure_state_file(app: &AppHandle) -> bool {
+    ensure_file(&state_path(app), IO_RETRY_PAUSE)
 }
 
 /// 读状态。`None` = 读不到：调用方不能把它当成「没有状态」去决策或写回。
@@ -146,7 +166,10 @@ pub(crate) fn reset_state(app: &AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{load_state, load_with, mutate_with, read_serialized, store_state, CurtainState};
+    use super::{
+        ensure_file, load_state, load_with, mutate_with, read_serialized, store_state, CurtainState,
+    };
+    use crate::commands::privacy_curtain_state_io::serialize_stress;
     use std::cell::Cell;
     use std::io;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -219,6 +242,47 @@ mod tests {
         assert!(!load_state(&path).expect("invalid json").pending_auto_unlock);
     }
 
+    /// 状态文件缺失时启动要把它建出来（server 只改已有文件），建出来的是默认状态。
+    #[test]
+    fn a_missing_state_file_is_created_with_the_default_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("curtain_state.json");
+
+        assert!(ensure_file(&path, BRIEF_PAUSE));
+
+        assert!(path.is_file());
+        assert_eq!(load_state(&path), Some(CurtainState::default()));
+    }
+
+    /// 回归：已有的状态（含 server 的租约位）读得出来就绝不被默认状态覆盖。
+    #[test]
+    fn an_existing_state_file_is_never_overwritten_by_ensure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("curtain_state.json");
+        let lease_held = CurtainState {
+            last_physical_input_ms: 7,
+            pending_auto_unlock: true,
+            ..CurtainState::default()
+        };
+        assert!(store_state(&path, &lease_held, BRIEF_PAUSE));
+
+        assert!(ensure_file(&path, BRIEF_PAUSE));
+
+        assert_eq!(load_state(&path), Some(lease_held));
+    }
+
+    /// 读不到（既非缺失也非有内容）时不写任何东西：不能拿默认状态去赌一个读不出来的真实状态。
+    #[test]
+    fn an_unreadable_state_is_left_alone_by_ensure() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("curtain_state.json");
+        std::fs::create_dir(&path).expect("occupy the target");
+
+        assert!(!ensure_file(&path, BRIEF_PAUSE));
+
+        assert!(path.is_dir());
+    }
+
     /// 读不到才是未知：不能被当成默认状态。
     #[test]
     fn an_unreadable_file_is_unknown_not_the_default_state() {
@@ -284,6 +348,7 @@ mod tests {
     /// 进程内的读-改-写互相串行化：并发递增不丢更新，共用的临时文件也不会被交错写成撕裂文档。
     #[test]
     fn concurrent_mutations_lose_no_update() {
+        let _serial = serialize_stress();
         const THREADS: u64 = 4;
         const ROUNDS: u64 = 60;
         let dir = tempfile::tempdir().expect("tempdir");
@@ -316,6 +381,7 @@ mod tests {
     /// （租约位凭空消失）；串行化后读到的永远是某次替换前或后的完整状态，租约位始终置位、计数只增不减。
     #[test]
     fn a_reader_never_mistakes_a_replacement_for_missing_state() {
+        let _serial = serialize_stress();
         const ROUNDS: u64 = 2000;
         let dir = tempfile::tempdir().expect("tempdir");
         let path = Arc::new(dir.path().join("curtain_state.json"));

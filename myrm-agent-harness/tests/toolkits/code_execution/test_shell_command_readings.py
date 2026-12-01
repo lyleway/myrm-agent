@@ -312,6 +312,15 @@ def test_a_shell_script_behind_a_long_chain_of_evals_is_still_read() -> None:
         ("(cd d && git reset)", "git reset"),
         ("trap 'rm -rf build' EXIT", "rm -rf build"),
         ("echo ok;rm -rf build", "rm -rf build"),
+        # A body that holds a separator spans the statements the line is cut into.
+        ("x=$(git reset | tr a b)", "git reset | tr a b"),
+        ("echo $(git reset; echo done)", "git reset; echo done"),
+        ("test $(git reset && echo done) = done", "git reset && echo done"),
+        ("x=`git reset | tr a b`", "git reset | tr a b"),
+        # Quotes inside the quotes of the line end them for the cut, not for the shell.
+        ('echo "$(git commit -m "a; b")"', 'git commit -m "a; b"'),
+        ('x="$(cd d && git commit -m "a; b")"', 'cd d && git commit -m "a; b"'),
+        ('echo "<$(cd d; pwd)> $(git reset | cat)"', "git reset | cat"),
     ],
 )
 def test_the_command_a_wrapper_hands_to_the_shell_is_a_reading_of_its_own(command: str, reading: str) -> None:
