@@ -2,8 +2,8 @@
 
 The user types one message into the composer and presses send. The model answers with one shell step that holds for two minutes. The
 user presses Stop once the step runs. The answer then reads as stopped: its row shows the stop notice, its run carries one cancelled
-step and the ``cancelled`` completion status, and nothing in it moves any more (no spinner, no pulsing dot). The user then sends a second
-message in the same page, which starts a second run that holds the same way. While that run is in flight the first answer stays at rest
+step and the ``cancelled`` completion status, and nothing in it moves any more (no spinner, no pulsing dot); the page does not attach to
+the stopped run again. The user then sends a second message in the same page, which starts a second run that holds the same way. While that run is in flight the first answer stays at rest
 and only the newest answer moves. A final Stop settles the second answer the same way.
 
 The model is a scripted OpenAI-compatible endpoint: what is under test is the page, which does not depend on what the model says, and
@@ -41,7 +41,7 @@ if str(_LIB) not in sys.path:
 from cdp_chat.support import fetch_chat_messages  # noqa: E402
 
 from tests.support.chrome_chat_page_observe import wait_until_not_streaming  # noqa: E402
-from tests.support.chrome_chat_page_stop import press_stop  # noqa: E402
+from tests.support.chrome_chat_page_stop import attach_origins, press_stop  # noqa: E402
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
     ChromeMcpClient,
     McpPage,
@@ -50,9 +50,13 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
     http_json,
 )
 from tests.support.chrome_run_settle import (  # noqa: E402
+    AT_REST_DELAY_SECONDS,
     PageReading,
-    describe_motion,
+    in_flight_motion_claims,
     read_page,
+    read_stopped_run,
+    reattach_claims,
+    stopped_run_claims,
     wait_for_page,
     wait_until,
 )
@@ -76,9 +80,6 @@ _SECOND_ASK = "Second request: hold this run open too."
 _HOLD_SECONDS = 120
 _STEP_START_SECONDS = 120.0
 _MOTION_SECONDS = 60.0
-_SETTLE_SECONDS = 5.0
-# What the transitions that end with a Stop need before nothing is left moving.
-_AT_REST_DELAY_SECONDS = 1.5
 _STORED_TURN_SECONDS = 60.0
 _NEXT_RUN_SAMPLES = 3
 _SAMPLE_GAP_SECONDS = 1.0
@@ -139,10 +140,6 @@ def _stored_reason(chat_id: str, *, api_base: str, answers: int) -> str | None:
     return None
 
 
-def _newest_moves(reading: PageReading) -> bool:
-    return bool(reading.runs) and bool(reading.runs[-1].endless_animations)
-
-
 def _running(reading: PageReading, *, runs: int) -> bool:
     """``runs`` answers on the page and the newest one is still being written."""
     return len(reading.runs) == runs and reading.loading
@@ -173,36 +170,24 @@ class _StopScenario:
     def _step_started(self, ask: str, *, what: str) -> None:
         wait_until(lambda: bool(processes_with_marker(self.markers[ask])), what=what, timeout_sec=_STEP_START_SECONDS)
 
-    def _expect_motion(self, client: ChromeMcpClient, page: McpPage, control: str, message_id: str) -> None:
+    def _expect_motion(self, client: ChromeMcpClient, page: McpPage, control: str) -> None:
         """The control of the claims below: a run in flight shows motion, or "at rest" would prove nothing. A miss is recorded with where
         the page's motion is, and the scenario goes on so the other readings are not lost."""
-        with contextlib.suppress(AssertionError):
-            wait_for_page(client, page, _newest_moves, what="newest run shows motion", timeout_sec=_MOTION_SECONDS)
-        reading = read_page(client, page)
-        run = next((run for run in reading.runs if run.message_id == message_id), None)
-        _trace("LIVE", f"{control} reduced_motion={reading.reduced_motion} run={run}")
-        if run is None or not run.endless_animations:
-            where = describe_motion(client, page, message_id)
-            self.claims.append(
-                f"{control}. the run in flight shows no motion, so nothing below proves a run is at rest: {run}; {where}"
-            )
+        claims = in_flight_motion_claims(client, page, control, timeout_sec=_MOTION_SECONDS)
+        _trace("LIVE", f"{control} {claims or 'the run in flight shows motion'}")
+        self.claims.extend(claims)
 
     def _stop_first_run(self, client: ChromeMcpClient, page: McpPage) -> None:
         self._step_started(_FIRST_ASK, what="first shell step started")
-        live = wait_for_page(client, page, lambda r: _running(r, runs=1), what="first run in flight", timeout_sec=_MOTION_SECONDS)
-        self._expect_motion(client, page, "P1", live.runs[0].message_id)
+        wait_for_page(client, page, lambda r: _running(r, runs=1), what="first run in flight", timeout_sec=_MOTION_SECONDS)
+        self._expect_motion(client, page, "P1")
 
         pressed_at = time.monotonic()
         press_stop(client, page, require_controller=False)
         wait_until_not_streaming(client, page)
-        with contextlib.suppress(AssertionError):
-            wait_for_page(client, page, lambda r: r.runs[0].settled, what="first run settles", timeout_sec=_SETTLE_SECONDS)
-        settled_after = time.monotonic() - pressed_at
-        time.sleep(_AT_REST_DELAY_SECONDS)
-        stopped = read_page(client, page).runs[0]
-        _trace("STOPPED", f"settled_after={settled_after:.2f}s reading={stopped}")
-        self.claim(stopped.marked_cancelled, f"A1. the stopped run is not marked cancelled: {stopped}")
-        self.claim(not stopped.endless_animations, f"A2. the stopped run still moves: {stopped.endless_animations}")
+        stopped = read_stopped_run(client, page, pressed_at=pressed_at)
+        _trace("STOPPED", f"reading={stopped.run}; {stopped.summary}")
+        self.claims.extend(stopped_run_claims(stopped))
         reason = _stored_reason(self.chat_id, api_base=self.api_base, answers=1)
         _trace("STORED_REASON", reason)
         self.claim(reason == "user_cancelled", f"the server stored {reason!r} as the end of the stopped turn")
@@ -230,10 +215,11 @@ class _StopScenario:
     def _stop_next_run(self, client: ChromeMcpClient, page: McpPage) -> None:
         press_stop(client, page, require_controller=False)
         wait_until_not_streaming(client, page)
-        time.sleep(_AT_REST_DELAY_SECONDS)
+        time.sleep(AT_REST_DELAY_SECONDS)
         runs = read_page(client, page).runs
         _trace("NEXT_STOPPED", f"runs={runs}")
         self.claim(all(run.settled for run in runs), f"C. a run is not settled after the last Stop: {runs}")
+        self.claims.extend(reattach_claims(attach_origins(client, page)))
 
 
 @pytest.mark.chrome_e2e(

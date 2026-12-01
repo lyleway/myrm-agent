@@ -8,16 +8,23 @@
 - RunReading / PageReading: what one assistant message, and the page as a whole, showed at one moment
 - read_page(): the chat store's assistant messages next to what their rows on the page do (stop notice, endless animations)
 - describe_motion(): where the page's motion is, for the failure message of a run that shows none
+- motion_claims() / in_flight_motion_claims(): the control of every at-rest claim: the run in flight shows motion
+- read_stopped_run() / stopped_run_claims(): the run after Stop (settled within a few seconds, still at rest a moment later, every change
+  of its state on the way) and what it breaks
+- reattach_claims(): the page does not attach to the run it just stopped (A3)
 - wait_for_page(): poll the reading until a condition holds, failing with the last reading
 - wait_until(): poll any condition (a process of the turn is up) with the test's heartbeat
 
 [POS]
-Used by tests/e2e/test_stop_settles_run_chrome_e2e.py. A run is settled when its row shows the stop notice and nothing in it moves
-for good; "moves for good" means a CSS animation that never ends (spinner, pulse), which is what a run in flight shows.
+Used by tests/e2e/test_stop_settles_run_chrome_e2e.py and tests/e2e/test_chat_stop_button_chrome_e2e.py. A run is settled when its row
+shows the stop notice and nothing in it moves for good; "moves for good" means a CSS animation that never ends (spinner, pulse), which is
+what a run in flight shows. The memory pipeline strip under an answer is left out: its spinner is the memory extraction that follows a
+turn (a stopped one too) and lasts as long as that job, not as long as the run.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import time
 from collections.abc import Callable
@@ -26,10 +33,20 @@ from dataclasses import dataclass
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage
 from tests.support.e2e_runtime_guard import heartbeat_once
 
+# What a Stop needs before its run reads as settled, and how long the settled run is watched to prove it stays at rest; the gap between
+# two readings is short enough to catch a state that lasts a moment.
+SETTLE_SECONDS = 5.0
+AT_REST_DELAY_SECONDS = 1.5
+_SAMPLE_SECONDS = 0.2
+
 # The step the page appends to a run the user stopped, and the banner text under such an answer (English and Chinese locales).
 _CANCELLED_STEP_KEY = "agent_cancelled"
 _STOP_NOTICE_PATTERN = "Generation stopped|已停止生成"
 _MOTION_REPORT_CHARS = 6000
+
+# The memory pipeline strip (write, extract, recall) under an answer: an extraction that is still running after the turn shows a spinner
+# there, a job of the memory service that is not part of the run.
+_MEMORY_STRIP_SELECTOR = '[data-testid="memory-lifecycle-timeline"]'
 
 # The answer of a message as the user sees it is the ``assistant-message`` root that holds the message id: the list wraps each message
 # in an element carrying the id and the answer body carries it too, so the id is looked up above the root and inside it. A message the
@@ -41,7 +58,9 @@ _READ_PAGE_JS = f"""(() => {{
   const state = window.__myrmChatStore?.getState?.();
   if (!state) return {{ ready: false, err: 'no-store' }};
   {_ROW_OF_JS}
-  const endless = (animation) => animation.playState === 'running' && animation.effect?.getComputedTiming?.().iterations === Infinity;
+  const endless = (animation) => animation.playState === 'running'
+    && animation.effect?.getComputedTiming?.().iterations === Infinity
+    && !animation.effect?.target?.closest?.('{_MEMORY_STRIP_SELECTOR}');
   const label = (animation) => `${{animation.animationName ?? animation.transitionProperty ?? 'animation'}}<${{animation.effect?.target?.tagName?.toLowerCase() ?? '?'}}>`;
   const runs = (state.messages ?? []).filter((message) => message.role === 'assistant').map((message) => {{
     const row = rowOf(String(message.messageId));
@@ -52,12 +71,14 @@ _READ_PAGE_JS = f"""(() => {{
       stepKeys: steps.map((step) => step.step_key),
       runningSteps: steps.filter((step) => step.status === 'running').length,
       rowPresent: Boolean(row),
+      reasoningOnly: Boolean(message.reasoning) && !message.content,
       endlessAnimations: row ? row.getAnimations({{ subtree: true }}).filter(endless).map(label) : [],
       stopNoticeShown: row ? /{_STOP_NOTICE_PATTERN}/.test(row.innerText || '') : false,
     }};
   }});
   return {{
     ready: true,
+    pageMs: Math.round(performance.now()),
     loading: Boolean(state.loading),
     reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
     runs,
@@ -109,6 +130,7 @@ class RunReading:
     step_keys: tuple[str, ...]
     running_steps: int
     row_present: bool
+    reasoning_only: bool
     endless_animations: tuple[str, ...]
     stop_notice_shown: bool
 
@@ -132,14 +154,29 @@ class RunReading:
         """The run is marked cancelled and nothing in its row moves for good."""
         return self.marked_cancelled and not self.endless_animations
 
+    @property
+    def brief(self) -> str:
+        """What a change of this run is read from: status, steps, notice and motion, without the ids."""
+        return (
+            f"status={self.completion_status} steps={list(self.step_keys)} running={self.running_steps} "
+            f"notice={self.stop_notice_shown} moves={list(self.endless_animations)}"
+        )
+
 
 @dataclass(frozen=True)
 class PageReading:
-    """The chat page at one moment: the store's global loading flag and one reading per assistant message, oldest first."""
+    """The chat page at one moment: its clock (ms since the page opened, the clock of its request log), the store's global loading flag
+    and one reading per assistant message, oldest first."""
 
+    page_ms: int
     loading: bool
     reduced_motion: bool
     runs: tuple[RunReading, ...]
+
+    @property
+    def newest_run_moves(self) -> bool:
+        """The newest answer has an animation that never ends: the mark of a run in flight."""
+        return bool(self.runs) and bool(self.runs[-1].endless_animations)
 
 
 def _strings(value: object) -> tuple[str, ...]:
@@ -156,6 +193,7 @@ def _run(raw: object) -> RunReading:
         step_keys=_strings(raw.get("stepKeys")),
         running_steps=running_steps if isinstance(running_steps, int) else -1,
         row_present=raw.get("rowPresent") is True,
+        reasoning_only=raw.get("reasoningOnly") is True,
         endless_animations=_strings(raw.get("endlessAnimations")),
         stop_notice_shown=raw.get("stopNoticeShown") is True,
     )
@@ -167,7 +205,9 @@ def read_page(client: ChromeMcpClient, page: McpPage) -> PageReading:
     assert isinstance(raw, dict) and raw.get("ready") is True, raw
     runs = raw.get("runs")
     assert isinstance(runs, list), raw
+    page_ms = raw.get("pageMs")
     return PageReading(
+        page_ms=page_ms if isinstance(page_ms, int) else -1,
         loading=raw.get("loading") is True,
         reduced_motion=raw.get("reducedMotion") is True,
         runs=tuple(_run(run) for run in runs),
@@ -206,3 +246,104 @@ def wait_for_page(
         reading = read_page(client, page)
     assert condition(reading), f"{what}: not reached within {timeout_sec:.0f}s; last reading {reading}"
     return reading
+
+
+def motion_claims(control: str, reading: PageReading, *, where: str = "") -> list[str]:
+    """The control of every at-rest claim: the run in flight shows motion, or "at rest" would prove nothing.
+
+    Returns the claim that breaks (``where`` says where the page's motion is), none when the newest answer moves.
+    """
+    if reading.newest_run_moves:
+        return []
+    newest = reading.runs[-1] if reading.runs else None
+    claim = (
+        f"{control}. the run in flight shows no motion, so nothing below proves a run is at rest "
+        f"(reduced_motion={reading.reduced_motion}): {newest}"
+    )
+    return [f"{claim}; {where}" if where else claim]
+
+
+def in_flight_motion_claims(client: ChromeMcpClient, page: McpPage, control: str, *, timeout_sec: float) -> list[str]:
+    """Give the newest answer ``timeout_sec`` to show motion, then read it once; the claims of ``motion_claims`` when it shows none."""
+    with contextlib.suppress(AssertionError):
+        wait_for_page(
+            client, page, lambda reading: reading.newest_run_moves, what="newest run shows motion", timeout_sec=timeout_sec
+        )
+    reading = read_page(client, page)
+    where = "" if reading.newest_run_moves or not reading.runs else describe_motion(client, page, reading.runs[-1].message_id)
+    return motion_claims(control, reading, where=where)
+
+
+@dataclass(frozen=True)
+class StoppedRun:
+    """The newest run after Stop: its last reading, the seconds from the press until it first read settled, each change it went through,
+    and where the page's motion was the first time the run moved after the press (empty when it never did)."""
+
+    run: RunReading
+    settled_after: float
+    changes: tuple[str, ...]
+    motion_where: str = ""
+
+    @property
+    def summary(self) -> str:
+        where = f"; motion after Stop first seen at: {self.motion_where}" if self.motion_where else ""
+        return f"settled {self.settled_after:.2f}s after Stop; changes after Stop: {' | '.join(self.changes)}{where}"
+
+
+def read_stopped_run(client: ChromeMcpClient, page: McpPage, *, pressed_at: float) -> StoppedRun:
+    """The newest run after the user pressed Stop at ``pressed_at`` (``time.monotonic()``), read until it has stayed at rest.
+
+    Reads every ``_SAMPLE_SECONDS``: up to ``SETTLE_SECONDS`` for the run to settle (``settled_after`` is the seconds from the press to
+    that, the whole wait when it did not), then ``AT_REST_DELAY_SECONDS`` more. The last reading is the run. Each change of what a
+    reading shows (the run and the store's loading flag) is kept with its time and the page's clock (the clock of its request log), so
+    a state that lasts a moment is not lost; the first time the run still moves, where the page's motion is is kept too.
+    """
+    changes: list[str] = []
+    last_state = ""
+    motion_where = ""
+
+    def read_newest() -> RunReading:
+        nonlocal last_state, motion_where
+        heartbeat_once()
+        reading = read_page(client, page)
+        assert reading.runs, "no answer on the page after Stop"
+        run = reading.runs[-1]
+        if run.endless_animations and not motion_where:
+            motion_where = describe_motion(client, page, run.message_id)
+        state = f"loading={reading.loading} {run.brief}"
+        if state != last_state:
+            last_state = state
+            changes.append(f"+{time.monotonic() - pressed_at:.2f}s (page {reading.page_ms}ms) {state}")
+        return run
+
+    run = read_newest()
+    deadline = time.monotonic() + SETTLE_SECONDS
+    while not run.settled and time.monotonic() < deadline:
+        time.sleep(_SAMPLE_SECONDS)
+        run = read_newest()
+    settled_after = time.monotonic() - pressed_at
+    rest_until = time.monotonic() + AT_REST_DELAY_SECONDS
+    while time.monotonic() < rest_until:
+        time.sleep(_SAMPLE_SECONDS)
+        run = read_newest()
+    return StoppedRun(run, settled_after, tuple(changes), motion_where)
+
+
+def stopped_run_claims(stopped: StoppedRun) -> list[str]:
+    """The claims a stopped run breaks: it reads as cancelled (A1) and nothing in its row moves (A2); each says how the run changed."""
+    claims: list[str] = []
+    if not stopped.run.marked_cancelled:
+        claims.append(f"A1. the stopped run is not marked cancelled: {stopped.run}; {stopped.summary}")
+    if stopped.run.endless_animations:
+        claims.append(f"A2. the stopped run still moves: {stopped.run.endless_animations}; {stopped.summary}")
+    return claims
+
+
+def reattach_claims(origins: object) -> list[str]:
+    """The claim a page breaks that attaches to the run it has just stopped (A3).
+
+    The server's snapshot of a run that is still winding down has no cancelled step, so an attach hands the page a run that reads as
+    running again. ``origins`` is what the page recorded of its attach requests since the Stop (``attach_origins``): none is the claim
+    kept; a spy that is gone (the document was replaced) proves nothing and is reported with the claim.
+    """
+    return [] if origins == [] else [f"A3. the page attached to the run it had just stopped: {origins}"]
