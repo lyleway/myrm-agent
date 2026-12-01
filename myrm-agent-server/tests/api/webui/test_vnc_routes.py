@@ -275,6 +275,12 @@ class TestTakeoverTraceCarriesNoCredential:
         assert "aB3dE5fG7hI9" not in post_tree
         assert trace["duration_s"] == 1.5
 
+    def test_a_trace_that_cannot_be_redacted_is_withheld_whole(self) -> None:
+        with patch("myrm_agent_harness.agent.event_log._sanitize.redact_nested", side_effect=RuntimeError("boom")):
+            trace = vnc_routes._redacted_trace("https://a.example", "https://b.example", "pre", "post", "done", 1.5)
+
+        assert trace == {"_redaction_failed": True}
+
     @pytest.mark.asyncio
     async def test_the_server_log_does_not_carry_the_page_url(self, caplog: pytest.LogCaptureFixture) -> None:
         secret = "hunter2xyz-takeover"
