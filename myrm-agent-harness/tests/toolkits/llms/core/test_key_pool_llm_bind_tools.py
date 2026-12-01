@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.runnables import RunnableBinding
@@ -92,6 +93,16 @@ class TestKeyPoolLLMBindTools:
         assert bound.bound is llm
         assert [spec["function"]["name"] for spec in bound.kwargs["tools"]] == ["probe"]
         assert bound.kwargs["tool_choice"] == "required"
+
+    def test_bind_tools_rejects_a_primary_that_does_not_return_a_binding(self) -> None:
+        # No real chat model misbehaves this way, so a double is the only way to reach the guard.
+        primary = MagicMock()
+        primary.model = _MODEL
+        primary.bind_tools.return_value = object()
+        llm = KeyPoolLLM(instances={"k1": primary}, pool=CredentialPool(["k1"]))
+
+        with pytest.raises(TypeError, match="RunnableBinding"):
+            llm.bind_tools([probe])
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("streaming", [False, True], ids=["invoke", "stream"])

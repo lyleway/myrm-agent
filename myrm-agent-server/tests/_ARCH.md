@@ -145,6 +145,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `server/test_lifespan_background.py` | 单元 | 后台任务分两步启动：孤儿目标恢复在 socket 绑定后启动；预热（含预置技能对账，它是预热里第一个启动的任务）在就绪路由首次报告数据库就绪后的稳定期启动，无人查询就绪时由兜底延迟启动，反复的就绪轮询不会把启动往后推；关闭时取消尚未触发的启动、之后的就绪通知不再启动任何任务；任务失败记 ERROR 且不影响其余、预热任务全部结束后才结束启动期 GC 暂停 |
 | `server/test_lifespan_prebuilt_skills.py` | 单元 | 预置技能同步在 lifespan 里的两个步骤：启动步骤只在本地模式请求沿用上次的完整同步、沙箱模式不请求，并照旧把结果发布给更新面板与技能启用状态；预热步骤只在对账确有变更时才发布；阶段 1b 确实调用启动步骤（读 `_phase_1b_parallel` 源码，去掉调用即红） |
 | `server/test_lifespan_client_attribution.py` | 单元 | 服务启动在阶段 1a 函数体的顶层语句里把应用身份交给 harness（`set_client_attribution(CLIENT_ATTRIBUTION)`）：放进 `try` 或条件分支里，失败或跳过都不会有任何动静（读启动函数源码的语法树，调用挪进任何嵌套块即红） |
+| `server/test_lifespan_startup_phases.py` | 单元 | 启动阶段 1a 与 1b 的编排（被启动的每个子系统换成记录调用的替身，没有真实子系统被启动）：1a 的二十一个步骤按固定顺序各调一次，带兜底的十一步任一失败都只记日志、其余照常；特性开关失败终止启动；数据库初始化失败把同一个错误交给 `recover_failed_init`；控制面主机只在配置了带主机名的地址时被屏蔽；1b 的十二个并行任务任一失败都以自己的标签记 ERROR、其余照常启动，审查器登记失败与保险库同步失败各记一条日志，审批层收到的是一个 `DynamicLLMSecurityReviewer`，上下文清理只在沙箱根目录存在时启动 |
 | `server/test_exceptions_trace_id.py` | 单元 | 全局异常处理器的 id 契约：未捕获异常与服务端故障（`MyrmError` 5xxxx）的信封 id 等于 `X-Trace-Id` 头，入站合法 id 被沿用；4xx 与未知路由只返回 message（头照带）；校验失败的 details 携带同一 id |
 | `api/system/test_telemetry_posture.py` | 单元 | `/telemetry-posture` 原样返回导出管线的实测态势：端点不含凭据、实测字段齐全且无写死标志、总开关显示 `disabled`、失败管线透传、读取失败返回 `error` |
 | `core/infra/health/test_trace_security_diagnostic.py` | 单元 | 追踪导出安全巡检：仅本地模式下按解析出的主机名识别远端端点，已启用导出与未启用的结论，凭据在详情中脱敏 |
