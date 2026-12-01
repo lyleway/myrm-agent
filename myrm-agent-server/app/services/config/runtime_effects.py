@@ -18,6 +18,8 @@ Runtime hook of the config store, called once the row is committed and its sessi
 to publish is raised, because a save that silently leaves privacy unenforced must not look like it took. A failed refresh of
 what the providers fed is logged: the setting is already saved, and raising would report a save that took as failed or
 abort the import wizard half way through.
+The refresh closes the managers even while a request holds one: that request's later memory writes meet a closed
+manager, and the next request builds a new one. The caches live in the process, so a second server process is not told.
 """
 
 from __future__ import annotations
