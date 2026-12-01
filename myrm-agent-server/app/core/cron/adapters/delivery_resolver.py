@@ -9,8 +9,8 @@
 
 [POS]
 Business-layer cron delivery rules. Non-empty webhook URLs use the generic
-``webhook`` channel; Feishu/Lark bot hook formatting is handled at delivery
-time in ``feishu_bot_webhook.py`` (not via FeishuChannel OAuth). Webhook
+``webhook`` channel; Feishu/Lark and WeCom bot hook formatting is handled at delivery
+time in ``feishu_bot_webhook.py`` and ``wecom_bot_webhook.py`` (not via FeishuChannel OAuth). Webhook
 deliveries get a fresh HMAC secret so Agent-created tasks are
 signature-verifiable from the first delivery.
 """

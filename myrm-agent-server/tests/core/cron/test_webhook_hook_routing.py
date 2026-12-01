@@ -9,8 +9,8 @@
 
 [POS]
 The application half of the ``webhook_url`` sentence in the ``cron_manage`` tool description: the model is told that
-Feishu/Lark hooks work and hooks that need a ``text`` field (Slack) do not. Only the two adapters send a body such a bot
-accepts, so a third adapter changes what the sentence may promise and must change this table with it.
+Feishu/Lark and WeCom hooks work and hooks that need a ``text`` field (Slack) do not. Only the two adapters send a body
+such a bot accepts, so a third adapter changes what the sentence may promise and must change this table with it.
 """
 
 from __future__ import annotations

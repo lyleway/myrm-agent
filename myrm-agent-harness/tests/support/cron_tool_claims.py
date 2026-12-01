@@ -302,7 +302,8 @@ async def update_answers_success_only_for_a_change(w: World) -> None:
 async def webhook_receives_the_result_without_a_text_field(w: World) -> None:
     """An address the application has no adapter for gets one generic JSON body, which has no top-level ``text``.
 
-    The Feishu/Lark adapter that does send ``text`` is the application's, and its routing is checked in the server tests.
+    The Feishu/Lark and WeCom adapters that do send ``text`` are the application's, and their routing is checked in the
+    server tests.
     """
     url = "https://hooks.example.com/run"
     job = await w.accepted_job(webhook_url=url, **_DAILY)
