@@ -64,7 +64,7 @@ class TestTruncateToolDesc:
         assert _truncate_tool_desc("") == ""
 
     def test_sentence_boundary_clip(self) -> None:
-        text = "First sentence. " + "x" * 200
+        text = "First sentence. " + "Details " * 25
         clipped = _truncate_tool_desc(text, max_chars=40)
         assert clipped.endswith(".")
         assert len(clipped) <= 40

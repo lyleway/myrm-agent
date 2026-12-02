@@ -11,6 +11,8 @@
 Asyncio-based RPC server that listens on a UDS (or TCP on Windows) socket.
 Receives tool-call requests from the child process, dispatches them through
 the agent middleware chain, and returns results. One server per execution.
+Only an authenticated request spends the call budget, and a call whose client
+closes its end before the answer is cancelled.
 """
 
 from __future__ import annotations
@@ -42,6 +44,16 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _HEADER_SIZE = 4  # uint32 big-endian length prefix
+_DRAIN_CHUNK = 4096
+
+
+async def _closed_by_peer(reader: asyncio.StreamReader) -> None:
+    """Finish once the peer has closed its end, or the connection was reset (the read raises).
+
+    Bytes sent after the request are discarded.
+    """
+    while await reader.read(_DRAIN_CHUNK):
+        pass
 
 
 class PtcRpcServer:
@@ -115,17 +127,23 @@ class PtcRpcServer:
             logger.debug("PTC RPC server listening on UDS %s", self._socket_path)
 
     async def stop(self) -> None:
-        """Shut down the server and clean up."""
+        """Shut down the server and clean up.
+
+        Calls still in flight are cancelled before the wait for the server to close: since Python 3.12
+        that wait ends only when every connection handler has finished.
+        """
         if self._server:
             self._server.close()
-            await self._server.wait_closed()
-            self._server = None
 
         for task in self._active_connections:
             task.cancel()
         if self._active_connections:
             await asyncio.gather(*self._active_connections, return_exceptions=True)
         self._active_connections.clear()
+
+        if self._server:
+            await self._server.wait_closed()
+            self._server = None
 
         if self._socket_path and Path(self._socket_path).exists():
             with contextlib.suppress(OSError):
@@ -171,13 +189,6 @@ class PtcRpcServer:
                 timeout=self._config.timeout_seconds,
             )
 
-            if self._call_count >= self._config.max_tool_calls:
-                await self._send_response(
-                    writer,
-                    PtcRpcResponse(error=f"Tool call limit reached ({self._config.max_tool_calls})"),
-                )
-                return
-
             try:
                 request = PtcRpcRequest.model_validate_json(data)
             except Exception as e:
@@ -187,7 +198,8 @@ class PtcRpcServer:
                 )
                 return
 
-            self._call_count += 1
+            # Only an authenticated call spends the budget: a peer that cannot present the
+            # token must not be able to use up the calls the script is allowed to make.
             if not self._authorize(request.auth_token):
                 logger.warning("PTC RPC request rejected: invalid or missing auth token")
                 await self._send_response(
@@ -195,7 +207,17 @@ class PtcRpcServer:
                     PtcRpcResponse(error="Unauthorized: invalid or missing auth token"),
                 )
                 return
-            response = await self._dispatcher.dispatch(request)
+            if self._call_count >= self._config.max_tool_calls:
+                await self._send_response(
+                    writer,
+                    PtcRpcResponse(error=f"Tool call limit reached ({self._config.max_tool_calls})"),
+                )
+                return
+            self._call_count += 1
+            response = await self._dispatch_while_connected(reader, request)
+            if response is None:
+                logger.debug("PTC RPC client left before %s answered; the call was cancelled", request.tool)
+                return
             await self._send_response(writer, response)
 
         except TimeoutError:
@@ -220,6 +242,27 @@ class PtcRpcServer:
                 await writer.wait_closed()
             if task:
                 self._active_connections.discard(task)
+
+    async def _dispatch_while_connected(
+        self,
+        reader: asyncio.StreamReader,
+        request: PtcRpcRequest,
+    ) -> PtcRpcResponse | None:
+        """Run one call; cancel it and return None when the client closes its end first.
+
+        The client sends one request and keeps the connection open until it has read the answer, so
+        end-of-stream while the call runs means nobody is left to receive the result. A tool body
+        already running in a worker thread cannot be interrupted: its result is dropped.
+        """
+        call = asyncio.ensure_future(self._dispatcher.dispatch(request))
+        gone = asyncio.ensure_future(_closed_by_peer(reader))
+        try:
+            await asyncio.wait({call, gone}, return_when=asyncio.FIRST_COMPLETED)
+            return call.result() if call.done() else None
+        finally:
+            call.cancel()
+            gone.cancel()
+            await asyncio.gather(call, gone, return_exceptions=True)
 
     @staticmethod
     async def _send_response(

@@ -5,17 +5,15 @@ from __future__ import annotations
 import pytest
 from langchain_core.messages import AIMessage
 
-from myrm_agent_harness.agent.middlewares.approval._batch_decisions import (
-    _edited_shell_edit_block_reason,
-    apply_approval_decisions,
-)
+from myrm_agent_harness.agent.middlewares.approval._batch_decisions import apply_approval_decisions
+from myrm_agent_harness.agent.middlewares.approval._edit_guard import edited_shell_edit_block_reason
 
 
 class TestEditedShellEditBlockReason:
     def test_allows_unchanged_command(self) -> None:
         args = {"command": "npm install lodash"}
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "bash_code_execute_tool",
                 "shell_exec",
                 args,
@@ -26,7 +24,7 @@ class TestEditedShellEditBlockReason:
 
     def test_allows_safe_rewrite(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "bash_code_execute_tool",
                 "shell_exec",
                 {"command": "rm -rf /"},
@@ -36,7 +34,7 @@ class TestEditedShellEditBlockReason:
         )
 
     def test_blocks_unsafe_rewrite(self) -> None:
-        reason = _edited_shell_edit_block_reason(
+        reason = edited_shell_edit_block_reason(
             "bash_code_execute_tool",
             "shell_exec",
             {"command": "npm install lodash"},
@@ -47,7 +45,7 @@ class TestEditedShellEditBlockReason:
 
     def test_ignores_non_shell_tools(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "file_write_tool",
                 "file_write",
                 {"path": "/tmp/a"},

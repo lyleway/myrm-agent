@@ -22,7 +22,7 @@
 - push_tool_context() / pop_tool_context(): 工具归因栈操作
 - record_token_error(): 记录 LLM 调用失败
 - record_finish_reason(): 记录 LLM 调用的 finish_reason
-- record_turn_context(): 记录本轮上下文的组装方式（历史来源、技能目录投递），随成本快照导出为 ``turn_context``
+- record_turn_context(): 记录本轮上下文的组装方式（历史来源、技能目录投递、线缆样本），随成本快照导出为 ``turn_context``
 - get_pending_token_events(): 获取待发送的 token 事件（实时推送）
 - append_to_ledger(): 追加使用记录到审计日志（供适配器统一调用）
 

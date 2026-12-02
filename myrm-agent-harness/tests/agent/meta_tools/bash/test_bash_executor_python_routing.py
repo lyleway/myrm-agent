@@ -12,7 +12,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.executor import (
     BashExecutionError,
     BashExecutor,
 )
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem
 
 

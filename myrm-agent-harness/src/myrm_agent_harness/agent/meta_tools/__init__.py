@@ -9,10 +9,11 @@
 - skills.market::create_skill_market_tool (POS: 外部技能市场工具创建函数)
 - skills.manage::create_skill_manage_tool (POS: 技能管理工具创建函数)
 - spawn_subagent::create_delegate_task_tool, create_subagent_control_tool (POS: Subagent 委派与控制 LLM 工具)
+- agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 [OUTPUT]
 - get_meta_tools: 获取所有元工具的函数(含自适应技能搜索逻辑)
 - 各个工具的 create_xxx_tool 工厂函数
-- L1_CATALOG_MAX_TOKENS: L1 目录 token 预算（定义于 agent.skills.runtime.registry）
+- L1_CATALOG_MAX_TOKENS: L1 目录 token 预算（定义于 agent.skills.runtime.catalog_display）
 
 [POS]
 Agent meta-tools module. Provides tools that depend on Agent framework infrastructure:
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.backends.skills.types import SkillInstance, SkillMetadata
 
 # Agent 专属工具(本模块)
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.agent.skills.runtime.catalog_display import (
     L1_CATALOG_MAX_TOKENS,
     resolve_catalog_display_skills,
@@ -71,6 +73,7 @@ def get_meta_tools(
     available_tool_groups: frozenset[str] | None = None,
     skill_instances: dict[str, SkillInstance] | None = None,
     locale: str | None = None,
+    mcp_skills: McpSkillSet = NO_MCP_SKILLS,
 ) -> list[BaseTool]:
     """获取元工具列表
 
@@ -94,6 +97,7 @@ def get_meta_tools(
         skill_env_map: Per-skill resolved env vars (skill_name -> env dict).
         skill_configs: Per-agent skill configurations (e.g., is_core).
         skill_instances: Per-skill resolved SkillInstance objects (skill_name -> instance).
+        mcp_skills: The MCP skills a script run by the bash tool can import.
     Returns:
         元工具列表(根据技能情况动态组合)
     """
@@ -199,6 +203,7 @@ def get_meta_tools(
             skill_env_map=skill_env_map,
             global_env=global_env,
             locale=locale,
+            mcp_skills=mcp_skills,
         )
         tools.append(bash_code_execute)
         tools.append(create_bash_process_tool(locale=locale))

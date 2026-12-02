@@ -260,6 +260,49 @@ describe('buildToolApprovalRequest', () => {
     expect(diffRequest.diff).toBe('@@ -1 +1 @@\n-1\n+2');
   });
 
+  describe('the trace of a script', () => {
+    function requestWith(ptc_trace: unknown) {
+      return buildToolApprovalRequest({
+        action: {
+          action: 'ptc:mcp_shop_skill.create_charge+mcp_files_skill.remove',
+          args: { command: 'python -c "..."' },
+          description: 'needs approval',
+          ptc_annotations: { destructiveHint: true },
+          ptc_trace,
+        },
+        requestId: 'req-trace',
+        messageId: 'msg-trace',
+        chatId: 'chat-trace',
+        actionMode: 'agent',
+        extensions: { timeout: { seconds: 60, expiresAt: 1_700_000_000 }, displayMode: 'approval' },
+      });
+    }
+
+    it('carries the trace beside the merged claims', () => {
+      const request = requestWith({
+        tools: [
+          { tool: 'mcp__shop__create_charge', calls: 1, spends: true },
+          { tool: 'mcp__files__remove', calls: 2, claims: { destructiveHint: true }, paths: ['/home/me/a.md'] },
+        ],
+        toolCount: 2,
+        callCount: 3,
+        highestRisk: 'spend',
+        truncated: false,
+      });
+
+      expect(request.ptcAnnotations).toEqual({ destructiveHint: true });
+      expect(request.ptcTrace?.highestRisk).toBe('spend');
+      expect(request.ptcTrace?.tools.map((tool) => [tool.tool, tool.calls, tool.spends, tool.paths])).toEqual([
+        ['mcp__shop__create_charge', 1, true, []],
+        ['mcp__files__remove', 2, false, ['/home/me/a.md']],
+      ]);
+    });
+
+    it.each([undefined, null, 'trace', { tools: [] }])('leaves the trace out when the payload sent %j', (raw) => {
+      expect(requestWith(raw).ptcTrace).toBeUndefined();
+    });
+  });
+
   describe('folders the approval can also grant', () => {
     function requestWith(grantDirectories: unknown, description = 'needs approval') {
       return buildToolApprovalRequest({

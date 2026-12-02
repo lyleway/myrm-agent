@@ -10,7 +10,7 @@ Pre-agent routing layer. Determines which LLM tier/model to use before Agent cre
 |------|------|-------------|-------|
 | __init__.py | Package | Lazy-import init | — |
 | complexity_router/ | Core | 两阶段（规则 + LLM judge）复杂度路由：keywords / types / signals / scoring / momentum / judge / dedup / route 分层，门面保持原导入面 | ✅ |
-| privacy_routing.py | Core | Privacy-aware model routing. Routes to appropriate models based on PII sensitivity levels. | ✅ |
+| privacy_routing.py | Core | Privacy-aware model routing. Routes to appropriate models based on PII sensitivity levels. A `WrapsChatModels` that declares the cloud model and, when configured, the local one, because a sensitive turn is served by the local model: its context window is the smaller of the two. | ✅ |
 | specialty_router.py | Core | Cross-vendor task domain specialty classification and routing (CODE, LONG_DOC, REASONING, MULTIMODAL, CASUAL, GENERAL) with session momentum & fallback chain. | ✅ |
 
 ## Key Dependencies

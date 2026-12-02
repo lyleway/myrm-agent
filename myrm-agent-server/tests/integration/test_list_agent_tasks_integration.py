@@ -202,6 +202,53 @@ async def test_failed_task_status_maps_to_timed_out(
 
 @pytest.mark.integration
 @pytest.mark.asyncio
+async def test_blocked_task_is_listed_and_fetched_as_blocked_not_failed(
+    _handler: ChannelBackgroundTaskHandler,
+    _board_id: str,
+) -> None:
+    """A task stopped for the user's allowance is blocked in both the panel list and the single-task view."""
+    task_id = await _seed_kanban_task(
+        _board_id,
+        title="Waits for an approval",
+        background_source=BACKGROUND_SOURCE_VOICE,
+        status=TaskStatus.BLOCKED,
+    )
+
+    transport = ASGITransport(app=_build_app())
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        listed = (await client.get("/api/v1/background-tasks")).json()["tasks"]
+        fetched = (await client.get(f"/api/v1/background-tasks/{task_id}")).json()
+
+    assert next(t for t in listed if t["task_id"] == task_id)["status"] == "blocked"
+    assert fetched["status"] == "blocked"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_seed_voice_blocked_stores_a_task_the_panel_lists_as_blocked(
+    _handler: ChannelBackgroundTaskHandler,
+    _board_id: str,
+) -> None:
+    """The local seed the Chrome E2E opens the panel on stores a real blocked voice task, with the reason it waits for."""
+    from unittest.mock import patch
+
+    from app.services.kanban import KanbanService
+    from app.services.kanban.task_runner.outcomes import APPROVAL_NEEDED_BLOCK_REASON
+
+    transport = ASGITransport(app=_build_app())
+    async with AsyncClient(transport=transport, base_url="http://testserver") as client:
+        with patch("app.api.background_tasks.test_seed_voice_done.is_local_mode", return_value=True):
+            seeded = (await client.post("/api/v1/background-tasks/test/seed-voice-blocked")).json()
+        listed = (await client.get("/api/v1/background-tasks")).json()["tasks"]
+
+    row = next(t for t in listed if t["task_id"] == seeded["task_id"])
+    assert (row["status"], row["chat_id"]) == ("blocked", seeded["chat_id"])
+    task = await KanbanService.get_instance().store.get_task(seeded["task_id"])
+    assert task is not None and task.blocked_reason == APPROVAL_NEEDED_BLOCK_REASON
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
 async def test_completed_task_without_events_has_no_preview(
     _handler: ChannelBackgroundTaskHandler,
     _board_id: str,

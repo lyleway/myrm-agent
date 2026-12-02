@@ -2,6 +2,7 @@
  * [INPUT]
  * ./sessionConfig::ActionMode (POS: 会话级 Agent 与模式配置类型)
  * @/lib/approval/approvalReasonCode::ApprovalReasonCode (POS: 审批理由的稳定标识)
+ * @/lib/approval/ptcTrace::PtcTrace (POS: 脚本审批卡概览的数据形态)
  *
  * [OUTPUT]
  * ApprovalGrantDirectory, ToolApprovalRequest, CompletionStatus.
@@ -11,6 +12,7 @@
  */
 
 import type { ApprovalReasonCode } from '@/lib/approval/approvalReasonCode';
+import type { PtcTrace } from '@/lib/approval/ptcTrace';
 
 import type { ActionMode } from './sessionConfig';
 
@@ -52,6 +54,8 @@ export interface ToolApprovalRequest {
   domainApproval?: boolean;
   /** What the tool's provider declares that calls for more care (destructiveHint, openWorldHint); never a read-only claim */
   ptcAnnotations?: Record<string, boolean>;
+  /** A PTC script's tools, calls, risks and files, read from its text before it runs; present for every script approval */
+  ptcTrace?: PtcTrace;
   /** Unified diff preview for file-mutating tool approvals */
   diff?: string;
   /** Pipeline segment highlight spans (shell approval UX) */

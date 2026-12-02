@@ -1,12 +1,12 @@
 """[INPUT]
 - .common (POS: shared types and constants)
+- .host (POS: the declared session state and cross-mixin methods)
 
 [OUTPUT]
 - StreamMixin
 
 [POS]
-Voice bridge mixin: fast-lane and agent-stream consumption for a voice turn. The session state and the send, TTS and
-approval helpers it uses belong to the host bridge and are declared in the class body for the type checker.
+Voice bridge mixin: fast-lane and agent-stream consumption for a voice turn.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, Can
 
 if TYPE_CHECKING:
     from app.ai_agents.agents import GeneralAgentParams
-    from app.channels.types import VoiceConfig
 
 from .common import (
     _HANDOFF_HINT_EN,
@@ -26,24 +25,12 @@ from .common import (
     _SENTENCE_END,
     _VOICE_SUPERVISOR_TIMEOUT_S,
     logger,
+    speaks_chinese,
 )
+from .host import VoiceBridgeHost
 
 
-class StreamMixin:
-    # Session state held by the host VoiceAgentBridge; declared with its types for the type checker.
-    _voice_config: VoiceConfig
-    _agent_id: str | None
-    _chat_id: str | None
-    _closed: bool
-    _current_turn: str | None
-
-    if TYPE_CHECKING:
-        # Provided by the host's other mixins; declared with their signatures for the type checker. They exist for the
-        # type checker only, so they can never shadow the real methods in the host's MRO.
-        async def _send_json(self, data: dict[str, object]) -> None: ...
-        async def _handle_approval_required(self, event: dict[str, object], turn_id: str) -> None: ...
-        async def _stream_tts_segment(self, text: str, turn_id: str) -> None: ...
-
+class StreamMixin(VoiceBridgeHost):
     def _is_fast_lane_query(self, query: str, params: GeneralAgentParams) -> bool:
         """Classify if the query can take the Fast Lane.
 
@@ -136,7 +123,11 @@ class StreamMixin:
         turn_id: str,
         effective_query: str,
     ) -> tuple[str, bool]:
-        """Supervised full agent execution: hands off to background if duration exceeds 15s."""
+        """Supervised full agent execution: hands off to background if duration exceeds 15s.
+
+        A handed-off turn ends with the handoff notice as its text: the notice is what the assistant said this turn. A
+        turn that could not be handed off ends empty, which the caller answers with the failure fallback.
+        """
         agent_task = asyncio.create_task(self._consume_agent_stream(params, cancel_token, turn_id))
 
         try:
@@ -151,8 +142,8 @@ class StreamMixin:
             # Timeout occurred (> 15s). Hand off to background task handler.
             logger.info("Voice turn %s exceeded %.1fs, delegating to background", turn_id, _VOICE_SUPERVISOR_TIMEOUT_S)
             cancel_token.cancel(CancelReason.USER_CANCELLED)
-            await self._handoff_to_background(effective_query, turn_id)
-            return "", False
+            notice = await self._handoff_to_background(effective_query, turn_id)
+            return notice or "", False
 
         except asyncio.CancelledError:
             if not agent_task.done():
@@ -235,14 +226,48 @@ class StreamMixin:
 
         return "".join(full_text_parts), has_approval
 
-    async def _handoff_to_background(self, prompt: str, turn_id: str) -> None:
-        """Inform user of handoff via TTS and spawn persistent Kanban background task."""
+    async def _handoff_to_background(self, prompt: str, turn_id: str) -> str | None:
+        """Spawn the persistent Kanban task for a turn that outlived the supervisor, then tell the user.
+
+        The notice comes after the dispatch: it promises a message when the work finishes, which holds only once a
+        task exists. Returns the notice that was spoken, or ``None`` when nothing was dispatched (no handler, or the
+        spawn failed), so the caller ends the turn in the failure fallback instead of announcing work that is not running.
+        """
         from app.channels.types import InboundMessage
         from app.core.channel_bridge.persistent_background import BACKGROUND_SOURCE_VOICE
         from app.core.channel_bridge.setup import get_background_task_handler
 
-        lang = (self._voice_config.stt_language or "").lower()
-        hint = _HANDOFF_HINT_ZH if "zh" in lang or "cn" in lang else _HANDOFF_HINT_EN
+        handler = get_background_task_handler()
+        if handler is None:
+            logger.warning("Background task handler not available for voice handoff (turn=%s)", turn_id)
+            return None
+
+        chinese = speaks_chinese(self._voice_config.stt_language)
+        chat_id = self._chat_id or "voice_bridge"
+        msg = InboundMessage(
+            channel="voice_bridge",
+            sender_id=chat_id,
+            chat_id=chat_id,
+            content=prompt,
+            user_id="local-user",
+            # The task's chat notices follow the language the user is spoken to in.
+            metadata={"locale": "zh-CN" if chinese else "en"},
+        )
+        try:
+            task_id = await handler.spawn_background(
+                msg,
+                prompt,
+                background_source=BACKGROUND_SOURCE_VOICE,
+                agent_id=self._agent_id,
+                # The turn this continues was judged under the saved approval policy; the task must not widen it.
+                inherit_approval_policy=True,
+            )
+        except Exception:
+            logger.exception("Failed to spawn background task for voice turn %s", turn_id)
+            return None
+        logger.info("Voice turn %s successfully handed off to background task %s", turn_id, task_id)
+
+        hint = _HANDOFF_HINT_ZH if chinese else _HANDOFF_HINT_EN
         await self._stream_tts_segment(hint, turn_id)
         await self._send_json(
             {
@@ -253,31 +278,7 @@ class StreamMixin:
                 "handoff_background": True,
             }
         )
-
-        handler = get_background_task_handler()
-        if handler:
-            chat_id = self._chat_id or "voice_bridge"
-            msg = InboundMessage(
-                channel="voice_bridge",
-                sender_id=chat_id,
-                chat_id=chat_id,
-                content=prompt,
-                user_id="local-user",
-            )
-            try:
-                task_id = await handler.spawn_background(
-                    msg,
-                    prompt,
-                    background_source=BACKGROUND_SOURCE_VOICE,
-                    agent_id=self._agent_id,
-                    # The turn this continues was judged under the saved approval policy; the task must not widen it.
-                    inherit_approval_policy=True,
-                )
-                logger.info("Voice turn %s successfully handed off to background task %s", turn_id, task_id)
-            except Exception:
-                logger.exception("Failed to spawn background task for voice turn %s", turn_id)
-        else:
-            logger.warning("Background task handler not available for voice handoff (turn=%s)", turn_id)
+        return hint
 
 
 def _extract_speakable_segments(text: str) -> tuple[list[str], str]:

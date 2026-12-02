@@ -14,13 +14,13 @@ import type { MCPServiceConfig } from '@/store/config/types';
 import type { Skill } from '@/store/skill/types';
 import { expectDefined, expectNonNull } from '@/test-utils/expectDefined';
 
-import type { ActionSpaceAccuracyRadarProps } from '../ActionSpaceAccuracyRadar';
 import type { ConfigCardType } from '../AgentConfigCards';
 import type AgentConfigEditDialog from '../AgentConfigEditDialog';
 import type { BuiltinToolsPanelProps } from '../BuiltinToolsPanel';
 import type { InstructionPanelProps } from '../InstructionPanel';
 import type { SkillsSectionPanelProps } from '../SkillsSectionPanel';
 import type { SubagentsPanelProps } from '../SubagentsPanel';
+import type { ToolContextCostMeterProps } from '../ToolContextCostMeter';
 
 export type DialogProps = ComponentProps<typeof AgentConfigEditDialog>;
 
@@ -36,7 +36,7 @@ export const kit = {
   skills: undefined as SkillsSectionPanelProps | undefined,
   subagents: undefined as SubagentsPanelProps | undefined,
   instruction: undefined as InstructionPanelProps | undefined,
-  radar: undefined as ActionSpaceAccuracyRadarProps | undefined,
+  costMeter: undefined as ToolContextCostMeterProps | undefined,
   entitlements: { canUseCron: true, canUseVnc: true, isLoading: false },
   local: false,
   sandbox: false,
@@ -53,7 +53,7 @@ export function resetKit(): void {
   kit.skills = undefined;
   kit.subagents = undefined;
   kit.instruction = undefined;
-  kit.radar = undefined;
+  kit.costMeter = undefined;
   kit.entitlements = { canUseCron: true, canUseVnc: true, isLoading: false };
   kit.local = false;
   kit.sandbox = false;
@@ -99,16 +99,15 @@ export const deployModeMock = (original: object) => ({
   isSandbox: () => kit.sandbox,
 });
 
-export const radarMock = () => ({
-  ActionSpaceAccuracyRadar: (props: ActionSpaceAccuracyRadarProps): ReactElement => {
-    kit.radar = props;
+export const costMeterMock = () => ({
+  ToolContextCostMeter: (props: ToolContextCostMeterProps): ReactElement => {
+    kit.costMeter = props;
     return (
       <div
-        data-testid="radar"
+        data-testid="cost-meter"
         data-evaluating={String(props.isEvaluating)}
-        data-level={props.accuracyLevel}
-        data-high={String(props.isNoiseHigh)}
-        data-critical={String(props.isNoiseCritical)}
+        data-tools={JSON.stringify(props.toolCosts)}
+        data-mcp={props.mcpServerCount}
         data-stale={props.staleCoreSkillCount}
         data-pruning={String(props.isSmartPruning)}
         data-turn1-catalog={String(props.showTurn1Catalog)}
@@ -131,8 +130,6 @@ export const skillsPanelMock = () => ({
         data-ids={props.localSkillIds.join(',')}
         data-configs={JSON.stringify(props.localSkillConfigs)}
         data-agent={props.agentId ?? ''}
-        data-noise={JSON.stringify(props.noiseData)}
-        data-stale={props.staleCoreSkills.join(',')}
       />
     );
   },

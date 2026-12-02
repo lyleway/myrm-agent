@@ -11,7 +11,7 @@ from langchain_core.messages import ToolCall
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import evaluate_tool_batch
 from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 from myrm_agent_harness.agent.security.types import PathPolicy, SecurityConfig
-from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
+from tests.support.ptc_script_tool import connected_script_tool
 
 
 async def _ask(command: str) -> tuple[list, list, list]:

@@ -3,7 +3,7 @@
 - myrm_agent_harness.agent.security.approval_reason::is_human_only / is_protected_instruction_write (POS: The seam between the engine, which writes a reason once in English, and the cards (web, channel), which word the same decision in the viewer's language. The code is read by whoever renders the card; the text is never parsed. The same code tells the automatic approvers (YOLO mode, the AI security reviewer, an approval expiry) and the allowlist which asks are not theirs to answer, and the approval stages which ask is a write to an instruction file.)
 - myrm_agent_harness.agent.security.audit::record_decision (POS: Security audit log — re-exported from core.security.audit.)
 - myrm_agent_harness.agent.security.types::PermissionAction (POS: Security type definitions — re-exported from core.security.types.)
-- myrm_agent_harness.core.security.spend_governance::is_financial_or_spend_tool / is_irreversible_social_action (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.core.security.spend_governance::is_irreversible_social_action (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.agent.security.workspace_trust.context::get_repo_command_prefixes / get_workspace_trust_level (POS: Run-scoped state holder of the workspace_trust gate. ContextVars keep the decision isolated per async task, so concurrent runs on different workspaces never observe each other's trust level. Values are populated by runtime.py from a server-injected lookup.)
 - myrm_agent_harness.agent.security.workspace_trust.gate::matches_repo_command_prefix (POS: Pure predicate layer of the workspace_trust gate; no persistence and no server calls. Unknown (None) trust is treated as restricted. Path containment resolves symlinks before comparing, so a workspace symlink cannot be used to escape the trusted boundary.)
 - myrm_agent_harness.agent.security.workspace_trust.types::WorkspaceTrustLevel (POS: Leaf type module of the workspace_trust gate. Frozen dataclasses and one str-Enum, so the values are hashable and safe to pass across the async run boundary. No I/O and no imports from sibling modules, which keeps this module the dependency root of the package.)
@@ -39,10 +39,7 @@ from myrm_agent_harness.agent.security.workspace_trust.context import (
 )
 from myrm_agent_harness.agent.security.workspace_trust.gate import matches_repo_command_prefix
 from myrm_agent_harness.agent.security.workspace_trust.types import WorkspaceTrustLevel
-from myrm_agent_harness.core.security.spend_governance import (
-    is_financial_or_spend_tool,
-    is_irreversible_social_action,
-)
+from myrm_agent_harness.core.security.spend_governance import is_irreversible_social_action
 
 from .state import BatchContext, CallState
 
@@ -120,7 +117,7 @@ def _blocked_by_never_lifted_gate(ctx: BatchContext, call: CallState, effective_
             f"batch high-risk dual insurance blocked allowlist bypass: {effective_tool_name}",
         )
         return True
-    if is_financial_or_spend_tool(tool_name, tool_input):
+    if call.spends:
         record_decision(
             tool_name,
             "FINANCIAL_GATE_ALLOWLIST_BLOCKED",

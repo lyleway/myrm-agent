@@ -174,7 +174,6 @@ myrm_agent_harness.agent.sub_agents.orchestrator
 myrm_agent_harness.agent.sub_agents.session_tree
 myrm_agent_harness.agent.sub_agents.types
 myrm_agent_harness.agent.tool_management
-myrm_agent_harness.agent.tool_management.action_space
 myrm_agent_harness.agent.tool_management.types
 myrm_agent_harness.agent.types
 myrm_agent_harness.agent.ui

@@ -1,5 +1,6 @@
 """[INPUT]
 - .common (POS: shared types and constants)
+- .host (POS: the declared session state and cross-mixin methods)
 
 [OUTPUT]
 - TtsMixin
@@ -20,10 +21,12 @@ from .common import (
     _WORKING_HINT_EN,
     _WORKING_HINT_ZH,
     logger,
+    speaks_chinese,
 )
+from .host import VoiceBridgeHost
 
 
-class TtsMixin:
+class TtsMixin(VoiceBridgeHost):
     async def _stream_tts_segment(self, text: str, turn_id: str) -> None:
         """Stream a single TTS segment to the client."""
         if self._tts_cancel_event.is_set() or self._current_turn != turn_id:
@@ -50,14 +53,12 @@ class TtsMixin:
 
     async def _tts_working_hint(self) -> None:
         """Speak a brief working hint while Agent processes."""
-        lang = (self._voice_config.stt_language or "").lower()
-        hint = _WORKING_HINT_ZH if "zh" in lang or "cn" in lang else _WORKING_HINT_EN
+        hint = _WORKING_HINT_ZH if speaks_chinese(self._voice_config.stt_language) else _WORKING_HINT_EN
         await self._stream_tts_segment(hint, self._current_turn or "")
 
     async def _speak_fallback(self) -> None:
         """Speak a fallback message when Agent fails."""
-        lang = (self._voice_config.stt_language or "").lower()
-        msg = _FALLBACK_ZH if "zh" in lang or "cn" in lang else _FALLBACK_EN
+        msg = _FALLBACK_ZH if speaks_chinese(self._voice_config.stt_language) else _FALLBACK_EN
         await self._stream_tts_segment(msg, self._current_turn or "")
         await self._send_json({"type": "agent_error", "message": "Agent execution failed"})
 

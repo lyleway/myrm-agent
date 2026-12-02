@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getWsUrl } from '@/lib/api';
-import { buildToolApprovalRequest } from '@/lib/approval/buildToolApprovalRequest';
+import { type ApprovalActionPayload, buildToolApprovalRequest } from '@/lib/approval/buildToolApprovalRequest';
 import { ensureLocalBackendReady, isLocalBackendReadyCached } from '@/lib/backend-health';
 import useToolApprovalStore from '@/store/useToolApprovalStore';
 import { createUtteranceUplink, type UtteranceUplink } from './utteranceUplink';
@@ -372,13 +372,7 @@ export function useVoiceAgentBridge(options: UseVoiceAgentBridgeOptions): UseVoi
           const payload = msg.data as Record<string, unknown>;
           if (payload) {
             const { actionRequests, reviewConfigs, extensions } = payload as {
-              actionRequests: Array<{
-                action: string;
-                args: Record<string, unknown>;
-                description: string;
-                domains?: string[];
-                ptc_annotations?: Record<string, boolean>;
-              }>;
+              actionRequests: ApprovalActionPayload[];
               reviewConfigs?: Array<{
                 allowedDecisions?: Array<'approve' | 'reject' | 'edit'>;
                 domainApproval?: boolean;

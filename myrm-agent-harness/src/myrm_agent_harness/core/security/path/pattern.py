@@ -143,7 +143,9 @@ def compile_path_pattern(pattern: str, *, case_sensitive: bool = True) -> re.Pat
     normalised = _normalise_separators(pattern).strip()
     if not normalised:
         raise re.error("empty path pattern", pattern, 0)
-    flags = 0 if case_sensitive else re.IGNORECASE
+    # DOTALL: the trailing ``**`` compiles to ``.*``, and a name may hold a line break (POSIX allows one in any
+    # segment), which a dot without it would stop at, leaving a protected file below such a directory unmatched.
+    flags = re.DOTALL | (0 if case_sensitive else re.IGNORECASE)
 
     parts: list[str] = []
     index = 0

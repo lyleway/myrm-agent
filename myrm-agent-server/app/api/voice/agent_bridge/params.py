@@ -1,12 +1,12 @@
 """[INPUT]
 - .common (POS: shared types and constants)
+- .host (POS: the declared session state and cross-mixin methods)
 
 [OUTPUT]
 - ParamsMixin
 
 [POS]
-Voice bridge mixin: build the GeneralAgentParams for a voice turn. The session state it reads belongs to the host bridge and is
-declared in the class body for the type checker.
+Voice bridge mixin: build the GeneralAgentParams for a voice turn.
 """
 
 from __future__ import annotations
@@ -17,22 +17,16 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from app.ai_agents.agents import GeneralAgentParams
 
-    from .common import _TranscriptEntry
-
 from .common import (
     _MAX_TRANSCRIPT_HISTORY,
     _VOICE_SYSTEM_SUFFIX,
     _model_rebuilt,
     logger,
 )
+from .host import VoiceBridgeHost
 
 
-class ParamsMixin:
-    # Session state held by the host VoiceAgentBridge; declared with its types for the type checker.
-    _agent_id: str | None
-    _chat_id: str | None
-    _transcript: list[_TranscriptEntry]
-
+class ParamsMixin(VoiceBridgeHost):
     async def _build_agent_params(self, query: str) -> GeneralAgentParams | None:
         _ensure_model_rebuild()
         from app.ai_agents.agents import GeneralAgentParams

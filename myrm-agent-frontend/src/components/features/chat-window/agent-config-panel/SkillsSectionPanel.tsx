@@ -6,7 +6,7 @@ import { Input } from '@/components/primitives/input';
 import { Skill } from '@/store/skill/types';
 import { AddMoreButton } from './AgentConfigSelectableCard';
 
-import { NoiseGauge, CoreSkillsZone, PeripheralSkillsZone, AvailableSkillsZone } from './SkillsSectionPanelParts';
+import { CoreSkillsZone, PeripheralSkillsZone, AvailableSkillsZone } from './SkillsSectionPanelParts';
 import type { AgentSkillConfigMap } from '@/types/agentSkillConfig';
 
 export interface SkillsSectionPanelProps {
@@ -16,16 +16,6 @@ export interface SkillsSectionPanelProps {
   setLocalSkillIds: React.Dispatch<React.SetStateAction<string[]>>;
   localSkillConfigs: AgentSkillConfigMap;
   setLocalSkillConfigs: React.Dispatch<React.SetStateAction<AgentSkillConfigMap>>;
-  noiseData: {
-    isNoiseHigh: boolean;
-    isNoiseCritical: boolean;
-    noiseLevel: number;
-    actionSpaceScore: number;
-    maxSafeScore: number;
-  };
-  staleCoreSkills: string[];
-  isSmartPruning?: boolean;
-  onSmartPrune: () => void;
   onOpenSettingsSheet: (type: 'skills' | 'mcp') => void;
   /** Translator scoped to `agent.configEditor`. */
   t: (key: string, values?: Record<string, string | number>) => string;
@@ -40,28 +30,20 @@ export const SkillsSectionPanel = ({
   setLocalSkillIds,
   localSkillConfigs,
   setLocalSkillConfigs,
-  noiseData,
-  staleCoreSkills,
-  isSmartPruning = false,
-  onSmartPrune,
   onOpenSettingsSheet,
   t,
   tPanel,
 }: SkillsSectionPanelProps) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [instancesBySkillName, setInstancesBySkillName] = useState<Record<string, string[]>>({});
-  const { isNoiseHigh, isNoiseCritical, noiseLevel, actionSpaceScore, maxSafeScore } = noiseData;
 
   useEffect(() => {
-    let cancelled = false;
     const selected = (enabledSkills || []).filter((s) => localSkillIds.includes(s.id));
     if (selected.length === 0) {
-      setInstancesBySkillName({});
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
 
+    let cancelled = false;
     const load = async () => {
       const entries = await Promise.all(
         selected.map(async (skill) => {
@@ -210,18 +192,6 @@ export const SkillsSectionPanel = ({
           {tPanel('skillsZone.emptyExplanation')}
         </div>
       )}
-
-      <NoiseGauge
-        isNoiseHigh={isNoiseHigh}
-        isNoiseCritical={isNoiseCritical}
-        noiseLevel={noiseLevel}
-        actionSpaceScore={actionSpaceScore}
-        maxSafeScore={maxSafeScore}
-        staleCoreSkillCount={staleCoreSkills.length}
-        isSmartPruning={isSmartPruning}
-        onSmartPrune={onSmartPrune}
-        t={t}
-      />
 
       <div className="space-y-6 max-h-[400px] overflow-y-auto pr-1">
         <CoreSkillsZone

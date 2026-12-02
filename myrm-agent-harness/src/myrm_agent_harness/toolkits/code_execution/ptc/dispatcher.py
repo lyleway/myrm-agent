@@ -16,6 +16,7 @@ invokes the tool, and records execution trace data.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -83,6 +84,7 @@ class PtcDispatcher:
 
     Maintains a name->tool mapping and records call traces for observability.
     """
+
     def __init__(
         self,
         tools: list[BaseTool],
@@ -137,6 +139,10 @@ class PtcDispatcher:
             )
             return PtcRpcResponse(result=payload)
 
+        except asyncio.CancelledError:
+            # The script went away mid-call: the trace must still show that the call began.
+            self._record_error(tool_name, args, start, "Cancelled before the tool answered")
+            raise
         except Exception as e:
             return self._record_error(tool_name, args, start, str(e))
 

@@ -9,16 +9,18 @@
 
 [OUTPUT]
 - create_discover_capability_tool: 创建统一能力发现工具的工厂函数
-- sync_discover_capability_tool: 条件注册 skill_search_tool（hidden_skill_count > 0 时）
-- 运行时命中结果以 `<BoundSkills>` XML 包裹
+- sync_discover_capability_tool: 条件注册 skill_search_tool（hidden_skill_count > 0 时；会话已把模型指向它时 `retain` 保持注册）
+- 运行时命中结果以 `<BoundSkills>` XML 包裹；零命中时回复里带已绑定技能的摘要
 
 [POS]
 Unified Capability Discovery meta-tool. Indexes agent-bound searchable skills (MCP PTC + user skills)
-via SkillSearchEngine into a BM25 (lexical) search index.
+via SkillSearchEngine into a BM25 (lexical) search index. A search that finds nothing answers with the names of
+the bound skills, so the model can pick one by name instead of spending another round on the full list.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal
 
 from langchain.tools import tool
@@ -32,6 +34,11 @@ if TYPE_CHECKING:
 from myrm_agent_harness.agent.tool_management.registry import ToolRegistry
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.utils.locale import is_chinese
+from myrm_agent_harness.utils.text_utils import get_token_count
+
+ZERO_HIT_DIGEST_MAX_TOKENS = 500
+"""Ceiling of the skill list a search that found nothing carries; the rest of the skills stay behind ``query='*'``."""
+_DIGEST_DESCRIPTION_CHARS = 80
 
 _MARKET_INSTALLED_LINE_EN = "NOT for installing new skills from external markets — use `skill_market_tool` for that."
 _MARKET_OFF_LINE_EN = (
@@ -89,6 +96,37 @@ IMPORTANT: You MUST search here BEFORE declining any user request due to missing
 """
 
 
+def _skill_digest(skills: Sequence[SkillMetadata]) -> tuple[list[str], int]:
+    """One ``- name: start of the description`` line per skill within ZERO_HIT_DIGEST_MAX_TOKENS, and the skills left out."""
+    lines: list[str] = []
+    used = 0
+    for skill in skills:
+        description = " ".join(skill.description.split())
+        if len(description) > _DIGEST_DESCRIPTION_CHARS:
+            description = f"{description[:_DIGEST_DESCRIPTION_CHARS].rstrip()}…"
+        line = f"- {skill.name}: {description}" if description else f"- {skill.name}"
+        used += get_token_count(f"{line}\n")
+        if used > ZERO_HIT_DIGEST_MAX_TOKENS:
+            break
+        lines.append(line)
+    return lines, len(skills) - len(lines)
+
+
+def _not_found_message(query: str, skills: Sequence[SkillMetadata]) -> str:
+    """What a search that found nothing answers: how to retry and which skills are bound."""
+    retry = f"No capabilities found matching '{query}'. Retry with English keywords or synonyms"
+    if not skills:
+        return f"{retry}."
+    lines, left_out = _skill_digest(skills)
+    listing = "\n".join(lines)
+    if left_out == 0:
+        return f"{retry}. All {len(skills)} bound skills (load one with `skill_select_tool`):\n{listing}"
+    return (
+        f"{retry}; query='*' lists all {len(skills)} bound skills (a long list, use it last). "
+        f"{len(lines)} of them (load one with `skill_select_tool`):\n{listing}\n- ... and {left_out} more"
+    )
+
+
 def create_discover_capability_tool(
     skills: list[SkillMetadata] | None = None,
     *,
@@ -134,15 +172,8 @@ def create_discover_capability_tool(
     )
     async def discover_capability_func(query: str, mode: Literal["bm25", "regex"] = "bm25") -> str:
         """Search for capabilities among skills bound to this agent."""
-        full_list_hint = (
-            f"; query='*' lists all {len(all_skills)} bound skills (a long list, use it last)" if all_skills else ""
-        )
-        not_found = (
-            f"No capabilities found matching '{query}'. Retry with English keywords or synonyms{full_list_hint}."
-        )
-
         if engine is None:
-            return not_found
+            return _not_found_message(query, all_skills)
 
         if mode == "regex":
             matches = engine.search_regex(query)
@@ -150,7 +181,7 @@ def create_discover_capability_tool(
             matches = engine.search_bm25(query, top_k=10)
 
         if not matches:
-            return not_found
+            return _not_found_message(query, all_skills)
 
         skill_text = "\n".join(f"- **{s.name}**: {s.description}" for s in matches)
         listing = (
@@ -172,11 +203,16 @@ def sync_discover_capability_tool(
     available_tool_names: frozenset[str] | None = None,
     available_tool_groups: frozenset[str] | None = None,
     locale: str | None = None,
+    retain: bool = False,
 ) -> BaseTool | None:
     """Register skill_search_tool when inline catalog has hidden bound skills.
 
     Must run after all tools (framework + server) are registered.
     Uses the same catalog resolution as ``ensure_skill_catalog_in_messages``.
+
+    ``retain`` registers the tool although every skill fits the inline catalog: the thread already sent the model to
+    it, and a tool array that loses one tool invalidates the provider cache of the whole prefix. Its index still
+    follows the bound set, so a skill bound later is found.
     """
     from myrm_agent_harness.agent.skills.runtime.catalog_display import (
         resolve_catalog_display_skills,
@@ -187,7 +223,7 @@ def sync_discover_capability_tool(
     bound_skills = skills or []
     registry.remove_tool("skill_search_tool")
 
-    if not should_mount_skill_search_tool(
+    if not retain and not should_mount_skill_search_tool(
         bound_skills,
         skill_configs=skill_configs,
         available_tool_names=available_tool_names,
@@ -202,7 +238,7 @@ def sync_discover_capability_tool(
         available_tool_groups=available_tool_groups,
     )
     discoverable_skills = [s for s in resolution.filtered_skills if s.model_invocable and s.available]
-    if not discoverable_skills:
+    if not discoverable_skills and not retain:
         return None
 
     market_tool_mounted = registry.has_tool("skill_market_tool")

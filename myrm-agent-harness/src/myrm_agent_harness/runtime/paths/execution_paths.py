@@ -11,6 +11,7 @@ Path Structure:
     │   │   ├── compacted/           ← Compressed tool outputs
     │   │   │   └── sha256/{prefix}/ ← Content-addressed compacted outputs
     │   │   ├── evicted/             ← Large bash output eviction files
+    │   │   ├── mcp_images/          ← Pictures MCP tools returned to PTC scripts
     │   │   ├── snapshots/           ← Pre-compression full conversation snapshots
     │   │   └── scratchpad/          ← Agent active externalization
     │   └── system/                  ← Host-level state (settings, idle task registry)
@@ -76,13 +77,14 @@ LEGACY_WORKSPACE_ROOT = "/workspace"
 
 # ============ Context Subdirectories ============
 
-ContextSubdir = Literal["compacted", "scratchpad", "snapshots", "evicted"]
+ContextSubdir = Literal["compacted", "scratchpad", "snapshots", "evicted", "mcp_images"]
 
 CONTEXT_SUBDIRS: dict[ContextSubdir, str] = {
     "compacted": "compacted",  # Compressed tool outputs
     "scratchpad": "scratchpad",  # Agent active externalization
     "snapshots": "snapshots",  # Pre-compression full conversation snapshots
     "evicted": "evicted",  # Large tool/web output spill files (UECD)
+    "mcp_images": "mcp_images",  # Pictures an MCP tool returned to a PTC script, saved as files
 }
 
 # Directories of the context root that belong to no single session.

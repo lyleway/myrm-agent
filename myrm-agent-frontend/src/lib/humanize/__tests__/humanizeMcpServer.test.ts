@@ -20,7 +20,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProgressItem } from '@/store/chat/types/progress';
 import { humanizeApprovalTitle } from '../humanizeApproval';
 import { humanizeProgressStep } from '../humanizeProgressStep';
-import { humanizeToolLine } from '../humanizeToolLine';
+import { humanizeToolLine, mcpToolLabel } from '../humanizeToolLine';
 import type { McpServerNameResolver, TranslateFn } from '../types';
 
 // The global test setup replaces next-intl with an identity translator, which cannot tell a missing message from a present one.
@@ -54,6 +54,7 @@ const LINES: Record<LocaleCode, Record<'progress' | 'approval' | 'ask', string>>
     ask: '想要使用 天气 — get forecast',
   },
 };
+const GENERIC_SERVER: Record<LocaleCode, string> = { en: 'a connected service', zh: '已连接的服务' };
 const GENERIC: Record<LocaleCode, string> = {
   en: 'Use a connected service — get forecast',
   zh: '使用 已连接的服务 — get forecast',
@@ -124,6 +125,32 @@ describe.each(LOCALES)('an MCP tool line in %s', (locale) => {
     expect(humanizeProgressStep({ tool_name: FORECAST, status: 'cancelled' } as ProgressItem, t, resolve)).toBe(
       LINES[locale].ask,
     );
+  });
+});
+
+describe.each(LOCALES)('an MCP tool as a label in %s', (locale) => {
+  const t = humanizeTranslator(locale);
+
+  it('names the server the way its owner named it and the tool in words', () => {
+    expect(mcpToolLabel(FORECAST, t, resolve)).toEqual({ server: '天气', tool: 'get forecast' });
+  });
+
+  it('keeps a tool name that carries more than one separator whole', () => {
+    expect(mcpToolLabel('mcp__ops__run__bash_now', t, resolve)).toEqual({ server: 'ops', tool: 'run  bash now' });
+  });
+
+  it('never shows the internal id of a server nobody names', () => {
+    expect(mcpToolLabel(FORECAST, t)).toEqual({ server: GENERIC_SERVER[locale], tool: 'get forecast' });
+  });
+
+  it.each(['file_read_tool', 'mcp_ghost_skill.haunt', 'mcp__only_a_server', ''])('is nothing for %j', (name) => {
+    expect(mcpToolLabel(name, t, resolve)).toBeUndefined();
+  });
+
+  it('words the same server and tool as the tool line does', () => {
+    const label = mcpToolLabel(FORECAST, t, resolve);
+
+    expect(humanizeToolLine(FORECAST, {}, t, 'approval', resolve)).toContain(`${label?.server} — ${label?.tool}`);
   });
 });
 

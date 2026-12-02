@@ -214,3 +214,36 @@ class TestUserCredentials:
 
         await read_ctx()
         assert captured == [()]
+
+
+class TestCredentialHostBinding:
+    """allowed_hosts: the hosts a token may be presented to."""
+
+    @staticmethod
+    def _cred(*hosts: str) -> EphemeralUserCredential:
+        return EphemeralUserCredential(issuer="github", token="t", allowed_hosts=frozenset(hosts))
+
+    def test_unbound_credential_allows_no_host(self) -> None:
+        assert EphemeralUserCredential(issuer="github", token="t").allowed_hosts == frozenset()
+        assert not EphemeralUserCredential(issuer="github", token="t").allows_host("api.github.com")
+
+    def test_listed_host_is_allowed_and_nothing_else(self) -> None:
+        cred = self._cred("api.github.com")
+
+        assert cred.allows_host("api.github.com")
+        assert not cred.allows_host("github.com")
+        assert not cred.allows_host("api.github.com.evil.example")
+        assert not cred.allows_host("evilapi.github.com")
+
+    @pytest.mark.parametrize(
+        ("host", "allowed"),
+        [
+            ("api.googleapis.com", True),
+            ("a.b.googleapis.com", True),
+            ("googleapis.com", False),
+            ("evilgoogleapis.com", False),
+            ("googleapis.com.evil.example", False),
+        ],
+    )
+    def test_wildcard_covers_subdomains_on_a_label_boundary(self, host: str, allowed: bool) -> None:
+        assert self._cred("*.googleapis.com").allows_host(host) is allowed

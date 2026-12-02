@@ -9,7 +9,8 @@
 4. 返回预处理后的代码供 executor 执行
 
 [INPUT]
-- agent.skills.mcp.ipc_proxy::IPCEndpoint (POS: what the generated client needs to reach one IPC server)
+- agent.skills.mcp.ipc_types::IPCEndpoint (POS: what the generated client needs to reach one IPC server)
+- agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
 - agent.skills.mcp.tool_name_utils::build_tool_name_map (POS: canonical MCP tool names → Python identifiers)
 - toolkits.code_execution::MCPConfigItem (POS: Code execution toolkit entry point. Aggregates execution configuration, executor implementations, workspace management, and factory functions for the Agent-in-Sandbox architecture.)
 - toolkits.code_execution.python_extractor::SKILL_IMPORT_RE, TOOLS_IMPORT_RE, detect_ptc_imports (POS: Python text helpers of the skill executor, the bash tool's guards and the execution syntax pre-check)
@@ -22,7 +23,8 @@
 - SkillExecutor: class — Skill Executor
 
 [POS]
-Provides SkillExecutionContext, SkillExecutor.
+Provides SkillExecutionContext, SkillExecutor. One executor serves one agent: it finds the skills a script imports in
+that agent's ``McpSkillSet``, so a script can only be prepared against skills its own agent has.
 """
 
 import ast
@@ -31,7 +33,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.agent.skills.mcp.tool_name_utils import build_tool_name_map
 from myrm_agent_harness.toolkits.code_execution import MCPConfigItem
 from myrm_agent_harness.toolkits.code_execution.python_extractor import (
@@ -84,13 +87,13 @@ class SkillExecutor:
     3. 将 MCP 代理客户端代码注入到用户代码中
     """
 
-    def __init__(self, api_prefix: str = "/api/v1"):
+    def __init__(self, skills: McpSkillSet) -> None:
         """初始化技能执行器
 
         Args:
-            api_prefix: API 前缀（默认 /api/v1，可通过参数配置）
+            skills: 这个执行器所属 Agent 的 MCP 技能；脚本导入的技能只在其中查找
         """
-        self.api_prefix = api_prefix
+        self._skills = skills
 
     def prepare_for_execution(
         self,
@@ -294,10 +297,8 @@ class SkillExecutor:
         Returns:
             MCP 配置列表，如果技能不存在或不是 MCP 技能则返回 None
         """
-        from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
-
-        skill_meta = skill_registry.get_mcp_skill_for_ipc(skill_name)
-        if not skill_meta or not skill_meta.is_mcp_skill or not skill_meta.mcp:
+        skill_meta = self._skills.get(skill_name)
+        if not skill_meta or not skill_meta.mcp:
             return None
 
         # 从 skill_meta.mcp.config 中获取配置
@@ -357,15 +358,12 @@ class SkillExecutor:
                 names.append(candidate)
         return list(dict.fromkeys(names))
 
-    @staticmethod
-    def _collect_skill_functions(skill_names: Iterable[str]) -> dict[str, list[str]]:
+    def _collect_skill_functions(self, skill_names: Iterable[str]) -> dict[str, list[str]]:
         """Resolve each MCP skill's callable Python names for wildcard-import module exports."""
-        from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
-
         exported: dict[str, list[str]] = {}
         for skill_name in skill_names:
-            meta = skill_registry.get_mcp_skill_for_ipc(skill_name)
-            if meta and meta.is_mcp_skill and meta.mcp and meta.mcp.tools:
+            meta = self._skills.get(skill_name)
+            if meta and meta.mcp and meta.mcp.tools:
                 exported[skill_name] = list(build_tool_name_map(meta.mcp.tools).values())
         return exported
 
@@ -392,7 +390,3 @@ class SkillExecutor:
             trace_nonce=endpoint.trace_nonce,
             tcp_port=endpoint.tcp_port,
         )
-
-
-# 全局实例（使用默认 API 前缀）
-skill_executor = SkillExecutor()

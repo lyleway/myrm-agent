@@ -10,7 +10,7 @@
 - resolve_cache_usage_feedback
 - extract_tool_names_and_schemas
 - resolve_context_budget_metadata
-- estimate_request_context_tokens
+- RequestTokens, estimate_request_tokens: the local estimate of a request, split into messages and bound tools
 
 [POS]
 Helper layer for context pipeline middleware. Keeps request metadata parsing and tool schema
@@ -19,6 +19,7 @@ stable canonicalization separate from middleware orchestration.
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from langchain.agents.middleware import ModelRequest
@@ -33,7 +34,7 @@ from myrm_agent_harness.agent.context_management.infra.schemas import (
 )
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 from myrm_agent_harness.utils.token_estimation import (
-    estimate_context_tokens,
+    estimate_messages_tokens,
     estimate_request_tools_tokens,
 )
 
@@ -84,16 +85,27 @@ def resolve_context_budget_metadata(request: ModelRequest) -> dict[str, int]:
     return metadata
 
 
-def estimate_request_context_tokens(
-    messages: list[BaseMessage],
-    request: ModelRequest,
-) -> int:
-    """Full request context estimate for pipeline preflight checks."""
-    budget_meta = resolve_context_budget_metadata(request)
-    return estimate_context_tokens(
-        messages,
-        bound_tool_overhead_tokens=budget_meta.get("bound_tool_overhead_tokens", 0),
-        last_provider_prompt_tokens=budget_meta.get("last_provider_prompt_tokens"),
+@dataclass(frozen=True, slots=True)
+class RequestTokens:
+    """What a request costs by the local estimator, split the way the provider bills it."""
+
+    messages: int
+    tools: int
+    provider_prompt: int = 0
+    """``prompt_tokens`` the provider reported for the previous call of the turn; 0 before the first one."""
+
+    @property
+    def total(self) -> int:
+        """The estimate context decisions use: never below what the provider last billed."""
+        return max(self.messages + self.tools, self.provider_prompt)
+
+
+def estimate_request_tokens(messages: list[BaseMessage], budget_meta: Mapping[str, int]) -> RequestTokens:
+    """Full request estimate for pipeline preflight checks, from the metadata ``resolve_context_budget_metadata`` built."""
+    return RequestTokens(
+        messages=estimate_messages_tokens(messages),
+        tools=budget_meta.get("bound_tool_overhead_tokens", 0),
+        provider_prompt=budget_meta.get("last_provider_prompt_tokens", 0),
     )
 
 
@@ -162,15 +174,6 @@ def _to_json_safe(value: object) -> object:
     return {"type": type(value).__qualname__}
 
 
-__all__ = [
-    "estimate_request_context_tokens",
-    "extract_compression_intent",
-    "extract_tool_names_and_schemas",
-    "resolve_cache_usage_feedback",
-    "resolve_context_budget_metadata",
-]
-
-
 def count_tool_calls(messages: Sequence[BaseMessage]) -> int:
     """Count total tool calls across all messages."""
     count = 0
@@ -195,6 +198,49 @@ def extract_last_message_db_id(request: ModelRequest) -> str | None:
         return None
 
 
+async def emit_pruning_events(result: "ProcessorContext", request: ModelRequest) -> None:
+    """Tell the stream that the pipeline pruned or compressed the context (best effort, never blocks the call).
+
+    ``context_compaction`` lifecycle events are emitted by ``SummarizeProcessor`` while it runs; only the pruning and
+    compression outcomes are announced here.
+    """
+    pruned = "cache_ttl_prune" in result.operations
+    compressed = result.tokens_saved > 0 and ("compress" in result.operations or "summarize" in result.operations)
+    if not (pruned or compressed):
+        return
+
+    from myrm_agent_harness.utils.event_utils import dispatch_custom_event
+
+    config = getattr(request, "config", None)
+    if pruned:
+        try:
+            await dispatch_custom_event(
+                "agent_status",
+                {
+                    "step_key": "context_pruned",
+                    "message": "Expired context pruned",
+                    "tokens_saved": result.tokens_saved,
+                },
+                config=config,
+            )
+        except Exception as e:
+            logger.debug("Failed to dispatch cache pruning status event: %s", e)
+
+    if compressed:
+        payload: dict[str, object] = {
+            "step_key": "context_pruned",
+            "message": "Context compressed",
+            "tokens_saved": result.tokens_saved,
+        }
+        snapshot_path = result.metadata.get("context_snapshot_path")
+        if isinstance(snapshot_path, str) and snapshot_path:
+            payload["snapshot_path"] = snapshot_path
+        try:
+            await dispatch_custom_event("agent_status", payload, config=config)
+        except Exception as e:
+            logger.debug("Failed to dispatch compression status event: %s", e)
+
+
 async def safe_persist_summary(
     callback: "SummaryPersistCallback",
     chat_id: str,
@@ -215,3 +261,17 @@ async def safe_persist_summary(
         )
     except Exception as exc:
         logger.error("[SummaryPersist] Persist failed: %s", exc)
+
+
+__all__ = [
+    "RequestTokens",
+    "count_tool_calls",
+    "emit_pruning_events",
+    "estimate_request_tokens",
+    "extract_compression_intent",
+    "extract_last_message_db_id",
+    "extract_tool_names_and_schemas",
+    "resolve_cache_usage_feedback",
+    "resolve_context_budget_metadata",
+    "safe_persist_summary",
+]

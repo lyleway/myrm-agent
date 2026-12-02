@@ -1,7 +1,9 @@
 """SkillAgent assembly pipeline — LLM, MCP, skills, middleware, and runtime config.
 
 [INPUT]
-- agent._factory.mcp_routing::route_mcp_servers (POS: MCP hybrid direct/PTC routing)
+- agent._factory.external_tools::route_external_tools (POS: the MCP servers and OpenAPI services of an agent, bound as tools or offered to scripts)
+- toolkits.llms.utils.model_utils::get_model_context_limit (POS: the context window of a model, also behind a wrapper)
+- agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
 - agent.skill_agent::SkillAgent (POS: Skill Agent implementation)
 - agent.types::AgentRuntimeSpec, AgentRuntimeConfig (POS: Agent runtime types)
 
@@ -33,7 +35,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
     from myrm_agent_harness.agent.security.types import PrivacyRoutingConfig
     from myrm_agent_harness.agent.skill_agent import SkillAgent
-    from myrm_agent_harness.agent.skills import SkillMetadata
     from myrm_agent_harness.agent.types import AgentRuntimeSpec
     from myrm_agent_harness.backends.skills.creation_protocols import SkillWriteBackend
     from myrm_agent_harness.backends.skills.protocols import (
@@ -47,7 +48,8 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.manager import MemoryManager
     from myrm_agent_harness.toolkits.storage.base import StorageProvider
 
-from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
+from myrm_agent_harness.agent._factory.external_tools import route_external_tools
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 
 logger = logging.getLogger(__name__)
 
@@ -155,112 +157,17 @@ async def create_skill_agent(
             privacy_routing_config.s3_strategy,
         )
 
-    mcp_skills: list[SkillMetadata] = []
-    mcp_direct_tools: list[BaseTool] = []
-    if spec.mcp_servers:
-        routing_result = await route_mcp_servers(
-            spec.mcp_servers,
-            surface_mode=spec.mcp_surface_mode,
-        )
-        mcp_skills = routing_result.skills
-        mcp_direct_tools = routing_result.direct_tools
-    else:
-        from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+    from myrm_agent_harness.toolkits.llms.utils.model_utils import get_model_context_limit
 
-        skill_registry.clear_mcp_skills()
-
-    openapi_direct_tools: list[BaseTool] = []
-    if spec.openapi_services:
-        from myrm_agent_harness.agent.config.exceptions import (
-            ConfigIncompleteError,
-        )
-        from myrm_agent_harness.toolkits.openapi_bridge import (
-            OpenAPIBridge,
-            OpenAPIServiceConfig,
-        )
-
-        bridge = OpenAPIBridge()
-        openapi_all: list[BaseTool] = []
-        enabled_openapi_count = 0
-        for svc_dict in spec.openapi_services:
-            try:
-                svc_config = OpenAPIServiceConfig.model_validate(svc_dict)
-                if svc_config.enabled:
-                    enabled_openapi_count += 1
-                    svc_tools = await bridge.get_tools(svc_config)
-                    openapi_all.extend(svc_tools)
-            except Exception as e:
-                logger.warning(f"Failed to load OpenAPI service: {e}")
-
-        if enabled_openapi_count > 0 and not openapi_all:
-            raise ConfigIncompleteError(
-                user_friendly_message={
-                    "en": (
-                        "OpenAPI services are enabled but no tools were loaded. "
-                        "Check spec URL/content, authentication, and selected endpoints."
-                    ),
-                    "zh": ("已启用 OpenAPI 服务但未加载任何工具。请检查 spec URL/内容、认证配置及已选 endpoint。"),
-                },
-                technical_details=(f"{enabled_openapi_count} enabled OpenAPI service(s) produced 0 tools"),
-                resolution_steps=[
-                    "Open Agent settings → OpenAPI services",
-                    "Verify spec URL or inline spec content loads correctly",
-                    "Check auth credentials and selected endpoints",
-                    "Save the agent and retry",
-                ],
-                error_code="openapi_load_failed",
-            )
-
-        if openapi_all:
-            from myrm_agent_harness.agent._factory.mcp_routing import (
-                AGGREGATE_DIRECT_TOKEN_BUDGET,
-                estimate_schema_tokens,
-            )
-            from myrm_agent_harness.agent._factory.mcp_surface import (
-                MCPSurfaceMode,
-                parse_mcp_surface_mode,
-            )
-
-            openapi_tokens = estimate_schema_tokens(openapi_all)
-            surface = parse_mcp_surface_mode(spec.mcp_surface_mode)
-            if surface != MCPSurfaceMode.DIRECT_FC and openapi_tokens > AGGREGATE_DIRECT_TOKEN_BUDGET:
-                raise ConfigIncompleteError(
-                    user_friendly_message={
-                        "en": (
-                            f"OpenAPI tool schemas (~{openapi_tokens} tokens) exceed the "
-                            f"Turn1 direct budget ({AGGREGATE_DIRECT_TOKEN_BUDGET}). "
-                            "Reduce selected endpoints in Agent settings."
-                        ),
-                        "zh": (
-                            f"OpenAPI 工具 schema（约 {openapi_tokens} tokens）超出 Turn1 "
-                            f"直接绑定预算（{AGGREGATE_DIRECT_TOKEN_BUDGET}）。"
-                            "请在 Agent 设置中减少已选 endpoint。"
-                        ),
-                    },
-                    technical_details=(
-                        f"OpenAPI schema ~{openapi_tokens} tokens exceeds direct budget {AGGREGATE_DIRECT_TOKEN_BUDGET}"
-                    ),
-                    resolution_steps=[
-                        "Open Agent settings → OpenAPI services",
-                        "Reduce selected endpoints per service",
-                        "Save the agent and retry",
-                    ],
-                    error_code="openapi_direct_budget_exceeded",
-                )
-            else:
-                openapi_direct_tools = openapi_all
-                logger.info(
-                    "OpenAPI Bridge: generated %d direct tools (~%d tokens)",
-                    len(openapi_all),
-                    openapi_tokens,
-                )
-
-    if tools is None:
-        tools = []
-    tools = list(tools) + openapi_direct_tools + mcp_direct_tools
+    external = await route_external_tools(
+        spec,
+        script_execution=enable_shell_tools and not spec.no_builtin_tools,
+        context_window=spec.max_context_tokens or get_model_context_limit(llm),
+    )
+    tools = [*(tools or []), *external.direct_tools]
 
     final_skill_backend: SkillBackendProtocol | None = skill_backend
-    if mcp_skills:
+    if external.skills:
         from myrm_agent_harness.backends.skills import (
             CompositeSkillBackend,
             InMemorySkillBackend,
@@ -269,7 +176,7 @@ async def create_skill_agent(
             SkillBackend as SkillBackendProto,
         )
 
-        mcp_backend = InMemorySkillBackend(skills=mcp_skills)
+        mcp_backend = InMemorySkillBackend(skills=external.skills)
 
         if skill_backend is None:
             final_skill_backend = mcp_backend
@@ -425,4 +332,6 @@ async def create_skill_agent(
         or (spec.workspace_binding.root_path if spec.workspace_binding else None),
         available_tool_names=(frozenset(spec.allowed_tools) if spec.allowed_tools else None),
         available_tool_groups=frozenset(spec.tool_groups) if spec.tool_groups else None,
+        mcp_skills=McpSkillSet.of(external.skills),
+        mcp_tool_safety=external.safety,
     )

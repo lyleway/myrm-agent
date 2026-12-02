@@ -217,6 +217,7 @@ class RouterCommandsGoalsMixin:
                         "running": "\u23f3",
                         "completed": "\u2705",
                         "failed": "\u274c",
+                        "blocked": "\u26a0\ufe0f",
                         "cancelled": "\u26d4",
                     }.get(t.status, "\u2753")
                     preview = t.prompt[:60] + "..." if len(t.prompt) > 60 else t.prompt

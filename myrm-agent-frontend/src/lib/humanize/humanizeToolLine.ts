@@ -25,6 +25,19 @@ function serverLabel(identity: string, t: TranslateFn, serverName?: McpServerNam
   return isMissingTranslation('fallback.service', generic) ? identity : generic;
 }
 
+/** An MCP tool as a person reads it: its server as they know it and the tool's own name in words; `undefined` for any other name. */
+export function mcpToolLabel(
+  toolName: string,
+  t: TranslateFn,
+  serverName?: McpServerNameResolver,
+): { server: string; tool: string } | undefined {
+  const { server, tool } = parseMcpToolName(toolName);
+  if (!server || !tool) {
+    return undefined;
+  }
+  return { server: serverLabel(server, t, serverName), tool: tool.replace(/_/g, ' ') };
+}
+
 /** An MCP tool belongs to its server whatever words its own name shares with a built-in tool, so it is worded first. */
 function humanizeMcpToolLine(
   toolName: string,
@@ -32,14 +45,8 @@ function humanizeMcpToolLine(
   mode: ToolLineMode,
   serverName?: McpServerNameResolver,
 ): string | undefined {
-  if (!toolName.startsWith('mcp__')) {
-    return undefined;
-  }
-  const { server, tool } = parseMcpToolName(toolName);
-  if (!server || !tool) {
-    return undefined;
-  }
-  return translate(t, `${mode}.mcp`, { server: serverLabel(server, t, serverName), tool: tool.replace(/_/g, ' ') });
+  const label = mcpToolLabel(toolName, t, serverName);
+  return label && translate(t, `${mode}.mcp`, label);
 }
 
 function translate(t: TranslateFn, key: string, values?: Record<string, string>): string {

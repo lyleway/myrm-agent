@@ -7,13 +7,13 @@
 - FILE_ARG_KEYS: every argument name a file tool receives its files under
 - PATHS_ALIAS_KEYS: the single-path spellings ``file_read_tool`` accepts for its ``paths`` list
 - coerce_path_list: an array argument as a list, reading a string that holds a JSON array the way the tool does (``url_args`` reads ``urls`` with it too)
-- typed_file_args: each non-empty path string among those arguments, passed as a string, a JSON array string or a list, exactly as sent: the text a file tool opens
+- typed_file_args: each non-empty path string among those arguments (and among the extra argument names a caller adds), passed as a string, a JSON array string or a list, exactly as sent: the text a file tool opens
 - file_arg_values: the typed paths, each followed by its spelling without the whitespace around it
 - READ_RANGE_PATTERN: the one grammar of the ``:START-END`` line-range selector after a file name (groups: file, start, end)
 - strip_read_range: the file a path argument names: the path without its ``:START-END`` line-range selector
 - is_url: whether a path is a network URL, which file tools refuse
 - names_host_file: whether a path argument names a file on the host: not a network URL and not a virtual namespace
-- host_file_paths: the host-filesystem paths a call may open, in every form a reader could open them
+- host_file_paths: the host-filesystem paths a call may open, in every form a reader could open them; a caller may name more argument keys than the file tools take
 
 [POS]
 Shared by the permission engine (path-zone verdict and rule targets), the session directory grant, the
@@ -86,24 +86,26 @@ def coerce_path_list(value: object) -> list[object] | None:
     return None
 
 
-def typed_file_args(args: dict[str, object]) -> Iterator[str]:
+def typed_file_args(args: dict[str, object], *, extra_keys: tuple[str, ...] = ()) -> Iterator[str]:
     """Yield every non-empty path string in the arguments exactly as sent.
 
     The file tools open this text: ``"a "`` is a file of its own and a name made only of whitespace is a file name.
+    ``extra_keys`` names argument keys beyond the file tools' own for a caller that judges the arguments of a tool
+    that is not one of them (an MCP tool's ``destination``); ``FILE_ARG_KEYS`` is shared and stays as it is.
     """
-    for key in FILE_ARG_KEYS:
+    for key in (*FILE_ARG_KEYS, *extra_keys):
         for item in coerce_path_list(args.get(key)) or ():
             if isinstance(item, str) and item:
                 yield item
 
 
-def file_arg_values(args: dict[str, object]) -> Iterator[str]:
+def file_arg_values(args: dict[str, object], *, extra_keys: tuple[str, ...] = ()) -> Iterator[str]:
     """Yield every typed path, each followed by its spelling without the whitespace around it.
 
     A tool whose path does not exist opens the trimmed spelling instead (``find_existing_unicode_path``), so a
     verdict that judges both can only tighten.
     """
-    for item in typed_file_args(args):
+    for item in typed_file_args(args, extra_keys=extra_keys):
         yield item
         trimmed = item.strip()
         if trimmed and trimmed != item:
@@ -133,18 +135,18 @@ def names_host_file(path: str) -> bool:
     return not (is_url(path) or path.startswith(_VIRTUAL_PREFIXES))
 
 
-def host_file_paths(args: dict[str, object]) -> list[str]:
+def host_file_paths(args: dict[str, object], *, extra_keys: tuple[str, ...] = ()) -> list[str]:
     """The host-filesystem paths the arguments may open, each in every form a reader could open it.
 
     URLs and the virtual namespaces name no host file and are left out. ``file_read_tool`` opens a path without
     its trailing line range; the form cut at the first colon is returned too, so that a reader that stops at a
     colon cannot open a file the verdict never saw.
     """
-    paths: list[str] = []
-    for raw in file_arg_values(args):
+    paths: dict[str, None] = {}  # insertion-ordered set: a membership test on a list is quadratic in the list
+    for raw in file_arg_values(args, extra_keys=extra_keys):
         if not names_host_file(raw):
             continue
         for candidate in (strip_read_range(raw), raw.split(":", 1)[0]):
-            if candidate and candidate not in paths:
-                paths.append(candidate)
-    return paths
+            if candidate:
+                paths[candidate] = None
+    return list(paths)

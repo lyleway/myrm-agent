@@ -65,10 +65,11 @@ class CodedReason(str):
         return type(self), (str(self), self.code, self.subject)
 
 
-def is_human_only(reason: str) -> bool:
+def is_human_only(reason: str) -> TypeGuard[CodedReason]:
     """Whether the engine asked ``reason`` as it stands under a code in ``HUMAN_ONLY_CODES``.
 
     A reworded reason is a plain ``str`` with no code, so it is never human-only: the code is the engine's alone.
+    A true answer also gives the ask's code and subject.
     """
     return isinstance(reason, CodedReason) and reason.code in HUMAN_ONLY_CODES
 

@@ -12,10 +12,8 @@ from myrm_agent_harness.agent.skills.mcp.proxy_service import (
     MCPSkillProxyService,
     _missing_required_params_error,
     _resolve_mcp_input_schema,
-    get_mcp_skill_proxy_service,
-    handle_mcp_invoke,
 )
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig, mcp_config_to_runtime_dict
 
@@ -31,12 +29,15 @@ class _Provider:
 
 
 @pytest.fixture(autouse=True)
-def _clear_skill_registry() -> Iterator[None]:
-    skill_registry.clear()
+def _clear_result_cache() -> Iterator[None]:
     get_cache_buckets().clear()
     yield
-    skill_registry.clear()
     get_cache_buckets().clear()
+
+
+def _proxy(*skills: SkillMetadata) -> MCPSkillProxyService:
+    """A proxy that serves exactly ``skills``, as the IPC server builds one for the agent it serves."""
+    return MCPSkillProxyService(McpSkillSet.of(skills))
 
 
 @pytest.fixture
@@ -88,48 +89,6 @@ class TestMissingRequiredParamsErrorExtended:
         assert _missing_required_params_error("ping", {}, {"inputSchema": object()}) is None
 
 
-class TestMCPSkillProxyServiceParse:
-    def test_parse_text_dict_extracts_json(self) -> None:
-        service = MCPSkillProxyService()
-        raw = {"type": "text", "text": '{"ok": true}'}
-        assert service.parse_mcp_result(raw) == {"ok": True}
-
-    def test_parse_tuple_content(self) -> None:
-        service = MCPSkillProxyService()
-        raw = ([{"type": "text", "text": "hello"}], None)
-        assert service.parse_mcp_result(raw) == "hello"
-
-    def test_parse_string_list(self) -> None:
-        service = MCPSkillProxyService()
-        assert service.parse_mcp_result(['{"a": 1}']) == {"a": 1}
-
-    def test_parse_plain_string(self) -> None:
-        service = MCPSkillProxyService()
-        assert service.parse_mcp_result("plain") == "plain"
-
-    def test_parse_untrusted_envelope_string_for_ptc(self) -> None:
-        from myrm_agent_harness.core.security.detection.content_boundary import (
-            wrap_untrusted,
-        )
-
-        service = MCPSkillProxyService()
-        wrapped = wrap_untrusted("2026-08-05", source="mcp:get_current_date")
-        assert service.parse_mcp_result(wrapped) == "2026-08-05"
-
-    def test_parse_untrusted_envelope_json_for_ptc(self) -> None:
-        from myrm_agent_harness.core.security.detection.content_boundary import (
-            wrap_untrusted,
-        )
-
-        service = MCPSkillProxyService()
-        wrapped = wrap_untrusted('[{"station_code":"VNP"}]', source="mcp:stations")
-        assert service.parse_mcp_result(wrapped) == [{"station_code": "VNP"}]
-
-    def test_extract_non_dict_passthrough(self) -> None:
-        service = MCPSkillProxyService()
-        assert service._extract_text_content(42) == 42
-
-
 class TestMCPSkillProxyServiceInvoke:
     def test_make_cache_key_isolated_by_session(self) -> None:
         key_a = make_cache_key("s1", "server", "tool", {"a": 1})
@@ -138,11 +97,28 @@ class TestMCPSkillProxyServiceInvoke:
         assert key_a == key_b
         assert key_a != key_c, "cache keys must not be shared across sessions"
 
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            (("s", "a.b", "c"), ("s", "a", "b.c")),
+            (("s.a", "b", "c"), ("s", "a.b", "c")),
+            (("s", "a", "b:c"), ("s", "a.b", "c")),
+        ],
+    )
+    def test_make_cache_key_parts_do_not_borrow_each_others_dots(
+        self, first: tuple[str, str, str], second: tuple[str, str, str]
+    ) -> None:
+        """Server and tool names may hold dots, so a longer server plus a shorter tool is not a shorter server plus a longer tool."""
+        assert make_cache_key(*first, {"a": 1}) != make_cache_key(*second, {"a": 1})
+
+    def test_make_cache_key_ignores_argument_order_only(self) -> None:
+        assert make_cache_key("s", "srv", "t", {"a": 1, "b": 2}) == make_cache_key("s", "srv", "t", {"b": 2, "a": 1})
+        assert make_cache_key("s", "srv", "t", {"a": 1}) != make_cache_key("s", "srv", "t", {"a": 2})
+
     @pytest.mark.asyncio
     async def test_mutating_tool_is_never_cached(self, mcp_skill_meta: SkillMetadata) -> None:
         """A write tool must hit the server every call; caching would swallow the effect."""
-        service = MCPSkillProxyService()
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "created"}, None))
@@ -161,7 +137,6 @@ class TestMCPSkillProxyServiceInvoke:
     @pytest.mark.asyncio
     async def test_explicit_cacheable_tool_is_cached(self, mcp_skill_meta: SkillMetadata) -> None:
         """A stable tool is cached only when the server config opts it in explicitly."""
-        service = MCPSkillProxyService()
         assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [
             {
@@ -172,7 +147,7 @@ class TestMCPSkillProxyServiceInvoke:
                 "cacheable_tools": ["ping"],
             }
         ]
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "pong"}, None))
@@ -192,7 +167,6 @@ class TestMCPSkillProxyServiceInvoke:
     @pytest.mark.asyncio
     async def test_write_invalidates_cached_read_results(self, mcp_skill_meta: SkillMetadata) -> None:
         """A successful write must not leave an earlier list/detail result stale."""
-        service = MCPSkillProxyService()
         assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [
             {
@@ -203,7 +177,7 @@ class TestMCPSkillProxyServiceInvoke:
                 "cacheable_tools": ["ping"],
             }
         ]
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "pong"}, None))
@@ -225,7 +199,6 @@ class TestMCPSkillProxyServiceInvoke:
     @pytest.mark.asyncio
     async def test_zero_cache_ttl_disables_the_cache(self, mcp_skill_meta: SkillMetadata) -> None:
         """An explicit TTL of zero must disable caching, even for an allowlisted tool."""
-        service = MCPSkillProxyService()
         assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [
             {
@@ -236,7 +209,7 @@ class TestMCPSkillProxyServiceInvoke:
                 "cacheable_tools": ["ping"],
             }
         ]
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "pong"}, None))
@@ -255,7 +228,6 @@ class TestMCPSkillProxyServiceInvoke:
     @pytest.mark.asyncio
     async def test_cacheable_tool_is_cached_per_session(self, mcp_skill_meta: SkillMetadata) -> None:
         """An allowlisted tool may be memoized, but only inside its own session."""
-        service = MCPSkillProxyService()
         assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [
             {
@@ -266,7 +238,7 @@ class TestMCPSkillProxyServiceInvoke:
                 "cacheable_tools": ["ping"],
             }
         ]
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "pong"}, None))
@@ -289,8 +261,7 @@ class TestMCPSkillProxyServiceInvoke:
         self, mcp_skill_meta: SkillMetadata
     ) -> None:
         """A script must get an exception, not an error-shaped dict it would treat as the result."""
-        service = MCPSkillProxyService()
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock()
@@ -312,8 +283,7 @@ class TestMCPSkillProxyServiceInvoke:
 
     @pytest.mark.asyncio
     async def test_invoke_tool_success_path(self, mcp_skill_meta: SkillMetadata) -> None:
-        service = MCPSkillProxyService()
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         mock_conn = MagicMock()
         mock_conn.call = AsyncMock(return_value=({"type": "text", "text": "pong"}, None))
@@ -330,21 +300,20 @@ class TestMCPSkillProxyServiceInvoke:
 
     @pytest.mark.asyncio
     async def test_invoke_tool_skill_not_found(self) -> None:
-        service = MCPSkillProxyService()
+        service = _proxy()
         with pytest.raises(RuntimeError, match="Skill not found"):
             await service.invoke_tool("missing_skill", "ping", {})
 
     @pytest.mark.asyncio
     async def test_invoke_tool_not_mcp_skill(self) -> None:
-        service = MCPSkillProxyService()
-        skill_registry.register(SkillMetadata(name="plain_skill", description="Not MCP"))
-        with pytest.raises(RuntimeError, match="not an MCP skill"):
+        """A skill without MCP data is not in the set at all, so a script cannot reach it through the proxy."""
+        service = _proxy(SkillMetadata(name="plain_skill", description="Not MCP"))
+        with pytest.raises(RuntimeError, match="Skill not found: plain_skill"):
             await service.invoke_tool("plain_skill", "ping", {})
 
     @pytest.mark.asyncio
     async def test_invoke_tool_tool_not_found(self, mcp_skill_meta: SkillMetadata) -> None:
-        service = MCPSkillProxyService()
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
         with pytest.raises(RuntimeError, match="Tool 'missing' not found"):
             await service.invoke_tool("mcp_test_skill", "missing", {})
 
@@ -356,13 +325,13 @@ class TestMCPSkillProxyServiceInvoke:
         assert mcp_skill_meta.mcp is not None
         decoys = [f"decoy_tool_{i}" for i in range(8)]
         mcp_skill_meta.mcp.tools = [*decoys, "get_pod_logs"]
-        skill_registry.register(mcp_skill_meta)
+        service = _proxy(mcp_skill_meta)
 
         with pytest.raises(RuntimeError, match=r"Closest names: get_pod_logs"):
-            await MCPSkillProxyService().invoke_tool("mcp_test_skill", "getPodLog", {})
+            await service.invoke_tool("mcp_test_skill", "getPodLog", {})
 
     def test_convert_skill_meta_config_dict_and_model(self, mcp_skill_meta: SkillMetadata) -> None:
-        service = MCPSkillProxyService()
+        service = _proxy()
         configs = service._convert_skill_meta_config(mcp_skill_meta)
         assert len(configs) == 1
         assert isinstance(configs[0], MCPConfig)
@@ -380,13 +349,13 @@ class TestMCPSkillProxyServiceInvoke:
         assert mcp_skill_meta.mcp is not None
         mcp_skill_meta.mcp.config = [mcp_config_to_runtime_dict(source)]
 
-        rebuilt = MCPSkillProxyService()._convert_skill_meta_config(mcp_skill_meta)[0]
+        rebuilt = _proxy()._convert_skill_meta_config(mcp_skill_meta)[0]
 
         assert rebuilt.auth_provider is provider
         assert not hasattr(rebuilt, "_injected_auth_headers")
 
     def test_convert_skill_meta_config_missing_raises(self) -> None:
-        service = MCPSkillProxyService()
+        service = _proxy()
         skill = SkillMetadata(
             name="bad",
             description="bad",
@@ -394,34 +363,3 @@ class TestMCPSkillProxyServiceInvoke:
         )
         with pytest.raises(RuntimeError, match="mcp_config not found"):
             service._convert_skill_meta_config(skill)
-
-
-class TestProxyServiceSingleton:
-    def test_get_mcp_skill_proxy_service_singleton(self) -> None:
-        import myrm_agent_harness.agent.skills.mcp.proxy_service as mod
-
-        mod._service = None
-        first = get_mcp_skill_proxy_service()
-        second = get_mcp_skill_proxy_service()
-        assert first is second
-        mod._service = None
-
-    @pytest.mark.asyncio
-    async def test_handle_mcp_invoke_success(self, mcp_skill_meta: SkillMetadata) -> None:
-        skill_registry.register(mcp_skill_meta)
-        service = get_mcp_skill_proxy_service()
-        get_cache_buckets().default.clear()
-
-        with patch.object(service, "invoke_tool", AsyncMock(return_value="ok")):
-            result = await handle_mcp_invoke("mcp_test_skill", "ping", {})
-
-        assert result["success"] is True
-        assert result["result"] == "ok"
-
-    @pytest.mark.asyncio
-    async def test_handle_mcp_invoke_failure(self) -> None:
-        service = get_mcp_skill_proxy_service()
-        with patch.object(service, "invoke_tool", AsyncMock(side_effect=RuntimeError("boom"))):
-            result = await handle_mcp_invoke("missing", "ping", {})
-        assert result["success"] is False
-        assert "RuntimeError" in str(result.get("error"))

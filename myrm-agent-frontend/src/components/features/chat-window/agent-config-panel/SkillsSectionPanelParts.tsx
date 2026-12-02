@@ -1,97 +1,12 @@
 'use client';
 
-import { Wand2, Sparkles, AlertTriangle, Info, Plus, Loader2, Wrench } from 'lucide-react';
+import { Wand2, Sparkles, Plus, Wrench } from 'lucide-react';
 import { Switch } from '@/components/primitives/switch';
 import { cn } from '@/lib/utils/classnameUtils';
 import { Skill } from '@/store/skill/types';
 import { SelectableCard } from './AgentConfigSelectableCard';
 import { AgentSkillInstanceSelect } from './AgentSkillInstanceSelect';
 import type { AgentSkillConfigMap } from '@/types/agentSkillConfig';
-
-export function NoiseGauge({
-  isNoiseHigh,
-  isNoiseCritical,
-  noiseLevel,
-  actionSpaceScore,
-  maxSafeScore,
-  staleCoreSkillCount,
-  isSmartPruning = false,
-  onSmartPrune,
-  t,
-}: {
-  isNoiseHigh: boolean;
-  isNoiseCritical: boolean;
-  noiseLevel: number;
-  actionSpaceScore: number;
-  maxSafeScore: number;
-  staleCoreSkillCount: number;
-  isSmartPruning?: boolean;
-  onSmartPrune: () => void;
-  /** Translator scoped to `agent.configEditor`, the namespace that owns `actionSpaceRadar.*`. */
-  t: (key: string, values?: Record<string, string | number>) => string;
-}) {
-  const tRadar = (key: string, values?: Record<string, string | number>) => t(`actionSpaceRadar.${key}`, values);
-
-  return (
-    <div className="p-3 rounded-xl bg-muted/30 border border-border/50 space-y-2">
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-medium text-foreground flex items-center gap-1.5">
-          <Wand2 size={14} className="text-blue-500" />
-          {tRadar('loadMeterLabel')}
-        </span>
-        <span
-          className={cn(
-            'font-mono text-xs',
-            isNoiseCritical
-              ? 'text-red-500 font-bold'
-              : isNoiseHigh
-                ? 'text-amber-500 font-bold'
-                : 'text-muted-foreground',
-          )}
-        >
-          ~{actionSpaceScore} / {maxSafeScore}
-        </span>
-      </div>
-      <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-        <div
-          className={cn(
-            'h-full transition-all duration-300',
-            isNoiseCritical ? 'bg-red-500' : isNoiseHigh ? 'bg-amber-500' : 'bg-green-500',
-          )}
-          style={{ width: `${noiseLevel}%` }}
-        />
-      </div>
-      {isNoiseHigh && (
-        <p className={cn('text-xs mt-1', isNoiseCritical ? 'text-red-500' : 'text-amber-500')}>
-          <AlertTriangle size={16} className="inline mr-1 text-amber-500" />
-          {isNoiseCritical ? tRadar('statusCritical') : tRadar('statusHigh')}
-        </p>
-      )}
-      {staleCoreSkillCount > 0 && (
-        <div className="mt-2 p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-start gap-2">
-          <Info size={16} className="text-blue-500 mt-0.5 shrink-0" />
-          <div className="flex-1">
-            <p className="text-xs text-blue-700 dark:text-blue-300">
-              {tRadar('staleSkillsNotice', { count: staleCoreSkillCount })}
-            </p>
-            <button
-              type="button"
-              disabled={isSmartPruning}
-              onClick={onSmartPrune}
-              className={cn(
-                'text-xs font-medium text-blue-600 dark:text-blue-400 mt-1 inline-flex items-center gap-1',
-                isSmartPruning ? 'opacity-60 cursor-not-allowed' : 'hover:underline',
-              )}
-            >
-              {isSmartPruning ? <Loader2 size={12} className="animate-spin" /> : null}
-              {isSmartPruning ? tRadar('smartPruneRunning') : tRadar('smartPrune')}
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
 
 interface SkillZoneProps {
   filteredSkills: Skill[];

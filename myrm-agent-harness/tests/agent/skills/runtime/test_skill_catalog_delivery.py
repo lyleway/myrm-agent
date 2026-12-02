@@ -84,6 +84,7 @@ def test_skill_select_input_accepts_named_skills_outside_the_inline_catalog() ->
 
     tool = create_select_skill_tool([_skill("alpha_skill")], _StubSkillBackend())  # type: ignore[arg-type]
     woven = _weave_dynamic_schemas([tool])[0]
+    assert woven.args_schema is not None
     schema = woven.args_schema.model_json_schema()
     field_desc = schema["properties"]["skill_names"]["description"]
     assert "bound library" in field_desc
@@ -123,7 +124,7 @@ def test_skill_select_tool_description_unchanged_when_skill_bind_size_varies() -
 
 
 def test_metadata_summary_routing_rules_include_search_when_hidden() -> None:
-    from myrm_agent_harness.agent.skills.runtime.registry import get_metadata_summary
+    from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 
     inline = get_metadata_summary([_skill("alpha_skill")])
     hidden = get_metadata_summary(
@@ -137,7 +138,7 @@ def test_routing_rules_keep_only_dynamic_catalog_hints() -> None:
     from myrm_agent_harness.agent.meta_tools.skills.select.skill_select_tool import (
         build_skill_select_static_description,
     )
-    from myrm_agent_harness.agent.skills.runtime.registry import get_metadata_summary
+    from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 
     inline = get_metadata_summary([_skill("alpha_skill"), _skill("beta_skill")])
     assert "routing_rules" not in inline
@@ -152,7 +153,7 @@ def test_routing_rules_keep_only_dynamic_catalog_hints() -> None:
 
 
 def test_metadata_summary_all_hidden_still_emits_search_routing() -> None:
-    from myrm_agent_harness.agent.skills.runtime.registry import get_metadata_summary
+    from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 
     summary = get_metadata_summary([], hidden_skill_names=[f"hidden_{idx:02d}_skill" for idx in range(25)])
     assert "routing_rules" in summary
@@ -287,7 +288,7 @@ def test_catalog_token_budget_caps_entries_without_count_cap() -> None:
         L1_CATALOG_MAX_TOKENS,
         resolve_catalog_display_skills,
     )
-    from myrm_agent_harness.agent.skills.runtime.registry import L1_HIDDEN_NAMES_MAX_TOKENS, get_metadata_summary
+    from myrm_agent_harness.agent.skills.runtime.catalog_summary import L1_HIDDEN_NAMES_MAX_TOKENS, get_metadata_summary
     from myrm_agent_harness.utils.text_utils import get_token_count
 
     skills = [

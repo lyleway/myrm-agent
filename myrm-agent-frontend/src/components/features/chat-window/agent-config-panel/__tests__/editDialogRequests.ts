@@ -30,14 +30,16 @@ export const completePreview = {
   search_mounted: true,
 };
 
+export const completeCosts = [
+  { id: 'browser', tokens: 3879 },
+  { id: 'web_search', tokens: 1361 },
+];
+
 export const estimate = (overrides: object = {}) =>
   json({
     data: {
-      accuracy_level: 64,
-      ascs_score: 900,
-      max_safe_score: 1200,
-      is_high: true,
-      is_critical: false,
+      tool_costs: completeCosts,
+      mcp_server_count: 2,
       catalog_preview: completePreview,
       ...overrides,
     },

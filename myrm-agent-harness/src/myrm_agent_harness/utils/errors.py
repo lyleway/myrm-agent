@@ -4,6 +4,7 @@
 
 [INPUT]
 - langchain_core.messages::BaseMessage (POS: LangChain 消息类型)
+- core.security.redact::redact_closed_text, redact_for_llm, redact_sensitive_text (POS: Public facade of the redaction domain)
 
 [OUTPUT]
 - ToolError: Agent 工具执行错误（诊断信息 + error_category property + format_for_llm 协议）
@@ -25,6 +26,7 @@ import traceback
 from langchain_core.messages import BaseMessage
 
 from myrm_agent_harness.core.security.redact import (
+    redact_closed_text,
     redact_for_llm,
     redact_sensitive_text,
 )
@@ -134,10 +136,12 @@ class ToolError(Exception):
     ):
         # Redact at construction: tool errors reach the LLM as str(e) via
         # LangGraph's default tool-error propagation, so the message itself is the
-        # last line of defense against credential leakage (OAuth codes, API keys).
-        message = redact_sensitive_text(message)
+        # last line of defense against credential leakage (OAuth codes, API keys). A message that stops inside a
+        # private key leaves it closed, so the hint and the diagnostics that ``format_for_llm`` puts behind it are
+        # not masked with the key by the pass that follows.
+        message = redact_closed_text(message)
         super().__init__(message)
-        self.user_hint = redact_sensitive_text(user_hint) if user_hint else ""
+        self.user_hint = redact_closed_text(user_hint) if user_hint else ""
         self.diagnostic_info = diagnostic_info or {}
         self.recovery_suggestions = recovery_suggestions or []
         self.error_code = error_code
@@ -154,13 +158,13 @@ class ToolError(Exception):
         Credentials embedded in the message or diagnostics (OAuth codes in URLs,
         API keys, token fragments) are redacted before the text reaches the LLM.
         """
-        parts = [f"Error: {redact_sensitive_text(self.args[0])}"]
+        parts = [f"Error: {redact_closed_text(self.args[0])}"]
 
         if self.error_code:
             parts.append(f"Error Code: {self.error_code}")
 
         if self.user_hint:
-            parts.append(f"\nHint: {redact_sensitive_text(self.user_hint)}")
+            parts.append(f"\nHint: {redact_closed_text(self.user_hint)}")
 
         if self.diagnostic_info:
             parts.append("\nDiagnostic Info:")
@@ -182,7 +186,7 @@ class ToolError(Exception):
 
 def _redact_suggestion(suggestion: str) -> str:
     """Redact credentials from a recovery suggestion before it reaches the LLM."""
-    return redact_sensitive_text(suggestion)
+    return redact_closed_text(suggestion)
 
 
 def format_error_message(exception: Exception, context: str = "", include_traceback: bool = False) -> str:
@@ -204,6 +208,8 @@ def format_error_message(exception: Exception, context: str = "", include_traceb
 
     if not error_msg or error_msg.strip() == "":
         error_msg = f"{error_type} occurred"
+
+    error_msg = redact_closed_text(error_msg)
 
     if context:
         formatted_error = f"{context} - {error_type}: {error_msg}"

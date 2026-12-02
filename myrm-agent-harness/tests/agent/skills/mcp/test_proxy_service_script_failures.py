@@ -10,7 +10,7 @@ import pytest
 
 from myrm_agent_harness.agent.skills.mcp.cache_policy import get_cache_buckets
 from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.errors import MCPToolFailure
@@ -22,11 +22,14 @@ _TIMEOUT_TEXT = "MCP tool 'mcp__srv__ping' timed out after 2.0s. Server may be s
 
 @pytest.fixture(autouse=True)
 def _clean_state() -> Iterator[None]:
-    skill_registry.clear()
     get_cache_buckets().clear()
     yield
-    skill_registry.clear()
     get_cache_buckets().clear()
+
+
+def _serving_cacheable_skill() -> MCPSkillProxyService:
+    """The proxy of an agent whose only MCP skill is ``_cacheable_skill()``."""
+    return MCPSkillProxyService(McpSkillSet.of([_cacheable_skill()]))
 
 
 def _cacheable_skill() -> SkillMetadata:
@@ -65,19 +68,17 @@ def _server(name: str, execute_timeout: float) -> MCPConfig:
 class TestMarkedFailures:
     @pytest.mark.asyncio
     async def test_a_marked_failure_is_raised_to_the_script(self) -> None:
-        skill_registry.register(_cacheable_skill())
         manager = _manager_for(AsyncMock(return_value=MCPToolFailure(_TIMEOUT_TEXT)))
 
         with (
             patch(_MANAGER, AsyncMock(return_value=manager)),
             pytest.raises(RuntimeError, match=r"timed out after 2\.0s"),
         ):
-            await MCPSkillProxyService().invoke_tool("mcp_test_skill", "ping", {}, session_id="s1")
+            await _serving_cacheable_skill().invoke_tool("mcp_test_skill", "ping", {}, session_id="s1")
 
     @pytest.mark.asyncio
     async def test_a_failure_is_not_remembered_as_the_result_of_the_call(self) -> None:
-        skill_registry.register(_cacheable_skill())
-        service = MCPSkillProxyService()
+        service = _serving_cacheable_skill()
         call = AsyncMock(side_effect=[MCPToolFailure(_TIMEOUT_TEXT), ({"type": "text", "text": "pong"}, None)])
         manager = _manager_for(call)
 
@@ -91,11 +92,10 @@ class TestMarkedFailures:
 
     @pytest.mark.asyncio
     async def test_a_server_reply_that_reads_like_a_failure_is_still_data(self) -> None:
-        skill_registry.register(_cacheable_skill())
         manager = _manager_for(AsyncMock(return_value=_TIMEOUT_TEXT))
 
         with patch(_MANAGER, AsyncMock(return_value=manager)):
-            result = await MCPSkillProxyService().invoke_tool("mcp_test_skill", "ping", {}, session_id="s1")
+            result = await _serving_cacheable_skill().invoke_tool("mcp_test_skill", "ping", {}, session_id="s1")
 
         assert result == _TIMEOUT_TEXT
 
@@ -113,7 +113,7 @@ class TestCallBackstop:
             patch(_MARGIN, 0.2),
             pytest.raises(TimeoutError, match=r"'srv\.ping' timed out after 1\.2s"),
         ):
-            await MCPSkillProxyService()._find_and_invoke([_server("srv", 1.0)], "srv", "ping", {})
+            await MCPSkillProxyService(NO_MCP_SKILLS)._find_and_invoke([_server("srv", 1.0)], "srv", "ping", {})
 
     @pytest.mark.asyncio
     async def test_the_connection_phase_is_not_charged_to_the_call(self) -> None:
@@ -127,7 +127,9 @@ class TestCallBackstop:
         manager.get_connection = slow_connect
 
         with patch(_MANAGER, AsyncMock(return_value=manager)), patch(_MARGIN, 0.2):
-            result = await MCPSkillProxyService()._find_and_invoke([_server("srv", 1.0)], "srv", "ping", {})
+            result = await MCPSkillProxyService(NO_MCP_SKILLS)._find_and_invoke(
+                [_server("srv", 1.0)], "srv", "ping", {}
+            )
 
         assert result == "done"
 
@@ -140,7 +142,7 @@ class TestCallBackstop:
         manager = _manager_for(AsyncMock(side_effect=takes_a_while))
 
         with patch(_MANAGER, AsyncMock(return_value=manager)), patch(_MARGIN, 0.2):
-            result = await MCPSkillProxyService()._find_and_invoke(
+            result = await MCPSkillProxyService(NO_MCP_SKILLS)._find_and_invoke(
                 [_server("small", 1.0), _server("large", 3.0)], "large", "ping", {}
             )
 

@@ -1,24 +1,65 @@
-"""Prefix containment of canonical paths — the comparison behind the hot boundary checks.
+"""Prefix containment of canonical paths, and the spelling a refusing comparison reads.
 
 ``is_within_boundary`` resolves both of its arguments on every call, which is the right price for a path of unknown
 provenance and the wrong one for a check that runs per candidate or per typed path on text a model controls. A caller
-that already holds ``os.path.realpath`` products compares them as text instead.
+that already holds ``os.path.realpath`` products compares them as text instead. A comparison that refuses or asks
+reads both sides in the ``deny_form`` spelling, so another spelling of the same file cannot slip past it.
 
 [INPUT]
-- (none — stdlib only: os)
+- utils.unicode_normalize::normalize (POS: Unicode normalization in time linear in the text, the one entry for text that can come from a model)
 
 [OUTPUT]
 - is_canonical_subpath(child, parent) -> bool — whether child is parent or lies below it, both read as canonical paths
+- deny_form(text) -> str — the spelling the comparisons that refuse or ask read, so that two spellings of one file meet
 
 [POS]
-Containment of paths that are already canonical — resolves nothing, so it never touches the filesystem.
+Containment of paths that are already canonical — resolves nothing, so it never touches the filesystem — and the one
+spelling every refusing comparison of a path or a rule pattern reads.
 """
 
 from __future__ import annotations
 
 import os
+import platform
+from functools import lru_cache
 
-__all__ = ("is_canonical_subpath",)
+from myrm_agent_harness.utils.unicode_normalize import normalize
+
+__all__ = ("deny_form", "is_canonical_subpath")
+
+# The default macOS and Windows volumes ignore case: ``/users/me/.ssh`` is ``/Users/me/.ssh``. On macOS a name is
+# also the same file in any canonically equivalent spelling (``é`` as one character or as ``e`` and an accent).
+# On a case-sensitive volume folding errs toward refusing, never toward allowing.
+_FOLDS_CASE = platform.system() in {"Darwin", "Windows"}
+
+# The permission engine reads every rule pattern and the target of a call in this form on each evaluation, and the
+# dangerous roots on each path check. Those texts are short and repeat, so their forms are kept; a longer text is
+# folded each time, which stops a long typed text from filling the memo.
+_MEMO_MAX_CHARS = 512
+
+
+def _fold(text: str) -> str:
+    return normalize("NFC", normalize("NFD", text).casefold())
+
+
+_fold_short = lru_cache(maxsize=2048)(_fold)
+
+
+def deny_form(text: str) -> str:
+    """*text* in the spelling a comparison that refuses or asks reads, where the host's volumes ignore case.
+
+    Both sides of such a comparison go through here, a path and a rule pattern alike, so a rule that guards
+    ``~/.ssh`` also covers ``~/.SSH`` and a name typed in decomposed form. The text is decomposed before it is
+    case-folded, which makes canonically equivalent spellings and letter case meet, and recomposed afterwards, which
+    keeps a character class in a pattern (``[é]``) the one character it names. Elsewhere the text comes back unchanged.
+
+    Only the side that refuses or asks uses this. A rule that allows, a workspace and an access root compare exactly:
+    a respelling may narrow what runs, never widen it, and on a case-sensitive volume two folders that differ in case
+    are two folders.
+    """
+    if not _FOLDS_CASE:
+        return text
+    return _fold_short(text) if len(text) <= _MEMO_MAX_CHARS else _fold(text)
 
 
 def is_canonical_subpath(child: str, parent: str) -> bool:

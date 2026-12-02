@@ -6,7 +6,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from myrm_agent_harness.agent._factory.mcp_routing import route_mcp_servers
+from myrm_agent_harness.agent._factory.external_tools import route_external_tools
+from myrm_agent_harness.agent.types import AgentRuntimeSpec
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
@@ -45,7 +46,7 @@ async def test_prepare_then_route_real_stdio_mcp(
     tmp_path: Path,
     _reset_manager: object,
 ) -> None:
-    """prepare_mcp_configs_for_runtime → route_mcp_servers on real stdio MCP (no routing mocks)."""
+    """prepare_mcp_configs_for_runtime → route_external_tools on real stdio MCP (no routing mocks)."""
     from app.services.agent.mcp_runtime_prepare import prepare_mcp_configs_for_runtime
 
     script = tmp_path / "live_prepare_ping.py"
@@ -66,7 +67,8 @@ async def test_prepare_then_route_real_stdio_mcp(
 
     manager = await MCPConnectionManager.get_instance()
     try:
-        result = await route_mcp_servers(prepared)
+        spec = AgentRuntimeSpec(agent_id="live-prepare", name="live-prepare", system_prompt="", mcp_servers=prepared)
+        result = await route_external_tools(spec, script_execution=True, context_window=None)
         assert len(result.direct_tools) >= 1
         assert result.skills == []
     finally:

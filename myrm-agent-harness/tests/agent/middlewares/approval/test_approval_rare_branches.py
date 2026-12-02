@@ -17,10 +17,8 @@ import pytest
 from langchain_core.messages import AIMessage, ToolCall
 
 from myrm_agent_harness.agent.middlewares.approval._allow_always import should_block_allow_always
-from myrm_agent_harness.agent.middlewares.approval._batch_decisions import (
-    _edited_shell_edit_block_reason,
-    apply_approval_decisions,
-)
+from myrm_agent_harness.agent.middlewares.approval._batch_decisions import apply_approval_decisions
+from myrm_agent_harness.agent.middlewares.approval._edit_guard import edited_shell_edit_block_reason
 from myrm_agent_harness.agent.middlewares.approval._interrupt_payload import build_interrupt_payload
 from myrm_agent_harness.agent.middlewares.approval.middleware import (
     ToolApprovalMiddleware,
@@ -149,7 +147,7 @@ class TestShouldBlockAllowAlways:
 class TestEditedShellEditBlockReasonNonShell:
     def test_non_shell_permission_returns_none(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "file_write_tool",
                 "file_write",
                 {"path": "/tmp/a"},
@@ -160,7 +158,7 @@ class TestEditedShellEditBlockReasonNonShell:
 
     def test_non_shell_tool_returns_none(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "file_write_tool",
                 "shell_exec",
                 {"path": "/tmp/a"},
@@ -171,7 +169,7 @@ class TestEditedShellEditBlockReasonNonShell:
 
     def test_empty_edited_command_returns_none(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "bash_code_execute_tool",
                 "shell_exec",
                 {"command": "ls"},
@@ -182,7 +180,7 @@ class TestEditedShellEditBlockReasonNonShell:
 
     def test_safe_edited_command_allowed(self) -> None:
         assert (
-            _edited_shell_edit_block_reason(
+            edited_shell_edit_block_reason(
                 "bash_code_execute_tool",
                 "shell_exec",
                 {"command": "npm run build"},

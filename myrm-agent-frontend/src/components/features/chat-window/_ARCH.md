@@ -186,7 +186,7 @@
 | `AgentConfigPanel.tsx`          | 核心 | Agent 配置面板入口                                       | ✅    |
 | `AgentConfigEditDialog.tsx`     | 核心 | Agent 配置编辑弹窗（skills/MCP/指令/内置工具/subagents） | ✅    |
 | `AgentConfigSelectableCard.tsx` | 辅助 | 可勾选配置卡片与「添加更多」按钮                         | ✅    |
-| `ActionSpaceAccuracyRadar.tsx`  | 辅助 | 动作空间准确度预测条与沉睡技能净化提示                   | ✅    |
+| `ToolContextCostMeter.tsx`      | 辅助 | 每轮上下文占用展示与沉睡技能净化提示                     | ✅    |
 
 ## subagent/
 

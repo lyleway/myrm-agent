@@ -204,6 +204,9 @@ def send_and_wait_openapi_error_js(
   const pattern = /{message_pattern}/i;
   bridge.setActionMode?.('agent');
   bridge.clearSseSnapshot?.();
+  // Clearing leaves the capture locked until a capability_gap event names the turn; this scenario never
+  // emits one, so open the capture to record every event of the failing turn.
+  bridge.setSseCaptureMessageId?.(null);
   const idleBefore = await ({WAIT_CHAT_IDLE_JS});
   if (!idleBefore?.ok) {{
     return {{ ok: false, err: 'idle-before-send-failed', idleBefore }};
@@ -215,7 +218,13 @@ def send_and_wait_openapi_error_js(
   }} else {{
     return {{ ok: false, err: 'no-sendChatMessage' }};
   }}
-  if (!result?.ok) {{
+  // A turn that fails while the agent is assembled ends in an SSE error before any assistant output, and the
+  // first assistant output is what persists a new chat's user row. The bridge seals only a turn whose user row
+  // exists, so here its observe timeout with a recorded error event is the expected end of the send.
+  const endedInSseError =
+    result?.err === 'send-turn-observe-timeout' &&
+    (result?.debug?.turnTrace?.events ?? []).some((event) => event?.type === 'error');
+  if (!result?.ok && !endedInSseError) {{
     return {{ ok: false, err: 'send-failed', send: result }};
   }}
   const readChatErrorType = () => {{

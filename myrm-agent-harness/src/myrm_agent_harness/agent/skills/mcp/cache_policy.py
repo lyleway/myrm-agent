@@ -57,10 +57,15 @@ def cache_config_from_values(
 
 
 def make_cache_key(session_id: str, server_name: str, tool_name: str, params: object) -> str:
-    """Build an opaque cache key isolated by session, server, tool, and arguments."""
-    payload = json.dumps(params, sort_keys=True, default=str, separators=(",", ":"))
-    params_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    return f"{session_id}.{server_name}.{tool_name}:{params_hash}"
+    """Build an opaque cache key isolated by session, server, tool, and arguments.
+
+    The four parts are hashed together as one JSON list, so no part can borrow another's delimiter: a session or
+    server whose name contains a dot is never confused with a shorter name followed by a longer tool name.
+    """
+    identity = json.dumps(
+        [session_id, server_name, tool_name, params], sort_keys=True, default=str, separators=(",", ":")
+    )
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
 def _cache_name_aliases(name: str) -> set[str]:
@@ -81,10 +86,7 @@ def is_explicitly_cacheable_config(config: dict[str, object], tool_name: str) ->
     if not isinstance(cacheable, list):
         return False
     wanted = _cache_name_aliases(tool_name)
-    return any(
-        isinstance(entry, str) and bool(wanted & _cache_name_aliases(entry.strip()))
-        for entry in cacheable
-    )
+    return any(isinstance(entry, str) and bool(wanted & _cache_name_aliases(entry.strip())) for entry in cacheable)
 
 
 def is_explicitly_cacheable(skill_meta: SkillMetadata | None, tool_name: str) -> bool:

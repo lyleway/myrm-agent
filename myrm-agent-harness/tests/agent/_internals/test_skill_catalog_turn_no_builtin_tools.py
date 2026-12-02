@@ -124,7 +124,7 @@ async def test_a_resume_keeps_the_skill_index_only_for_a_model_that_can_search_s
 ) -> None:
     agent = _agent(no_builtin_tools=no_builtin_tools)
 
-    await sync_bound_skills_for_resume(agent)
+    await sync_bound_skills_for_resume(agent, "chat_resume")
 
     assert (agent._synced_skill_fingerprint is not None) is index_synced
     assert _receipt_names() == _BOUND_NAMES

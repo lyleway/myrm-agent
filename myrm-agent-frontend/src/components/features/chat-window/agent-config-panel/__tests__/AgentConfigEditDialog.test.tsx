@@ -29,7 +29,7 @@ vi.mock('@/hooks/billing/useFeatureEntitlements', async () => (await import('./e
 vi.mock('@/lib/deploy-mode', async (importOriginal) =>
   (await import('./editDialogKit')).deployModeMock(await importOriginal<typeof import('@/lib/deploy-mode')>()),
 );
-vi.mock('../ActionSpaceAccuracyRadar', async () => (await import('./editDialogKit')).radarMock());
+vi.mock('../ToolContextCostMeter', async () => (await import('./editDialogKit')).costMeterMock());
 vi.mock('../SkillsSectionPanel', async () => (await import('./editDialogKit')).skillsPanelMock());
 vi.mock('../BuiltinToolsPanel', async () => (await import('./editDialogKit')).builtinToolsPanelMock());
 vi.mock('../SubagentsPanel', async () => (await import('./editDialogKit')).subagentsPanelMock());
@@ -194,7 +194,7 @@ describe('AgentConfigEditDialog: what it shows', () => {
     show(type);
 
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-    expect(screen.queryByTestId('radar') !== null).toBe(hasEstimate);
+    expect(screen.queryByTestId('cost-meter') !== null).toBe(hasEstimate);
   });
 
   it('describes every card except the instruction', () => {
@@ -208,11 +208,11 @@ describe('AgentConfigEditDialog: what it shows', () => {
 
   it('lists the first-screen catalog of the skills only on the skills card', () => {
     const { unmount } = show('skills');
-    expect(screen.getByTestId('radar')).toHaveAttribute('data-turn1-catalog', 'true');
+    expect(screen.getByTestId('cost-meter')).toHaveAttribute('data-turn1-catalog', 'true');
     unmount();
 
     show('mcp');
-    expect(screen.getByTestId('radar')).toHaveAttribute('data-turn1-catalog', 'false');
+    expect(screen.getByTestId('cost-meter')).toHaveAttribute('data-turn1-catalog', 'false');
   });
 
   it('filters the MCP servers by the search text and tells each tool choice whether its server is on', () => {

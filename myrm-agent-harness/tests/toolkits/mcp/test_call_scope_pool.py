@@ -23,6 +23,7 @@ from mcp.types import CallToolResult, TextContent
 
 from myrm_agent_harness.agent._factory.mcp_routing import _wrap_direct_tool_with_cache
 from myrm_agent_harness.agent.skills.mcp.proxy_service import MCPSkillProxyService
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS
 from myrm_agent_harness.core.context_vars import chat_id_var
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
@@ -201,7 +202,7 @@ class TestOversizedResults:
 
             async def script_call_as(who: str) -> object:
                 config = _config(transport, url, handlings.handler(who))
-                service = MCPSkillProxyService()
+                service = MCPSkillProxyService(NO_MCP_SKILLS)
                 return await service._find_and_invoke([config], _SERVER_NAME, "blob", {"size": _BLOB_CHARS})
 
             await _as_chat("first", _Stream(), lambda: script_call_as("first"))

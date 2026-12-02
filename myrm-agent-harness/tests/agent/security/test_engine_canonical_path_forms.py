@@ -15,7 +15,6 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.agent.security import engine
 from myrm_agent_harness.agent.security.engine import evaluate_tool_call, merge
 from myrm_agent_harness.agent.security.types import (
     DEFAULT_RULESET,
@@ -23,6 +22,7 @@ from myrm_agent_harness.agent.security.types import (
     PermissionRule,
     SecurityConfig,
 )
+from myrm_agent_harness.core.security.path import containment
 
 POSIX_ONLY = pytest.mark.skipif(sys.platform == "win32", reason="links are POSIX behaviour")
 
@@ -158,7 +158,7 @@ class TestOnAVolumeThatIgnoresCase:
 
     @pytest.fixture(autouse=True)
     def _volume(self, monkeypatch: pytest.MonkeyPatch, folds_case: bool) -> None:
-        monkeypatch.setattr(engine, "FOLDS_CASE", folds_case)
+        monkeypatch.setattr(containment, "_FOLDS_CASE", folds_case)
 
     @pytest.mark.parametrize("typed", ["Private/plan.md", "PRIVATE/PLAN.MD", "./Private/plan.md"])
     def test_a_rule_that_denies_covers_every_casing(self, workspace: Path, folds_case: bool, typed: str) -> None:
@@ -198,3 +198,38 @@ class TestOnAVolumeThatIgnoresCase:
         )
 
         assert action != DENY
+
+
+@pytest.mark.parametrize("folds_case", [True, False], ids=["case-insensitive-volume", "case-sensitive-volume"])
+class TestAnotherSpellingOfTheFile:
+    """On such a volume a file typed in capitals or with a decomposed accent is the file a rule names."""
+
+    @pytest.fixture(autouse=True)
+    def _volume(self, monkeypatch: pytest.MonkeyPatch, folds_case: bool) -> None:
+        monkeypatch.setattr(containment, "_FOLDS_CASE", folds_case)
+
+    @pytest.mark.parametrize("typed", ["docs/e\u0301.md", "DOCS/\u00c9.MD", "DOCS/E\u0301.MD"])
+    def test_a_rule_that_denies_covers_every_spelling(self, workspace: Path, folds_case: bool, typed: str) -> None:
+        config = _config(PermissionRule("file_read", "docs/\u00e9.md", DENY))
+
+        assert _read(config, workspace, typed) == (DENY if folds_case else ALLOW)
+
+    @pytest.mark.parametrize("typed", ["docs/\u00c9.md", "docs/e\u0301.md", "DOCS/\u00c9.MD", "DOCS/E\u0301.MD"])
+    def test_a_character_class_in_a_rule_keeps_the_one_character_it_names(
+        self, workspace: Path, folds_case: bool, typed: str
+    ) -> None:
+        config = _config(PermissionRule("file_read", "docs/[\u00e9].md", DENY))
+
+        assert _read(config, workspace, typed) == (DENY if folds_case else ALLOW)
+        assert _read(config, workspace, "docs/e.md") == ALLOW
+
+    def test_a_rule_that_allows_stays_exact(self, workspace: Path, folds_case: bool) -> None:
+        config = SecurityConfig(
+            ruleset=(
+                PermissionRule("file_read", "*", ASK),
+                PermissionRule("file_read", "docs/\u00e9.md", ALLOW),
+            )
+        )
+
+        assert _read(config, workspace, "docs/\u00e9.md") == ALLOW
+        assert [_read(config, workspace, typed) for typed in ("docs/e\u0301.md", "DOCS/\u00c9.MD")] == [ASK, ASK]

@@ -6,6 +6,7 @@
 [OUTPUT]
 - SkillRequires: bins/env/config dependency declaration
 - MCPSkillData: MCP server skill payload
+- ToolInvoker: how the host answers a call of a function it serves itself
 
 [POS]
 Dependency and MCP-specific skill data types used by SkillMetadata.
@@ -13,9 +14,13 @@ Dependency and MCP-specific skill data types used by SkillMetadata.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 
 from .types_coercion import _coerce_str_list
+
+type ToolInvoker = Callable[[str, Mapping[str, object]], Awaitable[object]]
+"""The tool's name and its arguments in, its result out; a failed call raises."""
 
 
 @dataclass
@@ -80,3 +85,7 @@ class MCPSkillData:
 
     A model that calls a listed function never loads the skill document, so a server whose document carries
     instructions leaves this empty: those instructions are read only on selection."""
+
+    invoker: ToolInvoker | None = None
+    """How the host answers a call of this skill's functions itself (an OpenAPI service); ``None`` for a skill
+    whose functions an MCP server answers."""

@@ -38,52 +38,6 @@ from tests.support.chrome_openapi_fail_loud_e2e import (
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once
 
 
-def _heavy_openapi_spec_yaml() -> str:
-    """Inline OpenAPI spec that exceeds AGGREGATE_DIRECT_TOKEN_BUDGET (1200 tok)."""
-    lines = [
-        "openapi: 3.0.0",
-        "info:",
-        "  title: E2E OpenAPI Budget Test",
-        "  version: 1.0.0",
-        "servers:",
-        "  - url: https://example.com",
-        "paths:",
-    ]
-    for index in range(12):
-        summary = "x" * 800
-        lines.extend(
-            [
-                f"  /items/{index}:",
-                "    post:",
-                f"      operationId: heavyOp{index}",
-                f"      summary: {summary}",
-                "      requestBody:",
-                "        required: true",
-                "        content:",
-                "          application/json:",
-                "            schema:",
-                "              type: object",
-                "              properties:",
-            ]
-        )
-        for field_index in range(8):
-            lines.extend(
-                [
-                    f"                field_{field_index}:",
-                    "                  type: string",
-                    f"                  description: {'y' * 200}",
-                ]
-            )
-        lines.extend(
-            [
-                "      responses:",
-                '        "200":',
-                "          description: ok",
-            ]
-        )
-    return "\n".join(lines)
-
-
 def _create_agent(api_url: str, *, openapi_services: list[dict[str, object]], label: str) -> str:
     suffix = uuid.uuid4().hex[:8]
     payload = {
@@ -298,55 +252,5 @@ async def test_openapi_load_fail_shows_chat_error_in_real_ui(
             message_pattern=(r"OpenAPI services are enabled but no tools|已启用 OpenAPI 服务但未加载任何工具"),
         )
         _assert_openapi_outcome(outcome, expected_error_type="openapi_load_failed")
-    finally:
-        _delete_agent(api_url, agent_id)
-
-
-@pytest.mark.chrome_e2e(
-    execution_mode="SHARED",
-    access_scope="NAMESPACE_WRITE",
-    workload="LIVE",
-)
-@pytest.mark.e2e_search_policy("empty")
-@pytest.mark.integration
-@pytest.mark.timeout(600)
-@pytest.mark.asyncio
-async def test_openapi_budget_exceeded_shows_chat_error_in_real_ui(
-    e2e_resource_ledger: E2EResourceLedger,
-) -> None:
-    """Heavy inline OpenAPI schema must fail loud with openapi_direct_budget_exceeded."""
-    api_url = get_e2e_api_url()
-    ui_url = get_e2e_ui_url().rstrip("/")
-    if not wait_e2e_provider_ready(api_url=api_url):
-        pytest.fail("Provider config not ready for OpenAPI budget Chrome E2E")
-
-    agent_id = _create_agent(
-        api_url,
-        label="budget_exceeded",
-        openapi_services=[
-            {
-                "name": "heavy_svc",
-                "enabled": True,
-                "spec_content": _heavy_openapi_spec_yaml(),
-            }
-        ],
-    )
-    _assert_agent_openapi_services(api_url, agent_id)
-    agent_path = f"/?agentId={agent_id}"
-    agent_url = f"{ui_url}{agent_path}"
-    e2e_resource_ledger.register("agent", agent_id)
-
-    try:
-        outcome = await _run_openapi_fail_loud_ui(
-            agent_id=agent_id,
-            agent_path=agent_path,
-            agent_url=agent_url,
-            expected_error_type="openapi_direct_budget_exceeded",
-            message_pattern=(
-                r"exceeds the Turn1 direct bind budget|超出 Turn1 直接绑定预算|"
-                r"exceeds Turn1 direct budget|超出.*直接绑定预算"
-            ),
-        )
-        _assert_openapi_outcome(outcome, expected_error_type="openapi_direct_budget_exceeded")
     finally:
         _delete_agent(api_url, agent_id)

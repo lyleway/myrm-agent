@@ -1,7 +1,7 @@
 """索引语句清单第 2 段：``INDEX_STATEMENTS`` 自第 98 位起，新语句追加在本文件末尾。
 
 [INPUT]
-(none — SQL statements)
+app.database.migrations._sql_constants::STRIP_RETIRED_MCP_SURFACE_MODE_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL (POS: 遗留数据修复语句，本段末尾按位置引用)
 
 [OUTPUT]
 INDEX_STATEMENTS_2: 第 98 位起的索引语句
@@ -9,6 +9,8 @@ INDEX_STATEMENTS_2: 第 98 位起的索引语句
 [POS]
 database 层索引语句（也含随索引一并演进的建表与改列语句）。版本号是语句在整条清单里的下标，已发布的语句不删、不改、不挪位；最后一段；本文件接近 400 行时，新开 _index_statements_3.py 接着追加，并在 __init__.py 的拼接处按顺序加入。
 """
+
+from ._sql_constants import STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL, STRIP_RETIRED_MCP_SURFACE_MODE_SQL
 
 INDEX_STATEMENTS_2: list[str] = [
     """CREATE TABLE IF NOT EXISTS widget_kv (
@@ -232,4 +234,9 @@ INDEX_STATEMENTS_2: list[str] = [
     # duplicate column. It sits in this list because a new MIGRATION_STATEMENTS entry raises the schema version and makes
     # every database take a pre-migration snapshot, for a statement that does nothing to most of them.
     "ALTER TABLE kanban_tasks ADD COLUMN external_permission_mode VARCHAR(16) NOT NULL DEFAULT 'safe'",
+    # The MCP surface switch is gone: its key leaves the saved parameters of every agent and the rollback snapshots. It
+    # sits in this list because a new MIGRATION_STATEMENTS entry raises the schema version and makes every database take a
+    # pre-migration snapshot, for a statement that does nothing to most of them (no code reads the key).
+    STRIP_RETIRED_MCP_SURFACE_MODE_SQL,
+    STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL,
 ]

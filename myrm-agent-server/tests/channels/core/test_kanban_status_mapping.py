@@ -21,7 +21,7 @@ class TestKanbanStatusToBgStatus:
             (TaskStatus.COMPLETED, "completed"),
             (TaskStatus.ARCHIVED, "completed"),
             (TaskStatus.FAILED, "failed"),
-            (TaskStatus.BLOCKED, "failed"),
+            (TaskStatus.BLOCKED, "blocked"),
         ],
     )
     def test_status_mapping_without_error(self, kanban_status: TaskStatus, expected: str) -> None:
@@ -40,6 +40,11 @@ class TestKanbanStatusToBgStatus:
 
     def test_failed_with_partial_timeout_string_returns_timed_out(self) -> None:
         assert _kanban_status_to_bg_status(TaskStatus.FAILED, "task timed out") == "timed_out"
+
+    def test_blocked_is_its_own_status_not_a_failure(self) -> None:
+        """A task stopped on an approval waits for the user; showing it as failed tells the user the opposite."""
+        reason = "An action needs approval, but tasks run unattended; allow it in the security policy, then continue"
+        assert _kanban_status_to_bg_status(TaskStatus.BLOCKED, reason) == "blocked"
 
     def test_blocked_with_timeout_error_returns_timed_out(self) -> None:
         """BLOCKED tasks caused by timeout still surface as timed_out — root cause wins."""

@@ -1,25 +1,18 @@
-"""Voice agent bridge: agent params assembly and the fast lane with its supervisor.
+"""Voice agent bridge: agent params assembly and the fast lane.
 
 Covers:
   - VoiceAgentBridge._build_agent_params: web fetch gate
   - VoiceAgentBridge fast lane: query classification, no working hint, the unterminated tail is spoken, a newer turn
     stops the stream, fallback
-  - VoiceAgentBridge supervisor: handoff on timeout (the handed-over task asks for the saved approval policy; a missing
-    handler or a failed spawn leaves the turn intact), a cancelled turn takes its agent task down with it
 """
 
 from __future__ import annotations
 
-import asyncio
-import logging
 from typing import AsyncIterator
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
 import pytest
-from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
 
-from app.api.voice.agent_bridge import VoiceAgentBridge
-from app.api.voice.agent_bridge.common import logger as bridge_logger
 from tests.support.voice_bridge import make_bridge
 
 
@@ -160,33 +153,8 @@ class TestBuildAgentParamsWebFetchGate:
         assert params.agent_security_raw is None
 
 
-async def _run_slow_turn(bridge: VoiceAgentBridge, handler: AsyncMock | None) -> AsyncMock:
-    """Run one voice turn whose agent outlives the supervisor timeout; returns the TTS mock the handoff hint goes through."""
-    mock_params = MagicMock()
-    mock_params.agent_skill_ids = []
-    mock_params.subagent_ids = None
-
-    async def slow_until_cancelled(params: object, cancel_token: CancellationToken, turn_id: str) -> tuple[str, bool]:
-        # Like the real stream, a long agent run ends once the supervisor cancels its token.
-        while not cancel_token.is_cancelled:
-            await asyncio.sleep(0.01)
-        return "", False
-
-    with (
-        patch("app.api.voice.agent_bridge.streams._VOICE_SUPERVISOR_TIMEOUT_S", 0.05),
-        patch.object(bridge, "_build_agent_params", return_value=mock_params),
-        patch.object(bridge, "_is_fast_lane_query", return_value=False),
-        patch.object(bridge, "_tts_working_hint", new_callable=AsyncMock),
-        patch.object(bridge, "_consume_agent_stream", side_effect=slow_until_cancelled),
-        patch.object(bridge, "_stream_tts_segment", new_callable=AsyncMock) as mock_stream_tts,
-        patch("app.core.channel_bridge.setup.get_background_task_handler", return_value=handler),
-    ):
-        await bridge.handle_stt_final("帮我做一个长耗时分析")
-    return mock_stream_tts
-
-
-class TestVoiceFastLaneAndSupervisor:
-    """Tests for Voice Fast Lane quick response and 15s supervisor handoff."""
+class TestVoiceFastLane:
+    """Tests for the Voice Fast Lane quick response."""
 
     def test_is_fast_lane_query_simple_greeting(self) -> None:
         bridge = make_bridge()
@@ -291,76 +259,6 @@ class TestVoiceFastLaneAndSupervisor:
             await bridge.handle_stt_final("hello")
 
         mock_stream_tts.assert_not_awaited()
-
-    @pytest.mark.asyncio
-    async def test_supervisor_handoff_on_timeout(self) -> None:
-        bridge = make_bridge()
-        mock_handler = AsyncMock()
-        mock_handler.spawn_background = AsyncMock(return_value="task-12345")
-
-        mock_stream_tts = await _run_slow_turn(bridge, mock_handler)
-
-        mock_handler.spawn_background.assert_awaited_once()
-        # The handed-over turn is judged under the saved approval policy, as the turn it continues was.
-        assert mock_handler.spawn_background.await_args.kwargs.get("inherit_approval_policy") is True
-        mock_stream_tts.assert_called()
-
-    @pytest.mark.asyncio
-    async def test_supervisor_handoff_without_a_background_handler_ends_the_turn(self, caplog: pytest.LogCaptureFixture) -> None:
-        """Nothing can take the work: the gap is logged and the turn still ends cleanly."""
-        bridge = make_bridge()
-
-        with caplog.at_level(logging.WARNING, logger=bridge_logger.name):
-            await _run_slow_turn(bridge, None)
-
-        assert "Background task handler not available for voice handoff" in caplog.text
-        assert bridge._current_turn is None
-
-    @pytest.mark.asyncio
-    async def test_supervisor_handoff_survives_a_failed_spawn(self, caplog: pytest.LogCaptureFixture) -> None:
-        """A background spawn that raises (e.g. the concurrency limit) is logged and does not break the turn."""
-        bridge = make_bridge()
-        mock_handler = AsyncMock()
-        mock_handler.spawn_background = AsyncMock(side_effect=RuntimeError("Maximum concurrent background tasks reached (5)."))
-
-        with caplog.at_level(logging.ERROR, logger=bridge_logger.name):
-            await _run_slow_turn(bridge, mock_handler)
-
-        mock_handler.spawn_background.assert_awaited_once()
-        assert "Failed to spawn background task for voice turn" in caplog.text
-        assert bridge._current_turn is None
-
-    @pytest.mark.asyncio
-    async def test_cancelled_turn_takes_its_agent_task_down_without_a_handoff(self) -> None:
-        """A turn cancelled while the supervisor waits cancels the agent task and hands nothing over."""
-        bridge = make_bridge()
-        agent_started = asyncio.Event()
-        agent_cancelled = asyncio.Event()
-
-        async def blocked_stream(*args: object, **kwargs: object) -> tuple[str, bool]:
-            agent_started.set()
-            try:
-                await asyncio.Event().wait()
-            except asyncio.CancelledError:
-                agent_cancelled.set()
-                raise
-            return "", False
-
-        mock_handler = AsyncMock()
-        with (
-            patch.object(bridge, "_consume_agent_stream", side_effect=blocked_stream),
-            patch("app.core.channel_bridge.setup.get_background_task_handler", return_value=mock_handler),
-        ):
-            supervised = asyncio.create_task(
-                bridge._consume_agent_stream_supervised(MagicMock(), CancellationToken(), "turn-1", "a query")
-            )
-            await agent_started.wait()
-            supervised.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await supervised
-            await asyncio.wait_for(agent_cancelled.wait(), timeout=1.0)
-
-        mock_handler.spawn_background.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_fast_lane_fallback_self_healing(self) -> None:
