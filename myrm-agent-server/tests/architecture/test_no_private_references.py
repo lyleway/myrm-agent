@@ -14,22 +14,25 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _USER_CLI = _REPO_ROOT / "scripts" / "myrm"
 # Names that resolve only inside the private dev shell: its planning directory (with or without a
-# trailing slash), its own name, its maintainer quick-start document, the directory a maintainer keeps
-# sibling projects in on their own machine, and planning item ids, matched case-insensitively. The id
-# alternative uses explicit non-word boundaries instead of \b so an id glued to CJK text is still
-# caught, while chat topic keys (leading underscore) and longer digit runs are not. The planning
-# document is also caught when cited by a number or an item word ("<doc> item", "<doc> #", "<doc> §",
-# "<doc> 7", "见 <doc>") or by its master file name; the bare word stays legal because the product has
-# a feature of that name. The patterns and the samples are assembled from fragments so this file does
-# not match itself.
+# trailing slash), the titles of two of its planning documents, its own name, its maintainer quick-start
+# document, the directory a maintainer keeps sibling projects in on their own machine, and planning item
+# ids, matched case-insensitively. The id alternative uses explicit non-word boundaries instead of \b so
+# an id glued to CJK text is still caught, while chat topic keys (leading underscore) and longer digit
+# runs are not. A planning document is also caught when cited by a number or an item word ("<doc> item",
+# "<doc> #", "<doc> §", "<doc> 7", "见 <doc>") or by its master file name; the bare word stays legal
+# because the product has a feature of that name. The patterns and the samples are assembled from
+# fragments so this file does not match itself.
 _DIR = "temp-" + "docs"
 _SHELL = "vortex" + "ai"
 _QUICKSTART = "MAINTAINER_" + "QUICKSTART"
 _CHECKOUT = "~/projects/" + "AI/"
 _ID = "topic" + "_12"
 _PLAN = "road" + "map"
+_REPAIR_PLAN = f"repair {_PLAN}"
+_PTC_PLAN = f"PTC {_PLAN}"
 _PRIVATE_REFERENCE_PATTERN = (
-    rf"{_DIR}|{_SHELL}|{_QUICKSTART}|{_CHECKOUT}|(^|[^A-Za-z0-9_])topic_[0-9]{{2}}([^0-9]|$)"
+    rf"{_DIR}|{_SHELL}|{_QUICKSTART}|{_CHECKOUT}|{_REPAIR_PLAN}|{_PTC_PLAN}"
+    rf"|(^|[^A-Za-z0-9_])topic_[0-9]{{2}}([^0-9]|$)"
     rf"|{_PLAN}[ ]+(item|#|§|[0-9])|MASTER_IMPLEMENTATION_{_PLAN}|见 {_PLAN}"
 )
 
@@ -53,6 +56,8 @@ _PATTERN_CASES = [
     pytest.param(f"the {_SHELL.upper()} root", True, id="dev-shell-name-other-case"),
     pytest.param(f"see {_QUICKSTART}.md", True, id="quick-start-document"),
     pytest.param(f"built from {_CHECKOUT}chrome-agent", True, id="local-checkout-path"),
+    pytest.param(f"the {_REPAIR_PLAN} card", True, id="repair-planning-document"),
+    pytest.param(f"in the {_PTC_PLAN.upper()}", True, id="ptc-planning-document-other-case"),
     pytest.param("placeholder ~/projects/some-sdk", False, id="generic-home-path"),
     pytest.param(f"Tests for {_PLAN.title()} Item 26", True, id="plan-item-word"),
     pytest.param(f"tests the {_PLAN} #4C", True, id="plan-hash-id"),
@@ -129,8 +134,8 @@ def test_developer_commands_are_not_user_cli_commands() -> None:
 def test_tracked_text_files_have_no_private_references() -> None:
     _fail_on_hits(
         _git_grep(_PRIVATE_REFERENCE_PATTERN, ["--", "."], cwd=_REPO_ROOT, ignore_case=True),
-        "Tracked files reference the private dev shell (its planning directory, name, quick-start document, "
-        "a maintainer's local checkout path or item ids; none of them resolve in this repo). "
+        "Tracked files reference the private dev shell (its planning directory, planning document titles, name, "
+        "quick-start document, a maintainer's local checkout path or item ids; none of them resolve in this repo). "
         "Use in-repo _ARCH.md or brand docs instead.",
     )
 
