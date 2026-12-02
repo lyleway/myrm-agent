@@ -1,7 +1,6 @@
 """Agent runtime — core execution loop, middleware chain, tool building.
 
-Contains ``run_agent_loop()`` (the full ``BaseAgent._run_internal`` body)
-and helper functions that ``BaseAgent`` delegates to.
+Contains ``run_agent_loop()`` (the full ``BaseAgent._run_internal`` body) and the helpers ``BaseAgent`` delegates to.
 
 [INPUT]
 - agent.meta_tools.file_ops.observers.snapshot_observer::set_current_message_id (POS: Binds per-turn assistant message id so file snapshots and cumulative diffs are isolated per user round.)
