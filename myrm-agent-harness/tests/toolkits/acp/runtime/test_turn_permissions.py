@@ -3,15 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import sys
+from pathlib import Path
 
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
 from myrm_agent_harness.toolkits.acp.types import PermissionRequest, PermissionVerdict
+from tests.toolkits.acp._brokers import LinkingBroker
 
 _REQUEST = PermissionRequest(
     agent="claude", session_id="chat-1", tool_name="Bash", kind="execute", title="Bash: ls", input={"command": "ls"}
 )
+
+
+def _write_request(path: str) -> PermissionRequest:
+    return PermissionRequest(
+        agent="codex",
+        session_id="chat-1",
+        tool_name="file_change",
+        kind="edit",
+        title="file_change",
+        input={},
+        paths=(path,),
+    )
 
 
 class _Broker:
@@ -174,3 +189,53 @@ class TestTheTimeLimit:
                 await permissions.decide(_REQUEST)
 
         assert clock.expired()
+
+
+class TestThePlaceOfTheFiles:
+    """The person judged the place a request named; an allow for a place that moved while they decided is withdrawn."""
+
+    async def test_an_allow_stands_when_nothing_moved(self, tmp_path: Path) -> None:
+        (tmp_path / "work").mkdir()
+        request = _write_request(str(tmp_path / "work" / "made.txt"))
+        async with asyncio.timeout(None) as clock:
+            verdict = await TurnPermissions(_Broker(), clock).decide(request)
+
+        assert verdict.allowed is True
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="a symbolic link takes a privilege on Windows")
+    async def test_an_allow_is_withdrawn_when_a_directory_on_the_way_became_a_link(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        directory, elsewhere = tmp_path / "work", tmp_path / "elsewhere"
+        directory.mkdir()
+        elsewhere.mkdir()
+        broker = LinkingBroker(_Broker(), directory, elsewhere)
+        async with asyncio.timeout(None) as clock:
+            with caplog.at_level("WARNING"):
+                verdict = await TurnPermissions(broker, clock).decide(_write_request(str(directory / "made.txt")))
+
+        assert verdict.allowed is False
+        assert "different place" in (verdict.message or "")
+        assert any("permission_allow_withdrawn" in record.message for record in caplog.records)
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="a symbolic link takes a privilege on Windows")
+    async def test_a_refusal_keeps_the_reason_the_person_gave_when_the_place_moved(self, tmp_path: Path) -> None:
+        directory, elsewhere = tmp_path / "work", tmp_path / "elsewhere"
+        directory.mkdir()
+        elsewhere.mkdir()
+        refusal = PermissionVerdict(allowed=False, message="Not this file.")
+        broker = LinkingBroker(_Broker(refusal), directory, elsewhere)
+        async with asyncio.timeout(None) as clock:
+            verdict = await TurnPermissions(broker, clock).decide(_write_request(str(directory / "made.txt")))
+
+        assert verdict == refusal
+
+    async def test_a_request_that_names_no_file_is_not_judged_by_place(self) -> None:
+        async with asyncio.timeout(None) as clock:
+            assert (await TurnPermissions(_Broker(), clock).decide(_REQUEST)).allowed is True
+
+    async def test_a_name_the_system_cannot_resolve_is_taken_as_named(self) -> None:
+        async with asyncio.timeout(None) as clock:
+            verdict = await TurnPermissions(_Broker(), clock).decide(_write_request("/work/made\0.txt"))
+
+        assert verdict.allowed is True
