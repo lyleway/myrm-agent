@@ -17,7 +17,7 @@ response (a failed call is an exception).
 | errors.py | Core | `OpenAPICallError` / `OpenAPIHttpError(status, reason, body)`: what the structured call raises. | ✅ |
 | spec_parser.py | Core | OpenAPI 3.x / Swagger 2.0 parser. Fetches remote specs via `core.security.http.secure_fetch`. | ✅ |
 | auth.py | Core | Authentication resolver: API Key, Bearer, Basic, OAuth2 client_credentials. Caches OAuth2 tokens. | ✅ |
-| http_executor.py | Core | Async HTTP executor via `secure_request` (SSRF + redirect-safe). One dispatch (path: the template must start with `/`, each value percent-encoded as one segment, an empty value or `.`/`..` refused; auth: own `AuthConfig` or the one bound ephemeral user credential; timeout; retry of GET/HEAD/OPTIONS only; one renewal resend after a 401) behind two tracks: `execute` answers text for a model, `call` answers the parsed response for a script and raises on a status of 300 or more. | ✅ |
+| http_executor.py | Core | Async HTTP executor via `secure_request` (SSRF + redirect-safe). One dispatch (path: the template must start with `/`, each value percent-encoded as one segment, an empty value or `.`/`..` refused; the assembled URL must keep the base URL's origin; auth: own `AuthConfig` or the one bound ephemeral user credential; timeout; retry of GET/HEAD/OPTIONS only; one renewal resend after a 401) behind two tracks: `execute` answers text for a model, `call` answers the parsed response for a script and raises on a status of 300 or more. | ✅ |
 | param_schema.py | Core | Merged per-endpoint parameter JSON Schema extraction (path/query/body) with local `$ref` inlining via `mcp.schema.normalize::flatten_json_schema`. A parameter keeps its own description, examples and (Swagger 2.0) inline `format`/`enum`/`items`/bounds. | ✅ |
 | response_schema.py | Core | Bounded structural excerpt of the success response schema (depth 4, 40 properties per object, 120 nodes; types, names and required names only). | ✅ |
 | endpoint_tool.py | Core | `EndpointTool` / `describe_endpoint`: the name, description, input schema and output shape one endpoint presents. The one source of direct tools, the routing token estimate and script function documents. | ✅ |
@@ -118,7 +118,9 @@ OpenAPIServiceConfig (user config)
    nothing after it can change the host. Each substituted value is percent-encoded with no safe
    characters, so `/`, `?`, `#` and `@` cannot add segments or reach the query or the host.
    An empty value or a dot segment (`.`, `..`) is refused with an error result and nothing is
-   sent: HTTP clients and servers resolve `..` to the parent path in every spelling.
+   sent: HTTP clients and servers resolve `..` to the parent path in every spelling. The
+   assembled URL is then checked once more against the base URL's origin (scheme, host, port),
+   so the host stays the base URL's even if the template check is weakened later.
 
 10. **Turn1 direct budget**: A service bound as direct tools costs `direct_schema_tokens()` in
    every request, so it is measured together with the agent's MCP servers against one pool
