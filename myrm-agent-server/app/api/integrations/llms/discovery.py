@@ -1,6 +1,7 @@
 """[INPUT]
 - myrm_agent_harness.core.security.http.secure_fetch::secure_request (POS: SSRF-guarded HTTP fetch)
 - myrm_agent_harness.toolkits.llms.transport::endpoint_of (POS: the one grammar for a pasted endpoint address)
+- myrm_agent_harness.utils.url_utils::CLOUD_METADATA_ADDRESSES (POS: the one definition of the cloud metadata endpoints)
 - myrm_agent_harness.infra.tls_compat::create_httpx_client (POS: TLS-compatible httpx client)
 - myrm_agent_harness.api.hooks::vercel_headers (POS: the header set Vercel AI Gateway documents for app attribution)
 - app.config.deploy_mode::is_local_mode (POS: local/desktop deploy mode)
@@ -32,6 +33,7 @@ from myrm_agent_harness.core.security.guards.ssrf import SSRFSecurityError
 from myrm_agent_harness.core.security.http.secure_fetch import secure_request
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
 from myrm_agent_harness.toolkits.llms.transport import Endpoint, ProviderProfile, endpoint_of
+from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES
 from pydantic import BaseModel, Field
 
 from app.config.deploy_mode import is_local_mode
@@ -112,7 +114,9 @@ def _is_loopback_host(hostname: str | None) -> bool:
 def _is_trusted_split_stack_host(hostname: str | None) -> bool:
     """Check if a hostname represents a loopback, RFC1918 private LAN, Tailscale CGNAT, or .local mDNS host.
 
-    Excludes 169.254.0.0/16 (link-local cloud metadata) to prevent SSRF credential theft.
+    Excludes 169.254.0.0/16 and every named cloud metadata endpoint to prevent SSRF credential theft. Two of those
+    lie in the private and CGNAT ranges; the SSRF guard refuses them even for a granted host, so a key-free probe
+    of one could only fail.
     """
     if not hostname:
         return False
@@ -130,6 +134,9 @@ def _is_trusted_split_stack_host(hostname: str | None) -> bool:
 
     # Explicitly block link-local cloud metadata endpoints (e.g. 169.254.169.254)
     if ip_to_check.is_link_local or (isinstance(ip_to_check, ipaddress.IPv4Address) and ip_to_check in _LINK_LOCAL_IPV4_NETWORK):
+        return False
+
+    if ip_to_check in CLOUD_METADATA_ADDRESSES:
         return False
 
     if ip_to_check.is_loopback or ip_to_check.is_unspecified:

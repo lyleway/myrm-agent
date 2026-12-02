@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.utils.url_utils import CLOUD_METADATA_ADDRESSES
 
 from app.api.integrations.llms import _is_trusted_split_stack_host
 from tests.api.integrations.discover_models_support import discovery_test_client, json_response, mock_httpx_client
@@ -35,6 +36,15 @@ def test_is_trusted_split_stack_host_rejects_link_local_and_public() -> None:
     assert _is_trusted_split_stack_host("api.openai.com") is False
     assert _is_trusted_split_stack_host(None) is False
     assert _is_trusted_split_stack_host("") is False
+
+
+def test_is_trusted_split_stack_host_rejects_every_cloud_metadata_endpoint() -> None:
+    """Two endpoints lie in the CGNAT and private ranges; the SSRF guard refuses all of them, so none is a key-free host."""
+    for address in CLOUD_METADATA_ADDRESSES:
+        assert _is_trusted_split_stack_host(str(address)) is False, address
+        assert _is_trusted_split_stack_host(f"[{address}]") is False, address
+        if address.version == 4:
+            assert _is_trusted_split_stack_host(f"::ffff:{address}") is False, address
 
 
 def test_discover_models_allows_lan_rfc1918_no_auth_in_local_mode(client: TestClient) -> None:
