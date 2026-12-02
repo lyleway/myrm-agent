@@ -63,6 +63,6 @@ annotates them as `server_managed` and never forces a declaration on them.
 - `agent/security/tool_registry.py` — thin facade re-exporting public + private symbols
 - `agent/middlewares/` (tool_conflict_gate, approval, _runtime_tool_governance) — permission/safety resolution
 - `agent/security/config.py` (`read_only_permissions`) and `agent/security/guards/untrusted_ingress_fence.py` — `PERSISTENT_STATE_MUTATOR_TOOLS`
-- `toolkits/mcp/tool_processing.py` — PTC dynamic safety registration
+- `agent/_factory/mcp_routing.py` (judges the safety records of the MCP tools an agent routes), `agent/_internals/_agent_helpers.py` (binds them for a run) and `agent/middlewares/approval/script_reading.py` (reads them for a script's approval card) — per-agent MCP tool safety records
 - `backends/skills/_runtime.py` — TOOL_GROUP_NAMES for skill conditional activation
 - `tests/agent/security/test_tool_registry.py` — monkeypatches `registry.BUILTIN_TOOL_NAMES` + logs via `core.security.tool_registry.safety`
