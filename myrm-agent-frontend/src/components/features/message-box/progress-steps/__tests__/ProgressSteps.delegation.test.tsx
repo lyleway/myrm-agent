@@ -109,4 +109,31 @@ describe('ProgressSteps delegated external agent steps', () => {
     expect(screen.getAllByText(LINE)).toHaveLength(1);
     expect(screen.getByText('Permission denied')).toBeInTheDocument();
   });
+
+  describe('a tool call that has no result', () => {
+    it('is in flight while the turn runs, and says nothing of an interruption', async () => {
+      render(<ProgressSteps messageId="m-1" steps={[toolStep({ status: undefined })]} loading />);
+      await userEvent.click(screen.getByTestId('progress-steps-toggle'));
+
+      expect(screen.getAllByText(LINE)).toHaveLength(1);
+      expect(screen.queryByText('toolInterrupted')).not.toBeInTheDocument();
+    });
+
+    it('is shown as interrupted once the turn is over, so it does not pass for a finished call', async () => {
+      await open([toolStep({ status: undefined })]);
+
+      expect(screen.getAllByText(LINE)).toHaveLength(1);
+      expect(screen.getByText('toolInterrupted')).toBeInTheDocument();
+    });
+
+    it('turns the collapsed summary amber when it is the last step, and not when the call finished', () => {
+      const amber = '.border-amber-500';
+      const cut = render(<ProgressSteps messageId="m-1" steps={[toolStep({ status: undefined })]} loading={false} />);
+      expect(cut.container.querySelector(amber)).not.toBeNull();
+      cut.unmount();
+
+      const finished = render(<ProgressSteps messageId="m-2" steps={[toolStep()]} loading={false} />);
+      expect(finished.container.querySelector(amber)).toBeNull();
+    });
+  });
 });
