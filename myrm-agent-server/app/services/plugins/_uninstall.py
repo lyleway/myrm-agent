@@ -135,7 +135,8 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
     server_names: list[str] = []
     for item in installed:
         if item["name"] == plugin_name:
-            server_names = [str(s) for s in item["servers"]]
+            servers = item["servers"]
+            server_names = [str(s) for s in servers] if isinstance(servers, list) else []
             break
 
     # D1: MCP Servers removal and Agent unbinding

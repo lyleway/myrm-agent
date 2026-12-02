@@ -71,7 +71,7 @@ def _make_tool(
     return tool
 
 
-async def _call(tool: StructuredTool, **arguments: Any) -> Any:
+async def _call(tool: StructuredTool, **arguments: str) -> str | list[dict[str, str]]:
     """Run the coroutine of a tool ``_make_tool`` built, which always has one."""
     assert tool.coroutine is not None
     return await tool.coroutine(**arguments)
