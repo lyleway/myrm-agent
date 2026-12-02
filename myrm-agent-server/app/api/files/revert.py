@@ -7,7 +7,11 @@ from pathlib import Path
 
 from fastapi import APIRouter
 from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import SnapshotStore
-from myrm_agent_harness.agent.meta_tools.file_ops.revert_service import FileChange, RevertService
+from myrm_agent_harness.agent.meta_tools.file_ops.revert_service import (
+    FileChange,
+    RevertService,
+    resolve_snapshot_path,
+)
 from pydantic import BaseModel, Field
 
 router = APIRouter()
@@ -107,23 +111,6 @@ async def _hydrate_session(session_id: str) -> None:
     await ensure_session_snapshots_hydrated(session_id)
 
 
-def _snapshot_local_path(snap_path: str) -> Path:
-    """Resolve a container-abstract snapshot path (``/workspace/...``) to the
-    real local file inside the chat workspace, falling back to the path as-is."""
-    from myrm_agent_harness.api import get_workspace_root
-    from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import (
-        WorkspacePathResolver,
-    )
-
-    if not WorkspacePathResolver.is_container_path(snap_path):
-        return Path(snap_path)
-    workspace_root = get_workspace_root()
-    local = WorkspacePathResolver.to_local_path(snap_path, workspace_root or None)
-    if local is None:
-        return Path(snap_path)
-    return local
-
-
 @router.get("/changes/{session_id}")
 async def get_session_changes(session_id: str) -> dict[str, list[FileChangeInfo]]:
     """Get all file changes for a session, grouped by message_id."""
@@ -175,7 +162,7 @@ def _read_current_safe(file_path: Path) -> tuple[str | None, bool]:
 
 
 def _build_diff_item(path: str, operation: str, original: str | None) -> FileDiffItem:
-    file_path = _snapshot_local_path(path)
+    file_path = resolve_snapshot_path(path)
     current_content, is_binary = _read_current_safe(file_path) if file_path.exists() else (None, False)
     if is_binary:
         return FileDiffItem(path=path, operation=operation, original=None, current=None, is_binary=True)
@@ -212,9 +199,7 @@ async def get_session_diff(session_id: str) -> dict[str, list[FileDiffItem]]:
 
     result: dict[str, list[FileDiffItem]] = {}
     for msg_id, snapshots in session_snaps.items():
-        result[msg_id] = [
-            _build_diff_item(snap.path, snap.operation.value, snap.original_content) for snap in snapshots
-        ]
+        result[msg_id] = [_build_diff_item(snap.path, snap.operation.value, snap.original_content) for snap in snapshots]
 
     return result
 
