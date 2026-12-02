@@ -2,7 +2,7 @@
 - none (imports no other project module)
 
 [OUTPUT]
-- _TranscriptEntry, logger and the voice-bridge constants
+- _TranscriptEntry, logger, speaks_chinese and the voice-bridge constants
 
 [POS]
 Shared primitives of the voice agent bridge.
@@ -68,3 +68,9 @@ _SPEECH_INTERRUPTED_NOTE = (
 _INTERRUPT_TTL_S = 120.0
 
 _model_rebuilt = False
+
+
+def speaks_chinese(language: str | None) -> bool:
+    """Whether a session's STT language selects the Chinese wording (spoken hints and the notices of its background tasks)."""
+    lang = (language or "").lower()
+    return "zh" in lang or "cn" in lang

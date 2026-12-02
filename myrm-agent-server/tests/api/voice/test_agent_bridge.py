@@ -7,7 +7,8 @@ Covers:
   - VoiceAgentBridge.handle_stt_final: turn lifecycle with mocked dependencies (tool-use announcement, the unterminated
     tail is spoken, a newer turn stops the stream)
 
-Approval handling is in test_agent_bridge_approval.py; params and the fast lane in test_agent_bridge_fast_lane.py.
+Approval handling is in test_agent_bridge_approval.py; the handoff of a slow turn to the background in
+test_agent_bridge_handoff.py; params and the fast lane in test_agent_bridge_fast_lane.py.
 """
 
 from __future__ import annotations
