@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from app.api.voice.realtime import RealtimeToolExecRequest, RealtimeToolExecResponse
@@ -29,7 +30,7 @@ from app.api.voice.realtime import RealtimeToolExecRequest, RealtimeToolExecResp
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
     from app.channels.types import InboundMessage
     from app.core.channel_bridge.background_task_handler import (
@@ -171,10 +172,64 @@ async def _execute_run_background_task(req: RealtimeToolExecRequest) -> Realtime
     return RealtimeToolExecResponse(result=json.dumps(payload))
 
 
+_TIME_HINT = (
+    "Pass minutes_later (minutes from now) or schedule_time "
+    "(ISO 8601 with a UTC offset, for example YYYY-MM-DDTHH:MM:SS+08:00 or YYYY-MM-DDTHH:MM:SSZ)."
+)
+_SHOWN_VALUE_CHARS = 40
+
+
+def _shown(value: object) -> str:
+    """A model-supplied value as an error message echoes it: escaped and bounded."""
+    text = repr(value)
+    return text if len(text) <= _SHOWN_VALUE_CHARS else text[: _SHOWN_VALUE_CHARS - 1] + "…"
+
+
+def _given(value: object) -> bool:
+    """Whether a time parameter says anything; models send ``null`` or ``""`` for the one they do not use."""
+    return value is not None and not (isinstance(value, str) and not value.strip())
+
+
+def _after_minutes(value: object, now: datetime) -> datetime | None:
+    """``now`` plus ``minutes_later``; None unless that is a positive number of minutes the calendar can hold."""
+    if not isinstance(value, int | float | str):
+        return None
+    try:
+        minutes = float(value)
+        return now + timedelta(minutes=minutes) if minutes > 0 else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _reminder_run_at(arguments: Mapping[str, object], now: datetime) -> datetime:
+    """The UTC instant a ``set_reminder`` call asks for: ``minutes_later`` when usable, else ``schedule_time``.
+
+    A time that cannot be read is never replaced by a default: a reminder at an hour nobody asked for is worse than
+    none. A bare wall-clock time is refused too, since this route does not know which zone it is in. The reasons are
+    raised as ``ValueError`` text for the model, which then asks the user or tries again.
+    """
+    problems: list[str] = []
+    minutes = arguments.get("minutes_later")
+    if _given(minutes):
+        run_at = _after_minutes(minutes, now)
+        if run_at is not None:
+            return run_at
+        problems.append(f"minutes_later {_shown(minutes)} cannot be used (give a positive number of minutes from now).")
+    at = arguments.get("schedule_time")
+    if _given(at):
+        try:
+            parsed = datetime.fromisoformat(str(at).strip())
+        except ValueError:
+            problems.append(f"schedule_time {_shown(at)} is not an ISO 8601 time.")
+        else:
+            if parsed.tzinfo is not None:
+                return parsed.astimezone(UTC)
+            problems.append(f"schedule_time {_shown(at)} has no UTC offset.")
+    raise ValueError(" ".join(problems or ["No reminder time was given."]) + " " + _TIME_HINT)
+
+
 async def _execute_set_reminder(req: RealtimeToolExecRequest) -> RealtimeToolExecResponse:
     """Schedule a reminder directly via CronManager SSOT."""
-    from datetime import datetime, timedelta, timezone
-
     from myrm_agent_harness.toolkits.cron.types import DeliveryConfig, JobType, Schedule, ScheduleKind
 
     from app.core.cron.adapters.setup import get_cron_manager
@@ -183,35 +238,10 @@ async def _execute_set_reminder(req: RealtimeToolExecRequest) -> RealtimeToolExe
     if not content:
         return RealtimeToolExecResponse(result=None, error="Reminder content is required")
 
-    minutes_val = req.arguments.get("minutes_later")
-    schedule_time_val = req.arguments.get("schedule_time")
-
-    now = datetime.now(timezone.utc)
-    run_at: datetime | None = None
-
-    if minutes_val is not None:
-        try:
-            delta_minutes = float(minutes_val)
-            if delta_minutes <= 0:
-                delta_minutes = 1.0
-            run_at = now + timedelta(minutes=delta_minutes)
-        except (ValueError, TypeError):
-            pass
-
-    if run_at is None and schedule_time_val:
-        try:
-            iso_str = str(schedule_time_val).strip()
-            parsed = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            # The confirmation below labels the clock reading "UTC", so an offset-bearing time is converted first.
-            run_at = parsed.astimezone(timezone.utc)
-        except (ValueError, TypeError):
-            pass
-
-    if run_at is None:
-        # Default fallback: 5 minutes later
-        run_at = now + timedelta(minutes=5)
+    try:
+        run_at = _reminder_run_at(req.arguments, datetime.now(UTC))
+    except ValueError as exc:
+        return RealtimeToolExecResponse(result=None, error=str(exc))
 
     name = f"Voice Reminder: {content[:40]}"
     mgr = get_cron_manager()

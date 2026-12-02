@@ -22,6 +22,7 @@ from myrm_agent_harness.toolkits.cron import (
     resolve_cron_tool_description,
 )
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
+from myrm_agent_harness.toolkits.cron.job_listing import LIST_LIMIT
 from tests.support import cron_tool_claims as promise
 from tests.support.cron_manager_stack import make_manager_stack
 from tests.support.cron_tool_claims import ACTIONS, NEW_YORK, SHANGHAI, OkRunner, World
@@ -140,6 +141,12 @@ CLAIMS = (
         promise.names,
         en=("auto-generated if omitted", "Fuzzy filter keyword"),
         zh=("省略时将根据 prompt/command 自动生成", "模糊过滤关键词"),
+    ),
+    Claim(
+        "list_is_bounded",
+        promise.list_is_bounded,
+        en=(f"newest {LIST_LIMIT} tasks",),
+        zh=(f"最新 {LIST_LIMIT} 个任务",),
     ),
     Claim("model", promise.model, en=("current chat model",), zh=("当前对话所用的模型",)),
     Claim("tools_allowed", promise.tools_allowed, both=('"web_search,memory"',)),

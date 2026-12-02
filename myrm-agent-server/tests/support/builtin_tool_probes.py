@@ -11,12 +11,15 @@
 
 [POS]
 Test support for the measured token table of ``builtin_tool_wire_cost``. A stand-in port carries nothing a tool
-definition reads, so the definitions it yields are the ones the model receives.
+definition reads, so the definitions it yields are the ones the model receives. The browser and desktop definitions
+list the credential labels the process-wide vault holds, so those two are built over an empty vault: a measurement
+must not depend on what an earlier test left in it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from typing import Final, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -64,20 +67,25 @@ def _memory(locale: str) -> list[BaseTool]:
     return create_memory_tools(MagicMock(), description_locale=locale)
 
 
+def _without_vault_labels() -> AbstractContextManager[object]:
+    """The process-wide credential vault as an empty one: a measured definition names no credential label."""
+    return patch(
+        "myrm_agent_harness.core.security.credential_vault.get_global_credential_vault",
+        return_value=MagicMock(list_labels=MagicMock(return_value=[])),
+    )
+
+
 def _browser(locale: str) -> list[BaseTool]:
     from myrm_agent_harness.toolkits.browser.tools import create_browser_tools
 
-    return create_browser_tools(MagicMock())
+    with _without_vault_labels():
+        return create_browser_tools(MagicMock())
 
 
 def _computer_use(locale: str) -> list[BaseTool]:
     from myrm_agent_harness.toolkits.computer_use.desktop_agent_tools import create_desktop_tools
 
-    # The description lists the credential labels the machine holds; a measured definition names none.
-    with patch(
-        "myrm_agent_harness.core.security.credential_vault.get_global_credential_vault",
-        return_value=MagicMock(list_labels=MagicMock(return_value=[])),
-    ):
+    with _without_vault_labels():
         return create_desktop_tools(MagicMock())
 
 

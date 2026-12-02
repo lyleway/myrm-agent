@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::apiRequest (POS: API request utilities)
+ * - ./voiceTimezone::withSessionTimezone (POS: the user's zone for the session clock)
  *
  * [OUTPUT]
  * - useRealtimeVoice: OpenAI Realtime WebRTC voice session hook
@@ -15,6 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { withSessionTimezone } from './voiceTimezone';
 
 export type RealtimeVoiceState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 
@@ -167,7 +169,7 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
     try {
       const tokenResp = await apiRequest<RealtimeTokenResponse>('/voice/realtime-token', {
         method: 'POST',
-        body: JSON.stringify({ agent_id: agentId, voice, model }),
+        body: JSON.stringify(withSessionTimezone({ agent_id: agentId, voice, model })),
       });
 
       if (!tokenResp.client_secret) {
