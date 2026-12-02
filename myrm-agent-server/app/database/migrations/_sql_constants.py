@@ -4,10 +4,10 @@
 (none — frozen SQL constants)
 
 [OUTPUT]
-CLEAR_LEGACY_PROJECT_WORKSPACE_PATHS_SQL（项目里指向不存在沙箱目录的历史假工作区路径清空） / BACKFILL_LEGACY_WAKEUP_NOTICE_SQL（没有标记的后台完成通知行补 followup 标记） / REJECT_LEGACY_TOOL_STUCK_APPROVALS_SQL（遗留的循环守卫暂停 PENDING 审批行置为 REJECTED） / CLEAR_BUILTIN_SEARCH_MEMORY_POLICY_SQL（快速 / 深度搜索预置体行里的记忆策略覆盖清空） / NORMALIZE_RETIRED_PROMPT_MODES_SQL（已退役的 lean / naked 提示词模式行改为 full） / REARM_STALLED_CRON_JOBS_SQL（启用却无下一时刻的周期任务重订） / PAUSE_STALLED_ONCE_CRON_JOBS_SQL（同样停摆的一次性任务置为暂停） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_SQL（智能体参数里已退役的回复语体键移除） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_AGENTS_SQL（智能体能力清单里已退役的 answer_tool 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_SNAPSHOTS_SQL（回滚快照能力清单里的同一 ID 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL（定时任务限定清单里与其它 ID 并存的同一 ID 移除，单独存在的不动）
+CLEAR_LEGACY_PROJECT_WORKSPACE_PATHS_SQL（项目里指向不存在沙箱目录的历史假工作区路径清空） / BACKFILL_LEGACY_WAKEUP_NOTICE_SQL（没有标记的后台完成通知行补 followup 标记） / REJECT_LEGACY_TOOL_STUCK_APPROVALS_SQL（遗留的循环守卫暂停 PENDING 审批行置为 REJECTED） / CLEAR_BUILTIN_SEARCH_MEMORY_POLICY_SQL（快速 / 深度搜索预置体行里的记忆策略覆盖清空） / NORMALIZE_RETIRED_PROMPT_MODES_SQL（已退役的 lean / naked 提示词模式行改为 full） / REARM_STALLED_CRON_JOBS_SQL（启用却无下一时刻的周期任务重订） / PAUSE_STALLED_ONCE_CRON_JOBS_SQL（同样停摆的一次性任务置为暂停） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_SQL（智能体参数里已退役的回复语体键移除） / STRIP_RETIRED_RESPONSE_LOCALE_POLICY_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_AGENTS_SQL（智能体能力清单里已退役的 answer_tool 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_SNAPSHOTS_SQL（回滚快照能力清单里的同一 ID 移除） / STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL（定时任务限定清单里与其它 ID 并存的同一 ID 移除，单独存在的不动） / STRIP_RETIRED_MCP_SURFACE_MODE_SQL（智能体参数里已退役的 MCP 暴露面开关键移除） / STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL（回滚快照里的同一键移除）
 
 [POS]
-database 层迁移语句常量：每条常量在 MIGRATION_STATEMENTS 里占一个位置，是一次性的数据修复。语句文本是迁移账本的校验源，
+database 层迁移语句常量：每条常量在 MIGRATION_STATEMENTS 或 INDEX_STATEMENTS 里占一个位置，是一次性的数据修复。语句文本是迁移账本的校验源，
 已执行的库依赖它的字节稳定，因此冻结在此，与会继续追加的清单分开。
 """
 
@@ -118,4 +118,25 @@ STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL = (
     "WHERE CASE WHEN json_valid(tools_allowed) AND json_type(tools_allowed) = 'array' "
     "THEN EXISTS (SELECT 1 FROM json_each(cron_jobs.tools_allowed) WHERE value = 'answer_tool') "
     "AND EXISTS (SELECT 1 FROM json_each(cron_jobs.tools_allowed) WHERE value IS NOT 'answer_tool') ELSE 0 END"
+)
+
+# ``mcp_surface_mode`` once chose how an agent's MCP tools reached the model (``auto``, ``direct_fc`` or the obsolete
+# ``catalog_invoke``); every agent is routed by the same thresholds now and no code reads the key, so it is removed from
+# every agent that holds one. An agent left with no parameters stores NULL, as every save writes it. A row whose
+# ``engine_params`` is NULL, is not valid JSON or has no such key is left alone, and a second pass finds nothing to change.
+STRIP_RETIRED_MCP_SURFACE_MODE_SQL = (
+    "UPDATE agents SET engine_params = CASE "
+    "WHEN json_remove(engine_params, '$.mcp_surface_mode') = '{}' THEN NULL "
+    "ELSE json_remove(engine_params, '$.mcp_surface_mode') END "
+    "WHERE CASE WHEN json_valid(engine_params) "
+    "THEN json_type(engine_params, '$.mcp_surface_mode') IS NOT NULL ELSE 0 END"
+)
+
+# A rollback snapshot holds the agent's parameters too; without this a rollback would write the retired key back into a
+# live agent. The edit history is a read-only record and keeps what each version held.
+STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL = (
+    "UPDATE agent_profile_snapshots "
+    "SET snapshot_data = json_remove(snapshot_data, '$.engine_params.mcp_surface_mode') "
+    "WHERE CASE WHEN json_valid(snapshot_data) "
+    "THEN json_type(snapshot_data, '$.engine_params.mcp_surface_mode') IS NOT NULL ELSE 0 END"
 )

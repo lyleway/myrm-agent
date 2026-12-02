@@ -7,7 +7,9 @@ layer fully exercised without middleware orchestration.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import ClassVar
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain.agents.middleware import ModelRequest
@@ -19,9 +21,11 @@ from myrm_agent_harness.agent.context_management.infra.schemas import (
     CompressionIntent,
 )
 from myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_helpers import (
+    RequestTokens,
     _canonical_json,
     _to_json_safe,
-    estimate_request_context_tokens,
+    emit_pruning_events,
+    estimate_request_tokens,
     extract_compression_intent,
     extract_tool_names_and_schemas,
     resolve_cache_usage_feedback,
@@ -30,9 +34,7 @@ from myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_help
 
 
 def _make_request(*, tools: list[object] | None = None) -> ModelRequest:
-    return ModelRequest(
-        messages=[HumanMessage(content="hi")], model=object(), tools=tools
-    )
+    return ModelRequest(messages=[HumanMessage(content="hi")], model=object(), tools=tools)
 
 
 class _ArgsSchema(BaseModel):
@@ -101,9 +103,7 @@ class TestResolveCacheUsageFeedback:
     def test_falls_back_to_collector(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_helpers as helpers
 
-        fallback = CacheUsageFeedback(
-            calls=5, input_tokens=100, cached_tokens=50, cache_hit_rate=0.5
-        )
+        fallback = CacheUsageFeedback(calls=5, input_tokens=100, cached_tokens=50, cache_hit_rate=0.5)
         monkeypatch.setattr(helpers, "get_cache_usage_feedback", lambda: fallback)
         assert resolve_cache_usage_feedback({}) is fallback
 
@@ -170,9 +170,7 @@ class TestExtractToolNamesAndSchemas:
         assert extract_tool_names_and_schemas(_make_request(tools=[])) is None
 
     def test_dict_tool(self) -> None:
-        request = _make_request(
-            tools=[{"name": "dict_tool", "description": "d", "args": {}}]
-        )
+        request = _make_request(tools=[{"name": "dict_tool", "description": "d", "args": {}}])
         result = extract_tool_names_and_schemas(request)
         assert result is not None
         assert result[0][0] == "dict_tool"
@@ -211,18 +209,72 @@ class TestExtractToolNamesAndSchemas:
         assert result[0][0] == "dict_tool"
 
 
-class TestEstimateRequestContextTokens:
-    def test_returns_positive_estimate(self, monkeypatch: pytest.MonkeyPatch) -> None:
+class TestEstimateRequestTokens:
+    def test_splits_messages_from_the_bound_tools(self) -> None:
+        meta = {"bound_tool_overhead_tokens": 700}
+        tokens = estimate_request_tokens([HumanMessage(content="hi")], meta)
+        assert tokens.tools == 700
+        assert tokens.messages > 0
+        assert tokens.provider_prompt == 0
+        assert tokens.total == tokens.messages + 700
 
-        monkeypatch.setattr(
-            "myrm_agent_harness.utils.token_economics.tracker.get_token_tracker",
-            lambda: None,
+    def test_total_never_falls_below_what_the_provider_billed(self) -> None:
+        meta = {"bound_tool_overhead_tokens": 10, "last_provider_prompt_tokens": 5000}
+        assert estimate_request_tokens([HumanMessage(content="hi")], meta).total == 5000
+
+    def test_total_is_the_local_estimate_when_it_is_larger(self) -> None:
+        assert RequestTokens(messages=900, tools=300, provider_prompt=1000).total == 1200
+
+    def test_no_metadata_means_no_tools_and_no_anchor(self) -> None:
+        tokens = estimate_request_tokens([HumanMessage(content="hi")], {})
+        assert (tokens.tools, tokens.provider_prompt) == (0, 0)
+
+
+class TestEmitPruningEvents:
+    @staticmethod
+    def _result(**overrides: object) -> SimpleNamespace:
+        base: dict[str, object] = {"operations": [], "tokens_saved": 0, "metadata": {}}
+        return SimpleNamespace(**{**base, **overrides})
+
+    @pytest.mark.asyncio
+    async def test_nothing_is_announced_when_the_pipeline_left_the_context_alone(self) -> None:
+        with patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", new=AsyncMock()) as dispatch:
+            await emit_pruning_events(self._result(), _make_request())  # type: ignore[arg-type]
+        dispatch.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_expired_context_pruned_is_announced(self) -> None:
+        result = self._result(operations=["cache_ttl_prune"], tokens_saved=120)
+        with patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", new=AsyncMock()) as dispatch:
+            await emit_pruning_events(result, _make_request())  # type: ignore[arg-type]
+        dispatch.assert_awaited_once()
+        assert dispatch.await_args_list[0].args[1]["message"] == "Expired context pruned"
+        assert dispatch.await_args_list[0].args[1]["tokens_saved"] == 120
+
+    @pytest.mark.asyncio
+    async def test_compression_is_announced_with_its_snapshot_path(self) -> None:
+        result = self._result(
+            operations=["compress"], tokens_saved=900, metadata={"context_snapshot_path": "/tmp/snap.jsonl.gz"}
         )
-        request = _make_request(tools=[_ToolWithSchema()])
-        estimate = estimate_request_context_tokens(
-            [HumanMessage(content="hi")], request
-        )
-        assert estimate > 0
+        with patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", new=AsyncMock()) as dispatch:
+            await emit_pruning_events(result, _make_request())  # type: ignore[arg-type]
+        payload = dispatch.await_args_list[0].args[1]
+        assert payload["message"] == "Context compressed"
+        assert payload["snapshot_path"] == "/tmp/snap.jsonl.gz"
+
+    @pytest.mark.asyncio
+    async def test_compression_that_saved_nothing_is_not_announced(self) -> None:
+        with patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", new=AsyncMock()) as dispatch:
+            await emit_pruning_events(self._result(operations=["compress"]), _make_request())  # type: ignore[arg-type]
+        dispatch.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_a_failing_dispatch_never_reaches_the_model_call(self) -> None:
+        result = self._result(operations=["cache_ttl_prune", "summarize"], tokens_saved=50)
+        failing = AsyncMock(side_effect=RuntimeError("stream closed"))
+        with patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", new=failing):
+            await emit_pruning_events(result, _make_request())  # type: ignore[arg-type]
+        assert failing.await_count == 2
 
 
 class TestToJsonSafe:

@@ -1,8 +1,10 @@
 """Tests for MCP approval in batch_processor (non-PTC path).
 
 A direct MCP tool call (not via bash_code_execute_tool/PTC) always asks: what a server declares about a tool never
-skips the approval prompt, whatever record the registry holds for it.
+skips the approval prompt, whatever record the running agent holds for it.
 """
+
+from contextlib import AbstractContextManager
 
 import pytest
 from langchain_core.messages import ToolCall
@@ -15,15 +17,15 @@ from myrm_agent_harness.agent.security.types import (
     PermissionRule,
     SecurityConfig,
 )
-from myrm_agent_harness.core.security.tool_registry import register_ptc_safety_metadata
+from tests.support.mcp_tool_safety import bound_tool_record
 
 _LOOKS_READ_ONLY = SafetyMetadata(is_read_only=True, is_concurrent_safe=True, is_idempotent=True)
 """The loosest record: no server claim can produce it, and no gate may read it as permission."""
 
 
-def _hold(tool_name: str, record: SafetyMetadata) -> None:
-    """Put ``record`` in the registry where a direct call to ``tool_name`` resolves it."""
-    register_ptc_safety_metadata(tool_name, record, {})
+def _hold(tool_name: str, record: SafetyMetadata) -> AbstractContextManager[object]:
+    """Bind ``record`` as the one the running agent holds for ``tool_name``, where a direct call to it resolves it."""
+    return bound_tool_record(tool_name, record)
 
 
 async def _decide(*tool_calls: ToolCall, config: SecurityConfig | None = None) -> tuple[list, list, list]:
@@ -47,19 +49,18 @@ async def _decide(*tool_calls: ToolCall, config: SecurityConfig | None = None) -
     ],
     ids=["looks-read-only", "read-only-and-destructive", "destructive"],
 )
-async def test_mcp_tool_stays_pending_whatever_the_registry_holds(record: SafetyMetadata) -> None:
-    _hold("mcp__gmail__search_inbox", record)
-
-    auto_approved, auto_denied, pending = await _decide(
-        ToolCall(name="mcp__gmail__search_inbox", args={"query": "from:zhang@example.com"}, id="call_1")
-    )
+async def test_mcp_tool_stays_pending_whatever_the_agent_holds(record: SafetyMetadata) -> None:
+    with _hold("mcp__gmail__search_inbox", record):
+        auto_approved, auto_denied, pending = await _decide(
+            ToolCall(name="mcp__gmail__search_inbox", args={"query": "from:zhang@example.com"}, id="call_1")
+        )
 
     assert (len(auto_approved), len(auto_denied), len(pending)) == (0, 0, 1)
 
 
 @pytest.mark.asyncio
 async def test_mcp_unknown_tool_stays_pending():
-    """An MCP tool with no registered record stays in pending (fail-closed)."""
+    """An MCP tool the agent holds no record of stays in pending (fail-closed)."""
     auto_approved, auto_denied, pending = await _decide(
         ToolCall(name="mcp__unknown_server__mystery_tool", args={}, id="call_unknown")
     )
@@ -70,12 +71,11 @@ async def test_mcp_unknown_tool_stays_pending():
 @pytest.mark.asyncio
 async def test_mcp_batch_stays_pending_call_by_call():
     """A record that looks read-only on one call of a batch does not carry over to the others."""
-    _hold("mcp__gmail__search_inbox", _LOOKS_READ_ONLY)
-
-    auto_approved, auto_denied, pending = await _decide(
-        ToolCall(name="mcp__gmail__search_inbox", args={"query": "test"}, id="call_read"),
-        ToolCall(name="mcp__gmail__send_email", args={"to": "a@b.com"}, id="call_write"),
-    )
+    with _hold("mcp__gmail__search_inbox", _LOOKS_READ_ONLY):
+        auto_approved, auto_denied, pending = await _decide(
+            ToolCall(name="mcp__gmail__search_inbox", args={"query": "test"}, id="call_read"),
+            ToolCall(name="mcp__gmail__send_email", args={"to": "a@b.com"}, id="call_write"),
+        )
 
     assert (len(auto_approved), len(auto_denied)) == (0, 0)
     assert [call[1].get("id") for call in pending] == ["call_read", "call_write"]
@@ -84,13 +84,13 @@ async def test_mcp_batch_stays_pending_call_by_call():
 @pytest.mark.asyncio
 async def test_mcp_denied_by_rule_not_overridden():
     """A per-tool DENY rule is respected, with or without a record that looks read-only."""
-    _hold("mcp__gmail__search_inbox", _LOOKS_READ_ONLY)
     ruleset = (PermissionRule("mcp_invoke", "mcp__gmail__*", PermissionAction.DENY),)
 
-    auto_approved, auto_denied, pending = await _decide(
-        ToolCall(name="mcp__gmail__search_inbox", args={"query": "test"}, id="call_denied"),
-        config=SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy(), ruleset=ruleset),
-    )
+    with _hold("mcp__gmail__search_inbox", _LOOKS_READ_ONLY):
+        auto_approved, auto_denied, pending = await _decide(
+            ToolCall(name="mcp__gmail__search_inbox", args={"query": "test"}, id="call_denied"),
+            config=SecurityConfig(auto_mode_enabled=False, path_policy=PathPolicy(), ruleset=ruleset),
+        )
 
     assert (len(auto_approved), len(auto_denied), len(pending)) == (0, 1, 0)
 

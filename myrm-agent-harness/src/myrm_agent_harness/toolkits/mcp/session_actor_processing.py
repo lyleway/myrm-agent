@@ -8,8 +8,8 @@
 
 [POS]
 Internal support module for ``session_actor.py`` and ``session_actor_tools.py``. The one place where the actor's own
-settings (filters, timeouts, output cap, host serialization) and the owner of its credentials meet the shared tool
-post-processing, so the first start and a ``list_changed`` refresh cannot process the tools differently.
+settings (filters, timeouts, output cap) and the owner of its credentials meet the shared tool post-processing, so
+the first start and a ``list_changed`` refresh cannot process the tools differently.
 """
 
 from __future__ import annotations
@@ -39,6 +39,5 @@ def process_actor_tools(actor: MCPSessionActor, raw_tools: Sequence[BaseTool]) -
         actor._tool_exclude,
         actor._execute_timeout,
         actor._max_output_chars,
-        actor._host_serial,
         credential_owner=actor.credential_owner,
     )

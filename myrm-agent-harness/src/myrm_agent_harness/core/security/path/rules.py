@@ -7,7 +7,7 @@ the same path. Rules are data; the predicates below are the only way to read
 them, which keeps a caller from matching a half-remembered pattern list.
 
 [INPUT]
-- path.path_coercion::is_content_not_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
+- path.path_coercion::is_oversized_path (POS: Path coercion and content disambiguation — the type guard in front of every path check)
 - path.pattern::first_matching_pattern (POS: Path pattern matching — single source of truth for glob-style path protection)
 
 [OUTPUT]
@@ -22,14 +22,15 @@ them, which keeps a caller from matching a half-remembered pattern list.
 - is_executable_git_metadata_file(path) -> bool
 
 [POS]
-Protected-path policy. Delegates matching to `pattern`, path coercion to `path_coercion`.
+Protected-path policy. Delegates matching to `pattern`, the length bound to `path_coercion`. A predicate refuses only text
+longer than a path can be; a line break or a code fence is no reason to pass a name, since POSIX allows both in one.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from myrm_agent_harness.core.security.path.path_coercion import is_content_not_path
+from myrm_agent_harness.core.security.path.path_coercion import is_oversized_path
 from myrm_agent_harness.core.security.path.pattern import first_matching_pattern
 
 __all__ = (
@@ -168,7 +169,7 @@ def is_sensitive_file(path: str) -> bool:
     renamed into a spelling the guard no longer recognises. Failing closed is
     the only safe direction for a guard whose failure mode is secret exposure.
     """
-    if not path or not path.strip() or is_content_not_path(path):
+    if not path or not path.strip() or is_oversized_path(path):
         return False
     return first_matching_pattern(path, SENSITIVE_FILE_PATTERNS) is not None
 
@@ -184,13 +185,14 @@ def is_protected_instruction_file(path: str) -> bool:
     The symlink target is checked as well as the given path, so a harmless-looking
     link cannot be used to rewrite an instruction file indirectly.
     """
-    if not path or not str(path).strip() or is_content_not_path(path):
+    if not path or not str(path).strip() or is_oversized_path(path):
         return False
     if first_matching_pattern(path, PROTECTED_INSTRUCTION_PATTERNS) is not None:
         return True
     try:
         resolved = str(Path(path).resolve())
-    except OSError:
+    except (OSError, ValueError):
+        # A NUL byte or a lone surrogate names no file: ``check_path_policy`` refuses such text before any rule reads it.
         return False
     if resolved == path:
         return False
@@ -203,7 +205,7 @@ def is_executable_git_metadata_file(path: str) -> bool:
     A write there makes the next git call the host runs in that repository execute whatever was written, so a
     write gate asks the human first. Matching ignores case: ``.GIT/Hooks`` is the same directory on APFS and NTFS.
     """
-    if not path or not str(path).strip() or is_content_not_path(path):
+    if not path or not str(path).strip() or is_oversized_path(path):
         return False
     return first_matching_pattern(path, EXECUTABLE_GIT_METADATA_PATTERNS) is not None
 
@@ -219,7 +221,7 @@ def is_evidence_readonly_file(path: str) -> bool:
     case-insensitive filesystems ``Evidence/`` and ``evidence/`` denote one directory,
     so a case-sensitive rule could be side-stepped by changing only the spelling.
     """
-    if not path or not str(path).strip() or is_content_not_path(path):
+    if not path or not str(path).strip() or is_oversized_path(path):
         return False
     normalised = str(path).replace("\\", "/")
     return first_matching_pattern(normalised, EVIDENCE_READONLY_PATTERNS) is not None

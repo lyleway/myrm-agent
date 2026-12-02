@@ -8,6 +8,7 @@ representation. Supports fetching from URL or parsing inline content (JSON/YAML)
 - PyYAML (POS: YAML parsing)
 - .config::ParsedEndpoint (POS: endpoint metadata model)
 - .param_schema::extract_endpoint_params (POS: OpenAPI Bridge parameter extraction)
+- .response_schema::extract_response_schema (POS: bounded excerpt of an operation's success response schema)
 - core.security.http.secure_fetch::secure_get / ContentTooLargeError (POS: SSRF-protected spec download with size cap)
 
 [OUTPUT]
@@ -40,6 +41,7 @@ from myrm_agent_harness.core.security.http.secure_fetch import (
 
 from .config import ParsedEndpoint
 from .param_schema import extract_endpoint_params
+from .response_schema import extract_response_schema
 
 logger = logging.getLogger(__name__)
 
@@ -274,6 +276,15 @@ def _extract_endpoints(
     top_parameters = spec.get("parameters")
     if not isinstance(top_parameters, dict):
         top_parameters = None
+    ref_root: dict[str, object] = {
+        key: container
+        for key, container in (
+            ("components", components),
+            ("definitions", definitions),
+            ("responses", spec.get("responses")),
+        )
+        if isinstance(container, dict)
+    }
 
     endpoints: list[ParsedEndpoint] = []
     seen_op_ids: set[str] = set()
@@ -319,6 +330,7 @@ def _extract_endpoints(
                     param_schema=param_schema,
                     path_param_keys=path_keys,
                     query_param_keys=query_keys,
+                    response_schema=extract_response_schema(operation, is_swagger_2=is_swagger_2, root=ref_root),
                 )
             )
 

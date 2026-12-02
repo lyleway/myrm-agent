@@ -1,6 +1,6 @@
 """The workspace scan limiter: one scan at a time per event loop, on a worker thread.
 
-Mirrors `app.api.files.scan_slot` and the four endpoints that take their turn on it.
+Mirrors `app.api.files.scan_slot` and the endpoints that take their turn on it.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.api.files import suggest
-from app.api.files.browse import listing
+from app.api.files.browse import content, listing
 from app.api.files.browse import search as browse_search
 from app.api.files.browse.common import BrowseResponse, FileSearchResponse, FileTreeResponse
 from app.api.files.scan_slot import run_scan
@@ -151,7 +151,7 @@ async def test_a_failing_scan_raises_to_its_caller_and_hands_the_turn_on() -> No
     assert await run_scan(probe.scan, "next") == "next"
 
 
-async def test_the_four_endpoints_take_turns_on_one_slot(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+async def test_the_endpoints_take_turns_on_one_slot(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     probe = Probe()
     workspace = str(tmp_path)
 
@@ -167,6 +167,10 @@ async def test_the_four_endpoints_take_turns_on_one_slot(monkeypatch: pytest.Mon
         probe.scan("search")
         return FileSearchResponse(results=[], total=0)
 
+    def read_preview(path: str, workspace: str, download: bool) -> content._Preview:
+        probe.scan("content")
+        return content._Preview(path=path, media_type="text/plain", headers={}, content=b"")
+
     def existing_directory(workspace: str) -> str:
         probe.scan("exists")
         return workspace
@@ -181,6 +185,7 @@ async def test_the_four_endpoints_take_turns_on_one_slot(monkeypatch: pytest.Mon
     monkeypatch.setattr(listing, "_list_directories", list_directories)
     monkeypatch.setattr(listing, "_list_tree", list_tree)
     monkeypatch.setattr(browse_search, "_search_workspace", search_workspace)
+    monkeypatch.setattr(content, "_read_preview", read_preview)
     monkeypatch.setattr(suggest, "_existing_directory", existing_directory)
     monkeypatch.setattr(suggest, "_suggest_workspace", suggest_workspace)
     monkeypatch.setattr(ChatService, "get_chat_metadata", get_chat_metadata)
@@ -193,12 +198,26 @@ async def test_the_four_endpoints_take_turns_on_one_slot(monkeypatch: pytest.Mon
             client.get("/api/v1/files/browse/files", params={"path": workspace}),
             client.get("/api/v1/files/browse/files", params={"path": workspace}),
             client.get("/api/v1/files/browse/search", params={"q": "a", "workspace": workspace}),
+            client.get("/api/v1/files/browse/content", params={"path": "a.txt", "workspace": workspace}),
+            client.get("/api/v1/files/browse/content", params={"path": "b.txt", "workspace": workspace}),
             client.get("/api/v1/files/suggest", params={"chat_id": "chat_1", "q": "a", "source": "workspace"}),
             client.get("/api/v1/files/suggest", params={"chat_id": "chat_2", "q": "a", "source": "workspace"}),
         )
 
-    assert [response.status_code for response in responses] == [200] * 7
+    assert [response.status_code for response in responses] == [200] * 9
     # The two suggestion requests come last in the queue, so the second one's check overlaps the first one's scan
     # unless that scan takes its turn on the slot.
-    assert sorted(probe.started) == ["browse", "browse", "exists", "exists", "search", "suggest", "suggest", "tree", "tree"]
+    assert sorted(probe.started) == [
+        "browse",
+        "browse",
+        "content",
+        "content",
+        "exists",
+        "exists",
+        "search",
+        "suggest",
+        "suggest",
+        "tree",
+        "tree",
+    ]
     assert probe.peak == 1

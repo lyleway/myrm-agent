@@ -11,15 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import sys
-from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from myrm_agent_harness.agent.skills.mcp.client_templates import generate_ipc_client_code
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket semantics")
@@ -27,10 +26,8 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket sem
 _TOOLS = [f"decoy_tool_{i}" for i in range(8)] + ["create_issue"]
 
 
-@pytest.fixture(autouse=True)
-def _skill() -> Iterator[None]:
-    skill_registry.clear()
-    skill_registry.register(
+_SERVED = McpSkillSet.of(
+    [
         SkillMetadata(
             name="mcp_demo",
             description="demo",
@@ -49,9 +46,8 @@ def _skill() -> Iterator[None]:
                 },
             ),
         )
-    )
-    yield
-    skill_registry.clear()
+    ]
+)
 
 
 async def _run_script(user_code: str) -> tuple[str, MagicMock]:
@@ -59,7 +55,7 @@ async def _run_script(user_code: str) -> tuple[str, MagicMock]:
     connection.call = AsyncMock(return_value=({"type": "text", "text": "{}"}, None))
     manager = MagicMock()
     manager.get_connection = AsyncMock(return_value=connection)
-    async with mcp_ipc_endpoint(CallerScope(session_id="chat_1")) as endpoint:
+    async with mcp_ipc_endpoint(CallerScope(session_id="chat_1", mcp_skills=_SERVED)) as endpoint:
         client = generate_ipc_client_code(
             endpoint.socket_path, auth_token=endpoint.auth_token, trace_nonce=endpoint.trace_nonce
         )

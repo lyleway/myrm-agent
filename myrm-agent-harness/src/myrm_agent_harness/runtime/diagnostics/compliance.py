@@ -2,7 +2,8 @@
 
 Provides the Six-Question Eviction Compliance Checklist (太一/政企采购合规六问自检):
 1. Q1_ROUTES_CLEAN: Are deprecated/uninstalled plugin endpoints fully evicted from routing tables?
-2. Q2_REGISTRY_CLEAN: Is the Tool Registry memory completely clean of phantom tools?
+2. Q2_REGISTRY_CLEAN: Are the tools of removed MCP servers gone from every registry? (The safety records of MCP tools
+   live with the agent that routed them, so none outlives its server; a business layer reports any other registry.)
 3. Q3_CRON_CLEAN: Are background cron jobs and polling consumers associated with uninstalled plugins stopped/purged?
 4. Q4_FILESYSTEM_CLEAN: Are temporary bundles, lock files, and isolated storage free of orphan artifacts?
 5. Q5_PROCESS_CLEAN: Are orphan MCP subprocesses and connection pools gracefully terminated?
@@ -81,43 +82,9 @@ class ComplianceReport:
 class ComplianceAuditEngine:
     """Core compliance evaluation engine verifying zero-darkline capability eviction."""
 
-    @staticmethod
-    def audit_tool_registry_cleanliness(
-        active_server_names: set[str] | list[str] | None = None,
-    ) -> list[ComplianceViolation]:
-        """Audit the Tool Registry memory for tools of MCP servers that are no longer active.
-
-        Without ``active_server_names`` there is nothing to compare against, so nothing is reported.
-        """
-        from myrm_agent_harness.core.security.tool_registry.registry import _PTC_LOCK, _PTC_TOOL_SAFETY
-        from myrm_agent_harness.toolkits.mcp.config import mcp_tool_prefix, parse_mcp_tool_name
-
-        if active_server_names is None:
-            return []
-
-        active_prefixes = tuple(mcp_tool_prefix(name) for name in active_server_names)
-        with _PTC_LOCK:
-            ghost_targets = {
-                parsed[0] if (parsed := parse_mcp_tool_name(name)) else name
-                for name in _PTC_TOOL_SAFETY
-                if not name.startswith(active_prefixes)
-            }
-
-        return [
-            ComplianceViolation(
-                question_id="Q2_REGISTRY_CLEAN",
-                target=target,
-                reason=f"Server '{target}' is not in the active server list but its tools are still registered in memory",
-                severity="high",
-                remediation_hint=f"Call evict_tool_annotations('{target}') to remove ghost tools",
-            )
-            for target in sorted(ghost_targets)
-        ]
-
     @classmethod
     def evaluate_full_compliance(
         cls,
-        active_server_names: set[str] | list[str] | None = None,
         custom_checks: list[tuple[str, bool, str, str]] | None = None,
     ) -> ComplianceReport:
         """Run the comprehensive Six-Question Compliance Audit."""
@@ -130,12 +97,6 @@ class ComplianceAuditEngine:
             "Q5_PROCESS_CLEAN": True,
             "Q6_VAULT_CLEAN": True,
         }
-
-        # Run Tool Registry audit
-        reg_violations = cls.audit_tool_registry_cleanliness(active_server_names)
-        if reg_violations:
-            questions["Q2_REGISTRY_CLEAN"] = False
-            violations.extend(reg_violations)
 
         # Run optional custom / business layer checks
         # Each item: (question_id, is_ok, target, failure_reason)

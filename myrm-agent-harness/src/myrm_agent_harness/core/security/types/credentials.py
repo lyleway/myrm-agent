@@ -4,7 +4,8 @@
 - (none — pure types, zero dependencies)
 
 [OUTPUT]
-- EphemeralUserCredential / user_credentials_ctx: a user-bound credential carried by the coroutine context
+- EphemeralUserCredential / user_credentials_ctx: a user-bound credential, the hosts it may be presented to
+  (``allowed_hosts`` / ``allows_host``), and the coroutine context that carries it
 - with_user_credentials() / propagate_user_credentials(): bind the credentials to a block or to a function run elsewhere
 - ToolClarificationError: raised when a tool needs the person to clarify before it can proceed
 
@@ -41,6 +42,16 @@ class EphemeralUserCredential:
     refresh_callback: Callable[[], Awaitable[EphemeralUserCredential | None]] | None = (
         None  # Optional callback to refresh expired token
     )
+    # Canonical (lowercase ASCII) host names this token may be presented to; ``*.example.com`` covers the subdomains
+    # of ``example.com`` but not ``example.com`` itself. Empty means no HTTP service may be handed the token.
+    allowed_hosts: frozenset[str] = frozenset()
+
+    def allows_host(self, hostname: str) -> bool:
+        """Whether this token may be presented to *hostname* (canonical spelling): a listed host or a listed subdomain."""
+        return any(
+            hostname == allowed or (allowed.startswith("*.") and hostname.endswith(allowed[1:]))
+            for allowed in self.allowed_hosts
+        )
 
 
 # Session-bound user credentials context variable. Managed per coroutine.

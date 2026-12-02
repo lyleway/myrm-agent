@@ -19,7 +19,7 @@ OAuth 连接的 HTTP 层：个人凭证的加密存取、MCP 与 Google Workspac
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 入口 | 包标记，不重导出；路由在 `../router.py` 挂载 | ✅ |
-| `credentials.py` | 模块 | OAuth 凭证管理 API。提供个人 SaaS 集成凭证的加密存储、查询和撤销，支持断开时可选清除同步数据；列表项带 `renewable`（访问令牌可自行续期）与 `needs_reauth`（供应商已永久拒绝刷新令牌），只读已存凭证与进程内失败记忆、不发起网络请求。 | ✅ |
+| `credentials.py` | 模块 | OAuth 凭证管理 API。提供个人 SaaS 集成凭证的加密存储、查询和撤销；列表项带 `renewable`（访问令牌可自行续期）与 `needs_reauth`（供应商已永久拒绝刷新令牌），只读已存凭证与进程内失败记忆、不发起网络请求；`POST /oauth/{issuer}` 手动保存的令牌可带 `allowed_hosts`（经 `normalize_allowed_hosts` 校验，非法即 422），OpenAPI 服务只有在其 HTTPS 主机命中该列表时才会拿到这个令牌，不带则任何 HTTP 服务都拿不到。 | ✅ |
 | `mcp.py` | 模块 | MCP OAuth 2.0 + PKCE authorization flow API；回调结果页经 `result_page`；提供方回传的错误描述转义后显示，错误码只写日志。`GET /status` 把令牌库状态与连接池记下的凭据拒绝（服务器回 401）合并为 `reauth_required`，已无令牌的被拒服务器也会列出。`POST /start` 必须带 `server_url`（只接受 http(s) 地址，否则 422），其 origin 随 PKCE 状态存下，回调把令牌绑到该 origin。 | ✅ |
 | `google_workspace.py` | 模块 | Google Workspace OAuth 2.0 + PKCE；readonly/write tier；写入 oauthCredentials（不含 client_secret）；回调结果页经 `result_page` | ✅ |
 | `google_workspace_flow.py` | 模块 | OAuth PKCE 会话态、scope tier、redirect 解析与 Google userinfo 辅助 | ✅ |

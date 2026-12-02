@@ -116,11 +116,11 @@ sorted_entries = sorted(
 
 **原则（框架 11.1）**：严禁在 `awrap_model_call` 中 append 非 Turn1 工具 schema 到 `bind_tools`。
 
-**MCP/OpenAPI 超 Turn1 预算**：整服 **MCP PTC**，见 `mcp_routing.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
+**MCP/OpenAPI 超 Turn1 预算**：整服降级为 **PTC**，见 `direct_budget.py` + `external_tools.py` + `TOOL_DESIGN_STRATEGY.md` §2.5（不提供工具级延迟的理由与实测见 §10.2）。PTC 家族见 `toolkits/code_execution/EXECUTION_SYSTEM.md` § PTC 家族。
 
 | 组件 | 路径 | 作用 |
 |------|------|------|
-| MCP 路由 | `agent/_factory/mcp_routing.py` | direct FC vs MCP PTC；单服 11,250 tok，aggregate 上限 15,000 tok |
+| 外部工具路由 | `agent/_factory/direct_budget.py` + `agent/_factory/external_tools.py` | direct FC vs PTC；MCP 与 OpenAPI 共用 15,000 tok 池，已知窗口 ≤ 32,768 tok 且脚本可运行时池为 0 |
 | Skill attenuation | `middlewares/tooling/_skill_tool_choice.py` + `middlewares/tooling/skill_attenuation_middleware.py` | 技能加载后 `tool_choice.allowed_tools` 收窄；执行层 `check_trust_attenuation` |
 
 **缓存效果**：Tools 前缀在长对话中保持稳定；discover 网关 description 无动态工具名嵌入；skill 加载后仍保持 Tools+System 前缀命中（`tool_choice` 变化仅影响 Messages 段，见 CONTEXT_ENGINEERING §6.2）。
@@ -1080,7 +1080,7 @@ Turn 12 (会话结束):
 
 | 内容 | 位置 | Cache 维度 |
 |------|------|------------|
-| Bound 技能 XML（含 MCP `mcp_*_skill`） | 首条 HumanMessage ``<bound_skills hash hidden_count>`` 基线（``skill_catalog_delivery.py`` + ``get_metadata_summary()``），只在对话（重）建时写入、之后永不改写；续接线程上 bind 漂移时在**新** HumanMessage 前置 ``<bound_skills_update hash>``（完整当前清单，声明取代此前所有清单，``agent/_internals/skill_catalog_turn.py``）；线程已投递的清单由线程自身消息读出，压缩抹掉区块后下一轮自动重新投递；bound 集指纹变化时同步 ``skill_search_tool`` 索引（stream+resume 同源）| messages[] 尾部；基线前缀字节不变。越过内联阈值会挂载/卸载 ``skill_search_tool``，工具数组随之变化（``turn_context.tools_signature_changes`` 计数） |
+| Bound 技能 XML（含 MCP `mcp_*_skill`） | 首条 HumanMessage ``<bound_skills hash hidden_count>`` 基线（``skill_catalog_delivery.py`` + ``get_metadata_summary()``），只在对话（重）建时写入、之后永不改写；续接线程上 bind 漂移时在**新** HumanMessage 前置 ``<bound_skills_update hash>``（完整当前清单，声明取代此前所有清单，``agent/_internals/skill_catalog_turn.py``）；线程已投递的清单由线程自身消息读出，压缩抹掉区块后下一轮自动重新投递；bound 集指纹变化时同步 ``skill_search_tool`` 索引（stream+resume 同源）| messages[] 尾部；基线前缀字节不变。越过内联阈值会挂载 ``skill_search_tool`` 并重新编译 agent graph（模型绑定的是编译时的工具数组），续接线程的工具数组随之变化（``turn_context.tools_signature_changes`` 只计增加）；线程里的目录块写过 ``hidden_count`` 之后该工具不再卸载（缩容保持挂载，索引仍随绑定集更新） |
 | skill_select_tool 静态规则 | ``skill_select_tool.description``（无 embed XML、无 skill 名；``skill_search_tool`` 提示经 dynamic_hints + weave 条件注入） | tool schema 前缀跨 Profile 稳定（≤20 内联 bind 时不挂载 search） |
 | MCP 函数文档 | skill workspace ``/mcp/.../*.md``；经 ``skill_select_tool`` 返回 ToolMessage | 对话消息，非 system/tool schema |
 | Active todo focus | ``progress_middleware`` 追加到当前轮 HumanMessage（瞬时/尾部） | 保证 system prefix cache；**注意**：后续轮次严禁回溯剥离已缓存轮次，否则触发 ``messages_changed`` |

@@ -178,3 +178,47 @@ class TestJsonArrayStringArguments:
 
     def test_the_text_of_the_array_is_not_a_path_itself(self) -> None:
         assert host_file_paths({"paths": '["a.txt"]'}) == ["a.txt"]
+
+
+class TestExtraKeys:
+    """A caller judging an MCP tool names argument keys beyond the file tools' own; ``FILE_ARG_KEYS`` is shared."""
+
+    def test_a_key_outside_the_file_tools_is_not_read_without_naming_it(self) -> None:
+        args: dict[str, object] = {"destination": "/etc/hosts", "path": "a.txt"}
+        assert list(typed_file_args(args)) == ["a.txt"]
+        assert host_file_paths(args) == ["a.txt"]
+
+    def test_every_reader_reads_the_named_keys_after_the_file_tool_keys(self) -> None:
+        args: dict[str, object] = {"output_path": "o.txt", "destination": [" /etc/hosts"], "path": "a.txt"}
+        extra = ("destination", "output_path")
+
+        assert list(typed_file_args(args, extra_keys=extra)) == ["a.txt", " /etc/hosts", "o.txt"]
+        assert list(file_arg_values(args, extra_keys=extra)) == ["a.txt", " /etc/hosts", "/etc/hosts", "o.txt"]
+        assert host_file_paths(args, extra_keys=extra) == ["a.txt", " /etc/hosts", "/etc/hosts", "o.txt"]
+
+    def test_the_shared_key_tuple_is_not_widened_by_a_caller(self) -> None:
+        before = FILE_ARG_KEYS
+        host_file_paths({"destination": "x"}, extra_keys=("destination",))
+        assert FILE_ARG_KEYS is before
+        assert "destination" not in FILE_ARG_KEYS
+
+    def test_a_virtual_namespace_under_an_extra_key_is_no_host_file(self) -> None:
+        args: dict[str, object] = {"destination": ["vault://notes/a", "https://example.com/x", "/etc/hosts"]}
+        assert host_file_paths(args, extra_keys=("destination",)) == ["/etc/hosts"]
+
+
+class TestHostFilePathsOrderAndCost:
+    def test_a_path_named_twice_is_returned_once_at_its_first_place(self) -> None:
+        args: dict[str, object] = {"paths": ["b.txt", "a.txt", "b.txt:3-4", "a.txt"], "path": "b.txt"}
+        assert host_file_paths(args) == ["b.txt", "a.txt"]
+
+    def test_the_cost_does_not_grow_with_the_square_of_the_count(self) -> None:
+        """A script's request carries up to 10 MiB of arguments; a list scan per entry took minutes at that size."""
+        import time
+
+        args: dict[str, object] = {"destination": [f"dir/file_{i}.txt" for i in range(20_000)]}
+        started = time.process_time()
+        paths = host_file_paths(args, extra_keys=("destination",))
+
+        assert len(paths) == 20_000
+        assert time.process_time() - started < 1.0

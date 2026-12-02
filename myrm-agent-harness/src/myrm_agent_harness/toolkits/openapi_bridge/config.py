@@ -11,7 +11,7 @@ to parse specs and generate tools.
 - OpenAPIServiceConfig: Per-service configuration (URL, auth, endpoint selection)
 - AuthConfig: Authentication configuration for API calls
 - AuthType: Enum of supported auth methods
-- ParsedEndpoint: Lightweight endpoint metadata from spec parsing
+- ParsedEndpoint: Lightweight endpoint metadata from spec parsing, including the excerpt of its response shape
 
 [POS]
 OpenAPI Bridge Configuration. Provides typed config models for spec source,
@@ -109,6 +109,10 @@ class ParsedEndpoint(BaseModel):
         default_factory=set,
         description="Parameter names bound to the query string",
     )
+    response_schema: dict[str, object] | None = Field(
+        default=None,
+        description="Bounded excerpt of the success response schema (None when the spec declares no JSON shape)",
+    )
 
 
 class OpenAPIServiceConfig(BaseModel):
@@ -126,7 +130,8 @@ class OpenAPIServiceConfig(BaseModel):
         enabled: Whether this service is active
         description: Human-readable service description
         request_timeout: Per-request timeout in seconds
-        max_retries: Number of retries on transient failures
+        max_retries: Number of retries on transient failures of GET, HEAD and OPTIONS requests
+            (every other method is sent once)
     """
 
     name: str = Field(..., min_length=1, max_length=64, description="Unique service identifier")
@@ -141,7 +146,12 @@ class OpenAPIServiceConfig(BaseModel):
     enabled: bool = Field(default=True, description="Whether service is active")
     description: str = Field(default="", description="Human-readable description")
     request_timeout: float = Field(default=30.0, ge=1.0, le=300.0, description="Per-request timeout (seconds)")
-    max_retries: int = Field(default=2, ge=0, le=5, description="Max retries on transient failures")
+    max_retries: int = Field(
+        default=2,
+        ge=0,
+        le=5,
+        description="Max retries on transient failures of GET, HEAD and OPTIONS requests; other methods are sent once",
+    )
 
     @model_validator(mode="after")
     def _validate_spec_source(self) -> OpenAPIServiceConfig:

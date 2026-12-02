@@ -6,7 +6,11 @@
 import type { ToolApprovalRequest } from '@/store/chat/types';
 import type { StreamCtx, StreamTurn } from '../streamContext';
 import { done } from '../streamContext';
-import { type ApprovalReviewConfig, buildToolApprovalRequest } from '@/lib/approval/buildToolApprovalRequest';
+import {
+  type ApprovalActionPayload,
+  type ApprovalReviewConfig,
+  buildToolApprovalRequest,
+} from '@/lib/approval/buildToolApprovalRequest';
 import { notifyIdleApproval } from '@/lib/approval/approvalAlertService';
 import { getClarificationNotificationTitle, resolveClarificationFormFromEventData } from '../streamHelpers';
 import * as H from './handlerDeps';
@@ -297,19 +301,7 @@ export async function toolsProgressEvents(ctx: StreamCtx): Promise<StreamTurn | 
     const batchId = isBatch ? requestIdFallback : null;
 
     for (let i = 0; i < actionRequests.length; i++) {
-      const action = actionRequests[i] as {
-        action: string;
-        args: Record<string, unknown>;
-        description: string;
-        domains?: string[];
-        ptc_annotations?: Record<string, boolean>;
-        command_spans?: unknown;
-        command_span_risks?: unknown;
-        command_span_reasons?: unknown;
-        plain_explanation?: unknown;
-        execution_intent?: unknown;
-        reviewerReason?: string;
-      };
+      const action = actionRequests[i] as ApprovalActionPayload;
       const reviewConfig = reviewConfigs?.[i] as ApprovalReviewConfig | undefined;
       const requestId = isBatch ? `${batchId}_${i}` : requestIdFallback;
 

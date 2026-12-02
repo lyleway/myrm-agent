@@ -58,7 +58,8 @@
 | `SkillMarketBackend` Protocol | `backends/skills/market_protocols.py` | Marketplace 抽象层 |
 | `SkillWriteBackend` Protocol | `backends/skills/creation_protocols.py` | 技能写入抽象层（save/delete） |
 | `SkillMetadata` 数据类 | `backends/skills/types/`（定义见 `types_metadata.py` 等） | 承载 trust、requires、tool 条件激活等字段 |
-| `SkillRegistry` | `agent/skills/runtime/registry.py` | 集成信任模型和状态管理；XML 摘要（`get_metadata_summary`）经 `xml.sax.saxutils.escape` / `quoteattr` 转义 |
+| 目录摘要 | `agent/skills/runtime/catalog_summary.py` | XML 摘要（`get_metadata_summary`）经 `xml.sax.saxutils.escape` / `quoteattr` 转义 |
+| `McpSkillSet` | `agent/skills/mcp/skill_set.py` | 一个 agent 的 MCP 技能的不可变快照：构建 agent 时由路由结果一次生成，按值交给 bash 工具、执行器、IPC 服务端与代理；审批阶段经 run 入口绑定的 `mcp_skills_var` 读同一份，同进程的两个 agent 即使有同名技能也互相看不到、覆盖不了 |
 | `LocalSkillBackend` | `backends/skills/local.py` | builtin 层（Trusted） |
 | `StorageSkillBackend` | `backends/skills/storage.py` | workspace 层（Trusted） |
 | `CompositeSkillBackend` | `backends/skills/composite.py` | 路由层 |
@@ -226,11 +227,20 @@ Level 2: 正文（Body）
   → get_skill_content() 返回 SKILL.md 正文
   → LLM 选择使用某技能后按需加载
   → Token 消耗：普通 skill 取决于作者文档；MCP L2 单 server ≤8,000 tokens（仅名称索引时 ≤3,000）
-  → **MCP 例外**：`core_generator` 生成的 MCP SKILL.md 每个 server 有两档上限：带签名的 full / required 档 8,000 tokens，
+  → **MCP 例外**：`core_generator` 生成的 MCP SKILL.md 每个 server 有两档上限：带签名的各档（full / flat / required / compact / slim）8,000 tokens，
     只列名称的 names 档 3,000 tokens（尾部截断而不是把提示词撑大）；
     fixed 前缀按实际 Header + Calling 动态计算，instructions 上限按 names 档推导，
-    工具段用预算阶梯（full → required → names）适配工具数量，超限真正降级而不是只 warning。
+    工具段用预算阶梯 full → flat → required → compact → slim → names 适配工具数量：每降一档只放弃一类信息，
+    顺序是对象字段与数组元素（flat）→ 可选参数（required）→ 工具描述与返回类型（compact）→ 必填参数的类型（slim）→ 签名本身（names）；
+    每个带签名的档位都为每个工具保留一行签名，单 server 的 400 / 600 / 800 个工具在基准目录上都带签名，超限真正降级而不是只 warning。
+    每个降过档的正文末尾有一句说明告诉模型这一档省掉了什么（占 INDEX_NOTE_TOKENS = 96 的预留）。
     上限是单 server 的，不是多选 skill 的总预算。
+  → **MCP L2 签名与 L3 文档如何呈现嵌套参数**：full 档的签名用返回类型同款写法展示对象字段与数组元素
+    （`filter?:object{status?:string=open|closed,owner:string}`、`lines:array<object{sku:string,qty?:integer}>`，最深 3 层、单个参数最多 200 字符，
+    更长的先少展示层数再退回裸类型）；必填但可为 null 的参数在类型里写 `|null`，短 `format` 写成 `string(date-time)`。
+    L3 文档把对象字段和数组元素字段逐条列出（类型、必填、截断到 120 字符的描述、允许值、format、一个示例，最深 3 层，整份文档共用 2,048 字节预算，
+    放不下时明说还有字段未列出），示例同时读取 `examples` 与单数 `example`，单条超过 300 字节整条丢弃而不截断。
+    属性名带空白或超过 64 个字符时不在嵌套列表里打印：schema 来自外部 server，属于数据而不是指令。
 
 Level 3: 资源（Resources）
   → get_skill_resources() 返回脚本/参考文档
@@ -296,8 +306,11 @@ overflow_count= 候选 - 显示（预算挤掉的候选；外围技能不算）
 1. `always` 只是优先，不保证。MCP 由 `core_generator.py` 设 `always=True`，会优先占用预算（含已配置 `skill_configs` 的智能体）；预算耗尽后剩余 MCP 和用户技能只有名字出现在 `<hidden_skill_names>` 里。
 2. 预算外技能有两种到达方式：名字已在目录里（或用户点名）→ 直接 `skill_select_tool`；能力已知、名字未知 → `skill_search_tool`。真实模型会话对照显示，有名字清单时检索往返显著减少、通过率无显著差别；代价是首次提示多出名字行的 token（130 个技能约 780）。
 3. `skill_select_tool` 的白名单和 `skill_search_tool` 的索引都来自全量 `filtered_skills`；`hidden_count` 只表示“没有完整条目”，不表示“不可选”。
+4. 续接线程的工具数组只增不减：线程里任一目录块写过 `hidden_count`（路由规则已把模型指向 `skill_search_tool`），此后每个回合与 HITL 恢复都保留该工具，即使绑定集缩到全部内联；工具数组少一个工具会让整段前缀的服务商缓存失效，保留它只多几百 token，索引仍随绑定集更新。模型绑定的是 agent graph 编译时的工具数组，所以工具的增减要重新编译 graph 才到达模型。新建对话（`append` / `replace`）重新决定。
 
 **如何被发现**：L1 完整条目 → 直接 select；`<hidden_skill_names>` 里的名字或用户点名 → 直接 select；能力已知/名字未知 → search（BM25 + jieba，MCP 工具名与 80 字符短描述也进索引）→ select。
+
+**检索的跨语言与零命中**（`agent/meta_tools/skills/search/`、`agent/meta_tools/discover_capability/`）：索引文本以英文为主、按词匹配，工具描述和 `query` 参数要求模型写英文关键词加同义词。引擎对中文请求另做两步补救：`config/synonyms.yaml` 的 `chinese` 词表（数百个词，每条第一个不含汉字的同义词是它的译文）把请求里出现的词一次全部译成英文，形成排在原查询之后的第二个变体（译文连同其单词的复数形式一起进入变体，因为索引不做词干归并）；`generic` 词（搜索、查询、上传等）只产生单词替换变体，不进入译文，因为它们几乎出现在每个技能的描述里。变体总数上限 `MAX_VARIANTS = 5`。词表之外的中文词不会被译，所以提示词仍要求英文关键词。零命中时回复附带已绑定技能的摘要（`- 名字: 描述前 80 字符`，小目录全列，大目录列到 500 token 为止，余下的给出数量和 `query='*'` 指引），模型可直接按名字 `skill_select_tool`，不必再花一轮。
 
 **约束**：
 - 建议 always 技能数量控制在 1-3 个。
@@ -846,12 +859,12 @@ Scanner（编排器）
 | 本地后端 | `backends/skills/local.py` |
 | 存储后端 | `backends/skills/storage.py` |
 | 组合后端 | `backends/skills/composite.py` |
-| 技能注册表 | `agent/skills/runtime/registry.py` |
+| MCP 技能集合 | `agent/skills/mcp/skill_set.py` |
 | 文档加载 | `agent/meta_tools/skills/select/skill_document_loader.py` |
-| 元数据摘要（安全 XML） | `agent/skills/runtime/registry.py::get_metadata_summary` |
+| 元数据摘要（安全 XML） | `agent/skills/runtime/catalog_summary.py::get_metadata_summary` |
 | 信任衰减器 | `agent/skills/runtime/attenuator.py` |
 | 安全扫描器 | `backends/skills/scanning/scanner.py` |
-| 内容转义器 | `agent/skills/runtime/registry.py`（XML 转义） |
+| 内容转义器 | `agent/skills/runtime/catalog_summary.py`（XML 转义） |
 | 技能选择 | `agent/meta_tools/skills/select/skill_select_tool.py` |
 | 依赖检查器 | `backends/skills/prerequisites/` |
 | Frontmatter 验证器 | `backends/skills/_utils/`（`parse_skill_frontmatter`） |

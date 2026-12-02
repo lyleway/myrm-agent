@@ -3,15 +3,15 @@
  */
 
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { AbstractIntlMessages } from 'next-intl';
 import { SkillsSectionPanel } from '../SkillsSectionPanel';
 import type { Skill } from '@/store/skill/types';
 import en from '../../../../../../locales/en.json';
 import zh from '../../../../../../locales/zh.json';
 
-// The global setup stubs next-intl with an identity translator; the gauge-copy test below needs the real one.
+// The global setup stubs next-intl with an identity translator; the copy test below needs the real one.
 const { createTranslator } = await vi.importActual<typeof import('next-intl')>('next-intl');
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
@@ -43,15 +43,6 @@ describe('SkillsSectionPanel', () => {
     setLocalSkillIds: vi.fn(),
     localSkillConfigs: {},
     setLocalSkillConfigs: vi.fn(),
-    noiseData: {
-      isNoiseHigh: false,
-      isNoiseCritical: false,
-      noiseLevel: 10,
-      actionSpaceScore: 100,
-      maxSafeScore: 2000,
-    },
-    staleCoreSkills: [],
-    onSmartPrune: vi.fn(),
     onOpenSettingsSheet: vi.fn(),
     t: (key: string) => key,
     tPanel: (key: string) => key,
@@ -115,28 +106,50 @@ describe('SkillsSectionPanel', () => {
     expect(setLocalSkillConfigs).toHaveBeenCalledWith({});
   });
 
-  // The gauge copy lives in `agent.configEditor`; wiring it to the `agent.configPanel` translator renders raw key paths.
+  describe('instances of the equipped skills', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('asks for the instances of the equipped skills only', async () => {
+      const fetchMock = vi.fn<(url: string) => Promise<Response>>(
+        async () => new Response(JSON.stringify({ instances: ['work'] })),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<SkillsSectionPanel {...defaultProps} localSkillIds={['skill-1']} />);
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(new Set(fetchMock.mock.calls.map(([url]) => url))).toEqual(
+        new Set(['/api/v1/skills/code_runner/instances']),
+      );
+    });
+
+    it('asks for nothing when no skill is equipped', () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<SkillsSectionPanel {...defaultProps} localSkillIds={[]} />);
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  // The panel's copy lives in two namespaces, `agent.configEditor` for `t` and `agent.configPanel` for `tPanel`;
+  // wiring either to the other renders raw key paths.
   it.each([
     ['en', en],
     ['zh', zh],
-  ])('phrases the action-space gauge from the real %s messages', (locale, messages) => {
+  ])('phrases the panel from the real %s messages', (locale, messages) => {
     const t = translatorFor(locale, messages, 'agent.configEditor');
     const tPanel = translatorFor(locale, messages, 'agent.configPanel');
-    const radar = messages.agent.configEditor.actionSpaceRadar;
+    const { configEditor, configPanel } = messages.agent;
 
-    render(
-      <SkillsSectionPanel
-        {...defaultProps}
-        t={t}
-        tPanel={tPanel}
-        noiseData={{ ...defaultProps.noiseData, isNoiseHigh: true }}
-        staleCoreSkills={['code_runner', 'pdf_extractor']}
-      />,
-    );
+    render(<SkillsSectionPanel {...defaultProps} t={t} tPanel={tPanel} />);
 
-    expect(screen.getByText(radar.loadMeterLabel)).toBeDefined();
-    expect(screen.getByText(radar.statusHigh)).toBeDefined();
-    expect(screen.getByText(radar.staleSkillsNotice.replace('{count}', '2'))).toBeDefined();
-    expect(screen.getByRole('button', { name: radar.smartPrune })).toBeDefined();
+    expect(screen.getByPlaceholderText(configEditor.searchPlaceholder)).toBeDefined();
+    expect(screen.getByRole('button', { name: configEditor.addMore })).toBeDefined();
+    expect(screen.getByRole('button', { name: configPanel.skillsZone.selectAll })).toBeDefined();
+    expect(screen.getByText(`(${configPanel.skillsZone.pureInstructionNotice})`)).toBeDefined();
   });
 });

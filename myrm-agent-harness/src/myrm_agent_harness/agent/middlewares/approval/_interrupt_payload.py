@@ -102,6 +102,9 @@ def build_interrupt_payload(
                 action_request["reasonSubject"] = reason.subject
         if extra_ctx and "ptc_annotations" in extra_ctx:
             action_request["ptc_annotations"] = extra_ctx["ptc_annotations"]
+        ptc_trace = extra_ctx.get("ptc_trace") if extra_ctx else None
+        if isinstance(ptc_trace, dict):
+            action_request["ptc_trace"] = redact_for_display(ptc_trace)
 
         domains = extract_url_domains(permission_type, tool_input)
         if domains:

@@ -21,7 +21,7 @@ instead of stacking textual toasts; they are optional so simple
 ``notify("hello")`` calls stay ergonomic.
 
 [INPUT]
-- agent.skills.mcp.ipc_proxy::get_ipc_call_context (POS: IPC call context.)
+- agent.skills.mcp.ipc_types::get_ipc_call_context (POS: IPC call context.)
 - agent.skills.mcp.notify_registry::get_session_config (POS: Session→config lookup.)
 - agent.skills.mcp.progress_payload::parse_ptc_notify_params, build_ptc_notify_payload
 - utils.event_utils::dispatch_custom_event (POS: LangGraph custom stream writer.)
@@ -100,7 +100,7 @@ async def notify_handler(params: dict[str, object]) -> None:
     """
     fields = parse_ptc_notify_params(params)
 
-    from myrm_agent_harness.agent.skills.mcp.ipc_proxy import get_ipc_call_context
+    from myrm_agent_harness.agent.skills.mcp.ipc_types import get_ipc_call_context
     from myrm_agent_harness.agent.skills.mcp.notify_registry import get_session_config
     from myrm_agent_harness.utils.event_utils import dispatch_custom_event
 

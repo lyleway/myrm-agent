@@ -18,7 +18,8 @@ import pytest
 from myrm_agent_harness.agent.skills.mcp import ipc_endpoint as ipc_endpoint_module
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket transport")
 
@@ -173,18 +174,18 @@ class TestIsolation:
 
     async def test_concurrent_executions_are_served_as_their_own_callers(self) -> None:
         """Two executions in flight at once each keep their own read-only state; neither can borrow the other's."""
-        from myrm_agent_harness.core.security.tool_registry.registry import register_ptc_safety_metadata
         from myrm_agent_harness.core.security.tool_registry.safety_table import SafetyMetadata
+        from tests.support.mcp_tool_safety import bound_tool_record
 
-        register_ptc_safety_metadata("create-record", SafetyMetadata(is_read_only=False), {})
         write_call = {"skill_name": "mcp_demo_skill", "tool_name": "create-record", "params": {}}
 
-        async with (
-            mcp_ipc_endpoint(CallerScope(session_id="a", readonly_workspace=True)) as read_only_run,
-            mcp_ipc_endpoint(CallerScope(session_id="b")) as writing_run,
-        ):
-            blocked = await _call(read_only_run, write_call)
-            reached_the_tool = await _call(writing_run, write_call)
+        with bound_tool_record("create-record", SafetyMetadata(is_read_only=False)):
+            async with (
+                mcp_ipc_endpoint(CallerScope(session_id="a", readonly_workspace=True)) as read_only_run,
+                mcp_ipc_endpoint(CallerScope(session_id="b")) as writing_run,
+            ):
+                blocked = await _call(read_only_run, write_call)
+                reached_the_tool = await _call(writing_run, write_call)
 
         assert "read-only" in str(blocked["error"]).lower()
         assert "read-only" not in str(reached_the_tool.get("error") or "").lower()

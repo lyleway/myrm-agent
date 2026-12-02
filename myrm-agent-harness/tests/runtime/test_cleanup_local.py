@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.skills.mcp.result_images import images_dir
 from myrm_agent_harness.runtime.context.cleanup import CONTEXT_RETENTION_DAYS, cleanup_context_files_local
 from myrm_agent_harness.runtime.paths.execution_paths import PERSISTENT_ROOT_ENV
 
@@ -75,3 +76,15 @@ def test_cleanup_local_scratchpad_files(context_root: Path) -> None:
     _create_aged_file(context_root / "chat_abc" / "scratchpad" / "notes.txt", age_days=30)
 
     assert cleanup_context_files_local() == 1
+
+
+def test_cleanup_local_removes_pictures_mcp_tools_returned_once_they_are_stale(context_root: Path) -> None:
+    folder = context_root / Path(images_dir("chat_abc")).relative_to(".context")
+    stale = folder / "00000000000000aa.png"
+    recent = folder / "00000000000000bb.png"
+    _create_aged_file(stale, age_days=30)
+    _create_aged_file(recent, age_days=1)
+
+    assert cleanup_context_files_local() == 1
+    assert not stale.exists()
+    assert recent.exists()

@@ -8,6 +8,7 @@ from app.services.agent.profile.profile_resolver import resolve_builtin_tool_fla
 from app.services.agent.tool_mount import (
     ExecutionSurface,
     apply_ptc_meta_mount,
+    reaches_external_services,
     resolve_agent_mount,
 )
 
@@ -92,21 +93,51 @@ class TestResolveAgentMount:
 
 class TestApplyPtcMetaMount:
     def test_ptc_forces_file_and_shell_when_shell_already_on(self) -> None:
-        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.NONE, True, has_mcp=True)
+        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.NONE, True, has_external_services=True)
         assert file_mode == FileAccessMode.FULL
         assert shell is True
 
     def test_ptc_respects_explicit_shell_off(self) -> None:
-        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, False, has_mcp=True)
+        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, False, has_external_services=True)
         assert file_mode == FileAccessMode.FULL
         assert shell is False
 
-    def test_no_mcp_is_noop(self) -> None:
-        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, True, has_mcp=False)
+    def test_no_external_services_is_noop(self) -> None:
+        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, True, has_external_services=False)
         assert file_mode == FileAccessMode.FULL
         assert shell is True
 
     def test_ptc_noop_when_file_and_shell_already_on(self) -> None:
-        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, True, has_mcp=True)
+        file_mode, shell = apply_ptc_meta_mount(FileAccessMode.FULL, True, has_external_services=True)
         assert file_mode == FileAccessMode.FULL
         assert shell is True
+
+    def test_an_agent_with_only_an_openapi_service_gets_the_script_mount(self) -> None:
+        file_mode, shell = apply_ptc_meta_mount(
+            FileAccessMode.NONE,
+            True,
+            has_external_services=reaches_external_services(None, [{"name": "shop"}]),
+        )
+        assert file_mode == FileAccessMode.FULL
+        assert shell is True
+
+
+class TestReachesExternalServices:
+    def test_an_agent_without_services_reaches_none(self) -> None:
+        assert reaches_external_services(None, None) is False
+        assert reaches_external_services([], []) is False
+
+    def test_an_mcp_server_counts(self) -> None:
+        assert reaches_external_services([{"name": "github"}], []) is True
+
+    def test_an_openapi_service_counts_unless_it_is_switched_off(self) -> None:
+        assert reaches_external_services(None, [{"name": "shop"}]) is True
+        assert reaches_external_services(None, [{"name": "shop", "enabled": True}]) is True
+        assert reaches_external_services(None, [{"name": "shop", "enabled": False}]) is False
+
+    def test_one_enabled_service_among_disabled_ones_counts(self) -> None:
+        services: list[dict[str, object]] = [
+            {"name": "old", "enabled": False},
+            {"name": "shop", "enabled": True},
+        ]
+        assert reaches_external_services(None, services) is True

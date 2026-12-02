@@ -8,13 +8,13 @@ import pytest
 
 from myrm_agent_harness.agent.meta_tools.skills.select.skill_select_tool import build_skill_select_static_description
 from myrm_agent_harness.agent.skills.runtime.catalog_display import resolve_catalog_display_skills
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import estimate_skill_entry_tokens, get_metadata_summary
 from myrm_agent_harness.agent.skills.runtime.function_index import (
     FUNCTION_INDEX_RULES,
     L1_FUNCTION_INDEX_MAX_TOKENS,
     fit_function_indexes,
 )
 from myrm_agent_harness.agent.skills.runtime.ptc_calling import CALL_SYNTAX, CALL_WORKFLOW
-from myrm_agent_harness.agent.skills.runtime.registry import estimate_skill_entry_tokens, get_metadata_summary
 from myrm_agent_harness.agent.skills.runtime.skill_catalog_delivery import render_bound_skills_catalog
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.utils.text_utils import get_token_count

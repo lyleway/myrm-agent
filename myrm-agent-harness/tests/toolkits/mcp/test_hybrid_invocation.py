@@ -1,17 +1,9 @@
-"""Tests for MCP Hybrid Invocation routing.
-
-Verifies:
-- estimate_schema_tokens correctly estimates token count from tool schemas
-- Auto routing decision: ≤threshold → direct, >threshold → PTC
-- normalize_mcp_result handles all MCP tool result formats
-"""
+"""Tests for the MCP config projection a script skill carries and for MCP result normalization."""
 
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
-from langchain_core.tools import StructuredTool
 from mcp.types import (
     CallToolResult,
     ImageContent,
@@ -19,105 +11,9 @@ from mcp.types import (
     TextContent,
 )
 
-from myrm_agent_harness.agent._factory.mcp_routing import (
-    FALLBACK_PTC_OVERHEAD_TOKENS,
-    PTC_OVERHEAD_MULTIPLIER,
-    _config_to_dict,
-    compute_direct_threshold,
-    estimate_schema_tokens,
-)
+from myrm_agent_harness.agent._factory.mcp_routing import _config_to_dict
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.result_processing import normalize_mcp_result
-
-
-def _make_mock_tool(name: str, schema_size: int = 50) -> MagicMock:
-    tool = MagicMock()
-    tool.name = name
-    tool.description = f"Mock tool {name}" + "x" * schema_size
-    mock_schema = MagicMock()
-    mock_schema.model_json_schema.return_value = {
-        "type": "object",
-        "properties": {"q": {"type": "string"}},
-    }
-    tool.get_input_schema = MagicMock(return_value=mock_schema)
-    return tool
-
-
-class TestEstimateSchemaTokens:
-    """Test estimate_schema_tokens utility."""
-
-    def test_returns_positive_integer(self) -> None:
-        tools = [_make_mock_tool(f"t{i}") for i in range(3)]
-        tokens = estimate_schema_tokens(tools)
-        assert tokens > 0
-        assert isinstance(tokens, int)
-
-    def test_scales_with_tool_count(self) -> None:
-        tools_3 = [_make_mock_tool(f"t{i}") for i in range(3)]
-        tools_10 = [_make_mock_tool(f"t{i}") for i in range(10)]
-        assert estimate_schema_tokens(tools_10) > estimate_schema_tokens(tools_3)
-
-    def test_scales_with_schema_size(self) -> None:
-        """Estimation walks a real BaseTool's fields, so the doubles are real here.
-
-        The estimator only understands a ``BaseTool`` or a wire dict; a bare mock reads as an
-        empty schema, which would make both sizes report the same count.
-        """
-
-        def _echo(q: str) -> str:
-            return q
-
-        small = [
-            StructuredTool.from_function(func=_echo, name="s", description="x" * 10)
-        ]
-        large = [
-            StructuredTool.from_function(func=_echo, name="l", description="x" * 500)
-        ]
-        assert estimate_schema_tokens(large) > estimate_schema_tokens(small)
-
-    def test_empty_tools_returns_zero(self) -> None:
-        assert estimate_schema_tokens([]) == 0
-
-    def test_handles_tool_without_get_input_schema(self) -> None:
-        tool = MagicMock()
-        tool.name = "broken"
-        tool.description = "no schema"
-        del tool.get_input_schema
-        tokens = estimate_schema_tokens([tool])
-        assert tokens > 0
-
-
-class TestDynamicThreshold:
-    """Test compute_direct_threshold based on PTC skill-search overhead."""
-
-    def test_fallback_without_overhead_tools(self) -> None:
-        threshold = compute_direct_threshold()
-        assert threshold == FALLBACK_PTC_OVERHEAD_TOKENS * PTC_OVERHEAD_MULTIPLIER
-
-    def test_with_actual_overhead_tools(self) -> None:
-        overhead = [
-            _make_mock_tool("skill_select_tool", schema_size=200),
-            _make_mock_tool("skill_search_tool", schema_size=100),
-        ]
-        threshold = compute_direct_threshold(ptc_overhead_tools=overhead)
-        expected = estimate_schema_tokens(overhead) * PTC_OVERHEAD_MULTIPLIER
-        assert threshold == expected
-
-    def test_multiplier_is_25(self) -> None:
-        assert PTC_OVERHEAD_MULTIPLIER == 25
-
-    def test_fallback_overhead_tokens_is_450(self) -> None:
-        assert FALLBACK_PTC_OVERHEAD_TOKENS == 450
-
-    def test_threshold_scales_with_overhead_complexity(self) -> None:
-        small_overhead = [_make_mock_tool("b1", schema_size=50)]
-        large_overhead = [
-            _make_mock_tool("b1", schema_size=500),
-            _make_mock_tool("b2", schema_size=300),
-        ]
-        t_small = compute_direct_threshold(ptc_overhead_tools=small_overhead)
-        t_large = compute_direct_threshold(ptc_overhead_tools=large_overhead)
-        assert t_large > t_small
 
 
 class TestMCPConfigClean:

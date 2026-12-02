@@ -2,25 +2,24 @@
 
 Orchestrates query enhancement through modular components:
 - TypoCorrector: Spelling correction
-- SynonymExpander: Synonym and multilingual expansion
+- SynonymExpander: Synonym and multilingual expansion, including the query with every Chinese term translated
 
 [POS]
 Adds recall for queries the caller wrote without the "concept/translation/synonym" format.
-The caller's text is never rewritten: tokenization of camelCase, versions, URLs and
-hyphenated names stays with ``preprocess_text``, which sees it as typed.
+The expander never rewrites the caller's text: the engine has already spelled out the words inside
+identifiers, and versions, URLs and hyphenated names stay with ``preprocess_text``, which sees them as typed.
 """
 
 from __future__ import annotations
 
 import logging
 
-from .synonym_expander import SynonymExpander
+from .synonym_expander import MAX_VARIANTS, SynonymExpander
 from .typo_corrector import TypoCorrector
 
 logger = logging.getLogger(__name__)
 
 MULTILINGUAL_FORMAT_DELIMITER = "/"
-MAX_EXPANDED_QUERIES = 5
 
 
 class QueryExpander:
@@ -78,7 +77,7 @@ class QueryExpander:
                     len(expanded_queries),
                 )
 
-        final_queries = expanded_queries[:MAX_EXPANDED_QUERIES]
+        final_queries = expanded_queries[:MAX_VARIANTS]
 
         if len(final_queries) > 1:
             logger.info(

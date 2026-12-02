@@ -83,7 +83,7 @@ _LOAD_CONDITION_OVERRIDES: dict[str, str] = {
     "todo_write": "planning, or existing workspace todos for a top-level agent (not a delegated child)",
     "bash_process_tool": "Turn1 when shell enabled (CORE; co-mounted with bash_code_execute)",
     "skill_market_tool": "enabled_builtin_tools: skill_market (server ToolSetupMixin Turn1)",
-    "skill_search_tool": "Turn1 when searchable skills exist",
+    "skill_search_tool": "Turn1 when the inline skill catalog leaves bound skills out (hidden_count > 0); a thread told about it keeps it",
     "skill_select_tool": "non-empty skills and skill_backend present",
     "skill_manage_tool": "enabled_builtin_tools: skill_manage or /learn force_skill_manage (server Turn1)",
     "delegate_task_tool": "SubagentManagementExtension + entitlements",

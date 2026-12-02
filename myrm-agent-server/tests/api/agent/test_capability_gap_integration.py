@@ -16,7 +16,7 @@ from myrm_agent_harness.agent.meta_tools.discover_capability.discover_capability
     sync_discover_capability_tool,
 )
 from myrm_agent_harness.agent.skills.runtime.catalog_display import should_mount_skill_search_tool
-from myrm_agent_harness.agent.skills.runtime.registry import L1_CATALOG_MAX_TOKENS
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import L1_CATALOG_MAX_TOKENS
 from myrm_agent_harness.agent.streaming.stream_executor import (
     StreamContext,
     StreamExecutor,

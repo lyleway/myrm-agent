@@ -11,7 +11,7 @@ from myrm_agent_harness.agent.meta_tools.discover_capability.discover_capability
     sync_discover_capability_tool,
 )
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
-from myrm_agent_harness.agent.skills.runtime.registry import L1_CATALOG_MAX_TOKENS, estimate_skill_entry_tokens
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import L1_CATALOG_MAX_TOKENS, estimate_skill_entry_tokens
 from myrm_agent_harness.agent.tool_management.registry import ToolRegistry
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.core.security.tool_registry import (

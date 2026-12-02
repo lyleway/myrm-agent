@@ -958,8 +958,6 @@
         "clientSecret": "Client Secret",
         "scopes": "Scopes (逗号分隔)"
       },
-      "turn1BudgetWarning": "预估 Turn1 schema（约 {tokens} tokens）超出直接绑定预算（{budget}）。请减少已选 endpoint，否则 Agent 无法使用这些 API 工具。",
-      "turn1BudgetServiceWarning": "该服务已选 endpoint 可能超出 Turn1 绑定预算。请减少选择，避免 Agent 启动失败。",
       "atLeastOneEndpoint": "必须至少保留一个端点。",
       "presetAdded": "已添加 {name} 连接器",
       "presetsLoading": "正在加载预设...",
@@ -1203,7 +1201,7 @@
         "research_squad": "深度调研小队 (多智能体)",
         "code_audit_squad": "代码红队审查 (多智能体)"
       },
-      "actionSpaceRadar": {
+      "contextCost": {
         "smartPruneFailed": "智能清理失败",
         "smartPruneRunning": "正在清理动作空间…",
         "smartPruneSuccess": "已清理 {stale} 项过期，归档 {archived} 项"
@@ -1302,17 +1300,17 @@
       "noEnabledMcp": "暂无已启用的 MCP",
       "goToSettings": "前往设置",
       "addMore": "添加更多",
-      "actionSpaceRadar": {
-        "title": "大模型决策准确度预测",
-        "loadMeterLabel": "动作空间复杂度",
-        "evaluating": "计算中...",
-        "evaluatingHint": "正在连接底层引擎进行动作空间解析...",
-        "statusCritical": "准确率暴跌风险：工具过度泛滥！模型面临极严重的幻觉风险，请清理。",
-        "statusHigh": "能力与准确率平衡：工具较多，部分相似功能可能导致模型混淆。",
-        "statusGood": "极佳决策准确率：动作空间极度精简，Agent 能发挥最高级别的零幻觉调用。",
-        "staleSkillsNotice": "管家提醒：发现 {count} 个沉睡技能，正在拖累您的准确度！",
-        "smartPrune": "一键净化释放动作空间",
-        "smartPruneRunning": "正在清理动作空间…",
+      "contextCost": {
+        "title": "每轮占用的上下文",
+        "evaluating": "测算中...",
+        "evaluatingHint": "正在测算所选内容每轮占用的上下文...",
+        "tokens": "约 {tokens, number} token",
+        "skillCatalog": "技能目录",
+        "mcpServers": "{count, plural, other {# 个 MCP 服务：连接后才会计入其工具占用}}",
+        "baselineNote": "未计入：始终开启的基础能力（文件、命令行、网页读取）。",
+        "staleSkillsNotice": "{count, plural, other {有 # 个沉睡技能仍在占用上下文。}}",
+        "smartPrune": "一键清理沉睡技能",
+        "smartPruneRunning": "正在清理…",
         "turn1CatalogTitle": "Turn 1 技能目录",
         "turn1CatalogSummary": "{inline} 内联 · {hidden} 按需 · search {searchState} · 约 {tokens, number} token",
         "turn1CatalogSearchOn": "开启",
@@ -9718,7 +9716,19 @@
       "destructiveLabel": "声明破坏性",
       "destructiveTitle": "提供方声明该工具会进行不可撤销的更改，请格外留意。",
       "openWorldLabel": "声明访问外部",
-      "openWorldTitle": "提供方声明该工具会访问外部系统或网络。"
+      "openWorldTitle": "提供方声明该工具会访问外部系统或网络。",
+      "spendLabel": "可能涉及付款",
+      "spendTitle": "该工具看起来是付款或转账。批准前请在脚本里核对金额与收款方。"
+    },
+    "ptcTrace": {
+      "label": "这段脚本会调用什么",
+      "summary": "调用 {tools, plural, other {# 个工具}}（共 {calls, plural, other {# 次}}）",
+      "partial": "清单不完整",
+      "callCount": "{count, plural, other {# 次调用}}",
+      "notCalledDirectly": "未直接调用",
+      "paths": "脚本里点名的文件",
+      "moreTools": "{count, plural, other {另有 # 个工具未列出}}",
+      "incomplete": "这份概览可能没有列全脚本做的事。批准前请阅读脚本本身。"
     },
     "toolCallPendingBanner": "{count, plural, other {# 个工具调用等待审批}}",
     "viewChanges": "查看变更",

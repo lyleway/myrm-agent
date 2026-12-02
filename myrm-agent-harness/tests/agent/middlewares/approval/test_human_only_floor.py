@@ -1,7 +1,8 @@
 """A write that only a person may answer is released by no automatic approver.
 
 The engine asks for a write to a protected instruction file, and for a write to a repository's git hooks or config,
-under a stable code, and no standing approval (rule, allowlist entry, scheduled job) lifts either ask. Three approvers
+under a stable code, and no standing approval (rule, allowlist entry, scheduled job) lifts either ask. An MCP tool that
+names such a file is asked about the same way, whatever argument carries the path. Three approvers
 act without a person: YOLO mode, auto mode's security reviewer, and an approval expiry set to allow. Each must treat
 these asks the way it treats a payment. Verifies, with the real engine, the real decision stages and the real
 interrupt payload:
@@ -66,6 +67,11 @@ def _shell(command: str) -> ToolCall:
     return ToolCall(type="tool_call", name="bash_code_execute_tool", args={"command": command}, id="c1")
 
 
+def _mcp_call(path: Path) -> ToolCall:
+    """A call to an MCP tool that names *path*: the host reads no schema of it, so a read cannot be told from a write."""
+    return ToolCall(type="tool_call", name="mcp__demo__open", args={"path": str(path)}, id="c1")
+
+
 def _charge() -> ToolCall:
     args: dict[str, object] = {"amount": 2500, "currency": "USD", "recipient": "acct_winner"}
     return ToolCall(type="tool_call", name="stripe_create_charge", args=args, id="c1")
@@ -77,6 +83,8 @@ _HUMAN_ONLY_CASES = (
     ("shell-write", lambda _ws: _shell("echo x > AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
     ("git-hook", lambda ws: _file_write(ws / ".git" / "hooks" / "pre-commit"), ApprovalReasonCode.GIT_METADATA_WRITE),
     ("git-config", lambda ws: _file_write(ws / ".git" / "config"), ApprovalReasonCode.GIT_METADATA_WRITE),
+    ("mcp-instruction-file", lambda ws: _mcp_call(ws / "AGENTS.md"), ApprovalReasonCode.PROTECTED_INSTRUCTION_WRITE),
+    ("mcp-git-hook", lambda ws: _mcp_call(ws / ".git" / "hooks" / "pre-commit"), ApprovalReasonCode.GIT_METADATA_WRITE),
 )
 _HUMAN_ONLY = pytest.mark.parametrize(
     ("make", "code"), [pytest.param(make, code, id=name) for name, make, code in _HUMAN_ONLY_CASES]
@@ -94,7 +102,7 @@ _HELD_CALLS = pytest.mark.parametrize(
     ],
 )
 # A scheduled job that declares everything the calls below need: only the write itself can stop it.
-_CRON = build_channel_security_config("cron", declared_capabilities=("file_write", "code_interpreter"))
+_CRON = build_channel_security_config("cron", declared_capabilities=("file_write", "code_interpreter", "mcp_invoke"))
 # Asks the automatic approvers have always settled themselves.
 _OTHER_ASKS = pytest.mark.parametrize(
     "make",

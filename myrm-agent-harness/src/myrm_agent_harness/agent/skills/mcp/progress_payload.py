@@ -2,7 +2,7 @@
 
 PTC ``notify_handler`` validates strictly (raises on bad input).
 DW ``NotifyProgressTool`` normalizes leniently (clamp/truncate) for script ergonomics.
-Both paths share level/category/message bounds so ASCS stays consistent.
+Both paths share level/category/message bounds, so a notify reads the same on either surface.
 
 [INPUT]
 - (none — pure validation/build helpers)

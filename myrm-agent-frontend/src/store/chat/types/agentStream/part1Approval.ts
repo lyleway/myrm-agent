@@ -24,6 +24,7 @@ export interface ToolApprovalRequestStreamEvent extends BaseAgentEvent {
       description: string;
       domains?: string[];
       ptc_annotations?: Record<string, boolean>;
+      ptc_trace?: unknown;
     }>;
     reviewConfigs: Array<{
       allowedDecisions: Array<'approve' | 'reject' | 'edit'>;

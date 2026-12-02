@@ -37,7 +37,7 @@ bash/
 |------|------|-------------|-------|
 | `__init__.py` | Package | 包门面：聚合导出 5 个公共符号（`BashExecutor`、两个 tool 工厂、工具名常量、`BashExecutionError`）。 | — |
 | `_tool/tool_description.py` | Internal | 静态缓存稳定的工具描述 `TOOL_DESCRIPTION_EN` / `TOOL_DESCRIPTION_ZH`（合并/OBSERVATION 规则）。 | ✅ |
-| `bash_code_execute_tool.py` | Core | `create_bash_code_execute_tool` LangChain 工厂；静态工具描述 + OS hint；preflight ``ToolError`` 保留 ``guardrail_blocked``；游离 ``&`` 守卫只管 shell 会读的命令（Python 源码里的 ``a & b`` 是位运算；自动让出的 build/test 命令仍是 shell）；自动让出的命令在窗口内结束时，返回里已含完整结果，同样向唤醒处理器报告「已读」；被存下的输出流经 `_tool/evicted_emit.py` 告知 UI，失败路径交 `_tool/failure.py` 生成 `ToolError`（``BashExecutionError`` 的修复提示、错误类别与被存下的输出流都经它保留）。 | ✅ |
+| `bash_code_execute_tool.py` | Core | `create_bash_code_execute_tool` LangChain 工厂；静态工具描述 + OS hint；把这次运行的路径区域（运行上下文里 `SecurityConfig` 的 `path_policy`）交给 BashExecutor；preflight ``ToolError`` 保留 ``guardrail_blocked``；游离 ``&`` 守卫只管 shell 会读的命令（Python 源码里的 ``a & b`` 是位运算；自动让出的 build/test 命令仍是 shell）；自动让出的命令在窗口内结束时，返回里已含完整结果，同样向唤醒处理器报告「已读」；被存下的输出流经 `_tool/evicted_emit.py` 告知 UI，失败路径交 `_tool/failure.py` 生成 `ToolError`（``BashExecutionError`` 的修复提示、错误类别与被存下的输出流都经它保留）。 | ✅ |
 | `bash_process_tools.py` | Core | 统一 ``bash_process_tool``（actions list/output/kill/wait/write_stdin/submit_stdin/close_stdin）。schema 的 `max_lines` 与 `timeout_seconds` 上限和描述里的数字取自 `_background/types.py` 的 `OUTPUT_RING_LINES`、`WAIT_MAX_SECONDS`、`INPUT_WAIT_IDLE_SECONDS`（`wait` 上限低于执行器给 `bash*` 工具的 120 s 截止，超过截止的调用会被切断并重试）。顶部描述（中英同步）说明自动转后台入口、`output` 立即返回、`kill` 的升级、`output` / `wait` 返回的 `partial_line`（作业运行时未结束的最后一行，通常是提示），并且是 `waiting_for_input` 处置规则（`partial_line` 或最新输出是个问句、或命令本应提问时 `submit_stdin` 应答，否则忽略）的唯一静态出处；执行工具的描述只列动作名并指向它。后台任务按会话归属，委派的子 Agent 与父共用会话，所以 kill / write_stdin / submit_stdin / close_stdin 在工具内部检查能力句柄的 EXECUTE（与启动任务的 `bash_code_execute_tool` 同一权限）：只读子 Agent 能 list / output / wait 父的任务，不能对其发信号或写 stdin。`kill` 的结果如实说明停止的效果：任务进程组内是否发现还有进程仍在运行（metadata 的 `leftover_processes`；Windows 无法列出进程组，只说发出了什么信号）；对已结束但留有后台进程的任务，`kill` 停的是它留下的进程，`list` / `output` / `wait` 的结果带 `leftover_processes`（大于 0 时才出现）。 | ✅ |
 
 ### `_executor/` 执行器域
@@ -45,10 +45,10 @@ bash/
 | File | Role | Description |
 |------|------|-------------|
 | `_executor/_ARCH.md` | Doc | 执行器域架构文档。 |
-| `_executor/executor.py` | Core | BashExecutor 聚合根（DI 编排，MRO: Execute → Background → Prepare → Context）。 |
+| `_executor/executor.py` | Core | BashExecutor 聚合根（DI 编排，MRO: Execute → Background → Prepare → Context），持有这次运行的路径区域。 |
 | `_executor/execute_mixin.py` | Core | 同步 execute() 编排；stdout/stderr 对称 eviction；失败路径双流落盘。 |
 | `_executor/background_mixin.py` | Core | 后台进程 spawn（与前台命令同一起跑目录，命令里的 `/workspace` 与前台一样换成该目录（目录名带空格或 shell 元字符时加引号），由平台自己的 bash 读命令，前面带与前台同一份注入头；没有 bash 的宿主由 `sh` 读不带头的命令）+ 裸尾 `&` 剥离。 |
-| `_executor/prepare_mixin.py` | Core | MCP proxy、代码类型检测、保存脚本路由（该脚本不得调用 MCP 工具）、Python 程序前置 `cd` 离开工作区根时拒绝、技能 staging。 |
+| `_executor/prepare_mixin.py` | Core | MCP proxy（`CallerScope` 带这次运行的路径区域）、代码类型检测、保存脚本路由（该脚本不得调用 MCP 工具）、Python 程序前置 `cd` 离开工作区根时拒绝、技能 staging。 |
 | `_executor/context_mixin.py` | Core | ExecutionContext 构建、OAuth issuer 作用域、事件日志。 |
 | `_executor/constants.py` | Internal | 共享常量（MCP 超时下限）。 |
 | `_executor/workspace_manager.py` | Core | 工作区薄委托（懒加载绑定存储根）。 |
