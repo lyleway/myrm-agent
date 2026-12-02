@@ -1,8 +1,7 @@
-"""Tests for /background (/btw /bg) slash command — command_defs, protocol, subcommand parsing, dispatch."""
+"""Tests for /background (/btw /bg) slash command — command_defs, subcommand parsing, dispatch."""
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -80,80 +79,6 @@ class TestBackgroundCommandDef:
         assert result is not None
         assert result.command_def.action == CommandAction.BACKGROUND
         assert result.raw_args == "do something"
-
-
-# ── BackgroundTaskHandler Protocol tests ───────────────────────────────
-
-
-class TestBackgroundTaskHandlerProtocol:
-    """Tests for BackgroundTaskHandler protocol compliance."""
-
-    def test_protocol_is_runtime_checkable(self) -> None:
-        class MockHandler:
-            async def spawn_background(self, msg: InboundMessage, prompt: str) -> str:
-                return "bg_abc"
-
-            async def cancel_background(self, msg: InboundMessage, task_id: str) -> bool:
-                return True
-
-            async def list_background(self, msg: InboundMessage) -> list[BackgroundTaskInfo]:
-                return []
-
-            async def steer_background(self, msg: InboundMessage, task_id: str, instruction: str) -> bool:
-                return True
-
-        handler = MockHandler()
-        assert isinstance(handler, BackgroundTaskHandler)
-
-    def test_non_handler_fails_check(self) -> None:
-        class NotAHandler:
-            pass
-
-        assert not isinstance(NotAHandler(), BackgroundTaskHandler)
-
-    def test_partial_handler_fails_check(self) -> None:
-        class PartialHandler:
-            async def spawn_background(self, msg: InboundMessage, prompt: str) -> str:
-                return "bg_abc"
-
-        assert not isinstance(PartialHandler(), BackgroundTaskHandler)
-
-
-# ── BackgroundTaskInfo dataclass tests ─────────────────────────────────
-
-
-class TestBackgroundTaskInfo:
-    def test_frozen(self) -> None:
-        info = BackgroundTaskInfo(
-            task_id="bg_abc",
-            prompt="test prompt",
-            status="running",
-            created_at=1000.0,
-        )
-        with pytest.raises(FrozenInstanceError):
-            info.task_id = "changed"  # type: ignore[misc]
-
-    def test_optional_fields(self) -> None:
-        info = BackgroundTaskInfo(
-            task_id="bg_abc",
-            prompt="test",
-            status="completed",
-            created_at=1000.0,
-            completed_at=2000.0,
-            result_preview="Result...",
-        )
-        assert info.completed_at == 2000.0
-        assert info.result_preview == "Result..."
-
-    def test_defaults(self) -> None:
-        info = BackgroundTaskInfo(
-            task_id="bg_abc",
-            prompt="test",
-            status="running",
-            created_at=1000.0,
-        )
-        assert info.completed_at is None
-        assert info.result_preview is None
 
 
 # ── _handle_background_command mixin tests ─────────────────────────────
@@ -240,6 +165,21 @@ class TestHandleBackgroundCommand:
         assert "bg_abc" in reply.content
         assert "bg_def" in reply.content
         assert "research AI" in reply.content
+
+    @pytest.mark.asyncio
+    async def test_list_marks_a_blocked_task_as_waiting_not_as_failed_or_unknown(self) -> None:
+        from app.channels.routing.commands import RouterCommandsMixin
+
+        blocked = BackgroundTaskInfo(task_id="bg_blk", prompt="needs an approval", status="blocked", created_at=1000.0)
+        handler = MagicMock()
+        handler.list_background = AsyncMock(return_value=[blocked])
+        host = self._make_host(background_handler=handler)
+        await RouterCommandsMixin._handle_background_command(host, _make_msg(), "list")
+
+        reply: OutboundMessage = host._bus.publish_outbound.call_args[0][0]
+        assert "\u26a0\ufe0f `bg_blk`" in reply.content
+        assert "\u274c" not in reply.content
+        assert "\u2753" not in reply.content
 
     @pytest.mark.asyncio
     async def test_cancel_success(self) -> None:

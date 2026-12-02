@@ -1,4 +1,11 @@
-import { IconBan, IconCheckCircle, IconClock, IconLoader, IconXCircle } from '@/components/features/icons/PremiumIcons';
+import {
+  IconAlertTriangle,
+  IconBan,
+  IconCheckCircle,
+  IconClock,
+  IconLoader,
+  IconXCircle,
+} from '@/components/features/icons/PremiumIcons';
 
 export interface ActiveGoal {
   goal_id: string;
@@ -31,6 +38,12 @@ export const STATUS_CONFIG = {
     icon: IconXCircle,
     className: 'text-destructive-text',
     dotColor: 'bg-destructive',
+  },
+  // Stopped and waiting for the user (an approval, a step only they can do): not running, and not a failure.
+  blocked: {
+    icon: IconAlertTriangle,
+    className: 'text-amber-500 dark:text-amber-400',
+    dotColor: 'bg-amber-500 dark:bg-amber-400',
   },
   timed_out: {
     icon: IconClock,

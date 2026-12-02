@@ -7,6 +7,7 @@ shell jobs merge in-process harness registry with durable BackgroundJobStore.
 [INPUT]
 - app.core.channel_bridge.setup::get_background_task_handler (POS: Channel gateway lifecycle)
 - app.core.channel_bridge.persistent_background::is_persistent_background (POS: metadata SSOT)
+- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - app.services.agent.shell_background_tasks (POS: registry + Store facade)
 - app.services.risk.refusal::reject_if_risky (POS: refuses a steering instruction a risk rule holds)
@@ -34,6 +35,7 @@ from app.api.background_tasks.test_seed_voice_done import (
     router as background_tasks_test_seed_voice_done_router,
 )
 from app.core.channel_bridge.setup import get_background_task_handler
+from app.core.utils.time_utils import as_utc
 from app.services.agent.shell_background_tasks import (
     ShellBackgroundTaskDTO,
     ShellPrompt,
@@ -146,8 +148,8 @@ async def _list_agent_tasks() -> list[BackgroundTaskResponse]:
             continue
 
         status = _kanban_status_to_bg_status(task.status, task.error)
-        completed_at = task.completed_at.timestamp() if task.completed_at else None
-        created_at = task.created_at.timestamp() if task.created_at else time.time()
+        completed_at = as_utc(task.completed_at).timestamp() if task.completed_at else None
+        created_at = as_utc(task.created_at).timestamp() if task.created_at else time.time()
 
         result_text: str | None = None
         if task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
@@ -217,8 +219,8 @@ async def get_background_task(task_id: str) -> BackgroundTaskResponse:
     )
 
     status = _kanban_status_to_bg_status(task.status, task.error)
-    completed_at = task.completed_at.timestamp() if task.completed_at else None
-    created_at = task.created_at.timestamp() if task.created_at else time.time()
+    completed_at = as_utc(task.completed_at).timestamp() if task.completed_at else None
+    created_at = as_utc(task.created_at).timestamp() if task.created_at else time.time()
 
     return BackgroundTaskResponse(
         kind="agent",
