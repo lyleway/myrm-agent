@@ -20,9 +20,11 @@ The continuity half of AcpRuntime. A conversation is a session of the agent; its
 process, gets the conversation back from the agent's own storage: ``session/resume`` when the agent advertised it,
 else ``session/load`` (the history it replays reaches the handler before the turn begins and is dropped there),
 else a fresh session that says so. An agent that advertised
-neither has nothing to give back, and nothing is recorded for it. An MCP server is handed over when the session is
-opened and stays with it; an HTTP one the agent did not advertise it takes is left out and reported on every turn of
-that session. The extra folders of a session are handed over the same way (``additionalDirectories``, only to an agent
+neither has nothing to give back, and nothing is recorded for it. The MCP servers of a session are the ones of the turn
+that opened it and stay with it: a later turn that names another set changes nothing in a session the agent process
+holds (a new process that gets the conversation back takes the set of its turn, and a host that varies its servers
+builds a new pool); an HTTP server the agent did not advertise it takes is left out and reported on every turn of that
+session. The extra folders of a session are handed over the same way (``additionalDirectories``, only to an agent
 that advertised it) but a turn that names another set reopens the session with it, since ACP has no request that
 changes the folders of a live one and a folder the host stopped naming must stop being reachable; an agent that
 cannot reopen a session starts a new one, with a notice.

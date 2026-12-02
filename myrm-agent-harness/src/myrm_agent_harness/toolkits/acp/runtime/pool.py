@@ -265,6 +265,11 @@ class RuntimePool:
         For the others the turn opens with an ``images_not_sent`` status update, and a host keeps the file path in its
         prompt as the fallback.
 
+        ``mcp_servers`` are the MCP servers the agent runs the conversation with (the configured ones when None). The
+        agent process fixes them when it opens the conversation: a new process that takes the conversation back uses the
+        set of the turn that starts it (Claude starts one every turn), while a process that already holds the
+        conversation keeps the set it opened it with, so a host that changes its servers builds a new pool.
+
         ``roots`` are absolute folders beside ``workspace`` that the agent may work in on this turn (every turn names the
         whole set, so a folder the host stops naming is no longer reachable); one that is not a directory is left out.
         Only a backend that declares ``supports_roots`` gets them; for the others the turn opens with a

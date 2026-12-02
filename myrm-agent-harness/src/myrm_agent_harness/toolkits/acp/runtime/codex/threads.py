@@ -17,7 +17,8 @@
 The continuity half of CodexRuntime. A conversation is a thread of the server; its id is recorded per harness session
 (and written through to the host's ``CliSessionStore`` when there is one), so a new server process, or a new host
 process, resumes it from the rollout Codex keeps on disk. Without a store the threads are ephemeral and leave nothing in
-the user's Codex history.
+the user's Codex history. A thread the server has loaded keeps the MCP servers it was opened with (Codex ignores
+another set on a second ``thread/resume`` of it): only a new server process takes the set of the turn that opens it.
 """
 
 from __future__ import annotations

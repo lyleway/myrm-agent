@@ -202,6 +202,37 @@ async def test_an_mcp_server_of_the_host_is_offered_asked_about_and_called(tmp_p
     assert tool_start.data["tool_name"] == "mcp__echo__ping"
 
 
+def _offers_the_echo_server(request: dict[str, object]) -> bool:
+    """Whether a model request declares the tools of the ``echo`` MCP server (Codex puts them in one namespace)."""
+    tools = request["tools"]
+    return isinstance(tools, list) and any(isinstance(tool, dict) and tool.get("name") == "mcp__echo" for tool in tools)
+
+
+async def test_a_thread_the_server_holds_keeps_the_mcp_servers_it_was_opened_with(
+    tmp_path: Path, workspace: Path
+) -> None:
+    store = RecordingStore()
+    offered: list[bool] = []
+    async with FakeResponsesApi(final_text="ok") as api:
+        env = write_codex_home(tmp_path, api.base_url)
+        first = codex_pool(env, store=store)
+        try:
+            for servers in ([echo_mcp_server()], []):
+                await run_turn(first, workspace, mcp_servers=servers)
+                offered.append(_offers_the_echo_server(api.requests[-1]))
+        finally:
+            await first.close_all()
+        second = codex_pool(env, store=store)
+        try:
+            await run_turn(second, workspace, mcp_servers=[])
+            offered.append(_offers_the_echo_server(api.requests[-1]))
+        finally:
+            await second.close_all()
+
+    # The second turn names no server but the process still holds the thread; only the new process takes the new set.
+    assert offered == [True, True, False]
+
+
 async def test_an_mcp_server_of_the_host_that_cannot_start_ends_the_turn_saying_which(
     tmp_path: Path, workspace: Path
 ) -> None:

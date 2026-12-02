@@ -130,6 +130,7 @@ async def run_turn(
     images: list[str] | None = None,
     roots: Sequence[str] | None = None,
     history: HistoryProvider | None = None,
+    mcp_servers: Sequence[McpServerConfig] | None = None,
 ) -> list[RuntimeEvent]:
     return [
         event
@@ -142,6 +143,7 @@ async def run_turn(
             images=images,
             roots=roots,
             history=history,
+            mcp_servers=mcp_servers,
         )
     ]
 
