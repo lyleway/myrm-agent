@@ -3,6 +3,7 @@
 Defines execution context, results and execution metrics.
 
 [INPUT]
+- core.security.redact::redact_sensitive_text, core.security.redact::close_open_key (POS: credential masking of an output, and the end marker of a private key the output stops inside)
 - executors.error_hints::generate_error_hint (POS: the next step a failed execution carries, from its error category and error text)
 - executors.mcp_config::MCPConfigItem (POS: MCP server entry a script run can call; type only)
 - utils.runtime.cancellation::CancellationToken (POS: request-level cancellation flag; type only)
@@ -121,8 +122,8 @@ class ExecutionResult:
     """Execution result.
 
     Output safety: stdout/stderr are auto-truncated and scrubbed across all
-    execution backends. MCP call markers in stdout are the one exemption
-    (``common.mcp_markers``): scrubbing would destroy them; the host scrubs what it decodes.
+    execution backends, and an output that ends inside a private key leaves it closed. MCP call markers in stdout are
+    the one exemption (``common.mcp_markers``): scrubbing would destroy them; the host scrubs what it decodes.
     """
 
     success: bool | None = None
@@ -149,8 +150,8 @@ class ExecutionResult:
             scrub_outside_markers,
         )
 
-        self.stdout = scrub_outside_markers(truncate_output(self.stdout), scrub_sensitive_info)
-        self.stderr = scrub_sensitive_info(truncate_output(self.stderr))
+        self.stdout = scrub_outside_markers(truncate_output(self.stdout), _scrub_program_output)
+        self.stderr = _scrub_program_output(truncate_output(self.stderr))
 
         if self.success is None:
             if self.exit_code is not None:
@@ -268,6 +269,19 @@ def scrub_sensitive_info(text: str) -> str:
     from myrm_agent_harness.core.security.redact import redact_sensitive_text
 
     return redact_sensitive_text(text)
+
+
+def _scrub_program_output(text: str) -> str:
+    """``scrub_sensitive_info`` of a stretch of a program's output, ended outside any private key.
+
+    Masking takes a header with no end marker for a key that runs to the end of its text, so output that stops inside
+    a key (a program stopped while it printed one, a document that quotes the header) is masked up to its end and
+    stays open. Whatever is put behind it later (the other stream, the read-back footer of an evicted output, the
+    exit code) is masked with it by the next pass; closed here, the key ends where the output ends.
+    """
+    from myrm_agent_harness.core.security.redact import close_open_key
+
+    return close_open_key(scrub_sensitive_info(text))
 
 
 @dataclass
