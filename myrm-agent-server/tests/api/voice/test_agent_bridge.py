@@ -6,6 +6,7 @@ Covers:
   - VoiceAgentBridge: cancel_tts, _cancel_current_turn, _send_json error handling
   - VoiceAgentBridge.handle_stt_final: turn lifecycle with mocked dependencies (tool-use announcement, the unterminated
     tail is spoken, a newer turn stops the stream)
+  - the fixed phrases the bridge speaks on its own are long enough for the speech synthesizer
 
 Approval handling is in test_agent_bridge_approval.py; the handoff of a slow turn to the background in
 test_agent_bridge_handoff.py; params and the fast lane in test_agent_bridge_fast_lane.py.
@@ -23,7 +24,9 @@ import pytest
 from app.api.voice.agent_bridge import (
     _extract_speakable_segments,
     _log_turn_latency,
+    common,
 )
+from app.channels.voice.tts.common import _MIN_TEXT_LENGTH
 from tests.support.voice_bridge import make_bridge
 
 
@@ -364,3 +367,17 @@ class TestVoiceAgentBridgeHandleSttFinal:
             await bridge.handle_stt_final("what is the weather")
 
         mock_tts.assert_not_awaited()
+
+
+class TestFixedPhrases:
+    """The synthesizer skips text under ``_MIN_TEXT_LENGTH`` characters without a word, so a phrase that short is never heard."""
+
+    def test_every_phrase_the_bridge_speaks_on_its_own_is_long_enough_for_the_synthesizer(self) -> None:
+        phrases = {
+            name: text
+            for name, text in vars(common).items()
+            if name.endswith(("_HINT_ZH", "_HINT_EN", "_FALLBACK_ZH", "_FALLBACK_EN"))
+        }
+        assert len(phrases) >= 10, f"the phrase constants were not found: {sorted(phrases)}"
+        too_short = {name: text for name, text in phrases.items() if len(text) < _MIN_TEXT_LENGTH}
+        assert not too_short, f"the synthesizer skips text under {_MIN_TEXT_LENGTH} characters; never spoken: {too_short}"

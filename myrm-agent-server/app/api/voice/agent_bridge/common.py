@@ -40,7 +40,7 @@ _VOICE_SYSTEM_SUFFIX = (
     "and give a brief, friendly verbal confirmation."
 )
 
-_WORKING_HINT_ZH = "正在处理中，请稍等"
+_WORKING_HINT_ZH = "我正在处理，请稍等一下"
 
 _WORKING_HINT_EN = "Let me look into that"
 

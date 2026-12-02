@@ -48,6 +48,8 @@ from app.api.voice.agent_bridge.common import (
     _HANDOFF_HINT_EN,
     _HANDOFF_HINT_ZH,
     _VOICE_SUPERVISOR_TIMEOUT_S,
+    _WORKING_HINT_EN,
+    _WORKING_HINT_ZH,
 )
 from app.core.channel_bridge.persistent_background import INHERIT_APPROVAL_POLICY_KEY
 from app.database.models.chat import VOICE_BACKGROUND_TASK_NOTICE_KEY
@@ -293,6 +295,10 @@ def _speak_to_the_agent(api: str, workdir: Path, wav: bytes, *, yolo: bool, chin
     words = SPOKEN_WORDS_ZH if chinese else SPOKEN_WORDS
     assert all(word in turn.transcript.lower() for word in words), f"speech recognition lost the request: {turn.transcript!r}"
     assert turn.handoff is not None, f"the turn was never handed to the background: {turn.frames}"
+    # Before the handoff the user hears, in their language, that the agent is working. The speech synthesizer skips a phrase that is
+    # too short without a word, so a hint that cannot be synthesized is missing from what was spoken.
+    working_hint = _WORKING_HINT_ZH if chinese else _WORKING_HINT_EN
+    assert working_hint in turn.spoken, f"the user was never told the agent is working: {turn.spoken}"
     # The notice is said in the language of the session, once: moving the turn to the background is not a failure, so no apology
     # or error follows it.
     assert turn.handoff["text"] == (_HANDOFF_HINT_ZH if chinese else _HANDOFF_HINT_EN), f"wrong handoff hint: {turn.handoff}"
