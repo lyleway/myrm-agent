@@ -1,4 +1,4 @@
-"""Tests for agent_params/mention/
+"""Tests for app.services.agent.params.mention.
 
 Tests _build_mention_reference_context, _inject_mentioned_files_into_query,
 _parse_document, and _format_size with real file I/O.

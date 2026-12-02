@@ -5,13 +5,12 @@
 - .xml (POS: XML fragment and inline budget primitives)
 
 [OUTPUT]
-- The public @-mention API consumed by the request conversion layer: context building, query
-  injection, and the direct references the existing tests exercise.
+- The public @-mention API consumed by the query enrichment stage: context building and query
+  injection, plus the handlers, fragment builders and budget helpers the tests import directly.
 
 [POS]
-Aggregate exit of the @-mention subpackage. Callers keep importing `params.mention` and see the same
-names as before; the implementation lives in the pipeline, the reference handlers and the shared
-document/XML helpers behind it.
+Aggregate exit of the @-mention subpackage: the query enrichment stage imports it as `params.mention`, and the
+implementation lives in the pipeline, the reference handlers and the shared document/XML helpers behind it.
 """
 
 from __future__ import annotations

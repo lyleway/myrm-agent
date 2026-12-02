@@ -8,7 +8,7 @@
 [OUTPUT]
 - setup_skill_chat(): providers + agent owning the adopted hook skill (its declared shell permission granted) + empty chat
 - setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
-- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist) whose tool calls need no approval; an empty chat for it (as many as a test needs)
+- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist or the only capability set it holds) whose tool calls need no approval; an empty chat for it (as many as a test needs)
 - SkillChat: one probe (agent, chat, the folder hooks write into)
 - audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on

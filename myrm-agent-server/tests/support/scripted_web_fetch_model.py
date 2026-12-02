@@ -8,8 +8,10 @@
 - FetchPlan: the pages one node's model reads, the pages it reads again when none came back, the words of its answer,
   and the follow-up it answers from history
 - ScriptedWebFetchModel: that model behind a localhost endpoint, and the model every LIVE seeding of that process picks
-  while it is open; ``tool_texts`` and ``tool_texts_before`` are what the tool returned to it, the model-facing contract
-  the UI nodes assert beside what the page shows
+  while it is open; ``tool_texts`` and ``tool_texts_before`` are what the tool returned to it and ``requests`` is every
+  request it was given (the tools offered, the user message): the model-facing contract the UI nodes assert beside what
+  the page shows
+- WEB_FETCH_TOOL: the name of the tool the plan's calls use and the nodes assert on
 
 [POS]
 The UI nodes of the web_fetch chat E2E test the card, the citation chips and the full-output drawer, which do not depend

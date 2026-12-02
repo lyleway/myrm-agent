@@ -17,7 +17,7 @@ standard L1 HTTP fetch and optional L4 remote escalation pipeline.
 - is_weixin_article_url: Detect mp.weixin.qq.com article links
 - get_weixin_request_headers: Optional L1 headers for mp.weixin.qq.com
 - extract_weixin_article: Fetch + parse article as Document, or None
-- parse_weixin_article_html: Parse HTML into Document
+- parse_weixin_article_html / has_weixin_js_content: Parse HTML into Document / True when the HTML holds the article body
 - WEIXIN_BODY_TRUNCATED_MARKER: Suffix appended when the article body is cut at the size cap
 """
 

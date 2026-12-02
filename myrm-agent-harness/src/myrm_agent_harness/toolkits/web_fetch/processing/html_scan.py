@@ -5,7 +5,7 @@
 
 [OUTPUT]
 - extract_title: Text of the first <title> element
-- strip_script_and_style: The page (text or bytes) without its <script> and <style> blocks
+- strip_script_and_style(_bytes): The page, as text or as undecoded bytes, without its <script> and <style> blocks
 - body_content: The text between the opening <body> tag and the last </body>
 
 [POS]

@@ -2,7 +2,7 @@
 
 [INPUT]
 web_fetch.extractors.bilibili_extractor::extract_bilibili_subtitle, is_bilibili_url (POS: Bilibili subtitle fast-path)
-web_fetch.extractors.weixin_extractor::extract_weixin_article, is_weixin_article_url (POS: WeChat article fast-path)
+web_fetch.extractors.weixin_extractor::extract_weixin_article, has_weixin_js_content, is_weixin_article_url, parse_weixin_article_html (POS: WeChat article fast-path)
 web_fetch.extractors.x_extractor::extract_x_post, is_x_url (POS: X post fast-path)
 web_fetch.extractors.youtube_extractor::extract_youtube_transcript, is_youtube_url (POS: YouTube transcript fast-path)
 web_fetch.fetchers.protocols::FetcherType, FetchResult (POS: Fetcher protocol types)
