@@ -8,6 +8,12 @@
 - session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider, auth state and session watch)
 - session_loss::settle_call_failure, settle_read_failure (POS: fail a queued call or read and say whether the server forgot the session)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
+- structured_tool::SafeStructuredTool (POS: MCP/OpenAPI tool construction; the class of the proxy tools)
+- session_actor::MCPSessionActor (POS: MCP persistent-session layer; the actor these functions act for)
+- session_actor_types::_ToolCall, _ResourceRead, _ServeOutcome and the queue signals (POS: Internal support module for ``session_actor.py``; what the call queue carries and how serving it ends)
+- security::check_osv_malware (POS: MCP security primitives; the OSV malware advisory check before a stdio spawn)
+- transport::get_workspace_trust_gate (POS: Executor-backed MCP Stdio Transport; the workspace trust gate)
+- env_guard::sanitize_mcp_env (POS: MCP stdio security guard layer; environment variable sanitization)
 
 [OUTPUT]
 - enforce_actor_runtime_posture: fail-closed runtime posture scanner

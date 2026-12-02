@@ -16,6 +16,8 @@ Architecture:
 - placeholders::resolve_stdio_launch (POS: MCP stdio env/cwd/placeholder resolution)
 - connection_pool_types (POS: ConnectionStatus, ConnectionMetrics, MCPConnection, MCPStartupBackoff)
 - pool_key::pool_key (POS: MCP connection pool layer; names the warm connection a config shares)
+- auth_state::MCPAuthState (POS: MCP auth layer; whether a server refuses the credentials its transport presents, fed by the status of the transport's responses)
+- connection_status::describe_server_runtime (POS: Internal support module for ``connection_manager.py``; the runtime state one server reports)
 
 [OUTPUT]
 - MCPConnection: warm per-config connection

@@ -1,6 +1,7 @@
 """The credentials an HTTP MCP server's requests carry, asked of its auth provider as the requests go out.
 
 [INPUT]
+- client::MCPServerConfigProtocol (POS: MCP client management layer; the protocol of the server config whose static headers are read)
 - config::MCPAuthProvider (POS: the business layer's source of a server's credential headers)
 - config_scan_patterns::SECRET_REF_PREFIX (POS: marks a header value that is a ``{{secret:KEY}}`` reference)
 

@@ -2,6 +2,7 @@
 
 [INPUT]
 - agent::MCPAgent (POS: MCP agent layer — shared tool post-processing)
+- session_actor::MCPSessionActor (POS: MCP persistent-session layer; the actor whose settings and credential owner the tools are processed with)
 
 [OUTPUT]
 - process_actor_tools: the filtered, timeout-wrapped tools of a session, as the actor binds them at start and after a refresh

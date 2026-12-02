@@ -6,7 +6,7 @@
 
 [OUTPUT]
 - build_pin_curl_options(): returns session-level ``curl_options`` pinning ``url``'s host to vetted ``addresses``
-- ConnectionPinError: raised when connection pinning cannot be enforced
+- ConnectionPinError: ``SSRFSecurityError`` subtype for a connection that does not go to its pinned addresses; no production code raises it, tests against a real listener hold the pin to account
 
 [POS]
 L1 connection layer. Passes vetted addresses directly to curl_cffi's ``AsyncSession(curl_options=...)`` via

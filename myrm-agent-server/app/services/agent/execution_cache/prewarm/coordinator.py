@@ -3,6 +3,8 @@
 [INPUT]
 - app.ai_agents.general_agent.agent::GeneralAgent (POS: 通用 Agent 核心实现)
 - stream_session.memory_brief::build_memory_brief_snapshot (POS: 流式会话的记忆预检构建器)
+- execution_cache.fingerprint::build_execution_scope_key, compute_execution_fingerprint (POS: execution_cache 指纹层，把 build 期固化的配置稳定哈希为 scope key)
+- execution_cache.stdio_secrets::read_stdio_secrets_digest (POS: stdio MCP 服务器启动所用密钥已存值的摘要，由调用方交给指纹，密钥一改就换单元)
 
 [OUTPUT]
 - TurnPrewarmCoordinator: ensure_warming, join_for_turn, coalesced_acquire

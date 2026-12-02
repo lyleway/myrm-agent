@@ -5,7 +5,6 @@
 - file_ops::create_file_read_tool, create_file_write_tool, create_file_edit_tool (POS: 文件操作工具创建函数)
 - file_search::create_glob_tool, create_grep_tool (POS: 文件搜索工具创建函数)
 - skills.select::create_select_skill_tool (POS: 技能选择工具创建函数)
-- discover_capability::sync_discover_capability_tool (POS: 统一能力发现网关，由 SkillAgent 调用)
 - skills.market::create_skill_market_tool (POS: 外部技能市场工具创建函数)
 - skills.manage::create_skill_manage_tool (POS: 技能管理工具创建函数)
 - spawn_subagent::create_delegate_task_tool, create_subagent_control_tool (POS: Subagent 委派与控制 LLM 工具)

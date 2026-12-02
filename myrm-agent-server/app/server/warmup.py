@@ -3,7 +3,8 @@
 [INPUT]
 - app.lifecycle (POS: 应用生命周期编排)
 - app.services.agent.wakeup_handler (POS: 异步子代理唤醒处理器)
-- app.database.models (POS: ORM 模型定义)
+- app.database.repositories.uow::UnitOfWork (POS: Unit of Work 事务层)
+- app.services.memory.imports.retired_integration_memory_purge::purge_retired_integration_memory (POS: Startup data hygiene，清除已下线的集成记忆同步留下的向量集合与图库文件)
 - myrm_agent_harness.utils.text_utils::preheat_tiktoken (POS: Text processing utilities)
 
 [OUTPUT]
