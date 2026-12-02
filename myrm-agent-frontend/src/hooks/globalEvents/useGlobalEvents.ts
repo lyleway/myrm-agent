@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast as appToast } from '@/lib/utils/toast';
+import { createUuid } from '@/lib/utils/uuid';
 import { getNotificationStreamUrl } from '@/lib/deploy-mode';
 import useConfigStore from '@/store/useConfigStore';
 import { notificationService } from '@/services/notification';
@@ -40,12 +41,12 @@ export function useGlobalEvents(): void {
   const sourceRef = useRef<EventSource | null>(null);
   const isLeaderRef = useRef(false);
   const retryRef = useRef(0);
-  const tabId = useRef(crypto.randomUUID());
+  // Names this tab's claim on the leader slot; the lazy initializer draws it once per mount, not on every render.
+  const [claimId] = useState(createUuid);
   const debouncedRefetches = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
     const bc = new BroadcastChannel(BC_CHANNEL);
-    const claimId = tabId.current;
     const session: StreamSession = { disposed: false, reconciling: false, heartbeatTimer: null, watchdogTimer: null };
 
     const pushToast: PushToast = {
@@ -224,5 +225,5 @@ export function useGlobalEvents(): void {
       Object.values(debouncedRefetches.current).forEach(clearTimeout);
       debouncedRefetches.current = {};
     };
-  }, [router, t, tIdle, tKanban, enabled]);
+  }, [router, t, tIdle, tKanban, enabled, claimId]);
 }
