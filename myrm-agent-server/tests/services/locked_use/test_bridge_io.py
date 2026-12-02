@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -33,7 +34,7 @@ _PAUSE = 0.25
 def sleeper(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """替换 bridge_io 的睡眠并给出可辨认的间隔，以断言重试节奏而不真睡眠。"""
     sleep = MagicMock()
-    monkeypatch.setattr(bridge_io.time, "sleep", sleep)
+    monkeypatch.setattr(time, "sleep", sleep)
     monkeypatch.setattr(bridge_io, "IO_RETRY_PAUSE_SECONDS", _PAUSE)
     return sleep
 
@@ -88,7 +89,7 @@ def test_replace_retries_permission_error_then_succeeds(tmp_path: Path, sleeper:
             raise PermissionError(dst)
         real_replace(src, dst)
 
-    with patch.object(bridge_io.os, "replace", held_twice):
+    with patch.object(os, "replace", held_twice):
         bridge_io.replace_retrying(source, target)
     assert attempts["count"] == 3
     assert target.read_text(encoding="utf-8") == "new"
@@ -103,7 +104,7 @@ def test_replace_does_not_retry_a_missing_source(tmp_path: Path, sleeper: MagicM
 
 def test_replace_raises_permission_error_after_the_budget(sleeper: MagicMock) -> None:
     replace = MagicMock(side_effect=PermissionError("held"))
-    with patch.object(bridge_io.os, "replace", replace), pytest.raises(PermissionError, match="held"):
+    with patch.object(os, "replace", replace), pytest.raises(PermissionError, match="held"):
         bridge_io.replace_retrying(Path("a.tmp"), Path("a.json"))
     assert replace.call_count == bridge_io.IO_ATTEMPTS
     assert sleeper.call_count == bridge_io.IO_ATTEMPTS - 1
@@ -149,7 +150,7 @@ def test_mark_pending_survives_a_transient_permission_error_on_replace(
             raise PermissionError(dst)
         real_replace(src, dst)
 
-    with patch.object(bridge_io.os, "replace", held_once):
+    with patch.object(os, "replace", held_once):
         assert mark_pending_auto_unlock() is True
     assert json.loads(state_file.read_text(encoding="utf-8"))["pendingAutoUnlock"] is True
     assert sorted(path.name for path in tmp_path.iterdir()) == ["curtain_state.json"]

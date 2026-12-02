@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from '@testing-library/react';
 import {
   broadcastFromOtherTab,
@@ -52,6 +52,23 @@ describe('useGlobalEvents: transport and leader election', () => {
       expect(posted('heartbeat')).toEqual([{ kind: 'heartbeat', tabId }]);
       await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL_MS);
       expect(posted('heartbeat')).toHaveLength(2);
+    });
+
+    describe('on a plain-http page', () => {
+      afterEach(() => {
+        vi.unstubAllGlobals();
+      });
+
+      // Browsers expose crypto.randomUUID only in secure contexts; this hook is mounted by the root layout, so a
+      // throw here replaces the whole app with the error screen on a phone that opens the desktop's LAN address.
+      it('claims leadership although the browser has no randomUUID there', () => {
+        vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+
+        mountGlobalEvents();
+
+        expect(ownTabId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        expect(FakeEventSource.instances.map((source) => source.url)).toEqual([STREAM_URL]);
+      });
     });
 
     it('waits out a foreign claim for the heartbeat timeout, then takes over', async () => {
