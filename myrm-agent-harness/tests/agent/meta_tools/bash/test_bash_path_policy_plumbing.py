@@ -1,4 +1,4 @@
-"""The run's path zones reach the MCP IPC server of a script (PTC repair roadmap R6).
+"""The run's path zones reach the MCP IPC server of a script.
 
 The server judges every path a script's call names against the zones of the run that started it. The zones travel from
 the run's security configuration through the bash tool and the executor to ``CallerScope``; they are not read from a
@@ -77,7 +77,7 @@ class TestBashTool:
 
 class TestExecutorScope:
     def test_the_scope_carries_the_policy_the_tool_set_even_when_built_in_a_fresh_context(self) -> None:
-        """The acceptance of R6: the policy is the run's own where no context variable of the run is visible."""
+        """The policy is the run's own where no context variable of the run is visible."""
         executor = BashExecutor(MagicMock(), enable_skill_execution=False)
         policy = _zone_policy()
         executor.set_path_policy(policy)

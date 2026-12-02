@@ -1,4 +1,4 @@
-"""A script the host read whole may call only the tools its code names (PTC repair roadmap T1b).
+"""A script the host read whole may call only the tools its code names.
 
 [INPUT]
 - myrm_agent_harness.agent.skills.mcp.ipc_request_policy::script_tools_policy_error, first_refusal (POS: the per-request gates)

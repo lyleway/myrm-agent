@@ -1,9 +1,9 @@
-"""A forbidden folder is forbidden under every spelling the host reads as that folder (PTC repair roadmap D8).
+"""A forbidden folder is forbidden under every spelling the host reads as that folder.
 
 Where the volume ignores case ``~/.SSH`` is ``~/.ssh``, and a name typed with a decomposed accent is the name typed
-with the composed one. ``check_path_policy`` used to compare the forbidden zones letter for letter, so those
-spellings were only asked about, and a caller that can only be refused (the path gate of a programmatic call) let
-them through. The zones that allow, a workspace and an access root, stay exact: a respelling may narrow what runs,
+with the composed one. ``check_path_policy`` compares the forbidden zones under the spelling the host reads, so a
+caller that can only be refused (the path gate of a programmatic call) refuses those spellings as it refuses the
+folder itself. The zones that allow, a workspace and an access root, stay exact: a respelling may narrow what runs,
 never widen it.
 """
 

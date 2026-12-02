@@ -1,4 +1,4 @@
-"""A script's tool call leaves what a direct call leaves: hook events and audit lines (PTC repair roadmap T1b).
+"""A script's tool call leaves what a direct call leaves: hook events and audit lines.
 
 [INPUT]
 - myrm_agent_harness.agent.skills.mcp.ipc_proxy::MCPIPCServer (POS: the server that opens a trace for every authorized request)

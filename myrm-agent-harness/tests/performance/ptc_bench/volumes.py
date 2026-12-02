@@ -1,4 +1,4 @@
-"""Prompt volume of a routed catalog under each arm, and of an OpenAPI service under today's routing.
+"""Prompt volume of a routed catalog under each arm, and of an OpenAPI service under the production routing.
 
 [INPUT]
 - .arms::Arm, routing_arm (POS: the arm switch of the benchmark process)

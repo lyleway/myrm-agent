@@ -1,4 +1,4 @@
-"""What the operating system opens: links, link chains and special files (PTC repair roadmap G1, G9a).
+"""What the operating system opens: links, link chains and special files.
 
 The floor reads each text twice. These cases are the ones only the physical reading can see (a link a folded path would
 lose) and the ones only the lexical reading can see (a name the links hide), each against real directories, links, FIFOs
@@ -54,28 +54,28 @@ class TestPhysicalReading:
     def test_a_link_walked_before_a_parent_step_leads_the_system_elsewhere_than_the_spelling(
         self, world: World, pairs: int
     ) -> None:
-        """S1b (64 segments, not over) and S1 (84 segments, over): ``lnk/..`` is the zone's parent, not the workspace."""
+        """At 64 segments (not over the limit) and at 84 (over it): ``lnk/..`` is the zone's parent, not the workspace."""
         (world.workspace / "lnk").symlink_to(world.zone)
         text = "a/../" * pairs + "lnk/../zone/secret.txt"
         assert (world.keyed(text) or "").startswith(_FORBIDDEN)
         assert (world.unkeyed(text) or "").startswith(_FORBIDDEN)
 
     def test_a_link_with_parent_steps_both_sides_of_it_is_refused(self, world: World) -> None:
-        """S11: 94 segments, ``..`` runs before and after the link."""
+        """At 94 segments, ``..`` runs before and after the link."""
         (world.workspace / "lnk").symlink_to(world.zone)
         text = "a/../" * 40 + "lnk/../zone/" + "b/../" * 5 + "secret.txt"
         assert (world.keyed(text) or "").startswith(_FORBIDDEN)
 
     @pytest.mark.parametrize("depth", [56, 70, 120])
     def test_a_link_at_the_end_of_a_deep_real_chain_is_refused(self, world: World, depth: int) -> None:
-        """B1: a folded path would lose the link, the physical reading resolves it before any fold."""
+        """A folded path would lose the link; the physical reading resolves it before any fold."""
         chain = _chain(world.workspace, depth)
         (chain / "lnk").symlink_to(world.zone)
         text = _relative(chain / "lnk" / "secret.txt", world.workspace)
         assert (world.keyed(text) or "").startswith(_FORBIDDEN)
 
     def test_a_link_in_the_middle_of_a_chain_followed_by_seventy_more_segments_is_refused(self, world: World) -> None:
-        """B2, and its control B3: the same shape with a link that points back into the workspace passes."""
+        """A link in the middle of a chain is refused; the same shape with a link back into the workspace passes."""
         junk = [f"j{index}" for index in range(70)]
         (world.zone.joinpath(*junk)).mkdir(parents=True)
         (world.zone.joinpath(*junk) / "secret.txt").write_text("s")
@@ -94,14 +94,14 @@ class TestPhysicalReading:
 
 class TestLexicalReading:
     def test_the_name_a_link_hides_is_still_seen(self, world: World) -> None:
-        """T1: ``AGENTS.md`` is a link to a note, so only the spelling shows the protected name."""
+        """``AGENTS.md`` is a link to a note, so only the spelling shows the protected name."""
         (world.workspace / "AGENTS.md").symlink_to(world.workspace / "notes.txt")
         text = "a/../" * 40 + "AGENTS.md"
         assert world.keyed(text) is not None
         assert world.unkeyed(text) is not None
 
     def test_a_backslash_the_system_does_not_split_on_is_a_separator_to_other_readers(self, world: World) -> None:
-        """T2: POSIX ``realpath`` keeps ``.\\.\\`` in one segment, a Windows-style tool walks it."""
+        """POSIX ``realpath`` keeps ``.\\.\\`` in one segment, a Windows-style tool walks it."""
         kind = "lexical_read_short_text"
         before = floor_hit_count(kind)
         short = "/" + ".\\" * 20 + "etc/passwd"

@@ -8,7 +8,7 @@
   workspace) and the elicitation handler, the originals left untouched, and a failed preparation that never stops a run.
 
 [POS]
-Pins the order and the conditions of the three completion steps the builder used to run inline.
+Pins the order and the conditions of the three completion steps of ``prepare_run_mcp_configs``.
 """
 
 from __future__ import annotations

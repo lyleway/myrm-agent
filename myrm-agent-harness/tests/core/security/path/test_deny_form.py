@@ -1,4 +1,4 @@
-"""``deny_form``: the spelling a comparison that refuses or asks reads (PTC repair roadmap D8).
+"""``deny_form``: the spelling a comparison that refuses or asks reads.
 
 Mirrors `core.security.path.containment`. What the comparisons that use it decide is held in
 `test_forbidden_zone_spellings` (the forbidden zones of ``check_path_policy``), `test_filesystem` (the dangerous roots)

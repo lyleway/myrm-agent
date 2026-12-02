@@ -1,4 +1,4 @@
-"""The lexical reading and the fold of a deep path (PTC repair roadmap G2).
+"""The lexical reading and the fold of a deep path.
 
 A fold keeps what a verdict can depend on (the head down to the deepest forbidden zone, every protected name where it
 stands, the tail) and drops the rest for a placeholder. Its invariant is that no verdict changes: the oracle below
