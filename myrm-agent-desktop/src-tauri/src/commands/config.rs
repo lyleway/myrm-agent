@@ -105,17 +105,6 @@ pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
     app.restart();
 }
 
-/// 获取本地 IP 地址
-#[tauri::command]
-pub async fn get_local_ip() -> Result<String, String> {
-    use local_ip_address::local_ip;
-
-    match local_ip() {
-        Ok(ip) => Ok(ip.to_string()),
-        Err(e) => Err(format!("Failed to get local IP: {}", e)),
-    }
-}
-
 /// 绕过隐私黑名单强制截屏（用户点击 "Continue Anyway" 时触发）
 #[tauri::command]
 pub async fn force_appshot_capture(app: tauri::AppHandle) -> Result<(), String> {

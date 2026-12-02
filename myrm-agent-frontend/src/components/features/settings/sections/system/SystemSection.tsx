@@ -70,7 +70,7 @@ const SystemSection = memo(() => {
   const t = useTranslations('settings.system');
   const isLocal = isLocalMode();
   const ingressSnapshot = useIngressRequirement();
-  const { config, currentMode, localIP, loading, saveConfig, saveAndRestart } = useSystemConfig();
+  const { config, currentMode, loading, saveConfig, saveAndRestart } = useSystemConfig();
   const [localConfig, setLocalConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -256,7 +256,7 @@ const SystemSection = memo(() => {
           </h2>
         </div>
 
-        <AccessCard config={config} localIP={localIP} ingressSnapshot={ingressSnapshot} />
+        <AccessCard config={config} ingressSnapshot={ingressSnapshot} />
       </section>
 
       {/* Server Connection (Remote Gateway) */}
@@ -285,20 +285,17 @@ const SystemSection = memo(() => {
           lockedUseEnabled={localConfig.lockedUseEnabled}
         />
 
-      {/* Locked Use (Computer Use + Screen Lock) — Tauri macOS desktop shell */}
-      <LockedUseCard
-        enabled={localConfig.lockedUseEnabled}
-        onToggle={(v) => handleChange('lockedUseEnabled', v)}
-      />
+        {/* Locked Use (Computer Use + Screen Lock) — Tauri macOS desktop shell */}
+        <LockedUseCard enabled={localConfig.lockedUseEnabled} onToggle={(v) => handleChange('lockedUseEnabled', v)} />
 
-      {/* Privacy Curtain (unattended workstation shield) */}
-      <PrivacyCurtainCard
-        enabled={localConfig.privacyCurtainEnabled}
-        onToggle={(v) => handleChange('privacyCurtainEnabled', v)}
-      />
+        {/* Privacy Curtain (unattended workstation shield) */}
+        <PrivacyCurtainCard
+          enabled={localConfig.privacyCurtainEnabled}
+          onToggle={(v) => handleChange('privacyCurtainEnabled', v)}
+        />
 
-      {/* Desktop Permissions Diagnostic */}
-      <DesktopPermissionsCard />
+        {/* Desktop Permissions Diagnostic */}
+        <DesktopPermissionsCard />
       </section>
 
       {/* Browser Pool */}
