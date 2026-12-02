@@ -4,6 +4,7 @@ import useChatStore from '@/store/useChatStore';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 import { focusFlushChat } from '@/services/chat';
+import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import { AiMagicIcon } from 'hugeicons-react';
 import {
   AlertDialog,
@@ -49,6 +50,8 @@ const FocusFlushButton = () => {
       if (result.cleared) {
         toast.success(toastT('focusSuccess'), { id: toastId });
         resetSessionState();
+        // The server removed the plan along with the messages; the panel shows the server's copy.
+        void usePlanStore.getState().fetchPlan(chatId);
         await loadMessages(chatId);
       }
     } catch {

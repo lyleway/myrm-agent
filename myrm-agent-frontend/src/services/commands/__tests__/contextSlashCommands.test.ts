@@ -10,6 +10,7 @@ const kit = vi.hoisted(() => ({
   },
   runManualCompaction: vi.fn<(chatId: string, focusTopic?: string) => Promise<CompactResult>>(),
   focusFlushChat: vi.fn<(chatId: string) => Promise<{ cleared: boolean }>>(),
+  fetchPlan: vi.fn<(chatId: string) => Promise<void>>(),
   showToast: vi.fn(),
   loadingToast: vi.fn(() => 'loading-toast'),
   dismissToast: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock('@/services/contextCompaction', async (importOriginal) => ({
   runManualCompaction: kit.runManualCompaction,
 }));
 vi.mock('@/services/chat', () => ({ focusFlushChat: kit.focusFlushChat }));
+vi.mock('@/store/chat/goals/usePlanStore', () => ({ usePlanStore: { getState: () => ({ fetchPlan: kit.fetchPlan }) } }));
 vi.mock('@/services/i18nToastService', () => ({ showI18nToast: kit.showToast }));
 vi.mock('sonner', () => ({ toast: { loading: kit.loadingToast, dismiss: kit.dismissToast } }));
 
@@ -144,6 +146,7 @@ describe('executeFocusSlashCommand', () => {
     expect(kit.showToast).toHaveBeenCalledWith('commands.builtin.focusSuccess', undefined, { type: 'success' });
     expect(kit.chat.resetSessionState).toHaveBeenCalledOnce();
     expect(kit.chat.loadMessages).toHaveBeenCalledWith('chat-1');
+    expect(kit.fetchPlan).toHaveBeenCalledWith('chat-1');
     const [stopped] = kit.chat.stopMessage.mock.invocationCallOrder;
     const [flushed] = kit.focusFlushChat.mock.invocationCallOrder;
     expect(stopped).toBeLessThan(flushed);
@@ -157,5 +160,6 @@ describe('executeFocusSlashCommand', () => {
     expect(kit.showToast).toHaveBeenCalledWith('commands.builtin.focusFailed', undefined, { type: 'error' });
     expect(kit.dismissToast).toHaveBeenCalledWith('loading-toast');
     expect(kit.chat.resetSessionState).not.toHaveBeenCalled();
+    expect(kit.fetchPlan).not.toHaveBeenCalled();
   });
 });

@@ -26,6 +26,9 @@ vi.mock('sonner', () => ({ toast: toastMock }));
 const focusFlushChat = vi.hoisted(() => vi.fn());
 vi.mock('@/services/chat', () => ({ focusFlushChat }));
 
+const fetchPlan = vi.hoisted(() => vi.fn());
+vi.mock('@/store/chat/goals/usePlanStore', () => ({ usePlanStore: { getState: () => ({ fetchPlan }) } }));
+
 const storeState = vi.hoisted(() => ({
   chatId: 'chat-1' as string | null,
   resetSessionState: vi.fn(),
@@ -65,7 +68,7 @@ describe('FocusFlushButton', () => {
     expect(screen.getByRole('button', { name: 'chat.focusFlush.confirm' })).toBeInTheDocument();
   });
 
-  it('flushes the chat, reloads messages and reuses the shared toast copy on success', async () => {
+  it('flushes the chat, reloads messages and the plan, and reuses the shared toast copy on success', async () => {
     focusFlushChat.mockResolvedValue({ cleared: true });
     render(<FocusFlushButton />);
 
@@ -79,6 +82,7 @@ describe('FocusFlushButton', () => {
     expect(focusFlushChat).toHaveBeenCalledWith('chat-1');
     expect(storeState.resetSessionState).toHaveBeenCalledTimes(1);
     expect(storeState.loadMessages).toHaveBeenCalledWith('chat-1');
+    expect(fetchPlan).toHaveBeenCalledWith('chat-1');
   });
 
   it('reports a translated error when the flush request fails', async () => {
@@ -92,5 +96,6 @@ describe('FocusFlushButton', () => {
       expect(toastMock.error).toHaveBeenCalledWith('commands.builtin.focusFailed', { id: 'toast-1' }),
     );
     expect(storeState.resetSessionState).not.toHaveBeenCalled();
+    expect(fetchPlan).not.toHaveBeenCalled();
   });
 });

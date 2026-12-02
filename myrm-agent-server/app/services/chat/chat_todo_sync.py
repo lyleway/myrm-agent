@@ -16,7 +16,7 @@
 [POS]
 Provides service-layer business logic for the plan a chat shows (the list its agent reads and writes, with the
 plan archived on the active conversation branch as the fallback)
-and physical workspace alignment after conversation tree mutations (rewind, retry, undo, sibling switch).
+and physical workspace alignment after conversation tree mutations (rewind, retry, undo, sibling switch, focus flush).
 A chat's list lives in the workspace its runs work in (a project's directory is shared by all its chats),
 under the chat's own directory, so the sync never reads or rewrites another chat's list.
 """
@@ -104,10 +104,11 @@ async def branch_has_plan(chat_id: str) -> bool:
 async def sync_workspace_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool, caller_holds_chat: bool = False) -> None:
     """Realign the chat's workspace todos.json with the plan of its active branch after a history change.
 
-    ``had_branch_plan`` is what ``branch_has_plan`` answered before the change. A rewind, retry, undo or sibling switch
-    can leave the file holding a plan the branch no longer has, and the next turn would load it and follow it. A chat
-    whose plan lives only in its file (IM, scheduled tasks, chats older than the plan archive) has no plan on its branch
-    before or after the change; its file is the only copy, so it stays.
+    ``had_branch_plan`` is what ``branch_has_plan`` answered before the change. A rewind, retry, undo, sibling switch or
+    focus flush can leave the file holding a plan the branch no longer has, and the next turn would load it and follow
+    it. A chat whose plan lives only in its file (IM, scheduled tasks, chats older than the plan archive) has no plan on
+    its branch before or after the change; its file is the only copy, so it stays, unless the change left the chat
+    without messages: a flushed chat starts again from nothing, and so does its file.
 
     While a turn runs in the chat the file is that turn's: it has written its list there and its messages are not saved
     yet, so the branch cannot say what the list should be, and a realign would delete or replace it under the turn. The

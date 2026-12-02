@@ -4,10 +4,11 @@
 - _base::_ChatServiceBase (POS: repository 协议和访问器)
 - database.dto::ChatCreate, ChatDTO, MessageCreate, MessageDTO (POS: 数据传输对象)
 - chat_disposal (POS: 会话结束后的统一拆除步骤)
+- chat_todo_sync::sync_workspace_todos_for_active_branch (POS: 历史改动后让工作区的计划文件跟上活跃分支)
 - conversation_recall_index_service::ConversationRecallIndexService (POS: Conversation Recall 索引生命周期服务)
 
 [OUTPUT]
-- _ChatCrudMixin: Chat CRUD、session flush、Pinned Threads、`ensure_chat_source`（cron 打标并同步 recall 索引 source）
+- _ChatCrudMixin: Chat CRUD、session flush（消息、摘要、检查点、外部 Agent 会话与计划文件一并清空）、Pinned Threads、`ensure_chat_source`（cron 打标并同步 recall 索引 source）
 
 [POS]
 Chat CRUD 编排层。提供聊天会话的创建、读取、更新，以及 Focus & Flush 会话刷新和置顶管理；
@@ -25,6 +26,7 @@ from app.database.repositories.uow import UnitOfWork
 
 from . import chat_disposal
 from ._base import _ChatServiceBase
+from .chat_todo_sync import sync_workspace_todos_for_active_branch
 from .conversation_recall_index_service import ConversationRecallIndexService
 
 if TYPE_CHECKING:
@@ -312,7 +314,7 @@ class _ChatCrudMixin(_ChatServiceBase):
 
     @staticmethod
     async def focus_flush_session(chat_id: str) -> bool:
-        """Soft-delete all messages to flush LLM context while retaining sandbox."""
+        """Soft-delete all messages to flush LLM context while retaining sandbox; the plan file goes with the messages."""
         async with UnitOfWork() as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
@@ -337,6 +339,8 @@ class _ChatCrudMixin(_ChatServiceBase):
 
         await chat_disposal.clear_conversation_state(chat_id)
         await chat_disposal.reset_external_agent_sessions(chat_id)
+        # The plan is part of the conversation being flushed, but its file lives in the workspace, which a flush keeps.
+        await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=True)
         return True
 
     # ── Pinned Threads ──────────────────────────────────────────────

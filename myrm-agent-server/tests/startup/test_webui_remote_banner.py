@@ -107,16 +107,37 @@ def test_the_bare_address_is_offered_when_no_setup_token_could_be_made(
     assert qr_targets == [bare]
 
 
-def test_no_link_is_offered_when_the_machine_has_no_lan_address(
+def test_the_setup_path_is_handed_over_without_a_link_when_the_machine_has_no_lan_address(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], qr_targets: list[str]
 ) -> None:
+    """A host with a public address on its network card, a container or an offline machine has no address to build a
+    link on, but the one-time token is still the only way into the first setup."""
     _boot(monkeypatch, lan_ip="", frontend=_Frontend())
 
     _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=False, no_browser=True)
 
     banner = capsys.readouterr().out
-    assert "Other devices cannot reach this server" in banner
+    assert "No private network address found" in banner
+    assert "Other devices cannot reach this server" not in banner
+    assert "Setup path (valid for 15 minutes): /auth/setup?token=setup-token" in banner
+    assert f"frontend port {_FRONTEND_PORT}" in banner
     assert "http://:" not in banner
+    assert qr_targets == []
+
+
+def test_nothing_is_handed_over_when_there_is_neither_an_address_nor_a_token(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], qr_targets: list[str]
+) -> None:
+    def _fail() -> str:
+        raise RuntimeError("no token")
+
+    monkeypatch.setattr(temp_token_service, "generate_token", _fail)
+    _boot(monkeypatch, lan_ip="", frontend=_Frontend())
+
+    _setup_webui_mode("0.0.0.0", _BACKEND_PORT, remote_mode=True, no_qrcode=False, no_browser=True)
+
+    banner = capsys.readouterr().out
+    assert "No private network address found" in banner
     assert "/auth/setup" not in banner
     assert qr_targets == []
 
