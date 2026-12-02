@@ -1,4 +1,4 @@
-"""The constructions the path floor is known to let through (PTC repair roadmap U8), pinned as strict expected failures.
+"""The constructions the path floor is known to let through, pinned as strict expected failures.
 
 Each case asserts the refusal a complete floor would give and fails today, so the suite is green while the gap is
 documented, and red the day a change closes one, which is the day to move the case into the ordinary suites.
@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="links and socke
 
 @pytest.mark.xfail(strict=True, reason="past 4,096 characters there is no physical reading to walk the link")
 def test_a_link_walked_before_a_thousand_parent_steps_in_text_past_the_path_limit(world: World) -> None:
-    """S4: the lexical reading takes ``lnk/..`` for the workspace, the system takes it for the zone's parent."""
+    """The lexical reading takes ``lnk/..`` for the workspace, the system takes it for the zone's parent."""
     (world.workspace / "lnk").symlink_to(world.zone)
     text = "a/../" * 1000 + "lnk/../zone/secret.txt"
     assert len(text) > 4096

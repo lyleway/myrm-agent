@@ -1,4 +1,4 @@
-"""The trace the approval card shows of a PTC script: tools, calls, risk order, claims, payments, paths, caps (T4 item 6).
+"""The trace the approval card shows of a PTC script: tools, calls, risk order, claims, payments, paths, caps.
 
 [INPUT]
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_trace (POS: the structured summary of a script, tool by tool, riskiest first)
@@ -9,8 +9,9 @@
 - Tests of what the trace lists, in what order, what it says about each tool and what it flags when it leaves something out.
 
 [POS]
-Guards the trace half of T4 item 6: a person approving a multi-tool script sees one summary read from the script's text
-through the reading every stage judges; the highest risk covers the whole script, and what is left out is counted and flagged.
+Guards the trace half of what an approver sees of a script: a person approving a multi-tool script sees one summary
+read from the script's text through the reading every stage judges; the highest risk covers the whole script, and what
+is left out is counted and flagged.
 """
 
 from __future__ import annotations
