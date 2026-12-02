@@ -1,4 +1,4 @@
-"""Head+tail truncation window: where smart_truncate cuts, and the diagnostic-tail detection behind it."""
+"""Head+tail truncation window: where smart_truncate cuts, how the head is closed, and the diagnostic-tail detection."""
 
 from __future__ import annotations
 
@@ -121,3 +121,41 @@ class TestApplyTruncationWindow:
 
     def test_smart_truncate_returns_the_text_untouched_when_it_fits(self) -> None:
         assert smart_truncate("short text", 100) == "short text"
+
+    def test_the_head_shown_is_the_one_the_hook_returns_and_the_marker_counts_the_kept_slices(self) -> None:
+        text = "line\n" * 400
+        window = truncation_window(text, 500)
+        assert window is not None
+        seen: list[tuple[str, str]] = []
+
+        def close_head(head: str, tail: str) -> str:
+            seen.append((head, tail))
+            return head + "<closed>"
+
+        result = apply_truncation_window(text, window, close_head=close_head)
+
+        head = text[: window.head_end]
+        tail = text[window.tail_start :]
+        assert seen == [(head, tail)]
+        assert result == (
+            f"{head}<closed>\n\n[Truncated: {len(text)} chars -> first {len(head)} + last {len(tail)}]\n\n{tail}"
+        )
+
+    def test_smart_truncate_hands_the_hook_the_head_and_the_tail_it_cuts(self) -> None:
+        text = ("alpha beta\n" * 80) + "x" * 600 + "\nTotal: 3 passed\n"
+        window = truncation_window(text, 300)
+        assert window is not None
+
+        def mark_head(head: str, tail: str) -> str:
+            return f"<{len(head)}:{len(tail)}>"
+
+        result = smart_truncate(text, 300, close_head=mark_head)
+
+        assert result.startswith(f"<{window.head_end}:{len(text) - window.tail_start}>\n\n[Truncated:")
+        assert result.endswith(text[window.tail_start :])
+
+    def test_the_hook_is_not_called_for_a_text_that_fits(self) -> None:
+        def fail(head: str, tail: str) -> str:
+            raise AssertionError("a text that fits has no head to close")
+
+        assert smart_truncate("short text", 100, close_head=fail) == "short text"

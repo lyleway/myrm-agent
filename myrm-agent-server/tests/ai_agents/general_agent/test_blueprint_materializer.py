@@ -169,6 +169,15 @@ class TestMaterializeJitConfigs:
 
         assert result["helper"].max_children_per_agent == DEFAULT_MAX_CHILDREN_PER_AGENT
 
+    def test_a_blueprint_keeps_both_its_child_limit_and_its_vault_threshold(self):
+        """Each optional field is applied on top of the config the other one was applied to, so neither is lost."""
+        result = materialize_jit_configs(
+            {"helper": {"display_name": "@Helper", "max_children_per_agent": 3, "auto_vault_threshold": 500}}
+        )
+
+        config = result["helper"]
+        assert (config.max_children_per_agent, config.auto_vault_threshold) == (3, 500)
+
     def test_orchestrator_role_never_has_zero_spawn_depth(self):
         raw_configs = {
             "coordinator": {

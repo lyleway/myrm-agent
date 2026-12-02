@@ -16,6 +16,8 @@
 - agent.context_management.strategies.filters.base::ContentType, FilterContext, detect_content_type (POS: 内容类型检测)
 - agent.context_management.strategies.filters.structural_filter::StructuralFilter (POS: JSON XML YAML 日志结构概要)
 - .constants::BASH_OUTPUT_MAX_CHARS (POS: 字符阈值，与格式层硬截断对齐)
+- core.security.redact::close_open_key (POS: 预览若停在私钥正文里，在后接内容之前收口该私钥)
+- utils.truncation_window::truncation_window (POS: 预览所展示的源文本头部，footer 据此换算读回行号)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
 
 [OUTPUT]
@@ -51,7 +53,9 @@ from myrm_agent_harness.agent.context_management.strategies.filters.structural_f
 from myrm_agent_harness.agent.meta_tools.bash._compression.constants import (
     BASH_OUTPUT_MAX_CHARS,
 )
+from myrm_agent_harness.core.security.redact import close_open_key
 from myrm_agent_harness.utils.text_utils import get_token_count, smart_truncate
+from myrm_agent_harness.utils.truncation_window import truncation_window
 
 if TYPE_CHECKING:
     from myrm_agent_harness.agent.context_management.infra.evicted import (
@@ -128,7 +132,9 @@ async def maybe_evict_large_output(content: str, executor: CodeExecutor | None =
             result = await _structural_filter.filter(
                 FilterContext(content=content, file_path="", content_type=content_type)
             )
-            preview = (
+            # The outline quotes the first lines of the output, so it can stop inside a private key; the footer that
+            # follows must not be masked as the rest of that key.
+            preview = close_open_key(
                 f"[LARGE OUTPUT TRUNCATED ({result.total_lines} lines, ~{result.estimated_tokens} tokens)]\n\n"
                 f"{result.summary}\n\n"
                 f"{result.structure_overview}\n"
@@ -138,7 +144,7 @@ async def maybe_evict_large_output(content: str, executor: CodeExecutor | None =
             footer_head: str | None = None
         else:
             preview = _create_smart_preview(content)
-            footer_head = _footer_head_part(preview)
+            footer_head = _omitted_head(content)
 
         if file_path:
             preview += build_delivery_footer(
@@ -170,7 +176,7 @@ async def maybe_evict_large_output(content: str, executor: CodeExecutor | None =
         if file_path:
             fallback += build_delivery_footer(
                 evicted_basename=os.path.basename(file_path),
-                head_text=_footer_head_part(fallback),
+                head_text=_omitted_head(content),
                 rel_path=file_path,
                 storage_truncated=(persist_stats.storage_truncated if persist_stats else False),
                 original_chars=(persist_stats.original_chars if persist_stats else None),
@@ -211,29 +217,29 @@ async def _save_to_file(executor: CodeExecutor, content: str) -> tuple[str | Non
 
 
 def _create_smart_preview(content: str) -> str:
-    """使用 smart_truncate 创建智能预览，自动检测尾部诊断信息"""
+    """使用 smart_truncate 创建智能预览，自动检测尾部诊断信息
+
+    预览之后还会经过格式化层的脱敏；被切断的私钥若不在预览头部收口，脱敏会把该私钥之后的
+    省略提示、尾部、读回脚注与退出码一并当作密钥正文遮掉，所以头部由 close_open_key 收口。
+    """
     lines = content.splitlines()
     total_lines = len(lines)
     estimated_tokens = get_token_count(content)
 
-    truncated = smart_truncate(content, _PREVIEW_MAX_CHARS)
+    truncated = smart_truncate(content, _PREVIEW_MAX_CHARS, close_head=close_open_key)
     return f"[LARGE OUTPUT TRUNCATED ({total_lines} lines, ~{estimated_tokens} tokens)]\n\n{truncated}"
 
 
-def _footer_head_part(preview: str) -> str | None:
-    """Extract the previewed source head from a smart-truncate preview.
+def _omitted_head(content: str) -> str | None:
+    """The source text a smart preview shows before its omission marker.
 
-    Returns ``None`` when the preview has no truncation marker (nothing was
-    omitted), so ``build_delivery_footer`` falls back to a plain read.
-    The preview banner line (e.g. ``[LARGE OUTPUT TRUNCATED (N lines...)]``)
-    is a formatting artifact, not source content, so it is stripped to keep
-    footer line numbers aligned with the evicted file.
+    Returns ``None`` when the preview omits nothing, so ``build_delivery_footer`` falls back to a plain read.
+    The footer maps this head to the first omitted line of the evicted file, so it comes from the source: the shown
+    head can differ from it in line count (the banner, a private key that ``close_open_key`` ended), and a footer
+    derived from the shown head would point at the wrong line.
     """
-    if "[Truncated:" not in preview:
-        return None
-    head_text = preview.split("\n\n[Truncated:")[0]
-    _, _, head = head_text.partition("\n")
-    return head.lstrip("\n")
+    window = truncation_window(content, _PREVIEW_MAX_CHARS)
+    return None if window is None else content[: window.head_end]
 
 
 def _get_session_id() -> str | None:

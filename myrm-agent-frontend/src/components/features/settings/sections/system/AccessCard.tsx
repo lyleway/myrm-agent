@@ -37,12 +37,12 @@ function resolveWebuiPort(config: SystemConfig): number {
 
 export const AccessCard = memo<{
   config: SystemConfig;
-  localIP: string;
   ingressSnapshot: ReturnType<typeof useIngressRequirement>;
-}>(({ config, localIP, ingressSnapshot }) => {
+}>(({ config, ingressSnapshot }) => {
   const t = useTranslations('settings.system');
   const [copied, setCopied] = useState<string | null>(null);
-  const [lanNetworkUrl, setLanNetworkUrl] = useState('');
+  // The server names the address: it is the one that also builds the pairing links and the startup banner.
+  const [lanUrl, setLanUrl] = useState('');
 
   const accessEnabled = config.enableWebUIMode || (!isTauriRuntime() && isLocalMode());
   const webuiPort = resolveWebuiPort(config);
@@ -57,7 +57,7 @@ export const AccessCard = memo<{
     let cancelled = false;
     void systemService.getLocalNetwork(webuiPort).then((data) => {
       if (!cancelled && data.url) {
-        setLanNetworkUrl(data.url);
+        setLanUrl(data.url);
       }
     });
     return () => {
@@ -66,7 +66,6 @@ export const AccessCard = memo<{
   }, [showLocalIngress, webuiPort]);
 
   const localUrl = `http://localhost:${webuiPort}`;
-  const remoteUrl = localIP ? `http://${localIP}:${webuiPort}` : lanNetworkUrl;
 
   const handleCopy = (text: string, type: string) => {
     writeToClipboard(text);
@@ -79,11 +78,7 @@ export const AccessCard = memo<{
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
-  const lanQrSrc = remoteUrl
-    ? localIP
-      ? `/webui/qrcode.png?host=${localIP}&port=${webuiPort}`
-      : `/webui/qrcode.png?url=${encodeURIComponent(remoteUrl)}`
-    : '';
+  const lanQrSrc = lanUrl ? `/webui/qrcode.png?url=${encodeURIComponent(lanUrl)}` : '';
 
   if (!accessEnabled) {
     return (
@@ -153,15 +148,15 @@ export const AccessCard = memo<{
             </span>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">{t('access.lan.description')}</p>
-          {remoteUrl ? (
+          {lanUrl ? (
             <>
               <div className="flex items-center gap-2">
                 <code className="flex-1 min-w-0 px-3 py-2 bg-muted/50 dark:bg-black/20 rounded-lg text-xs font-mono text-emerald-700 dark:text-emerald-400 break-all">
-                  {remoteUrl}
+                  {lanUrl}
                 </code>
                 <button
                   type="button"
-                  onClick={() => handleOpen(remoteUrl)}
+                  onClick={() => handleOpen(lanUrl)}
                   className="p-2 hover:bg-muted dark:hover:bg-white/5 rounded-lg transition-colors shrink-0"
                   title={t('access.open')}
                 >
@@ -169,7 +164,7 @@ export const AccessCard = memo<{
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleCopy(remoteUrl, 'lan')}
+                  onClick={() => handleCopy(lanUrl, 'lan')}
                   className="p-2 hover:bg-muted dark:hover:bg-white/5 rounded-lg transition-colors shrink-0"
                   title={t('access.copy')}
                 >

@@ -100,3 +100,7 @@ POOLED 回合在 `stream_pipeline` 里持有该 scope 的 `guard_turn`，回合�
 - 每 turn 刷新：privacy_enabled 等 10 个隐私字段 + enable_plan_confirm（stream_pipeline 每 turn 重应用）
 - 全局静态：event_log_backend、tail_budget_ratio
 - 前端已发送但 converter 未接入（死字段）：pre_compact_enabled / pre_compact_budget_tokens
+
+### 新增指纹入参前
+
+给 `compute_execution_fingerprint` 加参数、或新增一个由调用方传入指纹的量之前，先在全仓搜它的替身（`monkeypatch.setattr`、`patch`、`lambda`），并跑整个 `tests/services/agent/`，不要只跑点名的文件：曾有一个窄签名的 lambda 替身（`tests/services/agent/stream_session/test_turn_knowledge_pack_flow.py`）被漏掉，CI 的 `Server unit tests` 因此变红。指纹的调用点由 `tests/services/agent/execution_cache/test_fingerprint_call_sites_follow_stdio_secrets.py` 解析 `app/` 钉住，新增调用点要传 `read_stdio_secrets_digest` 的结果。

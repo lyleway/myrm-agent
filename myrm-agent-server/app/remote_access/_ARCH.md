@@ -25,7 +25,7 @@
 | `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
 | `pairing.py` | 核心 | HMAC 签名 token；`mobile_hub_list`（Hub 列表）、`mobile_hub`（scoped 控制）、`browser_takeover`（takeover 最小权限）；改密时 `rotate_pairing_key` | ✅ |
-| `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`） | ✅ |
+| `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`：中继 > 隧道 > Ingress > 前端对局域网开放时的本机局域网地址） | ✅ |
 | `e2ee/` | 子包 | Mobile remote E2EE（Noise NK 握手 + 计数器帧 + 重放窗口）：crypto / noise / frames / keystore / session / sealed_response（见 `e2ee/_ARCH.md`） | ✅ |
 | `relay/` | 子包 | 自托管中继的桌面一端：桌面主动拨出 WebSocket 到用户自己的中继，手机经它访问移动控制面；只放行移动面且 API 必须是 E2EE 密文（见 `relay/_ARCH.md`） | ✅ |
 | `tunnel_manager.py` | 核心 | cloudflared quick tunnel 子进程 + 5s watchdog + shutdown hook | ✅ |

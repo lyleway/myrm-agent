@@ -112,6 +112,25 @@ export const splitTextWithAtLinks = (text: string): Array<{ type: 'text' | 'link
   return parts;
 };
 
+/**
+ * Whether only this machine can open the host: `localhost` (and any `*.localhost`), the whole 127.0.0.0/8 block, the
+ * IPv6 loopback `::1` and the unspecified address `0.0.0.0`. A browser normalizes `127.1` and the like to four
+ * dotted parts, so only that form is recognized; IPv6 brackets are ignored.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '::1' || host === '0.0.0.0') {
+    return true;
+  }
+  const parts = host.split('.');
+  return (
+    parts.length === 4 && parts[0] === '127' && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
+  );
+}
+
 /** Trim and strip trailing slashes from a Public Ingress base URL. */
 export function normalizePublicIngressBaseUrl(raw: string): string {
   const trimmed = raw.trim();

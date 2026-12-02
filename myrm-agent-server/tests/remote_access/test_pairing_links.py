@@ -15,12 +15,26 @@ from app.remote_access.relay.config import RelaySettings
 
 _PUBLIC = "https://abc.trycloudflare.com"
 _RELAY = "https://relay.example.com"
+_LAN = "http://10.1.2.3:3000"
 _DEVICE = "d" * 22
 
 
 @pytest.fixture(autouse=True)
 def _state_dir(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
+
+
+@pytest.fixture(autouse=True)
+def _no_lan(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whether this machine's frontend answers on the network must not decide these tests."""
+    _lan(monkeypatch, "")
+
+
+def _lan(monkeypatch: pytest.MonkeyPatch, base: str) -> None:
+    async def _resolve() -> str:
+        return base
+
+    monkeypatch.setattr("app.core.infra.ingress.resolve_lan_link_base", _resolve)
 
 
 def _serve_from(monkeypatch: pytest.MonkeyPatch, base: str) -> None:
@@ -91,3 +105,18 @@ async def test_there_is_no_url_without_any_address(monkeypatch: pytest.MonkeyPat
     _serve_from(monkeypatch, "")
 
     assert await mobile_url_for_path("/mobile") is None
+
+
+async def test_the_url_is_built_on_the_lan_address_when_nothing_public_exists(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A phone on the same Wi-Fi opens the desktop's own address: no relay or tunnel is needed."""
+    _serve_from(monkeypatch, "")
+    _lan(monkeypatch, _LAN)
+
+    assert await mobile_url_for_path("/mobile/status/chat-1#x=1") == f"{_LAN}/mobile/status/chat-1#x=1"
+
+
+async def test_the_lan_address_never_outranks_the_public_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve_from(monkeypatch, _PUBLIC)
+    _lan(monkeypatch, _LAN)
+
+    assert await mobile_url_for_path("/mobile") == f"{_PUBLIC}/mobile"
