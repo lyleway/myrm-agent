@@ -7,6 +7,7 @@ closes) sends the SIGKILL at once, so a stopped run never leaves an agent behind
 
 [INPUT]
 - psutil (POS: lists the processes a stopped agent started, including those that left its process group)
+- toolkits.acp.runtime.process_session::session_left_by, start_stamp_of (POS: What an agent's session still holds after the agent itself has exited)
 - toolkits.acp.runtime.windows_launch::resolve_launch, LaunchRefusedError (POS: The one step between a configured command and CreateProcess: where a bare command name is found on Windows, and what a batch file does to its arguments)
 - toolkits.acp.types::AcpError, AcpErrorCode (POS: ACP runtime type definitions layer. Provides all ACP-related core abstractions and data structures, serving as the foundation for the entire ACP module.)
 - utils.os_compat::IS_WIN, get_process_group_kwargs, kill_process_group (POS: Unified abstractions for POSIX/Windows differences (file locks, process groups))
@@ -24,7 +25,9 @@ The command is resolved to the file Windows runs before it is spawned, so ``gemi
 Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
 starts each MCP server in a group of its own, which a group signal does not reach). An agent whose input ends and that
 leaves by itself is not stopped, but what it started is listed when its input ends and what it left running is ended
-when the process is closed.
+when the process is closed. An agent that leaves by itself without its input ending (a crash, the end of a one-shot
+turn) is closed the same way: what its session still holds is ended (POSIX only: Windows names no session after a pid),
+which is every process it started, in whatever group, except one that started a session of its own.
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
 stream-json input is read only after its start hooks have run), and a prompt of several MB, an image, waits in the
 pipe until then. A run that waited for the write could neither stream nor be stopped in the meantime.
@@ -42,6 +45,7 @@ from contextlib import asynccontextmanager
 
 import psutil
 
+from myrm_agent_harness.toolkits.acp.runtime.process_session import session_left_by, start_stamp_of
 from myrm_agent_harness.toolkits.acp.runtime.windows_launch import LaunchRefusedError, resolve_launch
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode
 from myrm_agent_harness.utils.os_compat import IS_WIN, get_process_group_kwargs, kill_process_group
@@ -137,6 +141,7 @@ class ManagedProcess:
         self._prompt_writer: asyncio.Task[None] | None = None
         # What the agent had started when its input ended: it re-parents to init when the agent leaves by itself.
         self._strays: list[psutil.Process] = []
+        self._stamp = start_stamp_of(process.pid)
 
     @property
     def returncode(self) -> int | None:
@@ -262,6 +267,10 @@ class ManagedProcess:
         try:
             if self._process.returncode is None:
                 await self.terminate()
+            else:
+                # An agent that left by itself (a crash, the end of a one-shot turn) leaves what it started in its session.
+                left = session_left_by(self._process.pid, self._stamp)
+                self._strays.extend(member for member in left if member not in self._strays)
             await self._end_strays()
         finally:
             self._stderr_task.cancel()

@@ -6,11 +6,11 @@ import json
 import os
 import shutil
 import uuid
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.api.agent.conftest import _build_mock_user_configs
 from tests.api.agent.test_capability_gap_integration import _collect_agent_stream
 from tests.api.agent.utils import check_e2e_errors, get_model_selection
 
@@ -68,13 +68,15 @@ def test_live_agent_stream_pong_reply_ok(client: TestClient) -> None:
 @pytest.mark.skipif(shutil.which("claude") is None, reason="claude CLI not on PATH")
 def test_live_direct_delegate_pong_via_force_delegate(
     client: TestClient,
-    mock_load_user_configs,
+    mock_load_user_configs: AsyncMock,
 ) -> None:
     """Direct delegate via force_external_agent uses UserConfig agent name (claude-code).
 
     Requires a locally authenticated external CLI (claude code login or
     ANTHROPIC_API_KEY); unauthenticated or credential-broken environments are
-    probed and skipped rather than failing on a live 401.
+    probed and skipped rather than failing on a live 401. It runs with the real
+    HOME, which holds the login, so both Claude runs pass ``--no-session-persistence``:
+    without it each leaves a session transcript in the maintainer's own history.
     """
     claude_path = shutil.which("claude")
     assert claude_path is not None
@@ -97,7 +99,14 @@ def test_live_direct_delegate_pong_via_force_delegate(
         # 做一次轻量 probe：能返回文本才算可用，否则跳过而非红失败。
         try:
             probe = _sp.run(
-                [claude_path, "-p", "reply with the single word PONG", "--output-format", "text"],
+                [
+                    claude_path,
+                    "-p",
+                    "reply with the single word PONG",
+                    "--output-format",
+                    "text",
+                    "--no-session-persistence",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=60,
@@ -110,19 +119,18 @@ def test_live_direct_delegate_pong_via_force_delegate(
                 "claude CLI credentials broken (auth status loggedIn but live call fails); "
                 f"rc={probe.returncode if probe else 'n/a'} stderr={stderr_tail!r}"
             )
-    configs = _build_mock_user_configs()
+    configs = mock_load_user_configs.return_value
     configs.external_agents_dict = {
         "agents": [
             {
                 "name": "claude-code",
                 "type": "cli",
                 "command": claude_path,
-                "args": ["--output-format", "stream-json", "-p", "--verbose"],
+                "args": ["--output-format", "stream-json", "-p", "--verbose", "--no-session-persistence"],
                 "enabled": True,
             }
         ]
     }
-    mock_load_user_configs.return_value = configs
 
     chat_id = f"test_live_delegate_{uuid.uuid4().hex[:8]}"
     payload: dict[str, object] = {

@@ -11,8 +11,10 @@ import base64
 import json
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
+import psutil
 import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
@@ -239,6 +241,58 @@ async def test_an_mcp_server_of_the_host_that_never_answers_ends_the_turn_naming
     assert failure.retryable is False
     assert api.requests == []
     assert await pid_gone(int(marker.read_text()))
+
+
+async def test_the_mcp_servers_of_a_codex_that_died_on_its_own_are_ended_with_the_close(
+    tmp_path: Path, workspace: Path
+) -> None:
+    """A Codex that is killed (a crash, the out-of-memory killer) leaves the servers it started, each in a group of its own."""
+    marker = tmp_path / "mcp.pid"
+    silent = StdioMcpServer(name="slow", command="/bin/sh", args=["-c", f"echo $$ > {marker}; exec sleep 600"])
+    server = 0
+    async with FakeResponsesApi() as api:
+        pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[silent])
+        turn = asyncio.create_task(run_turn(pool, workspace))
+        try:
+            async with asyncio.timeout(20):
+                while not marker.exists() or not marker.read_text().strip():  # Codex has started it and waits for it
+                    await asyncio.sleep(0.05)
+            server = int(marker.read_text())
+            codex = psutil.Process(server).parent()
+            assert codex is not None
+            codex.kill()
+            events = await asyncio.wait_for(turn, MCP_STARTUP_SECONDS + 8)
+            assert errors_of(events)  # the turn ended with the failure of a server that is gone
+
+            await pool.close_all()
+            assert await pid_gone(server)
+        finally:
+            await pool.close_all()
+            if server:
+                with suppress(psutil.Error):
+                    psutil.Process(server).kill()
+
+
+async def test_the_mcp_servers_of_a_codex_that_is_released_are_gone_with_it(tmp_path: Path, workspace: Path) -> None:
+    """Releasing the idle server closes its input; what it started must be gone, whoever ends it."""
+    call = ToolCall("ping", {"text": "hi"}, namespace="mcp__echo")
+    async with FakeResponsesApi(calls=[call]) as api:
+        pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[echo_mcp_server()])
+        try:
+            assert ended_cleanly(await run_turn(pool, workspace))
+            servers = [
+                process.pid
+                for process in psutil.Process().children(recursive=True)
+                if "_echo_mcp_server.py" in " ".join(process.cmdline())
+            ]
+            assert servers
+
+            await pool.release_resident()
+
+            for server in servers:
+                assert await pid_gone(server)
+        finally:
+            await pool.close_all()
 
 
 async def test_an_api_key_logs_in_through_the_server_and_leaves_the_users_own_login_alone(

@@ -115,6 +115,8 @@ def _start_warmup(app: FastAPI) -> None:
         _spawn(startup_tasks._seed_trunk_templates()),
         # A chat deleted while its git worktrees could not be saved or removed leaves them for this sweep.
         _spawn(startup_tasks._sweep_session_worktrees()),
+        # An agent whose server was killed runs on with nobody to stop it; the marker it was started with finds it.
+        _spawn(startup_tasks._reap_orphaned_agents()),
         # Registering server-layer tools imports the full agent tool chain; the first agent turn awaits the same
         # idempotent bootstrap.
         _spawn(startup_tasks._preload_agent_tool_layers()),

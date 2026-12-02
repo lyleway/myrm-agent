@@ -10,6 +10,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.context_brief import BriefTurn
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime._base import BaseRuntime, build_safe_env, truncate_response
+from myrm_agent_harness.toolkits.acp.runtime.orphans import HOST_ENV, host_marker
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
     AcpErrorCode,
@@ -61,6 +62,7 @@ class TestBuildSafeEnv:
             "HOME": "/home/user",
             "LANG": "en_US.UTF-8",
             "HTTPS_PROXY": "http://proxy:3128",
+            HOST_ENV: host_marker(),
         }
 
     def test_keeps_the_login_home_of_its_own_cli_only(self) -> None:
@@ -79,11 +81,11 @@ class TestBuildSafeEnv:
     def test_config_env_adds_what_a_backend_needs_beyond_the_core(self) -> None:
         cfg = RuntimeConfig(backend_type="cli", command="claude", env={"JAVA_HOME": "/opt/java"})
         env = build_safe_env(cfg, {"PATH": "/usr/bin", "JAVA_HOME": "/host/java"})
-        assert env == {"PATH": "/usr/bin", "JAVA_HOME": "/opt/java"}
+        assert env == {"PATH": "/usr/bin", "JAVA_HOME": "/opt/java", HOST_ENV: host_marker()}
 
-    def test_an_empty_base_is_an_empty_environment(self) -> None:
+    def test_an_empty_base_leaves_only_the_host_marker(self) -> None:
         env = build_safe_env(RuntimeConfig(backend_type="cli", command="claude"), {})
-        assert env == {}
+        assert env == {HOST_ENV: host_marker()}
 
     def test_applies_config_env_after_strip(self) -> None:
         # api_key mode lets the host inject the provider key this backend bills against;
@@ -111,7 +113,7 @@ class TestBuildSafeEnv:
     ) -> None:
         monkeypatch.setenv("MYRM_TLS_STRICT", "0")
         env = build_safe_env(RuntimeConfig(backend_type="cli", command="gemini"), {"PATH": "/usr/bin"})
-        assert env == {"PATH": "/usr/bin", "NODE_USE_SYSTEM_CA": "1"}
+        assert env == {"PATH": "/usr/bin", "NODE_USE_SYSTEM_CA": "1", HOST_ENV: host_marker()}
 
     def test_the_backends_own_value_for_it_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MYRM_TLS_STRICT", "0")
