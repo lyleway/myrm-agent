@@ -176,7 +176,7 @@ async def test_custom_agent_factory_build_prepares_mcp_runtime_configs(monkeypat
         max_iterations=8,
         memory_policy=None,
         metadata={
-            "engine_params": {"mcp_surface_mode": "catalog_invoke"},
+            "engine_params": {"timeout_seconds": 120},
             "openapi_services": [{"name": "svc-a", "enabled": True}],
         },
     )
@@ -228,8 +228,7 @@ async def test_custom_agent_factory_build_prepares_mcp_runtime_configs(monkeypat
     assert captured_spec
     spec = captured_spec[0]
     assert spec.mcp_servers == prepared_mcp
-    assert spec.mcp_surface_mode == "auto"
-    assert spec.engine_params == {"mcp_surface_mode": "auto"}
+    assert spec.engine_params == {"timeout_seconds": 120}
     assert spec.openapi_services == [{"name": "svc-a", "enabled": True}]
 
 
@@ -327,7 +326,7 @@ async def test_custom_agent_factory_build_resolves_model_from_config(monkeypatch
     )
     monkeypatch.setattr(
         "app.core.channel_bridge.model_resolver.resolve_model_config",
-        lambda providers_dict, **kwargs: SimpleNamespace(api_keys=None),
+        lambda providers_dict, **kwargs: SimpleNamespace(api_keys=None, max_context_tokens=None),
     )
     monkeypatch.setattr(
         "myrm_agent_harness.toolkits.llms.llm_manager.get_llm_from_config",

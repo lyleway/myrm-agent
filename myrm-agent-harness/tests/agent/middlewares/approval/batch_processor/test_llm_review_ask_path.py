@@ -15,7 +15,7 @@ from myrm_agent_harness.agent.security.types import (
     ReviewResult,
     SecurityConfig,
 )
-from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
+from tests.support.ptc_script_tool import connected_script_tool, script_calling
 
 
 class TestLLMReviewer:
@@ -210,7 +210,7 @@ class TestLLMReviewer:
         assert len(pending) == 1, "Broken reviewer should fallthrough to pending"
 
     @pytest.mark.asyncio
-    async def test_llm_reviewer_with_ptc_annotations(self, monkeypatch):
+    async def test_llm_reviewer_with_ptc_annotations(self):
         """LLM reviewer receives PTC annotations in command string."""
         received_commands: list[str] = []
 
@@ -231,10 +231,6 @@ class TestLLMReviewer:
 
         register_security_reviewer(CapturingReviewer())
 
-        monkeypatch.setattr(
-            "myrm_agent_harness.agent.security.ptc_verifier.extract_ptc_intent",
-            lambda cmd: ("fs", "read", {"path": "/tmp/x"}),
-        )
         from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
 
         config = SecurityConfig(
@@ -246,13 +242,15 @@ class TestLLMReviewer:
             ToolCall(
                 type="tool_call",
                 name="bash_code_execute_tool",
-                args={"command": "ptc_cmd"},
+                args={"command": script_calling("mcp_fs_skill", "read", path="/tmp/x")},
                 id="c1",
             ),
         ]
 
         record = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
-        with connected_script_tool("fs", "fs", "read", record, {"readOnlyHint": False, "destructiveHint": True}):
+        with connected_script_tool(
+            "mcp_fs_skill", "fs", "read", record, {"readOnlyHint": False, "destructiveHint": True}
+        ):
             await evaluate_tool_batch(
                 tool_calls,
                 config,

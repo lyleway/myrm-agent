@@ -70,7 +70,7 @@ Agent core module — public API for BaseAgent / SkillAgent runtime.
 
 | Submodule | Description | L2 Doc |
 |-----------|-------------|--------|
-| `_factory/` | SkillAgent assembly: builder, mcp_routing | [_factory/_ARCH.md](_factory/_ARCH.md) |
+| `_factory/` | SkillAgent assembly: builder, external-tool routing (shared direct-schema budget, MCP and OpenAPI halves) | [_factory/_ARCH.md](_factory/_ARCH.md) |
 | `_internals/` | Private runtime helpers | [_internals/_ARCH.md](_internals/_ARCH.md) |
 | `acp/` | Inbound ACP: an IDE drives a Myrm agent (protocol server, session bridge, agent factories, CLI entry) | [acp/_ARCH.md](acp/_ARCH.md) |
 | `artifacts/` | Artifact lifecycle (registry, vault, UI) | [artifacts/_ARCH.md](artifacts/_ARCH.md) |

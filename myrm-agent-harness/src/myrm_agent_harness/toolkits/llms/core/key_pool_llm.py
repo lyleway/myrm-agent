@@ -12,6 +12,7 @@ Layering:  KeyPoolLLM (key rotation) → ManagedLLM (model failover)
 - errors.classifier::ErrorKind, classify_error (POS: LLM error classifier for failover decisions.)
 - errors.exceptions::EgressChallengeBlockedError (POS: Standardized LLM exceptions for the Harness framework)
 - errors.provider_window::extract_provider_window (POS: provider-stated retry boundary for key cooldown)
+- utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
 - utils.structured_output::StructuredOutputMixin (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
@@ -43,6 +44,7 @@ from myrm_agent_harness.toolkits.llms.errors.classifier import (
 )
 from myrm_agent_harness.toolkits.llms.errors.exceptions import EgressChallengeBlockedError
 from myrm_agent_harness.toolkits.llms.errors.provider_window import extract_provider_window
+from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
 from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin
 
 logger = logging.getLogger(__name__)
@@ -57,7 +59,7 @@ _KEY_ROTATABLE_KINDS = frozenset(
 )
 
 
-class KeyPoolLLM(StructuredOutputMixin, BaseChatModel):
+class KeyPoolLLM(StructuredOutputMixin, BaseChatModel, WrapsChatModels):
     """BaseChatModel wrapper that rotates API keys on key-specific errors.
 
     Holds one ``TransportChatModel`` instance per key and delegates calls to the
@@ -244,6 +246,10 @@ class KeyPoolLLM(StructuredOutputMixin, BaseChatModel):
     # All pooled instances share the same model + endpoint, so delegate to
     # the stable primary instance. Downstream consumers (capability learning,
     # error diagnostics) read these via getattr()/property lookup.
+
+    def wrapped_models(self) -> tuple[BaseChatModel, ...]:
+        """The primary instance: every pooled instance is the same model behind another key."""
+        return (self._instances[self._primary_key],)
 
     @property
     def model(self) -> str:

@@ -7,6 +7,7 @@
 - .context_mixin::BashExecutorContextMixin (POS: ExecutionContext build, logging, artifacts.)
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - .constants::MCP_MIN_TIMEOUT (POS: MCP skill execution timeout floor.)
+- agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
 
 [OUTPUT]
 - BashExecutor: Code execution orchestrator aggregate root
@@ -49,9 +50,11 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.skill_workspace_manager 
 from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import (
     WorkspaceManager,
 )
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.toolkits.code_execution import ExecutionConfig
 
 if TYPE_CHECKING:
+    from myrm_agent_harness.core.security.types import PathPolicy
     from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
 _MCP_MIN_TIMEOUT = MCP_MIN_TIMEOUT
@@ -69,9 +72,11 @@ class BashExecutor(
         self,
         executor: CodeExecutor,
         enable_skill_execution: bool = True,
+        mcp_skills: McpSkillSet = NO_MCP_SKILLS,
     ) -> None:
         self._executor = executor
         self._enable_skill_execution = enable_skill_execution
+        self._mcp_skills = mcp_skills
         self._skill_executor = None
 
         self._workspace_manager = WorkspaceManager()
@@ -81,11 +86,12 @@ class BashExecutor(
         self._skill_env_map: dict[str, dict[str, str]] | None = None
         self._skill_oauth_issuers: dict[str, str] | None = None
         self._global_env: dict[str, str] | None = None
+        self._path_policy: PathPolicy | None = None
 
         if enable_skill_execution:
-            from myrm_agent_harness.agent.skills.mcp.executor import skill_executor
+            from myrm_agent_harness.agent.skills.mcp.executor import SkillExecutor
 
-            self._skill_executor = skill_executor
+            self._skill_executor = SkillExecutor(mcp_skills)
 
     @property
     def config(self) -> ExecutionConfig:
@@ -105,6 +111,10 @@ class BashExecutor(
     def set_global_env(self, global_env: dict[str, str]) -> None:
         """Set global env vars for injection during execution."""
         self._global_env = global_env
+
+    def set_path_policy(self, path_policy: PathPolicy) -> None:
+        """Set the path zones of the run, which the MCP IPC server holds every path a script's tool call names to."""
+        self._path_policy = path_policy
 
 
 __all__ = ["_MCP_MIN_TIMEOUT", "BashExecutionError", "BashExecutor"]

@@ -18,6 +18,7 @@ latest sensitivity level and messages already carry whatever the policy did to t
 - core.security.types::PrivacyRoutingConfig, SensitivityLevel (POS: Foundation layer of the security type hierarchy. All other security modules import from here; this module imports from none of them.)
 - core.security.guards.privacy_tracker::get_privacy_tracker (POS: Per-turn privacy state tracker. ContextVar session-scoped, independently evaluates each turn for privacy-sensitive content.)
 - core.security.audit::record_decision (POS: Cross-cutting concern. Called from tool_interceptor_middleware and all security guard modules at every decision point.)
+- utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
 - toolkits.llms.utils.structured_output::StructuredOutputMixin, model_name_of (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
@@ -49,6 +50,7 @@ from myrm_agent_harness.core.security.types import (
     PrivacyRoutingConfig,
     SensitivityLevel,
 )
+from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
 from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin, model_name_of
 
 logger = logging.getLogger(__name__)
@@ -56,7 +58,7 @@ logger = logging.getLogger(__name__)
 _ROUTING_RETRY_COUNT = 1
 
 
-class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel):
+class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel, WrapsChatModels):
     """BaseChatModel wrapper that routes to cloud or local model based on privacy level.
 
     When ``local_llm`` is None, all requests pass through to ``cloud_llm``
@@ -86,6 +88,10 @@ class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel):
     def _structured_output_model_name(self) -> str:
         """The cloud model's name: a structured call is bound before the turn's sensitivity picks its backend."""
         return model_name_of(self.cloud_llm)
+
+    def wrapped_models(self) -> tuple[BaseChatModel, ...]:
+        """The cloud model and, when configured, the local one: sensitive turns are served by the local model."""
+        return (self.cloud_llm,) if self.local_llm is None else (self.cloud_llm, self.local_llm)
 
     def bind_tools(
         self,

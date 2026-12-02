@@ -10,6 +10,7 @@ so the merged schema is self-contained for LLM consumption.
 
 [OUTPUT]
 - extract_endpoint_params: (param_schema, path_keys, query_keys) for one operation
+- lookup_ref_target: the schema node a local ``#/...`` pointer names
 
 [POS]
 OpenAPI Bridge parameter extraction. Pure spec-declaration → JSON Schema
@@ -17,6 +18,8 @@ conversion shared by spec_parser (per-endpoint) and tool generation.
 """
 
 from __future__ import annotations
+
+import json
 
 from myrm_agent_harness.toolkits.mcp.schema.normalize import flatten_json_schema
 
@@ -65,11 +68,7 @@ def extract_endpoint_params(
             path_keys.add(name)
         elif location == "query":
             query_keys.add(name)
-        schema = param.get("schema")
-        if not isinstance(schema, dict):
-            schema = {"type": str(param.get("type", "string"))}
-        schema = _resolve_schema_refs(schema, components, definitions)
-        properties[name] = schema
+        properties[name] = _parameter_schema(param, components, definitions)
         if param.get("required") is True:
             required.append(name)
 
@@ -109,6 +108,79 @@ def extract_endpoint_params(
     if required:
         schema["required"] = required
     return schema, path_keys, query_keys
+
+
+_SWAGGER2_SCHEMA_KEYS = (
+    "type",
+    "format",
+    "items",
+    "enum",
+    "default",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "minLength",
+    "maxLength",
+    "pattern",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+    "multipleOf",
+)
+"""The JSON Schema keywords a Swagger 2.0 parameter declares on the parameter itself, outside any ``schema``."""
+
+_MAX_EXAMPLES = 3
+_EXAMPLE_MAX_CHARS = 200
+"""A parameter shows at most this many examples, each at most this long: they ride on every tool schema a model reads."""
+
+
+def _parameter_schema(
+    param: dict[str, object],
+    components: dict[str, object] | None,
+    definitions: dict[str, object] | None,
+) -> dict[str, object]:
+    """The JSON Schema of one parameter, carrying what the parameter says about itself.
+
+    OpenAPI 3.x puts the type under ``schema`` but the description and examples on the parameter; Swagger 2.0 puts
+    the type, ``format``, ``enum``, ``items`` and bounds on the parameter itself. Both are folded into one schema
+    so none of them is lost between the spec and the model.
+    """
+    declared = param.get("schema")
+    if isinstance(declared, dict):
+        schema = dict(declared)
+    else:
+        schema = {key: param[key] for key in _SWAGGER2_SCHEMA_KEYS if key in param}
+        schema.setdefault("type", "string")
+    if param.get("x-nullable") is True:
+        schema["nullable"] = True
+    description = param.get("description")
+    if isinstance(description, str) and description.strip() and "description" not in schema:
+        schema["description"] = description.strip()
+    if "example" not in schema and "examples" not in schema:
+        examples = _parameter_examples(param)
+        if examples:
+            schema["examples"] = examples
+    return _resolve_schema_refs(schema, components, definitions)
+
+
+def _parameter_examples(param: dict[str, object]) -> list[object]:
+    """The short examples a parameter declares: OpenAPI 3.x ``example`` / ``examples`` map, Swagger 2.0 ``x-example``."""
+    candidates: list[object] = []
+    named = param.get("examples")
+    if isinstance(named, dict):
+        candidates.extend(item["value"] for item in named.values() if isinstance(item, dict) and "value" in item)
+    for key in ("example", "x-example"):
+        if key in param:
+            candidates.append(param[key])
+    kept: list[object] = []
+    for value in candidates:
+        if value is None or len(json.dumps(value, ensure_ascii=False, default=str)) > _EXAMPLE_MAX_CHARS:
+            continue
+        kept.append(value)
+        if len(kept) == _MAX_EXAMPLES:
+            break
+    return kept
 
 
 def _pick_json_schema(request_body: dict[str, object]) -> dict[str, object] | None:
@@ -152,7 +224,7 @@ def _resolve_param_ref(
         root["definitions"] = definitions
     if top_parameters is not None:
         root["parameters"] = top_parameters
-    resolved = _lookup_ref_target(ref, root)
+    resolved = lookup_ref_target(ref, root)
     return resolved if isinstance(resolved, dict) else param
 
 
@@ -174,7 +246,7 @@ def _resolve_request_body_ref(
         root["components"] = components
     if definitions is not None:
         root["definitions"] = definitions
-    resolved = _lookup_ref_target(ref, root)
+    resolved = lookup_ref_target(ref, root)
     return resolved if isinstance(resolved, dict) else request_body
 
 
@@ -205,7 +277,7 @@ def _contains_ref(node: object) -> bool:
     return False
 
 
-def _lookup_ref_target(
+def lookup_ref_target(
     ref: str,
     container: dict[str, object],
 ) -> dict[str, object] | None:
@@ -228,4 +300,4 @@ def _lookup_ref_target(
     return node if isinstance(node, dict) else None
 
 
-__all__ = ["extract_endpoint_params"]
+__all__ = ["extract_endpoint_params", "lookup_ref_target"]

@@ -4,7 +4,7 @@
 - myrm_agent_harness.agent.security.command_rules::command_text (POS: Pure helpers of ``engine.py``, of the command-egress check in ``guards/taint_tracker.py`` and of the approval stages that read a command: the engine owns the order of the layers, this module owns which tool inputs carry a command, which field of them the tool runs and what a command line means to a rule, so every judge sees the command the shell will run and no other text.)
 - myrm_agent_harness.agent.middlewares.approval._allow_always::protected_instruction_file_target (POS: The allow-always half of applying an approval decision, kept apart from the decision branches so the guard list that decides what may be remembered reads in one place. The pending-approval annotation reads the same ``protected_instruction_file_target``, so a card hides "Allow Always" exactly when this guard would refuse it.)
 - myrm_agent_harness.core.security.remote_ops_ledger::derive_recovery_hint (POS: Foundation layer in core/security. Zero agent-internal dependencies.)
-- myrm_agent_harness.core.security.spend_governance::compute_action_digest / compute_script_content_hash / extract_script_file_target / is_financial_or_spend_tool / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
+- myrm_agent_harness.core.security.spend_governance::compute_action_digest / compute_script_content_hash / extract_script_file_target / is_irreversible_social_action / parse_spend_amount (POS: Foundational Agent Commerce governance module in core/security/.)
 - myrm_agent_harness.toolkits.code_execution.security.ast_parser::is_destructive_shell_tool_call (POS: Shell execution security: AST semantic parsing and capability boundary gating.)
 - myrm_agent_harness.agent.security.script_operand_verifier::compute_file_content_digest / extract_script_file_operand (POS: Security gate preventing Time-of-Check to Time-of-Use (TOCTOU) attacks on mutable script operands. Protects human-in-the-loop approvals so executing scripts cannot drift after operator review (CVE-2026-32921).)
 - myrm_agent_harness.agent.middlewares.approval.batch_processor._workspace_snapshot::pre_destructive_snapshot_id (POS: A destructive command waits for the user's approval with a rollback point; the decision loop and the YOLO branch both take it through this helper.)
@@ -32,7 +32,6 @@ from myrm_agent_harness.core.security.spend_governance import (
     compute_action_digest,
     compute_script_content_hash,
     extract_script_file_target,
-    is_financial_or_spend_tool,
     is_irreversible_social_action,
     parse_spend_amount,
 )
@@ -85,9 +84,11 @@ def _annotate_batch_risk(ctx: BatchContext, call: CallState) -> None:
 
 def _annotate_spend_or_social(call: CallState) -> None:
     tool_name, tool_input = call.tool_name, call.tool_input
-    if is_financial_or_spend_tool(tool_name, tool_input):
+    if call.spends:
         extra_ctx = call.context()
-        amt, cur = parse_spend_amount(tool_input)
+        # A script pays through one of its calls: the card shows the amount that call names.
+        paid = call.script.spend_arguments if call.script is not None and call.script.spends else tool_input
+        amt, cur = parse_spend_amount(paid)
         extra_ctx["is_spend"] = True
         extra_ctx["spend_amount"] = amt
         extra_ctx["spend_currency"] = cur

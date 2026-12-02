@@ -8,25 +8,20 @@ from myrm_agent_harness.agent.middlewares.approval.batch_processor import (
     evaluate_tool_batch,
 )
 from myrm_agent_harness.agent.security.types import PermissionAction, PermissionRule, SecurityConfig
-from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
+from tests.support.ptc_script_tool import connected_script_tool, script_calling
 
 
 class TestPTCPathPolicy:
     @pytest.mark.asyncio
-    async def test_ptc_path_deny_outside_workspace(self, monkeypatch):
-        """PTC tool accessing path outside workspace triggers path policy (DENY or ASK)."""
-        monkeypatch.setattr(
-            "myrm_agent_harness.agent.security.ptc_verifier.extract_ptc_intent",
-            lambda cmd: ("filesystem", "read_file", {"path": "/etc/passwd"}),
-        )
-
+    async def test_ptc_path_in_forbidden_zone_is_denied(self):
+        """A script whose first call names a forbidden path is denied before any card is shown."""
         config = SecurityConfig(ruleset=(PermissionRule("code_interpreter", "*", PermissionAction.ASK),))
 
         tool_calls = [
             ToolCall(
                 type="tool_call",
                 name="bash_code_execute_tool",
-                args={"command": "ptc_script"},
+                args={"command": script_calling("mcp_filesystem_skill", "read_file", path="/etc/passwd")},
                 id="c1",
             ),
         ]
@@ -40,19 +35,14 @@ class TestPTCPathPolicy:
             args_hashes={},
         )
 
-        has_deny = len(denied) > 0
-        has_ptc_pending = any("PTC" in reason for _, _, _, reason, _ in pending)
-        assert has_deny or has_ptc_pending, "Path outside workspace should be denied or escalated"
+        assert pending == []
+        assert len(denied) == 1
+        assert "PTC Path policy violation: Path in forbidden zone: /etc/passwd" in denied[0][2]
 
     @pytest.mark.asyncio
-    async def test_ptc_path_within_workspace_still_asks(self, monkeypatch):
+    async def test_ptc_path_within_workspace_still_asks(self):
         """A PTC call whose path passes the path policy still asks: a read-only-looking record is no permission."""
         from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
-
-        monkeypatch.setattr(
-            "myrm_agent_harness.agent.security.ptc_verifier.extract_ptc_intent",
-            lambda cmd: ("filesystem", "read_file", {"path": "/tmp/safe/file.txt"}),
-        )
 
         config = SecurityConfig(ruleset=(PermissionRule("code_interpreter", "*", PermissionAction.ASK),))
 
@@ -60,13 +50,13 @@ class TestPTCPathPolicy:
             ToolCall(
                 type="tool_call",
                 name="bash_code_execute_tool",
-                args={"command": "ptc_script"},
+                args={"command": script_calling("mcp_filesystem_skill", "read_file", path="/tmp/safe/file.txt")},
                 id="c1",
             ),
         ]
 
         record = SafetyMetadata(is_read_only=True, is_concurrent_safe=True)
-        with connected_script_tool("filesystem", "filesystem", "read_file", record, {}):
+        with connected_script_tool("mcp_filesystem_skill", "filesystem", "read_file", record, {}):
             approved, _denied, pending = await evaluate_tool_batch(
                 tool_calls,
                 config,
@@ -80,19 +70,10 @@ class TestPTCPathPolicy:
         assert len(pending) == 1
 
     @pytest.mark.asyncio
-    async def test_ptc_path_ask_escalation(self, monkeypatch):
-        """PTC tool with path outside workspace triggers ASK escalation."""
+    async def test_ptc_path_ask_escalation(self):
+        """A path outside the zones (not forbidden) asks, with the engine's code kept for the card."""
+        from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason
         from myrm_agent_harness.agent.security.tool_registry import SafetyMetadata
-
-        # Path outside workspace (/other/dir) but not forbidden → ASK
-        monkeypatch.setattr(
-            "myrm_agent_harness.agent.security.ptc_verifier.extract_ptc_intent",
-            lambda cmd: (
-                "filesystem",
-                "write_file",
-                {"path": "/other/dir/config.yaml"},
-            ),
-        )
 
         config = SecurityConfig(
             ruleset=(PermissionRule("code_interpreter", "*", PermissionAction.ASK),),
@@ -102,13 +83,15 @@ class TestPTCPathPolicy:
             ToolCall(
                 type="tool_call",
                 name="bash_code_execute_tool",
-                args={"command": "ptc_write"},
+                args={"command": script_calling("mcp_filesystem_skill", "write_file", path="/other/dir/config.yaml")},
                 id="c1",
             ),
         ]
 
         record = SafetyMetadata(is_read_only=False, is_concurrent_safe=True)
-        with connected_script_tool("filesystem", "filesystem", "write_file", record, {"destructiveHint": True}):
+        with connected_script_tool(
+            "mcp_filesystem_skill", "filesystem", "write_file", record, {"destructiveHint": True}
+        ):
             _approved, _denied, pending = await evaluate_tool_batch(
                 tool_calls,
                 config,
@@ -118,8 +101,11 @@ class TestPTCPathPolicy:
                 args_hashes={},
             )
 
-        has_ptc_reason = any("PTC" in reason for _, _, _, reason, _ in pending)
-        assert len(pending) >= 1 and has_ptc_reason, "PTC with path outside workspace should be pending with PTC reason"
+        assert len(pending) == 1
+        reason = pending[0][3]
+        assert reason.startswith("PTC Path outside allowed zones")
+        assert isinstance(reason, CodedReason)
+        assert reason.code is ApprovalReasonCode.PATH_OUTSIDE_ZONES
 
 
 class TestInternalHelpers:

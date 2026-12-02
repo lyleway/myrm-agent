@@ -47,7 +47,7 @@ declaration improves transparency and self-documentation.
 [INPUT]
 - governance (POS: governance audit declarations, re-exported here)
 - safety_table (POS: SafetyMetadata model and the built-in TOOL_SAFETY_METADATA table, re-exported here)
-- ptc_safety (POS: dynamic safety store of MCP tools, re-exported here)
+- ptc_safety (POS: the safety records of the MCP tools an agent routed, bound per run, re-exported here)
 - file_args::FILE_ARG_KEYS (POS: argument names that carry a file tool's files)
 
 [OUTPUT]
@@ -64,7 +64,7 @@ declaration improves transparency and self-documentation.
 - resolve_permission_type(): tool name → permission type (with dynamic sub-action and MCP fallback)
 - compute_canonical_args_hash(): stable hash for tool arguments (core params only)
 - resolve_safety_metadata(): tool name → SafetyMetadata (fail-closed for undeclared tools)
-- MCPAnnotations / register_ptc_safety_metadata / get_ptc_safety_metadata / unregister_ptc_safety_metadata / evict_ptc_safety_metadata_by_prefix: dynamic MCP tool safety store keyed by prefixed tool name (defined in ptc_safety.py)
+- MCPAnnotations / McpToolSafety / NO_MCP_TOOL_SAFETY / mcp_tool_safety_var / active_mcp_tool_safety: the MCP tool safety records of the running agent, keyed by prefixed tool name (defined in ptc_safety.py)
 
 [POS]
 Pure functions, no side effects, trivially testable.
@@ -76,9 +76,9 @@ regardless of LLM's wording variations in auxiliary fields.
 Safety metadata declares all built-in tools with four categories:
 read-only concurrent-safe, concurrent-safe with side effects, destructive,
 and stateful. resolve_safety_metadata uses three-level fallback:
-built-in static registry → MCP dynamic registry → fail-closed defaults.
+built-in static registry → the running agent's MCP records → fail-closed defaults.
 Used by ToolConflictGateMiddleware for concurrency control.
-The dynamic MCP tool safety store lives in ``ptc_safety.py``; this module re-exports it with the other tables.
+The MCP tool safety records live in ``ptc_safety.py``; this module re-exports them with the other tables.
 """
 
 from __future__ import annotations
@@ -100,25 +100,19 @@ from .governance import (
     RULESET_COVERAGE_WHITELIST as RULESET_COVERAGE_WHITELIST,
 )
 from .ptc_safety import (
-    _PTC_LOCK as _PTC_LOCK,
-)
-from .ptc_safety import (
-    _PTC_TOOL_SAFETY as _PTC_TOOL_SAFETY,
+    NO_MCP_TOOL_SAFETY as NO_MCP_TOOL_SAFETY,
 )
 from .ptc_safety import (
     MCPAnnotations as MCPAnnotations,
 )
 from .ptc_safety import (
-    evict_ptc_safety_metadata_by_prefix as evict_ptc_safety_metadata_by_prefix,
+    McpToolSafety as McpToolSafety,
 )
 from .ptc_safety import (
-    get_ptc_safety_metadata as get_ptc_safety_metadata,
+    active_mcp_tool_safety as active_mcp_tool_safety,
 )
 from .ptc_safety import (
-    register_ptc_safety_metadata as register_ptc_safety_metadata,
-)
-from .ptc_safety import (
-    unregister_ptc_safety_metadata as unregister_ptc_safety_metadata,
+    mcp_tool_safety_var as mcp_tool_safety_var,
 )
 from .safety_table import (
     _FAIL_CLOSED_DEFAULTS as _FAIL_CLOSED_DEFAULTS,
@@ -426,13 +420,12 @@ def resolve_safety_metadata(tool_name: str) -> SafetyMetadata:
 
     Three-level fallback:
     1. Built-in tools: ``TOOL_SAFETY_METADATA`` (highest priority)
-    2. MCP dynamic tools: ``_PTC_TOOL_SAFETY`` (populated by ``register_ptc_safety_metadata``)
+    2. MCP tools: the record the running agent filed for the name (``active_mcp_tool_safety``)
     3. Fail-closed defaults for unknown tools
     """
     if tool_name in TOOL_SAFETY_METADATA:
         return TOOL_SAFETY_METADATA[tool_name]
-    with _PTC_LOCK:
-        recorded = _PTC_TOOL_SAFETY.get(tool_name)
+    recorded = active_mcp_tool_safety().get(tool_name)
     return recorded[0] if recorded is not None else _FAIL_CLOSED_DEFAULTS
 
 

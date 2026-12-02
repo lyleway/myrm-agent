@@ -7,7 +7,14 @@ modules, lives in `test_containment`.
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from myrm_agent_harness.core.security.path import coerce_filesystem_path, is_content_not_path
+import pytest
+
+from myrm_agent_harness.core.security.path import (
+    MAX_PATH_SEGMENTS,
+    coerce_filesystem_path,
+    exceeds_path_segment_limit,
+    is_content_not_path,
+)
 
 
 class _Spelled:
@@ -44,3 +51,33 @@ class TestIsContentNotPath:
     def test_values_that_are_not_text_are_never_content(self) -> None:
         for value in (None, 7, Path("a\nb"), ["a\nb"]):
             assert is_content_not_path(value) is False, value
+
+
+class TestExceedsPathSegmentLimit:
+    """The segment bound counts the segments the text names, not its separators or its length."""
+
+    @pytest.mark.parametrize(
+        ("text", "exceeds"),
+        [
+            ("", False),
+            ("/", False),
+            ("x.txt", False),
+            ("/".join(["a"] * MAX_PATH_SEGMENTS), False),
+            ("/".join(["a"] * (MAX_PATH_SEGMENTS + 1)), True),
+            ("/" + "/".join(["a"] * MAX_PATH_SEGMENTS), False),
+            ("/" + "/".join(["a"] * (MAX_PATH_SEGMENTS + 1)), True),
+            ("\\".join(["a"] * MAX_PATH_SEGMENTS), False),
+            ("\\".join(["a"] * (MAX_PATH_SEGMENTS + 1)), True),
+            ("a/b\\" * 31 + "a/b", False),
+            ("a/b\\" * 32 + "c", True),
+            ("//".join(["a"] * MAX_PATH_SEGMENTS), False),
+            ("/" * 100_000 + "x", False),
+            ("a" * 1_000_000, False),
+            ("a/" * 500_000 + "x.txt", True),
+        ],
+    )
+    def test_boundary(self, text: str, exceeds: bool) -> None:
+        assert exceeds_path_segment_limit(text) is exceeds
+
+    def test_the_limit_is_twice_the_deepest_real_path_measured(self) -> None:
+        assert MAX_PATH_SEGMENTS == 64

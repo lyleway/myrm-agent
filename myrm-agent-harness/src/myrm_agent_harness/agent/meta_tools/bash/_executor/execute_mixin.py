@@ -9,7 +9,7 @@
 - .workspace_manager::WorkspaceManager (POS: Workspace Manager)
 - .skill_workspace_manager::SkillWorkspaceManager (POS: Skill Workspace Manager)
 - .prepare_mixin::PreparedExecution (POS: Code-type detection, skill staging, per-execution MCP IPC server startup, and Python execution preparation)
-- agent.skills.mcp.ipc_proxy::CallerScope (POS: PTC IPC backbone: wire types and the server)
+- agent.skills.mcp.ipc_types::CallerScope (POS: PTC IPC wire and scope types)
 - toolkits.code_execution.executors.base::CodeExecutor, ExecutionContext, ExecutionResult (POS: Code executor base classes)
 - toolkits.code_execution.executors.mcp_config::MCPConfigItem (POS: Plain data describing the MCP servers visible to one execution)
 - toolkits.code_execution::Workspace (POS: Workspace data models for code execution sessions)
@@ -18,7 +18,8 @@
 - BashExecutorExecuteMixin.execute
 
 [POS]
-Primary synchronous bash/python/skill execution orchestration for BashExecutor.
+Primary synchronous bash/python/skill execution orchestration for BashExecutor. The ``generated_files`` it returns are
+the files the run left in the workspace plus the pictures MCP tools returned to the script (``CallerScope.result_images``).
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.agent.meta_tools.bash._executor.prepare_mixin import PreparedExecution
     from myrm_agent_harness.agent.meta_tools.bash._executor.skill_workspace_manager import SkillWorkspaceManager
     from myrm_agent_harness.agent.meta_tools.bash._executor.workspace_manager import WorkspaceManager
-    from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+    from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
     from myrm_agent_harness.toolkits.code_execution import Workspace
     from myrm_agent_harness.toolkits.code_execution.executors.base import (
         CodeExecutor,
@@ -143,10 +144,11 @@ class BashExecutorExecuteMixin:
         workspace_root_str = self._workspace_manager.get_workspace_path(workspace)
 
         # A skill command gets its own MCP IPC server; it stops with this block, however the script ends.
+        scope = self._caller_scope(session_id, workspace_root_str)
         async with AsyncExitStack() as ipc_servers:
             use_python_execution, prepared_code, mcp_config_items, trace_nonce = await self._prepare_execution(
                 command,
-                self._caller_scope(session_id, workspace_root_str),
+                scope,
                 ipc_servers,
             )
 
@@ -332,7 +334,9 @@ class BashExecutorExecuteMixin:
             "container_id": result.container_id or "",
             "mcp_metadata": mcp_metadata,
             "workspace_root": context.workspace_root or "",
-            "generated_files": list(result.generated_files or []),
+            # The pictures MCP tools returned to the script: saved under `.context`, which the scan skips, and
+            # not artifacts, but a vision model sees them like any chart the script drew.
+            "generated_files": [*(result.generated_files or []), *scope.result_images.saved],
             "evicted_ref": eviction_result.evicted_ref,
             "evicted_stored_chars": eviction_result.stored_chars,
             "evicted_total_lines": eviction_result.total_lines,

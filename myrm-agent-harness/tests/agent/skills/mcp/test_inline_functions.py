@@ -14,7 +14,7 @@ def _tool(name: str) -> SimpleNamespace:
 
 
 def _generate(tools: list[str], *, instructions: str | None = None):
-    return MCPSkillGenerator()._create_skill_metadata(
+    return MCPSkillGenerator().create_skill_metadata(
         "cluster", [_tool(name) for name in tools], user_description="Cluster tools", instructions=instructions
     )
 

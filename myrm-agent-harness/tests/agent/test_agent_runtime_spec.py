@@ -3,6 +3,7 @@
 import ast
 import dataclasses
 import inspect
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -42,10 +43,10 @@ def test_workspace_binding_modes() -> None:
 
 def test_every_spec_field_is_read_by_the_factory() -> None:
     """A field the factory never reads is a silent no-op: the caller sets it and nothing changes."""
-    tree = ast.parse(inspect.getsource(factory))
     read = {
         node.attr
-        for node in ast.walk(tree)
+        for source in sorted(Path(factory.__file__).parent.glob("*.py"))
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "spec"
     }
     declared = {field.name for field in dataclasses.fields(AgentRuntimeSpec)}

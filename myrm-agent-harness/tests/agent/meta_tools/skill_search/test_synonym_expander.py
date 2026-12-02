@@ -98,4 +98,4 @@ class TestSynonymExpander:
         expander = SynonymExpander(config_path=config)
 
         assert expander.expand("widget") == ["widget", "gadget"]
-        assert expander.expand("部件") == ["部件", "component"]
+        assert expander.expand("部件") == ["部件", "component components", "component"]

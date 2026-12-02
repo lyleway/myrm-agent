@@ -19,7 +19,7 @@
 | `__init__.py` | 入口 | 包入口与导出 | — |
 | `voice_memory_context.py` | 核心 | Voice memory ACL SSOT（settings + profile → flags） | ✅ |
 | `tool_catalog.py` | 核心 | Realtime 工具声明唯一归属：通用工具 catalog / always-available 集（后台任务 + 提醒工具） + `build_realtime_tools` 聚合（内置 catalog + always-available + memory ACL）；共享 `memory_search_tool` 声明（Realtime + Gemini）；Gemini 自身 catalog 留在 `gemini_live.py`（`GeminiFunctionDeclaration` schema） | ✅ |
-| `agent_bridge/` | 子包 | Voice STT→Agent 桥，`VoiceAgentBridge`（dataclass）按职责分 4 个 mixin（turn / streams / params / tts）+ `common`：Fast-Lane 直出、15s Supervisor 超时移交后台、审批与 TTS 打断、语音专用 `GeneralAgentParams`。见 [agent_bridge/_ARCH.md](agent_bridge/_ARCH.md) | ✅ |
+| `agent_bridge/` | 子包 | Voice STT→Agent 桥，`VoiceAgentBridge`（dataclass）按职责分 4 个 mixin（turn / streams / params / tts）+ `common`（常量与会话语言判定）+ `host`（mixin 共享状态与互调方法的唯一类型声明）：Fast-Lane 直出、15s Supervisor 超时移交后台（以移交提示结束本轮，派发失败才播一次失败提示）、审批与 TTS 打断、语音专用 `GeneralAgentParams`。见 [agent_bridge/_ARCH.md](agent_bridge/_ARCH.md) | ✅ |
 | `gemini_live.py` | 模块 | Gemini Live token/WS；session `instructions` 含 profile `system_prompt`；always-available 包含后台任务 + 原生提醒工具 | ✅ |
 | `realtime.py` | 模块 | OpenAI Realtime token；session `instructions` 含 profile `system_prompt`；工具声明 import 自 `tool_catalog`；tool-exec 路由入口 `is_safe_session_id` 白名单拒绝非法 `chat_id`（400，防路径穿越，统一覆盖 background lifecycle / reminder 委托与 Agent 代理）；tool-exec Agent 代理注入 `build_agent_runtime_context`（`execution_mode` + `disabled_skill_roots`） | ✅ |
 | `realtime_background.py` | 模块 | Background task lifecycle handlers（run/cancel/status/steer）短路 Kanban，Reminder handlers（set/cancel/list）短路 CronManager SSOT（`JobType.REMINDER`）；由 `realtime.py` tool-exec 路由调用 | ✅ |

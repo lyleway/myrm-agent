@@ -14,14 +14,14 @@ import { useFeatureEntitlements } from '@/hooks/billing/useFeatureEntitlements';
 import { isLocalMode, isSandbox } from '@/lib/deploy-mode';
 import { stripEntitlementBlockedBuiltinTools } from '@/lib/builtin-tool-entitlements';
 import type { ConfigCardType } from './AgentConfigCards';
-import { ActionSpaceAccuracyRadar } from './ActionSpaceAccuracyRadar';
+import { ToolContextCostMeter } from './ToolContextCostMeter';
 import { SkillsSectionPanel } from './SkillsSectionPanel';
 import { McpServersPanel } from './McpServersPanel';
 import { BuiltinToolsPanel } from './BuiltinToolsPanel';
 import { SubagentsPanel } from './SubagentsPanel';
 import { InstructionPanel } from './InstructionPanel';
 import type { EphemeralSubagentConfig } from './SubagentCard';
-import { useActionSpaceRadar } from './useActionSpaceRadar';
+import { useToolContextCost } from './useToolContextCost';
 import { useInstructionAssist } from './useInstructionAssist';
 
 export type SettingsSheetType = 'skills' | 'mcp';
@@ -133,7 +133,7 @@ export const ConfigEditor = ({
     prompt: localPrompt,
     setPrompt: setLocalPrompt,
   });
-  const radar = useActionSpaceRadar({
+  const contextCost = useToolContextCost({
     estimate: type !== 'instruction',
     enabledSkills,
     skillIds: localSkillIds,
@@ -235,16 +235,6 @@ export const ConfigEditor = ({
             setLocalSkillIds={setLocalSkillIds}
             localSkillConfigs={localSkillConfigs}
             setLocalSkillConfigs={setLocalSkillConfigs}
-            noiseData={{
-              isNoiseHigh: radar.isNoiseHigh,
-              isNoiseCritical: radar.isNoiseCritical,
-              noiseLevel: radar.noiseLevel,
-              actionSpaceScore: radar.actionSpaceScore,
-              maxSafeScore: radar.maxSafeScore,
-            }}
-            staleCoreSkills={radar.staleCoreSkills}
-            isSmartPruning={radar.isSmartPruning}
-            onSmartPrune={radar.handleSmartPrune}
             onOpenSettingsSheet={onOpenSettingsSheet}
             t={t}
             tPanel={tPanel}
@@ -325,15 +315,14 @@ export const ConfigEditor = ({
 
       <div className="py-4">
         {type !== 'instruction' && (
-          <ActionSpaceAccuracyRadar
-            isEvaluating={radar.isEvaluating}
-            accuracyLevel={radar.accuracyLevel}
-            isNoiseHigh={radar.isNoiseHigh}
-            isNoiseCritical={radar.isNoiseCritical}
-            staleCoreSkillCount={radar.staleCoreSkills.length}
-            isSmartPruning={radar.isSmartPruning}
-            onSmartPrune={radar.handleSmartPrune}
-            catalogPreview={radar.catalogPreview}
+          <ToolContextCostMeter
+            isEvaluating={contextCost.isEvaluating}
+            toolCosts={contextCost.toolCosts}
+            mcpServerCount={contextCost.mcpServerCount}
+            staleCoreSkillCount={contextCost.staleCoreSkills.length}
+            isSmartPruning={contextCost.isSmartPruning}
+            onSmartPrune={contextCost.handleSmartPrune}
+            catalogPreview={contextCost.catalogPreview}
             showTurn1Catalog={type === 'skills'}
           />
         )}

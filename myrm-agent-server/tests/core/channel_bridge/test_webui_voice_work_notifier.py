@@ -43,6 +43,7 @@ def _voice_done_payload(
     task_id: str = "task-v1",
     source_chat_id: str = "web-chat-1",
     status: str = "completed",
+    locale: str = "en",
 ) -> dict[str, object]:
     return {
         "background_source": BACKGROUND_SOURCE_VOICE,
@@ -51,7 +52,7 @@ def _voice_done_payload(
         "status": status,
         "title": "research topic",
         "result": "summary ready",
-        "locale": "en",
+        "locale": locale,
     }
 
 
@@ -178,6 +179,55 @@ class TestWebuiVoiceWorkNotifier:
 
         # A WebUI toast without a declared level is a success: a task waiting for the user's say must not look like one.
         assert publish.call_args[0][0].data["meta_data"]["level"] == level
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("locale", "hint"),
+        [
+            ("en", "It has stopped and needs your attention. The chat says why."),
+            ("zh-CN", "它已暂停，需要你处理，原因见聊天消息。"),
+        ],
+    )
+    async def test_a_blocked_notice_title_carries_the_hint_the_page_speaks(self, locale: str, hint: str) -> None:
+        from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
+
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+        publish = MagicMock()
+
+        with (
+            _web_chat_recording_messages() as append_message,
+            patch(
+                "app.core.channel_bridge.webui_voice_work_notifier.get_event_bus",
+                return_value=MagicMock(publish=publish),
+            ),
+        ):
+            await notifier._deliver(_voice_done_payload(status="blocked", locale=locale))
+
+        data = publish.call_args[0][0].data
+        # The page speaks the title and nothing of the reason below it, so the title says the task waits for the user.
+        assert data["title"] == f"Title {hint}"
+        # The chat message keeps the notice as formatted: the reason is read there, not spoken.
+        assert data["message"] == "Title\nBody"
+        assert append_message.call_args.kwargs["content"] == "Title\nBody"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["completed", "pending_review", "rejected", "failed"])
+    async def test_the_title_of_any_other_outcome_is_the_first_line_alone(self, status: str) -> None:
+        from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
+
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+        publish = MagicMock()
+
+        with (
+            _web_chat_recording_messages(),
+            patch(
+                "app.core.channel_bridge.webui_voice_work_notifier.get_event_bus",
+                return_value=MagicMock(publish=publish),
+            ),
+        ):
+            await notifier._deliver(_voice_done_payload(status=status))
+
+        assert publish.call_args[0][0].data["title"] == "Title"
 
     @pytest.mark.asyncio
     async def test_deliver_dedupes_the_same_outcome_of_a_task(self) -> None:

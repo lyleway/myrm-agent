@@ -6,6 +6,8 @@
 - skill_agent.review::SkillAgentReviewMixin (POS: Session-end review mixin for SkillAgent.)
 - skill_agent.tools::SkillAgentToolsMixin (POS: Tool building mixin for SkillAgent.)
 - skills::SkillMetadata (POS: Skill metadata type)
+- skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- core.security.tool_registry::McpToolSafety, NO_MCP_TOOL_SAFETY (POS: the safety record of each MCP tool one agent reaches)
 - types::AgentRuntimeConfig (POS: Agent runtime config)
 - event_log.protocols::EventLogBackend (POS: Event log backend protocol)
 
@@ -30,8 +32,10 @@ from myrm_agent_harness.agent.base_agent import BaseAgent
 from myrm_agent_harness.agent.event_log.protocols import EventLogBackend
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.skills import SkillMetadata
+from myrm_agent_harness.agent.skills.mcp.skill_set import NO_MCP_SKILLS, McpSkillSet
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
 from myrm_agent_harness.backends.skills.usage_recorder import begin_skill_run_usage, commit_skill_run_usage
+from myrm_agent_harness.core.security.tool_registry import NO_MCP_TOOL_SAFETY, McpToolSafety
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .context import (
@@ -146,6 +150,8 @@ class SkillAgent(
         task_workspace_root: str | None = None,
         available_tool_names: frozenset[str] | None = None,
         available_tool_groups: frozenset[str] | None = None,
+        mcp_skills: McpSkillSet = NO_MCP_SKILLS,
+        mcp_tool_safety: McpToolSafety = NO_MCP_TOOL_SAFETY,
     ) -> None:
         super().__init__(
             llm=llm,
@@ -162,6 +168,8 @@ class SkillAgent(
             checkpointer=checkpointer,
             event_log_backend=event_log_backend,
             model_resolver=model_resolver,
+            mcp_skills=mcp_skills,
+            mcp_tool_safety=mcp_tool_safety,
         )
 
         self.skill_configs = skill_configs
@@ -195,7 +203,7 @@ class SkillAgent(
         self._task_workspace_root = task_workspace_root
         self._available_tool_names = available_tool_names
         self._available_tool_groups = available_tool_groups
-        # Fingerprint of the bound set the skill_search index was last built from (None: not synced yet).
+        # What the skill_search index was last built for: the bound set and whether the thread keeps the tool (None: not synced yet).
         self._synced_skill_fingerprint: str | None = None
 
     async def _get_cached_skills(self) -> list[SkillMetadata]:

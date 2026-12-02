@@ -3,13 +3,14 @@
 /**
  * [INPUT]
  * - @/store/chat/types::ToolApprovalRequest (POS: 要展示的审批请求)
+ * - @/components/approval/PtcTraceSummary (POS: 多工具脚本的折叠概览：几个工具、几次调用、付款、点名的文件)
  * - @/lib/humanize (POS: 审批标题与 scope 说明)
  * - @/hooks/shared/useMcpServerNameResolver (POS: 审批标题里 MCP 服务器的名字：用户起的名字，而非工具名里的标识)
  * - @/lib/approval/approvalReasonCode (POS: 审批理由的稳定标识，按码取文案)
  * - @/lib/approval/visualApprovalContext (POS: 桌面/浏览器视觉审批上下文)
  *
  * [OUTPUT]
- * - ApprovalDetails: 审批卡的内容区——标题与范围说明、风控/智能审核提示、意图与理由、命令/技能/diff/参数预览、涉及的域名；浏览器登录态审批改为 BrowserSessionView
+ * - ApprovalDetails: 审批卡的内容区——标题与范围说明、风控/智能审核提示、意图与理由、脚本概览、命令/技能/diff/参数预览、涉及的域名；浏览器登录态审批改为 BrowserSessionView
  *
  * [POS]
  * 审批卡的只读展示部分；不持有任何决定状态，决定与按钮在 SingleApprovalCard 与 ApprovalActions。
@@ -21,6 +22,7 @@ import { useMemo } from 'react';
 
 import ApprovalScopeNoteLine from '@/components/approval/ApprovalScopeNoteLine';
 import PtcHintBadges from '@/components/approval/PtcHintBadges';
+import PtcTraceSummary from '@/components/approval/PtcTraceSummary';
 import SaveSkillApprovalPreview from '@/components/approval/SaveSkillApprovalPreview';
 import { Badge } from '@/components/primitives/badge';
 import { useMcpServerNameResolver } from '@/hooks/shared/useMcpServerNameResolver';
@@ -152,6 +154,8 @@ export default function ApprovalDetails({
           <span className="font-medium">{t('reason')}:</span> {reasonText}
         </div>
       )}
+
+      {request.ptcTrace ? <PtcTraceSummary trace={request.ptcTrace} /> : null}
 
       {shellCommand ? (
         <ShellCommandDisplay

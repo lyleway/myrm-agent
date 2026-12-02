@@ -312,13 +312,13 @@ Token 明细（tiktoken o200k_base）：
 | System Prompt 层 | **1,946** |
 | CORE 工具层 | **1,536** |
 | HIGH_PRIORITY 工具层 | **2,452** |
-| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,502（**粗估**：§四 各行描述值求和，EXTENDED 36 个 ~5,908 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它计量） |
+| EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,502（**只有描述，不含参数 schema**：§四 各行描述值求和，EXTENDED 36 个 ~5,908 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 与 `measure_tool_schema_tokens.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它们计量） |
 | schema wrapper 包装 | **3,510** (54 工具 × 65) |
 | 动态注入 | ~1,200 |
 | 消息格式 | ~500 |
-| **tiktoken 小计** | **~17,643（粗估）** |
+| **tiktoken 小计** | **≥ ~17,643（下限）** |
 
-> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind，EXTENDED / EXTERNAL 行为 §四 各行描述值求和，仅作量级参考：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
+> 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,429 token（均值约 264/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
 ---
 

@@ -6,7 +6,6 @@
 - agent.security.guards.estop (POS: Global guard)
 - agent.security.types (POS: Security type definitions)
 - agent.security.audit::record_decision (POS: Cross-cutting security audit)
-- agent.security.redact::redact_closed_text, redact_sensitive_text (POS: Redaction utilities, re-exported from core.security.redact)
 - agent.security.detection.content_boundary::sanitize (POS: Structural framing token stripping for tool error messages)
 - agent.security.detection.tool_result_validator (POS: Tool result content validation)
 - core.security.guards.privacy_tracker::get_privacy_policy (POS: Per-turn privacy state tracker. ContextVar-based privacy policy access.)

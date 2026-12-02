@@ -15,7 +15,7 @@ from myrm_agent_harness.agent.security.types import (
     ReviewResult,
     SecurityConfig,
 )
-from tests.agent.middlewares.approval.ptc_script_tool import connected_script_tool
+from tests.support.ptc_script_tool import connected_script_tool
 
 
 class TestShellEscalationAutoMode:

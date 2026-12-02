@@ -1,7 +1,9 @@
 """MCP SKILL.md rendering: the L2 tool-section budget ladder and its text helpers.
 
 [INPUT]
-- agent.skills.mcp.schema_doc_utils (POS: JSON Schema to signature/document rendering)
+- agent.skills.mcp.schema_doc_utils (POS: JSON Schema to markdown documents and schema normalization)
+- agent.skills.mcp.schema_returns (POS: outputSchema to a compact return type)
+- agent.skills.mcp.schema_signature (POS: input schema to a one-line signature, at three levels of detail)
 - agent.skills.mcp.tool_name_utils (POS: canonical to Python tool names)
 
 [OUTPUT]
@@ -10,12 +12,14 @@
 - l2_ceiling(): the SKILL.md ceiling of a chosen tier
 - build_tool_section(): render the L2 tool section once and report its tier
 - render_tool_tier() / build_tool_index(): the individual ladder rungs
+- tier_note(): the sentence that tells the model what the chosen rung left out
 - truncate_to_sentence() / clean_markdown() / text_field(): shared text helpers
 
 [POS]
 Pure rendering layer for the generated MCP SKILL.md. Token-budget arithmetic and
-the full -> required -> names degradation live here so the generator stays an
-orchestrator and each concern has one implementation.
+the full -> required -> compact -> slim -> names degradation live here so the generator stays an
+orchestrator and each concern has one implementation. Every rung before ``names`` keeps a signature
+per tool, because a signature spares the model a doc read before the first call.
 """
 
 from __future__ import annotations
@@ -24,23 +28,42 @@ import logging
 import re
 from typing import Literal, NamedTuple
 
-from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
-    normalize_input_schema,
-    render_output_type,
-    render_signature,
-)
+from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import normalize_input_schema
+from myrm_agent_harness.agent.skills.mcp.schema_returns import render_output_type
+from myrm_agent_harness.agent.skills.mcp.schema_signature import SignatureDetail, render_signature
 from myrm_agent_harness.agent.skills.mcp.tool_name_utils import build_tool_name_map
 from myrm_agent_harness.utils.text_utils import get_token_count
 
 logger = logging.getLogger(__name__)
 
 type JsonDict = dict[str, object]
+type SignatureTier = Literal["full", "flat", "required", "compact", "slim"]
+type Tier = SignatureTier | Literal["names"]
+
+SIGNATURE_TIERS: tuple[SignatureTier, ...] = ("full", "flat", "required", "compact", "slim")
+"""The rungs that list a signature per tool, richest first; ``names`` is the rung below them.
+
+The fields of objects and the items of arrays go first when the budget tightens (``flat``), then the optional
+parameters (``required``), then the descriptions (``compact``), then the types (``slim``): each step drops the
+information a model can fetch most cheaply from the tool's own doc.
+"""
+
+_TIER_RENDER: dict[SignatureTier, tuple[SignatureDetail, bool]] = {
+    "full": ("full", True),
+    "flat": ("full", False),
+    "required": ("required", False),
+    "compact": ("required", False),
+    "slim": ("names", False),
+}
+"""Per rung: the signature detail and whether nested shapes are shown."""
+
+_DESCRIBED_TIERS: frozenset[SignatureTier] = frozenset({"full", "flat", "required"})
 
 INSTRUCTIONS_TOKEN_LIMIT = 2_000
 """Server instructions are capped here so one verbose server cannot blow up L2."""
 
 L2_SIGNATURE_MAX_TOKENS = 8_000
-"""Ceiling for a SKILL.md body that lists signatures (the ``full`` and ``required`` tiers).
+"""Ceiling for a SKILL.md body that lists signatures (every tier but ``names``).
 
 A signature in L2 saves the per-tool doc read before the first call, so it earns its tokens
 until the list outgrows what the model can scan; a 150-tool server then costs 7 rounds on a
@@ -59,7 +82,7 @@ INDEX_NOTE_TOKENS = 96
 """Reserve for the tier note the generator appends after the tool section.
 
 Covers a long server/skill name in the `/mcp/<skill>/<func>.md` pointer; the note is
-only appended for the `required`/`names` tiers, so reserving the maximum keeps the
+only appended for the tiers that leave something out, so reserving the maximum keeps the
 whole L2 body inside its tier ceiling for every tier.
 """
 
@@ -158,7 +181,7 @@ def instructions_token_cap(fixed_tokens: int) -> int:
     return max(0, min(INSTRUCTIONS_TOKEN_LIMIT, room))
 
 
-def l2_ceiling(tier: str) -> int:
+def l2_ceiling(tier: Tier) -> int:
     """Ceiling of the SKILL.md body for a tier returned by ``build_tool_section``."""
     return L2_NAMES_MAX_TOKENS if tier == "names" else L2_SIGNATURE_MAX_TOKENS
 
@@ -177,14 +200,38 @@ def build_tool_section(
     tool_schemas: dict[str, JsonDict],
     skill_name: str,
     budget: ToolSectionBudget,
-) -> tuple[str, str]:
+) -> tuple[str, Tier]:
     """Render the L2 tool section once and return it with the tier that was chosen."""
     name_map = build_tool_name_map(tools)
-    for tier in ("full", "required"):
+    for tier in SIGNATURE_TIERS:
         text = render_tool_tier(tools, tool_schemas, name_map, skill_name, tier)
         if get_token_count(text) <= budget.signatures:
             return text, tier
     return build_tool_index(tools, name_map, budget.names), "names"
+
+
+def _tool_line(func_name: str, schema: JsonDict, skill_name: str, tier: SignatureTier) -> str:
+    """One tool of a signature tier; a ``full`` line over its budget loses its nested shapes, then its parameters."""
+    input_schema = normalize_input_schema(schema.get("inputSchema"))
+    described = tier in _DESCRIBED_TIERS
+    desc = (
+        truncate_to_sentence(text_field(schema, "description", ""), max_len=TOOL_LINE_DESC_CHARS).strip()
+        if described
+        else ""
+    )
+    output_schema = schema.get("outputSchema") if described else None
+    detail, nested_shapes = _TIER_RENDER[tier]
+    for nested in (True, False) if nested_shapes else (False,):
+        signature = render_signature(func_name, input_schema, detail=detail, nested=nested)
+        if isinstance(output_schema, dict) and output_schema:
+            signature = f"{signature} -> {render_output_type(output_schema)}"
+        line = f"- {signature} — {desc}" if desc else f"- {signature}"
+        if get_token_count(line) <= SIGNATURE_TOKENS_PER_TOOL:
+            return line
+    pointer = f"/mcp/{skill_name}/{func_name}.md" if skill_name else "the function doc"
+    if not described:
+        return f"- {func_name}(…)（参数见 {pointer}）"
+    return f"- {func_name}(…) -> ? — {desc or 'no description'}（参数见 {pointer}）"
 
 
 def render_tool_tier(
@@ -192,28 +239,38 @@ def render_tool_tier(
     tool_schemas: dict[str, JsonDict],
     name_map: dict[str, str],
     skill_name: str,
-    tier: Literal["full", "required"],
+    tier: SignatureTier,
 ) -> str:
-    """Render the tool section for one signature tier (``full`` / ``required``)."""
-    lines: list[str] = []
-    for tool_name in tools:
-        schema = tool_schemas.get(tool_name, {})
-        func_name = name_map[tool_name]
-        desc = truncate_to_sentence(text_field(schema, "description", ""), max_len=TOOL_LINE_DESC_CHARS).strip()
+    """Render the tool section for one signature tier."""
+    return "\n".join(_tool_line(name_map[name], tool_schemas.get(name, {}), skill_name, tier) for name in tools)
 
-        signature = render_signature(
-            func_name, normalize_input_schema(schema.get("inputSchema")), required_only=tier == "required"
+
+def tier_note(tier: Tier, tool_count: int, skill_name: str) -> str:
+    """The sentence after the tool section that says what the chosen rung left out; empty for ``full``."""
+    pointer = f"`/mcp/{skill_name}/<func_name>.md`"
+    if tier == "names":
+        return (
+            f"\nThis server exposes {tool_count} tools, so only names are listed. "
+            f"Read {pointer} with `file_read_tool` for the 1-2 tools you will call, then write the call.\n"
         )
-        output_schema = schema.get("outputSchema")
-        if isinstance(output_schema, dict) and output_schema:
-            signature = f"{signature} -> {render_output_type(output_schema)}"
-        line = f"- {signature} — {desc}" if desc else f"- {signature}"
-        if get_token_count(line) > SIGNATURE_TOKENS_PER_TOOL:
-            pointer = f"/mcp/{skill_name}/{func_name}.md" if skill_name else "the function doc"
-            line = f"- {func_name}(…) -> ? — {desc or 'no description'}（参数见 {pointer}）"
-        lines.append(line)
-
-    return "\n".join(lines)
+    if tier == "flat":
+        return "\nObject and array parameters show their type only; read the tool doc for their fields.\n"
+    if tier == "required":
+        return (
+            "\nSignatures list required parameters only (`…` marks the omitted optionals); "
+            "read the tool doc when an optional parameter matters.\n"
+        )
+    if tier == "compact":
+        return (
+            "\nSignatures list required parameters only, without descriptions (`…` marks the omitted optionals); "
+            f"read {pointer} with `file_read_tool` for descriptions, optional parameters and object fields.\n"
+        )
+    if tier == "slim":
+        return (
+            "\nSignatures list the names of the required parameters only (`…` marks the omitted optionals); "
+            f"read {pointer} with `file_read_tool` for types, descriptions, optional parameters and object fields.\n"
+        )
+    return ""
 
 
 def build_tool_index(tools: list[str], name_map: dict[str, str], budget: int) -> str:

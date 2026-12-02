@@ -5,9 +5,9 @@
 - tests.support.minimal_app::build_minimal_app (POS: the files router mounted on a bare app)
 
 [OUTPUT]
-Fails when listing a folder, walking the tree, searching file names or building the @ suggestions (workspace files and
-wiki concepts) blocks the event loop; the blockbuster gate that wraps every test in this directory reports blocking
-calls made under ``app.*`` frames.
+Fails when listing a folder, walking the tree, searching file names, previewing a file or building the @ suggestions
+(workspace files and wiki concepts) blocks the event loop; the blockbuster gate that wraps every test in this directory
+reports blocking calls made under ``app.*`` frames.
 
 [POS]
 tests/blocking_io/test_files_workspace_scan.py; an agent that writes files makes the Files page refresh for each of
@@ -83,6 +83,25 @@ async def test_searching_file_names_never_blocks_the_event_loop(client: AsyncCli
 
     assert response.status_code == 200
     assert [item["relative_path"] for item in response.json()["data"]["results"]] == ["src/app.ts"]
+
+
+async def test_previewing_a_text_file_never_blocks_the_event_loop(client: AsyncClient, chat: str) -> None:
+    response = await client.get("/api/v1/files/browse/content", params={"chat_id": chat, "path": "readme.md"})
+
+    assert response.status_code == 200
+    assert response.text == "# Hello"
+    assert response.headers["content-disposition"].startswith("inline")
+
+
+async def test_previewing_a_binary_file_never_blocks_the_event_loop(client: AsyncClient, workspace: str) -> None:
+    picture = b"\x89PNG\r\n\x1a\n" + bytes(range(64))
+    (Path(workspace) / "logo.png").write_bytes(picture)
+
+    response = await client.get("/api/v1/files/browse/content", params={"path": "logo.png", "workspace": workspace})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.content == picture
 
 
 async def test_suggesting_workspace_files_never_blocks_the_event_loop(client: AsyncClient, chat: str) -> None:

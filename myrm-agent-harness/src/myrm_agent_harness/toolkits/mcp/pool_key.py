@@ -43,7 +43,6 @@ KEYED_FIELDS: Final[tuple[str, ...]] = (
     "extra_params",
     "tool_include",
     "tool_exclude",
-    "host_serial",
     "keepalive_interval",
     "connect_timeout",
     "execute_timeout",
@@ -68,6 +67,10 @@ KEYED_BY_PRESENCE: Final[tuple[str, ...]] = (
 
 UNKEYED_FIELDS: Final[Mapping[str, str]] = {
     "description": "Skill-selection text for the model; the session never reads it.",
+    "host_serial": (
+        "Read when an agent is built, to judge whether the tools it reaches may run side by side; "
+        "the session never reads it."
+    ),
     "required_secrets": (
         "Read when the config is assembled: it selects the secrets baked into the keyed env of a stdio server."
     ),

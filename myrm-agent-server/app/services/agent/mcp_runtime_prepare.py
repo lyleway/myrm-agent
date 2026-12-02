@@ -5,7 +5,7 @@
 - app.ai_agents.general_agent.factory::_try_inject_mcp_oauth (POS: MCP OAuth header injection)
 
 [OUTPUT]
-- prepare_mcp_configs_for_runtime(): MCP configs enriched for route_mcp_servers / hot reload
+- prepare_mcp_configs_for_runtime(): MCP configs enriched for external-tool routing / hot reload
 
 [POS]
 Server business layer. Shared by GeneralAgent factory build and catalog capability hot reload.

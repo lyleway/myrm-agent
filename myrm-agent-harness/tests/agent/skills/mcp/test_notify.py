@@ -16,10 +16,7 @@ from myrm_agent_harness.agent.skills.mcp.builtin_notify import (
     NotifyError,
     notify_handler,
 )
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import (
-    IPCCallContext,
-    _ipc_call_context,
-)
+from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCCallContext, ipc_call_context_var
 from myrm_agent_harness.agent.skills.mcp.notify_registry import (
     pop_session_config,
     register_session_config,
@@ -32,22 +29,22 @@ def _ipc_ctx(session_id: str = "chat-N") -> IPCCallContext:
 
 @pytest.mark.asyncio
 async def test_notify_rejects_empty_message() -> None:
-    token = _ipc_call_context.set(_ipc_ctx())
+    token = ipc_call_context_var.set(_ipc_ctx())
     try:
         with pytest.raises(NotifyError):
             await notify_handler({"message": ""})
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
 
 
 @pytest.mark.asyncio
 async def test_notify_rejects_unknown_level() -> None:
-    token = _ipc_call_context.set(_ipc_ctx())
+    token = ipc_call_context_var.set(_ipc_ctx())
     try:
         with pytest.raises(NotifyError):
             await notify_handler({"message": "hi", "level": "panic"})
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
 
 
 @pytest.mark.asyncio
@@ -63,11 +60,11 @@ async def test_notify_dispatches_with_registered_config(monkeypatch: pytest.Monk
 
     fake_config = {"configurable": {"thread_id": "abc"}}
     register_session_config("chat-N", fake_config)
-    token = _ipc_call_context.set(_ipc_ctx("chat-N"))
+    token = ipc_call_context_var.set(_ipc_ctx("chat-N"))
     try:
         await notify_handler({"message": "halfway done", "level": "info"})
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
         pop_session_config("chat-N")
 
     assert seen["name"] == "ptc_notify"
@@ -84,11 +81,11 @@ async def test_notify_silent_when_dispatch_fails(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr("myrm_agent_harness.utils.event_utils.dispatch_custom_event", boom)
 
-    token = _ipc_call_context.set(_ipc_ctx())
+    token = ipc_call_context_var.set(_ipc_ctx())
     try:
         assert await notify_handler({"message": "still ok"}) is None
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
 
 
 @pytest.mark.asyncio
@@ -104,7 +101,7 @@ async def test_notify_forwards_structured_progress(
     monkeypatch.setattr("myrm_agent_harness.utils.event_utils.dispatch_custom_event", fake_dispatch)
 
     register_session_config("chat-PROG", {"configurable": {"thread_id": "x"}})
-    token = _ipc_call_context.set(_ipc_ctx("chat-PROG"))
+    token = ipc_call_context_var.set(_ipc_ctx("chat-PROG"))
     try:
         await notify_handler(
             {
@@ -117,7 +114,7 @@ async def test_notify_forwards_structured_progress(
             }
         )
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
         pop_session_config("chat-PROG")
 
     assert seen["data"]["progress"] == 25
@@ -140,12 +137,12 @@ async def test_notify_forwards_structured_progress(
 )
 @pytest.mark.asyncio
 async def test_notify_validates_structured_fields(bad_params: dict[str, Any]) -> None:
-    token = _ipc_call_context.set(_ipc_ctx("chat-V"))
+    token = ipc_call_context_var.set(_ipc_ctx("chat-V"))
     try:
         with pytest.raises(NotifyError):
             await notify_handler(bad_params)
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
 
 
 @pytest.mark.asyncio
@@ -167,12 +164,12 @@ async def test_notify_rate_limited_drops_silently(
 
     sid = "chat-RATELIMIT"
     register_session_config(sid, {"configurable": {"thread_id": "x"}})
-    token = _ipc_call_context.set(_ipc_ctx(sid))
+    token = ipc_call_context_var.set(_ipc_ctx(sid))
     try:
         for i in range(200):
             await notify_handler({"message": f"step {i}"})
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
         pop_session_config(sid)
 
     # Burst capacity is 20; rate is 10/s. A tight loop bursts the bucket

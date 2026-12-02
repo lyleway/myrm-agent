@@ -22,7 +22,7 @@
 | `pdf_extract.py` | 模块 | PDF content extraction API endpoint；沙箱/云模式下页图落盘，来源标记取自 `core.storage.chat_bound.pdf_extract_source`，随绑定上传一起清理。响应统一走 camelCase：声明字段由 `alias_generator=to_camel` 负责，`image_trace` 是裸字典、由 `field_serializer` 逐键转换（含 `truncated`），`PDFImageItem` 自带同一 `model_config`，否则前端读 `mimeType` / `fileUrl` / `droppedCount` 会静默落空。三个投递缺口各有字段：`truncated` 表示「整页投递下内嵌图版被上限截断」，`parsedPages < pageCount` 表示投递窗口截断，`pagesWithoutText` 逐页列出文本层读不到的页（扫描/空白），三者不互相代替；`PDFImageItem.pageNumber` 让前端区分「哪些扫描页真被当图发出」与「超出图版上限而未发出的页」 | ✅ |
 | `revert.py` | 模块 | File revert & review API — exposes `revertible`/`skip_reason` on changes; hydrate/cleanup via `revert_hydrate`; Agent notify via `revert_agent_notify`. | ✅ |
 | `router.py` | 路由 | Files API router | ✅ |
-| `scan_slot.py` | 辅助 | `run_scan`：读工作区文件系统的同步段（`/browse`、`/browse/files`、`/browse/search`、`/suggest` 的扫描体）统一在这里离开事件循环——放到工作线程执行，并且同一个事件循环上同一时刻只跑 1 个（每个循环一个容量为 1 的信号量）。扫描是 CPU 密集的 Python 加少量系统调用，线程之间抢解释器锁，并行只会让每一个都更慢，所以排队而不并行；排队中被取消的请求不占槽位，已在线程里跑的扫描取消不了，槽位在线程结束后才交给下一个，扫描永不重叠 | ✅ |
+| `scan_slot.py` | 辅助 | `run_scan`：读工作区文件系统的同步段（`/browse`、`/browse/files`、`/browse/search`、`/browse/content`、`/suggest` 的扫描体）统一在这里离开事件循环——放到工作线程执行，并且同一个事件循环上同一时刻只跑 1 个（每个循环一个容量为 1 的信号量）。扫描是 CPU 密集的 Python 加少量系统调用，线程之间抢解释器锁，并行只会让每一个都更慢，所以排队而不并行；排队中被取消的请求不占槽位，已在线程里跑的扫描取消不了，槽位在线程结束后才交给下一个，扫描永不重叠 | ✅ |
 | `storage.py` | 模块 | 文件管理 API | ✅ |
 | `suggest.py` | 模块 | `@` reference suggestion API — workspace via `effective_workspace` SSOT; uploaded/generated/wiki via harness + services；带 `source_chat_id` 的文件（会话内生成的、无痕会话上传的）只在该会话的建议里出现；工作区目录判定、工作区文件建议与知识库概念读取三段文件系统工作各自经 `scan_slot.run_scan` 离开事件循环 | ✅ |
 | `upload.py` | 模块 | 文件上传 API；可选表单字段 `chat_id`（仅无痕会话由前端传入）把上传绑定到该会话，绑定的文件随会话清理、不进导出（见 `core/storage/_ARCH.md`） | ✅ |

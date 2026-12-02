@@ -14,7 +14,7 @@ Tests mirroring `src/myrm_agent_harness/agent/skills/` layout.
 | `curator/` | SkillCurator lifecycle + consolidation |
 | `optimization/` | Batch executor, scheduler, observability |
 | `packaging/` | Skill pack/unpack/validate |
-| `mcp/` | MCP proxy validation, tool name SSOT, session store + notify · `test_proxy_service.py` · `test_tool_name_utils.py` · `test_proxy_validation.py` |
+| `mcp/` | MCP proxy validation, tool name SSOT, session store + notify · `test_proxy_service.py` · `test_tool_name_utils.py` · `test_proxy_validation.py` · schema rendering: `test_schema_signature_shapes.py` (L2 signature shapes) · `test_schema_params_fields.py` (L3 nested fields and examples) · `test_tool_section_ladder.py` (the L2 budget ladder) |
 | `history/` | JSONL / tracking backends |
 | `runtime/` | Command path rewriting + skill script detection (`test_command_paths.py`), catalog delivery (`test_skill_catalog_delivery.py`), registry MCP lifecycle (`test_registry_mcp_lifecycle.py`), plain skill call classification (`test_skill_invocation.py`), `allowed-tools` name recognition in the trust attenuator (`test_attenuator_allowed_tools.py`) |
 | Root `test_*.py` | Cross-cutting skill utilities (sanitizer, discovery service) |

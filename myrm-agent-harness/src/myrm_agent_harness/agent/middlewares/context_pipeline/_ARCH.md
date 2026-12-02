@@ -13,7 +13,8 @@ Detailed design: [MIDDLEWARE_SYSTEM.md](../MIDDLEWARE_SYSTEM.md)
 |------|------|-------------|-------|
 | `__init__.py` | Package | Public export for `create_context_pipeline_middleware`. | — |
 | `context_pipeline_middleware.py` | Core | `create_context_pipeline_middleware` factory integrating ContextPipeline. | ✅ |
-| `context_pipeline_helpers.py` | Internal | Compression intent, cache usage feedback, context budget metadata, schema fingerprint helpers. | ✅ |
+| `context_pipeline_helpers.py` | Internal | Compression intent, cache usage feedback, context budget metadata, `RequestTokens` (the local estimate of a request split into messages and bound tools; one tool tokenization per model call), schema fingerprint helpers and the pruning status events. | ✅ |
+| `wire_probe.py` | Internal | One calibration sample per turn: the first model call whose usage the provider reports is measured before the call (characters, a 16-hex digest, the local token estimate of messages and of tools) and paired with the provider's `prompt_tokens`; exported through `record_turn_context` as `wire_chars`, `wire_msgs_tokens`, `wire_tools_tokens`, `wire_prompt_tokens`, `wire_model` (the configured model id, empty when the model has none), `wire_hash`. Integers, a model id and a digest only, never text. | ✅ |
 
 ## Key Dependencies
 

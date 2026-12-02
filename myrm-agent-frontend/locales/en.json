@@ -958,8 +958,6 @@
         "clientSecret": "Client Secret",
         "scopes": "Scopes (comma-separated)"
       },
-      "turn1BudgetWarning": "Estimated Turn1 schema (~{tokens} tokens) exceeds the direct bind budget ({budget}). Reduce selected endpoints or the agent cannot use these API tools.",
-      "turn1BudgetServiceWarning": "This service's selected endpoints may exceed the Turn1 bind budget. Reduce the selection to avoid agent startup errors.",
       "atLeastOneEndpoint": "At least one endpoint must remain selected.",
       "presetAdded": "Added {name} connector",
       "presetsLoading": "Loading presets...",
@@ -1203,7 +1201,7 @@
         "research_squad": "Deep Research Squad (Multi-Agent)",
         "code_audit_squad": "Code Red Team Audit (Multi-Agent)"
       },
-      "actionSpaceRadar": {
+      "contextCost": {
         "smartPruneFailed": "Smart prune failed",
         "smartPruneRunning": "Pruning action space...",
         "smartPruneSuccess": "Pruned {stale} stale, archived {archived}"
@@ -1302,17 +1300,17 @@
       "noEnabledMcp": "No enabled MCP",
       "goToSettings": "Go to Settings",
       "addMore": "Add More",
-      "actionSpaceRadar": {
-        "title": "Decision accuracy forecast",
-        "loadMeterLabel": "Action space complexity",
-        "evaluating": "Calculating...",
-        "evaluatingHint": "Connecting to the engine for action-space analysis...",
-        "statusCritical": "Accuracy crash risk: too many tools! Severe hallucination risk — clean up now.",
-        "statusHigh": "Balanced trade-off: many tools; similar capabilities may confuse the model.",
-        "statusGood": "Excellent accuracy: action space is lean; agent can call tools with minimal hallucination.",
-        "staleSkillsNotice": "Reminder: {count} dormant skill(s) are hurting accuracy.",
-        "smartPrune": "Prune dormant skills to free action space",
-        "smartPruneRunning": "Pruning action space...",
+      "contextCost": {
+        "title": "Context used per turn",
+        "evaluating": "Measuring...",
+        "evaluatingHint": "Measuring what your selections add to every turn...",
+        "tokens": "~{tokens, number} tokens",
+        "skillCatalog": "Skill catalog",
+        "mcpServers": "{count, plural, one {# MCP server: its tools are counted once it connects} other {# MCP servers: their tools are counted once they connect}}",
+        "baselineNote": "Not counted: the always-on basics (files, shell, web fetch).",
+        "staleSkillsNotice": "{count, plural, one {# dormant skill is still using context.} other {# dormant skills are still using context.}}",
+        "smartPrune": "Prune dormant skills",
+        "smartPruneRunning": "Pruning...",
         "turn1CatalogTitle": "Turn 1 skill catalog",
         "turn1CatalogSummary": "{inline} inline · {hidden} on demand · search {searchState} · ~{tokens, number} tokens",
         "turn1CatalogSearchOn": "ON",
@@ -9718,7 +9716,19 @@
       "destructiveLabel": "Declared destructive",
       "destructiveTitle": "The tool's provider declares that it makes irreversible changes. Take extra care.",
       "openWorldLabel": "Declared external access",
-      "openWorldTitle": "The tool's provider declares that it reaches external systems or the network."
+      "openWorldTitle": "The tool's provider declares that it reaches external systems or the network.",
+      "spendLabel": "May spend money",
+      "spendTitle": "This tool looks like a payment or transfer. Check the amount and the recipient in the script before approving."
+    },
+    "ptcTrace": {
+      "label": "What this script calls",
+      "summary": "Calls {tools, plural, one {# tool} other {# tools}} ({calls, plural, one {# call} other {# calls}})",
+      "partial": "Partial list",
+      "callCount": "{count, plural, one {# call} other {# calls}}",
+      "notCalledDirectly": "Not called directly",
+      "paths": "Files named in the script",
+      "moreTools": "{count, plural, one {# more tool is not listed} other {# more tools are not listed}}",
+      "incomplete": "This overview may not show everything the script does. Read the script itself before approving."
     },
     "toolCallPendingBanner": "{count, plural, one {# tool call awaiting approval} other {# tool calls awaiting approval}}",
     "viewChanges": "View changes",
@@ -12013,6 +12023,7 @@
     "running": "Running",
     "completed": "Completed",
     "failed": "Failed",
+    "blocked": "Blocked",
     "timed_out": "Timed Out",
     "cancelled": "Cancelled",
     "orphaned": "Interrupted",
@@ -12075,6 +12086,7 @@
     },
     "viewFullLog": "View full log",
     "orphanedHint": "This job was interrupted when the service restarted. Run the command again if needed.",
+    "blockedHint": "Stopped and waiting for you. The chat says why.",
     "leftoverHint": "This task has finished, but something it started is still running in the background.",
     "leftoverStop": "Stop it",
     "leftoverStopSuccess": "Stopped what the task left running",

@@ -15,9 +15,9 @@ import PtcHintBadges from '../PtcHintBadges';
 /** The card hands the badges what the server sent, a plain record of flags. */
 type Sent = Record<string, boolean>;
 
-const Badges = ({ annotations }: { annotations: Sent }) => {
+const Badges = ({ annotations, spends }: { annotations: Sent; spends?: boolean }) => {
   const t = useTranslations('toolApproval');
-  return <PtcHintBadges annotations={annotations} t={t} />;
+  return <PtcHintBadges annotations={annotations} spends={spends} t={t} />;
 };
 
 beforeEach(() => {
@@ -67,6 +67,40 @@ describe('PtcHintBadges', () => {
     const { container } = render(<Badges annotations={{ readOnlyHint: true }} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('badges a payment the host read, worded as its own reading and not as a declaration', () => {
+    render(<Badges annotations={{}} spends />);
+
+    const badge = screen.getByText('May spend money');
+    expect(badge).toHaveAttribute(
+      'title',
+      'This tool looks like a payment or transfer. Check the amount and the recipient in the script before approving.',
+    );
+    expect(badge.textContent).not.toMatch(/declare/i);
+  });
+
+  it('words a payment in Chinese', () => {
+    intl.locale = 'zh';
+    render(<Badges annotations={{}} spends />);
+
+    expect(screen.getByText('可能涉及付款')).toBeInTheDocument();
+  });
+
+  it('lists a payment before the declarations it comes with', () => {
+    render(<Badges annotations={{ destructiveHint: true, openWorldHint: true }} spends />);
+
+    expect(screen.getAllByText(/./, { selector: 'span' }).map((badge) => badge.textContent)).toEqual([
+      'May spend money',
+      'Declared destructive',
+      'Declared external access',
+    ]);
+  });
+
+  it('shows no payment badge unless the host read a payment', () => {
+    render(<Badges annotations={{ destructiveHint: true }} spends={false} />);
+
+    expect(screen.queryByText('May spend money')).toBeNull();
   });
 
   it('shows a destructive declaration alone, however read-only the same provider calls the tool', () => {

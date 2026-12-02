@@ -31,6 +31,7 @@ Usage:
 - agent.context_management.pipeline::ContextPipeline (POS: pipeline engine: runs the processor chain in order, one chain-of-responsibility step per processor)
 - agent.context_management.strategies.session_notes.updater::NotesLoadCallback (POS: Session Notes callback)
 - middlewares.context_pipeline.context_pipeline_helpers::* (POS: Helper layer for context pipeline middleware. Keeps request metadata parsing and tool schema stable canonicalization separate from middleware orchestration.)
+- middlewares.context_pipeline.wire_probe::open_wire_probe (POS: one calibration sample per turn, the local token estimate next to the provider's count)
 - core.message_origin::count_user_authored_messages (POS: Message-provenance primitives shared by the approval, security, memory-context and context-management layers.)
 
 [OUTPUT]
@@ -104,7 +105,8 @@ from myrm_agent_harness.agent.context_management.tracking.task_metrics import (
 )
 from myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_helpers import (
     count_tool_calls,
-    estimate_request_context_tokens,
+    emit_pruning_events,
+    estimate_request_tokens,
     extract_compression_intent,
     extract_last_message_db_id,
     extract_tool_names_and_schemas,
@@ -112,6 +114,7 @@ from myrm_agent_harness.agent.middlewares.context_pipeline.context_pipeline_help
     resolve_context_budget_metadata,
     safe_persist_summary,
 )
+from myrm_agent_harness.agent.middlewares.context_pipeline.wire_probe import open_wire_probe
 from myrm_agent_harness.core.message_origin import count_user_authored_messages
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
@@ -277,8 +280,9 @@ def create_context_pipeline_middleware(
             model_name_str = str(model_name)
             current_pipeline = _get_or_create_pipeline(max_context_tokens, model_name_str, compress_start_ratio)
             turn_count = count_user_authored_messages(messages)
-            total_tokens = estimate_request_context_tokens(messages, request)
             budget_metadata = resolve_context_budget_metadata(request)
+            request_tokens = estimate_request_tokens(messages, budget_metadata)
+            total_tokens = request_tokens.total
             metrics = get_or_create_task_metrics(chat_id)
             if metrics is not None:
                 metrics.add_input_tokens(total_tokens)
@@ -366,46 +370,10 @@ def create_context_pipeline_middleware(
                 result.messages = guarded_messages
                 result.operations.append("integrity_guard")
 
-            # context_compaction lifecycle events are emitted by SummarizeProcessor
-            # during execution (no separate post-pipeline event needed).
+            await emit_pruning_events(result, request)
 
-            if "cache_ttl_prune" in result.operations:
-                from myrm_agent_harness.utils.event_utils import dispatch_custom_event
-
-                try:
-                    await dispatch_custom_event(
-                        "agent_status",
-                        {
-                            "step_key": "context_pruned",
-                            "message": "Expired context pruned",
-                            "tokens_saved": result.tokens_saved,
-                        },
-                        config=getattr(request, "config", None),
-                    )
-                except Exception as e:
-                    logger.debug("Failed to dispatch cache pruning status event: %s", e)
-
-            if result.tokens_saved > 0 and ("compress" in result.operations or "summarize" in result.operations):
-                from myrm_agent_harness.utils.event_utils import dispatch_custom_event
-
-                snapshot_path = result.metadata.get("context_snapshot_path")
-                payload: dict[str, object] = {
-                    "step_key": "context_pruned",
-                    "message": "Context compressed",
-                    "tokens_saved": result.tokens_saved,
-                }
-                if isinstance(snapshot_path, str) and snapshot_path:
-                    payload["snapshot_path"] = snapshot_path
-                try:
-                    await dispatch_custom_event(
-                        "agent_status",
-                        payload,
-                        config=getattr(request, "config", None),
-                    )
-                except Exception as e:
-                    logger.debug("Failed to dispatch compression status event: %s", e)
-
-            if result.tokens_saved > 0 or result.messages is not messages:
+            request_changed = result.tokens_saved > 0 or result.messages is not messages
+            if request_changed:
                 request = request.override(messages=cast(list[AnyMessage], result.messages))
 
             detector = get_cache_break_detector()
@@ -421,7 +389,10 @@ def create_context_pipeline_middleware(
                 _summary_persist_tasks.add(persist_task)
                 persist_task.add_done_callback(_summary_persist_tasks.discard)
 
+            wire_probe = open_wire_probe(request, request_tokens, messages_unchanged=not request_changed)
             response = await handler(request)
+            if wire_probe is not None:
+                wire_probe.close()
             _last_successful_call_time = time.time()
             return response
 

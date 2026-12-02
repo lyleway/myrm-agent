@@ -1,9 +1,10 @@
-"""Agent auxiliary endpoints — secrets, statistics, action-space evaluation.
+"""Agent auxiliary endpoints — secrets, statistics, Turn1 context cost of a draft agent.
 
 [INPUT]
 services.agent.agent_service::AgentService (POS: 业务层 Agent CRUD 服务)
 services.agent.backends::DatabaseSecretBackend (POS: Agent Secrets 加密存储)
 services.agent.builtin_specs.builtin_tool_validation::RequiredBuiltinTools (POS: 内建工具类型)
+services.agent.builtin_specs.builtin_tool_wire_cost::toggle_tool_costs (POS: 内置工具开关的实测 token 成本表)
 core.skills.loader::create_skill_backend (POS: 与 Agent 运行时同一份技能后端组装，Turn1 预览的技能来源)
 
 [OUTPUT]
@@ -11,10 +12,10 @@ core.skills.loader::create_skill_backend (POS: 与 Agent 运行时同一份技�
 - POST   /{agent_id}/secrets: 创建/更新 Agent 机密
 - DELETE /{agent_id}/secrets/{key_name}: 删除 Agent 机密
 - GET    /{agent_id}/statistics: Agent 使用统计（会话/消息/最后使用）
-- POST   /evaluate-action-space: 动作空间复杂度 ASCS 评估 + Turn1 catalog_preview（inline/hidden/search_mounted）
+- POST   /evaluate-action-space: 草稿配置的 Turn1 上下文占用：内置工具按开关的实测 token、MCP 服务数、技能 catalog_preview（inline/hidden/search_mounted）
 
 [POS]
-Agent 辅助端点。Secrets 管理、使用统计、动作空间复杂度评估。
+Agent 辅助端点。Secrets 管理、使用统计、草稿配置的 Turn1 上下文占用。
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from app.schemas.responses import StandardSuccessResponse
 from app.services.agent.agent_service import AgentService
 from app.services.agent.backends import DatabaseSecretBackend
 from app.services.agent.builtin_specs.builtin_tool_validation import RequiredBuiltinTools
+from app.services.agent.builtin_specs.builtin_tool_wire_cost import toggle_tool_costs
 
 router = APIRouter()
 
@@ -176,6 +178,7 @@ class ActionSpaceEvalRequest(BaseModel):
     skill_configs: dict[str, dict[str, object]] = {}
     mcp_servers: list[str]
     enabled_builtin_tools: RequiredBuiltinTools
+    locale: str | None = None
 
 
 async def _build_catalog_preview(
@@ -228,42 +231,18 @@ async def _build_catalog_preview(
 async def evaluate_action_space(
     req: ActionSpaceEvalRequest,
 ) -> JSONResponse:
-    """评估给定工具集的动作空间复杂度 (Action Space Complexity Score - ASCS)"""
+    """What the draft agent's tools and skills cost in the model's context at the start of a turn.
+
+    Built-in tools are priced from the measured table, per switched-on toggle, in the caller's language. An MCP
+    server's tool definitions are known only once it answers, so servers are counted and not priced.
+    """
     try:
-        from myrm_agent_harness.agent.tool_management.action_space import (
-            ActionSpaceProfiler,
-        )
-
-        from app.core.skills.store.service import skills_service
-
-        total_score = 0
-
-        for skill in await skills_service.get_skills_by_ids(skill_ids=req.skill_ids):
-            is_core = req.skill_configs.get(skill.id, {}).get("is_core", True)
-            cost = ActionSpaceProfiler.BASE_TOOL_COST + (len(skill.description or "") // 50)
-            if not is_core:
-                cost = int(cost * 0.5)
-            total_score += cost
-
-        total_score += ActionSpaceProfiler.estimate_external_load(
-            mcp_count=len(req.mcp_servers),
-            builtin_count=len(req.enabled_builtin_tools),
-        )
-
-        max_safe_score = 1500
-        noise_level = min(100, round((total_score / max_safe_score) * 100))
-        accuracy_level = 100 - noise_level
-
-        catalog_preview = await _build_catalog_preview(req.skill_ids, req.skill_configs)
-
+        tool_costs = toggle_tool_costs(req.enabled_builtin_tools, req.locale)
         return success_response(
             data={
-                "ascs_score": total_score,
-                "max_safe_score": max_safe_score,
-                "accuracy_level": accuracy_level,
-                "is_critical": noise_level >= 80,
-                "is_high": noise_level > 50,
-                "catalog_preview": catalog_preview,
+                "tool_costs": [{"id": cost.toggle_id, "tokens": cost.tokens} for cost in tool_costs],
+                "mcp_server_count": len(set(req.mcp_servers)),
+                "catalog_preview": await _build_catalog_preview(req.skill_ids, req.skill_configs),
             }
         )
     except Exception as e:
