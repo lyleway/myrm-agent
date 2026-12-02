@@ -1,7 +1,7 @@
 """Minimal ACP agent for end-to-end testing.
 
 Run as a subprocess: python tests/toolkits/acp/_mock_acp_agent.py
-Implements the acp.Agent protocol over stdin/stdout, echoing prompts back
+Implements only part of the acp.Agent protocol over stdin/stdout, echoing prompts back
 with a prefix to verify the full ACP roundtrip. With ``--images`` it advertises
 ``promptCapabilities.image`` and reports every image block it received as
 ``[images] <mimeType>:<base64 length>:<sha256 prefix>``.
