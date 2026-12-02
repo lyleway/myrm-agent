@@ -11,13 +11,14 @@ defense layer complementing ``sanitize_env`` (source removal).
 - command_patterns::_redact_command_credentials (POS: Command-line rules of the runtime redactor)
 - header_patterns::_redact_secret_headers (POS: Header rules of the runtime redactor)
 - patterns::_PREFIX_RE and the other compiled regexes and replacers (POS: Compiled regex patterns, keyword guard and shared value-masking helpers of the runtime redactor)
-- private_keys::_redact_private_keys (POS: Private-key rules of the redactor: every shape in which a private key reaches a text)
+- private_keys::_redact_private_keys, private_keys::close_open_key (POS: Private-key rules of the redactor: every shape in which a private key reaches a text)
 - structured_fields::_redact_json_field, structured_fields::_redact_json_number_member, structured_fields::_redact_json_escaped_field, structured_fields::_redact_repr_diagnostic_line, structured_fields::is_secret_field_name, structured_fields::_mask_field_value (POS: structured-field detectors of the redaction engine)
 - url_credentials::_DB_CONNSTR_RE, url_credentials::_URL_USERINFO_RE, url_credentials::_URL_BARE_TOKEN_RE and their replacers (POS: URL credential regexes and replacers of the runtime redactor)
 
 [OUTPUT]
 - redact_sensitive_text(text, *, source_code=False) -> str — apply all redaction patterns; ``source_code`` limits the name-based assignment passes to lines with a string literal
-- redact_for_llm(value) -> str — recursive redaction of nested diagnostic values, flattened to str (LLM error formatting)
+- redact_closed_text(text) -> str — ``redact_sensitive_text`` of one whole piece, with the private key it ends inside closed, so text put behind the piece survives the next masking pass
+- redact_for_llm(value) -> str — recursive redaction of nested diagnostic values, flattened to str with each string closed by ``redact_closed_text`` (LLM error formatting)
 - escape_invisible_unicode(text) -> str — escape invisible chars to \\u{XXXX}
 - redact_field_text(key, text, *, scan) -> str — redact the value of one named field: a credential-named field is masked whatever its shape, any other text goes through ``scan`` (the full redactor by default)
 - redact_for_display(args) -> dict — redaction of every string in tool arguments for the approval UI, by field name, bounded in depth and safe on loops
@@ -59,7 +60,7 @@ from .patterns import (
     _redact_form_body,
     _redact_yaml_assignment,
 )
-from .private_keys import _redact_private_keys
+from .private_keys import _redact_private_keys, close_open_key
 from .structured_fields import (
     _JSON_ESCAPED_FIELD_RE,
     _JSON_FIELD_RE,
@@ -251,6 +252,19 @@ def redact_sensitive_text(text: str, *, source_code: bool = False) -> str:
     return text
 
 
+def redact_closed_text(text: str) -> str:
+    """``redact_sensitive_text`` of one whole piece of text, with the private key it ends inside closed.
+
+    A header with no end marker is taken for a key that runs to the end of its text, so a piece that stops inside a key
+    (an error message that quotes the start of one) keeps that key open, and whatever is put behind the piece afterwards
+    (a hint, a diagnostic, a stack trace) is masked with it by the next pass. Here the key ends where the piece ends.
+    Use it on a piece that other text follows; a text that is masked only as a whole needs ``redact_sensitive_text``.
+    Empty and non-string input passes through, and so does everything while redaction is off.
+    """
+    masked = redact_sensitive_text(text)
+    return close_open_key(masked) if _REDACT_ENABLED and masked and isinstance(masked, str) else masked
+
+
 class RedactingFormatter(logging.Formatter):
     """Log formatter that masks secret-shaped strings (known token shapes, credential names) in every message."""
 
@@ -297,10 +311,11 @@ def redact_for_llm(value: object) -> str:
 
     Recursively masks secret strings inside dict/list/tuple values before the
     text reaches the LLM. Keeps the exact string shape of the original nested
-    structure (list-style brackets for both list and tuple containers).
+    structure (list-style brackets for both list and tuple containers). A string is one piece of a formatted
+    error that other lines follow, so a private key it ends inside is closed (``redact_closed_text``).
     """
     if isinstance(value, str):
-        return redact_sensitive_text(value)
+        return redact_closed_text(value)
     if isinstance(value, dict):
         return str({k: redact_for_llm(v) for k, v in value.items()})
     if isinstance(value, (list, tuple)):
