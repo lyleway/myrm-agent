@@ -26,7 +26,7 @@ Usage:
 
 
 [INPUT]
-- urllib.parse::urlparse (POS: URL parsing and normalization)
+- utils.url_change::classify_url_change (POS: classifies how a URL moved between two observations of a tab)
 - core.security.redact::redact_closed_text, redact_for_llm, redact_sensitive_text (POS: public facade of the redaction domain)
 - utils.navigation_recovery::navigation_recovery_suggestions (POS: maps the HTTP status and Chromium error text of a failed navigation to the Agent's recovery steps)
 
@@ -39,18 +39,15 @@ Usage:
 - BrowserSessionError: Session operation errors
 - BrowserNavigationError: Navigation failure with the url, status and error text and the recovery steps for them
 - BrowserToolError: Tool execution errors
-- RefNotFoundError: ref failure exception (structured diagnosis + URL change classification + smart suggestion generation + context refs sampling)
+- RefNotFoundError: ref failure exception (structured diagnosis + smart suggestion chosen by how the URL moved + context refs sampling)
 - RefBlockedError: the ref names an element an open dialog or overlay covers
 - AriaError: ARIA snapshot errors (AriaAcquisitionError: the page or region produced no snapshot)
 
 [POS]
-Exception hierarchy definition. RefNotFoundError provides structured diagnostic info, including URL change classification (path/query/hash/none), smart recovery suggestions, and context refs sampling to help Agents quickly locate issues and recover.
+Exception hierarchy definition. RefNotFoundError provides structured diagnostic info, including smart recovery suggestions chosen by how the URL moved (path/query/hash/none, classified by utils/url_change.py), and context refs sampling to help Agents quickly locate issues and recover.
 """
 
 from __future__ import annotations
-
-from typing import Literal
-from urllib.parse import urlparse
 
 from myrm_agent_harness.core.security.redact import (
     redact_closed_text,
@@ -58,6 +55,7 @@ from myrm_agent_harness.core.security.redact import (
     redact_sensitive_text,
 )
 from myrm_agent_harness.toolkits.browser.utils.navigation_recovery import navigation_recovery_suggestions
+from myrm_agent_harness.toolkits.browser.utils.url_change import classify_url_change
 
 
 class BrowserError(Exception):
@@ -338,42 +336,6 @@ class RefNotFoundError(BrowserToolError):
         super().__init__(message, context=context)
 
     @staticmethod
-    def _classify_url_change(
-        last_url: str, current_url: str
-    ) -> tuple[Literal["path", "query", "hash", "none"], str, str]:
-        """Classify URL change type with normalization.
-
-        Args:
-            last_url: Last snapshot URL
-            current_url: Current page URL
-
-        Returns:
-            (change_type, last_normalized, current_normalized)
-            change_type: "path" (navigation) | "query" (params) | "hash" (anchor) | "none" (unchanged)
-        """
-        if last_url == current_url:
-            return ("none", last_url, current_url)
-
-        last = urlparse(last_url)
-        curr = urlparse(current_url)
-
-        last_base = f"{last.scheme.lower()}://{last.netloc.lower()}{last.path.rstrip('/') or '/'}"
-        curr_base = f"{curr.scheme.lower()}://{curr.netloc.lower()}{curr.path.rstrip('/') or '/'}"
-
-        if last_base != curr_base:
-            return ("path", last_base, curr_base)
-
-        if last.query != curr.query:
-            last_full = f"{last_base}?{last.query}" if last.query else last_base
-            curr_full = f"{curr_base}?{curr.query}" if curr.query else curr_base
-            return ("query", last_full, curr_full)
-
-        if last.fragment != curr.fragment:
-            return ("hash", last_url, current_url)
-
-        return ("none", last_url, current_url)
-
-    @staticmethod
     def _generate_suggestion(current_url: str | None, last_snapshot_url: str | None) -> str:
         """Generate intelligent suggestion based on URL change detection.
 
@@ -390,7 +352,7 @@ class RefNotFoundError(BrowserToolError):
                 "Call browser_snapshot(diff=False) to get fresh refs, then retry the interaction."
             )
 
-        change_type, last_norm, curr_norm = RefNotFoundError._classify_url_change(last_snapshot_url, current_url)
+        change_type, last_norm, curr_norm = classify_url_change(last_snapshot_url, current_url)
         # Redact before surfacing URLs to the LLM: query-string credentials (OAuth
         # code, signed params) must not leak through the tool error message.
         last_norm = redact_sensitive_text(last_norm)

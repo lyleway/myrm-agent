@@ -12,10 +12,10 @@
 
 [OUTPUT]
 - SubagentSpawnMixin: Mixin providing _run_in_slot (a child holds one of the manager's concurrency slots while it
-  runs and the stream is told it has started only then; the rest queue), _run_subagent, _run_subagent_core,
-  spawn_child (SSOT read-only capability floor; the wait for a child's result times its run, not its time queued for
-  a slot), the per-manager approval_journal and awaited_children, and _should_wake_parent (the one test of whether a
-  settled child restarts its parent)
+  runs and the stream is told it has started only then; the rest queue, and one cancelled there never starts),
+  _run_subagent, _run_subagent_core, spawn_child (SSOT read-only capability floor; the wait for a child's result times
+  its run, not its time queued for a slot; its cancel flag ends with its task), the per-manager approval_journal and
+  awaited_children, and _should_wake_parent (the one test of whether a settled child restarts its parent)
 
 [POS]
 Spawn and execution lifecycle for SubagentManager.
@@ -193,6 +193,9 @@ class SubagentSpawnMixin:
 
     async def _run_in_slot(
         self,
+        task_id: str,
+        agent_type: str,
+        cancel_token: CancellationToken | None,
         started: asyncio.Future[None],
         announce: Callable[[], Awaitable[None]] | None,
         run: Callable[[], Awaitable[SubAgentResult]],
@@ -202,8 +205,20 @@ class SubagentSpawnMixin:
         Children past the concurrency queue here, so the hard timeout inside ``run``, the wait of a caller
         (``spawn_child``) and the start the stream is told of all belong to the child's run, never to its place in
         the queue: a queued child announced as started would show the clock and the overtime warning of one at work.
+
+        A child cancelled while it queued (its cancel flag, or the token of its request) ends at the slot with a
+        CANCELLED result: it is neither announced nor built, and the slot passes to the next child at once.
         """
         async with self._semaphore:
+            if self._cancel_flags.get(task_id) or (cancel_token is not None and cancel_token.is_cancelled):
+                return SubAgentResult(
+                    success=False,
+                    task_id=task_id,
+                    agent_type=agent_type,
+                    error="Cancelled",
+                    completed_at=time.time(),
+                    status=SubAgentStatus.CANCELLED,
+                )
             started.set_result(None)
             if announce is not None:
                 await announce()
@@ -350,6 +365,9 @@ class SubagentSpawnMixin:
         with capability_scope(readonly_floor) if readonly_floor is not None else nullcontext():
             task = asyncio.create_task(
                 self._run_in_slot(
+                    task_id,
+                    agent_type,
+                    cancel_token,
                     started,
                     announce,
                     partial(
@@ -377,6 +395,8 @@ class SubagentSpawnMixin:
         self._children_detached[task_id] = not wait
         self._children_observability[task_id] = observability_metadata
         task.add_done_callback(lambda t: self._cleanup_child(task_id, t))
+        # A child that ends before its run starts (cancelled while it queues) never reaches the run that drops its flag.
+        task.add_done_callback(lambda _: self._cancel_flags.pop(task_id, None))
 
         session_id = str(context.get("session_id", "")) if context else ""
         if not session_id:

@@ -26,6 +26,10 @@ logger = logging.getLogger(__name__)
 
 _SENTENCE_END = re.compile(r"[.!?。！？\n]")
 
+# A reply is spoken one sentence at a time and a sentence can be one word ("好的。", "Done."), so the bridge asks the
+# synthesizer for every sentence that has a word in it instead of leaving the default floor to drop it.
+_SPOKEN_MIN_CHARS = 1
+
 _MAX_TRANSCRIPT_HISTORY = 12
 
 _VOICE_SUPERVISOR_TIMEOUT_S = 15.0

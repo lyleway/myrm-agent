@@ -21,7 +21,7 @@ import pytest
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MINIMUM_SERVER_VERSION
-from myrm_agent_harness.toolkits.acp.types import PermissionMode, RuntimeEvent, RuntimeEventType
+from myrm_agent_harness.toolkits.acp.types import RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
 from tests.toolkits.acp._fake_model_apis import FakeResponsesApi, ToolCall
 from tests.toolkits.acp.cli_contract import cli_binary
@@ -33,6 +33,7 @@ from tests.toolkits.acp.runtime.codex._real import (
     open_connection,
     pid_gone,
     run_turn,
+    scripted_turn,
     text_of,
     types_of,
     write_codex_home,
@@ -71,32 +72,8 @@ def _patch() -> ToolCall:
     return ToolCall("exec_command", {"cmd": _PATCH})
 
 
-async def _turn(
-    tmp_path: Path,
-    workspace: Path,
-    calls: list[ToolCall],
-    *,
-    mode: PermissionMode = "safe",
-    broker: AnsweringBroker | None = None,
-    final_text: str = "finished",
-    config: str = "",
-    roots: list[str] | None = None,
-) -> tuple[list[RuntimeEvent], FakeResponsesApi]:
-    """One turn of ``calls`` against a real server; ``config`` is what the user's own ``config.toml`` also says."""
-    async with FakeResponsesApi(calls=calls, final_text=final_text) as api:
-        env = write_codex_home(tmp_path, api.base_url)
-        with (Path(env["CODEX_HOME"]) / "config.toml").open("a") as user_config:
-            user_config.write(config)
-        pool = codex_pool(env, mode=mode)
-        try:
-            events = await run_turn(pool, workspace, broker=broker, roots=roots)
-        finally:
-            await pool.close_all()
-    return events, api
-
-
 async def test_a_turn_streams_its_text_and_reports_its_usage_once(tmp_path: Path, workspace: Path) -> None:
-    events, _ = await _turn(tmp_path, workspace, [], final_text="the answer is 42")
+    events, _ = await scripted_turn(tmp_path, workspace, [], final_text="the answer is 42")
 
     assert ended_cleanly(events)
     assert text_of(events) == "the answer is 42"
@@ -113,7 +90,7 @@ async def test_a_command_beyond_the_sandbox_asks_as_an_execution_and_runs_once_a
 ) -> None:
     broker = AnsweringBroker(True)
 
-    events, _ = await _turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")], broker=broker)
+    events, _ = await scripted_turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")], broker=broker)
 
     assert ended_cleanly(events)
     assert (workspace / "ran.txt").read_text().strip() == "ran"
@@ -128,7 +105,7 @@ async def test_a_command_beyond_the_sandbox_asks_as_an_execution_and_runs_once_a
 async def test_a_refused_command_does_not_run_and_the_turn_still_ends(tmp_path: Path, workspace: Path) -> None:
     broker = AnsweringBroker(False)
 
-    events, api = await _turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")], broker=broker)
+    events, api = await scripted_turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")], broker=broker)
 
     assert ended_cleanly(events)
     assert not (workspace / "ran.txt").exists()
@@ -140,7 +117,7 @@ async def test_a_refused_command_does_not_run_and_the_turn_still_ends(tmp_path: 
 async def test_a_patch_asks_as_an_edit_with_its_paths_and_applies_once_allowed(tmp_path: Path, workspace: Path) -> None:
     broker = AnsweringBroker(True)
 
-    events, _ = await _turn(tmp_path, workspace, [_patch()], broker=broker)
+    events, _ = await scripted_turn(tmp_path, workspace, [_patch()], broker=broker)
 
     assert ended_cleanly(events)
     assert (workspace / "made.txt").read_text() == "hello\n"
@@ -154,7 +131,7 @@ async def test_a_patch_asks_as_an_edit_with_its_paths_and_applies_once_allowed(t
 async def test_a_refused_patch_writes_nothing(tmp_path: Path, workspace: Path) -> None:
     broker = AnsweringBroker(False)
 
-    events, _ = await _turn(tmp_path, workspace, [_patch()], broker=broker)
+    events, _ = await scripted_turn(tmp_path, workspace, [_patch()], broker=broker)
 
     assert ended_cleanly(events)
     assert not (workspace / "made.txt").exists()
@@ -162,7 +139,7 @@ async def test_a_refused_patch_writes_nothing(tmp_path: Path, workspace: Path) -
 
 
 async def test_with_nobody_to_ask_a_safe_agent_cannot_write(tmp_path: Path, workspace: Path) -> None:
-    events, api = await _turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")])
+    events, api = await scripted_turn(tmp_path, workspace, [_escalated("echo ran > ran.txt")])
 
     assert ended_cleanly(events)
     assert not (workspace / "ran.txt").exists()
@@ -175,7 +152,7 @@ async def test_a_command_that_writes_without_asking_for_more_fails_in_the_sandbo
 ) -> None:
     broker = AnsweringBroker(True)
 
-    events, api = await _turn(tmp_path, workspace, [_command("echo ran > ran.txt")], broker=broker)
+    events, api = await scripted_turn(tmp_path, workspace, [_command("echo ran > ran.txt")], broker=broker)
 
     assert ended_cleanly(events)
     assert not (workspace / "ran.txt").exists()
@@ -186,7 +163,9 @@ async def test_a_command_that_writes_without_asking_for_more_fails_in_the_sandbo
 async def test_allow_all_acts_inside_the_workspace_without_asking_anyone(tmp_path: Path, workspace: Path) -> None:
     broker = AnsweringBroker(False)
 
-    events, _ = await _turn(tmp_path, workspace, [_command("echo ran > ran.txt")], mode="allow_all", broker=broker)
+    events, _ = await scripted_turn(
+        tmp_path, workspace, [_command("echo ran > ran.txt")], mode="allow_all", broker=broker
+    )
 
     assert ended_cleanly(events)
     assert (workspace / "ran.txt").read_text().strip() == "ran"
@@ -206,7 +185,7 @@ async def test_allow_all_keeps_the_sandbox_settings_the_user_wrote_in_the_codex_
     )
     calls = [_command(f"echo yes > {granted}/in.txt"), _command(f"echo no > {other}/out.txt")]
 
-    events, _ = await _turn(tmp_path, workspace, calls, mode="allow_all", config=config)
+    events, _ = await scripted_turn(tmp_path, workspace, calls, mode="allow_all", config=config)
 
     assert ended_cleanly(events)
     assert (granted / "in.txt").read_text().strip() == "yes"
@@ -223,7 +202,7 @@ async def test_allow_all_writes_in_the_extra_folders_of_the_turn_and_nowhere_els
     config = "\n[sandbox_workspace_write]\nexclude_tmpdir_env_var = true\nexclude_slash_tmp = true\n"
     calls = [_command(f"echo yes > {granted}/in.txt"), _command(f"echo no > {other}/out.txt")]
 
-    events, _ = await _turn(tmp_path, workspace, calls, mode="allow_all", config=config, roots=[str(granted)])
+    events, _ = await scripted_turn(tmp_path, workspace, calls, mode="allow_all", config=config, roots=[str(granted)])
 
     assert ended_cleanly(events)
     assert (granted / "in.txt").read_text().strip() == "yes"
@@ -259,7 +238,7 @@ async def test_a_command_that_only_reads_runs_in_the_sandbox_and_asks_nobody(tmp
     (workspace / "existing.txt").write_text("alpha beta\n")
     broker = AnsweringBroker(False)
 
-    events, api = await _turn(tmp_path, workspace, [_command("cat existing.txt")], broker=broker)
+    events, api = await scripted_turn(tmp_path, workspace, [_command("cat existing.txt")], broker=broker)
 
     assert ended_cleanly(events)
     assert broker.asked == []

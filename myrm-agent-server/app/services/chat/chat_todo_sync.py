@@ -6,11 +6,12 @@
 - myrm_agent_harness.agent.meta_tools.progress.storage::read/write/delete todos (POS: Workspace storage, one list per chat)
 - app.services.chat.chat_service::ChatService (POS: Chat message history facade)
 - app.services.chat.effective_workspace::find_chat_workspace_root (POS: the workspace a chat's runs work in)
+- app.services.chat.session_continuity_service::is_chat_in_use (POS: whether a turn runs in the chat, which then owns the plan file)
 
 [OUTPUT]
 - resolve_session_todo_store: The plan a chat shows: its list in the workspace, else the plan folded from its active branch
 - branch_has_plan: Whether the active branch holds a plan; read before a history change
-- sync_workspace_todos_for_active_branch: Realigns workspace progress file with the active branch after a history change; removes a plan the branch lost, keeps a file the branch never held
+- sync_workspace_todos_for_active_branch: Realigns workspace progress file with the active branch after a history change; removes a plan the branch lost, keeps a file the branch never held, leaves the file of a running turn alone
 
 [POS]
 Provides service-layer business logic for the plan a chat shows (the list its agent reads and writes, with the
@@ -100,15 +101,21 @@ async def branch_has_plan(chat_id: str) -> bool:
         return False
 
 
-async def sync_workspace_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool) -> None:
+async def sync_workspace_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool, caller_holds_chat: bool = False) -> None:
     """Realign the chat's workspace todos.json with the plan of its active branch after a history change.
 
     ``had_branch_plan`` is what ``branch_has_plan`` answered before the change. A rewind, retry, undo or sibling switch
     can leave the file holding a plan the branch no longer has, and the next turn would load it and follow it. A chat
     whose plan lives only in its file (IM, scheduled tasks, chats older than the plan archive) has no plan on its branch
     before or after the change; its file is the only copy, so it stays.
+
+    While a turn runs in the chat the file is that turn's: it has written its list there and its messages are not saved
+    yet, so the branch cannot say what the list should be, and a realign would delete or replace it under the turn. The
+    realign is skipped then. ``caller_holds_chat`` is for the one caller that holds the chat for the change itself (a
+    rewind): its own hold is not a turn.
     """
     from app.services.chat.chat_service import ChatService
+    from app.services.chat.session_continuity_service import is_chat_in_use
 
     try:
         rest_chat_id = to_rest_chat_id(chat_id)
@@ -118,6 +125,14 @@ async def sync_workspace_todos_for_active_branch(chat_id: str, *, had_branch_pla
 
         messages = await ChatService.get_all_messages(chat_id)
         remaining_store = fold_branch_todo_state(messages) if messages else None
+
+        # Asked last, with no await before the file is touched: no turn can start between the question and the write.
+        if not caller_holds_chat and is_chat_in_use(rest_chat_id):
+            logger.warning(
+                "Plan file of chat %s not realigned after a history change: a turn runs in the chat and owns the file",
+                chat_id,
+            )
+            return
 
         if remaining_store is not None and remaining_store.todos:
             write_todos_sync_to_workspace(workspace_root, remaining_store, rest_chat_id)

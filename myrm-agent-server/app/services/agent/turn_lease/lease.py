@@ -8,6 +8,7 @@
 [OUTPUT]
 - server_turn_lease: async context manager; yields the cancel token of a turn that holds its session
 - hold_chat: async context manager; holds a chat's session for a rewrite of its history, which is no turn and has nothing to stop
+- is_chat_held: whether the gateway holds a chat's session right now, for a turn or for a rewrite
 
 [POS]
 A chat turn takes its session and registers a cancel token before its agent is built, so the Stop button, a pause
@@ -80,6 +81,15 @@ async def hold_chat(chat_id: str) -> AsyncIterator[None]:
         yield
     finally:
         gateway.release_if_reserved_only(chat_id)
+
+
+def is_chat_held(chat_id: str) -> bool:
+    """Whether the gateway holds ``chat_id`` right now, for a turn or for a rewrite of its history.
+
+    A question, not a reservation: nothing is kept from starting, so it suits a caller that only has to leave what a
+    running turn is writing alone.
+    """
+    return get_agent_gateway().is_session_active(chat_id)
 
 
 async def _stop_background_jobs(session_id: str) -> None:

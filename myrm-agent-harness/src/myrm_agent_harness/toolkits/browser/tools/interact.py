@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 from langchain.tools import tool
 from pydantic import BaseModel, Field
 
-from ..exceptions import RefNotFoundError
+from ..utils.url_change import classify_url_change
 from .common import mark_untrusted
 from .download_actions import describe_downloads_since
 from .semantic_dom_hitl import BatchApprovalRequiredError, following_earlier_steps
@@ -215,7 +215,7 @@ def create_interact_tool(session: BrowserSession) -> BaseTool:
                 # Post-action navigation guard: halt subsequent steps if page navigated
                 url_after = page.url if page else ""
                 if url_before and url_after and index < len(steps):
-                    change_type, _, _ = RefNotFoundError._classify_url_change(url_before, url_after)
+                    change_type, _, _ = classify_url_change(url_before, url_after)
                     if change_type == "path":
                         remaining_count = len(steps) - index
                         lines.append(

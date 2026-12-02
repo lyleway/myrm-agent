@@ -1,11 +1,13 @@
 """Children a manager holds beyond what it runs at once wait for a slot, the stream hears of a child when it holds one.
 
-The queue, the wait clock, the cleanup and the start announcement around a child are the manager's own code; only what
-a child does once it runs is scripted (``tests/support/delegation_stack.py``).
+A child cancelled while it waits is ended there: it is never announced, never built and leaves nothing behind. The
+queue, the wait clock, the cleanup and the start announcement around a child are the manager's own code; only what a
+child does once it runs is scripted (``tests/support/delegation_stack.py``).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 
@@ -20,6 +22,7 @@ from myrm_agent_harness.agent.sub_agents.types import (
     SubAgentResult,
     SubAgentStatus,
 )
+from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, CancelReason
 from myrm_agent_harness.utils.runtime.progress_sink import set_tool_progress_sink
 from tests.support.delegation_stack import DelegatingParent, scripted_children
 from tests.support.marked_processes import wait_until
@@ -75,6 +78,7 @@ async def _spawn(
     wait: bool = False,
     config: SubagentConfig | None = None,
     internal: bool = False,
+    cancel_token: CancellationToken | None = None,
 ) -> SubAgentResult | dict[str, object]:
     return await parent._subagent_manager.spawn_child(
         task_id=name,
@@ -85,6 +89,7 @@ async def _spawn(
         tool_registry_getter=list,
         wait=wait,
         internal=internal,
+        cancel_token=cancel_token,
     )
 
 
@@ -137,7 +142,7 @@ async def test_the_wait_for_a_blocking_child_starts_when_it_holds_a_slot(
     assert outcome.status is SubAgentStatus.COMPLETED
 
 
-async def test_a_stop_ends_the_children_that_are_still_queued(parent: DelegatingParent) -> None:
+async def test_a_stop_ends_the_children_that_are_still_queued(parent: DelegatingParent, stream: _Stream) -> None:
     with scripted_children(parent, seconds=60) as children:
         for i in range(CONCURRENCY + 3):
             await _spawn(parent, f"child-{i}")
@@ -147,6 +152,8 @@ async def test_a_stop_ends_the_children_that_are_still_queued(parent: Delegating
     assert children.finished == []
     assert children.running == 0
     assert sorted(children.stopped) == sorted(children.started)
+    assert len(children.started) == CONCURRENCY, "a queued child took the slot of a child the stop had just ended"
+    assert sorted(stream.announced) == sorted(children.started)
 
 
 async def test_the_stream_hears_of_a_child_when_it_holds_a_slot_not_while_it_queues(
@@ -169,20 +176,90 @@ async def test_the_stream_hears_of_a_child_when_it_holds_a_slot_not_while_it_que
         await parent.settle()
 
 
-async def test_a_child_cancelled_while_it_queues_is_never_announced(parent: DelegatingParent, stream: _Stream) -> None:
-    cancelled_at_once = SubagentConfig(system_prompt="explore", cancellation_strategy=CancellationStrategy.IMMEDIATE)
+@pytest.mark.parametrize(
+    ("strategy", "graceful_timeout", "frees_slot"),
+    [
+        pytest.param(CancellationStrategy.GRACEFUL, 60.0, True, id="graceful-meets-a-free-slot"),
+        pytest.param(CancellationStrategy.GRACEFUL, 0.2, False, id="graceful-forced-by-its-timeout"),
+        pytest.param(CancellationStrategy.IMMEDIATE, 5.0, False, id="immediate"),
+    ],
+)
+async def test_a_child_cancelled_while_it_queues_never_starts_however_its_cancel_ends_it(
+    parent: DelegatingParent,
+    stream: _Stream,
+    strategy: CancellationStrategy,
+    graceful_timeout: float,
+    frees_slot: bool,
+) -> None:
+    config = SubagentConfig(
+        system_prompt="explore", cancellation_strategy=strategy, graceful_cancel_timeout_seconds=graceful_timeout
+    )
+    manager = parent._subagent_manager
     with scripted_children(parent, seconds=60) as children:
         for i in range(CONCURRENCY):
             await _spawn(parent, f"holder-{i}")
-        await _spawn(parent, "queued", config=cancelled_at_once)
+        await _spawn(parent, "queued", config=config)
         await wait_until(lambda: children.running == CONCURRENCY)
 
-        assert parent._subagent_manager.cancel_child("queued")
-        await wait_until(lambda: "queued" not in parent._subagent_manager.children)
+        assert manager.cancel_child("queued")
+        if frees_slot:
+            assert manager.cancel_child("holder-0"), "the holder that should free a slot could not be cancelled"
+        await wait_until(lambda: "queued" not in manager.children)
 
         assert "queued" not in stream.announced
         assert "queued" not in children.started
+        assert manager.child_results["queued"].status is SubAgentStatus.CANCELLED
+        assert "queued" not in manager._cancel_flags, "the cancel flag of a child that never ran stays behind"
         await parent.settle()
+
+
+async def test_a_child_cancelled_before_its_task_first_runs_leaves_no_cancel_flag(parent: DelegatingParent) -> None:
+    config = SubagentConfig(system_prompt="explore", cancellation_strategy=CancellationStrategy.IMMEDIATE)
+    manager = parent._subagent_manager
+    with scripted_children(parent, seconds=60) as children:
+        await _spawn(parent, "child", config=config)
+        # Nothing was awaited since the spawn: the child's task has not taken a step, so its coroutine never runs.
+        assert manager.cancel_child("child")
+        await wait_until(lambda: "child" not in manager.children)
+
+    assert children.started == []
+    assert "child" not in manager._cancel_flags
+
+
+async def test_a_stop_through_the_request_token_starts_none_of_the_queued_children(
+    parent: DelegatingParent, stream: _Stream
+) -> None:
+    token = CancellationToken()
+    with scripted_children(parent, seconds=60) as children:
+        for i in range(CONCURRENCY + 3):
+            await _spawn(parent, f"child-{i}", cancel_token=token)
+        await wait_until(lambda: children.running == CONCURRENCY)
+
+        token.cancel(CancelReason.USER_CANCELLED)
+        await wait_until(lambda: not parent._subagent_manager.children)
+
+    assert len(children.started) == CONCURRENCY, "a queued child took the slot of a child the stop had just ended"
+    assert sorted(stream.announced) == sorted(children.started)
+    assert {result.status for result in parent._subagent_manager.child_results.values()} == {SubAgentStatus.CANCELLED}
+
+
+async def test_a_blocking_delegation_cancelled_while_it_queues_is_answered_cancelled_without_starting(
+    parent: DelegatingParent,
+) -> None:
+    manager = parent._subagent_manager
+    with scripted_children(parent, seconds=60) as children:
+        for i in range(CONCURRENCY):
+            await _spawn(parent, f"holder-{i}")
+        await wait_until(lambda: children.running == CONCURRENCY)
+        blocked = asyncio.create_task(_spawn(parent, "queued", wait=True))
+        await wait_until(lambda: "queued" in manager.children)
+
+        manager.cancel_all(include_detached=True)
+        outcome = await blocked
+
+    assert isinstance(outcome, SubAgentResult)
+    assert outcome.status is SubAgentStatus.CANCELLED
+    assert "queued" not in children.started
 
 
 async def test_an_internal_child_is_never_announced(parent: DelegatingParent, stream: _Stream) -> None:

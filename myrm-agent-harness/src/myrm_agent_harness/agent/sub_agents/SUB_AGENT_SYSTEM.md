@@ -142,7 +142,7 @@ Layer 5: OCap spawn handle（delegate_task 单/批量模式）
 **委派树预算检查**：`DelegationBudgetState` 在 root run 内共享，`spawn_child()` 先预留
 一个后代额度，再创建 asyncio task。`max_children_per_agent`（默认 10）限制单节点在途子任务数（排队中与运行中合计）；
 同一时刻运行的子任务数由 `SubagentManager` 的信号量限制（5），超出的排队等槽位而不是被拒绝，排队不占用 `timeout_seconds`：
-硬超时、`spawn_child(wait=True)` 的等待与流事件 `SUBAGENT_START` 都从子任务占到槽位时算起：排队中的子任务不发 `SUBAGENT_START`，界面不为它计时、也不给超时提示，排队期间它只出现在 `list_children` 的快照里（状态 `running`，没有开始时间）。
+硬超时、`spawn_child(wait=True)` 的等待与流事件 `SUBAGENT_START` 都从子任务占到槽位时算起：排队中的子任务不发 `SUBAGENT_START`，界面不为它计时、也不给超时提示，排队期间它只出现在 `list_children` 的快照里（状态 `running`，没有开始时间）。排队期间被取消（取消标志或所属请求的取消令牌）的子任务在占到槽位时直接以 `CANCELLED` 结束，不发 `SUBAGENT_START`、不构建子 agent、不触发 hook，槽位随即交给下一个。
 `max_descendants_per_run` 限制整棵委派树累计后代数；`delegate_task_tool` 的 `mode=batch` 受单次批量规模约束。
 预算拒绝返回结构化 `payload.reason="budget_exceeded"`，便于上层 UI 和日志解释；
 其中在途已满的拒绝带 `payload.limit_type="max_children_per_agent"`，是等子任务结束后可再试的拒绝：`delegate_task_tool` 把它写成
@@ -291,7 +291,7 @@ Level 4: parent LLM (继承父 agent 的 LLM，兜底)
 ### 9. 进度与日志事件（自动透明度）
 
 **事件类型**：
-- `SUBAGENT_START` — 子 agent 占到并发槽位、开始执行（排队中不发；发送失败只记 WARNING，不拦子 agent 开跑）
+- `SUBAGENT_START` — 子 agent 占到并发槽位、开始执行（排队中不发，排队中被取消的也不发；发送失败只记 WARNING，不拦子 agent 开跑）
 - `SUBAGENT_PROGRESS` — 执行进度更新（**自动**）
 - `SUBAGENT_LOG` — 工具调用日志（**自动**）
 - `SUBAGENT_COMPLETION` — 子 agent 完成（push通知）
@@ -439,13 +439,13 @@ configs/subagents/
      - `GRACEFUL/CHECKPOINT`：设置 `_cancel_flags[task_id] = True`
 
 2. **优雅退出**：
-   - 在 `_run_single_attempt` 的 event loop 中检查 cancel_flag
+   - 排队中的子任务在占到槽位时先检查 cancel_flag 与请求取消令牌，已取消则以 `CANCELLED` 结束；运行中的在 `_run_single_attempt` 的 event loop 中检查 cancel_flag
    - 检测到 cancel_flag 后，触发 `SUBAGENT_CANCEL_START` 钩子
    - 抛出 `asyncio.CancelledError` 优雅退出
 
 3. **资源清理**：
    - `_run_subagent_core` 使用 try-finally 块确保资源清理
-   - finally 块中清除 cancel_flag 并触发后代级联取消
+   - finally 块中清除 cancel_flag 并触发后代级联取消；没跑到 run 就结束的子任务（排队中被取消）由 task 的结束回调清除 cancel_flag
    - 即使取消或异常也能保证资源释放
 
 4. **生命周期钩子**：
