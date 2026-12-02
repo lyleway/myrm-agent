@@ -10,6 +10,7 @@ records what it is asked to run, so ``submit`` shows the decision a run resumes 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 
 import pytest
@@ -197,6 +198,19 @@ async def test_the_note_is_a_reply_only_when_the_card_cannot_carry_it(
     assert all("extensions" not in d for d in _decisions(router))
     sent = [(call.args[0].content, call.args[0].reply_to_id) for call in bus.publish_outbound.call_args_list]
     assert sent == ([(get_text(answer, "approval_always_group_note"), answer.message_id)] if replied else [])
+
+
+@pytest.mark.asyncio
+async def test_a_note_the_chat_refuses_does_not_strand_the_run() -> None:
+    """The run resumes before the note is sent, so a chat that refuses the reply cannot leave the run waiting."""
+    router, bus = router_waiting_on(group=True, card_message_id="")
+    bus.publish_outbound.side_effect = RuntimeError("chat unreachable")
+
+    with contextlib.suppress(RuntimeError):
+        await route_answer(router, answer_from("alice", "aa"))
+
+    bus.publish_outbound.assert_awaited_once()
+    assert _decisions(router) == [_ONCE]
 
 
 @pytest.mark.asyncio
