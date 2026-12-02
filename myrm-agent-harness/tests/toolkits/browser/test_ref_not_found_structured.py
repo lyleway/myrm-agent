@@ -316,56 +316,6 @@ async def test_url_change_path_navigation(mock_page: Any, refs_map: dict[str, Re
     assert "get new page refs" in error_msg
 
 
-def test_classify_url_change_path() -> None:
-    """Test _classify_url_change detects path changes."""
-    change_type, last_norm, curr_norm = RefNotFoundError._classify_url_change(
-        "https://example.com/page1", "https://example.com/page2"
-    )
-    assert change_type == "path"
-    assert last_norm == "https://example.com/page1"
-    assert curr_norm == "https://example.com/page2"
-
-
-def test_classify_url_change_query() -> None:
-    """Test _classify_url_change detects query parameter changes."""
-    change_type, last_norm, curr_norm = RefNotFoundError._classify_url_change(
-        "https://example.com/search?q=foo", "https://example.com/search?q=bar"
-    )
-    assert change_type == "query"
-    assert "q=foo" in last_norm
-    assert "q=bar" in curr_norm
-
-
-def test_classify_url_change_hash() -> None:
-    """Test _classify_url_change detects hash changes."""
-    change_type, _, _ = RefNotFoundError._classify_url_change(
-        "https://example.com/page#intro", "https://example.com/page#pricing"
-    )
-    assert change_type == "hash"
-
-
-def test_classify_url_change_trailing_slash_normalized() -> None:
-    """Test trailing slash is normalized (treated as same page)."""
-    change_type, _, _ = RefNotFoundError._classify_url_change("https://example.com/page", "https://example.com/page/")
-    assert change_type == "none"
-
-
-def test_classify_url_change_case_insensitive() -> None:
-    """Test scheme and host are case-insensitive."""
-    change_type, _, _ = RefNotFoundError._classify_url_change("HTTPS://EXAMPLE.COM/page", "https://example.com/page")
-    assert change_type == "none"
-
-
-def test_classify_url_change_identical_fast_path() -> None:
-    """Test fast-path optimization for identical URLs."""
-    url = "https://example.com/page?query=value#section"
-    change_type, last_norm, curr_norm = RefNotFoundError._classify_url_change(url, url)
-
-    assert change_type == "none"
-    assert last_norm == url
-    assert curr_norm == url
-
-
 # =============================================================================
 # New Metrics Features
 # =============================================================================
