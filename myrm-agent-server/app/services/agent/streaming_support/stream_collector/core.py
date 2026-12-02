@@ -131,7 +131,7 @@ class StreamContentCollector(StreamStateMixin, StreamEventHandlersMixin, StreamC
         self._deliverable_tier: dict[str, object] | None = None
         self._pending_evicted: list[dict[str, object]] = []
         self._sibling_group_id: str | None = sibling_group_id
-        self._tool_result_details: dict[str, object] | None = None
+        self._plan: dict[str, object] | None = None
         self._chat_id: str | None = chat_id
         self._subscribers: list[asyncio.Queue[dict[str, object]]] = []
 
@@ -296,6 +296,7 @@ _EVENT_HANDLERS: dict[str, Callable[[StreamContentCollector, dict[str, object], 
     "file_mutation_failed": StreamContentCollector._on_file_mutation_failed,
     "council_phase": StreamContentCollector._on_council_phase,
     "tasks_steps": StreamContentCollector._on_tasks_steps,
+    "plan_update": StreamContentCollector._on_plan_update,
     "token_usage": StreamContentCollector._on_token_usage,
     "message_end": StreamContentCollector._on_message_end,
     "tool_stdout_chunk": StreamContentCollector._on_tool_stdout_chunk,

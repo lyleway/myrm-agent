@@ -15,7 +15,7 @@ SSOT: `{workspace_root}/.myrm/progress/<chat>/todos.json` — one list per chat.
 | `__init__.py` | Package | Public exports for progress meta-tool | ✅ |
 | `schemas.py` | Config | `TodoItem`, `TodoStore`, plan-compat adapter for Goal API | ✅ |
 | `storage.py` | Core | Read/write/merge/delete a chat's todos in the workspace (atomic write via `infra.atomic_write`); `todo_scope` maps a chat id to its directory, defaulting to the running chat (`chat_id_var`); `workspace_todos_exist` is true when any chat has a list; every write first makes `.myrm/progress/` ignore itself in git (`ensure_scratch_dir`), so a plan never reaches the `git status` of the user's project | ✅ |
-| `events.py` | Core | `emit_plan_update`: after each `todo_write` wrote the file, put the whole plan (`{goal, revision, todos}`) on the run's custom stream as one `plan_update` event; the stream dispatcher forwards it and the plan panel re-reads the plan the server serves. An emit failure is logged at WARNING and never fails the write | ✅ |
+| `events.py` | Core | `emit_plan_update`: after each `todo_write` wrote the file, put the whole plan (`{goal, revision, todos}`) on the run's custom stream as one `plan_update` event; the stream dispatcher forwards it, the plan panel re-reads the plan the server serves, and the server's stream collector keeps the turn's last snapshot in the saved message's `extra_data["plan"]` so a conversation branch folds back to the plan it held (`runtime/context/tree_state.py`). An emit failure is logged at WARNING and never fails the write | ✅ |
 | `todo_write_tool.py` | Core | LangChain `todo_write` factory (main agent, no sub-agent LLM) | ✅ |
 
 ## Constraints
@@ -26,7 +26,7 @@ SSOT: `{workspace_root}/.myrm/progress/<chat>/todos.json` — one list per chat.
 - **Smart Focus Scheduling**: `ProgressMiddleware` automatically bypasses `blocked` items and prioritizes actionable `in_progress` or `pending` tasks as `Current focus`, appending non-blocking replanning guidance.
 - **Precision Completion Diagnostics**: `ProgressMiddleware` distinguishes actionable from blocked items, offering targeted guidance to cancel permanently unfulfillable items via `todo_write(merge=true)` when all remaining items are blocked.
 - **Partial Update Support**: In `merge=True` mode, `content` and `status` are independently optional for existing items; omitting `content` preserves the existing description, while omitting `status` preserves the existing lifecycle status (e.g. `in_progress`). New items require `content`.
-- **Monotonic Revision Sequence**: `TodoStore` maintains a monotonic `revision` counter incremented on each write, emitted in `plan_update` SSE payloads, and exported via `to_plan_compat()` to guarantee end-to-end client-side state ordering and race condition immunity.
+- **Monotonic Revision Sequence**: `TodoStore` maintains a monotonic `revision` counter incremented on each write, emitted in `plan_update` SSE payloads, and exported via `to_plan_compat()` to guarantee end-to-end client-side state ordering and race condition immunity. A deleted list restarts at revision 1, so revisions order the snapshots of one list only; the branch fold lets the last snapshot by position win.
 - **Self-Healing Error Diagnostics**: Invalid status values return the complete list of valid enum values to facilitate agent self-correction.
 
 ## Bind conditions

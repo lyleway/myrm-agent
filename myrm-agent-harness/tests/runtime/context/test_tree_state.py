@@ -14,7 +14,7 @@ from myrm_agent_harness.agent.meta_tools.progress.schemas import (
     TodoStore,
 )
 from myrm_agent_harness.runtime.context.tree_state import (
-    TOOL_DETAILS_KEY,
+    PLAN_SLOT_KEY,
     fold_branch_todo_state,
 )
 
@@ -33,7 +33,7 @@ def test_fold_branch_progressive_evolution() -> None:
     msg1 = {
         "id": "m1",
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "goal": "Refactor auth",
                 "revision": 1,
                 "todos": [
@@ -47,7 +47,7 @@ def test_fold_branch_progressive_evolution() -> None:
         "id": "m2",
         "content": "Done with research, starting code",
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "goal": "Refactor auth",
                 "revision": 2,
                 "todos": [
@@ -70,7 +70,7 @@ def test_branch_fork_isolation() -> None:
     msg_common = {
         "id": "m1",
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "goal": "Root goal",
                 "revision": 1,
                 "todos": [
@@ -85,7 +85,7 @@ def test_branch_fork_isolation() -> None:
     msg_branch_a = {
         "id": "m_a",
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "goal": "Root goal (JWT branch)",
                 "revision": 2,
                 "todos": [
@@ -100,7 +100,7 @@ def test_branch_fork_isolation() -> None:
     msg_branch_b = {
         "id": "m_b",
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "goal": "Root goal (Session branch)",
                 "revision": 2,
                 "todos": [
@@ -125,6 +125,29 @@ def test_branch_fork_isolation() -> None:
     assert store_b.todos[2].id == "3"
 
 
+@pytest.mark.parametrize(("revisions", "expected"), [((5, 1), 1), ((1, 5), 5), ((2, 2), 2)])
+def test_the_last_snapshot_on_the_branch_is_the_plan_even_when_its_revision_restarted(
+    revisions: tuple[int, int], expected: int
+) -> None:
+    """A deleted todo list restarts at revision 1, so the revisions of two lists cannot be compared: the later one wins."""
+    messages = [
+        {
+            "extra_data": {
+                PLAN_SLOT_KEY: {
+                    "revision": revision,
+                    "todos": [{"id": "1", "content": f"Plan at revision {revision}", "status": "pending"}],
+                }
+            }
+        }
+        for revision in revisions
+    ]
+
+    store = fold_branch_todo_state(messages)
+
+    assert store is not None
+    assert store.revision == expected
+
+
 @pytest.mark.parametrize(
     "message",
     [
@@ -133,8 +156,8 @@ def test_branch_fork_isolation() -> None:
             {"role": "assistant", "content": json.dumps(_PLAN_SHAPED)}, id="assistant-text-shaped-like-a-plan"
         ),
         pytest.param({"extra_data": _PLAN_SHAPED}, id="todos-beside-the-slot-in-extra_data"),
-        pytest.param({"extra_data": {TOOL_DETAILS_KEY: {"goal": "No todos"}}}, id="slot-without-a-todo-list"),
-        pytest.param({"extra_data": {TOOL_DETAILS_KEY: "invalid_string_not_dict"}}, id="slot-that-is-not-a-mapping"),
+        pytest.param({"extra_data": {PLAN_SLOT_KEY: {"goal": "No todos"}}}, id="slot-without-a-todo-list"),
+        pytest.param({"extra_data": {PLAN_SLOT_KEY: "invalid_string_not_dict"}}, id="slot-that-is-not-a-mapping"),
     ],
 )
 def test_only_the_snapshot_slot_is_a_plan(message: dict[str, object]) -> None:
@@ -145,7 +168,7 @@ def test_only_the_snapshot_slot_is_a_plan(message: dict[str, object]) -> None:
 def test_malformed_snapshot_is_skipped_and_keeps_the_earlier_state(caplog: pytest.LogCaptureFixture) -> None:
     valid = {
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "revision": 1,
                 "todos": [{"id": "1", "content": "Keep me", "status": "pending"}],
             }
@@ -153,7 +176,7 @@ def test_malformed_snapshot_is_skipped_and_keeps_the_earlier_state(caplog: pytes
     }
     malformed = {
         "extra_data": {
-            TOOL_DETAILS_KEY: {
+            PLAN_SLOT_KEY: {
                 "revision": 2,
                 "todos": [{"id": "2", "content": "Secret task text", "status": "not-a-status"}],
             }
@@ -189,4 +212,4 @@ def test_the_snapshot_emit_plan_update_sends_is_a_plan_the_fold_accepts(monkeypa
 
     [(name, snapshot)] = sent
     assert name == "plan_update"
-    assert fold_branch_todo_state([{"extra_data": {TOOL_DETAILS_KEY: snapshot}}]) == store
+    assert fold_branch_todo_state([{"extra_data": {PLAN_SLOT_KEY: snapshot}}]) == store

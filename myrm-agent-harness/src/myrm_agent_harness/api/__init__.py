@@ -371,6 +371,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.runtime.context.tree_state",
         "fold_branch_todo_state",
     ),
+    "PLAN_SLOT_KEY": ("myrm_agent_harness.runtime.context.tree_state", "PLAN_SLOT_KEY"),
     "last_user_authored_index": ("myrm_agent_harness.core.message_origin", "last_user_authored_index"),
     "runtime_human_message": ("myrm_agent_harness.core.message_origin", "runtime_human_message"),
 }
