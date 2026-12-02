@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import patch
 
 import pytest
 
 from myrm_agent_harness.toolkits.cron import job_listing
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
 from myrm_agent_harness.toolkits.cron.engine.scheduler import CronScheduler
-from myrm_agent_harness.toolkits.cron.job_listing import format_job_line
+from myrm_agent_harness.toolkits.cron.job_listing import LIST_LIMIT, format_job_line, format_job_list
 from myrm_agent_harness.toolkits.cron.manager import CronManager
 from myrm_agent_harness.toolkits.cron.stores import InMemoryCronStore
 from myrm_agent_harness.toolkits.cron.types import (
@@ -161,3 +162,41 @@ async def test_list_action_carries_the_last_failure_to_the_model() -> None:
     assert "| every 1h |" in result
     assert "last: 10-30 09:05 error - auth failed for" in result
     assert SECRET not in result
+
+
+class TestJobList:
+    def test_no_jobs_says_so(self) -> None:
+        assert format_job_list([]) == "No scheduled tasks."
+
+    def test_a_list_that_fits_states_its_count_and_shows_every_task(self) -> None:
+        text = format_job_list([_job(id=f"job-{i}", name=f"task-{i}") for i in range(LIST_LIMIT)])
+
+        assert text.startswith(f"{LIST_LIMIT} task(s):")
+        assert text.count("] task-") == LIST_LIMIT
+        assert "newest" not in text
+
+    def test_a_list_past_the_limit_shows_the_first_tasks_and_says_older_ones_are_left_out(self) -> None:
+        text = format_job_list([_job(id=f"job-{i}", name=f"task-{i}") for i in range(LIST_LIMIT + 1)])
+
+        assert f"Showing the newest {LIST_LIMIT} tasks" in text
+        assert "name_filter" in text
+        assert text.count("] task-") == LIST_LIMIT
+        assert f"] task-{LIST_LIMIT} " not in text
+
+
+@pytest.mark.asyncio
+async def test_list_action_reads_at_most_one_task_past_the_limit() -> None:
+    # One past the limit tells a list that fits exactly from one that was cut, and keeps the read bounded.
+    store = InMemoryCronStore()
+    manager = CronManager(
+        store,
+        CronScheduler(store=store, runners={}, delivery=_NoDelivery(), config=CronConfig()),
+        shell_enabled=True,
+    )
+    tool = create_cron_tools(manager, current_model="test-model")[0]
+
+    with patch.object(store, "list_jobs", wraps=store.list_jobs) as listed:
+        await tool.ainvoke({"action": "list", "name_filter": "sync"})
+
+    assert listed.await_args is not None
+    assert listed.await_args.kwargs["limit"] == LIST_LIMIT + 1

@@ -5,6 +5,7 @@
 - toolkits.cron.blueprint_job_spec::BlueprintJobSpec (POS: the blueprint a model may name)
 - toolkits.cron.cron_agent_tools::create_cron_tools (POS: the tool under test)
 - toolkits.cron.delivery::WebhookDelivery (POS: the delivery a task's webhook address gets, with no application adapter)
+- toolkits.cron.job_listing::LIST_LIMIT (POS: how many tasks one ``list`` shows)
 - tests.support.cron_manager_stack::ManagerStack, make_manager_stack (POS: a real manager over the in-memory store)
 
 [OUTPUT]
@@ -33,6 +34,7 @@ from myrm_agent_harness.core.context_vars import user_timezone_var
 from myrm_agent_harness.toolkits.cron.blueprint_job_spec import BlueprintFiller, BlueprintJobSpec
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
 from myrm_agent_harness.toolkits.cron.delivery import WebhookDelivery
+from myrm_agent_harness.toolkits.cron.job_listing import LIST_LIMIT
 from myrm_agent_harness.toolkits.cron.types import (
     CronJob,
     JobResult,
@@ -254,6 +256,32 @@ async def names(w: World) -> None:
     for needle in ("backup", "BACKUP", "up D"):
         assert "Backup DB" in await w.call(action="list", name_filter=needle)
     assert "Backup DB" not in await w.call(action="list", name_filter="restore")
+
+
+async def list_is_bounded(w: World) -> None:
+    """``list`` shows the newest ``LIST_LIMIT`` tasks, says older ones are left out, and a name still finds them."""
+    first = datetime(2031, 1, 1, tzinfo=UTC)
+    for i in range(LIST_LIMIT + 1):
+        schedule = Schedule(kind=ScheduleKind.INTERVAL, interval_ms=3_600_000)
+        await w.stack.store.save_job(
+            CronJob(
+                id=f"id-{i}",
+                name=f"task-{i}",
+                job_type=JobType.AGENT,
+                schedule=schedule,
+                prompt="p",
+                created_at=first + timedelta(minutes=i),
+            )
+        )
+
+    cut = await w.call(action="list")
+    assert re.findall(r"\] (task-\d+) ", cut) == [f"task-{i}" for i in range(LIST_LIMIT, 0, -1)]
+    assert f"newest {LIST_LIMIT}" in cut and "name_filter" in cut
+    assert "] task-0 " in await w.call(action="list", name_filter="task-0")
+
+    await w.stack.store.delete_job("id-0")
+    fits = await w.call(action="list")
+    assert fits.startswith(f"{LIST_LIMIT} task(s):") and "newest" not in fits
 
 
 async def model(w: World) -> None:
