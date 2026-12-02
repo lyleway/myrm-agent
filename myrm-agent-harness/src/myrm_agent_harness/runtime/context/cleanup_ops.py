@@ -9,12 +9,12 @@
 [OUTPUT]
 - cleanup_orphan_context_files_async: async orphan cleanup that honours recorded reads.
 - cleanup_orphan_context_files: local synchronous orphan cleanup by modification time.
-- remove_session_context: remove the directory and the access records a deleted session left in the context root, unless other ids reach the same directory.
+- remove_session_context: remove a deleted session's access records and, when its id is its own directory key, the whole directory with the files of any other id that shares the key; the shared names system and default lose nothing.
 
 [POS]
 Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content
-in the context root. The context root keeps a session's files until they age out or the session is deleted; an agent
-or a turn ending never removes them.
+in the context root. The context root keeps a session's files until they age out or, for an id that is its own
+directory key, the session is deleted; an agent or a turn ending never removes them.
 """
 
 from __future__ import annotations
@@ -80,15 +80,16 @@ def cleanup_orphan_context_files(retention_days: int = CONTEXT_RETENTION_DAYS) -
 
 
 async def remove_session_context(session_id: str) -> None:
-    """Remove what a deleted session left in the context root: its directory and its access records.
+    """Remove a deleted session's access records and, when its id is its own directory key, its directory.
 
     The directory is named by a lossy key of the id (``sanitize_path_segment``): the offload writers put their files
     there, while the manifest helpers address the raw id, so the branch and pin manifests share it only when the id is
-    its own key. Only then is it removed: ``a:b`` would reach the directory of ``a_b``, which belongs to another chat,
+    its own key. Only then is it removed, with everything in it: deleting ``a_b`` takes along what ``a:b`` offloaded
+    into the same directory, while deleting ``a:b`` leaves the directory of ``a_b``, which another chat may own, alone,
     and its own manifests stay in the directory named after its raw id. An id that names a shared directory loses
     nothing at all, neither the directory nor the records: ``system`` holds host state, and ``default`` serves every id
-    without a key, records included. Case is folded because common filesystems do not tell ``System`` from ``system``.
-    A symlinked session directory is refused instead of followed. A host without a context root is left alone, because
+    without a key, records included. Case is folded because common filesystems do not tell ``System`` from ``system``. A
+    symlinked session directory is refused instead of followed. A host without a context root is left alone, because
     opening the access tracker would create one.
 
     Raises:

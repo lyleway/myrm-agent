@@ -65,21 +65,23 @@ def body_content(html: str) -> str | None:
 
 def strip_script_and_style(html: str) -> str:
     """Remove every ``<script>...</script>`` and ``<style>...</style>`` block; comments are left as they are."""
-    return _strip(html, _OPENER, _CLOSERS, "-->")
+    return "".join(_kept_parts(html, _OPENER, _CLOSERS, "-->"))
 
 
 def strip_script_and_style_bytes(body: bytes) -> bytes:
     """``strip_script_and_style`` for an undecoded page: the markers are ASCII in every charset a page is served in."""
-    return _strip(body, _OPENER_BYTES, _CLOSERS_BYTES, b"-->")
+    return b"".join(_kept_parts(body, _OPENER_BYTES, _CLOSERS_BYTES, b"-->"))
 
 
-def _strip[S: (str, bytes)](
+def _kept_parts[S: (str, bytes)](
     html: S,
     opener: re.Pattern[S],
     closers: Mapping[S, re.Pattern[S]],
     comment_end: S,
-) -> S:
-    """Walk the openers front to back; an opener without a closer is kept, and the scan never goes back."""
+) -> list[S]:
+    """The stretches outside every closed element, in order. Walk the openers front to back; an opener without a
+    closer is kept, and the scan never goes back. The callers join the stretches: the empty separator has to be a str
+    or a bytes literal, not a value typed by the constrained variable, or a type checker rejects the join."""
     parts: list[S] = []
     kept_from = scan_from = 0
     # A closer absent after one opener is absent after every later one, so each kind is searched for at most once.
@@ -97,7 +99,7 @@ def _strip[S: (str, bytes)](
             parts.append(html[kept_from : start.start()])
             kept_from = end
     parts.append(html[kept_from:])
-    return html[:0].join(parts)
+    return parts
 
 
 def _closing_of[S: (str, bytes)](
