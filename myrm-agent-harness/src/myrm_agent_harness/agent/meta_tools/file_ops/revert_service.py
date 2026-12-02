@@ -5,6 +5,7 @@ state. Integrates with FileIntegrityGuard (hash update) and the artifact trail (
 
 [INPUT]
 - agent.context_management.tracking.artifact_tracker::ArtifactAction, get_artifact_tracker (POS: artifact trail tracker; ArtifactAction names the file operation: created, modified, deleted or read)
+- core.security.path.typed_path::spelled_path (POS: The one definition of which file a tool opens for the text it was given)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.; type only)
 - toolkits.code_execution.utils.workspace_path::WorkspacePathResolver (POS: Workspace path resolver with intelligent auto-detection.)
 
@@ -12,6 +13,7 @@ state. Integrates with FileIntegrityGuard (hash update) and the artifact trail (
 - RevertResult: Restores files to pre-AI-edit state.
 - FileChange: class — File change descriptor (revertible + skip_reason).
 - RevertService: Restores files to pre-AI-edit state.
+- resolve_snapshot_path: the file a snapshot's path names, read as the file tools open it (shared by the revert and the review diff)
 
 [POS]
 File revert service — undo AI file changes of a message or of a whole session.
@@ -177,7 +179,7 @@ async def _revert_single(snap: FileSnapshot, executor: CodeExecutor | None, sess
         return _SingleRevertResult(success=False, warning=f"Cannot revert {snap.path}: not revertible")
 
     try:
-        path = _resolve_local_path(snap.path)
+        path = resolve_snapshot_path(snap.path)
 
         if snap.operation == SnapshotOp.CREATE:
             if path.is_file():
@@ -217,28 +219,26 @@ async def _revert_single(snap: FileSnapshot, executor: CodeExecutor | None, sess
         return _SingleRevertResult(success=False, warning=f"I/O error reverting {snap.path}")
 
 
-def _resolve_local_path(snap_path: str) -> Path:
-    """Resolve a snapshot path to a real local path.
+def resolve_snapshot_path(snap_path: str) -> Path:
+    """The file a snapshot's path names: the one the file tools opened for that text.
 
-    Snapshots record the container-abstract path (``/workspace/...``) when the
-    executor runs in container path mode. Reverting must operate on the physical
-    file, so container paths are mapped back to the context-bound workspace root.
-    Plain absolute paths are returned unchanged.
+    A snapshot keeps the path as the tool call spelled it: absolute, the container alias
+    (``/workspace/...``), ``~/...`` or relative to the workspace. ``spelled_path`` is the single reading of such a
+    text, read against the workspace root bound to the request (else the resolved default), so a revert or a review
+    acts on the file the tool wrote and never on a same-named file below the server's working directory.
     """
-    from myrm_agent_harness.core.context_vars import workspace_root_var
+    from myrm_agent_harness.core.security.path import spelled_path
     from myrm_agent_harness.toolkits.code_execution.utils.workspace_path import (
         WorkspacePathResolver,
+        WorkspaceResolutionError,
     )
 
-    if not WorkspacePathResolver.is_container_path(snap_path):
-        return Path(snap_path)
-
-    workspace_root = workspace_root_var.get()
-    local = WorkspacePathResolver.to_local_path(snap_path, workspace_root or None)
-    if local is None:
-        logger.warning("Could not map container snapshot path %s to a local path", snap_path)
-        return Path(snap_path)
-    return local
+    try:
+        workspace_root: str | None = str(WorkspacePathResolver.resolve_workspace_root())
+    except WorkspaceResolutionError:
+        logger.warning("No workspace root to read the snapshot path %s against", snap_path)
+        workspace_root = None
+    return Path(spelled_path(snap_path, workspace_root))
 
 
 def _record_revert(path: str, session_id: str, *, file_removed: bool) -> None:
