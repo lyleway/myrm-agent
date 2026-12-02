@@ -18,7 +18,7 @@ import psutil
 import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
-from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MCP_STARTUP_SECONDS
+from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MCP_STARTUP_SECONDS, THREAD_OPEN_SECONDS
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
     CliSessionRecord,
@@ -253,16 +253,16 @@ async def test_an_mcp_server_of_the_host_that_cannot_start_ends_the_turn_saying_
 async def test_an_mcp_server_of_the_host_that_never_answers_ends_the_turn_naming_it_when_its_startup_wait_is_over(
     tmp_path: Path, workspace: Path
 ) -> None:
-    """The thread waits for every ``required`` server to answer. With no wait of its own Codex outlasts the host's 30 s,
-    and the host ends the turn with a retryable "stopped answering" that names no server (and the retry waits again);
-    with one, Codex ends the open and says which server it was, and nothing retries that."""
+    """The thread waits for every ``required`` server to answer. With a wait of its own that the host's wait outlasts,
+    Codex ends the open and says which server it was, and nothing retries that; a Codex that waited longer would leave
+    the host to end the turn with a retryable "stopped answering" that names no server (and the retry waits again)."""
     marker = tmp_path / "mcp.pid"
     silent = StdioMcpServer(name="slow", command="/bin/sh", args=["-c", f"echo $$ > {marker}; exec sleep 600"])
     async with FakeResponsesApi() as api:
         pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[silent])
         try:
-            # The host waits 30 s for the thread: a turn still running after 28 s was waiting for that, not for Codex.
-            events = await asyncio.wait_for(run_turn(pool, workspace), MCP_STARTUP_SECONDS + 8)
+            # A turn still running 2 s before the host gives up on the thread was waiting for that, not for Codex.
+            events = await asyncio.wait_for(run_turn(pool, workspace), THREAD_OPEN_SECONDS - 2)
         finally:
             await pool.close_all()
 

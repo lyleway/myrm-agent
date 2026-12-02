@@ -110,13 +110,11 @@ export function resetDoubles() {
 export interface CardOptions {
   config?: Partial<SystemConfig>;
   ingress?: IngressRequirementSnapshot | null;
-  localIP?: string;
 }
 
-export function cardProps({ config, ingress, localIP }: CardOptions = {}) {
+export function cardProps({ config, ingress }: CardOptions = {}) {
   return {
     config: { ...DEFAULT_SYSTEM_CONFIG, enableWebUIMode: true, webuiPort: PORT, ...config } satisfies SystemConfig,
-    localIP: localIP ?? '192.168.1.8',
     ingressSnapshot: ingress === undefined ? requirement(false) : ingress,
   };
 }

@@ -33,7 +33,6 @@ const getTauriInvoke = async (): Promise<typeof import('@tauri-apps/api/core').i
 export function useSystemConfig() {
   const [config, setConfig] = useState<SystemConfig>(DEFAULT_SYSTEM_CONFIG);
   const [currentMode, setCurrentMode] = useState<RunMode>('desktop');
-  const [localIP, setLocalIP] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +46,6 @@ export function useSystemConfig() {
         prefs ? { ...DEFAULT_SYSTEM_CONFIG, enableRemoteAccess: prefs.enableRemoteAccess } : DEFAULT_SYSTEM_CONFIG,
       );
       setCurrentMode('desktop');
-      setLocalIP('');
       setLoading(false);
       return;
     }
@@ -61,15 +59,13 @@ export function useSystemConfig() {
         throw new Error('Tauri invoke not available - running in web mode');
       }
 
-      const [loadedConfig, mode, ip] = await Promise.all([
+      const [loadedConfig, mode] = await Promise.all([
         invoke<SystemConfig>('load_system_config'),
         invoke<string>('get_current_mode'),
-        invoke<string>('get_local_ip').catch(() => ''),
       ]);
 
       setConfig(loadedConfig);
       setCurrentMode(mode as RunMode);
-      setLocalIP(ip);
 
       persistTauriSystemConfigCache(loadedConfig);
     } catch (err) {
@@ -79,7 +75,6 @@ export function useSystemConfig() {
       // 设置默认值
       setConfig(DEFAULT_SYSTEM_CONFIG);
       setCurrentMode('desktop');
-      setLocalIP('');
     } finally {
       setLoading(false);
     }
@@ -191,7 +186,6 @@ export function useSystemConfig() {
   return {
     config,
     currentMode,
-    localIP,
     loading,
     saving,
     error,
