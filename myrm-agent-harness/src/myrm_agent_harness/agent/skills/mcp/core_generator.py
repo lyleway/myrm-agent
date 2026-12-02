@@ -6,10 +6,12 @@ Implements:
 - Level 3: generate_tool_doc() — single tool documentation (on-demand)
 
 [INPUT]
-- backends.skills.types::MCPSkillData (POS: MCP-specific data of skills generated from MCP server configurations)
+- backends.skills.types::MCPSkillData, ToolInvoker (POS: MCP-specific data of skills generated from MCP server configurations)
+- agent.skills.mcp.tool_like::ToolLike (POS: what the script skill documents read from a tool)
 
 [OUTPUT]
-- MCPSkillGenerator: MCP service to skill generator with progressive disclosure.
+- MCPSkillGenerator: MCP service to skill generator with progressive disclosure; ``create_skill_metadata`` and
+  ``claim_skill_name`` also build and name the skill of a service the host answers itself (OpenAPI).
 
 [POS]
 MCP Skill Generator - MCP-to-Skill conversion with progressive disclosure.
@@ -20,8 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-
-from langchain_core.tools import BaseTool
+from collections.abc import Mapping, Sequence
 
 from myrm_agent_harness.agent.skills.mcp.description import resolve_description
 from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
@@ -30,22 +31,24 @@ from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
     instructions_token_cap,
     l2_ceiling,
     text_field,
+    tier_note,
     tool_section_budget,
 )
 from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
     TOOL_DOC_TEMPLATE,
-    build_call_example_section,
     build_params_section,
-    build_returns_section,
     normalize_input_schema,
 )
+from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example_section
+from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section
+from myrm_agent_harness.agent.skills.mcp.tool_like import ToolLike
 from myrm_agent_harness.agent.skills.mcp.tool_name_utils import (
     build_tool_name_map,
     resolve_mcp_tool_name,
     suggest_mcp_tool_names,
 )
 from myrm_agent_harness.agent.skills.runtime.ptc_calling import CALL_SYNTAX, CALL_WORKFLOW
-from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
+from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata, ToolInvoker
 from myrm_agent_harness.toolkits.mcp import MCPConfig
 from myrm_agent_harness.toolkits.mcp.config import mcp_config_to_runtime_dict
 from myrm_agent_harness.utils.text_utils import get_token_count
@@ -125,28 +128,15 @@ class MCPSkillGenerator:
                 continue
 
             instructions = conn.instructions_by_server.get(cfg.name)
-            _, base_name = self._get_safe_names(cfg.name)
-            skill_name = self._dedupe_skill_name(base_name, claimed_skill_names)
-            if skill_name != base_name:
-                logger.warning(
-                    "MCP skill name collision: servers '%s' and '%s' both normalize to '%s'; "
-                    "renaming the latter to '%s' so both stay callable",
-                    claimed_skill_names[base_name],
-                    cfg.name,
-                    base_name,
-                    skill_name,
-                )
-            skill = self._create_skill_metadata(
+            skill = self.create_skill_metadata(
                 cfg.name,
                 server_tools,
                 config_desc_map.get(cfg.name, ""),
                 instructions,
-                skill_name=skill_name,
+                skill_name=self.claim_skill_name(cfg.name, claimed_skill_names),
+                config=[mcp_config_to_runtime_dict(cfg)],
             )
             claimed_skill_names[skill.name] = cfg.name
-
-            if skill.mcp is not None:
-                skill.mcp.config = [mcp_config_to_runtime_dict(cfg)]
             skills.append(skill)
             logger.warning("Generated MCP skill: %s (%d tool(s))", skill.name, len(server_tools))
 
@@ -180,17 +170,7 @@ class MCPSkillGenerator:
         tool_list, tier = build_tool_section(
             tools, tool_schemas, skill_name, tool_section_budget(instructions, fixed_tokens)
         )
-        index_note = {
-            "names": (
-                f"\nThis server exposes {tool_count} tools, so only names are listed. "
-                f"Read `/mcp/{skill_name}/<func_name>.md` with `file_read_tool` for the 1-2 tools "
-                "you will call, then write the call.\n"
-            ),
-            "required": (
-                "\nSignatures list required parameters only (`…` marks the omitted optionals); "
-                "read the tool doc when an optional parameter matters.\n"
-            ),
-        }.get(tier, "")
+        index_note = tier_note(tier, tool_count, skill_name)
         intro = f"{instructions}\n\n" if instructions else ""
         content = f"""# {title} Skill
 
@@ -264,8 +244,23 @@ class MCPSkillGenerator:
 
         return display_name, skill_name
 
+    def claim_skill_name(self, server_name: str, claimed: Mapping[str, str]) -> str:
+        """The skill name for *server_name* that no key of *claimed* (skill name to owning server) holds yet."""
+        _, base_name = self._get_safe_names(server_name)
+        skill_name = self._dedupe_skill_name(base_name, claimed)
+        if skill_name != base_name:
+            logger.warning(
+                "Skill name collision: services '%s' and '%s' both normalize to '%s'; "
+                "renaming the latter to '%s' so both stay callable",
+                claimed[base_name],
+                server_name,
+                base_name,
+                skill_name,
+            )
+        return skill_name
+
     @staticmethod
-    def _dedupe_skill_name(base: str, claimed: dict[str, str]) -> str:
+    def _dedupe_skill_name(base: str, claimed: Mapping[str, str]) -> str:
         """Return *base* or the first free numbered variant (``mcp_x_2_skill``) so every server keeps a skill.
 
         The number goes before the ``_skill`` suffix because the script-side recognizers (import detection, the
@@ -306,16 +301,19 @@ class MCPSkillGenerator:
         )
         return f"{doc.rstrip()}\n"
 
-    def _create_skill_metadata(
+    def create_skill_metadata(
         self,
         server_name: str,
-        tools: list[BaseTool],
+        tools: Sequence[ToolLike],
         user_description: str = "",
         instructions: str | None = None,
         *,
         skill_name: str | None = None,
+        kind: str = "MCP",
+        config: list[dict[str, object]] | None = None,
+        invoker: ToolInvoker | None = None,
     ) -> SkillMetadata:
-        """Create SkillMetadata for a single MCP server.
+        """Create SkillMetadata for a single MCP server, or for a service the host answers itself.
 
         Description priority: user_description > instructions > auto-generated from tools
 
@@ -326,12 +324,15 @@ class MCPSkillGenerator:
             instructions: MCP server instructions (from initialize handshake)
             skill_name: Final skill name when the caller already resolved a collision;
                 defaults to the name derived from ``server_name``
+            kind: what serves the tools, named in the auto-generated description
+            config: the runtime config of the service, read at call time
+            invoker: answers the calls of a skill the host serves itself; ``None`` for an MCP server
         """
         tool_names = [tool.name for tool in tools]
         if skill_name is None:
             _, skill_name = self._get_safe_names(server_name)
 
-        skill_description = resolve_description(user_description, instructions, tools, server_name)
+        skill_description = resolve_description(user_description, instructions, tools, server_name, kind)
         # L1 is the only rendered text that bypassed the load-time scan L2 goes through.
         from myrm_agent_harness.backends.skills.scanning.scanner import ScanSeverity, scan_skill_content
 
@@ -359,9 +360,10 @@ class MCPSkillGenerator:
         mcp_data = MCPSkillData(
             server=server_name,
             tools=tool_names,
-            config=[],
+            config=config or [],
             tool_schemas=tool_schemas,
             inline_functions=inline_functions,
+            invoker=invoker,
         )
 
         # always=True gives MCP servers first claim on the L1 token budget: they are opaque

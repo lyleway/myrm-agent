@@ -27,7 +27,7 @@ vi.mock('@/services/riskHeldToast', async (importOriginal) => {
     riskHeldErrorFromResponse: (response: Response) => shared.riskHeld(response),
   };
 });
-vi.mock('../ActionSpaceAccuracyRadar', async () => (await import('./editDialogKit')).radarMock());
+vi.mock('../ToolContextCostMeter', async () => (await import('./editDialogKit')).costMeterMock());
 vi.mock('../SkillsSectionPanel', async () => (await import('./editDialogKit')).skillsPanelMock());
 vi.mock('../BuiltinToolsPanel', async () => (await import('./editDialogKit')).builtinToolsPanelMock());
 vi.mock('../SubagentsPanel', async () => (await import('./editDialogKit')).subagentsPanelMock());

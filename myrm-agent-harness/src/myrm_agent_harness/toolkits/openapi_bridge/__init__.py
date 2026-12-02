@@ -2,7 +2,8 @@
 
 Provides zero-code integration of REST APIs via OpenAPI/Swagger specifications.
 Parses OpenAPI 3.x and Swagger 2.0 specs, generates LangChain StructuredTool
-instances with namespace isolation, authentication injection, and endpoint selection.
+instances with namespace isolation, authentication injection, and endpoint selection,
+and exposes a service whose schema is too large to bind as tools to scripts instead.
 
 Usage::
 
@@ -23,15 +24,23 @@ Usage::
 """
 
 from .config import AuthConfig, AuthType, OpenAPIServiceConfig, ParsedEndpoint
+from .endpoint_tool import OUTPUT_SCHEMA_KEY, EndpointTool
+from .errors import OpenAPICallError, OpenAPIHttpError
 from .http_executor import OpenAPIExecutor
+from .service import OpenAPIService
 from .spec_parser import ParsedSpec, parse_spec_from_content, parse_spec_from_url
 from .tool_generator import OpenAPIBridge, generate_tools
 
 __all__ = [
+    "OUTPUT_SCHEMA_KEY",
     "AuthConfig",
     "AuthType",
+    "EndpointTool",
     "OpenAPIBridge",
+    "OpenAPICallError",
     "OpenAPIExecutor",
+    "OpenAPIHttpError",
+    "OpenAPIService",
     "OpenAPIServiceConfig",
     "ParsedEndpoint",
     "ParsedSpec",

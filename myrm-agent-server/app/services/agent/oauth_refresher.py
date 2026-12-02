@@ -7,6 +7,7 @@ every other issuer that exposes a standard OAuth2 refresh_token grant.
 - app.database.models::UserConfig (POS: ORM model for user config storage)
 - app.services.config.encryption (POS: sensitive config encryption/decryption)
 - app.services.integrations.oauth_store (POS: oauthCredentials 加密读写、共享行锁与加密写回原语)
+- app.services.integrations.credential_hosts::credential_allowed_hosts (POS: the hosts a stored credential may be presented to)
 - app.services.agent.oauth_token_policy (POS: expiry resolution and refresh-failure classification)
 - myrm_agent_harness.agent.security.types::EphemeralUserCredential (POS: session-scoped credential)
 
@@ -44,6 +45,7 @@ from app.services.agent.oauth_token_policy import (
     resolve_expires_at,
 )
 from app.services.config.encryption import get_encryption_service
+from app.services.integrations.credential_hosts import credential_allowed_hosts
 from app.services.integrations.oauth_store import (
     CONFIG_KEY,
     decrypt_oauth_credentials,
@@ -174,6 +176,7 @@ def _as_ephemeral_credential(issuer: str, cred: dict[str, object]) -> EphemeralU
         user_id=str(cred.get("user_id", "")),
         expires_at=credential_expiry(cred),
         refresh_callback=lambda: refresh_oauth_token(issuer),
+        allowed_hosts=credential_allowed_hosts(issuer, cred),
     )
 
 

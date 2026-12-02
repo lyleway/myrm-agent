@@ -7,6 +7,7 @@
 [OUTPUT]
 - parse_spend_amount: Extract normalized amount and currency from tool arguments
 - is_financial_or_spend_tool: Detect if tool invocation represents a financial transaction
+- SPEND_REFUSAL: The fixed English refusal of a script's call that looks like a payment or transfer
 - is_shell_execution_tool: Determine whether a tool call represents a shell or bash execution primitive
 - is_irreversible_social_action: Detect if action is socially irreversible (git push, package publish, external notify)
 - compute_action_digest: Cryptographic HMAC-SHA256 digest of tool + args + amount
@@ -54,6 +55,19 @@ _SPEND_TOOL_KEYWORDS = frozenset(
         "billing",
         "withdraw",
     }
+)
+# Argument names that mark a call as spending whatever the tool is called.
+_SPEND_ARG_KEYS = ("amount", "total_amount", "charge_amount", "price_cents", "unit_amount")
+
+# What a script's refused call is told. It says what releases a payment and names what the check goes by and what that
+# leaves out, so a refusal is not read as a promise that every tool moving money is known.
+SPEND_REFUSAL = (
+    "Spend guard: a script's call to a tool that looks like a payment or transfer runs only when a person approved "
+    "the script, naming the tool in its code, before it ran. An allowlist, YOLO mode, a reviewer and a scheduled run "
+    "are not a person. A tool looks like one when "
+    f"its name holds {', '.join(sorted(_SPEND_TOOL_KEYWORDS))} or when it takes an argument named "
+    f"{', '.join(_SPEND_ARG_KEYS)}. The check goes by those words alone: it also refuses tools that only read, "
+    "and it does not recognise a tool that moves money under a name and arguments that avoid them."
 )
 
 
@@ -146,10 +160,7 @@ def is_financial_or_spend_tool(tool_name: str, args: dict[str, object] | None = 
         if kw in lower_name:
             return True
 
-    return bool(
-        isinstance(args, dict)
-        and any(k in args for k in ("amount", "total_amount", "charge_amount", "price_cents", "unit_amount"))
-    )
+    return bool(isinstance(args, dict) and any(k in args for k in _SPEND_ARG_KEYS))
 
 
 def parse_spend_amount(args: dict[str, object] | None) -> tuple[float | None, str | None]:
@@ -299,7 +310,7 @@ def compute_script_content_hash(target_path: str) -> str | None:
             while chunk := f.read(65536):
                 hasher.update(chunk)
         return hasher.hexdigest()
-    except (OSError, PermissionError) as exc:
+    except (OSError, ValueError) as exc:
         logger.debug("Failed computing script hash for %s: %s", target_path, exc)
         return None
 

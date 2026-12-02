@@ -30,7 +30,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import create_bash_code_execute_tool
-from myrm_agent_harness.agent.skills.runtime.registry import skill_registry
+from myrm_agent_harness.agent.skills.mcp.skill_set import McpSkillSet
 from myrm_agent_harness.backends.skills.types import MCPSkillData, SkillMetadata
 from myrm_agent_harness.toolkits.code_execution.config import ExecutionConfig
 from myrm_agent_harness.toolkits.code_execution.executors.base import reset_executor, set_executor
@@ -89,27 +89,30 @@ async def _script_channel(
     MCPConnectionManager._instance = None
     marks = tmp_path / "marks"
     marks.mkdir()
-    skill_registry.clear()
-    skill_registry.register(
-        SkillMetadata(
-            name="mcp_demo_skill",
-            description="demo",
-            mcp=MCPSkillData(
-                server="cancelprobe",
-                tools=_TOOLS,
-                config=[_server_config(marks, execute_timeout=execute_timeout, cache=cache, start_delay=start_delay)],
-                tool_schemas={
-                    "slow": {
-                        "inputSchema": {
-                            "type": "object",
-                            "properties": {"seconds": {"type": "number"}},
-                            "required": ["seconds"],
-                        }
+    served = McpSkillSet.of(
+        [
+            SkillMetadata(
+                name="mcp_demo_skill",
+                description="demo",
+                mcp=MCPSkillData(
+                    server="cancelprobe",
+                    tools=_TOOLS,
+                    config=[
+                        _server_config(marks, execute_timeout=execute_timeout, cache=cache, start_delay=start_delay)
+                    ],
+                    tool_schemas={
+                        "slow": {
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {"seconds": {"type": "number"}},
+                                "required": ["seconds"],
+                            }
+                        },
+                        "fast": {"inputSchema": {"type": "object", "properties": {}}},
                     },
-                    "fast": {"inputSchema": {"type": "object", "properties": {}}},
-                },
-            ),
-        )
+                ),
+            )
+        ]
     )
     no_sandbox = (NullProvider(), SandboxStatus(enabled=False, provider_name="null", reason="test"))
     executor = LocalExecutor(ExecutionConfig())
@@ -128,7 +131,7 @@ async def _script_channel(
             ),
             patch("myrm_agent_harness.utils.event_utils.dispatch_custom_event", AsyncMock()),
         ):
-            yield create_bash_code_execute_tool()
+            yield create_bash_code_execute_tool(mcp_skills=served)
     finally:
         manager = MCPConnectionManager._instance
         if manager is not None:
@@ -136,7 +139,6 @@ async def _script_channel(
                 await manager.stop()
         MCPConnectionManager._instance = None
         reset_executor(token)
-        skill_registry.clear()
 
 
 def _config(tmp_path: Path) -> RunnableConfig:

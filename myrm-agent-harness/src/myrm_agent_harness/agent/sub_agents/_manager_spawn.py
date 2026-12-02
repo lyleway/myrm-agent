@@ -12,9 +12,10 @@
 
 [OUTPUT]
 - SubagentSpawnMixin: Mixin providing _run_in_slot (a child holds one of the manager's concurrency slots while it
-  runs; the rest queue), _run_subagent, _run_subagent_core, spawn_child (SSOT read-only capability floor; the wait for
-  a child's result times its run, not its time queued for a slot), the per-manager approval_journal and
-  awaited_children, and _should_wake_parent (the one test of whether a settled child restarts its parent)
+  runs and the stream is told it has started only then; the rest queue), _run_subagent, _run_subagent_core,
+  spawn_child (SSOT read-only capability floor; the wait for a child's result times its run, not its time queued for
+  a slot), the per-manager approval_journal and awaited_children, and _should_wake_parent (the one test of whether a
+  settled child restarts its parent)
 
 [POS]
 Spawn and execution lifecycle for SubagentManager.
@@ -73,6 +74,14 @@ net that terminates truly runaway agents while still giving them enough headroom
 to finish after a wait timeout. When timeout_seconds is None, the subagent runs
 until max_turns, staleness detection, or budget limits stop it.
 """
+
+
+async def _announce_start(sink: ToolProgressSink, task_id: str, event: dict[str, object]) -> None:
+    """Tell the stream a child has started; a stream that cannot be told never stops the child."""
+    try:
+        await sink.emit(event)
+    except Exception:
+        logger.warning("[subagent:%s] Failed to announce the start to the stream.", task_id, exc_info=True)
 
 
 class SubagentSpawnMixin:
@@ -183,15 +192,21 @@ class SubagentSpawnMixin:
         )
 
     async def _run_in_slot(
-        self, started: asyncio.Future[None], run: Callable[[], Awaitable[SubAgentResult]]
+        self,
+        started: asyncio.Future[None],
+        announce: Callable[[], Awaitable[None]] | None,
+        run: Callable[[], Awaitable[SubAgentResult]],
     ) -> SubAgentResult:
-        """Run a child once it holds a concurrency slot; ``started`` resolves at that moment.
+        """Run a child once it holds a concurrency slot; ``started`` resolves and ``announce`` runs at that moment.
 
-        Children past the concurrency queue here, so the hard timeout inside ``run`` and the wait of a caller
-        (``spawn_child``) time the child's run, never its place in the queue.
+        Children past the concurrency queue here, so the hard timeout inside ``run``, the wait of a caller
+        (``spawn_child``) and the start the stream is told of all belong to the child's run, never to its place in
+        the queue: a queued child announced as started would show the clock and the overtime warning of one at work.
         """
         async with self._semaphore:
             started.set_result(None)
+            if announce is not None:
+                await announce()
             return await run()
 
     async def _run_subagent_core(
@@ -310,12 +325,33 @@ class SubagentSpawnMixin:
         ACTIVE_SUBAGENTS[task_id] = self  # type: ignore[assignment]
         parent_progress_sink = get_tool_progress_sink()
 
+        observability_metadata = self._build_observability_metadata(config)
+        budget_payload = observability_metadata.get("budget")
+        # The stream is told when the child holds a slot, on the sink its progress and log events use, so a detached
+        # child that queues past its parent's turn is announced where its later events go. Internal nodes stay out.
+        announce: Callable[[], Awaitable[None]] | None = None
+        if parent_progress_sink is not None and not internal:
+            start_event: dict[str, object] = {
+                "type": AgentEventType.SUBAGENT_START.value,
+                "data": {
+                    "task_id": task_id,
+                    "parent_task_id": parent_task_id,
+                    "agent_type": agent_type,
+                    "description": task_description,
+                    "role": config.delegation_role.value,
+                    "control_scope": config.control_scope.value,
+                    "budget": (budget_payload if isinstance(budget_payload, dict) else {}),
+                },
+            }
+            announce = partial(_announce_start, parent_progress_sink, task_id, start_event)
+
         started: asyncio.Future[None] = asyncio.get_running_loop().create_future()
         # The task copies the context at creation, so the floor must be bound here for a detached child to keep it.
         with capability_scope(readonly_floor) if readonly_floor is not None else nullcontext():
             task = asyncio.create_task(
                 self._run_in_slot(
                     started,
+                    announce,
                     partial(
                         self._run_subagent,
                         task_id=task_id,
@@ -339,7 +375,7 @@ class SubagentSpawnMixin:
         self._children_configs[task_id] = config
         self._children_internal[task_id] = internal
         self._children_detached[task_id] = not wait
-        self._children_observability[task_id] = self._build_observability_metadata(config)
+        self._children_observability[task_id] = observability_metadata
         task.add_done_callback(lambda t: self._cleanup_child(task_id, t))
 
         session_id = str(context.get("session_id", "")) if context else ""
@@ -352,9 +388,6 @@ class SubagentSpawnMixin:
             from .manager import ACTIVE_SUBAGENT_SESSIONS
 
             ACTIVE_SUBAGENT_SESSIONS[task_id] = session_id
-
-        observability_metadata = self._child_observability_metadata(task_id)  # type: ignore[attr-defined]
-        budget_payload = observability_metadata.get("budget")
 
         if not internal:
             from .manager import _emit_global_subagent_event
@@ -371,23 +404,6 @@ class SubagentSpawnMixin:
                     budget=to_json_object(budget_payload if isinstance(budget_payload, dict) else None),
                 ),
             )
-
-            sink = get_tool_progress_sink()
-            if sink:
-                await sink.emit(
-                    {
-                        "type": AgentEventType.SUBAGENT_START.value,
-                        "data": {
-                            "task_id": task_id,
-                            "parent_task_id": parent_task_id,
-                            "agent_type": agent_type,
-                            "description": task_description,
-                            "role": config.delegation_role.value,
-                            "control_scope": config.control_scope.value,
-                            "budget": (budget_payload if isinstance(budget_payload, dict) else {}),
-                        },
-                    }
-                )
 
         if wait:
             # Held until this caller resumes: a child that settles meanwhile hands its result here, not to a wakeup.

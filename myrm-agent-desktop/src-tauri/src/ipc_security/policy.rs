@@ -59,7 +59,6 @@ fn policy_for_command(command: &str) -> Option<CommandPolicy> {
         command,
         "load_system_config"
             | "get_current_mode"
-            | "get_local_ip"
             | "get_setup_token"
             | "check_backend_health"
             | "get_backend_status"

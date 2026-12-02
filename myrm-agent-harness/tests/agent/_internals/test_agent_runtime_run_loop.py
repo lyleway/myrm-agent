@@ -22,6 +22,15 @@ class TestRunAgentLoopCatalogWiring:
         ).read_text(encoding="utf-8")
         return [ast.unparse(n.value) for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Await)]
 
+    def test_the_run_binds_its_agents_mcp_skills_and_tool_records_before_the_graph_starts(self) -> None:
+        from pathlib import Path
+
+        source = (
+            Path(__file__).resolve().parents[3] / "src/myrm_agent_harness/agent/_internals/agent_runtime.py"
+        ).read_text(encoding="utf-8")
+        bind_idx = source.index("bind_run_mcp(agent_state.mcp_skills, agent_state.mcp_tool_safety)")
+        assert source.index("reset_all_guards(") < bind_idx < source.index("StreamExecutor(")
+
     def test_new_message_turn_resolves_history_before_it_delivers_the_catalog(self) -> None:
         from pathlib import Path
 

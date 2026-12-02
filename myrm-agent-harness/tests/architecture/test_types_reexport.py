@@ -37,6 +37,7 @@ def test_skill_types_all_matches_public_surface() -> None:
         "SkillTrust",
         "SkillTrustRecommendation",
         "SkillUsageStats",
+        "ToolInvoker",
         "skill_visible_for_tools",
     }
     assert set(types_mod.__all__) == expected

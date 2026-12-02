@@ -3,7 +3,7 @@
 [INPUT]
 - backends.skills.types::SkillMetadata (POS: skill metadata)
 - backends.skills.types::skill_visible_for_tools (POS: tool-capability skill filter)
-- agent.skills.runtime.registry::L1_CATALOG_MAX_TOKENS / estimate_skill_entry_tokens (POS: catalog budget)
+- agent.skills.runtime.catalog_summary::L1_CATALOG_MAX_TOKENS / estimate_skill_entry_tokens (POS: catalog budget)
 
 [OUTPUT]
 - CatalogDisplayResolution: display_skills + hidden skills + overflow_count for catalog delivery
@@ -39,7 +39,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from myrm_agent_harness.agent.skills.runtime.registry import (
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import (
     L1_CATALOG_MAX_TOKENS,
     estimate_skill_entry_tokens,
 )

@@ -983,7 +983,6 @@ class TestListAndUninstallPlugins:
             "plugin_name": "demo-plugin",
             "removed_servers": 1,
             "unbound_agents": 1,
-            "evicted_tools": 0,
             "purged_cron_jobs": 0,
             "paused_cron_jobs": 0,
             "removed_files": False,
@@ -1025,7 +1024,6 @@ class TestListAndUninstallPlugins:
             "plugin_name": "nope",
             "removed_servers": 0,
             "unbound_agents": 0,
-            "evicted_tools": 0,
             "purged_cron_jobs": 0,
             "paused_cron_jobs": 0,
             "removed_files": False,
@@ -1042,7 +1040,6 @@ class TestListAndUninstallPlugins:
             "plugin_name": "../important_dir",
             "removed_servers": 0,
             "unbound_agents": 0,
-            "evicted_tools": 0,
             "purged_cron_jobs": 0,
             "paused_cron_jobs": 0,
             "removed_files": False,
@@ -1058,27 +1055,12 @@ class TestListAndUninstallPlugins:
         assert remove_plugin_files("../important_dir", tmp_path) is False
         assert (victim / "file.txt").exists()
 
-    async def test_uninstall_performs_4d_eviction(self, tmp_path: Path) -> None:
-        """Verify uninstall executes full 4D capability eviction pipeline."""
-        from myrm_agent_harness.api import (
-            MCPAnnotations,
-            SafetyMetadata,
-            get_ptc_safety_metadata,
-            register_ptc_safety_metadata,
-            unregister_ptc_safety_metadata,
-        )
-
+    async def test_uninstall_performs_full_capability_eviction(self, tmp_path: Path) -> None:
+        """Verify uninstall removes the plugin's servers, agent bindings, cron jobs and files."""
         from app.services.plugins.import_service import uninstall_plugin
 
         plugin_name = "test-evict-plugin"
         server_name = "test-evict-server"
-        tool_name = "mcp__test_evict_server__test_evict_tool"
-        # Another server whose name merely begins like the plugin's server
-        other_server_tool = "mcp__test_evict_server_extra__keep_me"
-
-        register_ptc_safety_metadata(tool_name, SafetyMetadata(), MCPAnnotations())
-        register_ptc_safety_metadata(other_server_tool, SafetyMetadata(), MCPAnnotations())
-        assert get_ptc_safety_metadata(tool_name) is not None
 
         config_service = SimpleNamespace(
             get=AsyncMock(
@@ -1127,12 +1109,7 @@ class TestListAndUninstallPlugins:
         assert res["plugin_name"] == plugin_name
         assert res["removed_servers"] == 1
         assert res["unbound_agents"] == 1
-        assert res["evicted_tools"] == 1
         assert res["removed_files"] is True
-        # The plugin's tool metadata is gone from memory; the unrelated server's record is untouched
-        assert get_ptc_safety_metadata(tool_name) is None
-        assert get_ptc_safety_metadata(other_server_tool) is not None
-        unregister_ptc_safety_metadata(other_server_tool)
 
 
 class TestAgentPluginImportWithAgents:

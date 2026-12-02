@@ -10,12 +10,13 @@ rule lookup judges the file and not only the text.
 - types::PermissionAction, SecurityConfig (POS: the verdict vocabulary and the policy a call is judged by)
 - core.security.path::opened_path (POS: Aggregation facade for the path security domain)
 - checks::check_command_protected_write, check_path_policy (POS: Layers 2 and 2.5 of the permission engine's deterministic evaluation; imported on use)
+- path_floor::path_floor_refusal (POS: the verdict on every path an MCP tool's parameters name; imported on use)
 - session_access::merge_path_policy_with_session_access (POS: Runtime mutable directory grants for the current agent run; imported on use)
 
 [OUTPUT]
 - PATH_CHECKED_PERMISSIONS: the permission types whose tool input names files
 - ACTION_SEVERITY: the order of the verdicts, DENY above ASK above ALLOW
-- check_tool_path_policy(): strictest zone verdict over every file a file tool may open, the files a tool of another permission reads (the wiki ingestion of a path) and the protected instruction files a shell command writes (engine and cron policy share it)
+- check_tool_path_policy(): strictest zone verdict over every file a file tool may open, the files a tool of another permission reads (the wiki ingestion of a path), the paths an MCP tool's parameters name (the path floor) and the protected instruction files a shell command writes (engine and cron policy share it)
 - canonical_forms(): where the files lie, as absolute paths with every link followed and as paths below the workspace
 
 [POS]
@@ -35,6 +36,8 @@ from myrm_agent_harness.core.security.path import opened_path
 __all__ = ("ACTION_SEVERITY", "PATH_CHECKED_PERMISSIONS", "canonical_forms", "check_tool_path_policy")
 
 PATH_CHECKED_PERMISSIONS: frozenset[str] = frozenset({"file_read", "file_write"})
+# The permission of every tool that is not a built-in one: an MCP server's tools and any tool the registry does not know.
+_MCP_PERMISSION = "mcp_invoke"
 ACTION_SEVERITY: dict[PermissionAction, int] = {
     PermissionAction.ALLOW: 0,
     PermissionAction.ASK: 1,
@@ -54,8 +57,12 @@ def check_tool_path_policy(
 
     A file tool is judged by the zones (session grants included) of every file it may open (``judged_file_paths``),
     a tool that reads a file under another permission by those of the file it reads (``contained_read_paths``, named
-    by ``tool_name``), a shell tool by whether its command writes a protected instruction file.
+    by ``tool_name``), an MCP tool by the path floor over every path its parameters name, a shell tool by whether its
+    command writes a protected instruction file.
     """
+    if permission == _MCP_PERMISSION:
+        return _mcp_path_verdict(tool_input, config, workspace_root)
+
     from myrm_agent_harness.agent.security.checks import check_command_protected_write, check_path_policy
 
     paths = [
@@ -72,6 +79,26 @@ def check_tool_path_policy(
         check_path_policy(path, policy, workspace_root, require_write=permission == "file_write") for path in paths
     ]
     return max(verdicts, key=lambda verdict: ACTION_SEVERITY[verdict[0]])
+
+
+def _mcp_path_verdict(
+    tool_input: dict[str, object], config: SecurityConfig, workspace_root: str | None
+) -> tuple[PermissionAction, str] | None:
+    """The path floor's verdict on a call to an MCP tool, which opens whatever path its server is given.
+
+    What the floor refuses outright is a DENY, in every approval mode. A protected instruction, git hook or git config
+    file is the ask only a person may answer, and it stays that ask (with the engine's code, so every stage that reads
+    the code holds it for a person): a tool's name cannot tell a read of a remote ``AGENTS.md`` from a write to it, so a
+    DENY would refuse the read with no way to approve it. Grants widen nothing here, so the policy is the configured one.
+    """
+    from myrm_agent_harness.agent.security.path_floor import path_floor_refusal
+
+    refusal = path_floor_refusal(tool_input, config.path_policy, workspace_root)
+    if refusal is None:
+        return None
+    if refusal.ask is not None:
+        return PermissionAction.ASK, refusal.ask
+    return PermissionAction.DENY, refusal.message
 
 
 def canonical_forms(paths: Sequence[str], workspace_root: str | None) -> tuple[str, ...]:

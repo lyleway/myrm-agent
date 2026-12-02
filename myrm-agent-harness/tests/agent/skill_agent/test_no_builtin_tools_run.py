@@ -12,23 +12,19 @@ the model is bound with and sent.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from langchain.agents import create_agent
-from langchain_core.callbacks import AsyncCallbackManagerForLLMRun
-from langchain_core.language_models import FakeListChatModel
-from langchain_core.messages import BaseMessage
-from langchain_core.outputs import ChatGenerationChunk
 from langchain_core.tools import BaseTool, tool
-from pydantic import Field
 
 from myrm_agent_harness.agent.skill_agent import SkillAgent, wait_all_background_tasks
 from myrm_agent_harness.agent.skills import SkillMetadata
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
 from myrm_agent_harness.backends.skills.local import LocalSkillBackend
+from tests.support.recording_model import RecordingModel
 
 _CHAT_ID = "chat_no_builtin_tools"
 _LONG_DESCRIPTION = "Handles one narrow kind of work that needs its own detailed procedure and checks. " * 4
@@ -57,36 +53,10 @@ def host_skill_select_tool(query: str) -> str:
     return "host"
 
 
-class _RecordingModel(FakeListChatModel):
-    """Scripted model that records the tools each call is bound with and the prompt each call is sent."""
-
-    bound_tool_names: list[tuple[str, ...]] = Field(default_factory=list)
-    prompts: list[str] = Field(default_factory=list)
-
-    def bind_tools(self, tools: Sequence[object], **kwargs: object) -> _RecordingModel:
-        self.bound_tool_names.append(tuple(sorted(str(getattr(tool, "name", "")) for tool in tools)))
-        return self
-
-    async def _astream(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: AsyncCallbackManagerForLLMRun | None = None,
-        **kwargs: object,
-    ) -> AsyncIterator[ChatGenerationChunk]:
-        self.prompts.append("\n".join(str(message.content) for message in messages))
-        async for chunk in super()._astream(messages, stop, run_manager, **kwargs):
-            yield chunk
-
-    def offered(self) -> list[tuple[str, ...]]:
-        """The distinct tool sets the model was bound with, in the order it saw them."""
-        return list(dict.fromkeys(self.bound_tool_names))
-
-
-def _agent(*, no_builtin_tools: bool, tools: Sequence[BaseTool] = (host_a_tool,)) -> tuple[SkillAgent, _RecordingModel]:
+def _agent(*, no_builtin_tools: bool, tools: Sequence[BaseTool] = (host_a_tool,)) -> tuple[SkillAgent, RecordingModel]:
     backend = AsyncMock()
     backend.list_skills = AsyncMock(return_value=_SKILLS)
-    model = _RecordingModel(responses=["ok"])
+    model = RecordingModel(responses=["ok"])
     agent = SkillAgent(
         llm=model,
         skill_backend=backend,
@@ -124,7 +94,7 @@ async def test_a_failover_rebuilds_the_graph_from_the_hosts_tools_only(tmp_path:
     await _run_turn(agent, tmp_path)
 
     with patch("langchain.agents.create_agent", wraps=create_agent) as build:
-        agent._rebuild_agent_with_llm(_RecordingModel(responses=["ok"]))
+        agent._rebuild_agent_with_llm(RecordingModel(responses=["ok"]))
 
     assert [tool.name for tool in build.call_args.kwargs["tools"]] == ["host_a_tool"]
 
@@ -191,13 +161,13 @@ async def test_the_turn_receipt_lists_the_bound_skills_either_way(tmp_path: Path
     assert sorted(row["name"] for row in receipt) == sorted(skill.name for skill in _SKILLS)
 
 
-def _agent_with_alpha_on_disk(tmp_path: Path, *, no_builtin_tools: bool) -> tuple[SkillAgent, _RecordingModel]:
+def _agent_with_alpha_on_disk(tmp_path: Path, *, no_builtin_tools: bool) -> tuple[SkillAgent, RecordingModel]:
     skill_dir = tmp_path / "skills" / "alpha"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
         "---\nname: alpha\ndescription: alpha probe\n---\n# alpha\nFollow the alpha procedure.\n", encoding="utf-8"
     )
-    model = _RecordingModel(responses=["ok"])
+    model = RecordingModel(responses=["ok"])
     agent = SkillAgent(
         llm=model,
         skill_backend=LocalSkillBackend(tmp_path / "skills"),

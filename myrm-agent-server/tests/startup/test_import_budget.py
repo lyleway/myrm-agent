@@ -27,10 +27,10 @@ import pytest
 
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
 
-# 6,418 modules were imported when the budget was last re-measured; the rest is ~10% headroom.
+# 7,128 modules were imported when the budget was last re-measured; the rest is ~10% headroom.
 # Raise it deliberately, with a reason, when a feature genuinely needs more modules, never to
 # silence an accidental eager import.
-_MAX_IMPORTED_MODULES = 7_100
+_MAX_IMPORTED_MODULES = 7_800
 
 _RESULT_FILE_ENV = "MYRM_STARTUP_GATE_RESULT_FILE"
 

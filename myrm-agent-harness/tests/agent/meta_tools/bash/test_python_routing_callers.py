@@ -20,7 +20,7 @@ from myrm_agent_harness.agent.meta_tools.bash._executor.executor import BashExec
 from myrm_agent_harness.agent.meta_tools.bash._security.preflight_checks import check_myrm_tools_import
 from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import create_bash_code_execute_tool
 from myrm_agent_harness.agent.security.checks import check_shell_threats
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from myrm_agent_harness.core.security.types import PermissionAction
 from myrm_agent_harness.utils.errors import ToolError
 from tests.agent.meta_tools.bash.test_bash_tool import _patch_bash_tool_deps

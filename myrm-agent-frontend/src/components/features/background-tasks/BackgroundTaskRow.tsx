@@ -149,6 +149,12 @@ export function BackgroundTaskRow({
 
           {task.status === 'orphaned' && <p className="mt-1 text-xs text-warning">{t('orphanedHint')}</p>}
 
+          {task.status === 'blocked' && (
+            <p className="mt-1 text-xs text-warning" data-testid="background-task-blocked-hint">
+              {t('blockedHint')}
+            </p>
+          )}
+
           {hasLeftover && (
             <p className="mt-1 text-xs text-warning" data-testid="background-task-leftover-hint">
               {t('leftoverHint')}

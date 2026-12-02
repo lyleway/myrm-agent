@@ -273,6 +273,7 @@ _STOPPED = frozenset(
         "DIGEST_MISMATCH_REJECT",
         "SCRIPT_INTEGRITY_REJECT",
         "SCRIPT_OPERAND_DRIFT_REJECT",
+        "SCRIPT_CALL_BLOCKED",
     }
 )
 

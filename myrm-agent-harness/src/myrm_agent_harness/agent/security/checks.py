@@ -6,14 +6,16 @@ All checks are functions without side effects; the only I/O is the read-only res
 [INPUT]
 - approval_reason::ApprovalReasonCode, CodedReason (POS: tags each decision that waits for a human with a stable code)
 - command_rules::COMMAND_BEARING_PERMISSIONS, command_text (POS: the permission types whose tool input carries command text, and the text the tool runs)
-- path_security (POS: protected-file, sensitive-file, canonical-path containment and network-path predicates, and the file a typed path opens)
+- path_security (POS: protected-file, sensitive-file, canonical-path containment, deny form, network-path and segment-limit predicates, and the file a typed path opens)
 - types::PathPolicy, PermissionAction (POS: the path zones and the verdict vocabulary)
+- observability.metrics.security_metrics::record_floor_hit (POS: counts a guard that decided on its own)
 - toolkits.code_execution.code_detector::runs_as_python (POS: whether the bash tool runs a command as Python or as shell)
 - toolkits.code_execution.security.shell_command_analyzer::PROTECTED_WRITE_CATEGORY, ThreatLevel, analyze_command, analyze_hidden_characters (POS: threat layers)
 - toolkits.code_execution.security.protected_instruction_command::protected_instruction_mutation_target (POS: the shell-side reading of the protected instruction files)
 
 [OUTPUT]
 - check_path_policy: the verdict for one host path; an ASK reason is a CodedReason
+- zone_real_path: the absolute path a configured zone (forbidden path, access root, workspace) is compared as
 - check_navigate_scheme: the verdict for a navigation URL's scheme
 - check_shell_threats: the verdict for a shell command; an escalation reason is a CodedReason
 - check_command_protected_write: the ask for a shell command that writes a protected instruction file, the same ask
@@ -33,6 +35,9 @@ from urllib.parse import urlparse
 from myrm_agent_harness.agent.security.approval_reason import ApprovalReasonCode, CodedReason
 from myrm_agent_harness.agent.security.command_rules import COMMAND_BEARING_PERMISSIONS, command_text
 from myrm_agent_harness.agent.security.path_security import (
+    MAX_PATH_SEGMENTS,
+    deny_form,
+    exceeds_path_segment_limit,
     is_canonical_subpath,
     is_executable_git_metadata_file,
     is_network_or_nt_path,
@@ -42,14 +47,15 @@ from myrm_agent_harness.agent.security.path_security import (
     opened_path,
 )
 from myrm_agent_harness.agent.security.types import PathPolicy, PermissionAction
+from myrm_agent_harness.observability.metrics.security_metrics import record_floor_hit
 
 # ---------------------------------------------------------------------------
 # Path Policy — forbidden/access path zones for file operations (Layer 2.5)
 # ---------------------------------------------------------------------------
 
 
-def _normalize_path(raw: str) -> str:
-    """Expand ``~`` and environment variables in a configured path, resolve to an absolute path for comparison."""
+def zone_real_path(raw: str) -> str:
+    """A configured zone path with ``~`` and environment variables expanded, resolved to the absolute path it is compared as."""
     return os.path.realpath(os.path.expanduser(os.path.expandvars(raw)))
 
 
@@ -62,7 +68,10 @@ def check_path_policy(
 ) -> tuple[PermissionAction, str]:
     """Evaluate a file path against the PathPolicy.
 
-    Returns (DENY, reason) if blocked by forbidden paths, or if the path is spelled as a network share or NT
+    Returns (DENY, reason) if blocked by forbidden paths (read in the deny form: ``~/.SSH`` is a forbidden ``~/.ssh``
+    where the volume ignores case), or if the typed text names more than
+    ``MAX_PATH_SEGMENTS`` segments (a CPU guard, decided on the text before anything is resolved: resolving a path costs
+    time in proportion to its segments), or if the path is spelled as a network share or NT
     namespace (decided on the text, before the path is normalised: opening such a path on Windows connects to the
     host it names), or if no file can be named by its text (a NUL byte or a lone surrogate: the tools cannot open it).
     Returns (ALLOW, "") if in a writable access root or workspace (when writing).
@@ -78,6 +87,10 @@ def check_path_policy(
     ``~`` is the user's home, nothing else is expanded); a relative path is resolved against workspace_root when
     available.
     """
+    if exceeds_path_segment_limit(raw_path):
+        record_floor_hit("path_segments_over_limit")
+        return PermissionAction.DENY, f"Path names more than {MAX_PATH_SEGMENTS} segments, too deep to check"
+
     if is_network_or_nt_path(raw_path):
         return PermissionAction.DENY, network_path_refusal(raw_path)
 
@@ -86,22 +99,25 @@ def check_path_policy(
         # ``!r`` keeps the reason encodable: the text holds a NUL byte or a lone surrogate.
         return PermissionAction.DENY, f"Path cannot be resolved: {raw_path!r}"
 
+    # A forbidden zone refuses, so both sides are read in the deny form: ``~/.SSH`` is ``~/.ssh`` on a volume that
+    # ignores case. The zones that allow (access roots, workspace) compare exactly.
+    refusal_form = deny_form(normalized)
     for fp in policy.forbidden_paths:
-        if is_canonical_subpath(normalized, _normalize_path(fp)):
+        if is_canonical_subpath(refusal_form, deny_form(zone_real_path(fp))):
             return PermissionAction.DENY, f"Path in forbidden zone: {raw_path}"
 
     matched_writable = False
     matched_readonly = False
 
     for root in policy.access_roots:
-        root_norm = _normalize_path(root.path)
+        root_norm = zone_real_path(root.path)
         if is_canonical_subpath(normalized, root_norm):
             if root.writable:
                 matched_writable = True
             else:
                 matched_readonly = True
 
-    if workspace_root and is_canonical_subpath(normalized, _normalize_path(workspace_root)):
+    if workspace_root and is_canonical_subpath(normalized, zone_real_path(workspace_root)):
         matched_writable = True
 
     if not (matched_writable or matched_readonly) and not policy.allow_directory_grants:

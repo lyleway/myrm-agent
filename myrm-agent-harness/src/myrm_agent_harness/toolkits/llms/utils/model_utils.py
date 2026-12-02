@@ -5,6 +5,7 @@
 - toolkits.llms.catalog::model_facts (POS: context window and output ceiling per model, also behind a gateway route)
 
 [OUTPUT]
+- WrapsChatModels: the mixin of a chat model that serves requests through other chat models
 - get_model_context_limit(): best-effort extraction of model context window size
 - get_model_output_ceiling(): documented per-response output ceiling of a model, or None when unmapped
 - clamp_budget_to_model_ceiling(): limit an upward output-budget adjustment to the known ceiling
@@ -15,6 +16,8 @@ Stateless utilities for inspecting LLM model properties.
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+
 from langchain_core.language_models import BaseChatModel
 
 from myrm_agent_harness.toolkits.llms.catalog import model_facts
@@ -24,13 +27,32 @@ def _positive_int(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
+class WrapsChatModels(ABC):
+    """A chat model that serves its requests through other chat models.
+
+    The window such a wrapper can promise is the one of the models behind it, so ``get_model_context_limit`` asks
+    them instead of reading the wrapper, which carries no model of its own.
+    """
+
+    @abstractmethod
+    def wrapped_models(self) -> tuple[BaseChatModel, ...]:
+        """The models that serve this wrapper's requests; the ones it only falls back to are left out."""
+
+
 def get_model_context_limit(llm: BaseChatModel) -> int | None:
     """Best-effort extraction of the model's context window size.
 
     Returns None if the limit cannot be determined (graceful — skip the check).
     Only checks attributes that represent the input context window,
     never output-limit attributes like ``max_tokens``.
+
+    A wrapper (``WrapsChatModels``) answers with the smallest window of the models behind it that state one: a
+    request may be served by any of them, so a larger window of another must not be assumed.
     """
+    if isinstance(llm, WrapsChatModels):
+        windows = [window for window in map(get_model_context_limit, llm.wrapped_models()) if window is not None]
+        return min(windows) if windows else None
+
     for attr in ("n_ctx", "model_max_context_length", "max_input_tokens"):
         val = getattr(llm, attr, None)
         if isinstance(val, int) and val > 0:

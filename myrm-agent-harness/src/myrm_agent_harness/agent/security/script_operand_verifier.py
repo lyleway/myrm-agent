@@ -219,7 +219,7 @@ def compute_file_content_digest(
                     return None
                 h.update(chunk)
         return h.hexdigest()
-    except (OSError, PermissionError) as exc:
+    except (OSError, ValueError) as exc:
         logger.debug("[SCRIPT_OPERAND] Failed to compute digest for %s: %s", file_path, exc)
         return None
 

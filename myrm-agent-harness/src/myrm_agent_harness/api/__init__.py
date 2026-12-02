@@ -117,7 +117,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "InMemoryCronStore": ("myrm_agent_harness.toolkits.cron.stores", "InMemoryCronStore"),
     "InMemoryKanbanStore": ("myrm_agent_harness.toolkits.kanban.stores", "InMemoryKanbanStore"),
     "LLMConfig": ("myrm_agent_harness.api.config", "LLMConfig"),
-    "MCPAnnotations": ("myrm_agent_harness.core.security.tool_registry.registry", "MCPAnnotations"),
     "MissingDependencyFailClosedError": (
         "myrm_agent_harness.core.security.missing_semantics",
         "MissingDependencyFailClosedError",
@@ -169,7 +168,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "SEAL_FILENAME": ("myrm_agent_harness.core.security.integrity.seal", "SEAL_FILENAME"),
     "SEAL_MAGIC_HEADER": ("myrm_agent_harness.core.security.integrity.seal", "SEAL_MAGIC_HEADER"),
     "SealManifest": ("myrm_agent_harness.core.security.integrity.seal", "SealManifest"),
-    "SafetyMetadata": ("myrm_agent_harness.core.security.tool_registry.registry", "SafetyMetadata"),
     "SemanticsCategory": ("myrm_agent_harness.core.security.missing_semantics", "SemanticsCategory"),
     "SkillAgent": ("myrm_agent_harness.api.factory", "SkillAgent"),
     "SkillBackend": ("myrm_agent_harness.api.protocols", "SkillBackend"),
@@ -219,10 +217,8 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "myrm_agent_harness.core.security.missing_semantics",
         "evaluate_missing_capability",
     ),
-    "evict_tool_annotations": ("myrm_agent_harness.toolkits.mcp.tool_processing", "evict_tool_annotations"),
     "close_subagent_checkpointer": ("myrm_agent_harness.api.subagents", "close_subagent_checkpointer"),
     "get_distribution_mode": ("myrm_agent_harness.runtime.install_guard.probe", "get_distribution_mode"),
-    "get_ptc_safety_metadata": ("myrm_agent_harness.core.security.tool_registry.registry", "get_ptc_safety_metadata"),
     "get_subagent_checkpointer": ("myrm_agent_harness.api.subagents", "get_subagent_checkpointer"),
     "get_workspace_root": ("myrm_agent_harness.api.hooks", "get_workspace_root"),
     "is_compiled_distribution": ("myrm_agent_harness.runtime.install_guard.probe", "is_compiled_distribution"),
@@ -234,10 +230,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "redact_nested": ("myrm_agent_harness.core.security.redact.nested", "redact_nested"),
     "redact_sensitive_text": ("myrm_agent_harness.core.security.redact.engine", "redact_sensitive_text"),
     "sanitize_event_data": ("myrm_agent_harness.agent.event_log", "sanitize_event_data"),
-    "register_ptc_safety_metadata": (
-        "myrm_agent_harness.core.security.tool_registry.registry",
-        "register_ptc_safety_metadata",
-    ),
     "route_task": ("myrm_agent_harness.toolkits.llms.routing.complexity_router", "route_task"),
     "route_task_specialty": ("myrm_agent_harness.toolkits.llms.routing.specialty_router", "route_task_specialty"),
     "set_workspace_root": ("myrm_agent_harness.api.hooks", "set_workspace_root"),
@@ -246,10 +238,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         "synthesize_desktop_skill_draft",
     ),
     "track_background_task": ("myrm_agent_harness.agent.skill_agent.context", "track_background_task"),
-    "unregister_ptc_safety_metadata": (
-        "myrm_agent_harness.core.security.tool_registry.registry",
-        "unregister_ptc_safety_metadata",
-    ),
     "DistillationCandidate": (
         "myrm_agent_harness.toolkits.memory.strategies.distillation_guards",
         "DistillationCandidate",

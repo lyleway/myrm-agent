@@ -3,6 +3,7 @@
 [INPUT]
 - langchain_core.language_models.BaseChatModel (POS: LangChain LLM base class)
 - .manager.ModelFallbackManager (POS: Fallback manager with cooldown and probing)
+- utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
 
 [OUTPUT]
 - ManagedLLM: LLM wrapper that internally uses ModelFallbackManager
@@ -23,6 +24,8 @@ from typing import Any
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
+
+from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
 
 from .config import ProbeConfig
 from .events import FailoverCallback, RecoveryCallback
@@ -51,7 +54,7 @@ class FallbackModel:
     quality: float = 0.8
 
 
-class ManagedLLM(BaseChatModel):
+class ManagedLLM(BaseChatModel, WrapsChatModels):
     """LLM wrapper with integrated ModelFallbackManager.
 
     Transparently wraps multiple LLM instances with automatic failover,
@@ -357,6 +360,10 @@ class ManagedLLM(BaseChatModel):
     # Downstream consumers (capability learning, error diagnostics, LLM
     # metadata in StreamContext) read these attributes via getattr()/property
     # lookup. Delegate to the underlying main LLM so wrappers stay transparent.
+
+    def wrapped_models(self) -> tuple[BaseChatModel, ...]:
+        """The main model alone: a fallback only takes over when it fails, so its window is not the one to plan for."""
+        return (self._main_llm,)
 
     @property
     def model(self) -> str:

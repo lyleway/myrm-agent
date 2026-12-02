@@ -10,17 +10,13 @@ from types import SimpleNamespace
 
 from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import (
     TOOL_DOC_TEMPLATE,
-    build_call_example,
-    build_call_example_section,
     build_params_section,
-    build_returns_section,
     extract_schema_constraints,
     normalize_input_schema,
-    render_constraint,
-    render_output_type,
-    render_signature,
-    render_type,
 )
+from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example, build_call_example_section
+from myrm_agent_harness.agent.skills.mcp.schema_returns import build_returns_section, render_output_type
+from myrm_agent_harness.agent.skills.mcp.schema_signature import render_constraint, render_signature, render_type
 
 
 class TestBuildParamsSection:
@@ -321,5 +317,15 @@ def test_render_constraint_enum_and_pattern() -> None:
 
 def test_render_signature_edges() -> None:
     assert render_signature("f", {}) == "f()"
-    assert render_signature("f", {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]}) == "f(*, a:string, b?:integer)"
-    assert render_signature("f", {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]}, required_only=True) == "f(*, a:string, …)"
+    assert (
+        render_signature("f", {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]})
+        == "f(*, a:string, b?:integer)"
+    )
+    assert (
+        render_signature(
+            "f",
+            {"properties": {"a": {"type": "string"}, "b": {"type": "integer"}}, "required": ["a"]},
+            detail="required",
+        )
+        == "f(*, a:string, …)"
+    )

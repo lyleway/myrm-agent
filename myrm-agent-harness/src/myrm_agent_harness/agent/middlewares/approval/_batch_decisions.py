@@ -25,50 +25,15 @@ from myrm_agent_harness.agent.security.engine import extract_url_domains
 from myrm_agent_harness.agent.security.types import SecurityConfig
 
 from ._allow_always import try_add_to_allowlist
+from ._edit_guard import edited_shell_edit_block_reason
 from .guidance_delivery import bounded_note
 from .helpers import record_approval, record_denial, record_rejection
 from .refusal import DenialCause, refusal_answer, rejection_cause
+from .script_reading import approve_script_run
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["apply_approval_decisions"]
-
-_EDIT_REAPPROVAL_MESSAGE = (
-    "Edited command requires new approval: modified shell commands with "
-    "non-safe risk must be re-submitted by the agent."
-)
-
-_SHELL_EDIT_PERMISSION_TYPES = frozenset({"shell_exec", "code_interpreter"})
-
-
-def _edited_shell_edit_block_reason(
-    tool_name: str,
-    permission_type: str,
-    original_args: dict[str, object],
-    edited_args: dict[str, object],
-) -> str | None:
-    """Return a rejection reason when an edited shell command must be re-approved."""
-    from myrm_agent_harness.toolkits.code_execution.security.command_explainer.extract import (
-        extract_shell_command_text,
-        is_shell_approval_tool,
-    )
-    from myrm_agent_harness.toolkits.code_execution.security.risk_classifier import (
-        CommandRiskLevel,
-        classify_command_risk,
-    )
-
-    if permission_type not in _SHELL_EDIT_PERMISSION_TYPES:
-        return None
-    if not is_shell_approval_tool(tool_name):
-        return None
-
-    original_cmd = extract_shell_command_text(original_args)
-    edited_cmd = extract_shell_command_text(edited_args)
-    if not edited_cmd or original_cmd.strip() == edited_cmd.strip():
-        return None
-    if classify_command_risk(edited_cmd) == CommandRiskLevel.SAFE:
-        return None
-    return _EDIT_REAPPROVAL_MESSAGE
 
 
 def _card_text(extra_ctx: Mapping[str, object] | None, key: str) -> str:
@@ -316,6 +281,7 @@ async def apply_approval_decisions(
                     ttl_seconds=ttl_seconds,
                 )
 
+                approve_script_run(tool_call)
                 revised_tool_calls.append(tool_call)
 
             elif decision_type == "edit":
@@ -326,7 +292,7 @@ async def apply_approval_decisions(
                     raw_original_args = tool_call.get("args", {})
                     original_args = dict(raw_original_args) if isinstance(raw_original_args, dict) else {}
                     normalized_edited_args = dict(edited_args) if isinstance(edited_args, dict) else {}
-                    edit_block_reason = _edited_shell_edit_block_reason(
+                    edit_block_reason = edited_shell_edit_block_reason(
                         tool_name,
                         permission_type,
                         original_args,
@@ -345,17 +311,18 @@ async def apply_approval_decisions(
                     else:
                         logger.warning("[APPROVAL] Tool %s: user edited args", tool_name)
                         record_decision(tool_name, "USER_EDITED", reason)
-                        revised_tool_calls.append(
-                            ToolCall(
-                                type="tool_call",
-                                name=tool_call.get("name", "unknown"),
-                                args=normalized_edited_args,
-                                id=tool_call_id,
-                            )
+                        edited_call = ToolCall(
+                            type="tool_call",
+                            name=tool_call.get("name", "unknown"),
+                            args=normalized_edited_args,
+                            id=tool_call_id,
                         )
+                        approve_script_run(edited_call)
+                        revised_tool_calls.append(edited_call)
                         edit_applied = True
                 else:
                     record_decision(tool_name, "USER_EDITED", reason)
+                    approve_script_run(tool_call)
                     revised_tool_calls.append(tool_call)
                     edit_applied = True
 

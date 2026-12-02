@@ -11,11 +11,13 @@ Shared recovery functions used by ``base_agent.py`` and ``streaming/recovery/str
 [OUTPUT]
 - emergency_compact: Aggressively compact *messages* in-place after a context overflow.
 - truncate_oldest_rounds: Drop the oldest API-round groups from *messages* in-place.
+- rebuild_agent_graph: Compile the agent's graph again from its cached tools, middlewares and system prompt.
 - rebuild_agent_with_llm: Rebuild agent graph with a different LLM for failover.
 - diagnose_llm_error: Diagnose an LLM error and return (enhanced_message, diagnostic_dict).
+- llm_endpoint_info: The model name and endpoint of an LLM, as the stream recovery and its diagnostics read them.
 
 [POS]
-Agent recovery strategies — context overflow and LLM failover.
+Agent recovery strategies — context overflow, LLM failover and recompiling an agent's graph from its cached tools.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from myrm_agent_harness.core.message_origin import is_user_authored_human_messag
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 if TYPE_CHECKING:
+    from langchain.agents.middleware import AgentMiddleware
     from langchain_core.language_models import BaseChatModel
     from langgraph.graph.state import CompiledStateGraph
 
@@ -173,6 +176,26 @@ def truncate_oldest_rounds(messages: list[BaseMessage]) -> int:
 # ============================================================================
 
 
+def rebuild_agent_graph(agent: BaseAgent) -> CompiledStateGraph[Any, Any, Any, Any]:
+    """Compile the agent's graph again from its cached tools, middlewares and system prompt.
+
+    The model is bound to the tools the graph was compiled with, so a change of ``_cached_tools`` reaches it only
+    through this. Returns the new graph so the caller can re-bind a stream that already holds the old one.
+    """
+    from langchain.agents import create_agent
+
+    graph = create_agent(
+        model=agent.llm,
+        tools=agent._cached_tools,
+        system_prompt=agent._cached_system_prompt,
+        middleware=cast("list[AgentMiddleware[Any, Any]]", agent._cached_middlewares),
+        context_schema=agent.context_schema,
+        checkpointer=agent.checkpointer,
+    )
+    agent._agent = graph
+    return graph
+
+
 def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> CompiledStateGraph[Any, Any, Any, Any]:
     """Rebuild agent graph with a different LLM for failover.
 
@@ -180,23 +203,13 @@ def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> Compiled
     change is the LLM itself. Returns the newly compiled graph so the
     caller can re-bind the active stream (StreamContext.agent) to it.
     """
-    from langchain.agents import create_agent
-
     from myrm_agent_harness.agent.context_management.preheat import (
         CacheKeepAliveManager,
         needs_explicit_preheat,
     )
 
     agent.llm = new_llm
-
-    agent._agent = create_agent(
-        model=new_llm,
-        tools=agent._cached_tools,
-        system_prompt=agent._cached_system_prompt,
-        middleware=cast(list, agent._cached_middlewares),
-        context_schema=agent.context_schema,
-        checkpointer=agent.checkpointer,
-    )
+    graph = rebuild_agent_graph(agent)
 
     if agent._cache_keepalive is not None:
         agent._cache_keepalive.stop()
@@ -207,12 +220,29 @@ def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> Compiled
         agent._cache_keepalive = CacheKeepAliveManager(new_llm, agent._cached_system_prompt, new_model_name)
         agent._cache_keepalive.start()
 
-    return agent._agent
+    return graph
 
 
 # ============================================================================
 # Error Diagnostics
 # ============================================================================
+
+
+def llm_endpoint_info(llm: BaseChatModel | None) -> dict[str, str | None] | None:
+    """The model name and endpoint of *llm* for error diagnostics; ``None`` when it names no model."""
+    if not llm:
+        return None
+    # `model_name` on a LangChain chat model may exist but be None; still prefer `model` when so.
+    model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+    if not model_name:
+        return None
+    # `base_url` is a compatibility alias; the canonical field is `api_base`.
+    api_base = getattr(llm, "api_base", None) or getattr(llm, "base_url", None)
+    return {
+        "model_name": str(model_name),
+        "api_base": str(api_base) if api_base else None,
+        "base_url": str(api_base) if api_base else None,
+    }
 
 
 def diagnose_llm_error(

@@ -30,7 +30,7 @@ from myrm_agent_harness.agent.skills.mcp.doc_rendering import (
     tool_section_budget,
     truncate_to_sentence,
 )
-from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import render_signature
+from myrm_agent_harness.agent.skills.mcp.schema_signature import render_signature
 from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.backends.skills.types.types_requires import MCPSkillData
 from myrm_agent_harness.utils.text_utils import get_token_count
@@ -403,7 +403,7 @@ class TestCreateSkillMetadata:
     def test_builds_metadata_with_instructions_key(self) -> None:
         gen = MCPSkillGenerator()
         tools = [SimpleNamespace(name="get_temp", description="Get temp", args_schema=None)]
-        meta = gen._create_skill_metadata(
+        meta = gen.create_skill_metadata(
             "weather", tools, user_description="Weather skill", instructions="Handle weather"
         )
         assert meta.name == "mcp_weather_skill"
@@ -523,24 +523,24 @@ class TestMalformedSchemas:
         from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import build_params_section
 
         section = build_params_section({"properties": {"c": {"type": ["string", "null"]}}})
-        assert "- **Type**: `string`" in section
+        assert "- **Type**: `string|null`" in section
         assert "'null'" not in section
 
     def test_call_example_tolerates_non_object_properties(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import build_call_example
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         assert build_call_example({"properties": None}) == ""
         assert build_call_example({"properties": ["city"]}) == ""
         assert build_call_example({"properties": {"c": True}}) == ""
 
     def test_call_example_ignores_string_required(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import build_call_example
+        from myrm_agent_harness.agent.skills.mcp.schema_examples import build_call_example
 
         # "city" as a bare string must not mark the single-letter param "c" required.
         assert build_call_example({"properties": {"c": {"type": "string"}}, "required": "city"}) == ""
 
     def test_signature_marks_unrenderable_properties(self) -> None:
-        from myrm_agent_harness.agent.skills.mcp.schema_doc_utils import render_signature
+        from myrm_agent_harness.agent.skills.mcp.schema_signature import render_signature
 
         # An empty signature would read as a zero-argument tool.
         assert render_signature("f", {"properties": {"a": True}}) == "f(…)"

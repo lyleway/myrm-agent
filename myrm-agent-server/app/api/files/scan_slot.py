@@ -8,10 +8,11 @@
 
 [POS]
 The shared concurrency boundary of the endpoints that read a workspace's file system for the GUI (``/browse``,
-``/browse/files``, ``/browse/search``, ``/suggest``). A scan is CPU-bound Python behind a few system calls, so threads
-do not run it in parallel: they take the interpreter lock in turns, and a second concurrent scan slows the first by
-more than it adds. The scans therefore take turns, and an agent that writes files at one per second and so triggers a
-refresh each time cannot pile them up on the thread pool or keep the event loop from answering anything else.
+``/browse/files``, ``/browse/search``, ``/browse/content``, ``/suggest``). A scan is CPU-bound Python behind a few
+system calls, so threads do not run it in parallel: they take the interpreter lock in turns, and a second concurrent
+scan slows the first by more than it adds. The scans therefore take turns, and an agent that writes files at one per
+second and so triggers a refresh each time cannot pile them up on the thread pool or keep the event loop from
+answering anything else.
 """
 
 from __future__ import annotations

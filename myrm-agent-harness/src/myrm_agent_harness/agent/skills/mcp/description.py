@@ -1,7 +1,7 @@
 """L1 description resolution for MCP skills.
 
 [INPUT]
-- langchain_core.tools::BaseTool
+- agent.skills.mcp.tool_like::ToolLike (POS: what the script skill documents read from a tool)
 - agent.skills.mcp.doc_rendering (POS: shared text helpers for L1/L2)
 
 [OUTPUT]
@@ -15,16 +15,18 @@ implementation and the generator stays an orchestrator.
 
 from __future__ import annotations
 
-from langchain_core.tools import BaseTool
+from collections.abc import Sequence
 
 from myrm_agent_harness.agent.skills.mcp.doc_rendering import clean_markdown, truncate_to_sentence
+from myrm_agent_harness.agent.skills.mcp.tool_like import ToolLike
 
 
 def resolve_description(
     user_description: str,
     instructions: str | None,
-    tools: list[BaseTool],
+    tools: Sequence[ToolLike],
     server_name: str,
+    kind: str = "MCP",
 ) -> str:
     """Resolve skill description with 3-tier priority.
 
@@ -40,11 +42,11 @@ def resolve_description(
 
     # The catalog's routing_rules already say when to select a skill; repeating an
     # imperative in every server's line contradicts "ask the user when several apply".
-    return build_description_from_tools(tools, server_name).rstrip("。.")
+    return build_description_from_tools(tools, server_name, kind).rstrip("。.")
 
 
-def build_description_from_tools(tools: list[BaseTool], server_name: str) -> str:
-    """Build a concise description from tool descriptions (for metadata)."""
+def build_description_from_tools(tools: Sequence[ToolLike], server_name: str, kind: str = "MCP") -> str:
+    """Build a concise description from tool descriptions (for metadata); *kind* names what serves the tools."""
     functions: list[str] = []
     for tool in tools:
         desc = getattr(tool, "description", "")
@@ -60,4 +62,4 @@ def build_description_from_tools(tools: list[BaseTool], server_name: str) -> str
 
     joined = "; ".join(functions[:3])
     suffix = f" and {len(functions) - 3} more" if len(functions) > 3 else ""
-    return f"MCP {server_name}: {joined}{suffix}"
+    return f"{kind} {server_name}: {joined}{suffix}"

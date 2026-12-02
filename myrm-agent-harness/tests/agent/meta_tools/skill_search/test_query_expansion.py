@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from myrm_agent_harness.agent.meta_tools.skills.search.query_expansion import QueryExpander
+from myrm_agent_harness.agent.meta_tools.skills.search.synonym_expander import MAX_VARIANTS
 from myrm_agent_harness.agent.meta_tools.skills.search.typo_corrector import TypoCorrector
 
 
@@ -75,7 +76,13 @@ class TestQueryExpander:
         """Test expansion is limited to 5 variations"""
         expander = QueryExpander()
         expanded = expander.expand("api")
-        assert len(expanded) <= 5
+        assert len(expanded) <= MAX_VARIANTS
+
+    def test_typo_and_synonym_variants_share_the_cap(self) -> None:
+        """The corrected query comes on top of the five variants of the synonym expander; the pipeline still returns five"""
+        expanded = QueryExpander().expand("autentication 订单")
+        assert len(expanded) == MAX_VARIANTS
+        assert expanded[:3] == ["autentication 订单", "authentication 订单", "authentication order orders"]
 
 
 class TestQueryExpansionIntegration:

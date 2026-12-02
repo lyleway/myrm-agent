@@ -116,7 +116,7 @@ async def test_resume_leaves_the_checkpoint_messages_alone_even_when_the_bind_li
     agent = SkillAgent(llm=AsyncMock(), skill_backend=_MutableSkillBackend([new_skill]))
     agent._agent = graph
 
-    await sync_bound_skills_for_resume(agent)
+    await sync_bound_skills_for_resume(agent, thread_id)
 
     snapshot = await graph.aget_state(config)
     assert snapshot.values["messages"][0].content == f"{stale_block}\n\napproval pending"
@@ -134,7 +134,7 @@ async def test_the_next_message_after_a_resume_delivers_the_drift_as_an_update()
         config, {"messages": [HumanMessage(content=f"{build_bound_skills_block([old_skill])}\n\nfirst")]}
     )
     agent = SkillAgent(llm=AsyncMock(), skill_backend=_MutableSkillBackend([new_skill]))
-    await sync_bound_skills_for_resume(agent)
+    await sync_bound_skills_for_resume(agent, thread_id)
     thread_messages = tuple((await graph.aget_state(config)).values["messages"])
 
     new_turn = [HumanMessage(content="second")]
@@ -178,7 +178,7 @@ async def test_resume_syncs_skill_search_index_when_bind_changes() -> None:
     agent, backend = _agent_with_search_mounted(_skills_for_search_mount(featured=old_skill))
 
     backend._skills = _skills_for_search_mount(featured=new_skill)
-    await sync_bound_skills_for_resume(agent)
+    await sync_bound_skills_for_resume(agent, "integration-resume-index")
 
     assert agent._cached_tools is not None
     result = await _search(agent._cached_tools, "*")
@@ -221,13 +221,13 @@ async def test_stream_syncs_skill_search_index_when_bind_changes() -> None:
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_resume_removes_skill_search_when_all_skills_unbound() -> None:
-    """Unbinding every skill removes the stale skill_search_tool at resume prep."""
+    """A thread that never sent the model to skill_search_tool loses the stale tool when every skill is unbound."""
     agent, backend = _agent_with_search_mounted(
         _skills_for_search_mount(featured=_skill("legacy_unbind_skill", "legacy"))
     )
 
     backend._skills = []
-    await sync_bound_skills_for_resume(agent)
+    await sync_bound_skills_for_resume(agent, "integration-resume-unbind")
 
     assert agent._cached_tools is not None
     assert not any(tool.name == "skill_search_tool" for tool in agent._cached_tools)
@@ -235,6 +235,30 @@ async def test_resume_removes_skill_search_when_all_skills_unbound() -> None:
     active_tools = get_active_resolved_tools()
     assert active_tools is not None
     assert not any(tool.name == "skill_search_tool" for tool in active_tools)
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_resume_keeps_skill_search_for_a_thread_whose_catalog_sent_the_model_to_it() -> None:
+    """Unbinding every skill leaves the tool in place when the thread's catalog named skills it left out."""
+    graph = _build_checkpoint_graph()
+    thread_id = "integration-resume-kept"
+    announced = build_bound_skills_block([_skill("shown_skill", "shown")], hidden_skill_names=("hidden_skill",))
+    await graph.aupdate_state(
+        {"configurable": {"thread_id": thread_id}}, {"messages": [HumanMessage(content=f"{announced}\n\nfirst")]}
+    )
+    agent, backend = _agent_with_search_mounted(_skills_for_search_mount(featured=_skill("kept_skill", "kept")))
+    agent.checkpointer = graph.checkpointer
+
+    backend._skills = []
+    await sync_bound_skills_for_resume(agent, thread_id)
+
+    assert agent._cached_tools is not None
+    assert any(tool.name == "skill_search_tool" for tool in agent._cached_tools)
+
+    active_tools = get_active_resolved_tools()
+    assert active_tools is not None
+    assert any(tool.name == "skill_search_tool" for tool in active_tools)
 
 
 @pytest.mark.integration

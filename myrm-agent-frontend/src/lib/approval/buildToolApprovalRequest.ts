@@ -2,6 +2,7 @@ import type { ApprovalGrantDirectory, ToolApprovalRequest } from '@/store/chat/t
 import type { ActionMode } from '@/store/chat/types/sessionConfig';
 
 import { parseApprovalReasonCode } from '@/lib/approval/approvalReasonCode';
+import { parsePtcTrace } from '@/lib/approval/ptcTrace';
 import {
   parseCommandSpanReasons,
   parseCommandSpanRisks,
@@ -9,7 +10,8 @@ import {
   parsePlainExplanation,
 } from '@/lib/approval/shellCommandDisplay';
 
-interface ApprovalActionPayload {
+/** One entry of `actionRequests` as the harness sends it; the fields a card reads are checked in `buildToolApprovalRequest`. */
+export interface ApprovalActionPayload {
   action: string;
   args: Record<string, unknown>;
   description: string;
@@ -17,6 +19,7 @@ interface ApprovalActionPayload {
   reasonSubject?: unknown;
   domains?: string[];
   ptc_annotations?: Record<string, boolean>;
+  ptc_trace?: unknown;
   command_spans?: unknown;
   command_span_risks?: unknown;
   command_span_reasons?: unknown;
@@ -139,6 +142,7 @@ export function buildToolApprovalRequest({
     domains: Array.isArray(action.domains) ? action.domains : undefined,
     domainApproval: reviewConfig?.domainApproval === true ? true : undefined,
     ptcAnnotations: action.ptc_annotations,
+    ptcTrace: parsePtcTrace(action.ptc_trace),
     commandSpans,
     commandSpanRisks: commandSpans ? parseCommandSpanRisks(action.command_span_risks, commandSpans.length) : undefined,
     commandSpanReasons: commandSpans

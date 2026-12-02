@@ -3,7 +3,7 @@
 The text comes from a model, a skill file or a tool argument, so what fails the parser is its author's choice: a lone
 surrogate (JSON allows one), a unary chain that exhausts the parser's stack, an expression chained past its recursion
 limit. A gate that raises on it fails on every call of that text, and a handler further out can turn the crash into a
-permissive default. Each test pins the answer a gate gives: no PTC intent, not read-only, hollow, a fatal lint issue,
+permissive default. Each test pins the answer a gate gives: no PTC script, not read-only, hollow, a fatal lint issue,
 a refusal, the text left as it was.
 """
 
@@ -14,7 +14,7 @@ import pytest
 from myrm_agent_harness.agent.dynamic_workflow.linter import lint_workflow_script
 from myrm_agent_harness.agent.dynamic_workflow.template_validation import script_all_spawns_readonly
 from myrm_agent_harness.agent.meta_tools.bash._security.preflight_checks import check_myrm_tools_import
-from myrm_agent_harness.agent.security.ptc_verifier import extract_ptc_intent
+from myrm_agent_harness.agent.security.ptc_script import PtcCall, extract_ptc_script
 from myrm_agent_harness.agent.skills.evolution.core.eval_regression import _check_imports, _run_single_case
 from myrm_agent_harness.agent.skills.evolution.execution.hollow_detector import HollowTestDetector
 from myrm_agent_harness.toolkits.code_execution.python_extractor import detect_ptc_imports, validate_python_syntax
@@ -39,11 +39,13 @@ UNANALYSABLE = pytest.mark.parametrize(
 
 
 @UNPARSEABLE
-def test_ptc_verifier_extracts_no_intent_from_text_it_cannot_parse(text: str) -> None:
+def test_ptc_script_reader_reads_no_script_from_text_it_cannot_parse(text: str) -> None:
     skill_call = "from demo_skill import tool\ntool(path='a.txt')\n"
 
-    assert extract_ptc_intent(f"python3 <<'EOF'\n{skill_call}EOF") == ("demo_skill", "tool", {"path": "a.txt"})
-    assert extract_ptc_intent(f"python3 <<'EOF'\n{skill_call}{text}\nEOF") is None
+    script = extract_ptc_script(f"python3 <<'EOF'\n{skill_call}EOF")
+    assert script is not None
+    assert script.calls == (PtcCall("demo_skill", "tool", {"path": "a.txt"}),)
+    assert extract_ptc_script(f"python3 <<'EOF'\n{skill_call}{text}\nEOF") is None
 
 
 @UNPARSEABLE

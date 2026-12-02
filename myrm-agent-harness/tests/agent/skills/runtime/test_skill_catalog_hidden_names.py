@@ -8,7 +8,7 @@ from myrm_agent_harness.agent.skills.runtime.catalog_display import (
     resolve_catalog_display_skills,
     should_mount_skill_search_tool,
 )
-from myrm_agent_harness.agent.skills.runtime.registry import (
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import (
     L1_HIDDEN_NAMES_MAX_TOKENS,
     get_metadata_summary,
 )

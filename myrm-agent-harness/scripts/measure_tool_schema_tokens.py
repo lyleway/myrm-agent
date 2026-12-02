@@ -2,12 +2,11 @@
 """Measure detailed tool schema token contributions (tiktoken planning SSOT).
 
 Inspects both Tool Description and Tool JSON Schema parameters (args_schema)
-for registered tools across CORE, HIGH_PRIORITY, and EXTENDED layers.
+for the default Turn-1 tool profile (the tools ``measure_turn1_token_inventory`` builds).
 
 Usage:
     python scripts/measure_tool_schema_tokens.py
     python scripts/measure_tool_schema_tokens.py --json
-    python scripts/measure_tool_schema_tokens.py --all-registered
 
 [INPUT]
 - myrm_agent_harness.agent.tool_management.tool_layers (POS: Tool layer sorting and grouping)
@@ -132,12 +131,8 @@ def _print_report(report: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Measure detailed tool schema token contributions"
-    )
-    parser.add_argument(
-        "--json", action="store_true", help="Emit JSON output"
-    )
+    parser = argparse.ArgumentParser(description="Measure detailed tool schema token contributions")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args()
 
     report = asyncio.run(measure_turn1_tool_schema_tokens())

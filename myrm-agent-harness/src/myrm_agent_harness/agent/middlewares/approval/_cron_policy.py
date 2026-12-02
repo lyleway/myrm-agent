@@ -5,7 +5,7 @@
 - agent.security.guards.taint_tracker::TaintLabel, get_taint_tracker (POS: Session-scoped data-flow taint state.)
 - agent.security.path_rules::check_tool_path_policy (POS: the zone verdict and the canonical places of a call's files)
 - agent.security.types::DEFAULT_CAPABILITIES, PermissionAction, SecurityConfig (POS: Security type hierarchy.)
-- core.security.spend_governance::is_financial_or_spend_tool (POS: Foundational Agent Commerce governance module in core/security/.)
+- script_reading::read_script / is_spending_call (POS: the script a bash call runs, as the approval stages read it)
 - toolkits.code_execution.security.shell_command_analyzer::is_integration_mutation_command (POS: Detects integration write mutations in shell commands.)
 
 [OUTPUT]
@@ -33,10 +33,11 @@ from myrm_agent_harness.agent.security.command_rules import command_text
 from myrm_agent_harness.agent.security.guards.taint_tracker import TaintLabel, get_taint_tracker
 from myrm_agent_harness.agent.security.path_rules import check_tool_path_policy
 from myrm_agent_harness.agent.security.types import DEFAULT_CAPABILITIES, PermissionAction, SecurityConfig
-from myrm_agent_harness.core.security.spend_governance import is_financial_or_spend_tool
 from myrm_agent_harness.toolkits.code_execution.security.shell_command_analyzer import (
     is_integration_mutation_command,
 )
+
+from .script_reading import is_spending_call, read_script
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +82,8 @@ def cron_never_class(
     the reviewer's verdict lifts them.
     """
     # A capability names a kind of tool; it is not consent to spend, and no human is present to give that consent.
-    if is_financial_or_spend_tool(tool_name, tool_input):
+    script = read_script(tool_name, tool_input)
+    if is_spending_call(tool_name, tool_input, script):
         return _PAYMENT_DENIED
 
     command = command_text(permission_type, tool_input)
@@ -103,13 +105,20 @@ def cron_never_class(
             "Do not retry; finish the task without this call.",
         )
 
-    path_verdict = check_tool_path_policy(permission_type, tool_input, config, workspace_root, tool_name=tool_name)
-    if path_verdict is not None and path_verdict[0] != PermissionAction.ALLOW:
-        path_reason = path_verdict[1]
-        return _denied(
-            path_reason,
-            f"Tool denied: {path_reason}. A cron job cannot ask for approval; skip this step or choose another path.",
+    # A script's calls are judged as the model's direct calls to the same tools are.
+    judged = [(permission_type, tool_input, tool_name)]
+    if script is not None:
+        judged += [("mcp_invoke", arguments, tool) for tool, arguments in script.sites]
+    for judged_permission, judged_input, judged_tool in judged:
+        path_verdict = check_tool_path_policy(
+            judged_permission, judged_input, config, workspace_root, tool_name=judged_tool
         )
+        if path_verdict is not None and path_verdict[0] != PermissionAction.ALLOW:
+            path_reason = path_verdict[1]
+            return _denied(
+                path_reason,
+                f"Tool denied: {path_reason}. A cron job cannot ask for approval; skip this step or choose another path.",
+            )
 
     return None
 

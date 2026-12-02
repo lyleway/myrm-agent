@@ -764,7 +764,7 @@ def test_build_execution_context_skill_env_only() -> None:
 async def test_prepare_execution_skill_path_serves_the_caller_scope() -> None:
     """A skill command gets its own IPC server for the run's scope, and it stops with the execution."""
     from myrm_agent_harness.agent.middlewares._session_context import set_agent_id
-    from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint
+    from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
     endpoint = IPCEndpoint(socket_path="/tmp/e.sock", tcp_port=0, auth_token="tok", trace_nonce="nonce-1")
     events: list[object] = []

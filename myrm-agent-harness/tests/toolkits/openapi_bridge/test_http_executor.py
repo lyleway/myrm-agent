@@ -1,14 +1,13 @@
 """Tests for openapi_bridge.http_executor module.
 
-Validates HTTP request execution, path parameter substitution,
-retry logic, response formatting, and auth injection.
+Validates HTTP request execution, the path template rule and parameter encoding,
+response formatting, and the service's own auth injection.
+Credential binding lives in test_http_executor_credentials.py, retry rules in test_http_executor_retry.py.
 """
 
 from __future__ import annotations
 
 import json
-import time
-from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -16,10 +15,6 @@ import pytest
 
 from myrm_agent_harness.core.security.guards.ssrf import SSRFSecurityError
 from myrm_agent_harness.core.security.http.secure_fetch import ContentTooLargeError
-from myrm_agent_harness.core.security.types import (
-    EphemeralUserCredential,
-    with_user_credentials,
-)
 from myrm_agent_harness.toolkits.openapi_bridge.config import AuthConfig, AuthType
 from myrm_agent_harness.toolkits.openapi_bridge.http_executor import OpenAPIExecutor
 
@@ -42,6 +37,40 @@ class TestPathResolution:
     def test_missing_param_preserved(self):
         result = OpenAPIExecutor._resolve_path("/items/{itemId}", {})
         assert result == "/items/{itemId}"
+
+    @pytest.mark.parametrize(
+        ("value", "encoded"),
+        [
+            ("../admin/delete", "..%2Fadmin%2Fdelete"),
+            ("a/b", "a%2Fb"),
+            ("x?y=1#z", "x%3Fy%3D1%23z"),
+            ("@evil.example", "%40evil.example"),
+            ("a b", "a%20b"),
+            ("100%", "100%25"),
+            ("café", "caf%C3%A9"),
+            ("...", "..."),
+        ],
+    )
+    def test_value_is_encoded_as_one_path_segment(self, value: str, encoded: str):
+        result = OpenAPIExecutor._resolve_path("/users/{id}/profile", {"id": value})
+
+        assert result == f"/users/{encoded}/profile"
+
+    @pytest.mark.parametrize("template", ["@evil.io/x", ".evil.io/x", "\\@evil.io/x", ":8443/x", "x", "", "{id}/x"])
+    def test_template_that_does_not_start_with_a_slash_is_refused(self, template: str):
+        with pytest.raises(ValueError, match="must start with '/'"):
+            OpenAPIExecutor._resolve_path(template, {"id": "@evil.io"})
+
+    @pytest.mark.parametrize("value", ["", ".", ".."])
+    def test_empty_or_dot_segment_value_is_refused(self, value: str):
+        with pytest.raises(ValueError, match="path parameter 'id' must not be empty or a dot segment"):
+            OpenAPIExecutor._resolve_path("/users/{id}", {"id": value})
+
+    def test_encoded_value_survives_the_http_client_unnormalized(self):
+        """A literal ``..`` segment is resolved by the client before the request leaves; the encoded one is not."""
+        resolved = OpenAPIExecutor._resolve_path("/users/{id}", {"id": "../admin"})
+
+        assert httpx.URL(f"https://api.example.com{resolved}").raw_path == b"/users/..%2Fadmin"
 
 
 class TestResponseFormatting:
@@ -177,7 +206,8 @@ class TestExecuteRequest:
         ) as mock_secure_request:
             result = await executor.execute(method="GET", path="/fail")
 
-        assert "Error after 2 attempts" in result
+        # The last answer of the service is shown, not just the number of tries: a model needs the status and body.
+        assert result == "Error 500: Internal Error"
         assert mock_secure_request.await_count == 2
 
     @pytest.mark.asyncio
@@ -269,6 +299,34 @@ class TestExecuteRequest:
         assert call_args.kwargs["json"] == {"title": "Hello"}
 
     @pytest.mark.asyncio
+    async def test_encoded_path_value_reaches_the_request_url(self):
+        executor = OpenAPIExecutor(base_url="https://api.example.com", auth_config=AuthConfig())
+        mock_response = httpx.Response(200, text="ok", request=httpx.Request("POST", "https://api.example.com/x"))
+
+        with patch(
+            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ) as mock_secure_request:
+            await executor.execute(method="POST", path="/users/{id}", path_params={"id": "../admin/delete"})
+
+        assert mock_secure_request.call_args.args[2] == "https://api.example.com/users/..%2Fadmin%2Fdelete"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("value", ["", ".", ".."])
+    async def test_dot_segment_value_sends_nothing(self, value: str):
+        executor = OpenAPIExecutor(base_url="https://api.example.com", auth_config=AuthConfig())
+
+        with patch(
+            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
+            new_callable=AsyncMock,
+        ) as mock_secure_request:
+            result = await executor.execute(method="DELETE", path="/users/{id}/profile", path_params={"id": value})
+
+        assert result == "Error: path parameter 'id' must not be empty or a dot segment"
+        mock_secure_request.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_close(self):
         executor = OpenAPIExecutor(
             base_url="https://api.example.com",
@@ -281,212 +339,6 @@ class TestExecuteRequest:
         await executor.close()
         mock_client.aclose.assert_called_once()
         assert executor._client is None
-
-
-class TestUserCredentialsInjection:
-    """Test ephemeral user credential header injection and refresh paths."""
-
-    @staticmethod
-    def _make_cred(issuer: str, token: str, **kwargs: Any) -> EphemeralUserCredential:
-        return EphemeralUserCredential(issuer=issuer, token=token, **kwargs)
-
-    @pytest.mark.asyncio
-    async def test_credentials_injected_with_issuer_match(self):
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        mock_response = httpx.Response(
-            200,
-            headers={"content-type": "text/plain"},
-            text="ok",
-            request=httpx.Request("GET", "https://api.example.com/repos"),
-        )
-        cred = self._make_cred("github", "user-token")
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                await executor.execute(method="GET", path="/repos")
-
-        call_kwargs = mock_secure_request.call_args[1]
-        assert call_kwargs["headers"]["Authorization"] == "Bearer user-token"
-
-    @pytest.mark.asyncio
-    async def test_credentials_injected_when_issuer_in_base_url(self):
-        executor = OpenAPIExecutor(
-            base_url="https://github.com/api",
-            auth_config=AuthConfig(),
-            timeout=10.0,
-        )
-        mock_response = httpx.Response(
-            200,
-            headers={"content-type": "text/plain"},
-            text="ok",
-            request=httpx.Request("GET", "https://github.com/api/x"),
-        )
-        cred = self._make_cred("github", "pat-token")
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                await executor.execute(method="GET", path="/x")
-
-        call_kwargs = mock_secure_request.call_args[1]
-        assert call_kwargs["headers"]["Authorization"] == "Bearer pat-token"
-
-    @pytest.mark.asyncio
-    async def test_no_credentials_context_no_injection(self):
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        mock_response = httpx.Response(
-            200,
-            headers={"content-type": "text/plain"},
-            text="ok",
-            request=httpx.Request("GET", "https://api.example.com/repos"),
-        )
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ) as mock_secure_request:
-            await executor.execute(method="GET", path="/repos")
-
-        call_kwargs = mock_secure_request.call_args[1]
-        assert "Authorization" not in call_kwargs["headers"]
-
-    @pytest.mark.asyncio
-    async def test_expired_credential_triggers_preemptive_refresh(self):
-        async def refresh() -> EphemeralUserCredential:
-            return self._make_cred("github", "refreshed-token")
-
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        mock_response = httpx.Response(
-            200,
-            headers={"content-type": "text/plain"},
-            text="ok",
-            request=httpx.Request("GET", "https://api.example.com/repos"),
-        )
-        cred = self._make_cred("github", "old-token", expires_at=time.time() - 60, refresh_callback=refresh)
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                await executor.execute(method="GET", path="/repos")
-
-        call_kwargs = mock_secure_request.call_args[1]
-        assert call_kwargs["headers"]["Authorization"] == "Bearer refreshed-token"
-
-    @pytest.mark.asyncio
-    async def test_refresh_callback_error_keeps_old_token(self):
-        async def refresh() -> EphemeralUserCredential:
-            raise RuntimeError("refresh failed")
-
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        mock_response = httpx.Response(
-            200,
-            headers={"content-type": "text/plain"},
-            text="ok",
-            request=httpx.Request("GET", "https://api.example.com/repos"),
-        )
-        cred = self._make_cred("github", "old-token", expires_at=time.time() - 60, refresh_callback=refresh)
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=mock_response,
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                await executor.execute(method="GET", path="/repos")
-
-        call_kwargs = mock_secure_request.call_args[1]
-        assert call_kwargs["headers"]["Authorization"] == "Bearer old-token"
-
-    @pytest.mark.asyncio
-    async def test_401_triggers_refresh_and_retries(self):
-        async def refresh() -> EphemeralUserCredential:
-            return self._make_cred("github", "new-token")
-
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        request = httpx.Request("GET", "https://api.example.com/repos")
-        unauthorized = httpx.Response(401, headers={}, text="Unauthorized", request=request)
-        success = httpx.Response(
-            200,
-            headers={"content-type": "application/json"},
-            text='{"ok": true}',
-            request=request,
-        )
-        cred = self._make_cred("github", "expired-token", refresh_callback=refresh)
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            side_effect=[unauthorized, success],
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                result = await executor.execute(method="GET", path="/repos")
-
-        assert '"ok": true' in result
-        assert mock_secure_request.await_count == 2
-        second_call_headers = mock_secure_request.await_args_list[1].kwargs["headers"]
-        assert second_call_headers["Authorization"] == "Bearer new-token"
-
-    @pytest.mark.asyncio
-    async def test_401_refresh_failure_logs_and_falls_back(self):
-        async def refresh() -> EphemeralUserCredential:
-            raise RuntimeError("refresh exploded")
-
-        executor = OpenAPIExecutor(
-            base_url="https://api.example.com",
-            auth_config=AuthConfig(),
-            service_name="github",
-            timeout=10.0,
-        )
-        request = httpx.Request("GET", "https://api.example.com/repos")
-        unauthorized = httpx.Response(401, headers={}, text="Unauthorized", request=request)
-        cred = self._make_cred("github", "expired-token", refresh_callback=refresh)
-
-        with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.http_executor.secure_request",
-            new_callable=AsyncMock,
-            return_value=unauthorized,
-        ) as mock_secure_request:
-            async with with_user_credentials((cred,)):
-                result = await executor.execute(method="GET", path="/repos")
-
-        assert "Error 401" in result
-        assert mock_secure_request.await_count == 1
 
 
 class TestExecuteExceptions:

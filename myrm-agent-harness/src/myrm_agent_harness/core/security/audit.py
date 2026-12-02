@@ -13,6 +13,7 @@ ContextVar accumulator. The log can be retrieved at the end of a run
 - is_blocking_decision(): whether a decision stopped the action it was about
 - is_policy_denial(): whether a decision name counts as a policy denial in telemetry
 - record_decision(): append a decision to the current session log
+- ensure_audit_log(): open the log when the run has none, so a task started from this context writes where the run reads
 - get_audit_entries(): retrieve all entries for the current session
 - reset_audit_log(): clear the log (call at the start of each Agent run)
 
@@ -122,6 +123,9 @@ DecisionKind = Literal[
     "GUARDRAIL_BLOCKED",
     "CLARIFICATION_GUARD_BLOCKED",
     "PATH_MOVED_REJECT",
+    # PTC IPC server: a tool call a script made, judged by the server's gates
+    "SCRIPT_CALL_ALLOWED",
+    "SCRIPT_CALL_BLOCKED",
 ]
 
 # A name carrying one of these refused the action it was about, unless it is listed in _ESCALATIONS.
@@ -245,6 +249,18 @@ def _count_policy_denial(decision: str) -> None:
         action = "leak"
     if policy_denial_total:
         policy_denial_total.labels(policy=decision, action=action).inc()
+
+
+def ensure_audit_log() -> None:
+    """Open the audit log when the current context has none.
+
+    A task started from this context writes to the list it finds here. Without one, its first decision would open a
+    list in its own copy of the context, which the run never reads.
+    """
+    try:
+        _audit_log_var.get()
+    except LookupError:
+        _audit_log_var.set([])
 
 
 def get_audit_entries() -> list[SecurityDecision]:

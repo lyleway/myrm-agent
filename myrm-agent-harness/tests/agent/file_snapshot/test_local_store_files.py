@@ -7,6 +7,7 @@ and the size, mtime and ctime of each file therefore all have to match before a 
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import sys
@@ -239,8 +240,16 @@ def test_copy_back_replaces_a_pipe_standing_at_the_path(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="a Windows file keeps no permission bits")
-def test_a_copy_in_and_back_keep_the_mode_and_the_mtime_of_the_file(tmp_path: Path) -> None:
-    """A restored file must not read as modified: the diff compares its mtime with the recorded one."""
+@pytest.mark.parametrize("by_descriptor", [True, False], ids=["descriptor", "path"])
+def test_a_copy_in_and_back_keep_the_mode_and_the_mtime_of_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by_descriptor: bool
+) -> None:
+    """A restored file must not read as modified: the diff compares its mtime with the recorded one.
+
+    A platform whose chmod and utime take no descriptor stamps the file through its path instead.
+    """
+    if not by_descriptor:
+        monkeypatch.setattr(os, "supports_fd", set(os.supports_fd) - {os.chmod, os.utime})
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     script = workspace / "run.sh"
@@ -283,3 +292,41 @@ def test_copy_in_leaves_out_a_file_that_outgrew_the_size_limit_after_the_scan(tm
 
     assert set(recorded) == {"kept.txt"}
     assert not (files_dir / "grown.bin").exists()
+
+
+def test_copy_in_closes_the_descriptor_of_a_file_whose_kind_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The descriptor opened for a file is closed when reading its kind fails: a long walk must not run out of them."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("a")
+    scanned = scan_workspace(workspace)
+    real_fstat, real_close = os.fstat, os.close
+    copying = False
+    unreadable: list[int] = []
+    closed: list[int] = []
+
+    def fstat(fd: int) -> os.stat_result:
+        info = real_fstat(fd)
+        # Only while copying: pytest's capture calls fstat on its own files once the test body returns.
+        if copying and stat.S_ISREG(info.st_mode):
+            unreadable.append(fd)
+            raise OSError(errno.EIO, "the kind of the file cannot be read")
+        return info
+
+    def close(fd: int) -> None:
+        closed.append(fd)
+        real_close(fd)
+
+    monkeypatch.setattr(os, "fstat", fstat)
+    monkeypatch.setattr(os, "close", close)
+    copying = True
+    try:
+        recorded = copy_in(workspace, tmp_path / "snapshot_files", scanned)
+    finally:
+        copying = False
+
+    assert recorded == {}
+    assert len(unreadable) == 1
+    assert unreadable[0] in closed, "the descriptor of the file stayed open"

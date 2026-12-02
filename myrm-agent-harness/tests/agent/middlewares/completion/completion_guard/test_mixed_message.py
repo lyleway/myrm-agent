@@ -15,14 +15,12 @@ from myrm_agent_harness.agent.security.guards.loop_guard import (
     CallRecord,
     SuccessLevel,
 )
-from myrm_agent_harness.core.security.tool_registry import (
-    SafetyMetadata,
-    register_ptc_safety_metadata,
-)
+from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
 from tests.support.completion_guard_harness import (
     LOOP_GUARD_PATCH,
     make_state,
 )
+from tests.support.mcp_tool_safety import bound_tool_record
 
 
 class TestMixedMessageGuard:
@@ -425,11 +423,6 @@ class TestMixedMessageGuard:
         genuinely read-only MCP servers — unless the question asks for the moment's data and no evidence exists yet:
         then the lookup must run."""
         tool_name = "mcp__meteo__get_temperature"
-        register_ptc_safety_metadata(
-            tool_name,
-            SafetyMetadata(is_read_only=True, is_concurrent_safe=True),
-            {"readOnlyHint": True},
-        )
         state = make_state(
             [
                 HumanMessage(content=question),
@@ -439,7 +432,14 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        with patch(LOOP_GUARD_PATCH) as mock_guard:
+        with (
+            bound_tool_record(
+                tool_name,
+                SafetyMetadata(is_read_only=True, is_concurrent_safe=True),
+                {"readOnlyHint": True},
+            ),
+            patch(LOOP_GUARD_PATCH) as mock_guard,
+        ):
             mock_guard.return_value.recorded_calls.return_value = []
             result = await self.guard.aafter_model(state, None)
 

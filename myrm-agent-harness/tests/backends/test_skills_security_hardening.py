@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import xml.etree.ElementTree as ET
 
-from myrm_agent_harness.agent.skills.runtime.registry import get_metadata_summary
+from myrm_agent_harness.agent.skills.runtime.catalog_summary import get_metadata_summary
 from myrm_agent_harness.backends.skills._runtime import build_skill_metadata
 from myrm_agent_harness.backends.skills._utils import SkillFrontmatter, parse_skill_frontmatter
 from myrm_agent_harness.backends.skills.scanning import scan_skill_content

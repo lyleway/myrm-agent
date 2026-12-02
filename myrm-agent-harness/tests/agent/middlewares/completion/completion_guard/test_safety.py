@@ -1,10 +1,8 @@
 """Tests for is_mutating_tool SSOT used by Cron post-run verification."""
 
 from myrm_agent_harness.agent.middlewares.completion import is_mutating_tool
-from myrm_agent_harness.core.security.tool_registry import (
-    SafetyMetadata,
-    register_ptc_safety_metadata,
-)
+from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
+from tests.support.mcp_tool_safety import bound_tool_record
 
 
 def test_is_mutating_tool_detects_file_write_alias() -> None:
@@ -61,12 +59,12 @@ def test_is_mutating_tool_unknown_tool_fails_closed() -> None:
 def test_is_mutating_tool_mcp_readonly_annotated() -> None:
     """MCP tool with explicit readOnlyHint=True is safe to strip."""
     tool_name = "mcp__weather__get_temperature"
-    register_ptc_safety_metadata(
+    with bound_tool_record(
         tool_name,
         SafetyMetadata(is_read_only=True, is_concurrent_safe=True),
         {"readOnlyHint": True},
-    )
-    assert is_mutating_tool(tool_name) is False
+    ):
+        assert is_mutating_tool(tool_name) is False
 
 
 def test_is_mutating_tool_mcp_unannotated_fail_closed() -> None:

@@ -39,7 +39,9 @@ _RESET_REBINDING = frozenset(
 
 
 # Contextvars a run opens afresh for itself; the scope binds the caller's back so a nested run never replaces them.
-_RESTORED_BINDINGS = frozenset({"access_grants_var"})
+_RESTORED_BINDINGS = frozenset(
+    {"access_grants_var", "approved_script_calls_var", "mcp_skills_var", "mcp_tool_safety_var"}
+)
 
 
 def _calls_in(function: Callable[..., object]) -> list[ast.Call]:

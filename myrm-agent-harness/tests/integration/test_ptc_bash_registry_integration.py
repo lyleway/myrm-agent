@@ -19,10 +19,7 @@ from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import (
 from myrm_agent_harness.agent.skills.mcp.builtin_registry import (
     get_builtin_tool_registry,
 )
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import (
-    IPCCallContext,
-    _ipc_call_context,
-)
+from myrm_agent_harness.agent.skills.mcp.ipc_types import IPCCallContext, ipc_call_context_var
 
 
 def _ipc_ctx(session_id: str, workspace_root: Path) -> IPCCallContext:
@@ -64,7 +61,7 @@ async def test_registry_dispatch_notify_real_handler(tmp_path: Path) -> None:
 
     registry_mod._registry = None
     registry = get_builtin_tool_registry()
-    token = _ipc_call_context.set(_ipc_ctx("integ-session", tmp_path))
+    token = ipc_call_context_var.set(_ipc_ctx("integ-session", tmp_path))
     try:
         result = await registry.dispatch(
             "notify",
@@ -72,5 +69,5 @@ async def test_registry_dispatch_notify_real_handler(tmp_path: Path) -> None:
         )
         assert result is None
     finally:
-        _ipc_call_context.reset(token)
+        ipc_call_context_var.reset(token)
         registry_mod._registry = None

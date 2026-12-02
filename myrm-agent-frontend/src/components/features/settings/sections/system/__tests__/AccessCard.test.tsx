@@ -80,34 +80,34 @@ describe('AccessCard', () => {
       open.mockRestore();
     });
 
-    it('builds the LAN address and its QR code from the detected IP', () => {
-      renderCard({ localIP: '192.168.1.8' });
-      expect(screen.getByText(`http://192.168.1.8:${PORT}`)).toBeInTheDocument();
-      expect(screen.getByAltText('access.lan.qrAlt')).toHaveAttribute(
-        'src',
-        `/webui/qrcode.png?host=192.168.1.8&port=${PORT}`,
-      );
-    });
-
-    it('falls back to the server-reported LAN address when no IP is known', async () => {
-      doubles.getLocalNetwork.mockResolvedValue({ ip: '', url: 'http://10.0.0.5:8080', hint: '' });
-      renderCard({ localIP: '' });
+    it('shows the LAN address the server names in the desktop shell, with a QR code built from it', async () => {
+      const lanUrl = `http://10.0.0.5:${PORT}`;
+      doubles.getLocalNetwork.mockResolvedValue({ ip: '10.0.0.5', url: lanUrl, hint: '' });
+      renderCard();
       expect(screen.getByText('access.fetchingIP')).toBeInTheDocument();
-      expect(await screen.findByText('http://10.0.0.5:8080')).toBeInTheDocument();
+      expect(await screen.findByText(lanUrl)).toBeInTheDocument();
       expect(doubles.getLocalNetwork).toHaveBeenCalledWith(PORT);
       expect(screen.getByAltText('access.lan.qrAlt')).toHaveAttribute(
         'src',
-        `/webui/qrcode.png?url=${encodeURIComponent('http://10.0.0.5:8080')}`,
+        `/webui/qrcode.png?url=${encodeURIComponent(lanUrl)}`,
       );
+    });
+
+    it('offers neither a LAN address nor a QR code while the server has none to name', async () => {
+      renderCard();
+      await waitFor(() => expect(doubles.getLocalNetwork).toHaveBeenCalledWith(PORT));
+      expect(screen.getByText('access.fetchingIP')).toBeInTheDocument();
+      expect(screen.queryByAltText('access.lan.qrAlt')).not.toBeInTheDocument();
     });
 
     it.each([
       ['the desktop shell has remote access off', true, { enableRemoteAccess: false }, 'access.lan.tauriEnableRemote'],
       ['the page runs in a browser', false, {}, 'access.lan.webDevHint'],
-    ])('hints at what to enable when %s', (_label, tauri, config, hint) => {
+    ])('hints at what to enable when %s', async (_label, tauri, config, hint) => {
       doubles.isTauriRuntime.mockReturnValue(tauri);
+      doubles.getLocalNetwork.mockResolvedValue({ ip: '10.0.0.5', url: `http://10.0.0.5:${PORT}`, hint: '' });
       renderCard({ config });
-      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(await screen.findByText(hint)).toBeInTheDocument();
     });
 
     it('warns when the desktop shell exposes remote access without a password', () => {

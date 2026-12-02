@@ -70,7 +70,7 @@ def test_credential_env_overrides_google_workspace() -> None:
 @pytest.mark.asyncio
 async def test_openapi_executor_credential_injection() -> None:
     """Verify OpenAPIExecutor correctly resolves and injects ContextVar Bearer tokens."""
-    cred1 = EphemeralUserCredential(issuer="jira", token="jira_test_token")
+    cred1 = EphemeralUserCredential(issuer="jira", token="jira_test_token", allowed_hosts=frozenset({"api.jira.com"}))
     user_credentials_ctx.set((cred1,))
 
     auth_cfg = AuthConfig(type=AuthType.NONE)
@@ -107,6 +107,7 @@ async def test_openapi_executor_preemptive_refresh() -> None:
         token="gh_old_token",
         expires_at=time.time() + 60,
         refresh_callback=mock_refresh_callback,
+        allowed_hosts=frozenset({"api.github.com"}),
     )
     user_credentials_ctx.set((expiring_cred,))
 
@@ -140,6 +141,7 @@ async def test_openapi_executor_reactive_401_refresh() -> None:
         token="fs_stale_token",
         expires_at=time.time() + 3600,  # Not expired preemptively
         refresh_callback=mock_refresh_callback,
+        allowed_hosts=frozenset({"api.feishu.cn"}),
     )
     user_credentials_ctx.set((active_cred,))
 

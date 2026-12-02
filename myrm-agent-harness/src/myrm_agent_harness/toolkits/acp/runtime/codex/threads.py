@@ -1,7 +1,7 @@
 """The conversations of a Codex app server: which thread a harness session is on, and how it is found again.
 
 [INPUT]
-- toolkits.acp.runtime.codex.protocol::MCP_STARTUP_SECONDS, TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
+- toolkits.acp.runtime.codex.protocol::THREAD_OPEN_SECONDS, TurnPolicy, resume_params, thread_params (POS: What the host says to Codex's app server)
 - toolkits.acp.runtime.codex.rpc::JsonRpcPeer, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.usage::UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import McpServerConfig
 from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import (
-    MCP_STARTUP_SECONDS,
+    THREAD_OPEN_SECONDS,
     TurnPolicy,
     resume_params,
     thread_params,
@@ -43,10 +43,6 @@ from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, CliSessionSt
 
 logger = logging.getLogger(__name__)
 
-# Opening a thread reads a rollout from disk and waits for every ``required`` MCP server to answer its handshake. The
-# wait for the servers has a limit of its own, which Codex enforces and reports with the server's name; this one only
-# catches a server process that has stopped answering altogether, so it must outlast that limit.
-_THREAD_SECONDS = MCP_STARTUP_SECONDS + 10.0
 # What the server says of a conversation it does not hold (removed, or never kept); any other refusal is a failure.
 _UNKNOWN_THREAD = "no rollout found"
 
@@ -120,7 +116,7 @@ class ThreadBook:
                     peer.request(
                         "thread/resume",
                         resume_params(record.cli_session_id, self._workspace, policy, mcp_servers=mcp_servers),
-                        timeout=_THREAD_SECONDS,
+                        timeout=THREAD_OPEN_SECONDS,
                     )
                 )
             except RpcError as exc:
@@ -137,7 +133,7 @@ class ThreadBook:
             peer.request(
                 "thread/start",
                 thread_params(self._workspace, policy, mcp_servers=mcp_servers, ephemeral=not self._persist),
-                timeout=_THREAD_SECONDS,
+                timeout=THREAD_OPEN_SECONDS,
             )
         )
         thread_id = as_str(as_obj(started.get("thread")).get("id"))

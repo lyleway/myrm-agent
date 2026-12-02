@@ -153,6 +153,7 @@ background_failed =
 background_blocked =
     ⚠️ Background task blocked: "{ $title }"
     { $result }
+background_blocked_voice_hint = It has stopped and needs your attention. The chat says why.
 background_pending_review =
     ⏳ Background task awaits your review: "{ $title }"
     { $result }

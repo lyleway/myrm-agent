@@ -181,23 +181,26 @@ class TestIsExecutableGitMetadataFile:
 
 
 @pytest.mark.parametrize(("predicate", "protected"), PROTECTED_BY_PREDICATE)
-class TestTextIsNotAPath:
-    """Blank and pasted text is never a path, even when its last segment names a protected file.
+class TestWhatTextTheProtectionRulesRead:
+    """Blank text names nothing; any other text is read by its names, a line break or a fence in them included.
 
-    The multiline and fenced texts end in a protected path, so the pattern engine alone would
-    match them; only the text guard keeps them out.
+    ``first line\\n/AGENTS.md`` is ``AGENTS.md`` below a directory whose name holds a line break, a real
+    path on POSIX, so the rules protect it as they protect the single-line spelling. Only text longer than
+    a path can be is refused by the predicate itself (``test_content_shaped_paths.py``).
     """
 
     def test_the_protected_path_alone_is_protected(self, predicate: Callable[[str], bool], protected: str) -> None:
         assert predicate(protected) is True
 
-    @pytest.mark.parametrize(
-        "text", ["", "   ", "first line\n/{path}", "```code```/{path}"], ids=["empty", "blank", "multiline", "fenced"]
-    )
-    def test_blank_and_pasted_text_is_not_a_path(
+    @pytest.mark.parametrize("text", ["", "   "], ids=["empty", "blank"])
+    def test_blank_text_names_nothing(self, predicate: Callable[[str], bool], protected: str, text: str) -> None:
+        assert predicate(text.format(path=protected)) is False
+
+    @pytest.mark.parametrize("text", ["first line\n/{path}", "```code```/{path}"], ids=["multiline", "fenced"])
+    def test_pasted_looking_text_is_judged_by_the_names_in_it(
         self, predicate: Callable[[str], bool], protected: str, text: str
     ) -> None:
-        assert predicate(text.format(path=protected)) is False
+        assert predicate(text.format(path=protected)) is True
 
 
 class TestSensitiveFilePatterns:

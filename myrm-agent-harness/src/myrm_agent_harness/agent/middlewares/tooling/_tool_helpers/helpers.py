@@ -19,7 +19,7 @@
 - is_semantic_business_error(): Check if tool payload represents a business error under HTTP 200
 - check_semantic_failure_retryable(): Check if tool payload is a transient, retryable business failure
 - make_error_msg(): Build a ToolMessage with error status and structured metadata
-- format_tool_error(): Format exception for LLM consumption
+- format_tool_error(): Format exception for LLM consumption (the text and the hint of an exception without format_for_llm each close the private key they stop inside)
 - apply_validation_result(): Append validation warning to ToolMessage
 - check_trust_attenuation(): Check if tool is blocked by trust policy
 - check_tool_params_pii(): Check tool parameters for PII
@@ -45,7 +45,7 @@ from myrm_agent_harness.agent.security.detection.tool_result_validator import (
     should_apply_validation,
     validate_tool_result,
 )
-from myrm_agent_harness.agent.security.redact import redact_sensitive_text
+from myrm_agent_harness.agent.security.redact import redact_closed_text, redact_sensitive_text
 from myrm_agent_harness.agent.security.types import PIIAction, SensitivityLevel
 from myrm_agent_harness.core.security.guards.privacy_tracker import get_privacy_policy
 from myrm_agent_harness.toolkits.browser.exceptions import BrowserError
@@ -165,10 +165,12 @@ def format_tool_error(e: Exception, tool_name: str) -> str:
         formatted = format_fn()
         raw = formatted if isinstance(formatted, str) else str(formatted)
         return sanitize(redact_sensitive_text(raw))
-    content = f"{tool_name} execution failed: {e}"
+    # The exception text and the hint are pieces that other text follows: each ends its own key, so the hint is not
+    # masked with a key the exception text leaves open.
+    content = f"{tool_name} execution failed: {redact_closed_text(str(e))}"
     user_hint = getattr(e, "user_hint", None)
     if user_hint:
-        content = f"{content}\n\nHint: {user_hint}"
+        content = f"{content}\n\nHint: {redact_closed_text(str(user_hint))}"
     return sanitize(redact_sensitive_text(content))
 
 

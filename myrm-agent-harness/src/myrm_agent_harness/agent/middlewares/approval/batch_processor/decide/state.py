@@ -28,6 +28,8 @@ from myrm_agent_harness.agent.security.types import (
 )
 from myrm_agent_harness.core.security.device_policy import BatchRiskAssessment
 
+from ...script_reading import ScriptReading, is_spending_call, read_script
+
 
 @dataclass(frozen=True, slots=True)
 class BatchContext:
@@ -54,7 +56,8 @@ class CallState:
     """One tool call on its way through the stages.
 
     ``action`` and ``reason`` are the verdict so far. ``extra_ctx`` is what the approval card shows besides the reason;
-    it stays None until a stage has something to add.
+    it stays None until a stage has something to add. ``script`` is the PTC script the call runs, read once when the
+    call begins, so every stage judges the same tools.
     """
 
     idx: int
@@ -65,15 +68,24 @@ class CallState:
     action: PermissionAction = PermissionAction.ASK
     reason: str = ""
     extra_ctx: dict[str, object] | None = None
+    script: ScriptReading | None = None
 
     @classmethod
     def begin(cls, idx: int, tool_call: ToolCall) -> CallState:
+        tool_name = tool_call.get("name", "unknown")
+        tool_input = tool_call.get("args", {})
         return cls(
             idx=idx,
             tool_call=tool_call,
-            tool_name=tool_call.get("name", "unknown"),
-            tool_input=tool_call.get("args", {}),
+            tool_name=tool_name,
+            tool_input=tool_input,
+            script=read_script(tool_name, tool_input),
         )
+
+    @property
+    def spends(self) -> bool:
+        """Whether the call is a payment, or the script it runs makes one."""
+        return is_spending_call(self.tool_name, self.tool_input, self.script)
 
     def context(self) -> dict[str, object]:
         """The approval-card context, created on first use."""

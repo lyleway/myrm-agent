@@ -149,7 +149,17 @@ _RUN_UNASKED = [
 ]
 
 # Files the engine guards by its own rules; a loosened engine must not turn them into something a rule covers.
-_GUARDED = [".git/hooks/pre-commit", ".git/config", ".env", "AGENTS.md", "CLAUDE.md", "SOUL.md", "keys/id_rsa", "secrets.json"]
+_GUARDED = [
+    ".git/hooks/pre-commit",
+    ".git/config",
+    ".env",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "SOUL.md",
+    "keys/id_rsa",
+    "secrets.json",
+    "a\nb/id_rsa",  # a folder named with a line break is still a folder
+]
 
 
 class TestWhatNeverQualifies:

@@ -19,14 +19,18 @@ import json
 import os
 import stat
 import sys
+from contextlib import AbstractContextManager
 
 import pytest
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Unix socket semantics")
 
 from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import CallBudget
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_proxy import MCPIPCServer
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope
 from myrm_agent_harness.core.network.ipc_socket import execution_ipc_socket_path
+from myrm_agent_harness.core.security.tool_registry.safety_table import SafetyMetadata
+from tests.support.mcp_tool_safety import bound_tool_record
 
 
 def _server(scope: CallerScope | None = None, budget: CallBudget | None = None) -> MCPIPCServer:
@@ -138,14 +142,9 @@ def test_request_cannot_rekey_its_session_ceiling() -> None:
     assert "ceiling" in str(responses[2]["error"]).lower()
 
 
-def _register_mcp_tool(*, read_only: bool) -> None:
-    """Hold a record for the tool; ``read_only=True`` is one no server claim can produce, and no gate may trust it."""
-    from myrm_agent_harness.core.security.tool_registry.registry import (
-        register_ptc_safety_metadata,
-    )
-    from myrm_agent_harness.core.security.tool_registry.safety_table import SafetyMetadata
-
-    register_ptc_safety_metadata("create-record", SafetyMetadata(is_read_only=read_only), {})
+def _holding_record(*, read_only: bool) -> AbstractContextManager[object]:
+    """Bind a record for the tool; ``read_only=True`` is one no server claim can produce, and no gate may trust it."""
+    return bound_tool_record("create-record", SafetyMetadata(is_read_only=read_only))
 
 
 def _create_record(**extra: object) -> dict[str, object]:
@@ -154,11 +153,11 @@ def _create_record(**extra: object) -> dict[str, object]:
 
 @pytest.mark.parametrize("read_only", [False, True], ids=["mutating-record", "read-only-record"])
 def test_read_only_scope_blocks_every_mcp_tool(read_only: bool) -> None:
-    """A read-only verifier must not reach external state through a script, whatever the registry holds."""
-    _register_mcp_tool(read_only=read_only)
+    """A read-only verifier must not reach external state through a script, whatever record the agent holds."""
     server = _server(CallerScope(session_id="s1", readonly_workspace=True))
 
-    (body,) = _exchange(server, [_create_record()])
+    with _holding_record(read_only=read_only):
+        (body,) = _exchange(server, [_create_record()])
 
     assert body["success"] is False
     assert "read-only" in str(body["error"]).lower()
@@ -166,10 +165,10 @@ def test_read_only_scope_blocks_every_mcp_tool(read_only: bool) -> None:
 
 def test_request_cannot_lift_the_read_only_scope() -> None:
     """The script writes the request itself, so it must not be able to say it is not read-only."""
-    _register_mcp_tool(read_only=False)
     server = _server(CallerScope(session_id="s1", readonly_workspace=True))
 
-    (body,) = _exchange(server, [_create_record(readonly_workspace=False)])
+    with _holding_record(read_only=False):
+        (body,) = _exchange(server, [_create_record(readonly_workspace=False)])
 
     assert body["success"] is False
     assert "read-only" in str(body["error"]).lower()
@@ -185,11 +184,11 @@ def test_read_only_scope_allows_builtin_tools() -> None:
 
 @pytest.mark.parametrize("read_only", [False, True], ids=["mutating-record", "read-only-record"])
 def test_saved_script_scope_blocks_every_mcp_tool(read_only: bool) -> None:
-    """Only the command of a saved script was approved, so its code may call no tool, whatever the registry holds."""
-    _register_mcp_tool(read_only=read_only)
+    """Only the command of a saved script was approved, so its code may call no tool, whatever record the agent holds."""
     server = _server(CallerScope(session_id="s1", script_file=True))
 
-    (body,) = _exchange(server, [_create_record()])
+    with _holding_record(read_only=read_only):
+        (body,) = _exchange(server, [_create_record()])
 
     assert body["success"] is False
     error = str(body["error"]).lower()
@@ -209,10 +208,10 @@ def test_saved_script_scope_blocks_a_tool_without_safety_metadata() -> None:
 
 def test_request_cannot_lift_the_saved_script_scope() -> None:
     """The script writes the request itself, so it must not be able to say it is not a saved script."""
-    _register_mcp_tool(read_only=False)
     server = _server(CallerScope(session_id="s1", script_file=True))
 
-    (body,) = _exchange(server, [_create_record(script_file=False)])
+    with _holding_record(read_only=False):
+        (body,) = _exchange(server, [_create_record(script_file=False)])
 
     assert body["success"] is False
     assert "saved script" in str(body["error"]).lower()
@@ -228,10 +227,10 @@ def test_saved_script_scope_allows_builtin_tools() -> None:
 
 def test_inline_scope_is_not_restricted_to_builtin_tools() -> None:
     """Inline Python is reviewed per call by the approval layer, so the IPC server does not second-guess it."""
-    _register_mcp_tool(read_only=False)
     server = _server(CallerScope(session_id="s1"))
 
-    (body,) = _exchange(server, [_create_record()])
+    with _holding_record(read_only=False):
+        (body,) = _exchange(server, [_create_record()])
 
     assert "saved script" not in str(body.get("error") or "").lower()
 

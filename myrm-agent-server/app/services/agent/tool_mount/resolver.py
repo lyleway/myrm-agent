@@ -7,7 +7,8 @@
 [OUTPUT]
 - resolve_agent_mount: surface + profile flags → meta mount flags (FileAccessMode on WEB_FAST)
 - resolve_child_meta_mount: file/shell mount of a delegated child, from the capability it holds
-- apply_ptc_meta_mount: MCP PTC dependency injection at factory time
+- reaches_external_services: whether an agent connects MCP servers or enabled OpenAPI services
+- apply_ptc_meta_mount: PTC dependency injection at factory time for agents that reach external services
 
 [POS]
 Server product-layer SSOT for when file/shell meta tools mount. Harness get_meta_tools
@@ -17,6 +18,7 @@ assembles tools; this module decides FileAccessMode / shell per entry.
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
@@ -82,24 +84,36 @@ def resolve_child_meta_mount() -> ChildMetaMount:
     )
 
 
+def reaches_external_services(
+    mcp_servers: Sequence[object] | None,
+    openapi_services: Sequence[Mapping[str, object]] | None,
+) -> bool:
+    """Whether an agent connects MCP servers or enabled OpenAPI services.
+
+    The harness offers either kind to scripts once its schemas outgrow the model's tool list, and a script
+    needs the file and shell tools to run.
+    """
+    return bool(mcp_servers) or any(service.get("enabled", True) for service in openapi_services or ())
+
+
 def apply_ptc_meta_mount(
     file_access_mode: FileAccessMode,
     enable_shell_tools: bool,
     *,
-    has_mcp: bool,
+    has_external_services: bool,
 ) -> tuple[FileAccessMode, bool]:
     """PTC dependency injection at factory time.
 
-    MCP/PTC skills require file + shell. Never override an explicit shell-off
+    Skills of MCP servers and OpenAPI services require file + shell. Never override an explicit shell-off
     mount (Fast track or Cron ``tools_allowed`` without ``code_execute``).
     """
-    if not has_mcp or not enable_shell_tools:
+    if not has_external_services or not enable_shell_tools:
         return file_access_mode, enable_shell_tools
 
     if file_access_mode == FileAccessMode.FULL and enable_shell_tools:
         return file_access_mode, enable_shell_tools
 
-    logger.info("PTC auto-inject: forcing file_access_mode=FULL, shell_tools=True (MCP skills present)")
+    logger.info("PTC auto-inject: forcing file_access_mode=FULL, shell_tools=True (external services present)")
     return FileAccessMode.FULL, True
 
 

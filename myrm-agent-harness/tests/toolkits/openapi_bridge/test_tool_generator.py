@@ -142,7 +142,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = '{"id": "123", "name": "Rex"}'
@@ -181,7 +181,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "{}"
@@ -203,7 +203,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = '{"id": "new"}'
@@ -269,7 +269,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = '{"id": "new"}'
@@ -302,7 +302,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = '{"ok": true}'
@@ -335,7 +335,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "[]"
@@ -367,7 +367,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "[]"
@@ -398,7 +398,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "{}"
@@ -429,7 +429,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "ok"
@@ -461,7 +461,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "{}"
@@ -493,7 +493,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "[]"
@@ -525,7 +525,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "[]"
@@ -557,7 +557,7 @@ class TestToolExecution:
         config = _make_config()
 
         with patch(
-            "myrm_agent_harness.toolkits.openapi_bridge.tool_generator.OpenAPIExecutor",
+            "myrm_agent_harness.toolkits.openapi_bridge.service.OpenAPIExecutor",
         ) as MockExecutorCls:  # noqa: N806 mock 类名别名
             mock_executor = AsyncMock()
             mock_executor.execute.return_value = "[]"

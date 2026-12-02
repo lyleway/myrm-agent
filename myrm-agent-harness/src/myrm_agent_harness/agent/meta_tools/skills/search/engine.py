@@ -1,20 +1,27 @@
-"""技能搜索引擎
+"""Skill search engine: BM25 and regex search over the skills an agent can invoke.
 
-复用 retriever/bm25_retrieval 的 BM25Retriever 和 preprocess_text,
-为技能列表提供 BM25 和 Regex 搜索能力.
+[INPUT]
+- toolkits.retriever.bm25_retrieval::BM25Retriever (POS: In-memory BM25 inverted index over document chunks, ranked by keyword score)
+- agent.meta_tools.skills.search.query_expansion::QueryExpander (POS: Adds recall for queries written without the "concept/translation/synonym" format)
+- agent.meta_tools.skills.search.types::SKILL_SEARCH_TOP_K, SkillSearchResult (POS: The result window and result entry of a skill search)
+- backends.skills.types::SkillMetadata (POS: Skill metadata definition)
 
-构建一次索引, 支持多次查询. 技能列表在会话内稳定, 无需重建.
-
-多语言搜索: 通过 Prompt 引导 LLM 传入 "概念/翻译/同义词" 格式, 利用 jieba 分词的
-词汇匹配能力. 特殊查询 "*" / ".*" 可返回所有技能, 用于 Fallback 兜底.
+[OUTPUT]
+- SkillSearchEngine: builds its index once and answers BM25, regex, ``select:name`` and ``+term`` queries
+- DEFAULT_BM25_MIN_RELEVANCE_SCORE: the relevance floor a BM25 hit must reach in a catalog of four or more skills
 
 [POS]
-See module docstring.
+The lexical search behind ``skill_search_tool``. A skill is one index document: its name, its description and, for an
+MCP skill, every tool name with the first sentence of the tool description. Names are indexed as typed plus the words
+inside them, so a model reaches a tool by its exact name or by its words; regex search reads the same document. The
+caller writes multilingual queries as "concept/translation/synonym" and jieba segments the CJK parts. The query "*"
+lists every skill as the fallback.
 """
 
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from typing import TYPE_CHECKING
@@ -32,24 +39,55 @@ logger = logging.getLogger(__name__)
 DEFAULT_BM25_MIN_RELEVANCE_SCORE = 0.5
 MCP_TOOL_SHORT_DESC_MAX_CHARS = 80
 
+# lower-or-digit followed by upper ("getIssue"), and the end of an acronym of two or more capitals ("XMLHttp" ->
+# "XML" "Http"; "OAuth2" stays whole).
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z]{2})(?=[A-Z][a-z])")
+# CJK sentence punctuation, or . ! ? that a new sentence follows (the text is whitespace-normalized first).
+# "api.github.com", "v1.2" and "e.g. by name" go on.
+_SENTENCE_END = re.compile(r"[。！？]|[.!?](?= (?![a-z])|$)")
 
-def _split_snake_case(text: str) -> str:
-    """Read ``snake_case`` identifiers as separate words.
 
-    Index text and queries share this one rule, so a caller who types ``get_issue`` hits the
-    words of ``get issue`` whichever form the document spelled out. Nothing else about the
-    query is rewritten: case, hyphens, versions and URLs reach the tokenizer as typed.
+def _split_identifier(text: str) -> str:
+    """Spell out the words inside ``snake_case`` and ``camelCase`` identifiers, keeping each identifier as typed.
+
+    ``get_issue`` and ``getIssue`` both gain ``get issue`` after themselves, so a caller reaches a tool by its exact
+    name (``+get_issue`` included) or by its words. The skill and tool names of the index and the query share this
+    one rule; case, hyphens, versions and URLs reach the tokenizer untouched. A lone letter ("i" of ``iPhone``) is no
+    word; a lone digit ("0" of ``tool_0``) is.
     """
-    return text.replace("_", " ")
+    words: list[str] = []
+    for token in text.split():
+        words.append(token)
+        parts = [
+            part
+            for piece in token.split("_")
+            for part in _CAMEL_BOUNDARY.split(piece)
+            if len(part) > 1 or part.isdigit()
+        ]
+        if parts != [token]:
+            words.extend(parts)
+    return " ".join(words)
+
+
+def _small_catalog_floor(catalog_size: int) -> float:
+    """The relevance floor a catalog of *catalog_size* skills can still satisfy.
+
+    BM25 weighs a term by how few skills carry it (``ln(1 + (N - n + 0.5) / (n + 0.5))``), so in a catalog of one or two
+    skills even a term that only one skill carries scores below the configured floor, and the floor would answer
+    every query with nothing. Half the weight of such a term keeps its match above the floor and leaves a catalog of
+    four or more skills at the configured value.
+    """
+    return math.log1p((catalog_size - 0.5) / 1.5) / 2
 
 
 def _truncate_tool_desc(description: str, max_chars: int = MCP_TOOL_SHORT_DESC_MAX_CHARS) -> str:
+    """The first sentence of a tool description when it fits *max_chars*, else the text clipped at a word."""
     text = " ".join((description or "").split())
     if not text:
         return ""
-    match = re.search(r"[。.\n!?]", text)
+    match = _SENTENCE_END.search(text)
     if match and match.end() <= max_chars:
-        return text[: match.end()].strip()
+        return text[: match.end()]
     if len(text) <= max_chars:
         return text
     clipped = text[:max_chars].rsplit(" ", 1)[0] if " " in text[:max_chars] else text[:max_chars]
@@ -58,13 +96,13 @@ def _truncate_tool_desc(description: str, max_chars: int = MCP_TOOL_SHORT_DESC_M
 
 def _build_skill_index_document(skill: SkillMetadata) -> str:
     """Build BM25 index text for a skill; enrich MCP skills with tool-level tokens."""
-    base = f"{_split_snake_case(skill.name)} {skill.description}"
+    base = f"{_split_identifier(skill.name)} {skill.description}"
     if not skill.mcp or not skill.mcp.tools:
         return base
     tool_schemas = skill.mcp.tool_schemas or {}
     tool_parts: list[str] = []
     for tool_name in skill.mcp.tools:
-        token = _split_snake_case(tool_name)
+        token = _split_identifier(tool_name)
         schema_entry = tool_schemas.get(tool_name)
         if not isinstance(schema_entry, dict):
             tool_parts.append(token)
@@ -95,12 +133,14 @@ class SkillSearchEngine:
 
         Args:
             skills: 技能列表
-            min_relevance_score: BM25 最低相关性阈值（anti-noise）。rank_bm25 弱匹配可为负分；
-                仅返回 score >= 阈值的命中。强相关命中典型区间 [0, 10]。
+            min_relevance_score: BM25 最低相关性阈值（anti-noise）。仅返回 score >= 阈值的命中，
+                强相关命中典型区间 [0, 10]；只有一两个技能的目录里任何词的权重都偏低，
+                阈值随目录规模下调（见 _small_catalog_floor）。
             enable_query_expansion: 是否启用查询扩展（同义词、拼写纠正）
         """
         self._skills = list(skills)
         self._min_relevance_score = min_relevance_score
+        self._relevance_floor = min(min_relevance_score, _small_catalog_floor(len(self._skills)))
         self._enable_expansion = enable_query_expansion
         self._expander = QueryExpander() if enable_query_expansion else None
         self._documents = [_build_skill_index_document(s) for s in self._skills]
@@ -108,7 +148,7 @@ class SkillSearchEngine:
         logger.info(
             " SkillSearchEngine 已构建(%d 个技能已索引) | BM25阈值: %.2f | 查询扩展: %s",
             len(self._skills),
-            self._min_relevance_score,
+            self._relevance_floor,
             "enabled" if enable_query_expansion else "disabled",
         )
 
@@ -144,7 +184,7 @@ class SkillSearchEngine:
             )[:top_k]
 
         start_time = time.perf_counter()
-        query = _split_snake_case(query)
+        query = _split_identifier(query)
 
         # Query expansion if enabled
         if self._enable_expansion and self._expander:
@@ -165,7 +205,7 @@ class SkillSearchEngine:
         for expanded_query in expanded_queries:
             raw_results = self._retriever.search(expanded_query, top_k=candidate_limit, only_relevant=False)
             for idx, score in raw_results:
-                if score >= self._min_relevance_score:
+                if score >= self._relevance_floor:
                     all_results[idx] = max(all_results.get(idx, 0.0), score)
 
         # Sort by score (desc) and skill name (asc) for stable tie-break
@@ -196,7 +236,7 @@ class SkillSearchEngine:
             logger.warning(
                 " [BM25Search] 查询 '%s' | 无结果 (所有分数 < %.2f) | 耗时: %.2fms",
                 query,
-                self._min_relevance_score,
+                self._relevance_floor,
                 elapsed_ms,
             )
 
@@ -239,6 +279,8 @@ class SkillSearchEngine:
     def search_regex(self, pattern: str, top_k: int = SKILL_SEARCH_TOP_K) -> list[SkillSearchResult]:
         """Regex 模式匹配搜索
 
+        匹配对象是 BM25 使用的同一份索引文档: 技能名、描述, 以及 MCP 技能的工具名与工具首句描述.
+
         特殊模式:
         - ".*" 或 "^.*$" 返回所有技能(用于浏览全部)
         """
@@ -261,9 +303,8 @@ class SkillSearchEngine:
             return []
 
         results: list[SkillSearchResult] = []
-        for skill in self._skills:
-            text = f"{skill.name} {skill.description}"
-            if regex.search(text):
+        for skill, document in zip(self._skills, self._documents, strict=True):
+            if regex.search(document):
                 results.append(SkillSearchResult(name=skill.name, description=skill.description, score=1.0))
                 if len(results) >= top_k:
                     break

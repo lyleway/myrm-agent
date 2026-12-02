@@ -1,10 +1,9 @@
 """Plugin uninstallation and installed-plugins listing (business layer).
 
-Handles full 4-dimensional capability eviction when uninstalling plugins:
+Handles full 3-dimensional capability eviction when uninstalling plugins:
 1. MCP servers and Agent binding revocation.
-2. Tool registry memory metadata eviction.
-3. Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused).
-4. Physical bundle and data directory removal.
+2. Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused).
+3. Physical bundle and data directory removal.
 
 [INPUT]
 - app.services.config.service::config_service (POS: persisted MCP server records.)
@@ -14,7 +13,7 @@ Handles full 4-dimensional capability eviction when uninstalling plugins:
 
 [OUTPUT]
 - list_installed_plugins: query and group installed plugins by provenance.
-- uninstall_plugin: perform 4-dimensional capability eviction for a plugin.
+- uninstall_plugin: perform 3-dimensional capability eviction for a plugin.
 
 [POS]
 Clean teardown module for Agent Plugins, maintaining lifecycle separation
@@ -104,13 +103,15 @@ def _plugin_dir_exists(plugin_name: str) -> bool:
 
 
 async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
-    """Uninstall a plugin: remove its MCP servers, agent bindings, tools, cron jobs, and files.
+    """Uninstall a plugin: remove its MCP servers, agent bindings, cron jobs, and files.
 
-    Performs complete 4-Dimensional Runtime Capability Eviction:
+    Performs complete 3-Dimensional Runtime Capability Eviction:
     1. MCP Server process/config teardown & Agent binding revocation
-    2. Tool Registry memory eviction (O(1) thread-safe unregistration)
-    3. Associated Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused)
-    4. Physical bundle & data directory removal + audit log
+    2. Associated Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused)
+    3. Physical bundle & data directory removal + audit log
+
+    The safety records of a server's tools live with the agent that routed them, so there is no process-wide
+    registry to clear.
     """
     from ._plugin_files import is_safe_plugin_name
 
@@ -120,7 +121,6 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
             "plugin_name": plugin_name,
             "removed_servers": 0,
             "unbound_agents": 0,
-            "evicted_tools": 0,
             "purged_cron_jobs": 0,
             "paused_cron_jobs": 0,
             "removed_files": False,
@@ -142,17 +142,7 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
     removed_servers = await _remove_plugin_mcp_servers(plugin_name)
     unbound_agents = await _unbind_plugin_from_agents(server_names)
 
-    # D2: Tool Registry memory eviction
-    evicted_tools = 0
-    try:
-        from myrm_agent_harness.api import evict_tool_annotations
-
-        for sname in server_names:
-            evicted_tools += evict_tool_annotations(sname)
-    except Exception as exc:
-        logger.warning("Failed to evict tool registry metadata for '%s': %s", plugin_name, exc)
-
-    # D3: Associated Cron jobs cascade cleanup (dual-track)
+    # D2: Associated Cron jobs cascade cleanup (dual-track)
     purged_cron_jobs = 0
     paused_cron_jobs = 0
     try:
@@ -185,7 +175,7 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
     except Exception as exc:
         logger.warning("Failed to cascade-clean cron jobs for '%s': %s", plugin_name, exc)
 
-    # D4: Physical files removal
+    # D3: Physical files removal
     removed_files = False
     try:
         from app.core.skills.store.evolution_store import (
@@ -200,11 +190,10 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
         logger.warning("Failed to remove plugin files for '%s': %s", plugin_name, exc)
 
     logger.info(
-        "Plugin %s evicted: %d servers, %d agents unbound, %d tools evicted, %d cron deleted, %d cron paused, files=%s",
+        "Plugin %s evicted: %d servers, %d agents unbound, %d cron deleted, %d cron paused, files=%s",
         plugin_name,
         removed_servers,
         unbound_agents,
-        evicted_tools,
         purged_cron_jobs,
         paused_cron_jobs,
         removed_files,
@@ -214,7 +203,6 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
         "plugin_name": plugin_name,
         "removed_servers": removed_servers,
         "unbound_agents": unbound_agents,
-        "evicted_tools": evicted_tools,
         "purged_cron_jobs": purged_cron_jobs,
         "paused_cron_jobs": paused_cron_jobs,
         "removed_files": removed_files,

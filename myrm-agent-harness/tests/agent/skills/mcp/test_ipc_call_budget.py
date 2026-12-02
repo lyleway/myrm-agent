@@ -25,7 +25,7 @@ from myrm_agent_harness.agent.skills.mcp.ipc_call_budget import (
     CallBudget,
 )
 from myrm_agent_harness.agent.skills.mcp.ipc_endpoint import mcp_ipc_endpoint
-from myrm_agent_harness.agent.skills.mcp.ipc_proxy import CallerScope, IPCEndpoint
+from myrm_agent_harness.agent.skills.mcp.ipc_types import CallerScope, IPCEndpoint
 
 
 def _budget(**limits: int) -> CallBudget:
@@ -138,7 +138,7 @@ async def test_real_client_scripts_in_one_chat_do_not_starve_each_other(monkeypa
     A per-chat counter that never resets would kill the second script at its 21st call and
     leave the third unable to make a single call.
     """
-    monkeypatch.setattr(proxy_service_module, "get_mcp_skill_proxy_service", lambda: _FakeProxyService())
+    monkeypatch.setattr(proxy_service_module, "MCPSkillProxyService", lambda _skills, _images: _FakeProxyService())
     scope = CallerScope(session_id=f"chat_{uuid.uuid4().hex}")
 
     async def run(calls: int) -> tuple[int, int, str]:

@@ -21,7 +21,7 @@
 - remove_chat_event_log: the event log file of a chat
 - clear_extract_retry_queue: pending memory-extraction retries of a chat
 - forget_chat_memories: memories derived from a chat plus its retry queue
-- remove_chat_files: storage workspaces, artifact vault objects and context directories (branch bookmarks, pins, access records) of one or many chats
+- remove_chat_files: storage workspaces and artifact vault objects of one or many chats, plus what remove_session_context removes of each: its access records and, when its id is its own directory key, its directory (branch bookmarks, pins); nothing for the shared names system and default
 - remove_chat_worktrees: the git worktrees of one or many chats, their changes saved on a branch first
 - dispose_permanently_deleted_chats: all of the above, in the order a permanent delete needs
 
@@ -145,12 +145,12 @@ async def forget_chat_memories(chat_id: str) -> None:
 
 
 async def remove_chat_files(chat_ids: Sequence[str]) -> None:
-    """Remove the storage workspaces, artifact vault objects and context directories of the given chats.
+    """Remove the storage workspaces, artifact vault objects and context-root leftovers of the given chats.
 
-    Workspaces and vault objects go in one batch, because every vault scan reads all object metadata: cleaning N chats
-    separately costs N scans. The context directory (branch bookmarks, pins, access records) lives in the shared context
-    root, outside the workspace, so only this step reaches it. Fail-open, like every teardown step: a leftover is logged
-    and keeps neither the next chat nor the next step from running.
+    Workspaces and vault objects go in one batch: every vault scan reads all object metadata, so N chats cost N scans.
+    The branch bookmarks, pins and access records live in the shared context root, outside the workspace, so removing
+    the workspace leaves them behind; ``remove_session_context`` decides which of them go with which id. Fail-open, like
+    every teardown step: a leftover is logged and keeps neither the next chat nor the next step from running.
     """
     try:
         from app.services.infra.sandbox_cleanup import cleanup_chat_workspaces

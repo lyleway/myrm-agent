@@ -81,6 +81,7 @@ from ._agent_build import (
 )
 from ._agent_helpers import (
     _fire_and_forget,
+    bind_run_mcp,
     bind_run_security,
     effective_round_budget,
     extract_query_text,
@@ -90,6 +91,7 @@ from ._agent_helpers import (
     reset_all_guards,
     schedule_post_run_idle_tasks,
 )
+from .agent_recovery import llm_endpoint_info
 from .context_budget import compute_context_budget_snapshot, resolve_context_budget_breakdown
 from .resume_addressing import address_resume_to_pending
 from .run_lifecycle import (
@@ -105,7 +107,6 @@ if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
 
     from myrm_agent_harness.agent.base_agent import BaseAgent
-    from myrm_agent_harness.agent.goals.protocols import GoalProvider
     from myrm_agent_harness.utils.chat_utils import ChatHistoryReq
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
     from myrm_agent_harness.utils.runtime.steering import SteeringToken
@@ -166,6 +167,8 @@ async def run_agent_loop(
         round_budget=round_budget,
         unattended_mode=unattended,
     )
+    # The approval stages and the schedulers read the run's own MCP skills and tool records, bound before the graph starts.
+    bind_run_mcp(agent_state.mcp_skills, agent_state.mcp_tool_safety)
 
     # Align SnapshotStore / DiffCollector with this assistant turn (server message id).
     # Without this, ContextVar keeps the first auto-generated msg_* across runs and
@@ -398,7 +401,7 @@ async def run_agent_loop(
         agent_input: Command[Any] | AgentState[Any]
 
         if isinstance(query, Command):
-            await sync_bound_skills_for_resume(agent_state)
+            await sync_bound_skills_for_resume(agent_state, thread_id)
             record_turn_context(resumed_turn_facts())
             resume_command = await address_resume_to_pending(agent_state._agent, query, thread_id)
             agent_input = cast("Command[Any] | AgentState[Any]", resume_command)
@@ -489,7 +492,7 @@ async def run_agent_loop(
 
         # Strip non-serializable callbacks before LangGraph checkpoint (passed via StreamContext).
         stripped_callbacks = pop_checkpoint_incompatible_merged_context(merged_context)
-        goal_provider = cast("GoalProvider | None", stripped_callbacks.get("goal_provider"))
+        goal_provider = stripped_callbacks.get("goal_provider")
         on_goal_terminal = stripped_callbacks.get("on_goal_terminal")
         on_loop_restart = stripped_callbacks.get("on_loop_restart")
         on_goal_hold = stripped_callbacks.get("on_goal_hold")
@@ -533,20 +536,6 @@ async def run_agent_loop(
 
         assert agent_state._agent is not None
 
-        # Extract LLM metadata for precise error diagnostics
-        llm_info: dict[str, str | None] | None = None
-        if agent_state.llm:
-            # `model_name` on a LangChain chat model may exist but be None; still prefer `model` when so.
-            model_name = getattr(agent_state.llm, "model_name", None) or getattr(agent_state.llm, "model", None)
-            # `base_url` is a compatibility alias; the canonical field is `api_base`.
-            api_base = getattr(agent_state.llm, "api_base", None) or getattr(agent_state.llm, "base_url", None)
-            if model_name:
-                llm_info = {
-                    "model_name": str(model_name),
-                    "api_base": str(api_base) if api_base else None,
-                    "base_url": str(api_base) if api_base else None,
-                }
-
         ctx = StreamContext(
             agent=agent_state._agent,
             agent_input=agent_input,
@@ -561,7 +550,7 @@ async def run_agent_loop(
             output_queue=output_queue,
             event_logger=event_logger,
             drain_subagent_notifications=agent_state._subagent_manager.drain_notifications,
-            llm_info=llm_info,
+            llm_info=llm_endpoint_info(agent_state.llm),
             goal_provider=goal_provider,
             on_goal_terminal=on_goal_terminal,
             on_loop_restart=on_loop_restart,
@@ -612,7 +601,7 @@ async def run_agent_loop(
                     exc_info=True,
                 )
                 error_kind = classify_error(e)
-                error_event = {
+                error_event: dict[str, object] = {
                     "type": AgentEventType.ERROR.value,
                     "error": error_msg,
                     "error_type": error_type,

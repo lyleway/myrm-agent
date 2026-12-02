@@ -5,9 +5,11 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.agent.meta_tools.discover_capability.discover_capability_tool import (
+    ZERO_HIT_DIGEST_MAX_TOKENS,
     create_discover_capability_tool,
 )
 from myrm_agent_harness.backends.skills.types import SkillMetadata
+from myrm_agent_harness.utils.text_utils import get_token_count
 
 
 class DummyInput(BaseModel):
@@ -188,15 +190,77 @@ async def test_empty_result_says_how_to_retry(mock_skills):
     result = await tool.ainvoke({"query": "nonexistent_capability_xyz123"})
     assert result.startswith("No capabilities found matching 'nonexistent_capability_xyz123'.")
     assert "Retry with English keywords or synonyms" in result
-    assert "query='*' lists all 2 bound skills" in result
 
 
 @pytest.mark.asyncio
-async def test_empty_result_without_bound_skills_does_not_point_to_the_full_list():
+async def test_empty_result_without_bound_skills_lists_nothing_and_points_nowhere():
     result = await create_discover_capability_tool().ainvoke({"query": "anything"})
-    assert result.startswith("No capabilities found matching 'anything'.")
-    assert "Retry with English keywords or synonyms" in result
+    assert result == "No capabilities found matching 'anything'. Retry with English keywords or synonyms."
+
+
+@pytest.mark.asyncio
+async def test_empty_result_lists_every_bound_skill_of_a_small_catalog(mock_skills):
+    result = await create_discover_capability_tool(skills=mock_skills).ainvoke(
+        {"query": "nonexistent_capability_xyz123"}
+    )
+    assert "All 2 bound skills (load one with `skill_select_tool`):" in result
+    assert result.endswith("- bound_skill_1: A bound skill\n- bound_skill_2: Another bound skill")
     assert "query='*'" not in result
+
+
+@pytest.mark.asyncio
+async def test_empty_result_of_a_regex_search_lists_the_bound_skills_too(mock_skills):
+    result = await create_discover_capability_tool(skills=mock_skills).ainvoke({"query": "zzzz", "mode": "regex"})
+    assert "- bound_skill_2: Another bound skill" in result
+
+
+@pytest.mark.asyncio
+async def test_empty_result_of_a_large_catalog_lists_what_fits_and_points_to_the_full_list():
+    skills = [
+        SkillMetadata(name=f"mcp_server_{i:03d}_skill", description=f"Does the work {i} of a server")
+        for i in range(300)
+    ]
+    result = await create_discover_capability_tool(skills=skills).ainvoke({"query": "nonexistent_capability_xyz123"})
+    lines = result.splitlines()
+    listed = [line for line in lines if line.startswith("- mcp_server_")]
+    assert 0 < len(listed) < 300
+    assert get_token_count("\n".join(listed)) <= ZERO_HIT_DIGEST_MAX_TOKENS
+    assert lines[-1] == f"- ... and {300 - len(listed)} more"
+    assert "query='*' lists all 300 bound skills" in result
+    assert listed[0] == "- mcp_server_000_skill: Does the work 0 of a server"
+
+
+@pytest.mark.asyncio
+async def test_empty_result_clips_a_description_at_eighty_characters_and_drops_the_colon_of_an_empty_one():
+    skills = [
+        SkillMetadata(name="exact_skill", description="e" * 80),
+        SkillMetadata(name="wordy_skill", description="w" * 81),
+        SkillMetadata(name="bare_skill", description=""),
+    ]
+    result = await create_discover_capability_tool(skills=skills).ainvoke({"query": "nonexistent_capability_xyz123"})
+    assert f"\n- exact_skill: {'e' * 80}\n" in result
+    assert f"\n- wordy_skill: {'w' * 80}…\n" in result
+    assert result.endswith("\n- bare_skill")
+
+
+@pytest.mark.asyncio
+async def test_empty_result_keeps_each_skill_on_one_line():
+    """A description with line breaks must not split its skill into several list items."""
+    skills = [SkillMetadata(name="multi_line_skill", description="First line.\n\n  - second   line\tthird")]
+    result = await create_discover_capability_tool(skills=skills).ainvoke({"query": "nonexistent_capability_xyz123"})
+    assert result.endswith("\n- multi_line_skill: First line. - second line third")
+
+
+@pytest.mark.asyncio
+async def test_a_chinese_request_reaches_an_english_skill():
+    skills = [
+        SkillMetadata(name="mcp_calendar_skill", description="Schedule calendar events and meetings."),
+        SkillMetadata(name="mcp_billing_skill", description="Create invoices and refund payments."),
+    ]
+    result = await create_discover_capability_tool(skills=skills).ainvoke({"query": "取消这个日程"})
+    assert "Found bound skills" in result
+    assert result.index("mcp_calendar_skill") < result.index("If none of these fit")
+    assert "mcp_billing_skill" not in result
 
 
 @pytest.mark.asyncio
