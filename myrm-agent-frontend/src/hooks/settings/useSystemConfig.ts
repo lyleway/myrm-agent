@@ -180,6 +180,7 @@ export function useSystemConfig() {
 
   // 初始化加载
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the effect starts the first load; outside Tauri it reads the access choice saved in this browser, which the server render cannot know, so the state joins it after mount
     loadConfig();
   }, []);
 
