@@ -11,7 +11,7 @@ Next.js standalone 前端启动器。按阶段拆为环境检测、资源准备�
 | `checks.py` | 核心 | `check_node_environment`（版本校验）、`check_build_artifacts`（产物检查/按需构建） | ✅ |
 | `assets.py` | 核心 | `_ensure_symlink`、`ensure_standalone_assets`、`patch_nextjs_rewrites` | ✅ |
 | `ports.py` | 辅助 | `find_available_port`、`_wait_for_health` | ✅ |
-| `launcher.py` | 核心 | `_LogPrefixPipe`、`FrontendLauncher`（start/stop/monitor/ppid watchdog）、`launch_frontend` | ✅ |
+| `launcher.py` | 核心 | `_LogPrefixPipe`、`FrontendLauncher`（start/stop/monitor/ppid watchdog；`port` 给出实际绑定的端口，默认端口被占用时会换，`core.infra.frontend_port` 据此告诉手机链接前端在哪）、`launch_frontend` | ✅ |
 
 ## 说明
 

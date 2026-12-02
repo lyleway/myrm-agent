@@ -4,8 +4,9 @@
 """
 
 import logging
-import os
 from urllib.parse import urlparse
+
+from app.core.infra.frontend_port import desktop_frontend_port
 
 logger = logging.getLogger(__name__)
 
@@ -14,11 +15,6 @@ ALLOWED_SCHEMES: frozenset[str] = frozenset(["http://", "https://", "tauri://"])
 CORS_ORIGINS_DEFAULT: str = (
     "http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001,tauri://localhost"
 )
-
-# The desktop shell serves its WebView from a loopback Next server on its own port.
-# It passes that port to the sidecar so the allowlist follows the runtime port
-# instead of a fixed list that drifts when the shell changes ports.
-DESKTOP_FRONTEND_PORT_ENV: str = "MYRM_DESKTOP_FRONTEND_PORT"
 
 
 class CORSConfigError(Exception):
@@ -89,7 +85,7 @@ def resolve_cors_origins(origins_str: str) -> list[str]:
     able to widen the allowlist silently.
     """
     origins = parse_and_validate_cors_origins(origins_str)
-    port = _desktop_frontend_port()
+    port = desktop_frontend_port()
     if port is None:
         return origins
 
@@ -102,18 +98,3 @@ def resolve_cors_origins(origins_str: str) -> list[str]:
         port,
     )
     return origins
-
-
-def _desktop_frontend_port() -> int | None:
-    raw = os.environ.get(DESKTOP_FRONTEND_PORT_ENV, "").strip()
-    if not raw:
-        return None
-    try:
-        port = int(raw)
-    except ValueError:
-        logger.warning("Ignoring invalid %s=%r", DESKTOP_FRONTEND_PORT_ENV, raw)
-        return None
-    if not 1 <= port <= 65535:
-        logger.warning("Ignoring out-of-range %s=%r", DESKTOP_FRONTEND_PORT_ENV, raw)
-        return None
-    return port
