@@ -1,8 +1,8 @@
 """Minimal ACP agent for end-to-end testing.
 
 Run as a subprocess: python tests/toolkits/acp/_mock_acp_agent.py
-Implements only part of the acp.Agent protocol over stdin/stdout, echoing prompts back
-with a prefix to verify the full ACP roundtrip. With ``--images`` it advertises
+Implements only part of the acp.Agent protocol over stdin/stdout, echoing a prompt that is none of the commands below
+back as ``[echo] <prompt>`` to verify the full ACP roundtrip. With ``--images`` it advertises
 ``promptCapabilities.image`` and reports every image block it received as
 ``[images] <mimeType>:<base64 length>:<sha256 prefix>``.
 
@@ -26,6 +26,9 @@ and reports ``[notify] <method>``;
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
 
+MCP: ``--mcp-http`` advertises ``mcpCapabilities.http``, which a client must see before it hands a session an HTTP MCP
+server; ``/mcp`` reports what the session was opened with.
+
 Session modes: ``--mode <id>`` makes every session the agent opens or gives back report that current mode as session
 modes (so does ``--approval-mode <id>``, the flag that sets the mode of Gemini and Qwen, which ``--mode`` outranks),
 ``--config-mode <id>`` as a ``mode`` config option (the way an agent that has no session modes reports it; both
@@ -43,6 +46,7 @@ them. ``--resume`` advertises ``sessionCapabilities.resume``, ``--roots`` advert
 ``sessionCapabilities.additionalDirectories`` and ``--load`` advertises ``loadSession``; ``session/load``
 replays the stored prompts as updates first, ``session/resume`` does not. A session the agent does not know is answered
 with JSON-RPC ``resource_not_found``; ``--continue-needs-login`` answers both with ``auth_required`` instead.
+``session/close`` makes the agent forget the session, so a later load or resume of it is answered the same way.
 """
 
 from __future__ import annotations
