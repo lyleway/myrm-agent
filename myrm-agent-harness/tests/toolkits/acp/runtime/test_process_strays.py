@@ -6,7 +6,8 @@ it waits for anything: a thread pool that is busy or closed, or a stop cancelled
 alive. A walk of the process table or a signal to one of them that fails costs those processes, never the agent. A
 stop that a closing event loop cancels while it waits out its grace period kills what ignored the SIGTERM, also when
 the loop is the one of a host process that then exits. An agent that leaves by itself once its input ends is not
-stopped, and what it started and left running is ended when the process is closed.
+stopped, and what it started and left running is ended when the process is closed, as is what a stopped agent started
+after the stop had listed its descendants (an MCP server that Codex starts again while it ignores the SIGTERM).
 """
 
 from __future__ import annotations
@@ -344,3 +345,43 @@ async def test_what_an_agent_leaves_running_when_it_exits_after_its_input_ends_i
         for process in started:
             with suppress(psutil.Error):
                 process.kill()
+
+
+def _restarting_agent_code(late: Path) -> str:
+    """The program of an agent that ignores a SIGTERM and, when it gets one, starts a child in a group of its own.
+
+    The child stays in the agent's session, as Codex's MCP servers do, and its pid is written to ``late``.
+    """
+    return f"""
+import signal, subprocess, time
+
+def on_sigterm(*_):
+    child = subprocess.Popen(["sleep", "60"], process_group=0)
+    open({str(late)!r}, "w").write(str(child.pid))
+
+signal.signal(signal.SIGTERM, on_sigterm)
+print("ready", flush=True)
+while True:
+    time.sleep(1)
+"""
+
+
+async def test_what_an_agent_starts_while_it_ignores_the_sigterm_is_ended_with_the_close(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(process_module, "_TERMINATE_GRACE_SECONDS", 1.0)
+    late = tmp_path / "late.pid"
+    try:
+        async with _spawn(_restarting_agent_code(late), tmp_path) as agent:
+            async for _ in agent.lines():
+                break
+        # Leaving the context closed the agent: the stop listed no child, the SIGTERM made it start one, and the
+        # SIGKILL at the end of the grace period ended the agent only.
+        child = int(late.read_text())
+
+        assert agent.killed_by_us
+        assert await _gone(child)
+    finally:
+        if late.exists():
+            with suppress(psutil.Error, ValueError):
+                psutil.Process(int(late.read_text())).kill()

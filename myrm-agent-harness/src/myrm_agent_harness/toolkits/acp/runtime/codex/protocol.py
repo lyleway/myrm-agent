@@ -14,6 +14,7 @@
 - TurnPolicy, turn_policy: the approval policy and sandbox a permission mode stands for, with the extra folders of the turn
 - thread_params, resume_params, turn_params: the requests that open a thread and run a turn on it
 - MCP_STARTUP_SECONDS: how long Codex waits for a ``required`` MCP server of the host to answer its handshake
+- THREAD_OPEN_SECONDS: how long the host waits for a thread to open, which outlasts what Codex waits for such a server
 
 [POS]
 The host side of the app-server protocol, kept apart from the runtime so the one place that decides what a permission
@@ -173,6 +174,11 @@ def turn_policy(
 # only that the app server stopped answering, a failure the delegation tool retries, so the user waits twice. Set below
 # the host's wait, Codex ends the open itself, names the server, and the failure is not retried.
 MCP_STARTUP_SECONDS = 20
+# How long the host waits for ``thread/start`` or ``thread/resume``: longer than Codex itself waits for a server that
+# never answers, which is ``MCP_STARTUP_SECONDS`` for Codex 0.172.0 and about 1.5 times that for 0.173.0 (it starts the
+# server a second time after part of the limit and waits that start out in full: a 5 s limit ended the open after 9.5 s,
+# 12 s after 19.4 s, 20 s after 30.9 s), plus the time to read a rollout.
+THREAD_OPEN_SECONDS = MCP_STARTUP_SECONDS * 3 // 2 + 10
 
 
 def _mcp_server_entry(server: McpServerConfig) -> dict[str, object]:
