@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/kanban/kanbanBlockedReason::blockedReasonText (POS: 阻塞原因的界面语言文案)
+ * - @/lib/utils/timeUtils::parseServerTimestamp (POS: 自动解除时间按 UTC 读服务端时间)
  * - @/services/kanban::KanbanTask (POS: block_kind / blocked_reason / scheduled_until 字段)
  *
  * [OUTPUT]
@@ -11,6 +12,7 @@
  */
 import { Clock, ExternalLink, User } from 'lucide-react';
 import { blockedReasonText } from '@/lib/kanban/kanbanBlockedReason';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import type { KanbanTask } from '@/services/kanban';
 
 interface KanbanTaskBlockedNoticeProps {
@@ -36,7 +38,7 @@ export function KanbanTaskBlockedNotice({ task, t }: KanbanTaskBlockedNoticeProp
       </p>
       {task.block_kind === 'scheduled' && task.scheduled_until && (
         <p className="text-[10px] text-chart-4 font-mono">
-          {t('autoUnblockAt')}: {new Date(task.scheduled_until).toLocaleString()}
+          {t('autoUnblockAt')}: {parseServerTimestamp(task.scheduled_until).toLocaleString()}
         </p>
       )}
     </div>
