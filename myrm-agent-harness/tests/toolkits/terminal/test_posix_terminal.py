@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import signal
 import time
@@ -32,6 +33,18 @@ def _watched(fd: int) -> bool:
     the same number fail to register on Linux, and the loop of a server outlives every terminal."""
     selector = asyncio.get_running_loop()._selector  # type: ignore[attr-defined]
     return fd in selector.get_map()
+
+
+async def _open_descriptors_once_the_closers_are_done(limit: int) -> int:
+    """How many descriptors this process holds once it holds no more than ``limit``, or after five seconds.
+
+    The host's end of a pty is closed on a thread of its own, which can still be running when ``close`` returns, so a
+    count taken at once may include it.
+    """
+    me = psutil.Process()
+    with contextlib.suppress(TimeoutError):
+        await wait_until(lambda: me.num_fds() <= limit, timeout=5)
+    return me.num_fds()
 
 
 async def test_the_output_and_the_exit_code_of_a_short_job_arrive(spawn: Spawn) -> None:
@@ -317,8 +330,7 @@ async def test_a_close_that_is_cancelled_still_stops_the_process_and_releases_th
 
         await wait_until(lambda: not process_alive(marker))
         assert terminal.returncode is not None or await terminal.wait() == -signal.SIGKILL
-        await asyncio.sleep(0.2)
-        assert me.num_fds() <= before
+        assert await _open_descriptors_once_the_closers_are_done(before) <= before
     finally:
         kill_marked(marker)
 
@@ -484,9 +496,8 @@ async def test_the_host_lets_go_of_the_slave_end_once_the_process_has_exited(spa
     before = me.num_fds()
     terminal = await spawn(["/bin/sh", "-c", "exit 0"])
     await read_to_end(terminal)
-    await asyncio.sleep(0.3)  # the thread that closes the slave end has finished
 
-    assert me.num_fds() <= before + 1, "only the master end is left"
+    assert await _open_descriptors_once_the_closers_are_done(before + 1) <= before + 1, "only the master end is left"
     await terminal.close()
 
 
@@ -494,9 +505,8 @@ async def test_closing_every_terminal_releases_its_descriptors(spawn: Spawn) -> 
     me = psutil.Process()
     before = me.num_fds()
     terminals = [await spawn(["/bin/cat"]) for _ in range(5)]
-    await asyncio.sleep(0.2)  # the threads that close the slave ends have finished
 
     for terminal in terminals:
         await terminal.close(grace_seconds=0.2)
 
-    assert me.num_fds() == before
+    assert await _open_descriptors_once_the_closers_are_done(before) <= before
