@@ -15,7 +15,7 @@ such jobs only when ``include_system`` asks for them.
 - cron.types::CronJob, CronJobPatch, RunNowOutcome, Schedule and the job option types (POS: cron data models)
 
 [OUTPUT]
-- CronManagerPort: structural contract of the eight job operations the agent tool and the heartbeat use
+- CronManagerPort: structural contract of the nine job operations the agent tool and the heartbeat use
 
 [POS]
 Typing seam between the cron agent tools and the object that manages jobs, the harness ``CronManager``
@@ -87,6 +87,13 @@ class CronManagerPort(Protocol):
         include_system: bool = ...,
         limit: int | None = ...,
     ) -> list[CronJob]: ...
+
+    async def count_jobs(
+        self,
+        *,
+        name_filter: str | None = ...,
+        include_system: bool = ...,
+    ) -> int: ...
 
     async def get_job(self, job_id: str) -> CronJob | None: ...
 
