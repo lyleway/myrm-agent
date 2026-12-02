@@ -12,6 +12,7 @@ names it. No login and no real model are involved.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -217,6 +218,31 @@ async def test_an_existing_file_is_edited_once_the_host_allows_it(agent: str, wo
     assert target.read_text() == "omega beta\n"
     (request,) = broker.asked
     assert request.kind == "edit"
+
+
+@pytest.mark.skipif(os.name == "posix" and os.geteuid() == 0, reason="root writes to a read-only file")
+@pytest.mark.parametrize("agent", _AGENT_NAMES)
+async def test_a_write_the_host_cannot_make_is_reported_as_a_failure_and_the_turn_ends(
+    agent: str, workspace: Path, home: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    target = workspace / "kept.txt"
+    target.write_text("old\n")
+    target.chmod(0o444)
+    broker = _Broker(True)
+    calls = [
+        ToolCall("read_file", {"file_path": str(target)}),
+        ToolCall("write_file", {"file_path": str(target), "content": "new\n"}),
+    ]
+
+    events = await _turn(agent, workspace, home, calls, broker=broker)
+
+    assert _ended_cleanly(events)
+    assert target.read_text() == "old\n"
+    assert len(broker.asked) == 1
+    assert len(_failed_tool_results(events)) == 1
+    # The agent does not try again: the host's write failed once.
+    failed_writes = [r for r in caplog.records if r.getMessage().startswith("acp_file_write_failed")]
+    assert len(failed_writes) == 1
 
 
 @pytest.mark.parametrize("agent", _AGENT_NAMES)

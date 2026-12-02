@@ -220,6 +220,7 @@ from myrm_agent_harness.runtime.context.transcripts.sessions import (
     SessionSummary as SessionSummary,
 )
 from myrm_agent_harness.runtime.context.tree_state import (
+    PLAN_SLOT_KEY as PLAN_SLOT_KEY,
     fold_branch_todo_state as fold_branch_todo_state,
 )
 from myrm_agent_harness.runtime.diagnostics.compliance import (

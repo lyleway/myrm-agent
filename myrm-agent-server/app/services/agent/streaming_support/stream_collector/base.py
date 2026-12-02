@@ -60,7 +60,7 @@ class StreamCollectorBase:
     _deliverable_tier: dict[str, object] | None
     _pending_evicted: list[dict[str, object]]
     _sibling_group_id: str | None
-    _tool_result_details: dict[str, object] | None
+    _plan: dict[str, object] | None
     _chat_id: str | None
     _subscribers: list[asyncio.Queue[dict[str, object]]]
 

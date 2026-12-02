@@ -1,7 +1,10 @@
 """Integration tests for vault credentials REST API (no mocks, real DB)."""
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
 
 from tests.support.minimal_app import build_minimal_app
 
@@ -13,9 +16,14 @@ def client() -> TestClient:
     return TestClient(app)
 
 
-def test_create_vault_credential_syncs_to_global_vault(client: TestClient) -> None:
-    from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
+@pytest.fixture(autouse=True)
+def _empty_global_vault() -> Iterator[None]:
+    """Every credential the API stores is synced into the process-wide vault; no later test may see them."""
+    yield
+    get_global_credential_vault().clear()
 
+
+def test_create_vault_credential_syncs_to_global_vault(client: TestClient) -> None:
     get_global_credential_vault().clear()
     response = client.post(
         "/api/v1/security/vault-credentials",
@@ -32,8 +40,6 @@ def test_create_vault_credential_syncs_to_global_vault(client: TestClient) -> No
 
 
 def test_update_vault_credential_description_preserves_global_vault(client: TestClient) -> None:
-    from myrm_agent_harness.core.security.credential_vault import get_global_credential_vault
-
     get_global_credential_vault().clear()
     client.post(
         "/api/v1/security/vault-credentials",

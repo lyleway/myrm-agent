@@ -18,7 +18,7 @@ from myrm_agent_harness.toolkits.cron.manager import CronManager
 from myrm_agent_harness.toolkits.cron.stores import InMemoryCronStore
 from myrm_agent_harness.toolkits.cron.types import CronJob, JobType, Schedule, ScheduleKind
 
-from app.api.voice.realtime import RealtimeToolExecRequest
+from app.api.voice.realtime import RealtimeToolExecRequest, RealtimeToolExecResponse
 from app.api.voice.realtime_background import BACKGROUND_TOOL_HANDLERS
 from app.api.voice.tool_catalog import build_realtime_tools
 from app.api.voice.voice_memory_context import VoiceMemoryContext
@@ -94,11 +94,10 @@ async def test_set_reminder_execution_relative_minutes() -> None:
     ("schedule_time", "expected_utc"),
     [
         ("2031-03-14T09:45:00Z", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
-        ("2031-03-14T09:45:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
         ("2031-03-14T17:45:00+08:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
         ("2031-03-13T22:45:00-11:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
     ],
-    ids=["z-suffix", "naive-is-utc", "positive-offset", "negative-offset"],
+    ids=["z-suffix", "positive-offset", "negative-offset"],
 )
 async def test_set_reminder_absolute_time_is_reported_as_the_utc_instant(schedule_time: str, expected_utc: datetime) -> None:
     """The confirmation the voice model reads back names the instant that was scheduled, whatever offset it was given."""
@@ -130,6 +129,68 @@ async def test_set_reminder_absolute_time_is_reported_as_the_utc_instant(schedul
     scheduled = mock_mgr.create_job.call_args.kwargs["schedule"].run_at
     assert scheduled == expected_utc
     assert scheduled.utcoffset() == timedelta(0)
+
+
+_STAND_UP_AT = datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)
+
+
+async def _set_reminder(**time_arguments: object) -> tuple[RealtimeToolExecResponse, AsyncMock]:
+    """Call ``set_reminder`` with the given time parameters over a recording manager."""
+    manager = AsyncMock()
+    manager.create_job.return_value = CronJob(
+        id="cron-reminder-789",
+        name="Voice Reminder: stand up",
+        job_type=JobType.REMINDER,
+        schedule=Schedule(kind=ScheduleKind.ONCE, run_at=_STAND_UP_AT),
+        prompt="stand up",
+    )
+    with patch("app.core.cron.adapters.setup.get_cron_manager", return_value=manager):
+        reply = await BACKGROUND_TOOL_HANDLERS["set_reminder"](
+            RealtimeToolExecRequest(
+                tool_name="set_reminder",
+                arguments={"content": "stand up", **time_arguments},
+                chat_id="chat-test-voice-1",
+            )
+        )
+    return reply, manager
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("time_arguments", "named"),
+    [
+        ({}, "No reminder time was given"),
+        ({"schedule_time": "tomorrow at 9"}, "schedule_time 'tomorrow at 9'"),
+        ({"schedule_time": "2031-03-14T09:45:00"}, "schedule_time '2031-03-14T09:45:00' has no UTC offset"),
+        ({"minutes_later": "soon"}, "minutes_later 'soon'"),
+        ({"minutes_later": 0}, "minutes_later 0"),
+        ({"minutes_later": -5}, "minutes_later -5"),
+        ({"minutes_later": 1e300}, "minutes_later 1e+300"),
+        ({"minutes_later": "soon", "schedule_time": "tomorrow"}, "minutes_later 'soon'"),
+    ],
+    ids=["nothing", "prose", "no-offset", "word", "zero", "negative", "beyond-the-calendar", "both-unreadable"],
+)
+async def test_set_reminder_refuses_a_time_it_cannot_read_instead_of_picking_one(
+    time_arguments: dict[str, object], named: str
+) -> None:
+    """A reminder at a time nobody asked for is worse than none: the model is told what was wrong and asked again."""
+    reply, manager = await _set_reminder(**time_arguments)
+
+    assert reply.result is None
+    assert reply.error is not None
+    assert named in reply.error
+    assert "minutes_later" in reply.error and "schedule_time" in reply.error
+    manager.create_job.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("no_duration", ["soon", 0, ""], ids=["word", "zero", "blank"])
+async def test_set_reminder_reads_schedule_time_when_minutes_later_carries_no_duration(no_duration: object) -> None:
+    """Models fill unused optional parameters with a placeholder; the time they did give is still honoured."""
+    reply, manager = await _set_reminder(minutes_later=no_duration, schedule_time="2031-03-14T17:45:00+08:00")
+
+    assert reply.error is None
+    assert manager.create_job.call_args.kwargs["schedule"].run_at == _STAND_UP_AT
 
 
 @pytest.mark.asyncio

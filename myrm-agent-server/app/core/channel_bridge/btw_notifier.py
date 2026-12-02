@@ -12,6 +12,7 @@ the "reply in the original conversation" use case.
 [INPUT]
 - services.event.app_event_bus::ServerEventBus, AppEvent, AppEventType
 - core.channel_bridge::channel_gateway
+- core.channel_bridge.blocked_reason_text::blocked_reason_in (POS: a blocked task's reason in the notice's language)
 
 [OUTPUT]
 - BtwTaskNotifier: start()/stop() lifecycle, registered in `setup/gateway.py`
@@ -29,6 +30,7 @@ import logging
 from app.channels.core.exceptions import ChannelSendError
 from app.channels.i18n import channel_t
 from app.channels.types import ComponentRow, OutboundMessage
+from app.core.channel_bridge.blocked_reason_text import blocked_reason_in
 from app.core.infra.background_task import spawn_observed_task
 from app.services.event.app_event_bus import AppEvent, AppEventType, ServerEventBus
 
@@ -185,6 +187,8 @@ class BtwTaskNotifier:
 
 def _format_notification(status: str, title: str, result: str, locale: str = "en") -> str:
     preview = title[:80] if title else "background task"
+    if status == "blocked":
+        result = blocked_reason_in(locale, result)
     summary = result[:300] if result else ""
 
     if status == "completed":

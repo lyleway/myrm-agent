@@ -9,7 +9,8 @@
 
 [OUTPUT]
 - resolve_session_todo_store: The plan a chat shows: its list in the workspace, else the plan folded from its active branch
-- sync_workspace_todos_for_active_branch: Realigns workspace progress file with current active branch messages
+- branch_has_plan: Whether the active branch holds a plan; read before a history change
+- sync_workspace_todos_for_active_branch: Realigns workspace progress file with the active branch after a history change; removes a plan the branch lost, keeps a file the branch never held
 
 [POS]
 Provides service-layer business logic for the plan a chat shows (the list its agent reads and writes, with the
@@ -83,11 +84,29 @@ async def resolve_session_todo_store(session_id: str) -> TodoStore | None:
     return store if store is not None else await _fold_branch_store(session_id)
 
 
-async def sync_workspace_todos_for_active_branch(chat_id: str) -> None:
-    """Resynchronize the chat's workspace todos.json with folded state of current active branch messages.
+async def branch_has_plan(chat_id: str) -> bool:
+    """Whether the active branch of the chat holds a plan, read before a history change.
 
-    Prevents split-brain state where physical workspace retains future or abandoned
-    tasks after rewind, retry, undo, or sibling branch switching.
+    After a change, a branch without a plan is either one whose plan was rewound away or one that never had a plan in its
+    messages; only the state before it tells the two apart. A read that fails answers False: the change goes on and the
+    list stays as it is.
+    """
+    from app.services.chat.chat_service import ChatService
+
+    try:
+        return fold_branch_todo_state(await ChatService.get_all_messages(chat_id)) is not None
+    except Exception as exc:
+        logger.warning("Failed to read the plan of conversation branch %s before a history change: %s", chat_id, exc)
+        return False
+
+
+async def sync_workspace_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool) -> None:
+    """Realign the chat's workspace todos.json with the plan of its active branch after a history change.
+
+    ``had_branch_plan`` is what ``branch_has_plan`` answered before the change. A rewind, retry, undo or sibling switch
+    can leave the file holding a plan the branch no longer has, and the next turn would load it and follow it. A chat
+    whose plan lives only in its file (IM, scheduled tasks, chats older than the plan archive) has no plan on its branch
+    before or after the change; its file is the only copy, so it stays.
     """
     from app.services.chat.chat_service import ChatService
 
@@ -102,21 +121,16 @@ async def sync_workspace_todos_for_active_branch(chat_id: str) -> None:
 
         if remaining_store is not None and remaining_store.todos:
             write_todos_sync_to_workspace(workspace_root, remaining_store, rest_chat_id)
-        elif not messages:
-            # All messages in the conversation were rewound/cleared to initial state
+        elif had_branch_plan or not messages:
             delete_todos_sync_from_workspace(workspace_root, rest_chat_id)
         else:
-            # Remaining messages exist, but fold yielded no todo store.
-            # Guard against aggressive deletion of pre-existing workspace files.
-            logger.debug(
-                "Skipping workspace todos unlink after mutation for chat %s: messages exist but no folded store",
-                chat_id,
-            )
+            logger.debug("Keeping workspace todos for chat %s: its branch held no plan before the change", chat_id)
     except Exception as exc:
         logger.warning("Failed to sync workspace todos for active branch on chat %s: %s", chat_id, exc)
 
 
 __all__ = [
+    "branch_has_plan",
     "resolve_session_todo_store",
     "sync_workspace_todos_for_active_branch",
 ]

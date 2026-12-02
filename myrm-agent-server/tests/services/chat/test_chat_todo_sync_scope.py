@@ -3,6 +3,7 @@
 [INPUT]
 - app.services.chat.chat_todo_sync::resolve_session_todo_store, sync_workspace_todos_for_active_branch
 - myrm_agent_harness.agent.meta_tools.progress.storage (POS: per-chat todo lists in the workspace)
+- tests.support.branch_plan::saved_extra_data, assistant_message (POS: messages that carry a plan the way a saved turn carries it)
 
 [OUTPUT]
 - Cases proving the sync follows the workspace a chat runs in and never touches another chat's list.
@@ -16,7 +17,6 @@ from __future__ import annotations
 import logging
 import sqlite3
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -30,6 +30,7 @@ from myrm_agent_harness.agent.meta_tools.progress.storage import (
 
 from app.database.dto import MessageDTO
 from app.services.chat.chat_todo_sync import resolve_session_todo_store, sync_workspace_todos_for_active_branch
+from tests.support.branch_plan import assistant_message, saved_extra_data
 
 _CHAT_A = "chat-a"
 _CHAT_B = "chat-b"
@@ -50,18 +51,7 @@ def _list(goal: str, step_id: str, status: TodoStatus = TodoStatus.PENDING) -> T
 
 
 def _message_with(chat_id: str, store: TodoStore) -> MessageDTO:
-    now = datetime.now(UTC)
-    return MessageDTO(
-        id=f"msg-{chat_id}",
-        chat_id=chat_id,
-        role="assistant",
-        content="",
-        sent_at=now,
-        sent_timezone="UTC",
-        created_at=now,
-        extra_data={"tool_result_details": store.model_dump()},
-        is_active=True,
-    )
+    return assistant_message(chat_id, extra_data=saved_extra_data(store), message_id=f"msg-{chat_id}")
 
 
 @pytest.fixture
@@ -84,7 +74,7 @@ async def test_a_rewind_realigns_the_list_in_the_workspace_the_chat_runs_in(proj
     earlier = _list("Earlier plan", "early")
 
     with patch(_GET_ALL_MESSAGES, new=AsyncMock(return_value=[_message_with(_CHAT_A, earlier)])):
-        await sync_workspace_todos_for_active_branch(_CHAT_A)
+        await sync_workspace_todos_for_active_branch(_CHAT_A, had_branch_plan=True)
 
     synced = read_todos_sync_from_workspace(project_workspace, _CHAT_A)
     assert synced is not None
@@ -97,7 +87,7 @@ async def test_a_rewind_to_the_start_leaves_other_chats_lists_alone(project_work
     write_todos_sync_to_workspace(project_workspace, _list("B's plan", "b1"), _CHAT_B)
 
     with patch(_GET_ALL_MESSAGES, new=AsyncMock(return_value=[])):
-        await sync_workspace_todos_for_active_branch(_CHAT_A)
+        await sync_workspace_todos_for_active_branch(_CHAT_A, had_branch_plan=True)
 
     assert read_todos_sync_from_workspace(project_workspace, _CHAT_A) is None
     kept = read_todos_sync_from_workspace(project_workspace, _CHAT_B)
@@ -109,7 +99,7 @@ async def test_a_session_key_names_the_same_list_as_the_chat_id(project_workspac
     write_todos_sync_to_workspace(project_workspace, _list("Later plan", "late"), _CHAT_A)
 
     with patch(_GET_ALL_MESSAGES, new=AsyncMock(return_value=[_message_with(_CHAT_A, _list("Earlier", "early"))])):
-        await sync_workspace_todos_for_active_branch(f"chat_{_CHAT_A}")
+        await sync_workspace_todos_for_active_branch(f"chat_{_CHAT_A}", had_branch_plan=True)
 
     synced = read_todos_sync_from_workspace(project_workspace, _CHAT_A)
     assert synced is not None
@@ -142,7 +132,7 @@ async def test_a_failure_finding_the_workspace_skips_the_sync_and_is_warned_abou
         patch(_GET_ALL_MESSAGES, new=AsyncMock(return_value=[])),
         caplog.at_level(logging.WARNING, logger=_SYNC_LOGGER),
     ):
-        await sync_workspace_todos_for_active_branch(_CHAT_A)
+        await sync_workspace_todos_for_active_branch(_CHAT_A, had_branch_plan=True)
 
     kept = read_todos_sync_from_workspace(project_workspace, _CHAT_A)
     assert kept is not None and kept.goal == "Later plan"
@@ -235,7 +225,7 @@ async def test_a_failure_reading_the_messages_skips_the_sync_and_is_warned_about
         patch(_GET_ALL_MESSAGES, new=AsyncMock(side_effect=sqlite3.OperationalError(_LOCKED))),
         caplog.at_level(logging.WARNING, logger=_SYNC_LOGGER),
     ):
-        await sync_workspace_todos_for_active_branch(_CHAT_A)
+        await sync_workspace_todos_for_active_branch(_CHAT_A, had_branch_plan=True)
 
     kept = read_todos_sync_from_workspace(project_workspace, _CHAT_A)
     assert kept is not None and kept.goal == "Later plan"

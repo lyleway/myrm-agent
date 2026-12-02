@@ -17,6 +17,7 @@ import pytest
 
 from myrm_agent_harness.core.security.types import EphemeralUserCredential, with_user_credentials
 from myrm_agent_harness.toolkits.openapi_bridge.config import AuthConfig, AuthType
+from myrm_agent_harness.toolkits.openapi_bridge.errors import OpenAPICallError
 from myrm_agent_harness.toolkits.openapi_bridge.http_executor import OpenAPIExecutor
 
 if TYPE_CHECKING:
@@ -207,6 +208,23 @@ class TestBinding:
 
         assert len(sent.sent) == len(combinations)
         assert [request.url for request in sent.sent if _origin(request.url) != _origin(base_url)] == []
+
+    @pytest.mark.parametrize("template", ["@evil.example/x", ".evil.example/x", ":8443/x", ":port/x", "x"])
+    async def test_a_url_that_leaves_the_origin_is_refused_even_when_the_template_check_lets_it_pass(
+        self, wire: Callable[..., Wire], monkeypatch: pytest.MonkeyPatch, template: str
+    ):
+        """The origin check stands on its own: with the template check out of the way, nothing leaves the origin."""
+        sent = wire(200, 200)  # one answer per track, so a request that leaves fails the asserts, not the fake
+        monkeypatch.setattr(OpenAPIExecutor, "_resolve_path", staticmethod(lambda path_template, params: path_template))
+        executor = _executor()
+
+        async with with_user_credentials((_cred(),)):
+            result = await executor.execute(method="GET", path=template)
+            with pytest.raises(OpenAPICallError):
+                await executor.call(method="GET", path=template)
+
+        assert result.startswith("Error")
+        assert sent.sent == []
 
     async def test_only_the_credential_of_the_service_is_used(self, wire: Callable[..., Wire]):
         sent = wire(200)

@@ -1,4 +1,4 @@
-"""One-line job summary for the ``cron_manage`` list action.
+"""The ``cron_manage`` list answer: one line per job, bounded to the newest ``LIST_LIMIT``.
 
 [INPUT]
 - core.security.redact::redact_sensitive_text (POS: 文本凭据脱敏，失败原因进入模型上下文前必须先脱敏)
@@ -8,6 +8,7 @@
 
 [OUTPUT]
 - format_job_line: the line the model sees for one job (state, schedule, next run, last run and its failure reason)
+- LIST_LIMIT / format_job_list: how many jobs one ``list`` shows, and the answer for the jobs read (count, or the notice that older ones are left out)
 
 [POS]
 Text rendering for ``cron_agent_actions._do_list``; it never reads or writes the store.
@@ -25,6 +26,9 @@ _LAST_ERROR_SCAN_CHARS = 2000
 _LAST_ERROR_SHOW_CHARS = 120
 
 _TYPE_TAGS = {JobType.SHELL: "[shell]", JobType.REMINDER: "[reminder]"}
+
+# Every job line is paid for in model context on each ``list``, so the answer is bounded; a name filter reaches the rest.
+LIST_LIMIT = 100
 
 
 def _schedule_tag(job: CronJob) -> str:
@@ -64,3 +68,21 @@ def format_job_line(job: CronJob) -> str:
         f"  {icon} [{job.id}] {job.name}{_TYPE_TAGS.get(job.job_type, '')}{model_tag}{fires_tag}{ctx_tag}{mon_tag}"
         f" | {job.status.value}{_schedule_tag(job)} | next: {next_run}{_last_run_tag(job)}"
     )
+
+
+def format_job_list(jobs: list[CronJob]) -> str:
+    """The ``list`` answer for ``jobs``, newest first and read one past ``LIST_LIMIT``.
+
+    The extra job is what tells a list that fits exactly from one that was cut, so the cut is announced instead of
+    left for the model to mistake for the whole account.
+    """
+    if not jobs:
+        return "No scheduled tasks."
+    if len(jobs) > LIST_LIMIT:
+        header = (
+            f"Showing the newest {LIST_LIMIT} tasks; older ones are not listed. "
+            "Use name_filter to find a specific task.\n"
+        )
+    else:
+        header = f"{len(jobs)} task(s):\n"
+    return "\n".join([header, *(format_job_line(job) for job in jobs[:LIST_LIMIT])])

@@ -130,10 +130,13 @@ class StreamEventHandlersMixin(StreamCollectorBase):
         if phase_entry is not None:
             self._council_phases.append(phase_entry)
 
+    def _on_plan_update(self, event: dict[str, object], data: object) -> None:
+        # Each snapshot is the whole plan, so the last one of the turn is the plan the message ends with.
+        snapshot = string_keyed_dict(data)
+        if snapshot is not None:
+            self._plan = snapshot
+
     def _on_tasks_steps(self, event: dict[str, object], data: object) -> None:
-        tool_details = event.get("tool_result_details")
-        if isinstance(tool_details, dict):
-            self._tool_result_details = tool_details
         step = merge_tasks_step(self._progress_steps, event, data)
         batch_id = step.get("skill_mutation_batch_id")
         if isinstance(batch_id, str) and batch_id.strip():

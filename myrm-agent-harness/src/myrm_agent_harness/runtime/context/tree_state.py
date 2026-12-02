@@ -5,8 +5,8 @@
 - Sequence of message-like objects or dicts whose extra_data may carry a todo_write snapshot
 
 [OUTPUT]
-- TOOL_DETAILS_KEY: extra_data slot holding a message's todo_write snapshot
-- fold_branch_todo_state: pure fold of an active message branch into the TodoStore its latest snapshot describes
+- PLAN_SLOT_KEY: extra_data slot holding a message's todo_write snapshot
+- fold_branch_todo_state: pure fold of an active message branch into the TodoStore its last snapshot describes
 
 [POS]
 Binds todo state to the message tree, so every branch yields its own plan and a rewind, retry or sibling switch
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-TOOL_DETAILS_KEY = "tool_result_details"
+PLAN_SLOT_KEY = "plan"
 
 
 def _read_snapshot(msg: object) -> TodoStore | None:
@@ -35,7 +35,7 @@ def _read_snapshot(msg: object) -> TodoStore | None:
     extra_data = msg.get("extra_data") if isinstance(msg, Mapping) else getattr(msg, "extra_data", None)
     if not isinstance(extra_data, dict):
         return None
-    snapshot = extra_data.get(TOOL_DETAILS_KEY)
+    snapshot = extra_data.get(PLAN_SLOT_KEY)
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("todos"), list):
         return None
 
@@ -51,21 +51,20 @@ def _read_snapshot(msg: object) -> TodoStore | None:
 
 
 def fold_branch_todo_state(messages: Sequence[object]) -> TodoStore | None:
-    """Fold the active message branch (root to leaf) into the TodoStore its latest snapshot describes.
+    """Fold the active message branch (root to leaf) into the TodoStore its last snapshot describes.
 
-    A snapshot with a lower revision than the current state never overwrites it; an unversioned one always does.
+    Each snapshot is the whole list after one todo_write call. A deleted list restarts at revision 1, so the revisions
+    of two lists cannot be compared: the later snapshot wins, whatever its revision.
     """
     current: TodoStore | None = None
     for msg in messages:
         snapshot = _read_snapshot(msg)
-        if snapshot is None:
-            continue
-        if current is None or snapshot.revision >= current.revision or not snapshot.revision:
+        if snapshot is not None:
             current = snapshot
     return current
 
 
 __all__ = [
-    "TOOL_DETAILS_KEY",
+    "PLAN_SLOT_KEY",
     "fold_branch_todo_state",
 ]

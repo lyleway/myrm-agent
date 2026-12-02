@@ -145,13 +145,16 @@ async def test_a_row_only_the_second_read_sees_is_neither_reverted_nor_deleted(d
     )
     revert = _RevertRecorder()
     read_active_rows = ChatRepository.get_all_messages
-    reply_arrived = False
+    reads = 0
 
     async def read_after_an_im_reply_arrives(db: AsyncSession, chat_id: str) -> list[MessageDTO]:
-        """The first read of the active rows comes after the id set was read and sees a row the set lacks."""
-        nonlocal reply_arrived
-        if not reply_arrived:
-            reply_arrived = True
+        """The rewind's own read of the active rows comes after the id set was read and sees a row the set lacks.
+
+        The read before it is the check of whether the branch holds a plan, which runs ahead of the rewind's transaction.
+        """
+        nonlocal reads
+        reads += 1
+        if reads == 2:
             await ChatRepository.add_message(db, _message("im-reply", "assistant", "IM reply", 600))
         return await read_active_rows(db, chat_id)
 
@@ -161,7 +164,7 @@ async def test_a_row_only_the_second_read_sees_is_neither_reverted_nor_deleted(d
     ):
         result = await ChatService.rewind_to_message(CHAT_ID, "u2", revert_files=True)
 
-    assert reply_arrived
+    assert reads >= 2
     assert result.success is True
     assert result.deleted_count == 2
     assert revert.calls == [["u2", "a2"]]

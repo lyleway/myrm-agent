@@ -9,7 +9,7 @@ app.database.models.chat::WAKEUP_NOTICE_KEY (POS: extra_data marker of the notic
 filter_messages: Filter chat messages before model context construction.
 _sanitize_snippet: Sanitize highlighted FTS snippets for UI output.
 strip_reasoning_tags: Remove the tags that wrap a model's reasoning from a text.
-RetryResult, RegenerateResult, UndoResult, TruncateResult, ChannelHistoryEntry: Chat service result DTOs.
+RetryResult, RegenerateResult, UndoResult, TruncateResult, RewindResult, ChannelHistoryEntry: Chat service result DTOs.
 WAKEUP_MESSAGE_ID_PREFIX: Id prefix of the system-injected user rows that carry async task results back to a chat.
 SPILLOVER_EXTRA_KEY: Extra-data key of a user row whose pasted text was parked in a file.
 is_wakeup_notice: Whether a row is the system's note about a settled background task, not something a person typed.
@@ -165,6 +165,18 @@ class RewindResult(NamedTuple):
     reverted_files: list[str] | None = None
     file_warnings: list[str] | None = None
     skipped_files: list[str] | None = None
+
+    @classmethod
+    def refused(cls, error: str, *, composer_text: str = "", message_index: int = -1) -> RewindResult:
+        """A rewind that deleted nothing, and why."""
+        return cls(
+            success=False,
+            deleted_count=0,
+            composer_text=composer_text,
+            message_index=message_index,
+            goal_paused=False,
+            error=error,
+        )
 
 
 class ChannelHistoryEntry(NamedTuple):

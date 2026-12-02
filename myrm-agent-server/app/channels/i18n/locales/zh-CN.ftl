@@ -160,6 +160,16 @@ background_pending_review =
 background_rejected =
     ↩️ 后台任务被驳回，将重新处理："{ $title }"
     { $result }
+blocked_reason_parent_merge_failed = 前置任务的改动合并失败，请先处理，再继续
+blocked_reason_workdir_too_broad = 工作文件夹范围过大，请改选更具体的文件夹，再继续。
+blocked_reason_approval_needed = 有操作需要审批，但任务在无人值守时运行。请先在安全策略中允许该操作，再继续。
+blocked_reason_person_approval_needed = 这一步只能由你本人批准，但任务在无人值守时运行。请先自己处理这一步，再继续。
+blocked_reason_takeover_needed = 浏览器里有一步需要人来完成（比如登录或验证码），但任务在无人值守时运行。请先自己在浏览器里完成这一步，再继续。
+blocked_reason_external_agent_unanswered = 外部 Agent 请求了权限，但没有人及时回应。你能回应时请继续任务，它会从停下的地方接着做。
+blocked_reason_external_agent_sign_in_needed = 外部 Agent 需要你先登录，但任务在无人值守时运行。请先在它的设置里完成登录，再继续。
+blocked_reason_external_agent_unavailable = 这里用不了该外部 Agent。请先检查它的设置，再继续。
+blocked_reason_external_agent_denied = 安全策略不允许任务使用这个外部 Agent。请先在安全策略中允许，再继续。
+blocked_reason_external_agent_repos_not_opened = 这个外部 Agent 打不开任务的其他仓库。请先换一个 Agent，再继续。
 bash_bg_finish_title = 后台任务已完成
 bash_bg_finish_success =
     后台任务已完成 (pid={ $pid })。

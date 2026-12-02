@@ -2,11 +2,12 @@
  * [INPUT]
  * - @/store/chat/types::File (POS: @/store/chat/types 稳定入口；实现位于 types/)
  * - @/lib/deploy-mode::isTauriRuntime (POS: 前端部署模式与基础地址解析层)
+ * - @noble/hashes/sha2.js::sha256 (POS: 纯 JS SHA-256，页面没有 crypto.subtle 时使用)
  *
  * [OUTPUT]
  * - getDisplayUrl: Web/Tauri 文件展示 URL 解析。
  * - partitionFilesByType / isXxxFile / getFileExtension / getMimeType: 扩展名分类与 MIME 推断。
- * - computeFileHash: Blob/File SHA-256 哈希。
+ * - computeFileHash: Blob/File SHA-256 哈希（明文 http 的非本机页面没有 crypto.subtle，改用纯 JS 实现）。
  * - sanitizeFilename: 文件名非法字符清理（空名回退 Untitled）。
  * - buildZipFromFiles: 「路径 → 内容」字典 → DEFLATE zip Blob。
  * - triggerDownload: 触发文件下载（Web a[download] / Tauri 系统保存对话框）。
@@ -14,6 +15,7 @@
  * [POS]
  * 通用文件工具集。提供扩展名分类、MIME 推断、哈希计算、zip 打包与 Blob 下载等纯函数能力。
  */
+import { sha256 } from '@noble/hashes/sha2.js';
 import type { File } from '@/store/chat/types';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 
@@ -136,15 +138,16 @@ export const getMimeType = (extension: string): string => {
 };
 
 /**
- * Compute SHA-256 hash of a native File/Blob (Web Crypto API).
- * Returns lowercase hex string.
+ * Compute SHA-256 hash of a native File/Blob. Returns lowercase hex string.
+ * `crypto.subtle` exists only in secure contexts, so a page a phone opens over plain http at the desktop's LAN
+ * address has none; it hashes in JS there instead of failing every attachment.
  */
 export const computeFileHash = async (file: globalThis.File | Blob): Promise<string> => {
   const buffer = await file.arrayBuffer();
   const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : new Uint8Array();
-  const hashBuffer = await crypto.subtle.digest('SHA-256', bytes);
-  const hashArray = new Uint8Array(hashBuffer);
-  return Array.from(hashArray, (b) => b.toString(16).padStart(2, '0')).join('');
+  const subtle: SubtleCrypto | undefined = globalThis.crypto?.subtle;
+  const digest = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : sha256(bytes);
+  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 };
 
 export const isPdfFile = (fileExtension: string): boolean => {
