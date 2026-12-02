@@ -244,8 +244,8 @@ def _call_site(node: ast.Call, bindings: _Bindings) -> PtcCall | None:
     if isinstance(func, ast.Name) and func.id in bindings.skill_functions:
         skill, function = bindings.skill_functions[func.id]
         return PtcCall(skill, function, _literal_arguments(node))
-    if isinstance(func, ast.Attribute) and (skill := bindings.skill_of(func.value)) is not None:
-        return PtcCall(skill, _function_name(func.attr), _literal_arguments(node))
+    if isinstance(func, ast.Attribute) and (receiver := bindings.skill_of(func.value)) is not None:
+        return PtcCall(receiver, _function_name(func.attr), _literal_arguments(node))
     return None
 
 

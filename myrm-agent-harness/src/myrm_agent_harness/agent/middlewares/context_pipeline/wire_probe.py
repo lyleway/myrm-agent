@@ -123,7 +123,7 @@ def open_wire_probe(request: ModelRequest, tokens: RequestTokens, *, messages_un
     tracker = get_token_tracker()
     if tracker is None or _SAMPLED_KEY in tracker.turn_context:
         return None
-    messages = list(request.messages)
+    messages: list[BaseMessage] = list(request.messages)
     chars, digest = _measure(messages, extract_tool_names_and_schemas(request) or ())
     return WireProbe(
         tracker,
