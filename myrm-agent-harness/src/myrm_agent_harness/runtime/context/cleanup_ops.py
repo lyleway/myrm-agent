@@ -82,13 +82,14 @@ def cleanup_orphan_context_files(retention_days: int = CONTEXT_RETENTION_DAYS) -
 async def remove_session_context(session_id: str) -> None:
     """Remove what a deleted session left in the context root: its directory and its access records.
 
-    The directory holds the offload files and the branch and pin manifests of the session. Its name is a lossy key of
-    the id (``sanitize_path_segment``), so it is removed only when the id is its own key: ``a:b`` reaches the directory
-    of ``a_b``, which belongs to another chat. An id that names a shared directory loses nothing at all, neither the
-    directory nor the records: ``system`` holds host state, and ``default`` serves every id without a key, records
-    included. Case is folded because common filesystems do not tell ``System`` from ``system``. A symlinked session
-    directory is refused instead of followed. A host without a context root is left alone, because opening the access
-    tracker would create one.
+    The directory is named by a lossy key of the id (``sanitize_path_segment``): the offload writers put their files
+    there, while the manifest helpers address the raw id, so the branch and pin manifests share it only when the id is
+    its own key. Only then is it removed: ``a:b`` would reach the directory of ``a_b``, which belongs to another chat,
+    and its own manifests stay in the directory named after its raw id. An id that names a shared directory loses
+    nothing at all, neither the directory nor the records: ``system`` holds host state, and ``default`` serves every id
+    without a key, records included. Case is folded because common filesystems do not tell ``System`` from ``system``.
+    A symlinked session directory is refused instead of followed. A host without a context root is left alone, because
+    opening the access tracker would create one.
 
     Raises:
         OSError: The session directory could not be removed.

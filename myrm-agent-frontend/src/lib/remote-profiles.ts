@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - window.localStorage (`myrm-remote-gateway-roster` / legacy `myrm-remote-gateway`)
+ * - lib/utils/uuid::createUuid (POS: profile id, collision-free within the same millisecond)
  *
  * [OUTPUT]
  * - RemoteConnectionProfile roster CRUD + active selection SSOT.
@@ -10,6 +11,8 @@
  * [POS]
  * Tauri Remote Profile 连接档案 SSOT。server-authoritative，桌面不镜像远端状态。
  */
+
+import { createUuid } from '@/lib/utils/uuid';
 
 export type RemoteProfileKind = 'server' | 'cloud';
 
@@ -155,14 +158,6 @@ export interface AddRemoteProfileOptions {
   cpBaseUrl?: string;
 }
 
-/** Profile id 生成：crypto.randomUUID（防同毫秒碰撞）；旧 WebView 无实现时降级组合式。 */
-function generateProfileId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `remote-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-}
-
 export function addRemoteProfile(
   name: string,
   url: string,
@@ -186,7 +181,7 @@ export function addRemoteProfile(
     return null;
   }
   const profile: RemoteConnectionProfile = {
-    id: generateProfileId(),
+    id: createUuid(),
     name: cleanName,
     url: cleanUrl,
     kind,
