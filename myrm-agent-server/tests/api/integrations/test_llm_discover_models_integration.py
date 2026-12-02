@@ -16,14 +16,6 @@ from tests.support.test_secrets import resolve_test_env
 app = build_minimal_app(preset="integrations")
 
 _OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1"
-_EXPECTED_MODEL_IDS = frozenset(
-    {
-        "deepseek-v4-flash",
-        "minimax-m3",
-        "glm-5.2",
-        "kimi-k3",
-    }
-)
 
 
 @pytest.fixture
@@ -54,9 +46,11 @@ def test_discover_models_opencode_go_live(client: TestClient) -> None:
     assert payload["normalized_api_url"] == _OPENCODE_GO_BASE_URL
     assert payload["models_url"] == f"{_OPENCODE_GO_BASE_URL}/models"
 
+    # The provider's catalog changes without notice: pin what the fetch must deliver, not which models exist.
     models = payload["models"]
-    assert len(models) >= 20
-    assert _EXPECTED_MODEL_IDS.issubset(set(models))
+    assert models, "the provider answered with an empty model list"
+    assert all(isinstance(model_id, str) and model_id for model_id in models)
+    assert len(set(models)) == len(models)
 
 
 @pytest.mark.integration
