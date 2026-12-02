@@ -15,9 +15,9 @@ test_search_card_enables_a_refused_key_without_a_stray_zero
 
 test_search_dialog_offers_the_real_provider_list_and_unlocks_its_actions
   D1 - Add Config opens the dialog and, once the provider list has been read from the server, drops its loading line.
-  D2 - A provider that only the server's list carries (the built-in fallback list has no Volcengine Doubao) can be
-       picked, so the list came from the real API.
-  D3 - With the key typed that the provider needs, Validate and Save are enabled; without it Save stays disabled.
+  D2 - A provider that only the server's list carries (the built-in fallback list has no Volcengine Doubao) is in the
+       menu and can be picked, so the list came from the real API.
+  D3 - That provider needs a key: Validate and Save stay locked until one is typed, then both unlock.
 """
 
 from __future__ import annotations
@@ -119,62 +119,65 @@ _CLICK_ADD_JS = """(() => {
   return { ready: true, bodyLength };
 })()"""
 
-# The dialog is the overlay that carries the Validate button. A provider that needs a key gets one typed in, the way a
-# user would, and the buttons are read before and after it.
-_DIALOG_JS = """(() => {
-  const bodyLength = (document.body?.innerText || '').length;
-  const dialog = Array.from(document.querySelectorAll('div.fixed.inset-0')).find((el) =>
+# The dialog is the overlay that carries the Validate button; ``find`` picks one of its buttons by label.
+_DIALOG_JS = """const dialog = Array.from(document.querySelectorAll('div.fixed.inset-0')).find((el) =>
     Array.from(el.querySelectorAll('button')).some((btn) => /^(Validate|验证)$/.test((btn.textContent || '').trim())),
   );
-  if (!dialog) return { ready: false, reason: 'no-dialog', bodyLength };
-  if (/Loading search providers|正在加载搜索服务商/.test(dialog.innerText || '')) {
-    return { ready: false, reason: 'providers-loading', bodyLength };
-  }
   const find = (label) =>
-    Array.from(dialog.querySelectorAll('button')).find((btn) => label.test((btn.textContent || '').trim()));
-  const validate = find(/^(Validate|验证)$/);
-  const save = find(/^(Save|保存)$/);
-  if (!validate || !save) return { ready: false, reason: 'buttons-missing', bodyLength };
-  const key = dialog.querySelector('input[type="password"]');
-  if (key && !key.value) {
-    window.__e2e_before_key__ = { validateDisabled: validate.disabled, saveDisabled: save.disabled };
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-    setter.call(key, 'e2e-placeholder-key');
-    key.dispatchEvent(new Event('input', { bubbles: true }));
-    return { ready: false, reason: 'typed-key', bodyLength };
-  }
-  return {
-    ready: !validate.disabled && !save.disabled,
-    hasKeyField: !!key,
-    before: window.__e2e_before_key__ || null,
-    validateDisabled: validate.disabled,
-    saveDisabled: save.disabled,
-    bodyLength,
-  };
-})()"""
+    dialog ? Array.from(dialog.querySelectorAll('button')).find((btn) => label.test((btn.textContent || '').trim())) : undefined;"""
+
+_DIALOG_LOADED_JS = """(() => {
+  const bodyLength = (document.body?.innerText || '').length;
+  __DIALOG__
+  if (!dialog) return { ready: false, reason: 'no-dialog', bodyLength };
+  const loading = /Loading search providers|正在加载搜索服务商/.test(dialog.innerText || '');
+  return { ready: !loading, reason: loading ? 'providers-loading' : null, bodyLength };
+})()""".replace("__DIALOG__", _DIALOG_JS)
 
 # The provider menu is the first full-width select trigger in the dialog.
 _OPEN_MENU_JS = """(() => {
   const bodyLength = (document.body?.innerText || '').length;
-  const dialog = Array.from(document.querySelectorAll('div.fixed.inset-0')).find((el) =>
-    Array.from(el.querySelectorAll('button')).some((btn) => /^(Validate|验证)$/.test((btn.textContent || '').trim())),
-  );
+  __DIALOG__
   const trigger = dialog ? dialog.querySelector('button.w-full.justify-between') : null;
   if (!trigger) return { ready: false, reason: 'no-provider-trigger', bodyLength };
   trigger.click();
   return { ready: true, bodyLength };
-})()"""
+})()""".replace("__DIALOG__", _DIALOG_JS)
 
-_MANIFEST_OPTION_JS = """(() => {
+# Picks the provider that only the server's list carries, and returns every option the menu offered.
+_PICK_MANIFEST_ONLY_JS = """(() => {
   const bodyLength = (document.body?.innerText || '').length;
   const options = Array.from(document.querySelectorAll('div.absolute.z-50 button'));
-  const manifestOnly = options.filter((btn) => /Volcengine Doubao|火山引擎 · 豆包搜索/.test(btn.textContent || ''));
-  return {
-    ready: manifestOnly.length === 1,
-    options: options.map((btn) => (btn.textContent || '').trim()),
-    bodyLength,
-  };
+  const names = options.map((btn) => (btn.textContent || '').trim());
+  const target = options.filter((btn) => /Volcengine Doubao|火山引擎 · 豆包搜索/.test(btn.textContent || ''));
+  if (target.length !== 1 || target[0].disabled) {
+    return { ready: false, reason: 'no-pickable-manifest-only-option', options: names, bodyLength };
+  }
+  target[0].click();
+  return { ready: true, options: names, bodyLength };
 })()"""
+
+# The key field and the two actions of the picked provider; ``__TYPE__`` types a key the way a user would (the native
+# setter plus an input event, which is what React listens to) and ``__READY__`` is the condition the probe waits for.
+_KEY_FORM_JS = """(() => {
+  const bodyLength = (document.body?.innerText || '').length;
+  __DIALOG__
+  const key = dialog ? dialog.querySelector('input[type="password"]') : null;
+  const validate = find(/^(Validate|验证)$/);
+  const save = find(/^(Save|保存)$/);
+  if (!key || !validate || !save) return { ready: false, reason: 'key-field-or-buttons-missing', bodyLength };
+  __TYPE__
+  return { ready: __READY__, keyTyped: key.value !== '', validateDisabled: validate.disabled, saveDisabled: save.disabled, bodyLength };
+})()""".replace("__DIALOG__", _DIALOG_JS)
+_KEY_FORM_SHOWN_JS = _KEY_FORM_JS.replace("__TYPE__", "").replace("__READY__", "true")
+_TYPE_KEY_JS = _KEY_FORM_JS.replace(
+    "__TYPE__",
+    """Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(key, 'e2e-placeholder-key');
+  key.dispatchEvent(new Event('input', { bubbles: true }));""",
+).replace("__READY__", "true")
+_ACTIONS_UNLOCKED_JS = _KEY_FORM_JS.replace("__TYPE__", "").replace(
+    "__READY__", "key.value !== '' && !validate.disabled && !save.disabled"
+)
 
 
 def _stored_config(api_url: str, config_id: str) -> dict[str, object] | None:
@@ -258,7 +261,7 @@ def test_search_card_enables_a_refused_key_without_a_stray_zero() -> None:
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 def test_search_dialog_offers_the_real_provider_list_and_unlocks_its_actions() -> None:
-    """The Add dialog reads the server's provider list, offers a provider only that list has, and unlocks Validate and Save."""
+    """The Add dialog reads the server's provider list, lets a provider only that list has be picked, and unlocks its actions."""
     api_url = get_e2e_api_url()
     prepare_e2e_ui_session(api_url)
     backup = fetch_config_value("searchServices", api_url=api_url)
@@ -272,19 +275,21 @@ def test_search_dialog_offers_the_real_provider_list_and_unlocks_its_actions() -
 
             # D1: the dialog opens and leaves its loading line behind.
             _probe(client, page, _CLICK_ADD_JS)
-            dialog = _probe(client, page, _DIALOG_JS)
-            detail = json.dumps(dialog, ensure_ascii=False)
+            _probe(client, page, _DIALOG_LOADED_JS)
 
-            # D3: a provider that needs a key keeps Save locked until it has one; then both actions unlock.
-            if dialog.get("hasKeyField") is True:
-                before = dialog.get("before")
-                assert isinstance(before, dict) and before.get("saveDisabled") is True, f"Save must wait for the key: {detail}"
-            assert dialog.get("validateDisabled") is False and dialog.get("saveDisabled") is False, detail
-
-            # D2: the menu lists a provider that only the server's list carries (``_probe`` returns once exactly one is there).
+            # D2: the menu lists a provider that only the server's list carries, and picking it works.
             _probe(client, page, _OPEN_MENU_JS)
-            menu = _probe(client, page, _MANIFEST_OPTION_JS)
-            options = menu.get("options")
-            assert isinstance(options, list) and len(options) >= 5, json.dumps(menu, ensure_ascii=False)
+            picked = _probe(client, page, _PICK_MANIFEST_ONLY_JS)
+            options = picked.get("options")
+            assert isinstance(options, list) and len(options) >= 5, json.dumps(picked, ensure_ascii=False)
+
+            # D3: the picked provider needs a key, so both actions wait for it. (``_probe`` returns only once they are unlocked,
+            # so a form that never unlocks surfaces as a timeout carrying the last state.)
+            locked = _probe(client, page, _KEY_FORM_SHOWN_JS)
+            detail = json.dumps(locked, ensure_ascii=False)
+            assert locked.get("keyTyped") is False, detail
+            assert locked.get("validateDisabled") is True and locked.get("saveDisabled") is True, detail
+            _probe(client, page, _TYPE_KEY_JS)
+            _probe(client, page, _ACTIONS_UNLOCKED_JS)
     finally:
         put_config_value("searchServices", backup or _EMPTY_SETTING, api_url=api_url)

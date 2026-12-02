@@ -5,7 +5,8 @@
 - app.services.locked_use.unattended._cu_session_active（POS: CU 会话活跃判定）
 
 [OUTPUT]
-- 环境开关解析、状态读取降级、pending 写入边界与原子替换、状态载荷映射、CU 会话活跃判定
+- 环境开关与 runtime 文件开关解析（各种写法；路径已注入却读不出或无可用值按未授权、不回落 env）
+- 状态读取降级（缺失、损坏、非 JSON 对象）、pending 写入边界与原子替换、状态载荷映射、CU 会话活跃判定
 - 壳存活判定（缺失/非法 PID fail-closed、僵尸/退出/无权限/PID 被晚于本进程的进程复用按失联）与其折入有效帷幕态
   （壳失联时 active=False 而租约位原样保留，载荷如实）
 

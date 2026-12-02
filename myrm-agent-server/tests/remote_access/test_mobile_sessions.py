@@ -1,4 +1,17 @@
-"""Mobile hub pairing enforcement tests."""
+"""手机 hub 会话列表端点单测 — 配对门禁、载荷装配与帷幕状态块。
+
+[INPUT]
+- app.api.remote_access.router.mobile_sessions（POS: 手机 hub 会话列表路由）
+- app.services.locked_use.curtain_bridge.SHELL_PID_ENV（POS: 壳存活判定的跨进程契约名）
+
+[OUTPUT]
+- 远程暴露下的配对令牌门禁、本机可信区免配对、最近会话与 agent 名称装配
+- 帷幕状态块：无桥时不可用、读真实状态文件、壳失联时不再声称受保护、
+  状态文件是合法 JSON 却不是对象时 hub 照常返回 200 且帷幕不可用
+
+[POS]
+路由层行为回归：真实路由函数 + 真实状态文件，会话与 agent 名称装配用替身。
+"""
 
 from __future__ import annotations
 
