@@ -18,6 +18,7 @@ from .common import (
     _FALLBACK_ZH,
     _INTERRUPT_TTL_S,
     _SPEECH_INTERRUPTED_NOTE,
+    _SPOKEN_MIN_CHARS,
     _WORKING_HINT_EN,
     _WORKING_HINT_ZH,
     logger,
@@ -26,10 +27,15 @@ from .common import (
 from .host import VoiceBridgeHost
 
 
+def _has_speakable_text(text: str) -> bool:
+    """Whether ``text`` holds a letter, a digit or a CJK character; punctuation and symbols alone make no sound."""
+    return any(char.isalnum() for char in text)
+
+
 class TtsMixin(VoiceBridgeHost):
     async def _stream_tts_segment(self, text: str, turn_id: str) -> None:
-        """Stream a single TTS segment to the client."""
-        if self._tts_cancel_event.is_set() or self._current_turn != turn_id:
+        """Stream a single TTS segment to the client; a fragment with no word in it is not sent."""
+        if not _has_speakable_text(text) or self._tts_cancel_event.is_set() or self._current_turn != turn_id:
             return
 
         from app.channels.voice.tts import synthesize_stream
@@ -38,7 +44,7 @@ class TtsMixin(VoiceBridgeHost):
             from fastapi import WebSocketDisconnect
 
             await self._send_json({"type": "tts_start"})
-            async for chunk in synthesize_stream(text, self._voice_config):
+            async for chunk in synthesize_stream(text, self._voice_config, min_chars=_SPOKEN_MIN_CHARS):
                 if self._tts_cancel_event.is_set() or self._current_turn != turn_id:
                     break
                 try:

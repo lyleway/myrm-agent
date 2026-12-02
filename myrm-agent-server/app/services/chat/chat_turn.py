@@ -88,11 +88,14 @@ class _ChatTurnMixin(_ChatServiceBase):
         return await branch_has_plan(chat_id)
 
     @staticmethod
-    async def _sync_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool) -> None:
-        """Align physical workspace todos.json with folded active branch state after mutations."""
+    async def _sync_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool, holds_chat: bool = False) -> None:
+        """Align physical workspace todos.json with folded active branch state after mutations.
+
+        A turn running in the chat keeps its list: only a rewind, which holds the chat itself, passes ``holds_chat``.
+        """
         from app.services.chat.chat_todo_sync import sync_workspace_todos_for_active_branch
 
-        await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=had_branch_plan)
+        await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=had_branch_plan, caller_holds_chat=holds_chat)
 
     @staticmethod
     async def _sync_usage_after_mutation(chat_id: str) -> None:
@@ -322,7 +325,7 @@ class _ChatTurnMixin(_ChatServiceBase):
 
         await _ChatTurnMixin._invalidate_checkpoint_after_mutation(chat_id)
         await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
+        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan, holds_chat=True)
         goal_paused = await pause_active_goal_for_rewind(chat_id)
 
         if not revert_files:
