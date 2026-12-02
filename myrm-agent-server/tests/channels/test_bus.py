@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -102,6 +103,24 @@ class TestMessageBusEditMessage:
         bus = MessageBus()
         result = await bus.edit_channel_message("unknown", "chat1", "msg1", "content")
         assert result is False
+
+    @pytest.mark.parametrize(("returned_id", "applied"), [("msg1", True), (None, False)])
+    @pytest.mark.asyncio
+    async def test_hosted_channel_edit_is_applied_only_when_the_control_plane_returns_the_message_id(
+        self, returned_id: str | None, applied: bool
+    ) -> None:
+        bus = MessageBus()
+        send = AsyncMock(return_value=returned_id)
+        with (
+            patch("app.services.channels.cp_egress_client.should_route_via_control_plane", return_value=True),
+            patch("app.services.channels.cp_egress_client.send_via_control_plane", send),
+        ):
+            result = await bus.edit_channel_message("feishu", "chat1", "msg1", "new content")
+
+        assert result is applied
+        send.assert_awaited_once_with(
+            channel="feishu", chat_id="chat1", content="new content", tenant_id="", update_message_id="msg1"
+        )
 
 
 class TestMessageBusInbound:
