@@ -1,5 +1,5 @@
-"""A real Gemini or Qwen, driven over ACP, is given the earlier messages of a chat when its session starts over, and nothing
-when it continues.
+"""A real Gemini, Qwen or OpenCode, driven over ACP, is given the earlier messages of a chat when its session starts over,
+and nothing when it continues.
 
 The model is scripted (``FakeGeminiApi``, ``FakeOpenAiChatApi``) and keeps every request it gets, so what the tests read is
 what the agent sent the model for the text the host put in ``session/prompt``. Run with ``-m integration``. An agent that
@@ -18,11 +18,11 @@ from myrm_agent_harness.toolkits.acp.types import ContinuityStatus, RuntimeEvent
 from tests.toolkits.acp._fake_model_apis import ScriptedModelApi
 
 from ._fakes import MemorySessionStore, continuity_notices, run_turn
-from ._real_agents import SCRIPTED_AGENTS, scripted_pool
+from ._real_agents import OPENCODE, SCRIPTED_AGENTS, scripted_agent, scripted_pool
 
 pytestmark = pytest.mark.integration
 
-_AGENT_NAMES = sorted(SCRIPTED_AGENTS)
+_AGENT_NAMES = [*sorted(SCRIPTED_AGENTS), OPENCODE]
 _EARLIER = (BriefTurn("user", "my secret fruit is plum"), BriefTurn("assistant", "Noted, plum it is."))
 _PROMPT = "which fruit did I name?"
 _SECOND_WORDS = "and the colour?"
@@ -80,7 +80,7 @@ async def test_a_new_session_is_given_the_earlier_messages_in_front_of_the_promp
     agent: str, workspace: Path, tmp_path: Path
 ) -> None:
     earlier = _Earlier()
-    async with SCRIPTED_AGENTS[agent].api(final_text="plum") as api:
+    async with scripted_agent(agent).api(final_text="plum") as api:
         pool = scripted_pool(agent, api, _home(tmp_path, "home"), session_store=MemorySessionStore())
         try:
             _, events = await run_turn(pool, [], workspace=workspace, prompt=_PROMPT, agent=agent, history=earlier)
@@ -100,7 +100,7 @@ async def test_a_session_that_continues_is_given_nothing_and_the_provider_is_not
     agent: str, workspace: Path, tmp_path: Path
 ) -> None:
     earlier = _Earlier()
-    async with SCRIPTED_AGENTS[agent].api(final_text="plum") as api:
+    async with scripted_agent(agent).api(final_text="plum") as api:
         pool = scripted_pool(agent, api, _home(tmp_path, "home"), session_store=MemorySessionStore())
         try:
             await run_turn(pool, [], workspace=workspace, prompt=_PROMPT, agent=agent, history=earlier)
@@ -126,7 +126,7 @@ async def test_a_conversation_the_agent_no_longer_has_starts_over_with_the_earli
 ) -> None:
     earlier = _Earlier()
     store = MemorySessionStore()
-    async with SCRIPTED_AGENTS[agent].api(final_text="plum") as api:
+    async with scripted_agent(agent).api(final_text="plum") as api:
         first = scripted_pool(agent, api, _home(tmp_path, "home"), session_store=store)
         try:
             await run_turn(first, [], workspace=workspace, prompt="remember this", agent=agent)
