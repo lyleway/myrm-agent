@@ -90,6 +90,49 @@ async def test_set_reminder_execution_relative_minutes() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("schedule_time", "expected_utc"),
+    [
+        ("2031-03-14T09:45:00Z", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
+        ("2031-03-14T09:45:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
+        ("2031-03-14T17:45:00+08:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
+        ("2031-03-13T22:45:00-11:00", datetime(2031, 3, 14, 9, 45, tzinfo=timezone.utc)),
+    ],
+    ids=["z-suffix", "naive-is-utc", "positive-offset", "negative-offset"],
+)
+async def test_set_reminder_absolute_time_is_reported_as_the_utc_instant(schedule_time: str, expected_utc: datetime) -> None:
+    """The confirmation the voice model reads back names the instant that was scheduled, whatever offset it was given."""
+    set_reminder_handler = BACKGROUND_TOOL_HANDLERS["set_reminder"]
+    mock_job = CronJob(
+        id="cron-reminder-456",
+        name="Voice Reminder: submit the report",
+        job_type=JobType.REMINDER,
+        schedule=Schedule(kind=ScheduleKind.ONCE, run_at=expected_utc),
+        prompt="submit the report",
+    )
+    mock_mgr = AsyncMock()
+    mock_mgr.create_job.return_value = mock_job
+
+    with patch("app.core.cron.adapters.setup.get_cron_manager", return_value=mock_mgr):
+        resp = await set_reminder_handler(
+            RealtimeToolExecRequest(
+                tool_name="set_reminder",
+                arguments={"content": "submit the report", "schedule_time": schedule_time},
+                chat_id="chat-test-voice-1",
+            )
+        )
+
+    assert resp.error is None
+    assert resp.result is not None
+    data = json.loads(resp.result)
+    assert data["scheduled_at"] == expected_utc.isoformat()
+    assert data["message"] == "Reminder set for 2031-03-14 09:45:00 UTC"
+    scheduled = mock_mgr.create_job.call_args.kwargs["schedule"].run_at
+    assert scheduled == expected_utc
+    assert scheduled.utcoffset() == timedelta(0)
+
+
+@pytest.mark.asyncio
 async def test_cancel_and_list_reminders() -> None:
     """cancel_reminder removes the job from a real manager; a mocked manager cannot catch swapped arguments."""
     cancel_handler = BACKGROUND_TOOL_HANDLERS["cancel_reminder"]
