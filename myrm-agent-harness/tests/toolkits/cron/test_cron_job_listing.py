@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from unittest.mock import patch
 
 import pytest
+from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.toolkits.cron import job_listing
 from myrm_agent_harness.toolkits.cron.cron_agent_tools import create_cron_tools
@@ -183,20 +184,61 @@ class TestJobList:
         assert text.count("] task-") == LIST_LIMIT
         assert f"] task-{LIST_LIMIT} " not in text
 
+    def test_a_cut_list_states_how_many_tasks_there_are(self) -> None:
+        text = format_job_list([_job(id=f"job-{i}", name=f"task-{i}") for i in range(LIST_LIMIT + 1)], total=250)
 
-@pytest.mark.asyncio
-async def test_list_action_reads_at_most_one_task_past_the_limit() -> None:
-    # One past the limit tells a list that fits exactly from one that was cut, and keeps the read bounded.
-    store = InMemoryCronStore()
+        assert text.startswith(f"Showing the newest {LIST_LIMIT} of 250 tasks;")
+        assert text.count("] task-") == LIST_LIMIT
+
+    def test_a_total_the_cut_contradicts_is_left_out(self) -> None:
+        # A task deleted between the read and the count must not turn the notice into "newest 100 of 100".
+        text = format_job_list([_job(id=f"job-{i}", name=f"task-{i}") for i in range(LIST_LIMIT + 1)], total=LIST_LIMIT)
+
+        assert text.startswith(f"Showing the newest {LIST_LIMIT} tasks;")
+
+
+def _list_tool(store: InMemoryCronStore) -> BaseTool:
     manager = CronManager(
         store,
         CronScheduler(store=store, runners={}, delivery=_NoDelivery(), config=CronConfig()),
         shell_enabled=True,
     )
-    tool = create_cron_tools(manager, current_model="test-model")[0]
+    return create_cron_tools(manager, current_model="test-model")[0]
+
+
+@pytest.mark.asyncio
+async def test_list_action_reads_at_most_one_task_past_the_limit() -> None:
+    # One past the limit tells a list that fits exactly from one that was cut, and keeps the read bounded.
+    store = InMemoryCronStore()
 
     with patch.object(store, "list_jobs", wraps=store.list_jobs) as listed:
-        await tool.ainvoke({"action": "list", "name_filter": "sync"})
+        await _list_tool(store).ainvoke({"action": "list", "name_filter": "sync"})
 
     assert listed.await_args is not None
     assert listed.await_args.kwargs["limit"] == LIST_LIMIT + 1
+
+
+@pytest.mark.asyncio
+async def test_a_cut_list_counts_the_tasks_its_name_filter_matches() -> None:
+    store = InMemoryCronStore()
+    for i in range(LIST_LIMIT + 5):
+        await store.save_job(_job(id=f"sync-{i}", name=f"sync-{i}"))
+    await store.save_job(_job(id="other", name="backup"))
+    await store.save_job(_job(id="internal", name="__sync-internal"))
+
+    text = await _list_tool(store).ainvoke({"action": "list", "name_filter": " sync "})
+
+    assert text.startswith(f"Showing the newest {LIST_LIMIT} of {LIST_LIMIT + 5} tasks;")
+
+
+@pytest.mark.asyncio
+async def test_a_list_that_fits_asks_for_no_count() -> None:
+    store = InMemoryCronStore()
+    for i in range(LIST_LIMIT):
+        await store.save_job(_job(id=f"job-{i}", name=f"task-{i}"))
+
+    with patch.object(store, "count_jobs", wraps=store.count_jobs) as counted:
+        text = await _list_tool(store).ainvoke({"action": "list"})
+
+    assert text.startswith(f"{LIST_LIMIT} task(s):")
+    counted.assert_not_awaited()
