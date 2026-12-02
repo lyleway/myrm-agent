@@ -236,13 +236,48 @@ describe('remoteFetchNow', () => {
   });
 });
 
+/** A page opened from this address, as the browser reports it. */
+function openedFrom(origin: string): void {
+  const url = new URL(origin);
+  vi.stubGlobal('window', { location: { protocol: url.protocol, hostname: url.hostname, origin: url.origin } });
+}
+
 describe('buildMobileHubUrl', () => {
   it('prefers the tunnel, then the ingress, then the origin of this page', () => {
+    openedFrom('http://192.168.1.8:3000');
+
     expect(buildMobileHubUrl('/mobile', 'https://tunnel.example', 'https://ingress.example')).toBe(
       'https://tunnel.example/mobile',
     );
     expect(buildMobileHubUrl('/mobile', '', 'https://ingress.example')).toBe('https://ingress.example/mobile');
-    expect(buildMobileHubUrl('/mobile', '', '')).toBe(`${window.location.origin}/mobile`);
+    expect(buildMobileHubUrl('/mobile', '', '')).toBe('http://192.168.1.8:3000/mobile');
+  });
+
+  it('uses the address of this page when a phone can open it too', () => {
+    openedFrom('https://desktop.example.com');
+
+    expect(buildMobileHubUrl('/mobile', '', '')).toBe('https://desktop.example.com/mobile');
+  });
+
+  it.each([
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://127.3.4.5:3000',
+    'http://[::1]:3000',
+    'http://0.0.0.0:3000',
+    'http://desktop.localhost:3000',
+    'tauri://localhost',
+  ])('gives no link on %s: only this machine can open that address', (origin) => {
+    openedFrom(origin);
+
+    expect(buildMobileHubUrl('/mobile#e2ee=KEY&pair=tok', '', '')).toBeNull();
+  });
+
+  it('still uses the tunnel or the ingress on a page only this machine can open', () => {
+    openedFrom('http://localhost:3000');
+
+    expect(buildMobileHubUrl('/mobile', 'https://tunnel.example', '')).toBe('https://tunnel.example/mobile');
+    expect(buildMobileHubUrl('/mobile', '', 'https://ingress.example')).toBe('https://ingress.example/mobile');
   });
 
   it('joins base and path with exactly one slash', () => {
@@ -250,10 +285,10 @@ describe('buildMobileHubUrl', () => {
     expect(buildMobileHubUrl('/mobile/hub', 'https://tunnel.example', '')).toBe('https://tunnel.example/mobile/hub');
   });
 
-  it('returns the path as given when there is no base to put it on', () => {
+  it('gives no link when there is no page address to put the path on', () => {
     vi.stubGlobal('window', undefined);
 
-    expect(buildMobileHubUrl('mobile', '', '')).toBe('mobile');
+    expect(buildMobileHubUrl('mobile', '', '')).toBeNull();
   });
 
   it('keeps the fragment of the issued path: it carries the desktop key and the pairing token', () => {

@@ -7,7 +7,7 @@
  * - @/services/system::systemService (POS: Ingress URL lookup and ingress health probe)
  * - @/services/webui-auth::fetchWebuiProtection (POS: Live WebUI password-protection state from the server)
  * - @/lib/deploy-mode::getDocsUrl, isTauriRuntime (POS: Runtime detection and docs URL helper)
- * - @/lib/mobileRemote::buildMobileHubUrl (POS: Absolute Mobile Hub link for an issued path)
+ * - @/lib/mobileRemote::buildMobileHubUrl (POS: Absolute Mobile Hub link for an issued path on an address a phone can reach, or none)
  * - @/lib/urlFragment::fragmentParamOf (POS: The desktop key the issued link carries in its fragment)
  * - @/lib/e2ee/protocol::E2EE_ALGORITHM, @/lib/e2ee/fingerprint::computeE2EEFingerprintFromB64 (POS: E2EE details)
  * - @/lib/utils/urlUtils::isValidPublicIngressBaseUrl (POS: HTTPS-only check for the ingress address)
@@ -58,6 +58,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   const [tunnelStatus, setTunnelStatus] = useState<TunnelStatus | null>(null);
   const [tunnelBusy, setTunnelBusy] = useState(false);
   const [mobileHubUrl, setMobileHubUrl] = useState('');
+  const [noPhoneAddress, setNoPhoneAddress] = useState(false);
   const localeIsZh = locale.startsWith('zh');
   const passwordProtectionEnabled = isTauriRuntime() ? requirePassword : (serverRequirePassword ?? requirePassword);
   const docsTunnelUrl = getDocsUrl('/guides/tunnel', locale);
@@ -144,9 +145,10 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     }
   };
 
-  // The desktop knows which address a phone can reach (relay, tunnel or ingress) and answers with the whole link;
-  // without one the link is built on the address this page was opened from.
-  const issueHubUrl = useCallback(async (): Promise<string> => {
+  // The desktop knows which address a phone can reach (relay, tunnel, ingress or its own address on the same
+  // Wi-Fi) and answers with the whole link; without one the link is built on the address this page was opened
+  // from, unless only this machine can open that. No link is better than one a phone cannot open.
+  const issueHubUrl = useCallback(async (): Promise<string | null> => {
     const issued = await remoteAccessService.createPairingToken();
     return (
       issued.mobileUrl ||
@@ -157,7 +159,11 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
   const handleShareMobileLink = async () => {
     try {
       const hubUrl = await issueHubUrl();
-      setMobileHubUrl(hubUrl);
+      setNoPhoneAddress(!hubUrl);
+      setMobileHubUrl(hubUrl ?? '');
+      if (!hubUrl) {
+        return;
+      }
       writeToClipboard(hubUrl);
       toast.success(t('access.tunnel.shareCopied'));
     } catch {
@@ -172,7 +178,7 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
     let cancelled = false;
     issueHubUrl()
       .then((hubUrl) => {
-        if (!cancelled) {
+        if (!cancelled && hubUrl) {
           setMobileHubUrl(hubUrl);
         }
       })
@@ -237,6 +243,11 @@ export const PublicIngressCard = memo<PublicIngressCardProps>(({ webuiPort, requ
             {t('access.tunnel.shareMobile')}
           </button>
         </div>
+        {noPhoneAddress ? (
+          <p className="text-xs text-amber-700 dark:text-amber-500/90 leading-relaxed">
+            {t('access.tunnel.noPhoneAddress')}
+          </p>
+        ) : null}
         {tunnelStatus?.publicUrl ? (
           <div className="space-y-2">
             <p className="text-xs text-emerald-700 dark:text-emerald-400 break-all">{tunnelStatus.publicUrl}</p>

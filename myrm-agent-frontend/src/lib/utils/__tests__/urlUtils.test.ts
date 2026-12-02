@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isLoopbackHost,
   isUrl,
   isValidExternalUrl,
   isValidPublicIngressBaseUrl,
@@ -44,6 +45,40 @@ describe('isUrl', () => {
   );
 });
 
+describe('isLoopbackHost', () => {
+  it.each([
+    'localhost',
+    'LOCALHOST',
+    ' localhost ',
+    'desktop.localhost',
+    '127.0.0.1',
+    '127.255.255.255',
+    '::1',
+    '[::1]',
+    '0.0.0.0',
+  ])('is true for %j, which only this machine can open', (host) => {
+    expect(isLoopbackHost(host)).toBe(true);
+  });
+
+  it.each([
+    '192.168.1.8',
+    '10.0.0.1',
+    '126.0.0.1',
+    '128.0.0.1',
+    '127.0.0.256',
+    '127.0.0',
+    '127.0.0.1.5',
+    '127.a.b.c',
+    'example.com',
+    'localhost.example.com',
+    'notlocalhost',
+    '2001:db8::1',
+    '',
+  ])('is false for %j', (host) => {
+    expect(isLoopbackHost(host)).toBe(false);
+  });
+});
+
 describe('isValidExternalUrl', () => {
   it('should accept standard http and https URLs', () => {
     expect(isValidExternalUrl('https://example.com')).toBe(true);
@@ -77,9 +112,7 @@ describe('isValidExternalUrl', () => {
 
 describe('publicIngressUrl', () => {
   it('normalize trims and strips trailing slashes', () => {
-    expect(normalizePublicIngressBaseUrl('  https://a.example.com/  ')).toBe(
-      'https://a.example.com'
-    );
+    expect(normalizePublicIngressBaseUrl('  https://a.example.com/  ')).toBe('https://a.example.com');
     expect(normalizePublicIngressBaseUrl('')).toBe('');
   });
 
