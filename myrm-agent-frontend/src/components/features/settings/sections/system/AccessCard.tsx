@@ -42,7 +42,9 @@ export const AccessCard = memo<{
   const t = useTranslations('settings.system');
   const [copied, setCopied] = useState<string | null>(null);
   // The server names the address: it is the one that also builds the pairing links and the startup banner.
-  const [lanUrl, setLanUrl] = useState('');
+  // `null` until the lookup has answered; `''` once it has answered without an address (no Wi-Fi or cable, or a
+  // failed request), so the card never waits on an answer that will not come.
+  const [lanUrl, setLanUrl] = useState<string | null>(null);
 
   const accessEnabled = config.enableWebUIMode || (!isTauriRuntime() && isLocalMode());
   const webuiPort = resolveWebuiPort(config);
@@ -55,11 +57,15 @@ export const AccessCard = memo<{
       return;
     }
     let cancelled = false;
-    void systemService.getLocalNetwork(webuiPort).then((data) => {
-      if (!cancelled && data.url) {
-        setLanUrl(data.url);
-      }
-    });
+    void systemService
+      .getLocalNetwork(webuiPort)
+      .then((data) => data.url)
+      .catch(() => '')
+      .then((url) => {
+        if (!cancelled) {
+          setLanUrl(url);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -196,7 +202,9 @@ export const AccessCard = memo<{
               )}
             </>
           ) : (
-            <p className="text-xs text-muted-foreground">{t('access.fetchingIP')}</p>
+            <p className="text-xs text-muted-foreground">
+              {lanUrl === null ? t('access.fetchingIP') : t('access.lan.noAddress')}
+            </p>
           )}
         </div>
       )}

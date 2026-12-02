@@ -59,8 +59,8 @@ class TestPromptTokenBudgetGate:
         so the budget compares the host-independent description total and the hint is checked
         against its own allowance.
 
-        Scope is description + wrapper only — tool parameter schemas are tracked separately in
-        DEFAULT_AGENT_TOKEN_INVENTORY.md §六.
+        Scope is description + wrapper only; the parameter schemas are capped on the wire basis by
+        ``test_tool_wire_budget_gate.py``.
         """
         from myrm_agent_harness.agent.meta_tools.bash._tool.helpers import get_os_hint
         from myrm_agent_harness.agent.meta_tools.bash.bash_code_execute_tool import (
