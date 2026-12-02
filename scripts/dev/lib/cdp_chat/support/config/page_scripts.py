@@ -111,13 +111,13 @@ PUT_E2E_CLEAR_SEARCH_CONFIG_JS = """(async () => {
   }
 })()""".replace("__DROP_OFFLINE_QUEUES__", _DROP_OFFLINE_QUEUES_JS)
 
+# The security pins write only the API the page is bound to (``window.__MYRM_E2E_API_BASE__``); a page with no binding
+# yet falls back to the shared API. Any other API is cross-origin for the page, and the shared API's CORS list holds only
+# the shared UI's origin, so a PRIVATE page's PUT there always ends in "Failed to fetch". ``api_pins`` writes the shared
+# backend over HTTP.
 PUT_E2E_YOLO_CONFIG_JS = """(async () => {
   const privateApi = String(window.__MYRM_E2E_API_BASE__ || '').replace(/\\/+$/, '');
-  const sharedApi = '__SHARED_API_BASE__';
-  const targets = [...new Set([privateApi, sharedApi].filter(Boolean))];
-  if (targets.length === 0) {
-    return { ok: false, err: 'no-api-base' };
-  }
+  const targets = [privateApi || '__SHARED_API_BASE__'];
   try {
     __DROP_OFFLINE_QUEUES__
     const nowSec = Math.floor(Date.now() / 1000);
@@ -186,11 +186,7 @@ PUT_E2E_YOLO_CONFIG_JS = """(async () => {
 
 PUT_E2E_HITL_CONFIG_JS = """(async () => {
   const privateApi = String(window.__MYRM_E2E_API_BASE__ || '').replace(/\\/+$/, '');
-  const sharedApi = '__SHARED_API_BASE__';
-  const targets = [...new Set([privateApi, sharedApi].filter(Boolean))];
-  if (targets.length === 0) {
-    return { ok: false, err: 'no-api-base' };
-  }
+  const targets = [privateApi || '__SHARED_API_BASE__'];
   try {
     __DROP_OFFLINE_QUEUES__
     const value = {
