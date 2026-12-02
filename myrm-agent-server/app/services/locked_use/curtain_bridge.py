@@ -12,7 +12,7 @@
 
 [POS]
 server 无人值守编排与 Tauri 帷幕状态机的唯一共享通道。
-读侧（watcher/goal 截图）容忍文件缺失（非桌面端部署零此文件）；
+读侧（watcher/goal 截图）容忍文件缺失、损坏或不是 JSON 对象（一律按 None，非桌面端部署零此文件）；
 写侧仅 pendingAutoUnlock 租约位（active/autoEngaged/lastPhysicalInputMs
 归 Tauri 所有，server 绝不覆写）。该位是**电平**而非脉冲：服务端持有
 代解锁租约期间保持置位（桌面壳据此维持帷幕遮蔽），仅在确认回锁后清除。

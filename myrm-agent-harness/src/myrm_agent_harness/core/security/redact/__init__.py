@@ -3,12 +3,12 @@
 Aggregates the redaction engine (``engine.py``), the command-line entry
 (``command_line.py``) and shared masking helpers (``masking.py``) behind
 ``core.security.redact``, exposing a stable public import surface:
-``redact_sensitive_text``, ``redact_command_line``, ``command_preview``, ``redact_for_llm``,
+``redact_sensitive_text``, ``redact_closed_text``, ``redact_command_line``, ``command_preview``, ``redact_for_llm``,
 ``redact_for_display``, ``redact_field_text``, ``is_secret_field_name``, ``redact_nested``, ``RedactingFormatter``,
 ``set_redact_enabled``, ``close_open_key``, plus the internal symbols re-exported by the ``agent.security.redact`` facade.
 
 [INPUT]
-- engine::redact_sensitive_text, engine::redact_for_llm, engine::redact_for_display, engine::redact_field_text, engine::RedactingFormatter and the other public and internal symbols (POS: redaction pipeline and public API of the redactor)
+- engine::redact_sensitive_text, engine::redact_closed_text, engine::redact_for_llm, engine::redact_for_display, engine::redact_field_text, engine::RedactingFormatter and the other public and internal symbols (POS: redaction pipeline and public API of the redactor)
 - bounded_replace::_replace_pattern_bounded (POS: Bounded regex replacement, the ReDoS guard of every redaction pass)
 - command_line::redact_command_line, command_line::command_preview (POS: Entry of the commands the audit log and the background-job registry keep, and the preview of the commands a log line quotes)
 - file_view::redact_file_text, file_view::redact_extracted_text (POS: per-file redaction by file type, shared by the tools that show a file's text)
@@ -18,7 +18,7 @@ Aggregates the redaction engine (``engine.py``), the command-line entry
 - structured_fields::is_secret_field_name (POS: The one key policy: whether a field name is a credential, whatever the spelling)
 
 [OUTPUT]
-- redact_sensitive_text / redact_command_line / command_preview / redact_file_text / redact_extracted_text / redact_for_llm / redact_for_display / redact_field_text / is_secret_field_name / redact_nested / close_open_key / escape_invisible_unicode / RedactingFormatter / set_redact_enabled — public API
+- redact_sensitive_text / redact_closed_text / redact_command_line / command_preview / redact_file_text / redact_extracted_text / redact_for_llm / redact_for_display / redact_field_text / is_secret_field_name / redact_nested / close_open_key / escape_invisible_unicode / RedactingFormatter / set_redact_enabled — public API
 - _mask_token / _redact_pem_block / _replace_pattern_bounded — internal helpers
 
 [POS]
@@ -30,6 +30,7 @@ from .command_line import command_preview, redact_command_line
 from .engine import (
     RedactingFormatter,
     escape_invisible_unicode,
+    redact_closed_text,
     redact_field_text,
     redact_for_display,
     redact_for_llm,
@@ -51,6 +52,7 @@ __all__ = [
     "command_preview",
     "escape_invisible_unicode",
     "is_secret_field_name",
+    "redact_closed_text",
     "redact_command_line",
     "redact_extracted_text",
     "redact_field_text",

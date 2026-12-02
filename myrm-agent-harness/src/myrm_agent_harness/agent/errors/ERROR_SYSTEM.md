@@ -188,7 +188,7 @@ WebSearchError
 
 **文件**：`agent/middlewares/tooling/_tool_helpers/helpers.py`（`format_tool_error`，由 `tool_executor.py` 的 `execute_with_retry` 与拦截器 `_tool_execution_lifecycle.py` 的 `handle_execution_error` 捕获异常后调用）
 
-`format_tool_error()` 函数处理三种情况（按优先级），输出统一经 `redact_sensitive_text` + `sanitize` 脱敏：
+`format_tool_error()` 函数处理三种情况（按优先级），输出统一经 `redact_sensitive_text` + `sanitize` 脱敏；异常文本与 `user_hint` 在拼接前各自经 `redact_closed_text` 收口，停在私钥里的文本不会让整段脱敏把后面的内容一并遮掉：
 
 1. **异常实现了 `format_for_llm()`** → 调用获取结构化输出（ToolError、BrowserError、WebSearchError 等）
 2. **异常有 `user_hint` 属性** → 拼接到错误消息后（兼容 fallback）

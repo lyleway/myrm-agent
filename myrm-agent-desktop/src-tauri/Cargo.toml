@@ -19,7 +19,6 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full", "process", "sync"] }
 reqwest = { version = "0.11", features = ["json"] }
-local-ip-address = "0.6"
 # CLI Agent 支持
 async-trait = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }

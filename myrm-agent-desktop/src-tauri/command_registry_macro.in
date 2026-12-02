@@ -14,7 +14,6 @@ macro_rules! tauri_command_registry {
             ("reset_system_config", crate::commands::config::reset_system_config),
             ("get_current_mode", crate::commands::config::get_current_mode),
             ("restart_app", crate::commands::config::restart_app),
-            ("get_local_ip", crate::commands::config::get_local_ip),
             ("get_setup_token", crate::runtime::setup_token::get_setup_token),
             ("update_global_shortcut", crate::commands::global_shortcut::update_global_shortcut),
             ("start_backend", crate::runtime::python_backend::start_backend),

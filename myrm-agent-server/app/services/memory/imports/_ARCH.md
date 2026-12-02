@@ -32,7 +32,7 @@
 | `import_trae.py` | 辅助 | TRAE 竞品导入解析器。解析 TRAE project/user rules 与 settings，映射到 procedural 与 profile 记忆分桶（Memory Center 手动导入层） | ✅ |
 | `import_windsurf.py` | 辅助 | Windsurf 竞品导入解析器。解析 Windsurf cascade memories 与 settings，映射到 semantic 与 profile 记忆分桶（Memory Center 手动导入层） | ✅ |
 | `readiness.py` | 核心 | 导入后运行就绪合同聚合（provider/diagnostic/MCP/rules → ready/warning/critical + issue codes）；`build_readiness_issue` 填充 issue.settings_path；issue→settings_path SSOT 与 gap 文案；供确认车道、审查会话与 agent stream preflight 共用 | ✅ |
-| `retired_integration_memory_purge.py` | 辅助 | 已下线的集成记忆同步所留存量数据的启动清除：删除向量集合 `integration_memory` 与记忆目录下的 `integration_graph.db`（含 `-wal` / `-shm` 旁文件）；幂等，由 `app/server/warmup.py` 在后台预热时调用。wiki 原文 `raw/integrations/` 下镜像过来的页面不动，由 wiki 自己的「遗忘原文」流程处理 | ✅ |
+| `retired_integration_memory_purge.py` | 辅助 | 已下线的集成记忆同步所留存量数据的启动清除：删除向量集合 `integration_memory` 与记忆目录下的 `integration_graph.db`（含 `-wal` / `-shm` 旁文件）；幂等，由 `app/server/warmup.py` 在后台预热时调用，失败只记警告、不挡启动。wiki 原文 `raw/integrations/` 下镜像过来的页面和由它们编译出的概念页都不动：概念页可能并入了用户别的来源，批量删有丢数据的风险，所以由用户用 wiki 的「删除 raw 源文件」逐页删除；已保存的 wiki 来源同步配置里的旧字段 `mirror_integrations_to_wiki` 读时被忽略（`WikiSourceSyncConfig` 不设额外字段），下次保存时不再写出 | ✅ |
 | `secret_scrubber.py` | 辅助 | 敏感凭据过滤管道。在外部会话建索前脱敏 API Key、Bearer Token、AWS 秘钥和私钥；粘贴导入同样先过该管道 | ✅ |
 | `external_transcript_sync.py` | 核心 | 外部 Agent 转录增量同步服务。管理 Watermark 游标，驱动隐身会话存储与 ConversationRecall FTS5 建索 | ✅ |
 | `import_rollback.py` | 核心 | 记忆导入回滚辅助。封装账本条目分类、profile revision 并发冲突检测、结构化 warning 生成、普通记忆 exact mutation refs 回滚和 profile 乐观回滚 | ✅ |

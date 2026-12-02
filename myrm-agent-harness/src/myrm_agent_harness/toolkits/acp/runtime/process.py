@@ -25,9 +25,10 @@ The command is resolved to the file Windows runs before it is spawned, so ``gemi
 Stopping ends the agent's process group and, on POSIX, every process the agent started that left that group (Codex
 starts each MCP server in a group of its own, which a group signal does not reach). An agent whose input ends and that
 leaves by itself is not stopped, but what it started is listed when its input ends and what it left running is ended
-when the process is closed. An agent that leaves by itself without its input ending (a crash, the end of a one-shot
-turn) is closed the same way: what its session still holds is ended (POSIX only: Windows names no session after a pid),
-which is every process it started, in whatever group, except one that started a session of its own.
+when the process is closed. Closing an agent that is gone, whether it left by itself (a crash, the end of a one-shot
+turn) or was stopped, ends what its session still holds (POSIX only: Windows names no session after a pid): every
+process it started, in whatever group, except one that started a session of its own. That includes what a stopped agent
+started after the stop had listed its descendants (Codex 0.173.0 starts an MCP server again while it ignores the SIGTERM).
 A one-shot prompt is written to stdin beside the run, not before it: a CLI reads stdin when it is ready (Claude's
 stream-json input is read only after its start hooks have run), and a prompt of several MB, an image, waits in the
 pipe until then. A run that waited for the write could neither stream nor be stopped in the meantime.
@@ -267,10 +268,10 @@ class ManagedProcess:
         try:
             if self._process.returncode is None:
                 await self.terminate()
-            else:
-                # An agent that left by itself (a crash, the end of a one-shot turn) leaves what it started in its session.
-                left = session_left_by(self._process.pid, self._stamp)
-                self._strays.extend(member for member in left if member not in self._strays)
+            # What is left in the session of an agent that is gone: what one that left by itself (a crash, the end of a
+            # one-shot turn) started, and what a stopped one started after the stop had listed its descendants.
+            left = session_left_by(self._process.pid, self._stamp)
+            self._strays.extend(member for member in left if member not in self._strays)
             await self._end_strays()
         finally:
             self._stderr_task.cancel()

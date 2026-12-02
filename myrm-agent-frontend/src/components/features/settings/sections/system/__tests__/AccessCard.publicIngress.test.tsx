@@ -194,6 +194,48 @@ describe('AccessCard public ingress', () => {
       );
     });
 
+    it('offers no link, and says what to do, when only this machine can open the page it came from', async () => {
+      expect(window.location.hostname).toBe('localhost');
+      renderCard();
+      fireEvent.click(await screen.findByText('access.tunnel.shareMobile'));
+
+      expect(await screen.findByText('access.tunnel.noPhoneAddress')).toBeInTheDocument();
+      expect(doubles.writeToClipboard).not.toHaveBeenCalled();
+      expect(doubles.toastSuccess).not.toHaveBeenCalled();
+      expect(screen.queryByAltText('access.tunnel.hubQrAlt')).not.toBeInTheDocument();
+    });
+
+    it('takes the hint away and shows the link as soon as the desktop names an address', async () => {
+      renderCard();
+      fireEvent.click(await screen.findByText('access.tunnel.shareMobile'));
+      await screen.findByText('access.tunnel.noPhoneAddress');
+
+      const onLan = `http://192.168.1.8:3000/m/pair${LINK_FRAGMENT}`;
+      doubles.createPairingToken.mockResolvedValue({ token: 'pairing-token', mobilePath: '/m/pair', mobileUrl: onLan });
+      fireEvent.click(screen.getByText('access.tunnel.shareMobile'));
+
+      expect(await screen.findByAltText('access.tunnel.hubQrAlt')).toHaveAttribute(
+        'src',
+        `/webui/qrcode.png?url=${encodeURIComponent(onLan)}`,
+      );
+      expect(screen.queryByText('access.tunnel.noPhoneAddress')).not.toBeInTheDocument();
+      expect(doubles.writeToClipboard).toHaveBeenCalledWith(onLan);
+    });
+
+    it('drops the QR code of an address that has gone away instead of leaving a dead one on screen', async () => {
+      const onLan = `http://192.168.1.8:3000/m/pair${LINK_FRAGMENT}`;
+      doubles.createPairingToken.mockResolvedValue({ token: 'pairing-token', mobilePath: '/m/pair', mobileUrl: onLan });
+      renderCard();
+      fireEvent.click(await screen.findByText('access.tunnel.shareMobile'));
+      await screen.findByAltText('access.tunnel.hubQrAlt');
+
+      doubles.createPairingToken.mockResolvedValue({ token: 'pairing-token', mobilePath: '/m/pair' });
+      fireEvent.click(screen.getByText('access.tunnel.shareMobile'));
+
+      expect(await screen.findByText('access.tunnel.noPhoneAddress')).toBeInTheDocument();
+      expect(screen.queryByAltText('access.tunnel.hubQrAlt')).not.toBeInTheDocument();
+    });
+
     it('reports a failed pairing request', async () => {
       doubles.createPairingToken.mockRejectedValue(new Error('network'));
       renderCard();
