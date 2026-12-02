@@ -8,6 +8,7 @@ zombie detection, and restart recovery. Maintains in-memory runtime tokens
 - app.channels.types::InboundMessage (POS: Channel message types)
 - app.channels.protocols.background_task (POS: Background task handler protocol)
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_BTW, BACKGROUND_SOURCE_VOICE, INHERIT_APPROVAL_POLICY_KEY (POS: Persistent background work metadata helpers (Kanban /btw + voice spawn SSOT))
+- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 - app.services.kanban::KanbanService (POS: Kanban business service)
 - myrm_agent_harness.toolkits.kanban.types::KanbanTask, TaskStatus (POS: Kanban domain types)
 
@@ -40,6 +41,7 @@ from app.core.channel_bridge.persistent_background import (
     BACKGROUND_SOURCE_VOICE,
     INHERIT_APPROVAL_POLICY_KEY,
 )
+from app.core.utils.time_utils import as_utc
 
 logger = logging.getLogger(__name__)
 
@@ -227,8 +229,8 @@ class ChannelBackgroundTaskHandler:
                 continue
 
             status = _kanban_status_to_bg_status(task.status, task.error)
-            completed_at = task.completed_at.timestamp() if task.completed_at else None
-            created_at = task.created_at.timestamp() if task.created_at else time.time()
+            completed_at = as_utc(task.completed_at).timestamp() if task.completed_at else None
+            created_at = as_utc(task.created_at).timestamp() if task.created_at else time.time()
 
             result_text: str | None = None
             if task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
