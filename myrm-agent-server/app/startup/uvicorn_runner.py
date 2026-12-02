@@ -188,6 +188,11 @@ def _lan_frontend_url(local_ip: str, launcher: FrontendLauncher | None) -> str:
     return f"http://{local_ip}:{launcher.port}"
 
 
+def _setup_path(setup_token: str) -> str:
+    """设置页在前端上的路径；它只有接在前端地址之后才是链接。"""
+    return f"/auth/setup?token={setup_token}"
+
+
 def _remote_entry_url(network_url: str, setup_token: str | None) -> str:
     """远程模式下手机要打开的入口：有一次性令牌时是设置链接，否则是裸地址；没有可达地址时为空串。
 
@@ -195,7 +200,7 @@ def _remote_entry_url(network_url: str, setup_token: str | None) -> str:
     """
     if not network_url:
         return ""
-    return f"{network_url}/auth/setup?token={setup_token}" if setup_token else network_url
+    return f"{network_url}{_setup_path(setup_token)}" if setup_token else network_url
 
 
 def _setup_webui_mode(
@@ -250,8 +255,10 @@ def _setup_webui_mode(
 
         if network_url:
             print(f"🌐 Network: {network_url}")
+        elif frontend_launcher_instance is None:
+            print("⚠️  Other devices cannot reach this server: no frontend is running")
         else:
-            print("⚠️  Other devices cannot reach this server: no local network address, or no frontend is running")
+            print("⚠️  No private network address found on this machine, so no ready-made link can be shown")
         print("=" * 70)
         print("🔐 Remote Mode - Authentication Required")
         print("=" * 70)
@@ -259,6 +266,11 @@ def _setup_webui_mode(
             print(f"🔑 Setup URL (valid for 15 minutes): {entry_url}")
         elif entry_url:
             print(f"🔑 Access: {entry_url}")
+        elif setup_token and frontend_launcher_instance is not None:
+            # The token is the only way into the first setup, so it is shown even when there is no address to build a
+            # link on (a host with a public address on its network card, a container, an offline machine).
+            print(f"🔑 Setup path (valid for 15 minutes): {_setup_path(setup_token)}")
+            print(f"   Open it on this machine's own address, frontend port {frontend_launcher_instance.port}")
         print()
         print("⚠️  Security Notice:")
         print("   This server uses HTTP. For remote access over untrusted networks,")

@@ -20205,6 +20205,7 @@
           "description": "Fastest on the same network. Corporate LAN usually requires this—do not route through a public tunnel.",
           "scanHint": "Scan on the same Wi‑Fi",
           "qrAlt": "LAN access QR code",
+          "noAddress": "No local network address found. Connect this computer to Wi-Fi or Ethernet, then reopen this page.",
           "webDevHint": "For dev run bun run dev:lan, save remote access below, then restart the frontend.",
           "tauriEnableRemote": "If your phone cannot connect, enable remote access below, save, and restart the app."
         },

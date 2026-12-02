@@ -3,6 +3,7 @@
  * - @/services/contextCompaction::runManualCompaction, describeCompactSkip, COMPACT_FAILED_NOTICE, DONT_REMIND_COMPACT_STORAGE_KEY (POS: 手动压缩、没压缩时的提示、「不再提醒」偏好键)
  * - @/services/chat::focusFlushChat (POS: 清空聊天记录请求)
  * - @/store/useChatStore (POS: 活跃聊天、消息重载与会话状态重置)
+ * - @/store/chat/goals/usePlanStore::usePlanStore (POS: 右栏显示的计划；清空之后按服务端的状态重读)
  * - @/services/i18nToastService::showI18nToast (POS: i18n toast 封装)
  *
  * [OUTPUT]
@@ -22,6 +23,7 @@ import {
   runManualCompaction,
 } from '@/services/contextCompaction';
 import { showI18nToast } from '@/services/i18nToastService';
+import { usePlanStore } from '@/store/chat/goals/usePlanStore';
 import type { ActionResult } from '@/types/command';
 
 const COMPACT_FAILED: ActionResult = { success: false, error: 'Compaction failed' };
@@ -87,6 +89,8 @@ export async function executeFocusSlashCommand(): Promise<ActionResult> {
       showI18nToast('commands.builtin.focusSuccess', undefined, { type: 'success' });
       toast.dismiss(toastId);
       resetSessionState();
+      // The server removed the plan along with the messages; the panel shows the server's copy.
+      void usePlanStore.getState().fetchPlan(chatId);
       await loadMessages(chatId);
     }
     return { success: true, newInputValue: '' };
