@@ -27,7 +27,7 @@ Usage:
 
 [INPUT]
 - urllib.parse::urlparse (POS: URL parsing and normalization)
-- core.security.redact::redact_for_llm, redact_sensitive_text (POS: public facade of the redaction domain)
+- core.security.redact::redact_closed_text, redact_for_llm, redact_sensitive_text (POS: public facade of the redaction domain)
 - utils.navigation_recovery::navigation_recovery_suggestions (POS: maps the HTTP status and Chromium error text of a failed navigation to the Agent's recovery steps)
 
 [OUTPUT]
@@ -53,6 +53,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from myrm_agent_harness.core.security.redact import (
+    redact_closed_text,
     redact_for_llm,
     redact_sensitive_text,
 )
@@ -94,8 +95,10 @@ class BrowserError(Exception):
         """
         # Redact at construction: tool errors reach the LLM as str(e) via
         # LangGraph's default tool-error propagation, so the message itself is the
-        # last line of defense against credential leakage (OAuth codes, API keys).
-        message = redact_sensitive_text(message)
+        # last line of defense against credential leakage (OAuth codes, API keys). A message that stops inside a
+        # private key leaves it closed, so the lines ``format_for_llm`` puts behind it are not masked with the key
+        # by the pass that follows.
+        message = redact_closed_text(message)
         super().__init__(message)
         self.message = message
         self.context = context or {}
@@ -110,7 +113,7 @@ class BrowserError(Exception):
         Credentials embedded in the message or context (OAuth codes in URLs,
         API keys, token fragments) are redacted before the text reaches the LLM.
         """
-        parts = [f"Error: {redact_sensitive_text(self.message)}"]
+        parts = [f"Error: {redact_closed_text(self.message)}"]
 
         if self.error_code:
             parts.append(f"Error Code: {self.error_code}")
@@ -128,7 +131,7 @@ class BrowserError(Exception):
         if self.recovery_suggestions:
             parts.append("\nRecovery Suggestions:")
             for i, suggestion in enumerate(self.recovery_suggestions, 1):
-                parts.append(f"  {i}. {redact_sensitive_text(suggestion)}")
+                parts.append(f"  {i}. {redact_closed_text(suggestion)}")
 
         return "\n".join(parts)
 
