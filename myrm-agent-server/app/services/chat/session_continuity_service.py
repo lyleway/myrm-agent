@@ -6,12 +6,13 @@
 - app.services.agent.gateway::AgentBusyError, AgentDrainingError (POS: Agent execution gateway; its session registry is the per-chat lock between turns)
 - app.services.agent.goals.goal_registry::GoalRegistry (POS: the chat's goal provider, for the goal pause on rewind)
 - app.services.agent.streaming_support.stream_collector::release_parked_hitl (POS: Agent API persistence helper. Converts transient SSE events into durable Message.extra_data metadata, and holds the registry of each chat's parked run)
-- app.services.agent.turn_lease::hold_chat (POS: a chat's gateway session held for a rewrite of its history, with no turn and no cancel token)
+- app.services.agent.turn_lease::hold_chat, is_chat_held (POS: a chat's gateway session held for a rewrite of its history, with no turn and no cancel token; and the question whether it is held)
 
 [OUTPUT]
 - SessionBusyError: raised when a turn holds the chat, an IM turn is running in it, or the gateway is draining
 - hold_session_for_continuity: async context manager that holds the chat while a history mutation runs, so no entry
   that reserves the chat first starts in between (raises SessionBusyError)
+- is_chat_in_use: whether a turn runs in the chat or a rewrite holds it, without holding it
 - invalidate_chat_checkpoint: drop the chat's checkpoint threads, and retire the card a parked run holds in them,
   so the next run rebuilds the threads from persisted history (propagates CheckpointClearError)
 - pause_active_goal_for_rewind: pause running goal after successful rewind mutation
@@ -37,6 +38,7 @@ __all__ = [
     "CheckpointClearError",
     "SessionBusyError",
     "hold_session_for_continuity",
+    "is_chat_in_use",
     "pause_active_goal_for_rewind",
     "invalidate_chat_checkpoint",
 ]
@@ -45,7 +47,7 @@ from app.services.agent.adaptive_wakeup.chat_busy import is_chat_busy
 from app.services.agent.gateway import AgentBusyError, AgentDrainingError
 from app.services.agent.goals.goal_registry import GoalRegistry
 from app.services.agent.streaming_support.stream_collector import release_parked_hitl
-from app.services.agent.turn_lease import hold_chat
+from app.services.agent.turn_lease import hold_chat, is_chat_held
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +79,15 @@ async def hold_session_for_continuity(chat_id: str) -> AsyncIterator[None]:
         except (AgentBusyError, AgentDrainingError) as exc:
             raise SessionBusyError(f"Session {chat_id} is busy") from exc
         yield
+
+
+def is_chat_in_use(chat_id: str) -> bool:
+    """Whether a turn runs in the chat or a rewrite holds it: a gateway turn, or an IM turn the gateway cannot see.
+
+    A question, not a hold: nothing is kept from starting, so it only suits work that has to leave a running turn's
+    files alone, such as realigning the plan file after a history change.
+    """
+    return is_chat_busy(chat_id) or is_chat_held(chat_id)
 
 
 async def invalidate_chat_checkpoint(chat_id: str) -> int:
