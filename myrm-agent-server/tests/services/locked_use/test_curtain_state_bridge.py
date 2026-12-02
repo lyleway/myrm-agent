@@ -54,6 +54,14 @@ def _write_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: str) 
     return state_file
 
 
+def _point_at_runtime_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: str | None) -> None:
+    """把 runtime 文件路径注入环境；payload 为 None 时文件不存在。"""
+    runtime_file = tmp_path / "desktop_runtime.json"
+    if payload is not None:
+        runtime_file.write_text(payload, encoding="utf-8")
+    monkeypatch.setenv(DESKTOP_RUNTIME_FILE_ENV, str(runtime_file))
+
+
 def test_locked_use_enabled_env_truthy_values(monkeypatch: pytest.MonkeyPatch) -> None:
     """Tauri 注入的授权开关：1/true/yes（大小写与空白容忍）为真。"""
     for raw in ("1", "true", "TRUE", "Yes", " true "):
@@ -70,9 +78,7 @@ def test_locked_use_enabled_env_falsy_values(monkeypatch: pytest.MonkeyPatch) ->
     assert locked_use_enabled_from_env() is False
 
 
-def test_locked_use_enabled_runtime_file_overrides_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_locked_use_enabled_runtime_file_overrides_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """保存设置后 runtime 文件优先于 spawn-time env。"""
     runtime_file = tmp_path / "desktop_runtime.json"
     runtime_file.write_text('{"lockedUseEnabled": true}', encoding="utf-8")
@@ -81,9 +87,7 @@ def test_locked_use_enabled_runtime_file_overrides_env(
     assert locked_use_enabled() is True
 
 
-def test_locked_use_enabled_runtime_file_false_overrides_env_truthy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_locked_use_enabled_runtime_file_false_overrides_env_truthy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runtime_file = tmp_path / "desktop_runtime.json"
     runtime_file.write_text('{"lockedUseEnabled": false}', encoding="utf-8")
     monkeypatch.setenv(DESKTOP_RUNTIME_FILE_ENV, str(runtime_file))
@@ -97,6 +101,50 @@ def test_locked_use_enabled_falls_back_to_env_without_runtime_path(
     monkeypatch.delenv(DESKTOP_RUNTIME_FILE_ENV, raising=False)
     monkeypatch.setenv("MYRM_LOCKED_USE_ENABLED", "true")
     assert locked_use_enabled() is True
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ('{"lockedUseEnabled": " Yes "}', True),
+        ('{"lockedUseEnabled": "1"}', True),
+        ('{"lockedUseEnabled": "no"}', False),
+        ('{"lockedUseEnabled": ""}', False),
+        ('{"locked_use_enabled": true}', True),
+    ],
+)
+def test_locked_use_enabled_runtime_file_accepts_every_spelling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: str, expected: bool
+) -> None:
+    """runtime 文件的开关接受布尔与 1/true/yes、0/false/no/空串（大小写与空白容忍），snake_case 键同样有效。"""
+    _point_at_runtime_file(tmp_path, monkeypatch, payload)
+    monkeypatch.setenv("MYRM_LOCKED_USE_ENABLED", "false" if expected else "true")  # 与文件相反，证明由文件决定
+    assert locked_use_enabled() is expected
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ['{"lockedUseEnabled": "maybe"}', '{"lockedUseEnabled": 1}', '{"lockedUseEnabled": null}', "{}", "[true]"],
+)
+def test_locked_use_enabled_runtime_file_without_a_usable_value_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: str
+) -> None:
+    """文件在场却没有可识别的开关（未知字符串、数字、null、缺键、非对象）：按未授权处理，不回落到 spawn env。"""
+    _point_at_runtime_file(tmp_path, monkeypatch, payload)
+    monkeypatch.setenv("MYRM_LOCKED_USE_ENABLED", "true")
+    assert locked_use_enabled() is False
+
+
+@pytest.mark.parametrize("payload", [None, "{not-json"])
+def test_locked_use_enabled_unreadable_runtime_file_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, payload: str | None
+) -> None:
+    """路径已注入却读不到文件（缺失/损坏）：记录警告并按未授权处理，spawn env 的「真」不能放行代解锁。"""
+    _point_at_runtime_file(tmp_path, monkeypatch, payload)
+    monkeypatch.setenv("MYRM_LOCKED_USE_ENABLED", "true")
+    with caplog.at_level("WARNING"):
+        assert locked_use_enabled() is False
+    assert "Desktop runtime bridge read failed" in caplog.text
 
 
 def test_read_state_corrupt_json_degrades_to_none(
@@ -132,6 +180,13 @@ def test_mark_pending_missing_file_returns_false(tmp_path: Path, monkeypatch: py
     """文件缺失（尚未拉起帷幕）：返回 False，调用方据此放弃解锁。"""
     monkeypatch.setenv("MYRM_CURTAIN_STATE_FILE", str(tmp_path / "absent.json"))
     assert mark_pending_auto_unlock() is False
+
+
+def test_pending_lease_writes_are_noops_without_a_bridge(monkeypatch: pytest.MonkeyPatch) -> None:
+    """未注入环境变量（非桌面端部署）：置位与清除租约位都返回 False，不碰任何文件。"""
+    monkeypatch.delenv("MYRM_CURTAIN_STATE_FILE", raising=False)
+    assert mark_pending_auto_unlock() is False
+    assert clear_pending_auto_unlock() is False
 
 
 def test_mark_pending_write_failure_returns_false(

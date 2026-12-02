@@ -65,7 +65,7 @@ bash/
 |------|------|-------------|
 | `_tool/_ARCH.md` | Doc | 工具能力域架构文档。 |
 | `_tool/tool_description.py` | Internal | 静态缓存稳定的工具描述 `TOOL_DESCRIPTION_EN` / `TOOL_DESCRIPTION_ZH`（合并/OBSERVATION 规则）。 |
-| `_tool/formatting.py` | Core | 输出压缩编排/截断/脱敏/wrapping；消费压缩域 `BASH_OUTPUT_MAX_CHARS`；`read_exit_code()` 读回工具写入的退出码（包出口导出，完成验证门使用）。 |
+| `_tool/formatting.py` | Core | 输出压缩编排/截断/脱敏/wrapping；消费压缩域 `BASH_OUTPUT_MAX_CHARS`，硬截断的头部停在私钥里时由 `close_open_key` 收口；`read_exit_code()` 读回工具写入的退出码（包出口导出，完成验证门使用）。 |
 | `_tool/exit_semantics.py` | Core | Exit-code 语义解释。 |
 | `_tool/terminal_hints.py` | Core | 输出模式故障自愈诊断与伪成功（Masked Success）防护。 |
 | `_tool/helpers.py` | Core | BashInput schema、OS hint、上下文恢复；`resolve_skill_storage_paths` 把技能的存储键（相对存储根）解析成宿主机绝对目录供暂存复制，本地技能的绝对目录原样保留。 |
@@ -84,7 +84,7 @@ bash/
 | `_compression/output_compressor.py` | Internal | 命令感知语义压缩入口（双引擎：硬编码 + YAML 声明式）；eviction preview 幂等跳过。 |
 | `_compression/compressors.py` | Internal | 10 个具体命令压缩器（git/ls/test/install/docker/build/compiler）。 |
 | `_compression/log_compressor.py` | Internal | 日志流去重兜底；非日志形状的输出（文件清单、grep、JSON 转储）原样通过。 |
-| `_compression/output_eviction.py` | Internal | 大输出即时落盘 + 智能预览 + footer。 |
+| `_compression/output_eviction.py` | Internal | 大输出即时落盘 + 智能预览 + footer；预览停在私钥里时先收口，footer 的读回行号取自源文本。 |
 | `_compression/builtin_filters.yaml` | Config | 内置声明式过滤器（terraform/make/rsync/docker-pull）。 |
 
 ### `_security/` 安全域
