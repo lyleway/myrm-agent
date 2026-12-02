@@ -38,7 +38,7 @@ Compression strategy:
 - agent.context_management.infra.schemas::ContextCompressOffloadCallback (POS: Planner Schema Definitions)
 - runtime.quota.errors::QuotaExceededError (POS: Storage quota related errors.)
 - runtime.quota.protocols::StorageQuotaChecker (POS: Storage quota checking protocol.)
-- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content in the context root. The context root keeps a session's files until they age out or, for an id that is its own directory key, the session is deleted; an agent or a turn ending never removes them.)
+- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations: the orphan cleanup entrypoints and the removal of a deleted session's content in the context root. The context root keeps a session's files until they age out or, for an id that is its own directory key and not a shared name, the session is deleted; an agent or a turn ending never removes them.)
 - runtime.context.file_access_tracker::get_file_access_tracker (POS: Context archive access tracking)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
 
