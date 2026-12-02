@@ -61,14 +61,14 @@ async def get_qrcode_image_endpoint(
     """获取二维码图片（PNG）
 
     Args:
-        host: 主机地址（可选，默认使用本机 IP）
+        host: 主机地址（可选，默认使用本机局域网地址）
         port: 端口（可选，默认使用配置的端口）
         url: 完整的 URL（可选，如果提供则优先使用）
 
     Returns:
         PNG 格式的二维码图片
 
-    用于浏览器显示或下载。
+    用于浏览器显示或下载。没有 host、url 且本机没有局域网地址时返回 400：编码 ``http://:端口`` 只会得到一张扫不开的码。
     """
     try:
         if url:
@@ -77,6 +77,8 @@ async def get_qrcode_image_endpoint(
             # 使用提供的参数或默认值
             if not host:
                 host = get_local_ip()
+                if not host:
+                    raise ValueError("No local network address found; pass host or url")
             if not port:
                 port = settings.webui.port
             target_url = f"http://{host}:{port}"
@@ -110,14 +112,14 @@ async def welcome_page(
     """欢迎页面（显示二维码和访问信息）
 
     Args:
-        host: 主机地址（可选，默认使用本机 IP）
+        host: 主机地址（可选，默认使用本机局域网地址，没有时用回环地址）
         port: 端口（可选，默认 25808）
 
     Returns:
         HTML 欢迎页面
     """
     if not host:
-        host = get_local_ip()
+        host = get_local_ip() or "127.0.0.1"
     if not port:
         port = settings.webui.port
 

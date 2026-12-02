@@ -20246,6 +20246,7 @@
           "starting": "Starting...",
           "shareMobile": "Copy mobile hub link",
           "shareCopied": "Mobile link copied",
+          "noPhoneAddress": "No address your phone can open yet. Put your phone on the same Wi-Fi as this computer and turn on Enable Remote Access, or start a tunnel first.",
           "error": "Tunnel operation failed",
           "hubQrAlt": "Mobile hub QR code",
           "hubScanHint": "Scan on your phone to open the mobile control hub",

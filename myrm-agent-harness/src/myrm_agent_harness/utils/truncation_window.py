@@ -2,12 +2,13 @@
 
 [INPUT]
 - re::re (POS: Regex patterns that detect a diagnostic tail)
+- collections.abc::Callable (POS: The hook that lets a caller close the structure a cut leaves open in the head)
 - typing::NamedTuple (POS: TruncationWindow return structure)
 
 [OUTPUT]
 - TruncationWindow: Slice boundaries kept by head+tail truncation
 - truncation_window(): Locate the head and tail slices that fit a character budget
-- apply_truncation_window(): Join the kept slices around a marker stating how much of each remains
+- apply_truncation_window(): Join the kept slices around a marker stating how much of each remains, with the head closed by the caller's hook
 - has_important_tail(): Detect whether a text tail carries diagnostics, a structural close or a summary
 
 [POS]
@@ -19,6 +20,7 @@ and the pointer cannot disagree.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import NamedTuple
 
 _TAIL_DIAGNOSTIC_PATTERN = re.compile(
@@ -93,9 +95,19 @@ def truncation_window(
     return TruncationWindow(head_end, tail_start)
 
 
-def apply_truncation_window(text: str, window: TruncationWindow) -> str:
-    """Join the kept head and tail around a marker stating how much of each remains."""
+def apply_truncation_window(
+    text: str,
+    window: TruncationWindow,
+    *,
+    close_head: Callable[[str, str], str] | None = None,
+) -> str:
+    """Join the kept head and tail around a marker stating how much of each remains.
+
+    ``close_head(head, tail)`` returns the head to show: a caller whose text has a structure that a cut leaves open (a
+    private-key block) closes it there. The marker still counts the characters kept.
+    """
     head_part = text[: window.head_end]
     tail_part = text[window.tail_start :]
     marker = f"\n\n[Truncated: {len(text)} chars -> first {len(head_part)} + last {len(tail_part)}]\n\n"
-    return head_part + marker + tail_part
+    shown_head = head_part if close_head is None else close_head(head_part, tail_part)
+    return shown_head + marker + tail_part

@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import base64
 import json
+from dataclasses import replace
 
 from myrm_agent_harness.toolkits.code_execution.executors.common.mcp_markers import (
     scrub_marker_spans,
     scrub_outside_markers,
 )
 from myrm_agent_harness.toolkits.code_execution.executors.models import ExecutionResult, scrub_sensitive_info
-from tests.support.fake_secrets import jwt_shaped
+from tests.support.fake_secrets import jwt_shaped, key_body_lines
 
 NONCE = "0123456789abcdef0123456789abcdef"
 SECRET = "sk-proj-" + "a1B2c3D4" * 4
@@ -66,6 +67,24 @@ class TestExecutionResultStdout:
         text = f"key {SECRET}\nat /Users/someone/project\n"
 
         assert ExecutionResult(success=True, stdout=text).stdout == scrub_sensitive_info(text)
+
+    def test_a_key_left_open_before_a_marker_and_one_at_the_end_are_each_closed_where_their_stretch_ends(self) -> None:
+        header, footer = "-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"
+        opened = "\n".join([header, *key_body_lines(3 * 64, 64, seed=3)])
+        closed = f"{header}\n...redacted...\n{footer}"
+        marker = _marker()
+
+        result = ExecutionResult(success=True, stdout=f"{opened}\n{marker}\n{opened}")
+
+        assert result.stdout == f"{closed}{marker}\n{closed}"
+
+    def test_a_result_built_again_from_its_own_fields_keeps_the_closed_key_as_it_is(self) -> None:
+        header, footer = "-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----"
+        opened = "\n".join([header, *key_body_lines(3 * 64, 64, seed=3)])
+        result = ExecutionResult(success=True, stdout=opened)
+
+        assert result.stdout == f"{header}\n...redacted...\n{footer}"
+        assert replace(result, exit_code=1).stdout == result.stdout
 
     def test_stderr_is_always_scrubbed_even_when_it_carries_a_marker_shape(self) -> None:
         marker = _marker()

@@ -8,15 +8,21 @@ starts inside an armored block, the ``tail`` of a key file or the end of a long 
 body and the end marker; those lines are masked too.  Each shape is one scan of the text, so the cost is linear and no
 chunk window of ``bounded_replace`` is involved: no window boundary can cut a key.
 
+An armored block with a header and no end marker is a key that runs to the end of its text, so masking takes everything
+behind such a header. A text that ends inside a key and has more put behind it (the notice and the tail of a cut, an
+exit code, the other stream) would lose that text with the key; ``close_open_key`` ends the key where the text ends.
+
 [INPUT]
 - (none) — standard library only
 
 [OUTPUT]
 - ``_redact_private_keys(text)`` — mask every private key of a text, in each of its shapes
 - ``_redact_pem_block(block)`` — mask the body of one armored block and keep its two marker lines
+- ``close_open_key(head, tail)`` — ``head`` with the armored block it ends inside masked and closed by its end marker
 
 [POS]
-Leaf rule module of the redaction domain; ``engine.py`` applies it as one pass of ``redact_sensitive_text``.
+Leaf rule module of the redaction domain; ``engine.py`` applies it as one pass of ``redact_sensitive_text``. Whoever cuts
+a text or appends to one that may end inside a key calls ``close_open_key`` before the next masking pass.
 """
 
 from __future__ import annotations
@@ -121,6 +127,48 @@ def _tail_edits(text: str) -> Iterator[_Edit]:
             top = above
         if top < line_start:
             yield top, line_start, f"{_KEY_BODY_MASK}\n"
+
+
+# No key is longer than this, so an end marker nearer than this to the start of a text belongs to a key that began
+# before the text.
+_KEY_REACH = 16_384
+# ``_KEY_REACH`` and the length of a marker line: the end of the text a search for the first end marker needs to see.
+_FOOTER_SCAN_CHARS = _KEY_REACH + 64
+
+
+def _last_header(text: str) -> re.Match[str] | None:
+    """The last private-key header of ``text``; a ``-----BEGIN`` that opens a certificate or a public key is passed over."""
+    end = len(text)
+    while (at := text.rfind("-----BEGIN", 0, end)) != -1:
+        header = _BLOCK_HEADER_RE.match(text, at)
+        if header is not None:
+            return header
+        end = at
+    return None
+
+
+def _starts_inside_key(text: str) -> bool:
+    """Whether ``text`` begins inside an armored block: an end marker within reach and no header before it."""
+    footer = _BLOCK_FOOTER_RE.search(text, 0, _FOOTER_SCAN_CHARS)
+    return (
+        footer is not None and footer.start() <= _KEY_REACH and _BLOCK_HEADER_RE.search(text, 0, footer.start()) is None
+    )
+
+
+def close_open_key(head: str, tail: str = "") -> str:
+    """``head`` with the armored block it ends inside masked and closed by an end marker of the header's own kind.
+
+    A header with no end marker behind it is taken for a key that runs to the end of the text, and masking takes
+    everything after it. When ``head`` is cut out of a longer text, or something is put behind it (the notice and the
+    tail of a cut, an exit code, the other stream), all of that would be masked with the key. The key ends here
+    instead: what ``head`` holds of its body is masked and the end marker closes it, so it ends where ``head`` ends.
+    A ``tail`` that goes on inside the same key is left alone: masking pairs its end marker with the header across the
+    cut and takes the body between them. ``head`` that ends outside a key comes back as it is.
+    """
+    header = _last_header(head)
+    if header is None or _BLOCK_FOOTER_RE.search(head, header.end()) is not None or _starts_inside_key(tail):
+        return head
+    return f"{head[: header.end()]}\n{_KEY_BODY_MASK}\n{header.group().replace('BEGIN', 'END', 1)}"
 
 
 def _base64_lines_end(text: str, pos: int, limit: int) -> int:

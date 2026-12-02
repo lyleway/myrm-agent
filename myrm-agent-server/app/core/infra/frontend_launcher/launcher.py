@@ -77,6 +77,11 @@ class FrontendLauncher:
         self._atexit_registered = False
 
     @property
+    def port(self) -> int:
+        """The port the frontend listens on; once started, the one it actually bound (the asked-for one may be taken)."""
+        return self._frontend_port
+
+    @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self._frontend_port}"
 

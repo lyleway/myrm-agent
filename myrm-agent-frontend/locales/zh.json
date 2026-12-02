@@ -20246,6 +20246,7 @@
           "starting": "启动中...",
           "shareMobile": "复制移动端 Hub 链接",
           "shareCopied": "移动端链接已复制",
+          "noPhoneAddress": "暂时没有手机能打开的地址。请让手机和这台电脑连同一个 Wi-Fi，并开启「启用远程访问」，或先启动外网隧道。",
           "error": "隧道操作失败",
           "hubQrAlt": "移动端 Hub 二维码",
           "hubScanHint": "用手机扫码打开移动控制台",
