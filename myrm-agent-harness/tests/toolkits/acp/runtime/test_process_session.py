@@ -136,13 +136,22 @@ def test_the_leader_and_what_it_started_are_listed_while_the_leader_is_the_proce
         "import subprocess, time; subprocess.Popen(['sleep', '60'], process_group=0); time.sleep(60)"
     ) as leader:
         stamp = start_stamp_of(leader.pid)
+
+        def names_beside_the_leader() -> list[str]:
+            # A forked child is named after its parent until it runs ``sleep``, so the count alone is not the signal.
+            names = []
+            for member in session_left_by(leader.pid, stamp):
+                with suppress(psutil.Error):
+                    if member.pid != leader.pid:
+                        names.append(member.name())
+            return sorted(names)
+
         deadline = time.monotonic() + 10
-        while len(session_left_by(leader.pid, stamp)) < 2 and time.monotonic() < deadline:
+        while names_beside_the_leader() != ["sleep"] and time.monotonic() < deadline:
             time.sleep(0.02)
 
-        members = session_left_by(leader.pid, stamp)
-        assert leader.pid in {member.pid for member in members}
-        assert sorted(member.name() for member in members if member.pid != leader.pid) == ["sleep"]
+        assert leader.pid in {member.pid for member in session_left_by(leader.pid, stamp)}
+        assert names_beside_the_leader() == ["sleep"]
 
 
 def test_nothing_is_listed_while_another_process_holds_the_leaders_pid() -> None:

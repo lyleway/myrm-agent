@@ -1,9 +1,9 @@
 """A real ``codex app-server`` whose workspace changes while the host decides: where it writes and what it refuses.
 
 The host answers an approval request some time after Codex asked, and a process that shares the workspace can swap a
-directory for a link to somewhere else in between. These tests do that swap and watch what the binary does with the
-answer, so a Codex release that stops guarding the write fails here and not in a user's chat. The model is scripted
-(``FakeResponsesApi``); everything else is real.
+directory for a link to somewhere else in between. These tests do that swap and look at what the answer leads to, so a
+change in the host's own check or in what Codex does with an answer fails here and not in a user's chat. The model is
+scripted (``FakeResponsesApi``); everything else is real.
 
 Run with ``-m integration``. A Codex that is not installed skips the tests, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names
 it. No login and no real model are involved.
@@ -68,7 +68,8 @@ async def test_an_allowed_patch_is_applied_in_the_directory_it_named(tmp_path: P
 async def test_a_patch_allowed_after_its_directory_became_a_link_to_elsewhere_is_not_applied(
     tmp_path: Path, workspace: Path, elsewhere: Path
 ) -> None:
-    # The host judged the path as it stood when Codex asked; Codex writes where the path leads when it writes.
+    # Codex 0.173.0 writes where the path leads when it writes: a macOS build fails that write, a Linux build makes it.
+    # So the host takes its allow back when the files named moved while it was deciding.
     directory = workspace / "sub"
     directory.mkdir()
     asked = AnsweringBroker(True)

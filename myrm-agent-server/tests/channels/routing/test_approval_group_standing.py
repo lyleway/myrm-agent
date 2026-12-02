@@ -139,6 +139,7 @@ async def test_the_card_says_the_approval_was_not_saved_when_an_always_answer_ca
 
     shown = bus.edit_channel_message.call_args.args[3]
     assert shown == f"{get_text(answer, 'approval_processing')}\n{get_text(answer, 'approval_always_group_note')}"
+    assert bus.edit_channel_message.call_args.kwargs["user_id"] == "alice"  # the asker's card, edited as the asker
 
 
 @pytest.mark.asyncio

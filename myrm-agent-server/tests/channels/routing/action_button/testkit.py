@@ -72,6 +72,7 @@ def click(
     content: str,
     *,
     sender_id: str = "alice",
+    user_id: str | None = None,
     channel: str = "telegram",
     chat_id: str = "chat-1",
     is_group: bool = False,
@@ -90,6 +91,7 @@ def click(
         sender_id=sender_id,
         content=content,
         chat_id=chat_id,
+        user_id=user_id,
         is_group=is_group,
         metadata=metadata,
     )

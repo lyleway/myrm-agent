@@ -63,6 +63,16 @@ def _statuses(events: list[RuntimeEvent]) -> list[str]:
     return [str(e.data["status"]) for e in events if e.type is RuntimeEventType.STATUS_UPDATE]
 
 
+def _descendants_running(script: str) -> list[int]:
+    """The pids of this process's descendants started from ``script``; one that exited and is not yet reaped is none."""
+    found = []
+    for process in psutil.Process().children(recursive=True):
+        with suppress(psutil.Error):
+            if script in " ".join(process.cmdline()):
+                found.append(process.pid)
+    return found
+
+
 async def test_a_conversation_continues_in_a_new_process_from_the_store(tmp_path: Path, workspace: Path) -> None:
     store = RecordingStore()
     async with FakeResponsesApi(final_text="noted") as api:
@@ -311,11 +321,7 @@ async def test_the_mcp_servers_of_a_codex_that_is_released_are_gone_with_it(tmp_
         pool = codex_pool(write_codex_home(tmp_path, api.base_url), mcp_servers=[echo_mcp_server()])
         try:
             assert ended_cleanly(await run_turn(pool, workspace))
-            servers = [
-                process.pid
-                for process in psutil.Process().children(recursive=True)
-                if "_echo_mcp_server.py" in " ".join(process.cmdline())
-            ]
+            servers = _descendants_running("_echo_mcp_server.py")
             assert servers
 
             await pool.release_resident()

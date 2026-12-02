@@ -109,7 +109,7 @@ async def test_an_unanswered_approval_resumes_the_run_as_a_turn_that_stop_can_en
     assert resume.resume_value is not None and resume.resume_value["decision"] == decision
     assert resume.content == "" and resume.user_id == "u1"
     assert resume.metadata["is_resume"] is True and resume.metadata[METADATA_APPROVAL_TIMED_OUT_KEY] is True
-    bus.edit_channel_message.assert_awaited_once_with("telegram", "c1", "prompt-1", get_text(asking, notice))
+    bus.edit_channel_message.assert_awaited_once_with("telegram", "c1", "prompt-1", get_text(asking, notice), user_id="u1")
     assert _CHAT_KEY not in router._pending_approvals
     assert not router._active_tasks[_CHAT_KEY].task.done()  # the resumed run is a router turn, not a detached one
 
@@ -128,7 +128,7 @@ async def test_the_outcome_is_told_in_the_language_the_approval_was_asked_in(loc
     await _let_the_timer_fire()
 
     expected = get_text(inbound_message(locale=locale), "approval_timeout_denied")
-    bus.edit_channel_message.assert_awaited_once_with("telegram", "c1", "card-1", expected)
+    bus.edit_channel_message.assert_awaited_once_with("telegram", "c1", "card-1", expected, user_id="u1")
     if locale != "en":
         assert expected != get_text(inbound_message(), "approval_timeout_denied")
 

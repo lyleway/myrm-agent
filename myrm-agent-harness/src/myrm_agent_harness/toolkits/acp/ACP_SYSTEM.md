@@ -150,9 +150,10 @@ PermissionRequest (frozen dataclass)   # agent、session_id（宿主给该回合
 PermissionVerdict (frozen dataclass)   # allowed；message 是拒绝的理由，只有能被告知的 Agent 才收到
 ```
 
-**`TurnPermissions`（`runtime/turn_permissions.py`）**：把宿主的 broker 包成回合内可放心使用的版本，后端不必再处理三件事：
+**`TurnPermissions`（`runtime/turn_permissions.py`）**：把宿主的 broker 包成回合内可放心使用的版本，后端不必再处理四件事：
 
 - broker 抛异常按拒绝处理（记 `permission_broker_failed` WARNING）；
+- broker 回答「允许」时，请求点名的每个文件的 `realpath` 要与询问之前一致；询问期间目录被换成指向别处的符号链接，这个允许被收回、按拒绝处理（记 `permission_allow_withdrawn` WARNING，`reason=place_changed`），并告诉 Agent 点名的文件现在通向与询问时不同的地方；
 - 等人决定期间，回合的时间上限（`timeout_seconds`，即 Agent 干活的时间）暂停，人答复后剩余预算原样恢复——人想多久由宿主的 broker 定，不会把干活的时间花在等人上；
 - 回合结束时仍在等的请求被取消，此后到达的请求直接拒绝，不会再有人被问一个已经结束的回合。
 
@@ -189,7 +190,7 @@ PermissionVerdict (frozen dataclass)   # allowed；message 是拒绝的理由，
 - Claude 自己在 60 秒后拒绝一条权限询问，没有任何答复时 300 秒后也会拒绝；只有 `--mcp-config` 里该服务器条目的 `timeout`（毫秒）能同时解除这两个上限（`MCP_TOOL_TIMEOUT` 环境变量只解除 60 秒，所以不用它）。桥接把它设为一天（`_PROMPT_TIMEOUT_MS`）：人要多久由宿主的 broker 定，回合结束时等待随之结束。
 - 实测一次 310 秒后才答复的询问仍被等到并执行（该测试耗时 311.5 秒，超过项目的 300 秒默认超时，所以单独标了 420 秒）；一天这个取值本身没有被等满过。
 
-**批准之后工作区变了**（claude 2.1.334、codex 0.173.0，`tests/toolkits/acp/runtime/cli/test_real_claude_permission_prompt.py` 与 `tests/toolkits/acp/runtime/codex/test_real_codex_link_swap.py`）：宿主按 Agent 询问时的路径作判断，答复到达时那条路径可能已经通向别处。测试在答复之前把一个空目录换成指向别处的符号链接，再看二进制拿到「允许」后做什么：Claude 批准之后会再核对一次父目录的符号链接解析，目录已被换成链接时拒绝写入，并以 `is_error` 的 `tool_result` 告诉模型原因（`its parent-directory symlink resolution changed after permission was checked`）；Codex 的补丁在同样的换链下写入失败（工具结果为失败）；不换链时两者都照常落盘（对照用例）。换链得先能建链：Codex 的 `safe` 沙箱只读，命令建不出符号链接（退出码 1，不出审批）；`allow_all` 的 workspace-write 沙箱允许经链接写进可写根之内、拒绝经链接写进根集之外；Claude 的 `ln -s` 命令先问宿主（`kind` 为 `execute`），拒绝后不执行。这是这两个版本上的实测，不是 CLI 的承诺，换版本时由这些真二进制测试重新核对。
+**批准之后工作区变了**（claude 2.1.334、codex 0.173.0；`tests/toolkits/acp/runtime/cli/test_real_claude_permission_prompt.py`、`tests/toolkits/acp/runtime/codex/test_real_codex_link_swap.py`、`tests/toolkits/acp/runtime/test_turn_permissions.py`）：宿主按 Agent 询问时的路径作判断，答复到达时那条路径可能已经通向别处。测试在答复之前把一个空目录换成指向别处的符号链接，再看批准之后的写入。CLI 自己的把关各不相同：Claude 批准之后会再核对一次父目录的符号链接解析，目录已被换成链接时拒绝写入（`is_error` 的 `tool_result`，`its parent-directory symlink resolution changed after permission was checked`），macOS 与 Linux 都是如此；Codex 的补丁在 macOS 上写入失败，在 GitHub 托管的 Linux（ubuntu-24.04）上却照批准写进了链接指向的目录。所以这条保证不能指望 CLI：`TurnPermissions` 在询问之前记下请求点名的每个文件的 `realpath`，broker 回答「允许」之后再算一次，不一样就收回允许、按拒绝处理。不换链时两者都照常落盘（对照用例）；拒绝与 broker 出错本来就不放行，不受影响。换链得先能建链：Codex 的 `safe` 沙箱只读，命令建不出符号链接（退出码 1，不出审批）；`allow_all` 的 workspace-write 沙箱允许经链接写进可写根之内、拒绝经链接写进根集之外；Claude 的 `ln -s` 命令先问宿主（`kind` 为 `execute`），拒绝后不执行。残余是宿主最后一次核对到 CLI 自己写盘之间的毫秒级窗口：写盘的是 CLI 而不是宿主，这个窗口宿主关不死；宿主的「总是允许」规则经同一扇门，同样先核对再放行。这是这两个版本上的实测，不是 CLI 的承诺，换版本时由这些真二进制测试重新核对。
 
 **Gemini / Qwen 权限往返的真二进制事实**（gemini 0.71.1、qwen 0.28.6，`tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py`；真实二进制由本机脚本化的假模型 API 驱动——Qwen 走 OpenAI chat.completions，Gemini 走 `streamGenerateContent`——隔离的 HOME、假密钥，不登录、不调用真实模型；Agent 以存下的 `type: cli` 注册，由契约放到 ACP 上）：
 
@@ -359,7 +360,7 @@ acp/
 │   ├── image_blocks.py     # 回合图片文件 → base64 块（ImageBlock）：按文件头判定格式，读不了或不是图片的略去并记 WARNING；各运行时共用
 │   ├── pool.py             # RuntimePool
 │   ├── stop_signal.py      # StopSignal / stopped_error：停止做成可等待的事件，回合建立之前的等待与它竞速，停止到达时立即结束（ACP 与 Codex 共用）
-│   ├── turn_permissions.py # TurnPermissions：回合内的权限请求守卫（broker 出错按拒绝、等人时暂停时间上限、回合结束撤销等待）
+│   ├── turn_permissions.py # TurnPermissions：回合内的权限请求守卫（broker 出错按拒绝、点名的文件在询问期间换了地方则收回允许、等人时暂停时间上限、回合结束撤销等待）
 │   ├── acp/                # ACP 后端子包
 │   │   ├── __init__.py
 │   │   ├── runtime.py      # AcpRuntime：ACP 子进程 + JSON-RPC（静默心跳；ACP SDK 缺失 → BACKEND_NOT_FOUND）
@@ -432,7 +433,7 @@ acp/
 | runtime/acp/runtime.py | 实现 | ACP 协议后端 |
 | runtime/cli/runtime.py | 实现 | CLI spawn 后端 |
 | runtime/pool.py | 管理器 | 单实例内多后端管理 |
-| runtime/turn_permissions.py | 守卫 | 回合内的权限请求：broker 出错按拒绝、等人时暂停时间上限、回合结束撤销等待 |
+| runtime/turn_permissions.py | 守卫 | 回合内的权限请求：broker 出错按拒绝、点名的文件在询问期间换了地方则收回允许、等人时暂停时间上限、回合结束撤销等待 |
 | runtime/acp/permission_policy.py | 实现 | ACP 后端 `safe` 的裁决：读类放行、其余交给 broker |
 | runtime/acp/ask_mode.py | 守卫 | ACP 后端 `safe` 的根基：Agent 报告的会话模式必须是会询问的那个，否则改回或拒绝这个会话 |
 | runtime/cli/permission_bridge.py | 实现 | Claude CLI 的权限询问端点 |

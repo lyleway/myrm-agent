@@ -54,7 +54,9 @@ async def _show_outcome_on_card(bus: MessageBus, msg: InboundMessage, chat_id: s
     """Replace the approval card a button was clicked on with its outcome, so a settled card stops offering buttons."""
     origin_message_id = msg.metadata.get("origin_message_id")
     if origin_message_id and chat_id:
-        await bus.edit_channel_message(msg.channel, chat_id, str(origin_message_id), get_text(msg, text_key, **params))
+        await bus.edit_channel_message(
+            msg.channel, chat_id, str(origin_message_id), get_text(msg, text_key, **params), user_id=msg.user_id or ""
+        )
 
 
 async def _reply_text(bus: MessageBus, msg: InboundMessage, chat_id: str, text_key: str) -> None:
@@ -178,7 +180,7 @@ class RouterCommandsApprovalMixin:
             await _reply_text(self._bus, msg, chat_id, "approval_already_handled")
             return
         shown = bool(answered.card_message_id) and await self._bus.edit_channel_message(
-            msg.channel, chat_id, answered.card_message_id, status_msg
+            msg.channel, chat_id, answered.card_message_id, status_msg, user_id=answered.user_id
         )
         self._gate.submit(answer_resume_message(msg, resume_value, answered))
         if effective != decision and not shown:

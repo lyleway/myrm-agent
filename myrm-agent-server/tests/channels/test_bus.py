@@ -85,7 +85,7 @@ class TestMessageBusEditMessage:
         bus = MessageBus()
         ch = EditRecordingChannel()
         bus.register_channel(ch)
-        result = await bus.edit_channel_message("fake", "chat1", "msg1", "new content")
+        result = await bus.edit_channel_message("fake", "chat1", "msg1", "new content", user_id="u1")
         assert result is True
         assert ch.edits == [("chat1", "msg1", "new content")]
 
@@ -94,14 +94,14 @@ class TestMessageBusEditMessage:
         bus = MessageBus()
         ch = NoEditCapabilityChannel()
         bus.register_channel(ch)
-        result = await bus.edit_channel_message("fake", "chat1", "msg1", "new content")
+        result = await bus.edit_channel_message("fake", "chat1", "msg1", "new content", user_id="u1")
         assert result is False
         assert ch.edits == []
 
     @pytest.mark.asyncio
     async def test_edit_returns_false_for_unknown_channel(self) -> None:
         bus = MessageBus()
-        result = await bus.edit_channel_message("unknown", "chat1", "msg1", "content")
+        result = await bus.edit_channel_message("unknown", "chat1", "msg1", "content", user_id="u1")
         assert result is False
 
     @pytest.mark.parametrize(("returned_id", "applied"), [("msg1", True), (None, False)])
@@ -115,11 +115,11 @@ class TestMessageBusEditMessage:
             patch("app.services.channels.cp_egress_client.should_route_via_control_plane", return_value=True),
             patch("app.services.channels.cp_egress_client.send_via_control_plane", send),
         ):
-            result = await bus.edit_channel_message("feishu", "chat1", "msg1", "new content")
+            result = await bus.edit_channel_message("feishu", "chat1", "msg1", "new content", user_id="u1")
 
         assert result is applied
         send.assert_awaited_once_with(
-            channel="feishu", chat_id="chat1", content="new content", tenant_id="", update_message_id="msg1"
+            channel="feishu", chat_id="chat1", content="new content", tenant_id="u1", update_message_id="msg1"
         )
 
 

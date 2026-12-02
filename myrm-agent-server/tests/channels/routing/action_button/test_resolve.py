@@ -148,6 +148,15 @@ class TestActionButtonMessageEditing:
         assert "Approved" in call_args[0][3]
 
     @pytest.mark.asyncio
+    async def test_the_card_is_edited_as_the_user_who_pressed_the_button(self):
+        host = make_host()
+        ask(host)
+        await seed("appr-edit-user")
+        await host._handle_action_button_approval(click("approval:approve:appr-edit-user", user_id="platform-user-7"))
+
+        assert host._bus.edit_channel_message.call_args.kwargs["user_id"] == "platform-user-7"
+
+    @pytest.mark.asyncio
     async def test_no_edit_when_origin_missing(self):
         host = make_host()
         ask(host)
@@ -192,7 +201,7 @@ class TestStaleClick:
         )
 
         host._gate.submit.assert_not_called()
-        host._bus.edit_channel_message.assert_awaited_once_with("telegram", "chat-1", "orig-5", expected)
+        host._bus.edit_channel_message.assert_awaited_once_with("telegram", "chat-1", "orig-5", expected, user_id="")
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("asker", [None, "alice"], ids=["no-request", "someone-elses-request"])
@@ -211,7 +220,7 @@ class TestStaleClick:
         host._check_admin_permission.assert_not_awaited()
         host._gate.submit.assert_not_called()
         host._bus.edit_channel_message.assert_awaited_once_with(
-            "telegram", "chat-1", "orig-7", "This request has already been handled."
+            "telegram", "chat-1", "orig-7", "This request has already been handled.", user_id=""
         )
         assert (CHAT in host._pending_approvals) is bool(asker), "the chat's open request is left as it was"
 

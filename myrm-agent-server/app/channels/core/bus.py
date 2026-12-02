@@ -7,7 +7,7 @@ priority-based dispatch with back-pressure.
 
 [INPUT]
 - channels.core.outbound_dispatch::OutboundDispatchMixin (POS: priority dispatch loop and direct-send pipeline)
-- channels.core.outbound_prepare::apply_correlation_context, get_correlation_context (POS: correlation lineage)
+- channels.core.outbound_prepare::apply_correlation_context (POS: correlation lineage)
 - channels.core.base::BaseChannel (POS: channel abstract base class)
 - channels.reliability.durable_outbound::DurableOutboundGate (POS: disk-backed outbound obligation)
 - channels.reliability.rate_limiter::create_limiter (POS: per-channel rate limiter)
@@ -17,7 +17,8 @@ priority-based dispatch with back-pressure.
 - MessageBus.publish_outbound(): enqueues with DurableOutboundGate disk persist (IM channels)
 - MessageBus.send_now() / send_tracked(): direct send that raises / returns the message id (from the dispatch mixin)
 - MessageBus.drain_outbound(): bounded wait until the queued messages are delivered (from the dispatch mixin)
-- MessageBus.edit_channel_message(): edits a sent message (for updating approval status)
+- MessageBus.edit_channel_message(): edits a sent message in a user's chat (approval status, heartbeat); True only
+  when the platform applied the edit
 - MessageBus.set_sender_gate() / set_owner_gate(): where the router answers a channel's question whether a sender is admitted / is the owner
 
 [POS]
@@ -46,7 +47,7 @@ from app.channels.core.base import BaseChannel
 from app.channels.core.events import EventEmitter
 from app.channels.core.inbound_pipeline import OwnerGate, SenderGate
 from app.channels.core.outbound_dispatch import OutboundDispatchMixin
-from app.channels.core.outbound_prepare import apply_correlation_context, get_correlation_context
+from app.channels.core.outbound_prepare import apply_correlation_context
 from app.channels.reliability.durable_outbound import DurableOutboundGate
 from app.channels.reliability.rate_limiter import create_limiter
 from app.channels.types import InboundMessage, OutboundMessage
@@ -169,23 +170,23 @@ class MessageBus(OutboundDispatchMixin):
             logger.warning("Outbound queue full, dropping message for channel '%s'", msg.channel)
             self._release_unqueued(msg)
 
-    async def edit_channel_message(self, channel_name: str, chat_id: str, message_id: str, content: str) -> bool:
-        """Edit a previously sent message on a channel. Returns True only if the platform applied the edit."""
+    async def edit_channel_message(self, channel_name: str, chat_id: str, message_id: str, content: str, *, user_id: str) -> bool:
+        """Edit a previously sent message on a channel. Returns True only if the platform applied the edit.
+
+        ``user_id`` is the user whose chat it is. On a channel the control plane hosts it goes out as the tenant, as it
+        does for a send, and the control plane refuses a request that names none.
+        """
         from app.services.channels.cp_egress_client import (
             send_via_control_plane,
             should_route_via_control_plane,
         )
 
         if should_route_via_control_plane(channel_name):
-            tenant_id = ""
-            ctx = get_correlation_context()
-            if ctx and ctx.user_id:
-                tenant_id = ctx.user_id
             result = await send_via_control_plane(
                 channel=channel_name,
                 chat_id=chat_id,
                 content=content,
-                tenant_id=tenant_id,
+                tenant_id=user_id,
                 update_message_id=message_id,
             )
             return result is not None

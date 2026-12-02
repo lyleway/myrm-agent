@@ -226,7 +226,8 @@ async def test_an_allowed_write_creates_the_file(workspace: Path, home: Path) ->
 async def test_a_write_allowed_after_its_directory_became_a_link_to_elsewhere_is_not_made(
     workspace: Path, home: Path, tmp_path: Path
 ) -> None:
-    # The host judged the path as it stood when Claude asked; Claude checks again before it writes.
+    # The files named moved while the host was deciding, so the host takes its allow back; Claude 2.1.334 also looks
+    # again before it writes.
     binary = cli_binary("claude")
     directory, elsewhere = workspace / "sub", tmp_path / "elsewhere"
     directory.mkdir()

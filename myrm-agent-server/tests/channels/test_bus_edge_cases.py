@@ -243,7 +243,7 @@ class TestMessageBusEdgeCases:
         bus = MessageBus()
         ch = FailEditChannel()
         bus.register_channel(ch)
-        result = await bus.edit_channel_message("fake", "c1", "m1", "new")
+        result = await bus.edit_channel_message("fake", "c1", "m1", "new", user_id="u1")
         assert result is False
 
     @pytest.mark.asyncio

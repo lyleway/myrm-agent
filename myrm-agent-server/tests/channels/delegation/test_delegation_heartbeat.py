@@ -115,6 +115,7 @@ async def test_a_long_run_edits_one_heartbeat_in_place_with_its_task_and_steps_o
     assert "Background task" in first.content and "2 steps" in first.content
     assert bus.edit_channel_message.call_count >= 1
     assert bus.edit_channel_message.call_args.args[:3] == ("telegram", "c1", "beat-1")
+    assert bus.edit_channel_message.call_args.kwargs["user_id"] == "u1"
     # what the run is doing stays out of the chat, in the first message and in every edit
     shown = [first.content, *(call.args[3] for call in bus.edit_channel_message.call_args_list)]
     assert all("searching" not in text.lower() for text in shown)
