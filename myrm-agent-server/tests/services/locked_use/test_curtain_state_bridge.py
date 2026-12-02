@@ -157,6 +157,18 @@ def test_read_state_corrupt_json_degrades_to_none(
     assert "Curtain state bridge read failed" in caplog.text
 
 
+@pytest.mark.parametrize("payload", ["[]", "null", '"text"', "123", "true"])
+def test_read_state_non_object_document_degrades_to_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, payload: str
+) -> None:
+    """合法 JSON 但不是对象：与损坏文件同样降级为 None 并记录警告，载荷映射为不可用，读侧绝不抛出。"""
+    _write_state(tmp_path, monkeypatch, payload)
+    with caplog.at_level("WARNING"):
+        assert read_curtain_state() is None
+        assert curtain_status_payload() == {"available": False, "active": False}
+    assert "document is not a JSON object" in caplog.text
+
+
 def test_read_state_uncoercible_field_degrades_to_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """字段类型不可强转（lastPhysicalInputMs 非数值）：降级 None 而非崩溃。"""
     _write_state(tmp_path, monkeypatch, json.dumps({**_VALID_STATE, "lastPhysicalInputMs": "abc"}))
