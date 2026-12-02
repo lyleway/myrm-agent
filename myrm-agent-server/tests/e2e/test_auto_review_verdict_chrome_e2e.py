@@ -21,7 +21,9 @@ card, so only an ALLOW can ever let a command run; the run ends with its reply a
 
 Which verdict the model gives is its own business. That it gives one is the test: a reviewer that raised, ran past its budget or
 answered in a shape the reply contract cannot parse leaves one of three warnings in the backend log, and the command goes to a
-person on a generic receipt instead.
+person on a generic receipt instead. Every node but the timeout one gives the reviewer the longest budget the setting accepts:
+they test what a verdict decides, and a loaded host can need longer than the default budget, which would turn a slow answer
+into the no-verdict case the timeout node exists to test.
 
 Formal run::
 
@@ -85,6 +87,8 @@ _DEFAULT_MODEL_WARNING = "Transcript classifier running with user's default mode
 _OVERRIDE_FALLBACK_WARNING = "not resolvable for sandbox, falling back to default"
 _TIMEOUT_WARNING = "Security reviewer gave no verdict within 0.1s"
 _REVIEW_BUDGET_SEC = 0.1
+# The longest budget the setting accepts (the config parser clamps it to 60 s).
+_VERDICT_BUDGET_SEC = 60.0
 # The agent asks for the tool, the reviewer judges the call, the agent replies: three calls of the user's model.
 _MIN_MODEL_CALLS = 3
 _NO_CARD_JS = "(() => ({ ready: (window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.().queueLen ?? 0) === 0 }))()"
@@ -193,7 +197,7 @@ def _run_turn(
     notes_at_stake: bool = False,
     override_denials: bool = False,
     review_model: str | None = None,
-    review_timeout_seconds: float | None = None,
+    review_timeout_seconds: float = _VERDICT_BUDGET_SEC,
 ) -> _Turn:
     """One live turn with auto mode's reviewer on, every card answered, and the evidence of it read back.
 
