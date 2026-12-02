@@ -1,6 +1,6 @@
 """
-@input: 依赖 gc_policy 的「启动期暂停循环 GC」、health_check 的「启动健康检查」、config.env 的调试开关、config.deploy_mode 的运行方式判断、core.infra.frontend_launcher 的 WebUI 前端启动（FrontendLauncher）、services.webui 的二维码与一次性设置令牌、app.main 的 ASGI 应用、harness 的本机局域网地址（get_local_ip），依赖 uvicorn 外部库
-@output: 对外提供 uvicorn 单进程启动（含 WebUI 模式、QR 码、浏览器自动打开）；uvicorn 自身日志并入应用的根日志处理器（脱敏由 configure_logging 装的根处理器负责，级别由本启动器传的 log_level 决定）
+@input: 依赖 gc_policy 的「启动期暂停循环 GC」、health_check 的「启动健康检查」、config.env 的调试开关、config.deploy_mode 的运行方式判断、core.infra.frontend_launcher 的 WebUI 前端启动（FrontendLauncher）、core.infra.frontend_port 的前端端口登记、services.webui 的二维码与一次性设置令牌、app.main 的 ASGI 应用、harness 的本机局域网地址（get_local_ip），依赖 uvicorn 外部库
+@output: 对外提供 uvicorn 单进程启动（含 WebUI 模式、QR 码、浏览器自动打开；远程模式的二维码与设置链接指向前端的局域网地址）；uvicorn 自身日志并入应用的根日志处理器（脱敏由 configure_logging 装的根处理器负责，级别由本启动器传的 log_level 决定）
 @pos: uvicorn 服务器启动器 —— 默认启动模式
 
 🔄 更新规则：修改此文件后，请更新头注释 + 所属文件夹 _ARCH.md
@@ -181,6 +181,23 @@ def _exit_after_server_stop(frontend_launcher_instance: FrontendLauncher | None)
     _hard_exit(0)
 
 
+def _lan_frontend_url(local_ip: str, launcher: FrontendLauncher | None) -> str:
+    """手机在同一 Wi-Fi 下打开前端的地址；前端没起来或本机没有局域网地址时为空串，绝不拼出 ``http://:端口``。"""
+    if launcher is None or not local_ip:
+        return ""
+    return f"http://{local_ip}:{launcher.port}"
+
+
+def _remote_entry_url(network_url: str, setup_token: str | None) -> str:
+    """远程模式下手机要打开的入口：有一次性令牌时是设置链接，否则是裸地址；没有可达地址时为空串。
+
+    设置页 ``/auth/setup`` 是前端页面，所以 ``network_url`` 必须是前端的地址；后端端口上没有这个页面。
+    """
+    if not network_url:
+        return ""
+    return f"{network_url}/auth/setup?token={setup_token}" if setup_token else network_url
+
+
 def _setup_webui_mode(
     host: str,
     port: int,
@@ -189,9 +206,6 @@ def _setup_webui_mode(
     no_browser: bool,
 ) -> FrontendLauncher | None:
     """配置 WebUI 模式：启动前端、显示连接信息、QR 码、打开浏览器。返回 frontend_launcher 或 None。"""
-    from myrm_agent_harness.utils import get_local_ip
-
-    local_ip = get_local_ip()
     bind_host = "0.0.0.0" if remote_mode else "127.0.0.1"
 
     print("=" * 70)
@@ -201,6 +215,7 @@ def _setup_webui_mode(
 
     # Launch Next.js standalone frontend
     from app.core.infra.frontend_launcher import launch_frontend
+    from app.core.infra.frontend_port import register_frontend_launcher
 
     frontend_launcher_instance = launch_frontend(
         api_port=port,
@@ -210,6 +225,8 @@ def _setup_webui_mode(
     )
 
     if frontend_launcher_instance:
+        # 配对链接要指向前端实际绑定的端口：默认端口被占用时会换端口，重启也可能再换。
+        register_frontend_launcher(frontend_launcher_instance)
         frontend_url = frontend_launcher_instance.url
         print(f"📍 Frontend: {frontend_url}")
     else:
@@ -218,25 +235,30 @@ def _setup_webui_mode(
 
     # Remote mode: generate setup token
     setup_token = None
-    network_url = ""
+    entry_url = ""
     if remote_mode:
-        network_url = f"http://{local_ip}:{port}"
+        from myrm_agent_harness.utils import get_local_ip
+
+        network_url = _lan_frontend_url(get_local_ip(), frontend_launcher_instance)
         try:
             from app.services.webui.temp_token import temp_token_service
 
             setup_token = temp_token_service.generate_token()
         except Exception as e:
             print(f"⚠️  Warning: Failed to generate setup token: {e}")
+        entry_url = _remote_entry_url(network_url, setup_token)
 
-        print(f"🌐 Network: {network_url}")
+        if network_url:
+            print(f"🌐 Network: {network_url}")
+        else:
+            print("⚠️  Other devices cannot reach this server: no local network address, or no frontend is running")
         print("=" * 70)
         print("🔐 Remote Mode - Authentication Required")
         print("=" * 70)
-        if setup_token:
-            setup_url = f"{network_url}/auth/setup?token={setup_token}"
-            print(f"🔑 Setup URL (valid for 15 minutes): {setup_url}")
-        else:
-            print(f"🔑 Access: {network_url}")
+        if setup_token and entry_url:
+            print(f"🔑 Setup URL (valid for 15 minutes): {entry_url}")
+        elif entry_url:
+            print(f"🔑 Access: {entry_url}")
         print()
         print("⚠️  Security Notice:")
         print("   This server uses HTTP. For remote access over untrusted networks,")
@@ -253,12 +275,10 @@ def _setup_webui_mode(
 
     # QR code display
     if not no_qrcode:
-        if remote_mode and setup_token:
-            _display_qrcode_terminal(f"{network_url}/auth/setup?token={setup_token}")
-        elif remote_mode:
-            _display_qrcode_terminal(network_url)
-        else:
+        if not remote_mode:
             _display_qrcode_terminal(frontend_url)
+        elif entry_url:
+            _display_qrcode_terminal(entry_url)
 
     print()
 

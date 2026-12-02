@@ -6,6 +6,7 @@ import { sealedFetch } from '@/lib/e2ee/sealedFetch';
 import type { E2EESession } from '@/lib/e2ee/session';
 import { ensureE2EESession, getE2EESession, readServerPublicKey, renewE2EESession } from '@/lib/e2ee/sessionManager';
 import { readFragmentParam, removeFragmentParam } from '@/lib/urlFragment';
+import { isLoopbackHost } from '@/lib/utils/urlUtils';
 
 const MOBILE_PAIR_STORAGE_KEY = 'mobile_pair_token';
 const PAIR_FRAGMENT = 'pair';
@@ -149,11 +150,30 @@ export function remoteFetchNow(url: string, init: RequestInit = {}): Promise<Res
   return fetch(url, withPlainPairHeader(init));
 }
 
-/** The absolute link for a path the desktop issued; the path's own fragment (desktop key, pairing token) is kept. */
-export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, ingressBaseUrl: string): string {
-  const base = tunnelPublicUrl || ingressBaseUrl || (typeof window !== 'undefined' ? window.location.origin : '');
+/**
+ * This page's own origin when a phone could open it too. A page served from loopback (the desktop's own browser) or
+ * from the desktop shell's own scheme is only reachable from this machine, so it is no base for a phone's link.
+ */
+function ownOriginForPhones(): string {
+  if (typeof window === 'undefined') {
+    return '';
+  }
+  const { protocol, hostname, origin } = window.location;
+  if ((protocol !== 'http:' && protocol !== 'https:') || isLoopbackHost(hostname)) {
+    return '';
+  }
+  return origin;
+}
+
+/**
+ * The absolute link a phone opens for a path the desktop issued, or `null` when there is no address a phone could
+ * reach: a link on this machine's own loopback address, or a bare path, would be a dead link, so none is given.
+ * The path's own fragment (desktop key, pairing token) is kept.
+ */
+export function buildMobileHubUrl(mobilePath: string, tunnelPublicUrl: string, ingressBaseUrl: string): string | null {
+  const base = tunnelPublicUrl || ingressBaseUrl || ownOriginForPhones();
   if (!base) {
-    return mobilePath;
+    return null;
   }
   const normalizedPath = mobilePath.startsWith('/') ? mobilePath : `/${mobilePath}`;
   return `${base.replace(/\/$/, '')}${normalizedPath}`;

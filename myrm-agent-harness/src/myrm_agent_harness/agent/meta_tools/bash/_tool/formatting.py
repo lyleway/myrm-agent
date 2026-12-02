@@ -5,6 +5,7 @@
 - .._compression.output_compressor::compress_output (POS: Command-aware semantic output compressor)
 - .._compression.constants::BASH_OUTPUT_MAX_CHARS (POS: 压缩域字符截断阈值单一事实源)
 - utils.context_format::wrap_with_tool_output_tag (POS: Tool output tag wrapping)
+- core.security.redact::close_open_key (POS: Ends a private key that the 8k cut leaves open in the kept head)
 
 [OUTPUT]
 - truncate_bash_output, format_result, read_exit_code
@@ -29,15 +30,20 @@ from myrm_agent_harness.agent.meta_tools.bash._compression.constants import (
 from myrm_agent_harness.agent.meta_tools.bash._tool.exit_semantics import (
     interpret_exit_code,
 )
+from myrm_agent_harness.core.security.redact import close_open_key
 
 
 def truncate_bash_output(output: str, max_chars: int = BASH_OUTPUT_MAX_CHARS) -> tuple[str, bool, dict[str, object]]:
-    """Smart middle-truncation for bash output to preserve errors at the end."""
+    """Smart middle-truncation for bash output to preserve errors at the end.
+
+    The redaction that follows masks a private key whose end marker the cut dropped up to the end of the text, so the
+    head closes that key and the warning and the tail stay.
+    """
     if len(output) <= max_chars:
         return output, False, {}
     half = max_chars // 2
-    head = output[:half]
     tail = output[-half:]
+    head = close_open_key(output[:half], tail)
     skipped = len(output) - max_chars
 
     total_lines = output.count("\n") + 1

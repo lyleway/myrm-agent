@@ -3,11 +3,21 @@
 Prevents OOM on huge outputs, guarantees bounded memory footprint,
 and provides live chunks for SSE UI updates.
 
+[INPUT]
+- core.security.redact::close_open_key (POS: Private-key rules of the redactor: every shape in which a private key reaches a text)
+- executors.common.executor_utils::MAX_OUTPUT_CHARS (POS: Common utility functions for code executors: the output cap and the cut that enforces it)
+- session.value_masker::ValueMasker (POS: Exact-value masking of the credentials a command was given)
+
+[OUTPUT]
+- ExecutionStreamBuffer: bounded head/tail buffer of one command's output with exit-marker detection; ``get_final_output`` hands back the whole output, or its head and tail around one notice
+
 [POS]
 Efficient byte stream buffer. Supports zero-copy boundary detection and memory-bounded head/tail retention.
 An output that fits ``max_chars`` comes back whole; a longer one comes back as its head and tail around one notice
 that counts the dropped middle, and the whole still fits ``max_chars``, so the cut ``ExecutionResult`` makes of
-stdout leaves it alone and the count survives.
+stdout leaves it alone and the count survives. A head or a tail that ends inside a private key is closed
+(``close_open_key``), so the redaction after the cut masks that key alone and leaves the notice, the tail and the note
+the caller appends.
 With a ``ValueMasker`` the credentials of the command are hidden before the text is retained or returned, so the
 final output, the tee file and the live stream, which all derive from it, never hold them.
 """
@@ -17,6 +27,7 @@ from __future__ import annotations
 import codecs
 from collections import deque
 
+from myrm_agent_harness.core.security.redact import close_open_key
 from myrm_agent_harness.toolkits.code_execution.executors.common.executor_utils import MAX_OUTPUT_CHARS
 from myrm_agent_harness.toolkits.code_execution.session.value_masker import ValueMasker
 
@@ -159,7 +170,8 @@ class ExecutionStreamBuffer:
 
         ``reserve`` is the length of text the caller appends to a cut output. It stays free, so the output and that
         text together fit ``max_chars`` and nothing downstream cuts the notice out again. An output that is not cut
-        comes back whole whatever ``reserve`` is.
+        comes back whole whatever ``reserve`` is. A cut output has the private key it ends inside closed, at the head
+        before the notice and at the tail before what the caller appends.
         """
         # Last attempt decode remaining bytes; a stream that ended early also releases what the masker holds
         suffix = self._decoder.decode(self._byte_buf, final=True) if self._byte_buf else ""
@@ -173,8 +185,19 @@ class ExecutionStreamBuffer:
 
         # The notice is longest for the largest count it can state (every character seen), so room for that one
         # always suffices. The notice takes its room from the oldest part of the tail, which the count then includes.
-        room = self._max_chars - reserve - len(head) - len(_drop_notice(self._total_chars_seen))
+        # A head or tail that ends inside a private key is closed so the masking that follows leaves the notice, the
+        # tail and what the caller appends alone. A closing can be longer than the text it replaces, so its room is
+        # kept: the head's before the tail is sized (whether or not the tail lets it close), the tail's by dropping the
+        # oldest characters of the tail, which leaves its end, and so its closing, as it was.
+        closed_head = close_open_key(head)
+        room = max(
+            self._max_chars - reserve - max(len(head), len(closed_head)) - len(_drop_notice(self._total_chars_seen)), 0
+        )
         if len(tail) > room:
-            tail = tail[len(tail) - max(room, 0) :]
+            tail = tail[len(tail) - room :]
+        closed_tail = close_open_key(tail)
+        if len(closed_tail) > room:
+            tail = tail[len(closed_tail) - room :]
+            closed_tail = close_open_key(tail)
         dropped = self._total_chars_seen - len(head) - len(tail)
-        return head + _drop_notice(dropped) + tail
+        return close_open_key(head, tail) + _drop_notice(dropped) + closed_tail

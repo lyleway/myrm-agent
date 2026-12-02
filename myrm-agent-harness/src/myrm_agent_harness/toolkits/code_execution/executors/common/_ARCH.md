@@ -13,7 +13,7 @@ Common executor components.
 | error_handler.py | Core | Execution error handling decorator. | ✅ |
 | exit_classify.py | Core | Non-zero exit code semantic classifier. | ✅ |
 | execution_helper.py | Core | Execution helper utilities: the start, success and failure log lines of a run. The start line quotes the code through `command_preview` (masked, cut at 500 characters), the same way the bash start lines quote a command, and builds nothing when the INFO level drops the line. | ✅ |
-| executor_utils.py | Core | Common utility functions for code executors. | ✅ |
+| executor_utils.py | Core | Common utility functions for code executors: `truncate_output` cuts an output beyond `MAX_OUTPUT_CHARS` to its head and tail (`smart_truncate`), and a head that ends inside a private key is closed (`close_open_key`), so the masking after the cut leaves the notice and the tail. | ✅ |
 | file_scanner.py | Core | Generated files scanner. | ✅ |
 | mcp_markers.py | Core | Shape of the stdout call marker a PTC script prints (`__MCP_DATA__{nonce}{base64}__END__{nonce}`), shared by the output scrubber and the host-side extractor. `scrub_outside_markers` lets marker-shaped spans through `ExecutionResult`'s scrubber verbatim (the credential scrubber reads the `eyJ…` payload as a JWT and truncates it); `scrub_marker_spans` scrubs the spans the host rejects. Only the shape is known here; the authenticating nonce lives in the agent layer. | ✅ |
 | subprocess_guard.py | Core | `guarded_communicate`: `communicate()` with a timeout and graceful termination (SIGTERM, 2 s grace, SIGKILL) for an `asyncio.subprocess.Process` or a `DetachedProcess` (the `Child` protocol); does not replace the richer timeout logic of `local/executor.py`, which needs process-group kills. | ✅ |
@@ -23,7 +23,7 @@ Common executor components.
 
 ## Key Dependencies
 
-- `core/security/redact` (`command_preview` for the log line of `venv_manager.py`)
+- `core/security/redact` (`command_preview` for the log line of `venv_manager.py`; `close_open_key` for the head `truncate_output` keeps)
 - `core/security/shell_command_lexer` (`iter_syntax_chars`: which `/workspace` matches `command_rewriter.py` finds as plain shell text)
 - `utils`
 - `infra.data_dir` (state root of the shared virtual environment)

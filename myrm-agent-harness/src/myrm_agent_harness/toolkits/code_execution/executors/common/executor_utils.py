@@ -3,12 +3,13 @@
 Provides artifact filtering, output truncation, and error extraction.
 
 [INPUT]
-- (none)
+- core.security.redact::close_open_key (POS: Ends a private key that a cut leaves open in the kept head)
+- utils.text_utils::smart_truncate (POS: Head+tail truncation)
 
 [OUTPUT]
 - should_ignore_artifact: Check if a file should be ignored during artifact collection.
 - should_filter_skill_resource: Check if a file is a skill resource that should be filtered from artifacts.
-- truncate_output: Truncate oversized output, preserving head and tail.
+- truncate_output: Truncate oversized output, preserving head and tail; a private key the cut goes through is closed in the head.
 - extract_short_error: Extract key error information from a traceback.
 
 [POS]
@@ -17,6 +18,7 @@ Common utility functions for code executors.
 
 from pathlib import Path
 
+from myrm_agent_harness.core.security.redact import close_open_key
 from myrm_agent_harness.utils.text_utils import smart_truncate
 
 # File patterns to ignore during artifact collection (temp/system files)
@@ -87,8 +89,12 @@ def truncate_output(text: str, max_chars: int = MAX_OUTPUT_CHARS) -> str:
     Execution output is tail-heavy (latest output is most relevant),
     so we use 70% tail budget by default. When the tail contains
     error diagnostics, smart_truncate further increases the tail share.
+
+    The output is scrubbed after the cut, and a private key whose end marker the cut dropped would take the notice and
+    the tail with it, so the head closes that key (``close_open_key``), which can lengthen the head by a few dozen
+    characters.
     """
-    return smart_truncate(text, max_chars, tail_ratio=0.7)
+    return smart_truncate(text, max_chars, tail_ratio=0.7, close_head=close_open_key)
 
 
 def extract_short_error(error: str | None) -> str | None:

@@ -5,7 +5,8 @@
 - app.services.locked_use.unattended._cu_session_active（POS: CU 会话活跃判定）
 
 [OUTPUT]
-- 环境开关解析、状态读取降级、pending 写入边界与原子替换、状态载荷映射、CU 会话活跃判定
+- 环境开关与 runtime 文件开关解析（各种写法；路径已注入却读不出或无可用值按未授权、不回落 env）
+- 状态读取降级（缺失、损坏、非 JSON 对象）、pending 写入边界与原子替换、状态载荷映射、CU 会话活跃判定
 - 壳存活判定（缺失/非法 PID fail-closed、僵尸/退出/无权限/PID 被晚于本进程的进程复用按失联）与其折入有效帷幕态
   （壳失联时 active=False 而租约位原样保留，载荷如实）
 
@@ -155,6 +156,18 @@ def test_read_state_corrupt_json_degrades_to_none(
     with caplog.at_level("WARNING"):
         assert read_curtain_state() is None
     assert "Curtain state bridge read failed" in caplog.text
+
+
+@pytest.mark.parametrize("payload", ["[]", "null", '"text"', "123", "true"])
+def test_read_state_non_object_document_degrades_to_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, payload: str
+) -> None:
+    """合法 JSON 但不是对象：与损坏文件同样降级为 None 并记录警告，载荷映射为不可用，读侧绝不抛出。"""
+    _write_state(tmp_path, monkeypatch, payload)
+    with caplog.at_level("WARNING"):
+        assert read_curtain_state() is None
+        assert curtain_status_payload() == {"available": False, "active": False}
+    assert "document is not a JSON object" in caplog.text
 
 
 def test_read_state_uncoercible_field_degrades_to_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

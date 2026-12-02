@@ -36,6 +36,14 @@ def relay(monkeypatch: pytest.MonkeyPatch) -> RelayManager:
     return manager
 
 
+@pytest.fixture(autouse=True)
+def lan(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """No LAN address by default: whether this machine's frontend answers on the network must not decide these tests."""
+    resolver = AsyncMock(return_value="")
+    monkeypatch.setattr("app.core.infra.ingress.resolve_lan_link_base", resolver)
+    return resolver
+
+
 def _use_relay(manager: RelayManager, state: LinkState) -> str:
     manager._settings = RelaySettings(base_url="https://relay.example.com", token="k" * 32, device_id="d" * 22, enabled=True)
     manager._state = state
@@ -208,3 +216,84 @@ async def test_links_that_are_not_mobile_pages_never_point_at_the_relay(relay, m
     mock_settings.cp_public_ingress_url = "https://cp.example.com"
 
     assert await resolve_public_link_base() == "https://cp.example.com"
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_reaches_for_the_lan_address_when_nothing_public_exists(
+    lan, mock_settings, mock_load_personal_settings
+):
+    """A phone on the same Wi-Fi needs no relay, tunnel or ingress: the machine's own address is enough."""
+    lan.return_value = "http://10.1.2.3:3000"
+    mock_settings.cp_public_ingress_url = None
+    mock_load_personal_settings.return_value = {}
+
+    assert await resolve_mobile_link_base() == "http://10.1.2.3:3000"
+    assert await resolve_mobile_link_base(fallback="http://origin") == "http://10.1.2.3:3000"
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_prefers_the_configured_ingress_over_the_lan_address(
+    lan, mock_settings, mock_load_personal_settings
+):
+    lan.return_value = "http://10.1.2.3:3000"
+    mock_settings.cp_public_ingress_url = "https://cp.example.com"
+
+    assert await resolve_mobile_link_base() == "https://cp.example.com"
+    lan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_prefers_a_running_tunnel_over_the_lan_address(
+    lan, tunnel, mock_settings, mock_load_personal_settings
+):
+    lan.return_value = "http://10.1.2.3:3000"
+    tunnel._state = TunnelState.RUNNING
+    tunnel._public_url = "https://tunnel.example.com"
+
+    assert await resolve_mobile_link_base() == "https://tunnel.example.com"
+    lan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_prefers_a_connected_relay_over_the_lan_address(
+    lan, relay, mock_settings, mock_load_personal_settings
+):
+    link = _use_relay(relay, LinkState.CONNECTED)
+    lan.return_value = "http://10.1.2.3:3000"
+
+    assert await resolve_mobile_link_base() == link
+    lan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_still_reaches_the_lan_when_the_ingress_cannot_be_read(
+    lan, mock_settings, mock_load_personal_settings
+):
+    lan.return_value = "http://10.1.2.3:3000"
+    mock_settings.cp_public_ingress_url = None
+    mock_load_personal_settings.side_effect = RuntimeError("boom")
+
+    assert await resolve_mobile_link_base() == "http://10.1.2.3:3000"
+
+
+@pytest.mark.asyncio
+async def test_resolve_mobile_link_base_falls_back_when_the_frontend_is_not_on_the_lan(
+    lan, mock_settings, mock_load_personal_settings
+):
+    mock_settings.cp_public_ingress_url = None
+    mock_load_personal_settings.return_value = {}
+
+    assert await resolve_mobile_link_base(fallback="http://origin") == "http://origin"
+    lan.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_links_that_are_not_mobile_pages_never_point_at_the_lan(lan, mock_settings, mock_load_personal_settings):
+    """A share or an artifact link must work for people who are not on this network."""
+    lan.return_value = "http://10.1.2.3:3000"
+    mock_settings.cp_public_ingress_url = None
+    mock_load_personal_settings.return_value = {}
+
+    assert await resolve_public_link_base() == ""
+    assert await resolve_public_link_base(fallback="http://origin") == "http://origin"
+    lan.assert_not_awaited()

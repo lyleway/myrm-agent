@@ -2,7 +2,7 @@
 
 [INPUT]
 - app.remote_access.e2ee.keystore::load_or_create_daemon_keypair (POS: The desktop's static E2EE key)
-- app.core.infra.ingress::resolve_mobile_link_base (POS: Base of links a phone opens: connected relay, else running tunnel, else ingress)
+- app.core.infra.ingress::resolve_mobile_link_base (POS: Base of links a phone opens: connected relay, else running tunnel, else ingress, else the LAN address of the frontend)
 - app.remote_access.pairing::BROWSER_TAKEOVER_PURPOSE (POS: Pairing purpose of the browser takeover link)
 
 [OUTPUT]
