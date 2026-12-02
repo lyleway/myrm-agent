@@ -3978,6 +3978,7 @@
     "cancelledTimeout": "Cancelled (timeout)",
     "cancelledSessionEnded": "Cancelled (session ended)",
     "cancelledDefault": "Tool execution was cancelled",
+    "toolInterrupted": "Interrupted before it reported a result",
     "runCancelled": "Cancelled",
     "runTerminated": "Terminated",
     "itemTokensSaved": "Tokens saved: {tokens}",

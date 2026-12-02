@@ -5,6 +5,7 @@
  * - ./StepTimeline::StepRail (POS: 步骤连接线)
  * - ./StepDetailModal::StepDetailModal (POS: 步骤详情弹窗)
  * - ./treeUtils::* + ./skillManageBatch::nodeHasSkillManageUndo (POS: 树构建、折叠规则与撤销入口判断)
+ * - ./interruptedTools::settleInterruptedTools (POS: 回合结束后没有结果的委派工具调用按「已中断」呈现)
  * - @/hooks/shared/useMcpServerNameResolver (POS: 步骤标题里 MCP 服务器的名字：用户起的名字，而非工具名里的标识)
  *
  * [OUTPUT]
@@ -16,7 +17,7 @@
  * the collapsed summary and the step tree are rendered by their own components.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { ChevronUp, ClipboardList } from 'lucide-react';
 import type { ProgressItem } from '@/store/chat/types';
 import { cn } from '@/lib/utils/classnameUtils';
@@ -30,6 +31,7 @@ import type { StepNodeContext } from './ProgressStepNode';
 import { StepRail } from './StepTimeline';
 import { StepTreeList } from './StepTreeList';
 import { buildTree, foldRoots } from './treeUtils';
+import { settleInterruptedTools } from './interruptedTools';
 import { nodeHasSkillManageUndo } from './skillManageBatch';
 import { EXPAND_PROGRESS_STEPS_EVENT, type ExpandProgressStepsDetail } from '@/lib/chat/progressStepsUi';
 
@@ -44,10 +46,14 @@ const hasEvictedOutput = (step: ProgressItem): boolean =>
   (typeof step.evicted_file_ref === 'string' && step.evicted_file_ref.length > 0) ||
   (typeof step.evicted_stderr_file_ref === 'string' && step.evicted_stderr_file_ref.length > 0);
 
-const ProgressSteps: React.FC<ProgressStepsProps> = React.memo(({ messageId, steps, loading }) => {
+const ProgressSteps: React.FC<ProgressStepsProps> = React.memo(({ messageId, steps: reportedSteps, loading }) => {
   const t = useTranslations('progressSteps');
   const tHumanize = useTranslations('humanize');
   const serverName = useMcpServerNameResolver();
+  const steps = useMemo(
+    () => settleInterruptedTools(reportedSteps, loading, t('toolInterrupted')),
+    [reportedSteps, loading, t],
+  );
   const [isExpanded, setIsExpanded] = useState(false);
   const [selectedStepForModal, setSelectedStepForModal] = useState<ProgressItem | null>(null);
   const [showAllIntermediateSteps, setShowAllIntermediateSteps] = useState(false);
