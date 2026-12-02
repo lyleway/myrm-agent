@@ -1,6 +1,6 @@
-"""Tests for agent_params/mention/
+"""Tests for app.services.agent.params.mention.
 
-Tests _build_mentioned_file_context, _inject_mentioned_files_into_query,
+Tests _build_mention_reference_context, _inject_mentioned_files_into_query,
 _parse_document, and _format_size with real file I/O.
 """
 
@@ -11,9 +11,16 @@ import tempfile
 
 import pytest
 
+from app.services.agent.params.models import MentionReferenceRequest
 
-class TestBuildMentionedFileContext:
-    """Tests for _build_mentioned_file_context."""
+
+def _file_references(*paths: str) -> list[MentionReferenceRequest]:
+    """The structured references the page sends for workspace files picked by path."""
+    return [MentionReferenceRequest(type="workspace_file", path=path, label=path) for path in paths]
+
+
+class TestBuildMentionReferenceContext:
+    """Tests for _build_mention_reference_context."""
 
     def _make_workspace(self, files: dict[str, str | bytes]) -> str:
         """Create a temporary workspace with given files."""
@@ -28,10 +35,10 @@ class TestBuildMentionedFileContext:
 
     @pytest.mark.asyncio
     async def test_inline_small_text_file(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({"notes.txt": "Hello World"})
-        result, warnings, tokens = await _build_mentioned_file_context(["notes.txt"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("notes.txt"), workspace)
 
         assert "<mentioned_files>" in result
         assert 'path="notes.txt"' in result
@@ -42,74 +49,74 @@ class TestBuildMentionedFileContext:
 
     @pytest.mark.asyncio
     async def test_file_not_found(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({})
-        result, warnings, tokens = await _build_mentioned_file_context(["missing.txt"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("missing.txt"), workspace)
 
         assert 'error="file not found"' in result
 
     @pytest.mark.asyncio
     async def test_directory_not_treated_as_file(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({"subdir/dummy.txt": "x"})
-        result, warnings, tokens = await _build_mentioned_file_context(["subdir"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("subdir"), workspace)
 
         assert 'error="file not found"' in result
 
     @pytest.mark.asyncio
     async def test_path_outside_workspace(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({})
-        result, warnings, tokens = await _build_mentioned_file_context(["../../etc/passwd"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("../../etc/passwd"), workspace)
 
         assert 'error="path outside workspace"' in result
 
     @pytest.mark.asyncio
     async def test_binary_file_metadata_only(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({"image.png": b"\x89PNG\r\n\x1a\n" + b"\x00" * 100})
-        result, warnings, tokens = await _build_mentioned_file_context(["image.png"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("image.png"), workspace)
 
         assert 'type="binary"' in result
         assert "use file_read_tool" in result
 
     @pytest.mark.asyncio
     async def test_pdf_binary_metadata_only(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({"doc.pdf": b"%PDF-1.4 fake content"})
-        result, warnings, tokens = await _build_mentioned_file_context(["doc.pdf"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("doc.pdf"), workspace)
 
         assert 'type="binary"' in result
 
     @pytest.mark.asyncio
     async def test_max_files_limit(self) -> None:
-        from app.services.agent.params.mention import _MENTION_MAX_FILES, _build_mentioned_file_context
+        from app.services.agent.params.mention import _MENTION_MAX_FILES, _build_mention_reference_context
 
-        files = {f"file_{i}.txt": f"content {i}" for i in range(15)}
+        files: dict[str, str | bytes] = {f"file_{i}.txt": f"content {i}" for i in range(15)}
         workspace = self._make_workspace(files)
         paths = [f"file_{i}.txt" for i in range(15)]
-        result, warnings, tokens = await _build_mentioned_file_context(paths, workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references(*paths), workspace)
 
         assert result.count("mentioned_file") <= _MENTION_MAX_FILES * 2 + 2
 
     @pytest.mark.asyncio
     async def test_large_text_file_not_inlined(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         big_content = "x" * (150 * 1024)
         workspace = self._make_workspace({"big.txt": big_content})
-        result, warnings, tokens = await _build_mentioned_file_context(["big.txt"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("big.txt"), workspace)
 
         assert "Content too large to inline" in result
 
     @pytest.mark.asyncio
     async def test_multiple_files(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace(
             {
@@ -117,17 +124,17 @@ class TestBuildMentionedFileContext:
                 "b.md": "Beta",
             }
         )
-        result, warnings, tokens = await _build_mentioned_file_context(["a.txt", "b.md"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("a.txt", "b.md"), workspace)
 
         assert "Alpha" in result
         assert "Beta" in result
 
     @pytest.mark.asyncio
     async def test_empty_list_returns_empty(self) -> None:
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = self._make_workspace({})
-        result, warnings, tokens = await _build_mentioned_file_context([], workspace)
+        result, warnings, tokens = await _build_mention_reference_context([], workspace)
 
         assert result == ""
 
@@ -135,7 +142,7 @@ class TestBuildMentionedFileContext:
     async def test_docx_document_parsed(self) -> None:
         Document = pytest.importorskip("docx", reason="python-docx not installed").Document
 
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
         docx_path = os.path.join(workspace, "report.docx")
@@ -144,7 +151,7 @@ class TestBuildMentionedFileContext:
         doc.add_paragraph("Revenue increased 25%.")
         doc.save(docx_path)
 
-        result, warnings, tokens = await _build_mentioned_file_context(["report.docx"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("report.docx"), workspace)
 
         assert 'type="document"' in result
         assert "Quarterly Report" in result
@@ -154,7 +161,7 @@ class TestBuildMentionedFileContext:
     async def test_xlsx_document_parsed(self) -> None:
         Workbook = pytest.importorskip("openpyxl", reason="openpyxl not installed").Workbook
 
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
         xlsx_path = os.path.join(workspace, "data.xlsx")
@@ -165,7 +172,7 @@ class TestBuildMentionedFileContext:
         ws.append(["Alice", 95])
         wb.save(xlsx_path)
 
-        result, warnings, tokens = await _build_mentioned_file_context(["data.xlsx"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("data.xlsx"), workspace)
 
         assert 'type="document"' in result
         assert "Alice" in result
@@ -174,7 +181,7 @@ class TestBuildMentionedFileContext:
     async def test_pptx_document_parsed(self) -> None:
         Presentation = pytest.importorskip("pptx", reason="python-pptx not installed").Presentation
 
-        from app.services.agent.params.mention import _build_mentioned_file_context
+        from app.services.agent.params.mention import _build_mention_reference_context
 
         workspace = tempfile.mkdtemp()
         pptx_path = os.path.join(workspace, "slides.pptx")
@@ -184,7 +191,7 @@ class TestBuildMentionedFileContext:
         slide.placeholders[1].text = "Key initiatives"
         prs.save(pptx_path)
 
-        result, warnings, tokens = await _build_mentioned_file_context(["slides.pptx"], workspace)
+        result, warnings, tokens = await _build_mention_reference_context(_file_references("slides.pptx"), workspace)
 
         assert 'type="document"' in result
         assert "Strategic Plan" in result
@@ -213,7 +220,9 @@ class TestInjectMentionedFilesIntoQuery:
         result = _inject_mentioned_files_into_query(query, "<ctx>data</ctx>")
 
         assert isinstance(result, list)
-        assert "Analyze this<ctx>data</ctx>" in result[0]["text"]  # type: ignore[index]
+        text = result[0]["text"]
+        assert isinstance(text, str)
+        assert "Analyze this<ctx>data</ctx>" in text
 
     def test_multimodal_query_no_text_part(self) -> None:
         from app.services.agent.params.mention import _inject_mentioned_files_into_query

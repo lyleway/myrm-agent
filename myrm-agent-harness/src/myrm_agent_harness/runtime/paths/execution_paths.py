@@ -13,7 +13,7 @@ Path Structure:
     │   │   ├── evicted/             ← Large bash output eviction files
     │   │   ├── snapshots/           ← Pre-compression full conversation snapshots
     │   │   └── scratchpad/          ← Agent active externalization
-    │   └── system/                  ← System configuration files
+    │   └── system/                  ← Host-level state (settings, idle task registry)
     ├── .memories/                    ← Memory storage
     └── workspace/                    ← User workspace
         ├── projects/                ← User projects
@@ -39,9 +39,10 @@ Persistent root:
 - get_snapshot_path: Get path for pre-compression conversation snapshot (auto-generates timestamped UUID).
 - get_system_config_path: Get path for system configuration file.
 - get_context_session_dir / get_context_subdir / get_context_file_path: Session-scoped context layout.
+- SYSTEM_CONTEXT_DIR / DEFAULT_SESSION_KEY: Names of the context-root directories that belong to no single session.
 - get_workspace_relative_path: Convert an absolute path to a workspace-relative one.
 - ensure_context_dir_exists: Create a session context directory.
-- sanitize_path_segment / sanitize_filename: Traversal-safe path components.
+- sanitize_path_segment / sanitize_filename: Traversal-safe path components (lossy: several inputs can share one).
 - is_context_path: Whether a path lies under the context root.
 
 [POS]
@@ -83,6 +84,10 @@ CONTEXT_SUBDIRS: dict[ContextSubdir, str] = {
     "snapshots": "snapshots",  # Pre-compression full conversation snapshots
     "evicted": "evicted",  # Large tool/web output spill files (UECD)
 }
+
+# Directories of the context root that belong to no single session.
+SYSTEM_CONTEXT_DIR = "system"  # Host-level state (settings, the idle task registry) beside the session directories
+DEFAULT_SESSION_KEY = "default"  # The key of every session id that sanitises to nothing
 
 
 # ============ Specialized Path Functions ============
@@ -173,7 +178,7 @@ def get_system_config_path(config_name: str) -> str:
 
     """
     safe_filename = sanitize_filename(config_name)
-    return f"{get_context_root()}/system/{safe_filename}"
+    return f"{get_context_root()}/{SYSTEM_CONTEXT_DIR}/{safe_filename}"
 
 
 # ============ Session Context Layout ============
@@ -301,6 +306,9 @@ def ensure_context_dir_exists(
 def sanitize_path_segment(segment: str) -> str:
     """Sanitize path segment to prevent path traversal attacks.
 
+    The mapping is lossy: it truncates to 64 characters, strips ``_`` from both ends and maps an empty result to
+    ``DEFAULT_SESSION_KEY``, so different segments can yield the same one.
+
     Args:
         segment: Path segment (e.g., session_id, tool_name)
 
@@ -317,8 +325,8 @@ def sanitize_path_segment(segment: str) -> str:
 
     """
     cleaned = "".join(c if c.isalnum() or c in "_-" else "_" for c in segment)
-    sanitized = (cleaned[:64] or "default").strip("_")
-    return sanitized if sanitized else "default"
+    sanitized = (cleaned[:64] or DEFAULT_SESSION_KEY).strip("_")
+    return sanitized if sanitized else DEFAULT_SESSION_KEY
 
 
 def sanitize_filename(filename: str) -> str:

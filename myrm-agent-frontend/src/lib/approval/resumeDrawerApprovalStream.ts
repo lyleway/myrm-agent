@@ -3,6 +3,7 @@
  * - store/useApprovalStore::ApprovalPayload (POS: 全局 Drawer 审批队列契约)
  * - buildDrawerResumeValue::buildDrawerResumeValue (POS: Drawer resume decisions 构建)
  * - resumeApprovalStream::resumeApprovalStream (POS: SSE resume 执行)
+ * - lib/utils/uuid::createUuid (POS: 锚点 messageId，纯 http 页面也可用)
  *
  * [OUTPUT]
  * - resumeDrawerApprovalStream()
@@ -15,6 +16,7 @@ import type { ApprovalPayload } from '@/store/useApprovalStore';
 import type { ToolApprovalResolveExtra } from '@/lib/approval/approvalDecision';
 import { buildDrawerResumeValue } from '@/lib/approval/buildDrawerResumeValue';
 import { resumeApprovalStream } from '@/lib/approval/resumeApprovalStream';
+import { createUuid } from '@/lib/utils/uuid';
 import type { ToolApprovalRequest } from '@/store/chat/types/toolApproval';
 
 async function createDrawerResumeAnchor(approval: ApprovalPayload): Promise<ToolApprovalRequest | null> {
@@ -34,7 +36,7 @@ async function createDrawerResumeAnchor(approval: ApprovalPayload): Promise<Tool
     timeoutSeconds: 300,
     expiresAt: Math.floor(Date.now() / 1000) + 300,
     timeoutBehavior: 'deny',
-    messageId: crypto.randomUUID(),
+    messageId: createUuid(),
     displayMode: 'approval',
     chatId: approval.chat_id,
     actionMode,

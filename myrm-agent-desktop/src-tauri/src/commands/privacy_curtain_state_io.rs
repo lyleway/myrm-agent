@@ -11,8 +11,13 @@
 //! [POS]
 //! 只管文本这一层：不认识 `CurtainState`，也不决定读不到时怎么办（那是 privacy_curtain_state.rs 的策略）。
 //! 整文件原子替换让另一进程的读者永远读到完整文档；Windows 上另一进程恰在替换同一文件时，
-//! 读 / 改名会短暂得到 PermissionDenied 之类的错误，所以读写都先短重试。
-//! 重试只在出错时才睡眠，正常路径零开销，最坏约 90 ms。
+//! 读 / 改名会短暂得到 NotFound 或 PermissionDenied（CI 压力实测，同进程与跨进程的读者都会撞上），
+//! 所以读写都先短重试：一次 NotFound 不是「没有状态」的结论，预算耗尽仍不存在才是；
+//! 只有内容不是合法文本（InvalidData）重试无益，一次就定。
+//! 重试只在出错时才睡眠，正常路径零开销；耗尽预算至少要 90 ms（9 次 10 ms 睡眠，实际略高），真正不存在的文件每次读取都付这笔，
+//! 所以状态文件在启动时就会被建出来（privacy_curtain_state.rs），常态下不会有缺失读。
+//! 进程内的读者另与写者串行化（privacy_curtain_state.rs），跨进程的读者靠这里的重试。
+//! 预算与 server 侧 bridge_io.py 同值，勿单侧改动。
 
 use std::fs;
 use std::io;
@@ -26,7 +31,7 @@ pub(super) const IO_RETRY_PAUSE: Duration = Duration::from_millis(10);
 /// 一次读取的结果。「没有可用内容」与「读不到」必须分开：前者是确定的空状态，后者是未知。
 pub(super) enum Document {
     Text(String),
-    /// 文件不存在或不是合法文本：重试不会让它变好，等价于没有状态。
+    /// 重试耗尽后文件仍不存在，或内容不是合法文本：等价于没有状态。
     Empty,
     /// 瞬时错误重试耗尽：真实状态也许存在，只是此刻读不出来。
     Unreadable,
@@ -57,8 +62,14 @@ fn is_absent_or_invalid(error: &io::Error) -> bool {
     )
 }
 
+/// 读一份文档。NotFound 可能只是对端恰在替换文件，所以与其余瞬时错误一样先重试；
+/// 只有内容无效（InvalidData）一次就定，因为重读不会改变它。
 pub(super) fn read_document(read: impl FnMut() -> io::Result<String>, pause: Duration) -> Document {
-    match retry(pause, |error| !is_absent_or_invalid(error), read) {
+    match retry(
+        pause,
+        |error| error.kind() != io::ErrorKind::InvalidData,
+        read,
+    ) {
         Ok(text) => Document::Text(text),
         Err(error) if is_absent_or_invalid(&error) => Document::Empty,
         Err(_) => Document::Unreadable,
@@ -85,11 +96,20 @@ pub(super) fn replace_document(path: &Path, content: &str, pause: Duration) -> b
     replaced.is_ok()
 }
 
+/// 压力测试都是热循环（读者空转、写者连续替换），并行跑会把 CI 机器的 CPU 占满：替换窗口里的一方被挂起
+/// 上百毫秒，「重试预算内读得到」的断言测到的就成了调度而不是协议（Windows CI 实测：模块内的测试并行
+/// 时 9/60 轮失败，两个跨进程用例各自单独跑 0/60）。它们逐个执行。
+#[cfg(test)]
+pub(super) fn serialize_stress() -> std::sync::MutexGuard<'static, ()> {
+    static STRESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    STRESS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{
-        is_absent_or_invalid, read_document, replace_document, retry, Document, IO_ATTEMPTS,
-    };
+    use super::{read_document, replace_document, serialize_stress, Document, IO_ATTEMPTS};
     use std::cell::Cell;
     use std::io;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -115,14 +135,39 @@ mod tests {
         (document, calls.get())
     }
 
-    /// 文件不存在 / 内容不是合法文本是确定的「没有状态」：一次就定，不重试。
+    /// 内容不是合法文本是确定的「没有状态」：重读不会改变它，一次就定。
     #[test]
-    fn a_missing_or_invalid_file_is_empty_and_is_not_retried() {
-        for kind in [io::ErrorKind::NotFound, io::ErrorKind::InvalidData] {
-            let (document, calls) = read_failing_with(kind);
-            assert!(matches!(document, Document::Empty), "{kind:?}");
-            assert_eq!(calls, 1, "{kind:?}");
-        }
+    fn invalid_content_is_empty_and_is_not_retried() {
+        let (document, calls) = read_failing_with(io::ErrorKind::InvalidData);
+        assert!(matches!(document, Document::Empty));
+        assert_eq!(calls, 1);
+    }
+
+    /// 文件不存在可能只是对端恰在替换：重试到预算耗尽仍不存在，才确认是「没有状态」。
+    #[test]
+    fn a_file_that_stays_missing_is_empty_only_after_the_retry_budget() {
+        let (document, calls) = read_failing_with(io::ErrorKind::NotFound);
+        assert!(matches!(document, Document::Empty));
+        assert_eq!(calls, IO_ATTEMPTS);
+    }
+
+    /// Windows 上对端的整文件替换让读者短暂得到 NotFound：重试后读到的是替换后的完整文档，不是「没有状态」。
+    #[test]
+    fn a_file_that_reappears_during_the_retry_is_read() {
+        let calls = Cell::new(0_u32);
+        let document = read_document(
+            || {
+                calls.set(calls.get() + 1);
+                if calls.get() <= 3 {
+                    Err(io::Error::from(io::ErrorKind::NotFound))
+                } else {
+                    Ok("replaced content".to_string())
+                }
+            },
+            NO_PAUSE,
+        );
+        assert!(matches!(document, Document::Text(text) if text == "replaced content"));
+        assert_eq!(calls.get(), 4);
     }
 
     /// 其余错误都可能是瞬时的：重试到预算耗尽仍读不到，结论是「未知」而不是「空」。
@@ -189,12 +234,12 @@ mod tests {
         assert!(!path.with_extension("json.tmp").exists());
     }
 
-    /// Windows 上读者在原子替换的瞬间会短暂得到 PermissionDenied：读者同样重试，
-    /// 重试预算内一定读得到，且读到的永远是完整文档。读者还断言从不把替换中的文件看成
-    /// 「不存在 / 内容无效」：`read_document` 把这两种错误当作确定的「没有状态」且不重试，
-    /// 替换期间若会出现它们，这个前提就不成立（在 Windows CI 上实测，而不是假设）。
+    /// 替换的内容是原子的：读成功时拿到的永远是完整文档。这一层不保证读者读得到——撞上替换的读者在
+    /// Windows 上会得到 NotFound 或 PermissionDenied（CI 压力实测，同进程与跨进程的读者都会），
+    /// 读不到时怎么收敛是 privacy_curtain_state.rs 的锁与策略。
     #[test]
     fn concurrent_reader_never_sees_a_torn_document() {
+        let _serial = serialize_stress();
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("curtain_state.json");
         let document =
@@ -205,26 +250,18 @@ mod tests {
         let reader = {
             let (stop, path) = (Arc::clone(&stop), path.clone());
             thread::spawn(move || {
-                let mut torn = 0_u32;
+                let (mut torn, mut complete) = (0_u32, 0_u32);
                 while !stop.load(Ordering::Relaxed) {
-                    let content = retry(
-                        BRIEF_PAUSE,
-                        |error| {
-                            assert!(
-                                !is_absent_or_invalid(error),
-                                "a reader saw the file as {:?} while it was being replaced",
-                                error.kind()
-                            );
-                            true
-                        },
-                        || std::fs::read_to_string(&path),
-                    )
-                    .expect("file readable within the retry budget");
-                    if serde_json::from_str::<serde_json::Value>(&content).is_err() {
+                    let Ok(content) = std::fs::read_to_string(&path) else {
+                        continue;
+                    };
+                    if serde_json::from_str::<serde_json::Value>(&content).is_ok() {
+                        complete += 1;
+                    } else {
                         torn += 1;
                     }
                 }
-                torn
+                (torn, complete)
             })
         };
         for round in 1..3000_u64 {
@@ -232,10 +269,8 @@ mod tests {
         }
         stop.store(true, Ordering::Relaxed);
 
-        assert_eq!(
-            reader.join().expect("reader"),
-            0,
-            "reader saw a torn document"
-        );
+        let (torn, complete) = reader.join().expect("reader");
+        assert_eq!(torn, 0, "reader saw a torn document");
+        assert!(complete > 0, "the reader never read a document at all");
     }
 }

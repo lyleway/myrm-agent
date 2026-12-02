@@ -1,7 +1,7 @@
 """Minimal ACP agent for end-to-end testing.
 
 Run as a subprocess: python tests/toolkits/acp/_mock_acp_agent.py
-Implements the acp.Agent protocol over stdin/stdout, echoing prompts back
+Implements only part of the acp.Agent protocol over stdin/stdout, echoing prompts back
 with a prefix to verify the full ACP roundtrip. With ``--images`` it advertises
 ``promptCapabilities.image`` and reports every image block it received as
 ``[images] <mimeType>:<base64 length>:<sha256 prefix>``.
@@ -20,6 +20,8 @@ the client the way a real agent does, over the real SDK, and report what came ba
 ``/story`` says "before", runs a tool call and then says "after", as an agent that speaks around a tool call does;
 ``/mcp`` -> ``[mcp] <the MCP servers the session was opened with, as JSON>``;
 ``/roots`` -> ``[roots] <the additional directories the session was last opened or reopened with, as JSON>``;
+``/notify {"method", "params"}`` sends the client that JSON-RPC notification, as an agent's own vendor protocol does,
+and reports ``[notify] <method>``;
 ``/stop <reason>`` ends the prompt with that ACP stop reason.
 A ``session/cancel`` makes the prompt that is running end with stop reason ``cancelled`` once what it waits for is
 answered, as the real agents do.
@@ -51,7 +53,7 @@ import json
 import sys
 import uuid
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, TypedDict, cast
 
 import acp
 from acp.schema import (
@@ -105,6 +107,25 @@ def _flag_value(name: str) -> str | None:
 def _failure(verb: str, error: acp.RequestError) -> str:
     """How a JSON-RPC error from the client reads in a report: the code, the message and the error's data."""
     return f"[{verb}] error {error.code} {error} {json.dumps(error.data)}"
+
+
+class _Notification(TypedDict):
+    """The JSON a ``/notify`` prompt carries."""
+
+    method: str
+    params: object
+
+
+class _Wire(Protocol):
+    """The SDK connection under the client."""
+
+    async def send_notification(self, method: str, params: object = None) -> None: ...
+
+
+class _WiredClient(Protocol):
+    """The SDK client object: its connection sends any method name, where ``ext_notification`` prefixes it with ``_``."""
+
+    _conn: _Wire
 
 
 class MockAcpAgent:
@@ -348,6 +369,8 @@ class MockAcpAgent:
         if verb == "/stop":
             self._stop_reason = cast(StopReason, rest)
             return f"[stop] {rest}"
+        if verb == "/notify":
+            return await self._notify(json.loads(rest))
         if verb not in ("/permission", "/write", "/edit"):
             return None
         args = json.loads(rest)
@@ -364,6 +387,11 @@ class MockAcpAgent:
         except Exception as error:
             # Reported instead of raised, so a test sees what broke rather than a bare JSON-RPC "Internal error".
             return f"[{verb[1:]}] crashed {type(error).__name__}: {error}"
+
+    async def _notify(self, args: _Notification) -> str:
+        """Send a notification outside the ACP method names (the SDK itself sends only ``_``-prefixed ones)."""
+        await cast(_WiredClient, self._client)._conn.send_notification(args["method"], args["params"])
+        return f"[notify] {args['method']}"
 
     async def _tell_around_a_tool_call(self, session_id: str) -> str:
         """Say "before", run a tool call, and leave "after" to be said as the prompt's reply."""
@@ -432,7 +460,9 @@ class MockAcpAgent:
 
 async def main() -> None:
     agent = MockAcpAgent()
-    await acp.run_agent(agent)
+    # The mock implements only part of ``acp.Agent``, which a type checker rejects without the cast; the SDK finds each
+    # route's handler by name and answers a request for a member the agent lacks with method-not-found.
+    await acp.run_agent(cast(acp.Agent, agent))
 
 
 if __name__ == "__main__":

@@ -3,15 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import pytest
-
-if TYPE_CHECKING:
-    from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
 from myrm_agent_harness.agent.meta_tools.skills.select.skill_document_loader import (
     build_reload_summary,
@@ -358,62 +353,3 @@ class TestSelectSkillReloadAndFailures:
 
         _finish_run()
         assert usage_collector.get_stats(_skill_dir(skill)).call_count == 0
-
-
-class TestCleanupSessionContextFilesEdgeCases:
-    """Additional edge case tests for cleanup_session_context_files."""
-
-    @pytest.mark.asyncio
-    async def test_context_root_exists_but_session_dir_missing(self) -> None:
-        """When the context root exists but the session directory doesn't, should skip."""
-        from typing import cast
-
-        from myrm_agent_harness.runtime.context.offload import (
-            cleanup_session_context_files,
-        )
-
-        @dataclass
-        class StubExecutor:
-            workspace_path: str = "/tmp/workspace"
-            executed: list[object] = field(default_factory=list)
-
-            async def execute_bash(self, context: object) -> None:
-                self.executed.append(context)
-
-        executor = StubExecutor()
-
-        def selective_isdir(path: str) -> bool:
-            from myrm_agent_harness.runtime.paths.execution_paths import get_context_root
-
-            return path == get_context_root()
-
-        with patch(
-            "myrm_agent_harness.runtime.context.cleanup_ops.os.path.isdir",
-            side_effect=selective_isdir,
-        ):
-            await cleanup_session_context_files("test_chat_123", cast("CodeExecutor", executor))
-
-        assert len(executor.executed) == 0
-
-    @pytest.mark.asyncio
-    async def test_none_chat_id_skips(self) -> None:
-        """When chat_id is None (falsy), should skip cleanly."""
-        from typing import cast
-
-        from myrm_agent_harness.runtime.context.offload import (
-            cleanup_session_context_files,
-        )
-
-        @dataclass
-        class StubExecutor:
-            workspace_path: str = "/tmp/workspace"
-            executed: list[object] = field(default_factory=list)
-
-            async def execute_bash(self, context: object) -> None:
-                self.executed.append(context)
-
-        executor = StubExecutor()
-
-        await cleanup_session_context_files("", cast("CodeExecutor", executor))
-
-        assert len(executor.executed) == 0

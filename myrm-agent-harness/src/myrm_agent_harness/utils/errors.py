@@ -86,6 +86,9 @@ class ToolErrorCategory(str, enum.Enum):  # noqa: UP042
     USER_DECLINED = "user_declined"
     APPROVAL_TIMEOUT = "approval_timeout"
 
+    # --- The credential or configuration a tool runs on is what failed: only its owner can fix it ---
+    CONFIG_OR_AUTH = "config_or_auth"
+
 
 class ToolError(Exception):
     """Agent 工具执行错误（诊断信息 + 修复建议 + format_for_llm 协议）。

@@ -3,6 +3,7 @@ what it does with a directory the user may not read."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -35,7 +36,6 @@ class TestFindExecutable:
         that occurs when claude CLI is installed on the system.
         """
         import subprocess
-        import sys
 
         fake_bin = tmp_path / "claude"
         fake_bin.touch()
@@ -53,7 +53,7 @@ from myrm_agent_harness.toolkits.acp.core.backend_detector import BackendDetecto
 import myrm_agent_harness.toolkits.acp.core.backend_detector as _mod
 from pathlib import Path
 
-_mod._common_paths = lambda: (Path("{tmp_path}"),)
+_mod._common_paths = lambda: (Path({str(tmp_path)!r}),)
 detector = BackendDetector()
 result = detector._find_executable("claude")
 print(result or "NONE")
@@ -143,6 +143,7 @@ class TestIsExecutable:
         f.chmod(0o755)
         assert _is_executable(f) is True
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="the executable bit is a POSIX notion")
     def test_non_executable_file(self, tmp_path: Path) -> None:
         f = tmp_path / "data"
         f.touch()

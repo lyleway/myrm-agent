@@ -3,6 +3,7 @@
 [INPUT]
 - MYRM_CURTAIN_STATE_FILE / MYRM_DESKTOP_RUNTIME_FILE / MYRM_SHELL_PID 环境变量（Tauri python_backend 注入；POS: 桌面端文件桥路径与壳进程身份）
 - Tauri commands::privacy_curtain_state（POS: 帷幕状态桥，curtain_state.json 的 Tauri 侧唯一读写入口）
+- app.services.locked_use.bridge_io（POS: 对整文件替换瞬间的瞬时错误做有限重试的读取与替换）
 
 [OUTPUT]
 - read_curtain_state / mark_pending_auto_unlock / clear_pending_auto_unlock
@@ -15,8 +16,9 @@ server 无人值守编排与 Tauri 帷幕状态机的唯一共享通道。
 写侧仅 pendingAutoUnlock 租约位（active/autoEngaged/lastPhysicalInputMs
 归 Tauri 所有，server 绝不覆写）。该位是**电平**而非脉冲：服务端持有
 代解锁租约期间保持置位（桌面壳据此维持帷幕遮蔽），仅在确认回锁后清除。
-双方都以整文件原子替换写入（读者不会读到撕裂文档）；无文件锁，读-改-写之间
-的并发写入可能丢失一次更新，仅当 Tauri 恰在同一毫秒因物理输入写盘时发生：
+双方都以整文件原子替换写入（读者不会读到撕裂文档）；Windows 上读者撞上对方的替换会短暂得到
+「文件不存在」或「拒绝访问」，所以读与读-改-写的读取都经 bridge_io 重试，耗尽预算仍不存在才算缺失。
+无文件锁，读-改-写之间的并发写入可能丢失一次更新，仅当 Tauri 恰在同一毫秒因物理输入写盘时发生：
 被覆盖的清除只让帷幕多保持（安全方向），被覆盖的置位会使帷幕提前收起。
 
 状态文件里的 active 只是壳最后一次写下的声明：帷幕窗口、输入守卫都活在壳进程里，
@@ -37,6 +39,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
+
+from app.services.locked_use.bridge_io import read_text_retrying, replace_retrying
 
 logger = logging.getLogger(__name__)
 
@@ -159,10 +163,10 @@ def shell_alive() -> bool:
 def read_curtain_state() -> CurtainBridgeState | None:
     """读帷幕状态；文件缺失/损坏返回 None（调用方按未拉帷幕处理）。"""
     path = curtain_state_path()
-    if path is None or not path.is_file():
+    if path is None:
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text_retrying(path))
         alive = shell_alive()
         return CurtainBridgeState(
             active=bool(data.get("active", False)) and alive,
@@ -170,6 +174,8 @@ def read_curtain_state() -> CurtainBridgeState | None:
             pending_auto_unlock=bool(data.get("pendingAutoUnlock", False)),
             shell_alive=alive,
         )
+    except FileNotFoundError:
+        return None
     except (OSError, ValueError, TypeError) as error:
         logger.warning("Curtain state bridge read failed: %s", error)
         return None
@@ -182,17 +188,20 @@ def _write_pending_flag(value: bool) -> bool:
     truncated document would read as the default (inactive) state.
     """
     path = curtain_state_path()
-    if path is None or not path.is_file():
+    if path is None:
         return False
     temp_path = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text_retrying(path))
         if not isinstance(data, dict):
             return False
         data["pendingAutoUnlock"] = value
         temp_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(temp_path, path)
+        replace_retrying(temp_path, path)
         return True
+    except FileNotFoundError:
+        # No state to edit: the shell has not created the bridge file yet. Not a fault.
+        return False
     except (OSError, ValueError) as error:
         logger.warning("Curtain pending flag write failed: %s", error)
         with contextlib.suppress(OSError):

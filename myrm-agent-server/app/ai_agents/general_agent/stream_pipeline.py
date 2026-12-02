@@ -4,10 +4,12 @@
 - app.core.utils.delivery_provenance::resolve_general_agent_pipeline_labels, apply_general_agent_pipeline_banner (POS: Human ingress banner (not for the browser chat) + structured log labels keyed by channel_name.)
 - app.ai_agents.general_agent.forced_delegate::stream_forced_delegate (POS: 指定外部 Agent 的直连委托：安全闸门、可用性检查、失败指引)
 - app.services.checkpoint.snapshot_service::get_snapshot_interceptor (POS: Server-layer snapshot interceptor. Takes one restore point per (workspace, turn): at the start of the turn (``begin_turn``) or at the turn's first action (``before_action``).)
+- app.services.agent.approval_payload::event_awaits_answer (POS: Whether a stream event leaves its turn waiting on the user's answer; such a run parks its unit for the resume.)
+- app.services.agent.execution_cache::hand_back_pooled_unit (POS: Returns a pooled run's unit to the cache: session write-back and the run's end mark.)
 
 [OUTPUT]
 - execute_stream_pipeline: Primary LangGraph execution loop for streamed general agent runs; starts the turn's workspace snapshot just before the agent run.
-- POOLED path: execution_cache acquire/apply + guard_turn per chat scope.
+- POOLED path: execution_cache acquire/apply + guard_turn per chat scope; a resume (``Command`` query) takes the unit its turn parked in; the run's unit goes back to the cache before the guard opens.
 """
 
 import logging
@@ -17,6 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 from uuid import uuid4
 
+from langgraph.types import Command
+
 from app.ai_agents.general_agent.forced_delegate import stream_forced_delegate
 from app.core.utils.delivery_provenance import (
     apply_general_agent_pipeline_banner,
@@ -25,7 +29,6 @@ from app.core.utils.delivery_provenance import (
 
 if TYPE_CHECKING:
     from langchain_core.messages import BaseMessage
-    from langgraph.types import Command
     from myrm_agent_harness.agent.goals.protocols import GoalProvider
     from myrm_agent_harness.utils.chat_utils import ChatHistoryReq
     from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
@@ -137,6 +140,7 @@ async def execute_stream_pipeline(
     effective_chat_id = chat_id or agent_wrapper.chat_id or "default"
     agent_wrapper._current_chat_id = effective_chat_id
 
+    from app.services.agent.approval_payload import event_awaits_answer
     from app.services.agent.execution_cache import (
         BuiltExecutionUnit,
         ExecutionMode,
@@ -145,6 +149,7 @@ async def execute_stream_pipeline(
         capture_built_unit,
         compute_execution_fingerprint,
         get_execution_cache,
+        hand_back_pooled_unit,
         read_stdio_secrets_digest,
         resolve_execution_mode,
     )
@@ -182,11 +187,14 @@ async def execute_stream_pipeline(
                 )
 
                 # _core_stream runs inside guard_turn(scope_key): this turn is the scope's only active one.
+                # A resume continues the turn that parked at an interrupt, so it takes that turn's unit whatever
+                # build its own request carries: the call waiting on the answer acts on that unit's browser tab.
                 unit = await get_turn_prewarm_coordinator().coalesced_acquire(
                     scope_key,
                     fingerprint,
                     build_unit,
                     holds_turn_guard=True,
+                    reuse_parked=isinstance(query, Command),
                 )
                 apply_built_unit(agent_wrapper, unit)
                 if isinstance(extra_context, dict):
@@ -341,8 +349,17 @@ async def execute_stream_pipeline(
     if use_execution_pool:
         assert scope_key is not None
         async with execution_cache.guard_turn(scope_key):
-            async for pipeline_event in _core_stream():
-                yield pipeline_event
+            agent_wrapper._turn_awaits_answer = False
+            agent_wrapper._unit_handed_back = False
+            try:
+                async for pipeline_event in _core_stream():
+                    if event_awaits_answer(pipeline_event):
+                        agent_wrapper._turn_awaits_answer = True
+                    yield pipeline_event
+            finally:
+                # The scope's next turn starts the moment the guard opens, so the unit has to be settled by then,
+                # whether this run ended, failed or was cancelled.
+                await hand_back_pooled_unit(agent_wrapper, scope_key)
     else:
         async for pipeline_event in _core_stream():
             yield pipeline_event

@@ -2,23 +2,27 @@
 
 [INPUT]
 - runtime.context.cleanup::CONTEXT_RETENTION_DAYS, cleanup_context_files_async, cleanup_context_files_local (POS: Context file cleanup with a single retention window.)
+- runtime.context.file_access_tracker::get_file_access_tracker (POS: File access tracking system for context files. Unless configured, the database lives in the context root in effect when the tracker is created, so it follows a root rebound at startup.)
 - runtime.context.instance_metrics::record_cleanup (POS: Context operation metrics for monitoring and observability.)
-- runtime.paths.execution_paths::* (POS: stable context archive paths)
-- toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
+- runtime.paths.execution_paths::DEFAULT_SESSION_KEY, SYSTEM_CONTEXT_DIR, get_context_root, get_context_session_dir, sanitize_path_segment (POS: Unified execution path constants and utilities.)
 
 [OUTPUT]
-- cleanup_session_context_files: remove all context files for one session.
 - cleanup_orphan_context_files_async: async orphan cleanup that honours recorded reads.
 - cleanup_orphan_context_files: local synchronous orphan cleanup by modification time.
+- remove_session_context: remove the directory and the access records a deleted session left in the context root, unless other ids reach the same directory.
 
 [POS]
-Runtime context cleanup operations. Owns session directory cleanup and orphan cleanup entrypoints.
+Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content
+in the context root. The context root keeps a session's files until they age out or the session is deleted; an agent
+or a turn ending never removes them.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import os
+import shutil
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.runtime.context.cleanup import (
@@ -26,81 +30,24 @@ from myrm_agent_harness.runtime.context.cleanup import (
     cleanup_context_files_async,
     cleanup_context_files_local,
 )
+from myrm_agent_harness.runtime.context.file_access_tracker import get_file_access_tracker
 from myrm_agent_harness.runtime.context.instance_metrics import record_cleanup
 from myrm_agent_harness.runtime.paths.execution_paths import (
+    DEFAULT_SESSION_KEY,
+    SYSTEM_CONTEXT_DIR,
     get_context_root,
     get_context_session_dir,
-    get_workspace_relative_path,
     sanitize_path_segment,
 )
 
 if TYPE_CHECKING:
     from myrm_agent_harness.runtime.context.file_access_tracker import FileAccessTracker
-    from myrm_agent_harness.toolkits.code_execution.executors.base import CodeExecutor
 
 logger = logging.getLogger(__name__)
 
-
-async def cleanup_session_context_files(chat_id: str, executor: CodeExecutor) -> None:
-    """Clean up context offload files for a specific session."""
-    if not chat_id:
-        logger.warning("cleanup_session_context_files: chat_id is empty, skip")
-        return
-
-    context_root = get_context_root()
-    if not os.path.isdir(context_root):
-        return
-
-    session_abs_path = get_context_session_dir(chat_id)
-
-    if not os.path.isdir(session_abs_path):
-        return
-
-    session_rel_path = get_workspace_relative_path(session_abs_path)
-    cleanup_script = f"""python - <<'PY'
-from pathlib import Path
-import shutil
-
-root = Path({context_root!r}).resolve()
-target = Path({session_abs_path!r}).resolve()
-if target == root or root not in target.parents:
-    raise SystemExit("refusing to remove path outside context root")
-if target.exists():
-    shutil.rmtree(target)
-PY"""
-
-    try:
-        from myrm_agent_harness.toolkits.code_execution.executors.base import ExecutionContext
-
-        context = ExecutionContext(
-            code=cleanup_script,
-            session_id=chat_id,
-            work_dir=executor.workspace_path,
-            workspace_root=executor.workspace_path,
-        )
-        await executor.execute_bash(context)
-        try:
-            from myrm_agent_harness.runtime.context.file_access_tracker import (
-                get_file_access_tracker,
-            )
-
-            tracker = await get_file_access_tracker()
-            await tracker.delete_session_records(chat_id)
-        except Exception as exc:
-            logger.debug(
-                "Failed to delete context access records for %s: %s",
-                session_rel_path,
-                exc,
-            )
-        logger.info(
-            "CONTEXT_CLEANUP session=%s path=%s",
-            sanitize_path_segment(chat_id),
-            session_rel_path,
-        )
-        record_cleanup("session", 1)
-
-    except Exception as exc:
-        logger.warning("Failed to cleanup session context %s: %s", session_rel_path, exc)
+# Names no single session owns: the host keeps its state in one, and every id without a key of its own falls back to
+# the other.
+_SHARED_NAMES = frozenset({SYSTEM_CONTEXT_DIR, DEFAULT_SESSION_KEY})
 
 
 async def cleanup_orphan_context_files_async(
@@ -130,3 +77,30 @@ def cleanup_orphan_context_files(retention_days: int = CONTEXT_RETENTION_DAYS) -
     except Exception as exc:
         logger.warning("Orphan cleanup failed: %s", exc)
         return 0
+
+
+async def remove_session_context(session_id: str) -> None:
+    """Remove what a deleted session left in the context root: its directory and its access records.
+
+    The directory is named by a lossy key of the id (``sanitize_path_segment``): the offload writers put their files
+    there, while the manifest helpers address the raw id, so the branch and pin manifests share it only when the id is
+    its own key. Only then is it removed: ``a:b`` would reach the directory of ``a_b``, which belongs to another chat,
+    and its own manifests stay in the directory named after its raw id. An id that names a shared directory loses
+    nothing at all, neither the directory nor the records: ``system`` holds host state, and ``default`` serves every id
+    without a key, records included. Case is folded because common filesystems do not tell ``System`` from ``system``.
+    A symlinked session directory is refused instead of followed. A host without a context root is left alone, because
+    opening the access tracker would create one.
+
+    Raises:
+        OSError: The session directory could not be removed.
+    """
+    if not session_id or session_id.casefold() in _SHARED_NAMES or not Path(get_context_root()).is_dir():
+        return
+
+    if sanitize_path_segment(session_id) == session_id:
+        session_dir = Path(get_context_session_dir(session_id))
+        if session_dir.is_dir():
+            await asyncio.to_thread(shutil.rmtree, session_dir)
+
+    tracker = await get_file_access_tracker()
+    await tracker.delete_session_records(session_id)

@@ -38,16 +38,16 @@ Compression strategy:
 - agent.context_management.infra.schemas::ContextCompressOffloadCallback (POS: Planner Schema Definitions)
 - runtime.quota.errors::QuotaExceededError (POS: Storage quota related errors.)
 - runtime.quota.protocols::StorageQuotaChecker (POS: Storage quota checking protocol.)
-- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns session directory cleanup and orphan cleanup entrypoints.)
+- runtime.context.cleanup_ops::* (POS: Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content in the context root. The context root keeps a session's files until they age out or the session is deleted; an agent or a turn ending never removes them.)
 - runtime.context.file_access_tracker::get_file_access_tracker (POS: Context archive access tracking)
 - toolkits.code_execution.executors.base::CodeExecutor (POS: Code executor base classes.)
 
 [OUTPUT]
 - create_context_snapshot_callback: Build async callback: serialize full messages to gzip-compressed JSONL before compaction.
 - create_compress_offload_callback: Build async callback: write full tool content before compaction, return workspace-relative path.
-- cleanup_session_context_files: re-export session context cleanup.
 - cleanup_orphan_context_files_async: re-export orphan cleanup that honours recorded reads.
 - cleanup_orphan_context_files: re-export local orphan cleanup.
+- remove_session_context: re-export removal of the directory and access records a deleted session left in the context root.
 
 [POS]
 Context offload: persist full tool outputs and conversation snapshots to persistent volume.
@@ -73,7 +73,7 @@ from myrm_agent_harness.runtime.context.archive_store import (
 from myrm_agent_harness.runtime.context.cleanup_ops import (
     cleanup_orphan_context_files,
     cleanup_orphan_context_files_async,
-    cleanup_session_context_files,
+    remove_session_context,
 )
 from myrm_agent_harness.runtime.context.instance_metrics import (
     record_compression,
@@ -86,6 +86,7 @@ from myrm_agent_harness.runtime.paths.compression import (
     should_compress,
 )
 from myrm_agent_harness.runtime.paths.execution_paths import (
+    DEFAULT_SESSION_KEY,
     ensure_context_dir_exists,
     get_snapshot_path,
     get_workspace_relative_path,
@@ -104,9 +105,9 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "cleanup_orphan_context_files",
     "cleanup_orphan_context_files_async",
-    "cleanup_session_context_files",
     "create_compress_offload_callback",
     "create_context_snapshot_callback",
+    "remove_session_context",
 ]
 
 
@@ -176,7 +177,7 @@ def create_context_snapshot_callback(
         chat_id: str | None,
         user_id: str | None,
     ) -> str:
-        session_id = chat_id or "default"
+        session_id = chat_id or DEFAULT_SESSION_KEY
 
         header: dict[str, object] = {
             "_meta": True,

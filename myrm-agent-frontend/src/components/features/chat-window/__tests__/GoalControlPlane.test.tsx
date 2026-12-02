@@ -22,7 +22,6 @@ const basePlan: Plan = {
 
 let mockPlanState = {
   plan: basePlan as Plan | null,
-  isLoading: false,
   fetchPlan: vi.fn(),
   clearPlan: vi.fn(),
 };
@@ -35,8 +34,11 @@ let mockGoalState = {
   reorderQueue: vi.fn(),
 };
 
+// The plan list reads the same signals as the Stop control: the controller of a turn and the server-reported status.
+const mockChatState = { chatId: 'test-chat-id', abortController: null, sessionStatuses: {} };
+
 vi.mock('@/store/useChatStore', () => ({
-  default: vi.fn((selector: (state: { chatId: string }) => unknown) => selector({ chatId: 'test-chat-id' })),
+  default: vi.fn((selector: (state: typeof mockChatState) => unknown) => selector(mockChatState)),
 }));
 
 vi.mock('@/store/chat/goals/usePlanStore', () => ({
@@ -78,7 +80,6 @@ describe('GoalControlPlane', () => {
     vi.clearAllMocks();
     mockPlanState = {
       plan: { ...basePlan },
-      isLoading: false,
       fetchPlan: vi.fn(),
       clearPlan: vi.fn(),
     };
@@ -99,19 +100,8 @@ describe('GoalControlPlane', () => {
     expect(screen.getByText('goalPlan')).toBeDefined();
   });
 
-  it('renders null when plan is null and not loading', async () => {
+  it('renders null when there is no plan', async () => {
     mockPlanState.plan = null;
-    mockPlanState.isLoading = false;
-
-    const { GoalControlPlane } = await import('../goals/GoalControlPlane');
-    const { container } = render(<GoalControlPlane />);
-
-    expect(container.innerHTML).toBe('');
-  });
-
-  it('renders null when plan is null while loading', async () => {
-    mockPlanState.plan = null;
-    mockPlanState.isLoading = true;
 
     const { GoalControlPlane } = await import('../goals/GoalControlPlane');
     const { container } = render(<GoalControlPlane />);

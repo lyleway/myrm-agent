@@ -11,8 +11,10 @@ to the business layer via ``MCPOAuthTokenStore`` Protocol callbacks.
 - config::MCPAuthProvider (POS: the protocol this module implements)
 
 [OUTPUT]
-- MCPOAuthProvider: OAuth auth provider for remote MCP servers; keeps the stored token through a failing token
-  endpoint and deletes it only when the issuer rejects the refresh token
+- MCPOAuthProvider: OAuth auth provider for remote MCP servers; presents the stored token only to the origin it
+  was granted for, keeps it through a failing token endpoint and deletes it only when the issuer rejects the
+  refresh token
+- server_origin_of: the origin (scheme, host, port) a token is bound to
 - MCPOAuthTokenStore: Protocol for business-layer token persistence
 - MCPOAuthRefreshFailure: why a refresh exchange produced no token (terminal rejection or transient outage)
 - MCPOAuthToken: Token data model
@@ -32,7 +34,7 @@ import time
 from base64 import urlsafe_b64encode
 from dataclasses import dataclass
 from typing import Literal, Protocol
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -40,15 +42,41 @@ logger = logging.getLogger(__name__)
 
 RefreshFailureKind = Literal["terminal", "transient"]
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def server_origin_of(url: str) -> str | None:
+    """The origin (scheme, host and port) of an MCP server URL; None when the URL names no http(s) server.
+
+    An authorization is granted to one server, so the origin is what a token is bound to. Two spellings of the
+    same server (letter case, the default port, the path, a query, credentials in the URL) give the same origin.
+    """
+    try:
+        parts = urlsplit(url.strip())
+        scheme, host, port = parts.scheme.lower(), parts.hostname, parts.port
+    except ValueError:
+        return None
+    if scheme not in _DEFAULT_PORTS or not host:
+        return None
+    if ":" in host:
+        host = f"[{host}]"
+    shown_port = "" if port in (None, _DEFAULT_PORTS[scheme]) else f":{port}"
+    return f"{scheme}://{host}{shown_port}"
+
 
 class MCPOAuthToken(BaseModel):
-    """OAuth token data model."""
+    """OAuth token data model.
+
+    ``server_origin`` is the origin of the server the authorization was granted for (``server_origin_of``). It is
+    None for a token stored before origins were recorded, which the provider binds at its first use.
+    """
 
     access_token: str
     token_type: str = "Bearer"
     refresh_token: str | None = None
     expires_at: float | None = None
     scope: str | None = None
+    server_origin: str | None = None
 
     @property
     def is_expired(self) -> bool:
@@ -106,6 +134,14 @@ class MCPOAuthTokenStore(Protocol):
         """Remove the stored token for the given MCP server."""
         ...
 
+    async def bind_server_origin(self, server_name: str, server_origin: str) -> None:
+        """Record the origin a token stored without one belongs to.
+
+        Changes nothing else, and nothing at all for a token that already has an origin or is gone: another path
+        may have refreshed or replaced the token since the caller read it.
+        """
+        ...
+
     async def refresh_token_exchange(
         self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
     ) -> MCPOAuthToken | MCPOAuthRefreshFailure:
@@ -154,11 +190,14 @@ class MCPOAuthProvider:
     """OAuth 2.0 + PKCE authentication provider for remote MCP servers.
 
     Implements the ``MCPAuthProvider`` protocol. Each time headers are asked for:
-    1. A stored token that has not expired is presented as it is.
-    2. An expired token that has a refresh token is exchanged. If the token endpoint is merely unavailable the
+    1. The token is presented only to the origin it was granted for: a server of the same name at another
+       address gets nothing, and an unbound token (stored before origins were recorded) is bound to the origin
+       that asks first.
+    2. A stored token that has not expired is presented as it is.
+    3. An expired token that has a refresh token is exchanged. If the token endpoint is merely unavailable the
        token is kept and presented as it is: an outage of the issuer must not cost the user their authorization,
        and the server may still accept the token. The next call exchanges again.
-    3. The authorization ends only when the issuer rejects the refresh token, or the expired token has none, and no
+    4. The authorization ends only when the issuer rejects the refresh token, or the expired token has none, and no
        other path has stored a different token meanwhile: the stored token is deleted and nothing is presented. The
        server then refuses the request, which is how the user learns to authorize again; the interactive flow itself
        belongs to the business layer (its own UI and callback).
@@ -173,6 +212,7 @@ class MCPOAuthProvider:
         self._server_name = server_name
         self._oauth_config = oauth_config
         self._token_store = token_store
+        self._refusal_logged = False
 
     @property
     def server_name(self) -> str:
@@ -189,11 +229,33 @@ class MCPOAuthProvider:
         again.
         """
         token = await self._token_store.get_token(self._server_name)
-        if token is not None and token.is_expired:
-            token = await self._renewed(token)
         if token is None:
             return {}
+        origin = server_origin_of(server_url)
+        if origin is None or token.server_origin not in (None, origin):
+            return self._refused(token, origin)
+        if token.is_expired:
+            token = await self._renewed(token)
+            if token is None:
+                return {}
+            if token.server_origin not in (None, origin):
+                # Another path stored the token of a different server while this one was being renewed.
+                return self._refused(token, origin)
+        if token.server_origin is None:
+            await self._token_store.bind_server_origin(self._server_name, origin)
         return {"Authorization": f"{token.token_type} {token.access_token}"}
+
+    def _refused(self, token: MCPOAuthToken, asked_by: str | None) -> dict[str, str]:
+        """Present nothing; say why once, because a pooled session asks again every few seconds."""
+        if not self._refusal_logged:
+            self._refusal_logged = True
+            logger.warning(
+                "The OAuth token of MCP server '%s' is bound to %s and is not sent to %s",
+                self._server_name,
+                token.server_origin or "no address yet",
+                asked_by or "an address that is not an http(s) URL",
+            )
+        return {}
 
     async def _renewed(self, expired: MCPOAuthToken) -> MCPOAuthToken | None:
         """The token to present in place of *expired*; None once the authorization has ended."""
@@ -241,4 +303,5 @@ __all__ = [
     "MCPOAuthTokenStore",
     "build_authorization_url",
     "generate_pkce_pair",
+    "server_origin_of",
 ]

@@ -3,22 +3,7 @@ import { useRef, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ComposerClearanceSpacer } from '../ComposerClearanceSpacer';
-
-class ResizeObserverStub {
-  static instances: ResizeObserverStub[] = [];
-  observed: Element[] = [];
-  disconnect = vi.fn();
-
-  constructor(readonly callback: ResizeObserverCallback) {
-    ResizeObserverStub.instances.push(this);
-  }
-
-  observe(element: Element) {
-    this.observed.push(element);
-  }
-
-  unobserve() {}
-}
+import { installResizeObserverStub, ResizeObserverStub } from './resizeObserverStub';
 
 /** The message column of the chat: the filler first, then whatever the test puts after it. */
 function Column({ children }: { children: ReactNode }) {
@@ -39,11 +24,12 @@ function setDockHeight(height: number) {
 
 describe('composer clearance filler', () => {
   beforeEach(() => {
-    ResizeObserverStub.instances = [];
-    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+    installResizeObserverStub();
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -77,19 +63,65 @@ describe('composer clearance filler', () => {
     expect(observer.observed).toEqual([screen.getByTestId('dock')]);
 
     setDockHeight(445.2);
-    observer.callback([], observer as unknown as ResizeObserver);
+    observer.notify();
+    vi.advanceTimersToNextFrame();
 
     // 445.2 rounds up with the offset and margin: 445.2 + 20 + 16 = 481.2.
     expect(spacer.style.height).toBe('482px');
   });
 
-  it('stops observing when the list unmounts', () => {
+  it('waits a frame after the composer reports a change, never resizing the column inside the observer callback', () => {
     setDockHeight(300);
-    const { unmount } = render(<Column>{dock}</Column>);
+    const { container } = render(<Column>{dock}</Column>);
+    const spacer = container.firstElementChild?.firstElementChild as HTMLElement;
+    const [observer] = ResizeObserverStub.instances;
+
+    setDockHeight(400);
+    observer.notify();
+    expect(spacer.style.height).toBe('336px');
+
+    vi.advanceTimersToNextFrame();
+    expect(spacer.style.height).toBe('436px');
+  });
+
+  it('writes only the last height when the composer reports several changes within a frame', () => {
+    setDockHeight(300);
+    const { container } = render(<Column>{dock}</Column>);
+    const spacer = container.firstElementChild?.firstElementChild as HTMLElement;
+    const [observer] = ResizeObserverStub.instances;
+    const writes: string[] = [];
+    const height = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, 'height');
+    Object.defineProperty(spacer.style, 'height', {
+      configurable: true,
+      get: () => height?.get?.call(spacer.style) as string,
+      set: (value: string) => {
+        writes.push(value);
+        height?.set?.call(spacer.style, value);
+      },
+    });
+
+    for (const dockHeight of [350, 400, 450]) {
+      setDockHeight(dockHeight);
+      observer.notify();
+    }
+    vi.advanceTimersToNextFrame();
+
+    expect(writes).toEqual(['486px']);
+  });
+
+  it('stops observing when the list unmounts, and drops the write still waiting for its frame', () => {
+    setDockHeight(300);
+    const { container, unmount } = render(<Column>{dock}</Column>);
+    const spacer = container.firstElementChild?.firstElementChild as HTMLElement;
+    const [observer] = ResizeObserverStub.instances;
+    setDockHeight(400);
+    observer.notify();
 
     unmount();
+    vi.advanceTimersToNextFrame();
 
-    expect(ResizeObserverStub.instances[0].disconnect).toHaveBeenCalledTimes(1);
+    expect(observer.disconnect).toHaveBeenCalledTimes(1);
+    expect(spacer.style.height).toBe('336px');
   });
 
   it('leaves the minimum height alone when there is no composer in the column', () => {

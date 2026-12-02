@@ -173,8 +173,7 @@ export async function agentControlEvents(ctx: StreamCtx): Promise<StreamTurn | n
 
   if (data.type === H.AgentEventType.CONTEXT_REFERENCE_WARNING) {
     const { toast } = await import('@/lib/utils/toast');
-    const warningMessage = data.data?.message || 'Context reference warning';
-    toast.warning(warningMessage, { duration: 6000 });
+    toast.warning(H.getContextReferenceWarningMessage(data.data), { duration: 6000 });
     return done(ctx);
   }
 

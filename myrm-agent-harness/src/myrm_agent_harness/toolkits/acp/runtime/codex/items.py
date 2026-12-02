@@ -1,11 +1,13 @@
-"""The items of a turn that more than one reader needs: what a file change does, and the items seen so far.
+"""The items of a turn that more than one reader needs: what a file change does, what a command runs, and the items seen so far.
 
 [INPUT]
+- core.security.shell_command_lexer::shell_words (POS: A command split into the words the shell passes on)
 - toolkits.acp.runtime.codex.rpc::Notification (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.wire::Json, as_list, as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 
 [OUTPUT]
 - FileChange, file_changes, changes_summary: the changes of a ``fileChange`` item and one line telling them
+- command_script: the script of a command Codex runs as ``<system shell> -lc '<script>'`` (any other command as it is)
 - ItemBook: the items of the notifications seen so far, by turn and id
 
 [POS]
@@ -18,12 +20,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from myrm_agent_harness.core.security.shell_command_lexer import shell_words
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import Json, as_list, as_obj, as_str
 
 # A turn rarely has more than a few dozen items; the bound only keeps a runaway turn from growing the book.
 _MAX_ITEMS = 512
 _SUMMARY_CHARS = 80
+# Codex hands every command to a shell as ``<shell> -lc '<script>'``. Only the system shells at their usual places count as
+# that wrapper: a program of the agent's own that is called ``zsh`` must not pass for the shell the person trusts.
+_WRAPPER_SHELLS = frozenset({"/bin/zsh", "/bin/bash", "/bin/sh", "/usr/bin/zsh", "/usr/bin/bash", "/usr/bin/sh"})
+_WRAPPER_FLAGS = frozenset({"-c", "-lc"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,3 +91,17 @@ class ItemBook:
 
     def clear(self) -> None:
         self._items.clear()
+
+
+def command_script(command: str) -> str:
+    """What the shell is told to run when ``command`` is exactly ``<system shell> -c|-lc '<script>'``, else ``command``."""
+    words = shell_words(command) if command.startswith("/") else None
+    if (
+        words is not None
+        and len(words) == 3
+        and words[0] in _WRAPPER_SHELLS
+        and words[1] in _WRAPPER_FLAGS
+        and words[2]
+    ):
+        return words[2]
+    return command

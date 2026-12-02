@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from pathlib import Path
+from typing import ParamSpec
 from unittest.mock import patch
 
 import pytest
@@ -19,6 +21,8 @@ from tests.support.permission_broker_stack import asked
 from tests.support.permission_rule_requests import MemoryRuleStore, Tree, command_request, edit_request, make_tree
 
 pytestmark = pytest.mark.usefixtures("bus")
+
+P = ParamSpec("P")
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +62,23 @@ async def _ask(
     return decision, await asked(decision)
 
 
+async def _settled(record: ApprovalRecord) -> ApprovalRecord:
+    settled = await ApprovalRegistry.get_approval(record.id)
+    assert settled is not None
+    return settled
+
+
+def _approved_when_created(create: Callable[P, Awaitable[ApprovalRecord]]) -> Callable[P, Awaitable[ApprovalRecord]]:
+    """``create`` with the approval already answered (taking the rule offer) by the time its record is returned."""
+
+    async def create_and_approve(*args: P.args, **kwargs: P.kwargs) -> ApprovalRecord:
+        record = await create(*args, **kwargs)
+        await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
+        return record
+
+    return create_and_approve
+
+
 async def _approve_and_remember(broker: ChatPermissionBroker, request: PermissionRequest) -> PermissionVerdict:
     decision, record = await _ask(broker, request)
     await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
@@ -77,6 +98,24 @@ async def test_a_request_a_standing_rule_covers_is_allowed_without_asking(
     assert verdict == PermissionVerdict(allowed=True)
     assert len(created) == asked_so_far, "a request the rule covers was asked about"
     assert "external_agent_permission_standing_allow" in caplog.text
+
+
+async def test_a_codex_command_asked_again_with_another_reason_is_allowed_without_asking(
+    tree: Tree, store: MemoryRuleStore, created: list[ApprovalRecord]
+) -> None:
+    """The shape a real Codex sends (the command as the script alone, its folder, a reason for the person's eyes)."""
+
+    def codex(reason: str) -> PermissionRequest:
+        return command_request("make test", agent="codex", tool_name="command_execution", cwd=str(tree.workspace), reason=reason)
+
+    broker = _broker(tree, store)
+    assert await _approve_and_remember(broker, codex("run the tests")) == PermissionVerdict(allowed=True)
+    asked_so_far = len(created)
+
+    verdict = await asyncio.wait_for(broker.decide(codex("the sandbox refused the first run")), timeout=5)
+
+    assert verdict == PermissionVerdict(allowed=True)
+    assert len(created) == asked_so_far, "a request the rule covers was asked about"
 
 
 async def test_a_request_that_could_be_covered_offers_the_rule_on_its_card(tree: Tree, store: MemoryRuleStore) -> None:
@@ -131,7 +170,7 @@ async def test_a_request_that_offered_nothing_cannot_be_granted_a_rule(tree: Tre
 
     assert await asyncio.wait_for(decision, timeout=5) == PermissionVerdict(allowed=True)
     assert store.rules == []
-    assert RULE_GRANTED_KEY not in (await ApprovalRegistry.get_approval(record.id)).payload
+    assert RULE_GRANTED_KEY not in (await _settled(record)).payload
 
 
 async def test_an_edit_of_the_decision_cannot_grant_a_rule(tree: Tree, store: MemoryRuleStore) -> None:
@@ -142,9 +181,11 @@ async def test_an_edit_of_the_decision_cannot_grant_a_rule(tree: Tree, store: Me
     )
 
     assert await asyncio.wait_for(decision, timeout=5) == PermissionVerdict(allowed=True)
-    settled = await ApprovalRegistry.get_approval(record.id)
+    settled = await _settled(record)
     assert RULE_GRANTED_KEY not in settled.payload
-    assert settled.payload[RULE_OFFER_KEY]["kind"] == "execute"
+    offer = settled.payload[RULE_OFFER_KEY]
+    assert isinstance(offer, dict)
+    assert offer["kind"] == "execute"
     assert store.rules == []
 
 
@@ -195,7 +236,7 @@ async def test_a_turn_with_no_rules_asks_every_time_and_offers_none(tree: Tree) 
     assert RULE_OFFER_KEY not in record.payload
     await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
     assert await asyncio.wait_for(decision, timeout=5) == PermissionVerdict(allowed=True)
-    assert RULE_GRANTED_KEY not in (await ApprovalRegistry.get_approval(record.id)).payload
+    assert RULE_GRANTED_KEY not in (await _settled(record)).payload
 
 
 async def test_rules_that_cannot_be_read_cost_a_question_and_not_the_turn(
@@ -237,14 +278,9 @@ async def test_a_request_the_rules_layer_cannot_judge_is_asked_about(
 
 
 async def test_an_approval_decided_in_the_announcement_window_still_adds_the_rule(tree: Tree, store: MemoryRuleStore) -> None:
-    create = ApprovalRegistry.create_approval
+    decided_on_creation = _approved_when_created(ApprovalRegistry.create_approval)
 
-    async def create_and_approve(**kwargs: object) -> ApprovalRecord:
-        record = await create(**kwargs)
-        await ApprovalRegistry.resolve_approval(record.id, "approve", remember=True)
-        return record
-
-    with patch.object(ApprovalRegistry, "create_approval", create_and_approve):
+    with patch.object(ApprovalRegistry, "create_approval", decided_on_creation):
         verdict = await asyncio.wait_for(_broker(tree, store).decide(command_request("make test")), timeout=5)
 
     assert verdict == PermissionVerdict(allowed=True)

@@ -26,7 +26,7 @@ class TestSlackInbound:
     async def test_handle_event_message(self) -> None:
         ch = make_channel()
         emitted: list[InboundMessage] = []
-        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))
         event_data: dict[str, object] = {
             "type": "event_callback",
             "event": {
@@ -49,7 +49,7 @@ class TestSlackInbound:
     @pytest.mark.asyncio
     async def test_handle_event_ignores_bot_message(self) -> None:
         ch = make_channel()
-        ch._emit_inbound = AsyncMock()  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock()
         event_data: dict[str, object] = {
             "type": "event_callback",
             "event": {
@@ -66,7 +66,7 @@ class TestSlackInbound:
     @pytest.mark.asyncio
     async def test_handle_event_ignores_subtype(self) -> None:
         ch = make_channel()
-        ch._emit_inbound = AsyncMock()  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock()
         event_data: dict[str, object] = {
             "type": "event_callback",
             "event": {
@@ -85,7 +85,7 @@ class TestSlackInbound:
     async def test_handle_event_block_actions(self) -> None:
         ch = make_channel()
         emitted: list[InboundMessage] = []
-        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))
         payload: dict[str, object] = {
             "type": "block_actions",
             "user": {"id": "U_USER", "name": "testuser"},
@@ -112,7 +112,7 @@ class TestSlackInbound:
             "type": "message",
             "user": "U_USER",
             "text": "reply in thread",
-            "channel": "C_CHAN",
+            "channel": "D_DM",
             "channel_type": "im",
             "ts": "2222.0001",
             "thread_ts": "1111.0000",
@@ -237,7 +237,7 @@ class TestSlackBlockActionsTimestamp:
     async def test_block_action_uses_message_ts(self) -> None:
         ch = make_channel()
         emitted: list[InboundMessage] = []
-        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))
         payload: dict[str, object] = {
             "type": "block_actions",
             "user": {"id": "U_USER", "name": "test"},
@@ -254,7 +254,7 @@ class TestSlackBlockActionsTimestamp:
     async def test_block_action_invalid_ts(self) -> None:
         ch = make_channel()
         emitted: list[InboundMessage] = []
-        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))  # type: ignore[method-assign]
+        ch._emit_inbound = AsyncMock(side_effect=lambda msg: emitted.append(msg))
         payload: dict[str, object] = {
             "type": "block_actions",
             "user": {"id": "U_USER", "name": "test"},

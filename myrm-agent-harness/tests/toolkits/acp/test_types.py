@@ -14,6 +14,9 @@ from myrm_agent_harness.toolkits.acp.types import (
     normalize_roots,
     normalize_workspace,
 )
+from tests.toolkits.acp.host_paths import absolute, spelled
+
+_REPO = absolute("work", "repo")
 
 
 class TestRuntimeConfig:
@@ -75,16 +78,12 @@ class TestRuntimeConfig:
 
 class TestNormalizeWorkspace:
     @pytest.mark.parametrize(
-        ("given", "expected"),
-        [
-            ("/work/repo", "/work/repo"),
-            ("/work/repo/", "/work/repo"),
-            ("/work//repo/./sub/..", "/work/repo"),
-        ],
+        "given",
+        [_REPO, spelled("work", "repo", ""), spelled("work", "", "repo", ".", "sub", "..")],
     )
-    def test_equal_directories_get_one_spelling(self, given: str, expected: str) -> None:
+    def test_equal_directories_get_one_spelling(self, given: str) -> None:
         # The pool keys its backends by this spelling, so two spellings of one directory must not split them.
-        assert normalize_workspace(given) == expected
+        assert normalize_workspace(given) == _REPO
 
     @pytest.mark.parametrize("relative", ["", ".", "repo", "../repo", "~/repo"])
     def test_relative_paths_are_rejected(self, relative: str) -> None:
@@ -95,22 +94,28 @@ class TestNormalizeWorkspace:
 
 class TestNormalizeRoots:
     def test_the_folders_come_back_in_the_order_given_each_in_its_one_spelling(self) -> None:
-        assert normalize_roots("/work/repo", ["/b/", "/a//x/./y/..", "/c"]) == ("/b", "/a/x", "/c")
+        given = [spelled("b", ""), spelled("a", "", "x", ".", "y", ".."), spelled("c")]
+
+        assert normalize_roots(_REPO, given) == (absolute("b"), absolute("a", "x"), absolute("c"))
 
     def test_a_folder_named_twice_in_any_spelling_is_kept_once_where_it_was_first_named(self) -> None:
-        assert normalize_roots("/work/repo", ["/a", "/b", "/a/", "/./a", "/b/x/.."]) == ("/a", "/b")
+        given = [spelled("a"), spelled("b"), spelled("a", ""), spelled(".", "a"), spelled("b", "x", "..")]
+
+        assert normalize_roots(_REPO, given) == (absolute("a"), absolute("b"))
 
     def test_the_folder_the_turn_starts_in_is_not_an_extra_one(self) -> None:
-        assert normalize_roots("/work/repo", ["/work/repo/", "/work/other"]) == ("/work/other",)
+        other = absolute("work", "other")
+
+        assert normalize_roots(_REPO, [spelled("work", "repo", ""), other]) == (other,)
 
     def test_no_folder_is_nothing_to_attach(self) -> None:
-        assert normalize_roots("/work/repo", []) == ()
+        assert normalize_roots(_REPO, []) == ()
 
     @pytest.mark.parametrize("relative", ["", ".", "repo", "../repo", "~/repo"])
     def test_a_relative_folder_is_rejected(self, relative: str) -> None:
         # The same rule as the workspace: a relative path would resolve against whatever directory the host is in.
         with pytest.raises(ValueError, match="absolute path"):
-            normalize_roots("/work/repo", ["/a", relative])
+            normalize_roots(_REPO, [absolute("a"), relative])
 
 
 class TestDelegationSessionId:

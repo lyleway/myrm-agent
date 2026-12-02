@@ -8,7 +8,9 @@
 - seed_chat_with_files: a chat whose workspace holds the rich-media fixture files and the files given
 - open_chat_page: the seeded chat opened in a page whose chat bridge is bound to it
 - type_into_js: the script that types a text into a React-controlled input the way a keyboard does
-- locale_labels: the text of one UI string in every shipped language, for finding a control by what the user reads on it
+- LOCALES: the languages the page ships
+- locale_label: the text of one UI string in one shipped language, for asserting what the page says in the language it speaks
+- locale_labels: the text of one UI string in every shipped language, for finding a control or a toast by what the user reads
 
 [POS]
 Seeding and page binding for the scenarios that read a chat's workspace through the page (the ``@`` popover, the Files tab).
@@ -37,17 +39,36 @@ from tests.support.chrome_mcp_e2e import (
 
 _WAIT_BASE_SEC = 90.0
 _LOCALES_DIR = Path(__file__).resolve().parents[3] / "myrm-agent-frontend" / "locales"
-_LOCALES = ("en", "zh")
+LOCALES = ("en", "zh")
 
 
 @cache
-def _messages(locale: str) -> dict[str, dict[str, object]]:
-    return json.loads((_LOCALES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+def _messages(locale: str) -> dict[str, object]:
+    messages = json.loads((_LOCALES_DIR / f"{locale}.json").read_text(encoding="utf-8"))
+    assert isinstance(messages, dict), f"{locale}.json is not a message table"
+    return messages
 
 
-def locale_labels(namespace: str, key: str) -> list[str]:
-    """The text at ``<namespace>.<key>`` in every shipped language, without duplicates: the page shows the one it speaks."""
-    return list(dict.fromkeys(str(_messages(locale)[namespace][key]) for locale in _LOCALES))
+def _message(locale: str, namespace: str, key: str) -> str:
+    node: object = _messages(locale)
+    for part in (namespace, *key.split(".")):
+        assert isinstance(node, dict), f"{namespace}.{key} is not a message of {locale}.json"
+        node = node[part]
+    assert isinstance(node, str), f"{namespace}.{key} is not a message of {locale}.json"
+    return node
+
+
+def locale_label(locale: str, namespace: str, key: str, **values: object) -> str:
+    """The text at ``<namespace>.<key>`` (``key`` may be a dotted path) in ``locale``, ``{name}`` filled from ``values``."""
+    text = _message(locale, namespace, key)
+    for name, value in values.items():
+        text = text.replace(f"{{{name}}}", str(value))
+    return text
+
+
+def locale_labels(namespace: str, key: str, **values: object) -> list[str]:
+    """``locale_label`` in every shipped language, without duplicates: the page shows the one language it speaks."""
+    return list(dict.fromkeys(locale_label(locale, namespace, key, **values) for locale in LOCALES))
 
 
 @dataclass(frozen=True)

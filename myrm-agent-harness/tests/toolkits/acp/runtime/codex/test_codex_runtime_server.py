@@ -222,6 +222,18 @@ async def test_a_released_pool_stops_the_server_process(tmp_path: Path, workspac
     assert len(server.starts()) == 2
 
 
+async def test_a_released_pool_ends_what_the_server_started(tmp_path: Path, workspace: Path) -> None:
+    server = ScriptedServer(tmp_path / "s", {"spawn_child": True, "turns": [[complete()]]})
+    pool = server.pool()
+    try:
+        await run_turn(pool, workspace)
+        await pool.release_resident()
+        assert await pid_gone(server.pids()[0])
+        assert await pid_gone(server.children()[0])
+    finally:
+        await pool.close_all()
+
+
 # -- the login -----------------------------------------------------------------------------------------------------------
 
 

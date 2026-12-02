@@ -9,6 +9,9 @@ Contracts asserted:
   is a reminder that fires on weekdays at the local time of the zone;
 * an expiry that has already passed: the tool refuses before anything is stored, the model relays the refusal, no job exists
   and the page shows no created task;
+* an expiry earlier than the task's first run: refused and relayed the same way, nothing is stored;
+* an ``update`` that moves the first run past the task's expiry: the tool refuses, the model relays the refusal, the stored
+  task keeps its first run and its expiry, and the page shows the created task but no update;
 * the life of a task from its creation to its removal: the model finds the task's id by listing and removes that task, so no
   job is left;
 * a Chinese-speaking user: the page is shown in Chinese, the model schedules the reminder at the zone's local time, and the
@@ -51,12 +54,31 @@ _LIFECYCLE = ("add", "list", "remove")
 # 2031-03-14 09:30 and 2031-03-15 18:45 in ZONE (UTC+05:30, no daylight saving).
 _FIRST_UTC = datetime(2031, 3, 14, 4, 0, tzinfo=UTC)
 _MOVED_TO_UTC = datetime(2031, 3, 15, 13, 15, tzinfo=UTC)
+# 2031-03-20 00:00 in ZONE: the expiry the update scenario creates its task with.
+_EXPIRES_UTC = datetime(2031, 3, 19, 18, 30, tzinfo=UTC)
 _WEEKDAY_FIELDS = {"1-5", "MON-FRI", "1,2,3,4,5"}
+# Words only the manager's refusal of an expiry that is not later than the first run contains.
+_OUTLASTS_REFUSAL = "is not later than the first run"
 
 
 def _actions(turn: LiveTurn) -> list[str]:
     """The action of each call the model made to ``cron_manage_tool``, in order."""
     return [found.group(1) for step in turn.steps if (found := _ACTION.search(step))]
+
+
+def _assert_creation_refused(api_base: str, token: str, turn: LiveTurn, refusal: str) -> None:
+    """The tool refused the creating call before anything was stored: no job exists, the model quoted the refusal, no task
+    card was stored and the page shows no created task."""
+    assert tasks_named(api_base, token) == [], f"a job the tool had to refuse was stored; steps={turn.steps}"
+    assert "add" in _actions(turn), f"calls of the model: {turn.steps}"
+    # The refusal sentence exists only in the tool's own answer, which the stored steps do not keep, so the model quoting
+    # it is the proof that the tool refused.
+    assert refusal in turn.answer, f"the answer does not quote the tool's refusal {refusal!r}: {turn.answer!r}"
+    assert turn.result == {}, f"no call succeeded, so no task card may be stored: {turn.result}"
+    assert cron_messages(turn.lang)["taskCreated"] not in turn.page_text, (
+        f"the page shows a task that was never created: {turn.page_text[-1200:]}"
+    )
+    assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
 
 
 def _writes(turn: LiveTurn) -> list[str]:
@@ -151,17 +173,67 @@ async def test_real_model_is_told_an_expiry_has_passed_and_nothing_is_scheduled_
     try:
         turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
 
-        assert tasks_named(api_base, token) == [], f"a job whose expiry has passed was stored; steps={turn.steps}"
+        _assert_creation_refused(api_base, token, turn, "has already passed")
         assert any("action: add" in step and "2020-01-01" in step for step in turn.steps), f"calls of the model: {turn.steps}"
-        # The refusal sentence exists only in the tool's own answer, which the stored steps do not keep, so the model quoting
-        # it is the proof that the tool refused.
-        assert "has already passed" in turn.answer, f"the answer does not quote the tool's refusal: {turn.answer!r}"
-        assert turn.result == {}, f"no call succeeded, so no task card may be stored: {turn.result}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_is_told_an_expiry_precedes_the_first_run_and_nothing_is_scheduled_live(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Morning check {token}"
+    prompt = (
+        f'Create a one-time reminder named "{name}" with the text "Morning check" that fires on 2031-03-14 09:30 ({ZONE} time) '
+        "and stops after 2031-03-14T08:00:00: pass that time as expires_after exactly as written. If the tool refuses, quote its "
+        f"answer to me word for word and do not try again with another time. End your reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        _assert_creation_refused(api_base, token, turn, _OUTLASTS_REFUSAL)
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_is_told_the_new_first_run_outlasts_the_expiry_and_the_task_is_unchanged_live(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"Plant watering {token}"
+    prompt = (
+        f'Create a one-time reminder named "{name}" with the text "Water the plants" that fires on 2031-03-14 09:30 '
+        f"({ZONE} time) and stops after 2031-03-20T00:00:00: pass that time as expires_after exactly as written. Then call the "
+        f"update action of cron_manage_tool once on that same task to move it to 2031-04-01 09:30 ({ZONE} time), and quote the "
+        f"tool's answer to me word for word. When both are done, end your reply with exactly: {DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt)
+
+        tasks = tasks_named(api_base, token)
+        assert len(tasks) == 1, (
+            f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
+        )
+        stored = tasks[0]
+        assert as_utc(str(stored["next_run_at"])) == _FIRST_UTC, (
+            f"the refused update moved the first run: {stored}; steps={turn.steps}"
+        )
+        assert as_utc(str(stored["expires_at"])) == _EXPIRES_UTC, f"expiry of the stored task: {stored}; steps={turn.steps}"
+
+        assert _writes(turn) == ["add", "update"], f"calls of the model: {turn.steps}"
+        # The refusal sentence exists only in the tool's own answer, so the model quoting it is the proof that the tool
+        # refused. The card the chat stored is the one of the successful ``add``.
+        assert _OUTLASTS_REFUSAL in turn.answer, f"the answer does not quote the tool's refusal: {turn.answer!r}"
+        assert turn.result.get("action") == "add" and turn.result.get("name") == name, f"stored task card: {turn.result}"
 
         copy = cron_messages(turn.lang)
-        assert copy["taskCreated"] not in turn.page_text, (
-            f"the page shows a task that was never created: {turn.page_text[-1200:]}"
-        )
+        assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
+        assert copy["taskUpdated"] not in turn.page_text, f"the page shows an update that was refused: {turn.page_text[-1200:]}"
         assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
     finally:
         delete_tasks_named(api_base, token)

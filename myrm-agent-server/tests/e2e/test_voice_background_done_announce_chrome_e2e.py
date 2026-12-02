@@ -27,15 +27,26 @@ its own EventSource handles the events directly; both cases dispatch
 
 Also asserts the completion message lands in the chat timeline so the
 ChatWindow refresh path is covered end to end.
+
+Each outcome is announced with its own headline and toasted at its own level: a
+task that finished is a success, one that waits for the user's allowance a warning.
+
+The `blocked_then_completed` variant seeds a task that stopped for an approval,
+was allowed and went on: the page hears both outcomes in that order and the chat
+shows one notice per outcome, so the user who was told to allow the command is
+also told that the task finished.
 """
 
 from __future__ import annotations
 
+import json
 import time
 
 import pytest
 
 from tests.support.chrome_mcp_e2e import (
+    ChromeMcpClient,
+    McpPage,
     dismiss_blocking_modals,
     get_e2e_api_url,
     get_e2e_ui_url,
@@ -60,14 +71,35 @@ _VOICE_BG_DONE_LISTENER_JS = """(() => {
   return { armed: true };
 })()"""
 
-_VOICE_BG_DONE_PROBE_JS = """(() => {
-  const events = window.__myrmVoiceBgDone || [];
-  const last = events.length > 0 ? events[events.length - 1] : null;
+# The announcements of one chat, ready once every expected headline has been announced.
+_VOICE_BG_DONE_PROBE_JS_TEMPLATE = """(() => {
+  const events = (window.__myrmVoiceBgDone || []).filter((event) => event.chat_id === '{chat_id}');
+  const expected = {expected};
   return {
-    ready: !!last,
-    count: events.length,
-    last,
+    ready: expected.every((headline) => events.some((event) => (event.title || '').includes(headline))),
+    events,
   };
+})()"""
+
+# Every toast that appears, kept as the element so its text is read when asked; sonner marks the level it is styled by as
+# `data-type`.
+_TOAST_RECORDER_JS = """(() => {
+  window.__myrmToastEls = [];
+  const note = (node) => {
+    if (!(node instanceof Element)) return;
+    node.querySelectorAll('[data-sonner-toast]').forEach(note);
+    if (node.matches('[data-sonner-toast]') && !window.__myrmToastEls.includes(node)) window.__myrmToastEls.push(node);
+  };
+  new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach(note)))
+    .observe(document.body, { childList: true, subtree: true });
+  return { armed: true };
+})()"""
+
+# Ready once every expected [headline, level] pair has a toast of its own.
+_TOASTS_SHOWN_JS_TEMPLATE = """(() => {
+  const toasts = (window.__myrmToastEls || []).map((el) => ({ level: el.getAttribute('data-type'), text: el.textContent || '' }));
+  const expected = {expected};
+  return { ready: expected.every(([headline, level]) => toasts.some((t) => t.level === level && t.text.includes(headline))), toasts };
 })()"""
 
 _PAGE_DIAGNOSTIC_JS = """(() => {
@@ -187,18 +219,45 @@ _SSE_BRIDGE_INSTALL_JS_TEMPLATE = """(() => {
   }
 })()"""
 
-_CHAT_MESSAGE_VISIBLE_JS = """(() => {
+_COMPLETED_HEADLINE = "Background task completed"
+_BLOCKED_HEADLINE = "Background task blocked"
+_COMPLETED_NOTICE = "E2E voice background task result"
+# What the blocked notice shows: its headline and the reason it was blocked for.
+_BLOCKED_NOTICE = (_BLOCKED_HEADLINE, "allow it in the security policy")
+# The level a headline's toast is styled by: a finished task is a success, one waiting for the user's say a warning.
+_TOAST_LEVELS = {_COMPLETED_HEADLINE: "success", _BLOCKED_HEADLINE: "warning"}
+
+_CHAT_MESSAGE_VISIBLE_JS_TEMPLATE = """(() => {
   const text = document.body?.innerText || '';
+  const needles = {needles};
   return {
-    ready: /E2E voice background task result/.test(text),
+    ready: needles.every((needle) => text.includes(needle)),
     textSample: text.slice(0, 600),
   };
 })()"""
 
 
+def _poll_until_ready(client: ChromeMcpClient, page: McpPage, expression: str, *, timeout_sec: float) -> dict[str, object]:
+    """The last state ``expression`` reported on the page, once it says ``ready`` or ``timeout_sec`` is over.
+
+    Not ``wait_for_state``: that may reload a page it takes for blank, and what this test watches lives in the page.
+    """
+    deadline = time.monotonic() + timeout_sec
+    state: dict[str, object] = {}
+    while time.monotonic() < deadline:
+        evaluated = client.evaluate(page, expression, timeout_sec=10.0)
+        if isinstance(evaluated, dict):
+            state = evaluated
+            if state.get("ready") is True:
+                break
+        time.sleep(0.5)
+    return state
+
+
+@pytest.mark.parametrize("blocked_first", [False, True], ids=["completed", "blocked_then_completed"])
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
 @pytest.mark.timeout(480)
-def test_voice_background_done_dispatches_announce_event() -> None:
+def test_voice_background_done_dispatches_announce_event(blocked_first: bool) -> None:
     api_base = get_e2e_api_url()
     ui_url = get_e2e_ui_url()
 
@@ -229,6 +288,8 @@ def test_voice_background_done_dispatches_announce_event() -> None:
                 assert armed.get("armed") is True, armed
                 sys_armed = client.evaluate(page, _SYSTEM_NOTIFICATION_LISTENER_JS, timeout_sec=10.0)
                 assert sys_armed.get("armed") is True, sys_armed
+                toast_armed = client.evaluate(page, _TOAST_RECORDER_JS, timeout_sec=10.0)
+                assert toast_armed.get("armed") is True, toast_armed
 
                 # Warm-shell reuse may leave a SHPOIB private apiBase on this page while
                 # this SHARED test targets the shared backend. Pin the page bindings so
@@ -277,7 +338,7 @@ def test_voice_background_done_dispatches_announce_event() -> None:
 
                 seed = http_json(
                     "POST",
-                    f"{api_base}/api/v1/background-tasks/test/seed-voice-done",
+                    f"{api_base}/api/v1/background-tasks/test/seed-voice-done" + ("?blocked_first=true" if blocked_first else ""),
                 )
                 assert isinstance(seed, dict)
                 chat_id = str(seed.get("chat_id") or "")
@@ -285,24 +346,29 @@ def test_voice_background_done_dispatches_announce_event() -> None:
                 task_id = str(seed.get("task_id") or "")
                 assert task_id.startswith("voice-e2e")
 
-                deadline = time.monotonic() + 90.0
-                last: dict[str, object] = {}
-                while time.monotonic() < deadline:
-                    state = client.evaluate(page, _VOICE_BG_DONE_PROBE_JS, timeout_sec=10.0)
-                    if isinstance(state, dict):
-                        last = state
-                        if state.get("ready") is True:
-                            break
-                    time.sleep(0.5)
-
+                # A task that goes on is announced once per outcome, in the order it went through them.
+                headlines = [_BLOCKED_HEADLINE, _COMPLETED_HEADLINE] if blocked_first else [_COMPLETED_HEADLINE]
+                probe_js = _VOICE_BG_DONE_PROBE_JS_TEMPLATE.replace("{chat_id}", chat_id).replace(
+                    "{expected}", json.dumps(headlines)
+                )
+                last = _poll_until_ready(client, page, probe_js, timeout_sec=90.0)
                 if last.get("ready") is not True:
                     diag = client.evaluate(page, _PAGE_DIAGNOSTIC_JS, timeout_sec=10.0)
                     print(f"[voice-bg-e2e] FAILED diag={diag}", flush=True)
                 assert last.get("ready") is True, last
-                detail = last.get("last")
-                assert isinstance(detail, dict), last
-                assert str(detail.get("chat_id") or "") == chat_id, last
-                assert detail.get("title"), last
+                events = last.get("events")
+                assert isinstance(events, list), last
+                titles = [str(event.get("title") or "") for event in events if isinstance(event, dict)]
+                assert all(any(headline in title for headline in headlines) for title in titles), titles
+                first_heard = [next(i for i, title in enumerate(titles) if headline in title) for headline in headlines]
+                assert first_heard == sorted(first_heard), titles
+
+                # Each outcome is toasted at its own level: a task that waits for the user's allowance is not a success.
+                toasts_js = _TOASTS_SHOWN_JS_TEMPLATE.replace(
+                    "{expected}", json.dumps([[h, _TOAST_LEVELS[h]] for h in headlines])
+                )
+                toasts = _poll_until_ready(client, page, toasts_js, timeout_sec=30.0)
+                assert toasts.get("ready") is True, toasts
 
                 # Navigate to the seeded chat; ChatWindow must show the completion line
                 # that WebuiVoiceWorkNotifier appended.
@@ -312,7 +378,13 @@ def test_voice_background_done_dispatches_announce_event() -> None:
                     f"{ui_url}/{chat_id}",
                     timeout_ms=60_000,
                 )
-                message_ready = wait_for_state(client, page, _CHAT_MESSAGE_VISIBLE_JS, timeout_sec=60.0)
+                shown = [*_BLOCKED_NOTICE, _COMPLETED_NOTICE] if blocked_first else [_COMPLETED_NOTICE]
+                message_ready = wait_for_state(
+                    client,
+                    page,
+                    _CHAT_MESSAGE_VISIBLE_JS_TEMPLATE.replace("{needles}", json.dumps(shown)),
+                    timeout_sec=60.0,
+                )
                 assert message_ready.get("ready") is True, message_ready
             break
         except (RuntimeError, TimeoutError, AssertionError) as exc:

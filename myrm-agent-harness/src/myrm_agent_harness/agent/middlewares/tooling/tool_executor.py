@@ -20,7 +20,8 @@
 
 [POS]
 Tool execution engine, called from tool_interceptor_middleware after the pre-call guards pass: timeout, one retry with
-exponential backoff, event logging and stream emission.
+exponential backoff, event logging and stream emission. A tool that keeps its own clock and retry (a delegated agent,
+see ``is_self_timed``) gets no deadline and one attempt.
 A request stopped meanwhile ends the backoff at once and gets no retry, since a retry would run again a call the user
 already stopped; a call still running gets the grace period to end itself on the stop (a shell, a delegated agent or a
 browser call returns its own result), and one that has not ended by then is cancelled with the model told its outcome is
@@ -47,6 +48,7 @@ from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
     format_tool_error,
     get_tool_timeout,
     is_non_retryable,
+    is_self_timed,
     make_error_msg,
 )
 from myrm_agent_harness.core.security.redact import redact_sensitive_text
@@ -63,6 +65,8 @@ _STOP_POLL_S = 0.25
 # a shell that ignores SIGTERM is killed after two 2s grace periods, a wedged browser tab is healed in about a second.
 # A call that does not react to the stop (a remote call) is cancelled only when this period is over.
 _STOP_GRACE_S = 5.0
+# One retry after a timeout or a transient failure; a self-timed tool is run once (see ``is_self_timed``).
+_MAX_ATTEMPTS = 2
 
 
 def _stop_reason() -> str:
@@ -97,6 +101,8 @@ async def execute_with_retry(
 ) -> ToolMessage | Command[object]:
     """Execute a tool call with timeout, retry (max 2 attempts), and exponential backoff.
 
+    A self-timed tool (``is_self_timed``) is run once with no deadline of the executor's own.
+
     Handles:
     - Timeout with event logging and stream emission
     - Retryable vs non-retryable error classification
@@ -116,11 +122,16 @@ async def execute_with_retry(
 
     tool_call = getattr(request, "tool_call", None)
     tool_args = tool_call.get("args") if isinstance(tool_call, dict) else None
-    timeout = get_tool_timeout(tool_name, tool_args)
+    # A tool that keeps its own clock and retry (a delegated agent) has no deadline here and one attempt: the deadline
+    # would cut a turn that is in order, and a second attempt would run the whole delegation again.
+    self_timed = is_self_timed(tool_name)
+    timeout = None if self_timed else get_tool_timeout(tool_name, tool_args)
+    attempts = 1 if self_timed else _MAX_ATTEMPTS
     error_history: list[dict[str, str | float]] = []
     start_time = time.time()
 
-    for attempt in range(2):
+    for attempt in range(attempts):
+        last_attempt = attempt + 1 == attempts
         if attempt > 0 and request_stopped():
             return make_error_msg(
                 tool_name,
@@ -137,7 +148,7 @@ async def execute_with_retry(
                 with URLAllowlistGuard.apply(allowed_domains):
                     result = await handler(request)
 
-                if attempt == 0:
+                if not last_attempt:
                     from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
                         check_semantic_failure_retryable,
                     )
@@ -189,6 +200,9 @@ async def execute_with_retry(
                     start_time,
                     _stop_reason(),
                 )
+            if timeout is None:
+                # No executor deadline was set, so this error is the tool's own, not a timeout to retry.
+                raise
             elapsed = (time.time() - start_time) * 1000
             error_history.append(
                 {
@@ -212,7 +226,7 @@ async def execute_with_retry(
 
             await _emit_timeout_event(tool_name, timeout, attempt, elapsed)
 
-            if attempt < 1:
+            if not last_attempt:
                 if event_logger is not None:
                     await event_logger.log(
                         "TOOL_RETRY",
@@ -254,7 +268,7 @@ async def execute_with_retry(
             if isinstance(e, (GraphInterrupt, InterruptedError)):
                 raise
 
-            if is_non_retryable(e, tool_name) or attempt == 1:
+            if is_non_retryable(e, tool_name) or last_attempt:
                 if error_history:
                     total_duration = time.time() - start_time
                     error_msg = f"{tool_name} execution failed after {attempt + 1} attempts"
@@ -341,53 +355,34 @@ async def execute_with_retry(
     raise RuntimeError(f"Unexpected: execute_with_retry loop completed without return for {tool_name}")
 
 
-async def _emit_timeout_event(tool_name: str, timeout: float, attempt: int, elapsed: float) -> None:
-    """Emit TOOL_TIMEOUT to stream for real-time visibility."""
+async def _emit_tool_event(event_name: str, data: dict[str, str | float]) -> None:
+    """Emit the ``AgentEventType`` member ``event_name`` to the stream; a failing sink never fails the call."""
     try:
         from myrm_agent_harness.agent.streaming.types import AgentEventType
-        from myrm_agent_harness.utils.runtime.progress_sink import (
-            get_tool_progress_sink,
-        )
+        from myrm_agent_harness.utils.runtime.progress_sink import get_tool_progress_sink
 
         sink = get_tool_progress_sink()
         if sink:
-            await sink.emit(
-                {
-                    "type": AgentEventType.TOOL_TIMEOUT.value,
-                    "data": {
-                        "tool_name": tool_name,
-                        "timeout_seconds": timeout,
-                        "attempt": attempt + 1,
-                        "elapsed_ms": int(elapsed),
-                    },
-                }
-            )
+            await sink.emit({"type": AgentEventType[event_name].value, "data": data})
     except Exception as exc:
-        logger.debug("Failed to emit TOOL_TIMEOUT event: %s", exc)
+        logger.warning("Failed to emit %s event: %s", event_name, exc)
+
+
+async def _emit_timeout_event(tool_name: str, timeout: float, attempt: int, elapsed: float) -> None:
+    await _emit_tool_event(
+        "TOOL_TIMEOUT",
+        {"tool_name": tool_name, "timeout_seconds": timeout, "attempt": attempt + 1, "elapsed_ms": int(elapsed)},
+    )
 
 
 async def _emit_retry_event(tool_name: str, attempt: int, backoff: float) -> None:
-    """Emit TOOL_RETRY to stream for real-time visibility."""
-    try:
-        from myrm_agent_harness.agent.streaming.types import AgentEventType
-        from myrm_agent_harness.utils.runtime.progress_sink import (
-            get_tool_progress_sink,
-        )
-
-        sink = get_tool_progress_sink()
-        if sink:
-            step_data = {
-                "tool_name": tool_name,
-                "attempt": attempt + 2,
-                "max_attempts": 2,
-                "reason": "timeout",
-                "backoff_seconds": backoff,
-            }
-            await sink.emit(
-                {
-                    "type": AgentEventType.TOOL_RETRY.value,
-                    "data": step_data,
-                }
-            )
-    except Exception as exc:
-        logger.warning("Failed to emit TOOL_RETRY event: %s", exc)
+    await _emit_tool_event(
+        "TOOL_RETRY",
+        {
+            "tool_name": tool_name,
+            "attempt": attempt + 2,
+            "max_attempts": _MAX_ATTEMPTS,
+            "reason": "timeout",
+            "backoff_seconds": backoff,
+        },
+    )

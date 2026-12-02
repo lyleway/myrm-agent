@@ -345,4 +345,7 @@ async def test_finalize_pooled_swallows_release_errors() -> None:
             extra_context={"execution_mode": ExecutionMode.POOLED},
         )
 
+    # A failing write-back must not keep the run's end from being marked, nor the wrapper from letting go.
+    cache_mock.return_value.refresh_unit.assert_awaited_once()
+    cache_mock.return_value.release.assert_awaited_once()
     assert wrapper.agent is None

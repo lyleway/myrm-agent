@@ -169,7 +169,7 @@ class _BootstrapBinding(_BootstrapClock):
                 flush=True,
             )
             return False
-        except Exception:
+        except Exception:  # noqa: BLE001 — advisory probe: urllib, http.client and json errors have no common base below Exception, and each reads as "not ready"
             return False
 
     async def _wait_providers_hydrated(self, *, timeout_sec: float) -> None:

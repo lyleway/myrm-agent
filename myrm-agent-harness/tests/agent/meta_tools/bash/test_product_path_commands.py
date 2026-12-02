@@ -7,6 +7,7 @@ of one layer cannot see.
 
 from __future__ import annotations
 
+import re
 import sys
 
 import pytest
@@ -78,3 +79,39 @@ async def test_a_dev_null_redirect_is_run_not_refused(
 async def test_a_path_outside_the_workspace_is_still_refused(shared_real_stack: RealBashStack) -> None:
     with pytest.raises(ToolError, match="Access denied: /etc"):
         await shared_real_stack.run("ls /etc > /dev/null")
+
+
+@pytest.mark.parametrize(
+    ("command", "words"),
+    [
+        pytest.param('echo go && python3 -c "print(1)"', "python3 -c", id="beside-another-command"),
+        pytest.param('python3 -u -c "print(1)"', "python3 -u -c", id="interpreter-option"),
+        pytest.param('python3.12 -c "print(1)"', "python3.12 -c", id="versioned-interpreter"),
+        pytest.param('python3 -W ignore -c "print(1)" | head', "python3 -W ignore -c", id="option-with-a-value"),
+    ],
+)
+async def test_a_python_c_that_is_not_the_whole_command_is_refused_with_the_run_named(
+    shared_real_stack: RealBashStack, command: str, words: str
+) -> None:
+    with pytest.raises(ToolError, match=rf"send `python -c` alone as the whole command.*\({re.escape(words)}\)"):
+        await shared_real_stack.run(command)
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        pytest.param('echo "use python3 -c for one-liners"', "use python3 -c for one-liners", id="echo"),
+        pytest.param('echo "git commit -m python3 -c" | cat', "git commit -m python3 -c", id="piped-sentence"),
+        pytest.param(
+            "cat > mention.md <<'EOF'\nnever python3 -c here\nEOF\ngrep 'python3 -c' mention.md",
+            "never python3 -c here",
+            id="heredoc-written-then-searched",
+        ),
+    ],
+)
+async def test_a_command_that_only_names_python_c_is_run_not_refused(
+    shared_real_stack: RealBashStack, command: str, expected: str
+) -> None:
+    output = await shared_real_stack.run(command)
+
+    assert expected in output

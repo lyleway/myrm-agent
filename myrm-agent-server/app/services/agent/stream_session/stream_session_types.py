@@ -3,6 +3,7 @@
 [INPUT]
 - app.ai_agents::GeneralAgentParams (POS: Agent 参数定义层。纯参数数据结构，解耦 AgentFactory 创建逻辑与 Pydantic 参数校验)
 - app.services.agent.params::AgentRequest (POS: Agent parameter conversion and model resolution)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - app.services.agent.stream_session.lazy_session_gate::PendingSessionDraft (POS: Stream-session persistence gate: no session row or sandbox directory exists until the first active generation event)
 - app.services.agent.streaming_support.stream_collector::StreamContentCollector (POS: Agent API persistence helper. Converts transient SSE events into durable Message.extra_data metadata)
 - app.services.copilot.run_digest_store::RunSession (POS: handle of the run digest the turn began, by which the turn ends only its own run)
@@ -32,6 +33,7 @@ from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
 from app.ai_agents import GeneralAgentParams
 from app.services.agent.params import AgentRequest
+from app.services.agent.params.reference_warnings import ContextReferenceWarning
 from app.services.agent.stream_session.lazy_session_gate import PendingSessionDraft
 from app.services.agent.streaming_support.stream_collector import StreamContentCollector
 from app.services.copilot.run_digest_store import RunSession
@@ -55,7 +57,7 @@ class AgentStreamSession:
     extra_context: dict[str, object]
     routing_specialty: str | None = field(default=None)
     routing_reason: str | None = field(default=None)
-    context_warnings: list[str] = field(default_factory=list)
+    context_warnings: list[ContextReferenceWarning] = field(default_factory=list)
     stream_started_at_monotonic: float = field(default=0.0)
     stream_ttft_ms: int | None = field(default=None)
     had_fatal_error: bool = field(default=False)

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
+import itertools
 from collections.abc import AsyncIterator
 from typing import Protocol
 from unittest.mock import AsyncMock, MagicMock
@@ -47,9 +49,9 @@ def router_with_agent(agent: ScriptedAgent | None = None, *, record_resumes: boo
     executor = MagicMock()
     executor.execute_stream = agent.execute_stream if agent is not None else None
     router = AgentRouter(bus=bus, pairing_store=MagicMock(), agent_executor=executor)
-    router._resolve_topic = AsyncMock(return_value=None)  # type: ignore[method-assign]
+    router._resolve_topic = AsyncMock(return_value=None)
     if record_resumes:
-        router._gate.submit = MagicMock()  # type: ignore[method-assign]
+        router._gate.submit = MagicMock()
     return router, bus
 
 
@@ -91,7 +93,7 @@ def finished_turn(requester_id: str = "u1", *, channel: str = "telegram", chat_i
     finally:
         loop.close()
     return _ActiveTask(
-        task=done,  # type: ignore[arg-type]
+        task=done,
         cancel_token=MagicMock(),
         channel=channel,
         chat_id=chat_id,
@@ -112,3 +114,42 @@ def waiting(state_key: str, card_message_id: str = "card-1") -> PendingApprovals
     channel, _, chat_id = state_key.partition(":")
     registry.register(state_key, asked_in(channel, chat_id, card_message_id=card_message_id), None)
     return registry
+
+
+# The chat every helper below speaks in: chat ``c1`` of the ``telegram`` channel, whose approval card is ``CARD_ID``.
+CHAT_KEY = "telegram:c1"
+CARD_ID = "card-1"
+_message_ids = itertools.count(1)
+
+
+def router_waiting_on(
+    asked_by: str = "alice", *, group: bool = True, card_message_id: str = CARD_ID
+) -> tuple[AgentRouter, MagicMock]:
+    """A real router whose chat ``c1`` waits on an approval that ``asked_by`` asked, as a finished turn leaves it.
+
+    ``card_message_id`` is the id of the approval card, ``""`` for a channel that returned none.
+    """
+    router, bus = router_with_agent(record_resumes=True)
+    asked = asked_in(sender_id=asked_by, user_id=asked_by, is_group=group, card_message_id=card_message_id)
+    router._pending_approvals.register(CHAT_KEY, asked, None)
+    router._active_tasks[CHAT_KEY] = finished_turn(asked_by)
+    return router, bus
+
+
+def answer_from(sender: str, text: str, *, group: bool = True) -> InboundMessage:
+    """``text`` as ``sender`` writes it in chat ``c1``."""
+    message = inbound_message(text, group=group)
+    return dataclasses.replace(message, sender_id=sender, message_id=f"m{next(_message_ids)}")
+
+
+def reaction_from(sender: str, emoji: str, *, group: bool = True) -> InboundMessage:
+    """``emoji`` as ``sender`` reacts with it to the approval card."""
+    message = answer_from(sender, emoji, group=group)
+    return dataclasses.replace(message, metadata={**message.metadata, "reaction": True, "target_message_id": CARD_ID})
+
+
+async def route_answer(router: AgentRouter, msg: InboundMessage) -> None:
+    """Route ``msg`` and let the approval handler task that the claim step starts run to its end."""
+    await router._dispatch_inbound_message(msg)
+    handlers = [t for t in asyncio.all_tasks() if getattr(t.get_coro(), "__qualname__", "").endswith("_handle_approval_command")]
+    await asyncio.gather(*handlers)

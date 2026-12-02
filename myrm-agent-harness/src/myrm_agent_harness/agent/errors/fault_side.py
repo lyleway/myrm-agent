@@ -158,6 +158,8 @@ _OWNER_TOOL_CATEGORIES: frozenset[str] = frozenset(
         "output_limit",
         # The security policy refused the call: the user's request or configuration is what it blocked.
         "policy_denied",
+        # A key the provider turned away, or a missing key or endpoint: the tool did its job with what it was given.
+        "config_or_auth",
     }
 )
 

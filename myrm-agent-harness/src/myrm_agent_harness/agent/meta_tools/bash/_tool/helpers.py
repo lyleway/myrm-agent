@@ -1,6 +1,7 @@
 """Shared helpers for bash_code_execute_tool factory (schema, OS hints, context tracking).
 
 [INPUT]
+- agent.context_management.infra.evicted::normalize_delivery_chat_id (POS: maps a runtime session key `chat_<id>` to its chat id)
 - runtime.context.file_access_tracker::get_file_access_tracker (POS: Context file access audit)
 - runtime.paths.execution_paths::get_persistent_root (POS: persistent root in effect)
 - toolkits.code_execution.platform::detect_platform (POS: Cross-platform runtime detection and shell configuration.)
@@ -10,7 +11,8 @@
 
 [OUTPUT]
 - BashInput: Pydantic args schema for bash_code_execute_tool; refuses an empty or symbol-only reason and a blank command
-- get_os_hint, track_context_access_in_command
+- get_os_hint: OS, toolchain and visual desktop hint the model needs to produce correct commands
+- track_context_access_in_command: Record the context files a command reads in the access tracker, under the chat id
 - resolve_skill_storage_paths: Absolute host directories of the skills the tool may stage
 
 [POS]
@@ -40,6 +42,7 @@ CONTEXT_PATH_PATTERNS = [
 async def track_context_access_in_command(command: str, session_id: str) -> None:
     """Track context file access if command accesses context files."""
     try:
+        from myrm_agent_harness.agent.context_management.infra.evicted import normalize_delivery_chat_id
         from myrm_agent_harness.runtime.context.file_access_tracker import (
             get_file_access_tracker,
         )
@@ -56,8 +59,10 @@ async def track_context_access_in_command(command: str, session_id: str) -> None
 
         if context_paths:
             tracker = await get_file_access_tracker()
+            # Rows are keyed by chat id, as every other writer does; the tool is handed the runtime key ``chat_<id>``.
+            chat_id = normalize_delivery_chat_id(session_id)
             for path in context_paths:
-                await tracker.record_access(path, session_id=session_id)
+                await tracker.record_access(path, session_id=chat_id)
     except Exception:
         pass
 

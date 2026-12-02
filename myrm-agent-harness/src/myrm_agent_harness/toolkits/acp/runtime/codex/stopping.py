@@ -1,4 +1,4 @@
-"""How a Codex turn is stopped: the signal that cuts the waits before the turn exists short, and the interrupt that ends the turn itself.
+"""How a Codex turn that exists is stopped: the interrupt that ends it, and the wait for the server to report its end.
 
 [INPUT]
 - toolkits.acp.runtime.codex.connection::AppServerConnection (POS: One running Codex app-server process, started and greeted)
@@ -6,23 +6,19 @@
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 
 [OUTPUT]
-- StopSignal: whether the person asked to stop, and ``guard``, a wait that the stop cuts short
-- WaitStoppedError: a stop came before the awaited work finished
 - RunningTurn: the turn a stop addresses
 - interrupt, stop_turn, end_abandoned: ask the server to end a turn, and how long each caller waits for it to do so
 
 [POS]
-The stopping half of CodexRuntime. Before a turn exists the runtime waits on the server four times (the handshake, the
-read of the user's config, opening the thread, accepting the turn), each bounded only by its own timeout of up to half
-a minute; the signal ends whichever of them a stop arrives in, at once. Once the turn exists it is stopped by
-interrupting it on the server.
+The stopping half of CodexRuntime that needs a turn to exist: the turn is stopped by interrupting it on the server.
+The waits before the turn exists (the handshake, the read of the user's config, opening the thread, accepting the
+turn) are cut short by ``runtime.stop_signal.StopSignal``, which the runtime shares with the ACP runtime.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Coroutine
 from contextlib import aclosing
 from dataclasses import dataclass, field
 
@@ -35,58 +31,6 @@ logger = logging.getLogger(__name__)
 _INTERRUPT_SECONDS = 5.0
 # A turn that was told to stop and still runs after this long is stopped by stopping the server.
 _STOP_GRACE_SECONDS = 10.0
-
-
-class WaitStoppedError(Exception):
-    """A stop was asked for before the work being waited on finished; the work has been abandoned and has cleaned up."""
-
-
-class StopSignal:
-    """Whether the person asked to stop the turn this runtime is serving."""
-
-    def __init__(self) -> None:
-        self._asked = asyncio.Event()
-
-    @property
-    def requested(self) -> bool:
-        return self._asked.is_set()
-
-    def request(self) -> None:
-        self._asked.set()
-
-    def reset(self) -> None:
-        """A new turn starts: an earlier stop is over."""
-        self._asked.clear()
-
-    async def guard[T](self, work: Coroutine[object, object, T]) -> T:
-        """Await ``work`` unless a stop is asked for first.
-
-        A stop that comes first cancels ``work`` and waits until it has cleaned up (a server that was being started
-        is stopped with its process tree) before it raises. ``work`` that finished first is returned even when a stop
-        arrived with it, and the caller honors that stop at its next check; ``work`` that failed after a stop is
-        reported as the stop, since closing the connection is how the runtime ends a turn.
-
-        Raises:
-            WaitStoppedError: a stop was asked for before ``work`` finished.
-        """
-        if self._asked.is_set():
-            work.close()
-            raise WaitStoppedError
-        task = asyncio.ensure_future(work)
-        asking = asyncio.ensure_future(self._asked.wait())
-        try:
-            await asyncio.wait({task, asking}, return_when=asyncio.FIRST_COMPLETED)
-            if task.done() and not (self._asked.is_set() and task.exception() is not None):
-                return task.result()
-            raise WaitStoppedError
-        finally:
-            asking.cancel()
-            if not task.done():
-                task.cancel()
-                await asyncio.wait({task})
-            if not task.cancelled():
-                # Its failure, if any, was either raised above or is the consequence of the stop.
-                task.exception()
 
 
 @dataclass(slots=True)

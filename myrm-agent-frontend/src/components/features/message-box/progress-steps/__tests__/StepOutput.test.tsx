@@ -102,6 +102,18 @@ describe('StepItemsView links', () => {
 
     expect(open).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['TextItemsRenderer', [{ text: "javascript:alert('https://example.com')" }]],
+    ['URLItemsRenderer', [{ url: "javascript:alert('https://example.com')" }]],
+  ])('opens nothing for a script address clicked in the %s', (renderer, items) => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderItems(makeStep({ items }));
+
+    fireEvent.click(screen.getByRole('button', { name: `open ${renderer}` }));
+
+    expect(open).not.toHaveBeenCalled();
+  });
 });
 
 describe('StepTerminal', () => {

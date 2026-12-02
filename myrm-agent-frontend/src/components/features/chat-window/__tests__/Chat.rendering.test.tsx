@@ -248,60 +248,27 @@ describe('Chat rendering', () => {
       expect(document.title).toBe('before');
     });
 
-    it('sets the composer width after a short delay, falling back to 740px when the column has no width', () => {
+    it('sets the composer width once the column reports its size, falling back to 740px when it has no width', () => {
       openChat('chat-1', makeMessages(2));
       renderChat();
       expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('');
 
-      act(() => void vi.advanceTimersByTime(99));
-      expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('');
-      act(() => void vi.advanceTimersByTime(1));
+      act(() => browser.notifyResize(120));
+
       expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('740px');
     });
 
-    it('re-measures the column after a resize burst settles and stops once unmounted', () => {
+    it('follows the column when its width changes, with no window resize involved', () => {
       const width = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(612);
       openChat('chat-1', makeMessages(2));
-      const { unmount } = renderChat();
-      act(() => void vi.advanceTimersByTime(100));
+      renderChat();
+      act(() => browser.notifyResize(120));
       expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('612px');
 
       width.mockReturnValue(700);
-      act(() => {
-        window.dispatchEvent(new Event('resize'));
-        vi.advanceTimersByTime(60);
-        window.dispatchEvent(new Event('resize'));
-        vi.advanceTimersByTime(99);
-      });
-      expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('612px');
-      act(() => void vi.advanceTimersByTime(1));
+      act(() => browser.notifyResize(120));
+
       expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('700px');
-
-      width.mockReturnValue(900);
-      act(() => void window.dispatchEvent(new Event('resize')));
-      unmount();
-      act(() => void vi.advanceTimersByTime(500));
-      expect(document.documentElement.style.getPropertyValue('--message-input-width')).toBe('700px');
-    });
-
-    it('releases its resize listener and every pending timer when unmounted', () => {
-      const added = vi.spyOn(window, 'addEventListener');
-      const removed = vi.spyOn(window, 'removeEventListener');
-      openChat('chat-1', makeMessages(2));
-      const { unmount } = renderChat();
-      const resizeHandlers = added.mock.calls
-        .filter(([type]) => String(type) === 'resize')
-        .map(([, handler]) => handler);
-      expect(resizeHandlers.length).toBeGreaterThan(0);
-      act(() => void window.dispatchEvent(new Event('resize')));
-      expect(vi.getTimerCount()).toBeGreaterThan(0);
-
-      unmount();
-
-      for (const handler of resizeHandlers) {
-        expect(removed).toHaveBeenCalledWith('resize', handler);
-      }
-      expect(vi.getTimerCount()).toBe(0);
     });
 
     it('feeds the rendered messages to the question navigator', () => {

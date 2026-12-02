@@ -14,10 +14,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from myrm_agent_harness.toolkits.web_search.coalescing.search_coalescing import reset_search_coalescing_state_for_tests
-from myrm_agent_harness.toolkits.web_search.core.error_handling import is_config_or_auth_context
+from myrm_agent_harness.toolkits.web_search.core.error_handling import (
+    is_config_or_auth_context,
+    is_config_or_auth_failure,
+)
 from myrm_agent_harness.toolkits.web_search.core.exceptions import (
     AllQueriesFailedError,
     ErrorContext,
+    SearchAPIError,
     SearchConfigError,
 )
 from myrm_agent_harness.toolkits.web_search.providers.chain import default_quota_tracker, quota_tracker_key
@@ -80,6 +84,50 @@ class TestContextPredicate:
         self, context: ErrorContext | None, expected: bool
     ) -> None:
         assert is_config_or_auth_context(context) is expected
+
+
+class TestFailurePredicate:
+    """The verdict on an error itself, which the settings probe and the tool-error classifier both read."""
+
+    @pytest.mark.parametrize(
+        ("error", "expected"),
+        [
+            (MISSING_KEY, True),
+            (SearchConfigError.key_rejected("brave"), True),
+            (SearchAPIError("denied", ErrorContext(status_code=401)), True),
+            (SearchAPIError("denied", ErrorContext(status_code=403)), True),
+            (SearchAPIError("wrapped", ErrorContext(error_code=SearchConfigError.__name__)), True),
+            (AllQueriesFailedError("all failed", [("q", "401")], primary_context=ErrorContext(status_code=401)), True),
+            (SearchAPIError("down", ErrorContext(status_code=500)), False),
+            (SearchAPIError("slow down", ErrorContext(status_code=429, retryable=True)), False),
+            (AllQueriesFailedError("all failed", [("q", "timeout")]), False),
+            (TIMEOUT, False),
+            (ValueError("boom"), False),
+        ],
+        ids=[
+            "missing_key",
+            "key_the_adapter_recognised",
+            "http_401",
+            "http_403",
+            "wrapped_configuration_error",
+            "every_query_refused",
+            "provider_outage",
+            "rate_limited",
+            "every_query_timed_out",
+            "plain_timeout",
+            "unrelated_error",
+        ],
+    )
+    def test_only_a_failure_the_owner_of_the_configuration_can_fix_is_one(
+        self, error: BaseException, expected: bool
+    ) -> None:
+        assert is_config_or_auth_failure(error) is expected
+
+    def test_the_server_reads_it_from_the_package_surface(self) -> None:
+        import myrm_agent_harness.toolkits.web_search as web_search
+
+        assert web_search.is_config_or_auth_failure is is_config_or_auth_failure
+        assert "is_config_or_auth_failure" in web_search.__all__
 
 
 class TestAggregateShapes:

@@ -11,8 +11,10 @@ from myrm_agent_harness.toolkits.acp.drivers import driver_for, known_backends
 from myrm_agent_harness.toolkits.acp.runtime._base import build_safe_env
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
+from tests.toolkits.acp.host_marker_env import host_marker_env
+from tests.toolkits.acp.host_paths import absolute
 
-_ROOT = Path("/vol/accounts/work")
+_ROOT = Path(absolute("vol", "accounts", "work"))
 
 # What each CLI honours to keep everything under one directory, and where in it the CLI then looks.
 _ISOLATED = {
@@ -96,7 +98,7 @@ class TestLaunchEnvironment:
         env = build_safe_env(config, {"PATH": "/usr/bin", "HOME": "/home/u"})
 
         expected_env, _ = _ISOLATED[backend]
-        assert env == {"PATH": "/usr/bin", "HOME": "/home/u", **expected_env}
+        assert env == {"PATH": "/usr/bin", "HOME": "/home/u", **expected_env, **host_marker_env()}
 
     @pytest.mark.parametrize("backend", sorted(_ISOLATED))
     def test_a_subscription_backend_keeps_it_though_two_of_the_variables_carry_a_provider_prefix(
@@ -135,8 +137,12 @@ class TestLaunchEnvironment:
         assert build_safe_env(RuntimeConfig(backend_type="acp", command="gemini"), host) == {
             "GEMINI_CLI_HOME": "/vol/gemini",
             "GEMINI_FORCE_FILE_STORAGE": "true",
+            **host_marker_env(),
         }
-        assert build_safe_env(RuntimeConfig(backend_type="acp", command="qwen"), host) == {"QWEN_HOME": "/vol/qwen"}
+        assert build_safe_env(RuntimeConfig(backend_type="acp", command="qwen"), host) == {
+            "QWEN_HOME": "/vol/qwen",
+            **host_marker_env(),
+        }
 
 
 class TestRegistration:

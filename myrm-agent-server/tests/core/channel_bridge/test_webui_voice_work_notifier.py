@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -15,16 +17,38 @@ def _make_event_bus() -> ServerEventBus:
     return ServerEventBus()
 
 
+@contextmanager
+def _web_chat_recording_messages() -> Iterator[AsyncMock]:
+    """A web chat the notifier can deliver to; yields the stand-in for appending a message to it."""
+    chat = MagicMock()
+    chat.source = "web"
+    append_message = AsyncMock()
+    with (
+        patch(
+            "app.core.channel_bridge.webui_voice_work_notifier.ChatService.get_chat_by_id",
+            new=AsyncMock(return_value=chat),
+        ),
+        patch("app.core.channel_bridge.webui_voice_work_notifier.ChatService.append_message", new=append_message),
+        patch(
+            "app.core.channel_bridge.webui_voice_work_notifier.get_event_bus",
+            return_value=MagicMock(publish=MagicMock()),
+        ),
+        patch("app.core.channel_bridge.webui_voice_work_notifier._format_notification", return_value="Title\nBody"),
+    ):
+        yield append_message
+
+
 def _voice_done_payload(
     *,
     task_id: str = "task-v1",
     source_chat_id: str = "web-chat-1",
+    status: str = "completed",
 ) -> dict[str, object]:
     return {
         "background_source": BACKGROUND_SOURCE_VOICE,
         "source_chat_id": source_chat_id,
         "task_id": task_id,
-        "status": "completed",
+        "status": status,
         "title": "research topic",
         "result": "summary ready",
         "locale": "en",
@@ -117,46 +141,69 @@ class TestWebuiVoiceWorkNotifier:
         append_message.assert_called_once()
         kwargs = append_message.call_args.kwargs
         assert kwargs["chat_id"] == "web-chat-1"
-        assert kwargs["message_id"] == "voice_bg_done_task-v1"
+        assert kwargs["message_id"] == "voice_bg_done_task-v1_completed"
         assert kwargs["extra_data"][VOICE_BACKGROUND_TASK_NOTICE_KEY] is True
 
         publish.assert_called_once()
         meta = publish.call_args[0][0].data["meta_data"]
         assert meta["kind"] == "voice_background_task_done"
         assert meta["chat_id"] == "web-chat-1"
-        assert "task-v1" in notifier._delivered
+        assert ("task-v1", "completed") in notifier._delivered
 
     @pytest.mark.asyncio
-    async def test_deliver_dedupes_same_task_id(self) -> None:
+    @pytest.mark.parametrize(
+        ("status", "level"),
+        [
+            ("completed", "success"),
+            ("pending_review", "info"),
+            ("blocked", "warning"),
+            ("rejected", "warning"),
+            ("failed", "error"),
+        ],
+    )
+    async def test_deliver_declares_the_level_the_toast_is_styled_by(self, status: str, level: str) -> None:
         from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
 
-        bus = _make_event_bus()
-        notifier = WebuiVoiceWorkNotifier(bus)
-
-        chat = MagicMock()
-        chat.source = "web"
-        append_message = AsyncMock()
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+        publish = MagicMock()
 
         with (
-            patch(
-                "app.core.channel_bridge.webui_voice_work_notifier.ChatService.get_chat_by_id",
-                new=AsyncMock(return_value=chat),
-            ),
-            patch(
-                "app.core.channel_bridge.webui_voice_work_notifier.ChatService.append_message",
-                new=append_message,
-            ),
+            _web_chat_recording_messages(),
             patch(
                 "app.core.channel_bridge.webui_voice_work_notifier.get_event_bus",
-                return_value=MagicMock(publish=MagicMock()),
-            ),
-            patch(
-                "app.core.channel_bridge.webui_voice_work_notifier._format_notification",
-                return_value="Title\nBody",
+                return_value=MagicMock(publish=publish),
             ),
         ):
+            await notifier._deliver(_voice_done_payload(status=status))
+
+        # A WebUI toast without a declared level is a success: a task waiting for the user's say must not look like one.
+        assert publish.call_args[0][0].data["meta_data"]["level"] == level
+
+    @pytest.mark.asyncio
+    async def test_deliver_dedupes_the_same_outcome_of_a_task(self) -> None:
+        from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
+
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+
+        with _web_chat_recording_messages() as append_message:
             payload = _voice_done_payload()
             await notifier._deliver(payload)
             await notifier._deliver(payload)
 
         append_message.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_deliver_tells_each_outcome_of_a_task_when_it_goes_on_after_being_blocked(self) -> None:
+        from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
+
+        notifier = WebuiVoiceWorkNotifier(_make_event_bus())
+
+        with _web_chat_recording_messages() as append_message:
+            for status in ("blocked", "completed", "completed"):
+                await notifier._deliver(_voice_done_payload(status=status))
+
+        # One notice per outcome: a message id is the chat's row key, so the outcomes cannot share one.
+        assert [call.kwargs["message_id"] for call in append_message.call_args_list] == [
+            "voice_bg_done_task-v1_blocked",
+            "voice_bg_done_task-v1_completed",
+        ]

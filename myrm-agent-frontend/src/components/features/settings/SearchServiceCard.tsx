@@ -13,7 +13,10 @@ import {
 import { cn } from '@/lib/utils/classnameUtils';
 import { SearchServiceConfigItem, SearchServiceConfig, ValidationResult } from '@/store/config/types';
 import { getSearchServiceDisplayName } from '@/store/config/searchService';
-import { isSoftSearchServiceValidationFailure } from '@/services/llm-config';
+import {
+  isSoftSearchServiceValidationFailure,
+  searchVerificationFailureMessage,
+} from '@/lib/search/searchVerification';
 import { ConfirmDialog } from '@/components/features/app-shell/confirm-dialog';
 import {
   AlertDialog,
@@ -73,9 +76,8 @@ const SearchServiceCard = memo(
         if (result.success) {
           onEnable(result.latency);
         } else {
-          const warningMessage = result.message || t('searchServiceValidationFailed');
-          setValidationError(warningMessage);
-          // 外部搜索服务的验证失败如果只是配额/限流/瞬时网络问题，仍允许启用配置。
+          setValidationError(searchVerificationFailureMessage(result, t));
+          // 配额、限流、瞬时网络问题与被拒的密钥都不阻止启用：验证只反映此刻的结果，密钥改不改由用户决定。
           if (config.search_service === 'searxng' || isSoftSearchServiceValidationFailure(result)) {
             onEnable(result.latency || 0);
           }
@@ -137,8 +139,8 @@ const SearchServiceCard = memo(
               )}
             </div>
 
-            {/* 延迟信息 */}
-            {config.latency && (
+            {/* 延迟信息：0 表示未测得，用 `!!` 避免 `0 && …` 把 0 渲染成文字 */}
+            {!!config.latency && (
               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                 <IconZap className="w-3 h-3 text-amber-500" />
                 <span>{config.latency}ms</span>

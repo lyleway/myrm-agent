@@ -15,6 +15,7 @@ reports success it did not observe, waits without a bound, or leaves a child pro
 - TOOLCHAIN_DIR_ENV: The environment variable a host sets to move the toolchain directory.
 - toolchain_base_dir: Where the isolated toolchain lives, read on every call.
 - ToolchainError: An install step failed; the message says what and why.
+- managed_install_supported: Whether the managed install runs on this host.
 - toolchain_node_bin: The managed Node a CLI installed by this manager needs on PATH.
 - IsolatedToolchainManager: Downloads portable environments and installs CLI tools.
 
@@ -53,6 +54,9 @@ logger = logging.getLogger(__name__)
 TOOLCHAIN_DIR_ENV = "MYRM_TOOLCHAIN_DIR"
 # Node 24.6 and later read NODE_USE_SYSTEM_CA, which npm needs behind a TLS-inspection proxy.
 NODE_VERSION = "v24.22.2"
+# The operating systems the managed install runs on: it downloads a Node.js build made for one of them. Anywhere else a
+# person installs the CLI with npm, and the host finds it on PATH.
+_MANAGED_INSTALL_SYSTEMS = ("darwin", "linux")
 
 # How long a second install waits for the one in progress before it says so and stops.
 LOCK_WAIT_SECONDS = 600.0
@@ -66,6 +70,11 @@ _VERSION_OUTPUT_BYTES = 64 * 1024
 _LOCK_NOTICE_SECONDS = 30.0
 _OUTPUT_TAIL_LINES = 8
 _TERMINATE_GRACE_SECONDS = 5.0
+
+
+def managed_install_supported() -> bool:
+    """Whether the managed install runs on this host; on any other, the CLI is installed with npm by a person."""
+    return platform.system().lower() in _MANAGED_INSTALL_SYSTEMS
 
 
 def toolchain_base_dir() -> Path:
@@ -160,17 +169,15 @@ class IsolatedToolchainManager:
         system = platform.system().lower()
         machine = platform.machine().lower()
 
-        if system == "darwin":
-            os_name = "darwin"
-            arch = "arm64" if machine == "arm64" else "x64"
-        elif system == "linux":
-            os_name = "linux"
-            arch = "arm64" if "aarch64" in machine or "arm64" in machine else "x64"
-        else:
+        if system not in _MANAGED_INSTALL_SYSTEMS:
             msg = f"Unsupported OS for isolated toolchain: {system}. Install the CLI yourself; Myrm detects it on PATH."
             raise ToolchainError(msg)
+        if system == "darwin":
+            arch = "arm64" if machine == "arm64" else "x64"
+        else:
+            arch = "arm64" if "aarch64" in machine or "arm64" in machine else "x64"
 
-        return f"https://nodejs.org/dist/{NODE_VERSION}/node-{NODE_VERSION}-{os_name}-{arch}.tar.gz"
+        return f"https://nodejs.org/dist/{NODE_VERSION}/node-{NODE_VERSION}-{system}-{arch}.tar.gz"
 
     async def install_backend(self, backend_name: str) -> AsyncGenerator[str]:
         """Install a backend CLI, yielding progress lines.

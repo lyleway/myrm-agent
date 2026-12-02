@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, cast
 
 from app.ai_agents import AgentFactory, GeneralAgentParams
 from app.core.utils.chat_utils import convert_chat_history
-from app.services.agent.approval_payload import extract_approval_registry_payload, is_tool_stuck_pause
+from app.services.agent.approval_payload import event_awaits_answer, extract_approval_registry_payload
 from app.services.agent.gateway import get_agent_gateway
 from app.services.agent.streaming_support.takeover_live_assist import (
     TakeoverLiveAssistCache,
@@ -245,11 +245,7 @@ async def _ai_agent_service_stream_inner(
             event_type = getattr(event, "type", None) if not isinstance(event, dict) else event.get("type")
             interrupt_data = getattr(event, "data", {}) if not isinstance(event, dict) else event.get("data", {})
             # A loop guard pause is no approval: nothing waits on an answer, so it gets no record and no attention.
-            awaits_answer = event_type in (
-                "approval_required",
-                "tool_approval_request",
-                "clarification_required",
-            ) and not is_tool_stuck_pause(interrupt_data)
+            awaits_answer = event_awaits_answer(event)
             if awaits_answer:
                 _pending_attention = True
             if awaits_answer and event_type == "approval_required":

@@ -6,7 +6,7 @@
 - app.services.agent.execution_cache.fingerprint::build_execution_scope_key (POS: execution_cache 指纹层。)
 
 [OUTPUT]
-- ChatAgentExecutionCache: reuse BuiltExecutionUnit per chat+agent scope
+- ChatAgentExecutionCache: reuse BuiltExecutionUnit per chat+agent scope; the unit a turn parked in at an interrupt is kept for the call that continues it
 - get_execution_cache(): process-wide singleton
 - close_execution_cache_for_chat(): chat delete hook
 
@@ -43,6 +43,8 @@ class _CacheEntry:
     unit: BuiltExecutionUnit
     config_fingerprint: str
     last_used: float
+    # The scope's latest turn ended at an interrupt that still waits for its answer (set by ``release``).
+    parked: bool = False
 
 
 class ChatAgentExecutionCache:
@@ -115,12 +117,18 @@ class ChatAgentExecutionCache:
         build_unit: BuildUnitFn,
         *,
         holds_turn_guard: bool = False,
+        reuse_parked: bool = False,
     ) -> BuiltExecutionUnit:
         """Return the scope's unit, replacing it when the config fingerprint changed.
 
         While another turn holds the scope's turn guard the replacement is deferred and that turn's unit is
         returned. ``holds_turn_guard`` marks the caller as the guard holder itself: the guard serializes the
         turns of a scope, so no other turn is using the unit and it can be replaced right away.
+
+        ``reuse_parked`` is for callers that continue an interrupted turn instead of starting one (the resume
+        of its answer, a prewarm): the unit the turn parked in (``release(parked=True)``) is returned whatever
+        its fingerprint, because the call waiting on the answer acts on the browser tab and the tools inside
+        that unit, and a unit built from the caller's own, possibly leaner, config would close them.
         """
         self._ensure_idle_reaper()
         async with self._lock:
@@ -129,6 +137,11 @@ class ChatAgentExecutionCache:
             if entry is not None and entry.config_fingerprint == config_fingerprint:
                 entry.last_used = time.monotonic()
                 logger.warning("execution_cache_reuse scope=%s", scope_key)
+                return entry.unit
+
+            if entry is not None and reuse_parked and entry.parked:
+                entry.last_used = time.monotonic()
+                logger.warning("execution_cache_reuse_parked scope=%s", scope_key)
                 return entry.unit
 
             if entry is not None:
@@ -167,19 +180,24 @@ class ChatAgentExecutionCache:
             entry = self._entries.get(scope_key)
             return entry is not None and entry.config_fingerprint == config_fingerprint
 
-    async def release(self, scope_key: str) -> None:
-        async with self._lock:
-            entry = self._entries.get(scope_key)
-            if entry is not None:
-                entry.last_used = time.monotonic()
+    async def release(self, scope_key: str, *, parked: bool = False) -> None:
+        """Mark the end of a turn; ``parked`` says it ended at an interrupt that still waits for its answer.
+
+        Takes no ``_lock``, like ``refresh_unit``: both only set fields of an existing entry and never await. A finishing
+        turn therefore does not queue behind another chat's unit build (``acquire`` holds the lock across it), and a
+        cancellation has no suspension point inside them to land in.
+        """
+        entry = self._entries.get(scope_key)
+        if entry is not None:
+            entry.last_used = time.monotonic()
+            entry.parked = parked
 
     async def refresh_unit(self, scope_key: str, unit: BuiltExecutionUnit) -> None:
-        """Persist wrapper mutations (browser and desktop sessions) into the cache entry."""
-        async with self._lock:
-            entry = self._entries.get(scope_key)
-            if entry is not None:
-                entry.unit = unit
-                entry.last_used = time.monotonic()
+        """Persist wrapper mutations (browser and desktop sessions) into the cache entry; lock-free, see ``release``."""
+        entry = self._entries.get(scope_key)
+        if entry is not None:
+            entry.unit = unit
+            entry.last_used = time.monotonic()
 
     async def snapshot_warm_units(self) -> list[tuple[str, BuiltExecutionUnit]]:
         """Return a snapshot of all warm scope keys and their execution units."""

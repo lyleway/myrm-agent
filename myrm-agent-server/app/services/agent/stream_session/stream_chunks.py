@@ -85,14 +85,8 @@ async def generate_cancellable_stream(
         session.collector.feed_event(routing_event_data)
         yield SSEEnvelope.from_any(routing_event_data).to_sse_chunk()
 
-    if session.context_warnings:
-        for warning_msg in session.context_warnings:
-            warning_event_data: dict[str, object] = {
-                "type": "context_reference_warning",
-                "messageId": session.params.message_id or "",
-                "data": {"message": warning_msg},
-            }
-            yield SSEEnvelope.from_any(warning_event_data).to_sse_chunk()
+    for warning in session.context_warnings:
+        yield SSEEnvelope.from_any(warning.to_stream_event(session.params.message_id or "")).to_sse_chunk()
 
     if session.archive_restore_results:
         for result in session.archive_restore_results:

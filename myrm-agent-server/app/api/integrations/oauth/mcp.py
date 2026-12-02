@@ -1,7 +1,7 @@
 """MCP OAuth authorization API endpoints.
 
 Handles the OAuth 2.0 + PKCE authorization flow for remote MCP servers:
-1. POST /start          — Generate auth URL, persist PKCE state
+1. POST /start          — Generate auth URL, persist PKCE state and the origin of the server being authorized
 2. GET  /callback       — OAuth provider redirect target; exchanges code for tokens
 3. GET  /status/{state} — Check single OAuth flow completion status (polling)
 4. GET  /status         — Check OAuth status for all MCP servers
@@ -10,7 +10,7 @@ Handles the OAuth 2.0 + PKCE authorization flow for remote MCP servers:
 [INPUT]
 - app.api.integrations.oauth.result_page::oauth_result_response (POS: the one place the OAuth callbacks write their HTML)
 - app.services.agent.backends.mcp_oauth_store (POS: token persistence)
-- myrm_agent_harness.toolkits.mcp.oauth (POS: PKCE + URL generation)
+- myrm_agent_harness.toolkits.mcp.oauth (POS: PKCE + URL generation, server origin)
 
 [OUTPUT]
 MCP OAuth authorization API endpoints under /integrations/mcp/oauth
@@ -19,7 +19,8 @@ MCP OAuth authorization API endpoints under /integrations/mcp/oauth
 MCP OAuth 2.0 + PKCE authorization flow API. Backend-driven callback flow:
 user triggers auth → backend generates URL → user authorizes in browser →
 OAuth provider redirects to backend GET /callback → backend exchanges code
-for token → frontend polls GET /status/{state} to detect completion.
+for token (bound to the origin of the server it was authorized for) → frontend polls GET /status/{state}
+to detect completion.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ import secrets
 import time
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 from myrm_agent_harness.toolkits.mcp.oauth import (
@@ -37,6 +38,7 @@ from myrm_agent_harness.toolkits.mcp.oauth import (
     MCPOAuthToken,
     build_authorization_url,
     generate_pkce_pair,
+    server_origin_of,
 )
 from pydantic import BaseModel, Field
 
@@ -88,6 +90,7 @@ class MCPOAuthStartRequest(BaseModel):
     """Request to start an MCP OAuth flow."""
 
     server_name: str = Field(..., description="MCP server name")
+    server_url: str = Field(..., description="URL of the MCP server being authorized; the token is bound to its origin")
     authorization_endpoint: str = Field(..., description="OAuth authorization endpoint")
     token_endpoint: str = Field(..., description="OAuth token endpoint")
     client_id: str = Field(..., description="OAuth client ID")
@@ -112,6 +115,10 @@ async def start_mcp_oauth(body: MCPOAuthStartRequest) -> JSONResponse:
     Generates a PKCE code pair, persists the state, and returns the
     authorization URL for the frontend to open in a browser/popup.
     """
+    server_origin = server_origin_of(body.server_url)
+    if server_origin is None:
+        raise HTTPException(status_code=422, detail="server_url must be an absolute http(s) URL")
+
     _evict_expired_pending()
     code_verifier, code_challenge = generate_pkce_pair()
     state = secrets.token_urlsafe(32)
@@ -133,6 +140,7 @@ async def start_mcp_oauth(body: MCPOAuthStartRequest) -> JSONResponse:
 
     _pending_auth[state] = {
         "server_name": body.server_name,
+        "server_origin": server_origin,
         "code_verifier": code_verifier,
         "token_endpoint": body.token_endpoint,
         "client_id": body.client_id,
@@ -206,6 +214,7 @@ async def handle_mcp_oauth_callback(
                 refresh_token=result.get("refresh_token"),
                 expires_at=time.time() + int(result.get("expires_in") or 3600),
                 scope=result.get("scope") or pending["scope"],
+                server_origin=pending["server_origin"],
             )
 
             oauth_config = MCPOAuthConfig(

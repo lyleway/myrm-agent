@@ -15,7 +15,8 @@ Web 前端的 `enable_memory` 会在这里进入 Server 业务参数，统一控
 | `routing_memory.py` | 门面 | 路由记忆的对外门面：re-export `routing/routing_memory.py` 的公共 API，供 `stream_session` / `chat_repo` 等包外调用方使用 | ✅ |
 | `enrichment/` | 子包 | 消息富化：`pipeline`（archive restore / @mention / 上传同步 / @agent 委派 / /learn / 溢出）、`archive_restore`、`upload_sync` | [enrichment/_ARCH.md](enrichment/_ARCH.md) |
 | `model_config/` | 子包 | 模型配置解析：`resolvers`（ModelSelection → ModelConfig）、`providers`（providerId 规范化与密钥查找，显式加载 shared remap） | [model_config/_ARCH.md](model_config/_ARCH.md) |
-| `mention/` | 子包 | `@` 引用展开：`pipeline` 管调度顺序、单条消息引用上限（超出的以 `<omitted_references>` 点名并聚合告警）与 token 预算告警，`references/` 每类引用一个处理器，字节预算由各处理器按 `xml._can_inline` 判定 | [mention/_ARCH.md](mention/_ARCH.md) |
+| `mention/` | 子包 | `@` 引用展开：`pipeline` 管调度顺序、单条消息引用上限（超出的以 `<omitted_references>` 点名并聚合成一条 `reference_limit` 告警）与 token 预算告警（`injection_over_budget`），`references/` 每类引用一个处理器，字节预算由各处理器按 `xml._can_inline` 判定 | [mention/_ARCH.md](mention/_ARCH.md) |
+| `reference_warnings.py` | 核心 | `ContextReferenceWarning`：一回合 `@` 引用的用户提示，由 `code`（`reference_limit` / `workspace_unavailable` / `injection_over_budget`）加数字 `params` 构成；`to_stream_event()` 是 `context_reference_warning` 事件的线上形状。服务端只陈述发生了什么，事件里没有句子，句子由客户端按界面语言取 `chat.fileMention.warning.*` | ✅ |
 | `models.py` | 核心 | Pydantic 请求模型（AgentRequest, ModelSelection, …），含 `use_workflow`、`workflow_template_id`、`workflow_template_args`（pinned DW rerun）、首轮一次性 `workspace_dir` 绑定、前端记忆开关、`search_depth`、`reasoning_display_mode`、`active_moa_preset_id`、GUI @ 结构化引用、archive restore、`kanban_default_board_id`、`tool_gateway_config`、`turn_capability_telemetry`、`security_preset`；`user_instructions` 由客户端合成（全局指令、伙伴介绍），智能体人设由服务端追加，会话级改写走 `agent_config.system_prompt`。 | — |
 | `mcp_selection.py` | 核心 | Per-agent MCP server+tool 过滤。`apply_agent_mcp_selection()` 按 `mcp_ids` 过滤服务器、按 `mcp_tool_selections` 注入 `tool_include`；`coerce_tool_selections()` 规范化原始元数据。被 converter（经 `conversion/profile_apply`）/executor/agent_bridge/eval/custom_agent_factory 五个入口统一调用 | ✅ |
 | `helpers.py` | 辅助 | 文本提取与追加：`_extract_text_from_query` 取纯文本，`_append_text_to_query` 向 query 追加服务端上下文块并返回副本、不改入参（请求自带的 query 同时是首轮草稿消息的原始输入，原地改写会把 mention / 上传块写进持久化历史）；`_requested_privacy_params` 提取请求自带的隐私字段（converter 再与已保存设置合并：请求写明的优先，没说的跟随设置）；`_extract_code_execution_network` 读取个人设置里的代码执行联网偏好（非布尔值一律视为未设置，交给服务端默认）；`_declared_capabilities` 合并多份安全配置里声明的能力名 | — |
@@ -42,7 +43,7 @@ Web 前端的 `enable_memory` 会在这里进入 Server 业务参数，统一控
 - 前端 `@chat:` 经 `MentionReferenceRequest(type="prior_chat")` 进入 `mention/references/prior_chat.py::_prior_chat_part`，从 FTS recall 索引注入 summary+snippet。
 - `@chat:` picker 走 `GET /chats/recall/search`（conversation_recall SSOT，与 inject 同索引）；Cmd+K 仍走 `/chats/search` 消息级发现。
 - `mention/references/prior_chat.py::_prior_chat_part` 在 recall doc 缺失时 lazy `rebuild_chat`；错误码区分 unavailable / excluded / incognito；incognito 只拒绝网页无痕会话（`source == "web"`），外部转录导入的会话借用无痕标记只为不进侧栏，选择器会列出它，引用同样放行。
-- `enrichment/pipeline.py` 在 workspace 尚未就绪时仍注入 `prior_chat`；file/workspace 引用跳过并写入 warning。prior_chat 路径不使用 workspace 内容，fallback 见 `mention/references/prior_chat.py::_MENTION_PRIOR_CHAT_FALLBACK_WORKSPACE`。
+- `enrichment/pipeline.py` 在 workspace 尚未就绪时仍注入 `prior_chat`；file/workspace 引用跳过并写入 `workspace_unavailable` 告警。prior_chat 路径不使用 workspace 内容，fallback 见 `mention/references/prior_chat.py::_MENTION_PRIOR_CHAT_FALLBACK_WORKSPACE`。
 - 注入 append 到 user query 的 `<mentioned_files>`，不修改 system prompt / tool schema（prompt cache 安全）。
 
 ## artifact_range Mention

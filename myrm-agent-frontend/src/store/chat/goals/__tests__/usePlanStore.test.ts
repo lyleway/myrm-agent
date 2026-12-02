@@ -23,7 +23,7 @@ function makePlan(statuses: Array<'pending' | 'in_progress' | 'completed' | 'ski
 
 describe('usePlanStore', () => {
   beforeEach(() => {
-    usePlanStore.setState({ plan: null, isLoading: false });
+    usePlanStore.setState({ plan: null });
   });
 
   describe('clearPlan', () => {
@@ -63,7 +63,26 @@ describe('usePlanStore', () => {
 
       await usePlanStore.getState().fetchPlan('chat-1');
       expect(usePlanStore.getState().plan).toEqual(plan);
-      expect(usePlanStore.getState().isLoading).toBe(false);
+    });
+
+    // A component subscribed to the whole store renders at most once per write,
+    // so the write count is the most a fetch can cost it.
+    it('writes the store once for a fetched plan and not at all for a failed fetch', async () => {
+      const onChange = vi.fn();
+      const unsubscribe = usePlanStore.subscribe(onChange);
+      const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ plan: makePlan(['pending']) }) })
+        .mockRejectedValueOnce(new Error('Network error'));
+
+      await usePlanStore.getState().fetchPlan('chat-1');
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      await usePlanStore.getState().fetchPlan('chat-1');
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      unsubscribe();
+      consoleSpy.mockRestore();
     });
 
     it('discards stale response when newer fetch is issued', async () => {
@@ -101,7 +120,6 @@ describe('usePlanStore', () => {
       );
 
       const fetching = usePlanStore.getState().fetchPlan('chat-1');
-      expect(usePlanStore.getState().isLoading).toBe(true);
       usePlanStore.getState().clearPlan();
 
       expectDefined(resolveReply, 'resolveReply');
@@ -109,7 +127,6 @@ describe('usePlanStore', () => {
       await fetching;
 
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('discards a reply whose body is still being read when a newer fetch has written', async () => {
@@ -144,7 +161,6 @@ describe('usePlanStore', () => {
       await fetching;
 
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('ignores the failure of a reply that a newer fetch has already replaced', async () => {
@@ -165,7 +181,6 @@ describe('usePlanStore', () => {
 
       expect(consoleSpy).not.toHaveBeenCalled();
       expect(usePlanStore.getState().plan).toEqual(freshPlan);
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('keeps the screen as is when the newest fetch fails while an older body is still being read', async () => {
@@ -180,36 +195,12 @@ describe('usePlanStore', () => {
       await vi.waitFor(() => expect(readOlderBody).toHaveBeenCalledTimes(1));
       await usePlanStore.getState().fetchPlan('chat-1');
       expect(consoleSpy).toHaveBeenCalledWith('Failed to fetch goal progress:', expect.any(Error));
-      expect(usePlanStore.getState().isLoading).toBe(false);
 
       olderBody.resolve({ plan: makePlan(['pending']) });
       await olderCall;
 
       expect(consoleSpy).toHaveBeenCalledTimes(1);
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
-    });
-
-    it('does not update isLoading from stale call', async () => {
-      let resolveStale: ((v: unknown) => void) | undefined;
-      const stalePromise = new Promise((r) => {
-        resolveStale = r;
-      });
-
-      fetchMock
-        .mockReturnValueOnce(stalePromise)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ plan: null }) });
-
-      const staleCall = usePlanStore.getState().fetchPlan('chat-1');
-      await usePlanStore.getState().fetchPlan('chat-2');
-
-      expect(usePlanStore.getState().isLoading).toBe(false);
-
-      expectDefined(resolveStale, 'resolveStale');
-      resolveStale({ ok: true, json: async () => ({ plan: makePlan() }) });
-      await staleCall;
-
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('handles fetch error gracefully', async () => {
@@ -219,11 +210,10 @@ describe('usePlanStore', () => {
       await usePlanStore.getState().fetchPlan('chat-1');
 
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
       consoleSpy.mockRestore();
     });
 
-    it('logs a reply whose body cannot be read and ends the loading state', async () => {
+    it('logs a reply whose body cannot be read and keeps the screen as is', async () => {
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       fetchMock.mockResolvedValueOnce({
         ok: true,
@@ -234,7 +224,6 @@ describe('usePlanStore', () => {
 
       expect(consoleSpy).toHaveBeenCalledWith('Failed to fetch goal progress:', expect.any(Error));
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('handles non-200 response without crashing', async () => {
@@ -243,7 +232,6 @@ describe('usePlanStore', () => {
       await usePlanStore.getState().fetchPlan('chat-1');
 
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('handles response with null plan field', async () => {
@@ -255,7 +243,6 @@ describe('usePlanStore', () => {
       await usePlanStore.getState().fetchPlan('chat-1');
 
       expect(usePlanStore.getState().plan).toBeNull();
-      expect(usePlanStore.getState().isLoading).toBe(false);
     });
 
     it('shows the plan the server serves even when its revision is lower than the one on screen', async () => {

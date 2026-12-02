@@ -19,7 +19,6 @@ from myrm_agent_harness.runtime.context.instance_metrics import (
 from myrm_agent_harness.runtime.context.offload import (
     cleanup_orphan_context_files,
     cleanup_orphan_context_files_async,
-    cleanup_session_context_files,
     create_compress_offload_callback,
 )
 from myrm_agent_harness.runtime.context.token_estimator import (
@@ -57,7 +56,6 @@ __all__ = [
     "cleanup_context_files_local",
     "cleanup_orphan_context_files",
     "cleanup_orphan_context_files_async",
-    "cleanup_session_context_files",
     "create_compress_offload_callback",
     "get_context_metrics",
     "get_file_access_tracker",

@@ -13,6 +13,7 @@
 - WorkspaceWriteSettings: the user's own settings of the workspace-write sandbox
 - TurnPolicy, turn_policy: the approval policy and sandbox a permission mode stands for, with the extra folders of the turn
 - thread_params, resume_params, turn_params: the requests that open a thread and run a turn on it
+- MCP_STARTUP_SECONDS: how long Codex waits for a ``required`` MCP server of the host to answer its handshake
 
 [POS]
 The host side of the app-server protocol, kept apart from the runtime so the one place that decides what a permission
@@ -167,6 +168,13 @@ def turn_policy(
     return _ASKING if can_ask else _READ_ONLY
 
 
+# How long Codex waits for a ``required`` server to answer its handshake before it fails the thread. Left unset, Codex
+# waits on a server that never answers for longer than the host waits for the thread: the host gives up first and says
+# only that the app server stopped answering, a failure the delegation tool retries, so the user waits twice. Set below
+# the host's wait, Codex ends the open itself, names the server, and the failure is not retried.
+MCP_STARTUP_SECONDS = 20
+
+
 def _mcp_server_entry(server: McpServerConfig) -> dict[str, object]:
     """One ``mcp_servers`` entry of a thread's config: a program to start, or a ``url`` to connect to with headers."""
     # Codex starts a server in the background unless it is ``required``: a turn that began first offered the model none
@@ -182,6 +190,7 @@ def _mcp_server_entry(server: McpServerConfig) -> dict[str, object]:
             entry = {"url": server.url, "required": True}
             if server.headers:
                 entry["http_headers"] = dict(server.headers)
+    entry["startup_timeout_sec"] = MCP_STARTUP_SECONDS
     if server.read_only:
         # Codex asks before every MCP tool call under ``on-request``; a server whose tools only read is not asked about.
         entry["default_tools_approval_mode"] = "approve"

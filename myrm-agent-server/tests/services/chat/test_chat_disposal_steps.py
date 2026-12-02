@@ -12,6 +12,11 @@ import pytest
 import pytest_asyncio
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry, get_allowlist
+from myrm_agent_harness.core.paths import PERSISTENT_ROOT_ENV
+from myrm_agent_harness.runtime.context.context_branches import append_context_branch, list_context_branches
+from myrm_agent_harness.runtime.context.file_access_tracker import get_file_access_tracker, reset_tracker
+from myrm_agent_harness.runtime.context.session.session_context_pins import read_pinned_files, write_pinned_files
+from myrm_agent_harness.runtime.paths.execution_paths import ensure_context_dir_exists
 from myrm_agent_harness.toolkits.memory.ephemeral_delta.delta_store import EphemeralDeltaStore
 from myrm_agent_harness.toolkits.memory.ephemeral_delta.models import EphemeralDeltaItem
 from myrm_agent_harness.toolkits.memory.ephemeral_delta.sqlite_persistence import EphemeralDeltaSqlitePersistence
@@ -99,6 +104,63 @@ async def test_remove_chat_files_swallows_a_failing_workspace_cleanup(spies: Spi
     await chat_disposal.remove_chat_files([CHAT_ID])
 
     spies.workspace.assert_awaited_once_with([CHAT_ID])
+
+
+@pytest.mark.asyncio
+async def test_remove_chat_files_removes_the_context_directory_of_every_chat(spies: Spies) -> None:
+    await chat_disposal.remove_chat_files(["a", "b", "c"])
+
+    assert [call.args[0] for call in spies.context.await_args_list] == ["a", "b", "c"]
+
+
+@pytest.mark.asyncio
+async def test_a_failing_context_removal_does_not_stop_the_next_chat_or_the_workspace_cleanup(spies: Spies) -> None:
+    spies.context.side_effect = [OSError("directory is busy"), None]
+
+    await chat_disposal.remove_chat_files(["a", "b"])
+
+    assert [call.args[0] for call in spies.context.await_args_list] == ["a", "b"]
+    spies.workspace.assert_awaited_once_with(["a", "b"])
+
+
+@pytest.mark.asyncio
+async def test_a_failing_workspace_cleanup_does_not_stop_the_context_removal(spies: Spies) -> None:
+    spies.workspace.side_effect = RuntimeError("vault scan unavailable")
+
+    await chat_disposal.remove_chat_files([CHAT_ID])
+
+    spies.context.assert_awaited_once_with(CHAT_ID)
+
+
+@pytest.mark.asyncio
+async def test_remove_chat_files_erases_what_a_chat_wrote_into_the_context_root(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Branch bookmarks, pins and snapshot access records live outside the chat workspace, so only this step reaches them."""
+    monkeypatch.setenv(PERSISTENT_ROOT_ENV, str(tmp_path))
+    monkeypatch.setattr("app.services.infra.sandbox_cleanup.cleanup_chat_workspaces", AsyncMock(return_value={}))
+    await reset_tracker()
+    tracker = await get_file_access_tracker()
+    snapshot = ".context/{chat}/snapshots/1700000000_ab12cd34.jsonl.gz"
+    try:
+        for chat_id in (CHAT_ID, "another-chat"):
+            ensure_context_dir_exists(chat_id, "snapshots")
+            write_pinned_files(chat_id, ["notes.md"])
+            append_context_branch(chat_id, snapshot_path=snapshot.format(chat=chat_id), label="bookmark")
+            await tracker.record_access(str(tmp_path / snapshot.format(chat=chat_id)), chat_id)
+        assert (tmp_path / ".context" / CHAT_ID / "branches.json").is_file()
+        assert len(await tracker.get_session_files(CHAT_ID)) == 1
+
+        await chat_disposal.remove_chat_files([CHAT_ID])
+
+        assert not (tmp_path / ".context" / CHAT_ID).exists()
+        assert await tracker.get_session_files(CHAT_ID) == []
+        assert read_pinned_files("another-chat") == ["notes.md"]
+        assert len(list_context_branches("another-chat")) == 1
+        assert len(await tracker.get_session_files("another-chat")) == 1
+    finally:
+        await reset_tracker()
 
 
 @pytest.mark.asyncio

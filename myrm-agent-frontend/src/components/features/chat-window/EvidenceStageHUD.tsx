@@ -55,17 +55,39 @@ interface EvidenceStageHUDProps {
 
 const VERIFY_TOOL_REGEX = /(test|pytest|check|verify|lint|typecheck|eval|audit|assertion)/i;
 
+/**
+ * Whether the run ended on its own. A stopped run leaves the steps it interrupted without a status as well, so
+ * only a run that is neither streaming nor cancelled can tell a step with no status from one that went well.
+ */
+const hasSettled = (steps: ProgressItem[], loading: boolean): boolean =>
+  !loading && !steps.some((s) => s.status === 'cancelled');
+
+/**
+ * Whether a step ended without failing. The stream gives a step a status only when it fails or when the last
+ * `tool_end` closes it, so in a settled run a step with none is a step that went well (the drawer says "done").
+ */
+const isStepDone = (step: ProgressItem, settled: boolean): boolean =>
+  step.status === 'success' || (settled && !step.status && !step.error);
+
+/** A step whose outcome is on record: it ended without failing, or it left output or a duration behind. */
+const isStepObserved = (step: ProgressItem, settled: boolean): boolean =>
+  isStepDone(step, settled) || Boolean(step.stdout) || (step.duration_ms ?? 0) > 0;
+
 const OUTCOME_TONES = {
   success: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
   error: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
   warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
 } as const;
 
-/** How an evidence step ended, in the words and tone the step list uses (a refused call is a warning, not a crash). */
-const StepOutcome = memo<{ step: ProgressItem; loading: boolean }>(({ step, loading }) => {
+/**
+ * How an evidence step ended, in the words and tone the step list uses (a refused call is a warning, not a crash).
+ * A step with no status is running while the turn streams, done once the run settled, and cut short by a stop.
+ */
+const StepOutcome = memo<{ step: ProgressItem; loading: boolean; settled: boolean }>(({ step, loading, settled }) => {
   const tSteps = useTranslations('progressSteps');
   const status = getDisplayStatus(step);
-  const labelKey = getStatusLabelKey(step) ?? (loading ? 'statusLabels.running' : 'statusLabels.done');
+  const silentLabelKey = loading ? 'statusLabels.running' : settled ? 'statusLabels.done' : 'statusLabels.cancelled';
+  const labelKey = getStatusLabelKey(step) ?? silentLabelKey;
   const tone = status === 'success' || status === 'error' || status === 'warning' ? OUTCOME_TONES[status] : null;
   return (
     <span className={cn('px-1.5 py-0.2 rounded font-medium', tone ?? 'bg-muted text-muted-foreground')}>
@@ -96,6 +118,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
         return null;
       }
 
+      const settled = hasSettled(steps, loading);
       const toolSteps = steps.filter((s) => s.tool_name);
       const verifySteps = toolSteps.filter((s) => s.tool_name && VERIFY_TOOL_REGEX.test(s.tool_name));
 
@@ -105,7 +128,6 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
         return status === 'error' || (Boolean(s.error) && status !== 'warning');
       });
       const hasWarning = steps.some((s) => getDisplayStatus(s) === 'warning' || s.fault_side);
-      const anyRunning = loading || steps.some((s) => s.status === undefined || s.status === 'complete');
 
       // 1. Prepared Stage: any step means the run is under way; the stage has no evidence rows of its own.
       const prepSummary: EvidenceStageSummary = {
@@ -137,7 +159,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
 
       // 3. Observed Stage
       let obsStatus: StageStatus = 'pending';
-      const finishedTools = toolSteps.filter((s) => s.status === 'success' || s.stdout || (s.duration_ms ?? 0) > 0);
+      const finishedTools = toolSteps.filter((s) => isStepObserved(s, settled));
       if (finishedTools.length > 0) {
         obsStatus = 'success';
       } else if (toolSteps.length > 0 && !loading) {
@@ -158,7 +180,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
       // 4. Verified Stage
       let verStatus: StageStatus = 'unverified';
       if (verifySteps.length > 0) {
-        const allVerifyPassed = verifySteps.every((s) => s.status === 'success' && !s.error);
+        const allVerifyPassed = verifySteps.every((s) => isStepDone(s, settled) && !s.error);
         if (loading) {
           verStatus = 'running';
         } else {
@@ -182,11 +204,8 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
       return {
         stages: [prepSummary, execSummary, obsSummary, verSummary],
         toolSteps,
-        verifySteps,
         totalDuration,
-        hasError,
-        hasWarning,
-        anyRunning,
+        settled,
       };
     }, [steps, loading, t]);
 
@@ -248,7 +267,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
             return VERIFY_TOOL_REGEX.test(s.tool_name || '');
           }
           if (selectedStage === 'observed') {
-            return s.stdout || (s.duration_ms ?? 0) > 0 || s.status === 'success';
+            return isStepObserved(s, derivedStages.settled);
           }
           return selectedStage === 'executing';
         })
@@ -344,7 +363,7 @@ export const EvidenceStageHUD = memo<EvidenceStageHUDProps>(
                         {(step.duration_ms ?? step.elapsed_ms ?? 0) > 0 && (
                           <span>{step.duration_ms ?? step.elapsed_ms}ms</span>
                         )}
-                        <StepOutcome step={step} loading={loading} />
+                        <StepOutcome step={step} loading={loading} settled={derivedStages.settled} />
                       </div>
                     </div>
 

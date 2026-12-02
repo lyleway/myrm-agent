@@ -1,5 +1,6 @@
 """[INPUT]
 - app.services.agent.params.models::AgentRequest (POS: General Agent HTTP request DTO)
+- app.services.agent.params.reference_warnings::ContextReferenceWarning (POS: user-facing notice of a turn's @ references)
 - app.services.agent.params.workspace_resolve::resolve_default_chat_workspace_dir (POS: chat workspace JIT resolver)
 - myrm_agent_harness.runtime.context.archive_restore_action::materialize_archive_restore_action (POS: harness archive restore materializer)
 
@@ -17,6 +18,7 @@ import logging
 from dataclasses import dataclass
 
 from app.services.agent.params.models import AgentRequest, MultimodalQuery
+from app.services.agent.params.reference_warnings import ContextReferenceWarning
 from app.services.agent.params.workspace_resolve import resolve_default_chat_workspace_dir
 
 logger = logging.getLogger(__name__)
@@ -33,7 +35,7 @@ class BuiltArchiveRestoreActionContext:
     """Materialized archive restore context plus UI-safe result metadata."""
 
     prompt_context: str
-    warnings: list[str]
+    warnings: list[ContextReferenceWarning]
     results: list[dict[str, object]]
 
 
@@ -42,7 +44,7 @@ async def build_archive_restore_action_context(
     chat_workspace_dir: str | None,
     *,
     record_allowed: bool = True,
-) -> tuple[str, list[str]]:
+) -> tuple[str, list[ContextReferenceWarning]]:
     built = await build_archive_restore_action_context_with_results(
         request,
         chat_workspace_dir,

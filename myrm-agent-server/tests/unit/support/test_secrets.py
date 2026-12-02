@@ -63,3 +63,25 @@ def test_effective_test_secrets_lets_a_set_environ_value_override_the_file(monke
     assert secrets.lite_model == "lite-from-file"
     assert secrets.basic_api_key == "key"
     assert "UNDECLARED_KEY" not in secrets.raw
+
+
+def test_effective_test_secrets_takes_the_model_endpoints_from_environ_when_the_file_declares_none(monkeypatch) -> None:
+    """A file whose model groups are all commented out still lets a run name its own model; a blank value names nothing."""
+    monkeypatch.setattr("tests.support.test_secrets.load_test_secrets", lambda: TestSecrets(raw={"SEARCH_SERVICE": "tavily"}))
+    monkeypatch.setenv("BASIC_API_KEY", "basic-key")
+    monkeypatch.setenv("BASIC_BASE_URL", "https://gateway.example/v1")
+    monkeypatch.setenv("BASIC_MODEL", "vendor/basic-model")
+    monkeypatch.setenv("LITE_API_KEY", "  ")
+    monkeypatch.setenv("LITE_BASE_URL", "https://gateway.example/v1")
+    monkeypatch.setenv("LITE_MODEL", "vendor/lite-model")
+
+    secrets = effective_test_secrets()
+
+    assert (secrets.basic_api_key, secrets.basic_base_url, secrets.basic_model) == (
+        "basic-key",
+        "https://gateway.example/v1",
+        "vendor/basic-model",
+    )
+    assert (secrets.lite_base_url, secrets.lite_model) == ("https://gateway.example/v1", "vendor/lite-model")
+    assert "LITE_API_KEY" not in secrets.raw
+    assert secrets.get("SEARCH_SERVICE") == "tavily"

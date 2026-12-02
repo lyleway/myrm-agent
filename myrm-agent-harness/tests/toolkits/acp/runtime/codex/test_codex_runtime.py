@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.toolkits.acp.mcp_servers import StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import MCP_STARTUP_SECONDS
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_list, as_obj
 from myrm_agent_harness.toolkits.acp.types import AcpErrorCode, CliSessionRecord, RuntimeEventType
 from tests.toolkits.acp._brokers import AnsweringBroker
@@ -137,7 +138,15 @@ async def test_the_mcp_servers_of_the_host_are_offered_to_the_thread(tmp_path: P
 
     (thread,) = server.received("thread/start")
     assert thread["config"] == {
-        "mcp_servers": {"my-server_1": {"command": "mcp", "args": ["--x"], "required": True, "env": {"A": "b"}}}
+        "mcp_servers": {
+            "my-server_1": {
+                "command": "mcp",
+                "args": ["--x"],
+                "required": True,
+                "env": {"A": "b"},
+                "startup_timeout_sec": MCP_STARTUP_SECONDS,
+            }
+        }
     }
 
 
@@ -351,7 +360,7 @@ async def test_an_approval_request_goes_to_the_broker_and_its_verdict_back_to_th
     assert server.answers() == [{"decision": "accept"}, {"decision": "accept"}]
     (first, _second) = broker.asked
     assert (first.agent, first.session_id, first.kind, first.tool_call_id) == ("codex", "chat-1", "execute", "cmd-1")
-    assert first.input == {"command": "/bin/zsh -lc 'rm -rf build'", "cwd": "/w", "reason": "clean up"}
+    assert first.input == {"command": "rm -rf build", "cwd": "/w", "reason": "clean up"}
 
 
 @pytest.mark.parametrize(

@@ -206,10 +206,10 @@ async def test_take_snapshot_with_metadata(store: LocalFileSnapshotStore, worksp
 async def test_take_snapshot_skips_unreadable_file(store: LocalFileSnapshotStore, workspace: Path, monkeypatch):
     import shutil
 
-    def fail_copy(src: Path, dst: Path) -> None:
+    def fail_copy(*_args: object) -> None:
         raise PermissionError("denied")
 
-    monkeypatch.setattr(shutil, "copy2", fail_copy)
+    monkeypatch.setattr(shutil, "copyfileobj", fail_copy)
     sid = await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
     manifest = json.loads((store._find_snapshot_dir(sid) / "manifest.json").read_text())
     assert manifest["file_count"] == 0
@@ -219,10 +219,10 @@ async def test_take_snapshot_skips_unreadable_file(store: LocalFileSnapshotStore
 async def test_take_snapshot_cleans_partial_on_failure(store: LocalFileSnapshotStore, workspace: Path, monkeypatch):
     import shutil
 
-    def fail_copy(src: Path, dst: Path) -> None:
+    def fail_copy(*_args: object) -> None:
         raise ValueError("unexpected")
 
-    monkeypatch.setattr(shutil, "copy2", fail_copy)
+    monkeypatch.setattr(shutil, "copyfileobj", fail_copy)
     with pytest.raises(ValueError):
         await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL, "test")
     assert list(store._workspace_dir(str(workspace)).iterdir()) == []

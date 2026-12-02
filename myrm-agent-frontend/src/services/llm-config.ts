@@ -185,15 +185,6 @@ export const testProxyConnection = async (proxyUrl: string, targetUrl?: string):
   }
 };
 
-const softSearchServiceValidationFailurePatterns =
-  /quota exceeded|apiconnectionerror|rate limit|service unavailable|temporarily unavailable/i;
-
-export const isSoftSearchServiceValidationFailure = (
-  result: Pick<ValidationResult, 'message' | 'retriable'>,
-): boolean => {
-  return result.retriable === true || softSearchServiceValidationFailurePatterns.test(result.message ?? '');
-};
-
 export interface SearchProviderManifestEntry {
   slug: string;
   name: string;
@@ -202,6 +193,8 @@ export interface SearchProviderManifestEntry {
   requiresApiKey: boolean;
   requiresApiBase: boolean;
   backendReady: boolean;
+  /** False when the provider keeps working for existing configurations but Settings offers it to no new one. */
+  acceptsNewConfig: boolean;
 }
 
 export interface SearchProvidersResponse {
@@ -224,6 +217,8 @@ export const validateSearchServiceConfig = async (config: SearchServiceConfig): 
     await apiRequest('/integrations/search/verify', {
       method: 'POST',
       body: JSON.stringify(config),
+      // The form that asked shows the failure beside itself; a toast would repeat it in the server's English.
+      silent: true,
     });
 
     const latency = Math.round(performance.now() - startTime);
@@ -579,6 +574,7 @@ export type MCPOAuthStatusMap = Record<string, { connected: boolean; reauth_requ
 
 export const startMCPOAuth = async (params: {
   server_name: string;
+  server_url: string;
   authorization_endpoint: string;
   token_endpoint: string;
   client_id: string;

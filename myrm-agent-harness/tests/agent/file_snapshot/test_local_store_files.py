@@ -8,7 +8,8 @@ and the size, mtime and ctime of each file therefore all have to match before a 
 from __future__ import annotations
 
 import os
-import shutil
+import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from myrm_agent_harness.agent.file_snapshot.local_store_files import (
     RecordedFile,
     changes_since,
     copy_back,
+    copy_in,
     scan_workspace,
     unchanged_since,
 )
@@ -168,23 +170,116 @@ def test_copy_back_skips_a_file_the_snapshot_no_longer_holds(tmp_path: Path) -> 
     assert not (workspace / "gone.txt").exists()
 
 
-def test_copy_back_reports_how_far_it_got_when_a_copy_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_copy_back_stops_at_a_directory_standing_where_a_file_is_restored(tmp_path: Path) -> None:
+    """The file must not land inside the directory and count as restored; the restore reports how far it got."""
     files_dir = tmp_path / "snapshot_files"
     files_dir.mkdir()
     for name in ("a.txt", "b.txt", "c.txt"):
         (files_dir / name).write_text(name)
     workspace = tmp_path / "workspace"
-    workspace.mkdir()
-    real_copy = shutil.copy2
+    (workspace / "b.txt").mkdir(parents=True)
 
-    def fail_on_b(src: Path, dst: Path) -> object:
-        if Path(dst).name == "b.txt":
-            raise OSError("disk full")
-        return real_copy(src, dst)
+    restored, error = copy_back(files_dir, str(workspace), ["a.txt", "b.txt", "c.txt"])
 
-    monkeypatch.setattr(shutil, "copy2", fail_on_b)
-
-    assert copy_back(files_dir, str(workspace), ["a.txt", "b.txt", "c.txt"]) == (1, "disk full")
-
-    assert (workspace / "a.txt").exists()
+    assert restored == 1
+    assert error is not None
+    assert "b.txt" in error, "the error does not say which path could not be restored"
+    assert (workspace / "a.txt").read_text() == "a.txt"
+    assert list((workspace / "b.txt").iterdir()) == [], "the file was put inside the directory"
     assert not (workspace / "c.txt").exists(), "the copy went on past the file that failed"
+
+
+def test_copy_back_breaks_a_hard_link_instead_of_writing_through_it(tmp_path: Path) -> None:
+    """A hard link is one file under two names: writing it in place would change the other name as well."""
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    (files_dir / "main.py").write_text("recorded\n")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("not the workspace's\n")
+    try:
+        os.link(elsewhere, workspace / "main.py")
+    except (OSError, NotImplementedError):
+        pytest.skip("hard links are not available")
+
+    assert copy_back(files_dir, str(workspace), ["main.py"]) == (1, None)
+
+    assert (workspace / "main.py").read_text() == "recorded\n"
+    assert elsewhere.read_text() == "not the workspace's\n"
+
+
+def test_copy_back_replaces_a_read_only_file(tmp_path: Path) -> None:
+    """What stands at the path is removed rather than opened for writing, so its mode does not stop the restore."""
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    (files_dir / "main.py").write_text("recorded\n")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "main.py").write_text("edited\n")
+    (workspace / "main.py").chmod(0o444)
+
+    assert copy_back(files_dir, str(workspace), ["main.py"]) == (1, None)
+
+    assert (workspace / "main.py").read_text() == "recorded\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="named pipes are POSIX only")
+def test_copy_back_replaces_a_pipe_standing_at_the_path(tmp_path: Path) -> None:
+    files_dir = tmp_path / "snapshot_files"
+    files_dir.mkdir()
+    (files_dir / "main.py").write_text("recorded\n")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    os.mkfifo(workspace / "main.py")
+
+    assert copy_back(files_dir, str(workspace), ["main.py"]) == (1, None)
+
+    assert (workspace / "main.py").read_text() == "recorded\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a Windows file keeps no permission bits")
+def test_a_copy_in_and_back_keep_the_mode_and_the_mtime_of_the_file(tmp_path: Path) -> None:
+    """A restored file must not read as modified: the diff compares its mtime with the recorded one."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    script = workspace / "run.sh"
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o750)
+    os.utime(script, (_LONG_BEFORE, _LONG_BEFORE))
+    files_dir = tmp_path / "snapshot_files"
+
+    recorded = copy_in(workspace, files_dir, scan_workspace(workspace))
+
+    assert recorded == {"run.sh": {"size": 10, "mtime": _LONG_BEFORE, "ctime_ns": script.stat().st_ctime_ns}}
+    kept = files_dir / "run.sh"
+    assert (kept.read_text(), stat.S_IMODE(kept.stat().st_mode), kept.stat().st_mtime) == (
+        "#!/bin/sh\n",
+        0o750,
+        _LONG_BEFORE,
+    )
+
+    script.unlink()
+    assert copy_back(files_dir, str(workspace), ["run.sh"]) == (1, None)
+
+    assert (script.read_text(), stat.S_IMODE(script.stat().st_mode), script.stat().st_mtime) == (
+        "#!/bin/sh\n",
+        0o750,
+        _LONG_BEFORE,
+    )
+
+
+def test_copy_in_leaves_out_a_file_that_outgrew_the_size_limit_after_the_scan(tmp_path: Path) -> None:
+    """The scan is old by the time its last file is copied: a file written to a huge size meanwhile is not read."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "grown.bin").write_bytes(b"small")
+    (workspace / "kept.txt").write_text("kept")
+    scanned = scan_workspace(workspace)
+    (workspace / "grown.bin").write_bytes(b"\0" * (MAX_FILE_SIZE + 1))
+    files_dir = tmp_path / "snapshot_files"
+
+    recorded = copy_in(workspace, files_dir, scanned)
+
+    assert set(recorded) == {"kept.txt"}
+    assert not (files_dir / "grown.bin").exists()

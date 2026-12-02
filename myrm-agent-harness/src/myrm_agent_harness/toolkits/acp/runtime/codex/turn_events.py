@@ -3,7 +3,7 @@
 [INPUT]
 - toolkits.acp.runtime._base::UNAUTHORIZED_RETRIES_LIMIT (POS: Base class for RuntimeBackend implementations)
 - toolkits.acp.runtime.codex.failure::is_auth_rejection (POS: Error vocabulary of CodexRuntime)
-- toolkits.acp.runtime.codex.items::file_changes, changes_summary (POS: Items that more than one reader needs)
+- toolkits.acp.runtime.codex.items::changes_summary, command_script, file_changes (POS: Items that more than one reader needs)
 - toolkits.acp.runtime.codex.rpc::Notification (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.usage::TokenCounts, UsageMeter (POS: Token usage of a Codex thread, as the step each model request cost)
 - toolkits.acp.runtime.codex.wire::Json, as_int, as_list, as_obj, as_str, mcp_tool_name (POS: Typed reads of the decoded JSON that Codex's app server sends)
@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 from myrm_agent_harness.toolkits.acp.runtime._base import UNAUTHORIZED_RETRIES_LIMIT
 from myrm_agent_harness.toolkits.acp.runtime.codex.failure import is_auth_rejection
-from myrm_agent_harness.toolkits.acp.runtime.codex.items import changes_summary, file_changes
+from myrm_agent_harness.toolkits.acp.runtime.codex.items import changes_summary, command_script, file_changes
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import TokenCounts, UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import Json, as_int, as_list, as_obj, as_str, mcp_tool_name
@@ -163,7 +163,11 @@ class TurnTranslator:
             case "agentMessage":
                 self._break_before_text = self._wrote_text
             case "commandExecution":
-                return [self._tool_start("command_execution", {"command": as_str(item.get("command"))}, item)]
+                return [
+                    self._tool_start(
+                        "command_execution", {"command": command_script(as_str(item.get("command")))}, item
+                    )
+                ]
             case "fileChange":
                 changes = file_changes(item)
                 tool_input = {"changes": [{"kind": change.kind, "path": change.path} for change in changes]}

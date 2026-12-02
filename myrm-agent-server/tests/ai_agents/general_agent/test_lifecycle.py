@@ -1,7 +1,7 @@
 """AgentLifecycleMixin: what a turn releases, what dropping the agent releases, and that one failure never blocks the rest.
 
-The mixin runs on its own here, holding only the attributes GeneralAgent gives it; the harness cleanup and the
-settings it reads are the only things replaced.
+The mixin runs on its own here, holding only the attributes GeneralAgent gives it; the settings it reads are the only
+thing replaced.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from myrm_agent_harness.core.paths import PERSISTENT_ROOT_ENV
 
 from app.ai_agents.general_agent.lifecycle import AgentLifecycleMixin
 
@@ -52,11 +53,18 @@ def _closer(calls: list[str], name: str, *, fails: bool = False) -> SimpleNamesp
 
 
 @pytest.fixture
-def cleanup(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
-    """The harness cleanup of the context files a session offloaded, observable."""
-    cleanup_mock = AsyncMock()
-    monkeypatch.setattr("myrm_agent_harness.runtime.context.offload.cleanup_session_context_files", cleanup_mock)
-    return cleanup_mock
+def context_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A tool output the chat "chat-1" offloaded, under the persistent root the harness resolves."""
+    monkeypatch.setenv(PERSISTENT_ROOT_ENV, str(tmp_path))
+    offloaded = tmp_path / ".context" / "chat-1" / "compacted" / "tool_output.txt"
+    offloaded.parent.mkdir(parents=True)
+    offloaded.write_text("full tool output")
+    return offloaded
+
+
+def _executor() -> MagicMock:
+    """An executor that records any command run through it."""
+    return MagicMock(close=AsyncMock(), execute_bash=AsyncMock())
 
 
 def _use_harness_dir(monkeypatch: pytest.MonkeyPatch, configured: str) -> None:
@@ -74,38 +82,18 @@ def harness_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 class TestReleasePooledSession:
     """What a turn frees; the pooled SkillAgent, browser and executor stay for the next turn."""
 
-    async def test_cleans_the_context_files_its_executor_offloaded_and_keeps_everything_else(self, cleanup: AsyncMock) -> None:
-        executor, browser, agent = (MagicMock(close=AsyncMock()) for _ in range(3))
+    async def test_keeps_everything_the_next_turn_reuses_including_the_chats_context_files(self, context_file: Path) -> None:
+        executor = _executor()
+        browser, agent = (MagicMock(close=AsyncMock()) for _ in range(2))
         owner = _Owner(executor=executor, chat_id="chat-1", browser=browser, agent=agent)
 
         await owner.release_pooled_session()
 
-        cleanup.assert_awaited_once_with("chat-1", executor)
         for kept in (executor, browser, agent):
             kept.close.assert_not_called()
+        executor.execute_bash.assert_not_called()
+        assert context_file.read_text() == "full tool output"
         assert (owner._executor, owner._browser_session, owner.agent) == (executor, browser, agent)
-
-    @pytest.mark.parametrize(
-        ("executor", "chat_id"),
-        [(None, "chat-1"), (MagicMock(), None), (None, None)],
-        ids=["no-executor", "no-chat", "neither"],
-    )
-    async def test_cleans_nothing_without_both_an_executor_and_a_chat(
-        self, cleanup: AsyncMock, executor: object | None, chat_id: str | None
-    ) -> None:
-        await _Owner(executor=executor, chat_id=chat_id).release_pooled_session()
-
-        cleanup.assert_not_called()
-
-    async def test_a_failing_context_cleanup_is_logged_and_never_fails_the_release(
-        self, cleanup: AsyncMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        cleanup.side_effect = RuntimeError("disk full")
-
-        with caplog.at_level(logging.WARNING, logger=LIFECYCLE_LOGGER):
-            await _Owner(executor=MagicMock(), chat_id="chat-1").release_pooled_session()
-
-        assert "Context cleanup failed for chat_id=chat-1: disk full" in caplog.text
 
     async def test_a_failing_pool_release_is_logged_and_the_pool_is_forgotten(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
@@ -142,10 +130,9 @@ class TestClose:
     """What dropping the agent frees: the browser, the executor and the harness SkillAgent."""
 
     async def test_releases_browser_then_executor_then_agent_and_forgets_them(
-        self, cleanup: AsyncMock, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
         calls: list[str] = []
-        cleanup.side_effect = lambda *_: calls.append("context files")
         owner = _Owner(
             executor=_closer(calls, "executor"),
             chat_id="chat-1",
@@ -158,22 +145,22 @@ class TestClose:
         with caplog.at_level(logging.INFO, logger=LIFECYCLE_LOGGER):
             await owner.close()
 
-        assert calls == ["browser", "recording", "context files", "executor", "agent"]
+        assert calls == ["browser", "recording", "executor", "agent"]
         assert (owner._executor, owner._browser_session, owner.agent) == (None, None, None)
         assert "Agent resources fully released" in caplog.text
 
-    async def test_closes_an_executor_that_has_no_chat_without_the_context_cleanup(self, cleanup: AsyncMock) -> None:
-        calls: list[str] = []
-        owner = _Owner(executor=_closer(calls, "executor"))
+    async def test_leaves_the_chats_context_files_to_the_retention_sweep(self, context_file: Path) -> None:
+        executor = _executor()
 
-        await owner.close()
+        await _Owner(executor=executor, chat_id="chat-1").close()
 
-        cleanup.assert_not_called()
-        assert calls == ["executor"]
+        executor.close.assert_awaited_once()
+        executor.execute_bash.assert_not_called()
+        assert context_file.read_text() == "full tool output"
 
     @pytest.mark.parametrize("failing", ["browser", "executor", "agent"])
     async def test_one_failing_release_never_stops_the_next_and_is_forgotten_anyway(
-        self, cleanup: AsyncMock, caplog: pytest.LogCaptureFixture, failing: str
+        self, caplog: pytest.LogCaptureFixture, failing: str
     ) -> None:
         calls: list[str] = []
         owner = _Owner(
@@ -189,20 +176,6 @@ class TestClose:
         assert calls == ["browser", "executor", "agent"]
         assert (owner._executor, owner._browser_session, owner.agent) == (None, None, None)
         assert f"{failing} failed" in caplog.text
-
-    async def test_a_failing_context_cleanup_never_keeps_the_executor_from_closing(
-        self, cleanup: AsyncMock, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        cleanup.side_effect = RuntimeError("disk full")
-        calls: list[str] = []
-        owner = _Owner(executor=_closer(calls, "executor"), chat_id="chat-1", agent=_closer(calls, "agent"))
-
-        with caplog.at_level(logging.WARNING, logger=LIFECYCLE_LOGGER):
-            await owner.close()
-
-        assert calls == ["executor", "agent"]
-        assert "Context cleanup failed for chat_id=chat-1: disk full" in caplog.text
-        assert (owner._executor, owner.agent) == (None, None)
 
 
 def _recording_owner(video_path: Path | str | None, *, enabled: bool = True) -> _Owner:

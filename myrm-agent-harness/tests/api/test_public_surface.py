@@ -113,6 +113,7 @@ _DELEGATION_SURFACE = frozenset(
         "StdioMcpServer",
         "StopReason",
         "create_invoke_acp_agent_tool",
+        "reap_orphaned_agents",
     }
 )
 

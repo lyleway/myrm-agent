@@ -34,6 +34,7 @@ _WARMUP_TASKS = (
     "startup-event",
     "trunk-templates",
     "session-worktree-sweep",
+    "orphaned-agent-sweep",
     "tool-layers",
     "route-table",
 )
@@ -52,7 +53,7 @@ def _no_pending_starts() -> Iterator[None]:
 
 
 def _install_fakes(monkeypatch: pytest.MonkeyPatch, started: list[str], *, failing: str | None = None) -> asyncio.Event:
-    """Replace the nine background coroutines; each records its start, waits for ``release``, then ends or fails.
+    """Replace the ten background coroutines; each records its start, waits for ``release``, then ends or fails.
 
     The fallback is far away, so only readiness (or a test that shortens it) can start the warm-up.
     """
@@ -74,6 +75,7 @@ def _install_fakes(monkeypatch: pytest.MonkeyPatch, started: list[str], *, faili
     monkeypatch.setattr(startup_tasks, "_dispatch_startup_event", fake("startup-event"))
     monkeypatch.setattr(startup_tasks, "_seed_trunk_templates", fake("trunk-templates"))
     monkeypatch.setattr(startup_tasks, "_sweep_session_worktrees", fake("session-worktree-sweep"))
+    monkeypatch.setattr(startup_tasks, "_reap_orphaned_agents", fake("orphaned-agent-sweep"))
     monkeypatch.setattr(startup_tasks, "_preload_agent_tool_layers", fake("tool-layers"))
 
     async def fake_route_table(app: FastAPI) -> None:

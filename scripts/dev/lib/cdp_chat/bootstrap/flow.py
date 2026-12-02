@@ -71,7 +71,7 @@ class CdpChatBootstrap(_BootstrapSurface):
         timeout_sec: float = 180.0,
         navigate: bool = False,
     ) -> dict[str, object]:
-        from e2e_session_runtime.lifecycle import (  # noqa: PLC0415
+        from e2e_session_runtime.lifecycle import (
             begin_bootstrap_phase,
             provider_readiness_gate_sync,
         )

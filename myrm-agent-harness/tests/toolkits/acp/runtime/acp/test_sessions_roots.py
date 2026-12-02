@@ -12,10 +12,11 @@ from acp import RequestError
 from myrm_agent_harness.toolkits.acp.runtime.acp.capabilities import AgentCapabilities
 from myrm_agent_harness.toolkits.acp.runtime.acp.sessions import AUTH_REQUIRED_CODE, AgentSessions
 from myrm_agent_harness.toolkits.acp.types import CliSessionRecord, ContinuityStatus
+from tests.toolkits.acp.host_paths import absolute
 
 from ._fakes import MemorySessionStore
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 _TAKES_ROOTS = AgentCapabilities(additional_directories=True)
 _CAN_RESUME = AgentCapabilities(additional_directories=True, resume_session=True)
 _CAN_LOAD = AgentCapabilities(additional_directories=True, load_session=True)

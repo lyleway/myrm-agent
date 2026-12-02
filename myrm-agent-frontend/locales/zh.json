@@ -2771,7 +2771,13 @@
       "removeReference": "移除 {label}",
       "agentsCategory": "智能体",
       "contextCategory": "上下文",
-      "externalSource": "外部"
+      "externalSource": "外部",
+      "warning": {
+        "referenceLimit": "仅读取了前 {limit} 个引用（共 {total} 个），其余 {skipped} 个已跳过",
+        "workspaceUnavailable": "工作区不可用，文件和工作区引用已被跳过",
+        "injectionOverBudget": "引用内容约 {tokens} 个 token，超过模型上下文窗口的 {percent}%（{limit} 个 token）",
+        "generic": "部分引用未能完整加入本条消息"
+      }
     },
     "message": {
       "edit": "编辑",
@@ -3897,7 +3903,7 @@
     "folding": {
       "showMore": "展开中间 {count} 个步骤",
       "showLess": "收起中间步骤",
-      "stepSummary": "已完成 {completed}/{total} 个步骤"
+      "stepSummary": "共 {total} 个步骤"
     },
     "viewDetailTooltip": "查看执行详情与入参数据",
     "evictedOutput": {
@@ -4212,7 +4218,8 @@
       "benchmark_blocked": "评测内容拦截",
       "policy_denied": "策略拦截",
       "user_declined": "用户已拒绝",
-      "approval_timeout": "审批超时"
+      "approval_timeout": "审批超时",
+      "config_or_auth": "密钥或配置有误"
     },
     "categoryStageLabels": {
       "thinking": "思考中",
@@ -15223,7 +15230,12 @@
         "installSuccess": "安装成功",
         "installing": "正在安装 {backend}",
         "installingDesc": "可能需要几分钟。安装日志显示在下方。",
-        "installFailed": "安装失败"
+        "installFailed": "安装失败",
+        "manualInstallTitle": "安装 {backend}",
+        "manualInstallDesc": "这台电脑暂不支持一键安装，请改用 npm 自行安装。",
+        "manualInstallStepNode": "如果还没有 Node.js（自带 npm），请先安装。",
+        "manualInstallStepRun": "在本机的终端里运行上面的命令。",
+        "manualInstallStepCheck": "完成后点击“重新检测”，这里会找到已安装的 {backend}。"
       },
       "showSystemMessages": "显示系统消息",
       "showSystemMessagesDesc": "在聊天中显示 AI 的系统提示词（System Prompts）",
@@ -19501,6 +19513,7 @@
     "currentEnabledConfigs": "当前已启用的配置",
     "searxngSandboxWarning": "SearXNG 需要本地部署，在 Sandbox 模式下不可用。如需使用，请切换到本地部署模式或选择其他搜索服务。",
     "searchServiceValidationFailed": "搜索服务配置验证失败",
+    "searchServiceCredentialsRejected": "搜索服务商拒绝了这个 API Key。请检查它是否正确、是否已过期或被撤销，然后重新验证。",
     "webTts": {
       "sectionTitle": "朗读设置",
       "providerLabel": "朗读服务",

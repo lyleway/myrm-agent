@@ -63,8 +63,9 @@ export async function resumeApprovalStream(
   const { default: useChatStore } = await import('@/store/useChatStore');
   const chatState = useChatStore.getState();
 
-  // The server finds the parked run by what the request says about the agent's build, so a resume repeats the request
-  // the interrupted turn was sent with; the chat's current state only stands in for a turn this tab never sent.
+  // The server hands the resume the unit its turn parked in whatever build the request names, but it re-applies the
+  // request's own settings (security policy, privacy, plan confirmation) to the resumed run, so a resume repeats the
+  // request the interrupted turn was sent with; the chat's current state only stands in for a turn this tab never sent.
   const sentBuild = recallAgentTurnBuild(request.chatId);
   const build = sentBuild ?? buildFromChatState(request, chatState);
 

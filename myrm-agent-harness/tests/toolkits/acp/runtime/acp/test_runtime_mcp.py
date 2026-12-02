@@ -24,10 +24,11 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp.host_paths import absolute
 
 from ._fakes import MemorySessionStore, make_pool
 
-_WORKSPACE = "/tmp/ws"
+_WORKSPACE = absolute("tmp", "ws")
 _FS = StdioMcpServer(name="fs", command="mcp-fs", args=["--ro"], env={"FOO": "bar"})
 _MEMORY = HttpMcpServer(name="memory", url="http://127.0.0.1:9/mcp", headers={"Authorization": "Bearer t0ken"})
 _SERVERS = [_FS]
@@ -140,6 +141,21 @@ async def test_a_session_given_back_runs_without_the_left_out_servers_on_every_t
 
     assert (first.mcp_left_out, second.mcp_left_out) == (("memory",), ("memory",))
     conn.resume_session.assert_awaited_once()
+
+
+async def test_a_session_the_agent_holds_keeps_the_servers_it_was_opened_with() -> None:
+    sessions = AgentSessions("claude", _WORKSPACE, None)
+    conn = MagicMock()
+    conn.new_session = AsyncMock(return_value=MagicMock(session_id="sess-4", modes=None))
+    conn.resume_session = AsyncMock(return_value=MagicMock(modes=None))
+    agent = AgentCapabilities(resume_session=True)
+
+    await sessions.open(conn, "chat-1", agent, [_FS])
+    held = await sessions.open(conn, "chat-1", agent, None)
+
+    assert held.agent_session_id == "sess-4"
+    conn.new_session.assert_awaited_once()
+    conn.resume_session.assert_not_awaited()
 
 
 async def test_the_agent_process_being_gone_forgets_what_its_sessions_ran_without() -> None:

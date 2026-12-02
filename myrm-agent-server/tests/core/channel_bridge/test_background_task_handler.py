@@ -128,7 +128,8 @@ class TestSpawnBackground:
             with patch.object(handler, "_count_running", new_callable=AsyncMock, return_value=0):
                 await handler.spawn_background(msg, "research task")
 
-        metadata = mock_kanban_svc.add_task.await_args.kwargs["metadata_patch"]
+        mock_kanban_svc.add_task.assert_awaited_once()
+        metadata = mock_kanban_svc.add_task.await_args_list[0].kwargs["metadata_patch"]
         assert metadata["background_source"] == "btw"
         assert metadata["channel"] == "telegram"
         assert metadata["chat_id"] == "tg_chat"
@@ -157,7 +158,7 @@ class TestSpawnBackground:
                 )
 
         mock_kanban_svc.add_task.assert_awaited_once()
-        kwargs = mock_kanban_svc.add_task.await_args.kwargs
+        kwargs = mock_kanban_svc.add_task.await_args_list[0].kwargs
         assert kwargs["metadata_patch"]["background_source"] == BACKGROUND_SOURCE_VOICE
         assert kwargs["metadata_patch"][KANBAN_SOURCE_CHAT_METADATA_KEY] == "web-chat-1"
         assert kwargs.get("agent_id") == "agent-custom"

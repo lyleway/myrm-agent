@@ -105,3 +105,12 @@ def test_a_call_that_offers_no_web_fetch_tool_gets_a_plain_reply() -> None:
         message = _ask(model, [{"role": "user", "content": "name this chat"}], offering_tool=False)
 
     assert message["content"] == "ok"
+
+
+def test_it_keeps_every_request_it_was_given_with_the_tools_each_one_offered() -> None:
+    with ScriptedWebFetchModel(_PLAN) as model:
+        _ask(model, [{"role": "user", "content": "read the pages"}])
+        _ask(model, [{"role": "user", "content": "name this chat"}], offering_tool=False)
+
+        assert [request.last_user_text for request in model.requests] == ["read the pages", "name this chat"]
+        assert [WEB_FETCH_TOOL in request.tool_names for request in model.requests] == [True, False]

@@ -120,6 +120,95 @@ async def test_release_does_not_teardown_unit() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("holds_turn_guard", [True, False])
+async def test_a_unit_parked_at_an_interrupt_is_kept_for_whoever_asks_to_reuse_it(holds_turn_guard: bool) -> None:
+    """A resume (the guard holder) and a warm-up (no guard) both leave the unit the interrupted turn parked in
+    whatever fingerprint they compute: that unit holds the browser tab and the tools the interrupted call needs."""
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+    build_count = 0
+
+    async def build_unit() -> BuiltExecutionUnit:
+        nonlocal build_count
+        build_count += 1
+        return _make_unit()
+
+    parked = await registry.acquire("chat-1:default", "fp-a", build_unit)
+    await registry.release("chat-1:default", parked=True)
+
+    first = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=holds_turn_guard, reuse_parked=True)
+    second = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=holds_turn_guard, reuse_parked=True)
+
+    assert first is parked
+    assert second is parked
+    assert build_count == 1
+    agent_close(parked).assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("latest_turn_ended_parked", [True, False])
+async def test_the_latest_turn_end_decides_whether_a_unit_is_parked(latest_turn_ended_parked: bool) -> None:
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+
+    async def build_unit() -> BuiltExecutionUnit:
+        return _make_unit()
+
+    unit = await registry.acquire("chat-1:default", "fp-a", build_unit)
+    await registry.release("chat-1:default", parked=not latest_turn_ended_parked)
+    await registry.release("chat-1:default", parked=latest_turn_ended_parked)
+
+    taken = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=True, reuse_parked=True)
+
+    assert (taken is unit) is latest_turn_ended_parked
+    assert (agent_close(unit).await_count == 0) is latest_turn_ended_parked
+
+
+@pytest.mark.asyncio
+async def test_a_turn_end_is_recorded_while_another_scope_builds_its_unit() -> None:
+    """A finishing turn does not queue behind another chat's unit build, and what it records is there for the next turn."""
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+    build_started, finish_build = asyncio.Event(), asyncio.Event()
+
+    async def build_unit() -> BuiltExecutionUnit:
+        return _make_unit()
+
+    async def slow_build_unit() -> BuiltExecutionUnit:
+        build_started.set()
+        await finish_build.wait()
+        return _make_unit()
+
+    await registry.acquire("chat-1:default", "fp-a", build_unit)
+    building = asyncio.create_task(registry.acquire("chat-2:default", "fp-b", slow_build_unit))
+    await build_started.wait()
+    written_back = _make_unit()
+    try:
+        await asyncio.wait_for(registry.refresh_unit("chat-1:default", written_back), timeout=1)
+        await asyncio.wait_for(registry.release("chat-1:default", parked=True), timeout=1)
+    finally:
+        finish_build.set()
+        await building
+
+    taken = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=True, reuse_parked=True)
+
+    assert taken is written_back
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_is_not_a_resume_replaces_a_parked_unit_whose_fingerprint_changed() -> None:
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+
+    async def build_unit() -> BuiltExecutionUnit:
+        return _make_unit()
+
+    parked = await registry.acquire("chat-1:default", "fp-a", build_unit)
+    await registry.release("chat-1:default", parked=True)
+
+    replacement = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=True)
+
+    assert replacement is not parked
+    agent_close(parked).assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_close_scopes_for_chat_all_agents() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
     build_count = 0

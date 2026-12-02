@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 from typing import TYPE_CHECKING
@@ -20,12 +21,12 @@ def _shell_probe_stall_cap_sec() -> float:
         cap = max(cap, 180.0)
     if os.environ.get("E2E_SIGNOFF", "").strip() == "1":
         cap = max(cap, 180.0)
-        try:
+        # The peer count only scales the cap up. Its mux-state and home-directory lookups raise errors with no
+        # common base below Exception, so any failure keeps the base cap.
+        with contextlib.suppress(Exception):
             from chrome_mcp.client import _parallel_mux_peer_count
 
             cap = min(cap + _parallel_mux_peer_count() * 12.0, 240.0)
-        except Exception:
-            pass
     return cap
 
 

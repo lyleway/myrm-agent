@@ -1,23 +1,14 @@
 /**
- * 检查文本是否是有效的URL。
+ * 检查文本是否是 http(s) URL。
+ * 其他协议（javascript:、data:、file: 等）即便文本里提到了 http(s) 地址也不算，只是夹带了 URL 的文本同样不算。
+ * 按原文判定、不先 trim：判定通过的文本，后面的 `new URL(text)` 与 `window.open(text)` 解析出的就是同一个地址。
  * @param text 要检查的文本。
- * @returns 如果文本是URL，则返回true，否则返回false。
+ * @returns 如果文本是 http(s) URL，则返回true，否则返回false。
  */
 export const isUrl = (text: string): boolean => {
   try {
-    // 基本检查
-    if (!text || typeof text !== 'string' || text.length === 0) {
-      return false;
-    }
-
-    // 只检查包含 http:// 或 https:// 的文本
-    if (!text.includes('http://') && !text.includes('https://')) {
-      return false;
-    }
-
-    // 使用 URL 构造函数验证
-    new URL(text);
-    return true;
+    const { protocol } = new URL(text);
+    return protocol === 'http:' || protocol === 'https:';
   } catch {
     return false;
   }
@@ -145,19 +136,8 @@ export function isValidPublicIngressBaseUrl(url: string): boolean {
 /**
  * 校验外部链接是否安全（严格仅允许 http: 与 https: 协议）。
  * 拦截 javascript:、data:、file: 等危险协议，防止 XSS 与 Tauri 桌面端沙箱逃逸。
+ * 先去掉首尾空白再判定：调用方要拿去解析或打开的也得是去掉空白后的文本。
  */
 export function isValidExternalUrl(url: string): boolean {
-  if (!url || typeof url !== 'string') {
-    return false;
-  }
-  const trimmed = url.trim();
-  if (!trimmed) {
-    return false;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return typeof url === 'string' && isUrl(url.trim());
 }

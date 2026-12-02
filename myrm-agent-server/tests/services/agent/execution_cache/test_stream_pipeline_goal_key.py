@@ -63,6 +63,7 @@ async def test_pooled_acquire_key_follows_the_goal_state_of_the_chat() -> None:
         build_unit: BuildUnitFn,
         *,
         holds_turn_guard: bool = False,
+        reuse_parked: bool = False,
     ) -> BuiltExecutionUnit:
         acquire_keys.append(fingerprint)
         return await coalesced_acquire(
@@ -71,6 +72,7 @@ async def test_pooled_acquire_key_follows_the_goal_state_of_the_chat() -> None:
             fingerprint,
             build_unit,
             holds_turn_guard=holds_turn_guard,
+            reuse_parked=reuse_parked,
         )
 
     async def fake_run(

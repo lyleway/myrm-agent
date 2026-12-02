@@ -5,6 +5,7 @@
 - toolkits.acp.client_identity::ClientIdentity (POS: How a host introduces itself to the agents it delegates to)
 - toolkits.acp.context_brief::BriefTurn, HISTORY_RELAYED_STATUS, HistoryProvider (POS: The earlier conversation a fresh agent session is given back)
 - toolkits.acp.mcp_servers::HttpMcpServer, McpServerConfig, StdioMcpServer (POS: The MCP servers a host hands a delegated agent)
+- toolkits.acp.runtime.orphans::reap_orphaned_agents (POS: Agents that outlive the host that started them, and the sweep that ends them)
 - toolkits.acp.runtime.pool::RuntimePool (POS: Runtime pool management layer: one runtime instance per agent and workspace)
 - toolkits.acp.types::the permission, event, error, session and configuration types (POS: ACP runtime type definitions layer)
 
@@ -18,6 +19,7 @@
 - StdioMcpServer, HttpMcpServer, McpServerConfig: the MCP servers a host mounts into the agent's session
 - AuthMode, BackendType: the literals ``RuntimeConfig`` takes
 - create_invoke_acp_agent_tool: the tool that lets a LangChain agent delegate a task to a registered agent
+- reap_orphaned_agents: the sweep a host runs once when it starts, to end the agents a host that was killed left running
 
 [POS]
 Everything a host that embeds the harness needs to run turns on an agent it does not own, and nothing else. The login
@@ -29,6 +31,7 @@ from myrm_agent_harness.toolkits.acp.acp_agent_tools import create_invoke_acp_ag
 from myrm_agent_harness.toolkits.acp.client_identity import ClientIdentity
 from myrm_agent_harness.toolkits.acp.context_brief import HISTORY_RELAYED_STATUS, BriefTurn, HistoryProvider
 from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, McpServerConfig, StdioMcpServer
+from myrm_agent_harness.toolkits.acp.runtime.orphans import reap_orphaned_agents
 from myrm_agent_harness.toolkits.acp.runtime.pool import RuntimePool
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -73,4 +76,5 @@ __all__ = [
     "StdioMcpServer",
     "StopReason",
     "create_invoke_acp_agent_tool",
+    "reap_orphaned_agents",
 ]

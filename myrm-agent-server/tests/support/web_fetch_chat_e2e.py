@@ -10,9 +10,11 @@
 
 [OUTPUT]
 - WebFetchChat: a new chat of an agent that holds web_fetch_tool (and, when given, a network blocklist of hosts it must
-  never read); ``send`` puts one message through the real composer and returns the turn once its server run is stored and
-  the page has settled; ``backend_log`` is what the private backend logged since the chat opened. The agent runs on the
-  model the process environment names (see tests.support.scripted_web_fetch_model for a scripted one)
+  never read, or a capability set that leaves web_fetch_tool out); ``send`` puts one message through the real composer
+  and returns the turn once its server run is stored and the page has settled (``hook_stream`` records the agent-stream
+  request bodies the page sends, for ``inspect`` to read); ``backend_log`` is what the private backend logged since the
+  chat opened. The agent runs on the model the process environment names (see tests.support.scripted_web_fetch_model for
+  a scripted one)
 - WebFetchTurn: the stored turn (reply, web_fetch steps, the tool of each step that holds a stored full copy, citation
   sources) and the page's own account of it (the store's row of the reply, the links the reply shows, whatever the node's
   ``inspect`` read off the open page)
@@ -42,6 +44,7 @@ from tests.support.chrome_chat_page_observe import wait_until_not_streaming
 from tests.support.chrome_mcp_e2e import (
     ChromeMcpClient,
     McpPage,
+    composer,
     get_e2e_api_url,
     get_e2e_ui_url,
     wait_for_state,
@@ -220,15 +223,37 @@ def _stored_sources(metadata: dict[str, object]) -> list[dict[str, object]]:
     return [source for source in sources if isinstance(source, dict)] if isinstance(sources, list) else []
 
 
+def _bound_and_hooked(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], None]:
+    """A ``before_send`` hook: wait until the page runs the chat on ``agent_id``, then record the agent-stream bodies it sends."""
+    wait_until_bound = agent_bound(agent_id)
+
+    def hook(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_until_bound(client, page)
+        composer.hook_agent_stream(client, page)
+
+    return hook
+
+
 class WebFetchChat:
-    """A new chat of an agent that holds web_fetch_tool and runs its calls without asking; each ``send`` is one more turn."""
+    """A new chat of an agent that holds web_fetch_tool and runs its calls without asking; each ``send`` is one more turn.
+
+    ``capabilities``, when given, is the only set the agent holds: one without ``net_fetch`` has no web_fetch_tool.
+    """
 
     def __init__(
-        self, tmp_path: Path, ledger: E2EResourceLedger, prefix: str, *, network_blocklist: tuple[str, ...] = ()
+        self,
+        tmp_path: Path,
+        ledger: E2EResourceLedger,
+        prefix: str,
+        *,
+        network_blocklist: tuple[str, ...] = (),
+        capabilities: tuple[str, ...] = (),
     ) -> None:
         self._api_url = get_e2e_api_url()
         self._ui_url = get_e2e_ui_url()
-        self._agent_id = setup_auto_approving_agent(ledger, _SYSTEM_PROMPT, (), network_blocklist=network_blocklist)
+        self._agent_id = setup_auto_approving_agent(
+            ledger, _SYSTEM_PROMPT, (), network_blocklist=network_blocklist, capabilities=capabilities
+        )
         self._probe = new_agent_chat(tmp_path, ledger, prefix, self._agent_id)
         self._turns_sent = 0
 
@@ -248,11 +273,14 @@ class WebFetchChat:
         self,
         prompt: str,
         *,
+        hook_stream: bool = False,
         inspect: Callable[[ChromeMcpClient, McpPage, WebFetchChat], dict[str, object]] | None = None,
     ) -> WebFetchTurn:
         """Send ``prompt`` from the composer of this chat; read the turn from both sides once it has settled.
 
-        ``inspect`` runs against the open page after that, with this chat; what it returns is the turn's ``seen``.
+        ``hook_stream`` records the body of the agent-stream request the page sends, so ``inspect`` can read what the
+        composer made of the typed text (``composer.wait_for_stream_request``). ``inspect`` runs against the open page
+        after the turn has settled, with this chat; what it returns is the turn's ``seen``.
         """
         self._turns_sent += 1
         turns: list[WebFetchTurn] = []
@@ -282,7 +310,7 @@ class WebFetchChat:
             self._probe,
             prompt,
             invoke_skill=False,
-            before_send=agent_bound(self._agent_id),
+            before_send=_bound_and_hooked(self._agent_id) if hook_stream else agent_bound(self._agent_id),
             while_open=read_settled_turn,
         )
         if not turns:
@@ -297,7 +325,9 @@ def read_with_web_fetch(
     prompt: str,
     *,
     network_blocklist: tuple[str, ...] = (),
+    hook_stream: bool = False,
     inspect: Callable[[ChromeMcpClient, McpPage, WebFetchChat], dict[str, object]] | None = None,
 ) -> WebFetchTurn:
     """Send ``prompt`` as the only message of a new web_fetch chat and read the turn from both sides."""
-    return WebFetchChat(tmp_path, ledger, prefix, network_blocklist=network_blocklist).send(prompt, inspect=inspect)
+    chat = WebFetchChat(tmp_path, ledger, prefix, network_blocklist=network_blocklist)
+    return chat.send(prompt, hook_stream=hook_stream, inspect=inspect)

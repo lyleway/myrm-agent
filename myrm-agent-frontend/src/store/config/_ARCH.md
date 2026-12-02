@@ -40,6 +40,7 @@ WebUI 设置域的类型、provider 目录与路由前缀生成产物、搜索�
 | `__tests__/mcp.test.ts` | MCP 列表函数归一化 transport 与 keepalive，新增与更新后保持归一化 | CI `bun run test` |
 | `__tests__/providerTypes.test.ts` | 内置 provider 默认接口地址（Xiaomi MiMo、OpenCode Go、AWS Bedrock）、路由段解析（已带前缀不重复、自定义 provider 按 `providerType`、内置映射优先、无路由回落 provider id、Vercel AI Gateway）、`resolveCustomProviderTypeInfo`、SaaS 预置 provider 的鉴权契约、no-auth 与 OAuth 标记 | CI `bun run test` |
 | `__tests__/trustedSplitStackEndpoint.test.ts` | 主机名判定（loopback、`.local`、RFC1918、Tailscale CGNAT 为真，云元数据与公网地址为假；172.16/12 与 100.64/10 的边界、整段 127/8；大小写、空白与 IPv6 方括号归一；不是四段有效八位组的写法被拒）、接口地址判定（无协议写法、IPv6 地址、首尾空白，空值与无法解析的地址为假） | CI `bun run test` |
+| `__tests__/searchServicePriorityChain.test.ts` | 搜索优先级链（同一优先级至多一个启用项，最小优先级领头）：旧配置按角色迁移并去掉 `role`、重复或非法优先级顺延到下一个空位且放不下的占最后一格；启用、新增与更新会挤掉占着该优先级的启用项，停用项与未知 id 不挤也不改；最小的空闲优先级与链首配置（与列表顺序无关，缺省字段补 null） | CI `frontend-build.yml` 契约清单 |
 
 ## 依赖
 

@@ -18,18 +18,27 @@ from myrm_agent_harness.toolkits.web_search.coalescing.search_coalescing import 
     reset_search_coalescing_state_for_tests,
 )
 from myrm_agent_harness.toolkits.web_search.core.common import SearchResult
+from myrm_agent_harness.toolkits.web_search.core.exceptions import SearchConfigError
 from myrm_agent_harness.toolkits.web_search.providers.chain import default_quota_tracker
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig, WebSearcher
 
 from app.core.channel_bridge.config_parsers import verify_search_service_available
 from app.services.integrations import search_verify
 from app.services.integrations.search_verify import (
+    ProbeVerdict,
     invalidate_search_verify_cache,
+    probe_search_config,
     verify_search_config_live,
 )
 
 _ANSWER = [SearchResult(title="Forbidden City", link="https://example.com/a", snippet="snippet")]
 _RATE_LIMITED = RuntimeError("429 Too Many Requests")
+
+
+class _Unauthorized(Exception):
+    """What a provider client raises for a request the provider answered with HTTP 401."""
+
+    status_code = 401
 
 
 @dataclass
@@ -232,13 +241,13 @@ async def test_a_provider_that_never_answers_is_abandoned_within_the_probe_budge
     default_quota_tracker.reset_all()
     started = time.perf_counter()
     with patch.object(WebSearcher, "_get_search_service", build_hung_client):
-        verdict = await verify_search_config_live(_member("searxng", api_base="http://127.0.0.1:9"))
+        verdict = await probe_search_config(_member("searxng", api_base="http://127.0.0.1:9"))
     elapsed = time.perf_counter() - started
     invalidate_search_verify_cache()
     reset_search_coalescing_state_for_tests()
     default_quota_tracker.reset_all()
 
-    assert verdict is False
+    assert verdict is ProbeVerdict.UNAVAILABLE
     assert elapsed < 1.5, f"probe must give up on its own budget, not the provider's retries (took {elapsed:.2f}s)"
 
 
@@ -313,3 +322,67 @@ async def test_verdict_is_keyed_by_the_gateway_identity(providers: ProviderStub)
     assert await verify_search_service_available(first) is True
     assert await verify_search_service_available(second) is True
     assert providers.calls == ["key", "key"]
+
+
+# ── why a probe fails ─────────────────────────────────────────────
+
+
+async def test_a_probe_that_gets_an_answer_is_available(providers: ProviderStub) -> None:
+    providers.outcomes = {"key": _ANSWER}
+
+    assert await probe_search_config(_member("tavily", "key")) is ProbeVerdict.AVAILABLE
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [SearchConfigError.key_rejected("tavily"), _Unauthorized("unauthorized")],
+    ids=["key_the_adapter_recognised", "http_401"],
+)
+async def test_a_key_the_provider_turned_away_is_reported_as_rejected(providers: ProviderStub, refusal: Exception) -> None:
+    providers.outcomes = {"key": refusal}
+
+    assert await probe_search_config(_member("tavily", "key")) is ProbeVerdict.CREDENTIALS_REJECTED
+
+
+async def test_a_chain_every_hop_of_which_turned_its_key_away_is_reported_as_rejected(providers: ProviderStub) -> None:
+    providers.outcomes = {"head-key": _Unauthorized("unauthorized"), "backup-key": SearchConfigError.key_rejected("brave")}
+    cfg = _chain(_member("tavily", "head-key"), _member("brave", "backup-key"))
+
+    assert await probe_search_config(cfg) is ProbeVerdict.CREDENTIALS_REJECTED
+
+
+async def test_a_chain_with_a_hop_that_only_failed_is_not_reported_as_rejected(providers: ProviderStub) -> None:
+    """The backup may answer once its outage is over, so the user has no key to fix."""
+    providers.outcomes = {"head-key": _Unauthorized("unauthorized"), "backup-key": RuntimeError("503 upstream down")}
+    cfg = _chain(_member("tavily", "head-key"), _member("brave", "backup-key"))
+
+    assert await probe_search_config(cfg) is ProbeVerdict.UNAVAILABLE
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [RuntimeError("503 upstream down"), _RATE_LIMITED, []],
+    ids=["outage", "rate_limited", "no_result"],
+)
+async def test_a_search_that_failed_for_another_reason_is_unavailable_and_not_rejected(
+    providers: ProviderStub, outcome: list[SearchResult] | Exception
+) -> None:
+    providers.outcomes = {"key": outcome}
+
+    assert await probe_search_config(_member("tavily", "key")) is ProbeVerdict.UNAVAILABLE
+
+
+async def test_a_configuration_without_credentials_is_unavailable_without_contacting_the_provider(
+    providers: ProviderStub,
+) -> None:
+    assert await probe_search_config(_member("tavily")) is ProbeVerdict.UNAVAILABLE
+    assert providers.calls == []
+
+
+async def test_a_refused_key_is_never_ready_for_the_readiness_gate(providers: ProviderStub) -> None:
+    """The verdict is a non-empty string, so a caller that only checked its truthiness would call a refusal ready."""
+    providers.outcomes = {"key": SearchConfigError.key_rejected("tavily")}
+    cfg = _member("tavily", "key")
+
+    assert await verify_search_config_live(cfg) is False
+    assert await search_verify.verify_search_config_cached(cfg) is False

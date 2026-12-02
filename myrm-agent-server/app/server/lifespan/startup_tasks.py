@@ -3,13 +3,14 @@
 - app.ai_agents.general_agent.tools::ensure_tool_layer_bootstrap (POS: tool package facade that defers the heavy tool layer registration to first use or background warmup)
 - app.services.workflow_templates.service::get_template_store (POS: server-side adapter for workflow template persistence)
 - app.services.workflow_templates.trunk_templates::seed_trunk_templates (POS: server-owned business content for the Dynamic Workflow engine)
+- myrm_agent_harness.api.delegation::reap_orphaned_agents (POS: Public delegation surface: hand a turn to an external coding agent and decide what it may do)
 - myrm_agent_harness.toolkits.code_execution.config::set_execution_config (POS: code execution configuration layer)
 
 [OUTPUT]
-- the boot tasks: DB pool metrics registration, the @startup event, the agent tool layer preload, trunk template seeding, the session worktree sweep and the code execution config
+- the boot tasks: DB pool metrics registration, the @startup event, the agent tool layer preload, trunk template seeding, the session worktree sweep, the orphaned agent sweep and the code execution config
 
 [POS]
-Boot tasks that stand alone: the startup phases run the DB pool metrics registration and the code execution config, and the background start spawns the @startup event, the tool layer preload, the trunk template seeding and the session worktree sweep after the first screen.
+Boot tasks that stand alone: the startup phases run the DB pool metrics registration and the code execution config, and the background start spawns the @startup event, the tool layer preload, the trunk template seeding, the session worktree sweep and the orphaned agent sweep after the first screen.
 """
 
 from __future__ import annotations
@@ -76,6 +77,18 @@ async def _sweep_session_worktrees() -> None:
         await sweep_orphans()
     except Exception as exc:  # noqa: BLE001
         logger.warning("[Startup] Session worktree sweep skipped: %s", exc)
+
+
+async def _reap_orphaned_agents() -> None:
+    """End the external coding agents a server that was killed left running, and what they started."""
+    try:
+        from myrm_agent_harness.api.delegation import reap_orphaned_agents
+
+        ended = await asyncio.to_thread(reap_orphaned_agents)
+        if ended:
+            logger.warning("[Startup] Ended %d process(es) left running by a server that no longer exists", ended)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[Startup] Orphaned agent sweep skipped: %s", exc)
 
 
 def _apply_code_execution_config() -> None:

@@ -157,12 +157,12 @@ class TestReactionValidity:
 
 
 class TestHandleApprovalContract:
-    def _setup(self) -> tuple[_MixinHost, InboundMessage]:
+    def _setup(self, *, group: bool = True) -> tuple[_MixinHost, InboundMessage]:
         host = _host()
         key = routing_session_key("slack", "C1")
-        asked = asked_in("slack", "C1", sender_id="alice", is_group=True, card_message_id="MSGID")
+        asked = asked_in("slack", "C1", sender_id="alice", is_group=group, card_message_id="MSGID")
         host._pending_approvals.register(key, asked, None)
-        msg = _reaction(sender_id="alice")
+        msg = _reaction(sender_id="alice", is_group=group)
         return host, msg
 
     @pytest.mark.asyncio
@@ -175,7 +175,7 @@ class TestHandleApprovalContract:
 
     @pytest.mark.asyncio
     async def test_allow_always_payload_has_camelcase_extension(self) -> None:
-        host, msg = self._setup()
+        host, msg = self._setup(group=False)
         await host._handle_approval_command(msg, "allow_always")
         resume = host._gate.submit.call_args[0][0].resume_value
         assert resume == {
@@ -195,7 +195,7 @@ class TestHandleApprovalContract:
 
     @pytest.mark.asyncio
     async def test_batch_mixed_decisions(self) -> None:
-        host, msg = self._setup()
+        host, msg = self._setup(group=False)
         await host._handle_approval_command(msg, ["allow_once", "allow_always", "deny"])
         resume = host._gate.submit.call_args[0][0].resume_value
         types = [d["type"] for d in resume["decisions"]]
@@ -232,7 +232,7 @@ class TestHandleApprovalContract:
     async def test_deny_reason_a_risk_rule_holds_is_not_relayed_and_the_approval_stays_pending(self) -> None:
         host, msg = self._setup()
         service = build_service_with_rules([API_KEY_RULE])
-        service.record_hits = AsyncMock()  # type: ignore[method-assign]
+        service.record_hits = AsyncMock()
 
         with patch("app.services.risk.detection.get_detection_service", return_value=service):
             await host._handle_approval_command(msg, DenyWithReason(reason=f"use {SECRET}"))

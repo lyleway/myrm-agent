@@ -369,3 +369,32 @@ async def test_guard_holder_builds_at_most_once(prewarmed: bool) -> None:
 
     assert unit is (prewarmed_unit if prewarmed else own_unit)
     assert build.await_count == (0 if prewarmed else 1)
+
+
+@pytest.mark.asyncio
+async def test_a_prewarm_leaves_the_unit_parked_at_an_interrupt_in_place() -> None:
+    """A page prewarms its chat when the input gets focus, with the build it has then; the unit an approval card
+    waits on must survive that, because the approved call acts on the browser tab inside it."""
+    chat_id = "c-parked-prewarm"
+    scope_key = f"{chat_id}:default"
+    wrapper = GeneralAgent(model_cfg=ModelConfig(model="m", api_key="k", base_url="http://x"), mcp_config=None, chat_id=chat_id)
+    prewarm_key = compute_execution_fingerprint(wrapper)
+    parked_unit, cache, build = _make_unit(), get_execution_cache(), AsyncMock()
+    await cache.acquire(scope_key, "fp-of-the-parked-turn", AsyncMock(return_value=parked_unit))
+    await cache.release(scope_key, parked=True)
+    params = _make_params(chat_id=chat_id)
+    params.enable_memory = False
+    coordinator = TurnPrewarmCoordinator()
+    with (
+        patch("app.services.agent.execution_cache.prewarm.coordinator.AgentFactory.create_general_agent", return_value=wrapper),
+        patch("app.ai_agents.general_agent.factory.build_general_agent", build),
+    ):
+        await coordinator.ensure_warming(params)
+        async with asyncio.timeout(2):  # the warm-up runs as a background task and stamps the key when it is through
+            while not coordinator._agent_ready_at:
+                await asyncio.sleep(0.01)
+
+    assert await cache.is_warm(scope_key, "fp-of-the-parked-turn")
+    assert not await cache.is_warm(scope_key, prewarm_key)
+    build.assert_not_awaited()
+    agent_close(parked_unit).assert_not_called()

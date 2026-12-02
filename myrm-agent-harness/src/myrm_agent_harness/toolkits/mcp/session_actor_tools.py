@@ -5,7 +5,8 @@
 - config_scan::scan_mcp_runtime_surface (POS: static/runtime MCP scanners)
 - errors::MCPRuntimePostureError (POS: MCP error handling utilities)
 - session_actor_processing::process_actor_tools (POS: the actor's tool post-processing, shared by start and refresh)
-- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider and auth state)
+- session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider, auth state and session watch)
+- session_loss::settle_call_failure, settle_read_failure (POS: fail a queued call or read and say whether the server forgot the session)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
 
 [OUTPUT]
@@ -15,7 +16,7 @@
 - make_actor_proxy_tool: builds schema-identical SafeStructuredTool with transparent cross-TTL rebinding
 - check_actor_stdio_security_gates: enforces WorkspaceTrustGate and OSV malware checks before stdio spawn
 - build_actor_client_target: builds transport context manager (stdio / sse / streamable_http with TLS & SSRF guard)
-- serve_actor_queue: serves queued calls one at a time on the warm session; a caller that gives up cancels its in-flight request
+- serve_actor_queue: serves queued calls one at a time on the warm session; a caller that gives up cancels its in-flight request, and a call the server refused for its session rebuilds the session
 
 [POS]
 Internal support module for ``session_actor.py``.
@@ -33,6 +34,7 @@ from langchain_core.tools import BaseTool
 
 from .config import mcp_tool_name, mcp_tool_prefix
 from .session_actor_processing import process_actor_tools
+from .session_loss import settle_call_failure, settle_read_failure
 from .structured_tool import SafeStructuredTool
 
 if TYPE_CHECKING:
@@ -356,8 +358,8 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
                     )
                     return _ServeOutcome.RECONNECT
                 except Exception as exc:
-                    if not item.future.done():
-                        item.future.set_exception(exc)
+                    if settle_read_failure(item, exc, actor._session_watch):
+                        return _ServeOutcome.RECONNECT
                 continue
             if not isinstance(item, _ToolCall) or item.future.cancelled():
                 continue
@@ -381,8 +383,8 @@ async def serve_actor_queue(actor: MCPSessionActor, session: object) -> object:
                 )
                 return _ServeOutcome.RECONNECT
             except Exception as exc:
-                if not item.future.done():
-                    item.future.set_exception(exc)
+                if settle_call_failure(item, exc, actor._session_watch):
+                    return _ServeOutcome.RECONNECT
     finally:
         if get_task is not None and not get_task.done():
             get_task.cancel()

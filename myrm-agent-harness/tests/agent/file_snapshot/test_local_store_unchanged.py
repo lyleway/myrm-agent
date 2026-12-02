@@ -9,15 +9,16 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import shutil
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.file_snapshot import local_store as local_store_module
 from myrm_agent_harness.agent.file_snapshot.local_store import LocalFileSnapshotStore
+from myrm_agent_harness.agent.file_snapshot.local_store_files import FileState, RecordedFile
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 
 # Far enough before any snapshot to be outside the window in which a timestamp is not trusted; whole seconds, so the
@@ -170,18 +171,17 @@ async def test_a_write_between_the_scan_and_the_copy_shows_as_a_change_afterward
     store: LocalFileSnapshotStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The manifest keeps what the scan saw, so a file rewritten while the snapshot is copied reads as changed."""
-    copy = shutil.copy2
+    copy_in = local_store_module.copy_in
 
-    def copy_then_rewrite(src: Path, dst: Path) -> Path | str:
-        copied = copy(src, dst)
-        if src.name == "main.py":
-            src.write_text("print('written while the snapshot was being copied')\n")
-            os.utime(src, (_SETTLED, _SETTLED))
-        return copied
+    def copy_then_rewrite(source: Path, files_dir: Path, scanned: Mapping[str, FileState]) -> dict[str, RecordedFile]:
+        recorded = copy_in(source, files_dir, scanned)
+        (source / "main.py").write_text("print('written while the snapshot was being copied')\n")
+        os.utime(source / "main.py", (_SETTLED, _SETTLED))
+        return recorded
 
-    monkeypatch.setattr(shutil, "copy2", copy_then_rewrite)
+    monkeypatch.setattr(local_store_module, "copy_in", copy_then_rewrite)
     first = await _snapshot(store, workspace)
-    monkeypatch.setattr(shutil, "copy2", copy)
+    monkeypatch.setattr(local_store_module, "copy_in", copy_in)
 
     second = await _snapshot(store, workspace)
 

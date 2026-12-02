@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - `../types` ConfigAdapter / SyncResult (POS: adapter contract and the backend's answer to a sync)
+ * - `@/lib/utils/uuid` createUuid (POS: the device id, drawn where `crypto.randomUUID` does not exist)
  *
  * [OUTPUT]
  * BaseConfigAdapter: device id and the abstract adapter surface.
@@ -18,6 +19,7 @@
  * that is not JSON does not. Whatever else a backend refuses is an error the caller sees.
  */
 
+import { createUuid } from '@/lib/utils/uuid';
 import type { ConfigAdapter, ConfigKey, ConfigRecord, ConfigChange, SyncResult, ConfigVersion } from '../types';
 
 /** `SyncResult.error` of a write that did not reach a backend that could take it; `isRecoverableSyncError` matches it. */
@@ -118,7 +120,7 @@ export abstract class BaseConfigAdapter implements ConfigAdapter {
 
     let id = localStorage.getItem('config-device-id');
     if (!id) {
-      id = crypto.randomUUID();
+      id = createUuid();
       localStorage.setItem('config-device-id', id);
     }
     return id;

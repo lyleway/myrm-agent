@@ -15,7 +15,7 @@ everything queued behind it.
 - STALLED_AGENT_TIMEOUT_SECONDS: how long cancel and transport exit wait before the agent and its tools are ended
 - end_agent: end the agent process and every process it started
 - cancel_session: send ``session/cancel`` within the bound, ending the agent when it cannot be delivered
-- leave_transport: leave the SDK transport within the bound, ending the agent when it does not let go
+- leave_transport: leave the SDK transport within the bound, ending the agent when it does not let go or the stop is cancelled
 
 [POS]
 Stop path of AcpRuntime for an agent that is not reading. A healthy agent never reaches the bound: the notification
@@ -23,6 +23,9 @@ is written at once and the SDK's own graceful shutdown (close stdin, wait 2 s, t
 The SDK spawns the agent in the host's own process group, which must never be signalled, so the tools it started are
 ended one by one through the process tree. Ending the agent alone would leave them running, and a tool that inherited the
 agent's stdin would keep the stuck write from ever failing.
+The transport exit is a task of its own and starts at once. The SDK's transport is two nested async generators, and a
+loop that ends while one of them is open or mid-exit closes both together, which fails; so the exit is never left
+unstarted, and a stop that is cancelled waits for it to finish unwinding.
 """
 
 from __future__ import annotations
@@ -73,8 +76,16 @@ async def leave_transport(
     process: Process | None,
     name: str,
 ) -> None:
-    """Leave the SDK transport, ending the agent when it does not let go within the bound."""
-    leaving = asyncio.ensure_future(ctx.__aexit__(None, None, None))
+    """Leave the SDK transport, ending the agent when it does not let go within the bound or this stop is cancelled."""
+
+    async def exit_transport() -> bool | None:
+        return await ctx.__aexit__(None, None, None)
+
+    # Eager: a task the loop has not run yet is cancelled without its body ever starting, which leaves the SDK's
+    # transport generators open. A loop that ends right after this stop was asked for would then close both at once, and
+    # the one nested in the other fails ("aclose(): asynchronous generator is already running"). An eager ``Task`` is
+    # not given the running loop by default (CPython 3.13 raises ``AttributeError``), hence ``loop``.
+    leaving = asyncio.Task(exit_transport(), loop=asyncio.get_running_loop(), eager_start=True)
     try:
         await asyncio.wait({leaving}, timeout=STALLED_AGENT_TIMEOUT_SECONDS)
         if not leaving.done():
@@ -83,6 +94,19 @@ async def leave_transport(
             await asyncio.wait({leaving}, timeout=STALLED_AGENT_TIMEOUT_SECONDS)
     finally:
         if not leaving.done():
-            leaving.cancel()
+            await _abandon_exit(leaving, process)
     if leaving.done() and not leaving.cancelled():
         leaving.result()
+
+
+async def _abandon_exit(leaving: asyncio.Task[bool | None], process: Process | None) -> None:
+    """Cancel a transport exit that is still running and wait until it has ended.
+
+    The SDK runs the shutdown of its transport (close stdin, wait for the agent, terminate, kill) after the cancellation
+    was delivered, so a cancel alone leaves the transport's generator mid-close for seconds. A loop that ends in that
+    time cannot close it ("aclose(): asynchronous generator is already running"). Ending the agent lets the shutdown
+    finish at once, and waiting for it keeps the stop from returning while it still runs.
+    """
+    leaving.cancel()
+    await end_agent(process)
+    await asyncio.wait({leaving}, timeout=STALLED_AGENT_TIMEOUT_SECONDS)

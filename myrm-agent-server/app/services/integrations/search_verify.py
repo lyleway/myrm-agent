@@ -3,10 +3,13 @@
 [INPUT]
 - SearchProviderCatalogRegistry (POS: Provider manifest SSOT)
 - search_web_service (POS: Live search probe execution)
+- is_config_or_auth_failure (POS: Search error classification; tells a search failure only the owner of its configuration can fix)
 
 [OUTPUT]
-- verify_search_config_live: Probe a single provider or a whole provider chain (failover included)
-- verify_search_config_cached: Same probe behind a 60s verdict cache (readiness gate)
+- ProbeVerdict: What a live probe found: the configuration answers, its credentials were refused, or it is unavailable
+- probe_search_config: Probe a single provider or a whole provider chain (failover included) and say why it fails
+- verify_search_config_live: The same probe as a yes/no
+- verify_search_config_cached: The yes/no behind a 60s verdict cache (readiness gate)
 - invalidate_search_verify_cache: Drop cached verdicts after Settings changes
 
 [POS]
@@ -18,7 +21,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from enum import StrEnum
 
+from myrm_agent_harness.toolkits.web_search import is_config_or_auth_failure
 from myrm_agent_harness.toolkits.web_search.providers.web_searcher import SearchServiceConfig
 
 from app.core.integrations.search_catalog.registry import SearchProviderCatalogRegistry
@@ -62,8 +67,19 @@ def _has_required_credentials(member: SearchServiceConfig) -> bool:
     return not (entry.requires_api_base and not member.api_base)
 
 
-async def verify_search_config_live(cfg: SearchServiceConfig, *, query: str | None = None) -> bool:
-    """Run a lightweight live search probe for the given config.
+class ProbeVerdict(StrEnum):
+    """What a live probe of a search configuration found."""
+
+    AVAILABLE = "available"
+    # The search failed for a reason only the owner of the configuration can fix: a key or endpoint is missing, or
+    # every provider the search reached turned its credentials away. Waiting or retrying changes nothing.
+    CREDENTIALS_REJECTED = "credentials_rejected"
+    # No answer in time, an outage, a rate limit, or a search that came back empty.
+    UNAVAILABLE = "unavailable"
+
+
+async def probe_search_config(cfg: SearchServiceConfig, *, query: str | None = None) -> ProbeVerdict:
+    """Run a lightweight live search probe for the given config and say why it fails.
 
     A chain config is probed as one unit, exactly the way the agent searches it (failover included), so the verdict
     means "a search will get an answer" and not "the first provider answers". A member without credentials does not
@@ -77,7 +93,7 @@ async def verify_search_config_live(cfg: SearchServiceConfig, *, query: str | No
     """
     members = _members(cfg)
     if not any(_has_required_credentials(member) for member in members):
-        return False
+        return ProbeVerdict.UNAVAILABLE
 
     chain_slugs = "/".join(member.search_service for member in members)
     try:
@@ -87,13 +103,18 @@ async def verify_search_config_live(cfg: SearchServiceConfig, *, query: str | No
                 search_service_cfg=cfg,
                 num_results=1,
             )
-        return bool(results)
     except TimeoutError:
         logger.warning("Search verify probe exceeded %.0fs for %s", _PROBE_WALL_CLOCK_SECONDS, chain_slugs)
-        return False
+        return ProbeVerdict.UNAVAILABLE
     except Exception as exc:
         logger.warning("Search verify probe failed for %s: %s", chain_slugs, exc)
-        return False
+        return ProbeVerdict.CREDENTIALS_REJECTED if is_config_or_auth_failure(exc) else ProbeVerdict.UNAVAILABLE
+    return ProbeVerdict.AVAILABLE if results else ProbeVerdict.UNAVAILABLE
+
+
+async def verify_search_config_live(cfg: SearchServiceConfig, *, query: str | None = None) -> bool:
+    """Whether a live search through ``cfg`` gets an answer (``probe_search_config`` as a yes/no)."""
+    return await probe_search_config(cfg, query=query) is ProbeVerdict.AVAILABLE
 
 
 async def verify_search_config_cached(cfg: SearchServiceConfig | None) -> bool:

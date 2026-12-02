@@ -3,10 +3,13 @@ changed since, the copy in and back.
 
 A snapshot holds plain files only. A symbolic link is never followed, in either direction: its target may lie outside
 the workspace, where a copy would carry a credential into snapshot storage and a restore would overwrite a file that is
-not the workspace's.
+not the workspace's. The agent keeps writing the workspace while its files are copied, so the copies do not look at a path
+twice: on Linux and macOS every file is reached through descriptors of the directories below the workspace, which no
+swapped-in link can redirect; on Windows a name is only checked before it is used.
 
 [INPUT]
 - core.security.path::is_sensitive_file (POS: path security domain)
+- core.security.path::open_directory_beneath, ConfinedDirectory (POS: write and read primitive of the path-safety package: directories opened below a trusted root through descriptors, so no link redirects a file created or opened in them)
 - .types::FileChange (POS: One file's change between a snapshot and the workspace)
 
 [OUTPUT]
@@ -18,7 +21,8 @@ FileState, RecordedFile, scan_workspace: the files a snapshot would hold with th
 unchanged_since: whether a scan equals the tree a stored manifest describes.
 changes_since: the deleted, modified and added files of a workspace against a manifest.
 copy_in: copy the scanned files into a snapshot and return what its manifest records.
-copy_back: put the files a snapshot holds back over the workspace's, replacing a link that stands in their way.
+copy_back: put the files a snapshot holds back over the workspace's as new files, replacing whatever stands at their
+    paths or links on the way to them.
 
 [POS]
 Synchronous, thread-safe functions. The store runs them through ``asyncio.to_thread``: walking and copying a workspace
@@ -27,14 +31,16 @@ of thousands of files holds a thread for seconds, and the event loop must not wa
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 from collections.abc import Iterable, Mapping
+from io import BufferedReader
 from pathlib import Path
-from stat import S_IRGRP, S_IROTH, S_IRUSR, S_ISLNK, S_ISREG
+from stat import S_IMODE, S_IRGRP, S_IROTH, S_IRUSR, S_ISREG
 from typing import NamedTuple, TypedDict
 
-from myrm_agent_harness.core.security.path import is_sensitive_file
+from myrm_agent_harness.core.security.path import ConfinedDirectory, is_sensitive_file, open_directory_beneath
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .types import FileChange
@@ -222,82 +228,163 @@ def changes_since(workspace: Path, recorded: Mapping[str, RecordedFile]) -> list
     return changes
 
 
+# Bytes per read when a file is copied through its descriptor: with shutil's 64 KiB a 10 MB file takes 160 round trips
+# through the kernel, a third more CPU than a kernel copy of it; 1 MiB costs what the kernel copy does.
+_COPY_CHUNK = 1024 * 1024
+
+
+class _Directories:
+    """The directory of each file of one pass over a workspace, opened below its root without following a link.
+
+    A walk lists the files of a directory together, so the directory of the last file stays open for the next one: a
+    directory is opened once per run of its files, not once per file. A restore creates the directories it needs and
+    replaces a link standing in their place; a snapshot only opens what is there.
+    """
+
+    def __init__(self, root: Path, *, restoring: bool) -> None:
+        self._root = root
+        self._restoring = restoring
+        self._held: tuple[str, ConfinedDirectory] | None = None
+
+    def of(self, parent: str) -> ConfinedDirectory:
+        """The directory ``parent``, a path below the root (empty for the root itself)."""
+        if self._held is not None and self._held[0] == parent:
+            return self._held[1]
+        self.close()
+        if self._restoring:
+            self._root.mkdir(parents=True, exist_ok=True)  # a restore brings back a workspace that was deleted
+        directory = open_directory_beneath(
+            self._root, parent.split(os.sep) if parent else (), create=self._restoring, replace_links=self._restoring
+        )
+        self._held = (parent, directory)
+        return directory
+
+    def close(self) -> None:
+        if self._held is not None:
+            self._held[1].close()
+            self._held = None
+
+
+def _stamp(fd: int, path: Path, info: os.stat_result) -> None:
+    """Give the file open as ``fd``, at ``path``, the permission bits and the times of ``info``.
+
+    Through the descriptor wherever the platform has one: by the time a path is looked up again it may name another file.
+    """
+    mode, times = S_IMODE(info.st_mode), (info.st_atime_ns, info.st_mtime_ns)
+    if os.chmod in os.supports_fd and os.utime in os.supports_fd:
+        os.chmod(fd, mode)
+        os.utime(fd, ns=times)
+    else:
+        os.chmod(path, mode)
+        os.utime(path, ns=times)
+
+
+def _open_plain_file(directory: ConfinedDirectory, name: str) -> tuple[BufferedReader, os.stat_result] | None:
+    """The file ``name`` of ``directory`` opened for reading, with what ``fstat`` says of it.
+
+    None, with nothing read and the descriptor closed, when what was opened is no plain file or is above
+    ``MAX_FILE_SIZE``. The kind is decided on the descriptor, so a path swapped for a pipe or a link cannot make the read
+    wait or leave the workspace.
+    """
+    fd = directory.open_existing(name)
+    try:
+        info = os.fstat(fd)
+        if S_ISREG(info.st_mode) and info.st_size <= MAX_FILE_SIZE:
+            return os.fdopen(fd, "rb"), info
+    except BaseException:
+        os.close(fd)
+        raise
+    os.close(fd)
+    return None
+
+
+def _copy_in_file(directory: ConfinedDirectory, name: str, dst: Path) -> bool:
+    """Copy the file ``name`` of ``directory`` to ``dst``; False, with nothing copied, when it is no plain file in range."""
+    opened = _open_plain_file(directory, name)
+    if opened is None:
+        return False
+    source, info = opened
+    with source, open(dst, "wb") as target:
+        shutil.copyfileobj(source, target, _COPY_CHUNK)
+        target.flush()  # the times are set once the last byte is written, or the write would stamp the file again
+        _stamp(target.fileno(), dst, info)
+    return True
+
+
 def copy_in(workspace: Path, files_dir: Path, scanned: Mapping[str, FileState]) -> dict[str, RecordedFile]:
     """Copy the scanned files into ``files_dir``; return what the manifest records for each file copied.
 
-    The manifest keeps the size, mtime and ctime the scan saw: a write after the scan then shows as a change. A file
-    that is no plain file by the time it is copied, or fails to copy, is left out: on a large workspace the scan is
-    seconds old at its last file, and ``copy2`` follows a link to a target that may lie outside the workspace.
+    The manifest keeps the size, mtime and ctime the scan saw: a write after the scan then shows as a change. On a large
+    workspace the scan is seconds old at its last file, so a file is copied only if it is still a plain file within the
+    size limit when it is opened, and a link anywhere on the way to it, a pipe in its place or a file that fails to copy
+    leaves it out.
     """
     copied: dict[str, RecordedFile] = {}
-    for rel_path, state in scanned.items():
-        src = workspace / rel_path
-        dst = files_dir / rel_path
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            if not S_ISREG(src.lstat().st_mode):
-                logger.debug("Skipping %s: it is no plain file any more", rel_path)
+    with contextlib.closing(_Directories(workspace, restoring=False)) as directories:
+        for rel_path, state in scanned.items():
+            parent, _, name = rel_path.rpartition(os.sep)
+            dst = files_dir / rel_path
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                if not _copy_in_file(directories.of(parent), name, dst):
+                    logger.debug("Skipping %s: it is no plain file in range any more", rel_path)
+                    continue
+            except OSError as e:
+                logger.debug("Skipping file %s: %s", rel_path, e)
                 continue
-            shutil.copy2(src, dst)
-        except OSError as e:
-            logger.debug("Skipping file %s: %s", rel_path, e)
-            continue
-        copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime, ctime_ns=state.ctime_ns)
+            copied[rel_path] = RecordedFile(size=state.size, mtime=state.mtime, ctime_ns=state.ctime_ns)
     return copied
+
+
+def _restore_file(directory: ConfinedDirectory, name: str, src: Path) -> None:
+    """Put the snapshot's file ``src`` at ``name`` of ``directory`` as a new file.
+
+    What stands there is removed and the new file is created exclusively, so the bytes land in a file that nothing else
+    names: not through a link or a pipe, and not into one inode that a hard link shares with another path. A directory
+    cannot be removed this way, which makes it an error and leaves it as it is.
+    """
+    with open(src, "rb") as source:
+        info = os.fstat(source.fileno())
+        with contextlib.suppress(FileNotFoundError):
+            directory.unlink(name)
+        with os.fdopen(directory.create_new(name, S_IMODE(info.st_mode)), "wb") as target:
+            shutil.copyfileobj(source, target, _COPY_CHUNK)
+            target.flush()
+            _stamp(target.fileno(), directory.path / name, info)
+
+
+def _require_inside(rel_path: str) -> None:
+    """``ValueError`` for a recorded path that would leave the workspace: files are restored only below it."""
+    if os.path.isabs(rel_path) or ".." in rel_path.split(os.sep):
+        raise ValueError(f"Snapshot path leaves the workspace: {rel_path}")
 
 
 def copy_back(files_dir: Path, working_dir: str, relative_paths: Iterable[str]) -> tuple[int, str | None]:
     """Copy the snapshot's files over the workspace's; return how many were restored and the error that stopped the copy.
 
-    A file the snapshot no longer holds is skipped. A symbolic link standing at a file's path, or on the way to it, is
-    replaced rather than written through: the file would land where the link points, possibly outside the workspace.
+    A file the snapshot no longer holds is skipped. A restored file is made anew: a plain file, a link or a pipe standing
+    at its path is removed first, and a link standing on the way to it is replaced by a directory, so no byte is written
+    through a link or into a file another name shares. On Linux and macOS this holds even for a link swapped in while the
+    restore runs; on Windows a name is only checked before it is used. A directory standing at the path of a file is an
+    error, and nothing is put inside it; so is a directory that cannot be written to, since the file is created in it.
     The count is of the files restored before the error, so a restore that fails still reports how far it got.
     """
     restored = 0
-    no_link: set[str] = set()
     try:
-        for rel_path in relative_paths:
-            src = files_dir / rel_path
-            if not src.exists():
-                continue
-            _remove_links(working_dir, rel_path, no_link)
-            dst = Path(working_dir) / rel_path
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
-            restored += 1
+        with contextlib.closing(_Directories(Path(working_dir), restoring=True)) as directories:
+            for rel_path in relative_paths:
+                _require_inside(rel_path)
+                src = files_dir / rel_path
+                if not src.exists():
+                    continue
+                parent, _, name = rel_path.rpartition(os.sep)
+                try:
+                    _restore_file(directories.of(parent), name, src)
+                except OSError as e:
+                    if e.filename is not None:  # the system names only the last segment: say which file this was
+                        e.filename = rel_path
+                    raise
+                restored += 1
     except Exception as e:
         return restored, str(e)
     return restored, None
-
-
-def _remove_links(workspace: str, rel_path: str, no_link: set[str]) -> None:
-    """Remove each symbolic link on the way from ``workspace`` down to ``rel_path``, ``rel_path`` included.
-
-    ``no_link`` holds the directories already found to be none: a directory is looked at once per restore, not once
-    per file in it. A ``rel_path`` that leaves the workspace is refused with ``ValueError``: links are removed only
-    inside it. It works on strings: the ``Path`` objects it would build for every file cost more than the ``lstat`` they
-    lead to.
-    """
-    parts = rel_path.split(os.sep)
-    if os.path.isabs(rel_path) or ".." in parts:
-        raise ValueError(f"Snapshot path leaves the workspace: {rel_path}")
-    if os.path.dirname(rel_path) not in no_link:
-        walked = ""
-        for part in parts[:-1]:
-            walked = os.path.join(walked, part)
-            if walked not in no_link:
-                if not _unlink_if_link(os.path.join(workspace, walked)):
-                    return  # nothing is left below a missing path or a removed link
-                no_link.add(walked)
-    _unlink_if_link(os.path.join(workspace, rel_path))
-
-
-def _unlink_if_link(path: str) -> bool:
-    """Remove ``path`` when it is a symbolic link; whether a file or directory that is no link stands there."""
-    try:
-        if not S_ISLNK(os.lstat(path).st_mode):
-            return True
-    except (FileNotFoundError, NotADirectoryError):
-        return False
-    os.unlink(path)
-    return False

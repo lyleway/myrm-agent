@@ -3,17 +3,20 @@
 A chat served by an interactive unit and then run unattended must get the unit an unattended run builds, and
 consecutive goal turns, which differ only in the YOLO stamp the trigger rewrites, must share one unit. The tool
 set of each unit is the real one. The pipeline runs inside the scope's turn guard, and no prewarm precedes these
-turns, so the unit can only be swapped by the pipeline's own acquire.
+turns, so the unit can only be swapped by the pipeline's own acquire. A resume of a turn parked at an interrupt
+continues on the unit it parked in, whatever build its request carries.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import AsyncGenerator, Iterator
+from contextlib import nullcontext
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
 from myrm_agent_harness.agent.middlewares.approval.batch_processor import is_yolo_mode_active
 from myrm_agent_harness.agent.security.types import SecurityConfig
 from myrm_agent_harness.api import SkillAgent
@@ -178,3 +181,53 @@ async def test_a_reused_unit_under_an_agent_yolo_timeout_judges_expiry_by_the_la
     assert first_security.yolo_mode_timeout == second_security.yolo_mode_timeout == timeout
     assert not is_yolo_mode_active(first_security)
     assert is_yolo_mode_active(second_security)
+
+
+async def _run_to_the_approval_card(
+    self: SkillAgent, *_args: object, **_kwargs: object
+) -> AsyncGenerator[dict[str, object], None]:
+    yield {"type": "tool_approval_request", "data": {"tool_name": "browser_click"}}
+
+
+async def _run_pooled_turn(
+    chat_id: str, *, unattended: bool, query: str | Command[object], ends_at_interrupt: bool = False
+) -> SkillAgent:
+    """Run one pooled turn of the given build, ending at an approval card or not; return the agent of the unit it ran on."""
+    wrapper = _wrapper(chat_id, unattended=unattended)
+    with patch.object(SkillAgent, "run", _run_to_the_approval_card) if ends_at_interrupt else nullcontext():
+        await collect_pipeline_events(wrapper, chat_id=chat_id, query=query)
+    agent = wrapper.agent
+    assert agent is not None
+    await finalize_agent_session(
+        wrapper,
+        chat_id=chat_id,
+        agent_id=None,
+        extra_context={"execution_mode": ExecutionMode.POOLED},
+    )
+    return agent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("ends_at_interrupt", "continues_on_parked_unit"), [(True, True), (False, False)])
+async def test_a_resume_continues_on_the_unit_its_turn_parked_in_whatever_build_the_request_carries(
+    ends_at_interrupt: bool, continues_on_parked_unit: bool
+) -> None:
+    """A page reloaded behind an approval card resumes with the build it has now, not the one the turn was sent with.
+    The unit the turn parked in holds the browser tab the approved call acts on, so only a turn that ended at the
+    interrupt keeps it; a turn that ended any other way leaves a unit the resume's own build replaces."""
+    chat_id = f"chat-resume-{ends_at_interrupt}"
+    parking_agent = await _run_pooled_turn(chat_id, unattended=False, query="open the page", ends_at_interrupt=ends_at_interrupt)
+
+    resumed_agent = await _run_pooled_turn(chat_id, unattended=True, query=Command(resume={"approved": True}))
+
+    assert (resumed_agent is parking_agent) is continues_on_parked_unit
+
+
+@pytest.mark.asyncio
+async def test_a_new_message_after_a_parked_turn_runs_on_the_unit_its_own_build_asks_for() -> None:
+    chat_id = "chat-new-message-after-park"
+    parking_agent = await _run_pooled_turn(chat_id, unattended=False, query="open the page", ends_at_interrupt=True)
+
+    follow_up_agent = await _run_pooled_turn(chat_id, unattended=True, query="never mind, summarise the weekly report")
+
+    assert follow_up_agent is not parking_agent

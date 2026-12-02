@@ -23,7 +23,7 @@
 //! [POS]
 //! watcher 是帷幕状态流转的唯一驱动者，但绝不干涉手动帷幕
 //! （auto_engaged=false 仅显式命令收起，见 commands/privacy_curtain.rs）。
-//! 全新进程没有任何帷幕窗口，启动时清掉上一进程遗留的状态声明。
+//! 全新进程没有任何帷幕窗口，启动时先保证状态文件存在（server 只改已有文件），再清掉上一进程遗留的状态声明。
 
 use tauri::{AppHandle, Manager};
 
@@ -34,7 +34,7 @@ use crate::commands::privacy_curtain_decision::{
     decide, needs_monitor_count, TickAction, TickFacts,
 };
 use crate::commands::privacy_curtain_state::{
-    mutate_state, reset_state, try_read_state, CurtainState,
+    ensure_state_file, mutate_state, reset_state, try_read_state, CurtainState,
 };
 use crate::commands::privacy_curtain_transition::{raise_curtain, record_release};
 use crate::utils::screen_lock;
@@ -53,6 +53,10 @@ fn curtain_enabled(app: &AppHandle) -> bool {
 /// 不清掉则 active 残留会阻断下次自动拉起，pending 残留会让用户本人的解锁
 /// 永远无法收起帷幕。
 fn reset_stale_state(app: &AppHandle) {
+    // server 只改已有的状态文件，从不创建它；不建出来则 server 拿不到租约、每次读取也都付满重试预算。
+    if !ensure_state_file(app) {
+        log_audit("boot_ensure", false, "state file could not be created");
+    }
     let Some(state) = try_read_state(app) else {
         // 读不到就无从知道哪些声明过期；新进程里它们按定义全是过期事实，
         // 整文件重写是文件持续读不到时唯一能自愈的路径。

@@ -6,15 +6,17 @@
 
 [OUTPUT]
 - extract_approval_registry_payload: ApprovalRegistry payload SSOT for SSE interrupts
+- event_awaits_answer: whether a stream event leaves its turn waiting on the user's answer
 - is_tool_stuck_pause: whether an interrupt is a loop guard pause, which is no approval
 - is_browser_takeover_request: whether an interrupt asks a person to act in the browser, which approves nothing
 - is_held_for_person_request: whether a tool approval holds a call only the user may answer, as the harness marked it
 
 [POS]
-Shared approval payload normalization for streaming.py, the stream collector, the voice bridge, the channel stream
-mapper, the phase stepper, the kanban run's stream accumulator and approval persistence tests. The web app and the
-browser extension side panel tell a loop guard pause apart on the client by the same ``action_type``. Which calls are
-held for the user is the harness's verdict, read off the payload's review configs and never derived here.
+Shared approval payload normalization for streaming.py, the pooled stream pipeline, the stream collector, the voice
+bridge, the channel stream mapper, the phase stepper, the kanban run's stream accumulator and approval persistence
+tests. The web app and the browser extension side panel tell a loop guard pause apart on the client by the same
+``action_type``. Which calls are held for the user is the harness's verdict, read off the payload's review configs
+and never derived here.
 """
 
 from __future__ import annotations
@@ -49,6 +51,23 @@ def is_tool_stuck_pause(interrupt_data: object) -> bool:
     user continues the chat. So it is no approval record and no turn left open.
     """
     return isinstance(interrupt_data, dict) and interrupt_data.get("action_type") == TOOL_STUCK_ACTION_TYPE
+
+
+# The event types a turn can end on while it waits for the user's answer.
+_AWAITING_ANSWER_EVENT_TYPES = ("approval_required", "tool_approval_request", "clarification_required")
+
+
+def event_awaits_answer(event: object) -> bool:
+    """True for a stream event that leaves its turn waiting on the user's answer: an approval or a clarification.
+
+    The stream loop files and announces the card, and the pipeline parks the turn's unit for the resume, on this one
+    verdict. A loop guard pause arrives as an ``approval_required`` event too, yet nothing waits on it.
+    """
+    if isinstance(event, dict):
+        event_type, data = event.get("type"), event.get("data", {})
+    else:
+        event_type, data = getattr(event, "type", None), getattr(event, "data", {})
+    return event_type in _AWAITING_ANSWER_EVENT_TYPES and not is_tool_stuck_pause(data)
 
 
 def is_browser_takeover_request(interrupt_data: object) -> bool:

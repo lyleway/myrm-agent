@@ -9,7 +9,8 @@ Token Rotation lockout, and a global persist lock serializes read-modify-write
 of the shared token dict across servers (agent startup refreshes many servers
 concurrently). A refresh that fails is reported as a terminal rejection or a
 transient outage, and after an outage the token endpoint is left alone for a
-while.
+while. Every token carries the origin of the server it was granted for; a token stored before origins were
+recorded gets the origin of the first server that uses it.
 
 [INPUT]
 - myrm_agent_harness.toolkits.mcp.oauth (POS: MCPOAuthTokenStore protocol)
@@ -144,6 +145,21 @@ class DatabaseMCPOAuthTokenStore:
         _retry_not_before.pop(server_name, None)
         logger.info("Saved MCP OAuth token+config for '%s'", server_name)
 
+    async def bind_server_origin(self, server_name: str, server_origin: str) -> None:
+        """Record the origin of a token stored without one; the token is otherwise untouched.
+
+        Done under the persist lock on the stored entry, so a token that a refresh replaced in the meantime keeps
+        its new value, and a token that has an origin or is gone stays as it is.
+        """
+        async with _persist_lock:
+            tokens = await self._load_tokens()
+            entry = tokens.get(server_name)
+            if not isinstance(entry, dict) or entry.get("server_origin"):
+                return
+            entry["server_origin"] = server_origin
+            await self._save_tokens(tokens)
+        logger.info("Bound the MCP OAuth token of '%s' to %s", server_name, server_origin)
+
     async def get_oauth_config(self, server_name: str) -> MCPOAuthConfig | None:
         """Retrieve stored OAuth config for a server (for token refresh)."""
         tokens = await self._load_tokens()
@@ -189,7 +205,7 @@ class DatabaseMCPOAuthTokenStore:
             if time.monotonic() < _retry_not_before.get(server_name, 0.0):
                 return MCPOAuthRefreshFailure("transient", "the token endpoint failed moments ago")
 
-            outcome = await self._request_new_token(server_name, oauth_config, refresh_token)
+            outcome = await self._request_new_token(server_name, oauth_config, refresh_token, existing.server_origin)
             if isinstance(outcome, MCPOAuthRefreshFailure) and outcome.kind == "transient":
                 _retry_not_before[server_name] = time.monotonic() + TRANSIENT_REFRESH_COOLDOWN_S
             else:
@@ -197,9 +213,12 @@ class DatabaseMCPOAuthTokenStore:
             return outcome
 
     async def _request_new_token(
-        self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str
+        self, server_name: str, oauth_config: MCPOAuthConfig, refresh_token: str, server_origin: str | None
     ) -> MCPOAuthToken | MCPOAuthRefreshFailure:
-        """One refresh-token grant against the token endpoint, persisted when it succeeds."""
+        """One refresh-token grant against the token endpoint, persisted when it succeeds.
+
+        The new token belongs to the server the old one was granted for, so it keeps *server_origin*.
+        """
         data = {
             "grant_type": "refresh_token",
             "refresh_token": refresh_token,
@@ -227,6 +246,7 @@ class DatabaseMCPOAuthTokenStore:
                 refresh_token=body.get("refresh_token") or refresh_token,
                 expires_at=time.time() + int(body.get("expires_in") or 3600),
                 scope=body.get("scope"),
+                server_origin=server_origin,
             )
             await self.save_token(server_name, new_token)
             if await self.get_token(server_name) is None:

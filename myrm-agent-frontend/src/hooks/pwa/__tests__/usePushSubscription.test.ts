@@ -31,10 +31,10 @@ function mockPushEnvironment(options: {
   } = options;
 
   if (!serviceWorker) {
-    Object.defineProperty(navigator, 'serviceWorker', {
-      configurable: true,
-      value: undefined,
-    });
+    // The hook's support check reads whether the property exists, so a browser without the API has no property at all
+    // (an insecure context, for one); leaving it behind as `undefined` would count as supported whenever an earlier
+    // test had already defined `Notification` and `PushManager`.
+    Reflect.deleteProperty(navigator, 'serviceWorker');
     return;
   }
 

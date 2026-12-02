@@ -16,13 +16,14 @@ import Tooltip from './Tooltip';
 import OptionSelect from './OptionSelect';
 import { useDeployMode } from '@/hooks/shared/useDeployMode';
 import useConfigStore from '@/store/useConfigStore';
+import { fetchSearchProviders, type SearchProviderManifestEntry } from '@/services/llm-config';
+import { offerableSearchProviders } from '@/lib/search/searchProviders';
 import {
-  fetchSearchProviders,
   isSoftSearchServiceValidationFailure,
-  type SearchProviderManifestEntry,
-} from '@/services/llm-config';
+  searchVerificationFailureMessage,
+} from '@/lib/search/searchVerification';
 import { buildSearxngExtraParams, detectSearxngPreset, type SearxngRegionPreset } from '@/lib/search/searxngPresets';
-import { suggestNextPriority } from '@/store/config/searchService';
+import { getSearchServiceDisplayName, suggestNextPriority } from '@/store/config/searchService';
 
 interface SearchServiceEditDialogProps {
   isOpen: boolean;
@@ -236,7 +237,7 @@ const SearchServiceEditDialog = memo(
           setValidationSuccess(true);
           setValidationLatency(result.latency || null);
         } else {
-          setValidationError(result.message || t('searchServiceValidationFailed'));
+          setValidationError(searchVerificationFailureMessage(result, t));
           setValidationLatency(result.latency || null);
         }
       } catch (error) {
@@ -284,8 +285,7 @@ const SearchServiceEditDialog = memo(
         });
 
         if (!result.success) {
-          const warningMessage = result.message || t('searchServiceValidationFailed');
-          setValidationError(warningMessage);
+          setValidationError(searchVerificationFailureMessage(result, t));
           setValidationSuccess(false);
           if (searchService !== 'searxng' && !isSoftSearchServiceValidationFailure(result)) {
             return;
@@ -334,9 +334,11 @@ const SearchServiceEditDialog = memo(
       setValidationSuccess(false);
     };
 
+    const currentService = config?.search_service;
+
     const serviceOptions = useMemo(() => {
       if (providers.length > 0) {
-        return providers.map((entry) => ({
+        return offerableSearchProviders(providers, currentService).map((entry) => ({
           value: entry.slug,
           label: isZh ? entry.nameZh : entry.name,
           disabled: !entry.backendReady,
@@ -349,14 +351,15 @@ const SearchServiceEditDialog = memo(
         { value: 'tavily', label: 'Tavily' },
         { value: 'exa_ai', label: 'Exa AI' },
         { value: 'parallel_ai', label: 'Parallel AI' },
-        { value: 'google_pse', label: 'Google PSE' },
         { value: 'dataforseo', label: 'DataForSEO' },
         { value: 'firecrawl', label: 'Firecrawl' },
         { value: 'brave', label: 'Brave Search' },
         { value: 'serper', label: 'Serper' },
       ];
-      return fallback;
-    }, [providers, isLocal, isZh, t]);
+      return currentService && !fallback.some((option) => option.value === currentService)
+        ? [...fallback, { value: currentService, label: getSearchServiceDisplayName(currentService) }]
+        : fallback;
+    }, [providers, currentService, isLocal, isZh, t]);
 
     const showApiKeyField = activeProvider?.requiresApiKey ?? searchService !== 'searxng';
     const showApiBaseField = activeProvider?.requiresApiBase ?? searchService === 'searxng';
@@ -550,7 +553,7 @@ const SearchServiceEditDialog = memo(
                 <IconCheck className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />
                 <p className="text-sm text-green-700 dark:text-green-400 font-medium">
                   {t('validationSuccess')}
-                  {validationLatency && ` (${validationLatency}ms)`}
+                  {!!validationLatency && ` (${validationLatency}ms)`}
                 </p>
               </div>
             )}

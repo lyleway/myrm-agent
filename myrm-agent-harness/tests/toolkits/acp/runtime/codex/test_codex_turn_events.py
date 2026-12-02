@@ -120,6 +120,14 @@ def test_a_command_is_a_tool_call() -> None:
     assert start.data["summary"]
 
 
+def test_a_command_run_by_a_system_shell_is_a_tool_call_naming_its_script() -> None:
+    item = _item("commandExecution", "c", command="/bin/zsh -lc 'ls -l'")
+
+    (start,) = _feed(_translator(), "item/started", item=item)
+
+    assert start.data["tool_input"] == {"command": "ls -l"}
+
+
 @pytest.mark.parametrize(
     ("status", "exit_code", "is_error"),
     [("completed", 0, False), ("completed", 2, True), ("failed", 1, True), ("declined", None, True)],

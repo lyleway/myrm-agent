@@ -23,6 +23,7 @@ Chat and Message entities, preserving sandbox paths and prompt cache affinity.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -106,7 +107,7 @@ class SessionMigrationService:
 
     async def confirm_sessions(
         self,
-        sessions: list[TranscriptParseResult | dict[str, object]],
+        sessions: Sequence[TranscriptParseResult | dict[str, object]],
         target_workspace_override: str | None = None,
         target_agent_id: str | None = None,
     ) -> SessionImportResult:

@@ -11,7 +11,7 @@
 
 两种规则：
 
-- **`execute`**：只放行「同一个请求」。命令必须是纯文本（字符集 `[A-Za-z0-9_./:=@%+, -]`，不含引号、展开、通配、花括号、管道与重定向、换行，不以 `NAME=value` 或 `-` 开头，≤ 300 字符）；密钥是 `{agent, tool, kind, 去掉仅展示字段（`description`、`reason`）的整个 input, paths, workspace, 排序后的文件夹集合}` 的规范 JSON 摘要，所以多一个字段、换一个文件夹、换一个 Agent 都是另一条请求。没有前缀、模式或通配。请求里带升级字段（名字含 `grant` / `sandbox` / `escalat` / `privilege` / `permission` / `network` 且非空，递归到 6 层，更深的不读即不信）一律不提供。
+- **`execute`**：只放行「同一个请求」。命令必须是纯文本（字符集 `[A-Za-z0-9_./:=@%+, -]`，不含引号、展开、通配、花括号、管道与重定向、换行，不以 `NAME=value` 或 `-` 开头，≤ 300 字符）；密钥是 `{agent, tool, kind, 去掉仅展示字段（`description`、`reason`）的整个 input, paths, workspace, 排序后的文件夹集合}` 的规范 JSON 摘要，所以多一个字段、换一个文件夹、换一个 Agent 都是另一条请求。没有前缀、模式或通配。Codex 把命令交给系统 shell 跑时，harness 已把 `<shell> -lc '<脚本>'` 的外壳剥掉，请求里的 `command` 就是脚本本身，与 Claude 的 `Bash` 同样判断 [实测]。请求里带升级字段（名字含 `grant` / `sandbox` / `escalat` / `privilege` / `permission` / `network` 且非空，递归到 6 层，更深的不读即不信）一律不提供。
 - **`edit`**：放行聊天文件夹内的文件写入。必须同时满足：权限引擎对这些路径的 `file_write` 求值为 ALLOW；路径经 `opened_path` 解开所有链接后都落在本聊天的文件夹（工作文件夹加人授予的额外文件夹）内，且不是文件夹本身；不是引擎自己守护的文件（密钥、指令文件、git hooks 与配置、会话证据）；不是 `execution_bearing` 排除表里的文件（见下）；最内层文件夹不是家目录或其上层；input 里点名的文件与 `paths` 一致且最多 10 个；补丁里只有 add / update（含删除或重命名的补丁不放行）。`delete` / `move` 与其余种类永不提供规则。
 
 **排除表（`execution_bearing`）**：权限引擎默认放行写入 `.github/workflows`、`.husky`、`.mcp.json` 等 [实测]，但写这些文件就是让下一次 `git commit`、`npm test`、CI 做人没读过的事。编辑规则因此不覆盖：根下任何以 `.` 开头的文件或文件夹、`node_modules` 等被当代码加载的目录、构建 / 任务 / 包 / 容器 / CI 定义文件、各种 shell 脚本、`*.config.*`、`requirements*.txt` 以及任何带执行位的现有文件。这张表是下限而非证明：源码文件会被项目自己的命令运行，哪些命令可以不问就是 `execute` 规则的事。判断对**每一个**包含该文件的文件夹进行，所以在 `.github` 里授予的文件夹不会藏起它所在的位置。

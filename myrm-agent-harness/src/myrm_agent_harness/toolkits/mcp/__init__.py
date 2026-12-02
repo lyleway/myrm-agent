@@ -48,6 +48,7 @@ from .oauth import (
     MCPOAuthTokenStore,
     build_authorization_url,
     generate_pkce_pair,
+    server_origin_of,
 )
 from .placeholders import expand_placeholders, resolve_stdio_launch
 from .result_processing import OversizedResultHandler
@@ -90,4 +91,5 @@ __all__ = [
     "reset_schema_coercion_stats",
     "resolve_stdio_launch",
     "sanitize_mcp_env",
+    "server_origin_of",
 ]

@@ -25,6 +25,8 @@ _BASH_TOOL = "bash_code_execute_tool"
 _OUTPUT_BLOCK_END = "<<<END_TOOL_OUTPUT"
 _EXIT_TRAILER = "[exit_code: "
 _SCAN_HEAD_CHARS = 300
+# A JSON string, with its colon when it is a field name (a value is followed by a comma, a brace or the end).
+_JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*"(\s*:)?')
 # Tool groups whose whole result is the tool's own text or the state of a page, so all of it is read for error wording.
 _WHOLE_TEXT_GROUPS = frozenset({ToolGroup.BROWSER, ToolGroup.WRITE})
 
@@ -270,9 +272,20 @@ def _bash_exited_zero(tool_name: str, result_content: str) -> bool:
     return tool_name == _BASH_TOOL and _OUTPUT_BLOCK_END in result_content and _EXIT_TRAILER not in result_content
 
 
+def _without_json_names(text: str) -> str:
+    """``text`` with the quoted field names of a JSON object left out: a name labels data and is no wording about it."""
+    return _JSON_STRING.sub(lambda match: " " if match.group(1) else match.group(0), text)
+
+
 def _leading_text(result_content: str) -> str:
-    """The first line of a result, where a tool's own error text sits."""
-    return result_content.lstrip().split("\n", 1)[0][:_SCAN_HEAD_CHARS]
+    """The first line of a result, where a tool's own error text sits.
+
+    A JSON object keeps its values only: a receipt with ``"timeout_seconds": 600`` is no timeout, while a value that
+    says "timed out" still is. Text that is not an object is read as written, since a quoted word there belongs to
+    the sentence.
+    """
+    first_line = result_content.lstrip().split("\n", 1)[0][:_SCAN_HEAD_CHARS]
+    return _without_json_names(first_line) if first_line.startswith("{") else first_line
 
 
 def _passing_level(tool_group: ToolGroup, content_lower: str) -> SuccessLevel:
@@ -291,9 +304,10 @@ def evaluate_success_level(tool_name: str, result_content: str, *, errored: bool
 
     The executor's own verdict wins: an error status is a failure, and a bash command that exited 0 is not one
     however its output reads. Without such a verdict, a tool that returns data (skill docs, file contents, query
-    results) is read for error wording on its first line only, where its own error text sits; words deeper in
-    belong to the data and say nothing about whether the call worked. Bash that failed or whose exit is unknown,
-    browser and write results are read whole, since their error text trails or is the whole message.
+    results) is read for error wording on its first line only, where its own error text sits (the values of a JSON
+    object, not its field names); words deeper in belong to the data and say nothing about whether the call worked.
+    Bash that failed or whose exit is unknown, browser and write results are read whole, since their error text
+    trails or is the whole message.
     """
     if not result_content or errored:
         return SuccessLevel.FAILURE

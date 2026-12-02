@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from cdp_chat.support import (
     _pin_hitl_on_api_with_retry,
     ensure_e2e_hitl_mode,
@@ -74,6 +76,29 @@ def enable_private_auto_review(
     assert not persisted.get("yoloModeEnabled"), persisted
     for key, value in wanted.items():
         assert persisted.get(key) == value, (key, persisted)
+
+
+def pin_private_yolo_mode(api_url: str) -> None:
+    """Switch YOLO on for one probe's own backend only, as a user does in the security settings, and verify it with the hitl-probe.
+
+    The shared dev backend's config stays untouched (``ensure_e2e_yolo_mode`` pins both).
+    """
+    now = time.time()
+    put_config_value(
+        "securityConfig",
+        {
+            **fetch_config_value("securityConfig", api_url=api_url),
+            "yoloModeEnabled": True,
+            "yoloModeEnabledAt": now,
+            "yoloModeTimeout": None,
+            "yolo_mode_enabled": True,
+            "yolo_mode_enabled_at": now,
+            "yolo_mode_timeout": None,
+        },
+        api_url=api_url,
+    )
+    probe = hitl_probe(api_url)
+    assert probe.get("yolo") and probe.get("yolo_active"), f"YOLO not switched on for {api_url}: {probe!r}"
 
 
 def set_private_approval_timeout(api_url: str, seconds: int, behavior: str = "deny") -> None:

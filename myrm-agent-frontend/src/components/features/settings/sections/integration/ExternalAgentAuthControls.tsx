@@ -13,6 +13,7 @@ import {
 } from '@/services/external-agents';
 
 import ExternalAgentInstallDialog from './ExternalAgentInstallDialog';
+import ExternalAgentManualInstallDialog from './ExternalAgentManualInstallDialog';
 import ExternalAgentTerminalLoginDialog from './ExternalAgentTerminalLoginDialog';
 
 interface Props {
@@ -25,7 +26,8 @@ interface Props {
 }
 
 /**
- * Per-agent controls: install while the CLI is missing, otherwise the login-state badge plus login / logout.
+ * Per-agent controls: install while the CLI is missing (the server installs it where it can; elsewhere the user gets the
+ * command to install it by hand), otherwise the login-state badge plus login / logout.
  * The login is the CLI's own, run in a terminal. An agent that runs as a named account shows that account's login, and
  * logs in and out of it. A hosted deployment offers no login (agents run on an API key); it only shows a login left
  * from before, so that it can be removed. An agent the deployment does not run has no install or login, only a note
@@ -121,12 +123,22 @@ const ExternalAgentAuthControls = memo(({ status, account, accountState = null, 
           {t('install')}
         </Button>
       )}
-      <ExternalAgentInstallDialog
-        open={installOpen}
-        onOpenChange={setInstallOpen}
-        backend={status.backend}
-        onInstalled={onChanged}
-      />
+      {status.managedInstall ? (
+        <ExternalAgentInstallDialog
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          backend={status.backend}
+          onInstalled={onChanged}
+        />
+      ) : (
+        <ExternalAgentManualInstallDialog
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          backend={status.backend}
+          command={status.installCommand}
+          onCheck={onChanged}
+        />
+      )}
       {status.installed && status.subscriptionLoginAllowed && (
         <ExternalAgentTerminalLoginDialog
           open={loginOpen}

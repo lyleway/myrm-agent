@@ -38,6 +38,7 @@ _BUSINESS_CODE_TO_HTTP: dict[BusinessCode, int] = {
     BusinessCode.EXTERNAL_SERVICE_ERROR: 502,
     BusinessCode.SEARCH_SERVICE_ERROR: 502,
     BusinessCode.FILE_SERVICE_ERROR: 502,
+    BusinessCode.SEARCH_CREDENTIALS_REJECTED: 502,
     BusinessCode.AI_MODEL_ERROR: 502,
     BusinessCode.AI_RATE_LIMIT_ERROR: 429,
     BusinessCode.AI_AUTH_ERROR: 401,

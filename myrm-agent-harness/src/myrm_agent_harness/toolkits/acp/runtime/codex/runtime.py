@@ -15,12 +15,13 @@ resumes from the thread id the server announced. The prompt and its images trave
 - toolkits.acp.runtime.codex.items::ItemBook (POS: Items that more than one reader needs)
 - toolkits.acp.runtime.codex.protocol::TurnPolicy, WorkspaceWriteSettings, config_read_params, turn_params, turn_policy (POS: What the host says to Codex's app server)
 - toolkits.acp.runtime.codex.rpc::RPC_FAILURES, JsonRpcPeer, RpcClosedError, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
-- toolkits.acp.runtime.codex.stopping::RunningTurn, StopSignal, WaitStoppedError, end_abandoned, interrupt, stop_turn (POS: How a Codex turn is stopped)
+- toolkits.acp.runtime.codex.stopping::RunningTurn, end_abandoned, interrupt, stop_turn (POS: How a Codex turn that exists is stopped)
 - toolkits.acp.runtime.codex.threads::ThreadBook (POS: The conversations of a Codex app server)
 - toolkits.acp.runtime.codex.turn_events::TurnTranslator (POS: The events of one Codex turn)
 - toolkits.acp.runtime.codex.wire::as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.event_text::condense_failure_text (POS: Text shaping of the events every runtime emits)
 - toolkits.acp.runtime.process::ProcessLaunchError (POS: Process ownership of every runtime that starts an agent)
+- toolkits.acp.runtime.stop_signal::StopSignal, WaitStoppedError, stopped_error (POS: The stop that cuts short the waits before a turn exists)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
 - toolkits.acp.types::AcpError, AcpErrorCode, BackendCapabilities, CliSessionStore, StopReason (POS: ACP runtime type definitions layer.)
 
@@ -31,7 +32,8 @@ resumes from the thread id the server announced. The prompt and its images trave
 Decides how a turn is run: when the server is started (on the first turn, and again after it was lost), under which
 approval policy and sandbox, and how a turn ends (done, refused login, stopped, failed, or a server that went away).
 The wire format lives in ``protocol``, ``rpc`` and ``turn_events``; the permission decisions in ``approvals``; which
-thread a turn belongs to in ``threads``; how a stop reaches a turn, or the waits before it exists, in ``stopping``.
+thread a turn belongs to in ``threads``; how a stop reaches a turn in ``stopping``, and the waits before it exists in
+``stop_signal``.
 """
 
 from __future__ import annotations
@@ -68,19 +70,13 @@ from myrm_agent_harness.toolkits.acp.runtime.codex.protocol import (
     turn_policy,
 )
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import RPC_FAILURES, JsonRpcPeer, RpcClosedError, RpcError
-from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import (
-    RunningTurn,
-    StopSignal,
-    WaitStoppedError,
-    end_abandoned,
-    interrupt,
-    stop_turn,
-)
+from myrm_agent_harness.toolkits.acp.runtime.codex.stopping import RunningTurn, end_abandoned, interrupt, stop_turn
 from myrm_agent_harness.toolkits.acp.runtime.codex.threads import ThreadBook
 from myrm_agent_harness.toolkits.acp.runtime.codex.turn_events import TurnTranslator
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_obj, as_str
 from myrm_agent_harness.toolkits.acp.runtime.event_text import condense_failure_text
 from myrm_agent_harness.toolkits.acp.runtime.process import ProcessLaunchError
+from myrm_agent_harness.toolkits.acp.runtime.stop_signal import StopSignal, WaitStoppedError, stopped_error
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
 from myrm_agent_harness.toolkits.acp.types import (
     AcpError,
@@ -183,7 +179,7 @@ class CodexRuntime(BaseRuntime):
         except WaitStoppedError:
             # The server was being started or asked for a thread: what it holds is unknown, so it goes.
             await self._drop_connection(graceful=False)
-            yield _event(session_id, _stopped())
+            yield _event(session_id, stopped_error())
             return
         except ProcessLaunchError as exc:
             logger.warning("codex_launch_failed name=%s", self._name)
@@ -199,7 +195,7 @@ class CodexRuntime(BaseRuntime):
         if opened.notice is not None:
             yield create_event(RuntimeEventType.STATUS_UPDATE, session_id, status=opened.notice)
         if self._stop.requested:
-            yield _event(session_id, _stopped())
+            yield _event(session_id, stopped_error())
             return
         if opened.fresh:
             briefed = await brief_prompt(
@@ -242,7 +238,7 @@ class CodexRuntime(BaseRuntime):
                 )
             except WaitStoppedError:
                 # ``unresolved`` stays set: a turn may exist on the server, which is dropped below.
-                yield _event(session_id, _stopped())
+                yield _event(session_id, stopped_error())
                 return
             except RPC_FAILURES as exc:
                 unresolved = False
@@ -288,7 +284,7 @@ class CodexRuntime(BaseRuntime):
         if outcome is None:
             # The server's output ended mid-turn: it was stopped (a stop that did not take) or it died.
             error = (
-                _stopped()
+                stopped_error()
                 if self._stop.requested
                 else AcpError(AcpErrorCode.PROCESS_CRASHED, await connection.exit_reason(), retryable=True)
             )
@@ -299,7 +295,7 @@ class CodexRuntime(BaseRuntime):
         if translator.auth_rejection:
             return _event(session_id, AcpError(AcpErrorCode.AUTH_FAILED, translator.auth_rejection))
         if outcome.status == "interrupted":
-            return _event(session_id, _stopped())
+            return _event(session_id, stopped_error())
         return _event(session_id, classify_turn_error(outcome.error or {}))
 
     async def _rpc_failure(self, connection: AppServerConnection | None, exc: Exception) -> AcpError:
@@ -395,7 +391,3 @@ class CodexRuntime(BaseRuntime):
             return "ready"
         process = self._connection.process if self._connection is not None else None
         return "error" if process is not None and process.returncode not in (None, 0) else "stopped"
-
-
-def _stopped() -> AcpError:
-    return AcpError(AcpErrorCode.CANCELLED, "The turn was stopped before it finished")
