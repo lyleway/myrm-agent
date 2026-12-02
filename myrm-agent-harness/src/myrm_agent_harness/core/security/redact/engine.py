@@ -16,8 +16,7 @@ defense layer complementing ``sanitize_env`` (source removal).
 - url_credentials::_DB_CONNSTR_RE, url_credentials::_URL_USERINFO_RE, url_credentials::_URL_BARE_TOKEN_RE and their replacers (POS: URL credential regexes and replacers of the runtime redactor)
 
 [OUTPUT]
-- redact_sensitive_text(text, *, source_code=False) -> str — apply all redaction patterns; ``source_code`` limits the name-based assignment passes to lines with a string literal
-- redact_closed_text(text) -> str — ``redact_sensitive_text`` of one whole piece, with the private key it ends inside closed, so text put behind the piece survives the next masking pass
+- redact_sensitive_text(text, *, source_code=False) -> str — apply all redaction patterns; ``source_code`` limits the name-based assignment passes to lines with a string literal; redact_closed_text(text) -> str — the same for one piece that other text follows, with the private key it ends inside closed
 - redact_for_llm(value) -> str — recursive redaction of nested diagnostic values, flattened to str with each string closed by ``redact_closed_text`` (LLM error formatting)
 - escape_invisible_unicode(text) -> str — escape invisible chars to \\u{XXXX}
 - redact_field_text(key, text, *, scan) -> str — redact the value of one named field: a credential-named field is masked whatever its shape, any other text goes through ``scan`` (the full redactor by default)
