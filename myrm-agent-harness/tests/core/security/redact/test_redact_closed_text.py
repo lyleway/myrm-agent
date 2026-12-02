@@ -17,9 +17,10 @@ from myrm_agent_harness.core.security.redact import (
     redact_sensitive_text,
     set_redact_enabled,
 )
-from tests.support.fake_secrets import key_body_lines
+from tests.support.fake_secrets import github_token, key_body_lines
 
 _REDACTED = "...redacted..."
+_TOKEN = github_token("a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8")
 _HEADER = "-----BEGIN RSA PRIVATE KEY-----"
 _FOOTER = "-----END RSA PRIVATE KEY-----"
 _BODY = key_body_lines(12 * 64, 64, seed=7)
@@ -48,11 +49,9 @@ class TestAPieceThatStopsInsideAKey:
         assert "exit_code: 3" not in shown
 
     def test_a_credential_behind_the_piece_is_still_masked_by_the_next_pass(self) -> None:
-        token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        shown = redact_sensitive_text(redact_closed_text(f"Error: {_OPEN_KEY}") + f"\nHint: {_TOKEN}")
 
-        shown = redact_sensitive_text(redact_closed_text(f"Error: {_OPEN_KEY}") + f"\nHint: {token}")
-
-        assert token not in shown
+        assert _TOKEN not in shown
         assert "Hint: ghp_" in shown
 
     def test_closing_twice_gives_the_same_text(self) -> None:
@@ -67,7 +66,7 @@ class TestAPieceWithoutAnOpenKey:
         [
             "plain error text",
             f"before\n{_COMPLETE_KEY}\nafter",
-            "token ghp_a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8 leaked",
+            f"token {_TOKEN} leaked",
             "-----BEGIN CERTIFICATE-----\nMIIDdzCCAl+gAwIBAgIE\n",
         ],
     )
