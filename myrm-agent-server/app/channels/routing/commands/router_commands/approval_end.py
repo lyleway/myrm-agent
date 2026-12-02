@@ -41,7 +41,7 @@ async def _show_on_approval_card(bus: MessageBus, pending: PendingApproval, text
     chat_id = msg.chat_id or msg.sender_id
     notice = get_text(msg, text_key)
     shown = bool(pending.card_message_id) and await bus.edit_channel_message(
-        msg.channel, chat_id, pending.card_message_id, notice
+        msg.channel, chat_id, pending.card_message_id, notice, user_id=pending.user_id
     )
     if not shown:
         await bus.publish_outbound(
