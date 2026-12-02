@@ -3,6 +3,7 @@
 [INPUT]
 - backends.skills.types::SkillMetadata (POS: skill metadata type definition)
 - agent.skills.runtime.function_index::fit_function_indexes / FUNCTION_INDEX_RULES (POS: ``<functions>`` lines of PTC-routed MCP entries and the rules for them)
+- utils.text_utils::get_token_count (POS: text processing utilities; the token count of a rendered entry)
 
 [OUTPUT]
 - L1_CATALOG_MAX_TOKENS / L1_HIDDEN_NAMES_MAX_TOKENS / MAX_SKILL_FILE_BYTES: the catalog's budgets

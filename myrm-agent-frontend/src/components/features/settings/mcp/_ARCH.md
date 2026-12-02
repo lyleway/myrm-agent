@@ -8,7 +8,7 @@ MCP 服务配置 UI 子模块：列表、编辑、JSON 导入、注册中心浏�
 
 | 文件                         | 职责                                                                                                                                                                                 |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `MCPConfigList.tsx`          | MCP 服务列表、在线状态、OAuth（徽标与授权/断开按钮读取服务端的 `reauth_required`）、安全 severity 徽章、启用时 verify loading                                                                                                             |
+| `MCPConfigList.tsx`          | MCP 服务列表、在线状态、OAuth（徽标与授权/断开按钮读取服务端的 `reauth_required`；授权请求带 `server_url`，令牌据此绑定到该服务的源，没有 URL 的配置不发起授权）、安全 severity 徽章、启用时 verify loading                                                                                                             |
 | `MCPConfigEditor.tsx`        | 编辑弹窗、`hostSerial`（state-aware serial mode）开关、`keepaliveInterval` 输入（仅 remote transport 显示，最小 5 秒校验；切换到 `stdio` 自动清空）、结果缓存高级配置（留空/0 关闭；正数 TTL 只缓存下方 allowlist；无隐式 readOnlyHint 自动缓存）、debounce 实时扫描 findings 展示 |
 | `MCPJsonImporter.tsx`        | JSON 批量导入弹窗                                                                                                                                                                    |
 | `MCPScanAckDialog.tsx`       | 高风险 MCP 配置确认对话框                                                                                                                                                            |

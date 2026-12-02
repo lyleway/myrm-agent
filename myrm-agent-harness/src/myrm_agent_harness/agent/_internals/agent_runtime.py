@@ -12,6 +12,7 @@ and helper functions that ``BaseAgent`` delegates to.
 - agent.streaming.types::AgentEventType (POS: event type enum for streaming agent responses)
 - agent.types::AgentRunStatistics (POS: statistics of one agent run: duration, tool and node counts, token usage, cost, completion status)
 - agent.base_agent::BaseAgent (POS: Base Agent — lightweight agent with streaming, token tracking, and artifacts.)
+- agent._internals._agent_helpers::bind_run_mcp (POS: Agent runtime helper functions; binds the run's MCP skills and tool safety records before the graph starts)
 - utils.chat_utils::ChatHistoryReq (POS: chat history types; ChatHistoryReq is the list of [role, content] entries passed in as history)
 - utils.runtime.cancellation::CancellationToken (POS: request-level cancellation token for cooperative async cancellation)
 - utils.runtime.steering::SteeringToken (POS: steering token: injects a message while the agent runs to interrupt the current tool chain)

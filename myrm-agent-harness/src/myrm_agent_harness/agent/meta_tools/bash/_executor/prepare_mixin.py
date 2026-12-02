@@ -4,6 +4,8 @@
 - agent.skills.mcp.ipc_endpoint::mcp_ipc_endpoint, ipc_types::CallerScope (POS: per-execution MCP IPC server and the run it serves)
 - agent.skills.mcp.result_images::ResultImageStore, images_dir (POS: saves the pictures a tool returns to a script under the chat's context folder and records where they went)
 - agent.security.ptc_script::extract_ptc_script, agent.skills.mcp.skill_set::McpSkillSet (POS: the tools a pure script's code names, resolved in the agent's skills the way approval and the proxy resolve them)
+- agent.skills.mcp.executor::SkillExecutor (POS: one executor serves one agent: it finds the skills a script imports in that agent's ``McpSkillSet``)
+- toolkits.code_execution.executors.base::CodeExecutor (POS: code executor base classes)
 - toolkits.code_execution.code_detector::code_detector, CodeType (POS: Python vs Bash code type detector)
 - toolkits.code_execution.python_program::PythonWrapper, read_python_program (POS: Reader that decides which commands the bash tool hands to Python)
 - toolkits.code_execution.saved_script::resolve_saved_script (POS: ``python file.py`` -> the workspace script it runs)

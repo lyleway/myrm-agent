@@ -5,6 +5,7 @@
 - meta_tools.skills.manage::create_skill_manage_tool (POS: skill_manage_tool built from the write backend)
 - tool_management::ToolRegistry (POS: Tool registration and resolution)
 - agent.meta_tools.progress (POS: Main-agent todo_write factory)
+- agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script; the ``mcp_skills`` the host assigns and the meta tools receive)
 - toolkits.wiki (POS: Wiki tools)
 
 [OUTPUT]

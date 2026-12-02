@@ -8,6 +8,8 @@
 - .error::BashExecutionError (POS: Shared error type for BashExecutor mixins and bash_code_execute_tool error surfacing)
 - .constants::MCP_MIN_TIMEOUT (POS: MCP skill execution timeout floor.)
 - agent.skills.mcp.skill_set::McpSkillSet, NO_MCP_SKILLS (POS: the MCP skills one agent can call from a script)
+- agent.skills.mcp.executor::SkillExecutor (POS: one executor serves one agent: it finds the skills a script imports in that agent's ``McpSkillSet``)
+- toolkits.code_execution.executors.base::CodeExecutor (POS: code executor base classes)
 
 [OUTPUT]
 - BashExecutor: Code execution orchestrator aggregate root
