@@ -84,9 +84,15 @@ async def synthesize(
 async def synthesize_stream(
     text: str,
     config: VoiceConfig,
+    *,
+    min_chars: int = _MIN_TEXT_LENGTH,
 ) -> AsyncGenerator[bytes]:
-    """Stream-synthesize text to MP3 audio chunks. Falls back to Edge TTS."""
-    if len(text) < _MIN_TEXT_LENGTH:
+    """Stream-synthesize text to MP3 audio chunks. Falls back to Edge TTS.
+
+    Text shorter than ``min_chars`` is skipped: a fragment is not worth a provider call. A caller that speaks a
+    conversation one sentence at a time passes a lower floor, since a short sentence is still a reply.
+    """
+    if len(text) < min_chars:
         logger.warning("TTS stream: text too short (%d chars), skipping", len(text))
         return
 
