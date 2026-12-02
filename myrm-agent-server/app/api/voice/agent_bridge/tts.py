@@ -1,5 +1,6 @@
 """[INPUT]
 - .common (POS: shared types and constants)
+- .host (POS: the declared session state and cross-mixin methods)
 
 [OUTPUT]
 - TtsMixin
@@ -22,9 +23,10 @@ from .common import (
     logger,
     speaks_chinese,
 )
+from .host import VoiceBridgeHost
 
 
-class TtsMixin:
+class TtsMixin(VoiceBridgeHost):
     async def _stream_tts_segment(self, text: str, turn_id: str) -> None:
         """Stream a single TTS segment to the client."""
         if self._tts_cancel_event.is_set() or self._current_turn != turn_id:

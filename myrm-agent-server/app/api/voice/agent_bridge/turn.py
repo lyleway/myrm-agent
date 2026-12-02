@@ -1,5 +1,6 @@
 """[INPUT]
 - .common (POS: shared types and constants)
+- .host (POS: the declared session state and cross-mixin methods)
 
 [OUTPUT]
 - TurnMixin
@@ -27,9 +28,10 @@ from .common import (
     logger,
     speaks_chinese,
 )
+from .host import VoiceBridgeHost
 
 
-class TurnMixin:
+class TurnMixin(VoiceBridgeHost):
     async def handle_stt_final(self, text: str) -> None:
         """Process finalized STT text: cancel prior turn, invoke Agent, TTS."""
         t_start = time.monotonic()
