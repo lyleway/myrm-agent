@@ -1,5 +1,6 @@
 """[INPUT]
 - myrm_agent_harness.agent.streaming.citation_audit::audit_citation_markers / resolve_source_count_for_audit (POS: Shared streaming helper; used by server persistence.)
+- myrm_agent_harness.api::PLAN_SLOT_KEY (POS: The extra_data slot a message keeps its plan in; the branch fold reads the same name.)
 - myrm_agent_harness.toolkits.code_execution.executors.models::scrub_sensitive_info (POS: Data models for code execution.)
 - myrm_agent_harness.utils.text_sanitizer::sanitize_llm_output (POS: LLM streaming output sanitizer. Four-layer filtering ensures clean, garble-free text for user display; layer 4 alone is exposed for user-authored text, where tags are content rather than protocol leakage.)
 - app.core.agent.stop_reason::merge_stop_reason (POS: The chat stream collector (services), the cron runner (core) and the Runs Hub (api) all store and read the same ``stopReason`` shape; this is the one definition they share.)
@@ -20,6 +21,7 @@ from myrm_agent_harness.agent.streaming.citation_audit import (
     audit_citation_markers,
     resolve_source_count_for_audit,
 )
+from myrm_agent_harness.api import PLAN_SLOT_KEY
 from myrm_agent_harness.toolkits.code_execution.executors.models import (
     scrub_sensitive_info,
 )
@@ -86,7 +88,6 @@ class StreamStateMixin(StreamCollectorBase):
         self._reasoning_parts.clear()
         self._reasoning_char_count = 0
         self._reasoning_truncated = False
-        self._tool_result_details = None
 
     def _append_failover_step(self, step_key: str, item_text: str) -> None:
         """Append a failover progress step, deduplicating STATUS + SSE notify channels.
@@ -224,8 +225,8 @@ class StreamStateMixin(StreamCollectorBase):
             result["fileMutationFailures"] = list(self._file_mutation_failures)
         if self._council_phases:
             result["councilPhases"] = list(self._council_phases)
-        if self._tool_result_details:
-            result["tool_result_details"] = self._tool_result_details
+        if self._plan:
+            result[PLAN_SLOT_KEY] = self._plan
         if self.reasoning:
             result["reasoning"] = self.reasoning
             if self._reasoning_truncated:

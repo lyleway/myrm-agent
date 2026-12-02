@@ -20,7 +20,9 @@ OpenAPI Bridge HTTP Executor. Handles the actual HTTP call lifecycle:
 path template check and param encoding → auth injection → request → retry (GET, HEAD and OPTIONS only) → response parsing.
 Both tracks share one dispatch, so retry, credential renewal and the SSRF policy cannot differ between them.
 A user credential reaches a request only through a service that has no authentication of its own, under the
-service's exact name, and on an HTTPS host the credential lists in ``allowed_hosts``.
+service's exact name, and on an HTTPS host the credential lists in ``allowed_hosts``. That host is the base URL's:
+the assembled URL is checked against the base URL's origin once more before anything is sent, so a template check
+that is weakened later cannot move a request, or the credential on it, to another host.
 """
 
 from __future__ import annotations
@@ -70,6 +72,15 @@ def _https_hostname(base_url: str) -> str | None:
     return target.hostname if target is not None and target.url.startswith("https://") else None
 
 
+def _origin(url: str) -> tuple[str, str, int | None] | None:
+    """Scheme, host and port of a URL, spelled the way httpx sends them; None when it cannot be parsed."""
+    try:
+        reached = httpx.URL(url)
+    except httpx.InvalidURL:
+        return None
+    return reached.scheme, reached.host, reached.port
+
+
 class OpenAPIExecutor:
     """Async HTTP executor for OpenAPI endpoint calls.
 
@@ -98,6 +109,7 @@ class OpenAPIExecutor:
         self._has_own_auth = auth_config.type is not AuthType.NONE
         self._service_name = service_name
         self._https_host = _https_hostname(self._base_url)
+        self._base_origin = _origin(self._base_url)
         self._timeout = timeout
         self._max_retries = max_retries
         self._client: httpx.AsyncClient | None = None
@@ -226,14 +238,16 @@ class OpenAPIExecutor:
             The last response the service sent, whatever its status, or none when no answer ever arrived.
 
         Raises:
-            OpenAPICallError: the path template or a path value is refused, the SSRF policy blocks the request, or the
-                body is too large
+            OpenAPICallError: the path template or a path value is refused, the assembled URL leaves the base URL's
+                origin, the SSRF policy blocks the request, or the body is too large
         """
         try:
             resolved_path = self._resolve_path(path, path_params or {})
         except ValueError as exc:
             raise OpenAPICallError(str(exc)) from exc
         url = f"{self._base_url}{resolved_path}"
+        if _origin(url) != self._base_origin:
+            raise OpenAPICallError("The request URL does not stay on the service's origin")
         method = method.upper()
 
         merged_headers = {"Accept": "application/json", **await self._auth.get_headers()}

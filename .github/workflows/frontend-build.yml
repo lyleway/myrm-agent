@@ -70,12 +70,13 @@ jobs:
       # (a refused key must read the same on the card and in the dialog, still save and enable, and raise no retry
       # toast: a wrong message or a lost enable raises no error), and the Web Push chain
       # (worker display and click routing, the URL allowlist, the subscription and install hooks, the registrar), which
-      # fails silently: no error, the notification just never arrives. Two more break only away from the developer's
-      # own localhost: an id drawn with crypto.randomUUID throws on a plain-http page such as the desktop's LAN address
-      # (every page there falls to the error screen), and a phone pairing link that points at the desktop's own
-      # loopback address opens nothing on the phone and raises no error where it is built. The two directories are
-      # passed whole so a new test beside them runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, search verification, Web Push chain, plain-http ids, phone pairing links)
+      # fails silently: no error, the notification just never arrives. Three more break only away from the
+      # developer's own localhost: an id drawn with crypto.randomUUID throws on a plain-http page such as the desktop's
+      # LAN address (every page there falls to the error screen), the SHA-256 of an attachment drawn with crypto.subtle
+      # throws on that page too (no file or photo can be attached), and a phone pairing link that points at the
+      # desktop's own loopback address opens nothing on the phone and raises no error where it is built. The two
+      # directories are passed whole so a new test beside them runs without touching this list.
+      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -100,6 +101,7 @@ jobs:
             src/components/features/app-shell/__tests__/service-worker-registrar.test.tsx
             src/lib/utils/__tests__/uuid.contract.test.ts
             src/lib/utils/__tests__/uuid.test.ts
+            src/lib/utils/__tests__/fileUtils.test.ts
             src/hooks/globalEvents/__tests__/useGlobalEvents.transport.test.tsx
             src/lib/__tests__/mobileRemote.test.ts
             src/lib/utils/__tests__/urlUtils.test.ts

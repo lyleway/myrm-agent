@@ -81,11 +81,18 @@ class _ChatTurnMixin(_ChatServiceBase):
         await invalidate_chat_checkpoint(chat_id)
 
     @staticmethod
-    async def _sync_todos_for_active_branch(chat_id: str) -> None:
+    async def _branch_had_plan(chat_id: str) -> bool:
+        """Whether the active branch holds a plan before a history change; the todo sync after it needs the answer."""
+        from app.services.chat.chat_todo_sync import branch_has_plan
+
+        return await branch_has_plan(chat_id)
+
+    @staticmethod
+    async def _sync_todos_for_active_branch(chat_id: str, *, had_branch_plan: bool) -> None:
         """Align physical workspace todos.json with folded active branch state after mutations."""
         from app.services.chat.chat_todo_sync import sync_workspace_todos_for_active_branch
 
-        await sync_workspace_todos_for_active_branch(chat_id)
+        await sync_workspace_todos_for_active_branch(chat_id, had_branch_plan=had_branch_plan)
 
     @staticmethod
     async def _sync_usage_after_mutation(chat_id: str) -> None:
@@ -103,6 +110,7 @@ class _ChatTurnMixin(_ChatServiceBase):
 
     @staticmethod
     async def retry_last_turn(chat_id: str) -> RetryResult:
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork(write=True) as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
@@ -125,7 +133,7 @@ class _ChatTurnMixin(_ChatServiceBase):
         if result.success:
             await _ChatTurnMixin._invalidate_checkpoint_after_mutation(chat_id)
             await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         return result
 
     @staticmethod
@@ -135,6 +143,7 @@ class _ChatTurnMixin(_ChatServiceBase):
         Retry deletes later messages; regenerate preserves inactive sibling
         responses so users can switch between generated versions.
         """
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork(write=True) as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
@@ -145,12 +154,13 @@ class _ChatTurnMixin(_ChatServiceBase):
             query, group_id = await _ChatServiceBase._cr(uow).deactivate_last_assistant_siblings(chat_id, last_user)
             await _ChatTurnMixin._settle_compaction(uow, chat_id, since=last_user.created_at, rows_deleted=False)
         await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         return RegenerateResult(success=True, query=query, sibling_group_id=group_id)
 
     @staticmethod
     async def switch_sibling(chat_id: str, sibling_group_id: str, target_message_id: str) -> bool:
         """Switch the active sibling in a group. Returns True on success."""
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork(write=True) as uow:
             ok = await _ChatServiceBase._cr(uow).switch_active_sibling(sibling_group_id, target_message_id)
             if ok:
@@ -159,7 +169,7 @@ class _ChatTurnMixin(_ChatServiceBase):
                 await _ChatTurnMixin._settle_compaction(uow, chat_id, since=versions[0]["created_at"], rows_deleted=False)
         if ok:
             await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         return ok
 
     @staticmethod
@@ -170,6 +180,7 @@ class _ChatTurnMixin(_ChatServiceBase):
 
     @staticmethod
     async def undo_last_turn(chat_id: str) -> UndoResult:
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork(write=True) as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
@@ -193,7 +204,7 @@ class _ChatTurnMixin(_ChatServiceBase):
         if result.success and result.deleted_count > 0:
             await _ChatTurnMixin._invalidate_checkpoint_after_mutation(chat_id)
             await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         return result
 
     @staticmethod
@@ -203,6 +214,7 @@ class _ChatTurnMixin(_ChatServiceBase):
         Used by edit-resend: truncate old messages from the DB so agent
         context stays clean when the user edits and re-sends a message.
         """
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork(write=True) as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
@@ -222,7 +234,7 @@ class _ChatTurnMixin(_ChatServiceBase):
         if result.success and result.deleted_count > 0:
             await _ChatTurnMixin._invalidate_checkpoint_after_mutation(chat_id)
             await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+            await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         return result
 
     @staticmethod
@@ -242,50 +254,23 @@ class _ChatTurnMixin(_ChatServiceBase):
             async with hold_session_for_continuity(chat_id):
                 return await _ChatTurnMixin._rewind_held(chat_id, message_id, revert_files)
         except SessionBusyError:
-            return RewindResult(
-                success=False,
-                deleted_count=0,
-                composer_text="",
-                message_index=-1,
-                goal_paused=False,
-                error="SESSION_BUSY",
-            )
+            return RewindResult.refused("SESSION_BUSY")
 
     @staticmethod
     async def _rewind_held(chat_id: str, message_id: str, revert_files: bool) -> RewindResult:
         """The rewind itself, run while the chat's session is held."""
         from app.services.chat.session_continuity_service import pause_active_goal_for_rewind
 
+        had_plan = await _ChatTurnMixin._branch_had_plan(chat_id)
         async with UnitOfWork() as uow:
             chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_id, load_messages=False)
             if not chat:
-                return RewindResult(
-                    success=False,
-                    deleted_count=0,
-                    composer_text="",
-                    message_index=-1,
-                    goal_paused=False,
-                    error="CHAT_NOT_FOUND",
-                )
+                return RewindResult.refused("CHAT_NOT_FOUND")
             msg = await _ChatServiceBase._cr(uow).get_message_by_id(chat_id, message_id)
             if not msg:
-                return RewindResult(
-                    success=False,
-                    deleted_count=0,
-                    composer_text="",
-                    message_index=-1,
-                    goal_paused=False,
-                    error="MESSAGE_NOT_FOUND",
-                )
+                return RewindResult.refused("MESSAGE_NOT_FOUND")
             if msg.role != "user":
-                return RewindResult(
-                    success=False,
-                    deleted_count=0,
-                    composer_text="",
-                    message_index=-1,
-                    goal_paused=False,
-                    error="REWIND_USER_ONLY",
-                )
+                return RewindResult.refused("REWIND_USER_ONLY")
 
             # The id set is read first: every later step touches only the rows in it, so a row another writer adds after
             # this step (an IM reply, the note of a settled background task) is neither reverted nor deleted. Reading the
@@ -299,14 +284,7 @@ class _ChatTurnMixin(_ChatServiceBase):
             active_rewound_ids = [m.id for m in target_messages if m.id in rewound_ids]
 
         if not active_rewound_ids:
-            return RewindResult(
-                success=False,
-                deleted_count=0,
-                composer_text=composer_text,
-                message_index=message_index,
-                goal_paused=False,
-                error="NOTHING_TO_REWIND",
-            )
+            return RewindResult.refused("NOTHING_TO_REWIND", composer_text=composer_text, message_index=message_index)
 
         # Phase 1: Physical workspace revert (executed before DB message deletion)
         # Prevents split-brain data loss if file I/O fails.
@@ -340,18 +318,11 @@ class _ChatTurnMixin(_ChatServiceBase):
             await _ChatTurnMixin._settle_compaction(uow, chat_id, since=msg.created_at, rows_deleted=bool(deleted_ids))
 
         if not deleted_ids:
-            return RewindResult(
-                success=False,
-                deleted_count=0,
-                composer_text=composer_text,
-                message_index=message_index,
-                goal_paused=False,
-                error="NOTHING_TO_REWIND",
-            )
+            return RewindResult.refused("NOTHING_TO_REWIND", composer_text=composer_text, message_index=message_index)
 
         await _ChatTurnMixin._invalidate_checkpoint_after_mutation(chat_id)
         await _ChatTurnMixin._sync_usage_after_mutation(chat_id)
-        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id)
+        await _ChatTurnMixin._sync_todos_for_active_branch(chat_id, had_branch_plan=had_plan)
         goal_paused = await pause_active_goal_for_rewind(chat_id)
 
         if not revert_files:

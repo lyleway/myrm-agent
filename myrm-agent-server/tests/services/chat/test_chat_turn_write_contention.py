@@ -9,12 +9,10 @@ was. The tests run the real transaction policy on a file database; the plain in-
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import pytest
-import pytest_asyncio
 from sqlalchemy import select
 
 from app.database.dto import MessageDTO
@@ -23,7 +21,7 @@ from app.database.repositories.chat_repo import ChatRepository
 from app.database.repositories.uow import BoundChatRepository
 from app.services.chat.chat_helpers import RetryResult, RewindResult, UndoResult
 from app.services.chat.chat_service import ChatService
-from tests.support.policy_sqlite import BUSY_TIMEOUT_MS, PolicyDb, policy_database
+from tests.support.policy_sqlite import BUSY_TIMEOUT_MS, PolicyDb
 
 pytestmark = pytest.mark.usefixtures("rewind_collaborators")
 
@@ -33,14 +31,6 @@ FIRST_ROW_AT = datetime(2025, 1, 1, 12, 0, 0)
 OTHER_WRITER_GRACE_S = 0.3
 
 TurnResult = RewindResult | UndoResult | RetryResult
-
-
-@pytest_asyncio.fixture
-async def policy_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[PolicyDb]:
-    async with policy_database(tmp_path / "chat.db", monkeypatch) as db:
-        # ``UnitOfWork`` keeps its own reference to the session factory, so patching the connection module is not enough.
-        monkeypatch.setattr("app.database.repositories.uow.get_session_factory", lambda: db.factory)
-        yield db
 
 
 def _message(message_id: str, role: str, content: str, at_second: int) -> MessageDTO:

@@ -1,11 +1,15 @@
-"""Fixtures shared by the rewind tests of this directory."""
+"""Fixtures shared by the history-change tests of this directory (rewind, undo, retry and the plan sync after them)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import pytest_asyncio
+
+from tests.support.policy_sqlite import PolicyDb, policy_database
 
 
 @pytest.fixture
@@ -22,3 +26,12 @@ def rewind_collaborators() -> Iterator[None]:
         ),
     ):
         yield
+
+
+@pytest_asyncio.fixture
+async def policy_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[PolicyDb]:
+    """A file database running the production transaction policy, which ``ChatService`` reads and writes."""
+    async with policy_database(tmp_path / "chat.db", monkeypatch) as db:
+        # ``UnitOfWork`` keeps its own reference to the session factory, so patching the connection module is not enough.
+        monkeypatch.setattr("app.database.repositories.uow.get_session_factory", lambda: db.factory)
+        yield db

@@ -33,6 +33,10 @@ Legacy storage id remap 在前后端使用**同一算法**（与 [`providers.py`
 [`test_blocked_reason_contract.py`](../../myrm-agent-server/tests/services/kanban/test_blocked_reason_contract.py)
 要求它与服务端常量完全一致。服务端新增、改动阻塞原因句子，或这张表有改动，都要让该测试保持通过，并在前端补上对应文案
 （前端按这张表的 key 取文案，缺文案由前端测试拦下）。
+服务端自己编的任务结局通知（IM 渠道与 WebUI 聊天）也把这些句子说成任务的语言：
+`core/channel_bridge/blocked_reason_text.py` 把表里会进通知的十句（用量上限等待自动恢复、不发通知；批次暂停是标记，批次任务没有聊天目标）
+换成 `locales/*.ftl` 的 `blocked_reason_*` 译文，表里新增会进通知的句子而目录没有译文时，
+[`test_blocked_reason_text.py`](../../myrm-agent-server/tests/core/channel_bridge/test_blocked_reason_text.py) 失败。
 
 这张表只收服务端自己拥有的原因；`batchPause` 的原文 `batch_pause` 是服务端筛选冻结任务用的标记，值不能改，所以由前端译成可读文案。
 其余原因的集合是开放的——目标模式的暂停原因、预算耗尽（含轮数）、智能体自己写的原因——不在表里，界面原样显示。

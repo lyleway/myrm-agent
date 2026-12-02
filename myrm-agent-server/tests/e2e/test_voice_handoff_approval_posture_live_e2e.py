@@ -10,8 +10,8 @@ A task that stopped for approval goes on once the user does what its reason says
 moves the task back to ready. Its worker then runs under the policy as saved now, and the chat is told once more, that it
 finished.
 
-A session spoken in Chinese is answered in Chinese: the handoff notice, and the chat notice of the task that stopped, which the
-task's ``locale`` selects.
+A session spoken in Chinese is answered in Chinese: the handoff notice, and the chat notice of the task that stopped, headline and
+reason both, which the task's ``locale`` selects. The task row keeps the English sentence the kanban page matches.
 
 What is real and what stands in, and how a turn is driven, is in ``tests/support/voice_handoff_live.py``.
 
@@ -130,3 +130,6 @@ def test_blocked_voice_task_of_a_chinese_session_is_told_to_the_chat_in_chinese(
     content = str(turn.notice.get("content"))
     assert "后台任务已阻塞" in content, f"the notice is not in the language of the session: {turn.notice}"
     assert "Background task blocked" not in content, f"the notice is in English: {turn.notice}"
+    assert turn.task.get("blocked_reason") == APPROVAL_NEEDED_BLOCK_REASON, f"the block does not say why: {turn.task}"
+    assert "有操作需要审批" in content, f"the notice does not say why in the language of the session: {turn.notice}"
+    assert APPROVAL_NEEDED_BLOCK_REASON not in content, f"the reason in the notice is in English: {turn.notice}"

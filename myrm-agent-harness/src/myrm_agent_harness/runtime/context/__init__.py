@@ -43,7 +43,7 @@ from myrm_agent_harness.runtime.context.transparent_reader import (
     read_context_file_sync,
 )
 from myrm_agent_harness.runtime.context.tree_state import (
-    TOOL_DETAILS_KEY,
+    PLAN_SLOT_KEY,
     fold_branch_todo_state,
 )
 
@@ -69,7 +69,7 @@ __all__ = [
     "SandboxPathRemapper",
     "ToolOutputCompactor",
     "ClaudeTranscriptParser",
-    "TOOL_DETAILS_KEY",
+    "PLAN_SLOT_KEY",
     "fold_branch_todo_state",
     "CompactionBudgetSettings",
     "ProviderUsageAnchor",

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { KanbanTask, TaskStatus } from '@/services/kanban';
 import blockedReasons from '@shared/config/kanban_blocked_reasons.json';
@@ -319,5 +319,46 @@ describe('KanbanTaskCard details toggle', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'taskDetails', expanded: true })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'taskDetails', expanded: true }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'taskDetails', expanded: false })).toBeTruthy());
+  });
+});
+
+describe('KanbanTaskCard times the server sends as UTC without an offset', () => {
+  beforeEach(() => {
+    // 09:30 UTC is 17:30 here, so reading the same digits as local time puts a time eight hours off.
+    vi.stubEnv('TZ', 'Asia/Shanghai');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T09:30:00Z'));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('ages a task from the instant it was created', () => {
+    render(
+      <KanbanTaskCard
+        task={makeTask({ created_at: '2026-11-30T09:29:30' })}
+        allTasks={[]}
+        onMove={noop}
+        onDelete={noop}
+        onRefresh={noop}
+      />,
+    );
+    expect(screen.getByText('justNow')).toBeTruthy();
+  });
+
+  it('counts down to the instant a scheduled task resumes', () => {
+    render(
+      <KanbanTaskCard
+        task={makeTask({ status: 'blocked', block_kind: 'scheduled', scheduled_until: '2026-11-30T11:00:00' })}
+        allTasks={[]}
+        onMove={noop}
+        onDelete={noop}
+        onRefresh={noop}
+      />,
+    );
+    expect(screen.getByText('1h 30m')).toBeTruthy();
   });
 });

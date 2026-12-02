@@ -35,7 +35,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_EN = """Manage scheduled tasks, recurring automatio
 
 ## Actions:
 - add: Create a task. Fill (prompt OR command OR blueprint) + ONE schedule parameter.
-- list: Show all tasks. Use name_filter for fuzzy search (e.g. name_filter="backup").
+- list: Show the newest 100 tasks (the reply says when older ones are left out). Use name_filter for fuzzy search (e.g. name_filter="backup").
 - update: Modify an existing task. Requires job_id.
 - remove: Permanently delete a task. Requires job_id.
 - run: Run a task once now as a test. Its schedule, run count and one-time status stay unchanged. Requires job_id.
@@ -96,7 +96,7 @@ CRON_MANAGE_TOOL_DESCRIPTION_ZH = """管理定时任务、周期性自动化与�
 
 ## 操作指令（Actions）：
 - add：创建新任务。需提供（prompt 或 command 或 blueprint）+ 恰好一个调度参数。
-- list：列出所有任务。支持使用 name_filter 进行名称模糊搜索（如 name_filter="备份"）。
+- list：列出最新 100 个任务（有更早的任务时，返回中会说明）。支持使用 name_filter 进行名称模糊搜索（如 name_filter="备份"）。
 - update：修改任务配置。必须提供 job_id。
 - remove：彻底删除任务。必须提供 job_id。
 - run：立即试跑一次任务；不改变其调度、运行次数与一次性任务的状态。必须提供 job_id。

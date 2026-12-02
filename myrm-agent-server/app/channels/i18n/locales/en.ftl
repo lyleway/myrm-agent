@@ -160,6 +160,16 @@ background_pending_review =
 background_rejected =
     ↩️ Background task was rejected for rework: "{ $title }"
     { $result }
+blocked_reason_parent_merge_failed = Merging a dependency's changes failed; resolve it, then continue
+blocked_reason_workdir_too_broad = The task's working folder is too broad to work in; choose a more specific folder, then continue
+blocked_reason_approval_needed = An action needs approval, but tasks run unattended; allow it in the security policy, then continue
+blocked_reason_person_approval_needed = This step can only be approved by you, but tasks run unattended; do it yourself, then continue
+blocked_reason_takeover_needed = The browser needs a person (a login or a captcha), but tasks run unattended; do that step yourself, then continue
+blocked_reason_external_agent_unanswered = The external agent asked for permission and nobody answered in time; run the task again when you can answer
+blocked_reason_external_agent_sign_in_needed = The external agent needs you to sign in, but tasks run unattended; sign in from its settings, then continue
+blocked_reason_external_agent_unavailable = The external agent isn't available here; check its settings, then continue
+blocked_reason_external_agent_denied = The security policy doesn't let tasks use this external agent; allow it in the security policy, then continue
+blocked_reason_external_agent_repos_not_opened = The external agent can't open this task's other repositories; choose another agent, then continue
 bash_bg_finish_title = Background task finished
 bash_bg_finish_success =
     Background task completed (pid={ $pid }).
