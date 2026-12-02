@@ -204,7 +204,8 @@ async def _execute_set_reminder(req: RealtimeToolExecRequest) -> RealtimeToolExe
             parsed = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
                 parsed = parsed.replace(tzinfo=timezone.utc)
-            run_at = parsed
+            # The confirmation below labels the clock reading "UTC", so an offset-bearing time is converted first.
+            run_at = parsed.astimezone(timezone.utc)
         except (ValueError, TypeError):
             pass
 
