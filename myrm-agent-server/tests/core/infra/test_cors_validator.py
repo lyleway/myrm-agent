@@ -7,11 +7,11 @@ import pytest
 from app.core.infra.cors_validator import (
     ALLOWED_SCHEMES,
     CORS_ORIGINS_DEFAULT,
-    DESKTOP_FRONTEND_PORT_ENV,
     CORSConfigError,
     parse_and_validate_cors_origins,
     resolve_cors_origins,
 )
+from app.core.infra.frontend_port import DESKTOP_FRONTEND_PORT_ENV
 
 
 class TestParseAndValidateCorsOrigins:
