@@ -38,7 +38,6 @@ from myrm_agent_harness.runtime.context.tree_state import PLAN_SLOT_KEY
 
 from app.database.dto import MessageDTO
 from app.services.agent.adaptive_wakeup.chat_busy import set_chat_busy_probe
-from app.services.agent.gateway import AgentGateway
 from app.services.agent.turn_lease import hold_chat
 from app.services.chat.chat_service import ChatService
 from app.services.chat.chat_todo_sync import sync_workspace_todos_for_active_branch
@@ -46,7 +45,7 @@ from tests.support.branch_plan import assistant_message, message_row, saved_extr
 from tests.support.plan_turn import FINISHED, PlanTurnModel, run_turn, write_plan_call
 from tests.support.policy_sqlite import PolicyDb
 
-pytestmark = pytest.mark.usefixtures("rewind_collaborators")
+pytestmark = pytest.mark.usefixtures("rewind_collaborators", "private_gateway", "no_im_turn")
 
 CHAT_ID = "chat-history-change-during-turn"
 FIRST_ROW_AT = datetime(2025, 1, 1, 12, 0, 0)
@@ -101,34 +100,6 @@ class ImTurnRunning:
 
     def is_busy(self, chat_id: str) -> bool:
         return chat_id == CHAT_ID
-
-
-@pytest.fixture(autouse=True)
-def _gateway() -> Iterator[None]:
-    """A private gateway standing in for the process-wide one, so no reservation leaks between tests."""
-    with patch("app.services.agent.turn_lease.lease.get_agent_gateway", return_value=AgentGateway()):
-        yield
-
-
-@pytest.fixture(autouse=True)
-def _no_im_turn() -> Iterator[None]:
-    """The busy probe is process-wide state: start every test without one and leave none behind."""
-    set_chat_busy_probe(None)
-    yield
-    set_chat_busy_probe(None)
-
-
-@pytest.fixture
-def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The directory the chat's runs work in; the realign finds it through the chat's project or workspace."""
-    root = tmp_path / "workspace"
-    root.mkdir()
-
-    async def _the_chat_runs_here(chat_id: str) -> str:
-        return str(root)
-
-    monkeypatch.setattr("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", _the_chat_runs_here)
-    return root
 
 
 def _history(second_answer_extra_data: dict[str, object] | None, *, siblings: bool = False) -> list[MessageDTO]:
