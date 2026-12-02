@@ -86,6 +86,7 @@ from myrm_agent_harness.runtime.paths.compression import (
     should_compress,
 )
 from myrm_agent_harness.runtime.paths.execution_paths import (
+    DEFAULT_SESSION_KEY,
     ensure_context_dir_exists,
     get_snapshot_path,
     get_workspace_relative_path,
@@ -176,7 +177,7 @@ def create_context_snapshot_callback(
         chat_id: str | None,
         user_id: str | None,
     ) -> str:
-        session_id = chat_id or "default"
+        session_id = chat_id or DEFAULT_SESSION_KEY
 
         header: dict[str, object] = {
             "_meta": True,

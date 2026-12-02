@@ -7,6 +7,10 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.background_worker.registry import (
+    get_idle_task_registry,
+    reset_idle_task_registry_for_tests,
+)
 from myrm_agent_harness.runtime.context.cleanup_ops import remove_session_context
 from myrm_agent_harness.runtime.context.file_access_tracker import get_file_access_tracker, reset_tracker
 from myrm_agent_harness.runtime.paths.execution_paths import PERSISTENT_ROOT_ENV
@@ -100,12 +104,80 @@ async def test_without_a_context_root_nothing_is_created(tmp_path: Path, monkeyp
 
 
 async def test_an_empty_session_id_removes_nothing(context_root: Path) -> None:
-    """An empty id is sanitised to the shared ``default`` session, which no chat owns."""
+    """An empty id would be addressed as the shared ``default`` directory."""
     shared = _write_session_context(context_root, "default")
 
     await remove_session_context("")
 
     assert (shared / "branches.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("session_id", "directory"),
+    [
+        ("system", "system"),
+        ("System", "system"),
+        ("_system", "system"),
+        ("system_", "system"),
+        ("default", "default"),
+        ("_", "default"),
+        ("a:b", "a_b"),
+        ("x" * 70, "x" * 64),
+    ],
+)
+async def test_an_id_whose_directory_others_reach_too_keeps_it(
+    context_root: Path, session_id: str, directory: str
+) -> None:
+    """The directory name is a lossy key of the id: ``system`` holds host state, ``default`` serves every id without a
+    key, and ``a:b`` or an over-long id reaches the directory of ``a_b`` or of its first 64 characters."""
+    shared = context_root / directory
+    shared.mkdir()
+    (shared / "keep.txt").write_text("keep", encoding="utf-8")
+
+    await remove_session_context(session_id)
+
+    assert (shared / "keep.txt").is_file()
+
+
+async def test_a_chat_named_system_cannot_take_the_idle_task_registry_with_it(
+    context_root: Path, tmp_path: Path
+) -> None:
+    """The registry keeps its database in ``<root>/.context/system``; with the directory gone every enqueue fails."""
+    reset_idle_task_registry_for_tests()
+    try:
+        registry = get_idle_task_registry(str(tmp_path))
+        await registry.enqueue("some-chat", "any_task", {})
+
+        await remove_session_context("system")
+
+        await registry.enqueue("another-chat", "any_task", {})
+        assert await registry.has_pending("some-chat")
+    finally:
+        reset_idle_task_registry_for_tests()
+
+
+async def test_the_records_of_a_shared_directory_stay_with_it(context_root: Path) -> None:
+    """Every id that falls back to ``default`` writes records under that key, so one chat's deletion keeps them."""
+    (context_root / "default").mkdir()
+    await _record_access(context_root, "default")
+
+    await remove_session_context("default")
+
+    assert await _tracked_sessions() == 1
+
+
+async def test_an_id_whose_key_differs_loses_its_own_records_and_keeps_the_directory(context_root: Path) -> None:
+    """A record is keyed by the exact id, so only ``a:b``'s go; the directory is the one ``a_b`` writes into."""
+    (context_root / "a_b").mkdir()
+    await _record_access(context_root, "a:b")
+    await _record_access(context_root, "a_b")
+
+    await remove_session_context("a:b")
+
+    tracker = await get_file_access_tracker()
+    assert await tracker.get_session_files("a:b") == []
+    assert len(await tracker.get_session_files("a_b")) == 1
+    assert (context_root / "a_b").is_dir()
 
 
 async def test_a_traversal_id_cannot_reach_outside_the_context_root(context_root: Path, tmp_path: Path) -> None:

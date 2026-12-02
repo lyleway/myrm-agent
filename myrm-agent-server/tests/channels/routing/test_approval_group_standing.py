@@ -3,9 +3,9 @@
 An always-answer (``/approve-always``, ``aa``, a reaction of ♾️ or ⭐, an ``aa`` in a batch) saves a standing approval
 under the answering member's account, which every later request of that account then rides, in this group and outside
 it. A group is a mixed-trust surface (other members' messages reach the agent as context), so only a direct chat may
-save one; a group member's always-answer is taken as an allow-once answer, and the card says so. Runs the real
-``AgentRouter`` dispatch; the session gate only records what it is asked to run, so ``submit`` shows the decision a run
-resumes with.
+save one; a group member's always-answer is taken as an allow-once answer, and the chat says so: on the approval card,
+or as a reply when the channel has no card it can edit. Runs the real ``AgentRouter`` dispatch; the session gate only
+records what it is asked to run, so ``submit`` shows the decision a run resumes with.
 """
 
 from __future__ import annotations
@@ -16,11 +16,14 @@ import pytest
 
 from app.channels.i18n import get_text
 from app.channels.routing.router import AgentRouter
+from app.channels.types import InboundMessage
 from tests.support.pending_approvals import (
+    CARD_ID,
     answer_from,
     reaction_from,
     route_answer,
     router_waiting_on,
+    said_by,
 )
 
 _ROUTER_LOGGER = "app.channels.routing.router"
@@ -38,6 +41,13 @@ def _decisions(router: AgentRouter) -> list[dict[str, object]]:
     resume_value = router._gate.submit.call_args.args[0].resume_value
     assert resume_value is not None
     return resume_value["decisions"]
+
+
+def _always_answer(kind: str) -> InboundMessage:
+    """A member of the group asking for a standing approval the way ``kind`` says: typed, in a batch or as a reaction."""
+    if kind == "reaction":
+        return reaction_from("alice", _ALWAYS_REACTIONS[0])
+    return answer_from("alice", "/batch a,aa,d" if kind == "batch" else "aa")
 
 
 @pytest.mark.asyncio
@@ -163,6 +173,47 @@ async def test_a_once_or_deny_answer_in_a_group_gets_no_note(text: str) -> None:
     await route_answer(router, answer)
 
     assert get_text(answer, "approval_always_group_note") not in bus.edit_channel_message.call_args.args[3]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["typed", "batch", "reaction"])
+@pytest.mark.parametrize(
+    ("card_message_id", "edit_applied", "replied"),
+    [
+        pytest.param("", False, True, id="no-card-id"),
+        pytest.param(CARD_ID, False, True, id="edit-refused"),
+        pytest.param(CARD_ID, True, False, id="card-carries-it"),
+    ],
+)
+async def test_the_note_is_a_reply_only_when_the_card_cannot_carry_it(
+    kind: str, card_message_id: str, edit_applied: bool, replied: bool
+) -> None:
+    router, bus = router_waiting_on(group=True, card_message_id=card_message_id)
+    bus.edit_channel_message.return_value = edit_applied
+    answer = _always_answer(kind)
+
+    await route_answer(router, answer)
+
+    assert all("extensions" not in d for d in _decisions(router))
+    sent = [(call.args[0].content, call.args[0].reply_to_id) for call in bus.publish_outbound.call_args_list]
+    assert sent == ([(get_text(answer, "approval_always_group_note"), answer.message_id)] if replied else [])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("group", "text"),
+    [
+        pytest.param(True, "/approve", id="group-once"),
+        pytest.param(True, "/deny", id="group-deny"),
+        pytest.param(False, "aa", id="direct-always"),
+    ],
+)
+async def test_an_answer_that_downgrades_nothing_sends_no_note_even_without_a_card(group: bool, text: str) -> None:
+    router, bus = router_waiting_on(group=group, card_message_id="")
+
+    await route_answer(router, answer_from("alice", text, group=group))
+
+    assert said_by(bus) == []
 
 
 @pytest.mark.asyncio

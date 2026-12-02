@@ -460,8 +460,8 @@ class MockAcpAgent:
 
 async def main() -> None:
     agent = MockAcpAgent()
-    # The SDK looks each route's handler up by name and answers a method the agent has no member for with the route's
-    # default (optional routes) or method-not-found, so the mock holds only the members the tests drive.
+    # The mock implements only part of ``acp.Agent``, which a type checker rejects without the cast; the SDK finds each
+    # route's handler by name and answers a request for a member the agent lacks with method-not-found.
     await acp.run_agent(cast(acp.Agent, agent))
 
 
