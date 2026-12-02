@@ -105,7 +105,9 @@ export function ToolContextCostMeter({
                     <span aria-hidden className={cn('size-2 rounded-full shrink-0', shadeOf(rank))} />
                     <span className="truncate text-foreground">{row.label}</span>
                   </span>
-                  <span className="font-mono text-muted-foreground shrink-0">{t('tokens', { tokens: row.tokens })}</span>
+                  <span className="font-mono text-muted-foreground shrink-0">
+                    {t('tokens', { tokens: row.tokens })}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -143,7 +145,9 @@ export function ToolContextCostMeter({
         <div className="mt-2 p-2 rounded-lg bg-primary/10 border border-primary/20 flex items-start gap-2">
           <Info size={16} className="text-primary mt-0.5 shrink-0" />
           <div className="flex-1">
-            <p className="text-xs text-foreground font-medium">{t('staleSkillsNotice', { count: staleCoreSkillCount })}</p>
+            <p className="text-xs text-foreground font-medium">
+              {t('staleSkillsNotice', { count: staleCoreSkillCount })}
+            </p>
             <button
               type="button"
               disabled={isSmartPruning}
