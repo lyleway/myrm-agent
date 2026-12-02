@@ -4,7 +4,7 @@
 [OUTPUT]
 - MentionContext: per-turn accumulation state shared by the pipeline and every reference handler
   (resolved workspace, agent id, whether the agent can fetch web pages, emitted fragments, bytes consumed so far,
-  warnings)
+  warnings, ids of the stored files whose content the block could not carry)
 
 [POS]
 The mutable state of one @-mention expansion. Handlers append fragments, add their byte cost and judge it
@@ -27,3 +27,5 @@ class MentionContext:
     parts: list[str] = field(default_factory=list)
     total_bytes: int = 0
     warnings: list[ContextReferenceWarning] = field(default_factory=list)
+    # A stored file has no path the model could read until it is copied into the workspace; the enrichment stage copies these.
+    unread_stored_file_ids: list[str] = field(default_factory=list)

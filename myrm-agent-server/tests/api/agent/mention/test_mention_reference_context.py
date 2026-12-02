@@ -176,7 +176,11 @@ async def test_context_rejects_a_workspace_file_outside_the_workspace(monkeypatc
 
 @pytest.mark.asyncio
 async def test_context_resolves_stored_upload_references(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(mention_stored_file, "_stored_file_part", AsyncMock(return_value=("<part>stored</part>", 7)))
+    monkeypatch.setattr(
+        mention_stored_file,
+        "_stored_file_part",
+        AsyncMock(return_value=mention_stored_file.StoredFileFragment("<part>stored</part>", 7)),
+    )
 
     part, _warnings, _tokens = await mention._build_mention_reference_context(
         _context_refs(MentionReferenceRequest(type="uploaded_file", file_id="f1", label="scan.pdf")), str(tmp_path)

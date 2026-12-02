@@ -8,8 +8,9 @@
 
 [OUTPUT]
 - Pins that the stage announces @-mentioned agents in a copy of the query, reports the references it skipped, tells an
-  @url reference whether the turn's agent can fetch it, parks an oversized query and keeps the turn alive when a step
-  that may fail (upload sync, agent lookup, sweep) does
+  @url reference whether the turn's agent can fetch it, puts a stored file its block could not carry into the workspace
+  and lists it, parks an oversized query and keeps the turn alive when a step that may fail (upload sync, agent lookup,
+  sweep) does
 
 [POS]
 `enrich_query` is the one place where server-side blocks reach the model as part of the user message. A failing step
@@ -170,6 +171,105 @@ class TestUrlReferences:
         assert isinstance(enriched.query, str)
         assert "https://example.com/a was not read" in enriched.query
         assert "Read it with web_fetch_tool" not in enriched.query
+
+
+class TestStoredReferences:
+    """A stored file reaches the model inline or through the workspace: a tool cannot read it from storage."""
+
+    @staticmethod
+    def _storage(files: dict[str, tuple[str, bytes]]) -> SimpleNamespace:
+        metas = {
+            file_id: SimpleNamespace(
+                id=file_id,
+                filename=name,
+                size=len(content),
+                content_type="text/plain",
+                storage_path=f"uploads/{file_id}/{name}",
+            )
+            for file_id, (name, content) in files.items()
+        }
+        contents = {meta.storage_path: files[file_id][1] for file_id, meta in metas.items()}
+        return SimpleNamespace(
+            get_file_by_id=AsyncMock(side_effect=metas.get),
+            get_file=AsyncMock(side_effect=metas.get),
+            get_file_content_by_path=AsyncMock(side_effect=contents.get),
+        )
+
+    @staticmethod
+    def _references(*file_ids: str) -> list[MentionReferenceRequest]:
+        return [MentionReferenceRequest(type="uploaded_file", file_id=file_id, label=f"{file_id}.txt") for file_id in file_ids]
+
+    async def test_a_file_over_the_per_file_limit_is_copied_into_the_workspace_and_listed(self, tmp_path: Path) -> None:
+        content = b"line\n" * 30_000
+        storage = self._storage({"big": ("big.txt", content)})
+        request = _request(query="what is in it", mention_references=self._references("big"))
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert "Content too large to inline" in enriched.query
+        assert '<file name="big.txt" workspace_path="_uploaded/big.txt"/>' in enriched.query
+        assert (tmp_path / "_uploaded" / "big.txt").read_bytes() == content
+
+    async def test_a_small_file_the_total_budget_has_no_room_for_is_copied_and_listed(self, tmp_path: Path) -> None:
+        full = {f"part{index}": (f"part{index}.txt", b"a" * 100 * 1024) for index in range(5)}
+        storage = self._storage({**full, "late": ("late.txt", b"late file")})
+        request = _request(query="what is in them", mention_references=self._references(*full, "late"))
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert '<file name="late.txt" workspace_path="_uploaded/late.txt"/>' in enriched.query
+        assert [path.name for path in (tmp_path / "_uploaded").iterdir()] == ["late.txt"]
+
+    async def test_a_file_that_fits_stays_inline_and_is_not_copied(self, tmp_path: Path) -> None:
+        storage = self._storage({"small": ("small.txt", b"inline body")})
+        request = _request(query="what is in it", mention_references=self._references("small"))
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert "inline body" in enriched.query
+        assert "uploaded_files_in_workspace" not in enriched.query
+        assert not (tmp_path / "_uploaded").exists()
+
+    async def test_a_file_both_attached_and_referenced_is_copied_once(self, tmp_path: Path) -> None:
+        content = b"line\n" * 30_000
+        storage = self._storage({"big": ("big.txt", content)})
+        request = _request(query="what is in it", mention_references=self._references("big"), uploaded_file_ids=["big", "big"])
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert enriched.query.count("workspace_path=") == 1
+        assert [path.name for path in (tmp_path / "_uploaded").iterdir()] == ["big.txt"]
+
+    async def test_an_attachment_and_a_reference_the_block_could_not_carry_are_both_listed(self, tmp_path: Path) -> None:
+        storage = self._storage({"big": ("big.txt", b"line\n" * 30_000), "sheet": ("sheet.csv", b"c" * 150 * 1024)})
+        request = _request(query="compare", mention_references=self._references("big"), uploaded_file_ids=["sheet"])
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert enriched.query.index('workspace_path="_uploaded/big.txt"') < enriched.query.index(
+            'workspace_path="_uploaded/sheet.csv"'
+        )
+
+    async def test_references_without_a_workspace_copy_nothing(self) -> None:
+        storage = self._storage({"big": ("big.txt", b"line\n" * 30_000)})
+        request = _request(query="what is in it", mention_references=self._references("big"))
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(), None)
+
+        assert enriched.query == "what is in it"
+        assert enriched.mention_warnings == [ContextReferenceWarning("workspace_unavailable")]
+        storage.get_file.assert_not_called()
 
 
 class TestParkedQuery:

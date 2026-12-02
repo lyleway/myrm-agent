@@ -11,7 +11,7 @@
 | `folder.py` | 核心 | `@folder:`：工作区受限路径 + 200 条上限的目录树 | ✅ |
 | `url.py` | 核心 | `@url:`：不抓取页面，片段给出网址并指向 `web_fetch_tool`（用户的网络黑名单、`net_fetch` 能力、页面文本的不可信数据边界与污点追踪都在该工具里，消息构建时读页面就绕过了它们）；智能体没有该工具时给明确的未读错误片段，缺网址报 `missing url` | ✅ |
 | `workspace_file.py` | 核心 | `@file`：路径越界/敏感文件拒绝、行区间读取、Office 文档解析、内联预算 | ✅ |
-| `stored_file.py` | 核心 | 上传/生成文件：从 `files_service` 读内容，PDF/Office 解析，二进制与超限降级 | ✅ |
+| `stored_file.py` | 核心 | 上传/生成文件：从 `files_service` 读内容，PDF/Office 解析，二进制与超限降级；`StoredFileFragment` 带上片段、字节数与「正文不在片段里、只有工作区副本能让模型读到」的标记，处理器据此把文件 id 记进 `MentionContext`（读不到的文件、缺 id 与已内联的文件不记） | ✅ |
 | `codebase.py` | 核心 | `@codebase`：有上限的 `os.walk` 统计（无索引），引导 Agent 用 grep/glob 工具 | ✅ |
 | `wiki.py` | 核心 | `@wiki:` 概念页与原始文件：经 `WikiStructure` 读取，缺失/超限给明确片段 | ✅ |
 | `prior_chat.py` | 核心 | `@chat:`：召回索引的 summary + snippet；无痕网页会话拒绝、索引缺失时重建一次 | ✅ |
