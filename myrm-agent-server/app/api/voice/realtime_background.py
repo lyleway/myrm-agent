@@ -6,6 +6,7 @@ to ChannelBackgroundTaskHandler, reminder tools (set/cancel/list) to CronManager
 
 [INPUT]
 - app.core.channel_bridge.setup::get_background_task_handler (POS: Channel gateway lifecycle)
+- app.core.channel_bridge.locale_provider::resolve_user_locale (POS: the user's app language, for tasks with no session language)
 - app.core.channel_bridge.persistent_background (POS: metadata SSOT)
 - app.core.cron.adapters.setup::get_cron_manager (POS: CronManager SSOT)
 
@@ -128,6 +129,7 @@ async def _execute_steer_background_task(req: RealtimeToolExecRequest) -> Realti
 async def _execute_run_background_task(req: RealtimeToolExecRequest) -> RealtimeToolExecResponse:
     """Non-blocking accept: spawn Kanban work and return immediately."""
     from app.channels.types import InboundMessage
+    from app.core.channel_bridge.locale_provider import resolve_user_locale
     from app.core.channel_bridge.persistent_background import BACKGROUND_SOURCE_VOICE
 
     task_text = str(req.arguments.get("task", "")).strip()
@@ -152,6 +154,8 @@ async def _execute_run_background_task(req: RealtimeToolExecRequest) -> Realtime
         chat_id=chat_id,
         content=task_text,
         user_id="local-user",
+        # This entrance carries no session language: the task's chat notices follow the language the user chose for the app.
+        metadata={"locale": await resolve_user_locale()},
     )
 
     try:
