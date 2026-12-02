@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/services/kanban::TaskStatus, TaskPriority (POS: 看板 API 类型定义)
+ * - @/lib/utils/timeUtils::parseServerTimestamp (POS: 服务端不带偏移的时间按 UTC 读)
  *
  * [OUTPUT]
  * - STATUS_COLUMNS: 看板列顺序
@@ -15,6 +16,7 @@
  * 看板组件共用的状态、优先级、事件样式常量和时间格式化；只放常量与无状态函数。
  */
 import type { TaskStatus, TaskPriority } from '@/services/kanban';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 
 export const NEXT_STATUSES: Partial<Record<TaskStatus, TaskStatus[]>> = {
   triage: ['archived'],
@@ -141,12 +143,12 @@ export function formatDuration(seconds: number | null | undefined): string {
 }
 
 export function formatTime(iso: string): string {
-  const d = new Date(iso);
+  const d = parseServerTimestamp(iso);
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function formatDate(iso: string): string {
-  const d = new Date(iso);
+  const d = parseServerTimestamp(iso);
   return d.toLocaleString([], {
     month: 'short',
     day: 'numeric',

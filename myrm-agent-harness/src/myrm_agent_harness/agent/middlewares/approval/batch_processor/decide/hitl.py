@@ -107,7 +107,8 @@ def settle_runtime_domain(ctx: BatchContext, verdicts: Verdicts, call: CallState
 async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: CallState) -> bool:
     """Let auto mode's security reviewer judge an ASK; True when it approved the call or refused it.
 
-    An uncertain verdict leaves the ASK in place and marks it high risk. A payment, a socially irreversible call and a
+    An uncertain verdict, and a reviewer that gave none, leave the ASK in place and mark it high risk. A call the
+    taint stage already put to the reviewer is not put to it again. A payment, a socially irreversible call and a
     write only a person may answer are never put to the reviewer: it reads what the model says about the call, and
     for these a person alone answers. While a denial threshold is breached, auto mode is suspended: the ASK is not
     reviewed and goes to a person marked high risk.
@@ -117,6 +118,7 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
         ctx.auto_mode_enabled
         and _batch_review._security_reviewer is not None
         and is_threshold_breached(ctx.session_key) == ThresholdBreach.NONE
+        and not call.reviewed
         and not is_irreversible_social_action(tool_name, tool_input)
         and not call.spends
         and not is_human_only(call.reason)
@@ -139,39 +141,39 @@ async def review_before_asking(ctx: BatchContext, verdicts: Verdicts, call: Call
                 recent_tool_calls=ctx.recent_tool_calls,
                 model_id=ctx.config.auto_review_model,
                 trusted_domains=ctx.config.network_allowlist,
+                timeout_seconds=ctx.config.auto_review_timeout_seconds,
             )
-            if review_result is not None:
-                if review_result.decision == ReviewDecision.ALLOW:
-                    logger.info(
-                        "[LLM_REVIEW] Auto-allowed %s: %s",
-                        tool_name,
-                        review_result.reason,
-                    )
-                    record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
-                    verdicts.approve(call)
-                    record_approval(ctx.session_key)
-                    return True
-                if review_result.decision == ReviewDecision.DENY:
-                    logger.warning(
-                        "[LLM_REVIEW] Denied %s: %s",
-                        tool_name,
-                        review_result.reason,
-                    )
-                    record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
-                    if ctx.is_interactive:
-                        extra_ctx = call.context()
-                        extra_ctx["smart_denied"] = True
-                        extra_ctx["reviewer_reason"] = review_result.reason
-                        call.reason = f"AI Security Reviewer recommends denial: {review_result.reason}"
-                        verdicts.hold(call, call.reason)
-                    else:
-                        hint = record_denial(tool_name, ctx.session_key)
-                        denial_reason = f"Denied by security review: {review_result.reason}"
-                        verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
-                    return True
-                record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason)
-                call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
-                call.context()["high_risk"] = True
+            if review_result.decision == ReviewDecision.ALLOW:
+                logger.info(
+                    "[LLM_REVIEW] Auto-allowed %s: %s",
+                    tool_name,
+                    review_result.reason,
+                )
+                record_decision(tool_name, "LLM_REVIEW_ALLOW", review_result.reason)
+                verdicts.approve(call)
+                record_approval(ctx.session_key)
+                return True
+            if review_result.decision == ReviewDecision.DENY:
+                logger.warning(
+                    "[LLM_REVIEW] Denied %s: %s",
+                    tool_name,
+                    review_result.reason,
+                )
+                record_decision(tool_name, "LLM_REVIEW_DENY", review_result.reason)
+                if ctx.is_interactive:
+                    extra_ctx = call.context()
+                    extra_ctx["smart_denied"] = True
+                    extra_ctx["reviewer_reason"] = review_result.reason
+                    call.reason = f"AI Security Reviewer recommends denial: {review_result.reason}"
+                    verdicts.hold(call, call.reason)
+                else:
+                    hint = record_denial(tool_name, ctx.session_key)
+                    denial_reason = f"Denied by security review: {review_result.reason}"
+                    verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
+                return True
+            record_decision(tool_name, "LLM_REVIEW_UNCERTAIN", review_result.reason)
+            call.reason = f"{call.reason}\n\nAI Security Reviewer: {review_result.reason}"
+            call.context()["high_risk"] = True
 
     elif ctx.auto_mode_enabled and is_threshold_breached(ctx.session_key) != ThresholdBreach.NONE:
         breach = is_threshold_breached(ctx.session_key)

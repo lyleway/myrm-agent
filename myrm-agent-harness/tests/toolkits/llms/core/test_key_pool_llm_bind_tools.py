@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from langchain_core.runnables import RunnableBinding
@@ -27,6 +28,12 @@ _KEYS = ("k1", "k2")
 def probe(query: str) -> str:
     """Echo the query."""
     return query
+
+
+class _RateLimitError(Exception):
+    """The provider's HTTP 429, carrying the status the key pool rotates on."""
+
+    status_code = 429
 
 
 class _ProviderDouble(LLMTransport):
@@ -48,9 +55,7 @@ class _ProviderDouble(LLMTransport):
             }
         )
         if key in self._rate_limited:
-            error = Exception("Rate limit exceeded")
-            error.status_code = 429  # type: ignore[attr-defined]
-            raise error
+            raise _RateLimitError("Rate limit exceeded")
         if params.get("stream"):
             return self._stream()
         return {
@@ -92,6 +97,16 @@ class TestKeyPoolLLMBindTools:
         assert bound.bound is llm
         assert [spec["function"]["name"] for spec in bound.kwargs["tools"]] == ["probe"]
         assert bound.kwargs["tool_choice"] == "required"
+
+    def test_bind_tools_rejects_a_primary_that_does_not_return_a_binding(self) -> None:
+        # No real chat model misbehaves this way, so a double is the only way to reach the guard.
+        primary = MagicMock()
+        primary.model = _MODEL
+        primary.bind_tools.return_value = object()
+        llm = KeyPoolLLM(instances={"k1": primary}, pool=CredentialPool(["k1"]))
+
+        with pytest.raises(TypeError, match="RunnableBinding"):
+            llm.bind_tools([probe])
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("streaming", [False, True], ids=["invoke", "stream"])

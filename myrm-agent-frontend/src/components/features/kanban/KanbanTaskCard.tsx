@@ -3,6 +3,7 @@
  * - @/services/kanban (POS: 任务类型与完成意图判定)
  * - @/lib/kanban/kanbanDecisionFrame::deriveTaskDecisionFrame (POS: 责任方与推荐动作推导)
  * - @/lib/kanban/kanbanBlockedReason::blockedReasonText (POS: 阻塞原因的界面语言文案)
+ * - @/lib/utils/timeUtils::parseServerTimestamp (POS: 任务年龄与自动解除倒计时按 UTC 读服务端时间)
  * - ./kanban-styles (POS: 优先级、状态点、诊断严重度样式与耗时格式化)
  * - ./useKanbanTaskCardDetails、./KanbanTaskCardDetails (POS: 展开详情的数据层与面板)
  * - ./KanbanTaskCardActions、./KanbanSpecifyDialog、./KanbanDecomposeDialog (POS: 卡片菜单与两个任务对话框)
@@ -36,6 +37,7 @@ import {
 } from 'lucide-react';
 import { deriveTaskDecisionFrame } from '@/lib/kanban/kanbanDecisionFrame';
 import { blockedReasonText } from '@/lib/kanban/kanbanBlockedReason';
+import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import { PRIORITY_INDICATORS, DIAGNOSTIC_SEVERITY_STYLES, formatDuration } from './kanban-styles';
 import KanbanTaskCardActions from './KanbanTaskCardActions';
 import KanbanTaskCardDetails from './KanbanTaskCardDetails';
@@ -50,7 +52,7 @@ function ScheduledCountdown({ until }: { until: string }) {
   const [remaining, setRemaining] = useState('');
   useEffect(() => {
     const update = () => {
-      const diff = new Date(until).getTime() - Date.now();
+      const diff = parseServerTimestamp(until).getTime() - Date.now();
       if (diff <= 0) {
         setRemaining(t('autoUnblocking'));
         return;
@@ -114,7 +116,7 @@ export default function KanbanTaskCard({
 
   const [renderedAt] = useState(() => Date.now());
   const relativeTime = useMemo(() => {
-    const diff = renderedAt - new Date(task.created_at).getTime();
+    const diff = renderedAt - parseServerTimestamp(task.created_at).getTime();
     const minutes = Math.floor(diff / 60000);
     if (minutes < 1) {
       return t('justNow');

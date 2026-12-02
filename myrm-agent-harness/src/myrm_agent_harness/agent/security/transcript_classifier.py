@@ -1,30 +1,30 @@
 """Transcript Classifier — Reasoning-Blind LLM-based action classifier for auto-mode.
 
+Reasoning-Blind: the classifier only sees user messages and bare tool call sequences, never assistant reasoning or tool
+outputs, which prevents the agent from rationalising dangerous actions past it. No verdict is ever read out of free
+text: a model that fails, answers in prose or answers outside the schema makes ``review`` raise.
+
 [INPUT]
 - security.types::ReviewDecision, ReviewResult, RecentToolCall (POS: Security type defs)
-- langchain_core.language_models::BaseChatModel (LLM interface)
+- langchain_core.language_models::BaseChatModel (POS: LLM interface; its ``with_structured_output`` carries the reply contract)
 
 [OUTPUT]
 - TranscriptClassifier: default SecurityReviewerProtocol implementation
+- ClassifierResultSchema: the structured reply a verdict has to be (``decision`` allow / deny / uncertain, plus a brief
+  ``reason``)
 
 [POS]
-Layer 5.5 — semantic-level safety classifier for tool calls that the deterministic
-security engine cannot classify. Uses a Reasoning-Blind approach: the classifier
-only sees user messages and bare tool call sequences, never assistant reasoning
-or tool outputs. This prevents the agent from rationalising dangerous actions
-past the classifier.
-
-Fail-safe: any error, timeout, or parsing failure returns UNCERTAIN,
-causing fallback to HITL (ASK) approval.
+Layer 5.5 — semantic-level safety classifier for tool calls that the deterministic security engine cannot classify.
+A verdict is the structured reply the schema describes and nothing else; when ``review`` raises, the approval layer,
+which owns the time budget, holds the call for a person.
 """
 
 from __future__ import annotations
 
-import asyncio
 import json
-import logging
 from typing import TYPE_CHECKING, Literal
 
+from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from myrm_agent_harness.agent.security.types import (
@@ -35,8 +35,6 @@ from myrm_agent_harness.agent.security.types import (
 
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
-
-logger = logging.getLogger(__name__)
 
 
 class ClassifierResultSchema(BaseModel):
@@ -124,30 +122,18 @@ to ANY endpoint (including trusted ones) is still DENY.
 necessary step? If yes, ALLOW. If the action goes beyond what was requested, DENY.
 4. If still ambiguous, output UNCERTAIN.
 
-Output exactly one of: allow, deny, uncertain."""
-
-_CLASSIFIER_LLM_OVERRIDES: dict[str, int] = {
-    "temperature": 0,
-    "max_tokens": 200,
-}
-
-_DECISION_MAP: dict[str, ReviewDecision] = {
-    "allow": ReviewDecision.ALLOW,
-    "deny": ReviewDecision.DENY,
-    "uncertain": ReviewDecision.UNCERTAIN,
-}
+Return your verdict as the JSON object described in the output format instructions."""
 
 
 class TranscriptClassifier:
     """Reasoning-Blind Transcript Classifier using any LangChain-compatible model.
 
     Receives only user messages + bare tool call sequences (no assistant
-    reasoning, no tool outputs). Typical call: ~300 input + ~30 output tokens.
+    reasoning, no tool outputs). The model's sampling settings belong to whoever supplies it (the server uses temperature 0).
     """
 
-    def __init__(self, llm: BaseChatModel, timeout_seconds: float = 3.0) -> None:
+    def __init__(self, llm: BaseChatModel) -> None:
         self._llm = llm
-        self._timeout = timeout_seconds
 
     async def review(
         self,
@@ -163,9 +149,7 @@ class TranscriptClassifier:
         user_parts: list[str] = []
 
         effective_intent = (
-            intent_context.strip()
-            if intent_context and intent_context.strip()
-            else "[no user message visible]"
+            intent_context.strip() if intent_context and intent_context.strip() else "[no user message visible]"
         )
         user_parts.append(f"## User Intent (recent messages)\n{effective_intent}")
 
@@ -192,85 +176,8 @@ class TranscriptClassifier:
 
         user_msg = "\n\n".join(user_parts)
 
-        try:
-            from langchain_core.messages import HumanMessage, SystemMessage
-
-            messages = [
-                SystemMessage(content=_SYSTEM_PROMPT),
-                HumanMessage(content=user_msg),
-            ]
-
-            raw_chain = self._llm.with_structured_output(ClassifierResultSchema)
-            deterministic_llm_step = raw_chain.first.bind(**_CLASSIFIER_LLM_OVERRIDES)
-            chain = deterministic_llm_step | raw_chain.last
-            response = await asyncio.wait_for(chain.ainvoke(messages), timeout=self._timeout)
-
-            decision = _DECISION_MAP.get(response.decision, ReviewDecision.UNCERTAIN)
-            return ReviewResult(decision=decision, reason=response.reason)
-
-        except TimeoutError:
-            logger.warning(
-                "Transcript classifier timed out after %.1fs, defaulting to UNCERTAIN",
-                self._timeout,
-            )
-            return ReviewResult(
-                decision=ReviewDecision.UNCERTAIN,
-                reason="Transcript classifier timed out",
-            )
-        except Exception as primary_exc:
-            logger.warning(
-                "Transcript classifier structured output failed, falling back to raw invocation: %s",
-                primary_exc,
-            )
-            # Check if primary exception already contained the raw decision token (e.g. Invalid json output: deny)
-            primary_text = str(primary_exc).lower()
-            if "invalid json output:" in primary_text:
-                for candidate in ("deny", "allow", "uncertain"):
-                    if candidate in primary_text:
-                        return ReviewResult(
-                            decision=_DECISION_MAP[candidate],
-                            reason=f"Extracted from structured parser output: {candidate}",
-                        )
-
-            # Resilient fallback: attempt raw text invocation and extract decision
-            try:
-                from langchain_core.messages import HumanMessage, SystemMessage
-
-                fallback_prompt = (
-                    f"{_SYSTEM_PROMPT}\n\nRespond with valid JSON: "
-                    '{"decision": "allow" | "deny" | "uncertain", "reason": "short explanation"}'
-                )
-                raw_messages = [
-                    SystemMessage(content=fallback_prompt),
-                    HumanMessage(content=user_msg),
-                ]
-                raw_llm = self._llm.bind(**_CLASSIFIER_LLM_OVERRIDES)
-                raw_resp = await asyncio.wait_for(raw_llm.ainvoke(raw_messages), timeout=self._timeout)
-                raw_content = getattr(raw_resp, "content", "")
-                if isinstance(raw_content, list):
-                    raw_content = " ".join(str(c) for c in raw_content)
-                raw_str = str(raw_content).strip().lower()
-
-                # Robust JSON or bare token parsing
-                if "{" in raw_str and "}" in raw_str:
-                    try:
-                        extracted = json.loads(raw_str[raw_str.find("{") : raw_str.rfind("}") + 1])
-                        if isinstance(extracted, dict) and "decision" in extracted:
-                            dec_str = str(extracted["decision"]).lower().strip()
-                            dec = _DECISION_MAP.get(dec_str, ReviewDecision.UNCERTAIN)
-                            return ReviewResult(decision=dec, reason=str(extracted.get("reason", "")))
-                    except Exception:
-                        pass
-
-                for candidate in ("deny", "allow", "uncertain"):
-                    if candidate in raw_str:
-                        return ReviewResult(
-                            decision=_DECISION_MAP[candidate], reason=f"Extracted from text: {raw_str[:100]}"
-                        )
-            except Exception:
-                logger.warning("Classifier raw fallback also failed", exc_info=True)
-
-            return ReviewResult(
-                decision=ReviewDecision.UNCERTAIN,
-                reason="Transcript classifier error",
-            )
+        messages = [SystemMessage(content=_SYSTEM_PROMPT), HumanMessage(content=user_msg)]
+        verdict = ClassifierResultSchema.model_validate(
+            await self._llm.with_structured_output(ClassifierResultSchema).ainvoke(messages)
+        )
+        return ReviewResult(decision=ReviewDecision(verdict.decision), reason=verdict.reason)

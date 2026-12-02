@@ -12,9 +12,9 @@
 - remove_session_context: remove a deleted session's access records and, when its id is its own directory key, the whole directory with the files of any other id that shares the key; the shared names system and default lose nothing.
 
 [POS]
-Runtime context cleanup operations. Owns the orphan cleanup entrypoints and the removal of a deleted session's content
-in the context root. The context root keeps a session's files until they age out or, for an id that is its own
-directory key, the session is deleted; an agent or a turn ending never removes them.
+Runtime context cleanup operations: the orphan cleanup entrypoints and the removal of a deleted session's content in
+the context root. The context root keeps a session's files until they age out or, for an id that is its own directory
+key and not a shared name, the session is deleted; an agent or a turn ending never removes them.
 """
 
 from __future__ import annotations

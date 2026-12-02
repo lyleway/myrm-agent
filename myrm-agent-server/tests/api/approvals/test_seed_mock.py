@@ -35,3 +35,23 @@ class TestApprovalsSeedMock:
         with patch("app.api.approvals.test_routes.is_local_mode", return_value=False):
             resp = client.post("/api/v1/approvals/test/seed-mock")
         assert resp.status_code == 404
+
+    def test_cleanup_without_an_id_rejects_every_pending_hardened_mock_and_nothing_else(self, client: TestClient) -> None:
+        with (
+            patch("app.api.approvals.test_routes.is_local_mode", return_value=True),
+            patch(
+                "app.services.chat.chat_service.ChatService.create_or_update_chat",
+                new_callable=AsyncMock,
+            ),
+        ):
+            suspended = client.post("/api/v1/approvals/test/seed-hardened-mock?variant=auto_mode_suspended").json()
+            irreversible = client.post("/api/v1/approvals/test/seed-hardened-mock?variant=socially_irreversible").json()
+            push = client.post("/api/v1/approvals/test/seed-mock").json()
+            resp = client.post("/api/v1/approvals/test/cleanup-hardened-mock")
+
+        assert resp.status_code == 200
+        body = resp.json()
+        assert sorted(body["cleaned_ids"]) == sorted([suspended["approval_id"], irreversible["approval_id"]])
+        assert body["cleaned_count"] == 2
+        still_pending = {item["id"] for item in client.get("/api/v1/approvals?limit=100&offset=0").json()["approvals"]}
+        assert still_pending == {push["approval_id"]}

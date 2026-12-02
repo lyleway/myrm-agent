@@ -3,6 +3,7 @@
 [INPUT]
 - langchain_core.language_models.BaseChatModel (POS: LangChain LLM base class)
 - .manager.ModelFallbackManager (POS: Fallback manager with cooldown and probing)
+- .preflight_guard.run_preflight_guard (POS: Local context-overflow check run before every call)
 - utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
 
 [OUTPUT]
@@ -21,15 +22,18 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import BaseChatModel, LanguageModelInput
 from langchain_core.messages import BaseMessage
 from langchain_core.outputs import ChatGenerationChunk, ChatResult
+from langchain_core.runnables import Runnable
+from pydantic import BaseModel
 
 from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
 
 from .config import ProbeConfig
 from .events import FailoverCallback, RecoveryCallback
 from .manager import ModelFallbackManager
+from .preflight_guard import run_preflight_guard
 from .scenario import ScenarioType
 
 logger = logging.getLogger(__name__)
@@ -230,68 +234,6 @@ class ManagedLLM(BaseChatModel, WrapsChatModels):
 
         return call_fn
 
-    async def _run_preflight_guard(self, messages: list[BaseMessage], **kwargs: Any) -> None:
-        """Zero-cost preflight check to prevent 400 Context Exceeded errors.
-
-        Estimates the total token count of the messages locally. If it exceeds
-        the model's maximum context limit (minus a 2% safety buffer), immediately
-        raises a Context Overflow error, completely avoiding the network request.
-        """
-        try:
-            import asyncio
-            import json
-
-            from myrm_agent_harness.toolkits.llms.errors import MyrmLLMError
-            from myrm_agent_harness.toolkits.llms.errors.error_types import (
-                FailoverReason,
-            )
-            from myrm_agent_harness.toolkits.llms.utils.model_utils import (
-                get_model_context_limit,
-            )
-            from myrm_agent_harness.utils.text_utils import get_token_count
-            from myrm_agent_harness.utils.token_estimation import (
-                estimate_messages_tokens,
-            )
-
-            limit = get_model_context_limit(self._main_llm) or 128000
-
-            # Extract requested output tokens (default to 4096 if not specified)
-            requested_max_tokens = kwargs.get("max_tokens") or 4096
-
-            # Allow 2% headroom for tokenizer variance and strictly reserve output tokens
-            threshold = int((limit - requested_max_tokens) * 0.98)
-
-            def _estimate_all_tokens() -> int:
-                total = estimate_messages_tokens(messages)
-
-                # Add tokens from bound tools if present in kwargs
-                tools = kwargs.get("tools")
-                if tools:
-                    try:
-                        # Try to dump tools to json string to estimate
-                        tools_str = json.dumps(tools, default=str)
-                        total += get_token_count(tools_str)
-                    except Exception as e:
-                        logger.debug(f"Failed to estimate tools tokens: {e}")
-
-                return total
-
-            # Run in a separate thread to prevent blocking the event loop on huge contexts
-            tokens = await asyncio.to_thread(_estimate_all_tokens)
-
-            if tokens > threshold:
-                logger.warning(
-                    f" Preflight Guard Blocked: Estimated tokens {tokens} > threshold {threshold} (limit: {limit})"
-                )
-                raise MyrmLLMError(
-                    error_code=FailoverReason.CONTEXT_OVERFLOW,
-                    default_msg=f"Context length exceeded (Preflight Guard): {tokens} > {threshold}",
-                )
-        except MyrmLLMError:
-            raise
-        except Exception as e:
-            logger.debug(f"Preflight guard failed to run, bypassing: {e}")
-
     async def _agenerate(
         self,
         messages: list[BaseMessage],
@@ -300,7 +242,9 @@ class ManagedLLM(BaseChatModel, WrapsChatModels):
         **kwargs: Any,
     ) -> ChatResult:
         """Internal generation method called by LangChain."""
-        await self._run_preflight_guard(messages, **kwargs)
+        await run_preflight_guard(
+            self._main_llm, messages, max_tokens=kwargs.get("max_tokens"), tools=kwargs.get("tools")
+        )
 
         # Set current context for call_fn closures. ``run_manager`` is injected
         # by LangChain on every public `agenerate()` call, so it must NOT be
@@ -332,7 +276,9 @@ class ManagedLLM(BaseChatModel, WrapsChatModels):
         (which catches errors and rebuilds the agent graph with a new LLM),
         so here we simply stream from the current main LLM.
         """
-        await self._run_preflight_guard(messages, **kwargs)
+        await run_preflight_guard(
+            self._main_llm, messages, max_tokens=kwargs.get("max_tokens"), tools=kwargs.get("tools")
+        )
         async for chunk in self._main_llm._astream(messages, stop=stop, run_manager=run_manager, **kwargs):
             yield chunk
 
@@ -353,6 +299,21 @@ class ManagedLLM(BaseChatModel, WrapsChatModels):
     ) -> Any:
         """Delegate tool binding to the main LLM."""
         return self._main_llm.bind_tools(tools, **kwargs)
+
+    def with_structured_output(
+        self,
+        schema: dict[str, object] | type,
+        *,
+        include_raw: bool = False,
+        **kwargs: object,
+    ) -> Runnable[LanguageModelInput, dict[str, object] | BaseModel]:
+        """Delegate structured output to the main LLM, like tool binding.
+
+        The main LLM carries the reply contract (JSON mode, format instructions, parser). The binding is not run
+        through ``_agenerate``: that path keeps the call it is serving in instance state, which a second concurrent
+        call would overwrite.
+        """
+        return self._main_llm.with_structured_output(schema, include_raw=include_raw, **kwargs)
 
     # ------------------------------------------------------------------
     # Identity passthrough (model / api_base / base_url / wire_protocol)

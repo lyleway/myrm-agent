@@ -122,10 +122,8 @@ async def escalate_tainted(
         recent_tool_calls=ctx.recent_tool_calls,
         model_id=ctx.config.auto_review_model,
         trusted_domains=ctx.config.network_allowlist,
+        timeout_seconds=ctx.config.auto_review_timeout_seconds,
     )
-    if review_result is None:
-        return False
-
     if review_result.decision == ReviewDecision.ALLOW:
         logger.info(
             "[LLM_REVIEW] Auto-allowed tainted %s: %s",
@@ -154,4 +152,5 @@ async def escalate_tainted(
         )
         call.reason = f"{call.reason}\n\n AI Security Reviewer Note:\n{review_result.reason}"
         call.context()["high_risk"] = True
+        call.reviewed = True
     return False

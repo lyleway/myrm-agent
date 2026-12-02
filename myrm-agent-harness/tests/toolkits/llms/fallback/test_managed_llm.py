@@ -3,9 +3,11 @@
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from langchain_core.messages import HumanMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+from langchain_core.messages import AIMessageChunk, HumanMessage
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
+from myrm_agent_harness.toolkits.llms.errors import MyrmLLMError
+from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
 from myrm_agent_harness.toolkits.llms.fallback import ManagedLLM, ScenarioType
 
 
@@ -174,58 +176,69 @@ async def test_managed_llm_both_models_fail(mock_main_llm, mock_fallback_llm):
     mock_fallback_llm._agenerate.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    ("call_kwargs", "refused"),
+    [
+        ({"max_tokens": 10}, False),
+        ({"max_tokens": 100}, True),
+        ({"max_tokens": 50, "tools": [{"type": "function"}]}, True),
+    ],
+    ids=["fits", "output_budget_too_large", "tools_tip_it_over"],
+)
 @pytest.mark.asyncio
-async def test_managed_llm_preflight_guard(mock_main_llm):
-    """Test ManagedLLM preflight guard blocks overflow requests."""
-    import myrm_agent_harness.toolkits.llms.utils.model_utils as model_utils_mock
-    import myrm_agent_harness.utils.text_utils as text_utils_mock
-    import myrm_agent_harness.utils.token_estimation as token_mock
-    from myrm_agent_harness.toolkits.llms.errors import MyrmLLMError
-    from myrm_agent_harness.toolkits.llms.errors.error_types import FailoverReason
+async def test_managed_llm_guards_the_context_before_calling_any_model(
+    mock_main_llm, mock_fallback_llm, measure_prompt, call_kwargs, refused
+):
+    """The call's own output budget and tools reach the preflight guard, which runs ahead of the failover manager."""
+    measure_prompt(window=1000, prompt=900, tools=50)
+    mock_main_llm._agenerate.return_value = ChatResult(generations=[ChatGeneration(message=HumanMessage(content="ok"))])
+    managed_llm = ManagedLLM(main_llm=mock_main_llm, fallback_llm=mock_fallback_llm, main_model_name="gpt-4")
 
-    original_get_limit = model_utils_mock.get_model_context_limit
-    original_estimate = token_mock.estimate_messages_tokens
-    original_count = text_utils_mock.get_token_count
+    if refused:
+        with pytest.raises(MyrmLLMError) as raised:
+            await managed_llm.ainvoke([HumanMessage(content="Test")], **call_kwargs)
+        assert raised.value.error_code == FailoverReason.CONTEXT_OVERFLOW
+        mock_main_llm._agenerate.assert_not_called()
+    else:
+        await managed_llm.ainvoke([HumanMessage(content="Test")], **call_kwargs)
+        mock_main_llm._agenerate.assert_called_once()
+    mock_fallback_llm._agenerate.assert_not_called()
 
-    try:
-        model_utils_mock.get_model_context_limit = lambda model: 1000
-        token_mock.estimate_messages_tokens = lambda msgs: 900
-        text_utils_mock.get_token_count = lambda text: 50
 
-        managed_llm = ManagedLLM(
-            main_llm=mock_main_llm,
-            main_model_name="gpt-4",
-        )
-        messages = [HumanMessage(content="Test")]
+@pytest.mark.parametrize(("max_tokens", "refused"), [(10, False), (100, True)], ids=["fits", "output_budget_too_large"])
+@pytest.mark.asyncio
+async def test_managed_llm_guards_the_context_before_streaming(mock_main_llm, measure_prompt, max_tokens, refused):
+    async def _stream(*args, **kwargs):
+        yield ChatGenerationChunk(message=AIMessageChunk(content="ok"))
 
-        # Test 1: limit 1000, max_tokens 100. threshold = (1000-100)*0.98 = 882.
-        # estimate 900 > 882. Should raise CONTEXT_OVERFLOW
-        with pytest.raises(MyrmLLMError) as exc_info:
-            await managed_llm._run_preflight_guard(messages, max_tokens=100)
+    mock_main_llm._astream = MagicMock(side_effect=_stream)
+    measure_prompt(window=1000, prompt=900)
+    managed_llm = ManagedLLM(main_llm=mock_main_llm, main_model_name="gpt-4")
+    stream = managed_llm._astream([HumanMessage(content="Test")], max_tokens=max_tokens)
 
-        assert exc_info.value.error_code == FailoverReason.CONTEXT_OVERFLOW
+    if refused:
+        with pytest.raises(MyrmLLMError) as raised:
+            [chunk async for chunk in stream]
+        assert raised.value.error_code == FailoverReason.CONTEXT_OVERFLOW
+        mock_main_llm._astream.assert_not_called()
+    else:
+        assert [chunk.message.content async for chunk in stream] == ["ok"]
 
-        # Test 2: limit 1000, max_tokens 10. threshold = (1000-10)*0.98 = 970.
-        # estimate 900 < 970. Should pass
-        await managed_llm._run_preflight_guard(messages, max_tokens=10)
 
-        # Test 3: test with tools. estimate 900 + tools(50) = 950.
-        # limit 1000, max_tokens 10. threshold = 970.
-        # 950 < 970. Should pass.
-        await managed_llm._run_preflight_guard(messages, max_tokens=10, tools=[{"type": "function"}])
+def test_managed_llm_binds_tools_on_the_main_model(mock_main_llm):
+    managed_llm = ManagedLLM(main_llm=mock_main_llm, main_model_name="gpt-4")
 
-        # Test 4: test with tools. estimate 900 + tools(50) = 950.
-        # limit 1000, max_tokens 50. threshold = (1000-50)*0.98 = 931.
-        # 950 > 931. Should raise CONTEXT_OVERFLOW
-        with pytest.raises(MyrmLLMError) as exc_info2:
-            await managed_llm._run_preflight_guard(messages, max_tokens=50, tools=[{"type": "function"}])
+    bound = managed_llm.bind_tools(["lookup"], tool_choice="auto")
 
-        assert exc_info2.value.error_code == FailoverReason.CONTEXT_OVERFLOW
+    assert bound is mock_main_llm.bind_tools.return_value
+    mock_main_llm.bind_tools.assert_called_once_with(["lookup"], tool_choice="auto")
 
-    finally:
-        model_utils_mock.get_model_context_limit = original_get_limit
-        token_mock.estimate_messages_tokens = original_estimate
-        text_utils_mock.get_token_count = original_count
+
+def test_managed_llm_has_no_synchronous_path(mock_main_llm):
+    managed_llm = ManagedLLM(main_llm=mock_main_llm, main_model_name="gpt-4")
+
+    with pytest.raises(NotImplementedError, match="ainvoke"):
+        managed_llm.invoke([HumanMessage(content="Test")])
 
 
 @pytest.mark.asyncio

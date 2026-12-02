@@ -3978,6 +3978,7 @@
     "cancelledTimeout": "已取消（超时）",
     "cancelledSessionEnded": "已取消（会话已结束）",
     "cancelledDefault": "工具调用已取消",
+    "toolInterrupted": "在返回结果前被中断",
     "runCancelled": "已取消",
     "runTerminated": "已终止",
     "itemTokensSaved": "节省 token：{tokens}",

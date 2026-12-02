@@ -19,14 +19,16 @@ latest sensitivity level and messages already carry whatever the policy did to t
 - core.security.guards.privacy_tracker::get_privacy_tracker (POS: Per-turn privacy state tracker. ContextVar session-scoped, independently evaluates each turn for privacy-sensitive content.)
 - core.security.audit::record_decision (POS: Cross-cutting concern. Called from tool_interceptor_middleware and all security guard modules at every decision point.)
 - utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
+- toolkits.llms.utils.structured_output::StructuredOutputMixin, model_name_of (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
 - PrivacyRoutingModel: BaseChatModel wrapper with privacy-aware routing
 
 [POS]
-LLM routing layer. Sits between the Agent and actual LLM backends, providing
-transparent privacy-based model selection. Zero-intrusion to Agent, Middleware,
-and StreamExecutor — they see a normal BaseChatModel.
+LLM routing layer between the Agent and the actual LLM backends, providing transparent privacy-based model selection:
+Agent, Middleware and StreamExecutor see a normal BaseChatModel. A structured answer is bound on this wrapper, not on a
+backend, so it is routed by the turn's sensitivity like any other call; its JSON-mode arguments follow the cloud model's
+name, because the binding is made before a turn picks a backend.
 """
 
 from __future__ import annotations
@@ -49,13 +51,14 @@ from myrm_agent_harness.core.security.types import (
     SensitivityLevel,
 )
 from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
+from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin, model_name_of
 
 logger = logging.getLogger(__name__)
 
 _ROUTING_RETRY_COUNT = 1
 
 
-class PrivacyRoutingModel(BaseChatModel, WrapsChatModels):
+class PrivacyRoutingModel(StructuredOutputMixin, BaseChatModel, WrapsChatModels):
     """BaseChatModel wrapper that routes to cloud or local model based on privacy level.
 
     When ``local_llm`` is None, all requests pass through to ``cloud_llm``
@@ -81,6 +84,10 @@ class PrivacyRoutingModel(BaseChatModel, WrapsChatModels):
                 "local_fallback": self.routing_config.local_fallback,
             },
         }
+
+    def _structured_output_model_name(self) -> str:
+        """The cloud model's name: a structured call is bound before the turn's sensitivity picks its backend."""
+        return model_name_of(self.cloud_llm)
 
     def wrapped_models(self) -> tuple[BaseChatModel, ...]:
         """The cloud model and, when configured, the local one: sensitive turns are served by the local model."""

@@ -55,8 +55,9 @@ class SecurityReviewerProtocol(Protocol):
     user intent + recent tool call sequence (Reasoning-Blind) to decide
     whether the action is safe to auto-execute.
 
-    Implementations must be fail-safe: any exception or timeout should be
-    treated as UNCERTAIN, causing fallback to HITL approval.
+    An implementation returns a verdict or raises; it owns neither a time limit nor a fallback. The caller bounds
+    the call by the session's ``auto_review_timeout_seconds`` and reads an implementation that raises, runs out of
+    time or returns anything but a ReviewResult as UNCERTAIN, so the call goes to a person.
     """
 
     async def review(

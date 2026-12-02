@@ -6,12 +6,12 @@
 [OUTPUT]
 - get_unsupported_models(): models that reject response_format
 - should_skip_response_format(): whether a model must drop response_format
-- clean_model_kwargs(): strip internal keys and apply per-model parameter fixes
+- clean_model_kwargs(): drop the keys a caller lists and apply per-model parameter fixes
 
 [POS]
 Model-parameter compatibility layer. Distinct from tool_argument_recovery.py (which owns
-tool-argument JSON recovery): this module keeps provider quirks — internal marker
-keys, qwen response_format, Kimi temperature floor — out of the JSON recovery path.
+tool-argument JSON recovery): this module keeps provider quirks — qwen response_format,
+Kimi temperature floor — out of the JSON recovery path.
 """
 
 from __future__ import annotations
@@ -38,9 +38,7 @@ def _needs_temperature_floor(model: str) -> bool:
 def clean_model_kwargs(
     kwargs: dict[str, object], model: str, additional_remove_keys: list[str] | None = None
 ) -> dict[str, object]:
-    if additional_remove_keys is None:
-        additional_remove_keys = []
-    remove_keys = ["_in_fallback", "_json_mode_fallback", *additional_remove_keys]
+    remove_keys = list(additional_remove_keys or [])
     if should_skip_response_format(model):
         remove_keys.append("response_format")
     cleaned = {k: v for k, v in kwargs.items() if k not in remove_keys}

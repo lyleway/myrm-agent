@@ -43,9 +43,6 @@ Content: {memory_content}
 {new_knowledge}
 
 Evaluate whether the [Old Memory] is completely subsumed by the [New Knowledge].
-Return ONLY a valid JSON object with exactly two keys:
-- "subsumed": true if the old memory should be safely deleted, false otherwise.
-- "reason": A brief 1-sentence explanation of why.
 """
 
 
@@ -61,9 +58,10 @@ async def judge_subsumption(
 
         class SubsumptionResult(BaseModel):
             subsumed: bool = Field(
-                ..., description="True if the old memory is completely subsumed by the new knowledge."
+                ...,
+                description="True if the old memory is completely subsumed by the new knowledge and should be safely deleted, false otherwise.",
             )
-            reason: str = Field(..., description="Detailed reasoning for the decision.")
+            reason: str = Field(..., description="A brief 1-sentence explanation of the decision.")
 
         structured_llm = llm.with_structured_output(SubsumptionResult)
         result = cast(SubsumptionResult, await structured_llm.ainvoke([HumanMessage(content=prompt)]))

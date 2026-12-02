@@ -406,6 +406,22 @@ describe('fileUtils', () => {
 
       expect(hash1).not.toBe(hash2);
     });
+
+    // FIPS 180-4 test vector for "abc".
+    const SHA256_OF_ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+
+    it('matches the SHA-256 test vector', async () => {
+      expect(await computeFileHash(createMockFileWithArrayBuffer('abc'))).toBe(SHA256_OF_ABC);
+    });
+
+    it('gives the same digest on a page without crypto.subtle (plain http opened from another device)', async () => {
+      vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+      try {
+        expect(await computeFileHash(createMockFileWithArrayBuffer('abc'))).toBe(SHA256_OF_ABC);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   describe('buildZipFromFiles', () => {

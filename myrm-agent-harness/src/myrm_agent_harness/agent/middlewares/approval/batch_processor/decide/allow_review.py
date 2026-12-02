@@ -80,10 +80,8 @@ async def _settled_by_outbound_review(ctx: BatchContext, verdicts: Verdicts, cal
         recent_tool_calls=ctx.recent_tool_calls,
         model_id=ctx.config.auto_review_model,
         trusted_domains=ctx.config.network_allowlist,
+        timeout_seconds=ctx.config.auto_review_timeout_seconds,
     )
-    if review_result is None:
-        return False
-
     if review_result.decision == ReviewDecision.DENY:
         logger.warning(
             "[OUTBOUND_CHECK] Denied delegation %s: %s",
@@ -143,10 +141,8 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
         recent_tool_calls=ctx.recent_tool_calls,
         model_id=ctx.config.auto_review_model,
         trusted_domains=ctx.config.network_allowlist,
+        timeout_seconds=ctx.config.auto_review_timeout_seconds,
     )
-    if review_result is None:
-        return False
-
     if review_result.decision == ReviewDecision.DENY:
         logger.warning(
             "[SHELL_ESCALATION] Denied %s (ALLOW→DENY): %s",

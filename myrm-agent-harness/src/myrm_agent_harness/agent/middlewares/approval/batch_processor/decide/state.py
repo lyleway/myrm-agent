@@ -57,7 +57,9 @@ class CallState:
 
     ``action`` and ``reason`` are the verdict so far. ``extra_ctx`` is what the approval card shows besides the reason;
     it stays None until a stage has something to add. ``script`` is the PTC script the call runs, read once when the
-    call begins, so every stage judges the same tools.
+    call begins, so every stage judges the same tools. ``reviewed`` marks a call the security reviewer already looked at
+    and left to a person: the ASK stage that follows does not put the same call to it a second time, which would
+    double the wait when the reviewer is down and could overturn the first review with one that saw less.
     """
 
     idx: int
@@ -69,6 +71,7 @@ class CallState:
     reason: str = ""
     extra_ctx: dict[str, object] | None = None
     script: ScriptReading | None = None
+    reviewed: bool = False
 
     @classmethod
     def begin(cls, idx: int, tool_call: ToolCall) -> CallState:

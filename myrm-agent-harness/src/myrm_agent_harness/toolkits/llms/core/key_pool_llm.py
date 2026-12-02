@@ -13,14 +13,15 @@ Layering:  KeyPoolLLM (key rotation) → ManagedLLM (model failover)
 - errors.exceptions::EgressChallengeBlockedError (POS: Standardized LLM exceptions for the Harness framework)
 - errors.provider_window::extract_provider_window (POS: provider-stated retry boundary for key cooldown)
 - utils.model_utils::WrapsChatModels (POS: the mixin of a chat model that serves requests through other chat models)
+- utils.structured_output::StructuredOutputMixin (POS: the one ``with_structured_output`` the harness chat models share)
 
 [OUTPUT]
 - KeyPoolLLM: BaseChatModel with transparent key rotation and strategy-aware observability
 
 [POS]
-Framework-level LLM wrapper. Sits below ManagedLLM in the call chain.
-Enables high-throughput multi-pane scenarios where a single API key
-would hit rate limits or become invalid.
+Framework-level LLM wrapper below ManagedLLM in the call chain, for high-throughput multi-pane scenarios where a
+single API key would hit rate limits or become invalid. A structured answer is asked for exactly as on a single key:
+the JSON-mode arguments of the binding are handed to whichever pooled model the rotation picks.
 """
 
 from __future__ import annotations
@@ -44,6 +45,7 @@ from myrm_agent_harness.toolkits.llms.errors.classifier import (
 from myrm_agent_harness.toolkits.llms.errors.exceptions import EgressChallengeBlockedError
 from myrm_agent_harness.toolkits.llms.errors.provider_window import extract_provider_window
 from myrm_agent_harness.toolkits.llms.utils.model_utils import WrapsChatModels
+from myrm_agent_harness.toolkits.llms.utils.structured_output import StructuredOutputMixin
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +59,7 @@ _KEY_ROTATABLE_KINDS = frozenset(
 )
 
 
-class KeyPoolLLM(BaseChatModel, WrapsChatModels):
+class KeyPoolLLM(StructuredOutputMixin, BaseChatModel, WrapsChatModels):
     """BaseChatModel wrapper that rotates API keys on key-specific errors.
 
     Holds one ``TransportChatModel`` instance per key and delegates calls to the

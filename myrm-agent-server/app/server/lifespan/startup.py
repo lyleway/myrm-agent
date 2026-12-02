@@ -292,7 +292,7 @@ async def _phase_1b_parallel() -> None:
         from app.core.security.llm_reviewer import DynamicLLMSecurityReviewer
 
         try:
-            reviewer = DynamicLLMSecurityReviewer(timeout_seconds=3.0)
+            reviewer = DynamicLLMSecurityReviewer()
             register_security_reviewer(reviewer)
             logger.info("[Startup] DynamicLLMSecurityReviewer initialized and registered")
         except Exception as e:

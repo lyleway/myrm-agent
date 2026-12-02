@@ -2,7 +2,7 @@
 
 [INPUT]
 - .restrictions::restriction_layer (POS: The layered half of the ruleset: each layer is judged on its own, so none can loosen what the saved rules refuse or ask.)
-- .types::AccessRoot, PathPolicy, SecurityConfig, InjectionPolicy, DEFAULT_RULESET (POS: Foundation layer of the security type hierarchy.)
+- .types::AccessRoot, PathPolicy, SecurityConfig, InjectionPolicy, DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS, DEFAULT_RULESET (POS: Foundation layer of the security type hierarchy.)
 
 [OUTPUT]
 - merge_agent_overrides(): the user's SecurityConfig with one agent's overrides folded in
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from myrm_agent_harness.agent.security.restrictions import restriction_layer
 from myrm_agent_harness.agent.security.types import (
+    DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS,
     DEFAULT_RULESET,
     AccessRoot,
     InjectionPolicy,
@@ -46,7 +47,8 @@ def merge_agent_overrides(
       config is used as-is, so untrusted (externally supplied) overrides must be restricted
       by the business layer before they reach this function.
     - restrictions: the user's layers, then the agent's own layers, then the layer of the agent's rules
-    - timeout: Agent overrides user if explicitly configured (non-default)
+    - approval timeout, auto-review timeout: Agent overrides user if explicitly configured (non-default). A longer
+      budget is no looser verdict: a review that runs out of time is UNCERTAIN and the ask goes to a person.
     - yolo_mode: either side enabling YOLO enables it (no user-level ceiling applies)
     """
     if agent is None:
@@ -92,7 +94,11 @@ def merge_agent_overrides(
     domain_hitl_enabled = user.domain_hitl_enabled or agent.domain_hitl_enabled
     auto_mode_enabled = user.auto_mode_enabled or agent.auto_mode_enabled
     auto_review_model = agent.auto_review_model or user.auto_review_model
-    auto_review_timeout = min(user.auto_review_timeout_seconds, agent.auto_review_timeout_seconds)
+    auto_review_timeout = (
+        agent.auto_review_timeout_seconds
+        if agent.auto_review_timeout_seconds != DEFAULT_AUTO_REVIEW_TIMEOUT_SECONDS
+        else user.auto_review_timeout_seconds
+    )
     # YOLO merge: either user globally enables YOLO or agent enables YOLO (e.g. unattended / specialized agent)
     yolo_enabled = user.yolo_mode_enabled or agent.yolo_mode_enabled
     if yolo_enabled:
