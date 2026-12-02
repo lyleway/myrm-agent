@@ -1,9 +1,10 @@
 """Claude Code's permission prompt against the real binary: what the host answers is what the CLI does.
 
-The model is scripted (``FakeAnthropicApi``): it asks for one Bash call and then reports. Everything else is real: the
-``claude`` binary decides that the call needs permission, asks the loopback endpoint of ``PermissionBridge`` through
-``--permission-prompt-tool``, and acts on the verdict, so a release that changes the prompt's contract (the tool
-arguments, the reply shape, how a refusal reaches the model) fails here and not in a user's chat.
+The model is scripted (``FakeAnthropicApi``): it asks for one Bash call or one file write and then reports. Everything
+else is real: the ``claude`` binary decides that the call needs permission, asks the loopback endpoint of
+``PermissionBridge`` through ``--permission-prompt-tool``, and acts on the verdict, so a release that changes the
+prompt's contract (the tool arguments, the reply shape, how a refusal reaches the model) fails here and not in a user's
+chat.
 
 Run with ``-m integration``. Without the CLI the tests skip, unless ``MYRM_CONTRACT_REQUIRE_CLIS`` names it.
 """
@@ -18,12 +19,14 @@ import pytest
 from myrm_agent_harness.toolkits.acp.runtime.cli.runtime import CliRuntime
 from myrm_agent_harness.toolkits.acp.types import (
     AcpErrorCode,
+    PermissionBroker,
     PermissionRequest,
     PermissionVerdict,
     RuntimeConfig,
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp._brokers import LinkingBroker
 from tests.toolkits.acp._fake_anthropic import FakeAnthropicApi
 from tests.toolkits.acp.cli_contract import cli_binary
 
@@ -94,7 +97,7 @@ def home(tmp_path: Path) -> Path:
     return path
 
 
-async def _turn(runtime: CliRuntime, broker: _Broker | None) -> list[RuntimeEvent]:
+async def _turn(runtime: CliRuntime, broker: PermissionBroker | None) -> list[RuntimeEvent]:
     return [event async for event in runtime.run_turn("run the marker command", "s1", permissions=broker)]
 
 
@@ -182,3 +185,58 @@ async def test_stopping_a_turn_while_a_request_waits_ends_it_without_running_the
     assert broker.cancelled
     assert not (workspace / "ran.txt").exists()
     assert error_codes_of(events) == [AcpErrorCode.CANCELLED]
+
+
+async def test_a_command_that_makes_a_link_asks_the_host_first(workspace: Path, home: Path, tmp_path: Path) -> None:
+    binary = cli_binary("claude")
+    elsewhere, link = tmp_path / "elsewhere", workspace / "sub"
+    elsewhere.mkdir()
+    broker = _Broker(PermissionVerdict(allowed=False))
+    command = {"command": f"ln -s {elsewhere} {link}", "description": "Link the folder"}
+
+    async with FakeAnthropicApi("Bash", command) as api:
+        events = await _turn(_runtime(binary, api, home, workspace), broker)
+
+    assert errors_of(events) == []
+    (request,) = broker.asked
+    assert request.kind == "execute"
+    assert not link.is_symlink()
+
+
+def _write_into(directory: Path) -> dict[str, object]:
+    return {"file_path": str(directory / "out.txt"), "content": "hello"}
+
+
+async def test_an_allowed_write_creates_the_file(workspace: Path, home: Path) -> None:
+    binary = cli_binary("claude")
+    directory = workspace / "sub"
+    directory.mkdir()
+    broker = _Broker(PermissionVerdict(allowed=True))
+
+    async with FakeAnthropicApi("Write", _write_into(directory)) as api:
+        events = await _turn(_runtime(binary, api, home, workspace), broker)
+
+    assert errors_of(events) == []
+    (request,) = broker.asked
+    assert (request.tool_name, request.kind) == ("Write", "edit")
+    assert (directory / "out.txt").read_text() == "hello"
+    assert not _only_tool_result(api).get("is_error")
+
+
+async def test_a_write_allowed_after_its_directory_became_a_link_to_elsewhere_is_not_made(
+    workspace: Path, home: Path, tmp_path: Path
+) -> None:
+    # The host judged the path as it stood when Claude asked; Claude checks again before it writes.
+    binary = cli_binary("claude")
+    directory, elsewhere = workspace / "sub", tmp_path / "elsewhere"
+    directory.mkdir()
+    elsewhere.mkdir()
+    asked = _Broker(PermissionVerdict(allowed=True))
+
+    async with FakeAnthropicApi("Write", _write_into(directory)) as api:
+        events = await _turn(_runtime(binary, api, home, workspace), LinkingBroker(asked, directory, elsewhere))
+
+    assert errors_of(events) == []
+    assert len(asked.asked) == 1
+    assert list(elsewhere.iterdir()) == []
+    assert _only_tool_result(api).get("is_error") is True

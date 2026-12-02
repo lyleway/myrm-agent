@@ -189,6 +189,8 @@ PermissionVerdict (frozen dataclass)   # allowed；message 是拒绝的理由，
 - Claude 自己在 60 秒后拒绝一条权限询问，没有任何答复时 300 秒后也会拒绝；只有 `--mcp-config` 里该服务器条目的 `timeout`（毫秒）能同时解除这两个上限（`MCP_TOOL_TIMEOUT` 环境变量只解除 60 秒，所以不用它）。桥接把它设为一天（`_PROMPT_TIMEOUT_MS`）：人要多久由宿主的 broker 定，回合结束时等待随之结束。
 - 实测一次 310 秒后才答复的询问仍被等到并执行（该测试耗时 311.5 秒，超过项目的 300 秒默认超时，所以单独标了 420 秒）；一天这个取值本身没有被等满过。
 
+**批准之后工作区变了**（claude 2.1.334、codex 0.173.0，`test_real_claude_permission_prompt.py` 与 `runtime/codex/test_real_codex_link_swap.py`）：宿主按 Agent 询问时的路径作判断，答复到达时那条路径可能已经通向别处。测试在答复之前把一个空目录换成指向别处的符号链接，再看二进制拿到「允许」后做什么：Claude 批准之后会再核对一次父目录的符号链接解析，目录已被换成链接时拒绝写入，并以 `is_error` 的 `tool_result` 告诉模型原因（`its parent-directory symlink resolution changed after permission was checked`）；Codex 的补丁在同样的换链下写入失败（工具结果为失败）；不换链时两者都照常落盘（对照用例）。换链得先能建链：Codex 的 `safe` 沙箱只读，命令建不出符号链接（退出码 1，不出审批）；`allow_all` 的 workspace-write 沙箱允许经链接写进可写根之内、拒绝经链接写进根集之外；Claude 的 `ln -s` 命令先问宿主（`kind` 为 `execute`），拒绝后不执行。这是这两个版本上的实测，不是 CLI 的承诺，换版本时由这些真二进制测试重新核对。
+
 **Gemini / Qwen 权限往返的真二进制事实**（gemini 0.71.1、qwen 0.28.6，`tests/toolkits/acp/runtime/acp/test_real_acp_permission_round_trip.py`；真实二进制由本机脚本化的假模型 API 驱动——Qwen 走 OpenAI chat.completions，Gemini 走 `streamGenerateContent`——隔离的 HOME、假密钥，不登录、不调用真实模型；Agent 以存下的 `type: cli` 注册，由契约放到 ACP 上）：
 
 - 每个场景 Gemini 与 Qwen 各跑一次，18 个测试共 36 秒：拒绝 → 文件没有写出，Agent 把取消报给模型，回合正常结束；批准 → 新建的文件写出，已有文件先读后改（Qwen 的 `edit`、Gemini 的 `replace`）也写出；`allow_all` → 不问任何人；`safe` 且没人可问 → 写不出；shell 命令以 `execute` 询问，批准才执行；读文件不询问。

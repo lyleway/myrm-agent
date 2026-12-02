@@ -29,6 +29,7 @@ from myrm_agent_harness.toolkits.acp.types import (
     RuntimeEvent,
     RuntimeEventType,
 )
+from tests.toolkits.acp._fake_model_apis import FakeResponsesApi, ToolCall
 from tests.toolkits.acp.cli_contract import cli_binary
 
 NAME = "codex"
@@ -146,6 +147,30 @@ async def run_turn(
             mcp_servers=mcp_servers,
         )
     ]
+
+
+async def scripted_turn(
+    tmp_path: Path,
+    workspace: Path,
+    calls: list[ToolCall],
+    *,
+    mode: PermissionMode = "safe",
+    broker: PermissionBroker | None = None,
+    final_text: str = "finished",
+    config: str = "",
+    roots: list[str] | None = None,
+) -> tuple[list[RuntimeEvent], FakeResponsesApi]:
+    """One turn of ``calls`` against a real server; ``config`` is what the user's own ``config.toml`` also says."""
+    async with FakeResponsesApi(calls=calls, final_text=final_text) as api:
+        env = write_codex_home(tmp_path, api.base_url)
+        with (Path(env["CODEX_HOME"]) / "config.toml").open("a") as user_config:
+            user_config.write(config)
+        pool = codex_pool(env, mode=mode)
+        try:
+            events = await run_turn(pool, workspace, broker=broker, roots=roots)
+        finally:
+            await pool.close_all()
+    return events, api
 
 
 def types_of(events: list[RuntimeEvent]) -> list[RuntimeEventType]:

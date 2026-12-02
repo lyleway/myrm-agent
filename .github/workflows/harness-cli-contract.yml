@@ -151,6 +151,7 @@ jobs:
           tests/toolkits/acp/runtime/codex/test_real_codex_threads.py
           tests/toolkits/acp/runtime/codex/test_real_codex_sessions.py
           tests/toolkits/acp/runtime/codex/test_real_codex_history.py
+          tests/toolkits/acp/runtime/codex/test_real_codex_link_swap.py
           tests/toolkits/acp/test_real_http_mcp.py
 
   codex-floor:
