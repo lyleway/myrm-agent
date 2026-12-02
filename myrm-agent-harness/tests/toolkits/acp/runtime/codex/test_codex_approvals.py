@@ -81,6 +81,17 @@ async def test_a_command_is_put_to_the_broker_as_an_execution_with_what_the_serv
     }
 
 
+async def test_a_command_run_by_a_system_shell_is_asked_as_the_script_alone(clock: asyncio.Timeout) -> None:
+    broker, responder = AnsweringBroker(True), _responder()
+    _begin(responder, broker, clock)
+
+    await responder.handle(_COMMAND, {"command": "/bin/zsh -lc 'make test'", "cwd": "/w"})
+
+    (request,) = broker.asked
+    assert request.input == {"command": "make test", "cwd": "/w"}
+    assert request.title == "command_execution: make test"
+
+
 async def test_a_refusal_is_a_decline(clock: asyncio.Timeout) -> None:
     responder = _responder()
     _begin(responder, AnsweringBroker(False), clock)

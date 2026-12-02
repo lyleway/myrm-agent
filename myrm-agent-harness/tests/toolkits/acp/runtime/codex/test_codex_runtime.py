@@ -360,7 +360,7 @@ async def test_an_approval_request_goes_to_the_broker_and_its_verdict_back_to_th
     assert server.answers() == [{"decision": "accept"}, {"decision": "accept"}]
     (first, _second) = broker.asked
     assert (first.agent, first.session_id, first.kind, first.tool_call_id) == ("codex", "chat-1", "execute", "cmd-1")
-    assert first.input == {"command": "/bin/zsh -lc 'rm -rf build'", "cwd": "/w", "reason": "clean up"}
+    assert first.input == {"command": "rm -rf build", "cwd": "/w", "reason": "clean up"}
 
 
 @pytest.mark.parametrize(

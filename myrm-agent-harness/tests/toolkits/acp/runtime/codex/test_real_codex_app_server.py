@@ -120,7 +120,7 @@ async def test_a_command_beyond_the_sandbox_asks_as_an_execution_and_runs_once_a
     (request,) = broker.asked
     assert (request.agent, request.session_id, request.kind) == ("codex", "chat-1", "execute")
     assert "echo ran > ran.txt" in request.title
-    assert "echo ran > ran.txt" in str(request.input["command"])
+    assert request.input["command"] == "echo ran > ran.txt"
     assert request.input["reason"] == _REASON
     assert failed_tool_results(events) == []
 

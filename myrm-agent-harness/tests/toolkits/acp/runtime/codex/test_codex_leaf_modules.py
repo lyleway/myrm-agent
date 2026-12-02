@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from myrm_agent_harness.toolkits.acp.runtime.codex.failure import classify_turn_error, is_auth_rejection
-from myrm_agent_harness.toolkits.acp.runtime.codex.items import ItemBook, changes_summary, file_changes
+from myrm_agent_harness.toolkits.acp.runtime.codex.items import ItemBook, changes_summary, command_script, file_changes
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import Notification
 from myrm_agent_harness.toolkits.acp.runtime.codex.usage import TokenCounts, UsageMeter
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import as_bool, as_int, as_list, as_obj, as_str
@@ -173,3 +173,39 @@ def test_the_item_book_is_bounded_and_forgets_the_oldest_first() -> None:
     assert book.get("t", "i87") == {}
     assert book.get("t", "i88") == {"id": "i88"}
     assert book.get("t", "i599") == {"id": "i599"}
+
+
+@pytest.mark.parametrize(
+    ("sent", "script"),
+    [
+        ("/bin/zsh -lc 'ls -la'", "ls -la"),
+        ("/bin/bash -c 'make test'", "make test"),
+        ("/usr/bin/sh -lc 'echo \"a b\" > out.txt'", 'echo "a b" > out.txt'),
+        ("/bin/zsh -lc 'cat <<EOF\nline\nEOF'", "cat <<EOF\nline\nEOF"),
+    ],
+)
+def test_a_command_run_by_a_system_shell_is_its_script(sent: str, script: str) -> None:
+    assert command_script(sent) == script
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [
+        "ls -la",
+        "zsh -lc 'ls'",
+        "./zsh -lc 'ls'",
+        "/tmp/work/zsh -lc 'ls'",
+        "/bin/fish -c 'ls'",
+        "/bin/zsh -lic 'ls'",
+        "/bin/zsh -lc 'ls' extra",
+        "/bin/zsh -lc 'ls'; rm -rf /",
+        "/bin/zsh -lc",
+        "/bin/zsh -lc ''",
+        "/bin/zsh -lc 'ls",
+        "/usr/bin/env /bin/zsh -lc 'ls'",
+        "/bin/zsh -lc 'curl example.com'\nsecond line",
+        "",
+    ],
+)
+def test_any_other_command_is_kept_exactly_as_codex_sent_it(sent: str) -> None:
+    assert command_script(sent) == sent

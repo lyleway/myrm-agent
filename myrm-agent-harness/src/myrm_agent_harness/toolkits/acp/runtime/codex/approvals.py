@@ -1,7 +1,7 @@
 """Answers the requests of Codex's app server with what the person a turn belongs to decided.
 
 [INPUT]
-- toolkits.acp.runtime.codex.items::FileChange, ItemBook, changes_summary, file_changes (POS: Items that more than one reader needs)
+- toolkits.acp.runtime.codex.items::FileChange, ItemBook, changes_summary, command_script, file_changes (POS: Items that more than one reader needs)
 - toolkits.acp.runtime.codex.rpc::METHOD_NOT_FOUND, RpcError (POS: A JSON-RPC peer over the stdio of Codex's app server)
 - toolkits.acp.runtime.codex.wire::Json, as_obj, as_str (POS: Typed reads of the decoded JSON that Codex's app server sends)
 - toolkits.acp.runtime.turn_permissions::TurnPermissions (POS: The permission broker of one turn, as the backend of that turn sees it)
@@ -16,6 +16,8 @@ says needs more than its read-only sandbox allows; each request becomes a ``Perm
 and the verdict goes back as accept or decline. Declining lets the turn go on (the agent learns the action did not
 happen); cancelling ends it, which is what a request still waiting when the turn is stopped gets. Where nobody can
 answer (no broker, or ``allow_all`` under which Codex asks for nothing) every request is declined: fail closed.
+A command Codex runs as ``<system shell> -lc '<script>'`` reaches the broker as the script alone, the text the person
+reads and a standing rule names; any other shape is passed on as Codex sent it.
 """
 
 from __future__ import annotations
@@ -24,7 +26,13 @@ import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from myrm_agent_harness.toolkits.acp.runtime.codex.items import FileChange, ItemBook, changes_summary, file_changes
+from myrm_agent_harness.toolkits.acp.runtime.codex.items import (
+    FileChange,
+    ItemBook,
+    changes_summary,
+    command_script,
+    file_changes,
+)
 from myrm_agent_harness.toolkits.acp.runtime.codex.rpc import METHOD_NOT_FOUND, RpcError
 from myrm_agent_harness.toolkits.acp.runtime.codex.wire import Json, as_obj, as_str
 from myrm_agent_harness.toolkits.acp.runtime.turn_permissions import TurnPermissions
@@ -134,7 +142,7 @@ class ApprovalResponder:
         )
 
     def _command_request(self, params: Json) -> PermissionRequest:
-        command = as_str(params.get("command"))
+        command = command_script(as_str(params.get("command")))
         tool_input: dict[str, object] = {"command": command}
         for key in ("cwd", "reason"):
             if value := as_str(params.get(key)):
