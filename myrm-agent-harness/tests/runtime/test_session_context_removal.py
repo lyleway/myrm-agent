@@ -1,4 +1,4 @@
-"""Removing the context a deleted session left behind: its directory and its access records, and nothing else."""
+"""Removing a deleted session's context: its access records and, for an id that is its own key, its directory."""
 
 from __future__ import annotations
 
@@ -125,11 +125,11 @@ async def test_an_empty_session_id_removes_nothing(context_root: Path) -> None:
         ("x" * 70, "x" * 64),
     ],
 )
-async def test_an_id_whose_directory_others_reach_too_keeps_it(
+async def test_an_id_that_does_not_own_its_directory_keeps_it(
     context_root: Path, session_id: str, directory: str
 ) -> None:
-    """The directory name is a lossy key of the id: ``system`` holds host state, ``default`` serves every id without a
-    key, and ``a:b`` or an over-long id reaches the directory of ``a_b`` or of its first 64 characters."""
+    """Only an id that is its own key owns its directory: ``system`` holds host state, ``default`` serves every id
+    without a key, and ``a:b`` or an over-long id reaches the directory of ``a_b`` or of its first 64 characters."""
     shared = context_root / directory
     shared.mkdir()
     (shared / "keep.txt").write_text("keep", encoding="utf-8")
