@@ -5,6 +5,7 @@
 - app.services.chat.chat_service::ChatService (POS: message persistence)
 - app.database.models.chat::VOICE_BACKGROUND_TASK_NOTICE_KEY (POS: system-notice marker on the persisted message)
 - app.core.channel_bridge.btw_notifier::_format_notification (POS: i18n notification body)
+- app.channels.i18n::channel_t (POS: the localized hint a blocked task's title line carries)
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_VOICE (POS: voice spawn marker)
 
 [OUTPUT]
@@ -21,6 +22,7 @@ import logging
 from collections import deque
 from datetime import datetime, timezone
 
+from app.channels.i18n import channel_t
 from app.core.channel_bridge.btw_notifier import _format_notification
 from app.core.channel_bridge.persistent_background import BACKGROUND_SOURCE_VOICE
 from app.core.infra.background_task import spawn_observed_task
@@ -130,6 +132,9 @@ class WebuiVoiceWorkNotifier:
         locale = str(data.get("locale", "en"))
         content = _format_notification(status, title, result, locale)
         title_line = content.split("\n", maxsplit=1)[0][:120]
+        if status == "blocked":
+            # The page speaks this line and nothing of the reason below it; the hint tells the listener to look at the chat.
+            title_line = f"{title_line} {channel_t(locale, 'background_blocked_voice_hint')}"
         # The id is the message's row key in the chat, so each outcome of a task needs its own.
         message_id = f"voice_bg_done_{task_id}_{status}"
         sent_at = datetime.now(tz=timezone.utc)

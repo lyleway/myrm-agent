@@ -153,6 +153,7 @@ background_failed =
 background_blocked =
     ⚠️ 后台任务已阻塞："{ $title }"
     { $result }
+background_blocked_voice_hint = 它已暂停，需要你处理，原因见聊天消息。
 background_pending_review =
     ⏳ 后台任务等待你的审批："{ $title }"
     { $result }
