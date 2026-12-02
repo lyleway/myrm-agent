@@ -143,6 +143,21 @@ async def test_a_session_given_back_runs_without_the_left_out_servers_on_every_t
     conn.resume_session.assert_awaited_once()
 
 
+async def test_a_session_the_agent_holds_keeps_the_servers_it_was_opened_with() -> None:
+    sessions = AgentSessions("claude", _WORKSPACE, None)
+    conn = MagicMock()
+    conn.new_session = AsyncMock(return_value=MagicMock(session_id="sess-4", modes=None))
+    conn.resume_session = AsyncMock(return_value=MagicMock(modes=None))
+    agent = AgentCapabilities(resume_session=True)
+
+    await sessions.open(conn, "chat-1", agent, [_FS])
+    held = await sessions.open(conn, "chat-1", agent, None)
+
+    assert held.agent_session_id == "sess-4"
+    conn.new_session.assert_awaited_once()
+    conn.resume_session.assert_not_awaited()
+
+
 async def test_the_agent_process_being_gone_forgets_what_its_sessions_ran_without() -> None:
     sessions = AgentSessions("claude", _WORKSPACE, None)
     conn = MagicMock()
