@@ -89,7 +89,7 @@ async def test_a_follow_up_turn_ends_the_approval_card_timer_and_numeric_shortcu
 
     assert _CHAT_KEY not in router._pending_approvals
     bus.edit_channel_message.assert_awaited_once_with(
-        "telegram", "c1", "prompt-1", get_text(inbound_message(), "approval_superseded")
+        "telegram", "c1", "prompt-1", get_text(inbound_message(), "approval_superseded"), user_id="u1"
     )
     assert not router._has_pending_approval(inbound_message("1"))  # a bare 1 is the user's text again, not an approval
 
@@ -151,7 +151,7 @@ async def test_a_delegated_runs_approval_ends_the_same_way() -> None:
 
     assert _CHAT_KEY not in router._pending_approvals
     bus.edit_channel_message.assert_awaited_once_with(
-        "telegram", "c1", "prompt-1", get_text(inbound_message(), "approval_superseded")
+        "telegram", "c1", "prompt-1", get_text(inbound_message(), "approval_superseded"), user_id="u1"
     )
 
 

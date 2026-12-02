@@ -20,6 +20,10 @@ Agent-in-Sandbox 模式下，子进程通过 Unix Socket 与 Agent 主进程通�
 - ipc_request_policy::first_refusal (POS: the per-request gates)
 - ipc_observer::ScriptCallTrace (POS: hook events and audit lines of a script's call)
 - ipc_call_budget::CallBudget (POS: the budget of tool calls a script and its session may make)
+- builtin_registry::BUILTIN_SKILL_NAME, get_builtin_tool_registry (POS: PTC builtin tool registry and dispatcher; where ``__builtin__`` calls go)
+- proxy_service::MCPSkillProxyService (POS: core logic of a PTC tool call; built per request from the skills of the agent the server serves)
+- core.network.ipc_socket::SOCKET_DIR_MODE, SOCKET_FILE_MODE (POS: the path and permission policy of the MCP IPC socket)
+- utils.os_compat (POS: POSIX/Windows differences)
 
 [OUTPUT]
 - MCPIPCServer: Unix Socket server; routes requests to BuiltinToolRegistry or MCPSkillProxyService.

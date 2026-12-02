@@ -5,6 +5,7 @@
 - auth_flow::ProviderAuth (POS: the credentials every request carries, asked of the auth provider as requests go out)
 - auth_state::MCPAuthState (POS: the server's refusal state fed by the transport's responses)
 - session_loss::SessionLossWatch (POS: whether the server forgot the session, fed by the streamable-HTTP responses)
+- session_actor::MCPSessionActor (POS: MCP persistent-session layer; the actor whose auth provider, auth state and session watch the transport is wired to)
 
 [OUTPUT]
 - build_actor_http_target: the SSE or streamable-HTTP transport context manager of a connection dict, wired to the

@@ -11,6 +11,8 @@ building:
 - mcp (POS: MCP SDK 2.x — Client, StdioServerParameters)
 - placeholders::resolve_stdio_launch (POS: MCP stdio env/cwd/placeholder resolution)
 - config::mcp_tool_prefix (POS: the tool prefix a server name stands for; one prefix per server in a run)
+- auth_flow::static_headers (POS: MCP transport layer; the headers of a server config that are the same for every request)
+- core.security.http.redirect_guard::create_mcp_redirect_guard_event_hooks (POS: Outbound HTTP security module preventing credential leakage when HTTP redirects cross origins or downgrade to plaintext HTTP)
 
 [OUTPUT]
 - MCPClientManager: MCP client config conversion and target building

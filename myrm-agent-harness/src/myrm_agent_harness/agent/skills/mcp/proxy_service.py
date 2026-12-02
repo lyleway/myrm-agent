@@ -1,16 +1,22 @@
 """MCP skill proxy: runs the tool calls a PTC script makes against one agent's MCP skills.
 
 [INPUT]
-- agent.skills.mcp.cache_policy::resolve_cache_ttl (POS: PTC result-cache TTL policy)
+- agent.skills.mcp.cache_policy::get_cache_buckets, is_explicitly_cacheable, make_cache_key, resolve_cache_ttl (POS: PTC result-cache TTL policy)
 - agent.skills.mcp.call_backstop::call_within_backstop (POS: outer time bound for one script tool call)
 - agent.skills.mcp.result_images::ResultImageStore (POS: saves the pictures a tool returns to a script as files and records where they went)
 - agent.skills.mcp.result_parsing::parse_mcp_result (POS: the Python value a script receives for a tool's raw result)
+- agent.skills.mcp.schema_doc_utils::normalize_input_schema (POS: extracts and renders JSON Schema constraints as markdown for correct MCP arguments)
+- agent.skills.mcp.schema_signature::render_signature (POS: the L2 rendering of an input schema)
 - agent.skills.mcp.skill_set::McpSkillSet (POS: the MCP skills one agent can call from a script)
+- agent.skills.mcp.tool_name_utils::build_tool_name_map, resolve_mcp_tool_name, suggest_mcp_tool_names (POS: single source of truth for MCP tool name matching)
 - backends.skills.types::MCPSkillData, SkillMetadata (POS: skill metadata: frontmatter fields plus load-time computed state)
+- toolkits.code_execution.executors.mcp_config::MCPConfigItem (POS: plain data describing the MCP servers visible to one execution)
 - toolkits.mcp::MCPConfig (POS: MCP toolkit entry point. Aggregates client management, agent tool fetching, connection pooling, configuration, and security validation for unified MCP protocol support.)
 - toolkits.mcp.call_scope::oversized_handler_scope (POS: names the handler that persists the oversized results of this script's calls on a shared session)
-- toolkits.mcp.client::MCPServerConfigProtocol (POS: MCP client management layer. Handles MCP server connection setup, transport config conversion, and multi-server client initialization with optional auth injection.)
+- toolkits.mcp.client::MCPServerConfigProtocol (POS: MCP client management layer. Handles MCP server connection config conversion, Client target building, and optional auth/TLS injection.)
+- toolkits.mcp.connection_manager::get_mcp_connection_manager (POS: MCP connection pool layer)
 - toolkits.mcp.errors::MCPToolFailure (POS: MCP-specific error types; the marked ``str`` a failed call is rendered as)
+- toolkits.mcp.schema::prepare_mcp_call_arguments (POS: MCP inbound tool schema normalization; the arguments of a call cleaned against the tool's schema)
 
 [OUTPUT]
 - MCPSkillProxyService: invokes the MCP tools of one skill set, with required-argument validation, the session result cache and the pictures of a result saved as files; a skill the host serves itself (OpenAPI) is answered by its own invoker under the same time bound

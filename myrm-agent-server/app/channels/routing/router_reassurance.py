@@ -92,6 +92,7 @@ async def run_reassurance_loop(
                     chat_id,
                     heartbeat_mid,
                     text,
+                    user_id=msg.user_id or "",
                 )
                 if not ok:
                     heartbeat_mid = None

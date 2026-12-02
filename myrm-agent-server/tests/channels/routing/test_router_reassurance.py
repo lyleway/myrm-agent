@@ -29,7 +29,7 @@ def mock_bus() -> AsyncMock:
     return bus
 
 
-_MSG = InboundMessage(channel="telegram", chat_id="-100123456789", sender_id="123", content="/test", is_group=False)
+_MSG = InboundMessage(channel="telegram", chat_id="-100123456789", sender_id="123", content="/test", is_group=False, user_id="u1")
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +78,7 @@ async def test_reassurance_sends_first_then_edits(mock_bus: AsyncMock) -> None:
     assert edit_args[0][0] == "telegram"
     assert edit_args[0][1] == "chat-1"
     assert edit_args[0][2] == "msg-42"
+    assert edit_args.kwargs["user_id"] == "u1"
 
 
 @pytest.mark.asyncio

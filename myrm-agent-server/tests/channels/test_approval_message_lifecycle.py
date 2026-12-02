@@ -101,7 +101,7 @@ class TestEditChannelMessage:
     async def test_edit_success(self, bus: MessageBus) -> None:
         ch = FakeChannel()
         bus.register_channel(ch)
-        result = await bus.edit_channel_message("test", "c1", "msg_1", "Updated")
+        result = await bus.edit_channel_message("test", "c1", "msg_1", "Updated", user_id="u1")
         assert result is True
         assert ch.edits == [("c1", "msg_1", "Updated")]
 
@@ -109,12 +109,12 @@ class TestEditChannelMessage:
     async def test_edit_fails_gracefully(self, bus: MessageBus) -> None:
         ch = NoEditChannel()
         bus.register_channel(ch)
-        result = await bus.edit_channel_message("noedit", "c1", "mid_1", "Updated")
+        result = await bus.edit_channel_message("noedit", "c1", "mid_1", "Updated", user_id="u1")
         assert result is False
 
     @pytest.mark.asyncio
     async def test_edit_unknown_channel(self, bus: MessageBus) -> None:
-        result = await bus.edit_channel_message("ghost", "c1", "m1", "Updated")
+        result = await bus.edit_channel_message("ghost", "c1", "m1", "Updated", user_id="u1")
         assert result is False
 
 
@@ -130,7 +130,7 @@ class TestApprovalLifecycle:
         mid = await bus.send_tracked(prompt)
         assert mid == "msg_1"
 
-        edited = await bus.edit_channel_message("test", "c1", mid, " Approved: bash_tool")
+        edited = await bus.edit_channel_message("test", "c1", mid, " Approved: bash_tool", user_id="u1")
         assert edited is True
         assert ch.edits[-1] == ("c1", "msg_1", " Approved: bash_tool")
 
@@ -141,7 +141,7 @@ class TestApprovalLifecycle:
 
         mid = await bus.send_tracked(OutboundMessage(channel="test", recipient_id="c1", content="Approve?", user_id="u1"))
 
-        edited = await bus.edit_channel_message("test", "c1", mid, " Denied: bash_tool")
+        edited = await bus.edit_channel_message("test", "c1", mid, " Denied: bash_tool", user_id="u1")
         assert edited is True
         assert "Denied" in ch.edits[-1][2]
 
@@ -153,7 +153,7 @@ class TestApprovalLifecycle:
         mid = await bus.send_tracked(OutboundMessage(channel="noedit", recipient_id="c1", content="Approve?", user_id="u1"))
         assert mid == "mid_1"
 
-        edited = await bus.edit_channel_message("noedit", "c1", mid, "Approved: bash_tool")
+        edited = await bus.edit_channel_message("noedit", "c1", mid, "Approved: bash_tool", user_id="u1")
         assert edited is False
 
         fallback = OutboundMessage(channel="noedit", recipient_id="c1", content="Approved: bash_tool", user_id="u1")
