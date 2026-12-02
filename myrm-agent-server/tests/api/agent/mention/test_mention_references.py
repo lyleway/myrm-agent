@@ -1,3 +1,5 @@
+"""Workspace file, git diff, codebase overview and artifact-selection references through the @-mention context builder."""
+
 from __future__ import annotations
 
 from pathlib import Path

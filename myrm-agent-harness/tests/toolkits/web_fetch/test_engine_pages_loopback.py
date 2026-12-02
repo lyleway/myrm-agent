@@ -1,8 +1,8 @@
 """FetchEngine against loopback pages: what a model reads of the markup real sites serve.
 
-Each page is a kind the engine once misread, served by a loopback origin and crawled through the whole chain (real HTTP
-tier, size bound, block classification, pruning, conversion). The assertions are on the Document a model would be handed
-and on the failure the engine remembers for a page it could not read.
+Each page is a markup kind that real sites serve, held by a loopback origin and crawled through the whole chain (real
+HTTP tier, size bound, block classification, pruning, conversion). The assertions are on the Document a model would be
+handed and on the failure the engine remembers for a page it could not read.
 """
 
 from __future__ import annotations
