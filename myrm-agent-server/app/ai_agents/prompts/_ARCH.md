@@ -23,7 +23,7 @@
 
 ## Prompt Mode 两档设计
 
-| Mode | Token 量（`o200k_base`，英 / 中，不含 answer 工具引导；开启后约各 +76 / +82） | 注入内容 | 适用场景 |
+| Mode | Token 量（`o200k_base`，英 / 中） | 注入内容 | 适用场景 |
 |------|----------|----------|----------|
 | `full` | 613 / 798 | 身份+回复规则（Agent 版）+任务完整性（安全边界由 SecurityBoundaryMiddleware 统一注入） | 通用场景（默认） |
 | `search` | 1,135 / 1,844 | 搜索专用提示词（来自 fast_search_agent_prompt.py，含搜索版回复规则，安全边界由 SecurityBoundaryMiddleware 统一注入）| 快速搜索模式 |
