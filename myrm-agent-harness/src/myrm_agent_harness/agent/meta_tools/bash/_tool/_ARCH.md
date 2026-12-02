@@ -9,7 +9,7 @@ bash 工具横切能力域：LLM 描述提示词、输出格式化/截断、退�
 |------|------|-------------|-------|
 | `__init__.py` | Package | 域包入口，不导出符号；调用方按模块路径导入。 | — |
 | `tool_description.py` | Internal | 静态缓存稳定的工具描述 `TOOL_DESCRIPTION_EN` / `TOOL_DESCRIPTION_ZH`，`resolve_bash_code_execute_tool_description` 按 locale 取其一（能力与交互式程序的出路/独立与未知返回的合并与观察规则/专用工具路由/每次调用都当作全新开始的状态/输出与错误约定/后台任务进度标记）；参数限制归 `helpers.py` 的 `BashInput` 字段，后台作业管理归 `bash_process_tool`，落盘输出的读回路径归 eviction 页脚，描述不重复这三处。 | ✅ |
-| `formatting.py` | Core | 输出压缩编排、截断、脱敏、wrapping；消费压缩域 `BASH_OUTPUT_MAX_CHARS` 做硬截断。`read_exit_code()` 是 `format_result` 的读回端：只认工具自己追加在输出块末尾的 `[exit_code: N]`（其后至多跟一行 `[Auto-Hint]`），输出里同形的文字不算；没有该行的完成输出为 0，后台未结束、报错文本与非 bash 结果为 None。 | ✅ |
+| `formatting.py` | Core | 输出压缩编排、截断、脱敏、wrapping；消费压缩域 `BASH_OUTPUT_MAX_CHARS` 做硬截断，截断后的头部若停在私钥正文里，由 `close_open_key` 收口，脱敏就不会把警告与尾部当作该私钥的剩余部分遮掉。`read_exit_code()` 是 `format_result` 的读回端：只认工具自己追加在输出块末尾的 `[exit_code: N]`（其后至多跟一行 `[Auto-Hint]`），输出里同形的文字不算；没有该行的完成输出为 0，后台未结束、报错文本与非 bash 结果为 None。 | ✅ |
 | `exit_semantics.py` | Core | Exit-code 语义解释（grep=1、git diff、信号）。 | ✅ |
 | `terminal_hints.py` | Core | 输出模式故障自愈诊断与伪成功（Masked Success）防护。 | ✅ |
 | `helpers.py` | Core | BashInput schema（`reason` 必填且拒绝空串与纯符号占位，需含至少一个字母/数字/文字字符，不设固定字符数下限；`command` 不得为空或纯空白，在入口拒绝并说明原因，免得空命令带着 shell 注入头走到执行器、被安全扫描按头里的文字拦下；两处校验只在报错时起作用，不改变交给模型的工具定义）、OS hint、上下文恢复/访问追踪（访问记录按聊天 id 记，不用运行时会话键 `chat_<id>`，与其他写入方一致）。 | ✅ |

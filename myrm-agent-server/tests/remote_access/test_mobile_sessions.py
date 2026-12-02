@@ -167,6 +167,24 @@ async def test_mobile_sessions_reports_curtain_unavailable_without_bridge(
     assert curtain == {"available": False, "active": False}
 
 
+@pytest.mark.asyncio
+async def test_mobile_sessions_survives_a_state_file_that_is_not_an_object(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """状态文件被外部改成合法但非对象的 JSON：hub 照常返回，帷幕按不可用呈现，而不是整个 hub 加载失败。"""
+    state_file = tmp_path / "curtain_state.json"
+    state_file.write_text("[]", encoding="utf-8")
+    monkeypatch.setenv("MYRM_CURTAIN_STATE_FILE", str(state_file))
+    _stub_gateway(monkeypatch)
+
+    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value), pair=None)
+    data = _response_body(result)["data"]
+
+    assert result.status_code == 200
+    assert isinstance(data, dict)
+    assert data["curtain"] == {"available": False, "active": False}
+
+
 def _write_active_curtain_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """壳最后一次写下的状态：帷幕 active（壳进程是否还活着由各用例决定）。"""
     state_file = tmp_path / "curtain_state.json"

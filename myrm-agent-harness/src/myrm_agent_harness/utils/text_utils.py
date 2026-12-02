@@ -15,7 +15,7 @@
 - truncate_text_to_tokens(): 将文本截断到指定 token 数量（简单截断，不考虑句子边界）
 - find_sentence_boundary(): 查找最后的句子边界位置
 - truncate_by_tokens_with_boundary(): 基于 token 数智能截断（在句子边界处切割）
-- smart_truncate(): Head+Tail 智能截断，自动检测尾部诊断信息并调整比例（切点由 truncation_window 决定）
+- smart_truncate(): Head+Tail 智能截断，自动检测尾部诊断信息并调整比例（切点由 truncation_window 决定）；调用方可传 close_head 收口被切断的结构
 - strip_internal_markers(): 剥离 LLM 输出中意外回显的内部安全边界标记
 - strip_ansi(): 剥离终端 ANSI 转义序列（ECMA-48 全规格）
 - sanitize_binary_output(): 检测并替换二进制输出（不可打印字符密度超 10%）
@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import re
 import time
+from collections.abc import Callable
 
 from myrm_agent_harness.utils.tiktoken_tables import get_encoding
 from myrm_agent_harness.utils.truncation_window import apply_truncation_window, truncation_window
@@ -256,6 +257,7 @@ def smart_truncate(
     *,
     tail_ratio: float = 0.3,
     important_tail_ratio: float = 0.6,
+    close_head: Callable[[str, str], str] | None = None,
 ) -> str:
     """Head+Tail truncation with intelligent tail detection.
 
@@ -268,9 +270,11 @@ def smart_truncate(
         max_chars: Maximum character budget (including marker).
         tail_ratio: Fraction of budget allocated to tail (default 30%).
         important_tail_ratio: Tail fraction when diagnostics detected (default 60%).
+        close_head: ``(head, tail) -> head`` that closes the structure the cut leaves open in the head, for a text a
+            later redaction pass reads (see ``apply_truncation_window``); it may lengthen the head slightly.
     """
     window = truncation_window(text, max_chars, tail_ratio=tail_ratio, important_tail_ratio=important_tail_ratio)
-    return text if window is None else apply_truncation_window(text, window)
+    return text if window is None else apply_truncation_window(text, window, close_head=close_head)
 
 
 # ---------------------------------------------------------------------------

@@ -167,6 +167,9 @@ def read_curtain_state() -> CurtainBridgeState | None:
         return None
     try:
         data = json.loads(read_text_retrying(path))
+        if not isinstance(data, dict):
+            logger.warning("Curtain state bridge read failed: document is not a JSON object")
+            return None
         alive = shell_alive()
         return CurtainBridgeState(
             active=bool(data.get("active", False)) and alive,
