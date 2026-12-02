@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/lib/api::apiRequest (POS: API request utilities)
+ * - ./voiceTimezone::withSessionTimezone (POS: the user's zone for the session clock)
  *
  * [OUTPUT]
  * - useGeminiLiveVoice: Gemini Live WebSocket voice session hook
@@ -14,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '@/lib/api';
+import { withSessionTimezone } from './voiceTimezone';
 
 export type GeminiLiveState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'error';
 
@@ -280,7 +282,7 @@ export function useGeminiLiveVoice(options: UseGeminiLiveVoiceOptions): UseGemin
     try {
       const tokenResp = await apiRequest<GeminiLiveTokenResponse>('/voice/gemini-live-token', {
         method: 'POST',
-        body: JSON.stringify({ agent_id: agentId, model }),
+        body: JSON.stringify(withSessionTimezone({ agent_id: agentId, model })),
       });
 
       if (!tokenResp.ws_url) {

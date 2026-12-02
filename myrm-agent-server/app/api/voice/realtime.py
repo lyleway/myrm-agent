@@ -15,6 +15,7 @@ The server's role is limited to:
 [INPUT]
 - app.core.channel_bridge.config_loader::load_user_configs (POS: user config loader)
 - app.api.voice.realtime_background::BACKGROUND_TOOL_HANDLERS (POS: voice background task and reminder lifecycle)
+- app.api.voice.session_clock::with_session_clock (POS: the user's local time in the session instructions)
 - app.services.agent.profile.profile_resolver (POS: Agent profile resolver)
 - app.api.voice.voice_memory_context::voice_memory_context_from (POS: voice memory ACL SSOT)
 - app.core.security.privacy_settings::privacy_agent_params (POS: persisted privacy switch → agent privacy params)
@@ -40,6 +41,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from app.api.dependencies import verify_voice_enabled
+from app.api.voice.session_clock import with_session_clock
 from app.api.voice.tool_catalog import RealtimeToolDef, build_realtime_tools
 from app.api.voice.voice_memory_context import voice_memory_context_from
 from app.core.security.privacy_settings import privacy_agent_params
@@ -72,6 +74,7 @@ class RealtimeTokenRequest(BaseModel):
     agent_id: str | None = None
     voice: str | None = None
     model: str | None = None
+    timezone: str | None = None  # IANA name of the user's zone; the session is told the local time in it
 
 
 class RealtimeTokenResponse(BaseModel):
@@ -133,7 +136,7 @@ async def create_realtime_token(req: RealtimeTokenRequest) -> RealtimeTokenRespo
         if configured_voice in REALTIME_VOICES:
             voice = configured_voice
 
-    instructions: str | None = profile.system_prompt if profile and profile.system_prompt else None
+    instructions = with_session_clock(profile.system_prompt if profile and profile.system_prompt else None, req.timezone)
 
     memory_context = voice_memory_context_from(
         configs.personal_settings_dict or {},
