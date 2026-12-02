@@ -8,7 +8,7 @@
 
 [OUTPUT]
 - format_job_line: the line the model sees for one job (state, schedule, next run, last run and its failure reason)
-- LIST_LIMIT / format_job_list: how many jobs one ``list`` shows, and the answer for the jobs read (count, or the notice that older ones are left out)
+- LIST_LIMIT / format_job_list: how many jobs one ``list`` shows, and the answer for the jobs read (count, or the notice that older ones are left out and how many tasks there are)
 
 [POS]
 Text rendering for ``cron_agent_actions._do_list``; it never reads or writes the store.
@@ -70,17 +70,21 @@ def format_job_line(job: CronJob) -> str:
     )
 
 
-def format_job_list(jobs: list[CronJob]) -> str:
+def format_job_list(jobs: list[CronJob], total: int | None = None) -> str:
     """The ``list`` answer for ``jobs``, newest first and read one past ``LIST_LIMIT``.
 
     The extra job is what tells a list that fits exactly from one that was cut, so the cut is announced instead of
-    left for the model to mistake for the whole account.
+    left for the model to mistake for the whole account. ``total`` is how many tasks exist when the list was cut,
+    so a question about the whole account (how many, which is oldest) is answered or declined, not guessed from the
+    newest hundred; a total no larger than the limit contradicts the cut (a task was deleted since the read) and is
+    left out.
     """
     if not jobs:
         return "No scheduled tasks."
     if len(jobs) > LIST_LIMIT:
+        of_total = f" of {total}" if total is not None and total > LIST_LIMIT else ""
         header = (
-            f"Showing the newest {LIST_LIMIT} tasks; older ones are not listed. "
+            f"Showing the newest {LIST_LIMIT}{of_total} tasks; older ones are not listed. "
             "Use name_filter to find a specific task.\n"
         )
     else:

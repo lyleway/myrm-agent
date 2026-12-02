@@ -10,7 +10,7 @@ and returns the text (or JSON) the model sees; failures come back as plain messa
 - toolkits.cron.cron_agent_results::job_result, resume_result (POS: cron_manage_tool 的返回 JSON)
 - toolkits.cron.cron_agent_timezone::resolve_timezone (POS: cron_manage_tool 的时区契约)
 - toolkits.cron.engine.name_generator::generate_job_name (POS: 任务名生成)
-- toolkits.cron.job_listing::LIST_LIMIT, format_job_list (POS: list 动作的答复：最新 LIST_LIMIT 条任务摘要，被截断时明说)
+- toolkits.cron.job_listing::LIST_LIMIT, format_job_list (POS: list 动作的答复：最新 LIST_LIMIT 条任务摘要，被截断时明说并给出任务总数)
 - toolkits.cron.manager_port::CronManagerPort (POS: the manager operations the cron agent tools and the heartbeat call)
 - toolkits.cron.types::CronJobPatch, DeliveryConfig, JobType, RunNowOutcome, Schedule, ScheduleKind, SessionTarget (POS: cron 数据模型)
 
@@ -245,9 +245,12 @@ async def _do_add(
 
 
 async def _do_list(mgr: CronManagerPort, name_filter: str) -> str:
+    query = name_filter.strip() or None
     # One past the limit lets ``format_job_list`` tell a list that fits from one that was cut.
-    jobs = await mgr.list_jobs(name_filter=name_filter.strip() or None, limit=LIST_LIMIT + 1)
-    return format_job_list(jobs)
+    jobs = await mgr.list_jobs(name_filter=query, limit=LIST_LIMIT + 1)
+    # Only a cut list needs the total, so the usual list costs no second query.
+    total = await mgr.count_jobs(name_filter=query) if len(jobs) > LIST_LIMIT else None
+    return format_job_list(jobs, total)
 
 
 async def _do_update(

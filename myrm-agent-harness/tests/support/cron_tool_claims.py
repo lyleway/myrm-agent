@@ -276,7 +276,7 @@ async def list_is_bounded(w: World) -> None:
 
     cut = await w.call(action="list")
     assert re.findall(r"\] (task-\d+) ", cut) == [f"task-{i}" for i in range(LIST_LIMIT, 0, -1)]
-    assert f"newest {LIST_LIMIT}" in cut and "name_filter" in cut
+    assert f"newest {LIST_LIMIT} of {LIST_LIMIT + 1} tasks" in cut and "name_filter" in cut
     assert "] task-0 " in await w.call(action="list", name_filter="task-0")
 
     await w.stack.store.delete_job("id-0")
