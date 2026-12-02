@@ -17,7 +17,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: mockInvoke,
 }));
 
-describe('useSystemConfig saveAndRestart', () => {
+describe('useSystemConfig', () => {
   beforeEach(() => {
     localStorage.clear();
     mockInvoke.mockReset();
@@ -30,9 +30,6 @@ describe('useSystemConfig saveAndRestart', () => {
       if (cmd === 'get_current_mode') {
         return 'desktop';
       }
-      if (cmd === 'get_local_ip') {
-        return '127.0.0.1';
-      }
       if (cmd === 'restart_app') {
         const raw = localStorage.getItem(TAURI_SYSTEM_CONFIG_CACHE_KEY);
         expect(raw).not.toBeNull();
@@ -42,6 +39,20 @@ describe('useSystemConfig saveAndRestart', () => {
       }
       return undefined;
     });
+  });
+
+  // The LAN address is the server's to name (see the access card); a second answer from the shell would let the
+  // settings page and the pairing links disagree.
+  it('asks the shell for the config and the run mode and for nothing else', async () => {
+    const { useSystemConfig } = await import('@/hooks/settings/useSystemConfig');
+    const { result } = renderHook(() => useSystemConfig());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(mockInvoke.mock.calls.map(([command]) => command)).toEqual(['load_system_config', 'get_current_mode']);
+    expect(result.current).not.toHaveProperty('localIP');
   });
 
   it('writes localStorage before restart_app', async () => {

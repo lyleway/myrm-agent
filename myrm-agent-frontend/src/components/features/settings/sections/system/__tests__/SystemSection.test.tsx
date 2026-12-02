@@ -43,7 +43,6 @@ const mocks = vi.hoisted(() => {
     systemConfig: {
       config: savedConfig,
       currentMode: 'desktop' as const,
-      localIP: '',
       loading: false,
       saveConfig: vi.fn(),
       saveAndRestart: vi.fn(),
