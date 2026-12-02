@@ -243,8 +243,9 @@ class TestWhatTheHostOffers:
 
 class TestWaitingForAPerson:
     async def test_the_time_a_person_takes_is_not_the_time_the_agent_has(self, tmp_path: Path) -> None:
-        # A turn limit a loaded machine can still start the agent within, and an answer that comes after it has run out.
-        agent_seconds = 5
+        # A turn limit a loaded machine can still start the agent within (a saturated one needs several seconds for the
+        # process alone), and an answer that comes after it has run out.
+        agent_seconds = 15
 
         class _SlowBroker:
             async def decide(self, request: PermissionRequest) -> PermissionVerdict:

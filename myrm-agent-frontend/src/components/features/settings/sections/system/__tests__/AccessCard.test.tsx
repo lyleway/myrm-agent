@@ -93,10 +93,15 @@ describe('AccessCard', () => {
       );
     });
 
-    it('offers neither a LAN address nor a QR code while the server has none to name', async () => {
+    it.each([
+      ['has no address to name', () => doubles.getLocalNetwork.mockResolvedValue({ ip: '', url: '', hint: '' })],
+      ['cannot be asked', () => doubles.getLocalNetwork.mockRejectedValue(new Error('offline'))],
+    ])('says there is no LAN address, and offers no QR code, when the server %s', async (_label, answer) => {
+      answer();
       renderCard();
-      await waitFor(() => expect(doubles.getLocalNetwork).toHaveBeenCalledWith(PORT));
       expect(screen.getByText('access.fetchingIP')).toBeInTheDocument();
+      expect(await screen.findByText('access.lan.noAddress')).toBeInTheDocument();
+      expect(screen.queryByText('access.fetchingIP')).not.toBeInTheDocument();
       expect(screen.queryByAltText('access.lan.qrAlt')).not.toBeInTheDocument();
     });
 
