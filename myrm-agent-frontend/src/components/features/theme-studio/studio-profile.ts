@@ -1,3 +1,4 @@
+import { createUuid } from '@/lib/utils/uuid';
 import {
   BUILTIN_THEME_PROFILES,
   getDefaultThemeProfile,
@@ -8,7 +9,7 @@ import {
 export { STUDIO_PREVIEW_PROFILE_ID };
 
 export function allocateStudioProfileId(): string {
-  return `studio/${crypto.randomUUID().replace(/-/g, '')}`;
+  return `studio/${createUuid().replace(/-/g, '')}`;
 }
 
 export function createStudioDraft(base?: ThemeProfileRecipe): ThemeProfileRecipe {

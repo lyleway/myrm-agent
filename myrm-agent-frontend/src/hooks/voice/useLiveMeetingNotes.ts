@@ -3,6 +3,7 @@
  * - @/services/liveMeeting::ingestLiveTranscript,finalizeLiveMeeting,finalizeLiveMeetingOnPageExit (POS: live meeting API client)
  * - @/lib/api::ApiError (POS: typed API failure carrying the HTTP status)
  * - @/lib/utils/toast::toast (POS: unified toast wrapper)
+ * - @/lib/utils/uuid::createUuid (POS: per-utterance line id)
  *
  * [OUTPUT]
  * - useLiveMeetingNotes: live meeting session orchestration hook
@@ -23,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
 import { toast } from '@/lib/utils/toast';
+import { createUuid } from '@/lib/utils/uuid';
 import {
   finalizeLiveMeeting,
   finalizeLiveMeetingOnPageExit,
@@ -42,14 +44,6 @@ const STORAGE_PREFIX = 'myrm-live-notes:';
 function newSessionId(): string {
   const rand = Math.random().toString(16).slice(2, 10);
   return `live-${Date.now().toString(36)}-${rand}`;
-}
-
-/** Stable per-utterance id so a replayed ingest cannot duplicate the line. */
-function newLineId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `line-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
 function storageKey(sessionKey: string): string {
@@ -139,7 +133,8 @@ export function useLiveMeetingNotes(sessionKey?: string, agentId?: string, activ
         return;
       }
       unpublishedRef.current = true;
-      queueRef.current.push({ id: newLineId(), text: cleaned, ...(timestamp !== undefined ? { timestamp } : {}) });
+      // Stable per-utterance id so a replayed ingest cannot duplicate the line.
+      queueRef.current.push({ id: createUuid(), text: cleaned, ...(timestamp !== undefined ? { timestamp } : {}) });
       flush();
     },
     [flush],
