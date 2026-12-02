@@ -10,6 +10,8 @@ text: a model that fails, answers in prose or answers outside the schema makes `
 
 [OUTPUT]
 - TranscriptClassifier: default SecurityReviewerProtocol implementation
+- ClassifierResultSchema: the structured reply a verdict has to be (``decision`` allow / deny / uncertain, plus a brief
+  ``reason``)
 
 [POS]
 Layer 5.5 — semantic-level safety classifier for tool calls that the deterministic security engine cannot classify.

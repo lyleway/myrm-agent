@@ -5,7 +5,8 @@ app.core.channel_bridge.config_loader (POS: WebUI 用户配置加载)
 app.core.channel_bridge.model_resolver (POS: 路由模型名解析)
 
 [OUTPUT]
-get_llm_for_user / get_optional_llm_for_user
+- get_llm_for_user: 用户在 WebUI 配置的对话模型（非流式）；传入 ``temperature`` 时以它取代配置值
+- get_optional_llm_for_user: 同一个模型；构建失败（如未配置 provider）时返回一个生成即抛 ``NotImplementedError`` 的占位模型
 
 [POS]
 服务层 LLM 访问入口；api.dependencies 仅 re-export。

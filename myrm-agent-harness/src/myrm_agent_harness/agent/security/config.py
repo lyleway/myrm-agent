@@ -11,6 +11,8 @@ CapabilitySet, and PathPolicy objects.
 [OUTPUT]
 - from_config(): deserialise permission rules from config dict
 - normalize_delegate_permissions(): fan-out legacy delegate_agent permission key
+- expand_capability_surface_permissions(): a capability-surface key expanded into the permissions it governs, except
+  those the config names explicitly
 - parse_security_config(): full SecurityConfig from JSON, its explicit rules laid over a base ruleset and its
   ``restrictions`` read as layers (a layer that cannot be read denies every call)
 - with_restriction(): a config dict with one more restriction layer appended

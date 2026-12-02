@@ -8,11 +8,10 @@
 - DynamicLLMSecurityReviewer: Server-layer implementation of SecurityReviewerProtocol
 
 [POS]
-Server-layer security reviewer that dynamically fetches the user's latest LLM
-configuration for each review request, rather than binding to a static model, and builds it
-with temperature 0 so repeated reviews of one command vary as little as the provider allows. It owns neither a clock nor a failure
-policy: a model that cannot be built or fails to answer makes ``review`` raise, and the approval layer
-times the call and holds it for a person.
+Server-layer security reviewer that dynamically fetches the user's latest LLM configuration for each review request,
+rather than binding to a static model, and builds it with temperature 0 so repeated reviews of one command vary as
+little as the provider allows. It owns neither a clock nor a failure policy: a model that cannot be built or fails to
+answer makes ``review`` raise, and the approval layer times the call and holds it for a person.
 """
 
 from __future__ import annotations
