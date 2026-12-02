@@ -128,7 +128,7 @@ class ToolLayer(IntEnum):
 - **特征**: harness 可选能力，默认关闭，按需 Turn1 或 RUNTIME_ONLY 绑定；组内统一按字母序稳定排序
 - **缓存**: harness 三层末尾；变化不影响 CORE/HIGH_PRIORITY 前缀
 - **工具数量**: 登记 **37** EXTENDED（harness 静态；见 TOOL_COUNT 块）
-- **Token 消耗**: 逐工具描述 token 与各场景合计见 `DEFAULT_AGENT_TOKEN_INVENTORY.md` §四、§总计估算；全部 EXTENDED 工具同轮 bind 的描述合计约 6,160（粗估，不含 `delegate_task_tool` 的运行期名册）
+- **Token 消耗**: 逐工具描述 token 与各场景合计见 `DEFAULT_AGENT_TOKEN_INVENTORY.md` §四、§总计估算；全部 EXTENDED 工具同轮 bind 的描述合计约 6,173（粗估，不含 `delegate_task_tool` 的运行期名册）
 
 **子分类**（下表「会话搜索」「统一知识检索」两行的增量是英文、o200k_base 的约数：description 取 `build_memory_search_tool_description`、`build_memory_save_tool_description` 的输出，args schema 取 `tool_bind_kwargs` 绑出的函数负载里 `parameters` 的紧凑 JSON，与线路预算测试 `test_tool_wire_budget_gate.py` 同口径，不是 `measure_tool_schema_tokens.py` 的 Schema 列；没有脚本算得出这些变体，只写约数，量级不变不必改）:
 
@@ -138,7 +138,7 @@ class ToolLayer(IntEnum):
 | 技能管理与市场 | 启用技能市场/管理 | skill_manage_tool, skill_market_tool | ~513 |
 | 会话搜索（opt-in） | `memoryEnableConversationSearch=true` 且非无痕 | `memory_search_tool`（corpus=sessions ACL；不新增独立工具） | 含于 memory×3；开启后 memory_search 的 description 约增 120、args schema 约增 60：未开启时 schema 不带 `corpus` 与 `expand_*` |
 | 浏览器工具 | `enabled_builtin_tools: browser` | browser_navigate_tool, browser_snapshot_tool, ... (8个) | ~762 |
-| 定时任务工具 | cron 能力 wired；勾选 cron 时 Turn1 | cron_manage_tool | ~1,315 |
+| 定时任务工具 | cron 能力 wired；勾选 cron 时 Turn1 | cron_manage_tool | ~1,328 |
 | Wiki 工具 | `enabled_builtin_tools: wiki` | wiki_query_tool, wiki_ingest_tool, wiki_apply_tool；wiki_compile/maintain 仅 REST/admin | ~344 |
 | 统一知识检索 | wiki + memory 双开 | memory_search_tool 的 wiki corpus 说明、memory_save_tool 的 wiki 边界段 | 增加约 130（memory_search description 约 50、args schema 约 20，memory_save description 约 60） |
 | 子 Agent 工具 | SubagentManagementExtension + entitlements | delegate_task_tool, subagent_control_tool | ~347 + 运行期名册 |
@@ -374,7 +374,7 @@ Turn1 默认 bind 的 13 个工具分层（数量以 `tool_layers.py` 注册表�
 | 技能工具 | 有技能后端 | 4 | ~1,136（含条件绑定的 `skill_search_tool` 277） |
 | 本地文件索引工具 | 用户配置本地索引目录（Discoverable） | 2 | - |
 | 浏览器工具 | 启用浏览器 | 8 | ~762 |
-| 定时任务工具 | 启用 Cron | 1 | ~1,315 |
+| 定时任务工具 | 启用 Cron | 1 | ~1,328 |
 | Wiki 工具 | 有 Wiki 目录 | 3 | ~344 |
 | 子 Agent 工具 | 有子 Agent 配置 | 2 | ~347 + 运行期名册 |
 | 看板工具 | 启用看板 | 12 | worker ~406 / orchestrator ~774 |
