@@ -54,7 +54,7 @@ def _browser_hitl_pin_transient_failure(observed: dict[str, object]) -> bool:
 
 
 async def ensure_e2e_hitl_mode_in_browser(chat: object) -> None:
-    """PUT HITL securityConfig on the bound private API and clear ConfigSync drift."""
+    """PUT HITL securityConfig on the API the page is bound to and clear ConfigSync drift."""
     max_attempts, _request_timeout_sec = _hitl_pin_retry_policy()
     last_observed: dict[str, object] | None = None
     for attempt in range(1, max_attempts + 1):
@@ -75,7 +75,7 @@ async def ensure_e2e_hitl_mode_in_browser(chat: object) -> None:
 
 
 async def ensure_e2e_yolo_mode_in_browser(chat: object) -> None:
-    """PUT YOLO securityConfig on private+shared API and clear ConfigSync drift."""
+    """PUT YOLO securityConfig on the API the page is bound to and clear ConfigSync drift."""
     max_attempts, _request_timeout_sec = _hitl_pin_retry_policy()
     last_observed: dict[str, object] | None = None
     for attempt in range(1, max_attempts + 1):

@@ -5,12 +5,18 @@ from __future__ import annotations
 import json
 import logging
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from app.ai_agents.general_agent.stream_pipeline import execute_stream_pipeline
 from app.core.security.session_overlay import SecurityOverlaySpec
+from app.services.security.profile_manager import _BUILTIN_PROFILES, _serialize_config
 from tests.support.forced_delegate_agent import DELEGATED, forced_delegate_agent, saved_security
+
+# Whether a turn addressed to an external agent goes through under each built-in profile: only the read-only one,
+# which denies the agent outright, stops it.
+_FORCED_TURN_DELEGATED = {"readonly": False, "workspace": True, "full_access": True}
 
 
 def _permissions(**actions: str) -> dict[str, object]:
@@ -148,3 +154,22 @@ async def test_the_refusal_logs_its_cause_and_the_policy_reason_and_shows_neithe
     assert "invoke_acp_agent_tool" not in shown and "denied by" not in shown.lower()
     assert "blocked by security policy" in caplog.text and "cause=policy" in caplog.text
     assert "invoke_acp_agent_tool" in caplog.text
+
+
+def test_every_builtin_profile_has_a_verdict_for_a_turn_addressed_to_an_agent() -> None:
+    assert {str(profile["profile_key"]) for profile in _BUILTIN_PROFILES} == set(_FORCED_TURN_DELEGATED)
+
+
+@pytest.mark.parametrize("profile_key", sorted(_FORCED_TURN_DELEGATED))
+async def test_each_builtin_profile_decides_a_turn_addressed_to_an_agent(profile_key: str) -> None:
+    raw = next(profile["config_json"] for profile in _BUILTIN_PROFILES if profile["profile_key"] == profile_key)
+    agent = forced_delegate_agent(backends=["echo-cli"])
+
+    with saved_security(_serialize_config(cast("dict[str, object]", raw))):
+        events = await _run(agent)
+
+    if _FORCED_TURN_DELEGATED[profile_key]:
+        assert events == [DELEGATED]
+    else:
+        assert _error_types(events) == ["external_agent_denied"]
+        assert agent.delegated == []
