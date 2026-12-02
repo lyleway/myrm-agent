@@ -156,7 +156,7 @@ def materialize_jit_configs(
                 max_spawn_depth=max_spawn_depth,
                 agent_factory=factory,
             )
-            # A blueprint that sets no child limit keeps the harness's own default, so the number lives in one place.
+            # A blueprint that sets no child limit keeps the harness's own default: the server holds no limit of its own.
             max_children = _optional_int_field(data, "max_children_per_agent")
             if max_children is not None:
                 config = replace(config, max_children_per_agent=max_children)
