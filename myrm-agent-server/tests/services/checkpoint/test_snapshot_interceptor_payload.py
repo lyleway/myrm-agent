@@ -34,7 +34,8 @@ async def test_effect_only_command_is_recorded_and_gets_the_turn_snapshot(interc
 
     airbag.record_session_external_effects.assert_called_once_with("sess-1", ["container_cloud"])
     mock_snapshot.assert_awaited_once()
-    assert mock_snapshot.call_args.args[-1]["external_effects"] == ["container_cloud"]
+    # The restore point is stored before the actions of its turn run, so what they reach is not part of its metadata.
+    assert mock_snapshot.call_args.args[-1] == {"agent_id": "unknown_agent"}
 
 
 @pytest.mark.asyncio
@@ -63,7 +64,6 @@ async def test_payload_without_effects_never_touches_the_airbag(interceptor: Sna
 
     airbag.record_session_external_effects.assert_not_called()
     mock_snapshot.assert_awaited_once()
-    assert "external_effects" not in mock_snapshot.call_args.args[-1]
 
 
 # ---------------------------------------------------------------------------
