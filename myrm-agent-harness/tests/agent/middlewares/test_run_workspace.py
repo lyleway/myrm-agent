@@ -138,11 +138,11 @@ class _Workspace:
         )
 
 
-async def _run(agent: BaseAgent, query: str, workspace: _Workspace) -> None:
+async def _run(agent: BaseAgent, query: str, workspace: _Workspace, *, message_id: str | None = None) -> None:
     reset_completion_guard()
     executor_token = set_executor(workspace.executor)
     try:
-        async for _ in agent.run(query, context=dict(workspace.context)):
+        async for _ in agent.run(query, message_id=message_id, context=dict(workspace.context)):
             pass
     finally:
         reset_executor(executor_token)
