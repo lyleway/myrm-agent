@@ -9,7 +9,8 @@
 - evaluate() / poll_until_ready(): run a script and return its dict; run one until it reports ready
 
 [POS]
-Shared by tests/support/chrome_revert_live.py and tests/support/chrome_revert_live_turn.py.
+Shared by the live revert and rewind flows: tests/support/chrome_live_agent_chat.py, chrome_revert_live.py, chrome_revert_live_turn.py
+and chrome_rewind_files_live.py.
 """
 
 from __future__ import annotations

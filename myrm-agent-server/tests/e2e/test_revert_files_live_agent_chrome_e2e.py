@@ -15,15 +15,11 @@ from __future__ import annotations
 
 import pytest
 
+from tests.support.chrome_live_agent_chat import FILE_STEPS_AGENT_PROMPT
 from tests.support.chrome_revert_live import RevertLiveScenario, run_revert_live_scenario
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(600), pytest.mark.asyncio]
-
-_STEPS_AGENT_PROMPT = (
-    "You change workspace files with file_write_tool and file_edit_tool. Follow the user's steps in order, one tool call per step, "
-    "with the exact paths and text — reading files is not required. Reply with the token the user names after the last call succeeded."
-)
 
 _CREATED = RevertLiveScenario(
     name="create",
@@ -57,7 +53,7 @@ _CREATED_THEN_EDITED = RevertLiveScenario(
         "2. Use file_edit_tool on drafted_e2e.txt to replace DRAFT_E2E_LINE with FINAL_E2E_LINE.\n"
         "When both tool calls have succeeded, reply REVERT_DRAFT_OK."
     ),
-    agent_prompt=_STEPS_AGENT_PROMPT,
+    agent_prompt=FILE_STEPS_AGENT_PROMPT,
     done_token="REVERT_DRAFT_OK",
     before=None,
     after="FINAL_E2E_LINE\n",
@@ -75,7 +71,7 @@ _EDITED_TWICE = RevertLiveScenario(
         "2. replace line_b with EDIT_TWO_E2E\n"
         "When both calls have succeeded, reply REVERT_TWICE_OK."
     ),
-    agent_prompt=_STEPS_AGENT_PROMPT,
+    agent_prompt=FILE_STEPS_AGENT_PROMPT,
     done_token="REVERT_TWICE_OK",
     before="line_a\nline_b\nline_c\n",
     after="EDIT_ONE_E2E\nEDIT_TWO_E2E\nline_c\n",
