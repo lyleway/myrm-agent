@@ -11,7 +11,7 @@ from dev_gate.contract import (
     signoff_batch_pytest_timeout_ceiling_sec,
 )
 
-from tests.conftest import _apply_chrome_e2e_lane_timeout
+from tests.support.chrome_e2e_policy import apply_chrome_e2e_lane_timeout
 
 
 class _TimeoutCapItem:
@@ -61,7 +61,7 @@ def test_r43_caps_high_desktop_timeout_mark_to_600(monkeypatch: pytest.MonkeyPat
     _pin_deterministic_lane_env(monkeypatch)
     item = _TimeoutCapItem()
     item.own_markers.append(pytest.mark.chrome_e2e_desktop)
-    _apply_chrome_e2e_lane_timeout(item)
+    apply_chrome_e2e_lane_timeout(item)
     timeout_marker = item.get_closest_marker("timeout")
     assert timeout_marker is not None
     assert int(timeout_marker.args[0]) == CHROME_E2E_DESKTOP_TIMEOUT_SECONDS
@@ -73,7 +73,7 @@ def test_r43_caps_takeover_live_timeout_mark_to_lane_floor(
     _pin_deterministic_lane_env(monkeypatch)
     item = _TimeoutCapItem()
     item.own_markers.append(pytest.mark.chrome_e2e_browser_takeover_live)
-    _apply_chrome_e2e_lane_timeout(item)
+    apply_chrome_e2e_lane_timeout(item)
     timeout_marker = item.get_closest_marker("timeout")
     assert timeout_marker is not None
     assert int(timeout_marker.args[0]) == LIVE_CHROME_E2E_PYTEST_TIMEOUT_SEC
@@ -85,7 +85,7 @@ def test_r43_signoff_batch_marker_raises_pytest_timeout_to_body_budget(
     monkeypatch.setenv("E2E_SIGNOFF", "1")
     item = _TimeoutCapItem()
     item.own_markers.append(pytest.mark.chrome_e2e_signoff_batch(body_sec=1200))
-    _apply_chrome_e2e_lane_timeout(item)
+    apply_chrome_e2e_lane_timeout(item)
     timeout_marker = item.get_closest_marker("timeout")
     assert timeout_marker is not None
     assert int(timeout_marker.args[0]) == signoff_batch_pytest_timeout_ceiling_sec(1200)
