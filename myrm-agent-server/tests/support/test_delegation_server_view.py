@@ -66,6 +66,25 @@ def test_the_shell_log_keeps_the_lines_about_shells_and_the_newest_ones_only() -
     assert all("unrelated" not in line for line in lines)
 
 
+def test_the_shell_log_tells_when_the_unit_of_the_shells_was_built_replaced_or_kept() -> None:
+    log = "\n".join(
+        [
+            "WARNING execution_cache_replace scope=c1:default fingerprint_changed",
+            "INFO unrelated line",
+            "WARNING execution_cache_replace_deferred scope=c1:default reason=config_changed_running_children",
+            "WARNING execution_cache_reuse scope=c1:default",
+            "WARNING execution_cache_created scope=c1:default",
+        ]
+    )
+
+    assert view.shell_log_lines(log) == [
+        "WARNING execution_cache_replace scope=c1:default fingerprint_changed",
+        "WARNING execution_cache_replace_deferred scope=c1:default reason=config_changed_running_children",
+        "WARNING execution_cache_reuse scope=c1:default",
+        "WARNING execution_cache_created scope=c1:default",
+    ]
+
+
 def test_the_shell_log_reads_the_backend_log_after_the_offset(monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[tuple[str, int]] = []
 
