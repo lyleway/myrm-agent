@@ -34,6 +34,7 @@ Every decision is recorded via security.audit.record_decision() for post-hoc aud
 
 [INPUT]
 - approval.evaluation::APPROVAL_EVALUATION_KEY, evaluate_target, evaluation_matches, pending_calls, refused_calls, resolve_approval_target (POS: The verdicts the evaluation node stored for the latest model response, and the target they are about.)
+- approval._edit_args::restore_untouched_args (POS: The edited arguments, with every key the person left as the card showed it taken back from the call.)
 - approval.refusal::DenialCause, kept_tool_calls, refusal_answer (POS: Which calls the AI message keeps once some were approved, edited or refused, and the marked answer to a refused call.)
 - middlewares._session_context::get_is_shadow_agent, get_is_subagent, get_subagent_task_id (POS: Middleware session context — shared ContextVars for the middleware chain.)
 - security.session_access::drop_once_grants (POS: Closes the files an approved call opened for itself when the next model response arrives.)
@@ -62,6 +63,7 @@ from myrm_agent_harness.agent.middlewares._session_context import (
 )
 from myrm_agent_harness.agent.security.session_access import drop_once_grants
 
+from ._edit_args import restore_untouched_args
 from .batch_processor import (
     apply_approval_decisions,
     build_interrupt_payload,
@@ -241,8 +243,9 @@ class ToolApprovalMiddleware(AgentMiddleware[Any, Any, Any]):
         """Fire APPROVAL_CORRECTION hook for decisions where the user edited tool arguments.
 
         A rejection carries no corrected value and is not reported; it stays visible
-        through the audit trail. No built-in handler is registered: the event is an
-        extension point for user-defined hooks.
+        through the audit trail. The reported edit is what the call runs with: a key the
+        person left as the card showed it is the call's own value, not the card's mask.
+        No built-in handler is registered: the event is an extension point for user-defined hooks.
         """
         corrections: list[dict[str, object]] = []
 
@@ -255,11 +258,12 @@ class ToolApprovalMiddleware(AgentMiddleware[Any, Any, Any]):
 
             _idx, tool_call, *_ = pending_approval[i]
             original_args = tool_call.get("args")
+            original = dict(original_args) if isinstance(original_args, dict) else {}
             corrections.append(
                 {
                     "tool_name": tool_call.get("name", "unknown"),
-                    "original_args": dict(original_args) if isinstance(original_args, dict) else {},
-                    "edited_args": dict(edited_args),
+                    "original_args": original,
+                    "edited_args": restore_untouched_args(original, edited_args),
                 }
             )
 

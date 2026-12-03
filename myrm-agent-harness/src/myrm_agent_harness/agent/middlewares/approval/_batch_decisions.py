@@ -3,10 +3,11 @@
 [INPUT]
 - agent.security (POS: security types, approval flow, audit, engine)
 - ._allow_always::try_add_to_allowlist (POS: remember an approved call as always-allowed unless a guard blocks it)
+- ._edit_args::restore_untouched_args (POS: the edited arguments, with every key the person left as the card showed it taken back from the call)
 - .refusal::DenialCause, refusal_answer, rejection_cause (POS: the answer to a refused call, marked with who refused)
 
 [OUTPUT]
-- apply_approval_decisions: Apply user decisions to tool_calls and generate ToolMessages (blocks unsafe shell edits).
+- apply_approval_decisions: Apply user decisions to tool_calls and generate ToolMessages (an edit keeps the keys the person did not change as the call had them; blocks unsafe shell edits).
 
 [POS]
 The inbound half of batch approval — decision application; the interrupt payload is built by `_interrupt_payload`.
@@ -25,6 +26,7 @@ from myrm_agent_harness.agent.security.engine import extract_url_domains
 from myrm_agent_harness.agent.security.types import SecurityConfig
 
 from ._allow_always import try_add_to_allowlist
+from ._edit_args import restore_untouched_args
 from ._edit_guard import edited_shell_edit_block_reason
 from .guidance_delivery import bounded_note
 from .helpers import record_approval, record_denial, record_rejection
@@ -291,7 +293,9 @@ async def apply_approval_decisions(
                 if edited_args is not None:
                     raw_original_args = tool_call.get("args", {})
                     original_args = dict(raw_original_args) if isinstance(raw_original_args, dict) else {}
-                    normalized_edited_args = dict(edited_args) if isinstance(edited_args, dict) else {}
+                    normalized_edited_args = restore_untouched_args(
+                        original_args, edited_args if isinstance(edited_args, dict) else {}
+                    )
                     edit_block_reason = edited_shell_edit_block_reason(
                         tool_name,
                         permission_type,
