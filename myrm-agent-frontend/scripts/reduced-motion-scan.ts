@@ -57,6 +57,20 @@ const STYLESHEET_EXTENSIONS = new Set(['.css']);
  */
 const SOURCE_EXTENSIONS = new Set(['.ts', '.mjs', '.js', '.rs', '.py', '.html']);
 
+/**
+ * 测试源码：夹具里的 HTML 片段是被测输入，不会作为文档交付给用户，所以不需要守卫。
+ * 覆盖前端的 `__tests__/` 与 `*.test.*`，以及服务端 pytest 套件所在的 `tests/` 目录。
+ */
+const TEST_PATH = /(?:^|[\\/])(?:__tests__|tests)[\\/]|\.test\.(?:tsx?|mjs|js)$/;
+
+/**
+ * 路径是否属于测试源码。入参必须是相对仓库根的路径：绝对路径里恰好有一级叫 `tests` 的父目录时，
+ * 整个仓库都会被误判成测试而静默漏扫。
+ */
+export function isTestSource(path: string): boolean {
+  return TEST_PATH.test(path);
+}
+
 interface ReducedMotionSurface {
   /** 相对仓库根的路径。 */
   path: string;
