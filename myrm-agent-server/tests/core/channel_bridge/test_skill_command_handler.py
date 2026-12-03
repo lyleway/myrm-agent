@@ -9,19 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
-import pytest_asyncio
 from myrm_agent_harness.agent.skill_agent.skill_reference import parse_use_tag, resolve_skill_reference
-from myrm_agent_harness.toolkits.storage.local import LocalStorageBackend
 
 from app.channels.types.messages import InboundMessage
 from app.core.channel_bridge.skill_command_handler import ChannelSkillCommandHandler
-from app.core.skills import prebuilt_sync
 from app.core.skills.models import Skill, SkillType
-from app.core.skills.providers.local import LocalSkillsProvider
 from app.core.skills.runtime_metadata import skill_to_runtime_metadata
 from app.core.skills.store.service import SkillsService
 
@@ -258,49 +253,32 @@ class TestUnloadableSkills:
             await handler(_make_msg(), skill_ids=("daily-report",), user_args="go")
 
 
-@pytest_asyncio.fixture
-async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SkillsService:
-    """The real skill service on a scratch storage, with the curated prebuilt skills enabled."""
-    monkeypatch.setattr(prebuilt_sync, "_synced", False)
-    storage = LocalStorageBackend(str(tmp_path / "storage"))
-    svc = SkillsService(storage=storage)
-    synced = await prebuilt_sync.sync_prebuilt_seeds(storage)
-    await svc.user_config.ensure_prebuilt_enabled_after_sync(list(synced.skill_ids))
-    return svc
-
-
 class TestAgainstTheSkillService:
     """The loadable skills are the ones the service lists: enabled, and gated like the runtime gates them."""
 
     @pytest.mark.asyncio
     async def test_local_skill_command_names_the_skill_the_agent_resolves_while_it_is_enabled(
-        self, tmp_path: Path, service: SkillsService
+        self, service: SkillsService, local_skill: Skill
     ) -> None:
-        skill_dir = tmp_path / "local-skills" / "probe-local"
-        skill_dir.mkdir(parents=True)
-        (skill_dir / "SKILL.md").write_text(
-            "---\nname: probe-local\ndescription: A local probe skill\n---\n# probe-local\n", encoding="utf-8"
-        )
-        local = LocalSkillsProvider([str(tmp_path / "local-skills")]).scan_all()[0]
         handler = ChannelSkillCommandHandler(service)
         config = await service.user_config.get_config()
 
-        with patch("app.core.skills.store.reader.list_local_skills", AsyncMock(return_value=[local])):
-            config.enabled_local_skill_ids = [local.id]
+        with patch("app.core.skills.store.reader.list_local_skills", AsyncMock(return_value=[local_skill])):
+            config.enabled_local_skill_ids = [local_skill.id]
             await service.user_config.save_config(config)
-            enabled = await handler(_make_msg(), skill_ids=(local.id,), user_args="go")
+            enabled = await handler(_make_msg(), skill_ids=(local_skill.id,), user_args="go")
 
             config.enabled_local_skill_ids = []
             await service.user_config.save_config(config)
-            disabled = await handler(_make_msg(), skill_ids=(local.id,), user_args="go")
+            disabled = await handler(_make_msg(), skill_ids=(local_skill.id,), user_args="go")
 
         assert enabled is not None
         assert enabled.content == "[use probe-local] go"
         tag = parse_use_tag(enabled.content)
         assert tag is not None
-        runtime_skill = resolve_skill_reference(tag.references[0], [skill_to_runtime_metadata(local)])
+        runtime_skill = resolve_skill_reference(tag.references[0], [skill_to_runtime_metadata(local_skill)])
         assert runtime_skill is not None
-        assert runtime_skill.storage_skill_id == local.id
+        assert runtime_skill.storage_skill_id == local_skill.id
         assert disabled is None
 
     @pytest.mark.asyncio
