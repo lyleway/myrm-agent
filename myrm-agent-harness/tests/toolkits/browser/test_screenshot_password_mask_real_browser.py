@@ -50,9 +50,9 @@ _PLACEMENTS = {
     "cross_site_iframe": ("http://first.example/login", 1),
     "nested_cross_site_iframes": ("http://first.example/nest", 2),
 }
-# A cross-site iframe added every 100 ms and the oldest of eight removed, as ads and widgets come and go: the process
-# of a frame closes while a capture that has just listed it resolves its mask, which fails a few captures in a hundred
-# unless the exit repeats the call.
+# A cross-site iframe added every 100 ms and the oldest of eight removed, as ads and widgets come and go: a frame goes
+# away while a capture that has just listed it resolves its mask, which fails a few captures in a hundred unless the
+# exit repeats the call. Statistical by nature; the test with a forced stale listing is the deterministic guard.
 _CHURN = """
 (url) => {
   const live = [];

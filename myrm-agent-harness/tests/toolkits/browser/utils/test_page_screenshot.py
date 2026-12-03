@@ -32,6 +32,9 @@ from tests.toolkits.browser.utils._screenshot_doubles import (
 if TYPE_CHECKING:
     from patchright.async_api import Page
 
+# Shorter than the clock moves between two reads, so the budget is gone by the time the exit looks at it.
+_SPENT_S = 1e-9
+
 
 async def _refused_at_once(page: ScreenshotPage) -> None:
     """A request with a long budget must be refused now; queued behind the unanswered call it would wait it out."""
@@ -81,6 +84,14 @@ class TestCaptureOptions:
 
         with pytest.raises(ValueError, match="budget_s"):
             await capture(page, budget_s=budget_s)
+
+        assert page.calls == []
+
+    async def test_a_budget_spent_before_the_call_starts_asks_the_driver_for_nothing(self) -> None:
+        page = ScreenshotPage()
+
+        with pytest.raises(ScreenshotUnavailableError, match="ran out"):
+            await capture(page, budget_s=_SPENT_S)
 
         assert page.calls == []
 
