@@ -22,6 +22,7 @@ Formal run::
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -41,6 +42,71 @@ _AGENT_SYSTEM_PROMPT = "You answer the user's question."
 _ASK = "Think it over before you answer."
 _REASONING = "First I work out what is asked. Then I weigh the answer before I write it."
 _THINKING_SECONDS = 120.0
+
+# Wraps the chat store's send, so a message the page never takes says which step of its send stalled: every stage goes into the trace
+# that the persistence failure prints, next to the requests the click made. ``unloadedScripts`` lists the script tags the page added
+# that have not loaded (a lazy chunk the send waits for), ``logged`` the page's own warnings and errors.
+_PROBE_THE_SEND_JS = """(() => {
+  const store = window.__myrmChatStore;
+  if (!store) return { ok: false, err: 'no-store' };
+  if (window.__MYRM_SEND_PROBE__) return { ok: true };
+  window.__MYRM_SEND_PROBE__ = true;
+  const note = (entry) => (window.__MYRM_SEND_TRACE__ ?? []).push({ ...entry, at: Math.round(performance.now()) });
+  const unloaded = new Map();
+  new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.tagName === 'SCRIPT' && node.src) unloaded.set(node.src, Math.round(performance.now()));
+      }
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('load', (event) => unloaded.delete(event.target?.src), true);
+  document.addEventListener('error', (event) => {
+    if (!event.target?.src) return;
+    note({ stage: 'script failed', src: String(event.target.src).slice(-100) });
+    unloaded.delete(event.target.src);
+  }, true);
+  const logged = [];
+  for (const level of ['warn', 'error']) {
+    const native = console[level];
+    console[level] = (...parts) => {
+      logged.push(level + ': ' + parts.map((part) => String(part)).join(' ').slice(0, 160));
+      native.apply(console, parts);
+    };
+  }
+  const original = store.getState().sendMessage;
+  store.setState({
+    sendMessage: (...args) => {
+      note({ stage: 'send called' });
+      for (const delay of [3000, 15000, 40000]) {
+        setTimeout(() => {
+          const state = store.getState();
+          note({
+            stage: 'send +' + delay + ' ms', loading: state.loading, messages: state.messages.length,
+            unloadedScripts: [...unloaded.keys()].map((src) => src.slice(-90)), logged: logged.slice(-6),
+          });
+        }, delay);
+      }
+      return original(...args).then(
+        (dispatched) => { note({ stage: 'send resolved', dispatched }); return dispatched; },
+        (error) => { note({ stage: 'send rejected', error: String(error).slice(0, 200) }); throw error; },
+      );
+    },
+  });
+  return { ok: true };
+})()"""
+
+
+def _bound_and_probed(agent_id: str) -> Callable[[ChromeMcpClient, McpPage], None]:
+    """A ``before_send`` hook: the page runs the chat on ``agent_id`` and its send reports the stages it passes."""
+    wait_until_bound = agent_bound(agent_id)
+
+    def before_send(client: ChromeMcpClient, page: McpPage) -> None:
+        wait_until_bound(client, page)
+        probed = client.evaluate(page, _PROBE_THE_SEND_JS, timeout_sec=15.0)
+        assert isinstance(probed, dict) and probed.get("ok") is True, probed
+
+    return before_send
 
 
 def _trace(stage: str, detail: object) -> None:
@@ -97,7 +163,9 @@ def test_a_run_stopped_while_the_model_reasons_settles_and_stays_at_rest(
         probe = new_agent_chat(tmp_path, e2e_resource_ledger, "reasonstop", agent_id)
         _trace("READY", f"agent={agent_id} chat={probe.chat_id}")
         scenario = _StopWhileReasoning(probe)
-        drive_chat_turn(get_e2e_ui_url(), probe, _ASK, invoke_skill=False, before_send=agent_bound(agent_id), while_open=scenario)
+        drive_chat_turn(
+            get_e2e_ui_url(), probe, _ASK, invoke_skill=False, before_send=_bound_and_probed(agent_id), while_open=scenario
+        )
         assert not scenario.claims, "\n".join(scenario.claims)
     finally:
         endpoint.close()
