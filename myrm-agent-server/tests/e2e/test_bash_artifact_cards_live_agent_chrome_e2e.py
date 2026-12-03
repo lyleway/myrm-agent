@@ -5,9 +5,9 @@ sandbox keeps out, and ``run.py``, the name the sandbox writes its own entry poi
 none for ``run.py``, and the server must list the user files, and not ``run.py``, as artifacts.
 
 [INPUT]
-- tests.support.chrome_live_agent_chat (POS: the node's agent, chat page, workspace and first turn)
+- tests.support.chrome_live_agent_chat (POS: One agent chat of a LIVE Chrome node)
 - tests.support.chrome_mcp_e2e (POS: the loopback JSON helper that reads the server's artifact rows)
-- tests.support.chrome_revert_live_page (POS: polls a page script until it is ready)
+- tests.support.chrome_revert_live_page (POS: Page scripts of the live revert and rewind flows)
 - tests.support.e2e_runtime_guard (POS: the resource ledger that cleans up what the node created, the progress beat)
 
 [OUTPUT]
