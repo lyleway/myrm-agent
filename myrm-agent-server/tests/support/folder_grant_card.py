@@ -1,10 +1,11 @@
 """The folder grant of an approval card as the page shows it, and the scripted model that asks to read a file.
 
 [INPUT]
-- tests.support.chrome_mcp_e2e (POS: Chrome page handles, http_json, wait_for_state, the isolated runtime's API url)
-- tests.support.chrome_skill_hooks_live_e2e (POS: setup_file_read_chat, the agent and empty chat a read turn runs in)
-- tests.support.scripted_openai_endpoint (POS: ChatRequest, what the scripted model was asked)
-- tests.support.scripted_tool_call_model (POS: the scripted model that makes the read call)
+- tests.support.chrome_mcp_e2e (POS: shared real-Chrome MCP helpers: page handles, HTTP access to the backend, state waits)
+- tests.support.chrome_skill_hooks_live_e2e (POS: the agent and empty chat a real turn of a Chrome LIVE E2E runs in)
+- tests.support.e2e_runtime_guard (POS: LIVE Chrome E2E runtime guard, home of the resource ledger a chat is registered in)
+- tests.support.scripted_openai_endpoint (POS: the localhost OpenAI-compatible endpoint a test scripts; ChatRequest is its input)
+- tests.support.scripted_tool_call_model (POS: the scripted model of the approval-card nodes, one tool call per user message)
 
 [OUTPUT]
 - open_chat_for_reads(): the agent that reads files with the file read tool, and an empty chat for it
