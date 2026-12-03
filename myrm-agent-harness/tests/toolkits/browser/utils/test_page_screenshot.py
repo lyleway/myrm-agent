@@ -87,6 +87,13 @@ async def _until(condition: Callable[[], bool]) -> None:
             await asyncio.sleep(0)
 
 
+async def _refused_at_once(page: _ScreenshotPage) -> None:
+    """A request with a long budget must be refused now; queued behind the unanswered call it would wait it out."""
+    async with asyncio.timeout(_WAIT_S):
+        with pytest.raises(ScreenshotUnavailableError, match="earlier screenshot"):
+            await _capture(page, budget_s=_LONG_S)
+
+
 class TestCaptureOptions:
     @pytest.mark.parametrize(("image_type", "quality"), [("png", None), ("jpeg", 50)])
     async def test_returns_the_image_and_passes_the_options_on(
@@ -147,8 +154,7 @@ class TestStalledPage:
         with pytest.raises(ScreenshotUnavailableError):
             await _capture(page, budget_s=_SHORT_S)
 
-        with pytest.raises(ScreenshotUnavailableError, match="earlier screenshot"):
-            await _capture(page, budget_s=_LONG_S)  # would wait 30 s if it queued behind the stalled call
+        await _refused_at_once(page)
 
         assert len(page.calls) == 1
         page.release()
@@ -174,8 +180,7 @@ class TestStalledPage:
             await caller
 
         assert page.cancelled == 0
-        with pytest.raises(ScreenshotUnavailableError, match="earlier screenshot"):
-            await _capture(page, budget_s=_LONG_S)
+        await _refused_at_once(page)
         page.release()
         await page.settled()
         assert await _capture(page, budget_s=2.0) == _IMAGE
