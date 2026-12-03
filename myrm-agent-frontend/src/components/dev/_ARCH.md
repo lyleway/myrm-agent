@@ -21,7 +21,7 @@ localhost 开发专用桥接组件，**非终端用户功能**，只存在于非
 
 ## 依赖
 
-- `@/store/chat/useSubagentStore`（`E2EChatBridge`）、`@/store/useCompanionStore`、`@/store/useFeatureGateStore`（`E2ECompanionBridge`）
+- `@/store/chat/useSubagentStore`、`@/store/chat/messageRequestLoader`（`E2EChatBridge`）、`@/store/useCompanionStore`、`@/store/useFeatureGateStore`（`E2ECompanionBridge`）
 - `e2eBridge/`（聊天桥实现；它依赖的 store / lib 见其 `_ARCH.md`）
 
 ## 约束

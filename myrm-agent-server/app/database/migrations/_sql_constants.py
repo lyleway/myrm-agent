@@ -120,10 +120,10 @@ STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL = (
     "AND EXISTS (SELECT 1 FROM json_each(cron_jobs.tools_allowed) WHERE value IS NOT 'answer_tool') ELSE 0 END"
 )
 
-# ``mcp_surface_mode`` once chose how an agent's MCP tools reached the model (``auto``, ``direct_fc`` or the obsolete
-# ``catalog_invoke``); every agent is routed by the same thresholds now and no code reads the key, so it is removed from
-# every agent that holds one. An agent left with no parameters stores NULL, as every save writes it. A row whose
-# ``engine_params`` is NULL, is not valid JSON or has no such key is left alone, and a second pass finds nothing to change.
+# ``mcp_surface_mode`` is a key no code reads: every agent is routed by the same thresholds, whatever the key holds
+# (``auto``, ``direct_fc`` or ``catalog_invoke``). It is removed from every agent that holds one; an agent left with no
+# parameters stores NULL, as every save writes it. A row whose ``engine_params`` is NULL, is not valid JSON or has no
+# such key is left alone, and a second pass finds nothing to change.
 STRIP_RETIRED_MCP_SURFACE_MODE_SQL = (
     "UPDATE agents SET engine_params = CASE "
     "WHEN json_remove(engine_params, '$.mcp_surface_mode') = '{}' THEN NULL "
@@ -132,8 +132,8 @@ STRIP_RETIRED_MCP_SURFACE_MODE_SQL = (
     "THEN json_type(engine_params, '$.mcp_surface_mode') IS NOT NULL ELSE 0 END"
 )
 
-# A rollback snapshot holds the agent's parameters too; without this a rollback would write the retired key back into a
-# live agent. The edit history is a read-only record and keeps what each version held.
+# A rollback snapshot holds the agent's parameters too; without this a rollback would write ``mcp_surface_mode`` back
+# into a live agent. The edit history is a read-only record and keeps what each version held.
 STRIP_RETIRED_MCP_SURFACE_MODE_FROM_SNAPSHOTS_SQL = (
     "UPDATE agent_profile_snapshots "
     "SET snapshot_data = json_remove(snapshot_data, '$.engine_params.mcp_surface_mode') "

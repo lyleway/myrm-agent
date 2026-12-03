@@ -8,7 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Awaitable, Iterator
+from collections.abc import Coroutine, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TypeVar
@@ -158,7 +158,7 @@ def _cleanup_browser_child_processes() -> None:
 atexit.register(_cleanup_browser_child_processes)
 
 
-def _run_async_teardown(coro: Awaitable[_T]) -> _T:
+def _run_async_teardown(coro: Coroutine[object, object, _T]) -> _T:
     try:
         return asyncio.run(coro)
     except RuntimeError:

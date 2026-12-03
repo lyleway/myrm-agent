@@ -1,10 +1,14 @@
 """A live model turn creates one workspace file and edits another; after a page reload, rewinding the conversation with its files puts both back.
 
 [INPUT]
-- tests.support.chrome_live_agent_chat (POS: the agent, chat page, workspace, turn and reload)
-- tests.support.chrome_rewind_files_page (POS: the scripts that drive the Rewind dialog)
-- tests.support.chrome_revert_live_page (POS: runs the scripts, hydrate script)
-- tests.support.chrome_revert_live_turn (POS: waits for the model turn to end)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- cdp_chat.support::chat_user_message_count (POS: Stable import surface of the E2E chat helpers)
+- dev_gate.contract::EvaluateIntent (POS: Dev Gate contract SSOT for Chrome MCP E2E orchestration)
+- tests.support.chrome_live_agent_chat::LiveAgentChat, text_of (POS: One agent chat of a LIVE Chrome node)
+- tests.support.chrome_revert_live_page::HYDRATE_JS, evaluate, poll_until_ready (POS: Page scripts of the live revert and rewind flows)
+- tests.support.chrome_revert_live_turn::wait_turn_end (POS: Turn waiter of the live revert and rewind flows)
+- tests.support.chrome_rewind_files_page (POS: Page scripts of the Rewind dialog)
+- tests.support.e2e_runtime_guard::E2EResourceLedger (POS: LIVE Chrome E2E runtime guard)
 
 [OUTPUT]
 - RewindFilesScenario: the turn asked of the model, whether the agent asks before it changes a file, the file it creates and the text it
@@ -12,7 +16,8 @@
 - run_rewind_files_scenario(): agent, chat, real model turn, page reload, rewind to the first message through the dialog, both files back
 
 [POS]
-Shared by the node of tests/e2e/test_rewind_files_live_agent_chrome_e2e.py; the scenario is declared there, the flow lives here.
+Rewind-with-files LIVE Chrome flow. It runs a scenario on a live agent chat (real model turn, page reload, rewind to the first message
+through the dialog) and checks that the created file is gone and the seeded file has its text from before the turn.
 """
 
 from __future__ import annotations

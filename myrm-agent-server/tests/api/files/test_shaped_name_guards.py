@@ -1,10 +1,9 @@
-"""A folder named with a line break takes nothing out of the Files guards (PTC repair roadmap D7).
+"""A folder named with a line break takes nothing out of the Files guards.
 
 POSIX allows a line break in a directory name, so ``<workspace>/a\\nb/id_rsa`` is a real file. The protection
-predicates used to answer ``False`` for any text holding one, which left every guard below that reads them (file
-preview, file tree, file search, workspace validation, artifact proxy, evicted output, organize) open for the files
-inside such a folder. Each test here drives one consumer with a path of that shape and asserts the refusal the
-single-line spelling already gets.
+predicates judge a text holding one like any other, so every guard below that reads them (file preview, file tree,
+file search, workspace validation, artifact proxy, evicted output, organize) covers the files inside such a folder.
+Each test here drives one consumer with a path of that shape and asserts the refusal the single-line spelling gets.
 """
 
 from __future__ import annotations

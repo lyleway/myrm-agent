@@ -12,16 +12,19 @@ Design choices:
 - Persisting merges into the message's file (snapshot_disk): the stores of a turn's tool calls and runs all reach it.
 
 [INPUT]
+- core.context_vars::scoped_value (POS: Foundation ContextVar registry.)
+- agent.context_management.infra.session_lock::get_current_chat_id (POS: Session-level lock manager.)
 - toolkits.code_execution.utils.workspace_path::WorkspacePathResolver (POS: Workspace path resolver with intelligent auto-detection.)
-- agent.meta_tools.file_ops.observers.snapshot_disk::merge_rows (POS: Disk form of the snapshot store)
+- agent.meta_tools.file_ops.observers.snapshot_disk::SnapshotRow, merge_rows, message_file, read_rows, session_dir (POS: Disk form of the file snapshot observer's store)
 
 [OUTPUT]
-- SnapshotOp: In-memory snapshot index with async disk persistence.
+- SnapshotOp: Enum — the operation a snapshot undoes (create or modify).
 - SnapshotSkipReason: Enum — why a file change is not revertible.
-- FileSnapshot: class — File Snapshot (includes revertible metadata).
-- SnapshotStore: class — Snapshot Store (record + record_skipped).
+- FileSnapshot: class — File Snapshot (includes revertible metadata) and its disk row.
+- SnapshotStore: class — In-memory snapshot index of a session's messages with async disk persistence (record + record_skipped).
 - SnapshotObserver: Captures pre-modification file content for undo support.
-- set_current_message_id: Captures pre-modification file content for undo support.
+- set_current_message_id: Binds the message id the turn's snapshots are recorded under.
+- get_current_message_id / get_bound_message_id: The bound message id; the first binds a generated one when none is bound, the second returns None.
 - scoped_message_id: Binds the turn's message id for a ``with`` block and restores the previous binding.
 
 [POS]

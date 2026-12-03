@@ -10,7 +10,8 @@
 - outcome_script(): waits for the dialog to close and the chat to hold the expected user messages; reports the toasts and the composer text
 
 [POS]
-Used by tests/support/chrome_rewind_files_live.py.
+Page scripts of the Rewind dialog. They open the dialog of the nth user message, read its file preview as the user reads it, press
+confirm, and report the toasts and the composer text once it closes.
 """
 
 from __future__ import annotations

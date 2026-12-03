@@ -1,4 +1,4 @@
-"""Text no file can be named by (a NUL byte, a lone surrogate) never makes a path helper raise (PTC repair roadmap R5).
+"""Text no file can be named by (a NUL byte, a lone surrogate) never makes a path helper raise.
 
 ``Path.resolve`` and ``os.stat`` raise ``ValueError`` for such text, not ``OSError``, so a helper that caught only
 ``OSError`` let it escape through the allow-always guard into the approval batch. Every public helper of

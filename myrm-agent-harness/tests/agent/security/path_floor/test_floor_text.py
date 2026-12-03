@@ -1,4 +1,4 @@
-"""What a text spells: zero truncation, prechecks, spellings, protected names and the 27 patterns (PTC repair roadmap G1, G12).
+"""What a text spells: zero truncation, prechecks, spellings, protected names and the 27 patterns.
 
 Every case is a text the floor must refuse whatever its length, with the benign twin of the same shape that must pass,
 because a guard that refuses long text, or text with ``..``, would be as wrong as one that lets it through.
@@ -84,12 +84,12 @@ class TestPrechecks:
     @pytest.mark.parametrize(
         ("text", "message"),
         [
-            ("\\\\server\\share\\" + "a\\" * 70, _NETWORK),  # U1
-            ("\\\\server\\share\\" + "a\\" * 2100, _NETWORK),  # U2
-            ("\\\\.\\pipe\\" + "a\\" * 2100, _NETWORK),  # U5
-            ("a/" * 2100 + "x\x00y", _UNRESOLVABLE),  # N1: NUL past 4096 characters
-            ("a/" * 1100 + "x\x00y/" + "b/" * 1100 + "z", _UNRESOLVABLE),  # N3: NUL in the middle
-            ("a/" * 1100 + "\ud800/" + "b/" * 1100 + "z", _UNRESOLVABLE),  # SG: lone surrogate in the middle
+            ("\\\\server\\share\\" + "a\\" * 70, _NETWORK),  # a UNC path of 70 segments
+            ("\\\\server\\share\\" + "a\\" * 2100, _NETWORK),  # a UNC path past 4096 characters
+            ("\\\\.\\pipe\\" + "a\\" * 2100, _NETWORK),  # a device pipe path past 4096 characters
+            ("a/" * 2100 + "x\x00y", _UNRESOLVABLE),  # NUL past 4096 characters
+            ("a/" * 1100 + "x\x00y/" + "b/" * 1100 + "z", _UNRESOLVABLE),  # NUL in the middle
+            ("a/" * 1100 + "\ud800/" + "b/" * 1100 + "z", _UNRESOLVABLE),  # a lone surrogate in the middle
             ("a\x00b", _UNRESOLVABLE),
             ("\ud800", _UNRESOLVABLE),
         ],
@@ -123,7 +123,7 @@ class TestSpellings:
     def test_a_home_path_hidden_behind_a_thousand_parent_steps_is_refused(
         self, world: World, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """H1a: more than 4096 characters, so the lexical reading is the only one that sees ``.ssh``."""
+        """More than 4096 characters, so the lexical reading is the only one that sees ``.ssh``."""
         home = world.root / "home" / "u"
         (home / ".ssh").mkdir(parents=True)
         monkeypatch.setenv("HOME", str(home))
@@ -134,7 +134,7 @@ class TestSpellings:
         assert world.refusal({"path": "~/" + "a/../" * 1000 + "../" + "u/notes.txt"}, policy) is None
 
     def test_a_path_that_climbs_out_of_the_workspace_into_a_zone_is_refused(self, world: World) -> None:
-        """H2a: the spelling is read from ``spelled_path``, so ``/workspace`` is the workspace directory."""
+        """The spelling is read from ``spelled_path``, so ``/workspace`` is the workspace directory."""
         text = "/workspace/" + "a/../" * 1000 + "../zone/secret.txt"
         assert len(text) > MAX_PATH_LENGTH
         assert (world.keyed(text) or "").startswith(_FORBIDDEN)

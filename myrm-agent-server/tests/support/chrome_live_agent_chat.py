@@ -1,23 +1,28 @@
 """One agent chat of a live Chrome node: the agent, its chat page, the workspace the model's file tools write into and the turns it is sent.
 
 [INPUT]
-- tests.support.chrome_mcp_e2e (POS: CDP page helpers)
-- tests.support.chrome_openapi_fail_loud_e2e (POS: the page script that puts a stored agent on the chat in the page)
-- tests.support.chrome_revert_live_page (POS: the scripts run in the chat page)
-- tests.support.e2e_lite_model_pin (POS: pins the lite model the turns run on and checks the pin)
-- tests.support.e2e_provider_seed (POS: seeds the providers the turns run on from the test secrets)
-- tests.support.e2e_runtime_guard (POS: heartbeat, resource ledger)
-- tests.support.hitl_live_e2e (POS: turns YOLO off on the node's own backend and checks it with the hitl-probe)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- cdp_chat.support (POS: Stable import surface of the E2E chat helpers)
+- dev_gate.contract::EvaluateIntent (POS: Dev Gate contract SSOT for Chrome MCP E2E orchestration)
+- e2e_core.dev_ports::shared_ui_base (POS: Default ports of the user, shared dev and isolated stacks)
+- tests.support.chrome_mcp_e2e (POS: Shared real-Chrome MCP helpers for formal UI E2E tests)
+- tests.support.chrome_openapi_fail_loud_e2e::apply_agent_from_e2e_api_js (POS: Shared Chrome E2E helpers for OpenAPI fail-loud chat assertions)
+- tests.support.chrome_revert_live_page (POS: Page scripts of the live revert and rewind flows)
+- tests.support.e2e_lite_model_pin::pin_lite_model_for_e2e (POS: Pin LITE_MODEL from .env.test for LIVE Chrome E2E)
+- tests.support.e2e_provider_seed::seed_live_e2e_providers (POS: Shared LIVE Chrome E2E provider-seed SSOT)
+- tests.support.e2e_runtime_guard::E2EResourceLedger, heartbeat_once (POS: LIVE Chrome E2E runtime guard)
+- tests.support.hitl_live_e2e::pin_private_hitl_mode (POS: Shared HITL pin + probe helpers for LIVE chrome / HTTP E2E)
 
 [OUTPUT]
 - LiveAgentChat: creates the node's agent (one that asks before it changes a file when ``approval`` is set), opens a chat of that agent in
-  a page, sends turns, reloads the chat's route and keeps the node's trace log
+  a page, sends the chat's first turn, reloads the chat's route and keeps the node's trace log
 - assert_chat_on_agent(): the stored chat names the agent it ran on
 - FILE_STEPS_AGENT_PROMPT: the agent instruction for nodes whose turns name each file tool call
 - seed_workspace_file() / text_of() / touch_progress(): the file the chat's workspace starts with, a file's text, a progress beat
 
 [POS]
-Shared by tests/support/chrome_revert_live.py and tests/support/chrome_rewind_files_live.py; each of them is one flow on top of it.
+One agent chat of a LIVE Chrome node: it seeds the providers, creates the node's agent, opens a chat of that agent in a page, sends the
+first turn and reloads the chat's route. A flow file on top of it only declares its scenario and what it checks.
 """
 
 from __future__ import annotations

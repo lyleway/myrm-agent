@@ -1,15 +1,15 @@
 /**
  * [INPUT]
  * @/services/chat::rewindToMessage (POS: Chat session truncation and rollback API client)
- * @/store/useChatStore::useChatStore (POS: Global chat store for message state)
- * @/store/chat/goals/usePlanStore::usePlanStore (POS: Store of the active plan, refetched after a rewind)
- * @/store/chat/compactionAfterHistoryChange::refreshCompactionAfterHistoryChange (POS: Re-reads the summary card the rewind may have invalidated)
+ * @/store/useChatStore::useChatStore (POS: Active chat state manager)
+ * @/store/chat/goals/usePlanStore::usePlanStore (POS: The only writer of the plan on screen)
+ * @/store/chat/compactionAfterHistoryChange::refreshCompactionAfterHistoryChange (POS: A rewind, an edit-resend or a regenerate trims the transcript in the store but not the summary card)
  * @/lib/utils/messageUtils::splitUserMessageForComposer (POS: Message text cleanup, explicit skill wire format)
  * @/lib/utils/apiConfig::getBackendUrl (POS: Backend base URL without the API path prefix)
  * @/lib/utils/authHeaders::getAuthHeaders (POS: Authorization headers of backend requests)
  * @/lib/api::ApiError (POS: Typed API failure carrying the HTTP status of a rejected request)
  * @/hooks/shared/useToast::useToast (POS: Toast hook compatible with the shadcn/ui and Sonner APIs)
- * ./useComposerFastFocus::focusComposer (POS: Programmatic focus of the chat composer input, with a brief highlight ring)
+ * ./useComposerFastFocus::focusComposer (POS: Composer Fast Focus global shortcut engine)
  *
  * [OUTPUT]
  * RewindDialog: Dialog component for rollback scope selection and confirmation
