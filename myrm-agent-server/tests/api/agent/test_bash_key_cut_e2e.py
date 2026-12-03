@@ -2,8 +2,8 @@
 
 [INPUT]
 - POST /api/v1/agents/agent-stream with the LITE model (POS: the whole server path, a real provider call, the real bash tool and local executor, SSE back)
-- A Python program and a shell command that print the same 369 000 characters with one private key at the head of the cut or at the tail of it, and
-  the same two with a failing end (POS: the output the executor caps at 200 000 characters)
+- A Python program and a shell command that print outputs of the same length, 369 145 characters with one private key at the head of the cut and
+  369 099 with it at the tail, and the head layout again with a failing end (POS: the output the executor caps at 200 000 characters)
 
 [OUTPUT]
 - Fails when a line of the key's body is in the spilled output, in an event of the stream or in a message handed to the model, when the cut does not leave

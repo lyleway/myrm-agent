@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { toast } from '@/lib/utils/toast';
 import { getConfigSyncManager } from '@/services/config';
 import useProviderStore from '@/store/useProviderStore';
@@ -92,33 +92,36 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
   const capabilityRules = useCapabilityRulesPolicy({ onSave: save, t });
   const networkCommand = useNetworkCommandPolicy({ onSave: save, t });
 
-  stateRef.current = {
-    rules: capabilityRules.rules,
-    capabilityMatrix: capabilityRules.capabilityMatrix,
-    timeout,
-    timeoutBehavior,
-    allowedRoots,
-    networkAllowlist: networkCommand.networkAllowlist,
-    networkBlocklist: networkCommand.networkBlocklist,
-    commandDenylist: networkCommand.commandDenylist,
-    domainHitlEnabled: networkCommand.domainHitlEnabled,
-    injectionPolicy,
-    planConfirmEnabled,
-    yoloModeEnabled,
-    autoReviewEnabled,
-    autoReviewModel,
-  };
+  // `save` runs from event handlers, which only fire after the commit that rendered these values.
+  useLayoutEffect(() => {
+    stateRef.current = {
+      rules: capabilityRules.rules,
+      capabilityMatrix: capabilityRules.capabilityMatrix,
+      timeout,
+      timeoutBehavior,
+      allowedRoots,
+      networkAllowlist: networkCommand.networkAllowlist,
+      networkBlocklist: networkCommand.networkBlocklist,
+      commandDenylist: networkCommand.commandDenylist,
+      domainHitlEnabled: networkCommand.domainHitlEnabled,
+      injectionPolicy,
+      planConfirmEnabled,
+      yoloModeEnabled,
+      autoReviewEnabled,
+      autoReviewModel,
+    };
+  });
 
   // The form starts from the stored policy and stays unloaded until the manager knows it: an edit made on the defaults
-  // would be saved over the stored rules, allowlists, trusted roots and injection policy. The setters are stable
-  // `useState` references, so the effect runs once, when the stored value becomes known.
+  // would be saved over the stored rules, allowlists, trusted roots and injection policy. The stored value is applied in
+  // the render in which it becomes known (the form state is this component's own, so React re-renders at once), which
+  // keeps the defaults from ever being shown and needs no effect.
   const stored = useStoredConfig('securityConfig');
+  const [appliedStored, setAppliedStored] = useState<typeof stored>(undefined);
   const { setRules, setCapabilityMatrix } = capabilityRules;
   const { setNetworkAllowlist, setNetworkBlocklist, setCommandDenylist, setDomainHitlEnabled } = networkCommand;
-  useEffect(() => {
-    if (stored === undefined) {
-      return;
-    }
+  if (stored !== undefined && stored !== appliedStored) {
+    setAppliedStored(stored);
     if (stored) {
       const flattened = flattenPermissions(stored.permissions ?? DEFAULT_CONFIG.permissions);
       setRules(flattened);
@@ -139,8 +142,7 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
         if (parts.length === 2) {
           setAutoReviewModel({ providerId: parts[0], model: parts[1] });
         } else {
-          const knownModels = useProviderStore.getState().getEnabledModels();
-          const found = knownModels.find((m) => m.model === stored.autoReviewModel);
+          const found = enabledModels.find((m) => m.model === stored.autoReviewModel);
           if (found) {
             setAutoReviewModel({ providerId: found.providerId, model: found.model });
           }
@@ -152,16 +154,7 @@ export function useSecurityPolicy(t: (key: string, fallback?: Record<string, str
       setCapabilityMatrix(deriveCapabilityMatrix(undefined, defaultRules));
     }
     setLoaded(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the model list is read once, as the stored policy is applied, not subscribed to
-  }, [
-    stored,
-    setRules,
-    setCapabilityMatrix,
-    setNetworkAllowlist,
-    setNetworkBlocklist,
-    setCommandDenylist,
-    setDomainHitlEnabled,
-  ]);
+  }
 
   useEffect(() => {
     const syncYoloFromConfig = () => {
