@@ -27,6 +27,7 @@ async def _window_the_routing_got(*, spec_window: int | None, model_window: int 
     ):
         await create_skill_agent(spec=spec, llm=_model(model_window), executor=MagicMock())
     routing.assert_awaited_once()
+    assert routing.await_args is not None
     window: int | None = routing.await_args.kwargs["context_window"]
     return window
 
