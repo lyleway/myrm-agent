@@ -28,8 +28,8 @@
   five at once and never a sixth, when the turn does not end by itself, when a delegation was refused, stopped or cut, when fewer than
   eight workers were announced or eight shell steps finished once the workers had their time to end (a step the turn's end cut off
   while the others ran on), or when the server's list of the chat's subagents is not eight completed ones.
-- Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
-  checked then.
+- Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots at once:
+  nothing was checked then.
 
 [POS]
 The manager runs five children at a time and holds ten, so three of the eight delegations of one message wait for a slot
@@ -259,8 +259,8 @@ def _conclusive_outcome(client: TestClient, scenario: Scenario) -> Outcome:
         if not another_attempt_fits(time.monotonic() - test_started, turn_seconds, budget_seconds=_TEST_BUDGET_SECONDS):
             break
     pytest.fail(
-        f"no attempt had all {len(scenario.letters)} delegations announced with five workers holding the slots: "
-        f"{[(o.delegations, o.announced_with_slots_full, o.event_types) for o in inconclusive]}"
+        f"no attempt had all {len(scenario.letters)} delegations announced with five workers holding the slots at once: "
+        f"{[(o.delegations, o.announced_with_slots_full, o.peak_running, o.event_types) for o in inconclusive]}"
     )
 
 
