@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from myrm_agent_harness.agent.security import CredentialTrack
+from myrm_agent_harness.api.skills import WORKSPACE_SKILL_DIRS
 from myrm_agent_harness.backends.skills import (
     CompositeSkillBackend,
     InMemorySkillBackend,
@@ -22,7 +23,6 @@ from myrm_agent_harness.backends.skills import (
     SkillBackendProtocol,
 )
 from myrm_agent_harness.backends.skills.types import SkillMetadata
-from myrm_agent_harness.backends.skills.workspace_dirs import WORKSPACE_SKILL_DIRS
 
 from app.core.skills import loader
 from app.core.skills.gates.oauth_availability import IntegrationOAuthSkillBackend
