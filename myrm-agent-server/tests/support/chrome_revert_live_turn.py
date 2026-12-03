@@ -4,8 +4,9 @@
 - tests.support.chrome_revert_live_page (POS: the page's account of the turn)
 
 [OUTPUT]
-- TurnEnd: the file tool calls the chat has made and the last reply
-- wait_turn_end(): returns when the turn is complete; fails at once when the model never starts or the stream stops short
+- TurnEnd: the file tool calls the chat has made, the last reply and the Approve presses the turn needed
+- wait_turn_end(): returns when the turn is complete; fails at once when the model never starts or the stream stops short; presses
+  Approve on the cards a HITL-parked turn waits behind when asked to
 
 [POS]
 Used by tests/support/chrome_revert_live.py and tests/support/chrome_rewind_files_live.py.
@@ -17,7 +18,7 @@ import asyncio
 import sys
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 _LIB = Path(__file__).resolve().parents[3] / "scripts" / "dev" / "lib"
@@ -27,7 +28,7 @@ if str(_LIB) not in sys.path:
 from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
 from cdp_chat.support import fetch_chat_messages  # noqa: E402
 
-from tests.support.chrome_revert_live_page import TURN_JS, evaluate  # noqa: E402
+from tests.support.chrome_revert_live_page import APPROVE_PARKED_JS, TURN_JS, evaluate  # noqa: E402
 from tests.support.e2e_runtime_guard import heartbeat_once  # noqa: E402
 
 _FILE_TOOLS = ("file_write_tool", "file_edit_tool")
@@ -35,6 +36,9 @@ _FILE_TOOLS = ("file_write_tool", "file_edit_tool")
 _FIRST_CALL_SECONDS = 120.0
 # A stream that has stopped this long without the turn being complete will not resume.
 _IDLE_SECONDS = 15.0
+# What a turn gets to end in; one that asks before each file change runs once more after every press.
+_TURN_SECONDS = 180.0
+_TURN_SECONDS_WITH_APPROVALS = 300.0
 _POLL_SECONDS = 1.5
 
 
@@ -42,6 +46,8 @@ _POLL_SECONDS = 1.5
 class TurnEnd:
     file_tool_calls: int
     reply: str
+    # Presses of Approve the turn needed: one for each run that parked behind a card.
+    approvals: int = 0
 
 
 def _stored_turn(chat_id: str, *, api_url: str) -> TurnEnd:
@@ -64,6 +70,23 @@ def _stored_turn(chat_id: str, *, api_url: str) -> TurnEnd:
     return TurnEnd(len(calls), reply)
 
 
+def _count_of(value: object) -> int:
+    """A count the page reported; one it left out or sent as something else is zero."""
+    return int(value) if isinstance(value, (int, float)) else 0
+
+
+async def _approve_parked_card(chat: McpChatSession, trace: Callable[[str, str], None]) -> tuple[bool, bool]:
+    """Presses Approve on the card a parked run waits behind; returns whether it pressed and whether a card is on screen.
+
+    The card stays in the queue until the run its press resumes has ended, so a card on screen means the turn is not over.
+    """
+    parked = await evaluate(chat, APPROVE_PARKED_JS)
+    pressed = parked.get("approved") is True
+    if pressed:
+        trace("approved", f"queue={parked.get('queueLen')} label={parked.get('label')!r}")
+    return pressed, _count_of(parked.get("queueLen")) > 0
+
+
 async def wait_turn_end(
     chat: McpChatSession,
     chat_id: str,
@@ -72,24 +95,38 @@ async def wait_turn_end(
     done_token: str,
     file_tool_calls: int,
     trace: Callable[[str, str], None],
-    timeout_sec: float = 180.0,
+    approve_parked: bool = False,
+    timeout_sec: float | None = None,
 ) -> TurnEnd:
     """Waits until the chat has made ``file_tool_calls`` file tool calls and the turn is over: the stored reply names ``done_token``,
     or the stream stopped. The model must make its first file tool call within the first-call window.
+
+    ``approve_parked`` is for a turn that asks the user before it changes a file: every poll presses Approve on the card the run is
+    parked behind. While a card is on screen the model counts as having started and the turn is neither over nor stopped.
     """
+    if timeout_sec is None:
+        timeout_sec = _TURN_SECONDS_WITH_APPROVALS if approve_parked else _TURN_SECONDS
     started = time.monotonic()
     deadline = started + timeout_sec
     no_call_since = started
     last_trace = 0.0
     idle_since: float | None = None
     seen_streaming = False
+    approvals = 0
     stored = TurnEnd(0, "")
     ui: dict[str, object] = {}
     trace("wait_turn_start", f"timeout={timeout_sec}s")
     while time.monotonic() < deadline:
         heartbeat_once()
+        card_pending = False
+        if approve_parked:
+            # The card is read after the stream: a run puts its card in the queue before its stream ends, so a stream seen as over has
+            # its card in view.
+            ui = await evaluate(chat, TURN_JS)
+            pressed, card_pending = await _approve_parked_card(chat, trace)
+            approvals += pressed
         stored = _stored_turn(chat_id, api_url=api_url)
-        if stored.file_tool_calls:
+        if stored.file_tool_calls or card_pending:
             no_call_since = time.monotonic()
         elif time.monotonic() - no_call_since > _FIRST_CALL_SECONDS:
             raise AssertionError(
@@ -97,19 +134,25 @@ async def wait_turn_end(
                 f"isStreaming={ui.get('isStreaming')!r}"
             )
         calls_made = stored.file_tool_calls >= file_tool_calls
-        if calls_made and done_token in stored.reply.upper():
-            return stored
+        if calls_made and not card_pending and done_token in stored.reply.upper():
+            return replace(stored, approvals=approvals)
 
-        ui = await evaluate(chat, TURN_JS)
+        # A turn without cards is followed through its stored rows alone while they are complete: a page that was reset after the
+        # send cannot fail it, so the page is read only once the rows leave the turn open.
+        if not approve_parked:
+            ui = await evaluate(chat, TURN_JS)
         streaming = ui.get("isStreaming") is True
         seen_streaming = seen_streaming or streaming
         if time.monotonic() - last_trace >= 10.0:
             last_trace = time.monotonic()
-            trace("turn_poll", f"stream={streaming} calls={stored.file_tool_calls} sample={str(ui.get('sample'))[:120]!r}")
+            trace(
+                "turn_poll",
+                f"stream={streaming} card={card_pending} calls={stored.file_tool_calls} sample={str(ui.get('sample'))[:120]!r}",
+            )
         # Streaming has to have been seen first: before the stream starts the page reports it as not streaming too.
-        stopped = seen_streaming and not streaming and int(ui.get("userCount") or 0) >= 1
+        stopped = seen_streaming and not streaming and not card_pending and _count_of(ui.get("userCount")) >= 1
         if stopped and calls_made:
-            return TurnEnd(stored.file_tool_calls, str(ui.get("sample") or stored.reply))
+            return TurnEnd(stored.file_tool_calls, str(ui.get("sample") or stored.reply), approvals)
         idle_since = (idle_since or time.monotonic()) if stopped else None
         if idle_since is not None and time.monotonic() - idle_since > _IDLE_SECONDS:
             raise AssertionError(

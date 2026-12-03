@@ -2,13 +2,17 @@
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: CDP page helpers)
+- tests.support.chrome_openapi_fail_loud_e2e (POS: the page script that puts a stored agent on the chat in the page)
 - tests.support.chrome_revert_live_page (POS: the scripts run in the chat page)
 - tests.support.e2e_lite_model_pin (POS: pins the lite model the turns run on and checks the pin)
 - tests.support.e2e_provider_seed (POS: seeds the providers the turns run on from the test secrets)
 - tests.support.e2e_runtime_guard (POS: heartbeat, resource ledger)
+- tests.support.hitl_live_e2e (POS: turns YOLO off on the node's own backend and checks it with the hitl-probe)
 
 [OUTPUT]
-- LiveAgentChat: creates the node's agent, opens its chat in a page, sends turns, reloads the chat's route and keeps the node's trace log
+- LiveAgentChat: creates the node's agent (one that asks before it changes a file when ``approval`` is set), opens a chat of that agent in
+  a page, sends turns, reloads the chat's route and keeps the node's trace log
+- assert_chat_on_agent(): the stored chat names the agent it ran on
 - FILE_STEPS_AGENT_PROMPT: the agent instruction for nodes whose turns name each file tool call
 - seed_workspace_file() / text_of() / touch_progress(): the file the chat's workspace starts with, a file's text, a progress beat
 
@@ -43,6 +47,7 @@ from cdp_chat.support import (  # noqa: E402
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
 from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page, prepare_e2e_ui_session  # noqa: E402
+from tests.support.chrome_openapi_fail_loud_e2e import apply_agent_from_e2e_api_js  # noqa: E402
 from tests.support.chrome_revert_live_page import (  # noqa: E402
     AGENT_READY_JS,
     ENSURE_CHAT_SESSION_JS,
@@ -52,6 +57,7 @@ from tests.support.chrome_revert_live_page import (  # noqa: E402
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
 from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
+from tests.support.hitl_live_e2e import pin_private_hitl_mode  # noqa: E402
 
 try:
     from e2e_session_runtime.lifecycle import touch_wall_progress
@@ -62,6 +68,10 @@ except ImportError:  # pragma: no cover - lib on PYTHONPATH in e2e only
 
 
 BASE_URL = os.getenv("E2E_UI_BASE", shared_ui_base()).rstrip("/")
+
+# The agent's own security rule that makes every file_write_tool and file_edit_tool call (both are the file_write permission) ask first;
+# the automatic reviewer is off so no call is answered without the person.
+_ASK_BEFORE_FILE_CHANGES: dict[str, object] = {"permissions": {"file_write": "ask"}, "autoModeEnabled": False}
 
 FILE_STEPS_AGENT_PROMPT = (
     "You change workspace files with file_read_tool, file_write_tool and file_edit_tool. Follow the user's steps in order, one tool "
@@ -93,11 +103,30 @@ def text_of(file_path: Path) -> str:
     return file_path.read_text(encoding="utf-8") if file_path.exists() else "<missing>"
 
 
-class LiveAgentChat:
-    """The agent, page and chat of one live node, with the node's trace log."""
+def assert_chat_on_agent(api_base: str, chat_id: str, agent_id: str) -> None:
+    """Fails unless the stored chat names ``agent_id``: a chat the page left on the default agent runs without the agent's rules."""
+    detail = http_json("GET", f"{api_base}/api/v1/chats/{chat_id}")
+    data = detail.get("data") if isinstance(detail, dict) else None
+    chat = data.get("chat") if isinstance(data, dict) else None
+    assert isinstance(chat, dict), f"chat {chat_id} has no stored detail: {detail!r}"
+    assert chat.get("agent_id") == agent_id, (
+        f"the turn ran on agent {chat.get('agent_id')!r}, not on the node's agent {agent_id!r}"
+    )
 
-    def __init__(self, name: str, ledger: E2EResourceLedger) -> None:
+
+class LiveAgentChat:
+    """The agent, page and chat of one live node, with the node's trace log.
+
+    The chat runs on the node's agent: ``open_chat`` puts the agent on the page and ``send_first_turn`` checks that the stored chat names it.
+    ``approval`` makes the agent ask before it changes a file: YOLO is off on the node's own backend, the agent's own security rule
+    asks before every file write or edit, and the node presses Approve.
+    """
+
+    def __init__(self, name: str, ledger: E2EResourceLedger, *, approval: bool = False) -> None:
         self.ledger = ledger
+        self.approval = approval
+        # The node's agent; ``run`` creates it before the page opens.
+        self.agent_id = ""
         self.api_base = get_e2e_api_url()
         self.ui_base = get_e2e_ui_url()
         self.trace_log = Path(f"/tmp/live_agent_trace_{name}.log")
@@ -123,7 +152,9 @@ class LiveAgentChat:
                 "skill_ids": [],
                 "mcp_ids": [],
                 "enabled_builtin_tools": ["code_execute"],
-                "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
+                "security_overrides": _ASK_BEFORE_FILE_CHANGES
+                if self.approval
+                else {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
             },
         )
         assert isinstance(created, dict)
@@ -154,10 +185,13 @@ class LiveAgentChat:
             pytest.fail(
                 "Provider config not ready for the live Chrome E2E — run via ./myrm-dev test -m chrome_e2e after ./myrm-dev ready --chrome"
             )
-        ensure_e2e_yolo_mode(api_url=self.api_base)
-        agent_id = self._create_agent(label=label, system_prompt=system_prompt)
-        self.ledger.register("agent", agent_id)
-        agent_url = f"{self.ui_base}/?agentId={agent_id}"
+        if self.approval:
+            pin_private_hitl_mode(self.api_base)
+        else:
+            ensure_e2e_yolo_mode(api_url=self.api_base)
+        self.agent_id = self._create_agent(label=label, system_prompt=system_prompt)
+        self.ledger.register("agent", self.agent_id)
+        agent_url = f"{self.ui_base}/?agentId={self.agent_id}"
         for attempt in range(_MAX_PAGE_ATTEMPTS):
             heartbeat_once()
             self.turn_sent = False
@@ -184,6 +218,10 @@ class LiveAgentChat:
         await chat.ensure_chat_surface(BASE_URL)
         ensured = await evaluate(chat, ENSURE_CHAT_SESSION_JS, intent=EvaluateIntent.ROUTE_ATTACH)
         assert ensured.get("ok") is True, ensured
+        # The new-chat reset reloads the page at "/", which drops the agent the page was opened with: the chat runs on the node's
+        # agent, with its rules, only once the page holds the agent again.
+        applied = await evaluate(chat, apply_agent_from_e2e_api_js(self.agent_id), intent=EvaluateIntent.AGENT_SUBMIT)
+        assert applied.get("ok") is True, f"the chat page did not take the node's agent: {applied}"
         chat_id = str((await chat.bridge_chat_id()) or "").strip()
         assert chat_id, "Expected client chat id after new chat before seeding workspace"
         self.trace("chat_opened")
@@ -205,6 +243,7 @@ class LiveAgentChat:
             if isinstance(reported, dict) and reported.get("chatId"):
                 chat_id = str(reported["chatId"]).strip()
                 break
+        assert_chat_on_agent(self.api_base, chat_id, self.agent_id)
         heartbeat_once()
         return chat_id
 
