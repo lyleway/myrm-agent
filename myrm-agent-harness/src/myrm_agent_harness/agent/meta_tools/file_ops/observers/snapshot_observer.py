@@ -153,8 +153,12 @@ class SnapshotStore:
         path: str,
         operation: SnapshotOp,
         reason: SnapshotSkipReason,
+        timestamp: float | None = None,
     ) -> None:
-        """Record a non-revertible file change (metadata only, zero content bytes)."""
+        """Record a non-revertible file change (metadata only, zero content bytes).
+
+        ``timestamp`` is the time of the change when it is loaded back from disk; a change recorded now is stamped now.
+        """
         session = self._store.setdefault(session_id, {})
         msg_snapshots = session.setdefault(message_id, [])
         for existing in msg_snapshots:
@@ -165,6 +169,7 @@ class SnapshotStore:
                 path=path,
                 operation=operation,
                 original_content=None,
+                timestamp=time.time() if timestamp is None else timestamp,
                 skip_reason=reason,
             )
         )
@@ -210,7 +215,9 @@ class SnapshotStore:
         for message_id, snapshots in loaded:
             for snap in snapshots:
                 if snap.skip_reason is not None:
-                    self.record_skipped(session_id, message_id, snap.path, snap.operation, snap.skip_reason)
+                    self.record_skipped(
+                        session_id, message_id, snap.path, snap.operation, snap.skip_reason, snap.timestamp
+                    )
                 else:
                     self.record(session_id, message_id, snap)
         return True
