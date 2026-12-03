@@ -4,11 +4,11 @@
 - _base::_ChatServiceBase (POS: repository 协议和访问器)
 - database.dto::ChatCreate, ChatDTO, MessageCreate, MessageDTO (POS: 数据传输对象)
 - chat_disposal (POS: 会话结束后的统一拆除步骤)
-- chat_todo_sync::sync_workspace_todos_for_active_branch (POS: 历史改动后让工作区的计划文件跟上活跃分支)
+- chat_todo_sync::branch_has_plan, sync_workspace_todos_for_active_branch (POS: 历史改动前读分支有没有计划，改动后让工作区的计划文件跟上活跃分支)
 - conversation_recall_index_service::ConversationRecallIndexService (POS: Conversation Recall 索引生命周期服务)
 
 [OUTPUT]
-- _ChatCrudMixin: Chat CRUD、session flush（消息、摘要、检查点、外部 Agent 会话与计划文件一并清空）、Pinned Threads、`ensure_chat_source`（cron 打标并同步 recall 索引 source）
+- _ChatCrudMixin: Chat CRUD（保存已有会话会整体替换消息，计划文件随之对账）、session flush（消息、摘要、检查点、外部 Agent 会话与计划文件一并清空）、Pinned Threads、`ensure_chat_source`（cron 打标并同步 recall 索引 source）
 
 [POS]
 Chat CRUD 编排层。提供聊天会话的创建、读取、更新，以及 Focus & Flush 会话刷新和置顶管理；
@@ -26,7 +26,7 @@ from app.database.repositories.uow import UnitOfWork
 
 from . import chat_disposal
 from ._base import _ChatServiceBase
-from .chat_todo_sync import sync_workspace_todos_for_active_branch
+from .chat_todo_sync import branch_has_plan, sync_workspace_todos_for_active_branch
 from .conversation_recall_index_service import ConversationRecallIndexService
 
 if TYPE_CHECKING:
@@ -153,7 +153,10 @@ class _ChatCrudMixin(_ChatServiceBase):
 
     @staticmethod
     async def create_or_update_chat(chat_data: ChatCreate) -> ChatDTO:
-        """创建或更新聊天会话"""
+        """创建或更新聊天会话；已有会话的消息被整体替换，计划文件随之对账。"""
+        # Read before the save replaces the messages: afterwards a branch without a plan cannot tell a plan that was
+        # replaced away from one it never had.
+        had_branch_plan = await branch_has_plan(chat_data.chat_id)
         async with UnitOfWork() as uow:
             existing_chat = await _ChatServiceBase._cr(uow).get_chat_by_id(chat_data.chat_id, load_messages=False)
             title = chat_data.title
@@ -206,7 +209,10 @@ class _ChatCrudMixin(_ChatServiceBase):
                 await _ChatCrudMixin._bind_initial_shared_contexts(sess, chat_data.chat_id, chat_data.initial_shared_context_ids)
             await sess.flush()
             await ConversationRecallIndexService.rebuild_chat(sess, chat_data.chat_id)
-            return chat
+        # A new chat has no plan file yet; an existing one keeps its file in the workspace while its messages are replaced.
+        if existing_chat:
+            await sync_workspace_todos_for_active_branch(chat_data.chat_id, had_branch_plan=had_branch_plan)
+        return chat
 
     @staticmethod
     async def _bind_initial_shared_contexts(sess: AsyncSession, chat_id: str, context_ids: list[str]) -> None:
