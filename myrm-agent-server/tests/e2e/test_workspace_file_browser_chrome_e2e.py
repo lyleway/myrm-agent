@@ -36,7 +36,6 @@ from myrm_agent_harness.core.security.path import is_sensitive_file
 from tests.support.chrome_mcp_e2e import (
     ChromeMcpClient,
     McpPage,
-    _warm_ui_parallel_wait_sec,
     get_e2e_api_url,
     get_e2e_ui_url,
     http_json,
@@ -44,51 +43,11 @@ from tests.support.chrome_mcp_e2e import (
     prepare_e2e_ui_session,
     wait_for_state,
 )
-from tests.support.chrome_workspace_files import SeededChat, locale_labels, open_chat_page, seed_chat_with_files, type_into_js
+from tests.support.chrome_workbench_tabs import open_workbench_tab
+from tests.support.chrome_workspace_files import SeededChat, open_chat_page, seed_chat_with_files, type_into_js
 
 _SEARCH_BOX = '[role="tabpanel"] input[type="search"]'
 _PANEL = f"document.querySelector({json.dumps(_SEARCH_BOX)})?.closest('[role=\"tabpanel\"]')"
-
-# The workbench is closed until the user opens it from the "More" menu of the nav rail. On a phone-width window the rail
-# sits in a drawer that the "Show Sidebar" button opens first. Each step toggles something, so each is taken once, and the
-# pointer events of a real press are replayed because Radix opens a menu on pointerdown, which a bare click() never sends.
-_OPEN_FILES_TAB = """(() => {
-  const labels = __LABELS__;
-  const steps = (window.__e2eOpenFilesSteps = window.__e2eOpenFilesSteps ?? []);
-  const isHydrated = (el) => Boolean(el) && Object.keys(el).some((key) => key.startsWith('__reactProps'));
-  const shown = (el) => {
-    const box = el.getBoundingClientRect();
-    return box.width > 0 && box.height > 0 && box.right > 0 && box.left < window.innerWidth;
-  };
-  const pressOnce = (step, el) => {
-    if (!steps.includes(step)) {
-      const opts = { bubbles: true, cancelable: true, composed: true, button: 0, detail: 1, view: window };
-      steps.push(step);
-      el.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerId: 1, isPrimary: true }));
-      el.dispatchEvent(new MouseEvent('mousedown', opts));
-      el.dispatchEvent(new PointerEvent('pointerup', { ...opts, pointerId: 1, isPrimary: true }));
-      el.dispatchEvent(new MouseEvent('mouseup', opts));
-      el.dispatchEvent(new MouseEvent('click', opts));
-    }
-    return { ready: false, steps };
-  };
-  const tab = document.querySelector('[role="tab"][id$="-tab-files"]');
-  if (tab) {
-    tab.click();
-    return { ready: Boolean(__PANEL__), steps };
-  }
-  const entry = Array.from(document.querySelectorAll('[data-testid="nav-more-menu"] [role^="menuitem"]')).find((el) =>
-    labels.entry.includes(el.querySelector('span')?.textContent?.trim() ?? ''),
-  );
-  if (entry) return pressOnce('entry', entry);
-  const more = document.querySelector('[data-testid="nav-more-trigger"]');
-  if (isHydrated(more) && shown(more)) return pressOnce('more', more);
-  const opener = Array.from(document.querySelectorAll('button')).find((el) =>
-    labels.opener.includes(el.getAttribute('aria-label') ?? ''),
-  );
-  if (isHydrated(opener) && shown(opener)) return pressOnce('opener', opener);
-  return { ready: false, steps, width: window.innerWidth };
-})()"""
 
 _NO_MATCH_JS = f"""(() => {{
   const text = {_PANEL}?.innerText ?? '';
@@ -136,18 +95,9 @@ def _click_js(scope: str, name: str) -> str:
 }})()"""
 
 
-def _files_tab_js() -> str:
-    """The script that opens the Files tab; the control names come from the shipped locale files when a test runs."""
-    labels = {"opener": locale_labels("layout", "showSidebar"), "entry": locale_labels("workbench", "hudTrigger")}
-    return _OPEN_FILES_TAB.replace("__PANEL__", _PANEL).replace("__LABELS__", json.dumps(labels))
-
-
 def _open_files_tab(client: ChromeMcpClient, page: McpPage) -> float:
     """Open the Files tab from the menu, as a user does; the seconds that each later wait on the page is given."""
-    wait_sec = _warm_ui_parallel_wait_sec(90.0)
-    opened = wait_for_state(client, page, _files_tab_js(), timeout_sec=wait_sec)
-    assert "entry" in (opened.get("steps") or []), f"the Files tab did not come from the workbench entry of the menu: {opened}"
-    return wait_sec
+    return open_workbench_tab(client, page, "files", _PANEL)
 
 
 def _search(client: ChromeMcpClient, page: McpPage, query: str) -> None:
