@@ -66,10 +66,11 @@ _EDITED_TWICE = RevertLiveScenario(
     filename="batch_edit_e2e.txt",
     prompt=(
         "The workspace file batch_edit_e2e.txt holds the lines line_a, line_b and line_c. "
-        "Make two separate file_edit_tool calls on it, in this order, and do NOT read or inspect files at any point:\n"
-        "1. replace line_a with EDIT_ONE_E2E\n"
-        "2. replace line_b with EDIT_TWO_E2E\n"
-        "When both calls have succeeded, reply REVERT_TWICE_OK."
+        "Do these three steps in order, each with its own tool call (the edit tool refuses a file that was not read before):\n"
+        "1. Use file_read_tool to read batch_edit_e2e.txt.\n"
+        "2. Use file_edit_tool on batch_edit_e2e.txt to replace line_a with EDIT_ONE_E2E.\n"
+        "3. Use file_edit_tool on batch_edit_e2e.txt to replace line_b with EDIT_TWO_E2E.\n"
+        "When all three calls have succeeded, reply REVERT_TWICE_OK."
     ),
     agent_prompt=FILE_STEPS_AGENT_PROMPT,
     done_token="REVERT_TWICE_OK",

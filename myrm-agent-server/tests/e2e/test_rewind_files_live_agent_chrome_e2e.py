@@ -24,11 +24,12 @@ _ONE_TURN_TWO_FILES = RewindFilesScenario(
     agent_prompt=FILE_STEPS_AGENT_PROMPT,
     prompt=(
         "The workspace file batch_edit_e2e.txt holds the lines line_a, line_b and line_c. "
-        "Do these two steps in order, each with its own tool call, and do NOT read or inspect files at any point.\n"
-        "1. Use file_write_tool to create a new workspace file named rewind_e2e.txt whose content is exactly:\n"
+        "Do these three steps in order, each with its own tool call (the edit tool refuses a file that was not read before):\n"
+        "1. Use file_read_tool to read batch_edit_e2e.txt.\n"
+        "2. Use file_write_tool to create a new workspace file named rewind_e2e.txt whose content is exactly:\n"
         "REWIND_E2E_LINE\n"
-        "2. Use file_edit_tool on batch_edit_e2e.txt to replace line_b with REWIND_EDIT_E2E.\n"
-        "When both tool calls have succeeded, reply REWIND_FILES_OK."
+        "3. Use file_edit_tool on batch_edit_e2e.txt to replace line_b with REWIND_EDIT_E2E.\n"
+        "When all three tool calls have succeeded, reply REWIND_FILES_OK."
     ),
     done_token="REWIND_FILES_OK",
     file_tool_calls=2,
