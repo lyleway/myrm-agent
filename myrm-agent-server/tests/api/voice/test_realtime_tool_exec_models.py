@@ -36,4 +36,4 @@ def test_response_carries_none_together_with_an_error() -> None:
 @pytest.mark.parametrize("result", [{"cancelled": True}, ["a"], 3, True])
 def test_response_rejects_a_non_text_result(result: object) -> None:
     with pytest.raises(ValidationError):
-        RealtimeToolExecResponse(result=result)  # type: ignore[arg-type]
+        RealtimeToolExecResponse(result=result)

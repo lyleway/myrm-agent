@@ -139,7 +139,9 @@ class TestManifest:
 
     def test_decode_manifest_json_tolerates_bom(self) -> None:
         raw = b'\xef\xbb\xbf{"$schema": "%s", "name": "ok"}' % PLUGIN_SCHEMA.encode()
-        assert decode_manifest_json(raw)["name"] == "ok"
+        manifest = decode_manifest_json(raw)
+        assert manifest is not None
+        assert manifest["name"] == "ok"
 
 
 # ---------------------------------------------------------------------------

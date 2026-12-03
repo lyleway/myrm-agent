@@ -50,7 +50,7 @@ def workspace(tmp_path: Path) -> Path:
 
 @pytest.fixture
 async def client() -> AsyncIterator[AsyncClient]:
-    transport = ASGITransport(app=build_minimal_app(preset="files"))  # type: ignore[arg-type]
+    transport = ASGITransport(app=build_minimal_app(preset="files"))
     async with AsyncClient(transport=transport, base_url="http://test") as session:
         yield session
 

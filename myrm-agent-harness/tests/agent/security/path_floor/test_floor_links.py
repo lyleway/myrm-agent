@@ -89,6 +89,7 @@ class TestPhysicalReading:
             verdict = world.keyed(text)
             assert (verdict is not None) is refused, text
             if refused:
+                assert verdict is not None
                 assert verdict.startswith(_FORBIDDEN)
 
 

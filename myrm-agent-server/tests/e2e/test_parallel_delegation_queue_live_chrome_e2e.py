@@ -42,6 +42,7 @@ from tests.support.chrome_skill_hooks_live_e2e import SkillChat, new_agent_chat,
 from tests.support.delegation_server_view import subagent_rows  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
+from tests.support.one_response_prompt import one_response_request, one_response_rules  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     LEDGER_NAME,
     delegation_refusals_in,
@@ -57,9 +58,12 @@ _DELEGATE_STEP_KEY = "delegate_task_tool"
 _SLOTS = 5
 
 _AGENT_SYSTEM_PROMPT = (
-    f"You hand chores to workers with {_DELEGATE_STEP_KEY}. When the user lists several chores, make one call per chore, all in "
-    "the same response; never wait for one result before the next call and never combine chores into one call. When every result "
-    "is back, answer with one line per chore: the chore's letter, a colon and the worker's reply."
+    one_response_rules(
+        f"You hand chores to workers with {_DELEGATE_STEP_KEY}.",
+        how_they_run="The manager runs the calls of one response side by side",
+        noun="chores",
+    )
+    + " When every result is back, answer with one line per chore: the chore's letter, a colon and the worker's reply."
 )
 
 _TURN_STARTS_SECONDS = 120.0
@@ -92,13 +96,11 @@ def _marker(letter: str, code: str) -> str:
 
 
 def _prompt() -> str:
-    calls = "\n".join(
-        f"{number}. {_DELEGATE_STEP_KEY}: mode single, agent_type {_WORKER_TYPE}, wait true, objective 'Do chore {letter}'"
-        for number, letter in enumerate(_CHORE_LETTERS, start=1)
-    )
-    return (
-        "Make these eight calls in your next response, all in the same response and in this order "
-        f"(the manager runs them side by side):\n{calls}"
+    return one_response_request(
+        [
+            f"{_DELEGATE_STEP_KEY}: mode single, agent_type {_WORKER_TYPE}, wait true, objective 'Do chore {letter}'"
+            for letter in _CHORE_LETTERS
+        ]
     )
 
 

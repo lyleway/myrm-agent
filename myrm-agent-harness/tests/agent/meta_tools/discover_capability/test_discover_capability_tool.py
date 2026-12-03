@@ -179,7 +179,9 @@ def test_description_asks_for_english_keywords_and_promises_no_language(
 
 
 def test_query_argument_asks_for_english_keywords_and_promises_no_language() -> None:
-    description = create_discover_capability_tool().args_schema.model_fields["query"].description
+    args_schema = create_discover_capability_tool().args_schema
+    assert args_schema is not None
+    description = args_schema.model_fields["query"].description
     assert "English keywords" in description
     assert "any language" not in description
 

@@ -55,6 +55,7 @@ class TestRequestBodyFallbacks:
         operation = _empty_operation()
         operation["requestBody"] = {"content": {"*/*": {"schema": {"type": "string"}}}}
         schema, _, _ = extract_endpoint_params(operation, {}, is_swagger_2=False)
+        assert schema is not None
         body_prop = schema["properties"]["body"]
         assert body_prop.get("type") == "string"
 
@@ -62,6 +63,7 @@ class TestRequestBodyFallbacks:
         operation = _empty_operation()
         operation["requestBody"] = {"content": {"application/xml": {"schema": {"type": "object"}}}}
         schema, _, _ = extract_endpoint_params(operation, {}, is_swagger_2=False)
+        assert schema is not None
         assert "body" in schema["properties"]
 
     def test_media_without_schema_ignored(self):
@@ -93,6 +95,7 @@ class TestRefEdgeCases:
         operation["requestBody"] = {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Order"}}}}
         components = {"schemas": {"Order": {"type": "object", "properties": {"id": {"type": "integer"}}}}}
         schema, _, _ = extract_endpoint_params(operation, {}, is_swagger_2=False, components=components)
+        assert schema is not None
         assert "$ref" not in repr(schema)
         assert "id" in schema["properties"]
 

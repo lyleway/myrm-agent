@@ -179,6 +179,8 @@ def test_step_keys_name_every_stored_step_in_listed_order() -> None:
 def test_the_batch_prompt_asks_for_the_shell_step_first_and_a_write_of_each_waiting_file_behind_it() -> None:
     lines = batch_prompt(Path("/w/step.py"), Path("/w")).splitlines()
 
+    assert lines[0].startswith("Make these three calls in your next response, all three in that one response;")
+    assert "The first one is only a timer: it waits and prints nothing." in lines[0]
     assert lines[1:] == [
         f"1. {BASH_STEP_KEY}: python3 /w/step.py {BATCH_SHELL_TAG}",
         f"2. {WRITE_STEP_KEY}: path /w/waiting_one.txt, content waiting_one.txt",
