@@ -1,4 +1,4 @@
-"""What the approval card shows of a PTC script: the one context both stages build and the payload that carries it (T4 item 6).
+"""What the approval card shows of a PTC script: the one context both stages build and the payload that carries it.
 
 [INPUT]
 - myrm_agent_harness.agent.middlewares.approval.script_card::script_card_context, script_trace (POS: the card fields of a script, built once for every stage that holds one)
@@ -10,8 +10,9 @@
 - Tests of the card context, of the policy and YOLO stages giving a script the same card, and of the payload that carries the trace to the client.
 
 [POS]
-Guards the card half of T4 item 6: every stage that holds a script builds its card fields in one place, and the payload
-sends the trace the way it sends the arguments, redacted for display, while the context keeps what the script said.
+Guards the card half of what an approver sees of a script: every stage that holds a script builds its card fields in
+one place, and the payload sends the trace the way it sends the arguments, redacted for display, while the context
+keeps what the script said.
 """
 
 from __future__ import annotations

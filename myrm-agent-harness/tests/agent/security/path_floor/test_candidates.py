@@ -1,4 +1,4 @@
-"""Which strings of a tool call the floor reads as paths (PTC repair roadmap G1, candidate rules).
+"""Which strings of a tool call the floor reads as paths.
 
 The values under a path key are paths by their key. Any other string is a candidate only when it looks like one, so
 prose and ids cost nothing; the shapes that are kept and the ones that are dropped are listed here, each with its reason.

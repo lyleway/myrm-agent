@@ -1,10 +1,9 @@
-"""A line break or a code fence in a name is no reason to pass it (PTC repair roadmap D7).
+"""A line break or a code fence in a name is no reason to pass it.
 
 POSIX allows LF, CR and backquotes in a directory name, so ``/ws/a\\nb/.git/config`` is a real file. The seven
-protection predicates used to answer ``False`` for any text of that shape, which let a directory named that way take
-every protected file below it out of the rules. They now refuse only text longer than a path can be and judge every
-other text by its names; the boundaries that accept text as a path (`safe_join_path`, `coerce_filesystem_path`) still
-refuse content-shaped text.
+protection predicates therefore refuse only text longer than a path can be and judge every other text by its names, so
+a directory named that way does not take the protected files below it out of the rules; the boundaries that accept
+text as a path (`safe_join_path`, `coerce_filesystem_path`) still refuse content-shaped text.
 """
 
 from __future__ import annotations
