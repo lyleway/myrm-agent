@@ -2,6 +2,7 @@
 
 import asyncio
 import signal
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -162,7 +163,8 @@ def test_cleanup_global_pool_does_not_block_exit_when_the_browser_connection_bel
     Mirrors patchright's ``Channel._inner_send``: the wait can never be answered, and its cancel path
     (``Connection._abort``) waits on the same futures again, so no timeout can free it. The exit hook
     must give up at its deadline instead of hanging the interpreter. The abandoned worker is a daemon
-    thread; it dies with the test process.
+    thread; the test releases it once the hook has returned, so no thread or event loop outlives the
+    test in the shared pytest process.
     """
     import time
 
@@ -172,12 +174,17 @@ def test_cleanup_global_pool_does_not_block_exit_when_the_browser_connection_bel
     unanswered = connection_loop.create_future()
     connection_loop.close()
 
+    abandoned: list[tuple[threading.Thread, asyncio.AbstractEventLoop, asyncio.Future[None]]] = []
+
     class _ContextOnClosedConnection:
         async def close(self) -> None:
+            loop = asyncio.get_running_loop()
+            release = loop.create_future()
+            abandoned.append((threading.current_thread(), loop, release))
             try:
-                await asyncio.wait({unanswered})
+                await asyncio.wait({unanswered, release}, return_when=asyncio.FIRST_COMPLETED)
             except asyncio.CancelledError:
-                await asyncio.wait({unanswered})
+                await asyncio.wait({unanswered, release}, return_when=asyncio.FIRST_COMPLETED)
                 raise
 
     pool = GlobalBrowserPool(max_browsers=1)
@@ -189,16 +196,24 @@ def test_cleanup_global_pool_does_not_block_exit_when_the_browser_connection_bel
         ),
     )
 
-    started = time.monotonic()
-    with (
-        patch.object(pool_module, "_global_pool", pool),
-        patch.object(pool_module, "_EXIT_SHUTDOWN_DEADLINE_SECONDS", 0.5),
-        caplog.at_level("WARNING", logger=pool_module.logger.name),
-    ):
-        pool_module._cleanup_global_pool()
+    try:
+        started = time.monotonic()
+        with (
+            patch.object(pool_module, "_global_pool", pool),
+            patch.object(pool_module, "_EXIT_SHUTDOWN_DEADLINE_SECONDS", 0.5),
+            caplog.at_level("WARNING", logger=pool_module.logger.name),
+        ):
+            pool_module._cleanup_global_pool()
 
-    assert time.monotonic() - started < 10
-    assert "did not finish within" in caplog.text
+        assert time.monotonic() - started < 10
+        assert "did not finish within" in caplog.text
+    finally:
+        # ``unanswered`` is never answered; only this test-owned future ends the wait, which lets the
+        # worker's private loop close and its thread end.
+        for worker, loop, release in abandoned:
+            loop.call_soon_threadsafe(release.set_result, None)
+            worker.join(timeout=5)
+            assert not worker.is_alive()
 
 
 def test_sigterm_handler_calls_cleanup() -> None:
