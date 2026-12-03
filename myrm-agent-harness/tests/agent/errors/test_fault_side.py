@@ -204,9 +204,7 @@ class TestEnumCoverageGuard:
         )
 
     @pytest.mark.parametrize("category", sorted(_ABSTAINING_TOOL_CATEGORIES))
-    def test_a_refusal_nobody_is_to_blame_for_names_no_side_on_purpose(
-        self, category: ToolErrorCategory
-    ) -> None:
+    def test_a_refusal_nobody_is_to_blame_for_names_no_side_on_purpose(self, category: ToolErrorCategory) -> None:
         assert classify_tool_fault_side(category.value) is FaultSide.UNKNOWN
 
     @pytest.mark.parametrize("kind", [k for k in ErrorKind if k is not ErrorKind.UNKNOWN])
