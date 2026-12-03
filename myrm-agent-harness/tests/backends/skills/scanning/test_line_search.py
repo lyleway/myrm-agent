@@ -97,7 +97,7 @@ class TestWhatTheWindowsKeep:
         assert missed == []
 
     def test_a_match_wider_than_a_window_is_not_reported(self) -> None:
-        # The price of the bound, stated so that changing it is a decision: ``.*`` no longer bridges a whole window.
+        # The price of the bound, stated so that changing it is a decision: ``.*`` cannot bridge a whole window.
         line = "alpha" + "-" * (LINE_WINDOW + WINDOW_OVERLAP) + "omega"
         pattern = re.compile("alpha.*omega")
         assert pattern.search(line) is not None
