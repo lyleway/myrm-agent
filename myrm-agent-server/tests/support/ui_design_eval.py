@@ -3,7 +3,7 @@
 [INPUT]
 - tests/support/ui_design_skill_script.py: the skill, the agent template and the rule engine the scoring runs on
 - myrm_agent_harness: skill frontmatter parsing and the catalog rendering a model reads
-- a chat model from tests/support/live_chat_model.py
+- a LangChain chat model handed in by the caller (the live test builds the product's own ``TransportChatModel``)
 
 [OUTPUT]
 - Brief, OPEN_BRIEFS, BRAND_BRIEFS: twelve briefs; open ones leave the look to the designer, brand ones fix typeface and colours
