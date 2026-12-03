@@ -20,7 +20,8 @@ from app.services.agent.execution_cache.prewarm.brief_cache import CachedBriefBu
 from app.services.agent.execution_cache.prewarm.coordinator import TurnPrewarmCoordinator
 from app.services.agent.execution_cache.registry import get_execution_cache
 from app.services.agent.execution_cache.types import ExecutionMode
-from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, built_unit, chat_params, settle
+from tests.support.execution_unit_mocks import idle_unit
+from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, chat_params, settle
 
 
 @pytest.fixture(autouse=True)
@@ -108,7 +109,7 @@ async def test_a_prewarm_starts_a_build_only_for_a_unit_neither_warm_nor_already
     task_key = f"{scope_key}:{fingerprint}"
     building = asyncio.create_task(asyncio.sleep(30))
     if state == "warm":
-        await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=built_unit()))
+        await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=idle_unit()))
     if state == "building":
         coordinator._inflight_acquire[task_key] = building
 

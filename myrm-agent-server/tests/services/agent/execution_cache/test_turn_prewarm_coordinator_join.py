@@ -19,7 +19,8 @@ import pytest
 from app.services.agent.execution_cache.prewarm.coordinator import TurnPrewarmCoordinator
 from app.services.agent.execution_cache.registry import get_execution_cache
 from app.services.agent.execution_cache.types import BuiltExecutionUnit
-from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, built_unit, chat_params, settle
+from tests.support.execution_unit_mocks import idle_unit
+from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, chat_params, settle
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +83,7 @@ async def _reached(event: asyncio.Event) -> None:
 async def test_a_turn_that_finds_its_unit_warm_reports_the_hit_and_how_long_it_had_been_ready() -> None:
     coordinator = TurnPrewarmCoordinator()
     scope_key, fingerprint = "c-join-hit:default", "fp-hit"
-    await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=built_unit()))
+    await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=idle_unit()))
     coordinator._agent_ready_at[f"{scope_key}:{fingerprint}"] = time.monotonic() - 1.5
 
     with _joined_without_own_work(coordinator, fingerprint, warm_agent=True):
@@ -102,7 +103,7 @@ async def test_a_turn_waits_for_the_build_a_prewarm_has_under_way_and_finds_the_
 
     async def build() -> BuiltExecutionUnit:
         await finish_build.wait()
-        return await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=built_unit()))
+        return await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=idle_unit()))
 
     prewarm = _in_flight_build(coordinator, scope_key, fingerprint, build())
     with _announcing_the_wait() as waiting, _joined_without_own_work(coordinator, fingerprint, warm_agent=True):
@@ -124,7 +125,7 @@ async def test_a_turn_does_not_wait_past_its_window_for_a_build_still_running() 
 
     async def build() -> BuiltExecutionUnit:
         await finish_build.wait()
-        return await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=built_unit()))
+        return await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=idle_unit()))
 
     prewarm = _in_flight_build(coordinator, scope_key, fingerprint, build())
     with _joined_without_own_work(coordinator, fingerprint, warm_agent=True):
@@ -144,7 +145,7 @@ async def test_a_turn_stops_reporting_a_build_that_was_cancelled_while_it_waited
 
     async def build() -> BuiltExecutionUnit:
         await asyncio.sleep(30)
-        return built_unit()
+        return idle_unit()
 
     prewarm = _in_flight_build(coordinator, scope_key, fingerprint, build())
     with _announcing_the_wait() as waiting, _joined_without_own_work(coordinator, fingerprint, warm_agent=True):

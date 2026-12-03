@@ -25,7 +25,7 @@ from app.services.agent.execution_cache.session_lifecycle import (
     resolve_execution_mode,
 )
 from app.services.agent.execution_cache.types import BuiltExecutionUnit, ExecutionMode
-from tests.support.execution_unit_mocks import agent_close
+from tests.support.execution_unit_mocks import agent_close, idle_unit
 
 
 def test_stable_json_nested_and_model_dump() -> None:
@@ -128,9 +128,7 @@ async def test_registry_idle_eviction() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=0.01)
 
     async def build_unit() -> BuiltExecutionUnit:
-        skill = MagicMock(executor=None)
-        skill.close = AsyncMock()
-        return BuiltExecutionUnit(skill_agent=skill)
+        return idle_unit()
 
     first = await registry.acquire("chat-1:default", "fp-a", build_unit)
     await registry.release("chat-1:default")
@@ -145,9 +143,7 @@ async def test_registry_proactively_evicts_idle_units_without_new_acquire() -> N
     registry = ChatAgentExecutionCache(idle_seconds=0.02)
 
     async def build_unit() -> BuiltExecutionUnit:
-        skill = MagicMock(executor=None)
-        skill.close = AsyncMock()
-        return BuiltExecutionUnit(skill_agent=skill)
+        return idle_unit()
 
     first = await registry.acquire("chat-idle:default", "fp-a", build_unit)
     await registry.release("chat-idle:default")
@@ -162,9 +158,7 @@ async def test_registry_idle_reaper_preserves_active_turn() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=0.02)
 
     async def build_unit() -> BuiltExecutionUnit:
-        skill = MagicMock(executor=None)
-        skill.close = AsyncMock()
-        return BuiltExecutionUnit(skill_agent=skill)
+        return idle_unit()
 
     first = await registry.acquire("chat-active:default", "fp-a", build_unit)
     async with registry.guard_turn("chat-active:default"):
@@ -182,9 +176,7 @@ async def test_registry_close_all_stops_idle_reaper() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=60.0)
 
     async def build_unit() -> BuiltExecutionUnit:
-        skill = MagicMock(executor=None)
-        skill.close = AsyncMock()
-        return BuiltExecutionUnit(skill_agent=skill)
+        return idle_unit()
 
     await registry.acquire("chat-close:default", "fp-a", build_unit)
     reaper = registry._idle_reaper_task
@@ -199,9 +191,8 @@ async def test_registry_close_all_stops_idle_reaper() -> None:
 @pytest.mark.asyncio
 async def test_registry_defer_replace_during_active_turn() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
-    skill = MagicMock(executor=None)
-    skill.close = AsyncMock()
-    unit = BuiltExecutionUnit(skill_agent=skill)
+    unit = idle_unit()
+    skill = unit.skill_agent
     build_count = 0
 
     async def build_one() -> BuiltExecutionUnit:
@@ -237,8 +228,8 @@ async def test_registry_defer_replace_during_active_turn() -> None:
 async def test_registry_guard_holder_replaces_the_unit_it_is_about_to_use() -> None:
     """Inside its own guard a caller cannot tell it is the active turn; ``holds_turn_guard`` says so."""
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
-    old_unit = BuiltExecutionUnit(skill_agent=MagicMock(executor=None, close=AsyncMock()))
-    new_unit = BuiltExecutionUnit(skill_agent=MagicMock(executor=None, close=AsyncMock()))
+    old_unit = idle_unit()
+    new_unit = idle_unit()
     build_new = AsyncMock(return_value=new_unit)
     await registry.acquire("chat-4:default", "fp-a", AsyncMock(return_value=old_unit))
 
@@ -256,7 +247,7 @@ async def test_registry_guard_holder_replaces_the_unit_it_is_about_to_use() -> N
 @pytest.mark.asyncio
 async def test_registry_guard_holder_reuses_the_unit_when_the_config_is_unchanged() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
-    unit = BuiltExecutionUnit(skill_agent=MagicMock(executor=None, close=AsyncMock()))
+    unit = idle_unit()
     build = AsyncMock(return_value=unit)
     await registry.acquire("chat-5:default", "fp-a", build)
 
@@ -282,9 +273,7 @@ async def test_close_execution_cache_helpers() -> None:
     cache = get_execution_cache()
 
     async def build_unit() -> BuiltExecutionUnit:
-        skill = MagicMock(executor=None)
-        skill.close = AsyncMock()
-        return BuiltExecutionUnit(skill_agent=skill)
+        return idle_unit()
 
     await cache.acquire("chat-x:default", "fp", build_unit)
     await close_execution_cache_for_chat("chat-x", agent_id="default")
