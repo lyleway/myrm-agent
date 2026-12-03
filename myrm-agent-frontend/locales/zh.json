@@ -10688,6 +10688,11 @@
     "confirmCreate": "创建",
     "createSuccess": "快照已创建",
     "createError": "创建文件快照失败",
+    "createRefused": {
+      "workspaceMissing": "该工作区文件夹已不存在，无法创建版本。请在存在的文件夹中打开对话后重试。",
+      "workspaceRootOrHome": "不能为整个磁盘或用户主目录创建版本，请改在具体的项目文件夹中操作。",
+      "workspaceTooManyFiles": "该文件夹内文件过多，无法创建版本（依赖与构建目录不计入）。请改在更小的项目文件夹中操作。"
+    },
     "trigger": {
       "turn_start": "回复前",
       "write_file": "写入文件",

@@ -35,6 +35,9 @@ def test_scrub_thinking_content() -> None:
     assert cleaned_upper == "Completed."
     assert is_thinking_upper is False
 
+    # Nothing to scrub
+    assert scrub_thinking_content("") == ("", False)
+
 
 def test_normalize_progress_stage() -> None:
     # Empty
@@ -52,6 +55,9 @@ def test_normalize_progress_stage() -> None:
 
     # File / Doc
     assert normalize_progress_stage("read file data.json") == "📂 read file data.json"
+
+    # Planning / reasoning
+    assert normalize_progress_stage("planning the next step") == "💭 planning the next step"
 
     # Tool JSON stripping
     assert normalize_progress_stage("search_tool({'query': 'AI'})") == "🔍 search_tool()"

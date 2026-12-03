@@ -6,11 +6,12 @@ now reads create_file_snapshot_store() instead of the hardcoded local fallback,
 so snapshots taken by SnapshotInterceptor are visible here).
 
 Covers: create → list → diff → restore (with pre-rollback) → delete (newest
-only, CAS) → cleanup (keep most recent).
+only, CAS) → cleanup (keep most recent), and the 422 answer with a stable code for a workspace the store refuses.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -19,6 +20,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from httpx import ASGITransport
+from myrm_agent_harness.agent.file_snapshot import workspace_admission
 
 from tests.support.minimal_app import build_minimal_app
 
@@ -205,3 +207,39 @@ async def test_interceptor_snapshots_visible_via_api(async_client: httpx.AsyncCl
     assert snap["trigger"] == "execute_terminal"
     assert snap["description"] == ""
     assert "chat" not in snap["description"]
+
+
+async def _refusal_code(async_client: httpx.AsyncClient, working_dir: str) -> str:
+    """The stable code the create route answers with, after checking that a refusal wrote nothing to the store."""
+    resp = await async_client.post(
+        "/api/v1/checkpoint/file-snapshot/create",
+        json={"working_dir": working_dir, "description": "refused"},
+    )
+    assert resp.status_code == 422
+    assert not (Path(os.environ["MYRM_DATA_DIR"]) / "file_snapshots" / "store").exists()
+    return str(resp.json()["detail"]["code"])
+
+
+@pytest.mark.asyncio
+async def test_http_refuses_a_missing_workspace_with_its_code(async_client: httpx.AsyncClient, tmp_path: Path) -> None:
+    assert await _refusal_code(async_client, str(tmp_path / "gone")) == "workspace_missing"
+
+
+@pytest.mark.asyncio
+async def test_http_refuses_the_home_directory_with_its_code(
+    async_client: httpx.AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+
+    assert await _refusal_code(async_client, str(home)) == "workspace_root_or_home"
+
+
+@pytest.mark.asyncio
+async def test_http_refuses_a_workspace_with_too_many_files_with_its_code(
+    async_client: httpx.AsyncClient, workspace: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(workspace_admission, "MAX_FILE_COUNT", 1)
+
+    assert await _refusal_code(async_client, str(workspace)) == "workspace_too_many_files"

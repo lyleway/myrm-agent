@@ -28,7 +28,7 @@ async def _run(agent: SimpleNamespace) -> list[dict[str, object]]:
 
 
 def _error_types(events: list[dict[str, object]]) -> list[str]:
-    return [str(event["diagnostic_result"]["error_type"]) for event in events if event["type"] == "error"]  # type: ignore[index]
+    return [str(event["diagnostic_result"]["error_type"]) for event in events if event["type"] == "error"]
 
 
 async def test_a_user_who_never_saved_a_security_policy_can_address_an_agent() -> None:

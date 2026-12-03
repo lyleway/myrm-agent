@@ -49,8 +49,8 @@ class FileSnapshotProtocol(Protocol):
             Snapshot ID for later reference; the latest snapshot's ID when the workspace has not changed since it
 
         Raises:
-            ValueError: The workspace is missing, is the filesystem root or the home directory, or holds more files
-                than a snapshot may.
+            WorkspaceRefusedError: The workspace is missing, is the filesystem root or the home directory, or holds more
+                files than a snapshot may; ``reason`` tells which. It is a ``ValueError``.
         """
         ...
 
@@ -97,17 +97,6 @@ class FileSnapshotProtocol(Protocol):
 
         Returns:
             List of snapshot info, newest first
-        """
-        ...
-
-    async def get_snapshot_info(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
-        """What was recorded with one snapshot: its trigger, description and metadata.
-
-        Args:
-            snapshot_id: Snapshot to look up
-
-        Returns:
-            The snapshot's info, or None when the snapshot is unknown
         """
         ...
 

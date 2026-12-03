@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
+from app.services.checkpoint.snapshot_effects import SnapshotEffectLedger
 from app.services.checkpoint.snapshot_service import SnapshotInterceptor, _workspace_locks
 
 
@@ -18,5 +20,5 @@ def _clear_workspace_locks() -> Iterator[None]:
 
 
 @pytest.fixture
-def interceptor() -> SnapshotInterceptor:
-    return SnapshotInterceptor()
+def interceptor(tmp_path: Path) -> SnapshotInterceptor:
+    return SnapshotInterceptor(ledger=SnapshotEffectLedger(tmp_path / "snapshot_effects.json"))

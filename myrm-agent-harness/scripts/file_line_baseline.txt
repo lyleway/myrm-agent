@@ -6,7 +6,6 @@
 myrm_agent_harness/agent/_internals/agent_runtime.py	721
 myrm_agent_harness/agent/context_management/tracking/task_metrics_model.py	570
 myrm_agent_harness/agent/dynamic_workflow/__init__.py	659
-myrm_agent_harness/agent/file_snapshot/shadow_git_store.py	608
 myrm_agent_harness/agent/goals/continuation.py	656
 myrm_agent_harness/agent/meta_tools/bash/_compression/compressors.py	579
 myrm_agent_harness/agent/security/guards/loop_guard/detectors.py	571

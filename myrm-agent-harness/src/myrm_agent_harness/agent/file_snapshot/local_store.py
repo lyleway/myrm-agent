@@ -5,7 +5,8 @@ Snapshots are stored in <state root>/file_snapshots/local/{workspace_hash}/{snap
 
 [INPUT]
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
-- .local_store_files::MAX_FILE_COUNT, resolve_workspace, scan_workspace, unchanged_since, changes_since, copy_in, copy_back (POS: Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what changed since, the copy in and back)
+- .local_store_files::scan_workspace, unchanged_since, changes_since, copy_in, copy_back (POS: Blocking file work of the file-copy snapshot store: the files a snapshot holds, what changed since, the copy in and back)
+- .workspace_admission::MAX_FILE_COUNT, resolve_workspace (POS: Admission rules of the file snapshot subsystem: the directories, the file size and the file count a snapshot is limited to, and why a workspace is refused)
 
 [OUTPUT]
 LocalFileSnapshotStore: file-copy snapshot store whose scan, copy and diff walk all skip credential paths and
@@ -13,8 +14,8 @@ symbolic links, so a snapshot never carries secrets out of the workspace and a r
 On Linux and macOS this holds against a link swapped in while the copy runs, because the copies go through directory
 descriptors; Windows checks each name just before its use. A workspace that has not changed since the latest
 snapshot yields that snapshot instead of a copy, a workspace it must not copy (missing, the filesystem root or home
-directory, too many files) is refused with ValueError, and the file work of taking, restoring, diffing, listing,
-reading, deleting and cleaning up snapshots runs in a worker thread.
+directory, too many files) is refused with WorkspaceRefusedError, and the file work of taking, restoring, diffing,
+listing, deleting and cleaning up snapshots runs in a worker thread.
 
 [POS]
 Local filesystem-based file snapshot store. Copies the workspace excluding configured directories, oversized
@@ -35,12 +36,11 @@ from pathlib import Path
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
+from . import workspace_admission
 from .local_store_files import (
-    MAX_FILE_COUNT,
     changes_since,
     copy_back,
     copy_in,
-    resolve_workspace,
     scan_workspace,
     unchanged_since,
 )
@@ -108,8 +108,8 @@ class LocalFileSnapshotStore:
         A workspace that has not changed since the latest snapshot is not copied again: that snapshot is returned.
 
         Raises:
-            ValueError: The workspace is missing, is the filesystem root or the home directory, or holds more than
-                ``MAX_FILE_COUNT`` files.
+            WorkspaceRefusedError: The workspace is missing, is the filesystem root or the home directory, or holds more
+                than ``MAX_FILE_COUNT`` files.
         """
         return await asyncio.to_thread(self._take_snapshot_blocking, working_dir, trigger, description, metadata)
 
@@ -122,8 +122,8 @@ class LocalFileSnapshotStore:
     ) -> SnapshotId:
         # Taken before the scan: a file written after this instant never reads as already captured.
         created_at = time.time()
-        workspace = resolve_workspace(working_dir)
-        current = scan_workspace(workspace, MAX_FILE_COUNT)
+        workspace = workspace_admission.resolve_workspace(working_dir)
+        current = scan_workspace(workspace, workspace_admission.MAX_FILE_COUNT)
         latest = self._latest_snapshot(working_dir)
         if latest is not None and unchanged_since(current, latest[1]):
             logger.debug("No changes since snapshot %s for %s, skipping", latest[0], working_dir)
@@ -283,14 +283,6 @@ class LocalFileSnapshotStore:
         snapshots = [info for snap_dir in ws_dir.iterdir() if (info := self._read_info(snap_dir)) is not None]
         snapshots.sort(key=lambda s: s.created_at, reverse=True)
         return snapshots[:limit]
-
-    async def get_snapshot_info(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
-        """What was recorded with one snapshot; None when it is unknown or its manifest is unreadable."""
-        return await asyncio.to_thread(self._get_snapshot_info_blocking, snapshot_id)
-
-    def _get_snapshot_info_blocking(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
-        snap_dir = self._find_snapshot_dir(snapshot_id)
-        return self._read_info(snap_dir) if snap_dir else None
 
     @staticmethod
     def _read_info(snap_dir: Path) -> FileSnapshotInfo | None:

@@ -9,7 +9,6 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from myrm_agent_harness.api import PrivacyFailClosedViolationError
 from myrm_agent_harness.toolkits.code_execution.interceptor import ActionPayload
 
 from app.services.checkpoint.snapshot_service import SnapshotInterceptor
@@ -35,7 +34,8 @@ async def test_effect_only_command_is_recorded_and_gets_the_turn_snapshot(interc
 
     airbag.record_session_external_effects.assert_called_once_with("sess-1", ["container_cloud"])
     mock_snapshot.assert_awaited_once()
-    assert mock_snapshot.call_args.args[-1]["external_effects"] == ["container_cloud"]
+    # The restore point is stored before the actions of its turn run, so what they reach is not part of its metadata.
+    assert mock_snapshot.call_args.args[-1] == {"agent_id": "unknown_agent"}
 
 
 @pytest.mark.asyncio
@@ -64,7 +64,6 @@ async def test_payload_without_effects_never_touches_the_airbag(interceptor: Sna
 
     airbag.record_session_external_effects.assert_not_called()
     mock_snapshot.assert_awaited_once()
-    assert "external_effects" not in mock_snapshot.call_args.args[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -73,11 +72,18 @@ async def test_payload_without_effects_never_touches_the_airbag(interceptor: Sna
 
 
 @pytest.mark.asyncio
-async def test_a_target_outside_the_workspace_is_not_snapshotted(interceptor: SnapshotInterceptor) -> None:
-    payload: ActionPayload = {"session_id": "sess-1", "path": "/elsewhere/file.txt"}
+@pytest.mark.parametrize(
+    "target",
+    ["/elsewhere/file.txt", "/etc/passwd", "/dev/sda"],
+    ids=["outside_workspace", "system_path", "device"],
+)
+async def test_a_target_the_ladder_forbids_is_neither_snapshotted_nor_stopped(
+    interceptor: SnapshotInterceptor, target: str
+) -> None:
+    """The hook never stops an action (the harness swallows what it raises), so a refused target only gets no restore point."""
+    payload: ActionPayload = {"session_id": "sess-1", "path": target}
     with patch.object(interceptor, "_safe_snapshot_with_lock", new_callable=AsyncMock) as mock_snapshot:
-        with pytest.raises(PrivacyFailClosedViolationError):
-            await interceptor.before_action("/tmp/ws", "file_write", payload)
+        await interceptor.before_action("/tmp/ws", "file_write", payload)
 
     mock_snapshot.assert_not_awaited()
 

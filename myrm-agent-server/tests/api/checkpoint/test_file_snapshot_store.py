@@ -7,6 +7,7 @@ would make interceptor-created snapshots invisible in Git environments.
 
 from __future__ import annotations
 
+import asyncio
 from importlib import import_module
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -17,7 +18,10 @@ from httpx import ASGITransport
 from myrm_agent_harness.agent.file_snapshot.local_store import LocalFileSnapshotStore
 from myrm_agent_harness.agent.file_snapshot.restore_inbox import drain_restore_notifications
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
+from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer import scoped_message_id
 
+from app.services.checkpoint.snapshot_effects import SnapshotEffectLedger
+from app.services.checkpoint.snapshot_service import SnapshotInterceptor
 from tests.support.minimal_app import build_minimal_app
 
 checkpoint_router_module = import_module("app.api.checkpoint.router")
@@ -31,6 +35,14 @@ def _reset_store():
     checkpoint_router_module._file_snapshot_store = None
     yield
     checkpoint_router_module._file_snapshot_store = saved
+
+
+@pytest.fixture(autouse=True)
+def effect_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SnapshotEffectLedger:
+    """The ledger the API reads, in a temporary file."""
+    ledger = SnapshotEffectLedger(tmp_path / "snapshot_effects.json")
+    monkeypatch.setattr(checkpoint_router_module, "get_snapshot_effect_ledger", lambda: ledger)
+    return ledger
 
 
 @pytest.fixture
@@ -149,17 +161,24 @@ async def test_create_file_snapshot_propagates_store_error(
 
 
 @pytest.mark.asyncio
-async def test_restore_with_the_file_copy_store_warns_the_agent_of_external_effects(
-    async_client: httpx.AsyncClient, tmp_path: Path
+async def test_the_restore_notice_and_the_list_carry_the_effects_the_turn_reported_after_its_snapshot(
+    async_client: httpx.AsyncClient, tmp_path: Path, effect_ledger: SnapshotEffectLedger
 ) -> None:
-    """The file-copy store (used where git is absent) answers get_snapshot_info too, so the warning is not dropped."""
+    """The restore point is stored before the turn's actions run, so its effects live in the ledger, not in it."""
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     (workspace / "app.py").write_text("v1\n")
     store = LocalFileSnapshotStore(storage_path=tmp_path / "local")
-    snapshot_id = await store.take_snapshot(
-        str(workspace), SnapshotTrigger.EXECUTE_TERMINAL, metadata={"external_effects": ["database"]}
-    )
+    interceptor = SnapshotInterceptor(ledger=effect_ledger)
+    interceptor._store = store
+
+    with patch.object(interceptor, "_emit_snapshot_event", new_callable=AsyncMock):
+        interceptor.begin_turn("chat-1", str(workspace), "turn-1", "agent-1")
+        await asyncio.gather(*interceptor._background_snapshots)
+        with scoped_message_id("turn-1"):
+            await interceptor.before_action(
+                str(workspace), "bash", {"session_id": "chat-1", "command": "psql", "external_effects": ["database"]}
+            )
     (workspace / "app.py").write_text("v2\n")
     drain_restore_notifications()
 
@@ -168,13 +187,39 @@ async def test_restore_with_the_file_copy_store_warns_the_agent_of_external_effe
         new_callable=AsyncMock,
         return_value=store,
     ):
-        response = await async_client.post(
-            "/api/v1/checkpoint/file-snapshot/restore",
-            json={"snapshot_id": snapshot_id},
-        )
+        listing = await async_client.get("/api/v1/checkpoint/file-snapshot/list", params={"working_dir": str(workspace)})
+        card = listing.json()["snapshots"][0]
+        restore = await async_client.post("/api/v1/checkpoint/file-snapshot/restore", json={"snapshot_id": card["snapshot_id"]})
 
-    assert response.status_code == 200
-    assert response.json()["success"] is True
+    assert card["external_effects"] == ["database"]
+    assert restore.status_code == 200
+    assert restore.json()["success"] is True
+    assert (workspace / "app.py").read_text() == "v1\n"
     notice = drain_restore_notifications()
     assert notice is not None
     assert "database changes" in notice
+
+
+@pytest.mark.asyncio
+async def test_a_restore_point_without_effects_restores_without_the_warning(
+    async_client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "app.py").write_text("v1\n")
+    store = LocalFileSnapshotStore(storage_path=tmp_path / "local")
+    snapshot_id = await store.take_snapshot(str(workspace), SnapshotTrigger.EXECUTE_TERMINAL)
+    (workspace / "app.py").write_text("v2\n")
+    drain_restore_notifications()
+
+    with patch(
+        "myrm_agent_harness.agent.file_snapshot.create_file_snapshot_store",
+        new_callable=AsyncMock,
+        return_value=store,
+    ):
+        response = await async_client.post("/api/v1/checkpoint/file-snapshot/restore", json={"snapshot_id": snapshot_id})
+
+    assert response.status_code == 200
+    notice = drain_restore_notifications()
+    assert notice is not None
+    assert "database changes" not in notice
