@@ -7,7 +7,8 @@
 - .xml (POS: XML fragment and inline budget primitives)
 
 [OUTPUT]
-- _build_mention_reference_context: expand the structured references into one prompt context block
+- _build_mention_reference_context: expand the structured references into one prompt context block; names the stored files
+  whose content the block could not carry
 - _inject_mentioned_files_into_query: append that block to the user query
 
 [POS]
@@ -42,10 +43,14 @@ async def _build_mention_reference_context(
     max_context_tokens: int | None = None,
     agent_id: str | None = None,
     web_fetch_enabled: bool = True,
+    *,
+    unread_stored_file_ids: list[str] | None = None,
 ) -> tuple[str, list[ContextReferenceWarning], int]:
     """Read structured GUI @ references and build prompt context.
 
     ``web_fetch_enabled`` says whether the turn's agent has web_fetch_tool; @url references point the model at it.
+    ``unread_stored_file_ids`` receives the ids of the stored files whose content the block could not carry: the caller
+    puts them in the workspace, where a tool can read them.
     """
 
     from myrm_agent_harness.utils.text_utils import get_token_count
@@ -62,6 +67,8 @@ async def _build_mention_reference_context(
             context.parts.append(_xml_error(ref.label or ref.type, "unsupported reference"))
             continue
         await handler(ref, context)
+    if unread_stored_file_ids is not None:
+        unread_stored_file_ids.extend(context.unread_stored_file_ids)
 
     # Dropping the rest unannounced would let the model and the user take the answer for one built on every source.
     omitted = mention_references[_MENTION_MAX_FILES:]

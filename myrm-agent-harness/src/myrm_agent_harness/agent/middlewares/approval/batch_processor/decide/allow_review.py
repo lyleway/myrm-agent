@@ -154,7 +154,6 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
             "SHELL_ESCALATION_DENY",
             review_result.reason,
         )
-        hint = record_denial(tool_name, ctx.session_key)
         if ctx.is_interactive:
             extra_ctx = call.context()
             extra_ctx["smart_denied"] = True
@@ -162,6 +161,8 @@ async def _settled_by_shell_review(ctx: BatchContext, verdicts: Verdicts, call: 
             call.reason = f"AI Security Reviewer recommends denial: {review_result.reason}"
             verdicts.hold(call, call.reason)
         else:
+            # Only a refusal that ends the call counts: a person's refusal of the card is counted when they give it.
+            hint = record_denial(tool_name, ctx.session_key)
             denial_reason = f"Denied by auto-mode shell escalation: {review_result.reason}"
             verdicts.deny(call, build_auto_review_denial_message(tool_name, denial_reason, hint))
         return True

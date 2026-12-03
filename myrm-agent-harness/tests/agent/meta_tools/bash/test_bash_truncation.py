@@ -4,7 +4,7 @@ from myrm_agent_harness.core.security.redact import redact_sensitive_text
 from tests.agent.meta_tools.bash.secret_shapes import key_block, key_body
 
 
-def test_truncate_bash_output_no_truncation():
+def test_truncate_bash_output_no_truncation() -> None:
     output = "short text"
     truncated, was_truncated, meta = _truncate_bash_output(output, max_chars=100)
     assert truncated == "short text"
@@ -12,7 +12,7 @@ def test_truncate_bash_output_no_truncation():
     assert meta == {}
 
 
-def test_truncate_bash_output_with_truncation():
+def test_truncate_bash_output_with_truncation() -> None:
     output = "a" * 200
     truncated, was_truncated, meta = _truncate_bash_output(output, max_chars=100)
     assert was_truncated is True
@@ -27,7 +27,7 @@ def test_truncate_bash_output_with_truncation():
     assert "grep" not in truncated
 
 
-def test_truncate_bash_output_preserves_head_and_tail():
+def test_truncate_bash_output_preserves_head_and_tail() -> None:
     """Middle truncation must preserve first and last portions."""
     output = "HEAD_MARKER" + "x" * 200 + "TAIL_MARKER"
     truncated, was_truncated, _ = _truncate_bash_output(output, max_chars=100)
@@ -36,7 +36,7 @@ def test_truncate_bash_output_preserves_head_and_tail():
     assert "TAIL_MARKER" in truncated
 
 
-def test_truncate_bash_output_at_exact_boundary():
+def test_truncate_bash_output_at_exact_boundary() -> None:
     """Output exactly at max_chars should not be truncated."""
     output = "a" * 100
     truncated, was_truncated, meta = _truncate_bash_output(output, max_chars=100)
@@ -45,7 +45,7 @@ def test_truncate_bash_output_at_exact_boundary():
     assert meta == {}
 
 
-def test_format_result_with_truncation():
+def test_format_result_with_truncation() -> None:
     result_dict = {"stdout": "a" * 10000, "exit_code": "0"}
     formatted, was_truncated, meta = _format_result(result_dict, "echo a")
     assert was_truncated is True

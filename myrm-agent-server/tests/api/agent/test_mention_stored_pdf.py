@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.services.agent.params.mention import _stored_file_part
+from app.services.agent.params.mention.references.stored_file import StoredFileFragment
 from app.services.agent.params.models import MentionReferenceRequest
 
 _PDF_SIZE_BYTES = 2048
@@ -28,7 +29,7 @@ def _stored_file_service() -> AsyncMock:
     return service
 
 
-async def _mention_stored_pdf(parsed: str | None) -> tuple[str, int]:
+async def _mention_stored_pdf(parsed: str | None) -> StoredFileFragment:
     ref = MentionReferenceRequest(type="uploaded_file", file_id="file_scan", label="scan.pdf")
     with (
         patch("app.core.storage.files_service", _stored_file_service()),
@@ -41,16 +42,18 @@ class TestStoredPdfWithoutText:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("parsed", ["", None])
     async def test_reports_missing_text_not_size(self, parsed: str | None) -> None:
-        part, consumed = await _mention_stored_pdf(parsed)
+        fragment = await _mention_stored_pdf(parsed)
 
-        assert "No extractable text (2.0KB)" in part
-        assert "file_read_tool" in part
-        assert "too large" not in part
-        assert consumed == 0
+        assert "No extractable text (2.0KB)" in fragment.part
+        assert "file_read_tool" in fragment.part
+        assert "too large" not in fragment.part
+        assert fragment.consumed_bytes == 0
+        assert fragment.needs_workspace_copy is True
 
     @pytest.mark.asyncio
     async def test_inlines_parsed_text(self) -> None:
-        part, consumed = await _mention_stored_pdf("Quarterly report")
+        fragment = await _mention_stored_pdf("Quarterly report")
 
-        assert "Quarterly report" in part
-        assert consumed == len("Quarterly report".encode())
+        assert "Quarterly report" in fragment.part
+        assert fragment.consumed_bytes == len("Quarterly report".encode())
+        assert fragment.needs_workspace_copy is False

@@ -1,4 +1,4 @@
-"""Fixtures shared by the tests of this directory: history changes (rewind, undo, retry and the plan sync after them)
+"""Fixtures shared by the tests of this directory: history changes (rewind, undo, retry, flush and the plan sync after them)
 and the user a fork belongs to."""
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 
+from app.services.agent.adaptive_wakeup.chat_busy import set_chat_busy_probe
+from app.services.agent.gateway import AgentGateway
 from tests.support.policy_sqlite import PolicyDb, policy_database
 
 
@@ -29,6 +31,34 @@ def rewind_collaborators() -> Iterator[None]:
         ),
     ):
         yield
+
+
+@pytest.fixture
+def private_gateway() -> Iterator[None]:
+    """A private gateway standing in for the process-wide one, so no reservation leaks between tests."""
+    with patch("app.services.agent.turn_lease.lease.get_agent_gateway", return_value=AgentGateway()):
+        yield
+
+
+@pytest.fixture
+def no_im_turn() -> Iterator[None]:
+    """The busy probe is process-wide state: start every test without one and leave none behind."""
+    set_chat_busy_probe(None)
+    yield
+    set_chat_busy_probe(None)
+
+
+@pytest.fixture
+def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The directory the chat's runs work in; the plan sync finds it through the chat's project or workspace."""
+    root = tmp_path / "workspace"
+    root.mkdir()
+
+    async def _the_chat_runs_here(chat_id: str) -> str:
+        return str(root)
+
+    monkeypatch.setattr("app.services.chat.chat_todo_sync._resolve_workspace_root_safely", _the_chat_runs_here)
+    return root
 
 
 @pytest_asyncio.fixture

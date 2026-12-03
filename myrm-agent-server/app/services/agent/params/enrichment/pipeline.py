@@ -65,12 +65,14 @@ async def enrich_query(
     """Materialize mentions, uploaded files, restore actions, @agent directives and spillover.
 
     ``web_fetch_enabled`` is the turn's web_fetch_tool gate: an @url mention points the model at that tool, or says
-    plainly that the agent has none.
+    plainly that the agent has none. A stored file an @ mention could not inline is copied into the workspace and listed
+    with the attachments, so a tool can read what the message could not carry.
     """
 
     final_query = request.query
     mention_warnings: list[ContextReferenceWarning] = []
     archive_restore_results: list[dict[str, object]] = []
+    unread_stored_file_ids: list[str] = []
     jit_subagents = context.jit_subagents
 
     restore_materialization = await build_archive_restore_action_context_with_results(
@@ -101,6 +103,7 @@ async def enrich_query(
                 max_ctx_tokens,
                 request.agent_id,
                 web_fetch_enabled,
+                unread_stored_file_ids=unread_stored_file_ids,
             )
             mention_warnings.extend(mention_context_warnings)
             if mention_ctx:
@@ -112,9 +115,14 @@ async def enrich_query(
                     len(mention_warnings),
                 )
 
-    if request.uploaded_file_ids and context.chat_workspace_dir:
+    # A stored file an @ reference could not carry into the message is copied whatever its size: the workspace is the only
+    # place left where a tool can read it. Listed first, so the per-sync file cap cuts attachments before such a reference.
+    sync_file_ids = list(dict.fromkeys([*unread_stored_file_ids, *(request.uploaded_file_ids or [])]))
+    if sync_file_ids and context.chat_workspace_dir:
         try:
-            synced = await sync_uploaded_files_to_workspace(request.uploaded_file_ids, context.chat_workspace_dir)
+            synced = await sync_uploaded_files_to_workspace(
+                sync_file_ids, context.chat_workspace_dir, always_sync_ids=unread_stored_file_ids
+            )
             if synced:
                 final_query = inject_uploaded_files_into_query(final_query, synced)
                 logger.info("Synced %d uploaded files to workspace", len(synced))

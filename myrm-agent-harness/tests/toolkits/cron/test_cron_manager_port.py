@@ -23,8 +23,9 @@ def _parameters(function: Callable[..., object]) -> dict[str, inspect.Parameter]
     return {name: param for name, param in inspect.signature(function).parameters.items() if name != "self"}
 
 
-def test_port_declares_the_eight_operations_the_tool_and_heartbeat_use() -> None:
+def test_port_declares_the_nine_operations_the_tool_and_heartbeat_use() -> None:
     assert PORT_METHODS == [
+        "count_jobs",
         "create_job",
         "delete_job",
         "get_job",

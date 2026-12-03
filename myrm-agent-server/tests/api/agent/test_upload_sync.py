@@ -48,6 +48,35 @@ class TestSyncUploadedFilesToWorkspace:
         assert not os.path.exists(os.path.join(workspace, "_uploaded"))
 
     @pytest.mark.asyncio
+    async def test_copies_a_small_file_the_caller_names_as_always_synced(self, tmp_path: Path):
+        """A stored file an @ reference could not inline is synced whatever its size: its path is the only way left to read it."""
+        from app.core.storage.models import File
+        from app.core.storage.types import FilePurpose
+
+        content = b"a,b\n1,2\n"
+        small_file = File(
+            id="file_small",
+            purpose=FilePurpose.UPLOAD,
+            filename="tiny.csv",
+            content_type="text/csv",
+            size=len(content),
+            storage_path="uploads/file_small/tiny.csv",
+        )
+
+        mock_svc = AsyncMock()
+        mock_svc.get_file = AsyncMock(return_value=small_file)
+        mock_svc.get_file_content_by_path = AsyncMock(return_value=content)
+        with patch("app.core.storage.files_service", mock_svc):
+            workspace = str(tmp_path)
+            skipped = await sync_uploaded_files_to_workspace(["file_small"], workspace, always_sync_ids={"file_other"})
+            result = await sync_uploaded_files_to_workspace(["file_small"], workspace, always_sync_ids={"file_small"})
+
+        assert skipped == []
+        assert result == [("tiny.csv", "_uploaded/tiny.csv")]
+        assert len(content) <= _SYNC_THRESHOLD_BYTES
+        assert Path(workspace, "_uploaded", "tiny.csv").read_bytes() == content
+
+    @pytest.mark.asyncio
     async def test_copies_a_small_image_so_the_model_can_reference_it(self, tmp_path: Path):
         """An attached image is synced whatever its size: its path is the only handle the model can pass to a tool."""
         from app.core.storage.models import File

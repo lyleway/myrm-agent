@@ -4,7 +4,7 @@ app.core.storage.service::FilesService (POS: file storage service)
 ..helpers::_append_text_to_query (POS: query text append that leaves the passed query untouched)
 
 [OUTPUT]
-sync_uploaded_files_to_workspace: copy large uploaded files to workspace
+sync_uploaded_files_to_workspace: copy large uploaded files, images and the stored files an @ reference could not inline to workspace
 inject_uploaded_files_into_query: append file paths to the user query
 
 [POS]
@@ -12,12 +12,14 @@ Uploaded-file workspace sync. Copies attached files from StorageProvider
 to the agent workspace so code execution tools (bash, file_read) can access them.
 Syncs files exceeding the inline context limit (100 KB) and every image: the model sees an attached image as a
 content block with no name, so the workspace path is the only handle it can pass to ``image_tool`` to edit it.
+A stored file an @ reference could not inline is synced whatever its size: the workspace path is the only way left to read it.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Collection
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -35,10 +37,12 @@ _MAX_SYNC_TOTAL_BYTES = 200 * 1024 * 1024  # 200 MB per chat session
 async def sync_uploaded_files_to_workspace(
     file_ids: list[str],
     workspace_dir: str,
+    always_sync_ids: Collection[str] = (),
 ) -> list[tuple[str, str]]:
     """Copy uploaded files from StorageProvider to ``{workspace_dir}/_uploaded/``.
 
-    Copies files whose size exceeds *_SYNC_THRESHOLD_BYTES* and every image, whatever its size.
+    Copies files whose size exceeds *_SYNC_THRESHOLD_BYTES*, every image and every file named in *always_sync_ids*,
+    whatever its size.
     Returns a list of ``(filename, workspace_relative_path)`` tuples for
     successfully synced files.
     """
@@ -55,7 +59,11 @@ async def sync_uploaded_files_to_workspace(
                 logger.debug("Uploaded file %s not found, skipping sync", file_id)
                 continue
 
-            if file_meta.size <= _SYNC_THRESHOLD_BYTES and not file_meta.content_type.startswith("image/"):
+            if (
+                file_id not in always_sync_ids
+                and file_meta.size <= _SYNC_THRESHOLD_BYTES
+                and not file_meta.content_type.startswith("image/")
+            ):
                 continue
 
             if total_bytes + file_meta.size > _MAX_SYNC_TOTAL_BYTES:
