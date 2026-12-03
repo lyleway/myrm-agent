@@ -1,16 +1,20 @@
 """A live model turn changes a workspace file; after a page reload the chat's undo button puts the file back.
 
 [INPUT]
-- tests.support.chrome_live_agent_chat (POS: the agent, chat page, workspace and turns)
-- tests.support.chrome_revert_live_page (POS: the scripts run in the chat page)
-- tests.support.chrome_revert_live_turn (POS: waits for the model turn to end)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- dev_gate.contract::EvaluateIntent (POS: Dev Gate contract SSOT for Chrome MCP E2E orchestration)
+- tests.support.chrome_live_agent_chat::LiveAgentChat, text_of (POS: One agent chat of a LIVE Chrome node)
+- tests.support.chrome_revert_live_page (POS: Page scripts of the live revert and rewind flows)
+- tests.support.chrome_revert_live_turn::wait_turn_end (POS: Turn waiter of the live revert and rewind flows)
+- tests.support.e2e_runtime_guard::E2EResourceLedger (POS: LIVE Chrome E2E runtime guard)
 
 [OUTPUT]
 - RevertLiveScenario: the turn asked of the model, the file before and after it, and what the undo list and review diff must show
 - run_revert_live_scenario(): agent, chat, real model turn, page reload, undo through the UI, file back to its state before the turn
 
 [POS]
-Shared by the nodes of tests/e2e/test_revert_files_live_agent_chrome_e2e.py; each node there is one scenario, the flow lives here.
+Revert-files LIVE Chrome flow. It runs a scenario on a live agent chat (real model turn, page reload, undo through the UI) and checks
+that the file is back to its state before the turn.
 """
 
 from __future__ import annotations

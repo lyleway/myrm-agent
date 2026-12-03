@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * @/store/chat/messageRequestLoader::loadMessageRequest (POS: Lazy import site of the chat message request layer)
+ * @/store/chat/messageRequestLoader::loadMessageRequest (POS: The lazy import site the chat store sends and recovers through)
  * @/store/useWorkspaceStore::useWorkspaceStore (POS: Workspace state manager)
  *
  * [OUTPUT]

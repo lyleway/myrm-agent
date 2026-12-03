@@ -8,7 +8,7 @@ merges its rows into what the file holds. Every reader of the rows (the undo, it
 first row of each file, so the file keeps no other.
 
 [INPUT]
-- agent.file_snapshot.sealed_io::atomic_sealed_write, verify_and_load_sealed (POS: Atomic sealed JSON write and checksum-verified load)
+- agent.file_snapshot.sealed_io::atomic_sealed_write, verify_and_load_sealed (POS: File snapshot subsystem component ensuring zero-corruption persistence)
 
 [OUTPUT]
 - SNAPSHOTS_DIR_NAME: the directory under a workspace root that holds the snapshot files

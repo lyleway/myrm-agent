@@ -1,7 +1,9 @@
-"""Page side of the live revert flow: the scripts that run in the chat page and the helpers that run them.
+"""Page side of the live revert and rewind flows: the scripts that run in the chat page and the helpers that run them.
 
 [INPUT]
-- cdp_chat.mcp_ui (POS: the chat page session the scripts run in)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- dev_gate.contract::EvaluateIntent (POS: Dev Gate contract SSOT for Chrome MCP E2E orchestration)
+- tests.support.e2e_runtime_guard::heartbeat_once (POS: LIVE Chrome E2E runtime guard)
 
 [OUTPUT]
 - AGENT_READY_JS / ENSURE_CHAT_SESSION_JS / TURN_JS / APPROVE_PARKED_JS / HOOK_RESYNC_JS / SUCCESS_STATE_JS / HYDRATE_JS / UNDO_BUTTON_JS
@@ -10,8 +12,8 @@
 - evaluate() / poll_until_ready(): run a script and return its dict; run one until it reports ready
 
 [POS]
-Shared by the live revert and rewind flows: tests/support/chrome_live_agent_chat.py, chrome_revert_live.py, chrome_revert_live_turn.py
-and chrome_rewind_files_live.py.
+Page scripts of the live revert and rewind flows. They hold the JavaScript that runs in the chat page (agent ready, turn state, Approve
+presses, hydrate, undo popover and diff) and the helpers that run a script and poll it until it reports ready.
 """
 
 from __future__ import annotations

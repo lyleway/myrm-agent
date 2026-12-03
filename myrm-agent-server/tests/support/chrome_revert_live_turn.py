@@ -1,15 +1,20 @@
 """Waits for a live model turn that changes files to end and reports what the model did.
 
 [INPUT]
-- tests.support.chrome_revert_live_page (POS: the page's account of the turn)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- cdp_chat.support::fetch_chat_messages (POS: Stable import surface of the E2E chat helpers)
+- tests.support.chrome_revert_live_page::APPROVE_PARKED_JS, TURN_JS, evaluate (POS: Page scripts of the live revert and rewind flows)
+- tests.support.e2e_runtime_guard::heartbeat_once (POS: LIVE Chrome E2E runtime guard)
 
 [OUTPUT]
-- TurnEnd: the file tool calls the chat has made, the last reply and the Approve presses the turn needed
+- TurnEnd: the file write and edit tool calls the chat has made (a read is not counted), the last reply and the Approve presses the turn
+  needed
 - wait_turn_end(): returns when the turn is complete; fails at once when the model never starts or the stream stops short; presses
   Approve on the cards a HITL-parked turn waits behind when asked to
 
 [POS]
-Used by tests/support/chrome_revert_live.py and tests/support/chrome_rewind_files_live.py.
+Turn waiter of the live revert and rewind flows. It returns when the model's turn is complete, counted from the file write and edit
+calls the chat has stored, and fails at once when the model never starts or the stream stops short.
 """
 
 from __future__ import annotations

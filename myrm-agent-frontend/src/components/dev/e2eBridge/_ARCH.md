@@ -28,7 +28,7 @@ Python 端开发工具（`myrm-agent/scripts/dev/lib/cdp_chat/`）按成员名�
 
 ## 依赖
 
-- `@/store/*`、`@/store/chat/*`：聊天、provider、配置、审批、浏览器接管、桌面与浏览器检查器、工作区、目标、回退、子智能体、技能、工具快照等 store，以及 `messageRequest` / `streamConsumer` / `streamErrors` / 澄清卡答复流程
+- `@/store/*`、`@/store/chat/*`：聊天、provider、配置、审批、浏览器接管、桌面与浏览器检查器、工作区、目标、回退、子智能体、技能、工具快照等 store，以及 `messageRequest` / `messageRequestLoader`（请求层的懒加载点）/ `streamConsumer` / `streamErrors` / 澄清卡答复流程
 - `@/lib/deploy-mode`、`@/lib/backend-health`、`@/lib/platform-readiness`、`@/lib/model-binding`、`@/lib/api`、`@/lib/utils/messageUtils`
 - `@/services/config/ConfigSyncManager`、`@/services/backgroundTasksRefresh`
 - 本目录只被 `../E2EChatBridge.tsx` 使用；成员分组之间不互相导入，共享逻辑放在分组之上的模块
