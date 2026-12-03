@@ -61,7 +61,7 @@ class TestBackgroundTaskInfo:
             created_at=1000.0,
         )
         with pytest.raises(FrozenInstanceError):
-            info.task_id = "changed"  # type: ignore[misc]
+            info.__setattr__("task_id", "changed")
 
     def test_optional_fields(self) -> None:
         info = BackgroundTaskInfo(

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from myrm_agent_harness.toolkits.kanban.types import TaskStatus
 
@@ -69,4 +71,4 @@ class TestKanbanStatusToBgStatus:
         assert _kanban_status_to_bg_status(TaskStatus.RUNNING, "Cancelled by user") == "running"
 
     def test_unknown_status_falls_back_to_running(self) -> None:
-        assert _kanban_status_to_bg_status("unknown_status") == "running"  # type: ignore[arg-type]
+        assert _kanban_status_to_bg_status(cast(TaskStatus, "unknown_status")) == "running"
