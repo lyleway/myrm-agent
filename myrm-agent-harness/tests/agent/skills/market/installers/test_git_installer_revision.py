@@ -6,8 +6,9 @@
 
 [OUTPUT]
 - The install reports the commit, the ref and the skill directory it used; a full commit SHA pins the download to that
-  commit; a skill in a dot-directory of an agent host installs by name; a name that matches no skill is an error that
-  lists what the repository holds, never the skill next to it
+  commit; paths named in ``exclude`` are left out before the size limits apply; a skill in a dot-directory of an agent
+  host installs by name; a name that matches no skill is an error that lists what the repository holds, never the
+  skill next to it
 
 [POS]
 Behaviour tests for source provenance and skill selection, on committed repositories cloned the way the market clones them.
@@ -176,6 +177,71 @@ class TestPinnedCommit:
 
         assert len(created) == 2
         assert not any(path.exists() for path in created)
+
+
+class TestExclude:
+    @staticmethod
+    def _skill_repo(tmp_path: Path) -> Path:
+        repo = _repo(tmp_path)
+        _add(repo, "skills/alpha/SKILL.md", _skill_md("alpha"))
+        _add(repo, "skills/alpha/run.py", b"print('x')")
+        _add(repo, "skills/alpha/tests/test_run.py", b"def test(): ...")
+        _add(repo, "skills/alpha/tests/fixtures/data.json", b"{}")
+        _add(repo, "skills/alpha/testing.py", b"HELPERS = 1")
+        _add(repo, "skills/alpha/data/big.txt", b"x")
+        _commit(repo)
+        return repo
+
+    async def test_excluded_directories_and_files_are_left_out_and_recorded(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha", exclude=("tests", "data/big.txt"))
+
+        assert result.files.keys() == {"SKILL.md", "run.py", "testing.py"}
+        assert result.revision is not None
+        assert result.revision.excluded == ("tests", "data/big.txt")
+
+    async def test_an_entry_matches_whole_path_segments_not_name_prefixes(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha", exclude=("test",))
+
+        assert "tests/test_run.py" in result.files
+        assert "testing.py" in result.files
+
+    async def test_slashes_around_an_entry_do_not_change_what_it_names(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha", exclude=("/tests/",))
+
+        assert not any(path.startswith("tests/") for path in result.files)
+
+    async def test_the_skill_file_is_never_left_out(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha", exclude=("SKILL.md",))
+
+        assert result.name == "alpha"
+        assert "SKILL.md" in result.files
+
+    async def test_excluded_files_do_not_count_against_the_size_limits(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+        _add(repo, "skills/alpha/tests/fixtures/huge.bin", b"\0" * (1024 * 1024 + 1))
+        _commit(repo)
+
+        with pytest.raises(ValueError, match="exceeds size limit"):
+            await GitInstaller().download(_url(repo), "skills/alpha")
+        result = await GitInstaller().download(_url(repo), "skills/alpha", exclude=("tests",))
+
+        assert "tests/fixtures/huge.bin" not in result.files
+
+    async def test_nothing_is_recorded_when_nothing_is_excluded(self, tmp_path: Path) -> None:
+        repo = self._skill_repo(tmp_path)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha")
+
+        assert result.revision is not None
+        assert result.revision.excluded == ()
 
 
 class TestSelection:

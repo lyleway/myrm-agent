@@ -6,8 +6,8 @@
 - tests.support.git_probe: real ``git`` helpers
 
 [OUTPUT]
-- pytest suite: ``origin.json`` carries the repository, the resolved commit, the requested ref and the skill directory;
-  an install pinned to a commit installs that commit; a request no skill answers to installs nothing
+- pytest suite: ``origin.json`` carries the repository, the resolved commit, the requested ref, the skill directory and
+  the paths left out; an install pinned to a commit installs that commit; a request no skill answers to installs nothing
 
 [POS]
 End-to-end check of the provenance chain: installer revision → market service → origin file.
@@ -52,7 +52,9 @@ def _commit_version(repo: Path, version: str) -> str:
     return done.stdout.strip()
 
 
-def _detail(repo: Path, *, subdirectory: str | None, ref: str | None = None) -> SkillSearchResult:
+def _detail(
+    repo: Path, *, subdirectory: str | None, ref: str | None = None, exclude: tuple[str, ...] = ()
+) -> SkillSearchResult:
     return SkillSearchResult(
         id="acme/tools/skills/alpha",
         name="alpha",
@@ -63,6 +65,7 @@ def _detail(repo: Path, *, subdirectory: str | None, ref: str | None = None) -> 
         install_method="git",
         subdirectory=subdirectory,
         ref=ref,
+        exclude=exclude,
     )
 
 
@@ -89,6 +92,24 @@ async def test_the_origin_file_records_the_commit_and_the_directory_that_were_in
     assert origin["commit_sha"] == head
     assert origin["subdirectory"] == "skills/alpha"
     assert "ref" not in origin
+    assert "excluded" not in origin
+
+
+async def test_the_origin_file_records_what_was_left_out_of_the_install(tmp_path: Path) -> None:
+    repo = repository(tmp_path / "repo", keep="README.md")
+    _commit_version(repo, "1")
+    tests = repo / "skills" / "alpha" / "tests"
+    tests.mkdir()
+    (tests / "test_alpha.py").write_text("def test(): ...")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "tests")
+    root = tmp_path / "installed"
+
+    result = await _install(_detail(repo, subdirectory="skills/alpha", exclude=("tests",)), root)
+
+    assert result.success, result.error
+    assert not (root / "alpha" / "tests").exists()
+    assert read_origin(root / "alpha")["excluded"] == ["tests"]
 
 
 async def test_an_install_pinned_to_a_commit_installs_that_commit(tmp_path: Path) -> None:

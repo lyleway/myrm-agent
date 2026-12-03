@@ -29,6 +29,8 @@ class SourceRevision:
     """The branch, tag or commit the caller asked for; ``None`` for the repository's default branch."""
     subdirectory: str
     """Posix path of the skill directory inside the repository (``""`` for the repository root)."""
+    excluded: tuple[str, ...] = ()
+    """Paths of the skill directory that were left out, so the installed files are not the whole upstream folder."""
 
 
 @dataclass(frozen=True)

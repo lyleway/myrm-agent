@@ -209,8 +209,8 @@ def write_origin(
 ) -> None:
     """Write origin.json to skill directory for update tracking and provenance.
 
-    ``revision`` adds where the files came from (``repository``, ``commit_sha``, ``ref``, ``subdirectory``) so the
-    same revision can be fetched, compared and audited later.
+    ``revision`` adds where the files came from (``repository``, ``commit_sha``, ``ref``, ``subdirectory``, and the
+    ``excluded`` paths when some were left out) so the same revision can be fetched, compared and audited later.
     """
     origin: dict[str, object] = {
         "source": source,
@@ -229,6 +229,8 @@ def write_origin(
             origin["commit_sha"] = revision.commit
         if revision.ref:
             origin["ref"] = revision.ref
+        if revision.excluded:
+            origin["excluded"] = list(revision.excluded)
     try:
         (skill_dir / ORIGIN_FILENAME).write_text(json.dumps(origin), encoding="utf-8")
     except Exception as e:

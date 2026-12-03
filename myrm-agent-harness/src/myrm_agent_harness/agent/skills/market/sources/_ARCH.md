@@ -14,7 +14,7 @@ individual failures are logged and silently skipped.
 | base.py | Core | Provides SkillSource protocol. | ✅ |
 | clawhub.py | Core | Provides ClawHubSource. | ✅ |
 | clawhub_registry.py | Core | ClawHub registry URL SSOT (`CLAWHUB_URL`), legacy env bootstrap, strict JSON probe. | ✅ |
-| github.py | Core | Provides GitHubSkillSource, GitHubRef, parse_github_url. | ✅ |
+| github.py | Core | Provides GitHubSkillSource, GitHubRef, parse_github_url (a link to a SKILL.md names its folder). `analyze_github_url` lists the skills of a repository from its file tree through `skill_paths.skill_directories`: ordinary paths first, then the agent hosts' directories (`.claude/skills` and the like), at most `MAX_SKILLS_PER_REPO`. | ✅ |
 | lobehub.py | Core | Provides LobeHubSource. | ✅ |
 | modelscope.py | Core | ModelScope 魔搭社区技能搜索源（搜索无需认证，80K+ 技能）。 | ✅ |
 | prebuilt.py | Core | Prebuilt skill search source. | ✅ |

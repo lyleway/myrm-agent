@@ -199,7 +199,7 @@ class BaseSkillMarketService:
                 del self._search_cache[oldest_key]
             self._search_cache[cache_key] = (now, raw_results)
 
-        return self._enrich_results(raw_results, installed_versions_map)
+        return self.enrich_results(raw_results, installed_versions_map)
 
     async def preview(self, skill_id: str, source: str) -> SkillPreviewResult:
         """Download skill content and run security scan without installing."""
@@ -347,7 +347,9 @@ class BaseSkillMarketService:
             ValueError: the install method is not git or zip, or the download failed.
         """
         if detail.install_method == "git":
-            return await self._git_installer.download(detail.install_url, detail.subdirectory, ref=detail.ref)
+            return await self._git_installer.download(
+                detail.install_url, detail.subdirectory, ref=detail.ref, exclude=detail.exclude
+            )
         if detail.install_method == "zip":
             return await self._zip_installer.download(detail.install_url, detail.subdirectory)
         raise ValueError(f"Unsupported install method: {detail.install_method}")
@@ -419,7 +421,7 @@ class BaseSkillMarketService:
                     return r
         return None
 
-    def _enrich_results(
+    def enrich_results(
         self,
         results: list[SkillSearchResult],
         installed_versions: dict[str, str] | None,

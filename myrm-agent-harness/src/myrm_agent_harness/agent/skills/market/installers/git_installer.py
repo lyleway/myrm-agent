@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -88,7 +89,11 @@ class GitInstaller:
     """
 
     async def download(
-        self, install_url: str, subdirectory: str | None = None, ref: str | None = None
+        self,
+        install_url: str,
+        subdirectory: str | None = None,
+        ref: str | None = None,
+        exclude: Sequence[str] = (),
     ) -> InstalledSkillFiles:
         """Download a skill from a git repository.
 
@@ -96,6 +101,8 @@ class GitInstaller:
             install_url: Git clone URL
             subdirectory: A skill's path in the repo, or its name; ``None`` for the repo's only skill
             ref: Optional branch or tag, or a full 40-character commit SHA to pin the download to
+            exclude: Paths inside the skill directory to leave out (a directory takes everything below it);
+                the skill file itself is never left out, and the size limits count only what is kept
 
         Raises:
             ValueError: git failed, the skill directory leaves the repo, or no single skill matches
@@ -109,18 +116,28 @@ class GitInstaller:
                 await self._git_clone(install_url, tmp_dir, ref=ref)
                 commit = await self._head_commit(tmp_dir)
             # Directory scans and file reads block; keep them off the event loop.
-            return await asyncio.to_thread(self._extract, tmp_dir, subdirectory, install_url, ref, commit)
+            return await asyncio.to_thread(self._extract, tmp_dir, subdirectory, install_url, ref, commit, exclude)
         finally:
             await asyncio.to_thread(shutil.rmtree, tmp_dir, ignore_errors=True)
 
     def _extract(
-        self, repo_root: Path, subdirectory: str | None, url: str, ref: str | None, commit: str | None
+        self,
+        repo_root: Path,
+        subdirectory: str | None,
+        url: str,
+        ref: str | None,
+        commit: str | None,
+        exclude: Sequence[str],
     ) -> InstalledSkillFiles:
         skill_dir = self._resolve_skill_dir(repo_root, subdirectory)
-        collected = self._collect_skill_files(skill_dir, repo_root)
+        collected = self._collect_skill_files(skill_dir, repo_root, exclude)
         relative = Path(os.path.relpath(skill_dir, repo_root)).as_posix()
         revision = SourceRevision(
-            repository=url, commit=commit, ref=ref, subdirectory="" if relative == "." else relative
+            repository=url,
+            commit=commit,
+            ref=ref,
+            subdirectory="" if relative == "." else relative,
+            excluded=tuple(exclude),
         )
         return replace(collected, revision=revision)
 
@@ -187,10 +204,14 @@ class GitInstaller:
             return None
         return head if _COMMIT_SHA.fullmatch(head) else None
 
-    def _collect_skill_files(self, skill_dir: Path, boundary: Path | None = None) -> InstalledSkillFiles:
+    def _collect_skill_files(
+        self, skill_dir: Path, boundary: Path | None = None, exclude: Sequence[str] = ()
+    ) -> InstalledSkillFiles:
         """Read the skill's files; ``boundary`` is the clone root (default: ``skill_dir``).
 
-        The skill file is stored as ``SKILL.md`` whatever letter case the repository gave it.
+        The skill file is stored as ``SKILL.md`` whatever letter case the repository gave it. Files under
+        ``exclude`` are skipped before they are read, so they neither count against the size limits nor reach
+        the security scan.
 
         Raises:
             ValueError: no skill file in ``skill_dir``, or a file or the total crosses the install size limits.
@@ -200,6 +221,7 @@ class GitInstaller:
         if skill_file is None:
             raise ValueError("SKILL.md not found in the skill directory")
 
+        is_excluded = _exclusion_test(exclude)
         files: dict[str, bytes] = {}
         total_size = 0
 
@@ -209,6 +231,8 @@ class GitInstaller:
                 rel_path = SKILL_MD_FILE
             elif item.parent == skill_dir and item.name.casefold() == SKILL_MD_FILE.casefold():
                 continue  # the other-case twin of the skill file that was chosen
+            elif is_excluded(rel_path.replace("\\", "/")):
+                continue
             if is_blocked_file(rel_path):
                 continue
             try:
@@ -222,6 +246,16 @@ class GitInstaller:
             name, description = parse_skill_md_metadata(files[SKILL_MD_FILE])
 
         return InstalledSkillFiles(name=name, description=description, files=files)
+
+
+def _exclusion_test(exclude: Sequence[str]) -> Callable[[str], bool]:
+    """A test for posix paths relative to the skill directory that ``exclude`` leaves out.
+
+    An entry names a file or a directory; a directory takes everything below it.
+    """
+    entries = tuple(entry for entry in (raw.strip("/") for raw in exclude) if entry)
+    prefixes = tuple(f"{entry}/" for entry in entries)
+    return lambda path: path in entries or path.startswith(prefixes)
 
 
 def _walk_skill_dir(skill_dir: Path, boundary: Path | None = None) -> list[Path]:

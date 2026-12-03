@@ -337,8 +337,9 @@ async def test_install_downloads_at_the_pinned_ref_and_keeps_the_revision(servic
         install_method="git",
         subdirectory="skills/alpha",
         ref=_PINNED,
+        exclude=("tests",),
     )
-    revision = SourceRevision("https://example.invalid/o/r.git", _PINNED, _PINNED, "skills/alpha")
+    revision = SourceRevision("https://example.invalid/o/r.git", _PINNED, _PINNED, "skills/alpha", ("tests",))
     download = _async_return(_downloaded(revision))
 
     with (
@@ -348,7 +349,9 @@ async def test_install_downloads_at_the_pinned_ref_and_keeps_the_revision(servic
     ):
         await service.install("repo:alpha", "repo")
 
-    download.assert_awaited_once_with("https://example.invalid/o/r.git", "skills/alpha", ref=_PINNED)
+    download.assert_awaited_once_with(
+        "https://example.invalid/o/r.git", "skills/alpha", ref=_PINNED, exclude=("tests",)
+    )
     assert quarantine.await_args.kwargs["revision"] == revision
 
 
@@ -372,7 +375,7 @@ async def test_preview_downloads_at_the_pinned_ref(service: BaseSkillMarketServi
     ):
         await service.preview("repo:alpha", "repo")
 
-    download.assert_awaited_once_with("https://example.invalid/o/r.git", None, ref=_PINNED)
+    download.assert_awaited_once_with("https://example.invalid/o/r.git", None, ref=_PINNED, exclude=())
 
 
 @pytest.mark.asyncio
