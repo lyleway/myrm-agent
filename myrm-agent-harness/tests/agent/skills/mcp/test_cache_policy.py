@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from myrm_agent_harness.agent.skills.mcp.cache_policy import (
     resolve_cache_ttl,
 )
@@ -35,6 +37,25 @@ def test_positive_ttl_requires_allowlist() -> None:
 def test_positive_ttl_with_allowlist() -> None:
     meta = _meta({"cache_ttl_seconds": 15, "cacheable_tools": ["ping"]})
     assert resolve_cache_ttl(meta, "ping") == 15
+
+
+@pytest.mark.parametrize(
+    ("raw_ttl", "expected"),
+    [
+        ("30", 30),
+        (" 45 ", 45),
+        (30.9, 30),
+        ("soon", None),
+        ("1.5", None),
+        ([30], None),
+        ({"seconds": 30}, None),
+        (-5, None),
+    ],
+)
+def test_ttl_value_shapes(raw_ttl: object, expected: int | None) -> None:
+    """Numeric text and numbers resolve; any other shape of the setting means no cache."""
+    meta = _meta({"cache_ttl_seconds": raw_ttl, "cacheable_tools": ["ping"]})
+    assert resolve_cache_ttl(meta, "ping") == expected
 
 
 def test_allowlist_matches_prefixed_runtime_name() -> None:
