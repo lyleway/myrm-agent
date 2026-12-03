@@ -69,7 +69,7 @@ _SHELL_STEP_WAIT_SECONDS = 90.0
 _STOP_DELAY_SECONDS = 1.0
 _STORED_TURN_TIMEOUT_SECONDS = 60.0
 _SETTLE_SECONDS = 6.0
-_MAX_ATTEMPTS = 20
+_MAX_ATTEMPTS = 40
 # Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 
@@ -168,8 +168,12 @@ def _stop_one_batch(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, at
                 raise AssertionError(f"{error}; {describe_page(client, page)}") from error
         wait_until_not_streaming(client, page)
         stop_reason = _stored_stop_reason_of(probe.chat_id, api_base=api_base) if stop_pressed else None
-        time.sleep(_SETTLE_SECONDS)
         stored_keys = step_keys_in(fetch_chat_messages(probe.chat_id, api_url=api_base))
+        if any(key.startswith(WRITE_STEP_KEY) for key in stored_keys):
+            # Only a batch that had a write waiting can show one landing after Stop: give it the time. A batch without one is
+            # not a finding and the next attempt should not wait for it.
+            time.sleep(_SETTLE_SECONDS)
+            stored_keys = step_keys_in(fetch_chat_messages(probe.chat_id, api_url=api_base))
         stopped.append(
             StoppedBatch(
                 chat_id=probe.chat_id,

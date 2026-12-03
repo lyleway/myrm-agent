@@ -107,11 +107,11 @@ def resolve_cache_ttl(skill_meta: SkillMetadata | None, tool_name: str) -> int |
 def resolve_cache_ttl_from_config(config: dict[str, object], tool_name: str) -> int | None:
     """Resolve TTL from a policy mapping shared by PTC and Direct FC callers."""
     raw_ttl = config.get("cache_ttl_seconds")
-    if raw_ttl is None:
+    if not isinstance(raw_ttl, int | float | str):
         return None
     try:
         ttl = int(raw_ttl)
-    except (TypeError, ValueError):
+    except ValueError:
         return None
     if ttl <= 0 or not is_explicitly_cacheable_config(config, tool_name):
         return None

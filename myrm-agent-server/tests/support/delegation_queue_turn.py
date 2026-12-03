@@ -84,5 +84,9 @@ class Outcome:
 
     @property
     def conclusive(self) -> bool:
-        """Whether all the chores were announced as delegations and five workers held the slots, so the rest were waiting."""
-        return self.delegations == self.chores and self.announced_with_slots_full >= SLOTS
+        """Whether all the chores were announced as delegations and five workers held the slots at once, so the rest were waiting.
+
+        The manager's own record of the runs decides whether the slots were ever full: delegations that come in over several messages
+        can each be announced after an earlier worker has ended, and then no worker waited for a slot.
+        """
+        return self.delegations == self.chores and self.announced_with_slots_full >= SLOTS and self.peak_running >= SLOTS

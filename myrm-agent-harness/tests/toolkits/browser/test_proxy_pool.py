@@ -149,6 +149,7 @@ def test_from_urls_and_csv():
 
     csv = "http://proxy1.com, http://user:pwd@proxy2.com"
     pool2 = RoundRobinProxyPool.from_csv(csv)
+    assert pool2 is not None
     assert len(pool2._proxies) == 2
 
     assert RoundRobinProxyPool.from_csv("   ") is None

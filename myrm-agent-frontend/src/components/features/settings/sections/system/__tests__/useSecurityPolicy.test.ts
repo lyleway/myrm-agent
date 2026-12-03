@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useSecurityPolicy } from '../useSecurityPolicy';
@@ -266,6 +267,29 @@ describe('useSecurityPolicy – stored policy', () => {
     expect(result.current.allowedRoots).toEqual(['/srv/trusted']);
     expect(result.current.injectionPolicy).toBe('fail_closed');
     expect(result.current.planConfirmEnabled).toBe(true);
+  });
+
+  it('applies the stored policy in the render it becomes known, so no commit shows the defaults', async () => {
+    let known: (value: boolean) => void = () => {};
+    mockEnsureKeyLoaded.mockImplementation(() => new Promise<boolean>((resolve) => (known = resolve)));
+    mockGet.mockImplementation(() => STORED);
+
+    const commits: Array<{ loaded: boolean; timeout: number }> = [];
+    renderHook(() => {
+      const policy = useSecurityPolicy(t);
+      useEffect(() => {
+        commits.push({ loaded: policy.loaded, timeout: policy.timeout });
+      });
+      return policy;
+    });
+    const beforeKnown = commits.length;
+    await act(async () => {
+      known(true);
+    });
+
+    const afterKnown = commits.slice(beforeKnown);
+    expect(afterKnown.length).toBeGreaterThan(0);
+    expect(afterKnown.every((commit) => commit.loaded && commit.timeout === 123)).toBe(true);
   });
 
   it('keeps the stored fields an edit did not touch', async () => {

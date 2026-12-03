@@ -22,7 +22,7 @@ Agent recovery strategies — context overflow, LLM failover and recompiling an 
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from langchain_core.messages import BaseMessage, SystemMessage
 
@@ -31,6 +31,7 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 if TYPE_CHECKING:
     from langchain.agents.middleware import AgentMiddleware
+    from langchain.agents.middleware.types import AgentState
     from langchain_core.language_models import BaseChatModel
 
     from myrm_agent_harness.agent.base_agent import AgentGraph, BaseAgent
@@ -187,7 +188,7 @@ def rebuild_agent_graph(agent: BaseAgent) -> AgentGraph:
         model=agent.llm,
         tools=agent._cached_tools,
         system_prompt=agent._cached_system_prompt,
-        middleware=cast("list[AgentMiddleware[Any, Any]]", agent._cached_middlewares),
+        middleware=cast("list[AgentMiddleware[AgentState[object], None]]", agent._cached_middlewares),
         context_schema=agent.context_schema,
         checkpointer=agent.checkpointer,
     )

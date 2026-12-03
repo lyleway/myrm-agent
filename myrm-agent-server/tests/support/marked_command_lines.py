@@ -6,7 +6,13 @@ still there.
 
 from __future__ import annotations
 
+import time
+
 import psutil
+
+# A refused read of a process's command line is tried once more before the process is skipped.
+_READ_ATTEMPTS = 2
+_READ_RETRY_SECONDS = 0.05
 
 
 def leave_one_child_command(marker: str, *, lifetime_seconds: int) -> str:
@@ -23,12 +29,24 @@ def leave_one_child_command(marker: str, *, lifetime_seconds: int) -> str:
     )
 
 
+def _live_command_line(proc: psutil.Process) -> list[str]:
+    """The command line of a live process; empty for one that has exited, is a zombie or cannot be read.
+
+    On macOS psutil raises a ``SystemError`` (wrapping a refused ``sysctl(KERN_PROCARGS2)`` read) for some processes instead of
+    ``AccessDenied``; the read is tried once more, so a process of ours is not missed by a single refusal, and then skipped.
+    """
+    for _ in range(_READ_ATTEMPTS):
+        try:
+            if proc.status() == psutil.STATUS_ZOMBIE:
+                return []
+            return list(proc.cmdline())
+        except SystemError:
+            time.sleep(_READ_RETRY_SECONDS)
+        except (psutil.Error, OSError):
+            return []
+    return []
+
+
 def processes_with_marker(marker: str) -> list[int]:
     """Pids of the live (not exited-and-unreaped) processes whose command line contains ``marker``."""
-    pids: list[int] = []
-    for proc in psutil.process_iter(["cmdline", "status"]):
-        if proc.info["status"] == psutil.STATUS_ZOMBIE:
-            continue
-        if any(marker in part for part in proc.info["cmdline"] or ()):
-            pids.append(proc.pid)
-    return pids
+    return [proc.pid for proc in psutil.process_iter() if any(marker in part for part in _live_command_line(proc))]
