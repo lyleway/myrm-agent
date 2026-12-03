@@ -16,11 +16,13 @@
 - The drain node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
   than eight workers were announced or eight shell steps finished by its end, when a delegation was refused, stopped or cut, or when the
   server's list of the chat's subagents is not eight completed ones.
-- The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when the
-  number of delegations that never became a worker is not the two the in-flight limit turns away (a turned-away delegation sent again
-  that the repeat guard blocked would add to it), when the stored turn shows a refusal other than the limit's, when fewer than ten workers
-  were announced, when a worker's shell step did not finish, or when the server's list of the chat's subagents has one still running or
-  not as many completed ones as workers announced.
+- The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
+  than the two delegations over the in-flight limit came back turned away, when the stored turn shows a refusal other than the limit's
+  (a turned-away delegation sent again that the repeat guard blocked would be one), when the delegations that were not turned away are
+  not as many as the workers announced, when fewer than ten workers were announced, when a worker's shell step did not finish, or when
+  the server's list of the chat's subagents has one still running or not as many completed ones as workers announced. A turned-away
+  delegation the model sends again while the slots are still full is turned away once more, and one sent again later is taken: how
+  often the model sends again is its own, so the node counts the refusals and what they leave, not a fixed number of them.
 - Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
   checked then.
 
@@ -322,16 +324,20 @@ def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client
 
 def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_the_ten_taken_all_run(client: TestClient) -> None:
     outcome = _conclusive_outcome(client, _LIMIT)
-    turned_away = outcome.delegations_at_end - outcome.announced_at_end
+    turned_away = outcome.receipts.count(_LIMIT_PHRASE)
+    taken = len(outcome.receipts) - turned_away
 
     assert outcome.announced_with_slots_full == _SLOTS, (
         f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
     )
     assert outcome.ended, f"the turn did not end within {_LIMIT.end_deadline_seconds}s: {outcome}"
-    # A delegation sent again after it was turned away counts as a delegation again, and a sending-again that the repeat guard blocked would
-    # show up here as a delegation that never became a worker.
-    assert turned_away == outcome.chores - _IN_FLIGHT_LIMIT, (
-        f"{turned_away} delegations never became a worker, not {outcome.chores - _IN_FLIGHT_LIMIT}: {outcome}"
+    assert len(outcome.receipts) == outcome.delegations_at_end, f"the chat stores {len(outcome.receipts)} delegations: {outcome}"
+    assert turned_away >= outcome.chores - _IN_FLIGHT_LIMIT, (
+        f"{turned_away} delegations came back turned away, {outcome.chores - _IN_FLIGHT_LIMIT} are over the limit: {outcome}"
+    )
+    # Every delegation that was not turned away got a worker, the ones sent again after a refusal included.
+    assert outcome.announced_at_end == taken, (
+        f"{taken} delegations were taken, {outcome.announced_at_end} workers announced: {outcome}"
     )
     assert set(outcome.refusals) <= {_LIMIT_PHRASE}, (
         f"a delegation was refused for another reason than the in-flight limit: {outcome}"
