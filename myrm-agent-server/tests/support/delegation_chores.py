@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.support.tool_order_probe import BASH_STEP_KEY
+from tests.support.tool_order_probe import BASH_STEP_KEY, DELEGATE_STEP_KEY
 
-DELEGATE_TOOL = "delegate_task_tool"
+DELEGATE_TOOL = DELEGATE_STEP_KEY
 WORKER_TYPE = "chore_worker"
 
 _NUMBER_WORDS = {8: "eight", 12: "twelve"}
