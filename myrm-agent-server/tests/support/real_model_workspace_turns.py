@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - stuck_turn_report, routes_and_trust, sent, applied: fixtures (registered for ``tests/api/agent`` by its conftest)
-- new_chat, trusted_project_folder, harness_workspace, turn_request, resume_request, stream_turn, perform_agent_stream, ask, main_request_text, tool_message_texts: the steps of a turn
+- new_chat, create_yolo_agent, holds_within, trusted_project_folder, harness_workspace, turn_request, resume_request, stream_turn, perform_agent_stream, ask, main_request_text, tool_message_texts: the steps of a turn
 - TRUST_API, PROJECT_API, TURN_TIMEOUT_SECONDS: shared constants
 
 [POS]
@@ -20,8 +20,9 @@ from __future__ import annotations
 
 import copy
 import json
+import time
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -154,6 +155,39 @@ def new_chat(client: TestClient) -> str:
     return chat_id
 
 
+def holds_within(condition: Callable[[], bool], seconds: float) -> bool:
+    """Whether ``condition`` came true within ``seconds``; it is asked every 0.2 s and once more at the end."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.2)
+    return condition()
+
+
+def create_yolo_agent(client: TestClient, *, name: str, system_prompt: str, enabled_builtin_tools: Sequence[str]) -> str:
+    """A custom agent that follows ``system_prompt`` with the given built-in tools and needs no approval for a call; its id."""
+    created = client.post(
+        "/api/agents",
+        json={
+            "name": f"{name} {uuid.uuid4().hex[:8]}",
+            "description": f"Live check: {name}",
+            "is_built_in": False,
+            "system_prompt": system_prompt,
+            "skill_ids": [],
+            "mcp_ids": [],
+            "enabled_builtin_tools": list(enabled_builtin_tools),
+            "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
+        },
+    )
+    assert created.status_code == 200, created.text
+    body = created.json()
+    data = body.get("data")
+    agent_id = data.get("id") if isinstance(data, dict) else body.get("id")
+    assert isinstance(agent_id, str) and agent_id, body
+    return agent_id
+
+
 @contextmanager
 def trusted_project_folder(client: TestClient, folder: Path, trusted_as: Path | None = None) -> Iterator[str]:
     """What a user does: bind ``folder`` to a project, put a chat in it, preview the folder and trust it with the hash that was shown.
@@ -185,9 +219,11 @@ def trusted_project_folder(client: TestClient, folder: Path, trusted_as: Path | 
         client.delete(f"{PROJECT_API}/{project_id}")
 
 
-def stream_turn(client: TestClient, request_data: dict[str, object]) -> list[dict[str, object]]:
-    """Stream one agent turn and collect SSE events."""
-    collected: list[dict[str, object]] = []
+def stream_turn(
+    client: TestClient, request_data: dict[str, object], *, into: list[dict[str, object]] | None = None
+) -> list[dict[str, object]]:
+    """Stream one agent turn and collect SSE events; with ``into`` each event lands there as it arrives, so the turn can be read while it runs."""
+    collected: list[dict[str, object]] = into if into is not None else []
     with client.stream("POST", "/api/v1/agents/agent-stream", json=request_data, timeout=120.0) as response:
         assert response.status_code == 200
         for line in response.iter_lines():
