@@ -44,6 +44,7 @@ async def _enable_core_router() -> None:
     from app.core.channel_bridge.status_handler import ChannelStatusProvider
     from app.core.channel_bridge.topic_config import SqlTopicManager
     from app.core.channel_bridge.turn_handler import ChannelRetryHandler, ChannelUndoHandler
+    from app.core.skills.store.service import skills_service
 
     voice_config = await _load_voice_config()
     reaction_policy = await _load_reaction_policy()
@@ -67,7 +68,7 @@ async def _enable_core_router() -> None:
         personality_provider=AppPersonalityProvider(),
         sticker_vision=sticker_vision,
         extra_commands=agent_route_commands + skill_commands,
-        skill_command_handler=ChannelSkillCommandHandler(),
+        skill_command_handler=ChannelSkillCommandHandler(skills_service),
         goal_handler=ChannelGoalCommandHandler(),
         background_handler=state._background_task_handler,
         kanban_handler=state._kanban_command_handler,

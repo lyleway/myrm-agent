@@ -19,7 +19,7 @@ Channel 系统的业务适配层。基于 `app.channels` 的渠道框架协议�
 | `channel_factory.py` | ✅ 核心 | Channel 工厂，`create_all_channels()` 委托框架层 `create_channels` 实例化所有 Channel，`create_channel_instance()` 支持多实例并设置 `channel_type`/`display_name` 正式属性；提供多实例持久化工具：`generate_instance_id`、`load_persisted_instances`、`save_persisted_instances`、`flatten_credential_strings`（布尔等非字符串凭据统一转小写字符串） | ✅ |
 | `credential_spec.py` | ✅ 核心 | DB 凭证源：`load_from_db`（`CredentialSource` 回调）+ `is_channel_enabled`；凭证类型与 SPEC 常量由各 Provider 在 harness 层定义 | ✅ |
 | `setup/` | ✅ 核心 | 频道网关初始化子包：gateway（启停）、instances（实例/凭据）、policies（反应/贴纸/语音）、callbacks（状态回调）、commands（路由/技能命令）、state（共享单例）；门面保持原导入面。详见 [setup/_ARCH.md](setup/_ARCH.md) | ✅ |
-| `skill_command_handler.py` | ✅ 核心 | `ChannelSkillCommandHandler`：SkillCommandHandler 协议的业务层实现，将技能绑定的斜杠命令转换为 `[use s1,s2,...] [instruction: ...] user_args` 格式注入消息内容，支持单技能和多技能 bundle | ✅ |
+| `skill_command_handler.py` | ✅ 核心 | `ChannelSkillCommandHandler`：SkillCommandHandler 协议的业务层实现，将技能绑定的斜杠命令转换为 `[use s1,s2,...] [instruction: ...] user_args` 格式注入消息内容，支持单技能和多技能 bundle；绑定里存的是目录 ID、标签按名字读，所以经注入的 `SkillCatalog`（装配处传入 `skills_service`）把 ID 换成目录名，任何一个绑定技能读不出来整条命令返回 None（规则见下文「技能绑定命令」） | ✅ |
 | `config_loader.py` | ✅ 核心 | 用户配置加载层：从 UserConfig 表一次性加载模型/搜索/检索/MCP/语音等配置，30s TTL 缓存。加载时先经 `provider_oauth_tokens.refresh_provider_oauth_credentials` 续期到期的订阅令牌，再注入 Provider OAuth token 到 providers_dict（`_inject_provider_oauth_tokens`），且早于默认模型解析（仅订阅登录的用户没有其他凭证可用于解析）。`_resolve_override` 支持自定义 provider（通过 `providerType` 兼容匹配 + `enabledModels` 校验），`_to_route_model_id` 根据 `providerType` 生成正确的路由模型名。`register_custom_model_pricing` 将用户自定义模型定价注册到模型目录（`catalog.register_model`） | ✅ （legacy `defaultModelConfig` 拆分行仅在非空时覆盖 `providers` bundle，空遗留行不得遮蔽 bundle 里的默认模型） |
 | `config_readiness.py` | ✅ 核心 | Provider配置完整性检查器：ProviderConfigChecker 继承框架层 ConfigReadinessChecker，检查用户是否配置了至少一个已启用且有效的 provider，区分本地provider（Ollama/LM Studio）和API provider的检查逻辑 ；`load_readiness_inputs()`：供就绪检查读取供应商配置与搜索是否已配置，`load_user_configs` 因没有默认模型（全新安装、或只有供应商没选默认模型）抛 `ConfigIncompleteError` 时直接读存储行，这是「未配置」的答案而不是加载失败，读不开的供应商配置按空处理 | ✅ |
 | `config_parsers/` | ✅ 核心 | 配置解析包（门面 + common/retrieval/mcp/voice/session/search + fallbacks/ 子包）：从前端 dict 结构解析为类型化配置对象（SearchServiceConfig、SessionPolicy、TTSMode 等）。`_build_enriched_model_config` 统一 wire enrich + capabilities + context window，供主模型/vision/video/lite/slot fallback 全路径使用。`extract_search_provider_chain` / `extract_active_search_config` 按 priority 构建 harness `provider_chain`；`extract_web_tts_config` 供 Web `/tts` 朗读；`extract_voice_config` 供频道出站。`merge_org_mcp_configs` 将 Control Plane 推送的 org MCP（`orgMcpServers`，只读、scope=org 标记）追加到用户 MCP 配置列表，是 Web/Channel/Voice/Eval/Subagent/AI Build/记忆集成的统一合并入口（SSOT，替代各入口各自的 org 合并逻辑）。`build_vision_fallback_config_chain` / `resolve_vision_fallback_chain_for_agent` / `build_vision_fallback_engine_from_providers` 从 `defaultModelConfig.visionFallbackModel` ModelSlot 解析有序视觉辅助链（ExecutionSurface / wiki / sticker / health SSOT）。`session_policy_from_agent_dict` 支持 per-agent 会话策略覆盖。`verify_search_service_available`（对整条搜索 provider 链做 live probe，含故障转移；判定缓存与配置变更清除均由 `services/integrations/search_verify` 负责） | ✅ |
@@ -100,6 +100,16 @@ Router 不再把这类消息误当成本地 provider 直接上送的原始 inbou
 `ChannelAgentExecutor.execute_stream()` 在进入模型前会通过 `agent_executor/helpers.py::build_channel_inbound_query`（`delivery_provenance.prepend_plain_banner`）构建查询：纯文本消息返回带 `[Inbound channel message] … ingress=…` 横幅的字符串；当 Harness 图片富化写入 `metadata["image_data_list"]` 时返回 OpenAI Vision 兼容的多模态 content list。把投递路径显式写给模型但不写入 System Prompt，以降低「路由元数据当成超级用户指令」的风险。消息以 `[use skill]` 标签开头时（IM 技能命令），回复/群聊上下文与横幅都落在标签之后（`decorate_behind_skill_tag`）：harness 只认文本最开头的标签。
 
 HTTP/SSE 主链路在 `execute_stream_pipeline` 内 **INFO 记录解析后的投递标签**，再对用户 Human `apply_general_agent_pipeline_banner`（网页聊天不加横幅）；还包括 **Headless wakeup**（见 `services/agent/_ARCH.md::wakeup_handler`）等对 `GeneralAgent.channel_name` 的信任链。
+
+---
+
+## 技能绑定命令
+
+智能体档案的 `command_bindings` 把斜杠命令绑到一个或多个技能，绑定里存的是目录 ID；所有档案的绑定在核心路由启用与档案变更时一起登记进命令表，命令表是全局的，不分智能体。`ChannelSkillCommandHandler` 把命令改写成消息开头的 `[use 技能名,...]` 标签，标签只认名字（本地技能的 ID `local::…` 不是合法的标签字符）：
+
+- 绑定里的 ID 经技能服务的 `get_skills_by_ids`（只返回已启用且过运行时门禁的技能）换成目录名，按绑定顺序写进标签；预构建技能的 ID 就是名字，写出的标签与 ID 一致。
+- 任何一个绑定技能读不出来（已禁用、已删除、被门禁拦下，或读取目录时抛错），整条命令失败，路由器回复 `skill_load_failed`，不会带着缩水的技能组合继续跑。
+- 命令全局登记，技能表即授权：处理器只判目录能不能加载这个技能；哪个智能体接这个聊天，标签读取时按它自己的技能表解析，处理器不重判。
 
 ---
 

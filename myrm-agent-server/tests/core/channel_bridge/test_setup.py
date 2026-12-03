@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app.core.channel_bridge.skill_command_handler import ChannelSkillCommandHandler
 from app.services.event.app_event_bus import AppEvent
 
 
@@ -82,4 +83,5 @@ async def test_start_channel_gateway_enables_core_router_in_cp_mode(monkeypatch:
     assert fake_gateway.enable_kwargs is not None
     assert fake_gateway.enable_kwargs["policy_provider"] is not None
     assert fake_gateway.enable_kwargs["topic_resolver"] is not None
+    assert isinstance(fake_gateway.enable_kwargs["skill_command_handler"], ChannelSkillCommandHandler)
     assert state_module._notification_dispatcher is not None
