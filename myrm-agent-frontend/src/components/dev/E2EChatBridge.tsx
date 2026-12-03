@@ -7,12 +7,13 @@
  * - @/components/dev/localDevHost::isLocalDevHost (POS: 开发桥的挂载守卫)
  * - @/components/dev/e2eBridge/sseCapture::createSseCapture (POS: 页面侧 SSE 事件捕获)
  * - @/components/dev/e2eBridge/members/createE2eChatBridge::createE2eChatBridge (POS: 桥成员的汇合处)
+ * - @/store/chat/messageRequestLoader::loadMessageRequest (POS: Lazy import site of the chat message request layer)
  *
  * [OUTPUT]
- * - E2EChatBridge: localhost dev-only component that mounts `window.__MYRM_E2E_CHAT__`, `window.__MYRM_E2E_SUBAGENT__` and the SSE recorder for CDP Chrome E2E
+ * - E2EChatBridge: localhost dev-only component that mounts `window.__MYRM_E2E_CHAT__`, `window.__MYRM_E2E_SUBAGENT__` and the SSE recorder for CDP Chrome E2E, and starts loading the send pipeline
  *
  * [POS]
- * App shell dev bridge。在 MessageInput 水合前挂载，供 CDP/MCP E2E 驱动聊天与 Goal 模式（非终端用户功能）；成员实现按职责分在 e2eBridge/。
+ * App shell dev bridge。在 MessageInput 水合前挂载，供 CDP/MCP E2E 驱动聊天与 Goal 模式（非终端用户功能）；成员实现按职责分在 e2eBridge/；挂载时就开始取请求层的懒加载块，页面首次发送不必从零等起。
  */
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
@@ -21,6 +22,7 @@ import { SEND_TURN_REV } from '@/components/dev/e2eBridge/sendTurnContract';
 import { isLocalDevHost } from '@/components/dev/localDevHost';
 import { createSseCapture, type SseEventRecorder } from '@/components/dev/e2eBridge/sseCapture';
 import { createE2eChatBridge } from '@/components/dev/e2eBridge/members/createE2eChatBridge';
+import { loadMessageRequest } from '@/store/chat/messageRequestLoader';
 
 export default function E2EChatBridge() {
   useLayoutEffect(() => {
@@ -34,6 +36,8 @@ export default function E2EChatBridge() {
     (window as unknown as Record<string, unknown>).__MYRM_E2E_SEND_TURN_REV__ = SEND_TURN_REV;
 
     window.__MYRM_E2E_CHAT__ = createE2eChatBridge(sseCapture.members);
+    // A send that finds the layer still loading waits for it itself, so a failed prefetch needs no report here.
+    loadMessageRequest().catch(() => undefined);
 
     window.__MYRM_E2E_SUBAGENT__ = {
       hydrate: (rows) => {

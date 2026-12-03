@@ -152,6 +152,9 @@ class _LiveRewindRun:
         hydrated = await poll_until_ready(chat, HYDRATE_JS, timeout_sec=60.0, what="the stored messages after the reload")
         live.trace("reloaded", json.dumps(hydrated, ensure_ascii=False)[:300])
         assert hydrated.get("isRPrefix") is True, f"requestMessageId must be an r- prefixed request id after reload: {hydrated}"
+        assert hydrated.get("messageId") != hydrated.get("requestMessageId"), (
+            f"a reloaded assistant row must be named by its database id, not by its request id: {hydrated}"
+        )
 
         await self.rewind_first_message(chat, chat_id, seed_path.name)
         assert not created_path.exists(), (
