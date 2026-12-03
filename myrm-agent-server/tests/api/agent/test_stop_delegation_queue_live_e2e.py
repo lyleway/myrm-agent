@@ -17,9 +17,10 @@
   than eight workers were announced or eight shell steps finished by its end, when a delegation was refused, stopped or cut, or when the
   server's list of the chat's subagents is not eight completed ones.
 - The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
-  than the two delegations over the in-flight limit came back turned away, when the stored turn shows a refusal other than the limit's
-  (a turned-away delegation sent again that the repeat guard blocked would be one), when the delegations that were not turned away are
-  not as many as the workers announced, when fewer than ten workers were announced, when a worker's shell step did not finish, or when
+  than the two delegations over the in-flight limit came back turned away, when a delegation came back refused for another reason than
+  the limit's although no worker had its chore (a turned-away delegation sent again that the repeat guard blocked would be one; a chore
+  sent a second time after a worker took it is blocked rightly), when the delegations that came back taken are not as many as the workers
+  announced, when fewer than ten workers were announced, when a worker's shell step did not finish, or when
   the server's list of the chat's subagents has one still running or not as many completed ones as workers announced. A turned-away
   delegation the model sends again while the slots are still full is turned away once more, and one sent again later is taken: how
   often the model sends again is its own, so the node counts the refusals and what they leave, not a fixed number of them.
@@ -69,9 +70,11 @@ from tests.support.real_model_workspace_turns import (
     turn_request,
 )
 from tests.support.tool_order_probe import (
+    DELEGATION_TAKEN,
     STEP_LOG_NAME,
-    delegation_receipts_in,
+    delegation_calls_in,
     delegation_refusals_in,
+    delegations_blocked_without_a_worker,
     read_steps,
     started_tags,
     step_script,
@@ -161,8 +164,8 @@ class Outcome:
     alive: list[int]
     stop_reason: str | None
     refusals: list[str]
-    # What each stored delegation came back with, in the order of the calls: shows which were turned away and which were blocked.
-    receipts: list[str]
+    # The chore and the receipt of each stored delegation, in the order of the calls: shows which were turned away and which were blocked.
+    calls: list[tuple[str, str]]
     # The roles of the stored messages after the turn's last answer: a settlement notice of a stopped worker would be one.
     appended_after_the_turn: list[str]
     # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
@@ -290,7 +293,7 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             alive=processes_with_marker(str(turn.script)),
             stop_reason=stored_stop_reason(messages),
             refusals=delegation_refusals_in(json.dumps(messages, ensure_ascii=False)),
-            receipts=delegation_receipts_in(messages),
+            calls=delegation_calls_in(messages),
             appended_after_the_turn=[str(message.get("role")) for message in messages[last_answer + 1 :]],
             subagent_statuses=dict(Counter(str(row.get("status")) for row in subagents)),
             worker_replies=[str(row.get("result"))[:100] for row in subagents],
@@ -351,24 +354,24 @@ def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client
 
 def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_the_ten_taken_all_run(client: TestClient) -> None:
     outcome = _conclusive_outcome(client, _LIMIT)
-    turned_away = outcome.receipts.count(_LIMIT_PHRASE)
-    taken = len(outcome.receipts) - turned_away
+    receipts = [receipt for _, receipt in outcome.calls]
+    turned_away = receipts.count(_LIMIT_PHRASE)
+    taken = receipts.count(DELEGATION_TAKEN)
 
     assert outcome.announced_with_slots_full == _SLOTS, (
         f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
     )
     assert outcome.ended, f"the turn did not end within {_LIMIT.end_deadline_seconds}s: {outcome}"
-    assert len(outcome.receipts) == outcome.delegations_at_end, f"the chat stores {len(outcome.receipts)} delegations: {outcome}"
+    assert len(receipts) == outcome.delegations_at_end, f"the chat stores {len(receipts)} delegations: {outcome}"
     assert turned_away >= outcome.chores - _IN_FLIGHT_LIMIT, (
         f"{turned_away} delegations came back turned away, {outcome.chores - _IN_FLIGHT_LIMIT} are over the limit: {outcome}"
     )
-    # Every delegation that was not turned away got a worker, the ones sent again after a refusal included.
+    # Every delegation that came back taken got a worker, the ones sent again after a refusal included.
     assert outcome.announced_at_end == taken, (
         f"{taken} delegations were taken, {outcome.announced_at_end} workers announced: {outcome}"
     )
-    assert set(outcome.refusals) <= {_LIMIT_PHRASE}, (
-        f"a delegation was refused for another reason than the in-flight limit: {outcome}"
-    )
+    blocked = delegations_blocked_without_a_worker(outcome.calls, turned_away=_LIMIT_PHRASE)
+    assert not blocked, f"{blocked} were refused for another reason than the limit, though no worker had their chore: {outcome}"
     assert outcome.announced_at_end >= _IN_FLIGHT_LIMIT, f"fewer than {_IN_FLIGHT_LIMIT} workers ran: {outcome}"
     assert outcome.shell_steps_finished == outcome.announced_at_end, f"not every worker's shell step finished: {outcome}"
     assert outcome.subagent_statuses.get("running", 0) == 0, f"the server still lists subagents as running: {outcome}"

@@ -13,13 +13,16 @@ from tests.support.tool_order_probe import (
     BATCH_SHELL_TAG,
     DELEGATE_STEP_KEY,
     DELEGATION_REFUSAL_PHRASES,
+    DELEGATION_TAKEN,
     STEP_LOG_NAME,
     WRITE_STEP_KEY,
     Step,
     bash_tags_in,
     batch_prompt,
+    delegation_calls_in,
     delegation_receipts_in,
     delegation_refusals_in,
+    delegations_blocked_without_a_worker,
     peak_concurrent_model_calls,
     ran_in_one_message,
     read_steps,
@@ -291,6 +294,56 @@ def test_each_stored_delegation_is_listed_in_call_order_with_what_it_came_back_w
         "Active child limit exceeded",
         "Safety interception + meaningless repeated delegation",
     ]
+
+
+def test_each_stored_delegation_carries_the_chore_its_objective_names_beside_its_receipt() -> None:
+    delegation = f"{DELEGATE_STEP_KEY}_tool"
+    messages: list[object] = [
+        {
+            "role": "assistant",
+            "progressSteps": [
+                {"step_key": delegation, "items": [{"args": {"objective": "Run python3 /w/step.py B"}, "result": "accepted"}]},
+                {
+                    "step_key": delegation,
+                    "items": [{"args": {"objective": "Run python3 /w/step.py K"}, "result": "Active child limit exceeded"}],
+                },
+                {
+                    "step_key": delegation,
+                    "items": [{"args": {"objective": "Run python3 /w/step.py B"}, "result": "Safety interception"}],
+                },
+                {"step_key": delegation, "items": [{"args": {"objective": "say hello"}, "result": "accepted"}]},
+                {"step_key": f"{BASH_STEP_KEY}_tool", "items": [{"args": {"command": "python3 /w/step.py Z"}}]},
+            ],
+        }
+    ]
+
+    assert delegation_calls_in(messages) == [
+        ("B", DELEGATION_TAKEN),
+        ("K", "Active child limit exceeded"),
+        ("B", "Safety interception"),
+        ("", DELEGATION_TAKEN),
+    ]
+    assert delegation_receipts_in(messages) == [receipt for _, receipt in delegation_calls_in(messages)]
+
+
+def test_a_chore_sent_again_after_a_worker_took_it_is_rightly_blocked_but_one_only_turned_away_is_not() -> None:
+    limit = "Active child limit exceeded"
+    repeat = "Safety interception + meaningless repeated delegation"
+    calls = [
+        ("A", DELEGATION_TAKEN),
+        ("K", limit),
+        ("A", repeat),
+        ("K", repeat),
+        ("L", "timed out after"),
+    ]
+
+    assert delegations_blocked_without_a_worker(calls, turned_away=limit) == [f"K: {repeat}", "L: timed out after"]
+
+
+def test_no_delegation_is_blocked_when_each_is_taken_or_turned_away() -> None:
+    calls = [("A", DELEGATION_TAKEN), ("B", "Active child limit exceeded"), ("B", DELEGATION_TAKEN)]
+
+    assert delegations_blocked_without_a_worker(calls, turned_away="Active child limit exceeded") == []
 
 
 def test_a_chat_without_delegations_has_no_receipts() -> None:

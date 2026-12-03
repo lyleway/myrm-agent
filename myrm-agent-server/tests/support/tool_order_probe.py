@@ -13,7 +13,8 @@
 - bash_tags_in(): the step tags among the bash steps a chat stored
 - step_keys_in(): the tool key of every step a chat stored, in the order they are listed
 - DELEGATION_REFUSAL_PHRASES / delegation_refusals_in(): what a refused, stopped or cut delegation says, and which of it a text contains
-- DELEGATE_STEP_KEY / delegation_receipts_in(): the tool key of a delegation, and what each delegation a chat stored came back with, in the order of the calls
+- DELEGATE_STEP_KEY / DELEGATION_TAKEN / delegation_receipts_in() / delegation_calls_in(): the tool key of a delegation, the receipt of one that got a worker, and what each delegation a chat stored came back with (and which chore it named), in the order of the calls
+- delegations_blocked_without_a_worker(): the delegations refused for another reason than one named before any worker had their chore
 - BATCH_SYSTEM_PROMPT / batch_prompt() / WAITING_FILES / BATCH_SHELL_TAG / WRITE_STEP_KEY: the batch a Stop is pressed on (one shell step, then a write of each waiting file) and the words that ask for it
 - stored_stop_reason(): the reason the chat stored as the end of its latest assistant turn
 
@@ -60,6 +61,8 @@ DELEGATION_REFUSAL_PHRASES = (
     "repeat-prevented",
     "timed out after",
 )
+# The receipt of a delegation that got a worker: none of the refusal phrases is in it.
+DELEGATION_TAKEN = "ok"
 _STEP_TAG_PATTERN = re.compile(r"step\.py\s+([A-Z]+)")
 
 
@@ -211,13 +214,41 @@ def delegation_refusals_in(text: str) -> list[str]:
     return [phrase for phrase in DELEGATION_REFUSAL_PHRASES if phrase in text]
 
 
+def delegation_calls_in(messages: Iterable[object]) -> list[tuple[str, str]]:
+    """The chore tag and the receipt of each stored delegation step, in the order of the calls.
+
+    The receipt is the step's refusal phrases joined by ``+``, or ``DELEGATION_TAKEN``; the tag is the one its objective runs
+    ``step.py`` with (empty when it names none).
+    """
+    calls: list[tuple[str, str]] = []
+    for step in _progress_steps(messages):
+        if not _step_key(step).startswith(DELEGATE_STEP_KEY):
+            continue
+        text = json.dumps(step, ensure_ascii=False)
+        tag = _STEP_TAG_PATTERN.search(text)
+        calls.append((tag.group(1) if tag else "", " + ".join(delegation_refusals_in(text)) or DELEGATION_TAKEN))
+    return calls
+
+
+def delegations_blocked_without_a_worker(calls: Sequence[tuple[str, str]], *, turned_away: str) -> list[str]:
+    """The ``chore: receipt`` of each delegation refused for another reason than ``turned_away`` before a worker had its chore.
+
+    The model may send a chore a second time after a worker took it: the repeat guard blocks that, rightly. A chore that was
+    only turned away for lack of room never ran, so a refusal of it would block a retry that should have run.
+    """
+    chores_with_a_worker: set[str] = set()
+    blocked: list[str] = []
+    for chore, receipt in calls:
+        if receipt == DELEGATION_TAKEN:
+            chores_with_a_worker.add(chore)
+        elif receipt != turned_away and chore not in chores_with_a_worker:
+            blocked.append(f"{chore}: {receipt}")
+    return blocked
+
+
 def delegation_receipts_in(messages: Iterable[object]) -> list[str]:
-    """What each stored delegation step came back with, in the order of the calls: its refusal phrases joined by ``+``, or ``ok``."""
-    return [
-        " + ".join(delegation_refusals_in(json.dumps(step, ensure_ascii=False))) or "ok"
-        for step in _progress_steps(messages)
-        if _step_key(step).startswith(DELEGATE_STEP_KEY)
-    ]
+    """What each stored delegation step came back with, in the order of the calls: its refusal phrases joined by ``+``, or ``DELEGATION_TAKEN``."""
+    return [receipt for _, receipt in delegation_calls_in(messages)]
 
 
 def bash_tags_in(messages: Iterable[object]) -> list[str]:
