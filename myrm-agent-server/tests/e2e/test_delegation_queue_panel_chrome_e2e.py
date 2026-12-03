@@ -111,12 +111,22 @@ def _delegations_on(reading: PageReading) -> int:
     return sum(1 for key in reading.runs[-1].step_keys if key.startswith(DELEGATE_TOOL)) if reading.runs else 0
 
 
-def _server_statuses(chat_id: str) -> dict[str, int]:
-    """What the server lists for the chat's subagents (what the page's snapshots carry), counted by status."""
+def _server_rows(chat_id: str) -> list[dict[str, object]]:
+    """What the server lists for the chat's subagents (what the page's snapshots carry)."""
     payload = http_json("GET", f"{get_e2e_api_url()}/api/v1/chats/{chat_id}/subagents")
     rows = payload.get("data") if isinstance(payload, dict) else None
     assert isinstance(rows, list), payload
-    return dict(Counter(str(row.get("status")) for row in rows if isinstance(row, dict)))
+    return [row for row in rows if isinstance(row, dict)]
+
+
+def _server_statuses(chat_id: str) -> dict[str, int]:
+    """The server's subagent list counted by status."""
+    return dict(Counter(str(row.get("status")) for row in _server_rows(chat_id)))
+
+
+def _worker_replies(chat_id: str) -> list[tuple[object, object, str]]:
+    """Each listed worker's status, seconds and the start of its final reply: what a worker says of a shell step that did not end."""
+    return [(row.get("status"), row.get("duration_seconds"), str(row.get("result"))[:100]) for row in _server_rows(chat_id)]
 
 
 def _stored_stop_reason(chat_id: str) -> str | None:
@@ -166,7 +176,8 @@ class _PanelScenario:
             receipts = delegation_receipts_in(fetch_chat_messages(self.probe.chat_id, api_url=get_e2e_api_url()))
             return (
                 f"shell steps started {started_tags(self.log)}, finished {[step.tag for step in read_steps(self.log)]}; "
-                f"server: {_server_statuses(self.probe.chat_id)}; panel: {read_panel(client, page).brief}; receipts: {receipts}"
+                f"server: {_server_statuses(self.probe.chat_id)}; panel: {read_panel(client, page).brief}; receipts: {receipts}; "
+                f"worker replies: {_worker_replies(self.probe.chat_id)}"
             )
         except (AssertionError, OSError, ValueError, KeyError) as unreadable:
             return f"state unreadable: {unreadable!r}"
