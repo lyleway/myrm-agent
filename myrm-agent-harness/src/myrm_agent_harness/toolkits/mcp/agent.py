@@ -21,6 +21,7 @@ Pure result/post-processing logic lives in sibling modules:
 [INPUT]
 - client::MCPClientManager, MCPServerConfigProtocol (POS: MCP client management layer)
 - tool_converter::convert_mcp_tools (POS: MCP tool → LangChain BaseTool converter)
+- tool_listing::list_all_mcp_tools (POS: the whole tools/list catalogue of one server, all pages)
 - tool_processing::apply_tool_filter, enforce_description_limits, sanitize_tools, prefix_tool_names (POS: MCP tool post-processing)
 - utils.runtime.cancellation::reraise_if_cancelled (POS: keep a stop aimed at this task from being absorbed as an SDK cancel-scope leak)
 
@@ -216,6 +217,7 @@ class MCPAgent:
 
         from .session_actor_types import _describe_error, _extract_instructions
         from .tool_converter import convert_mcp_tools
+        from .tool_listing import list_all_mcp_tools
 
         server_name = server_config.name
         connect_timeout = server_config.connect_timeout
@@ -277,7 +279,7 @@ class MCPAgent:
                         self._server_instructions[server_name] = _extract_instructions(init_result)
                         async with asyncio.timeout(connect_timeout):
                             tools = convert_mcp_tools(
-                                list((await session.list_tools()).tools),
+                                await list_all_mcp_tools(session, server_name=server_name),
                                 session.call_tool,
                                 server_name=server_name,
                             )

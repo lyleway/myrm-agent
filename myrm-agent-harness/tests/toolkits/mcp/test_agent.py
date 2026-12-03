@@ -270,7 +270,7 @@ async def test_enumerate_server_tools_connection_timeout():
 
     async def slow_list(*_a, **_k):
         await asyncio.sleep(0.5)
-        return SimpleNamespace(tools=[])
+        return SimpleNamespace(tools=[], next_cursor=None)
 
     mock_session = MagicMock()
     mock_session.initialize = AsyncMock()
@@ -389,8 +389,8 @@ async def test_enumerate_server_tools_retry_then_succeeds():
     async def _fake_list_tools():
         attempts["n"] += 1
         if attempts["n"] == 1:
-            return SimpleNamespace(tools=[])
-        return SimpleNamespace(tools=[mock_tool])
+            return SimpleNamespace(tools=[], next_cursor=None)
+        return SimpleNamespace(tools=[mock_tool], next_cursor=None)
 
     mock_session = MagicMock()
     mock_session.initialize = AsyncMock()

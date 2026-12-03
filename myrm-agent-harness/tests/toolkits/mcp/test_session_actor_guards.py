@@ -175,7 +175,7 @@ async def test_a_crashing_dynamic_refresh_keeps_the_previous_tools(caplog: pytes
     added = SimpleNamespace(name="mcp__srv__added", description="Safe operation.")
     actor._tools = {keep.name: keep}  # type: ignore[dict-item]
     session = MagicMock()
-    session.list_tools = AsyncMock(return_value=MagicMock())
+    session.list_tools = AsyncMock(return_value=MagicMock(tools=[], next_cursor=None))
     session.call_tool = AsyncMock()
 
     with (
