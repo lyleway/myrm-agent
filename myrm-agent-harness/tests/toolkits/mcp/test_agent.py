@@ -74,7 +74,8 @@ def _make_tool(
 async def _call(tool: StructuredTool, **arguments: str) -> str | list[dict[str, str]]:
     """Run the coroutine of a tool ``_make_tool`` built, which always has one."""
     assert tool.coroutine is not None
-    return await tool.coroutine(**arguments)
+    result: str | list[dict[str, str]] = await tool.coroutine(**arguments)
+    return result
 
 
 def _patch_enumerate(agent: MCPAgent, tools_by_server: dict[str, list[StructuredTool] | Exception]):
