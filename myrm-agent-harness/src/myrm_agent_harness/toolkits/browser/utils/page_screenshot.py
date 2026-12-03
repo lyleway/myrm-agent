@@ -1,4 +1,4 @@
-"""The single exit to ``Page.screenshot``: time-bounded, one call in flight per page, passwords masked.
+"""The single exit to ``Page.screenshot``: time-bounded, one call in flight per page, passwords masked in every frame.
 
 [INPUT]
 - patchright.async_api::Page (POS: the page being captured)
@@ -18,6 +18,13 @@ with a cross-site iframe stuck in a script loop answers a screenshot only after 
 caller stops waiting after its budget while the call runs on. A later request on that page waits for the call within
 its own budget while the call's caller still waits, and fails at once when that caller has given up (budget spent or
 cancelled), instead of queueing behind a stalled call and stalling again.
+
+Password fields are masked in the page's document and in every frame of it: the driver resolves a mask only in the
+document its locator was made for, and the overlay of a frame in another process reaches the image only when the top
+document is redrawn by the same call, so a page with frames has its ``head``, which paints nothing, masked as well. A
+frame that goes away between listing the frames and the driver resolving their masks (it detaches, or the process of a
+cross-site frame closes) fails the whole call, so the call is repeated over a fresh listing until it gets through or
+the budget is spent.
 """
 
 from __future__ import annotations
@@ -34,15 +41,23 @@ from .selectors import PASSWORD_FIELD_SELECTOR
 from .timeout import is_timeout_error
 
 if TYPE_CHECKING:
-    from patchright.async_api import Page
+    from patchright.async_api import Locator, Page
 
 logger = logging.getLogger(__name__)
+
+type _ImageType = Literal["png", "jpeg"]
 
 # An image that rides along with an action (live view, verification baseline and result, action recording): the
 # action's own result is worth more than the picture, so the picture is the first thing given up.
 ATTACHED_BUDGET_S = 3.0
 # An image somebody asked for (extract, takeover, vision fallback): worth waiting longer for.
 REQUESTED_BUDGET_S = 10.0
+
+# The driver reads a timeout of 0 as none, so a call that starts after its budget ran out still asks for one.
+_MIN_TIMEOUT_MS = 1.0
+
+# Between two calls of a repeated capture, so a frame that keeps going away does not turn the repeats into a busy loop.
+_RETRY_PAUSE_S = 0.02
 
 _UNANSWERED_HINT = "A frame on the page may be stuck. Read the page as text instead, or open another page."
 
@@ -69,7 +84,7 @@ async def capture_page_screenshot(
     page: Page,
     *,
     budget_s: float,
-    image_type: Literal["png", "jpeg"] = "png",
+    image_type: _ImageType = "png",
     quality: int | None = None,
     mask_passwords: bool = True,
 ) -> bytes:
@@ -80,8 +95,8 @@ async def capture_page_screenshot(
         budget_s: Seconds the caller may be kept waiting, a request that waits for an earlier one on the page included.
         image_type: Image format.
         quality: JPEG quality. Only with ``image_type="jpeg"``: the driver rejects it for PNG.
-        mask_passwords: Paint over password fields. ``False`` only for an image shown solely to the person operating
-            the page.
+        mask_passwords: Paint over the password fields of the page's document and of every frame in it. ``False`` only
+            for an image shown solely to the person operating the page.
 
     Raises:
         ScreenshotUnavailableError: No image within the budget, or an earlier request on the page is stalled.
@@ -98,14 +113,7 @@ async def capture_page_screenshot(
 
     request = _Request(
         asyncio.create_task(
-            page.screenshot(
-                type=image_type,
-                quality=quality,
-                full_page=False,
-                mask=[page.locator(PASSWORD_FIELD_SELECTOR)] if mask_passwords else None,
-                # Frees a slow but alive page; a stalled one ignores it, which is what the bounded wait is for.
-                timeout=remaining_s * 1000,
-            )
+            _take(page, deadline, image_type=image_type, quality=quality, mask_passwords=mask_passwords)
         )
     )
     _IN_FLIGHT[page] = request
@@ -130,6 +138,61 @@ async def capture_page_screenshot(
 
 def _no_image(budget_s: float) -> ScreenshotUnavailableError:
     return ScreenshotUnavailableError(f"No screenshot within {budget_s:g} s. {_UNANSWERED_HINT}")
+
+
+async def _take(
+    page: Page, deadline: float, *, image_type: _ImageType, quality: int | None, mask_passwords: bool
+) -> bytes:
+    """Ask the driver for the image, masking the password fields of the frames the page has when it asks.
+
+    A frame that goes away between listing the frames and the driver resolving their masks fails the whole call, so
+    the call is repeated over a fresh listing until it gets through; frames still going away when the deadline passes
+    count as a timeout, which the caller reports like any other missing image.
+    """
+    from patchright.async_api import Error as PlaywrightError
+
+    loop = asyncio.get_running_loop()
+    while True:
+        try:
+            return await page.screenshot(
+                type=image_type,
+                quality=quality,
+                full_page=False,
+                mask=_password_masks(page) if mask_passwords else None,
+                # Frees a slow but alive page; a stalled one ignores it, which is what the bounded wait is for.
+                timeout=max(_MIN_TIMEOUT_MS, (deadline - loop.time()) * 1000),
+            )
+        except PlaywrightError as error:
+            if not (mask_passwords and _frame_vanished(error, page)):
+                raise
+            if deadline <= loop.time():
+                raise TimeoutError("Frames kept going away until the budget ran out") from error
+        await asyncio.sleep(_RETRY_PAUSE_S)
+
+
+def _password_masks(page: Page) -> list[Locator]:
+    """One password-field locator per frame of the page, the main frame included.
+
+    The overlay of a frame in another process reaches the image only when the document embedding it is redrawn by the
+    same call. A page without password fields of its own would leave that to chance, so when it has frames, its
+    ``head``, which has no box and paints nothing, is masked as well: the mask entry alone redraws the top document.
+    """
+    frames = page.frames
+    masks = [frame.locator(PASSWORD_FIELD_SELECTOR) for frame in frames]
+    if len(frames) > 1:
+        masks.append(page.locator("head"))
+    return masks
+
+
+def _frame_vanished(error: Exception, page: Page) -> bool:
+    """Whether the call failed because a frame it masks went away while the page itself stayed open.
+
+    The driver reports a frame that detached as such, and the closing of the process of a cross-site frame as the
+    target being closed. Closing the page reports the first of them too, so only a page that is still open tells a frame
+    that went away from a page that did.
+    """
+    message = str(error)
+    return not page.is_closed() and ("Frame was detached" in message or "has been closed" in message)
 
 
 async def _wait_out_earlier_request(page: Page, deadline: float) -> None:

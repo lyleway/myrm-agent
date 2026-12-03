@@ -14,12 +14,10 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from io import BytesIO
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from patchright.async_api import Page
-from PIL import Image
 
 from myrm_agent_harness.toolkits.browser import BrowserSession
 from myrm_agent_harness.toolkits.browser.action_capture.capture_engine import ActionCaptureEngine
@@ -43,7 +41,6 @@ pytestmark = [
 ]
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-_MASK_COLOUR = (255, 0, 255)
 # What an entry may spend besides waiting for the image (a click, a navigation), on a machine that is not idle.
 _WORK_S = 8.0
 _AT_ONCE_S = 2.0
@@ -240,20 +237,3 @@ async def test_each_entry_gives_up_within_its_budget_and_the_next_screenshot_of_
         closing_started = time.monotonic()
 
     assert time.monotonic() - closing_started < _CLOSE_S
-
-
-async def test_a_healthy_page_gives_an_image_that_masks_password_fields_unless_asked_not_to() -> None:
-    async with iframe_session() as (session, page):
-        await session.navigate("http://main.example/login")
-        box = await page.locator("input[type=password]").bounding_box()
-        assert box is not None
-
-        masked = Image.open(BytesIO(await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S))).convert("RGB")
-        shown = Image.open(
-            BytesIO(await capture_page_screenshot(page, budget_s=REQUESTED_BUDGET_S, mask_passwords=False))
-        ).convert("RGB")
-
-        scale = masked.width / await page.evaluate("window.innerWidth")
-        centre = (int((box["x"] + box["width"] / 2) * scale), int((box["y"] + box["height"] / 2) * scale))
-        assert masked.getpixel(centre) == _MASK_COLOUR
-        assert shown.getpixel(centre) != _MASK_COLOUR

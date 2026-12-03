@@ -7,7 +7,7 @@
 [OUTPUT]
 - iframe_session: async context manager yielding a session and its page, on the host page
 - load_iframe: add an iframe to the page and return once its document is committed
-- IFRAME_SITES: the fake public hostnames and the page paths they serve
+- IFRAME_SITES: the fake public hostnames the pages are served under, with their addresses
 
 [POS]
 The pages live under fake public hostnames that the test serves itself (``page.route``, no network), and Chromium runs
@@ -35,6 +35,7 @@ _LOG = "document.body.dataset.clicks=(document.body.dataset.clicks||'')+'{name},
 _PAGES = {
     "/main": f'<button onclick="{_LOG.format(name="host")}">Host action</button>',
     "/login": '<input type="password" aria-label="Secret"><button>Sign in</button>',
+    "/nest": '<iframe src="http://second.example/login"></iframe>',
     "/ok": f'<button onclick="{_LOG.format(name="ok")}">Press OK</button>',
     "/stuck": "<script>while (true) {}</script>",
     "/old": f'<button onclick="{_LOG.format(name="old")}">Press old</button>',
