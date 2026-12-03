@@ -2,13 +2,15 @@
 
 [INPUT]
 - myrm_agent_harness.agent.skills.market.installers.git_installer: `GitInstaller.download` (a real shallow clone or commit fetch)
+- myrm_agent_harness.core.security.safe_git: `GitHardeningError` (the refusal the pinned checkout turns into an install error)
 - tests.support.git_probe: real ``git`` helpers
 
 [OUTPUT]
 - The install reports the commit, the ref and the skill directory it used; a full commit SHA pins the download to that
-  commit; paths named in ``exclude`` are left out before the size limits apply; a skill in a dot-directory of an agent
-  host installs by name; a name that matches no skill is an error that lists what the repository holds, never the
-  skill next to it
+  commit and checks it out without running a hook the user's git configuration names, or fails when git will not
+  harden that checkout; paths named in ``exclude`` are left out before the size limits apply; a skill in a
+  dot-directory of an agent host installs by name; a name that matches no skill is an error that lists what the
+  repository holds, never the skill next to it
 
 [POS]
 Behaviour tests for source provenance and skill selection, on committed repositories cloned the way the market clones them.
@@ -16,16 +18,20 @@ Behaviour tests for source provenance and skill selection, on committed reposito
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.skills.market.installers import git_installer
 from myrm_agent_harness.agent.skills.market.installers.git_installer import GitInstaller
 from myrm_agent_harness.agent.skills.market.installers.skill_locator import SkillSelectionError
-from tests.support.git_probe import git, repository
+from myrm_agent_harness.core.security.safe_git import GitHardeningError
+from tests.support.git_probe import clear, fired, git, repository
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -155,6 +161,50 @@ class TestPinnedCommit:
 
         with pytest.raises(ValueError, match="Git clone failed"):
             await GitInstaller().download(_url(repo), "skills/alpha", ref=short)
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="the hook is a POSIX shell script")
+    async def test_the_checkout_runs_no_hook_the_users_git_configuration_names(self, tmp_path: Path) -> None:
+        repo = _repo(tmp_path)
+        _add(repo, "skills/alpha/SKILL.md", _skill_md("alpha"))
+        pinned = _commit(repo)
+        markers = tmp_path / "markers"
+        markers.mkdir()
+        hooks = tmp_path / "hooks"
+        hooks.mkdir()
+        hook = hooks / "post-checkout"
+        hook.write_text(f"#!/bin/sh\ntouch '{markers}/post-checkout'\n")
+        hook.chmod(0o755)
+        Path(os.environ["GIT_CONFIG_GLOBAL"]).write_text(f"[core]\n\thooksPath = {hooks}\n")
+
+        # Control: the same configuration does run the hook for an ordinary checkout, so a silent install is the
+        # hardening at work and not a hook that never fires.
+        control = tmp_path / "control"
+        control.mkdir()
+        git(control, "init", "-q")
+        git(control, "fetch", "-q", "--depth", "1", _url(repo), pinned)
+        git(control, "checkout", "-q", "--detach", "FETCH_HEAD")
+        assert fired(markers) == {"post-checkout"}
+        clear(markers)
+
+        result = await GitInstaller().download(_url(repo), "skills/alpha", ref=pinned)
+
+        assert result.description == "alpha v1"
+        assert fired(markers) == set()
+
+    async def test_a_checkout_git_will_not_harden_fails_the_install(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = _repo(tmp_path)
+        _add(repo, "skills/alpha/SKILL.md", _skill_md("alpha"))
+        pinned = _commit(repo)
+
+        async def refuse(*_args: object, **_kwargs: object) -> list[str]:
+            raise GitHardeningError("the repository is not the directory's own")
+
+        monkeypatch.setattr(git_installer, "hardened_git_argv_async", refuse)
+
+        with pytest.raises(ValueError, match="Git checkout refused: the repository is not the directory's own"):
+            await GitInstaller().download(_url(repo), "skills/alpha", ref=pinned)
 
     async def test_the_download_directory_is_removed_after_success_and_after_failure(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
