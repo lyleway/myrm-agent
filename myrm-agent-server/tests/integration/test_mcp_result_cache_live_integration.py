@@ -66,14 +66,22 @@ def _fresh_manager() -> Iterator[None]:
 
 
 @asynccontextmanager
-async def _tools(tmp_path: Path, **cache: object) -> AsyncIterator[dict[str, BaseTool]]:
+async def _tools(
+    tmp_path: Path, *, cache_ttl_seconds: int | None = None, cacheable_tools: list[str] | None = None
+) -> AsyncIterator[dict[str, BaseTool]]:
     """The tools of a freshly started server by short name, routed the way an agent turn is given them."""
     from app.services.agent.mcp_runtime_prepare import prepare_mcp_configs_for_runtime
 
     script = tmp_path / "cache_probe.py"
     script.write_text(_SERVER, encoding="utf-8")
     config = MCPConfig(
-        name="cache-probe", type="stdio", command=sys.executable, args=[str(script)], connect_timeout=45.0, **cache
+        name="cache-probe",
+        type="stdio",
+        command=sys.executable,
+        args=[str(script)],
+        connect_timeout=45.0,
+        cache_ttl_seconds=cache_ttl_seconds,
+        cacheable_tools=cacheable_tools,
     )
     prepared = await prepare_mcp_configs_for_runtime(None, [config])
     manager = await MCPConnectionManager.get_instance()
