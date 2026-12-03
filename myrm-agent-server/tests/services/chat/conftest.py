@@ -1,10 +1,13 @@
-"""Fixtures shared by the history-change tests of this directory (rewind, undo, retry, flush and the plan sync after them)."""
+"""Fixtures shared by the tests of this directory: history changes (rewind, undo, retry, flush and the plan sync after them)
+and the user a fork belongs to."""
 
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -65,3 +68,9 @@ async def policy_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIte
         # ``UnitOfWork`` keeps its own reference to the session factory, so patching the connection module is not enough.
         monkeypatch.setattr("app.database.repositories.uow.get_session_factory", lambda: db.factory)
         yield db
+
+
+@pytest.fixture
+def test_user() -> SimpleNamespace:
+    """Provide a test user ID (single-user architecture, no User model)."""
+    return SimpleNamespace(id=str(uuid4()))

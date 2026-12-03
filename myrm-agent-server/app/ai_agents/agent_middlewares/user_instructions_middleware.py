@@ -11,7 +11,10 @@
 2. **续跑**：审批、计划确认等中断恢复的请求不带指令，其 context 为空。每次新调用开始时（`before_agent`）把本次指令
    记入图状态 `instructions_snapshot`（缺省则清空）；恢复不会重新进入入口节点，续跑段因此沿用被打断那一段的快照。
 3. **去重**：前 5 条消息的 System 消息里已含 `<user_instructions` 标记则视为已注入，跳过。
-4. **Prompt Cache**：System Prompt 保持纯净；块紧随其后，System Prompt 作为最稳定的前缀可被跨用户共享。
+4. **Prompt Cache**：块不写进 System Prompt，System Prompt 保持纯净，可被跨用户共享。
+5. **位置**：块插在请求消息列表里第一条 SystemMessage 之后。主 System Prompt 不在这个列表里（langchain 把它作为独立的
+   `request.system_message`，在整条中间件链之后才拼到最前面），所以这条 SystemMessage 实际是 `<data_boundary_rules>`：
+   它由状态追加合并，落在最新用户消息之后，块因此位于用户消息之后，而不是紧跟 System Prompt。
 
 ## 数据流
 
@@ -20,17 +23,25 @@
     ↓
 Agent context["user_instructions"]
     ↓
-before_agent 写入快照 → 模型调用：context 有值用 context，否则用快照 → 插入 System Prompt 之后
+before_agent 写入快照 → 模型调用：context 有值用 context，否则用快照 → 插在请求列表第一条 SystemMessage 之后
 ```
 
 ## 消息注入位置
 
+工厂的挂载顺序是 user_instructions → workspace_rules → project_roadmap → memory_context → widget_capability，外层先处理。
+后四者都插在请求列表前导 System 消息之后、第一条非 System 消息之前。首次模型调用实际送给模型的顺序如下；
+`<data_boundary_rules>` 与本块在同一线程的后续模型调用和下一轮里仍紧随第一轮的用户消息，不会移到新的用户消息之前：
+
 ```
-[0] SystemMessage: system prompt          ← 固定，跨用户缓存
-[1] SystemMessage: <user_instructions>    ← 本中间件注入（per-user, stable）
-[2] SystemMessage: <workspace_context>    ← workspace_rules_middleware（per-thread, stable, 可无）
-[3] SystemMessage: <user_memory_context>  ← memory_context_middleware（每次模型调用重建，只在请求里，不写回线程状态）
-[4] HumanMessage: 用户消息               ← 每轮变化
+SystemMessage: system prompt             ← 固定，跨用户缓存（`request.system_message`，不在请求消息列表里）
+SystemMessage: <workspace_context>       ← workspace_rules_middleware（per-thread, stable, 可无）
+SystemMessage: <project_roadmap>         ← project_roadmap_middleware（可无）
+SystemMessage: <user_memory_context>     ← memory_context_middleware（每次模型调用重建，只在请求里，不写回线程状态，可无）
+SystemMessage: <widget_capability>       ← widget_capability_middleware（只在挂载时有）
+HumanMessage:  用户消息
+SystemMessage: <data_boundary_rules>     ← SecurityBoundaryMiddleware（before_model，状态追加合并）
+SystemMessage: <user_instructions>       ← 本中间件注入（per-user, stable）
+SystemMessage: canary 等运行时 System 消息 ← CanaryMiddleware、SessionAccessMiddleware 等 before_model 钩子追加
 ```
 """
 
@@ -66,7 +77,8 @@ def _has_user_instructions_injected(messages: Sequence[object]) -> bool:
     """检测 user_instructions 是否已注入到消息历史中
 
     通过检测标记 <user_instructions 来判断。
-    检查前 5 条 SystemMessage（覆盖 system prompt + user_instructions + memory_context）。
+    只看前 5 条消息里的 SystemMessage。记忆块的作用域说明里也出现该标记，
+    所以 memory_context_middleware 不能挂在本中间件之前，否则记忆块会被当成已注入的指令块。
 
     Args:
         messages: 消息列表
@@ -83,10 +95,10 @@ def _has_user_instructions_injected(messages: Sequence[object]) -> bool:
 
 
 def _find_system_insert_idx(messages: Sequence[object]) -> int:
-    """找到 user_instructions 应插入的位置：第一个 SystemMessage 之后。
+    """找到 user_instructions 应插入的位置：请求消息列表里第一个 SystemMessage 之后，没有则插在最前。
 
-    保证 System Prompt 作为最稳定的前缀排在最前面，
-    user_instructions 紧随其后，最大化跨用户 KV Cache 命中。
+    该列表不含主 System Prompt（它是独立的 `request.system_message`），真实请求里这条 SystemMessage
+    是数据边界规则，所以块落在它后面、即用户消息之后；主 System Prompt 始终排在整个请求最前面，不受影响。
     """
     for i, msg in enumerate(messages):
         if isinstance(msg, SystemMessage):

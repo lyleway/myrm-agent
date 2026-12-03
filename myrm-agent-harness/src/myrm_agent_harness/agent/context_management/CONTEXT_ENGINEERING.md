@@ -729,7 +729,7 @@ API 序列化顺序为 `Tools → System → Messages`（Tools 段内按 CORE �
 [Layer 1: CORE 工具定义]          ← web_fetch + file/bash + glob/grep
 [Layer 2: HIGH_PRIORITY 工具定义]  ← web_search + memory×3 + skill_select
 [Layer 3: EXTENDED 工具]          ← todo_write / browser / MCP 等
-[System Prompt 链]                ← 冻结的 system + user_instructions + memory stable
+[System Prompt 链]                ← 冻结的 system + workspace/memory stable（user_instructions 位于用户消息之后，见 PROMPT_CACHE_PRACTICE §2.4）
 [对话历史]                        ← 增量增长
 ```
 

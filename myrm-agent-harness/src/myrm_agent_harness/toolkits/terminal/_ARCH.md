@@ -44,7 +44,8 @@ host (xterm.js behind a WebSocket)
 
 ## Tests
 
-- `tests/toolkits/terminal/test_posix_terminal.py` — a real pty (CI jobs `Terminal (real pty on Linux)` and `Terminal (real pty on macOS)`): output and exit codes, echo, controlling terminal, size and SIGWINCH, Ctrl-C, raw bytes, large writes, backpressure, hang-up of jobs, escalation to SIGKILL, descriptor accounting, input after the exit or the close and the writes that wait for the pty, no pipeline marker in the process's environment
+- `tests/toolkits/terminal/test_posix_terminal.py` — a real pty (CI jobs `Terminal (real pty on Linux)` and `Terminal (real pty on macOS)`): output and exit codes, echo, controlling terminal, size and SIGWINCH, Ctrl-C, raw bytes, hang-up of jobs, escalation to SIGKILL, descriptor accounting, no pipeline marker in the process's environment
+- `tests/toolkits/terminal/test_posix_terminal_flow.py` — the same real pty under pressure (same CI jobs): large and concurrent writes, backpressure and a reader that is held back, input after the exit or the close, and the writes that wait for the pty
 - `tests/toolkits/terminal/test_windows_terminal.py` — the Windows adapter against a double of pywinpty, on every host
 - `tests/toolkits/terminal/test_windows_conpty.py` — a real ConPTY (Windows host only; CI job `Terminal (real ConPTY on Windows)`)
 - `tests/toolkits/terminal/test_factory.py`, `test_types.py`, `test_output_buffer.py` — argument checks, platform switch, which environment names reach the process (pipeline markers do not), size validation, flow control

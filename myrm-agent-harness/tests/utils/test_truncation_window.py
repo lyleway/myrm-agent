@@ -86,6 +86,7 @@ class TestTruncationWindow:
         """A tiny budget is floored to 200 chars, which can exceed the text itself; callers see it as 'nothing to omit'."""
         window = truncation_window("x" * 150, 100)
 
+        assert window is not None
         assert window == TruncationWindow(head_end=140, tail_start=90)
         assert window.head_end >= window.tail_start
 

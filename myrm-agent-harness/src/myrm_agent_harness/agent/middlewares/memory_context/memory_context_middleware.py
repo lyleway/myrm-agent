@@ -16,12 +16,15 @@ context is written to: tool guidance, which depends on the tools bound to the ca
 skipped (and a warning logged) only when the request already carries a block this middleware built, recognised by its
 flag rather than by its text.
 
-Design message order:
+Message order in a real request (the System Prompt is langchain's ``request.system_message``, not part of the
+request's message list; ``<user_instructions>`` is not in front of the block, the server's middleware inserts it
+behind the data boundary rules after the user message):
 
     System Prompt (cross-user stable) …
-    <user_instructions> …
+    <workspace_context> … <project_roadmap> … (when present)
     <user_memory_context> … profile / rules / guidance + Memory Search cues …
     first real user HumanMessage …
+    <data_boundary_rules> … <user_instructions> …
 
 [INPUT]
 - toolkits.memory.config::RecallMode, RetrievalConfig (POS: Memory configuration — functional switches and retrieval params only.)
