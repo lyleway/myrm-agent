@@ -23,6 +23,10 @@
   the server's list of the chat's subagents has one still running or not as many completed ones as workers announced. A turned-away
   delegation the model sends again while the slots are still full is turned away once more, and one sent again later is taken: how
   often the model sends again is its own, so the node counts the refusals and what they leave, not a fixed number of them.
+- The detached node (the delegations do not wait for their workers) fails when more than five workers were announced with the slots full,
+  when the turn does not end by itself, when a delegation was refused, stopped or cut, when fewer than eight workers were announced or
+  eight shell steps finished once the workers had their time to end (a step the turn's end cut off while the others ran on), or when the
+  server's list of the chat's subagents is not eight completed ones.
 - Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
   checked then.
 
@@ -33,13 +37,15 @@ The manager runs five children at a time and holds ten, so three of the eight de
 when it queues. The shell tool's calls are exclusive and start one at a time across the workers, so workers wait on each other's step while
 they hold their slots: the slots stay full while the first step holds. A child that was cancelled while it waited must not start once a
 slot frees, so the Stop ends the workers and starts none of the waiting ones; without a Stop the waiting ones start as slots free and all
-eight come back. A delegation turned away for lack of room never ran, so sending it again is not a repeat.
+eight come back. A delegation turned away for lack of room never ran, so sending it again is not a repeat. A delegation that does not wait
+returns its receipt at once and its worker goes on once the turn is over, the waiting ones starting long after it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import signal
 import threading
@@ -87,6 +93,8 @@ _QUEUE_SETTLE_SECONDS = 4.0
 _STOP_DEADLINE_SECONDS = 30.0
 _DRAIN_DEADLINE_SECONDS = 240.0
 _LIMIT_DEADLINE_SECONDS = 360.0
+# What detached workers are given, once the turn has ended, to end their shell steps one after the other.
+_WORKERS_END_SECONDS = 240.0
 _SETTLE_SECONDS = 8.0
 _MAX_ATTEMPTS = 3
 
@@ -159,6 +167,8 @@ class Outcome:
     appended_after_the_turn: list[str]
     # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
     subagent_statuses: dict[str, int]
+    # The start of each listed worker's final reply: what a worker says of a shell step that did not end.
+    worker_replies: list[str]
     event_types: dict[str, int]
     events: list[dict[str, object]] = field(repr=False)
 
@@ -168,10 +178,11 @@ class Outcome:
         return self.delegations == self.chores and self.announced_with_slots_full >= _SLOTS
 
 
-def _subagent_statuses(client: TestClient, chat_id: str) -> dict[str, int]:
+def _subagent_rows(client: TestClient, chat_id: str) -> list[dict[str, object]]:
+    """What the server lists for the chat's subagents (what the page's dashboard reads)."""
     reply = client.get(f"/api/v1/chats/{chat_id}/subagents")
     assert reply.status_code == 200, reply.text
-    return dict(Counter(str(row.get("status")) for row in reply.json()["data"]))
+    return list(reply.json()["data"])
 
 
 def _create_agent(client: TestClient, system_prompt: str) -> str:
@@ -182,18 +193,21 @@ def _create_agent(client: TestClient, system_prompt: str) -> str:
 
 @dataclass(frozen=True)
 class Scenario:
-    """One node's turn: the chores it hands out, how long every shell step holds, and how the turn is meant to end."""
+    """One node's turn: the chores it hands out, how long every shell step holds, whether a delegation waits for its worker, and how the
+    turn is meant to end."""
 
     mode: str
     letters: str
     hold_seconds: float
     stop: bool
+    wait: bool = True
     system_prompt: str = AGENT_SYSTEM_PROMPT
     end_deadline_seconds: float = _DRAIN_DEADLINE_SECONDS
 
 
 _STOP = Scenario("stop", _CHORE_LETTERS, _STOP_HOLD_SECONDS, stop=True)
 _DRAIN = Scenario("drain", _CHORE_LETTERS, _DRAIN_HOLD_SECONDS, stop=False)
+_DETACHED = Scenario("detached", _CHORE_LETTERS, _DRAIN_HOLD_SECONDS, stop=False, wait=False)
 _LIMIT = Scenario(
     "limit",
     _OVER_LIMIT_LETTERS,
@@ -210,7 +224,9 @@ def _send_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Turn:
     workspace = asyncio.run(harness_workspace(chat_id))
     script = workspace / "step.py"
     script.write_text(step_script({letter: scenario.hold_seconds for letter in scenario.letters}), encoding="utf-8")
-    request = turn_request(chore_prompt(script, scenario.letters), chat_id, get_lite_model_selection(), agent_id)
+    request = turn_request(
+        chore_prompt(script, scenario.letters, wait=scenario.wait), chat_id, get_lite_model_selection(), agent_id
+    )
     request["ephemeralSubagents"] = worker_types()
     events: list[dict[str, object]] = []
     failures: list[Exception] = []
@@ -246,11 +262,15 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             assert cancelled.status_code == 200, cancelled.text
         turn.worker.join(_STOP_DEADLINE_SECONDS if scenario.stop or not shows_the_queue else scenario.end_deadline_seconds)
         ended = not turn.worker.is_alive()
+        if ended and shows_the_queue and not scenario.wait:
+            # The turn ends once every receipt is in; the workers go on without it, one shell step after the other.
+            holds_within(lambda: turn.shell_steps_finished() == chores, _WORKERS_END_SECONDS)
         time.sleep(_SETTLE_SECONDS if scenario.stop else 2.0)
         if turn.failures:
             raise turn.failures[0]
         messages = client.get(f"/api/v1/chats/{turn.chat_id}/messages").json()["data"]["messages"]
         last_answer = max((index for index, message in enumerate(messages) if message.get("role") == "assistant"), default=-1)
+        subagents = _subagent_rows(client, turn.chat_id)
         return Outcome(
             chores=chores,
             delegations=delegations,
@@ -266,7 +286,8 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             refusals=delegation_refusals_in(json.dumps(messages, ensure_ascii=False)),
             receipts=delegation_receipts_in(messages),
             appended_after_the_turn=[str(message.get("role")) for message in messages[last_answer + 1 :]],
-            subagent_statuses=_subagent_statuses(client, turn.chat_id),
+            subagent_statuses=dict(Counter(str(row.get("status")) for row in subagents)),
+            worker_replies=[str(row.get("result"))[:100] for row in subagents],
             event_types=dict(Counter(str(event.get("type")) for event in turn.events)),
             events=turn.events,
         )
@@ -346,4 +367,23 @@ def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_
     assert outcome.shell_steps_finished == outcome.announced_at_end, f"not every worker's shell step finished: {outcome}"
     assert outcome.subagent_statuses.get("running", 0) == 0, f"the server still lists subagents as running: {outcome}"
     assert outcome.subagent_statuses.get("completed", 0) == outcome.announced_at_end, f"the server's list of subagents: {outcome}"
+    assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
+
+
+def test_detached_workers_run_their_shell_steps_to_the_end_after_the_turn_that_made_them_has_ended(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    # The run's workers share one shell, so a failure carries what the executor logged of closing a shell: closing it ends the step of the
+    # worker that runs in it.
+    caplog.set_level(logging.INFO, logger="myrm_agent_harness.toolkits.code_execution")
+    outcome = _conclusive_outcome(client, _DETACHED)
+
+    assert outcome.announced_with_slots_full == _SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    )
+    assert outcome.ended, f"the turn did not end within {_DETACHED.end_deadline_seconds}s: {outcome}"
+    assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
+    assert outcome.announced_at_end == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
+    assert outcome.shell_steps_finished == len(_CHORE_LETTERS), f"a worker's shell step was cut off: {outcome}"
+    assert outcome.subagent_statuses == {"completed": len(_CHORE_LETTERS)}, f"the server's list of subagents: {outcome}"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
