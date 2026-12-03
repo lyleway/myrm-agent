@@ -34,6 +34,7 @@ vi.mock('@/store/useToolApprovalStore', async () => (await import('./sendTurnFak
 vi.mock('@/store/useConfigStore', async () => (await import('./sendTurnFakes')).mocks.configStore);
 vi.mock('@/store/config/searchService', async () => (await import('./sendTurnFakes')).mocks.searchService);
 vi.mock('@/store/chat/messageRequest', async () => (await import('./sendTurnFakes')).mocks.messageRequest);
+vi.mock('@/store/chat/messageRequestLoader', async () => (await import('./sendTurnFakes')).mocks.messageRequestLoader);
 vi.mock('@/components/dev/e2eBridge/turnProgress', async () => (await import('./sendTurnFakes')).mocks.turnProgress);
 vi.mock(
   '@/components/dev/e2eBridge/e2eStoreTimelineWatcher',

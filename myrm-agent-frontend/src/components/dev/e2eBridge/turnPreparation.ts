@@ -1,6 +1,7 @@
 /**
  * [INPUT]
  * - @/store/chat/messageRequest::getModelSelection (POS: Facade of the chat message request layer.)
+ * - @/store/chat/messageRequestLoader::loadMessageRequest (POS: Lazy import site of the chat message request layer.)
  * - @/store/useChatStore::useChatStore (POS: Active chat state manager.)
  * - @/store/useToolApprovalStore::useToolApprovalStore
  * - @/store/useConfigStore::useConfigStore
@@ -15,10 +16,11 @@
  * - TurnRequest / PreparedTurn
  *
  * [POS]
- * 发送流水线的发送前阶段：打开会话、写入输入、逐项校验并等聊天空闲、注入临时子智能体，任何一项不满足就以带 `mode` 的结果拒绝。
+ * 发送流水线的发送前阶段：先等请求层的懒加载块到齐（冷页面首次要 15 s 左右，主机负载高时更久；这段等待不占随后发送的无进展预算）、再打开会话、写入输入、逐项校验并等聊天空闲、注入临时子智能体，任何一项不满足就以带 `mode` 的结果拒绝。
  */
 import { flushSync } from 'react-dom';
 import { getModelSelection } from '@/store/chat/messageRequest';
+import { loadMessageRequest } from '@/store/chat/messageRequestLoader';
 import useChatStore from '@/store/useChatStore';
 import useToolApprovalStore from '@/store/useToolApprovalStore';
 import useConfigStore from '@/store/useConfigStore';
@@ -34,6 +36,12 @@ import { buildSendTurnDiagnostic, type E2eSubmitResult } from '@/components/dev/
 /** How long a send waits for the chat to load its messages, and then for a running stream to end. */
 const READY_WAIT_MS = 30_000;
 const READY_POLL_MS = 200;
+
+/**
+ * How long a send waits for the lazily loaded request layer. A cold page waits about 15 s for it, longer under host
+ * load; with the 90 s observe window it still ends inside the Python evaluate budget (`SEND_TURN_EVAL_RECV_SEC`).
+ */
+const PIPELINE_LOAD_WAIT_MS = 60_000;
 
 export interface TurnRequest {
   /** The trimmed message text. */
@@ -67,6 +75,32 @@ async function waitUntil(isReady: () => boolean, timeoutMs: number): Promise<voi
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+  }
+}
+
+/**
+ * Waits for the request layer `sendMessage` runs through. Its lazy chunks arrive on the first ask of a page, and the
+ * no-progress budget of the send starts when the message is handed over, so waiting here keeps that wait out of the
+ * budget. Null when the layer is loaded, the refusal when it fails to load or does not arrive in time.
+ */
+async function refuseUnloadedPipeline(): Promise<E2eSubmitResult | null> {
+  const startedAt = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`not loaded within ${PIPELINE_LOAD_WAIT_MS} ms`)), PIPELINE_LOAD_WAIT_MS);
+  });
+  try {
+    await Promise.race([loadMessageRequest(), deadline]);
+    return null;
+  } catch (error) {
+    return {
+      ok: false,
+      err: 'send-pipeline-not-loaded',
+      mode: 'sendTurnPipelineLoad',
+      debug: { waitedMs: Date.now() - startedAt, reason: error instanceof Error ? error.message : String(error) },
+    };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -164,6 +198,10 @@ export async function prepareTurn({
 }: TurnRequest): Promise<PreparedTurn> {
   if (!hasSendableContent(text)) {
     return refuse({ ok: false, err: 'empty-message', mode: 'sendTurnEmpty' });
+  }
+  const pipelineRefusal = await refuseUnloadedPipeline();
+  if (pipelineRefusal) {
+    return refuse(pipelineRefusal);
   }
   window.__MYRM_E2E_CHAT__?.abortActiveStream?.();
   window.__MYRM_E2E_CHAT__?.releaseActiveStreamForApiResume?.();

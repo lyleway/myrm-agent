@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * @/store/chat/messageRequest::sendMessage (POS: Chat message request assembly layer, lazily imported)
+ * @/store/chat/messageRequestLoader::loadMessageRequest (POS: Lazy import site of the chat message request layer)
  * @/store/useWorkspaceStore::useWorkspaceStore (POS: Workspace state manager)
  *
  * [OUTPUT]
@@ -31,6 +31,7 @@ import {
 import { processSuggestions, findAssistantMessageIndex, settleStoppedRun } from './chat/messageUtils';
 import { disarmYoloForPreset, normalizeSecurityPreset } from './chat/securityPreset';
 import { postTurnInstruction } from './chat/turnInstruction';
+import { loadMessageRequest } from './chat/messageRequestLoader';
 import { cancelChatTurn, selectChatGenerating } from './chat/serverTurn';
 import { useMessageQueueStore } from './chat/useMessageQueueStore';
 import useQuoteStore from './useQuoteStore';
@@ -942,8 +943,7 @@ const useChatStore = create<ChatState>()(
         const state = get();
         const streamChatId = state.chatId;
         set({ isConfigPanelExpanded: false, environmentAlerts: new Set<string>() });
-        // Lazy: the request pipeline reads this store, so a static import would form an import cycle.
-        const { sendMessage: sendChatMessage } = await import('./chat/messageRequest');
+        const { sendMessage: sendChatMessage } = await loadMessageRequest();
         const dispatched = await sendChatMessage(
           input,
           messageId,
@@ -1011,7 +1011,7 @@ const useChatStore = create<ChatState>()(
           scheduleAutoSave: get().scheduleAutoSave,
           setInputMessage: (message: string) => set({ inputMessage: message }),
         };
-        const { attachForHitlRecovery } = await import('./chat/messageRequest');
+        const { attachForHitlRecovery } = await loadMessageRequest();
         const recovery = await attachForHitlRecovery(normalized, actions, get);
         return {
           ok: true as const,
