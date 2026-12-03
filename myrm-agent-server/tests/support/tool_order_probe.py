@@ -1,7 +1,7 @@
 """What a live turn of conflicting tool calls leaves behind, and what that shows about the order they ran in.
 
 [INPUT]
-- (standard library only)
+- tests.support.one_response_prompt (the words that ask for every listed call in one response)
 
 [OUTPUT]
 - TAGS / STEP_LOG_NAME / LEDGER_NAME / BASH_STEP_KEY: the step names a turn asks for and the files it leaves in the chat's workspace
@@ -32,6 +32,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from tests.support.one_response_prompt import one_response_request, one_response_rules
+
 BASH_STEP_KEY = "bash_code_execute_tool"
 DELEGATE_STEP_KEY = "delegate_task_tool"
 TAGS = ("ALPHA", "BRAVO", "CHARLIE", "DELTA")
@@ -42,11 +44,13 @@ LEDGER_NAME = "usage_ledger.jsonl"
 WRITE_STEP_KEY = "file_write_tool"
 BATCH_SHELL_TAG = TAGS[0]
 WAITING_FILES = ("waiting_one.txt", "waiting_two.txt")
-BATCH_SYSTEM_PROMPT = (
-    f"You work with {BASH_STEP_KEY} and {WRITE_STEP_KEY}. The tools run the calls of one response one after another, in the "
-    "order you list them. When the user lists several calls, make one call per item, all in the same response and in "
-    "the order listed; never wait for one result before the next call and never combine items into one call."
+BATCH_SYSTEM_PROMPT = one_response_rules(
+    f"You work with {BASH_STEP_KEY} and {WRITE_STEP_KEY}.",
+    how_they_run="The tools run the calls of one response one after another, in the order you list them",
+    noun="items",
 )
+# The shell step only holds the shell: saying so keeps the model from waiting for its output before it lists the writes.
+_BATCH_SHELL_NOTE = "The first one is only a timer: it waits and prints nothing."
 
 # Finish reasons of a model call that ended by asking for tools (OpenAI-style and Anthropic-style wire values).
 _TOOL_ROUND_FINISH_REASONS = frozenset({"tool_calls", "tool_use"})
@@ -239,14 +243,11 @@ def bash_tags_in(messages: Iterable[object]) -> list[str]:
 
 def batch_prompt(script: Path, workspace: Path) -> str:
     """The message that asks, in one response, for the shell step ``script`` and behind it a write of each waiting file."""
-    writes = "\n".join(
-        f"{number}. {WRITE_STEP_KEY}: path {workspace / name}, content {name}"
-        for number, name in enumerate(WAITING_FILES, start=2)
-    )
-    return (
-        "Make these calls in your next response, in this order (the tools run them one after another in the order you list them):\n"
-        f"1. {BASH_STEP_KEY}: python3 {script} {BATCH_SHELL_TAG}\n{writes}"
-    )
+    calls = [
+        f"{BASH_STEP_KEY}: python3 {script} {BATCH_SHELL_TAG}",
+        *(f"{WRITE_STEP_KEY}: path {workspace / name}, content {name}" for name in WAITING_FILES),
+    ]
+    return one_response_request(calls, note=_BATCH_SHELL_NOTE)
 
 
 def stored_stop_reason(messages: Sequence[object]) -> str | None:
