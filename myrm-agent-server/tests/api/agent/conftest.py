@@ -209,6 +209,10 @@ def app() -> FastAPI:
     chat_module = import_module("app.api.chats.chat")
     app.include_router(chat_module.router, prefix="/api/v1/chats", tags=["chats"])
 
+    # The list of a chat's subagents is what the page's dashboard reads; delegation tests check it
+    subagents_module = import_module("app.api.agents.subagents")
+    app.include_router(subagents_module.router, prefix="/api/v1/chats", tags=["subagents"])
+
     # Add files router for vault endpoints tests
     vault_module = import_module("app.api.files.vault_api")
     app.include_router(vault_module.router, prefix="/api/v1/files/vault", tags=["files-vault"])
