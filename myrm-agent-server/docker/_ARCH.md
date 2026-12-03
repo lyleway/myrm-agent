@@ -33,10 +33,12 @@ docker build -f myrm-agent-server/docker/Dockerfile.official -t myrm/runtime:loc
 
 Runtime 阶段 `COPY shared /shared`，供 [providers.py](../app/services/agent/params/model_config/providers.py) 在 `/shared/config/provider_legacy_remap.json` 加载跨端 provider ID remap。
 
+Runtime 阶段 `COPY myrm-agent-server/assets /app/assets`：服务端按自身根目录读取随包种子——预置技能 `prebuilt_skills/`、Agent 模板 `prebuilt_agents/`、推荐技能清单 `recommended_skills.yaml`。漏拷时镜像照常启动，却什么都种不出来：预置技能同步在 `SEEDS_DIR` 不存在时静默返回空结果，模板列表为空，Second Brain 预设报模板缺失，Discover 货架为空。守卫是 `tests/architecture/test_runtime_image_ships_assets.py`（两个 Dockerfile 的最后一个阶段都要把代码读取的资源目录从构建上下文拷进 `/app`），CI 的 `docker-image` 另在镜像内核对三类种子均非空。
+
 依赖安装：`uv.lock` 把 harness 解析为本仓库 editable path source；镜像内用 `uv sync --frozen --all-extras --no-install-package myrm-agent-harness` 装其余依赖（harness 的依赖仍来自 lock），再 `uv pip install --no-deps` 装入 harness wheel，因此镜像里的 harness 不是 editable。Runtime 校验：`verify-harness-distribution --matplotlib-cjk`。
 
 Lock 约束：`tests/architecture/test_server_pyproject_lock_parity.py` 要求 harness 为 in-repo path source，且 `uv.lock` 只使用 `pypi.org` / `files.pythonhosted.org`（不含镜像站 URL）。
 
-CI：`.github/workflows/server-architecture.yml`（push main 与每个 PR 都跑 `architecture` 与 `docker-image` 两个 job，不设路径过滤；`docker-image` 在仓库根 `docker build -f myrm-agent-server/Dockerfile`，容器内 smoke import provider remap）；`install-smoke.yml`（`install.sh` 非 frozen 路径；Windows 仅 `workflow_dispatch`）。
+CI：`.github/workflows/server-architecture.yml`（push main 与每个 PR 都跑 `architecture` 与 `docker-image` 两个 job，不设路径过滤；`docker-image` 在仓库根 `docker build -f myrm-agent-server/Dockerfile`，容器内 smoke：import provider remap，并核对随包种子——预置技能、Agent 模板、推荐技能清单——均非空）；`install-smoke.yml`（`install.sh` 非 frozen 路径；Windows 仅 `workflow_dispatch`）。
 
 升级 harness 依赖：改 `myrm-agent-harness/pyproject.toml` 后分别刷新 `myrm-agent-harness/uv.lock` 与 `myrm-agent-server/uv.lock`；harness 与 server 同仓同提交，无需先发 PyPI。

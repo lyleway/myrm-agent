@@ -2,7 +2,9 @@
 
 Network test: it clones each entry's repository, so it only runs with the ``e2e`` marker. Move a pin in
 ``assets/recommended_skills.yaml`` only after this passes against the new commit: it is the evidence that the reviewed
-files still fit the install size limits, scan clean and carry the license the manifest states.
+files still fit the install size limits, scan clean and carry the license the manifest states. The
+``recommended-skills-pins.yml`` workflow runs it weekly and on every push that changes what it reads, so a pin that has
+gone stale (repository deleted, commit unreachable, a scan that now flags the skill) turns that workflow red.
 """
 
 from __future__ import annotations

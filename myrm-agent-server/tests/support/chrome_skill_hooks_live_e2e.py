@@ -10,7 +10,7 @@
 - setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
 - setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist or the only capability set it holds) whose tool calls need no approval; an empty chat for it (as many as a test needs), which can carry the chat's own subagent types
 - SkillChat: one probe (agent, chat, the folder hooks write into)
-- audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
+- audit_hooks() / fail_closed_hooks() / recording_hooks(): SKILL.md ``hooks:`` blocks that write observable files
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on
 
 [POS]
@@ -115,6 +115,22 @@ def fail_closed_hooks(out: Path) -> str:
     - script: 'printf "%s" $ARGUMENTS > {out}/post_tool_payload.json'
       tools: [bash_*]
       description: Only reached when the bash call actually ran.
+"""
+
+
+def recording_hooks(out: Path) -> str:
+    """Hooks that append one line per bash call, so a chain of cards or a retry leaves one line each (``audit_hooks`` keeps the last only)."""
+    return f"""  SessionStart:
+    - script: 'printf "%s" "$ARGUMENTS" > {out}/session_payload.json'
+      description: Capture the session payload.
+  PreToolUse:
+    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/pre_tool_calls.log'
+      tools: [bash_*]
+      description: Record each bash call before it runs.
+  PostToolUse:
+    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/post_tool_calls.log'
+      tools: [bash_*]
+      description: Record each bash call after it ran.
 """
 
 

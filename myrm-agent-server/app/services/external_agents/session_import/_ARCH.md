@@ -11,7 +11,7 @@
 | `__init__.py` | 入口 | 门面：外部只从这里导入 | ✅ |
 | `errors.py` | 契约 | `SessionImportFailure`（客户端要区分的每一种拒绝：Agent 不存在 / 不支持 / 要文件夹 / 文件夹无效 / 会话不存在 / 游标无效 / 存储读不出 / 看板任务在用 / 无内容 / 太大）、`SessionImportError(reason, message)`（消息只进日志，客户端按 `reason` 自己措辞）、`from_source_error`（来源的失败码一一对应一个拒绝） | ✅ |
 | `gate.py` | 门闸 | `import_unavailable(trust_zone)`：托管部署（`allows_session_import` 为假）→ `DEPLOYMENT`；否则连接不被信任可用宿主工具（远程连接，区域缺失或未知也算）→ `REMOTE`；否则 `None`。这是「不让远程浏览器读到机主历史」的策略，不是对已在本机运行的进程的边界 | ✅ |
-| `agents.py` | 核心 | `ImportableAgent(name, backend, source)`：一个 Agent、它是哪一种、它的会话来源；`scope(folder)` 把请求里的文件夹转成来源接受的写法（展开 `~`、必须绝对路径、规范化；按文件夹作答的 Agent 必须给出）。`importable_agents()`：用户配置的 Agent（没配置时是本机检测到的 CLI）经与聊天委托同一个 `agent_runtime_configs` 得到各自的运行方式，再问 `open_session_source`，没有可读会话的 Agent 不列出 | ✅ |
+| `agents.py` | 核心 | `ImportableAgent(name, backend, source)`：一个 Agent、它是哪一种、它的会话来源；`scope(folder)` 把请求里的文件夹转成来源接受的写法（展开 `~`、必须绝对路径、规范化；按文件夹作答的 Agent 必须给出）。`importable_agents()`：用户配置的 Agent（没配置时是本机检测到的 CLI；只读 `externalAgents` 这一项，不要求已配模型服务商，该项因密钥丢失解不开时按没配置处理）经与聊天委托同一个 `agent_runtime_configs` 得到各自的运行方式，再问 `open_session_source`，没有可读会话的 Agent 不列出 | ✅ |
 | `holding.py` | 核心 | 谁已经持有一段会话：`imported_chat_id(agent, session)`（`imp_` + `sha256(agent\0session)` 前 24 位，同一段会话每次导入都是同一个聊天 id）；`holdings(db, agent, session_ids)` 合并三类持有者——续接它的聊天（可续接）、此前导入的聊天（只有历史）、续接它的看板任务 | ✅ |
 | `listing.py` | 核心 | `list_agent_sessions`：来源给的一页（顺序与游标原样交还）+ 每条标上持有它的 `chat_id`（在回收站的不给，导入会把它恢复）/ `task_id`，让列表能「打开」而不是再导入一遍 | ✅ |
 | `render.py` | 核心 | 把来源的轮次渲染成聊天消息：同一方连续的轮次并成一条、空轮次不成消息；工具调用只留一行摘要（工具名 + 最能说明的参数 + 非零退出码），不留输出与推理（输出最长、最可能带凭据）；每条消息经 `scrub_sensitive_data`；发送时间沿用来源给的，缺失或不递增的按毫秒顺延，保证按 `(created_at, id)` 读回时顺序不乱 | ✅ |
