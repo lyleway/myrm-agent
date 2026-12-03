@@ -37,6 +37,10 @@ IGNORED_ARTIFACT_PATTERNS = [
 def should_ignore_artifact(filename: str) -> bool:
     """Check if a file should be ignored during artifact collection.
 
+    A pattern names a whole file, or a file suffix when it starts with ``*``. A file that only contains a
+    pattern (``autorun.py``, ``video_metadata.json``) is the user's output and is kept, which is the rule the
+    artifact processor behind the scanner applies to the same names.
+
     Args:
         filename: Filename (without path).
 
@@ -47,7 +51,7 @@ def should_ignore_artifact(filename: str) -> bool:
         if pattern.startswith("*"):
             if filename.endswith(pattern[1:]):
                 return True
-        elif pattern in filename:
+        elif filename == pattern:
             return True
     return False
 
@@ -127,4 +131,4 @@ def extract_short_error(error: str | None) -> str | None:
         if ": " in line and not line.startswith("File ") and not line.startswith("in "):
             return line[:1000]
 
-    return lines[-1][:1000] if lines else error[:1000]
+    return lines[-1][:1000]
