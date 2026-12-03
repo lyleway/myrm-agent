@@ -3,7 +3,7 @@
 [INPUT]
 - backends.skills._utils.frontmatter (via api.skills::parse_skill_frontmatter) (POS: the frontmatter parse every skill load and preview goes through)
 - agent.skills.market.sources.github::_extract_description_from_skill_md (POS: the market search detail's description)
-- agent.skills.market.installers.git_installer::_parse_skill_md_metadata (POS: the name and description of a skill cloned from git)
+- agent.skills.market.installers.skill_locator::parse_skill_md_metadata (POS: the name and description of a skill cloned from git)
 - agent.skills.market.installers.batch_installer::HermesBatchParser (POS: the metadata of a skill in an uploaded batch archive)
 - agent.skills.evolution.execution.dependency::parse_skill_dependencies (POS: the dependency names a skill declares)
 - agent.skills.evolution.db.store::SkillStore (POS: the persistence that binds those names into SQL)
@@ -27,7 +27,7 @@ from myrm_agent_harness.agent.skills.evolution.core.types import EvolutionType, 
 from myrm_agent_harness.agent.skills.evolution.db.store import SkillStore
 from myrm_agent_harness.agent.skills.evolution.execution.dependency import parse_skill_dependencies
 from myrm_agent_harness.agent.skills.market.installers.batch_installer import HermesBatchParser
-from myrm_agent_harness.agent.skills.market.installers.git_installer import _parse_skill_md_metadata
+from myrm_agent_harness.agent.skills.market.installers.skill_locator import parse_skill_md_metadata
 from myrm_agent_harness.agent.skills.market.sources.github import _extract_description_from_skill_md
 from myrm_agent_harness.api.skills import parse_skill_frontmatter
 
@@ -53,7 +53,7 @@ def test_the_market_detail_description_is_encodable() -> None:
 
 
 def test_the_name_and_description_of_a_git_cloned_skill_are_encodable() -> None:
-    name, description = _parse_skill_md_metadata(SKILL_MD.encode())
+    name, description = parse_skill_md_metadata(SKILL_MD.encode())
 
     assert (name, description) == (f"demo{REPLACED}", f"a{REPLACED}b {REPLACED} end")
 

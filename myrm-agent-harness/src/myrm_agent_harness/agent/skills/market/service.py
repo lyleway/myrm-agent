@@ -5,14 +5,13 @@ Implements SkillMarketBackend protocol.
 
 [INPUT]
 - backends.skills.market_protocols::SkillInstallResult (POS: skill market backend protocol: the unified interface for searching and installing external skills)
-- backends.skills.scanning::ScanFinding (POS: a single finding of a skill content security scan)
 - .file_install::install_skill_files, resolve_install_error (POS: The one install path for an in-memory file tree, and the mapping of install errors to codes)
 - .file_uninstall::uninstall_skill (POS: The one uninstall path, with cascade removal of a plugin's child skills)
+- .preview::SkillPreviewResult, build_preview, prebuilt_preview (POS: The preview of a skill before it is installed: its files, the security scan and what it declares)
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
 
 [OUTPUT]
 - EnrichedSearchResult: Search result enriched with local installation info.
-- SkillPreviewResult: Preview result before installation (includes security scan).
 - BaseSkillMarketService: Aggregates skill sources for search deduplication and quarantine-based install.
 
 [POS]
@@ -24,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.skills.market.sanitizer import sanitize_skill_files
@@ -32,7 +31,6 @@ from myrm_agent_harness.backends.skills.market_protocols import (
     SkillInstallResult,
     SkillSearchResult,
 )
-from myrm_agent_harness.backends.skills.scanning import ScanFinding
 from myrm_agent_harness.backends.skills.versioning import compare_versions
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 
@@ -43,10 +41,11 @@ from .helpers import (
     deduplicate,
     fetch_lobehub_as_skill,
     rank_results,
-    scan_all_text_files,
 )
+from .installers.base import InstalledSkillFiles, SourceRevision
 from .installers.git_installer import GitInstaller
 from .installers.zip_installer import ZipInstaller
+from .preview import SkillPreviewResult, build_preview, prebuilt_preview
 from .sources.aliyun import AliyunSource
 from .sources.base import SkillSource
 from .sources.clawhub import ClawHubSource
@@ -75,24 +74,6 @@ class EnrichedSearchResult:
     result: SkillSearchResult
     installed_version: str = ""
     upgrade_available: bool = False
-
-
-@dataclass(frozen=True)
-class SkillPreviewResult:
-    """Preview result before installation (includes security scan)."""
-
-    skill_id: str
-    name: str
-    description: str
-    version: str
-    files: list[str]
-    scan_findings: list[ScanFinding] = field(default_factory=list)
-    is_clean: bool = True
-    package_type: str = "skill"
-    installed_skills: list[str] = field(default_factory=list)
-    declared_mcp_servers: list[str] = field(default_factory=list)
-    prerequisites: dict[str, object] | None = None
-    """Prerequisite status report evaluating host OS, binaries, and Python dependencies."""
 
 
 class BaseSkillMarketService:
@@ -198,7 +179,7 @@ class BaseSkillMarketService:
                 del self._search_cache[oldest_key]
             self._search_cache[cache_key] = (now, raw_results)
 
-        return self._enrich_results(raw_results, installed_versions_map)
+        return self.enrich_results(raw_results, installed_versions_map)
 
     async def preview(self, skill_id: str, source: str) -> SkillPreviewResult:
         """Download skill content and run security scan without installing."""
@@ -207,79 +188,9 @@ class BaseSkillMarketService:
             raise ValueError(f"Skill not found: {skill_id} from {source}")
 
         if detail.install_method == "direct" and detail.source == "prebuilt":
-            return SkillPreviewResult(
-                skill_id=detail.id,
-                name=detail.name,
-                description=detail.description,
-                version=detail.version,
-                files=["SKILL.md"],
-            )
+            return prebuilt_preview(detail)
 
-        if detail.install_method == "git":
-            skill_files = await self._git_installer.download(detail.install_url, detail.subdirectory)
-        elif detail.install_method == "zip":
-            skill_files = await self._zip_installer.download(detail.install_url, detail.subdirectory)
-        else:
-            raise ValueError(f"Unsupported install method: {detail.install_method}")
-
-        scan_result = scan_all_text_files(detail.name, skill_files.files)
-
-        package_type = "skill"
-        installed_skills: list[str] = []
-        declared_mcp_servers: list[str] = []
-        if "plugin.json" in skill_files.files:
-            package_type = "agent_plugin"
-            try:
-                from myrm_agent_harness.agent.plugins.parser import AgentPluginParser
-
-                parser = AgentPluginParser()
-                parsed = parser.parse_files(skill_files.files)
-                installed_skills = [s.name for s in parsed.skills]
-                declared_mcp_servers = [s.name for s in parsed.servers]
-            except Exception as exc:
-                logger.warning("Failed to parse plugin.json during preview: %s", exc)
-
-        prerequisites_report: dict[str, object] | None = None
-        try:
-            from myrm_agent_harness.backends.skills.prerequisites import (
-                check_skill_prerequisites,
-            )
-
-            req_data: dict[str, object] = {}
-            if isinstance(detail.extra_manifest, dict):
-                for section in ("requirements", "dependencies"):
-                    declared = detail.extra_manifest.get(section)
-                    if isinstance(declared, dict):
-                        req_data.update(declared)
-            if "requirements.json" in skill_files.files:
-                import json
-
-                try:
-                    loaded_req = json.loads(skill_files.files["requirements.json"].decode("utf-8"))
-                    if isinstance(loaded_req, dict):
-                        req_data.update(loaded_req)
-                except Exception:
-                    pass
-
-            if req_data:
-                report = check_skill_prerequisites(detail.id, req_data)
-                prerequisites_report = report.to_dict()
-        except Exception as exc:
-            logger.debug("Failed to evaluate prerequisites during preview: %s", exc)
-
-        return SkillPreviewResult(
-            skill_id=detail.id,
-            name=skill_files.name,
-            description=skill_files.description,
-            version=detail.version,
-            files=sorted(skill_files.files.keys()),
-            scan_findings=list(scan_result.findings),
-            is_clean=scan_result.is_clean,
-            package_type=package_type,
-            installed_skills=installed_skills or [skill_files.name],
-            declared_mcp_servers=declared_mcp_servers,
-            prerequisites=prerequisites_report,
-        )
+        return build_preview(detail, await self._download(detail))
 
     async def install(
         self,
@@ -327,16 +238,7 @@ class BaseSkillMarketService:
 
         _emit("downloading", f"Downloading from {source}...")
         try:
-            if detail.install_method == "git":
-                skill_files = await self._git_installer.download(detail.install_url, detail.subdirectory)
-            elif detail.install_method == "zip":
-                skill_files = await self._zip_installer.download(detail.install_url, detail.subdirectory)
-            else:
-                _emit("failed", "Unsupported install method")
-                return SkillInstallResult(
-                    success=False,
-                    error=f"Unsupported install method: {detail.install_method}",
-                )
+            skill_files = await self._download(detail)
             sanitized = sanitize_skill_files(skill_files.files)
         except ValueError as e:
             resolved_error, error_code = resolve_install_error(e)
@@ -350,7 +252,22 @@ class BaseSkillMarketService:
             source=source,
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=skill_files.revision,
         )
+
+    async def _download(self, detail: SkillSearchResult) -> InstalledSkillFiles:
+        """Fetch the files a search result points at.
+
+        Raises:
+            ValueError: the install method is not git or zip, or the download failed.
+        """
+        if detail.install_method == "git":
+            return await self._git_installer.download(
+                detail.install_url, detail.subdirectory, ref=detail.ref, exclude=detail.exclude
+            )
+        if detail.install_method == "zip":
+            return await self._zip_installer.download(detail.install_url, detail.subdirectory)
+        raise ValueError(f"Unsupported install method: {detail.install_method}")
 
     async def install_from_url(
         self,
@@ -384,13 +301,18 @@ class BaseSkillMarketService:
             _emit("failed", resolved_error)
             return SkillInstallResult(success=False, error=resolved_error, error_code=error_code)
 
+        revision = skill_files.revision
+        # The origin file names the skill as the GitHub source does (owner/repo/directory), so the install can be
+        # looked up again; the pasted link may have named the skill only loosely or not at all.
+        origin_id = replace(ref, subdirectory=revision.subdirectory or None).skill_id if revision else skill_id
         return await self.install_files(
-            skill_id,
+            origin_id,
             skill_files.name,
             sanitized,
             source="github",
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=revision,
         )
 
     async def uninstall(self, skill_id: str) -> SkillInstallResult:
@@ -414,7 +336,7 @@ class BaseSkillMarketService:
                     return r
         return None
 
-    def _enrich_results(
+    def enrich_results(
         self,
         results: list[SkillSearchResult],
         installed_versions: dict[str, str] | None,
@@ -456,6 +378,7 @@ class BaseSkillMarketService:
         source: str = "",
         allow_downgrade: bool = False,
         progress_callback: Callable[[str, str, str], None] | None = None,
+        revision: SourceRevision | None = None,
     ) -> SkillInstallResult:
         """Install an in-memory skill file tree through the quarantine pipeline (see ``install_skill_files``).
 
@@ -471,4 +394,5 @@ class BaseSkillMarketService:
             source=source,
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=revision,
         )

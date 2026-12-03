@@ -7,8 +7,8 @@ app.core.skills.discovery.autoupdate::get_update_checker (POS: Update availabili
 app.core.skills.marketplace.market_service::SkillMarketService (POS: Skill search/install orchestrator)
 
 [OUTPUT]
-router: FastAPI router with skill search, preview, detail, update check, registry mirror probe,
-        custom source management, static index status and pool sync endpoints.
+router: FastAPI router with skill search, the recommended shelf, preview, detail, update check, registry mirror
+        probe, custom source management, static index status and pool sync endpoints.
 
 [POS]
 Skill discovery API. Delegates search/preview to the harness market service, and leaves every
@@ -18,8 +18,8 @@ write path (install, update, uninstall) to install.py.
 import logging
 from typing import cast
 
-from fastapi import APIRouter, HTTPException, Query
-from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService
+from fastapi import APIRouter, HTTPException, Query, Request
+from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService, EnrichedSearchResult
 
 from app.api.skills.discovery.schemas import (
     ScanFindingResponse,
@@ -72,6 +72,48 @@ async def probe_registry_mirror(
     return {"reachable": reachable, "error": detail}
 
 
+def _result_response(enriched: EnrichedSearchResult, installed_ids: dict[str, str]) -> SkillSearchResultResponse:
+    result = enriched.result
+    return SkillSearchResultResponse(
+        id=result.id,
+        name=result.name,
+        description=result.description,
+        source=result.source,
+        author=result.author,
+        install_url=result.install_url,
+        install_method=result.install_method,
+        version=result.version,
+        stars=result.stars,
+        downloads=result.downloads,
+        tags=list(result.tags),
+        readme_url=result.readme_url,
+        subdirectory=result.subdirectory,
+        license=result.license,
+        installed_version=enriched.installed_version,
+        upgrade_available=enriched.upgrade_available,
+        installed_skill_id=installed_ids.get(result.name.lower(), ""),
+        package_type=result.package_type,
+        keywords=list(result.keywords),
+        declared_mcp_servers=list(getattr(result, "declared_mcp_servers", [])),
+    )
+
+
+@router.get("/recommended", response_model=SkillSearchResponse)
+async def list_recommended_skills(request: Request) -> SkillSearchResponse:
+    """The curated third-party shelf the Discover tab shows while its search box is empty.
+
+    Each entry is pinned to a reviewed commit and installs through the same preview, scan and install routes
+    as any other market skill, with ``source`` set to ``recommended``.
+    """
+    enriched = await market_service.recommended(request.headers.get("Accept-Language"))
+    installed_ids = await market_service.get_installed_local_ids_by_name()
+    return SkillSearchResponse(
+        results=[_result_response(e, installed_ids) for e in enriched],
+        total=len(enriched),
+        query="",
+    )
+
+
 @router.get("/search", response_model=SkillSearchResponse)
 async def search_skills(
     q: str = Query(
@@ -92,30 +134,7 @@ async def search_skills(
         enriched = [e for e in enriched if getattr(e.result, "package_type", "skill") == package_type]
     installed_ids = await market_service.get_installed_local_ids_by_name()
     return SkillSearchResponse(
-        results=[
-            SkillSearchResultResponse(
-                id=e.result.id,
-                name=e.result.name,
-                description=e.result.description,
-                source=e.result.source,
-                author=e.result.author,
-                install_url=e.result.install_url,
-                install_method=e.result.install_method,
-                version=e.result.version,
-                stars=e.result.stars,
-                downloads=e.result.downloads,
-                tags=list(e.result.tags),
-                readme_url=e.result.readme_url,
-                subdirectory=e.result.subdirectory,
-                installed_version=e.installed_version,
-                upgrade_available=e.upgrade_available,
-                installed_skill_id=installed_ids.get(e.result.name.lower(), ""),
-                package_type=e.result.package_type,
-                keywords=list(e.result.keywords),
-                declared_mcp_servers=list(getattr(e.result, "declared_mcp_servers", [])),
-            )
-            for e in enriched
-        ],
+        results=[_result_response(e, installed_ids) for e in enriched],
         total=len(enriched),
         query=q,
     )
@@ -179,6 +198,7 @@ async def get_skill_detail(
         tags=list(result.tags),
         readme_url=result.readme_url,
         subdirectory=result.subdirectory,
+        license=result.license,
         package_type=result.package_type,
         keywords=list(result.keywords),
         declared_mcp_servers=list(getattr(result, "declared_mcp_servers", [])),

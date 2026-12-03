@@ -8,11 +8,13 @@ import type { DiscoverySearchResult } from '@/services/skill';
 
 import { SkillResultCard, TagButton, TranslatedTag } from '../SkillDiscoverResultCard';
 
-const TAG_LABELS: Record<string, string> = { 'tagLabels.dev': 'Developer' };
+const LABELS: Record<string, string> = { 'tagLabels.dev': 'Developer', license: 'License: {license}' };
 
-const stableT = Object.assign((key: string): string => TAG_LABELS[key] ?? key, {
-  has: (key: string): boolean => key in TAG_LABELS,
-});
+const stableT = Object.assign(
+  (key: string, values?: Record<string, string>): string =>
+    (LABELS[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values?.[name] ?? `{${name}}`),
+  { has: (key: string): boolean => key in LABELS },
+);
 
 vi.mock('next-intl', () => ({
   useTranslations: () => stableT,
@@ -134,6 +136,21 @@ describe('SkillResultCard', () => {
 
     expect(screen.getByText('Plugin')).toBeInTheDocument();
     expect(screen.getByText('example.com/skills')).toBeInTheDocument();
+  });
+
+  it('marks a recommended entry as third-party and shows its licence', () => {
+    renderCard({ skill: { source: 'recommended', license: 'MIT' } });
+
+    expect(screen.getByText('source.recommended')).toBeInTheDocument();
+    expect(screen.getByText('thirdParty')).toBeInTheDocument();
+    expect(screen.getByText('License: MIT')).toBeInTheDocument();
+  });
+
+  it('shows no third-party mark and no licence for an ordinary search result', () => {
+    renderCard();
+
+    expect(screen.queryByText('thirdParty')).not.toBeInTheDocument();
+    expect(screen.queryByText(/License/)).not.toBeInTheDocument();
   });
 });
 

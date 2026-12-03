@@ -6,6 +6,7 @@ Shared utilities for scanning, deduplication, ranking, origin tracking, and Lobe
 - backends.skills.market_protocols::SkillSearchResult (POS: unified skill market result type)
 - backends.skills.scanning::ScanResult (POS: findings of a security scan of skill content)
 - core.security.http.secure_fetch::secure_get / ContentTooLargeError (POS: SSRF-protected outbound HTTP with size cap)
+- agent.skills.market.installers.base::SourceRevision (POS: where a downloaded skill's files came from)
 
 [OUTPUT]
 - scan_all_text_files: Scan all text files in a skill package for security threats.
@@ -24,9 +25,12 @@ import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
 from myrm_agent_harness.backends.skills.scanning import ScanResult, scan_skill_content
+
+from .installers.base import SourceRevision
 
 logger = logging.getLogger(__name__)
 
@@ -185,6 +189,14 @@ async def fetch_lobehub_as_skill(detail: SkillSearchResult) -> dict[str, bytes]:
 ORIGIN_FILENAME = "origin.json"
 
 
+def _without_credentials(url: str) -> str:
+    """The URL minus any ``user:password@`` part: origin.json is shown in the UI and exported with backups."""
+    parts = urlsplit(url)
+    if "@" not in parts.netloc:
+        return url
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def write_origin(
     skill_dir: Path,
     *,
@@ -193,8 +205,13 @@ def write_origin(
     version: str = "",
     parent_plugin: str | None = None,
     declared_mcp_servers: list[str] | None = None,
+    revision: SourceRevision | None = None,
 ) -> None:
-    """Write origin.json to skill directory for update tracking and provenance."""
+    """Write origin.json to skill directory for update tracking and provenance.
+
+    ``revision`` adds where the files came from (``repository``, ``commit_sha``, ``ref``, ``subdirectory``, and the
+    ``excluded`` paths when some were left out) so the same revision can be fetched, compared and audited later.
+    """
     origin: dict[str, object] = {
         "source": source,
         "skill_id": skill_id,
@@ -205,6 +222,15 @@ def write_origin(
         origin["parent_plugin"] = parent_plugin
     if declared_mcp_servers:
         origin["declared_mcp_servers"] = declared_mcp_servers
+    if revision is not None:
+        origin["repository"] = _without_credentials(revision.repository)
+        origin["subdirectory"] = revision.subdirectory
+        if revision.commit:
+            origin["commit_sha"] = revision.commit
+        if revision.ref:
+            origin["ref"] = revision.ref
+        if revision.excluded:
+            origin["excluded"] = list(revision.excluded)
     try:
         (skill_dir / ORIGIN_FILENAME).write_text(json.dumps(origin), encoding="utf-8")
     except Exception as e:

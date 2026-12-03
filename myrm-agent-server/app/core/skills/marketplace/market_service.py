@@ -10,7 +10,7 @@ Wraps the framework-layer BaseSkillMarketService to add:
 - app.config.settings (GitHub token), app.core.skills.store.service (installed store)
 
 [OUTPUT]
-- Enriched search / install / install_from_url / install_files / analyze_url / uninstall
+- Enriched search / recommended / install / install_from_url / install_files / analyze_url / uninstall
   consumed by the skills API market endpoints and the Agent Plugin import.
 - uninstall 成功后清理技能授权/审计数据与权限缓存（委托 permission_service.purge_skill_permissions）。
 
@@ -35,6 +35,8 @@ from myrm_agent_harness.backends.skills.market_protocols import (
 )
 
 from app.services.skills.permission_service import purge_skill_permissions
+
+from .recommended import RecommendedSkillSource
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +89,8 @@ class SkillMarketService:
         self._base = BaseSkillMarketService(github_token=github_token, skill_store=_AppSkillStore())
         self._github_token = github_token
         self._clawhub_registry_applied = False
+        self._recommended = RecommendedSkillSource()
+        self._base.register_source(self._recommended)
         self._register_custom_sources()
 
     def refresh_clawhub_source(self) -> None:
@@ -152,6 +156,11 @@ class SkillMarketService:
     ) -> list[EnrichedSearchResult]:
         installed_versions = await self._get_installed_versions()
         return await self._base.search(query, limit=limit, installed_versions_map=installed_versions)
+
+    async def recommended(self, accept_language: str | None = None) -> list[EnrichedSearchResult]:
+        """The curated shelf with local install state, described in the caller's language."""
+        installed_versions = await self._get_installed_versions()
+        return self._base.enrich_results(await self._recommended.results(accept_language), installed_versions)
 
     async def install(
         self,

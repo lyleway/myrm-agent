@@ -19,9 +19,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { scanReducedMotionSurfaces } from './reduced-motion-scan.ts';
+import { isTestSource, scanReducedMotionSurfaces } from './reduced-motion-scan.ts';
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+/** 相对**仓库根**（`myrm-agent/`）的路径，让白名单稳定、可读。 */
+const repoRoot = resolve(rootDir, '..');
 
 /** 需要一起判定的包：前端自己，加上会产出独立文档的兄弟包。 */
 const SCAN_ROOTS = ['src', '../myrm-agent-extension', '../myrm-agent-desktop', '../myrm-agent-server'];
@@ -43,7 +45,6 @@ const PRUNE_DIRS = new Set([
   '.myrm',
 ]);
 const EXTENSIONS = new Set(['.ts', '.tsx', '.mjs', '.js', '.rs', '.py', '.html', '.css']);
-const TEST_PATH = /(?:^|[\\/])__tests__[\\/]|\.test\.(?:tsx?|mjs|js)$/;
 
 function* walk(dir) {
   let entries;
@@ -61,7 +62,7 @@ function* walk(dir) {
       yield* walk(full);
       continue;
     }
-    if (TEST_PATH.test(full)) {
+    if (isTestSource(relative(repoRoot, full))) {
       continue;
     }
     const dot = entry.name.lastIndexOf('.');
@@ -70,9 +71,6 @@ function* walk(dir) {
     }
   }
 }
-
-/** 相对**仓库根**（`myrm-agent/`）的路径，让白名单稳定、可读。 */
-const repoRoot = resolve(rootDir, '..');
 
 const files = [];
 for (const scanRoot of SCAN_ROOTS) {

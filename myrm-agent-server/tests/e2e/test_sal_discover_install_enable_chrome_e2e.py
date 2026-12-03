@@ -2,138 +2,27 @@
 
 from __future__ import annotations
 
-import json
 import time
 import urllib.parse
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 import pytest
 
 from tests.support.chrome_mcp_e2e import (
-    _warm_ui_parallel_wait_sec,
-    dismiss_blocking_modals,
     get_e2e_api_url,
     get_e2e_ui_url,
     http_json,
-    open_mcp_page,
     prepare_e2e_ui_session,
-    wait_for_react_e2e_bridge,
     wait_for_state,
     warm_ui_route,
 )
-
-
-@contextmanager
-def _open_skills_settings_read_page() -> Iterator[tuple[object, object]]:
-    """Discover READ lane: DOM-only checks, no chat attachToChat required."""
-    ui_url = get_e2e_ui_url().rstrip("/")
-    target = f"{ui_url}/settings/skills"
-    with open_mcp_page(target, timeout_ms=120_000) as (client, page):
-        dismiss_blocking_modals(client, page, recover_url=target)
-        wait_for_react_e2e_bridge(
-            client,
-            page,
-            timeout_sec=_warm_ui_parallel_wait_sec(120.0),
-            page_url=target,
-            require_attach=False,
-        )
-        yield client, page
-
-_DISCOVER_TAB_READY_JS = """(() => {
-  const bodyText = document.body?.innerText || '';
-  const searchInput = Array.from(document.querySelectorAll('input')).find((el) =>
-    /Search skills|搜索技能/i.test(el.getAttribute('placeholder') || ''),
-  );
-  const discoverTab = Array.from(document.querySelectorAll('[role="tab"]')).find((el) =>
-    /Discover|发现/i.test(el.textContent || ''),
-  );
-  if (discoverTab && discoverTab.getAttribute('aria-selected') !== 'true') {
-    discoverTab.click();
-  }
-  return {
-    ready:
-      !!searchInput &&
-      (/Discover|发现/i.test(bodyText) || !!discoverTab),
-    hasSearchInput: !!searchInput,
-  };
-})()"""
-
-
-def _search_and_install_js(query: str) -> str:
-    q = json.dumps(query)
-    return f"""(() => {{
-  const query = {q};
-  const searchInput = Array.from(document.querySelectorAll('input')).find((el) =>
-    /Search skills|搜索技能/i.test(el.getAttribute('placeholder') || ''),
-  );
-  if (!searchInput) {{
-    return {{ ok: false, reason: 'missing-search-input' }};
-  }}
-  const setter = Object.getOwnPropertyDescriptor(
-    window.HTMLInputElement.prototype,
-    'value',
-  )?.set;
-  if (!setter) {{
-    return {{ ok: false, reason: 'input-setter-missing' }};
-  }}
-  setter.call(searchInput, query);
-  searchInput.dispatchEvent(new Event('input', {{ bubbles: true }}));
-  searchInput.dispatchEvent(new Event('change', {{ bubbles: true }}));
-  searchInput.dispatchEvent(
-    new KeyboardEvent('keydown', {{ key: 'Enter', bubbles: true }}),
-  );
-  return {{ ok: true, submitted: true, query }};
-}})()"""
-
-
-def _results_ready_js(skill_id: str) -> str:
-    sid = json.dumps(skill_id)
-    return f"""(() => {{
-  const skillId = {sid};
-  const searching = !!document.querySelector('input[placeholder*="Search skills"], input[placeholder*="搜索技能"]')
-    ?.parentElement?.querySelector('.animate-spin');
-  const cards = Array.from(document.querySelectorAll('.rounded-lg.border.bg-card'));
-  const target = cards.find((card) => (card.textContent || '').includes(skillId));
-  return {{
-    ready: !searching && !!target,
-    searching: !!searching,
-    cardCount: cards.length,
-    hasTarget: !!target,
-  }};
-}})()"""
-
-
-def _click_prebuilt_install_js(skill_id: str) -> str:
-    sid = json.dumps(skill_id)
-    return f"""(() => {{
-  const skillId = {sid};
-  const cards = Array.from(document.querySelectorAll('.rounded-lg.border.bg-card'));
-  const targetCard = cards.find((card) => (card.textContent || '').includes(skillId));
-  if (!targetCard) {{
-    return {{ ok: false, reason: 'skill-card-missing', cardCount: cards.length }};
-  }}
-  const installBtn = Array.from(targetCard.querySelectorAll('button')).find((btn) =>
-    /^(Install|安装)$/i.test((btn.textContent || '').trim()),
-  );
-  if (!installBtn) {{
-    return {{ ok: false, reason: 'install-button-missing' }};
-  }}
-  installBtn.click();
-  return {{ ok: true, clicked: true }};
-}})()"""
-
-
-_INSTALL_TOAST_READY_JS = """(() => {
-  const bodyText = document.body?.innerText || '';
-  const toastMatch =
-    /Installed and enabled|已安装并启用/i.test(bodyText);
-  const installedBadge = Array.from(document.querySelectorAll('button')).some((btn) =>
-    /^(Installed|已安装)$/i.test((btn.textContent || '').trim()),
-  );
-  return { ready: toastMatch || installedBadge, toastMatch, installedBadge };
-})()"""
-
+from tests.support.chrome_skills_discover import (
+    DISCOVER_TAB_READY_JS,
+    INSTALL_DONE_JS,
+    click_install_js,
+    open_skills_settings_read_page,
+    results_ready_js,
+    search_js,
+)
 
 _MIRROR_PANEL_READY_JS = """(() => {
   const mirrorPanel = Array.from(document.querySelectorAll('.rounded-md.border')).find((panel) =>
@@ -295,10 +184,7 @@ def _get_agent_skill_ids(api_url: str) -> list[str] | None:
 
 def _assert_agent_skill_ids_unchanged(api_url: str, prior: list[str] | None) -> None:
     current = _get_agent_skill_ids(api_url)
-    assert current == prior, (
-        "Discover install must not mutate agent.skill_ids; "
-        f"prior={prior!r} current={current!r}"
-    )
+    assert current == prior, f"Discover install must not mutate agent.skill_ids; prior={prior!r} current={current!r}"
 
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
@@ -317,12 +203,12 @@ def test_discover_prebuilt_install_enables_catalog_without_agent_allowlist() -> 
     warm_ui_route("/settings/skills")
 
     try:
-        with _open_skills_settings_read_page() as (client, page):
-            wait_for_state(client, page, _DISCOVER_TAB_READY_JS, timeout_sec=90.0)
+        with open_skills_settings_read_page() as (client, page):
+            wait_for_state(client, page, DISCOVER_TAB_READY_JS, timeout_sec=90.0)
 
             submitted = client.evaluate(
                 page,
-                _search_and_install_js(search_query),
+                search_js(search_query),
                 timeout_sec=15.0,
             )
             assert isinstance(submitted, dict)
@@ -332,14 +218,14 @@ def test_discover_prebuilt_install_enables_catalog_without_agent_allowlist() -> 
             wait_for_state(
                 client,
                 page,
-                _results_ready_js(card_marker),
+                results_ready_js(card_marker),
                 timeout_sec=90.0,
                 page_url=f"{get_e2e_ui_url().rstrip('/')}/settings/skills",
             )
 
             clicked = client.evaluate(
                 page,
-                _click_prebuilt_install_js(card_marker),
+                click_install_js(card_marker),
                 timeout_sec=15.0,
             )
             assert isinstance(clicked, dict)
@@ -348,7 +234,7 @@ def test_discover_prebuilt_install_enables_catalog_without_agent_allowlist() -> 
             install_deadline = time.monotonic() + 90.0
             toast_state: dict[str, object] = {"ready": False}
             while time.monotonic() < install_deadline:
-                raw_toast = client.evaluate(page, _INSTALL_TOAST_READY_JS, timeout_sec=15.0)
+                raw_toast = client.evaluate(page, INSTALL_DONE_JS, timeout_sec=15.0)
                 toast_state = raw_toast if isinstance(raw_toast, dict) else {"ready": False}
                 if toast_state.get("ready") is True:
                     break
@@ -399,7 +285,7 @@ def test_discover_cn_mirror_select_save_via_ui() -> None:
     warm_ui_route("/settings/skills")
 
     try:
-        with _open_skills_settings_read_page() as (client, page):
+        with open_skills_settings_read_page() as (client, page):
             wait_for_state(client, page, _MIRROR_PANEL_READY_JS, timeout_sec=60.0)
             opened = client.evaluate(page, _OPEN_MIRROR_SELECT_JS, timeout_sec=15.0)
             assert isinstance(opened, dict) and opened.get("ok") is True, opened
@@ -430,7 +316,7 @@ def test_discover_custom_mirror_url_save_via_ui() -> None:
     expected_custom_stored = ""
 
     try:
-        with _open_skills_settings_read_page() as (client, page):
+        with open_skills_settings_read_page() as (client, page):
             wait_for_state(client, page, _MIRROR_PANEL_READY_JS, timeout_sec=60.0)
             opened = client.evaluate(page, _OPEN_MIRROR_SELECT_JS, timeout_sec=15.0)
             assert isinstance(opened, dict) and opened.get("ok") is True, opened
