@@ -178,9 +178,6 @@ def app() -> FastAPI:
     async def mock_get_deploy_identity() -> Optional[str]:
         return "test-user-id"
 
-    pass
-    pass
-
     general_agent_module = import_module("app.api.agents.general_agent")
     app.include_router(general_agent_module.router, prefix="/api/v1/agents", tags=["agents"])
 
@@ -218,11 +215,7 @@ def app() -> FastAPI:
     app.include_router(vault_module.router, prefix="/api/v1/files/vault", tags=["files-vault"])
 
     artifact_api_module = import_module("app.api.files.artifact_api")
-    app.include_router(
-        artifact_api_module.router,
-        prefix="/api/v1/files/artifacts",
-        tags=["files-artifacts"],
-    )
+    app.include_router(artifact_api_module.router, prefix="/api/v1/files/artifacts", tags=["files-artifacts"])
 
     goals_module = import_module("app.api.goals.router")
     app.include_router(goals_module.router, prefix="/api/v1", tags=["goals"])
