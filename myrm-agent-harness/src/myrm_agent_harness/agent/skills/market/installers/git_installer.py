@@ -6,6 +6,7 @@
 
 [INPUT]
 - core.security.path::safe_join_path (POS: real-path containment of the clone)
+- core.security.safe_git::HARDENED_GIT_ENV, GitHardeningError, hardened_git_argv_async (POS: the argv of the one command that writes the clone's work tree)
 - agent.skills.market.sanitizer::SKILL_MD_FILE, check_size_budget, is_blocked_file (POS: the same file filter and size limits the install step applies)
 - agent.skills.market.installers.skill_locator::find_skill_file, locate_skills, select_skill, require_single_skill, escapes_clone, parse_skill_md_metadata (POS: which skill of a clone a request names)
 
@@ -29,6 +30,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from myrm_agent_harness.core.security.path import safe_join_path
+from myrm_agent_harness.core.security.safe_git import HARDENED_GIT_ENV, GitHardeningError, hardened_git_argv_async
 
 from ..sanitizer import SKILL_MD_FILE, check_size_budget, is_blocked_file
 from .base import InstalledSkillFiles, SourceRevision
@@ -48,21 +50,21 @@ _EXCLUDED_DIR_NAMES = frozenset({"__pycache__", "node_modules"})
 _COMMIT_SHA = re.compile(r"[0-9a-fA-F]{40}")
 
 
-async def _git(args: tuple[str, ...], *, action: str, subject: str) -> str:
-    """Run one git command; ``action`` and ``subject`` word the error (``Git clone failed: ...``).
+async def _run_git(argv: Sequence[str], *, action: str, subject: str) -> str:
+    """Run one git command given as a full argv (``git`` first); ``action`` and ``subject`` word the error
+    (``Git clone failed: ...``).
 
-    ``GIT_TERMINAL_PROMPT=0`` makes a private or missing repository fail at once instead of waiting for a
-    password nobody can type.
+    ``HARDENED_GIT_ENV`` (``GIT_TERMINAL_PROMPT=0``) makes a private or missing repository fail at once instead of
+    waiting for a password nobody can type.
 
     Raises:
         ValueError: git failed or did not finish within ``GIT_CLONE_TIMEOUT`` seconds.
     """
     proc = await asyncio.create_subprocess_exec(
-        "git",
-        *args,
+        *argv,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        env={**os.environ, **HARDENED_GIT_ENV},
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=GIT_CLONE_TIMEOUT)
@@ -169,24 +171,34 @@ class GitInstaller:
 
     async def _git_clone(self, url: str, target: Path, *, ref: str | None = None) -> None:
         _reject_option_like(url)
-        cmd = ["clone", "--depth", "1", "--single-branch"]
+        argv = ["git", "clone", "--depth", "1", "--single-branch"]
         if ref:
-            cmd.extend(["--branch", ref])
-        cmd.extend(["--", url, str(target)])
-        await _git(tuple(cmd), action="clone", subject=url)
+            argv.extend(["--branch", ref])
+        argv.extend(["--", url, str(target)])
+        await _run_git(argv, action="clone", subject=url)
 
     async def _git_fetch_commit(self, url: str, target: Path, commit: str) -> str:
         """Fetch exactly ``commit`` (a full SHA, which ``clone --branch`` cannot take) into ``target``.
 
         Returns the checked-out commit, verified equal to the one asked for.
+
+        Raises:
+            ValueError: git failed, or refused to write into ``target`` (see ``GitHardeningError``).
         """
         _reject_option_like(url)
-        repo = ("-C", str(target))
-        await _git(("init", "--quiet", str(target)), action="init", subject=url)
-        await _git(
-            (*repo, "fetch", "--depth", "1", "--no-tags", "--quiet", "--", url, commit), action="fetch", subject=url
+        await _run_git(["git", "init", "--quiet", str(target)], action="init", subject=url)
+        await _run_git(
+            ["git", "-C", str(target), "fetch", "--depth", "1", "--no-tags", "--quiet", "--", url, commit],
+            action="fetch",
+            subject=url,
         )
-        await _git((*repo, "checkout", "--quiet", "--detach", "FETCH_HEAD"), action="checkout", subject=url)
+        # The checkout writes the work tree of a repository whose content is untrusted, so it takes the hardened argv
+        # that switches off every program git could pick up from configuration, as every tree-writing command does.
+        try:
+            checkout = await hardened_git_argv_async(("checkout", "--quiet", "--detach", "FETCH_HEAD"), repo_dir=target)
+        except GitHardeningError as error:
+            raise ValueError(f"Git checkout refused: {error}") from error
+        await _run_git(checkout, action="checkout", subject=url)
         head = await self._head_commit(target)
         if head != commit:
             raise ValueError(f"Git fetch returned commit {head}, not the requested {commit}")
@@ -196,7 +208,7 @@ class GitInstaller:
         """The commit ``repo`` is at; ``None`` when git cannot say, which never blocks an install."""
         try:
             head = (
-                (await _git(("-C", str(repo), "rev-parse", "HEAD"), action="rev-parse", subject=str(repo)))
+                (await _run_git(["git", "-C", str(repo), "rev-parse", "HEAD"], action="rev-parse", subject=str(repo)))
                 .strip()
                 .lower()
             )
