@@ -235,9 +235,10 @@ async def _load_artifact_content(
         raise FileNotFoundError("Artifact not found")
 
     latest = _latest_version(artifact)
-    vault_uri = latest.vault_uri
+    vault_uri = str(latest.vault_uri)
     object_id = vault_uri[len("vault://") :] if vault_uri.startswith("vault://") else vault_uri
-    object_path = ArtifactVault(await resolve_chat_workspace_root(artifact.chat_id)).get_object_path(object_id)
+    workspace_root = await resolve_chat_workspace_root(cast("str | None", artifact.chat_id))
+    object_path = ArtifactVault(str(workspace_root)).get_object_path(object_id)
     if not object_path.exists():
         raise FileNotFoundError("Artifact content not found on disk")
 
