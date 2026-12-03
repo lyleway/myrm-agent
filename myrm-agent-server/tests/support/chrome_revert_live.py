@@ -28,7 +28,7 @@ if str(_LIB) not in sys.path:
 from cdp_chat.mcp_ui import McpChatSession  # noqa: E402
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
-from tests.support.chrome_live_agent_chat import BASE_URL, LiveAgentChat, text_of, touch_progress  # noqa: E402
+from tests.support.chrome_live_agent_chat import LiveAgentChat, text_of  # noqa: E402
 from tests.support.chrome_revert_live_page import (  # noqa: E402
     CLICK_CONFIRM_JS,
     HOOK_RESYNC_JS,
@@ -115,8 +115,7 @@ class _LiveRevertRun:
         """Reloads the page and asks the changes endpoint as the undo button does: it must list the file once, by its first change."""
         scenario = self.scenario
         # The undo button resolves the turn by requestMessageId, which only a reloaded page restores from the stored row.
-        touch_progress("revert_live_reload")
-        await chat.navigate_to_chat(chat_id, BASE_URL, timeout_sec=120.0)
+        await self.live.reload_chat(chat, chat_id)
         await evaluate(chat, HOOK_RESYNC_JS, recv_timeout=10.0)
         hydrated = await poll_until_ready(chat, HYDRATE_JS, timeout_sec=60.0, what="hydrate with requestMessageId")
         assert hydrated.get("isRPrefix") is True, f"requestMessageId must be an r- prefixed request id after reload: {hydrated}"
