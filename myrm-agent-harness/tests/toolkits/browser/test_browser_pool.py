@@ -1,7 +1,7 @@
 """Unit tests for GlobalBrowserPool and PagePool"""
 
 import asyncio
-from typing import Any
+from typing import NoReturn
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -124,7 +124,7 @@ async def test_browser_launch_retry_on_timeout() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count <= 2:
@@ -152,7 +152,7 @@ async def test_browser_launch_retry_on_connection_error() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count <= 2:
@@ -180,7 +180,7 @@ async def test_browser_launch_retry_on_generic_exception() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count == 1:
@@ -205,7 +205,7 @@ async def test_browser_launch_all_attempts_fail() -> None:
     """Test browser launch fails after all retries exhausted."""
     pool = GlobalBrowserPool(max_browsers=1)
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> NoReturn:
         raise TimeoutError("Always fails")
 
     mock_playwright = AsyncMock()

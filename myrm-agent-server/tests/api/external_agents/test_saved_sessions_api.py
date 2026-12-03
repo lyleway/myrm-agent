@@ -25,6 +25,7 @@ from tests.support.session_import_kit import (
     parse_result,
     turn,
     unique,
+    user_configs_in_database,
     write_claude_session,
 )
 from tests.support.session_worktree_api import reason_of
@@ -67,6 +68,24 @@ class TestTheAgentsOfThisMachine:
         configure_agents(monkeypatch, [{"name": "claude", "command": "claude"}, {"name": "qwen", "command": "qwen"}])
 
         response = await client.get(f"{_BASE}/agents", headers=_LOCAL)
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "available": True,
+            "reason": None,
+            "agents": [
+                {"name": "claude", "backend": "claude", "needs_folder": False},
+                {"name": "qwen", "backend": "qwen", "needs_folder": True},
+            ],
+        }
+
+    async def test_the_agents_are_listed_before_any_model_provider_is_set_up(
+        self, client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        agents: dict[str, object] = {"agents": [{"name": "claude", "command": "claude"}, {"name": "qwen", "command": "qwen"}]}
+
+        async with user_configs_in_database(monkeypatch, {"externalAgents": agents}):
+            response = await client.get(f"{_BASE}/agents", headers=_LOCAL)
 
         assert response.status_code == 200
         assert response.json() == {
@@ -277,7 +296,7 @@ class TestEveryRefusalSaysWhy:
 
     @pytest.mark.parametrize("params", [{}, {"agent": ""}, {"agent": "claude", "limit": 0}, {"agent": "claude", "limit": 201}])
     async def test_a_request_the_routes_cannot_read_is_a_validation_error(
-        self, client: httpx.AsyncClient, claude: Path, params: dict[str, object]
+        self, client: httpx.AsyncClient, claude: Path, params: dict[str, str | int]
     ) -> None:
         response = await client.get(_BASE, params=params, headers=_LOCAL)
 
