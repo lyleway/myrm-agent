@@ -746,7 +746,7 @@ Write docs.
 
 
 class TestPluginPackagingIntegrityGuard:
-    """Tests for Roadmap Item 16: PluginPackagingIntegrityGuard."""
+    """Tests for PluginPackagingIntegrityGuard."""
 
     def test_packaging_integrity_guard_detects_missing_entrypoint_artifacts(self) -> None:
         """Covers PluginPackagingIntegrityGuard isolating servers with missing build artifacts."""

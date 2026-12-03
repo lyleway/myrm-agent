@@ -1,4 +1,4 @@
-"""E2E tests for proactive media filtering (Roadmap #17).
+"""E2E tests for proactive media filtering.
 
 Exercises the real agent-stream pipeline with multimodal input and
 verifies STATUS events reach the client.

@@ -15,7 +15,7 @@
   6. Prevention of FTS5 traversal penetration
 
 [POS]
-Unit tests for Roadmap Item #7 KnowledgeGovernanceWorkbenchExpiryArchiveRevival.
+Unit tests for KnowledgeGovernanceWorkbenchExpiryArchiveRevival.
 """
 
 from __future__ import annotations

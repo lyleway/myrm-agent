@@ -11,7 +11,7 @@
   and that draft/blocked pages and page frontmatter never reach an injected snippet.
 
 [POS]
-Unit test for KnowledgePackProactiveInjectionPerAgentTurn roadmap item.
+Unit test for KnowledgePackProactiveInjectionPerAgentTurn.
 """
 
 from __future__ import annotations
