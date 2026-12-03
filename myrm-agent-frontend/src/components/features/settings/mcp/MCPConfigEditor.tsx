@@ -16,6 +16,7 @@ import { PendingDescriptionChoice } from '@/hooks/settings/useMCPConfig';
 import type { MCPScanFinding } from '@/store/config/types';
 import JsonEditor from '../JsonEditor';
 import OptionSelect from '../OptionSelect';
+import { MCPArgsPreview } from './MCPArgsPreview';
 import { MCPDescriptionChoiceDialog } from './MCPDescriptionChoiceDialog';
 import { MCPHeadersSection } from './MCPHeadersSection';
 import { MCPOAuthSection } from './MCPOAuthSection';
@@ -162,42 +163,7 @@ export function MCPConfigEditor({
                   placeholder={`["-y", "mcp-server-example"]`}
                 />
                 {/* 参数预览 */}
-                {rawArgsInput.trim() && (
-                  <div className="p-2 bg-muted/50 rounded-lg border border-border">
-                    <p className="text-xs text-black/60 dark:text-white/60 mb-1">{t('mcpArgsPreview')}</p>
-                    <div className="text-xs font-mono text-black/80 dark:text-white/80">
-                      {(() => {
-                        try {
-                          const trimmedInput = rawArgsInput.trim();
-                          let previewArgs: string[] = [];
-
-                          if (trimmedInput.startsWith('[') && trimmedInput.endsWith(']')) {
-                            const parsedArgs = JSON.parse(trimmedInput);
-                            if (Array.isArray(parsedArgs)) {
-                              previewArgs = parsedArgs.map((arg) => String(arg)).filter((arg) => arg.trim() !== '');
-                            } else {
-                              return <span className="text-red-500">{t('mcpArgsErrorNotArray')}</span>;
-                            }
-                          } else {
-                            previewArgs = rawArgsInput.split('\n').filter((arg) => arg.trim() !== '');
-                          }
-
-                          return (
-                            <span className="text-green-600 dark:text-green-400">
-                              [{previewArgs.map((arg) => `"${arg}"`).join(', ')}]
-                            </span>
-                          );
-                        } catch (error) {
-                          return (
-                            <span className="text-red-500">
-                              {t('mcpArgsErrorParse')}: {error instanceof Error ? error.message : ''}
-                            </span>
-                          );
-                        }
-                      })()}
-                    </div>
-                  </div>
-                )}
+                <MCPArgsPreview rawArgsInput={rawArgsInput} />
               </div>
             </>
           )}
