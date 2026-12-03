@@ -13,10 +13,13 @@ to the agent workspace so code execution tools (bash, file_read) can access them
 Syncs files exceeding the inline context limit (100 KB) and every image: the model sees an attached image as a
 content block with no name, so the workspace path is the only handle it can pass to ``image_tool`` to edit it.
 A stored file an @ reference could not inline is synced whatever its size: the workspace path is the only way left to read it.
+The copy is written on a worker thread, so a large file does not hold up the event loop, and a file the workspace already
+holds with the same bytes is reused instead of copied again, so a file referenced in several turns keeps one path.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from collections.abc import Collection
@@ -31,7 +34,8 @@ logger = logging.getLogger(__name__)
 _SYNC_THRESHOLD_BYTES = 100 * 1024  # 100 KB — matches _MENTION_MAX_INLINE_BYTES
 _UPLOADED_DIR_NAME = "_uploaded"
 _MAX_SYNC_FILES = 20
-_MAX_SYNC_TOTAL_BYTES = 200 * 1024 * 1024  # 200 MB per chat session
+_MAX_SYNC_TOTAL_BYTES = 200 * 1024 * 1024  # 200 MB of new copies per call
+_COMPARE_CHUNK_BYTES = 1024 * 1024
 
 
 async def sync_uploaded_files_to_workspace(
@@ -42,7 +46,7 @@ async def sync_uploaded_files_to_workspace(
     """Copy uploaded files from StorageProvider to ``{workspace_dir}/_uploaded/``.
 
     Copies files whose size exceeds *_SYNC_THRESHOLD_BYTES*, every image and every file named in *always_sync_ids*,
-    whatever its size.
+    whatever its size. A file whose bytes the directory already holds is listed under that path and not copied again.
     Returns a list of ``(filename, workspace_relative_path)`` tuples for
     successfully synced files.
     """
@@ -80,28 +84,20 @@ async def sync_uploaded_files_to_workspace(
                 logger.warning("Could not read content for file %s", file_id)
                 continue
 
-            os.makedirs(uploaded_dir, exist_ok=True)
-
-            safe_name = _sanitize_filename(file_meta.filename)
-            dest_path = os.path.join(uploaded_dir, safe_name)
-
-            # Avoid overwriting existing files from other turns
-            if os.path.exists(dest_path):
-                stem = Path(safe_name).stem
-                suffix = Path(safe_name).suffix
-                counter = 1
-                while os.path.exists(dest_path):
-                    dest_path = os.path.join(uploaded_dir, f"{stem}_{counter}{suffix}")
-                    counter += 1
-                safe_name = os.path.basename(dest_path)
-
-            with open(dest_path, "wb") as f:
-                f.write(content)
-
-            rel_path = os.path.join(_UPLOADED_DIR_NAME, safe_name)
+            stored_name, written = await asyncio.to_thread(
+                _store_copy, uploaded_dir, _sanitize_filename(file_meta.filename), content
+            )
+            rel_path = os.path.join(_UPLOADED_DIR_NAME, stored_name)
             synced.append((file_meta.filename, rel_path))
-            total_bytes += file_meta.size
-            logger.info("Synced uploaded file %s → %s (%d bytes)", file_id, rel_path, file_meta.size)
+            if written:
+                total_bytes += file_meta.size
+            logger.info(
+                "Synced uploaded file %s → %s (%d bytes, %s)",
+                file_id,
+                rel_path,
+                file_meta.size,
+                "copied" if written else "already in the workspace",
+            )
 
         except Exception:
             logger.warning("Failed to sync uploaded file %s", file_id, exc_info=True)
@@ -120,6 +116,43 @@ def inject_uploaded_files_into_query(query: MultimodalQuery, synced_files: list[
     ]
     context = "\n".join(["<uploaded_files_in_workspace>", *file_lines, "</uploaded_files_in_workspace>"])
     return _append_text_to_query(query, context, separator="\n\n")
+
+
+def _store_copy(uploaded_dir: str, safe_name: str, content: bytes) -> tuple[str, bool]:
+    """Put *content* in *uploaded_dir* and return the name it sits under and whether bytes were written.
+
+    The name is *safe_name*, or ``stem_N`` when a different file holds it; a file that already holds exactly *content*
+    is reused, so the same upload keeps one path across turns. Exclusive creation means a name taken in the meantime
+    moves on to the next suffix instead of being overwritten.
+    """
+    os.makedirs(uploaded_dir, exist_ok=True)
+    stem, suffix = Path(safe_name).stem, Path(safe_name).suffix
+    name, counter = safe_name, 0
+    while True:
+        path = os.path.join(uploaded_dir, name)
+        try:
+            with open(path, "xb") as f:
+                f.write(content)
+            return name, True
+        except FileExistsError:
+            if _holds(path, content):
+                return name, False
+        counter += 1
+        name = f"{stem}_{counter}{suffix}"
+
+
+def _holds(path: str, content: bytes) -> bool:
+    """Whether the file at *path* holds exactly *content*, compared chunk by chunk so nothing is loaded twice."""
+    try:
+        if os.path.getsize(path) != len(content):
+            return False
+        with open(path, "rb") as f:
+            return all(
+                f.read(_COMPARE_CHUNK_BYTES) == content[start : start + _COMPARE_CHUNK_BYTES]
+                for start in range(0, len(content), _COMPARE_CHUNK_BYTES)
+            )
+    except OSError:
+        return False
 
 
 def _sanitize_filename(filename: str) -> str:

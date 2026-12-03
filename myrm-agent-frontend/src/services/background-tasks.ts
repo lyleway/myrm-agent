@@ -3,13 +3,7 @@ import { apiRequest } from '@/lib/api';
 export type BackgroundTaskKind = 'agent' | 'shell';
 
 export type BackgroundTaskStatus =
-  | 'running'
-  | 'completed'
-  | 'failed'
-  | 'blocked'
-  | 'timed_out'
-  | 'cancelled'
-  | 'orphaned';
+  'running' | 'completed' | 'failed' | 'blocked' | 'timed_out' | 'cancelled' | 'orphaned';
 
 export interface BackgroundPromptOption {
   id: string;
