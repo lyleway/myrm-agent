@@ -5,6 +5,7 @@
 - app.database.repositories.fork_lineage_repo::ForkLineageRepository (POS: 分支谱系：沿父链向上的祖先聊天)
 - platform::get_checkpointer (POS: LangGraph checkpointer instance)
 - app.services.chat.conversation_recall_index_service::ConversationRecallIndexService (POS: Conversation Recall 索引生命周期服务)
+- app.services.chat.conversation_fork_steps::load_tip_checkpoint, resolve_fork_title, resolve_fork_workspace, clone_messages, clone_checkpoint, record_fork_point_event (POS: fork 各步骤)
 
 [OUTPUT]
 - ConversationForkManager: Fork conversation + query fork info + multi-generational lineage trace
@@ -19,22 +20,25 @@ forking and fork relationship queries.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 from uuid import uuid4
 
-from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.base import ChannelVersions
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Chat, ConversationFork, Message
 from app.database.repositories.fork_lineage_repo import ForkLineageRepository
+from app.services.chat.conversation_fork_steps import (
+    clone_checkpoint,
+    clone_messages,
+    load_tip_checkpoint,
+    record_fork_point_event,
+    resolve_fork_title,
+    resolve_fork_workspace,
+)
 from app.services.chat.conversation_recall_index_service import (
     ConversationRecallIndexService,
 )
-
-if TYPE_CHECKING:
-    from langgraph.checkpoint.base import CheckpointTuple
 
 logger = logging.getLogger(__name__)
 
@@ -151,67 +155,25 @@ class ConversationForkManager:
 
         # 2. Attempt to get checkpoint (optional — fork works with or without it)
         checkpointer = get_checkpointer()
-        checkpoint_tuple: CheckpointTuple | None = None
-
-        if checkpointer and message_index == total_messages - 1:
-            parent_config: RunnableConfig = {"configurable": {"thread_id": parent_chat_id}}
-            try:
-                checkpoint_tuple = await checkpointer.aget_tuple(parent_config)
-                if checkpoint_tuple and not checkpoint_tuple.checkpoint:
-                    checkpoint_tuple = None
-            except Exception as e:
-                logger.warning("Checkpoint retrieval failed (non-fatal): %s", e)
-                checkpoint_tuple = None
+        checkpoint_tuple = await load_tip_checkpoint(
+            checkpointer,
+            parent_chat_id,
+            message_index=message_index,
+            total_messages=total_messages,
+        )
 
         # 3. Generate fork title and create new chat
         new_chat_id = str(uuid4())
         is_acceptance_mode = fork_mode == "acceptance_verifier"
 
-        if not new_title:
-            msg_stmt = (
-                select(Message)
-                .where(
-                    Message.chat_id == parent_chat_id,
-                    Message.is_active == True,  # noqa: E712
-                )
-                .order_by(Message.created_at)
-                .offset(message_index)
-                .limit(1)
-            )
-            msg_result = await db.execute(msg_stmt)
-            fork_message = msg_result.scalar_one_or_none()
-
-            if is_acceptance_mode:
-                base_title = parent_chat.title or "Task"
-                new_title = f"[Audit] Acceptance: {base_title}"
-            elif fork_message and fork_message.content:
-                snippet = fork_message.content[:40].strip()
-                new_title = f"Branch: {snippet}{'...' if len(fork_message.content) > 40 else ''}"
-            else:
-                new_title = f"Branch from: {parent_chat.title or 'Conversation'}"
-            new_title = new_title[:255]
-        else:
-            new_title = new_title.strip()[:255]
-
-        # Resolve workspace for fork: the parent's own folder, otherwise the SSOT project bind.
-        fork_workspace_dir: str | None
-        if parent_chat.workspace_dir:
-            fork_workspace_dir = parent_chat.workspace_dir
-        else:
-            from app.services.chat.chat_service import ChatService
-            from app.services.chat.effective_workspace import (
-                resolve_effective_chat_workspace,
-            )
-
-            parent_dto = await ChatService.get_chat_metadata(parent_chat_id)
-            fork_workspace_dir = (
-                await resolve_effective_chat_workspace(
-                    parent_dto,
-                    jit_fallback=False,
-                )
-                if parent_dto is not None
-                else None
-            )
+        new_title = await resolve_fork_title(
+            db,
+            parent_chat,
+            message_index=message_index,
+            new_title=new_title,
+            is_acceptance_mode=is_acceptance_mode,
+        )
+        fork_workspace_dir = await resolve_fork_workspace(parent_chat)
 
         new_chat = Chat(
             id=new_chat_id,
@@ -246,58 +208,12 @@ class ConversationForkManager:
         msgs_result = await db.execute(msgs_stmt)
         parent_messages = msgs_result.scalars().all()
 
-        id_mapping: dict[str, str] = {}
-        cloned_messages: list[Message] = []
-        for msg in parent_messages:
-            new_msg_id = str(uuid4())
-            id_mapping[msg.id] = new_msg_id
-            cloned_messages.append(
-                Message(
-                    id=new_msg_id,
-                    chat_id=new_chat_id,
-                    role=msg.role,
-                    content=msg.content,
-                    sent_at=msg.sent_at,
-                    sent_timezone=msg.sent_timezone,
-                    extra_data=msg.extra_data,
-                    created_at=msg.created_at,
-                    sibling_group_id=None,
-                    is_active=True,
-                )
-            )
-
-        if is_acceptance_mode:
-            from datetime import UTC, datetime, timedelta
-
-            now_utc = datetime.now(UTC)
-            # Ensure audit prompt timestamp is strictly after the cloned messages so it appears last in chronological ordering
-            audit_created_at = (
-                (cloned_messages[-1].created_at + timedelta(milliseconds=10))
-                if cloned_messages and cloned_messages[-1].created_at
-                else now_utc
-            )
-            scope_hint = f"\nSpecific Audit Scope: {acceptance_scope}" if acceptance_scope else ""
-            audit_instruction = (
-                "[INDEPENDENT ACCEPTANCE AUDIT INITIATED]\n"
-                "You are an adversarial Acceptance Verifier and Critic Agent. "
-                "Your objective is to strictly audit and verify the delivered artifacts and final outputs from the previous workflow.\n"
-                "- Strip confirmation bias: inspect workspace files, run automated test suites, verify data consistency, and validate boundary constraints.\n"
-                "- DO NOT accept self-asserted verbal claims. Require physical tool execution proofs (file reads, command runs, lint checks).\n"
-                f"- If any discrepancy, missing test, or hidden defect is found, report it with exact evidence.{scope_hint}"
-            )
-            audit_msg_id = str(uuid4())
-            cloned_messages.append(
-                Message(
-                    id=audit_msg_id,
-                    chat_id=new_chat_id,
-                    role="user",
-                    content=audit_instruction,
-                    sent_at=now_utc,
-                    sent_timezone="UTC",
-                    extra_data={"is_acceptance_audit_prompt": True},
-                    created_at=audit_created_at,
-                )
-            )
+        cloned_messages, id_mapping = clone_messages(
+            parent_messages,
+            new_chat_id,
+            is_acceptance_mode=is_acceptance_mode,
+            acceptance_scope=acceptance_scope,
+        )
 
         if cloned_messages:
             db.add_all(cloned_messages)
@@ -315,27 +231,13 @@ class ConversationForkManager:
         # 5. Clone checkpoint if available (best-effort)
         fork_checkpoint_id: str | None = None
         if checkpoint_tuple:
-            new_config: RunnableConfig = {"configurable": {"thread_id": new_chat_id}}
-            new_versions: ChannelVersions = {}
-            try:
-                await checkpointer.aput(
-                    new_config,
-                    checkpoint_tuple.checkpoint,
-                    checkpoint_tuple.metadata or {},
-                    new_versions,
-                )
-                raw_checkpoint_id = checkpoint_tuple.config.get("checkpoint_id")
-                if not raw_checkpoint_id:
-                    raw_checkpoint_id = getattr(checkpoint_tuple, "checkpoint_ns", None)
-                fork_checkpoint_id = str(raw_checkpoint_id) if raw_checkpoint_id is not None else None
-                logger.debug(
-                    "Forked checkpoint: %s -> %s (message_index=%d)",
-                    parent_chat_id,
-                    new_chat_id,
-                    message_index,
-                )
-            except Exception as e:
-                logger.warning("Checkpoint clone failed (non-fatal): %s", e)
+            fork_checkpoint_id = await clone_checkpoint(
+                checkpointer,
+                checkpoint_tuple,
+                parent_chat_id=parent_chat_id,
+                new_chat_id=new_chat_id,
+                message_index=message_index,
+            )
 
         fork_record = ConversationFork(
             child_chat_id=new_chat_id,
@@ -376,44 +278,13 @@ class ConversationForkManager:
                     exc,
                 )
 
-            # Record immutable fork_point event in EventLog
-            try:
-                import time
-                from pathlib import Path
-
-                from myrm_agent_harness.agent.event_log.backends.file_backend import FileEventLogBackend
-                from myrm_agent_harness.agent.event_log.types import EventPayload, StructuredEvent
-
-                from app.config.settings import get_settings
-
-                event_log_dir = Path(get_settings().database.event_log_dir)
-                if event_log_dir.exists():
-                    fork_event_data = {
-                        "parent_chat_id": parent_chat_id,
-                        "child_chat_id": new_chat_id,
-                        "fork_message_index": message_index,
-                        "fork_checkpoint_id": fork_checkpoint_id,
-                        "is_acceptance_mode": is_acceptance_mode,
-                    }
-                    backend = FileEventLogBackend(log_dir=event_log_dir, session_id=parent_chat_id)
-                    parent_events = await backend.get_events(parent_chat_id)
-                    next_seq = (parent_events[-1].sequence + 1) if parent_events else 1
-                    fork_event = StructuredEvent(
-                        sequence=next_seq,
-                        timestamp=time.time(),
-                        event_type="fork_point",
-                        session_id=parent_chat_id,
-                        data=EventPayload(**fork_event_data),
-                    )
-                    await backend.append([fork_event])
-                    logger.info(
-                        "Recorded immutable fork_point event in EventLog: parent=%s -> child=%s (index=%d)",
-                        parent_chat_id,
-                        new_chat_id,
-                        message_index,
-                    )
-            except Exception as ev_err:
-                logger.debug("Failed recording fork_point event: %s", ev_err)
+            await record_fork_point_event(
+                parent_chat_id=parent_chat_id,
+                new_chat_id=new_chat_id,
+                message_index=message_index,
+                fork_checkpoint_id=fork_checkpoint_id,
+                is_acceptance_mode=is_acceptance_mode,
+            )
 
             return ForkCreateResult(
                 success=True,
