@@ -1,14 +1,14 @@
-"""Waits for the live model turn of the revert flow to end and reports what the model did.
+"""Waits for a live model turn that changes files to end and reports what the model did.
 
 [INPUT]
 - tests.support.chrome_revert_live_page (POS: the page's account of the turn)
 
 [OUTPUT]
-- TurnEnd: the file tool calls the turn made and its reply
+- TurnEnd: the file tool calls the chat has made and the last reply
 - wait_turn_end(): returns when the turn is complete; fails at once when the model never starts or the stream stops short
 
 [POS]
-Used by tests/support/chrome_revert_live.py.
+Used by tests/support/chrome_revert_live.py and tests/support/chrome_rewind_files_live.py.
 """
 
 from __future__ import annotations
@@ -72,9 +72,12 @@ async def wait_turn_end(
     done_token: str,
     file_tool_calls: int,
     trace: Callable[[str, str], None],
+    calls_before: int = 0,
     timeout_sec: float = 180.0,
 ) -> TurnEnd:
-    """Waits until the turn has made ``file_tool_calls`` file tool calls and is over: the stored reply names ``done_token``, or the stream stopped."""
+    """Waits until the chat has made ``file_tool_calls`` file tool calls in all and the turn is over: the stored reply names ``done_token``,
+    or the stream stopped. ``calls_before`` is what the chat's earlier turns made; the turn itself must add a call within the first-call window.
+    """
     started = time.monotonic()
     deadline = started + timeout_sec
     no_call_since = started
@@ -87,7 +90,7 @@ async def wait_turn_end(
     while time.monotonic() < deadline:
         heartbeat_once()
         stored = _stored_turn(chat_id, api_url=api_url)
-        if stored.file_tool_calls:
+        if stored.file_tool_calls > calls_before:
             no_call_since = time.monotonic()
         elif time.monotonic() - no_call_since > _FIRST_CALL_SECONDS:
             raise AssertionError(
