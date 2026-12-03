@@ -1404,7 +1404,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `integration/test_ui_design_skill_real_e2e.py` | 集成 | 网络、`-m e2e`、真实模型（`BASIC_API_KEY`）：按产品方式（`TransportChatModel`、UI 设计专家模板提示加随包技能）为 12 条简报各写一页，确定性打分、无评审模型：整页完整、品牌简报给的字体与色彩被采用、页面自己写出键盘焦点样式、动画都有减少动效回退；各项下限低于已测得的结果，只拦整体失效，两份文字谁更好要靠 `support/ui_design_eval.py` 的完整对照 |
 | `core/skills/marketplace/test_recommended.py` | 单元 | 推荐货架的清单规则：随包清单合法且固定到提交；未固定、不在 GitHub、路径越界、只有一种语言的条目加载即失败；推荐项给出固定提交 git 安装的契约并随 `Accept-Language`；搜索从不列出它；任何第一方技能列表与模板都不绑定推荐项 |
 | `api/skills/test_discovery_recommended.py` | 集成 | 搜索框为空时发现页拿到的货架（真实清单、无网络）：每条清单项都是带许可证的固定提交第三方 git 技能，按调用方语言描述并报告安装状态；按名字可预览与安装；开放搜索从不返回推荐项 |
-| `integration/skills/test_recommended_skills_pinned_install.py` | 集成 | 网络、`-m e2e`：清单里每一项经真实市场管线在固定提交上预览（下发的文件不含 `exclude`、安全扫描干净）、安装（`origin.json` 记下仓库、目录、提交与排除项）并核对仓库在该提交上的 LICENSE 与清单声明一致；移动固定提交前必须先在新提交上通过 |
+| `integration/skills/test_recommended_skills_pinned_install.py` | 集成 | 网络、`-m e2e`：清单里每一项经真实市场管线在固定提交上预览（下发的文件不含 `exclude`、安全扫描干净）、安装（`origin.json` 记下仓库、目录、提交与排除项）并核对仓库在该提交上的 LICENSE 与清单声明一致；移动固定提交前必须先在新提交上通过；CI `recommended-skills-pins.yml` 每周与相关改动时运行它，固定提交失效会让该工作流变红 |
 | `e2e/test_skill_recommended_shelf_chrome_e2e.py` | 集成 | 真实 Chrome、`-m chrome_e2e`：发现页的推荐货架。打开技能设置的「发现」页即见货架，每张卡的名称、许可证与「第三方，非官方维护」标注都与接口一致、带安装按钮、卡片不溢出；搜索把货架换成结果，清空搜索框货架回来；（网络）在货架上点安装后技能装好，`origin.json` 记着清单固定的提交与仓库，测后卸载 |
 | `services/artifact_apps/test_store_transactions.py` | 单元 | 已装应用登记表的写入在生产 SQLite 事务策略下（WAL 文件库，别的请求在调用方读之后提交）仍然成功：`record_activity` / `set_grant` / `install_app` / `uninstall_app` 各一例，另有 24 个请求各用自己的会话同时先读后写（含授权与活动）全部落库；内存库共用一条连接，复现不了这类 `database is locked` |
 
