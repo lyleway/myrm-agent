@@ -1,10 +1,11 @@
-"""Chrome E2E: base model auth failure → configured fallback → WebUI toast + progress + reply."""
+"""Chrome E2E: unreachable base model endpoint → configured fallback → WebUI failover progress + reply."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import json
+import socket
 import sys
 import time
 from pathlib import Path
@@ -39,8 +40,10 @@ from tests.support.test_secrets import load_test_secrets
 
 E2E_PROMPT = "只回复 OK"
 TURN_WAIT_SEC = 300.0
-# Model-not-found is a failoverable harness error (auth is permanent/non-failoverable),
-# so corrupting the primary model id exercises the real auto-switch path.
+# A refused connection is a transport failure the harness always treats as failoverable, while auth errors are
+# permanent and every gateway words an unknown model its own way. A primary whose endpoint is a closed local
+# port therefore exercises the real auto-switch path whatever the gateway of the fallback says.
+_UNREACHABLE_PROVIDER_ID = "e2e-unreachable"
 
 _PIN_BASIC_PRIMARY_JS = """(async () => {
   const bridge = window.__MYRM_E2E_CHAT__;
@@ -86,21 +89,29 @@ _ASSISTANT_OK_JS = """(() => {
 })()"""
 
 
+def _enabled_models(config: dict[str, object], provider_id: str) -> list[object]:
+    providers = config.get("providers")
+    for provider in providers if isinstance(providers, list) else []:
+        if isinstance(provider, dict) and str(provider.get("id")) == provider_id:
+            models = provider.get("enabledModels")
+            return models if isinstance(models, list) else []
+    return []
+
+
+def _closed_local_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
 def _configure_failover_providers(api_url: str) -> dict[str, object]:
+    """Store a primary whose endpoint refuses connections and the real LITE model as its fallback."""
     secrets = load_test_secrets()
-    basic_model = secrets.basic_model
     lite_model = secrets.lite_model
-    assert basic_model and secrets.basic_api_key, "BASIC_* missing in .env.test"
     assert lite_model and secrets.lite_api_key, "LITE_* missing in .env.test"
 
-    basic_provider_id = infer_provider_id(basic_model)
     lite_provider_id = infer_provider_id(lite_model)
     lite_model_id = strip_provider_prefix(lite_model)
-
-    # Primary is corrupted with a nonexistent model id (failoverable MODEL_NOT_FOUND)
-    # instead of an invalid API key, which harness classifies as permanent auth error
-    # and intentionally does NOT auto-switch.
-    primary_model_id = NONEXISTENT_MODEL_ID
 
     current = fetch_config_value("providers", api_url=api_url)
     providers = current.get("providers")
@@ -108,10 +119,10 @@ def _configure_failover_providers(api_url: str) -> dict[str, object]:
 
     provider_list = upsert_provider(
         [p for p in provider_list if isinstance(p, dict)],
-        provider_id=basic_provider_id,
-        model_id=primary_model_id,
-        api_url=secrets.basic_base_url,
-        api_key=secrets.basic_api_key,
+        provider_id=_UNREACHABLE_PROVIDER_ID,
+        model_id=NONEXISTENT_MODEL_ID,
+        api_url=f"http://127.0.0.1:{_closed_local_port()}/v1",
+        api_key="e2e-unreachable-key",
     )
     provider_list = upsert_provider(
         provider_list,
@@ -119,13 +130,9 @@ def _configure_failover_providers(api_url: str) -> dict[str, object]:
         model_id=lite_model_id,
         api_url=secrets.lite_base_url,
         api_key=secrets.lite_api_key,
-        # BASIC_MODEL and LITE_MODEL share the same provider (openai-like) in the
-        # current .env.test SSOT; merge instead of replace so the corrupt primary
-        # stays in enabledModels while the real fallback model remains usable.
-        merge_models=True,
     )
 
-    base_primary = {"providerId": basic_provider_id, "model": primary_model_id}
+    base_primary = {"providerId": _UNREACHABLE_PROVIDER_ID, "model": NONEXISTENT_MODEL_ID}
     base_fallback = {"providerId": lite_provider_id, "model": lite_model_id}
     dmc = dict(current.get("defaultModelConfig") or {})
     dmc["baseModel"] = {
@@ -151,7 +158,7 @@ def _configure_failover_providers(api_url: str) -> dict[str, object]:
 
 
 def _base_url() -> str:
-    return get_e2e_ui_url().rstrip("/")
+    return str(get_e2e_ui_url()).rstrip("/")
 
 
 @pytest.mark.chrome_e2e(
@@ -167,7 +174,7 @@ def _base_url() -> str:
 async def test_chrome_ui_model_failover_primary_to_fallback(
     e2e_resource_ledger: E2EResourceLedger,
 ) -> None:
-    """Nonexistent primary model; WebUI chat must failover, show progress, and still reply OK."""
+    """Unreachable primary endpoint; WebUI chat must failover, show progress, and still reply OK."""
     api_url = get_e2e_api_url()
     if not wait_e2e_provider_ready(api_url=api_url, timeout_sec=120.0):
         pytest.fail(
@@ -176,42 +183,31 @@ async def test_chrome_ui_model_failover_primary_to_fallback(
 
     backup = fetch_config_value("providers", api_url=api_url)
     try:
-        # R2: the corrupt-primary seed must stay authoritative for the whole
+        # R2: the unreachable-primary seed must stay authoritative for the whole
         # flow. A parallel peer's preflight seed would otherwise overwrite it
         # mid-flow. A per-key mutex keeps the seed authoritative, with no re-seed race.
         with config_write_mutex("providers", wait_sec=900.0):
             merged = _configure_failover_providers(api_url)
-            merged_providers = merged.get("providers") if isinstance(merged.get("providers"), list) else []
-            merged_ol = next(
-                (p for p in merged_providers if isinstance(p, dict) and str(p.get("id")) == "openai-like"),
-                None,
-            )
             print(
-                "E2E_FAILOVER_MERGED: merged_ol_enabled=%s",
-                json.dumps((merged_ol or {}).get("enabledModels")),
+                f"E2E_FAILOVER_MERGED: provider={_UNREACHABLE_PROVIDER_ID} "
+                f"enabled={json.dumps(_enabled_models(merged, _UNREACHABLE_PROVIDER_ID))}"
             )
             if not wait_e2e_provider_ready(api_url=api_url, timeout_sec=30.0):
                 pytest.fail("Provider readiness failed after failover seed")
             seeded_state = fetch_config_value("providers", api_url=api_url)
-            seeded_dmc = seeded_state.get("defaultModelConfig") or {}
-            seeded_bm = seeded_dmc.get("baseModel") or {}
-            seeded_providers = seeded_state.get("providers") if isinstance(seeded_state.get("providers"), list) else []
-            seeded_openai_like = next(
-                (p for p in seeded_providers if isinstance(p, dict) and str(p.get("id")) == "openai-like"),
-                None,
+            seeded_primary = ((seeded_state.get("defaultModelConfig") or {}).get("baseModel") or {}).get("primary") or {}
+            seeded_enabled = _enabled_models(seeded_state, _UNREACHABLE_PROVIDER_ID)
+            primary_seeded = (
+                seeded_primary.get("providerId") == _UNREACHABLE_PROVIDER_ID
+                and str(seeded_primary.get("model")) == NONEXISTENT_MODEL_ID
+                and NONEXISTENT_MODEL_ID in seeded_enabled
             )
-            corrupt_visible = str(
-                (seeded_bm.get("primary") or {}).get("model")
-            ) == NONEXISTENT_MODEL_ID and NONEXISTENT_MODEL_ID in ((seeded_openai_like or {}).get("enabledModels") or [])
             print(
-                "E2E_FAILOVER_SEED_VERIFY: primary=%s/%s openai_like_enabled=%s visible=%s",
-                str((seeded_bm.get("primary") or {}).get("providerId")),
-                str((seeded_bm.get("primary") or {}).get("model")),
-                json.dumps((seeded_openai_like or {}).get("enabledModels")),
-                corrupt_visible,
+                f"E2E_FAILOVER_SEED_VERIFY: primary={seeded_primary.get('providerId')}/{seeded_primary.get('model')} "
+                f"enabled={json.dumps(seeded_enabled)} seeded={primary_seeded}"
             )
-            if not corrupt_visible:
-                pytest.fail("Failover corrupt seed was not authoritative after mutexed seed")
+            if not primary_seeded:
+                pytest.fail("Failover primary seed was not authoritative after mutexed seed")
 
             async def run_flow(chat: McpChatSession) -> None:
                 ui_base = _base_url()
