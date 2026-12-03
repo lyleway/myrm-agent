@@ -442,6 +442,7 @@ configs/subagents/
    - 排队中的子任务在占到槽位时先检查 cancel_flag 与请求取消令牌，已取消则以 `CANCELLED` 结束；运行中的在 `_run_single_attempt` 的 event loop 中检查 cancel_flag
    - 检测到 cancel_flag 后，触发 `SUBAGENT_CANCEL_START` 钩子
    - 抛出 `asyncio.CancelledError` 优雅退出
+   - 子智能体自己的流报告了取消（请求取消令牌被取消后，它的 run 在下一个节点边界发出 `CANCELLED` 事件并结束流，运行前就已取消的也一样）时，流结束后同样触发 `SUBAGENT_CANCEL_START` 并抛出 `asyncio.CancelledError`：被用户 Stop 打断的子智能体以 `CANCELLED` 结束（面板与 `GET /chats/{id}/subagents` 读到的是已取消，而不是已完成），它被打断前说的半截话不作为结果带回；它已用掉的 token 仍计入父智能体。在取消令牌被取消之前就已把答案说完的子智能体流里没有该事件，结果照常为 `COMPLETED`
 
 3. **资源清理**：
    - `_run_subagent_core` 使用 try-finally 块确保资源清理

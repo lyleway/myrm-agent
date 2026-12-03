@@ -11,12 +11,14 @@ from pathlib import Path
 from tests.support.tool_order_probe import (
     BASH_STEP_KEY,
     BATCH_SHELL_TAG,
+    DELEGATE_STEP_KEY,
     DELEGATION_REFUSAL_PHRASES,
     STEP_LOG_NAME,
     WRITE_STEP_KEY,
     Step,
     bash_tags_in,
     batch_prompt,
+    delegation_receipts_in,
     delegation_refusals_in,
     peak_concurrent_model_calls,
     ran_in_one_message,
@@ -260,3 +262,36 @@ def test_a_text_without_any_refusal_phrase_has_none() -> None:
 
 def test_every_refusal_phrase_is_found_in_a_text_that_holds_it() -> None:
     assert delegation_refusals_in(" | ".join(DELEGATION_REFUSAL_PHRASES)) == list(DELEGATION_REFUSAL_PHRASES)
+
+
+def test_each_stored_delegation_is_listed_in_call_order_with_what_it_came_back_with() -> None:
+    delegation = f"{DELEGATE_STEP_KEY}_tool"
+    messages: list[object] = [
+        {"role": "user", "content": "delegate"},
+        {
+            "role": "assistant",
+            "progressSteps": [
+                {"step_key": delegation, "items": [{"result": "CHORE-A done"}]},
+                {"step_key": f"{BASH_STEP_KEY}_tool", "items": [{"result": "Active child limit exceeded"}]},
+                {"step_key": delegation, "items": [{"result": "Active child limit exceeded"}]},
+            ],
+        },
+        {
+            "role": "assistant",
+            "metadata": {
+                "progressSteps": [
+                    {"step_key": delegation, "items": [{"result": "Safety interception: meaningless repeated delegation"}]}
+                ]
+            },
+        },
+    ]
+
+    assert delegation_receipts_in(messages) == [
+        "ok",
+        "Active child limit exceeded",
+        "Safety interception + meaningless repeated delegation",
+    ]
+
+
+def test_a_chat_without_delegations_has_no_receipts() -> None:
+    assert delegation_receipts_in([{"role": "assistant", "progressSteps": [{"step_key": f"{BASH_STEP_KEY}_tool"}]}]) == []

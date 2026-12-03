@@ -13,6 +13,7 @@
 - bash_tags_in(): the step tags among the bash steps a chat stored
 - step_keys_in(): the tool key of every step a chat stored, in the order they are listed
 - DELEGATION_REFUSAL_PHRASES / delegation_refusals_in(): what a refused, stopped or cut delegation says, and which of it a text contains
+- DELEGATE_STEP_KEY / delegation_receipts_in(): the tool key of a delegation, and what each delegation a chat stored came back with, in the order of the calls
 - BATCH_SYSTEM_PROMPT / batch_prompt() / WAITING_FILES / BATCH_SHELL_TAG / WRITE_STEP_KEY: the batch a Stop is pressed on (one shell step, then a write of each waiting file) and the words that ask for it
 - stored_stop_reason(): the reason the chat stored as the end of its latest assistant turn
 
@@ -32,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 
 BASH_STEP_KEY = "bash_code_execute_tool"
+DELEGATE_STEP_KEY = "delegate_task_tool"
 TAGS = ("ALPHA", "BRAVO", "CHARLIE", "DELTA")
 STEP_LOG_NAME = "order_e2e.log"
 LEDGER_NAME = "usage_ledger.jsonl"
@@ -207,6 +209,15 @@ def step_keys_in(messages: Iterable[object]) -> list[str]:
 def delegation_refusals_in(text: str) -> list[str]:
     """The phrases of ``DELEGATION_REFUSAL_PHRASES`` that ``text`` (the stored messages of a turn, say) contains."""
     return [phrase for phrase in DELEGATION_REFUSAL_PHRASES if phrase in text]
+
+
+def delegation_receipts_in(messages: Iterable[object]) -> list[str]:
+    """What each stored delegation step came back with, in the order of the calls: its refusal phrases joined by ``+``, or ``ok``."""
+    return [
+        " + ".join(delegation_refusals_in(json.dumps(step, ensure_ascii=False))) or "ok"
+        for step in _progress_steps(messages)
+        if _step_key(step).startswith(DELEGATE_STEP_KEY)
+    ]
 
 
 def bash_tags_in(messages: Iterable[object]) -> list[str]:

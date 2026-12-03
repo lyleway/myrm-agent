@@ -10,8 +10,9 @@
 [OUTPUT]
 - The stop node fails when more than five workers were announced with the slots full or one more after the Stop, when a shell step started
   after the Stop, when the turn is still streaming after the Stop, when a process of the turn is alive once it has ended, when the chat
-  does not store the turn as stopped by the user, or when the server's list of the chat's subagents (what the page's dashboard reads)
-  still has one running once the Stop has settled.
+  does not store the turn as stopped by the user, when anything was appended to the chat after the stopped turn (a settlement notice of
+  a stopped worker), or when the server's list of the chat's subagents (what the page's dashboard reads) is not eight cancelled ones
+  once the Stop has settled: a worker the Stop interrupted must not read as finished.
 - The drain node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
   than eight workers were announced or eight shell steps finished by its end, when a delegation was refused, stopped or cut, or when the
   server's list of the chat's subagents is not eight completed ones.
@@ -61,6 +62,7 @@ from tests.support.real_model_workspace_turns import (
 )
 from tests.support.tool_order_probe import (
     STEP_LOG_NAME,
+    delegation_receipts_in,
     delegation_refusals_in,
     read_steps,
     started_tags,
@@ -149,6 +151,10 @@ class Outcome:
     alive: list[int]
     stop_reason: str | None
     refusals: list[str]
+    # What each stored delegation came back with, in the order of the calls: shows which were turned away and which were blocked.
+    receipts: list[str]
+    # The roles of the stored messages after the turn's last answer: a settlement notice of a stopped worker would be one.
+    appended_after_the_turn: list[str]
     # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
     subagent_statuses: dict[str, int]
     event_types: dict[str, int]
@@ -242,6 +248,7 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
         if turn.failures:
             raise turn.failures[0]
         messages = client.get(f"/api/v1/chats/{turn.chat_id}/messages").json()["data"]["messages"]
+        last_answer = max((index for index, message in enumerate(messages) if message.get("role") == "assistant"), default=-1)
         return Outcome(
             chores=chores,
             delegations=delegations,
@@ -255,6 +262,8 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             alive=processes_with_marker(str(turn.script)),
             stop_reason=stored_stop_reason(messages),
             refusals=delegation_refusals_in(json.dumps(messages, ensure_ascii=False)),
+            receipts=delegation_receipts_in(messages),
+            appended_after_the_turn=[str(message.get("role")) for message in messages[last_answer + 1 :]],
             subagent_statuses=_subagent_statuses(client, turn.chat_id),
             event_types=dict(Counter(str(event.get("type")) for event in turn.events)),
             events=turn.events,
@@ -291,7 +300,10 @@ def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait
     assert outcome.ended, f"the turn was still streaming {_STOP_DEADLINE_SECONDS}s after Stop"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
     assert outcome.stop_reason == "user_cancelled", f"stored stop reason: {outcome.stop_reason}"
-    assert outcome.subagent_statuses.get("running", 0) == 0, f"the server still lists subagents as running: {outcome}"
+    assert outcome.appended_after_the_turn == [], (
+        f"the chat got {outcome.appended_after_the_turn} after the stopped turn: {outcome}"
+    )
+    assert set(outcome.subagent_statuses) == {"cancelled"}, f"the server's list of subagents after Stop: {outcome}"
 
 
 def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client: TestClient) -> None:

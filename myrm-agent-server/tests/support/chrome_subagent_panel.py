@@ -1,6 +1,6 @@
 """@input: tests.support.chrome_mcp_e2e (ChromeMcpClient, McpPage), tests.support.e2e_runtime_guard (heartbeat_once)
-@output: PanelNode, PanelReading, read_panel, poll_panel, wait_for_panel
-@pos: [T] what the chat page's subagent panel shows, read from the page: the nodes of the store behind the dashboard and whether the dashboard's trigger button still spins.
+@output: PanelNode, PanelReading, PanelUpdates, read_panel, read_updates, poll_panel, wait_for_panel
+@pos: [T] what the chat page's subagent panel shows, read from the page: the nodes of the store behind the dashboard, whether the dashboard's trigger button still spins, and the ``subagents_updated`` events the page's global event channel handed it.
 """
 
 from __future__ import annotations
@@ -31,6 +31,19 @@ _READ_PANEL_JS = """(() => {
     triggerShown: Boolean(trigger),
     triggerSpins: Boolean(trigger && trigger.querySelector('.animate-spin')),
   };
+})()"""
+
+# The dashboard learns of a subagent's end from the window event the global event channel relays; the recorder keeps each one with the
+# statuses of the tree it carries (null: no tree, a signal to refetch), so a panel that stays behind shows whether the page was told.
+_RECORD_UPDATES_JS = """(() => {
+  if (!window.__panelUpdates) {
+    window.__panelUpdates = [];
+    window.addEventListener('subagents_updated', (event) => {
+      const tree = event.detail && Array.isArray(event.detail.tree) ? event.detail.tree : null;
+      window.__panelUpdates.push(tree ? tree.map((node) => String(node.status)) : null);
+    });
+  }
+  return window.__panelUpdates;
 })()"""
 
 
@@ -75,9 +88,36 @@ class PanelReading:
         return f"ready={self.ready} nodes={len(self.nodes)} announced={self.announced} {self.statuses} spins={self.trigger_spins}"
 
 
+@dataclass(frozen=True)
+class PanelUpdates:
+    """The ``subagents_updated`` events the page received since its recorder was installed, each as the statuses of its tree."""
+
+    trees: tuple[tuple[str, ...] | None, ...]
+
+    @property
+    def count(self) -> int:
+        return len(self.trees)
+
+    @property
+    def brief(self) -> str:
+        last = next((tree for tree in reversed(self.trees) if tree is not None), None)
+        return f"{self.count} events, last tree {dict(Counter(last)) if last is not None else None}"
+
+
 def _node(raw: object) -> PanelNode:
     assert isinstance(raw, dict), raw
     return PanelNode(task_id=str(raw.get("id")), status=str(raw.get("status")), announced=raw.get("started") is True)
+
+
+def read_updates(client: ChromeMcpClient, page: McpPage) -> PanelUpdates:
+    """Install the page's recorder of ``subagents_updated`` events when it is not there yet, and read what it holds."""
+    raw = client.evaluate(page, _RECORD_UPDATES_JS, timeout_sec=15.0)
+    assert isinstance(raw, list), raw
+    trees: list[tuple[str, ...] | None] = []
+    for entry in raw:
+        assert entry is None or isinstance(entry, list), raw
+        trees.append(None if entry is None else tuple(str(status) for status in entry))
+    return PanelUpdates(trees=tuple(trees))
 
 
 def read_panel(client: ChromeMcpClient, page: McpPage) -> PanelReading:
