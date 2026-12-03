@@ -7,6 +7,7 @@
 - core.security.redact::redact_closed_text, redact_for_llm, redact_sensitive_text (POS: Public facade of the redaction domain)
 
 [OUTPUT]
+- ToolErrorCategory: 工具失败的规范类别（步骤红框与警告的文案、归因方都按它判定）
 - ToolError: Agent 工具执行错误（诊断信息 + error_category property + format_for_llm 协议）
 - format_error_message(): 格式化异常信息
 - log_and_format_error(): 记录日志并格式化异常信息
@@ -90,6 +91,9 @@ class ToolErrorCategory(str, enum.Enum):  # noqa: UP042
 
     # --- The credential or configuration a tool runs on is what failed: only its owner can fix it ---
     CONFIG_OR_AUTH = "config_or_auth"
+
+    # --- The run's own call budget was spent: the call was refused before it ran and nothing is broken ---
+    TOOL_CALL_LIMIT = "tool_call_limit"
 
 
 class ToolError(Exception):

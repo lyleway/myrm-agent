@@ -4218,6 +4218,7 @@
       "policy_denied": "策略拦截",
       "user_declined": "用户已拒绝",
       "approval_timeout": "审批超时",
+      "tool_call_limit": "已达调用上限",
       "config_or_auth": "密钥或配置有误"
     },
     "categoryStageLabels": {

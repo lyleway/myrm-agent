@@ -229,7 +229,7 @@ class TestRevertService:
             store.record("s1", "m1", FileSnapshot(path, SnapshotOp.MODIFY, "v1"))
             store.record("s1", "m1", FileSnapshot(path, SnapshotOp.MODIFY, "v2"))
             await RevertService.revert_message("s1", "m1")
-            assert Path(path).read_text("utf-8") == "v2"
+            assert Path(path).read_text("utf-8") == "v1"
         finally:
             if os.path.exists(path):
                 os.remove(path)

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getDisplayStatus, getStatusLabelKey } from '../utils';
 
 describe('getDisplayStatus', () => {
-  it.each(['user_declined', 'approval_timeout'])('shows a refused call (%s) as a warning', (error_category) => {
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('shows a refused call (%s) as a warning', (error_category) => {
     expect(getDisplayStatus({ status: 'error', error_category })).toBe('warning');
   });
 
@@ -22,7 +22,7 @@ describe('getDisplayStatus', () => {
 });
 
 describe('getStatusLabelKey', () => {
-  it.each(['user_declined', 'approval_timeout'])('names a refused call (%s) by what happened', (error_category) => {
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('names a refused call (%s) by what happened', (error_category) => {
     expect(getStatusLabelKey({ status: 'error', error_category })).toBe(`errorCategories.${error_category}`);
   });
 

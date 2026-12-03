@@ -116,6 +116,20 @@ async def test_the_call_that_goes_over_the_tool_call_cap_reports_the_limit() -> 
     assert _limits(events) == ["max_tool_calls"]
 
 
+async def test_the_call_the_tool_call_cap_refused_is_a_spent_budget_not_a_broken_tool() -> None:
+    """The refused call's step names the category and no fault side; the limit event stays the pipeline's."""
+    script = [_call(1, "step", n=1), _call(2, "step", n=2), _call(3, "step", n=3), AIMessage(content="done")]
+
+    events = await _events(script, EngineParams(max_tool_calls=2))
+
+    (refused,) = _error_steps(events)
+    assert refused["error_category"] == "tool_call_limit"
+    assert refused["fault_side"] == "unknown"
+    (limit,) = [event["data"] for event in events if event["type"] == AgentEventType.ENGINE_LIMIT_REACHED.value]
+    assert isinstance(limit, dict)
+    assert limit["fault_side"] == "harness_pipeline"
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -130,4 +144,6 @@ async def test_a_tool_that_quotes_a_limit_sentence_in_its_first_failure_reports_
     events = await _events(script, EngineParams())
 
     assert _limits(events) == []
-    assert len(_error_steps(events)) == 1
+    (failed,) = _error_steps(events)
+    assert "error_category" not in failed
+    assert failed["fault_side"] == "harness_tool"

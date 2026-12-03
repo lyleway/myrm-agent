@@ -104,7 +104,7 @@ describe('EvidenceStageHUD Component', () => {
     expect(screen.getByText('evidenceStageHUD.drawer.empty')).toBeInTheDocument();
   });
 
-  it('reads a declined call as a warning stage, and a policy denial as an error stage', () => {
+  it('reads a declined call or a spent call budget as a warning stage, and a policy denial as an error stage', () => {
     const refused = (error_category: string): ProgressItem[] => [
       {
         step_key: 'tool_bash_error',
@@ -119,6 +119,11 @@ describe('EvidenceStageHUD Component', () => {
     expect(screen.getByTestId('evidence-stage-executing').className).toContain('amber');
     expect(screen.getByTestId('evidence-stage-executing').className).not.toContain('rose');
     declined.unmount();
+
+    const overBudget = render(<EvidenceStageHUD steps={refused('tool_call_limit')} loading={false} />);
+    expect(screen.getByTestId('evidence-stage-executing').className).toContain('amber');
+    expect(screen.getByTestId('evidence-stage-executing').className).not.toContain('rose');
+    overBudget.unmount();
 
     render(<EvidenceStageHUD steps={refused('policy_denied')} loading={false} />);
     expect(screen.getByTestId('evidence-stage-executing').className).toContain('rose');
