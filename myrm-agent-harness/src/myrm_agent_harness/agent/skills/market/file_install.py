@@ -9,6 +9,7 @@
 - backends.skills.versioning::validate_version_guard (POS: Downgrade guard)
 - utils.text_sanitizer::encodable_text (POS: repairs a text that only has to become UTF-8 encodable, replacing each lone surrogate with ``U+FFFD``)
 - .helpers::read_origin, write_origin, scan_all_text_files (POS: Provenance file and in-memory scan)
+- .installers.base::SourceRevision (POS: Where the files came from, recorded in the provenance file)
 - .transaction::SkillInstallTransaction, build_skill_receipt, write_receipt_file (POS: Atomic promotion and receipts)
 
 [OUTPUT]
@@ -48,6 +49,7 @@ from myrm_agent_harness.backends.skills.versioning import SkillDowngradeBlockedE
 from myrm_agent_harness.utils.text_sanitizer import encodable_text
 
 from .helpers import read_origin, scan_all_text_files, write_origin
+from .installers.base import SourceRevision
 from .transaction import SkillInstallTransaction, build_skill_receipt, write_receipt_file
 
 logger = logging.getLogger(__name__)
@@ -123,13 +125,14 @@ async def install_skill_files(
     source: str = "",
     allow_downgrade: bool = False,
     progress_callback: Callable[[str, str, str], None] | None = None,
+    revision: SourceRevision | None = None,
 ) -> SkillInstallResult:
     """Install an in-memory skill file tree through the quarantine pipeline.
 
     Single install entry for every source that already holds the files
     (market downloads, LobeHub templates, Agent Plugin skills, business-layer
-    imports). ``skill_id`` is a provenance label written to the origin file;
-    the canonical local skill id is derived from the install path.
+    imports). ``skill_id`` and ``revision`` (git: repository, commit, directory) are provenance written
+    to the origin file; the canonical local skill id is derived from the install path.
 
     Rejection pipeline (each returns a failed SkillInstallResult, never
     raises): invalid directory name → package name beyond the portable
@@ -238,9 +241,7 @@ async def install_skill_files(
         current_version = ""
         if "SKILL.md" in files:
             try:
-                from myrm_agent_harness.backends.skills._utils import (
-                    parse_skill_frontmatter,
-                )
+                from myrm_agent_harness.backends.skills._utils import parse_skill_frontmatter
 
                 fm = parse_skill_frontmatter(files["SKILL.md"].decode("utf-8", errors="replace"), name)
                 incoming_version = fm.version or ""
@@ -254,9 +255,7 @@ async def install_skill_files(
                 cur_skill_md = target_dir / "SKILL.md"
                 if cur_skill_md.exists():
                     try:
-                        from myrm_agent_harness.backends.skills._utils import (
-                            parse_skill_frontmatter,
-                        )
+                        from myrm_agent_harness.backends.skills._utils import parse_skill_frontmatter
 
                         cur_fm = parse_skill_frontmatter(cur_skill_md.read_text(encoding="utf-8"), name)
                         current_version = cur_fm.version or ""
@@ -342,6 +341,7 @@ async def install_skill_files(
                 skill_id=skill_id,
                 version=incoming_version,
                 declared_mcp_servers=declared_mcp_servers or None,
+                revision=revision,
             )
 
             canonical_id = local_skill_id_from_path(target_dir)

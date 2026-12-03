@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
+from myrm_agent_harness.agent.skills.market.installers.base import InstalledSkillFiles, SourceRevision
 from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService
 from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
 
@@ -210,14 +211,13 @@ def _async_return(value):
     return AsyncMock(return_value=value)
 
 
-def _downloaded():
-    """Build a stand-in for the installer download result."""
-    from types import SimpleNamespace
-
-    return SimpleNamespace(
+def _downloaded(revision: SourceRevision | None = None) -> InstalledSkillFiles:
+    """Build the installer download result."""
+    return InstalledSkillFiles(
         name="Alpha",
         description="from archive",
         files={"SKILL.md": b"# alpha"},
+        revision=revision,
     )
 
 
@@ -320,6 +320,89 @@ async def test_install_routes_download_through_quarantine(service: BaseSkillMark
 
     assert result == "quarantined"
     assert quarantine.await_count == 1
+
+
+_PINNED = "0123456789abcdef0123456789abcdef01234567"
+
+
+@pytest.mark.asyncio
+async def test_install_downloads_at_the_pinned_ref_and_keeps_the_revision(service: BaseSkillMarketService) -> None:
+    detail = SkillSearchResult(
+        id="repo:alpha",
+        name="Alpha",
+        description="d",
+        source="repo",
+        author="a",
+        install_url="https://example.invalid/o/r.git",
+        install_method="git",
+        subdirectory="skills/alpha",
+        ref=_PINNED,
+    )
+    revision = SourceRevision("https://example.invalid/o/r.git", _PINNED, _PINNED, "skills/alpha")
+    download = _async_return(_downloaded(revision))
+
+    with (
+        patch.object(BaseSkillMarketService, "get_detail", return_value=detail),
+        patch.object(type(service._git_installer), "download", new=download),
+        patch.object(BaseSkillMarketService, "install_files", new=_async_return("quarantined")) as quarantine,
+    ):
+        await service.install("repo:alpha", "repo")
+
+    download.assert_awaited_once_with("https://example.invalid/o/r.git", "skills/alpha", ref=_PINNED)
+    assert quarantine.await_args.kwargs["revision"] == revision
+
+
+@pytest.mark.asyncio
+async def test_preview_downloads_at_the_pinned_ref(service: BaseSkillMarketService) -> None:
+    detail = SkillSearchResult(
+        id="repo:alpha",
+        name="Alpha",
+        description="d",
+        source="repo",
+        author="a",
+        install_url="https://example.invalid/o/r.git",
+        install_method="git",
+        ref=_PINNED,
+    )
+    download = _async_return(_downloaded())
+
+    with (
+        patch.object(BaseSkillMarketService, "get_detail", return_value=detail),
+        patch.object(type(service._git_installer), "download", new=download),
+    ):
+        await service.preview("repo:alpha", "repo")
+
+    download.assert_awaited_once_with("https://example.invalid/o/r.git", None, ref=_PINNED)
+
+
+@pytest.mark.asyncio
+async def test_install_from_url_records_the_skill_the_link_resolved_to(service: BaseSkillMarketService) -> None:
+    revision = SourceRevision("https://github.com/o/r.git", _PINNED, "main", "skills/alpha")
+    download = _async_return(_downloaded(revision))
+
+    with (
+        patch.object(type(service._git_installer), "download", new=download),
+        patch.object(BaseSkillMarketService, "install_files", new=_async_return("quarantined")) as quarantine,
+    ):
+        await service.install_from_url("https://github.com/o/r/tree/main/skills")
+
+    download.assert_awaited_once_with("https://github.com/o/r.git", subdirectory="skills", ref="main")
+    assert quarantine.await_args.args[0] == "o/r/skills/alpha"
+    assert quarantine.await_args.kwargs["source"] == "github"
+    assert quarantine.await_args.kwargs["revision"] == revision
+
+
+@pytest.mark.asyncio
+async def test_install_from_url_of_a_whole_repository_records_the_repository(service: BaseSkillMarketService) -> None:
+    revision = SourceRevision("https://github.com/o/r.git", _PINNED, None, "")
+
+    with (
+        patch.object(type(service._git_installer), "download", new=_async_return(_downloaded(revision))),
+        patch.object(BaseSkillMarketService, "install_files", new=_async_return("quarantined")) as quarantine,
+    ):
+        await service.install_from_url("o/r")
+
+    assert quarantine.await_args.args[0] == "o/r"
 
 
 @pytest.mark.asyncio

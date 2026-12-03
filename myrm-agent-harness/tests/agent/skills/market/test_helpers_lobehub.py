@@ -32,6 +32,7 @@ from myrm_agent_harness.agent.skills.market.helpers import (
     scan_all_text_files,
     write_origin,
 )
+from myrm_agent_harness.agent.skills.market.installers.base import SourceRevision
 from myrm_agent_harness.agent.skills.market.sources.lobehub import LobeHubSource
 from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
 
@@ -178,6 +179,49 @@ class TestOrigin:
         origin = read_origin(tmp_path)
         assert origin["parent_plugin"] == "suite"
         assert origin["declared_mcp_servers"] == ["fs"]
+
+    def test_a_revision_records_where_the_files_came_from(self, tmp_path: Path) -> None:
+        revision = SourceRevision("https://github.com/acme/tools.git", "a" * 40, "main", "skills/pdf")
+
+        write_origin(tmp_path, source="github", skill_id="acme/tools/skills/pdf", revision=revision)
+
+        origin = read_origin(tmp_path)
+        assert origin["repository"] == "https://github.com/acme/tools.git"
+        assert origin["commit_sha"] == "a" * 40
+        assert origin["ref"] == "main"
+        assert origin["subdirectory"] == "skills/pdf"
+
+    def test_a_revision_without_a_commit_or_ref_leaves_them_out(self, tmp_path: Path) -> None:
+        write_origin(
+            tmp_path, source="github", skill_id="a", revision=SourceRevision("https://x/r.git", None, None, "")
+        )
+
+        origin = read_origin(tmp_path)
+
+        assert origin["repository"] == "https://x/r.git"
+        assert origin["subdirectory"] == ""
+        assert "commit_sha" not in origin
+        assert "ref" not in origin
+
+    def test_no_revision_adds_no_repository_fields(self, tmp_path: Path) -> None:
+        write_origin(tmp_path, source="github", skill_id="a")
+
+        assert {"repository", "commit_sha", "ref", "subdirectory"}.isdisjoint(read_origin(tmp_path))
+
+    @pytest.mark.parametrize(
+        ("url", "stored"),
+        [
+            ("https://user:secret@github.com/acme/tools.git", "https://github.com/acme/tools.git"),
+            ("https://ghp_token@github.com/acme/tools.git", "https://github.com/acme/tools.git"),
+            ("file:///srv/repos/tools", "file:///srv/repos/tools"),
+        ],
+    )
+    def test_credentials_in_the_repository_url_are_not_stored(self, tmp_path: Path, url: str, stored: str) -> None:
+        write_origin(tmp_path, source="github", skill_id="a", revision=SourceRevision(url, None, None, ""))
+
+        assert read_origin(tmp_path)["repository"] == stored
+        assert "secret" not in (tmp_path / ORIGIN_FILENAME).read_text(encoding="utf-8")
+        assert "ghp_token" not in (tmp_path / ORIGIN_FILENAME).read_text(encoding="utf-8")
 
     def test_missing_origin_returns_empty(self, tmp_path: Path) -> None:
         assert read_origin(tmp_path) == {}

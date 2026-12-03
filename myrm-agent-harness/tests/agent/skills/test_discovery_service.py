@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from myrm_agent_harness.agent.skills.market.installers.base import InstalledSkillFiles
 from myrm_agent_harness.agent.skills.market.service import (
     BaseSkillMarketService,
     EnrichedSearchResult,
@@ -493,9 +494,7 @@ class TestInstallGitFlow:
 
         svc.get_detail = mock_detail
 
-        skill_files = MagicMock()
-        skill_files.name = "git-skill"
-        skill_files.files = {"README.md": b"# Test"}
+        skill_files = InstalledSkillFiles(name="git-skill", description="", files={"README.md": b"# Test"})
 
         svc._git_installer.download = AsyncMock(return_value=skill_files)
 
@@ -537,9 +536,7 @@ class TestInstallGitFlow:
 
         svc.get_detail = mock_detail
 
-        skill_files = MagicMock()
-        skill_files.name = "zip-skill"
-        skill_files.files = {"main.py": b"print('hi')"}
+        skill_files = InstalledSkillFiles(name="zip-skill", description="", files={"main.py": b"print('hi')"})
 
         svc._zip_installer.download = AsyncMock(return_value=skill_files)
 
@@ -686,9 +683,7 @@ class TestInstallFromUrl:
         svc = BaseSkillMarketService()
         ref = GitHubRef(owner="test", repo="skill-repo")
 
-        skill_files = MagicMock()
-        skill_files.name = "url-skill"
-        skill_files.files = {"main.py": b"print('hi')"}
+        skill_files = InstalledSkillFiles(name="url-skill", description="", files={"main.py": b"print('hi')"})
 
         with patch(
             "myrm_agent_harness.agent.skills.market.sources.github.parse_github_url",
@@ -737,9 +732,7 @@ class TestInstallFromUrl:
         def on_progress(sid: str, stage: str, msg: str) -> None:
             progress_log.append(stage)
 
-        skill_files = MagicMock()
-        skill_files.name = "url-skill"
-        skill_files.files = {"main.py": b"code"}
+        skill_files = InstalledSkillFiles(name="url-skill", description="", files={"main.py": b"code"})
 
         with patch(
             "myrm_agent_harness.agent.skills.market.sources.github.parse_github_url",

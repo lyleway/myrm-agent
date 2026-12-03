@@ -36,6 +36,8 @@ class SkillSearchResult:
     tags: list[str] = field(default_factory=list)
     readme_url: str | None = None
     subdirectory: str | None = None
+    ref: str | None = None
+    """Git branch, tag or full commit SHA to download; ``None`` follows the repository's default branch."""
     package_type: Literal["skill", "agent_plugin"] = "skill"
     keywords: list[str] = field(default_factory=list)
     declared_mcp_servers: list[str] = field(default_factory=list)

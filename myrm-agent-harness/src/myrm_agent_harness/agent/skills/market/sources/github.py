@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 
 import httpx
 
+from myrm_agent_harness.agent.skills.market.skill_paths import skill_directories
 from myrm_agent_harness.agent.skills.market.taps import TapSubscription
 from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
 from myrm_agent_harness.infra.tls_compat import create_httpx_client
@@ -37,6 +38,8 @@ logger = logging.getLogger(__name__)
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_SEARCH_TIMEOUT = 15.0
 GITHUB_SKILL_QUERY_SUFFIX = "SKILL.md in:path"
+# A repository that lists more skills than this is browsed, not installed whole; link to a folder to narrow it down.
+MAX_SKILLS_PER_REPO = 100
 
 
 class GitHubSkillSource:
@@ -338,15 +341,15 @@ def parse_github_url(url: str) -> GitHubRef:
 
 
 def _sanitize_path(path: str | None) -> str | None:
-    """Validate and sanitize a subdirectory path (prevent path traversal)."""
+    """Validate a subdirectory path (prevent path traversal); a link to a SKILL.md names its folder."""
     if not path:
         return None
-    clean = path.strip("/")
-    if not clean:
-        return None
-    if ".." in clean.split("/"):
+    parts = path.strip("/").split("/")
+    if ".." in parts:
         raise ValueError(f"Path traversal detected in subdirectory: {path}")
-    return clean
+    if parts[-1].casefold() == "skill.md":
+        parts.pop()
+    return "/".join(parts) or None
 
 
 async def analyze_github_url(url: str, token: str | None = None) -> list[GitHubRef]:
@@ -392,52 +395,29 @@ async def analyze_github_url(url: str, token: str | None = None) -> list[GitHubR
         tree_data = resp.json()
         if tree_data.get("truncated"):
             # Tree too large, cannot safely scan everything. Fallback to just the original ref.
+            logger.warning(f"GitHub tree of {ref.owner}/{ref.repo} is truncated; listing only the linked location")
             return [ref]
 
         tree_items = tree_data.get("tree", [])
         if not isinstance(tree_items, list):
             return [ref]
 
-        # Step 3: Find all files matching SKILL.md or agent.yaml
-        found_subdirs: set[str] = set()
-
-        # If the user provided a subdirectory, we only care about skills inside that subdirectory
-        prefix = f"{ref.subdirectory}/" if ref.subdirectory else ""
-        max_skills_per_repo = 100
-
-        for item in tree_items:
-            path = str(item.get("path", ""))
-            if item.get("type") != "blob":
-                continue
-
-            # Filter hidden directories and files
-            if "/." in path or path.startswith("."):
-                continue
-
-            if prefix and not path.startswith(prefix):
-                continue
-
-            name = path.split("/")[-1].lower()
-            if name in ("skill.md", "agent.yaml", "agent.yml"):
-                # Extract subdirectory
-                parts = path.split("/")
-                subdir = "/".join(parts[:-1]) if len(parts) > 1 else ""
-                found_subdirs.add(subdir)
-
-                if len(found_subdirs) >= max_skills_per_repo:
-                    logger.warning(f"Reached max limit of {max_skills_per_repo} skills per repo. Truncating.")
-                    break
+        # Step 3: Find the skill directories, repository paths first, then the agent hosts' own directories
+        skill_dirs = skill_directories(
+            (str(item.get("path", "")) for item in tree_items if item.get("type") == "blob"), scope=ref.subdirectory
+        )
 
         # If nothing found, return original ref so the user can still try to install it
         # (in case it's a valid structure we didn't recognize)
-        if not found_subdirs:
+        if not skill_dirs:
             return [ref]
 
-        # Return a list of specific GitHubRefs
-        results = []
-        for subdir in sorted(found_subdirs):
-            results.append(
-                GitHubRef(owner=ref.owner, repo=ref.repo, ref=branch, subdirectory=subdir if subdir else None)
+        if len(skill_dirs) > MAX_SKILLS_PER_REPO:
+            logger.warning(
+                f"{ref.owner}/{ref.repo} has {len(skill_dirs)} skills; listing the first {MAX_SKILLS_PER_REPO}"
             )
 
-        return results
+        return [
+            GitHubRef(owner=ref.owner, repo=ref.repo, ref=branch, subdirectory=subdir or None)
+            for subdir in skill_dirs[:MAX_SKILLS_PER_REPO]
+        ]

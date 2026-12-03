@@ -24,7 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.agent.skills.market.sanitizer import sanitize_skill_files
@@ -45,6 +45,7 @@ from .helpers import (
     rank_results,
     scan_all_text_files,
 )
+from .installers.base import InstalledSkillFiles, SourceRevision
 from .installers.git_installer import GitInstaller
 from .installers.zip_installer import ZipInstaller
 from .sources.aliyun import AliyunSource
@@ -215,12 +216,7 @@ class BaseSkillMarketService:
                 files=["SKILL.md"],
             )
 
-        if detail.install_method == "git":
-            skill_files = await self._git_installer.download(detail.install_url, detail.subdirectory)
-        elif detail.install_method == "zip":
-            skill_files = await self._zip_installer.download(detail.install_url, detail.subdirectory)
-        else:
-            raise ValueError(f"Unsupported install method: {detail.install_method}")
+        skill_files = await self._download(detail)
 
         scan_result = scan_all_text_files(detail.name, skill_files.files)
 
@@ -327,16 +323,7 @@ class BaseSkillMarketService:
 
         _emit("downloading", f"Downloading from {source}...")
         try:
-            if detail.install_method == "git":
-                skill_files = await self._git_installer.download(detail.install_url, detail.subdirectory)
-            elif detail.install_method == "zip":
-                skill_files = await self._zip_installer.download(detail.install_url, detail.subdirectory)
-            else:
-                _emit("failed", "Unsupported install method")
-                return SkillInstallResult(
-                    success=False,
-                    error=f"Unsupported install method: {detail.install_method}",
-                )
+            skill_files = await self._download(detail)
             sanitized = sanitize_skill_files(skill_files.files)
         except ValueError as e:
             resolved_error, error_code = resolve_install_error(e)
@@ -350,7 +337,20 @@ class BaseSkillMarketService:
             source=source,
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=skill_files.revision,
         )
+
+    async def _download(self, detail: SkillSearchResult) -> InstalledSkillFiles:
+        """Fetch the files a search result points at.
+
+        Raises:
+            ValueError: the install method is not git or zip, or the download failed.
+        """
+        if detail.install_method == "git":
+            return await self._git_installer.download(detail.install_url, detail.subdirectory, ref=detail.ref)
+        if detail.install_method == "zip":
+            return await self._zip_installer.download(detail.install_url, detail.subdirectory)
+        raise ValueError(f"Unsupported install method: {detail.install_method}")
 
     async def install_from_url(
         self,
@@ -384,13 +384,18 @@ class BaseSkillMarketService:
             _emit("failed", resolved_error)
             return SkillInstallResult(success=False, error=resolved_error, error_code=error_code)
 
+        revision = skill_files.revision
+        # The origin file names the skill as the GitHub source does (owner/repo/directory), so the install can be
+        # looked up again; the pasted link may have named the skill only loosely or not at all.
+        origin_id = replace(ref, subdirectory=revision.subdirectory or None).skill_id if revision else skill_id
         return await self.install_files(
-            skill_id,
+            origin_id,
             skill_files.name,
             sanitized,
             source="github",
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=revision,
         )
 
     async def uninstall(self, skill_id: str) -> SkillInstallResult:
@@ -456,6 +461,7 @@ class BaseSkillMarketService:
         source: str = "",
         allow_downgrade: bool = False,
         progress_callback: Callable[[str, str, str], None] | None = None,
+        revision: SourceRevision | None = None,
     ) -> SkillInstallResult:
         """Install an in-memory skill file tree through the quarantine pipeline (see ``install_skill_files``).
 
@@ -471,4 +477,5 @@ class BaseSkillMarketService:
             source=source,
             allow_downgrade=allow_downgrade,
             progress_callback=progress_callback,
+            revision=revision,
         )
