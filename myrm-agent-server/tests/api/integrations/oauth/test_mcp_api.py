@@ -168,6 +168,30 @@ class TestStartEndpoint:
         assert resp.status_code == 422
         assert _pending_auth == {}, "no flow may start for a token that could not be bound to a server"
 
+    @pytest.mark.parametrize(
+        "redirect_uri",
+        ["/api/v1/integrations/mcp/oauth/callback", "", "not a url", "myrm://oauth/callback", "ftp://127.0.0.1/cb"],
+    )
+    def test_start_refuses_a_redirect_uri_that_is_no_absolute_http_url(self, client: TestClient, redirect_uri: str) -> None:
+        from app.api.integrations.oauth.mcp import _pending_auth
+
+        resp = client.post(f"{API_PREFIX}/start", json=_start_body(redirect_uri=redirect_uri))
+
+        assert resp.status_code == 422
+        assert "redirect_uri" in resp.json()["detail"]
+        assert _pending_auth == {}, "a provider cannot send the browser back to a relative address"
+
+    def test_start_carries_the_callback_address_verbatim_to_the_provider_and_the_token_exchange(self, client: TestClient) -> None:
+        from app.api.integrations.oauth.mcp import _pending_auth
+
+        callback = "http://127.0.0.1:25808/api/v1/integrations/mcp/oauth/callback"
+        resp = client.post(f"{API_PREFIX}/start", json=_start_body(redirect_uri=callback))
+
+        assert resp.status_code == 200
+        data = resp.json()["data"]
+        assert parse_qs(urlparse(data["authorization_url"]).query)["redirect_uri"] == [callback]
+        assert _pending_auth[data["state"]]["redirect_uri"] == callback
+
     def test_start_requires_the_server_address(self, client: TestClient) -> None:
         body = _start_body()
         del body["server_url"]
