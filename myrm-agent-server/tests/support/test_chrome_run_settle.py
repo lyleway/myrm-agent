@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -217,3 +218,74 @@ def test_a_run_that_never_moved_after_stop_keeps_no_motion_location() -> None:
 
     assert stopped.motion_where == ""
     assert "motion after Stop" not in stopped.summary
+
+
+class _Clock:
+    """A clock that only moves when the polling helpers sleep, so waiting costs no real time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    fake = _Clock()
+    monkeypatch.setattr(settle, "time", SimpleNamespace(monotonic=fake.monotonic, sleep=fake.sleep))
+    return fake
+
+
+def test_wait_until_returns_as_soon_as_the_condition_holds(clock: _Clock) -> None:
+    settle.wait_until(lambda: clock.now >= 1.0, what="the answer settles", timeout_sec=30.0)
+
+    assert clock.now == 1.0
+
+
+def test_wait_until_fails_naming_what_it_waited_for_once_the_timeout_has_passed(clock: _Clock) -> None:
+    with pytest.raises(AssertionError, match="the answer settles: not reached within 3s"):
+        settle.wait_until(lambda: False, what="the answer settles", timeout_sec=3.0)
+
+    assert clock.now == 3.0
+
+
+def test_wait_for_page_returns_the_first_reading_that_meets_the_condition(clock: _Clock) -> None:
+    page = _Page(_MOVING, _MOVING, _SETTLED)
+
+    reading = settle.wait_for_page(
+        page.client, _PAGE, lambda read: read.runs[0].settled, what="the run settles", timeout_sec=30.0
+    )
+
+    assert reading.runs[0].settled
+    assert page.reads == 3
+
+
+def test_wait_for_page_keeps_reading_until_the_timeout_and_fails_with_the_last_reading(clock: _Clock) -> None:
+    page = _Page(_MOVING)
+
+    with pytest.raises(AssertionError, match=r"the run settles: not reached within 2s; last reading PageReading"):
+        settle.wait_for_page(page.client, _PAGE, lambda read: read.runs[0].settled, what="the run settles", timeout_sec=2.0)
+
+    assert page.reads == 5
+
+
+def test_a_run_in_flight_that_shows_motion_breaks_no_claim(clock: _Clock) -> None:
+    page = _Page(_SETTLED, _MOVING)
+
+    assert settle.in_flight_motion_claims(page.client, _PAGE, "P1", timeout_sec=30.0) == []
+    assert page.motion_reads == 0
+
+
+def test_a_run_in_flight_that_never_moves_breaks_the_claim_and_says_where_the_page_moves(clock: _Clock) -> None:
+    page = _Page(_SETTLED)
+
+    claims = settle.in_flight_motion_claims(page.client, _PAGE, "P1", timeout_sec=2.0)
+
+    assert len(claims) == 1
+    assert claims[0].startswith("P1. the run in flight shows no motion")
+    assert "animate-spin" in claims[0]
+    assert page.motion_reads == 1

@@ -1,4 +1,4 @@
-"""Tests for Protected Instruction Files Approval Gate and Persistent Prompt Injection Guard (Roadmap Item 128)."""
+"""Tests for Protected Instruction Files Approval Gate and Persistent Prompt Injection Guard."""
 
 from __future__ import annotations
 

@@ -37,6 +37,18 @@ async def test_edit_is_reported_with_both_argument_sets() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_key_the_person_left_as_shown_is_reported_as_the_call_had_it() -> None:
+    pending = [(0, {"name": "write_file", "args": {"content": "a\u200bb", "mode": "w"}, "id": "tc1"}, "w", "r", None)]
+    shown = {"content": "a\\u{200B}b", "mode": "a"}
+
+    with patch(_FIRE_HOOK) as fire_hook:
+        await ToolApprovalMiddleware._fire_correction_hook([{"type": "edit", "args": shown}], pending, "session-1")
+
+    (_event, payload) = fire_hook.call_args.args
+    assert payload["corrections"][0]["edited_args"] == {"content": "a\u200bb", "mode": "a"}
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "feedback",
     [

@@ -65,9 +65,9 @@ interface BuildToolApprovalRequestParams {
 }
 
 /**
- * The folders the harness planned for "also grant folder access"; malformed entries are dropped. A path is kept
- * exactly as planned because it goes back to the server as the grant: a folder whose name ends in a space is not the
- * folder without it.
+ * The folders the harness planned for "also grant folder access"; malformed entries are dropped, one without the
+ * escaped `displayPath` too, since the card would have nothing safe to show. A path is kept exactly as planned because
+ * it goes back to the server as the grant: a folder whose name ends in a space is not the folder without it.
  */
 function parseGrantDirectories(raw: unknown): ApprovalGrantDirectory[] | undefined {
   if (!Array.isArray(raw)) {
@@ -75,9 +75,13 @@ function parseGrantDirectories(raw: unknown): ApprovalGrantDirectory[] | undefin
   }
   const directories: ApprovalGrantDirectory[] = [];
   for (const item of raw) {
-    const path = (item as { path?: unknown } | null)?.path;
-    if (typeof path === 'string' && path.trim()) {
-      directories.push({ path, writable: (item as { writable?: unknown }).writable === true });
+    const { path, writable, displayPath } = (item ?? {}) as {
+      path?: unknown;
+      writable?: unknown;
+      displayPath?: unknown;
+    };
+    if (typeof path === 'string' && path.trim() && typeof displayPath === 'string' && displayPath.trim()) {
+      directories.push({ path, writable: writable === true, displayPath });
     }
   }
   return directories.length > 0 ? directories : undefined;

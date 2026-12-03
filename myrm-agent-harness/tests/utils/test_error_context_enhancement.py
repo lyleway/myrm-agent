@@ -2,8 +2,6 @@
 
 Verifies that enhanced error classes provide comprehensive diagnostic information
 and actionable recovery suggestions for LLM agents.
-
-Reference: MASTER_IMPLEMENTATION_ROADMAP.md §13.4
 """
 
 from __future__ import annotations

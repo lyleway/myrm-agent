@@ -16,8 +16,8 @@ vi.mock('next-intl', () => ({
 }));
 
 const directories = [
-  { path: '/Users/me/Downloads', writable: false },
-  { path: '/Users/me/reports', writable: true },
+  { path: '/Users/me/Downloads', writable: false, displayPath: '/Users/me/Downloads' },
+  { path: '/Users/me/reports', writable: true, displayPath: '/Users/me/reports' },
 ];
 
 describe('PathGrantToggle', () => {
@@ -28,6 +28,14 @@ describe('PathGrantToggle', () => {
     expect(screen.getByText('/Users/me/reports')).toBeTruthy();
     expect(screen.getByText('Read only')).toBeTruthy();
     expect(screen.getByText('Read and write')).toBeTruthy();
+  });
+
+  it('shows the escaped text of a folder, never its raw path', () => {
+    const folder = { path: '/Users/me/docs\u202Etxt', writable: false, displayPath: '/Users/me/docs\\u{202E}txt' };
+    render(<PathGrantToggle directories={[folder]} checked={false} onCheckedChange={vi.fn()} />);
+
+    expect(screen.getByText('/Users/me/docs\\u{202E}txt')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('\u202E');
   });
 
   it('shows the scope of the grant next to the toggle and ties it to the checkbox', () => {

@@ -3,7 +3,7 @@
 Shared recovery functions used by ``base_agent.py`` and ``streaming/recovery/stream_recovery.py``.
 
 [INPUT]
-- agent.base_agent::BaseAgent (POS: Base Agent — lightweight agent with streaming, token tracking, and artifacts.)
+- agent.base_agent::AgentGraph, BaseAgent (POS: Base Agent — lightweight agent with streaming, token tracking, and artifacts.)
 - agent.context_management.infra.schemas::ContextConfig (POS: Planner Schema Definitions)
 - agent.errors.diagnostics::ErrorContext (POS: error diagnosis context: model name, custom-endpoint flag and base URL)
 - core.message_origin::is_user_authored_human_message, runtime_human_message (POS: Message-provenance primitives shared by the approval, security, memory-context and context-management layers.)
@@ -32,9 +32,8 @@ from myrm_agent_harness.utils.logger_utils import get_agent_logger
 if TYPE_CHECKING:
     from langchain.agents.middleware import AgentMiddleware
     from langchain_core.language_models import BaseChatModel
-    from langgraph.graph.state import CompiledStateGraph
 
-    from myrm_agent_harness.agent.base_agent import BaseAgent
+    from myrm_agent_harness.agent.base_agent import AgentGraph, BaseAgent
 
 logger = get_agent_logger(__name__)
 
@@ -176,7 +175,7 @@ def truncate_oldest_rounds(messages: list[BaseMessage]) -> int:
 # ============================================================================
 
 
-def rebuild_agent_graph(agent: BaseAgent) -> CompiledStateGraph[Any, Any, Any, Any]:
+def rebuild_agent_graph(agent: BaseAgent) -> AgentGraph:
     """Compile the agent's graph again from its cached tools, middlewares and system prompt.
 
     The model is bound to the tools the graph was compiled with, so a change of ``_cached_tools`` reaches it only
@@ -196,7 +195,7 @@ def rebuild_agent_graph(agent: BaseAgent) -> CompiledStateGraph[Any, Any, Any, A
     return graph
 
 
-def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> CompiledStateGraph[Any, Any, Any, Any]:
+def rebuild_agent_with_llm(agent: BaseAgent, new_llm: BaseChatModel) -> AgentGraph:
     """Rebuild agent graph with a different LLM for failover.
 
     Reuses the cached tools / middlewares / system prompt so the only

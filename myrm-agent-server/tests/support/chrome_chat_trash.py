@@ -1,7 +1,7 @@
 """Page scripts and API probes of the Chrome E2E tests that delete chats through the WebUI.
 
 [INPUT]
-- tests.support.chrome_mcp_e2e (POS: ``http_json``, ``http_json_once``, ``open_mcp_page``, ``wait_for_state``)
+- tests.support.chrome_mcp_e2e (POS: shared real-Chrome page helpers and effect-guarded HTTP access to the E2E backend)
 
 [OUTPUT]
 - SeededChat, create_chat(), leave_context(), seed_chat_with_context(): a conversation that has left pins and a snapshot bookmark
@@ -9,6 +9,7 @@
 - trashed_ids(), chat_is_gone(), titled_as_stored(), discard_chat(): trash membership, title and cleanup through the API
 - open_chat_list_page(): the sidebar page the tests start from
 - soft_delete_from_sidebar(), open_trash_panel(), act_on_trashed_chat(), empty_trash_from_panel(): what a user clicks
+- row_is_listed(): wait until the sidebar lists, or no longer lists, a chat
 
 [POS]
 Shared by the chat trash Chrome E2E tests. The context a chat leaves behind lives in the backend's context root, which

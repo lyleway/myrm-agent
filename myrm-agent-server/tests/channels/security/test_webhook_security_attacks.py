@@ -6,8 +6,6 @@ Tests cover OWASP Top 10 and common webhook attack vectors:
 - Signature forgery (brute force, replay)
 - Replay attacks (timestamp validation, idempotency)
 - IP spoofing (X-Forwarded-For manipulation)
-
-Reference: MASTER_IMPLEMENTATION_ROADMAP.md §13.1
 """
 
 from __future__ import annotations

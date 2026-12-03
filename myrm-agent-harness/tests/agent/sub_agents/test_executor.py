@@ -53,9 +53,7 @@ class TestRetryLogic:
         children_steering = {}
 
         # Mock _run_single_attempt to return success
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock_attempt:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock_attempt:
             mock_result = SubAgentResult(
                 success=True,
                 task_id="test-task",
@@ -92,9 +90,7 @@ class TestRetryLogic:
         children_steering = {}
 
         # Mock _run_single_attempt to fail once then succeed
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock_attempt:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock_attempt:
             mock_attempt.side_effect = [
                 Exception("First attempt failed"),
                 SubAgentResult(
@@ -133,9 +129,7 @@ class TestRetryLogic:
         children_steering = {}
 
         # Mock _run_single_attempt to always fail
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock_attempt:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock_attempt:
             mock_attempt.side_effect = Exception("Always fails")
 
             result = await executor.run_with_retry(
@@ -194,9 +188,7 @@ class TestTimeoutHandling:
         )
         parent_agent = MagicMock()
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = TimeoutError("timed out")
 
             result = await executor.run_with_retry(
@@ -236,9 +228,7 @@ class TestTimeoutHandling:
             status=SubAgentStatus.COMPLETED,
         )
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = [TimeoutError("t"), ok]
 
             result = await executor.run_with_retry(
@@ -269,14 +259,10 @@ class TestBudgetExceeded:
             SubagentBudgetExceededError,
         )
 
-        config = SubagentConfig(
-            system_prompt="s", max_retries=2, retry_backoff_seconds=0
-        )
+        config = SubagentConfig(system_prompt="s", max_retries=2, retry_backoff_seconds=0)
         parent_agent = MagicMock()
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = SubagentBudgetExceededError("over budget")
 
             result = await executor.run_with_retry(
@@ -306,14 +292,10 @@ class TestCancellation:
         """asyncio.CancelledError should return CANCELLED status."""
         import asyncio
 
-        config = SubagentConfig(
-            system_prompt="s", max_retries=2, retry_backoff_seconds=0
-        )
+        config = SubagentConfig(system_prompt="s", max_retries=2, retry_backoff_seconds=0)
         parent_agent = MagicMock()
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = asyncio.CancelledError()
 
             result = await executor.run_with_retry(
@@ -339,18 +321,14 @@ class TestCancellation:
         """Cancelling a child should cascade-cancel its descendants."""
         import asyncio
 
-        config = SubagentConfig(
-            system_prompt="s", max_retries=2, retry_backoff_seconds=0
-        )
+        config = SubagentConfig(system_prompt="s", max_retries=2, retry_backoff_seconds=0)
         parent_agent = MagicMock()
         child_agent = MagicMock()
         child_agent.cancel_all_children = MagicMock(return_value=2)
 
         children_agents: dict[str, object] = {"t1": child_agent}
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = asyncio.CancelledError()
 
             result = await executor.run_with_retry(
@@ -375,14 +353,10 @@ class TestCancellation:
         """Cascade cancel should handle missing child agent gracefully."""
         import asyncio
 
-        config = SubagentConfig(
-            system_prompt="s", max_retries=2, retry_backoff_seconds=0
-        )
+        config = SubagentConfig(system_prompt="s", max_retries=2, retry_backoff_seconds=0)
         parent_agent = MagicMock()
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = asyncio.CancelledError()
 
             result = await executor.run_with_retry(
@@ -406,20 +380,14 @@ class TestCancellation:
         """Cascade cancel should handle exception from cancel_all_children gracefully."""
         import asyncio
 
-        config = SubagentConfig(
-            system_prompt="s", max_retries=2, retry_backoff_seconds=0
-        )
+        config = SubagentConfig(system_prompt="s", max_retries=2, retry_backoff_seconds=0)
         parent_agent = MagicMock()
         child_agent = MagicMock()
-        child_agent.cancel_all_children = MagicMock(
-            side_effect=RuntimeError("cancel failed")
-        )
+        child_agent.cancel_all_children = MagicMock(side_effect=RuntimeError("cancel failed"))
 
         children_agents: dict[str, object] = {"t1": child_agent}
 
-        with patch.object(
-            executor, "_run_single_attempt", new_callable=AsyncMock
-        ) as mock:
+        with patch.object(executor, "_run_single_attempt", new_callable=AsyncMock) as mock:
             mock.side_effect = asyncio.CancelledError()
 
             result = await executor.run_with_retry(
@@ -456,9 +424,7 @@ class TestContextInheritance:
 
         context = {"custom_field": "custom-value"}
 
-        merged = await executor._inherit_parent_context(
-            context=context, task_id="test-task", parent_agent=parent_agent
-        )
+        merged = await executor._inherit_parent_context(context=context, task_id="test-task", parent_agent=parent_agent)
 
         # Verify inherited fields
         assert merged["session_id"] == "parent-session"
@@ -484,9 +450,7 @@ class TestContextInheritance:
             "user_id": "child-user",  # Should not be overridden
         }
 
-        merged = await executor._inherit_parent_context(
-            context=context, task_id="test-task", parent_agent=parent_agent
-        )
+        merged = await executor._inherit_parent_context(context=context, task_id="test-task", parent_agent=parent_agent)
 
         # Verify child values are preserved
         assert merged["session_id"] == "child-session"
@@ -512,9 +476,7 @@ class TestCacheHitPivot:
 
         from myrm_agent_harness.agent.sub_agents.types import SubagentConfig
 
-        config = SubagentConfig(
-            system_prompt="sys", context_mode="fork", max_fork_tokens=50000
-        )
+        config = SubagentConfig(system_prompt="sys", context_mode="fork", max_fork_tokens=50000)
         parent_agent = MagicMock()
         parent_agent.config.system_prompt = "parent system"
         parent_agent.session_id = "test-session"
@@ -526,9 +488,7 @@ class TestCacheHitPivot:
                     HumanMessage(content="user query"),
                     AIMessage(
                         content="",
-                        tool_calls=[
-                            {"name": "bash", "args": {"cmd": "ls"}, "id": "tc1"}
-                        ],
+                        tool_calls=[{"name": "bash", "args": {"cmd": "ls"}, "id": "tc1"}],
                     ),
                     ToolMessage(content="file1.py\nfile2.py", tool_call_id="tc1"),
                     AIMessage(content="I found the files. Let me analyze them."),
@@ -696,9 +656,7 @@ class TestFilterForkMessages:
         msgs = [
             SystemMessage(content="sys"),
             HumanMessage(content="hi"),
-            AIMessage(
-                content="", tool_calls=[{"name": "bash", "args": {}, "id": "tc1"}]
-            ),
+            AIMessage(content="", tool_calls=[{"name": "bash", "args": {}, "id": "tc1"}]),
         ]
         result = _filter_fork_messages(msgs)
         assert len(result) == 2
@@ -768,9 +726,7 @@ class TestFilterForkMessages:
                 tool_calls=[{"name": "bash", "args": {"cmd": "ls"}, "id": "tc1"}],
             ),
             ToolMessage(content="src/\npackage.json", tool_call_id="tc1"),
-            AIMessage(
-                content="I see the project structure. Let me create the login component."
-            ),
+            AIMessage(content="I see the project structure. Let me create the login component."),
             AIMessage(
                 content="",
                 tool_calls=[
@@ -794,10 +750,7 @@ class TestFilterForkMessages:
         assert len(result) == 4
         assert isinstance(result[0], SystemMessage)
         assert isinstance(result[1], HumanMessage)
-        assert (
-            result[2].content
-            == "I see the project structure. Let me create the login component."
-        )
+        assert result[2].content == "I see the project structure. Let me create the login component."
         assert result[3].content == "Login page is complete. All tests pass."
         assert not any(isinstance(m, ToolMessage) for m in result)
 
@@ -860,9 +813,7 @@ class TestFilterForkMessages:
         from myrm_agent_harness.agent.sub_agents.executor import _estimate_msg_tokens
 
         class FakeMsg:
-            content: ClassVar[list[dict[str, str]]] = [
-                {"type": "text", "text": "hello world"}
-            ]
+            content: ClassVar[list[dict[str, str]]] = [{"type": "text", "text": "hello world"}]
 
         tokens = _estimate_msg_tokens(FakeMsg())
         assert tokens >= 1
@@ -879,7 +830,7 @@ class TestFilterForkMessages:
 
 
 class TestTaintInboundWarning:
-    """Tests for taint-based inbound security warning on subagent results (Roadmap #4C)."""
+    """Tests for taint-based inbound security warning on subagent results."""
 
     @pytest.mark.asyncio
     async def test_tainted_result_gets_warning_prefix(self, executor, basic_config):
@@ -920,9 +871,7 @@ class TestTaintInboundWarning:
                 "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin._parse_handover_state",
                 return_value=None,
             ),
-            patch(
-                "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.merge_child_stats"
-            ),
+            patch("myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.merge_child_stats"),
         ):
             result = await executor._run_single_attempt(
                 task_id="t1",
@@ -982,9 +931,7 @@ class TestTaintInboundWarning:
                 "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin._parse_handover_state",
                 return_value=None,
             ),
-            patch(
-                "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.merge_child_stats"
-            ),
+            patch("myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.merge_child_stats"),
         ):
             result = await executor._run_single_attempt(
                 task_id="t2",
@@ -1051,9 +998,7 @@ class TestAutoVaultOrTruncate:
             "myrm_agent_harness.agent.artifacts.vault.ArtifactVault",
             side_effect=Exception("vault error"),
         ):
-            result = _auto_vault_or_truncate(
-                "x" * 100, config, {"workspace_path": "/tmp/ws"}, "t1", "research"
-            )
+            result = _auto_vault_or_truncate("x" * 100, config, {"workspace_path": "/tmp/ws"}, "t1", "research")
         assert "Truncated" in result or len(result) <= 200
 
     def test_above_threshold_vault_success(self):
@@ -1070,9 +1015,7 @@ class TestAutoVaultOrTruncate:
             "myrm_agent_harness.agent.artifacts.vault.ArtifactVault",
             return_value=mock_vault,
         ):
-            result = _auto_vault_or_truncate(
-                "x" * 100, config, {"workspace_path": "/tmp/ws"}, "t1", "research"
-            )
+            result = _auto_vault_or_truncate("x" * 100, config, {"workspace_path": "/tmp/ws"}, "t1", "research")
         assert "vault://abc123" in result
 
 
@@ -1147,9 +1090,7 @@ class TestExecuteWithRetry:
         async def mock_single_attempt(*args, **kwargs):
             raise TimeoutError("timed out")
 
-        with patch.object(
-            executor, "_run_single_attempt", side_effect=mock_single_attempt
-        ):
+        with patch.object(executor, "_run_single_attempt", side_effect=mock_single_attempt):
             result = await executor.run_with_retry(
                 task_id="t1",
                 agent_type="research",
@@ -1174,9 +1115,7 @@ class TestExecuteWithRetry:
         async def mock_single_attempt(*args, **kwargs):
             raise RuntimeError("unexpected error")
 
-        with patch.object(
-            executor, "_run_single_attempt", side_effect=mock_single_attempt
-        ):
+        with patch.object(executor, "_run_single_attempt", side_effect=mock_single_attempt):
             result = await executor.run_with_retry(
                 task_id="t1",
                 agent_type="research",
@@ -1225,9 +1164,7 @@ class TestEmptyToolAllowlist:
     """Subagent must fail fast when allowlist yields zero tools."""
 
     @pytest.mark.asyncio
-    async def test_run_single_attempt_fails_when_allowlist_matches_nothing(
-        self, executor
-    ) -> None:
+    async def test_run_single_attempt_fails_when_allowlist_matches_nothing(self, executor) -> None:
         from langchain_core.tools import StructuredTool
 
         parent_agent = MagicMock()
@@ -1270,9 +1207,7 @@ class TestEmptyToolAllowlist:
         assert "browser_click" in result.error
 
     @pytest.mark.asyncio
-    async def test_run_single_attempt_fails_when_policy_blocks_all_tools(
-        self, executor
-    ) -> None:
+    async def test_run_single_attempt_fails_when_policy_blocks_all_tools(self, executor) -> None:
         from langchain_core.tools import StructuredTool
 
         parent_agent = MagicMock()
