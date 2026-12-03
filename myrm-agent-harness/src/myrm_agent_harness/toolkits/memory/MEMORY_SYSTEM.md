@@ -939,10 +939,10 @@ tools = create_memory_tools(manager=manager)
 
 ```
 [0] System: core prompt
-[+] System: `<user_instructions>` …
 [+] System: `<user_memory_context>` …
 Human: 用户第一轮输入 …
 System: `<data_boundary_rules>`（SecurityBoundary，state 追加合并，落在最新用户消息之后）
+[+] System: `<user_instructions>`（插在请求列表第一条 System 消息之后，即上一条之后）
 ```
 
 记忆块的作用域说明点名了 `<user_instructions>`，而 server 的 `user_instructions_middleware` 在前 5 条消息的 System 消息里按 `<user_instructions` 标记判重：它必须挂在记忆中间件之前，反过来会把记忆块当成自己的块、不再注入用户指令。顺序由 server 的挂载测试守护（见 `myrm-agent-server/app/ai_agents/agent_middlewares/_ARCH.md`）。

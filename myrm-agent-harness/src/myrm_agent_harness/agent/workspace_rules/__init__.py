@@ -5,8 +5,8 @@ Provides two mechanisms for workspace rule file support:
 1. **Workspace context injection** (middleware.py): Reads the workspace root's rule files
    (the set scanner.py discovers) on every model call and injects them, with a
    sandbox snapshot taken once per chat thread, as a SystemMessage. Position:
-   after user_instructions, before memory_context — optimized for KV Cache
-   prefix stability.
+   right behind the main System Prompt, ahead of project_roadmap and memory_context —
+   optimized for KV Cache prefix stability.
 
 2. **Progressive discovery** (tracker.py): Monitors tool call arguments for
    file/directory paths. When a new directory is accessed, checks for rule

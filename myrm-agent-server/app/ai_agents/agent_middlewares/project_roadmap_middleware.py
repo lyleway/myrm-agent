@@ -7,15 +7,18 @@
 Injects project-level roadmap context (milestones, progress, goals) into the
 agent conversation as a SystemMessage before memory context.
 
-Injection position:
+Injection position: after the leading SystemMessages of the request's message list, before its first
+non-System message. The main system prompt is not in that list (langchain passes it separately as
+``request.system_message``). The block lands behind ``<workspace_context>`` and ahead of
+``<user_memory_context>``; ``<user_instructions>`` is not among them, it is inserted behind the data
+boundary rules after the user message.
 
 ```
 [0] SystemMessage: system prompt
-[1] SystemMessage: <user_instructions>
-[2] SystemMessage: <workspace_context>
-[3] SystemMessage: <project_roadmap>       ← THIS MIDDLEWARE
-[4] SystemMessage: <user_memory_context>   ← memory_context_middleware
-[5] HumanMessage: user message
+[1] SystemMessage: <workspace_context>     ← workspace_rules_middleware (when present)
+[2] SystemMessage: <project_roadmap>       ← THIS MIDDLEWARE
+[3] SystemMessage: <user_memory_context>   ← memory_context_middleware
+[4] HumanMessage: user message
 ```
 
 Respects idempotency: once injected, never repeats.

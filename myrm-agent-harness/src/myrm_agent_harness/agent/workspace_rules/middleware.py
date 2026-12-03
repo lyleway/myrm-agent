@@ -3,19 +3,25 @@
 Injects the workspace-level rule files that scanner.py discovers and a
 sandbox snapshot as a SystemMessage into every model request.
 
-Injection position: after user_instructions, before memory_context.
-This preserves the KV Cache prefix hierarchy:
+Injection position: after the leading SystemMessages of the request's message list, before its first
+non-System message. The main System Prompt is not in that list (langchain passes it separately as
+``request.system_message``), so in a real request the block sits right behind the System Prompt, ahead of
+``<project_roadmap>``, ``<user_memory_context>`` and the user message. ``<user_instructions>`` is not in front
+of it: that block lands behind the first SystemMessage of the list, which is the data boundary rules behind
+the user message.
 
     [0] System Prompt                    ← cross-user cache ✅
-    [1] <user_instructions>              ← per-user stable ✅
-    [2] <workspace_context> (this)       ← stable per chat thread; changes only when a rule file does ✅
-    [3] <user_memory_context>            ← per-user stable ✅
-    [4+] Messages                        ← per-turn
+    [1] <workspace_context> (this)       ← stable per chat thread; changes only when a rule file does ✅
+    [2] <project_roadmap>                ← only for a chat that belongs to a project
+    [3] <user_memory_context>            ← per-user, rebuilt on every model call from the turn's memory context
+    [4] <widget_capability>              ← only where the widget is mounted
+    [5] user message
+    [6+] <data_boundary_rules>, <user_instructions>, canary … ← appended or inserted behind the user message
 
 The injection is a per-request override and never reaches the graph state, so it is rebuilt on every
 model call. The rules are cheap to read and are read live. The snapshot starts processes and describes a
-workspace the agent edits while it works, so rebuilding it per call would move the text at [2], which
-drops the cached prefix behind it. It is therefore taken once per chat thread (again when the thread's
+workspace the agent edits while it works, so rebuilding it per call would change the text of this block,
+which drops the cached prefix behind it. It is therefore taken once per chat thread (again when the thread's
 workspace changes): the first model call that finds none takes it in a worker thread, so the event loop is
 not held while the processes run, and hands it to the graph state with its response. Every later call
 reads it back from a private, checkpointed state key. The probe runs under a deadline: one that has not
@@ -39,8 +45,8 @@ the same key but would add a graph step, and a checkpoint, to every model call o
 
 [POS]
 Workspace context injection middleware. Reads project-level rule files live and serves the per-thread
-sandbox snapshot as a stable SystemMessage prefix (after user_instructions, before memory_context)
-for KV Cache optimization.
+sandbox snapshot as a stable SystemMessage prefix (right behind the main System Prompt, ahead of project_roadmap and
+memory_context) for KV Cache optimization.
 """
 
 from __future__ import annotations
@@ -117,10 +123,10 @@ def _snapshot_of(state: Mapping[str, object], workspace_root: str) -> str | None
 
 
 def _find_workspace_insert_idx(messages: Sequence[object]) -> int:
-    """Find insertion point: after all leading SystemMessages.
+    """Find insertion point: after all leading SystemMessages of the request's list.
 
-    This places workspace_context after system_prompt and user_instructions
-    but before the first HumanMessage.
+    The main System Prompt is not part of that list, so in a real request this is the front of the list:
+    ahead of the user message and of the blocks the later middlewares insert at the same point.
     """
     idx = 0
     for i, msg in enumerate(messages):
