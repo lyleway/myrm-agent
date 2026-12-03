@@ -34,7 +34,6 @@ import os
 import signal
 import sys
 import time
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,6 +53,7 @@ from tests.support.chrome_skill_hooks_composer import agent_bound, describe_page
 from tests.support.chrome_skill_hooks_live_e2e import SkillChat, new_agent_chat, setup_auto_approving_agent  # noqa: E402
 from tests.support.chrome_subagent_panel import PanelReading, poll_panel, read_panel, read_updates, wait_for_panel  # noqa: E402
 from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, DELEGATE_TOOL, chore_prompt, worker_types  # noqa: E402
+from tests.support.delegation_server_view import shell_log, status_counts, subagent_rows, worker_replies  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
 from tests.support.marked_command_lines import processes_with_marker  # noqa: E402
@@ -113,10 +113,7 @@ def _delegations_on(reading: PageReading) -> int:
 
 def _server_statuses(chat_id: str) -> dict[str, int]:
     """What the server lists for the chat's subagents (what the page's snapshots carry), counted by status."""
-    payload = http_json("GET", f"{get_e2e_api_url()}/api/v1/chats/{chat_id}/subagents")
-    rows = payload.get("data") if isinstance(payload, dict) else None
-    assert isinstance(rows, list), payload
-    return dict(Counter(str(row.get("status")) for row in rows if isinstance(row, dict)))
+    return status_counts(subagent_rows(chat_id))
 
 
 def _stored_stop_reason(chat_id: str) -> str | None:
@@ -166,7 +163,8 @@ class _PanelScenario:
             receipts = delegation_receipts_in(fetch_chat_messages(self.probe.chat_id, api_url=get_e2e_api_url()))
             return (
                 f"shell steps started {started_tags(self.log)}, finished {[step.tag for step in read_steps(self.log)]}; "
-                f"server: {_server_statuses(self.probe.chat_id)}; panel: {read_panel(client, page).brief}; receipts: {receipts}"
+                f"server: {_server_statuses(self.probe.chat_id)}; panel: {read_panel(client, page).brief}; receipts: {receipts}; "
+                f"worker replies: {worker_replies(subagent_rows(self.probe.chat_id))}; shell log: {shell_log(self.probe.log_offset)}"
             )
         except (AssertionError, OSError, ValueError, KeyError) as unreadable:
             return f"state unreadable: {unreadable!r}"

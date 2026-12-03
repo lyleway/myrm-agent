@@ -18,8 +18,9 @@
 [POS]
 Used by tests/e2e/test_stop_settles_run_chrome_e2e.py and tests/e2e/test_chat_stop_button_chrome_e2e.py. A run is settled when its row
 shows the stop notice and nothing in it moves for good; "moves for good" means a CSS animation that never ends (spinner, pulse), which is
-what a run in flight shows. The memory pipeline strip under an answer is left out: its spinner is the memory extraction that follows a
-turn (a stopped one too) and lasts as long as that job, not as long as the run.
+what a run in flight shows. Two things that turn for good are left out: the memory pipeline strip under an answer (its spinner is the
+memory extraction that follows a turn, a stopped one too, and lasts as long as that job, not as long as the run) and decoration the user
+cannot make out (the cost card's background wave, drawn at 8 percent opacity, turns on every answer that has one, run or no run).
 """
 
 from __future__ import annotations
@@ -47,6 +48,9 @@ _MOTION_REPORT_CHARS = 8000
 # The memory pipeline strip (write, extract, recall) under an answer: an extraction that is still running after the turn shows a spinner
 # there, a job of the memory service that is not part of the run.
 _MEMORY_STRIP_SELECTOR = '[data-testid="memory-lifecycle-timeline"]'
+# An animation counts as motion of the run only when the elements above it let more than this share of the light through: the cost card's
+# background wave sits under a 0.08 (0.05 in the dark theme) layer and turns on every answer that has the card, a stopped one too.
+_IMPERCEPTIBLE_OPACITY = 0.1
 
 # The answer of a message as the user sees it is the ``assistant-message`` root that holds the message id: the list wraps each message
 # in an element carrying the id and the answer body carries it too, so the id is looked up above the root and inside it. A message the
@@ -58,9 +62,15 @@ _READ_PAGE_JS = f"""(() => {{
   const state = window.__myrmChatStore?.getState?.();
   if (!state) return {{ ready: false, err: 'no-store' }};
   {_ROW_OF_JS}
+  const seen = (node) => {{
+    let opacity = 1;
+    for (let parent = node?.parentElement; parent; parent = parent.parentElement) opacity *= Number(getComputedStyle(parent).opacity);
+    return opacity > {_IMPERCEPTIBLE_OPACITY};
+  }};
   const endless = (animation) => animation.playState === 'running'
     && animation.effect?.getComputedTiming?.().iterations === Infinity
-    && !animation.effect?.target?.closest?.('{_MEMORY_STRIP_SELECTOR}');
+    && !animation.effect?.target?.closest?.('{_MEMORY_STRIP_SELECTOR}')
+    && seen(animation.effect?.target);
   const label = (animation) => `${{animation.animationName ?? animation.transitionProperty ?? 'animation'}}<${{animation.effect?.target?.tagName?.toLowerCase() ?? '?'}}>`;
   const runs = (state.messages ?? []).filter((message) => message.role === 'assistant').map((message) => {{
     const row = rowOf(String(message.messageId));

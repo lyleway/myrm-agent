@@ -12,7 +12,8 @@
 
 [POS]
 execution_cache 缓存注册表。维护 chat+agent 作用域的 BuiltExecutionUnit 池
-（acquire/release/refresh/guard_turn/idle-evict），进程级 singleton。
+（acquire/release/refresh/guard_turn/idle-evict），进程级 singleton。单元上还有东西在跑（另一个回合持有回合锁，或单元 agent 起的
+子智能体仍在运行）时，既不因指纹变化替换、也不按空闲回收：拆单元会结束它们正在跑的步骤。
 """
 
 from __future__ import annotations
@@ -121,9 +122,11 @@ class ChatAgentExecutionCache:
     ) -> BuiltExecutionUnit:
         """Return the scope's unit, replacing it when the config fingerprint changed.
 
-        While another turn holds the scope's turn guard the replacement is deferred and that turn's unit is
-        returned. ``holds_turn_guard`` marks the caller as the guard holder itself: the guard serializes the
-        turns of a scope, so no other turn is using the unit and it can be replaced right away.
+        While another turn holds the scope's turn guard, or a subagent the unit's agent started still runs (a
+        detached one outlives the turn that made it), the replacement is deferred and the unit is returned: closing
+        it would end the turn's or the subagent's work, and the next ``acquire`` that finds the unit idle replaces it.
+        ``holds_turn_guard`` marks the caller as the guard holder itself: the guard serializes the turns of a scope,
+        so no other turn is using the unit, which a running subagent still keeps from being replaced.
 
         ``reuse_parked`` is for callers that continue an interrupted turn instead of starting one (the resume
         of its answer, a prewarm): the unit the turn parked in (``release(parked=True)``) is returned whatever
@@ -145,18 +148,18 @@ class ChatAgentExecutionCache:
                 return entry.unit
 
             if entry is not None:
-                turn_lock = self._turn_locks.get(scope_key)
-                other_turn_active = not holds_turn_guard and turn_lock is not None and turn_lock.locked()
-                if entry.config_fingerprint != config_fingerprint and other_turn_active:
+                busy = self._busy_reason(scope_key, entry, holds_turn_guard=holds_turn_guard)
+                if entry.config_fingerprint != config_fingerprint and busy is not None:
                     logger.warning(
-                        "execution_cache_replace_deferred scope=%s reason=config_changed_active_turn",
+                        "execution_cache_replace_deferred scope=%s reason=config_changed_%s",
                         scope_key,
+                        busy,
                     )
                     entry.last_used = time.monotonic()
                     logger.warning("execution_cache_reuse scope=%s", scope_key)
                     return entry.unit
 
-                logger.info(
+                logger.warning(
                     "execution_cache_replace scope=%s reason=%s",
                     scope_key,
                     "config_changed" if entry.config_fingerprint != config_fingerprint else "missing",
@@ -241,22 +244,39 @@ class ChatAgentExecutionCache:
             with contextlib.suppress(asyncio.CancelledError):
                 await reaper
 
+    def _busy_reason(self, scope_key: str, entry: _CacheEntry, *, holds_turn_guard: bool = False) -> str | None:
+        """What still runs on the entry's unit, ``None`` when nothing does.
+
+        ``active_turn``: a turn other than the caller's holds the scope's guard. ``running_children``: a subagent the
+        unit's agent started, a detached one past its parent's turn included, still runs; its steps run in the unit's
+        executor and shell, and closing the unit ends the step each of them is in.
+        """
+        turn_lock = self._turn_locks.get(scope_key)
+        if not holds_turn_guard and turn_lock is not None and turn_lock.locked():
+            return "active_turn"
+        if entry.unit.has_running_children():
+            return "running_children"
+        return None
+
     async def _evict_idle_unlocked(self) -> None:
         if self._idle_seconds <= 0:
             return
         now = time.monotonic()
-        stale_keys = [
-            scope_key
-            for scope_key, entry in self._entries.items()
-            if now - entry.last_used > self._idle_seconds
-            and not ((turn_lock := self._turn_locks.get(scope_key)) is not None and turn_lock.locked())
-        ]
+        stale_keys: list[str] = []
+        for scope_key, entry in self._entries.items():
+            if now - entry.last_used <= self._idle_seconds:
+                continue
+            if self._busy_reason(scope_key, entry) is None:
+                stale_keys.append(scope_key)
+            else:
+                # A unit is idle once nothing runs on it: its clock starts again when its work ends.
+                entry.last_used = now
         evicted_entries: list[tuple[str, _CacheEntry]] = []
         for scope_key in stale_keys:
-            entry = self._entries.pop(scope_key, None)
-            if entry is not None:
+            evicted = self._entries.pop(scope_key, None)
+            if evicted is not None:
                 self._turn_locks.pop(scope_key, None)
-                evicted_entries.append((scope_key, entry))
+                evicted_entries.append((scope_key, evicted))
 
         if not evicted_entries:
             return

@@ -1,22 +1,13 @@
-"""Stand-ins the turn prewarm coordinator tests share: a chat's params, a built unit and the brief a prewarm carries."""
+"""Stand-ins the turn prewarm coordinator tests share: a chat's params and the brief a prewarm carries."""
 
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
-
-from app.services.agent.execution_cache.types import BuiltExecutionUnit
+from unittest.mock import MagicMock
 
 COORDINATOR = "app.services.agent.execution_cache.prewarm.coordinator"
 PREVIEW: dict[str, object] = {"snapshot_id": "snap-1", "items": []}
 SNAPSHOT: dict[str, object] = {"snapshot_id": "snap-1"}
-
-
-def built_unit() -> BuiltExecutionUnit:
-    """A unit around an agent that has no executor and a ``close`` that can be awaited."""
-    skill_agent = MagicMock(executor=None)
-    skill_agent.close = AsyncMock()
-    return BuiltExecutionUnit(skill_agent=skill_agent)
 
 
 def chat_params(chat_id: str, *, enable_memory: bool = False, incognito: bool = False) -> MagicMock:
