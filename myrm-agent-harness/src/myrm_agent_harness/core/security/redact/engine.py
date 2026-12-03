@@ -38,6 +38,7 @@ import logging
 import re
 import unicodedata
 from collections.abc import Callable
+from typing import cast
 
 from .bounded_replace import _replace_pattern_bounded
 from .command_patterns import _redact_command_credentials
@@ -301,10 +302,10 @@ def escape_invisible_values(value: dict[str, object]) -> dict[str, object]:
 
     The one exit for text a person reads that no redaction pass has seen yet: the approval card's reasons, subjects and
     review settings. It walks as ``redact_nested`` does (bounded in depth, safe on loops), so a number under a
-    credential name is masked here too.
+    credential name is masked here too. The walk starts at depth 1 with nothing above it, so a dict root is always
+    copied, never replaced by a marker, and no path hands back the text unescaped.
     """
-    result = redact_nested(value, lambda _key, text: escape_invisible_unicode(text))
-    return result if isinstance(result, dict) else value
+    return cast("dict[str, object]", redact_nested(value, lambda _key, text: escape_invisible_unicode(text)))
 
 
 def redact_for_llm(value: object) -> str:
@@ -344,10 +345,8 @@ def redact_for_display(args: dict[str, object]) -> dict[str, object]:
     """Redact tool arguments for approval UI display.
 
     Applies invisible Unicode escaping + secret masking to every string, by field name. A container nested deeper than
-    ``nested.MAX_DEPTH`` or holding itself is replaced by a marker. Used by the approval batch processor to sanitize args
-    before sending them to the frontend. The original args are preserved for actual tool execution.
+    ``nested.MAX_DEPTH`` or holding itself is replaced by a marker, the dict root never is. Used by the approval batch
+    processor to sanitize args before sending them to the frontend. The original args are preserved for actual tool
+    execution.
     """
-    result = redact_nested(args, _display_text)
-    if not isinstance(result, dict):
-        return args
-    return result
+    return cast("dict[str, object]", redact_nested(args, _display_text))
