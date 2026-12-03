@@ -12,6 +12,7 @@ import copy
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -37,8 +38,12 @@ from myrm_agent_harness.toolkits.code_execution.executors.base import reset_exec
 
 _PARENT_STEP = "migrate the billing database"
 _OTHER_CHAT_STEP = "draft the release notes"
-_WRITE_OUT = {"name": "file_write_tool", "args": {"path": "out.txt", "content": "x"}, "id": "call_write"}
-_PLAN_OTHER = {
+_WRITE_OUT: dict[str, object] = {
+    "name": "file_write_tool",
+    "args": {"path": "out.txt", "content": "x"},
+    "id": "call_write",
+}
+_PLAN_OTHER: dict[str, object] = {
     "name": "todo_write",
     "args": {"todos": [{"id": "o1", "content": _OTHER_CHAT_STEP}]},
     "id": "call_plan",
@@ -52,8 +57,14 @@ def _no_published_tools() -> Iterator[None]:
     clear_active_tools_for_tests()
 
 
+class _RuntimeContext(TypedDict, total=False):
+    """The part of a run's context that ``run_workspace`` reads."""
+
+    workspace_path: str
+
+
 def test_a_run_workspace_is_the_workspace_path_in_its_runtime_context() -> None:
-    assert run_workspace(Runtime(context={"workspace_path": "/work/chat_1"})) == "/work/chat_1"
+    assert run_workspace(Runtime(context=_RuntimeContext(workspace_path="/work/chat_1"))) == "/work/chat_1"
 
 
 @pytest.mark.parametrize(
@@ -61,8 +72,8 @@ def test_a_run_workspace_is_the_workspace_path_in_its_runtime_context() -> None:
     [
         None,
         Runtime(),
-        Runtime(context={}),
-        Runtime(context={"workspace_path": ""}),
+        Runtime(context=_RuntimeContext()),
+        Runtime(context=_RuntimeContext(workspace_path="")),
         {"configurable": {"context": {"workspace_path": "/work/chat_1"}}},
     ],
     ids=["no-runtime", "no-context", "empty-context", "empty-path", "dict-shaped-runtime"],
@@ -150,9 +161,9 @@ async def _run(agent: BaseAgent, query: str, workspace: _Workspace, *, message_i
 
 def _script(*calls: dict[str, object]) -> _RecordingModel:
     """A model that makes ``calls`` one per turn, then answers "done" for ever after."""
-    return _RecordingModel(
-        responses=[AIMessage(content="", tool_calls=[call]) for call in calls] + [AIMessage(content="done")] * 6
-    )
+    responses: list[BaseMessage] = [AIMessage(content="", tool_calls=[call]) for call in calls]
+    responses += [AIMessage(content="done")] * 6
+    return _RecordingModel(responses=responses)
 
 
 async def _model_requests_of_a_run(root: Path, *, tools_of: str) -> list[str]:
