@@ -5,7 +5,7 @@ Provides endpoints for:
 - File snapshot management (list, restore, diff, delete, cleanup)
 
 [INPUT]
-- myrm_agent_harness.agent.file_snapshot::FileSnapshotProtocol, create_file_snapshot_store (POS: Workspace restore points: the protocol both stores implement and the factory that picks the store.)
+- myrm_agent_harness.agent.file_snapshot::FileSnapshotProtocol, WorkspaceRefusedError, create_file_snapshot_store (POS: Workspace restore points: the protocol both stores implement, the refusal they raise and the factory that picks the store.)
 - myrm_agent_harness.agent.sub_agents.checkpoint.saver::SubagentCheckpointStorage (POS: Persistence of sub-agent checkpoints.)
 - app.services.checkpoint.snapshot_effects::get_snapshot_effect_ledger (POS: External effects of each restore point.)
 - ._snapshot_notify::notify_agent_of_restore (POS: Tells the agent that a restore happened.)
@@ -22,7 +22,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, Query
-from myrm_agent_harness.agent.file_snapshot import FileSnapshotProtocol
+from myrm_agent_harness.agent.file_snapshot import FileSnapshotProtocol, WorkspaceRefusedError
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 from myrm_agent_harness.agent.sub_agents.checkpoint.saver import (
     CheckpointCorruptedError,
@@ -219,7 +219,9 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
     """Create a manual snapshot of the current workspace state.
 
     Lets the user checkpoint a workspace before risky changes, complementing
-    the automatic snapshot taken at the start of every agent turn.
+    the automatic snapshot taken at the start of every agent turn. A workspace the store refuses (missing, the
+    filesystem root or the home directory, too many files) answers 422 with the stable code of the refusal, so the
+    caller can tell the user why; any other failure answers 500.
     """
     try:
         store = await _get_file_snapshot_store()
@@ -233,6 +235,8 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
             snapshot_id=snapshot_id,
             working_dir=request.working_dir,
         )
+    except WorkspaceRefusedError as e:
+        raise HTTPException(status_code=422, detail={"code": e.reason.value, "message": str(e)}) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to create file snapshot") from e
 

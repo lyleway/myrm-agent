@@ -2,6 +2,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api';
+
 import FileSnapshotList from '../FileSnapshotList';
 
 const { toastMock, createFileSnapshotMock, listFileSnapshotsMock } = vi.hoisted(() => ({
@@ -21,7 +23,8 @@ vi.mock('@/hooks/shared/useToast', () => ({
   toast: { success: toastMock },
 }));
 
-vi.mock('@/services/checkpoint', () => ({
+vi.mock('@/services/checkpoint', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/checkpoint')>()),
   createFileSnapshot: (...args: unknown[]) => createFileSnapshotMock(...args),
   listFileSnapshots: (...args: unknown[]) => listFileSnapshotsMock(...args),
   restoreFileSnapshot: vi.fn(),
@@ -118,5 +121,38 @@ describe('FileSnapshotList', () => {
       expect(screen.getByText('createError')).toBeInTheDocument();
     });
     expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['workspace_missing', 'createRefused.workspaceMissing'],
+    ['workspace_root_or_home', 'createRefused.workspaceRootOrHome'],
+    ['workspace_too_many_files', 'createRefused.workspaceTooManyFiles'],
+  ])('tells the user why a refused workspace got no version: %s', async (code, messageKey) => {
+    createFileSnapshotMock.mockRejectedValue(new ApiError('server wording', 422, [], undefined, code));
+    renderList();
+
+    fireEvent.click(screen.getByText('createVersion'));
+    fireEvent.change(screen.getByPlaceholderText('createPlaceholder'), { target: { value: 'refused' } });
+    fireEvent.click(screen.getByText('confirmCreate'));
+
+    await waitFor(() => {
+      expect(screen.getByText(messageKey)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('createError')).not.toBeInTheDocument();
+    expect(screen.queryByText('server wording')).not.toBeInTheDocument();
+  });
+
+  it('keeps the generic message for a failure of the store', async () => {
+    createFileSnapshotMock.mockRejectedValue(new ApiError('Failed to create file snapshot', 500));
+    renderList();
+
+    fireEvent.click(screen.getByText('createVersion'));
+    fireEvent.change(screen.getByPlaceholderText('createPlaceholder'), { target: { value: 'store fault' } });
+    fireEvent.click(screen.getByText('confirmCreate'));
+
+    await waitFor(() => {
+      expect(screen.getByText('createError')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/createRefused/)).not.toBeInTheDocument();
   });
 });

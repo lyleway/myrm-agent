@@ -10688,6 +10688,11 @@
     "confirmCreate": "Create",
     "createSuccess": "Snapshot created",
     "createError": "Failed to create file snapshot",
+    "createRefused": {
+      "workspaceMissing": "This workspace folder no longer exists, so no version can be created. Open the conversation in a folder that exists and try again.",
+      "workspaceRootOrHome": "A version cannot be created of the whole disk or your home folder. Work in a project folder instead.",
+      "workspaceTooManyFiles": "This folder holds too many files to create a version (dependency and build folders are not counted). Work in a smaller project folder instead."
+    },
     "trigger": {
       "turn_start": "Before reply",
       "write_file": "File written",
