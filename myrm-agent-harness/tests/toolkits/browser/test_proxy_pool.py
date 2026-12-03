@@ -1,9 +1,11 @@
+import inspect
 import time
 
 import pytest
 
 from myrm_agent_harness.toolkits.browser.pool.proxy import (
     ProxyConfig,
+    ProxyPool,
     ProxyPoolExhaustedError,
     RoundRobinProxyPool,
 )
@@ -161,3 +163,12 @@ def test_round_robin_proxy_pool_urls_strip_credentials():
     # Direct construction with embedded userinfo must also be stripped
     direct = RoundRobinProxyPool([ProxyConfig(server="http://user:pwd@proxy3.com:3128")])
     assert direct.urls == ["http://proxy3.com:3128"]
+
+
+@pytest.mark.parametrize(
+    "method",
+    ["get_next", "get_for_session", "release_session", "report_failure", "cleanup_expired_sessions"],
+)
+def test_round_robin_proxy_pool_keeps_the_protocol_signatures(method: str):
+    # The pool is passed to code typed as ProxyPool, which may call these methods by keyword.
+    assert inspect.signature(getattr(RoundRobinProxyPool, method)) == inspect.signature(getattr(ProxyPool, method))
