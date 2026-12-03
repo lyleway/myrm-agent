@@ -10,8 +10,9 @@ spins while a node runs.
 Three nodes:
 
 - stop: the user presses the page's Stop with five workers running and three waiting. Afterwards the answer reads as stopped (the stop
-  notice, one cancelled step, nothing moving), the panel has no node left running and its trigger no longer spins, no waiting delegation
-  started a shell step, the chat stored the turn as stopped by the user and no process of the turn is alive.
+  notice, one cancelled step, nothing moving), the panel shows eight cancelled nodes (none still running, none finished) and its trigger
+  no longer spins, the server lists the same eight cancelled, no waiting delegation started a shell step, the chat stored the turn as
+  stopped by the user and no process of the turn is alive.
 - drain: no Stop. The waiting delegations start as slots free; the panel ends with eight completed nodes and a trigger at rest.
 - detached: the same eight chores asked for without waiting. The turn ends once the receipts are in, long before the waiting three get a
   slot, so their starts are announced to nobody; the panel still ends with eight completed nodes and a trigger at rest.
@@ -58,6 +59,7 @@ from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
 from tests.support.marked_command_lines import processes_with_marker  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     STEP_LOG_NAME,
+    delegation_receipts_in,
     delegation_refusals_in,
     read_steps,
     started_tags,
@@ -152,9 +154,22 @@ class _PanelScenario:
             read_updates(client, page)
             self._watch(client, page)
         except AssertionError as failure:
-            raise AssertionError(f"{failure}; claims so far: {self.claims}; {describe_page(client, page)}") from failure
+            raise AssertionError(
+                f"{failure}; claims so far: {self.claims}; {self._where_it_stood(client, page)}; {describe_page(client, page)}"
+            ) from failure
         finally:
             self.turn_seconds = time.monotonic() - started
+
+    def _where_it_stood(self, client: ChromeMcpClient, page: McpPage) -> str:
+        """The shell steps, the server's subagent list, the panel and what each delegation came back with, for a failure to carry."""
+        try:
+            receipts = delegation_receipts_in(fetch_chat_messages(self.probe.chat_id, api_url=get_e2e_api_url()))
+            return (
+                f"shell steps started {started_tags(self.log)}, finished {[step.tag for step in read_steps(self.log)]}; "
+                f"server: {_server_statuses(self.probe.chat_id)}; panel: {read_panel(client, page).brief}; receipts: {receipts}"
+            )
+        except (AssertionError, OSError, ValueError, KeyError) as unreadable:
+            return f"state unreadable: {unreadable!r}"
 
     def _watch(self, client: ChromeMcpClient, page: McpPage) -> None:
         if self.scenario.wait:
@@ -230,12 +245,18 @@ class _PanelScenario:
             f"S2. a shell step started after Stop: {started_tags(self.log)} (was {steps_before})",
         )
         server = _server_statuses(self.probe.chat_id)
-        self.claim(server.get("running", 0) == 0, f"S3. the server still lists subagents as running after Stop: {server}")
+        self.claim(
+            set(server) == {"cancelled"}, f"S3. the server's list of subagents after Stop is not eight cancelled ones: {server}"
+        )
         reason = _stored_stop_reason(self.probe.chat_id)
         self.claim(reason == "user_cancelled", f"S4. the chat stored {reason!r} as the end of the stopped turn")
         self.claim(
             processes_with_marker(str(self.script)) == [],
             f"S5. processes of the turn are alive after Stop: {processes_with_marker(str(self.script))}",
+        )
+        self.claim(
+            after.statuses == {"cancelled": len(_CHORE_LETTERS)},
+            f"S6. the panel shows the stopped workers as {after.statuses}, not as eight cancelled ones: {after.brief}",
         )
 
     def _end(self, client: ChromeMcpClient, page: McpPage) -> None:
