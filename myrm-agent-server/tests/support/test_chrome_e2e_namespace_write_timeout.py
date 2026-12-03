@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from dev_gate.contract import LIVE_CHROME_E2E_PYTEST_TIMEOUT_SEC
 
-from tests.conftest import _apply_chrome_e2e_lane_timeout
+from tests.support.chrome_e2e_policy import apply_chrome_e2e_lane_timeout
 
 
 class _NamespaceWriteItem:
@@ -45,7 +45,7 @@ def test_namespace_write_standard_uses_resource_write_timeout_floor(
         lambda base: base,
     )
     item = _NamespaceWriteItem()
-    _apply_chrome_e2e_lane_timeout(item)
+    apply_chrome_e2e_lane_timeout(item)
     timeout_marker = item.get_closest_marker("timeout")
     assert timeout_marker is not None
     assert int(timeout_marker.args[0]) == LIVE_CHROME_E2E_PYTEST_TIMEOUT_SEC
