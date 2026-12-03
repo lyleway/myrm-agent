@@ -32,8 +32,8 @@ vi.mock('@/store/useBrowserInspectorStore', () => ({
 }));
 
 const FOLDERS = [
-  { path: '/Users/me/Downloads', writable: false },
-  { path: '/Users/me/reports', writable: true },
+  { path: '/Users/me/Downloads', writable: false, displayPath: '/Users/me/Downloads' },
+  { path: '/Users/me/reports', writable: true, displayPath: '/Users/me/reports' },
 ];
 
 function buildRequest(overrides: Partial<ToolApprovalRequest> = {}): ToolApprovalRequest {

@@ -18,7 +18,7 @@ Aggregates the redaction engine (``engine.py``), the command-line entry
 - structured_fields::is_secret_field_name (POS: The one key policy: whether a field name is a credential, whatever the spelling)
 
 [OUTPUT]
-- redact_sensitive_text / redact_closed_text / redact_command_line / command_preview / redact_file_text / redact_extracted_text / redact_for_llm / redact_for_display / redact_field_text / is_secret_field_name / redact_nested / close_open_key / escape_invisible_unicode / RedactingFormatter / set_redact_enabled — public API
+- redact_sensitive_text / redact_closed_text / redact_command_line / command_preview / redact_file_text / redact_extracted_text / redact_for_llm / redact_for_display / redact_field_text / is_secret_field_name / redact_nested / close_open_key / escape_invisible_unicode / escape_invisible_values / RedactingFormatter / set_redact_enabled — public API
 - _mask_token / _redact_pem_block / _replace_pattern_bounded — internal helpers
 
 [POS]
@@ -30,6 +30,7 @@ from .command_line import command_preview, redact_command_line
 from .engine import (
     RedactingFormatter,
     escape_invisible_unicode,
+    escape_invisible_values,
     redact_closed_text,
     redact_field_text,
     redact_for_display,
@@ -51,6 +52,7 @@ __all__ = [
     "close_open_key",
     "command_preview",
     "escape_invisible_unicode",
+    "escape_invisible_values",
     "is_secret_field_name",
     "redact_closed_text",
     "redact_command_line",

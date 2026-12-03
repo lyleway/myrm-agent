@@ -10,7 +10,8 @@
 
 [POS]
 Applied by the gateway to every event of a run. A string is free text, so it is masked. Two things on an approval card are
-data, not text. The folders the card offers to grant are read back exactly, and the server opens the folder it is handed.
+data, not text. The folders the card offers to grant are read back exactly, and the server opens the folder it is handed;
+the escaped ``displayPath`` beside each ``path`` is the same host path and passes with it.
 The arguments of the call are edited in place and sent back as the call to run, and the command highlights of a shell
 card (``command_spans``) index into the command by character position. A host path rewritten to ``<HOME>/x`` in either
 names a folder or file that does not exist, or moves every highlight after it. The harness has already masked the

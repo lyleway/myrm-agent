@@ -39,7 +39,7 @@ def _request(folder: str) -> dict[str, object]:
         "action": "read_file_tool",
         "args": {"path": f"{folder}/secret.txt"},
         "description": f"Read {folder}/secret.txt",
-        "grantDirectories": [{"path": folder, "writable": False}],
+        "grantDirectories": [{"path": folder, "writable": False, "displayPath": folder}],
     }
 
 
@@ -65,14 +65,14 @@ def _requests(event: object) -> list[dict[str, object]]:
 def test_the_folder_a_card_offers_is_passed_as_it_is(folder: str) -> None:
     assert scrub_sensitive_info(folder) != folder, "the folder must be one the scrub would rewrite"
     (request,) = _requests(scrub_outbound_event(_approval_event(folder)))
-    assert request["grantDirectories"] == [{"path": folder, "writable": False}]
+    assert request["grantDirectories"] == [{"path": folder, "writable": False, "displayPath": folder}]
 
 
 def test_every_request_of_a_batched_approval_keeps_its_own_folders() -> None:
     requests = _requests(scrub_outbound_event(_approval_event(_HOME_FOLDER, "/tmp/work/shared")))
     assert [request["grantDirectories"] for request in requests] == [
-        [{"path": _HOME_FOLDER, "writable": False}],
-        [{"path": "/tmp/work/shared", "writable": False}],
+        [{"path": _HOME_FOLDER, "writable": False, "displayPath": _HOME_FOLDER}],
+        [{"path": "/tmp/work/shared", "writable": False, "displayPath": "/tmp/work/shared"}],
     ]
 
 
@@ -191,6 +191,6 @@ async def test_the_gateway_sends_the_folder_and_the_arguments_exact_and_the_desc
 
     assert len(events) == 1
     (request,) = _requests(events[0])
-    assert request["grantDirectories"] == [{"path": _HOME_FOLDER, "writable": False}]
+    assert request["grantDirectories"] == [{"path": _HOME_FOLDER, "writable": False, "displayPath": _HOME_FOLDER}]
     assert request["args"] == {"path": f"{_HOME_FOLDER}/secret.txt"}
     assert request["description"] == f"Read {_MASKED_HOME_FOLDER}/secret.txt"

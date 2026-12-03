@@ -4,11 +4,11 @@
 - agent.security.approval_reason::CodedReason / is_human_only (POS: an engine reason that remembers its stable code, for the card to word, and which asks no automatic approver may answer)
 - agent.security.engine::extract_url_domains (POS: the domains a call reaches, for per-domain approval)
 - agent.security.session_access::plan_directory_grants (POS: the folders a path approval can also grant)
-- core.security.redact::redact_for_display (POS: arguments shown to the human are redacted)
+- core.security.redact::redact_for_display, escape_invisible_values, escape_invisible_unicode (POS: arguments shown to the human are redacted, and every other string the card shows has its invisible characters escaped)
 - toolkits.code_execution.security.command_explainer.extract::build_shell_approval_fields (POS: shell command spans and risks)
 
 [OUTPUT]
-- build_interrupt_payload: Build LangChain-standard interrupt payload for batch approval (includes optional command_spans for shell tools). A call no automatic approver may answer carries `heldForPerson` on its review config, and a batch with such a call expires into a denial, whatever expiry is configured.
+- build_interrupt_payload: Build LangChain-standard interrupt payload for batch approval (includes optional command_spans for shell tools). A call no automatic approver may answer carries `heldForPerson` on its review config, and a batch with such a call expires into a denial, whatever expiry is configured. Every string value of an action request and of a review config leaves with its invisible characters escaped; the one data string the client echoes back, a folder's `path` in `grantDirectories`, stays as it is, and its escaped form travels beside it as `displayPath`.
 
 [POS]
 The outbound half of batch approval; the user's answer comes back through `_batch_decisions.apply_approval_decisions`.
@@ -31,7 +31,11 @@ from myrm_agent_harness.agent.security.session_access import (
     plan_directory_grants,
 )
 from myrm_agent_harness.agent.security.types import PathPolicy
-from myrm_agent_harness.core.security.redact import redact_for_display
+from myrm_agent_harness.core.security.redact import (
+    escape_invisible_unicode,
+    escape_invisible_values,
+    redact_for_display,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +43,8 @@ _DEFAULT_APPROVAL_TIMEOUT_SECONDS = 600
 _DEFAULT_TIMEOUT_BEHAVIOR = "deny"
 # Context flags of a call that cannot be undone once it runs.
 _IRREVERSIBLE_FLAGS = ("socially_irreversible", "irreversible_destructive")
+# Fields `redact_for_display` has already escaped; escaping a large argument a second time would only cost a scan.
+_ESCAPED_BY_REDACTION = frozenset({"args", "ptc_trace"})
 
 
 def _is_held_for_a_person(reason: str, extra_ctx: Mapping[str, object] | None) -> bool:
@@ -49,6 +55,15 @@ def _is_held_for_a_person(reason: str, extra_ctx: Mapping[str, object] | None) -
     answer is applied.
     """
     return is_human_only(reason) or (extra_ctx is not None and any(extra_ctx.get(flag) for flag in _IRREVERSIBLE_FLAGS))
+
+
+def _card_entry(action_request: dict[str, object], grant_folders: list[dict[str, object]]) -> dict[str, object]:
+    """The action request as the client receives it: every text field escaped once, the folder plan as planned."""
+    entry = escape_invisible_values({k: v for k, v in action_request.items() if k not in _ESCAPED_BY_REDACTION})
+    entry.update({k: v for k, v in action_request.items() if k in _ESCAPED_BY_REDACTION})
+    if grant_folders:
+        entry["grantDirectories"] = grant_folders
+    return entry
 
 
 def build_interrupt_payload(
@@ -110,12 +125,17 @@ def build_interrupt_payload(
         if domains:
             action_request["domains"] = domains
 
+        grant_folders: list[dict[str, object]] = []
         if effective_policy is not None:
             grants = plan_directory_grants(
                 tool_input, permission=permission_type, policy=effective_policy, workspace_root=workspace_root
             )
-            if grants:
-                action_request["grantDirectories"] = [{"path": root.path, "writable": root.writable} for root in grants]
+            # The client echoes `path` back and the server opens it, so it cannot carry escapes; `displayPath` is what the
+            # card shows.
+            grant_folders = [
+                {"path": root.path, "writable": root.writable, "displayPath": escape_invisible_unicode(root.path)}
+                for root in grants
+            ]
 
         from myrm_agent_harness.toolkits.code_execution.security.command_explainer.extract import (
             build_shell_approval_fields,
@@ -193,8 +213,8 @@ def build_interrupt_payload(
             review_config["heldForPerson"] = True
             any_held_for_a_person = True
 
-        action_requests.append(action_request)
-        review_configs.append(review_config)
+        action_requests.append(_card_entry(action_request, grant_folders))
+        review_configs.append(escape_invisible_values(review_config))
         interrupt_indices.append(idx)
 
     logger.info(
