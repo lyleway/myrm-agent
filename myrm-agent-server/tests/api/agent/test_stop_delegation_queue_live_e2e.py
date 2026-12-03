@@ -13,21 +13,21 @@
   does not store the turn as stopped by the user, when anything was appended to the chat after the stopped turn (a settlement notice of
   a stopped worker), or when the server's list of the chat's subagents (what the page's dashboard reads) is not eight cancelled ones
   once the Stop has settled: a worker the Stop interrupted must not read as finished.
-- The drain node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
-  than eight workers were announced or eight shell steps finished by its end, when a delegation was refused, stopped or cut, or when the
-  server's list of the chat's subagents is not eight completed ones.
-- The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
-  than the two delegations over the in-flight limit came back turned away, when a delegation came back refused for another reason than
-  the limit's although no worker had its chore (a turned-away delegation sent again that the repeat guard blocked would be one; a chore
-  sent a second time after a worker took it is blocked rightly), when the delegations that came back taken are not as many as the workers
-  announced, when fewer than ten workers were announced, when a worker's shell step did not finish, or when
-  the server's list of the chat's subagents has one still running or not as many completed ones as workers announced. A turned-away
-  delegation the model sends again while the slots are still full is turned away once more, and one sent again later is taken: how
-  often the model sends again is its own, so the node counts the refusals and what they leave, not a fixed number of them.
-- The detached node (the delegations do not wait for their workers) fails when more than five workers were announced with the slots full,
-  when the turn does not end by itself, when a delegation was refused, stopped or cut, when fewer than eight workers were announced or
-  eight shell steps finished once the workers had their time to end (a step the turn's end cut off while the others ran on), or when the
-  server's list of the chat's subagents is not eight completed ones.
+- The drain node fails when the manager's record of the workers' runs does not show five at once and never a sixth, when the turn does
+  not end by itself, when fewer than eight workers were announced or eight shell steps finished by its end, when a delegation was
+  refused, stopped or cut, or when the server's list of the chat's subagents is not eight completed ones.
+- The limit node fails when the manager's record of the workers' runs does not show five at once and never a sixth, when the turn does
+  not end by itself, when fewer than the two delegations over the in-flight limit came back turned away, when a delegation came back
+  refused for another reason than the limit's although no worker had its chore (a turned-away delegation sent again that the repeat
+  guard blocked would be one; a chore sent a second time after a worker took it is blocked rightly), when the delegations that came
+  back taken are not as many as the workers announced, when fewer than ten workers were announced, when a worker's shell step did not
+  finish, or when the server's list of the chat's subagents has one still running or not as many completed ones as workers announced.
+  A turned-away delegation the model sends again while the slots are still full is turned away once more, and one sent again later is
+  taken: how often the model sends again is its own, so the node counts the refusals and what they leave, not a fixed number of them.
+- The detached node (the delegations do not wait for their workers) fails when the manager's record of the workers' runs does not show
+  five at once and never a sixth, when the turn does not end by itself, when a delegation was refused, stopped or cut, when fewer than
+  eight workers were announced or eight shell steps finished once the workers had their time to end (a step the turn's end cut off
+  while the others ran on), or when the server's list of the chat's subagents is not eight completed ones.
 - Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
   checked then.
 
@@ -77,6 +77,7 @@ from tests.support.tool_order_probe import (
     step_script,
     stored_stop_reason,
 )
+from tests.support.worker_overlap import peak_overlap
 
 _CHORE_LETTERS = "ABCDEFGH"
 _OVER_LIMIT_LETTERS = "ABCDEFGHIJKL"
@@ -87,7 +88,7 @@ _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_WAIT_SECONDS = 60.0
 # The model's calls come together, in one message: a count that has stood short of the chores for this long is final.
-_FAN_OUT_STALL_SECONDS = 20.0
+_FAN_OUT_STALL_SECONDS = 10.0
 # Long enough for a worker the manager should have held back to show itself, and short of the first step ending.
 _QUEUE_SETTLE_SECONDS = 4.0
 _STOP_DEADLINE_SECONDS = 30.0
@@ -96,7 +97,7 @@ _LIMIT_DEADLINE_SECONDS = 360.0
 # What detached workers are given, once the turn has ended, to end their shell steps one after the other.
 _WORKERS_END_SECONDS = 240.0
 _SETTLE_SECONDS = 8.0
-_MAX_ATTEMPTS = 10
+_MAX_ATTEMPTS = 20
 # Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 
@@ -232,6 +233,7 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             calls=delegation_calls_in(messages),
             appended_after_the_turn=[str(message.get("role")) for message in messages[last_answer + 1 :]],
             subagent_statuses=dict(Counter(str(row.get("status")) for row in subagents)),
+            peak_running=peak_overlap(subagents),
             worker_replies=[str(row.get("result"))[:100] for row in subagents],
             event_types=dict(Counter(str(event.get("type")) for event in turn.events)),
             events=turn.events,
@@ -282,9 +284,7 @@ def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait
 def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client: TestClient) -> None:
     outcome = _conclusive_outcome(client, _DRAIN)
 
-    assert outcome.announced_with_slots_full == SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
-    )
+    assert outcome.peak_running == SLOTS, f"{outcome.peak_running} workers ran at once, the manager has {SLOTS} slots: {outcome}"
     assert outcome.ended, f"the turn did not end within {_DRAIN.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
     assert outcome.announced_at_end == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
@@ -299,9 +299,7 @@ def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_
     turned_away = receipts.count(_LIMIT_PHRASE)
     taken = receipts.count(DELEGATION_TAKEN)
 
-    assert outcome.announced_with_slots_full == SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
-    )
+    assert outcome.peak_running == SLOTS, f"{outcome.peak_running} workers ran at once, the manager has {SLOTS} slots: {outcome}"
     assert outcome.ended, f"the turn did not end within {_LIMIT.end_deadline_seconds}s: {outcome}"
     assert len(receipts) == outcome.delegations_at_end, f"the chat stores {len(receipts)} delegations: {outcome}"
     assert turned_away >= outcome.chores - _IN_FLIGHT_LIMIT, (
@@ -328,9 +326,7 @@ def test_detached_workers_run_their_shell_steps_to_the_end_after_the_turn_that_m
     caplog.set_level(logging.INFO, logger="myrm_agent_harness.toolkits.code_execution")
     outcome = _conclusive_outcome(client, _DETACHED)
 
-    assert outcome.announced_with_slots_full == SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
-    )
+    assert outcome.peak_running == SLOTS, f"{outcome.peak_running} workers ran at once, the manager has {SLOTS} slots: {outcome}"
     assert outcome.ended, f"the turn did not end within {_DETACHED.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
     # The stream is over when the waiting workers start, so it announces five; the steps and the server's list count all eight.

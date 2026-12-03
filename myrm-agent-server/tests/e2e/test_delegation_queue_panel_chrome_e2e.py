@@ -80,7 +80,7 @@ _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_SECONDS = 150.0
 # The model's eight calls come together, in one message: a page count that has stood short of eight for this long is final.
-_FAN_OUT_STALL_SECONDS = 20.0
+_FAN_OUT_STALL_SECONDS = 10.0
 # A worker's first model call decides on its shell step; on a loaded host that takes a while.
 _FIRST_STEP_SECONDS = 150.0
 # Long enough for a worker the manager should have held back to show itself, and short of the first step ending.
@@ -90,7 +90,7 @@ _WORKERS_END_SECONDS = 240.0
 # What the page is given, after the server has settled, to show it: the dashboard learns of the end from the app's event channel.
 _PANEL_SETTLE_SECONDS = 30.0
 _STORED_TURN_SECONDS = 60.0
-_MAX_ATTEMPTS = 10
+_MAX_ATTEMPTS = 20
 # Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 

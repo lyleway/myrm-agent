@@ -75,6 +75,8 @@ class Outcome:
     appended_after_the_turn: list[str]
     # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
     subagent_statuses: dict[str, int]
+    # The most workers whose runs overlapped, by the manager's own record of each run in that list.
+    peak_running: int
     # The start of each listed worker's final reply: what a worker says of a shell step that did not end.
     worker_replies: list[str]
     event_types: dict[str, int]

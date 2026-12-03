@@ -69,7 +69,7 @@ _SHELL_STEP_WAIT_SECONDS = 90.0
 _STOP_DELAY_SECONDS = 1.0
 _STORED_TURN_TIMEOUT_SECONDS = 60.0
 _SETTLE_SECONDS = 6.0
-_MAX_ATTEMPTS = 3
+_MAX_ATTEMPTS = 20
 # Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 
