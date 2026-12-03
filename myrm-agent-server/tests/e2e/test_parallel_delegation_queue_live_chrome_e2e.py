@@ -1,15 +1,16 @@
-"""Chrome LIVE_AGENT E2E: eight delegations from one real model message all come back with a result while the manager runs five at a time.
+"""Chrome LIVE_AGENT E2E: eight delegations from one real model message all come back with a result while the manager runs at most five at a time.
 
 The user types one message into the composer and presses send. It asks, in one response, for eight ``delegate_task_tool`` calls, one
 per chore, each to a chore worker (a subagent type the chat holds). The worker's own instructions hold a code that appears nowhere in
 the conversation, and it answers a chore with the chore's letter and that code, so a line of the answer can only come from a worker that
-ran. The manager runs five children at a time and holds ten, so eight calls of one message outnumber the slots: three queue behind the
-five that run. Afterwards every call has come back with a result (none refused for the in-flight limit, none stopped by the loop guard
-as a run of failures, none cut by the executor's call deadline), the answer the user reads lists all eight replies and is on the page,
-and the page offers no Stop. The usage ledger shows no more than five workers at their model at once.
+ran. The manager runs five children at a time and holds ten, so eight calls of one message outnumber the slots. Afterwards every call
+has come back with a result (none refused for the in-flight limit, none stopped by the loop guard as a run of failures, none cut by the
+executor's call deadline), the answer the user reads lists all eight replies and is on the page, and the page offers no Stop. The usage
+ledger shows no more than five workers at their model at once; how many of them overlap depends on the model's own calls, so the test
+that holds the slots full and shows the waiting delegations is the API test ``test_stop_delegation_queue_live_e2e.py``.
 
 The turn counts only when the model made the eight calls in one message: calls from several messages could each fit the five slots
-and would show nothing about the queue.
+and could never outnumber them.
 
 Formal run::
 
