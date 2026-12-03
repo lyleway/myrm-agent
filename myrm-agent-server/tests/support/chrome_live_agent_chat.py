@@ -4,6 +4,7 @@
 - tests.support.chrome_mcp_e2e (POS: CDP page helpers)
 - tests.support.chrome_revert_live_page (POS: the scripts run in the chat page)
 - tests.support.e2e_lite_model_pin (POS: pins the lite model the turns run on and checks the pin)
+- tests.support.e2e_provider_seed (POS: seeds the providers the turns run on from the test secrets)
 - tests.support.e2e_runtime_guard (POS: heartbeat, resource ledger)
 
 [OUTPUT]
@@ -41,7 +42,7 @@ from cdp_chat.support import (  # noqa: E402
 )
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
-from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page  # noqa: E402
+from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page, prepare_e2e_ui_session  # noqa: E402
 from tests.support.chrome_revert_live_page import (  # noqa: E402
     AGENT_READY_JS,
     ENSURE_CHAT_SESSION_JS,
@@ -49,6 +50,7 @@ from tests.support.chrome_revert_live_page import (  # noqa: E402
     poll_until_ready,
 )
 from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
+from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 
 try:
@@ -62,8 +64,8 @@ except ImportError:  # pragma: no cover - lib on PYTHONPATH in e2e only
 BASE_URL = os.getenv("E2E_UI_BASE", shared_ui_base()).rstrip("/")
 
 FILE_STEPS_AGENT_PROMPT = (
-    "You change workspace files with file_write_tool and file_edit_tool. Follow the user's steps in order, one tool call per step, "
-    "with the exact paths and text — reading files is not required. Reply with the token the user names after the last call succeeded."
+    "You change workspace files with file_read_tool, file_write_tool and file_edit_tool. Follow the user's steps in order, one tool "
+    "call per step, with the exact paths and text. Reply with the token the user names after the last call succeeded."
 )
 
 _MAX_PAGE_ATTEMPTS = 2
@@ -141,8 +143,14 @@ class LiveAgentChat:
             raise RuntimeError(f"E2E runtime bootstrap failed: {result}")
 
     async def run(self, *, label: str, system_prompt: str, flow: Callable[[McpChatSession], Awaitable[None]]) -> None:
-        """Creates the node's agent and runs ``flow`` in a page of it; a page that fails before the first turn is sent gets one more try."""
-        if not wait_e2e_provider_ready():
+        """Seeds the runtime's providers, creates the node's agent and runs ``flow`` in a page of it.
+
+        A private or isolated runtime starts without providers and with onboarding open, so the node completes both itself.
+        A page that fails before the first turn is sent gets one more try.
+        """
+        prepare_e2e_ui_session(self.api_base)
+        seed_live_e2e_providers(self.api_base)
+        if not wait_e2e_provider_ready(timeout_sec=90.0):
             pytest.fail(
                 "Provider config not ready for the live Chrome E2E — run via ./myrm-dev test -m chrome_e2e after ./myrm-dev ready --chrome"
             )

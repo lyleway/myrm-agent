@@ -9,9 +9,11 @@ Design choices:
 - Per-session isolation prevents cross-session conflicts.
 - 2 MB file-size cap and 50 MB total-store cap prevent memory/disk exhaustion.
 - asyncio-safe: all dict mutations are synchronous between await points.
+- Persisting merges into the message's file (snapshot_disk): the stores of a turn's tool calls and runs all reach it.
 
 [INPUT]
 - toolkits.code_execution.utils.workspace_path::WorkspacePathResolver (POS: Workspace path resolver with intelligent auto-detection.)
+- agent.meta_tools.file_ops.observers.snapshot_disk::merge_rows (POS: Disk form of the snapshot store)
 
 [OUTPUT]
 - SnapshotOp: In-memory snapshot index with async disk persistence.
@@ -30,17 +32,16 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import json
 import logging
 import time
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from enum import StrEnum
-from pathlib import Path
 
 from myrm_agent_harness.core.context_vars import scoped_value
 
 from .base import FileOperationObserver
+from .snapshot_disk import SnapshotRow, merge_rows, message_file, read_rows, session_dir
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,6 @@ _persist_tasks: set[asyncio.Task[None]] = set()
 
 MAX_FILE_BYTES: int = 2 * 1024 * 1024  # 2 MB
 MAX_STORE_BYTES: int = 50 * 1024 * 1024  # 50 MB
-SNAPSHOTS_DIR_NAME: str = ".myrm/snapshots"
 
 
 class SnapshotOp(StrEnum):
@@ -79,6 +79,28 @@ class FileSnapshot:
             return 0
         return len(self.original_content.encode("utf-8")) if self.original_content else 0
 
+    def to_row(self) -> SnapshotRow:
+        row: SnapshotRow = {
+            "path": self.path,
+            "operation": self.operation.value,
+            "original_content": self.original_content,
+            "timestamp": self.timestamp,
+        }
+        if self.skip_reason is not None:
+            row["skip_reason"] = self.skip_reason.value
+        return row
+
+    @classmethod
+    def from_row(cls, row: SnapshotRow) -> FileSnapshot:
+        skip_reason = row.get("skip_reason")
+        return cls(
+            path=row["path"],
+            operation=SnapshotOp(row["operation"]),
+            original_content=row["original_content"],
+            timestamp=row["timestamp"],
+            skip_reason=SnapshotSkipReason(skip_reason) if skip_reason else None,
+        )
+
 
 _snapshot_store_var: contextvars.ContextVar[SnapshotStore | None] = contextvars.ContextVar(
     "snapshot_store", default=None
@@ -91,10 +113,10 @@ class SnapshotStore:
     Structure: {session_id: {message_id: [FileSnapshot, ...]}}
 
     Uses ContextVar for per-context isolation (consistent with FileIntegrityGuard
-    and TaintTracker). Each asyncio Task / agent run gets its own store.
+    and TaintTracker). A store is created in the context that first needs one, so a
+    run whose context holds none gives each tool call a store of its own; the file a
+    message's snapshots are persisted to is what holds the whole turn.
     """
-
-    _lock: contextvars.ContextVar[asyncio.Lock | None] = contextvars.ContextVar("snapshot_store_lock", default=None)
 
     def __init__(self) -> None:
         self._store: dict[str, dict[str, list[FileSnapshot]]] = {}
@@ -111,13 +133,6 @@ class SnapshotStore:
     @classmethod
     def reset(cls) -> None:
         _snapshot_store_var.set(None)
-
-    def _get_lock(self) -> asyncio.Lock:
-        lock = self._lock.get()
-        if lock is None:
-            lock = asyncio.Lock()
-            self._lock.set(lock)
-        return lock
 
     def record(self, session_id: str, message_id: str, snapshot: FileSnapshot) -> bool:
         """Record a snapshot. Returns False if size limits exceeded."""
@@ -224,7 +239,7 @@ class SnapshotStore:
 
     async def remove_persisted_message(self, workspace_root: str, session_id: str, message_id: str) -> None:
         """Delete the on-disk snapshot file for a specific message."""
-        target = Path(workspace_root) / SNAPSHOTS_DIR_NAME / session_id / f"{message_id}.json"
+        target = message_file(workspace_root, session_id, message_id)
         try:
             if target.is_file():
                 await asyncio.to_thread(target.unlink)
@@ -233,14 +248,14 @@ class SnapshotStore:
 
     async def clear_persisted_session(self, workspace_root: str, session_id: str) -> None:
         """Delete all on-disk snapshot files for a session."""
-        session_dir = Path(workspace_root) / SNAPSHOTS_DIR_NAME / session_id
+        directory = session_dir(workspace_root, session_id)
         try:
-            if session_dir.is_dir():
+            if directory.is_dir():
                 import shutil
 
-                await asyncio.to_thread(shutil.rmtree, session_dir)
+                await asyncio.to_thread(shutil.rmtree, directory)
         except OSError:
-            logger.warning("Failed to delete snapshot directory: %s", session_dir)
+            logger.warning("Failed to delete snapshot directory: %s", directory)
 
     @property
     def total_bytes(self) -> int:
@@ -251,26 +266,9 @@ class SnapshotStore:
         if not snapshots:
             return
 
-        snapshots_dir = Path(workspace_root) / SNAPSHOTS_DIR_NAME / session_id
+        target = message_file(workspace_root, session_id, message_id)
         try:
-            snapshots_dir.mkdir(parents=True, exist_ok=True)
-
-            target = snapshots_dir / f"{message_id}.json"
-            data = [
-                {
-                    "path": s.path,
-                    "operation": s.operation.value,
-                    "original_content": s.original_content,
-                    "timestamp": s.timestamp,
-                    **({"skip_reason": s.skip_reason.value} if s.skip_reason is not None else {}),
-                }
-                for s in snapshots
-            ]
-
-            async with self._get_lock():
-                from myrm_agent_harness.agent.file_snapshot.sealed_io import atomic_sealed_write
-
-                await asyncio.to_thread(atomic_sealed_write, target, data)
+            await asyncio.to_thread(merge_rows, target, [snap.to_row() for snap in snapshots])
         except OSError:
             logger.warning(
                 "Failed to persist snapshots to disk for session=%s msg=%s",
@@ -280,33 +278,19 @@ class SnapshotStore:
 
     @classmethod
     async def load_from_disk(cls, workspace_root: str, session_id: str) -> list[tuple[str, list[FileSnapshot]]]:
-        snapshots_dir = Path(workspace_root) / SNAPSHOTS_DIR_NAME / session_id
-        if not snapshots_dir.is_dir():
+        directory = session_dir(workspace_root, session_id)
+        if not directory.is_dir():
             return []
-
-        from myrm_agent_harness.agent.file_snapshot.sealed_io import verify_and_load_sealed
 
         result: list[tuple[str, list[FileSnapshot]]] = []
         try:
-            for entry in sorted(snapshots_dir.iterdir()):
+            for entry in sorted(directory.iterdir()):
                 if entry.suffix != ".json":
                     continue
-                message_id = entry.stem
-                is_valid, raw, _ = await asyncio.to_thread(verify_and_load_sealed, entry, True)
-                if not is_valid or not isinstance(raw, list):
-                    continue
-                snaps = [
-                    FileSnapshot(
-                        path=item["path"],
-                        operation=SnapshotOp(item["operation"]),
-                        original_content=item["original_content"],
-                        timestamp=item["timestamp"],
-                        skip_reason=SnapshotSkipReason(item["skip_reason"]) if item.get("skip_reason") else None,
-                    )
-                    for item in raw
-                ]
-                result.append((message_id, snaps))
-        except (OSError, json.JSONDecodeError, KeyError):
+                rows = await asyncio.to_thread(read_rows, entry)
+                if rows:
+                    result.append((entry.stem, [FileSnapshot.from_row(row) for row in rows]))
+        except (OSError, KeyError):
             logger.warning("Failed to load snapshots from disk for session=%s", session_id)
         return result
 
