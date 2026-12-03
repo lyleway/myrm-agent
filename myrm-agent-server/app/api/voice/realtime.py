@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -88,13 +87,14 @@ class RealtimeTokenResponse(BaseModel):
 
 class RealtimeToolExecRequest(BaseModel):
     tool_name: str
-    arguments: dict[str, Any]
+    arguments: dict[str, object]
     agent_id: str | None = None
     chat_id: str | None = None
 
 
 class RealtimeToolExecResponse(BaseModel):
-    result: Any
+    # Every handler answers with text (the tool's reply, or a JSON document as text), or None together with `error`.
+    result: str | None
     error: str | None = None
 
 
@@ -150,7 +150,7 @@ async def create_realtime_token(req: RealtimeTokenRequest) -> RealtimeTokenRespo
     openai_base = _extract_openai_base_url(providers)
     sessions_url = f"{openai_base}/realtime/sessions" if openai_base else _OPENAI_REALTIME_SESSIONS_URL
 
-    session_payload: dict[str, Any] = {
+    session_payload: dict[str, object] = {
         "model": model,
         "voice": voice,
         "modalities": ["audio", "text"],
