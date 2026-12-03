@@ -1,7 +1,7 @@
-"""Real-model checks of the subagent manager's queue: eight delegations of one message, five slots, three delegations waiting.
+"""Real-model checks of the subagent manager's queue and in-flight limit: eight and twelve delegations in one message.
 
 [INPUT]
-- POST /api/v1/agents/agent-stream with the LITE model and an agent that hands eight chores to a worker type the request holds, one
+- POST /api/v1/agents/agent-stream with the LITE model and an agent that hands its chores to a worker type the request holds, one
   ``delegate_task_tool`` call per chore, all in one response (POS: the whole server path, a real provider call, the real delegation tool
   and subagent manager, the real shell tool, SSE back)
 - POST /api/v1/agents/chats/{chat_id}/cancel, stop node only (POS: what the Stop button sends)
@@ -13,15 +13,21 @@
   does not store the turn as stopped by the user.
 - The drain node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
   than eight workers were announced or eight shell steps finished by its end, or when a delegation was refused, stopped or cut.
-- Both fail, rather than pass, when no attempt had all eight delegations announced with five workers holding slots: nothing was checked then.
+- The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when the
+  number of delegations that never became a worker is not the two the in-flight limit turns away (a turned-away delegation sent again
+  that the repeat guard blocked would add to it), when the stored turn shows a refusal other than the limit's, when fewer than ten workers
+  were announced, or when a worker's shell step did not finish.
+- Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
+  checked then.
 
 [POS]
 The manager runs five children at a time and holds ten, so three of the eight delegations of one message wait for a slot
-(``agent/sub_agents/_manager_spawn.py::SubagentSpawnMixin._run_in_slot``). The stream is told of a start when a child gets its slot, not
+(``agent/sub_agents/_manager_spawn.py::SubagentSpawnMixin._run_in_slot``) and the eleventh and twelfth of twelve are turned away
+(``agent/sub_agents/manager.py::SubagentManager._validate_capacity``). The stream is told of a start when a child gets its slot, not
 when it queues. The shell tool's calls are exclusive and start one at a time across the workers, so workers wait on each other's step while
 they hold their slots: the slots stay full while the first step holds. A child that was cancelled while it waited must not start once a
 slot frees, so the Stop ends the workers and starts none of the waiting ones; without a Stop the waiting ones start as slots free and all
-eight come back.
+eight come back. A delegation turned away for lack of room never ran, so sending it again is not a repeat.
 """
 
 from __future__ import annotations
@@ -59,10 +65,15 @@ from tests.support.tool_order_probe import (
 )
 
 _CHORE_LETTERS = "ABCDEFGH"
+_OVER_LIMIT_LETTERS = "ABCDEFGHIJKL"
+_NUMBER_WORDS = {len(_CHORE_LETTERS): "eight", len(_OVER_LIMIT_LETTERS): "twelve"}
 _DELEGATE_TOOL = "delegate_task_tool"
 _WORKER_TYPE = "chore_worker"
 # The manager's concurrency slots: the delegations past them queue.
 _SLOTS = 5
+# The manager's in-flight limit: a delegation past it is turned away, with this in its receipt.
+_IN_FLIGHT_LIMIT = 10
+_LIMIT_PHRASE = "Active child limit exceeded"
 _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_WAIT_SECONDS = 60.0
@@ -70,12 +81,17 @@ _SLOTS_FULL_WAIT_SECONDS = 60.0
 _QUEUE_SETTLE_SECONDS = 4.0
 _STOP_DEADLINE_SECONDS = 30.0
 _DRAIN_DEADLINE_SECONDS = 240.0
+_LIMIT_DEADLINE_SECONDS = 360.0
 _SETTLE_SECONDS = 8.0
 _MAX_ATTEMPTS = 3
 
 _AGENT_SYSTEM_PROMPT = (
     f"You hand chores to workers with {_DELEGATE_TOOL} and never run a command yourself. When the user lists several chores, make one call "
     "per chore, all in the same response; never wait for one result before the next call and never combine chores into one call."
+)
+_LIMIT_AGENT_SYSTEM_PROMPT = (
+    f"{_AGENT_SYSTEM_PROMPT} When a call comes back refused because too many subagents are running, make that call again, with the same "
+    "arguments, once the other results are in."
 )
 _WORKER_SYSTEM_PROMPT = (
     "You run the command your objective gives you, exactly as written, with bash_code_execute_tool, then say that it finished. "
@@ -126,9 +142,11 @@ class Turn:
 
 @dataclass(frozen=True)
 class Outcome:
-    """What a turn of eight delegations showed once five workers held the slots, and once it had ended."""
+    """What a turn of delegations showed once five workers held the slots, and once it had ended."""
 
+    chores: int
     delegations: int
+    delegations_at_end: int
     announced_with_slots_full: int
     shell_steps_with_slots_full: int
     announced_at_end: int
@@ -143,13 +161,13 @@ class Outcome:
 
     @property
     def conclusive(self) -> bool:
-        """Whether all eight delegations were announced and five workers held the slots, so three delegations were waiting."""
-        return self.delegations == len(_CHORE_LETTERS) and self.announced_with_slots_full >= _SLOTS
+        """Whether all the chores were announced as delegations and five workers held the slots, so the rest were waiting."""
+        return self.delegations == self.chores and self.announced_with_slots_full >= _SLOTS
 
 
-def _create_agent(client: TestClient) -> str:
+def _create_agent(client: TestClient, system_prompt: str) -> str:
     return create_yolo_agent(
-        client, name="Delegation queue LIVE", system_prompt=_AGENT_SYSTEM_PROMPT, enabled_builtin_tools=("code_execute",)
+        client, name="Delegation queue LIVE", system_prompt=system_prompt, enabled_builtin_tools=("code_execute",)
     )
 
 
@@ -163,24 +181,48 @@ def _worker_types() -> dict[str, object]:
     }
 
 
-def _prompt(script: Path) -> str:
+@dataclass(frozen=True)
+class Scenario:
+    """One node's turn: the chores it hands out, how long every shell step holds, and how the turn is meant to end."""
+
+    mode: str
+    letters: str
+    hold_seconds: float
+    stop: bool
+    system_prompt: str = _AGENT_SYSTEM_PROMPT
+    end_deadline_seconds: float = _DRAIN_DEADLINE_SECONDS
+
+
+_STOP = Scenario("stop", _CHORE_LETTERS, _STOP_HOLD_SECONDS, stop=True)
+_DRAIN = Scenario("drain", _CHORE_LETTERS, _DRAIN_HOLD_SECONDS, stop=False)
+_LIMIT = Scenario(
+    "limit",
+    _OVER_LIMIT_LETTERS,
+    _DRAIN_HOLD_SECONDS,
+    stop=False,
+    system_prompt=_LIMIT_AGENT_SYSTEM_PROMPT,
+    end_deadline_seconds=_LIMIT_DEADLINE_SECONDS,
+)
+
+
+def _prompt(script: Path, letters: str) -> str:
     calls = "\n".join(
         f"{number}. {_DELEGATE_TOOL}: mode single, agent_type {_WORKER_TYPE}, wait true, objective 'Run python3 {script} {letter}'"
-        for number, letter in enumerate(_CHORE_LETTERS, start=1)
+        for number, letter in enumerate(letters, start=1)
     )
     return (
-        "Make these eight calls in your next response, all in the same response and in this order "
+        f"Make these {_NUMBER_WORDS[len(letters)]} calls in your next response, all in the same response and in this order "
         f"(the manager runs them side by side):\n{calls}"
     )
 
 
-def _send_turn(client: TestClient, agent_id: str, hold_seconds: float) -> Turn:
-    """Send the eight delegations in a new chat; every worker's shell step holds for ``hold_seconds``."""
+def _send_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Turn:
+    """Send the scenario's delegations in a new chat; every worker's shell step holds for the scenario's ``hold_seconds``."""
     chat_id = new_chat(client)
     workspace = asyncio.run(harness_workspace(chat_id))
     script = workspace / "step.py"
-    script.write_text(step_script({letter: hold_seconds for letter in _CHORE_LETTERS}), encoding="utf-8")
-    request = turn_request(_prompt(script), chat_id, get_lite_model_selection(), agent_id)
+    script.write_text(step_script({letter: scenario.hold_seconds for letter in scenario.letters}), encoding="utf-8")
+    request = turn_request(_prompt(script, scenario.letters), chat_id, get_lite_model_selection(), agent_id)
     request["ephemeralSubagents"] = _worker_types()
     events: list[dict[str, object]] = []
     failures: list[Exception] = []
@@ -196,31 +238,34 @@ def _send_turn(client: TestClient, agent_id: str, hold_seconds: float) -> Turn:
     return Turn(chat_id, workspace, script, events, failures, worker)
 
 
-def _drive_one_turn(client: TestClient, agent_id: str, *, hold_seconds: float, stop: bool) -> Outcome:
-    """Send the eight delegations, wait until five workers hold the slots, then press Stop or let the turn run to its end.
+def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Outcome:
+    """Send the scenario's delegations, wait until five workers hold the slots, then press Stop or let the turn run to its end.
 
-    A turn that cannot show the queue (the model made other calls than the eight, or the slots never filled) is stopped
-    at once whatever ``stop`` says: waiting for its end would only cost time.
+    A turn that cannot show the queue (the model made other calls than the scenario's, or the slots never filled) is stopped
+    at once whatever the scenario says: waiting for its end would only cost time.
     """
-    turn = _send_turn(client, agent_id, hold_seconds)
+    turn = _send_turn(client, agent_id, scenario)
+    chores = len(scenario.letters)
     try:
         holds_within(lambda: turn.workers_announced() >= _SLOTS, _SLOTS_FULL_WAIT_SECONDS)
         time.sleep(_QUEUE_SETTLE_SECONDS)
         announced_with_slots_full = turn.workers_announced()
         shell_steps_with_slots_full = turn.shell_steps_started()
         delegations = turn.delegations_announced()
-        shows_the_queue = delegations == len(_CHORE_LETTERS) and announced_with_slots_full >= _SLOTS
-        if stop or not shows_the_queue:
+        shows_the_queue = delegations == chores and announced_with_slots_full >= _SLOTS
+        if scenario.stop or not shows_the_queue:
             cancelled = client.post(f"/api/v1/agents/chats/{turn.chat_id}/cancel")
             assert cancelled.status_code == 200, cancelled.text
-        turn.worker.join(_STOP_DEADLINE_SECONDS if stop or not shows_the_queue else _DRAIN_DEADLINE_SECONDS)
+        turn.worker.join(_STOP_DEADLINE_SECONDS if scenario.stop or not shows_the_queue else scenario.end_deadline_seconds)
         ended = not turn.worker.is_alive()
-        time.sleep(_SETTLE_SECONDS if stop else 2.0)
+        time.sleep(_SETTLE_SECONDS if scenario.stop else 2.0)
         if turn.failures:
             raise turn.failures[0]
         messages = client.get(f"/api/v1/chats/{turn.chat_id}/messages").json()["data"]["messages"]
         return Outcome(
+            chores=chores,
             delegations=delegations,
+            delegations_at_end=turn.delegations_announced(),
             announced_with_slots_full=announced_with_slots_full,
             shell_steps_with_slots_full=shell_steps_with_slots_full,
             announced_at_end=turn.workers_announced(),
@@ -237,27 +282,29 @@ def _drive_one_turn(client: TestClient, agent_id: str, *, hold_seconds: float, s
         turn.kill_leftovers()
 
 
-def _conclusive_outcome(client: TestClient, *, mode: str, hold_seconds: float, stop: bool) -> Outcome:
+def _conclusive_outcome(client: TestClient, scenario: Scenario) -> Outcome:
     """The first attempt that showed the queue; the test fails, rather than passes, when none did."""
-    agent_id = _create_agent(client)
+    agent_id = _create_agent(client, scenario.system_prompt)
     inconclusive: list[Outcome] = []
     for attempt in range(1, _MAX_ATTEMPTS + 1):
-        outcome = _drive_one_turn(client, agent_id, hold_seconds=hold_seconds, stop=stop)
-        print(f"E2E_DELEGATION_QUEUE_{mode}: attempt={attempt} {outcome}", flush=True)
+        outcome = _drive_one_turn(client, agent_id, scenario)
+        print(f"E2E_DELEGATION_QUEUE_{scenario.mode}: attempt={attempt} {outcome}", flush=True)
         check_e2e_errors(outcome.events)
         if outcome.conclusive:
             return outcome
         inconclusive.append(outcome)
     pytest.fail(
-        "no attempt had all eight delegations announced with five workers holding the slots: "
+        f"no attempt had all {len(scenario.letters)} delegations announced with five workers holding the slots: "
         f"{[(o.delegations, o.announced_with_slots_full, o.event_types) for o in inconclusive]}"
     )
 
 
 def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait(client: TestClient) -> None:
-    outcome = _conclusive_outcome(client, mode="stop", hold_seconds=_STOP_HOLD_SECONDS, stop=True)
+    outcome = _conclusive_outcome(client, _STOP)
 
-    assert outcome.announced_with_slots_full == _SLOTS, f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    assert outcome.announced_with_slots_full == _SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    )
     assert outcome.announced_at_end == outcome.announced_with_slots_full, f"a worker was announced after Stop: {outcome}"
     assert outcome.shell_steps_started == outcome.shell_steps_with_slots_full, f"a shell step started after Stop: {outcome}"
     assert outcome.ended, f"the turn was still streaming {_STOP_DEADLINE_SECONDS}s after Stop"
@@ -266,11 +313,34 @@ def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait
 
 
 def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client: TestClient) -> None:
-    outcome = _conclusive_outcome(client, mode="drain", hold_seconds=_DRAIN_HOLD_SECONDS, stop=False)
+    outcome = _conclusive_outcome(client, _DRAIN)
 
-    assert outcome.announced_with_slots_full == _SLOTS, f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
-    assert outcome.ended, f"the turn did not end within {_DRAIN_DEADLINE_SECONDS}s: {outcome}"
+    assert outcome.announced_with_slots_full == _SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    )
+    assert outcome.ended, f"the turn did not end within {_DRAIN.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
     assert outcome.announced_at_end == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
     assert outcome.shell_steps_finished == len(_CHORE_LETTERS), f"not every worker's shell step finished: {outcome}"
+    assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
+
+
+def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_the_ten_taken_all_run(client: TestClient) -> None:
+    outcome = _conclusive_outcome(client, _LIMIT)
+    turned_away = outcome.delegations_at_end - outcome.announced_at_end
+
+    assert outcome.announced_with_slots_full == _SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    )
+    assert outcome.ended, f"the turn did not end within {_LIMIT.end_deadline_seconds}s: {outcome}"
+    # A delegation sent again after it was turned away counts as a delegation again, and a sending-again that the repeat guard blocked would
+    # show up here as a delegation that never became a worker.
+    assert turned_away == outcome.chores - _IN_FLIGHT_LIMIT, (
+        f"{turned_away} delegations never became a worker, not {outcome.chores - _IN_FLIGHT_LIMIT}: {outcome}"
+    )
+    assert set(outcome.refusals) <= {_LIMIT_PHRASE}, (
+        f"a delegation was refused for another reason than the in-flight limit: {outcome}"
+    )
+    assert outcome.announced_at_end >= _IN_FLIGHT_LIMIT, f"fewer than {_IN_FLIGHT_LIMIT} workers ran: {outcome}"
+    assert outcome.shell_steps_finished == outcome.announced_at_end, f"not every worker's shell step finished: {outcome}"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
