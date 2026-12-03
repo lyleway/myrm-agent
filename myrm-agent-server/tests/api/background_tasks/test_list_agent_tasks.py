@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -29,7 +28,7 @@ class _FakeTask:
     description: str = ""
     status: str = TaskStatus.RUNNING
     error: str = ""
-    metadata: dict[str, Any] = field(default_factory=dict)
+    metadata: dict[str, str] = field(default_factory=dict)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     completed_at: datetime | None = None
 
@@ -43,7 +42,7 @@ def _make_btw_task(
     created_at: datetime | None = None,
     completed_at: datetime | None = None,
 ) -> _FakeTask:
-    meta: dict[str, Any] = {"background_source": "btw"}
+    meta: dict[str, str] = {"background_source": "btw"}
     if chat_id:
         meta["chat_id"] = chat_id
     return _FakeTask(
@@ -62,7 +61,7 @@ def _make_voice_task(
     status: str = TaskStatus.RUNNING,
     chat_id: str | None = None,
 ) -> _FakeTask:
-    meta: dict[str, Any] = {"background_source": "voice"}
+    meta: dict[str, str] = {"background_source": "voice"}
     if chat_id:
         meta["chat_id"] = chat_id
     return _FakeTask(

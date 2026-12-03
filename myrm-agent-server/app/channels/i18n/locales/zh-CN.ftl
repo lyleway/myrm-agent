@@ -1,5 +1,4 @@
 web_continue_chat = 在浏览器继续
-
 no_active_task_to_stop = ℹ 当前没有正在执行的任务。
 execution_stopped =  任务已停止。
 execution_stopped_background_running = 任务已停止。后台仍在运行：`{ $task_ids }`。再发送一次 /stop 可停止后台任务。

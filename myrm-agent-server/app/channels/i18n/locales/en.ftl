@@ -1,5 +1,4 @@
 web_continue_chat = Continue in browser
-
 no_active_task_to_stop = ℹ No active task to stop.
 execution_stopped =  Execution stopped.
 execution_stopped_background_running = Execution stopped. Still running in the background: `{ $task_ids }`. Send /stop again to stop it.
