@@ -50,7 +50,14 @@ def quick_waiter(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(turn, "_IDLE_SECONDS", 0.05)
 
 
-def _wait(world: _ChatWorld, monkeypatch: pytest.MonkeyPatch, *, file_tool_calls: int, timeout_sec: float = 0.5):
+def _wait(
+    world: _ChatWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    file_tool_calls: int,
+    timeout_sec: float = 0.5,
+    calls_before: int = 0,
+):
     monkeypatch.setattr(turn, "fetch_chat_messages", world.fetch_messages)
     monkeypatch.setattr(turn, "evaluate", world.page_snapshot)
     return wait_turn_end(
@@ -60,6 +67,7 @@ def _wait(world: _ChatWorld, monkeypatch: pytest.MonkeyPatch, *, file_tool_calls
         done_token=_TOKEN,
         file_tool_calls=file_tool_calls,
         trace=lambda stage, detail: None,
+        calls_before=calls_before,
         timeout_sec=timeout_sec,
     )
 
@@ -90,6 +98,15 @@ class TestTurnEnd:
 
         assert await _wait(_ChatWorld([message], [_STREAMING]), monkeypatch, file_tool_calls=1) == TurnEnd(1, _TOKEN)
 
+    async def test_a_later_turn_ends_once_the_chat_holds_all_calls_and_its_own_reply(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = _assistant("first turn done", _step("file_write_tool", "c1"))
+        second = _assistant(f"second turn done {_TOKEN}", _step("file_edit_tool", "c2"), _step("file_edit_tool", "c3"))
+        world = _ChatWorld([{"role": "user", "content": "one"}, first, {"role": "user", "content": "two"}, second], [_STREAMING])
+
+        assert await _wait(world, monkeypatch, file_tool_calls=3, calls_before=1) == TurnEnd(3, f"second turn done {_TOKEN}")
+
 
 @pytest.mark.usefixtures("quick_waiter")
 class TestTurnThatCannotComplete:
@@ -111,6 +128,22 @@ class TestTurnThatCannotComplete:
 
         with pytest.raises(AssertionError, match="no file tool call"):
             await _wait(_ChatWorld([talker], [_STREAMING]), monkeypatch, file_tool_calls=1, timeout_sec=5.0)
+
+    async def test_a_later_turn_short_of_the_chat_total_does_not_end_on_its_reply(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        first = _assistant("first turn done", _step("file_write_tool", "c1"))
+        second = _assistant(f"second turn done {_TOKEN}", _step("file_edit_tool", "c2"))
+        world = _ChatWorld([first, second], [_STREAMING, _STOPPED])
+
+        with pytest.raises(AssertionError, match="stopped with 2 of 3"):
+            await _wait(world, monkeypatch, file_tool_calls=3, calls_before=1, timeout_sec=5.0)
+
+    async def test_a_later_turn_that_adds_no_call_fails_although_the_chat_holds_the_calls_and_reply_of_the_turn_before(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        first = _assistant(f"first turn done {_TOKEN}", _step("file_write_tool", "c1"))
+
+        with pytest.raises(AssertionError, match="no file tool call"):
+            await _wait(_ChatWorld([first], [_STREAMING]), monkeypatch, file_tool_calls=3, calls_before=1, timeout_sec=5.0)
 
     async def test_a_stream_that_stops_after_one_of_two_calls_fails_once_the_idle_window_passes(
         self, monkeypatch: pytest.MonkeyPatch

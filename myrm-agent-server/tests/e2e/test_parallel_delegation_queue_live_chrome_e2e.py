@@ -1,15 +1,16 @@
-"""Chrome LIVE_AGENT E2E: eight delegations from one real model message all come back with a result while the manager runs five at a time.
+"""Chrome LIVE_AGENT E2E: eight delegations from one real model message all come back with a result while the manager runs at most five at a time.
 
 The user types one message into the composer and presses send. It asks, in one response, for eight ``delegate_task_tool`` calls, one
 per chore, each to a chore worker (a subagent type the chat holds). The worker's own instructions hold a code that appears nowhere in
 the conversation, and it answers a chore with the chore's letter and that code, so a line of the answer can only come from a worker that
-ran. The manager runs five children at a time and holds ten, so eight calls of one message outnumber the slots: three queue behind the
-five that run. Afterwards every call has come back with a result (none refused for the in-flight limit, none stopped by the loop guard
-as a run of failures, none cut by the executor's call deadline), the answer the user reads lists all eight replies and is on the page,
-and the page offers no Stop. The usage ledger shows no more than five workers at their model at once.
+ran. The manager runs five children at a time and holds ten, so eight calls of one message outnumber the slots. Afterwards every call
+has come back with a result (none refused for the in-flight limit, none stopped by the loop guard as a run of failures, none cut by the
+executor's call deadline), the answer the user reads lists all eight replies and is on the page, and the page offers no Stop. The usage
+ledger shows no more than five workers at their model at once; how many of them overlap depends on the model's own calls, so the test
+that holds the slots full and shows the waiting delegations is the API test ``test_stop_delegation_queue_live_e2e.py``.
 
 The turn counts only when the model made the eight calls in one message: calls from several messages could each fit the five slots
-and would show nothing about the queue.
+and could never outnumber them.
 
 Formal run::
 
@@ -42,6 +43,7 @@ from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  #
 from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     LEDGER_NAME,
+    delegation_refusals_in,
     peak_concurrent_model_calls,
     step_keys_in,
     tool_round_ends_ns,
@@ -57,16 +59,6 @@ _AGENT_SYSTEM_PROMPT = (
     f"You hand chores to workers with {_DELEGATE_STEP_KEY}. When the user lists several chores, make one call per chore, all in "
     "the same response; never wait for one result before the next call and never combine chores into one call. When every result "
     "is back, answer with one line per chore: the chore's letter, a colon and the worker's reply."
-)
-# What a refused, stopped or cut delegation says in its receipt.
-_REFUSAL_PHRASES = (
-    "Active child limit exceeded",
-    "3 consecutive tool calls failed",
-    "TOOL_STUCK_EXCEPTION",
-    "Safety interception",
-    "meaningless repeated delegation",
-    "repeat-prevented",
-    "timed out after",
 )
 
 _TURN_STARTS_SECONDS = 120.0
@@ -193,7 +185,7 @@ def _run_turn(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, code: st
                 tool_rounds=len(tool_round_ends_ns(workspace / LEDGER_NAME)),
                 peak_model_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME),
                 peak_worker_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME, count_tool_rounds=False),
-                refusals=[phrase for phrase in _REFUSAL_PHRASES if phrase in everything],
+                refusals=delegation_refusals_in(everything),
                 reply=reply,
                 missing_in_reply=[marker for marker in markers if marker not in reply],
                 missing_on_page=_markers_missing_on_page(client, page, markers),
