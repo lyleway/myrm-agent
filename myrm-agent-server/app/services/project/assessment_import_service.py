@@ -10,6 +10,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import cast
 
 from myrm_agent_harness.agent.artifacts.vault import ArtifactVault
 from myrm_agent_harness.toolkits.kanban.types import (
@@ -215,7 +216,8 @@ def parse_assessment_markdown(
 def _latest_version(artifact: Artifact) -> ArtifactVersion:
     if not artifact.versions:
         raise ValueError("Artifact has no versions")
-    return sorted(artifact.versions, key=lambda version: version.created_at, reverse=True)[0]
+    latest: ArtifactVersion = sorted(artifact.versions, key=lambda version: version.created_at, reverse=True)[0]
+    return latest
 
 
 async def _load_artifact_content(
@@ -337,7 +339,7 @@ class AssessmentImportService:
         artifact, latest_version, content = await _load_artifact_content(artifact_id)
         parsed_milestones = parse_assessment_markdown(
             content,
-            fallback_title=artifact.name or "Assessment Import",
+            fallback_title=str(artifact.name or "Assessment Import"),
             max_milestones=max_milestones,
             max_tasks_per_milestone=max_tasks_per_milestone,
         )
@@ -345,14 +347,14 @@ class AssessmentImportService:
         kanban_service = KanbanService.get_instance()
         imported_rows: list[dict[str, object]] = []
         total_tasks = 0
-        effective_source_chat_id = source_chat_id or artifact.chat_id
+        effective_source_chat_id = source_chat_id or cast("str | None", artifact.chat_id)
         imported_at = datetime.now(UTC).isoformat()
         created_board_ids: list[str] = []
         created_milestone_ids: list[str] = []
         import_id = await _reserve_import_slot(
             project_id,
-            artifact_id=artifact.id,
-            artifact_version_id=latest_version.id,
+            artifact_id=str(artifact.id),
+            artifact_version_id=str(latest_version.id),
             source_chat_id=effective_source_chat_id,
         )
 
@@ -369,7 +371,7 @@ class AssessmentImportService:
 
                 board = await kanban_service.create_board(
                     name=_build_board_name(parsed.title, index, len(parsed_milestones)),
-                    description=_build_import_board_description(artifact.id),
+                    description=_build_import_board_description(str(artifact.id)),
                     project_id=project_id,
                     milestone_id=milestone_id,
                 )

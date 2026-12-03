@@ -13,4 +13,4 @@ MyrmAgent 产品资产（非框架代码）。官方预置技能种子，启动�
 
 | 文件 | 职责 |
 |------|------|
-| `recommended_skills.yaml` | 技能发现页的第三方推荐清单：每项给出仓库、技能目录、固定到的完整提交、许可证、作者、中英文一句话简介，必要时列出不随安装下发的路径（`exclude`）。由 `app/core/skills/marketplace/recommended.py` 校验加载，安装经市场管线（预览、安全扫描、隔离安装）；移动固定提交前须先让 `tests/integration/skills/test_recommended_skills_pinned_install.py` 在新提交上通过。 |
+| `recommended_skills.yaml` | 技能发现页的第三方推荐清单：每项给出仓库、技能目录、固定到的完整提交、许可证、作者、中英文一句话简介，必要时列出不随安装下发的路径（`exclude`）。由 `app/core/skills/marketplace/recommended.py` 校验加载，安装经市场管线（预览、安全扫描、隔离安装）；移动固定提交前须先让 `tests/integration/skills/test_recommended_skills_pinned_install.py` 在新提交上通过；CI `recommended-skills-pins.yml` 每周把每一项按固定提交装一遍，发现仓库被删、提交取不到或扫描不再通过。 |
