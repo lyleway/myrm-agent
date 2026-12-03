@@ -9,10 +9,10 @@
 - app.core.channel_bridge.persistent_background::BACKGROUND_SOURCE_VOICE (POS: voice spawn marker)
 
 [OUTPUT]
-- WebuiVoiceWorkNotifier: BACKGROUND_TASK_DONE subscriber for web-originated voice work; one notice per outcome of a task
+- WebuiVoiceWorkNotifier: BACKGROUND_TASK_DONE subscriber for voice work of every chat that has no channel peer; one notice per outcome of a task
 
 [POS]
-Server business layer. Closes the WebUI loop when BtwTaskNotifier skips web chats.
+Server business layer. Tells the chats BtwTaskNotifier skips: a web chat, and a chat with no channel peer (a fork of an IM chat).
 """
 
 from __future__ import annotations
@@ -124,7 +124,7 @@ class WebuiVoiceWorkNotifier:
             return
 
         chat = await ChatService.get_chat_by_id(source_chat_id)
-        if chat is None or chat.source != "web":
+        if chat is None or (chat.source != "web" and chat.channel_session_key):
             return
 
         title = str(data.get("title", ""))
