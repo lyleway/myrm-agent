@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
@@ -50,6 +51,27 @@ class _Page:
 def _quick_polls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(panel, "heartbeat_once", lambda: None)
     monkeypatch.setattr(panel, "_POLL_SECONDS", 0.01)
+
+
+class _Clock:
+    """The panel module's clock, which the polling loop moves forward by sleeping, so a wait of minutes takes no time."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> _Clock:
+    fake = _Clock()
+    monkeypatch.setattr(panel, "time", SimpleNamespace(monotonic=fake.monotonic, sleep=fake.sleep))
+    monkeypatch.setattr(panel, "_POLL_SECONDS", 1.0)
+    return fake
 
 
 def test_the_panel_counts_running_nodes_announced_starts_and_statuses() -> None:
@@ -113,45 +135,66 @@ def test_polling_returns_the_last_reading_and_no_time_when_the_condition_never_h
     assert reading.running == 3
 
 
-def _asked_for(calls: int, asked: list[int] | None = None) -> Callable[[], int]:
-    """What the page shows of the model's delegations, counted each time the wait looks (``asked`` collects the looks)."""
-
-    def made() -> int:
-        if asked is not None:
-            asked.append(calls)
-        return calls
-
-    return made
+def _asked_for(calls: int) -> Callable[[], int]:
+    """What the page shows of the model's delegations: always ``calls`` of them."""
+    return lambda: calls
 
 
-def test_the_wait_for_announced_workers_ends_with_the_reading_that_has_them_without_counting_the_models_calls() -> None:
-    looks: list[int] = []
+def test_the_wait_for_announced_workers_ends_with_the_reading_that_has_them() -> None:
     page = _Page(_raw(("running", False)), _RUNNING)
 
     reading, announced = panel.wait_for_announced_workers(
-        page.client, _PAGE, workers=2, made_calls=_asked_for(8, looks), expected_calls=8, timeout_sec=5.0
+        page.client, _PAGE, workers=2, made_calls=_asked_for(8), expected_calls=8, timeout_sec=5.0, stall_sec=5.0
     )
 
     assert announced
     assert reading.announced == 2
-    assert looks == []
+    assert page.reads == 2
 
 
-def test_a_turn_in_which_the_model_made_fewer_calls_than_asked_does_not_count_when_the_workers_never_came() -> None:
-    reading, announced = panel.wait_for_announced_workers(
-        _Page(_RUNNING).client, _PAGE, workers=5, made_calls=_asked_for(1), expected_calls=8, timeout_sec=0.05
+def _wait_for_five_of_eight(made_calls: Callable[[], int]) -> tuple[panel.PanelReading, bool]:
+    """The stop node's wait on a page whose nodes run (two of them announced): five workers, eight delegations asked for, a stall of
+    40 s inside a timeout of 150 s."""
+    return panel.wait_for_announced_workers(
+        _Page(_RUNNING).client, _PAGE, workers=5, made_calls=made_calls, expected_calls=8, timeout_sec=150.0, stall_sec=40.0
     )
+
+
+def test_a_turn_whose_delegations_stopped_arriving_short_of_what_was_asked_does_not_count_without_waiting_for_the_timeout(
+    clock: _Clock,
+) -> None:
+    reading, announced = _wait_for_five_of_eight(_asked_for(1))
 
     assert not announced
     assert reading.announced == 2
+    assert clock.now == pytest.approx(40.0, abs=1.0)
 
 
-def test_a_turn_in_which_the_model_made_every_call_fails_with_the_last_reading_when_the_workers_never_came() -> None:
+def test_the_stall_is_counted_from_the_delegation_that_arrived_last(clock: _Clock) -> None:
+    def arriving() -> int:
+        return min(7, 1 + int(clock.now // 30.0))
+
+    reading, announced = _wait_for_five_of_eight(arriving)
+
+    assert not announced
+    assert reading.announced == 2
+    assert clock.now >= 150.0
+
+
+def test_a_model_that_has_made_no_delegation_yet_is_waited_for_until_the_timeout(clock: _Clock) -> None:
+    reading, announced = _wait_for_five_of_eight(_asked_for(0))
+
+    assert not announced
+    assert reading.announced == 2
+    assert clock.now >= 150.0
+
+
+def test_a_turn_in_which_the_model_made_every_call_fails_with_the_last_reading_once_the_timeout_passed(clock: _Clock) -> None:
     expected = r"all 8 delegations were made, yet 5 workers were not announced.*last reading ready=True nodes=3"
     with pytest.raises(AssertionError, match=expected):
-        panel.wait_for_announced_workers(
-            _Page(_RUNNING).client, _PAGE, workers=5, made_calls=_asked_for(8), expected_calls=8, timeout_sec=0.0
-        )
+        _wait_for_five_of_eight(_asked_for(8))
+
+    assert clock.now >= 150.0
 
 
 def test_the_updates_the_page_received_are_read_with_the_statuses_of_each_tree_and_when_it_came() -> None:

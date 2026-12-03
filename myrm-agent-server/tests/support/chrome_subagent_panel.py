@@ -171,15 +171,27 @@ def wait_for_announced_workers(
     made_calls: Callable[[], int],
     expected_calls: int,
     timeout_sec: float,
+    stall_sec: float,
 ) -> tuple[PanelReading, bool]:
     """Wait until the stream has announced ``workers`` subagents to the page: the reading and True.
 
-    When ``timeout_sec`` passes first, a turn in which the model made fewer than ``expected_calls`` delegations never asked for that many
-    workers: the last reading and False, and the turn does not count. A turn in which the model made them all, yet the page was not told
-    of the workers, is the manager's or the page's failure and fails here with the last reading.
+    A model that asks for many workers makes its delegations together, in one message. When the page's count of them stays short of
+    ``expected_calls`` for ``stall_sec`` after it last grew, or ``timeout_sec`` passes with the count still short, the model never asked
+    for that many workers: the last reading and False, and the turn does not count. A turn in which the model made them all, yet the
+    page was not told of the workers within ``timeout_sec``, is the manager's or the page's failure and fails here with the last reading.
     """
-    reading, took = poll_panel(client, page, lambda p: p.announced >= workers, timeout_sec=timeout_sec)
-    if took is not None:
+    seen_calls = 0
+    grew_at = time.monotonic()
+
+    def stalled() -> bool:
+        nonlocal seen_calls, grew_at
+        calls = made_calls()
+        if calls != seen_calls:
+            seen_calls, grew_at = calls, time.monotonic()
+        return 0 < seen_calls < expected_calls and time.monotonic() - grew_at >= stall_sec
+
+    reading, _ = poll_panel(client, page, lambda p: p.announced >= workers or stalled(), timeout_sec=timeout_sec)
+    if reading.announced >= workers:
         return reading, True
     calls = made_calls()
     assert calls < expected_calls, (
