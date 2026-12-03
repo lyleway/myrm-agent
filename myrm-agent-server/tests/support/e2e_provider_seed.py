@@ -258,10 +258,11 @@ def build_e2e_model_selection(*, use_lite: bool = True) -> dict[str, object]:
 
 
 def seed_live_e2e_providers(api_url: str) -> ResolvedE2ELlmEndpoints:
-    """Seed WebUI providers/defaultModelConfig for LIVE SHPOIB with working LLM endpoints."""
+    """Seed WebUI providers/defaultModelConfig for LIVE SHPOIB with working LLM endpoints; the run's log names the models."""
     from cdp_chat.support import fetch_config_value, put_config_value
 
     endpoints = resolve_e2e_llm_endpoints()
+    print(f"E2E_LIVE_MODELS: basic={endpoints.basic_model} lite={endpoints.lite_model}", flush=True)
     basic_provider_id = infer_provider_id(endpoints.basic_model)
     lite_provider_id = infer_provider_id(endpoints.lite_model)
     basic_model_id = strip_provider_prefix(endpoints.basic_model)

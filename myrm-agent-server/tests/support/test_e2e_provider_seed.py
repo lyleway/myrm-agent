@@ -261,3 +261,26 @@ def test_probe_llm_api_key_gives_up_on_an_upstream_that_never_answers(monkeypatc
 
     assert probe_llm_api_key("https://llm.example.test/v1", "sk-test", "openai-like/example-model") is False
     assert allowed == [30.0, 30.0, 30.0]
+
+
+def test_seeding_the_providers_names_the_models_the_run_uses(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A tool-call batch is made by some models and not by others, so a LIVE run's log has to say which model answered it."""
+    import cdp_chat.support as chat_support
+
+    from tests.support import e2e_provider_seed as seed
+
+    endpoints = ResolvedE2ELlmEndpoints(
+        "http://basic.test/v1", "opencode_go/basic-model", "k-basic", "http://lite.test/v1", "opencode_go/lite-model", "k-lite"
+    )
+    written: list[dict[str, object]] = []
+    monkeypatch.setattr(seed, "resolve_e2e_llm_endpoints", lambda: endpoints)
+    monkeypatch.setattr(seed, "_remember_provider_config_for_restore", lambda current, *, api_url: None)
+    monkeypatch.setattr(chat_support, "fetch_config_value", lambda config_key, *, api_url=None: {})
+    monkeypatch.setattr(chat_support, "put_config_value", lambda config_key, value, *, api_url=None: written.append(value))
+
+    assert seed.seed_live_e2e_providers("http://api.test") is endpoints
+
+    assert "E2E_LIVE_MODELS: basic=opencode_go/basic-model lite=opencode_go/lite-model" in capsys.readouterr().out
+    assert len(written) == 1

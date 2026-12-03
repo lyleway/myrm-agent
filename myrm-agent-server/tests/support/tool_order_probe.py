@@ -9,7 +9,7 @@
 - started_tags(): the tags the shared log records as started, finished or not, in the order they started
 - step_script(): the program each step runs; it appends its start and its end to the shared log, and holds the steps named in ``pauses`` for as long as asked
 - tool_round_ends_ns() / ran_in_one_message(): from the chat's usage ledger, whether two of the steps came from one model message
-- peak_concurrent_model_calls(): from the same ledger, the most model calls in flight at once
+- peak_concurrent_model_calls(): from the same ledger, the most model calls in flight at once (optionally without the calls that ask for tools, which leaves a delegating agent's workers)
 - bash_tags_in(): the step tags among the bash steps a chat stored
 - step_keys_in(): the tool key of every step a chat stored, in the order they are listed
 - BATCH_SYSTEM_PROMPT / batch_prompt() / WAITING_FILES / BATCH_SHELL_TAG / WRITE_STEP_KEY: the batch a Stop is pressed on (one shell step, then a write of each waiting file) and the words that ask for it
@@ -135,13 +135,20 @@ def tool_round_ends_ns(ledger: Path) -> list[int]:
     ]
 
 
-def peak_concurrent_model_calls(ledger: Path) -> int:
-    """The most model calls the usage ledger shows in flight at once; a call runs from its row's time back by its latency."""
+def peak_concurrent_model_calls(ledger: Path, *, count_tool_rounds: bool = True) -> int:
+    """The most model calls the usage ledger shows in flight at once; a call runs from its row's time back by its latency.
+
+    Without ``count_tool_rounds`` the calls that ended by asking for tools are left out. When the chat's agent hands its work to
+    workers that answer without tools, those are the agent's own calls (its answer comes after the workers' replies), so what
+    is left are the workers' calls.
+    """
     edges: list[tuple[float, int]] = []
     for row in _ledger_rows(ledger):
         latency_ms = row.get("latency_ms")
         if not isinstance(latency_ms, int | float) or latency_ms <= 0:
             continue  # a call with no duration is never in flight beside another
+        if not count_tool_rounds and row.get("finish_reason") in _TOOL_ROUND_FINISH_REASONS:
+            continue
         ended = datetime.fromisoformat(str(row["ts"])).timestamp()
         edges.append((ended - latency_ms / 1000.0, 1))
         edges.append((ended, -1))
