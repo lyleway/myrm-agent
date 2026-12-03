@@ -12,6 +12,7 @@
 - peak_concurrent_model_calls(): from the same ledger, the most model calls in flight at once (optionally without the calls that ask for tools, which leaves a delegating agent's workers)
 - bash_tags_in(): the step tags among the bash steps a chat stored
 - step_keys_in(): the tool key of every step a chat stored, in the order they are listed
+- DELEGATION_REFUSAL_PHRASES / delegation_refusals_in(): what a refused, stopped or cut delegation says, and which of it a text contains
 - BATCH_SYSTEM_PROMPT / batch_prompt() / WAITING_FILES / BATCH_SHELL_TAG / WRITE_STEP_KEY: the batch a Stop is pressed on (one shell step, then a write of each waiting file) and the words that ask for it
 - stored_stop_reason(): the reason the chat stored as the end of its latest assistant turn
 
@@ -47,6 +48,16 @@ BATCH_SYSTEM_PROMPT = (
 
 # Finish reasons of a model call that ended by asking for tools (OpenAI-style and Anthropic-style wire values).
 _TOOL_ROUND_FINISH_REASONS = frozenset({"tool_calls", "tool_use"})
+# What the receipt of a refused, stopped or cut delegation says.
+DELEGATION_REFUSAL_PHRASES = (
+    "Active child limit exceeded",
+    "3 consecutive tool calls failed",
+    "TOOL_STUCK_EXCEPTION",
+    "Safety interception",
+    "meaningless repeated delegation",
+    "repeat-prevented",
+    "timed out after",
+)
 _STEP_TAG_PATTERN = re.compile(r"step\.py\s+([A-Z]+)")
 
 
@@ -191,6 +202,11 @@ def _step_key(step: Mapping[str, object]) -> str:
 def step_keys_in(messages: Iterable[object]) -> list[str]:
     """The tool key of every progress step among the stored messages, in the order they are listed."""
     return [_step_key(step) for step in _progress_steps(messages)]
+
+
+def delegation_refusals_in(text: str) -> list[str]:
+    """The phrases of ``DELEGATION_REFUSAL_PHRASES`` that ``text`` (the stored messages of a turn, say) contains."""
+    return [phrase for phrase in DELEGATION_REFUSAL_PHRASES if phrase in text]
 
 
 def bash_tags_in(messages: Iterable[object]) -> list[str]:

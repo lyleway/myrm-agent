@@ -11,11 +11,13 @@ from pathlib import Path
 from tests.support.tool_order_probe import (
     BASH_STEP_KEY,
     BATCH_SHELL_TAG,
+    DELEGATION_REFUSAL_PHRASES,
     STEP_LOG_NAME,
     WRITE_STEP_KEY,
     Step,
     bash_tags_in,
     batch_prompt,
+    delegation_refusals_in,
     peak_concurrent_model_calls,
     ran_in_one_message,
     read_steps,
@@ -244,3 +246,17 @@ def test_a_chat_that_stored_no_stop_reason_has_none() -> None:
     assert stored_stop_reason([]) is None
     assert stored_stop_reason([{"role": "user", "content": "go"}]) is None
     assert stored_stop_reason([{"role": "assistant", "metadata": {"stopReason": {"detail": "not a mapping"}}}]) is None
+
+
+def test_the_refusal_phrases_a_text_contains_are_listed_in_the_order_they_are_defined() -> None:
+    text = "receipt: timed out after 30s; before that: Active child limit exceeded"
+
+    assert delegation_refusals_in(text) == ["Active child limit exceeded", "timed out after"]
+
+
+def test_a_text_without_any_refusal_phrase_has_none() -> None:
+    assert delegation_refusals_in("CHORE-A-ab12cd and nothing else") == []
+
+
+def test_every_refusal_phrase_is_found_in_a_text_that_holds_it() -> None:
+    assert delegation_refusals_in(" | ".join(DELEGATION_REFUSAL_PHRASES)) == list(DELEGATION_REFUSAL_PHRASES)

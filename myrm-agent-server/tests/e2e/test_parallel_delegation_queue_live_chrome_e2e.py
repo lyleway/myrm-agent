@@ -42,6 +42,7 @@ from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  #
 from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     LEDGER_NAME,
+    delegation_refusals_in,
     peak_concurrent_model_calls,
     step_keys_in,
     tool_round_ends_ns,
@@ -57,16 +58,6 @@ _AGENT_SYSTEM_PROMPT = (
     f"You hand chores to workers with {_DELEGATE_STEP_KEY}. When the user lists several chores, make one call per chore, all in "
     "the same response; never wait for one result before the next call and never combine chores into one call. When every result "
     "is back, answer with one line per chore: the chore's letter, a colon and the worker's reply."
-)
-# What a refused, stopped or cut delegation says in its receipt.
-_REFUSAL_PHRASES = (
-    "Active child limit exceeded",
-    "3 consecutive tool calls failed",
-    "TOOL_STUCK_EXCEPTION",
-    "Safety interception",
-    "meaningless repeated delegation",
-    "repeat-prevented",
-    "timed out after",
 )
 
 _TURN_STARTS_SECONDS = 120.0
@@ -193,7 +184,7 @@ def _run_turn(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, code: st
                 tool_rounds=len(tool_round_ends_ns(workspace / LEDGER_NAME)),
                 peak_model_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME),
                 peak_worker_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME, count_tool_rounds=False),
-                refusals=[phrase for phrase in _REFUSAL_PHRASES if phrase in everything],
+                refusals=delegation_refusals_in(everything),
                 reply=reply,
                 missing_in_reply=[marker for marker in markers if marker not in reply],
                 missing_on_page=_markers_missing_on_page(client, page, markers),
