@@ -127,10 +127,12 @@ export function RewindDialog({ open, onOpenChange, chatId, messageId, messageInd
     const authoritativeIndex = currentMessages.findIndex((m) => m.messageId === messageId);
     const resolvedIndex = authoritativeIndex >= 0 ? authoritativeIndex : messageIndex;
 
+    // Snapshots are filed under the turn's request id; a row loaded from the database is named by a UUID and
+    // carries that id as `requestMessageId`, so the preview of a reloaded chat asks with it, as the undo button does.
     const assistantIds = currentMessages
       .slice(resolvedIndex)
       .filter((m) => m.role === 'assistant')
-      .map((m) => m.messageId);
+      .map((m) => m.requestMessageId || m.messageId);
 
     (async () => {
       const results = await Promise.all(
