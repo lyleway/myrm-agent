@@ -222,9 +222,9 @@ def _build_effective_prompt(job: CronJob) -> str:
 
 ### 2.4 用户指令注入位置的缓存感知设计
 
-`user_instructions_middleware.py` 将用户自定义指令注入为 SystemMessage。注入位置对跨用户缓存至关重要：
+`user_instructions_middleware.py` 将用户自定义指令注入为独立的 SystemMessage，不写进 system prompt，system prompt 因此可被跨用户共享。
 
-**设计**：注入到第一个 SystemMessage（system prompt）**之后**，而非之前。
+**设计**：插在请求消息列表的第一个 SystemMessage **之后**。这个列表不含主 system prompt（langchain 把它作为独立的 `request.system_message`，整条中间件链之后才拼到最前面），真实请求里这条 SystemMessage 是 `<data_boundary_rules>`，它由状态追加合并，落在用户消息之后，所以块位于用户消息之后，不紧跟 system prompt。
 
 ```python
 def _find_system_insert_idx(messages):
@@ -234,19 +234,24 @@ def _find_system_insert_idx(messages):
     return 0
 ```
 
-**缓存效果**：
+**首次模型调用实际送给模型的顺序与缓存效果**：
 
 ```
-[0] SystemMessage: system prompt          ← 跨用户缓存命中 ✅
-[1] SystemMessage: <user_instructions>    ← 同用户缓存命中 ✅
-[2] SystemMessage: <workspace_context>    ← 同对话线程内逐字节稳定（规则文件被编辑时才变）✅
-[3] SystemMessage: `<user_memory_context>` ← 同用户缓存命中 ✅
-[4] HumanMessage: ...                     ← 每轮变化
+[0] SystemMessage: system prompt            ← 跨用户缓存命中 ✅（独立的 request.system_message，排在最前）
+[1] SystemMessage: <workspace_context>      ← 同对话线程内逐字节稳定（规则文件被编辑时才变）✅，可无
+[2] SystemMessage: <project_roadmap>        ← 只在属于项目的对话里有
+[3] SystemMessage: `<user_memory_context>`  ← 同用户缓存命中 ✅，可无
+[4] SystemMessage: <widget_capability>      ← 只在挂载时有
+[5] HumanMessage: ...                       ← 每轮变化
+[6] SystemMessage: <data_boundary_rules>    ← SecurityBoundary，状态追加合并
+[7] SystemMessage: <user_instructions>      ← 紧跟 [6]；同一对话里每次模型调用位置固定、字节不变
 ```
 
-`<workspace_context>` 里的沙箱快照（`Git:` 状态、顶层文件列表）会随 agent 自己的改动变化，注入又只是对单次请求的 override、不写回图状态，若每次模型调用都重算，agent 一改文件位置 [2] 的字节就变，其后的前缀缓存在那次调用失效。因此快照按对话线程只生成一次：第一次发现线程里没有快照的模型调用在工作线程里生成它（限时 3 秒：超时的探测被抛弃，线程存下空串并冻结，此后不再探测、不注入快照块，位置 [2] 同样不动），并随这次调用的响应存入检查点状态的私有键 `workspace_snapshot` / `workspace_snapshot_root`（工作区变了才重新生成），之后每次调用读回同一份文本，约 250 token（`myrm-agent` 仓库实测 940 字符）；不用 `before_model` 之类的钩子节点，因为它会给每次模型调用多写一条检查点；规则文件仍每次实时读取。真实循环里的用例：`tests/agent/workspace_rules/test_middleware_run_scope.py`。
+`<user_instructions>` 排在对话第一条用户消息之后：它在同一对话内命中缓存；跨对话的同用户前缀只到第一条用户消息之前（含记忆块），不含它。
 
-如果 `user_instructions` 在 system prompt **之前**（`insert(0, ...)`），不同用户的前缀从第一个 token 就不同，system prompt 的跨用户缓存完全失效。
+`<workspace_context>` 里的沙箱快照（`Git:` 状态、顶层文件列表）会随 agent 自己的改动变化，注入又只是对单次请求的 override、不写回图状态，若每次模型调用都重算，agent 一改文件该块的字节就变，其后的前缀缓存在那次调用失效。因此快照按对话线程只生成一次：第一次发现线程里没有快照的模型调用在工作线程里生成它（限时 3 秒：超时的探测被抛弃，线程存下空串并冻结，此后不再探测、不注入快照块，该块同样不动），并随这次调用的响应存入检查点状态的私有键 `workspace_snapshot` / `workspace_snapshot_root`（工作区变了才重新生成），之后每次调用读回同一份文本，约 250 token（`myrm-agent` 仓库实测 940 字符）；不用 `before_model` 之类的钩子节点，因为它会给每次模型调用多写一条检查点；规则文件仍每次实时读取。真实循环里的用例：`tests/agent/workspace_rules/test_middleware_run_scope.py`。
+
+如果把 `user_instructions` 写进 system prompt 本身，不同用户的 system prompt 从第一处差异起就不同，跨用户缓存失效；所以它始终是独立的 SystemMessage。
 
 ### 2.5 记忆上下文注入的缓存感知设计
 
@@ -262,11 +267,11 @@ def _find_system_insert_idx(messages):
 
 ```
 System: core prompt
-System: `<user_instructions>` …
 System: `<workspace_context>` …                 ← 同对话线程内 Stable（可无）
 System: `<user_memory_context>` …             ← per-user Stable
 Human: 用户第一句 …                             ← varies
 System: `<data_boundary_rules>` …               ← SecurityBoundary，state 追加合并，首次模型调用后落在最新用户消息之后
+System: `<user_instructions>` …                 ← 插在请求列表第一条 System 消息之后，即上一条之后
 ```
 
 **关键设计**
@@ -397,7 +402,7 @@ def _needs_explicit_caching(self, model_name: str) -> bool:
 }
 ```
 
-**System 断点设在第一个 SystemMessage 的设计决策**：在 Sandbox 多用户场景下，消息结构为 `[system_prompt, user_instructions, memory_context, ...]`。断点设在第一个 SystemMessage（system prompt）而非最后一个，确保 system prompt 的缓存快照可被所有用户共享。如果设在最后一个 SystemMessage（memory_context），缓存快照会包含 per-user 内容，无法跨用户复用。
+**System 断点设在第一个 SystemMessage 的设计决策**：在 Sandbox 多用户场景下，消息结构为 `[system_prompt, workspace_context, memory_context, ...用户消息, data_boundary_rules, user_instructions, ...]`。断点设在第一个 SystemMessage（system prompt）而非最后一个，确保 system prompt 的缓存快照可被所有用户共享。如果设在最后一个 SystemMessage（memory_context），缓存快照会包含 per-user 内容，无法跨用户复用。
 
 **20-block 保护**：Anthropic 系统只向前查找 20 个 content blocks。框架按**实际 content blocks 累积**计数（而非消息索引），每累积 15 blocks 设置一个保护性断点，预留 5 blocks 安全余量。
 
@@ -1319,8 +1324,8 @@ MCP 本身不直接改 SystemMessage；常见 ``system prompt changed`` 来自 p
 | `streaming/agent_core_rules.py` | 核心行为规则：`AGENT_CORE_RULES` 是所有模型共用的固定文本 |
 | `streaming/message_builder.py` | `inject_datetime_tags()` 时间戳注入逻辑（当前消息 + 历史消息确定性注入） |
 | `base_agent.py` | `_ensure_initialized()` 中追加 DATETIME_SYSTEM_RULES + AGENT_CORE_RULES + 渠道输出提示（`resolve_channel_output_hint`）到 system_prompt（canary 不进 system prompt：每会话随机的 token 会让前缀缓存在该处分叉，改由 `CanaryMiddleware` 作为跟在用户输入之后的独立 SystemMessage 注入） |
-| `app/ai_agents/agent_middlewares/user_instructions_middleware.py` | 用户指令注入到 System Prompt 之后（跨用户缓存感知） |
-| `workspace_rules/middleware.py` | Workspace 规则注入（user_instructions 之后、memory_context 之前） |
+| `app/ai_agents/agent_middlewares/user_instructions_middleware.py` | 用户指令注入到请求列表第一条 SystemMessage（数据边界规则）之后，位于用户消息之后 |
+| `workspace_rules/middleware.py` | Workspace 规则注入（紧跟 System Prompt，project_roadmap 与 memory_context 之前） |
 | `middlewares/memory_context/memory_context_middleware.py` | 记忆上下文注入位置的缓存感知设计 |
 | `middlewares/_run_notices.py` | 运行期通知整次运行内保持位置与文本（`frozen_for_run`、`NoticeLedger`） |
 | `core/message_tail.py` | 随回合变化的内容只写在用户亲写最新消息的尾部 |

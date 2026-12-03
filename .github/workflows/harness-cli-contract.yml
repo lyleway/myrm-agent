@@ -426,4 +426,4 @@ jobs:
       # Each test asks a prompt of a few words with a turn limit; the spend limit of the key is the cap.
       - name: Run the real turns
         if: steps.pick.outputs.packages != ''
-        run: uv run --no-sync pytest -m integration -q --tb=short -rs tests/toolkits/acp/test_real_integration.py
+        run: uv run --no-sync pytest -m integration -q --tb=short -rs tests/toolkits/acp/test_real_integration.py tests/toolkits/acp/test_real_integration_delegation.py

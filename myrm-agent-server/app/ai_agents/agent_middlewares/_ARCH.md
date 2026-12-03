@@ -33,16 +33,22 @@ AI Agents 共享中间件。为 GeneralAgent 提供可复用的 LangGraph Agent 
 
 ## 中间件注入顺序
 
+主 System Prompt 不在请求消息列表里（langchain 的 `request.system_message`），整条链之后才拼到最前面。下面是首次模型调用实际送给模型的顺序（抓包核对）：
+
 ```
-System Prompt (固定, 跨用户缓存)              ← KV Cache ✅
-user_instructions (用户指令, 同用户稳定)        ← KV Cache ✅
-project_scoped_workspace (项目作用域边界, 同项目稳定) ← KV Cache ✅
-workspace_context (工作区规则与沙箱快照, 同对话线程稳定) ← KV Cache ✅
-project_roadmap (项目路线图, 同项目稳定)       ← KV Cache ✅
-`<user_memory_context>` (System, 同用户稳定) ← KV Cache ✅
-对话消息...                                   ← 每轮变化
+System Prompt (固定, 跨用户缓存)                         ← KV Cache ✅
+workspace_context (工作区规则与沙箱快照, 同对话线程稳定, 可无) ← KV Cache ✅
+project_roadmap (项目路线图, 同项目稳定, 可无)            ← KV Cache ✅
+`<user_memory_context>` (System, 同用户稳定, 可无)       ← KV Cache ✅
+widget_capability (只在挂载时有)
+HumanMessage 用户消息                                    ← 每轮变化
+`<data_boundary_rules>` (SecurityBoundaryMiddleware，状态追加，落在用户消息之后)
+`<user_instructions>` (用户指令, 同用户稳定)              ← 紧跟在上一条 System 消息之后，即用户消息之后
+canary 等运行时 System 消息                              ← before_model 钩子追加
 当轮最后一条用户消息的尾部：知识包片段 → 会话覆盖 deltas ← 只改这一条，此前内容逐字节不变
 ```
+
+`user_instructions_middleware` 插在请求列表第一条 SystemMessage 之后；那条 SystemMessage 是数据边界规则，不是主 System Prompt。
 
 **挂载顺序契约**：`user_instructions_middleware` 在前 5 条消息的 System 消息里按 `<user_instructions` 标记判断指令是否已注入，而记忆块的作用域说明里点名了 `<user_instructions>`。记忆中间件先于它挂载时，指令中间件会把记忆块当成自己的块，用户指令不再注入。工厂里 `user_instructions_middleware` 排在 `memory_context_middleware` 之前；`tests/ai_agents/general_agent/test_instructions_and_memory_block_order.py` 读工厂的挂载列表确认这个顺序，并在真实的 `create_agent` 图上检查每次模型调用里用户指令与记忆块各恰好出现一次。
 
