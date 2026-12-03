@@ -32,12 +32,7 @@ from collections import OrderedDict, defaultdict
 from myrm_agent_harness.agent.file_snapshot import create_file_snapshot_store
 from myrm_agent_harness.agent.file_snapshot.protocols import FileSnapshotProtocol
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
-from myrm_agent_harness.api import (
-    PrivacyFailClosedLadder,
-    PrivacyFailClosedViolationError,
-    PrivacyLadderVerdict,
-    PrivacyScope,
-)
+from myrm_agent_harness.api import PrivacyFailClosedLadder, PrivacyLadderVerdict, PrivacyScope
 from myrm_agent_harness.toolkits.code_execution.interceptor import ActionPayload, ExecutionInterceptor
 
 from app.services.checkpoint.task_airbag_service import get_task_airbag_service
@@ -60,9 +55,6 @@ _TRIGGER_MAP: dict[str, SnapshotTrigger] = {
     "file_write": SnapshotTrigger.WRITE_FILE,
     "file_delete": SnapshotTrigger.DELETE_FILE,
 }
-
-# A verdict of these kinds names a target the action must not touch at all; any other verdict only skips the snapshot.
-_ABORTING_VIOLATIONS = ("workspace_boundary_escaped", "dangerous_system_path", "blocked_device")
 
 _interceptor_singleton: "SnapshotInterceptor | None" = None
 
@@ -161,13 +153,9 @@ class SnapshotInterceptor(ExecutionInterceptor):
         if external_effects:
             metadata["external_effects"] = external_effects
 
-        # Fail-closed privacy ladder evaluation before snapshotting
-        target_file = payload.get("path") or workspace_path
-        verdict = self._blocking_verdict(workspace_path, target_file)
-        if verdict is not None:
-            # Fail-closed: if workspace escaped or dangerous system path, raise error to abort the action
-            if verdict.violation_type in _ABORTING_VIOLATIONS:
-                raise PrivacyFailClosedViolationError(verdict, target_path=target_file)
+        # A target the privacy ladder forbids gets no restore point. Stopping the action is not this hook's to do: the
+        # harness logs whatever a hook raises and runs the action anyway.
+        if self._blocking_verdict(workspace_path, payload.get("path") or workspace_path) is not None:
             return
 
         snapshot_task = asyncio.create_task(
