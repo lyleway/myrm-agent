@@ -510,6 +510,8 @@ export interface DiscoverySearchResult {
   tags: string[];
   readme_url: string | null;
   subdirectory: string | null;
+  /** SPDX identifier the publisher states; empty or absent when the source does not say. */
+  license?: string;
   /** Null when the package is not installed in the local scope. */
   installed_version: string | null;
   upgrade_available: boolean;

@@ -9,7 +9,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ALLOWED_WITHOUT_GUARD, findUnguardedMotionSurface, scanReducedMotionSurfaces } from '../reduced-motion-scan';
+import {
+  ALLOWED_WITHOUT_GUARD,
+  findUnguardedMotionSurface,
+  isTestSource,
+  scanReducedMotionSurfaces,
+} from '../reduced-motion-scan';
 
 const GUARD =
   '@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; } }';
@@ -119,6 +124,28 @@ mod tests {
     }
 }`;
     expect(findUnguardedMotionSurface('src/curtain.rs', source)).toBeUndefined();
+  });
+});
+
+// 夹具里的 HTML 是被测输入，不会交付给用户；产品里的文档宿主一个都不能因此漏扫。
+describe('isTestSource', () => {
+  it.each([
+    'myrm-agent-frontend/src/components/a/__tests__/Card.test.tsx',
+    'myrm-agent-frontend/scripts/check.test.mjs',
+    'myrm-agent-server/tests/assets/test_ui_design_checker.py',
+    'myrm-agent-server/tests/support/frame.py',
+  ])('treats %s as test source', (path) => {
+    expect(isTestSource(path)).toBe(true);
+  });
+
+  it.each([
+    'myrm-agent-server/app/api/webui/welcome_page.py',
+    'myrm-agent-server/app/api/chats/test_fixtures/artifact_share.py',
+    'myrm-agent-server/assets/prebuilt_skills/ui-design/scripts/check_ui_design.py',
+    'myrm-agent-extension/src/sidepanel/sidepanel.html',
+    'myrm-agent-desktop/src-tauri/src/commands/privacy_curtain_page.rs',
+  ])('keeps %s in the scan', (path) => {
+    expect(isTestSource(path)).toBe(false);
   });
 });
 

@@ -72,11 +72,10 @@ async def wait_turn_end(
     done_token: str,
     file_tool_calls: int,
     trace: Callable[[str, str], None],
-    calls_before: int = 0,
     timeout_sec: float = 180.0,
 ) -> TurnEnd:
-    """Waits until the chat has made ``file_tool_calls`` file tool calls in all and the turn is over: the stored reply names ``done_token``,
-    or the stream stopped. ``calls_before`` is what the chat's earlier turns made; the turn itself must add a call within the first-call window.
+    """Waits until the chat has made ``file_tool_calls`` file tool calls and the turn is over: the stored reply names ``done_token``,
+    or the stream stopped. The model must make its first file tool call within the first-call window.
     """
     started = time.monotonic()
     deadline = started + timeout_sec
@@ -90,7 +89,7 @@ async def wait_turn_end(
     while time.monotonic() < deadline:
         heartbeat_once()
         stored = _stored_turn(chat_id, api_url=api_url)
-        if stored.file_tool_calls > calls_before:
+        if stored.file_tool_calls:
             no_call_since = time.monotonic()
         elif time.monotonic() - no_call_since > _FIRST_CALL_SECONDS:
             raise AssertionError(

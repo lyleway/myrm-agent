@@ -90,6 +90,7 @@ description: Demo skill for api.skills smoke test.
         (
             "myrm_agent_harness.api.skills",
             [
+                "WORKSPACE_SKILL_DIRS",
                 "SkillInstallResult",
                 "SkillMetadataError",
                 "build_skill_metadata",

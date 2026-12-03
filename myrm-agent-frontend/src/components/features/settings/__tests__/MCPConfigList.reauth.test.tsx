@@ -15,7 +15,7 @@ const stableT = (key: string) => key;
 vi.mock('next-intl', () => ({ useTranslations: () => stableT }));
 vi.mock('@/store/useConfigStore', () => ({ default: () => ({}) }));
 vi.mock('@/hooks/shared/useToast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/lib/api', () => ({ BACKEND_BASE_URL: '' }));
+vi.mock('@/lib/api', () => ({ getBackendOrigin: () => 'http://localhost:3000' }));
 vi.mock('@/lib/deploy-mode', () => ({ isTauriRuntime: () => false }));
 vi.mock('@/services/llm-config', () => ({
   startMCPOAuth: mocks.startMCPOAuth,
@@ -94,8 +94,11 @@ describe('MCP 服务列表的 OAuth 徽标反映服务器是否拒绝凭据', ()
     expect(screen.queryByText('mcpOAuthAuthorize')).toBeNull();
   });
 
-  it('names the server address when starting the authorization, so the token is bound to that server', async () => {
-    mocks.startMCPOAuth.mockResolvedValue({ authorization_url: 'https://auth.example.com/authorize?state=s', state: 's' });
+  it('names the server address and an absolute callback address when starting the authorization', async () => {
+    mocks.startMCPOAuth.mockResolvedValue({
+      authorization_url: 'https://auth.example.com/authorize?state=s',
+      state: 's',
+    });
     const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
     renderList([oauthServer('svc')], { svc: { connected: true, reauth_required: true, scope: null } });
 
@@ -105,6 +108,7 @@ describe('MCP 服务列表的 OAuth 徽标反映服务器是否拒绝凭据', ()
     expect(mocks.startMCPOAuth.mock.calls[0][0]).toMatchObject({
       server_name: 'svc',
       server_url: 'https://mcp.example.com/mcp',
+      redirect_uri: 'http://localhost:3000/api/v1/integrations/mcp/oauth/callback',
     });
     openSpy.mockRestore();
   });

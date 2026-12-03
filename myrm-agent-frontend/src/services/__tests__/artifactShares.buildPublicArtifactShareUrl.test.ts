@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockBackendBase = vi.hoisted(() => ({ value: '' }));
 
-vi.mock('@/lib/api', () => ({
-  BACKEND_BASE_URL: {
-    toString: () => mockBackendBase.value,
-    valueOf: () => mockBackendBase.value,
-  } as unknown as string,
-  getApiUrl: vi.fn(),
+// Only the deploy mode is staged: the real BACKEND_BASE_URL (a string-like object) and getBackendOrigin run.
+vi.mock('@/lib/deploy-mode', () => ({
+  getApiBaseUrl: () => '/api/v1',
+  getBackendBaseUrl: () => mockBackendBase.value,
 }));
+vi.mock('@/lib/api', async () => {
+  const { getBackendOrigin } = await import('@/lib/api-url');
+  return { getBackendOrigin, getApiUrl: vi.fn() };
+});
 
 import { buildPublicArtifactShareUrl } from '../artifactShares';
 

@@ -14,6 +14,7 @@ import {
   Store,
   MessageSquare,
   Cloud,
+  Library,
 } from 'lucide-react';
 import { cn } from '@/lib/utils/classnameUtils';
 import { resolveSkillDescription } from '@/lib/utils/skillUtils';
@@ -21,6 +22,9 @@ import { Button } from '@/components/primitives/button';
 import { Badge } from '@/components/primitives/badge';
 import type { DiscoverySearchResult } from '@/services/skill';
 import { getWorkBuddyMigrationInfo } from '@/services/skillsMigrationMap';
+
+// Source id of the curated shelf: third-party skills the maintainers reviewed, which they do not maintain.
+const RECOMMENDED_SOURCE = 'recommended';
 
 const SOURCE_ICONS: Record<string, typeof Globe> = {
   prebuilt: Globe,
@@ -30,6 +34,7 @@ const SOURCE_ICONS: Record<string, typeof Globe> = {
   lobehub: MessageSquare,
   modelscope: Cloud,
   aliyun: Cloud,
+  [RECOMMENDED_SOURCE]: Library,
 };
 
 const SOURCE_COLORS: Record<string, string> = {
@@ -40,6 +45,7 @@ const SOURCE_COLORS: Record<string, string> = {
   lobehub: 'text-primary',
   modelscope: 'text-primary',
   aliyun: 'text-accent-warm',
+  [RECOMMENDED_SOURCE]: 'text-primary',
 };
 
 // Product label of the WorkBuddy top-20 list; it reads the same in every language.
@@ -151,8 +157,14 @@ export const SkillResultCard = memo(
               )}
             </div>
 
-            <div className="flex items-center gap-3 text-xs text-muted-foreground mb-2">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground mb-2">
               {skill.author && <span>{skill.author}</span>}
+              {skill.license && <span>{t('license', { license: skill.license })}</span>}
+              {skill.source === RECOMMENDED_SOURCE && (
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                  {t('thirdParty')}
+                </Badge>
+              )}
               {skill.stars > 0 && (
                 <span className="flex items-center gap-0.5">
                   <Star className="h-3 w-3" />

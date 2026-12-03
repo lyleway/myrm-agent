@@ -9,6 +9,7 @@ myrm_agent_harness.backends.skills::LocalSkillBackend (POS: skills loaded from l
 myrm_agent_harness.backends.skills::StorageSkillBackend (POS: skills loaded from any storage backend)
 myrm_agent_harness.backends.skills::VersionAwareSkillBackend (POS: A/B-test and activated-snapshot routing decorator)
 myrm_agent_harness.backends.skills.types::SkillMetadata, SkillTrust (POS: skill system data types)
+myrm_agent_harness.api.skills::WORKSPACE_SKILL_DIRS (POS: project skill directories of the agent hosts)
 myrm_agent_harness.core.security.path::safe_join_path (POS: generic filesystem path safety primitives)
 myrm_agent_harness.toolkits.storage.base::StorageProvider (POS: unified storage abstraction)
 app.core.skills.prebuilt_sync::sync_prebuilt_seeds (POS: prebuilt skill seed synchronizer)
@@ -38,6 +39,7 @@ import logging
 from pathlib import Path
 
 from myrm_agent_harness.agent.security import CredentialTrack
+from myrm_agent_harness.api.skills import WORKSPACE_SKILL_DIRS
 from myrm_agent_harness.backends.skills import (
     CompositeSkillBackend,
     InMemorySkillBackend,
@@ -53,15 +55,6 @@ from myrm_agent_harness.toolkits.storage.base import StorageProvider
 logger = logging.getLogger(__name__)
 
 PREBUILT_SKILLS_PREFIX = "skills/prebuilt"
-
-WORKSPACE_SKILL_DIRS = (
-    ".myrm/skills",
-    ".cursor/skills",
-    ".claude/skills",
-    ".agents/skills",
-    ".codex/skills",
-    ".hermes/skills",
-)
 
 
 def _list_local_resources(skill_dir: Path) -> list[str]:

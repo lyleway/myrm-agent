@@ -1,7 +1,7 @@
 /**
  * 技能发现 Hook
  *
- * 封装搜索、预览和安装外部技能的逻辑。
+ * 封装搜索、浏览推荐货架、预览和安装外部技能的逻辑。
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import type { DiscoverySearchResult, DiscoveryPreviewResponse, DiscoveryInstallResponse } from '@/services/skill';
 import {
   searchDiscoverySkills,
+  listRecommendedSkills,
   previewDiscoverySkill,
   installDiscoverySkill,
   updateDiscoverySkill,
@@ -24,6 +25,8 @@ interface UseSkillDiscoveryOptions {
 
 interface UseSkillDiscoveryReturn {
   results: DiscoverySearchResult[];
+  /** True while `results` holds the recommended shelf instead of search results. */
+  showingRecommended: boolean;
   isSearching: boolean;
   isInstalling: string | null;
   isPreviewing: string | null;
@@ -32,6 +35,8 @@ interface UseSkillDiscoveryReturn {
   installError: string | null;
   installSuccess: string | null;
   search: (query: string, packageTypeOverride?: 'all' | 'skill' | 'agent_plugin') => Promise<void>;
+  /** Load the recommended shelf into `results`; a failure leaves them empty. */
+  browse: () => Promise<void>;
   preview: (skillId: string, source: string) => Promise<DiscoveryPreviewResponse | null>;
   install: (skillId: string, source: string) => Promise<DiscoveryInstallResponse | null>;
   update: (skillName: string, skillId: string, source: string) => Promise<DiscoveryInstallResponse | null>;
@@ -42,6 +47,8 @@ interface UseSkillDiscoveryReturn {
 }
 
 export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillDiscoveryReturn {
+  // Callbacks depend on the individual options, so the compiler infers the same dependencies as written.
+  const { userId, agentId, mountToAgent, packageType } = options ?? {};
   const [results, setResults] = useState<DiscoverySearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isInstalling, setIsInstalling] = useState<string | null>(null);
@@ -50,12 +57,26 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
   const [searchError, setSearchError] = useState<string | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
   const [installSuccess, setInstallSuccess] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [showingRecommended, setShowingRecommended] = useState(false);
+  // Search and browse both fill `results`; only the newest request may write, so a slow answer to an
+  // older one cannot replace what the user is looking at. The ref mirrors the state for callbacks that
+  // must read it without being recreated.
+  const latestListingRef = useRef(0);
+  const showingRecommendedRef = useRef(false);
+
+  const markShelf = useCallback((value: boolean) => {
+    showingRecommendedRef.current = value;
+    setShowingRecommended(value);
+  }, []);
 
   const search = useCallback(
     async (query: string, packageTypeOverride?: 'all' | 'skill' | 'agent_plugin') => {
-      abortRef.current?.abort();
-      abortRef.current = new AbortController();
+      const requestId = ++latestListingRef.current;
+      if (showingRecommendedRef.current) {
+        // The shelf is not an answer to this query; do not leave it under the new search.
+        markShelf(false);
+        setResults([]);
+      }
 
       setIsSearching(true);
       setSearchError(null);
@@ -63,21 +84,51 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
       setInstallSuccess(null);
 
       try {
-        const pkgType = packageTypeOverride ?? options?.packageType ?? 'all';
-        const response = await searchDiscoverySkills(query, 30, options?.userId, pkgType);
-        setResults(response.results);
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          return;
+        const pkgType = packageTypeOverride ?? packageType ?? 'all';
+        const response = await searchDiscoverySkills(query, 30, userId, pkgType);
+        if (requestId === latestListingRef.current) {
+          setResults(response.results);
         }
-        setSearchError(error instanceof Error ? error.message : 'Search failed');
-        setResults([]);
+      } catch (error) {
+        if (requestId === latestListingRef.current) {
+          setSearchError(error instanceof Error ? error.message : 'Search failed');
+          setResults([]);
+        }
       } finally {
-        setIsSearching(false);
+        if (requestId === latestListingRef.current) {
+          setIsSearching(false);
+        }
       }
     },
-    [options?.userId, options?.packageType],
+    [userId, packageType, markShelf],
   );
+
+  const browse = useCallback(async () => {
+    const requestId = ++latestListingRef.current;
+    setIsSearching(true);
+    setSearchError(null);
+    setInstallError(null);
+    setInstallSuccess(null);
+
+    try {
+      const response = await listRecommendedSkills();
+      if (requestId === latestListingRef.current) {
+        setResults(response.results);
+        markShelf(response.results.length > 0);
+      }
+    } catch (error) {
+      if (requestId === latestListingRef.current) {
+        // The shelf is optional: the tab falls back to its empty state and search keeps working.
+        console.error('Failed to load recommended skills:', error);
+        setResults([]);
+        markShelf(false);
+      }
+    } finally {
+      if (requestId === latestListingRef.current) {
+        setIsSearching(false);
+      }
+    }
+  }, [markShelf]);
 
   const preview = useCallback(async (skillId: string, source: string): Promise<DiscoveryPreviewResponse | null> => {
     setIsPreviewing(skillId);
@@ -102,10 +153,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
       setInstallSuccess(null);
 
       try {
-        const response = await installDiscoverySkill(skillId, source, {
-          agentId: options?.agentId,
-          mountToAgent: options?.mountToAgent,
-        });
+        const response = await installDiscoverySkill(skillId, source, { agentId, mountToAgent });
         if (response.success) {
           setInstallSuccess(response.skill_name);
           setResults((prev) =>
@@ -130,7 +178,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
         setIsInstalling(null);
       }
     },
-    [options?.agentId, options?.mountToAgent],
+    [agentId, mountToAgent],
   );
 
   const update = useCallback(
@@ -178,7 +226,15 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
     try {
       const response = await uninstallDiscoverySkill(skillId, force);
       if (response.success) {
-        setResults((prev) => prev.filter((r) => (r.installed_skill_id ?? '') !== skillId));
+        // A search result of a skill that is gone drops out of the list; a shelf entry stays, installable again.
+        const keepEntries = showingRecommendedRef.current;
+        setResults((prev) =>
+          keepEntries
+            ? prev.map((r) =>
+                r.installed_skill_id === skillId ? { ...r, installed_version: null, installed_skill_id: null } : r,
+              )
+            : prev.filter((r) => (r.installed_skill_id ?? '') !== skillId),
+        );
         return true;
       }
       setInstallError(response.error || 'Uninstall failed');
@@ -197,11 +253,15 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
   }, []);
 
   const clearResults = useCallback(() => {
+    // A request still in flight must not bring the cleared results back.
+    latestListingRef.current += 1;
     setResults([]);
+    markShelf(false);
+    setIsSearching(false);
     setSearchError(null);
     setInstallError(null);
     setInstallSuccess(null);
-  }, []);
+  }, [markShelf]);
 
   const clearPreview = useCallback(() => {
     setPreviewResult(null);
@@ -260,6 +320,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
 
   return {
     results,
+    showingRecommended,
     isSearching,
     isInstalling,
     isPreviewing,
@@ -268,6 +329,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
     installError,
     installSuccess,
     search,
+    browse,
     preview,
     install,
     update,

@@ -1,13 +1,13 @@
 /**
  * [INPUT]
  * - @/lib/deploy-mode (POS: 前端部署模式与基础地址解析层)
- * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
+ * - @/lib/api-url::API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getBackendOrigin, getStorageUrl, getWebuiUrl, getWsUrl (POS: URL 拼接层)
  * - @/lib/api-error::ApiError, inferRetriable, inferSeverity (POS: API 错误模型层)
  * - @/lib/api-error-toast::showApiError (POS: API 错误提示层)
  * - @/lib/mobileRemote::remoteFetch, remoteFetchNow (POS: 远程通道传输：远程页面上加解密请求与响应，本机页面原样 fetch)
  *
  * [OUTPUT]
- * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
+ * - API_BASE_URL / BACKEND_BASE_URL / getApiUrl / getBackendOrigin / getWebuiUrl / getWsUrl / getStorageUrl: 重新导出 `@/lib/api-url` 的 URL 拼接工具，调用方只认本入口。
  * - ApiError / ErrorSeverity / showApiError: 重新导出错误模型（`@/lib/api-error`）与错误提示（`@/lib/api-error-toast`），调用方只认本入口。
  * - fetchWithTimeout / apiRequest: 前端统一请求入口（local gate + `BACKEND_UNREACHABLE`；relay UI locale via `Accept-Language`；运输失败后 `markLocalBackendUnreachable` 失效缓存；`fetchWithTimeout` 为直连调用 SSOT；401/403 强登出拦截；`apiRequest` 抛出的 `ApiError` 自带 `replayRequest`，错误 toast 的重试按钮重放的就是这个错误自己的请求）
  *
@@ -37,7 +37,15 @@ function redirectToLoginAfterAuthFailure(): void {
   }
 }
 
-export { API_BASE_URL, BACKEND_BASE_URL, getApiUrl, getStorageUrl, getWebuiUrl, getWsUrl } from '@/lib/api-url';
+export {
+  API_BASE_URL,
+  BACKEND_BASE_URL,
+  getApiUrl,
+  getBackendOrigin,
+  getStorageUrl,
+  getWebuiUrl,
+  getWsUrl,
+} from '@/lib/api-url';
 export { ApiError, type ErrorSeverity } from '@/lib/api-error';
 export { showApiError } from '@/lib/api-error-toast';
 

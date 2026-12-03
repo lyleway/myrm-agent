@@ -7,7 +7,7 @@
 - tests.support.e2e_runtime_guard (POS: heartbeat, resource ledger)
 
 [OUTPUT]
-- LiveAgentChat: creates the node's agent, opens its chat in a page, sends turns and keeps the node's trace log
+- LiveAgentChat: creates the node's agent, opens its chat in a page, sends turns, reloads the chat's route and keeps the node's trace log
 - FILE_STEPS_AGENT_PROMPT: the agent instruction for nodes whose turns name each file tool call
 - seed_workspace_file() / text_of() / touch_progress(): the file the chat's workspace starts with, a file's text, a progress beat
 
@@ -178,27 +178,34 @@ class LiveAgentChat:
         assert ensured.get("ok") is True, ensured
         chat_id = str((await chat.bridge_chat_id()) or "").strip()
         assert chat_id, "Expected client chat id after new chat before seeding workspace"
-        return chat_id, seed_workspace_file(self.api_base, chat_id)
+        self.trace("chat_opened")
+        seed_path = seed_workspace_file(self.api_base, chat_id)
+        self.trace("workspace_seeded")
+        return chat_id, seed_path
 
     async def send_first_turn(self, chat: McpChatSession, prompt: str, chat_id: str) -> str:
-        """Sends the chat's first message and returns the chat id the page reports for it; ends on the chat's own route.
+        """Sends the chat's first message and returns the chat id the page reports for it.
 
         ``send_message`` returns only once the server holds the message (the sealed send), so the turn is followed through its
         stored rows, not through what the page shows: a page that was reset after the send cannot fail the node here.
         """
         sent = await chat.send_message(prompt, prompt)
         self.turn_sent = True
+        self.trace("message_sent")
         for key in ("started", "submit"):
             reported = sent.get(key)
             if isinstance(reported, dict) and reported.get("chatId"):
                 chat_id = str(reported["chatId"]).strip()
                 break
         heartbeat_once()
-        await chat.navigate_to_chat(chat_id, BASE_URL, timeout_sec=90.0)
         return chat_id
 
-    async def send_next_turn(self, chat: McpChatSession, prompt: str, chat_id: str) -> None:
-        """Sends a further message of the open chat; the server holds it once this returns."""
-        await chat.send_message(prompt, prompt, chat_id_hint=chat_id, base_url=BASE_URL)
-        self.turn_sent = True
-        heartbeat_once()
+    async def reload_chat(self, chat: McpChatSession, chat_id: str) -> None:
+        """Loads the chat's own route anew, as a user's reload does: the page then shows the chat's stored rows.
+
+        Nodes call it once, after their turns are over: the stored rows are final by then, and a page that was reset while a turn
+        ran cannot cost the node.
+        """
+        touch_progress("live_chat_reload")
+        await chat.navigate_to_chat(chat_id, BASE_URL, timeout_sec=120.0)
+        self.trace("chat_route_ready")

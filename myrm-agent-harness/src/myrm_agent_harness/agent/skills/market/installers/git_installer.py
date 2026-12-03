@@ -1,13 +1,13 @@
 """Git 技能安装器
 
-通过 git clone --depth 1 下载技能仓库，提取 SKILL.md 和相关文件。克隆出来的一切都不可信：
-技能目录必须落在克隆之内；符号链接只有在真实目标仍在克隆之内时才会被跟随；
-文件大小在读入内存之前就按安装时同一套限额检查。
+通过 git clone --depth 1（或按完整提交 SHA 浅拉取）下载技能仓库，提取 SKILL.md 和相关文件，并报告下载到的确切
+提交。克隆出来的一切都不可信：技能目录必须落在克隆之内；符号链接只有在真实目标仍在克隆之内时才会被跟随；
+文件大小在读入内存之前就按安装时同一套限额检查。请求指向哪个技能由 skill_locator 严格决定，不做猜测。
 
 [INPUT]
-- core.security.path::is_within_boundary, safe_join_path (POS: real-path containment of the clone)
-- agent.skills.market.sanitizer::is_blocked_file, check_size_budget (POS: the same file filter and size limits the install step applies)
-- utils.clean_yaml::load_clean_yaml (POS: Parse step for skill frontmatter and package manifests that come from a market repository or a local directory the user pointed at.)
+- core.security.path::safe_join_path (POS: real-path containment of the clone)
+- agent.skills.market.sanitizer::SKILL_MD_FILE, check_size_budget, is_blocked_file (POS: the same file filter and size limits the install step applies)
+- agent.skills.market.installers.skill_locator::find_skill_file, locate_skills, select_skill, require_single_skill, escapes_clone, parse_skill_md_metadata (POS: which skill of a clone a request names)
 
 [OUTPUT]
 - GitInstaller: class — Git Installer
@@ -24,18 +24,62 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 
-from myrm_agent_harness.core.security.path import is_within_boundary, safe_join_path
-from myrm_agent_harness.utils.clean_yaml import load_clean_yaml
+from myrm_agent_harness.core.security.path import safe_join_path
 
 from ..sanitizer import SKILL_MD_FILE, check_size_budget, is_blocked_file
-from .base import InstalledSkillFiles
+from .base import InstalledSkillFiles, SourceRevision
+from .skill_locator import (
+    escapes_clone,
+    find_skill_file,
+    locate_skills,
+    parse_skill_md_metadata,
+    require_single_skill,
+    select_skill,
+)
 
 logger = logging.getLogger(__name__)
 
 GIT_CLONE_TIMEOUT = 60
 _EXCLUDED_DIR_NAMES = frozenset({"__pycache__", "node_modules"})
+_COMMIT_SHA = re.compile(r"[0-9a-fA-F]{40}")
+
+
+async def _git(args: tuple[str, ...], *, action: str, subject: str) -> str:
+    """Run one git command; ``action`` and ``subject`` word the error (``Git clone failed: ...``).
+
+    ``GIT_TERMINAL_PROMPT=0`` makes a private or missing repository fail at once instead of waiting for a
+    password nobody can type.
+
+    Raises:
+        ValueError: git failed or did not finish within ``GIT_CLONE_TIMEOUT`` seconds.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        "git",
+        *args,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=GIT_CLONE_TIMEOUT)
+    except TimeoutError:
+        proc.kill()
+        raise ValueError(f"Git {action} timed out after {GIT_CLONE_TIMEOUT}s: {subject}") from None
+
+    if proc.returncode != 0:
+        error_msg = stderr.decode("utf-8", errors="replace").strip() if stderr else "unknown error"
+        raise ValueError(f"Git {action} failed: {error_msg}")
+    return stdout.decode("utf-8", errors="replace") if stdout else ""
+
+
+def _reject_option_like(url: str) -> None:
+    # The URL comes from a remote registry response: a leading "-" would be read as a git option.
+    if url.startswith("-"):
+        raise ValueError(f"Git clone URL must not start with '-': {url}")
 
 
 class GitInstaller:
@@ -45,108 +89,150 @@ class GitInstaller:
     """
 
     async def download(
-        self, install_url: str, subdirectory: str | None = None, ref: str | None = None
+        self,
+        install_url: str,
+        subdirectory: str | None = None,
+        ref: str | None = None,
+        exclude: Sequence[str] = (),
     ) -> InstalledSkillFiles:
         """Download a skill from a git repository.
 
         Args:
             install_url: Git clone URL
-            subdirectory: Optional subdirectory within the repo containing the skill
-            ref: Optional branch, tag, or commit to checkout
+            subdirectory: A skill's path in the repo, or its name; ``None`` for the repo's only skill
+            ref: Optional branch or tag, or a full 40-character commit SHA to pin the download to
+            exclude: Paths inside the skill directory to leave out (a directory takes everything below it);
+                the skill file itself is never left out, and the size limits count only what is kept
+
+        Raises:
+            ValueError: git failed, the skill directory leaves the repo, or no single skill matches
+                (``SkillSelectionError`` lists what the repo holds).
         """
         tmp_dir = Path(tempfile.mkdtemp(prefix="skill_git_"))
         try:
-            await self._git_clone(install_url, tmp_dir, ref=ref)
+            if ref is not None and _COMMIT_SHA.fullmatch(ref):
+                commit = await self._git_fetch_commit(install_url, tmp_dir, ref.lower())
+            else:
+                await self._git_clone(install_url, tmp_dir, ref=ref)
+                commit = await self._head_commit(tmp_dir)
             # Directory scans and file reads block; keep them off the event loop.
-            return await asyncio.to_thread(self._extract, tmp_dir, subdirectory)
+            return await asyncio.to_thread(self._extract, tmp_dir, subdirectory, install_url, ref, commit, exclude)
         finally:
             await asyncio.to_thread(shutil.rmtree, tmp_dir, ignore_errors=True)
 
-    def _extract(self, repo_root: Path, subdirectory: str | None) -> InstalledSkillFiles:
+    def _extract(
+        self,
+        repo_root: Path,
+        subdirectory: str | None,
+        url: str,
+        ref: str | None,
+        commit: str | None,
+        exclude: Sequence[str],
+    ) -> InstalledSkillFiles:
         skill_dir = self._resolve_skill_dir(repo_root, subdirectory)
-        return self._collect_skill_files(skill_dir, repo_root)
+        collected = self._collect_skill_files(skill_dir, repo_root, exclude)
+        relative = Path(os.path.relpath(skill_dir, repo_root)).as_posix()
+        revision = SourceRevision(
+            repository=url,
+            commit=commit,
+            ref=ref,
+            subdirectory="" if relative == "." else relative,
+            excluded=tuple(exclude),
+        )
+        return replace(collected, revision=revision)
 
     @staticmethod
     def _resolve_skill_dir(repo_root: Path, subdirectory: str | None) -> Path:
-        """Resolve the actual skill directory within a cloned repo.
+        """Resolve the skill directory a request names inside a cloned repo, without guessing.
 
-        Strategy: exact path → exact directory name match → substring match
-        among all SKILL.md candidates. Handles cases where the skill name in
-        the registry differs from the actual directory name in the repo.
+        Order: the exact path when it holds a skill → the only skill below it when it is a plain directory →
+        a case-insensitive selection by path or name over every skill of the repo. A request that matches
+        nothing, or several skills, raises instead of installing a neighbour.
 
         Raises:
-            ValueError: ``subdirectory`` leaves the repository (``..``, an absolute
-                path, or a symlink pointing outside), so its files must not be installed.
+            ValueError: ``subdirectory`` leaves the repository (``..``, an absolute path, or a symlink
+                pointing outside), so its files must not be installed; or no single skill matches.
         """
         if not subdirectory:
-            return repo_root
+            if find_skill_file(repo_root, repo_root) is not None:
+                return repo_root
+            return require_single_skill(locate_skills(repo_root)).directory
 
         exact = safe_join_path(repo_root, subdirectory)
-        if exact.exists() and (exact / SKILL_MD_FILE).exists():
+        if find_skill_file(exact, repo_root) is not None:
             return exact
-
-        skill_name = subdirectory.split("/")[-1].lower()
-        candidates = [p for p in repo_root.rglob(SKILL_MD_FILE) if ".git" not in p.parts]
-
-        for candidate in candidates:
-            if candidate.parent.name.lower() == skill_name:
-                return candidate.parent
-
-        for candidate in candidates:
-            dir_name = candidate.parent.name.lower()
-            if dir_name in skill_name or skill_name in dir_name:
-                return candidate.parent
-
-        if exact.exists():
-            return exact
-
-        if len(candidates) == 1:
-            return candidates[0].parent
-
-        return repo_root
+        if exact.is_dir():
+            inside = locate_skills(repo_root, exact)
+            if inside:
+                return require_single_skill(inside).directory
+        return select_skill(locate_skills(repo_root), subdirectory).directory
 
     async def _git_clone(self, url: str, target: Path, *, ref: str | None = None) -> None:
-        # The URL comes from a remote registry response: a leading "-" would be read as a git option.
-        if url.startswith("-"):
-            raise ValueError(f"Git clone URL must not start with '-': {url}")
-        cmd = ["git", "clone", "--depth", "1", "--single-branch"]
+        _reject_option_like(url)
+        cmd = ["clone", "--depth", "1", "--single-branch"]
         if ref:
             cmd.extend(["--branch", ref])
         cmd.extend(["--", url, str(target)])
+        await _git(tuple(cmd), action="clone", subject=url)
 
-        proc = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+    async def _git_fetch_commit(self, url: str, target: Path, commit: str) -> str:
+        """Fetch exactly ``commit`` (a full SHA, which ``clone --branch`` cannot take) into ``target``.
+
+        Returns the checked-out commit, verified equal to the one asked for.
+        """
+        _reject_option_like(url)
+        repo = ("-C", str(target))
+        await _git(("init", "--quiet", str(target)), action="init", subject=url)
+        await _git(
+            (*repo, "fetch", "--depth", "1", "--no-tags", "--quiet", "--", url, commit), action="fetch", subject=url
         )
+        await _git((*repo, "checkout", "--quiet", "--detach", "FETCH_HEAD"), action="checkout", subject=url)
+        head = await self._head_commit(target)
+        if head != commit:
+            raise ValueError(f"Git fetch returned commit {head}, not the requested {commit}")
+        return head
+
+    async def _head_commit(self, repo: Path) -> str | None:
+        """The commit ``repo`` is at; ``None`` when git cannot say, which never blocks an install."""
         try:
-            _, stderr = await asyncio.wait_for(proc.communicate(), timeout=GIT_CLONE_TIMEOUT)
-        except TimeoutError:
-            proc.kill()
-            raise ValueError(f"Git clone timed out after {GIT_CLONE_TIMEOUT}s: {url}") from None
+            head = (
+                (await _git(("-C", str(repo), "rev-parse", "HEAD"), action="rev-parse", subject=str(repo)))
+                .strip()
+                .lower()
+            )
+        except ValueError:
+            return None
+        return head if _COMMIT_SHA.fullmatch(head) else None
 
-        if proc.returncode != 0:
-            error_msg = stderr.decode("utf-8", errors="replace").strip() if stderr else "unknown error"
-            raise ValueError(f"Git clone failed: {error_msg}")
-
-    def _collect_skill_files(self, skill_dir: Path, boundary: Path | None = None) -> InstalledSkillFiles:
+    def _collect_skill_files(
+        self, skill_dir: Path, boundary: Path | None = None, exclude: Sequence[str] = ()
+    ) -> InstalledSkillFiles:
         """Read the skill's files; ``boundary`` is the clone root (default: ``skill_dir``).
 
+        The skill file is stored as ``SKILL.md`` whatever letter case the repository gave it. Files under
+        ``exclude`` are skipped before they are read, so they neither count against the size limits nor reach
+        the security scan.
+
         Raises:
-            ValueError: no SKILL.md, or a file or the total crosses the install size limits.
+            ValueError: no skill file in ``skill_dir``, or a file or the total crosses the install size limits.
         """
         clone_root = skill_dir if boundary is None else boundary
-        if not _is_usable_file(skill_dir / SKILL_MD_FILE, clone_root):
-            found = _find_skill_md(skill_dir, boundary=clone_root)
-            if found is None:
-                raise ValueError(f"SKILL.md not found in {skill_dir}")
-            skill_dir = found.parent
+        skill_file = find_skill_file(skill_dir, clone_root)
+        if skill_file is None:
+            raise ValueError("SKILL.md not found in the skill directory")
 
+        is_excluded = _exclusion_test(exclude)
         files: dict[str, bytes] = {}
         total_size = 0
-        name = skill_dir.name
-        description = ""
 
         for item in _walk_skill_dir(skill_dir, clone_root):
             rel_path = str(item.relative_to(skill_dir))
+            if item == skill_file:
+                rel_path = SKILL_MD_FILE
+            elif item.parent == skill_dir and item.name.casefold() == SKILL_MD_FILE.casefold():
+                continue  # the other-case twin of the skill file that was chosen
+            elif is_excluded(rel_path.replace("\\", "/")):
+                continue
             if is_blocked_file(rel_path):
                 continue
             try:
@@ -155,49 +241,21 @@ class GitInstaller:
             except OSError as e:
                 logger.warning(f"Failed to read {item}: {e}")
 
+        name, description = skill_dir.name, ""
         if SKILL_MD_FILE in files:
-            name, description = _parse_skill_md_metadata(files[SKILL_MD_FILE])
+            name, description = parse_skill_md_metadata(files[SKILL_MD_FILE])
 
         return InstalledSkillFiles(name=name, description=description, files=files)
 
 
-def _escapes_clone(item: Path | str, boundary: Path) -> bool:
-    """True when a symlink's real target is outside ``boundary``; such a link is never followed."""
-    if is_within_boundary(item, boundary):
-        return False
-    logger.warning(f"Skipping symlink that leaves the cloned repository: {item}")
-    return True
+def _exclusion_test(exclude: Sequence[str]) -> Callable[[str], bool]:
+    """A test for posix paths relative to the skill directory that ``exclude`` leaves out.
 
-
-def _is_usable_file(path: Path, boundary: Path) -> bool:
-    """A regular file, or a symlink to one that stays inside ``boundary``."""
-    if path.is_symlink() and _escapes_clone(path, boundary):
-        return False
-    return path.is_file()
-
-
-def _find_skill_md(root: Path, max_depth: int = 3, boundary: Path | None = None) -> Path | None:
-    """在目录树中查找 SKILL.md（限制深度避免超大仓库扫描；链接目标在 boundary 之外的不跟随）"""
-    if max_depth <= 0:
-        return None
-    clone_root = root if boundary is None else boundary
-    try:
-        with os.scandir(root) as entries:
-            for entry in entries:
-                try:
-                    if entry.is_symlink() and _escapes_clone(entry.path, clone_root):
-                        continue
-                    if entry.name == SKILL_MD_FILE and entry.is_file():
-                        return Path(entry.path)
-                    if not entry.name.startswith(".") and entry.is_dir():
-                        result = _find_skill_md(Path(entry.path), max_depth - 1, clone_root)
-                        if result:
-                            return result
-                except OSError:
-                    continue  # an entry that cannot be examined (a link loop) is skipped, the search goes on
-    except OSError:
-        pass
-    return None
+    An entry names a file or a directory; a directory takes everything below it.
+    """
+    entries = tuple(entry for entry in (raw.strip("/") for raw in exclude) if entry)
+    prefixes = tuple(f"{entry}/" for entry in entries)
+    return lambda path: path in entries or path.startswith(prefixes)
 
 
 def _walk_skill_dir(skill_dir: Path, boundary: Path | None = None) -> list[Path]:
@@ -220,7 +278,7 @@ def _walk_skill_dir(skill_dir: Path, boundary: Path | None = None) -> list[Path]
                     if entry.name.startswith(".") or entry.name in _EXCLUDED_DIR_NAMES:
                         continue
                     try:
-                        if entry.is_symlink() and _escapes_clone(entry.path, clone_root):
+                        if entry.is_symlink() and escapes_clone(entry.path, clone_root):
                             continue
                         if entry.is_dir(follow_symlinks=False):
                             pending.append(Path(entry.path))
@@ -232,20 +290,3 @@ def _walk_skill_dir(skill_dir: Path, boundary: Path | None = None) -> list[Path]
             logger.warning(f"Cannot read directory {current}: {e}")
 
     return files
-
-
-def _parse_skill_md_metadata(content: bytes) -> tuple[str, str]:
-    """从 SKILL.md 解析 name 和 description"""
-    text = content.decode("utf-8", errors="replace")
-    match = re.match(r"^---\s*\n(.*?)\n---\s*\n", text, re.DOTALL)
-    if not match:
-        return "unnamed_skill", ""
-    try:
-        frontmatter = load_clean_yaml(match.group(1))
-        if isinstance(frontmatter, dict):
-            name = str(frontmatter.get("name", "unnamed_skill"))
-            description = str(frontmatter.get("description", ""))
-            return name, description
-    except Exception:
-        pass
-    return "unnamed_skill", ""

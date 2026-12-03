@@ -161,7 +161,7 @@ class TestPreviewExtras:
         with (
             patch.object(BaseSkillMarketService, "get_detail", return_value=_detail()),
             patch.object(type(service._git_installer), "download", new=_async_return(_downloaded("pdf", files))),
-            patch("myrm_agent_harness.agent.skills.market.service.scan_all_text_files") as scan,
+            patch("myrm_agent_harness.agent.skills.market.preview.scan_all_text_files") as scan,
         ):
             from types import SimpleNamespace
 
@@ -182,7 +182,7 @@ class TestPreviewExtras:
         with (
             patch.object(BaseSkillMarketService, "get_detail", return_value=detail),
             patch.object(type(service._git_installer), "download", new=_async_return(_downloaded("pdf", files))),
-            patch("myrm_agent_harness.agent.skills.market.service.scan_all_text_files") as scan,
+            patch("myrm_agent_harness.agent.skills.market.preview.scan_all_text_files") as scan,
             patch(
                 "myrm_agent_harness.backends.skills.prerequisites.check_skill_prerequisites",
                 return_value=report,
@@ -202,7 +202,7 @@ class TestPreviewExtras:
         with (
             patch.object(BaseSkillMarketService, "get_detail", return_value=_detail()),
             patch.object(type(service._git_installer), "download", new=_async_return(_downloaded("pdf", files))),
-            patch("myrm_agent_harness.agent.skills.market.service.scan_all_text_files") as scan,
+            patch("myrm_agent_harness.agent.skills.market.preview.scan_all_text_files") as scan,
         ):
             from types import SimpleNamespace
 

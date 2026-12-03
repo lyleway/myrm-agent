@@ -96,7 +96,10 @@ class MCPOAuthStartRequest(BaseModel):
     client_id: str = Field(..., description="OAuth client ID")
     client_secret: str | None = Field(default=None)
     scope: str | None = Field(default=None)
-    redirect_uri: str = Field(..., description="Redirect URI (frontend callback URL)")
+    redirect_uri: str = Field(
+        ...,
+        description="Absolute http(s) URL of this backend's OAuth callback endpoint, as registered with the provider",
+    )
 
 
 class MCPOAuthCallbackRequest(BaseModel):
@@ -118,6 +121,8 @@ async def start_mcp_oauth(body: MCPOAuthStartRequest) -> JSONResponse:
     server_origin = server_origin_of(body.server_url)
     if server_origin is None:
         raise HTTPException(status_code=422, detail="server_url must be an absolute http(s) URL")
+    if server_origin_of(body.redirect_uri) is None:
+        raise HTTPException(status_code=422, detail="redirect_uri must be an absolute http(s) URL")
 
     _evict_expired_pending()
     code_verifier, code_challenge = generate_pkce_pair()
