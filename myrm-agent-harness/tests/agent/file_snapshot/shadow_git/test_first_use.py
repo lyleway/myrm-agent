@@ -1,48 +1,33 @@
-"""Tests for the first use of ShadowGitSnapshotStore by several callers at once.
+"""Tests for the first use of ShadowGitSnapshotStore: where it lives and what several callers at once make of it.
 
-Covers: one ``git init --bare`` for callers that arrive together, and no caller running git
-        against a repo that another caller is still configuring.
+Covers: the default location of the store, one ``git init --bare`` for callers that arrive together, and no caller
+        running git against a repo that another caller is still configuring.
 """
 
 from __future__ import annotations
 
 import asyncio
-import subprocess
 from pathlib import Path
 
 import pytest
 
 from myrm_agent_harness.agent.file_snapshot.shadow_git_maintenance import DEFAULT_EXCLUDES
-from myrm_agent_harness.agent.file_snapshot.shadow_git_store import ShadowGitSnapshotStore
-
-
-def _git_available() -> bool:
-    try:
-        subprocess.run(["git", "--version"], capture_output=True, check=True)
-        return True
-    except (FileNotFoundError, subprocess.CalledProcessError):
-        return False
-
-
-pytestmark = [
-    pytest.mark.skipif(not _git_available(), reason="git not found"),
-]
+from myrm_agent_harness.agent.file_snapshot.shadow_git_store import ShadowGitSnapshotStore, _default_store_path
 
 _CALLERS = 8
 _WAIT_S = 30
 
 
-@pytest.fixture
-def store(tmp_path: Path) -> ShadowGitSnapshotStore:
-    return ShadowGitSnapshotStore(store_path=tmp_path / "snapshots")
+def test_the_default_store_lives_under_the_data_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MYRM_DATA_DIR", "/data/myrm")
+
+    assert _default_store_path() == Path("/data/myrm/file_snapshots")
 
 
-@pytest.fixture
-def workspace(tmp_path: Path) -> Path:
-    ws = tmp_path / "workspace"
-    ws.mkdir()
-    (ws / "hello.py").write_text("print('hello')\n")
-    return ws
+def test_the_default_store_falls_back_to_the_home_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MYRM_DATA_DIR", raising=False)
+
+    assert _default_store_path() == Path.home() / ".myrm" / "file_snapshots"
 
 
 @pytest.mark.asyncio

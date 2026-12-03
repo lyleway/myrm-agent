@@ -83,10 +83,14 @@ _BARE_GIT_SITES: dict[str, tuple[frozenset[str], str]] = {
     ),
     "myrm_agent_harness/agent/file_snapshot/shadow_git_store.py": (
         frozenset(
-            {_DYNAMIC, "add", "diff-index", "diff-tree", "log", "read-tree", "checkout-index", "checkout", "update-ref"}
+            {_DYNAMIC, "add", "diff-index", "diff-tree", "read-tree", "checkout-index", "checkout", "update-ref"}
         ),
         "runs against the snapshot store's own bare repository (GIT_DIR points at it), so the workspace's `.git/config` "
         "is never read",
+    ),
+    "myrm_agent_harness/agent/file_snapshot/shadow_git_history.py": (
+        frozenset({"log", "update-ref"}),
+        "same snapshot store: its own bare repository",
     ),
     "myrm_agent_harness/agent/file_snapshot/shadow_git_maintenance.py": (
         frozenset({"ls-files", "rm", "update-ref"}),

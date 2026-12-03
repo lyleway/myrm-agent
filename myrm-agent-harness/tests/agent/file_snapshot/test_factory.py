@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from myrm_agent_harness.agent.file_snapshot import FileSnapshotProtocol
 from myrm_agent_harness.agent.file_snapshot.factory import (
     _default_store_base,
     _detect_git,
@@ -158,3 +159,13 @@ async def test_get_cached_store_returns_instance_after_init():
         store = await create_file_snapshot_store()
 
     assert get_cached_store() is store
+
+
+# ------------------------------------------------------------------
+# both stores implement the protocol
+# ------------------------------------------------------------------
+
+
+def test_every_store_implements_the_whole_protocol(tmp_path: Path):
+    assert isinstance(LocalFileSnapshotStore(storage_path=tmp_path / "local"), FileSnapshotProtocol)
+    assert isinstance(ShadowGitSnapshotStore(store_path=tmp_path / "shadow"), FileSnapshotProtocol)

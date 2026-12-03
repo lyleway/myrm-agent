@@ -1,5 +1,5 @@
-"""Blocking file work of the file-copy snapshot store: which workspace is admitted, the files a snapshot holds, what
-changed since, the copy in and back.
+"""Blocking file work of the file-copy snapshot store: the files a snapshot holds, what changed since, the copy in and
+back.
 
 A snapshot holds plain files only. A symbolic link is never followed, in either direction: its target may lie outside
 the workspace, where a copy would carry a credential into snapshot storage and a restore would overwrite a file that is
@@ -11,11 +11,9 @@ swapped-in link can redirect; on Windows a name is only checked before it is use
 - core.security.path::is_sensitive_file (POS: path security domain)
 - core.security.path::open_directory_beneath, ConfinedDirectory (POS: write and read primitive of the path-safety package: directories opened below a trusted root through descriptors, so no link redirects a file created or opened in them)
 - .types::FileChange (POS: One file's change between a snapshot and the workspace)
+- .workspace_admission::MAX_FILE_SIZE, too_many_files, walk_admitted (POS: Admission rules of the file snapshot subsystem: the directories, the file size and the file count a snapshot is limited to, and why a workspace is refused)
 
 [OUTPUT]
-DEFAULT_EXCLUDES, MAX_FILE_SIZE, MAX_FILE_COUNT: the directories, the file size and the file count a snapshot is
-    limited to.
-resolve_workspace: the directory a snapshot is taken of, or the reason it is refused.
 FileState, RecordedFile, scan_workspace: the files a snapshot would hold with the size, mtime and ctime each has now,
     and the size, mtime and ctime a manifest recorded for one.
 unchanged_since: whether a scan equals the tree a stored manifest describes.
@@ -44,50 +42,9 @@ from myrm_agent_harness.core.security.path import ConfinedDirectory, is_sensitiv
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 from .types import FileChange
+from .workspace_admission import MAX_FILE_SIZE, too_many_files, walk_admitted
 
 logger = get_agent_logger(__name__)
-
-# Default patterns to exclude from snapshots
-DEFAULT_EXCLUDES: frozenset[str] = frozenset(
-    {
-        # Version control
-        ".git",
-        ".hg",
-        ".svn",
-        # Dependencies
-        "node_modules",
-        ".venv",
-        "venv",
-        "env",
-        # Build output
-        "dist",
-        "build",
-        "target",
-        "out",
-        ".next",
-        ".nuxt",
-        "__pycache__",
-        # Caches
-        ".cache",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-        # OS files
-        ".DS_Store",
-        "Thumbs.db",
-        # Agent runtime (artifact vault, etc.)
-        ".agent",
-        # Workspace runtime metadata directory
-        ".myrm",
-    }
-)
-
-# Max file size to snapshot (10 MB)
-MAX_FILE_SIZE = 10 * 1024 * 1024
-
-# Max number of files one snapshot holds: a workspace beyond it is refused, because scanning and copying it on every
-# turn would stall the turn it is meant to protect.
-MAX_FILE_COUNT = 50_000
 
 # A timestamp equal to the stored one proves nothing for a file written within the clock's granularity of the snapshot
 # (2 s on FAT): the file may have changed again with the same size under the same stamp.
@@ -109,27 +66,6 @@ class RecordedFile(TypedDict):
     ctime_ns: int
 
 
-def _home_directory() -> Path | None:
-    try:
-        return Path.home().resolve()
-    except RuntimeError:  # the user running the process has no home directory
-        return None
-
-
-def resolve_workspace(working_dir: str) -> Path:
-    """The directory ``working_dir`` names; ``ValueError`` when a snapshot of it must be refused.
-
-    A missing directory has nothing to snapshot. The filesystem root and the home directory are not workspaces of a
-    turn: copying one would carry every file of the machine, or of the user, into snapshot storage.
-    """
-    workspace = Path(working_dir).expanduser().resolve()
-    if not workspace.is_dir():
-        raise ValueError(f"Workspace does not exist: {working_dir}")
-    if workspace == Path(workspace.anchor) or workspace == _home_directory():
-        raise ValueError(f"Refusing to snapshot root or home directory: {workspace}")
-    return workspace
-
-
 def _is_readable(path: Path, mode: int) -> bool:
     """Whether the process can read ``path``, whose mode is ``mode``.
 
@@ -146,13 +82,11 @@ def scan_workspace(workspace: Path, max_files: int | None = None) -> dict[str, F
     it points to. A socket, a pipe or a device is no file to copy, and a file the process cannot read cannot be copied:
     counted here, each would stay out of the manifest and keep every later scan from matching it.
 
-    With ``max_files`` the scan stops with ``ValueError`` at the first file beyond it, so a workspace too large to
-    snapshot is never walked to its end.
+    With ``max_files`` the scan stops with ``WorkspaceRefusedError`` at the first file beyond it, so a workspace too
+    large to snapshot is never walked to its end.
     """
     found: dict[str, FileState] = {}
-    for root, dirs, files in os.walk(workspace):
-        # Filter excluded directories in-place
-        dirs[:] = [d for d in dirs if d not in DEFAULT_EXCLUDES]
+    for root, files in walk_admitted(workspace):
         for filename in files:
             src = Path(root) / filename
             rel_path = str(src.relative_to(workspace))
@@ -170,7 +104,7 @@ def scan_workspace(workspace: Path, max_files: int | None = None) -> dict[str, F
             if S_ISREG(stat.st_mode) and stat.st_size <= MAX_FILE_SIZE and _is_readable(src, stat.st_mode):
                 found[rel_path] = FileState(stat.st_size, stat.st_mtime, stat.st_ctime_ns)
                 if max_files is not None and len(found) > max_files:
-                    raise ValueError(f"Workspace exceeds file count limit ({max_files})")
+                    raise too_many_files(max_files)
     return found
 
 

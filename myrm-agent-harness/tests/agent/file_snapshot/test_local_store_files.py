@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 from myrm_agent_harness.agent.file_snapshot.local_store_files import (
-    MAX_FILE_SIZE,
     FileState,
     RecordedFile,
     changes_since,
@@ -25,6 +24,7 @@ from myrm_agent_harness.agent.file_snapshot.local_store_files import (
     scan_workspace,
     unchanged_since,
 )
+from myrm_agent_harness.agent.file_snapshot.workspace_admission import MAX_FILE_SIZE
 
 _CREATED_AT = 1_000_000.0
 _LONG_BEFORE = _CREATED_AT - 3600
