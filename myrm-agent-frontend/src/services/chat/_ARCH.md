@@ -1,0 +1,22 @@
+# chat/ 模块架构
+
+## 架构概述
+
+`@/services/chat` 分片实现：会话 REST / SSE 客户端按关注点拆成六个模块，`chat.ts` 是 facade：保留会话 CRUD、历史与消息读取、标题与建议，并 `export *` 全部分片，所有调用方与测试仍从 `@/services/chat` 导入与 mock。分片之间只有类型依赖（`stream.ts` → `references.ts`），分片不反向依赖 `chat.ts`。
+
+## 文件清单
+
+| 文件            | 职责                                                                                                                                                                                                                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trajectory.ts` | 会话轮次大纲、轨迹、重放确定性指标                                                                                                                                                                                                                                                |
+| `workspace.ts`  | 会话访问根授予 / 撤销、目录浏览、工作区文件树 / 搜索 / 监听 / 内容地址、上传 / 新建 / 重命名 / 移动 / 删除                                                                                                                                                                       |
+| `references.ts` | 输入框 `@` 引用候选（`suggestReferences`）与引用载荷类型                                                                                                                                                                                                                          |
+| `stream.ts`     | 发起回合的请求体 `StreamRequestBody`、`createAISearchStream`、取消（按消息 / 按会话）、回合预热、计划确认 / 人工闸门作答、`resumePlanConfirmStream`（请求体不带智能体，无会话 / 无模型时抛错，HTTP 409 抛 `ApprovalAlreadyResolvedError`，续流结束后 `finalizeAgentStreamTurn`） |
+| `branching.ts`  | 上下文固定文件、上下文分支（列出 / 创建 / 派生）、聚焦清空、重新生成、兄弟版本、截断与回退                                                                                                                                                                                        |
+| `sharing.ts`    | 会话交接、裂变拓扑、会话分享、五契约交付状态                                                                                                                                                                                                                                      |
+
+## 依赖
+
+- `@/lib/api`、`@/lib/utils/requestManager`
+- `@/store/chat/types`（类型）
+- 父模块 [services/_ARCH.md](../_ARCH.md)

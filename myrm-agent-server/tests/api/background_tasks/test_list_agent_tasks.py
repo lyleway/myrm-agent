@@ -12,6 +12,7 @@ Verifies the Kanban-direct query path that replaced the old
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -95,7 +96,7 @@ def _mock_svc(store: MagicMock) -> MagicMock:
 
 
 @pytest.fixture
-def _patches():
+def _patches() -> Iterator[tuple[MagicMock, MagicMock]]:
     """Patch the three lazy imports used inside ``_list_agent_tasks``."""
     with (
         patch("app.api.background_tasks.router.get_background_task_handler") as mock_get_handler,

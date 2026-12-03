@@ -80,7 +80,8 @@ CREATE INDEX idx_fork_parent_children ON conversation_forks(parent_chat_id);
 **Service Implementation:**
 
 ```python
-# services/chat/conversation_fork_manager.py
+# services/chat/conversation_fork_manager.py (title, workspace, message and checkpoint cloning and the
+# fork_point event are the steps in services/chat/conversation_fork_steps.py)
 class ConversationForkManager:
     @staticmethod
     async def fork_conversation(

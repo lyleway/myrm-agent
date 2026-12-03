@@ -25,7 +25,7 @@ _REDACTOR = "sanitize_event_data"
 # Module -> (why it builds an event itself, whether its payload carries text that needs the redaction).
 _DIRECT_WRITERS: dict[str, tuple[str, bool]] = {
     "api/webui/vnc_routes.py": ("takeover trace of the page state a person left behind (URLs, accessibility tree)", True),
-    "services/chat/conversation_fork_manager.py": ("fork point: chat ids and an index, no free text", False),
+    "services/chat/conversation_fork_steps.py": ("fork point: chat ids and an index, no free text", False),
 }
 
 
