@@ -3,6 +3,7 @@
 [INPUT]
 - mcp::ClientSession (POS: MCP SDK high-level session client)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
+- tool_listing::list_all_mcp_tools (POS: the whole tools/list catalogue of one server, all pages)
 - auth_state::MCPAuthState (POS: whether the server refuses our credentials, fed by the transport's responses)
 - credential_owner::credential_owner_of (POS: whose credentials an auth provider presents to its server)
 - session_loss::SessionLossWatch (POS: whether the server forgot the session, fed by the streamable-HTTP responses)
@@ -252,6 +253,7 @@ class MCPSessionActor:
         from myrm_agent_harness import __version__
 
         from .tool_converter import convert_mcp_tools
+        from .tool_listing import list_all_mcp_tools
 
         conn = dict(self._connection)
         start_attempts = 0
@@ -284,7 +286,7 @@ class MCPSessionActor:
                                 init_result = await client.initialize()
                             async with asyncio.timeout(self._connect_timeout):
                                 raw_tools = convert_mcp_tools(
-                                    list((await client.list_tools()).tools),
+                                    await list_all_mcp_tools(client, server_name=self.server_name),
                                     client.call_tool,
                                     server_name=self.server_name,
                                 )

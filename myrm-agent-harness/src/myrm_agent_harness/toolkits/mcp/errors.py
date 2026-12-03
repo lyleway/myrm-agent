@@ -5,6 +5,7 @@
 
 [OUTPUT]
 - MCPRuntimePostureError: Raised when runtime surface scan blocks MCP tool registration.
+- MCPToolListIncompleteError: Raised when a server's ``tools/list`` cannot be completed (endless or over-cap paging).
 - MCPToolFailure: A tool-call failure rendered as text for the model; a marked ``str``.
 
 [POS]
@@ -22,6 +23,19 @@ class MCPRuntimePostureError(RuntimeError):
     def __init__(self, message: str, *, server_name: str) -> None:
         super().__init__(message)
         self.server_name = server_name
+
+
+class MCPToolListIncompleteError(RuntimeError):
+    """A server's ``tools/list`` cannot be completed: it pages without end or past a cap.
+
+    Raised instead of returning the pages read so far, because a partial catalogue is indistinguishable from a whole
+    one to every caller that reads it.
+    """
+
+    def __init__(self, reason: str, *, server_name: str, listed: int) -> None:
+        super().__init__(f"tools/list of MCP server '{server_name}' is incomplete after {listed} tool(s): {reason}")
+        self.server_name = server_name
+        self.listed = listed
 
 
 class MCPToolFailure(str):

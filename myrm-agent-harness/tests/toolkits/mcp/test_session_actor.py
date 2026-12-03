@@ -55,6 +55,7 @@ def _install_fake_client(
 
     mock_list_result = MagicMock()
     mock_list_result.tools = [MagicMock()]
+    mock_list_result.next_cursor = None
 
     init_result = SimpleNamespace(instructions=instructions, server_info=None)
 
@@ -428,7 +429,7 @@ async def test_keepalive_failure_triggers_reconnect(
         probes["n"] += 1
         if probes["n"] == 1:
             raise ConnectionError("idle dropped")  # stale connection on first probe
-        return MagicMock()
+        return MagicMock(tools=[MagicMock()], next_cursor=None)
 
     client_cls._instance.list_tools = AsyncMock(side_effect=_list_tools)
 
@@ -827,6 +828,7 @@ class TestRefreshTools:
 
         mock_lr = MagicMock()
         mock_lr.tools = [MagicMock()]
+        mock_lr.next_cursor = None
         session = MagicMock()
         session.list_tools = AsyncMock(return_value=mock_lr)
         session.call_tool = AsyncMock()
@@ -856,6 +858,7 @@ class TestRefreshTools:
         new_tool = _FakeTool("mcp__srv__new")
         mock_lr = MagicMock()
         mock_lr.tools = [MagicMock()]
+        mock_lr.next_cursor = None
         session = MagicMock()
         session.list_tools = AsyncMock(return_value=mock_lr)
         session.call_tool = AsyncMock()
@@ -911,6 +914,7 @@ class TestRefreshTools:
 
         mock_lr = MagicMock()
         mock_lr.tools = [MagicMock()]
+        mock_lr.next_cursor = None
         session = MagicMock()
         session.list_tools = AsyncMock(return_value=mock_lr)
         session.call_tool = AsyncMock()
@@ -940,6 +944,7 @@ class TestRefreshTools:
 
         mock_lr = MagicMock()
         mock_lr.tools = [MagicMock()]
+        mock_lr.next_cursor = None
         session = MagicMock()
         session.list_tools = AsyncMock(return_value=mock_lr)
         session.call_tool = AsyncMock()
@@ -969,6 +974,7 @@ class TestRefreshTools:
 
         mock_lr = MagicMock()
         mock_lr.tools = [MagicMock()]
+        mock_lr.next_cursor = None
         session = MagicMock()
         session.list_tools = AsyncMock(return_value=mock_lr)
         session.call_tool = AsyncMock()
