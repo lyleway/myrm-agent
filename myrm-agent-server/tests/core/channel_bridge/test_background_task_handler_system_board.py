@@ -40,7 +40,7 @@ class TestEnsureSystemBoard:
     """Tests for _ensure_system_board."""
 
     @pytest.mark.asyncio
-    async def test_creates_board_if_not_exists(self, handler, kanban_svc) -> None:
+    async def test_creates_board_if_not_exists(self, handler: ChannelBackgroundTaskHandler, kanban_svc: MagicMock) -> None:
         handler._system_board_id = None
         kanban_svc.list_boards = AsyncMock(return_value=[])
 
@@ -57,7 +57,9 @@ class TestEnsureSystemBoard:
         kanban_svc.create_board.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_board_settings_align_max_concurrent(self, handler, kanban_svc) -> None:
+    async def test_board_settings_align_max_concurrent(
+        self, handler: ChannelBackgroundTaskHandler, kanban_svc: MagicMock
+    ) -> None:
         """BoardSettings.max_concurrent_tasks must equal handler MAX_CONCURRENT_TASKS."""
         from app.core.channel_bridge.background_task_handler import MAX_CONCURRENT_TASKS
 
@@ -77,7 +79,7 @@ class TestEnsureSystemBoard:
         assert settings.max_concurrent_tasks == MAX_CONCURRENT_TASKS
 
     @pytest.mark.asyncio
-    async def test_reuses_existing_board(self, handler, kanban_svc) -> None:
+    async def test_reuses_existing_board(self, handler: ChannelBackgroundTaskHandler, kanban_svc: MagicMock) -> None:
         handler._system_board_id = None
 
         existing_board = MagicMock()
@@ -93,7 +95,7 @@ class TestEnsureSystemBoard:
         kanban_svc.create_board.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_caches_board_id(self, handler) -> None:
+    async def test_caches_board_id(self, handler: ChannelBackgroundTaskHandler) -> None:
         handler._system_board_id = "cached_board"
         board_id = await handler._ensure_system_board()
         assert board_id == "cached_board"

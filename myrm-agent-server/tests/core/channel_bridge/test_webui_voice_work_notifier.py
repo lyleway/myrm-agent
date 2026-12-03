@@ -89,16 +89,23 @@ class TestWebuiVoiceWorkNotifier:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("source", "channel_session_key", "told_by"),
-        [("web", None, "this notifier"), ("discord", None, "this notifier"), ("discord", "discord:dm:42", "the IM notifier")],
-        ids=["web-chat", "fork-of-an-im-chat", "chat-with-a-channel-peer"],
+        [
+            ("web", None, "this notifier"),
+            ("web", "web:session:7", "this notifier"),
+            ("discord", None, "this notifier"),
+            ("discord", "discord:dm:42", "the IM notifier"),
+        ],
+        ids=["web-chat", "web-chat-with-a-channel-key", "fork-of-an-im-chat", "chat-with-a-channel-peer"],
     )
     async def test_a_chat_is_told_by_exactly_one_of_the_two_notifiers(
         self, source: str, channel_session_key: str | None, told_by: str
     ) -> None:
-        """The IM notifier tells the chats that have a channel peer, this one the rest: none is told twice or by nobody.
+        """Each chat is told by exactly one of the two notifiers: none is told twice or by nobody.
 
-        A fork of an IM chat keeps the source of its parent and starts without the peer, so a rule on the source alone
-        would leave it with neither.
+        The IM notifier tells the non-web chats that have a channel peer, this one the rest. A fork of an IM chat keeps
+        the source of its parent and starts without the peer, so a rule on the source alone would leave it with neither;
+        a web chat is never pushed to a channel, whatever key it carries, so a rule on the peer alone would leave it
+        with neither.
         """
         from app.core.channel_bridge.btw_notifier import BtwTaskNotifier
         from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier

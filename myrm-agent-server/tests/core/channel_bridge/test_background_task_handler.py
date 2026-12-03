@@ -6,12 +6,16 @@ management against a mocked KanbanService.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.channels.protocols.background_task import BackgroundTaskInfo
 from app.channels.types import InboundMessage
+
+if TYPE_CHECKING:
+    from app.core.channel_bridge.background_task_handler import ChannelBackgroundTaskHandler
 
 
 def _make_msg(
@@ -35,8 +39,8 @@ def _mock_kanban_task(
     title: str = "test",
     description: str = "test task",
     status: str = "READY",
-    metadata: dict | None = None,
-):
+    metadata: dict[str, str] | None = None,
+) -> MagicMock:
     """Create a mock KanbanTask object."""
     from datetime import UTC, datetime
 
@@ -57,7 +61,7 @@ def _mock_kanban_task(
 
 
 @pytest.fixture
-def handler():
+def handler() -> ChannelBackgroundTaskHandler:
     """Create a fresh ChannelBackgroundTaskHandler."""
     from app.core.channel_bridge.background_task_handler import ChannelBackgroundTaskHandler
 
@@ -67,7 +71,7 @@ def handler():
 
 
 @pytest.fixture
-def mock_kanban_svc():
+def mock_kanban_svc() -> MagicMock:
     """Mock KanbanService for unit testing."""
     svc = MagicMock()
     svc.store = MagicMock()
@@ -86,7 +90,7 @@ class TestSpawnBackground:
     """Tests for spawn_background."""
 
     @pytest.mark.asyncio
-    async def test_spawn_returns_task_id(self, handler, mock_kanban_svc) -> None:
+    async def test_spawn_returns_task_id(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         msg = _make_msg()
 
         mock_task = _mock_kanban_task(task_id="newtask1")
@@ -101,7 +105,7 @@ class TestSpawnBackground:
         assert task_id == "newtask1"
 
     @pytest.mark.asyncio
-    async def test_spawn_concurrent_limit(self, handler, mock_kanban_svc) -> None:
+    async def test_spawn_concurrent_limit(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         from app.core.channel_bridge.background_task_handler import MAX_CONCURRENT_TASKS
 
         running_tasks = [_mock_kanban_task(task_id=f"run{i}", status="RUNNING") for i in range(MAX_CONCURRENT_TASKS)]
@@ -117,7 +121,7 @@ class TestSpawnBackground:
                     await handler.spawn_background(msg, "one too many")
 
     @pytest.mark.asyncio
-    async def test_spawn_sets_metadata(self, handler, mock_kanban_svc) -> None:
+    async def test_spawn_sets_metadata(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         msg = _make_msg(channel="telegram", chat_id="tg_chat", user_id="tg_user")
 
         mock_kanban_svc.add_task = AsyncMock(return_value=_mock_kanban_task(task_id="meta001"))
@@ -137,7 +141,9 @@ class TestSpawnBackground:
         mock_kanban_svc.store.save_task.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_spawn_voice_sets_source_chat_and_agent(self, handler, mock_kanban_svc) -> None:
+    async def test_spawn_voice_sets_source_chat_and_agent(
+        self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock
+    ) -> None:
         from myrm_agent_harness.toolkits.kanban.types import KANBAN_SOURCE_CHAT_METADATA_KEY
 
         from app.core.channel_bridge.persistent_background import BACKGROUND_SOURCE_VOICE
@@ -168,7 +174,7 @@ class TestCancelBackground:
     """Tests for cancel_background."""
 
     @pytest.mark.asyncio
-    async def test_cancel_running_task(self, handler, mock_kanban_svc) -> None:
+    async def test_cancel_running_task(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
         from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -190,7 +196,7 @@ class TestCancelBackground:
         assert "task001" not in handler._runtime_tokens
 
     @pytest.mark.asyncio
-    async def test_cancel_ready_task(self, handler, mock_kanban_svc) -> None:
+    async def test_cancel_ready_task(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         ready_task = _mock_kanban_task(task_id="ready01", status="READY")
         mock_kanban_svc.store.get_task = AsyncMock(return_value=ready_task)
 
@@ -204,7 +210,7 @@ class TestCancelBackground:
         mock_kanban_svc.cancel_task_execution.assert_called_once_with("ready01")
 
     @pytest.mark.asyncio
-    async def test_cancel_nonexistent_task(self, handler, mock_kanban_svc) -> None:
+    async def test_cancel_nonexistent_task(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         mock_kanban_svc.store.get_task = AsyncMock(return_value=None)
 
         msg = _make_msg()
@@ -215,7 +221,7 @@ class TestCancelBackground:
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_cancel_completed_task(self, handler, mock_kanban_svc) -> None:
+    async def test_cancel_completed_task(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         completed_task = _mock_kanban_task(task_id="done001", status="COMPLETED")
         mock_kanban_svc.store.get_task = AsyncMock(return_value=completed_task)
 
@@ -231,7 +237,7 @@ class TestListBackground:
     """Tests for list_background."""
 
     @pytest.mark.asyncio
-    async def test_list_empty(self, handler, mock_kanban_svc) -> None:
+    async def test_list_empty(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         mock_kanban_svc.store.list_tasks = AsyncMock(return_value=[])
 
         msg = _make_msg()
@@ -242,7 +248,7 @@ class TestListBackground:
         assert result == []
 
     @pytest.mark.asyncio
-    async def test_list_filters_by_user(self, handler, mock_kanban_svc) -> None:
+    async def test_list_filters_by_user(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         my_task = _mock_kanban_task(
             task_id="mine001",
             metadata={"background_source": "btw", "user_id": "uid1", "chat_id": "chat1", "channel": "test"},
@@ -262,7 +268,7 @@ class TestListBackground:
         assert result[0].task_id == "mine001"
 
     @pytest.mark.asyncio
-    async def test_list_returns_correct_info(self, handler, mock_kanban_svc) -> None:
+    async def test_list_returns_correct_info(self, handler: ChannelBackgroundTaskHandler, mock_kanban_svc: MagicMock) -> None:
         task = _mock_kanban_task(task_id="info001", description="detailed task", status="RUNNING")
         mock_kanban_svc.store.list_tasks = AsyncMock(return_value=[task])
 
@@ -283,7 +289,7 @@ class TestSteerBackground:
     """Tests for steer_background."""
 
     @pytest.mark.asyncio
-    async def test_steer_running_task(self, handler) -> None:
+    async def test_steer_running_task(self, handler: ChannelBackgroundTaskHandler) -> None:
         from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
         from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -299,13 +305,13 @@ class TestSteerBackground:
         assert "focus on security" in messages
 
     @pytest.mark.asyncio
-    async def test_steer_nonexistent(self, handler) -> None:
+    async def test_steer_nonexistent(self, handler: ChannelBackgroundTaskHandler) -> None:
         msg = _make_msg()
         result = await handler.steer_background(msg, "nonexist", "instruction")
         assert result is False
 
     @pytest.mark.asyncio
-    async def test_steer_task_whose_run_has_ended(self, handler) -> None:
+    async def test_steer_task_whose_run_has_ended(self, handler: ChannelBackgroundTaskHandler) -> None:
         from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
         from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -322,7 +328,7 @@ class TestSteerBackground:
 class TestRuntimeTokens:
     """Tests for register/unregister runtime tokens."""
 
-    def test_register_and_unregister(self, handler) -> None:
+    def test_register_and_unregister(self, handler: ChannelBackgroundTaskHandler) -> None:
         from myrm_agent_harness.utils.runtime.cancellation import CancellationToken
         from myrm_agent_harness.utils.runtime.steering import SteeringToken
 
@@ -337,5 +343,5 @@ class TestRuntimeTokens:
         handler.unregister_runtime_tokens("task1")
         assert "task1" not in handler._runtime_tokens
 
-    def test_unregister_nonexistent_no_error(self, handler) -> None:
+    def test_unregister_nonexistent_no_error(self, handler: ChannelBackgroundTaskHandler) -> None:
         handler.unregister_runtime_tokens("nonexist")

@@ -15,7 +15,7 @@ describe('chat agent binding architecture contracts', () => {
       { file: 'streamConsumer.ts', mustContain: 'finalizeAgentStreamTurn' },
       { file: 'attachToChat.ts', mustContain: 'finalizeAgentStreamTurn' },
       { file: '../../lib/approval/resumeApprovalStream.ts', mustContain: 'finalizeAgentStreamTurn' },
-      { file: '../../services/chat.ts', mustContain: 'finalizeAgentStreamTurn' },
+      { file: '../../services/chat/stream.ts', mustContain: 'finalizeAgentStreamTurn' },
     ];
 
     for (const { file, mustContain } of finalizeSources) {

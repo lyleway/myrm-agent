@@ -28,8 +28,7 @@ import os
 import signal
 import threading
 import time
-import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -39,7 +38,14 @@ from myrm_agent_harness.agent.streaming.stream_compactor import StreamCompactor
 
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
 from tests.support.marked_command_lines import processes_with_marker
-from tests.support.real_model_workspace_turns import harness_workspace, new_chat, stream_turn, turn_request
+from tests.support.real_model_workspace_turns import (
+    create_yolo_agent,
+    harness_workspace,
+    holds_within,
+    new_chat,
+    stream_turn,
+    turn_request,
+)
 from tests.support.tool_order_probe import (
     BATCH_SHELL_TAG,
     BATCH_SYSTEM_PROMPT,
@@ -132,25 +138,9 @@ def event_path_hold(monkeypatch: pytest.MonkeyPatch) -> Iterator[threading.Event
 
 
 def _create_agent(client: TestClient) -> str:
-    created = client.post(
-        "/api/agents",
-        json={
-            "name": f"Stop batch LIVE {uuid.uuid4().hex[:8]}",
-            "description": "Live check of a Stop pressed during a batch of exclusive calls",
-            "is_built_in": False,
-            "system_prompt": BATCH_SYSTEM_PROMPT,
-            "skill_ids": [],
-            "mcp_ids": [],
-            "enabled_builtin_tools": ["code_execute", "file_ops"],
-            "security_overrides": {"yoloModeEnabled": True, "yolo_mode_enabled_at": time.time()},
-        },
+    return create_yolo_agent(
+        client, name="Stop batch LIVE", system_prompt=BATCH_SYSTEM_PROMPT, enabled_builtin_tools=("code_execute", "file_ops")
     )
-    assert created.status_code == 200, created.text
-    body = created.json()
-    data = body.get("data")
-    agent_id = data.get("id") if isinstance(data, dict) else body.get("id")
-    assert isinstance(agent_id, str) and agent_id, body
-    return agent_id
 
 
 def _send_batch(client: TestClient, agent_id: str, shell_step_seconds: float) -> Batch:
@@ -174,15 +164,6 @@ def _send_batch(client: TestClient, agent_id: str, shell_step_seconds: float) ->
     return Batch(chat_id, workspace, script, events, failures, worker)
 
 
-def _wait_until(condition: Callable[[], bool], seconds: float) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.2)
-    return condition()
-
-
 def _stop_one_turn(client: TestClient, agent_id: str, event_path_hold: threading.Event, hold_seconds: float) -> StoppedTurn:
     """Send the batch, press Stop once the shell step is running, and read what the turn left behind.
 
@@ -190,7 +171,7 @@ def _stop_one_turn(client: TestClient, agent_id: str, event_path_hold: threading
     """
     batch = _send_batch(client, agent_id, _SHELL_STEP_HOLD_SECONDS)
     try:
-        if _wait_until(batch.shell_started, _SHELL_STEP_WAIT_SECONDS):
+        if holds_within(batch.shell_started, _SHELL_STEP_WAIT_SECONDS):
             time.sleep(_STOP_DELAY_SECONDS)
         shell_started = batch.shell_started()
         written_at_stop = batch.written()

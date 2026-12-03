@@ -6,7 +6,7 @@ the conversation, and it answers a chore with the chore's letter and that code, 
 ran. The manager runs five children at a time and holds ten, so eight calls of one message outnumber the slots: three queue behind the
 five that run. Afterwards every call has come back with a result (none refused for the in-flight limit, none stopped by the loop guard
 as a run of failures, none cut by the executor's call deadline), the answer the user reads lists all eight replies and is on the page,
-and the page offers no Stop.
+and the page offers no Stop. The usage ledger shows no more than five workers at their model at once.
 
 The turn counts only when the model made the eight calls in one message: calls from several messages could each fit the five slots
 and would show nothing about the queue.
@@ -116,7 +116,9 @@ class DelegationTurn:
     chat_id: str
     delegate_calls: int
     tool_rounds: int
+    # The most model calls in flight at once: all of them, and the workers' alone (the agent's calls that asked for tools left out).
     peak_model_calls: int
+    peak_worker_calls: int
     refusals: list[str]
     reply: str
     missing_in_reply: list[str]
@@ -190,6 +192,7 @@ def _run_turn(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, code: st
                 delegate_calls=sum(1 for key in step_keys_in(messages) if key.startswith(_DELEGATE_STEP_KEY)),
                 tool_rounds=len(tool_round_ends_ns(workspace / LEDGER_NAME)),
                 peak_model_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME),
+                peak_worker_calls=peak_concurrent_model_calls(workspace / LEDGER_NAME, count_tool_rounds=False),
                 refusals=[phrase for phrase in _REFUSAL_PHRASES if phrase in everything],
                 reply=reply,
                 missing_in_reply=[marker for marker in markers if marker not in reply],
@@ -239,5 +242,6 @@ def test_eight_delegations_of_one_message_all_return_a_result_while_three_wait_f
         f"{[(t.delegate_calls, t.tool_rounds, t.refusals) for t in inconclusive]}"
     )
     assert conclusive.refusals == [], f"a delegation was refused, stopped or cut: {conclusive.refusals}; {conclusive}"
+    assert conclusive.peak_worker_calls <= _SLOTS, f"more than {_SLOTS} workers were at their model at once: {conclusive}"
     assert conclusive.missing_in_reply == [], f"the answer lacks {conclusive.missing_in_reply}; {conclusive}"
     assert conclusive.missing_on_page == [], f"the page does not show {conclusive.missing_on_page}; {conclusive}"
