@@ -34,13 +34,14 @@ _READ_PANEL_JS = """(() => {
 })()"""
 
 # The dashboard learns of a subagent's end from the window event the global event channel relays; the recorder keeps each one with the
-# statuses of the tree it carries (null: no tree, a signal to refetch), so a panel that stays behind shows whether the page was told.
+# statuses of the tree it carries (null: no tree, a signal to refetch) and the page's clock at its arrival (the clock of the readings of a
+# stopped run), so a panel that stays behind shows whether the page was told, and when.
 _RECORD_UPDATES_JS = """(() => {
   if (!window.__panelUpdates) {
     window.__panelUpdates = [];
     window.addEventListener('subagents_updated', (event) => {
       const tree = event.detail && Array.isArray(event.detail.tree) ? event.detail.tree : null;
-      window.__panelUpdates.push(tree ? tree.map((node) => String(node.status)) : null);
+      window.__panelUpdates.push({ pageMs: Math.round(performance.now()), tree: tree ? tree.map((node) => String(node.status)) : null });
     });
   }
   return window.__panelUpdates;
@@ -90,9 +91,11 @@ class PanelReading:
 
 @dataclass(frozen=True)
 class PanelUpdates:
-    """The ``subagents_updated`` events the page received since its recorder was installed, each as the statuses of its tree."""
+    """The ``subagents_updated`` events the page received since its recorder was installed: the statuses of each tree, and the page's
+    clock (ms since it opened) when each arrived."""
 
     trees: tuple[tuple[str, ...] | None, ...]
+    page_ms: tuple[int, ...]
 
     @property
     def count(self) -> int:
@@ -101,7 +104,9 @@ class PanelUpdates:
     @property
     def brief(self) -> str:
         last = next((tree for tree in reversed(self.trees) if tree is not None), None)
-        return f"{self.count} events, last tree {dict(Counter(last)) if last is not None else None}"
+        return (
+            f"{self.count} events at page ms {list(self.page_ms)}, last tree {dict(Counter(last)) if last is not None else None}"
+        )
 
 
 def _node(raw: object) -> PanelNode:
@@ -114,10 +119,16 @@ def read_updates(client: ChromeMcpClient, page: McpPage) -> PanelUpdates:
     raw = client.evaluate(page, _RECORD_UPDATES_JS, timeout_sec=15.0)
     assert isinstance(raw, list), raw
     trees: list[tuple[str, ...] | None] = []
+    page_ms: list[int] = []
     for entry in raw:
-        assert entry is None or isinstance(entry, list), raw
-        trees.append(None if entry is None else tuple(str(status) for status in entry))
-    return PanelUpdates(trees=tuple(trees))
+        assert isinstance(entry, dict), raw
+        statuses = entry.get("tree")
+        arrived = entry.get("pageMs")
+        assert statuses is None or isinstance(statuses, list), raw
+        assert isinstance(arrived, int), raw
+        trees.append(None if statuses is None else tuple(str(status) for status in statuses))
+        page_ms.append(arrived)
+    return PanelUpdates(trees=tuple(trees), page_ms=tuple(page_ms))
 
 
 def read_panel(client: ChromeMcpClient, page: McpPage) -> PanelReading:

@@ -42,7 +42,7 @@ _SAMPLE_SECONDS = 0.2
 # The step the page appends to a run the user stopped, and the banner text under such an answer (English and Chinese locales).
 _CANCELLED_STEP_KEY = "agent_cancelled"
 _STOP_NOTICE_PATTERN = "Generation stopped|已停止生成"
-_MOTION_REPORT_CHARS = 6000
+_MOTION_REPORT_CHARS = 8000
 
 # The memory pipeline strip (write, extract, recall) under an answer: an extraction that is still running after the turn shows a spinner
 # there, a job of the memory service that is not part of the run.
@@ -85,13 +85,30 @@ _READ_PAGE_JS = f"""(() => {{
   }};
 }})()"""
 
-# Where the page's motion is when a run shows none: the start of the run's answer, every animation of the document with the answer it
-# sits in, every element that carries an animation class, and whether the page is visible.
+# Where the page's motion is when a run shows none, or still shows some after a Stop: the start of the run's answer, every animation of
+# the document with the answer it sits in (an endless one with the elements above it and the first text around it), every element that
+# carries an animation class, and whether the page is visible. An SVG's ``className`` is an animated string, so classes are read from
+# the attribute.
 _DESCRIBE_MOTION_JS = """((messageId) => {
   __ROW_OF__
   const answerOf = (node) => {
     const root = node?.closest?.('[data-test-id="assistant-message"]');
     return root ? idOf(root) : null;
+  };
+  const classOf = (node) => String(node?.getAttribute?.('class') ?? '');
+  const above = (node) => {
+    const chain = [];
+    for (let parent = node?.parentElement; parent && chain.length < 4; parent = parent.parentElement) {
+      chain.push(`${parent.tagName.toLowerCase()}.${classOf(parent).slice(0, 30)}`);
+    }
+    return chain;
+  };
+  const textAround = (node) => {
+    for (let parent = node?.parentElement; parent; parent = parent.parentElement) {
+      const text = (parent.innerText || '').trim();
+      if (text) return text.slice(0, 60);
+    }
+    return '';
   };
   const row = rowOf(messageId);
   const animations = document.getAnimations().map((animation) => {
@@ -101,20 +118,21 @@ _DESCRIBE_MOTION_JS = """((messageId) => {
       name: animation.animationName ?? animation.transitionProperty ?? 'animation',
       state: animation.playState,
       iterations: iterations === Infinity ? 'infinite' : (iterations ?? null),
-      target: `${target?.tagName?.toLowerCase() ?? '?'}.${String(target?.className ?? '').slice(0, 40)}`,
+      target: `${target?.tagName?.toLowerCase() ?? '?'}.${classOf(target).slice(0, 40)}`,
       answer: answerOf(target),
+      ...(iterations === Infinity ? { above: above(target), textAround: textAround(target) } : {}),
     };
   });
   const classed = [...document.querySelectorAll('[class*="animate-"]')].map((node) => ({
     tag: node.tagName.toLowerCase(),
-    classes: String(node.className).split(/\\s+/).filter((name) => name.startsWith('animate-')).join(' '),
+    classes: classOf(node).split(/\\s+/).filter((name) => name.startsWith('animate-')).join(' '),
     answer: answerOf(node),
   }));
   return {
     visibility: document.visibilityState,
     focused: document.hasFocus(),
     rowText: row ? (row.innerText || '').slice(0, 300) : null,
-    rowHtml: row ? row.outerHTML.slice(0, 1500) : null,
+    rowHtml: row ? row.outerHTML.slice(0, 800) : null,
     animations,
     animateClassed: classed,
   };

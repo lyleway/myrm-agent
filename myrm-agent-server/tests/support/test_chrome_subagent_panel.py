@@ -125,23 +125,35 @@ def test_waiting_returns_the_reading_once_the_condition_holds() -> None:
     assert reading.statuses == {"completed": 3}
 
 
-def test_the_updates_the_page_received_are_read_with_the_statuses_of_each_tree() -> None:
-    page = _Page([["running", "running", "running"], None, ["completed", "completed", "cancelled"]])
+def test_the_updates_the_page_received_are_read_with_the_statuses_of_each_tree_and_when_it_came() -> None:
+    page = _Page(
+        [
+            {"pageMs": 1200, "tree": ["running", "running", "running"]},
+            {"pageMs": 1900, "tree": None},
+            {"pageMs": 31800, "tree": ["completed", "completed", "cancelled"]},
+        ]
+    )
 
     updates = panel.read_updates(page.client, _PAGE)
 
     assert updates.trees == (("running", "running", "running"), None, ("completed", "completed", "cancelled"))
+    assert updates.page_ms == (1200, 1900, 31800)
     assert updates.count == 3
-    assert updates.brief == "3 events, last tree {'completed': 2, 'cancelled': 1}"
+    assert updates.brief == "3 events at page ms [1200, 1900, 31800], last tree {'completed': 2, 'cancelled': 1}"
 
 
 def test_a_page_that_received_no_update_says_so() -> None:
     updates = panel.read_updates(_Page([]).client, _PAGE)
 
     assert updates.count == 0
-    assert updates.brief == "0 events, last tree None"
+    assert updates.brief == "0 events at page ms [], last tree None"
 
 
-def test_an_update_that_is_not_a_list_of_statuses_is_reported_with_what_the_page_sent() -> None:
-    with pytest.raises(AssertionError, match="oops"):
-        panel.read_updates(_Page(["oops"]).client, _PAGE)
+@pytest.mark.parametrize(
+    "entry",
+    ["oops", {"pageMs": 5, "tree": "oops"}, {"pageMs": "5", "tree": []}],
+    ids=["not-an-object", "tree-not-a-list", "clock-not-a-number"],
+)
+def test_an_update_that_is_not_a_clock_and_a_list_of_statuses_is_reported_with_what_the_page_sent(entry: object) -> None:
+    with pytest.raises(AssertionError, match="oops|'5'"):
+        panel.read_updates(_Page([entry]).client, _PAGE)
