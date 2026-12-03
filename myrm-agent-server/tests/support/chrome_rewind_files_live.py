@@ -7,7 +7,8 @@
 - tests.support.chrome_revert_live_turn (POS: waits for the model turn to end)
 
 [OUTPUT]
-- RewindFilesScenario: the turn asked of the model, the file it creates and the text it leaves in the seeded file
+- RewindFilesScenario: the turn asked of the model, whether the agent asks before it changes a file, the file it creates and the text it
+  leaves in the seeded file
 - run_rewind_files_scenario(): agent, chat, real model turn, page reload, rewind to the first message through the dialog, both files back
 
 [POS]
@@ -60,6 +61,8 @@ class RewindFilesScenario:
     created_text: str
     # The seeded file's text when the turn is over (the model's trailing newline does not count).
     edited_text: str
+    # The agent asks before it changes a file and the node presses Approve: each approval resumes the run under the turn's message id.
+    approval: bool = False
 
 
 def _strings(value: object) -> list[str]:
@@ -78,7 +81,7 @@ class _LiveRewindRun:
 
     def __init__(self, scenario: RewindFilesScenario, ledger: E2EResourceLedger) -> None:
         self.scenario = scenario
-        self.live = LiveAgentChat(f"rewind_{scenario.name}", ledger)
+        self.live = LiveAgentChat(f"rewind_{scenario.name}", ledger, approval=scenario.approval)
 
     def assert_preview(self, preview: dict[str, object], seed_name: str) -> None:
         """The dialog must say, before anything is reverted, which two files it will revert and how each one changed."""
@@ -141,10 +144,17 @@ class _LiveRewindRun:
             done_token=scenario.done_token,
             file_tool_calls=scenario.file_tool_calls,
             trace=live.trace,
+            approve_parked=scenario.approval,
         )
+        if scenario.approval:
+            # One press per call is what makes each file change the work of its own run; a model that batched its calls would leave
+            # the scenario without the second run.
+            assert turn.approvals >= scenario.file_tool_calls, (
+                f"each of the {scenario.file_tool_calls} file changes must wait behind its own card, the turn was approved {turn.approvals} time(s)"
+            )
         _assert_text(created_path, scenario.created_text, "after the turn")
         _assert_text(seed_path, scenario.edited_text, "after the turn")
-        live.trace("turn_done", f"calls={turn.file_tool_calls}")
+        live.trace("turn_done", f"calls={turn.file_tool_calls} approvals={turn.approvals}")
 
         # After a reload the chat shows its stored rows: the assistant row is named by a database id and carries the request id
         # its snapshots are filed under, which is the id the dialog's file preview must ask with.
