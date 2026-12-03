@@ -20,9 +20,15 @@ export type { CommandSpan } from '@/lib/approval/shellCommandDisplay';
 
 /** A folder an approval can also grant for the rest of the chat; `writable` is false for read-only access */
 export interface ApprovalGrantDirectory {
+  /** The folder exactly as the server opens it; goes back in the decision and is never shown */
   path: string;
   writable: boolean;
+  /** `path` with its invisible characters escaped: what the card shows */
+  displayPath: string;
 }
+
+/** What a decision sends back for each folder the person chose to grant */
+export type GrantDirectoryChoice = Pick<ApprovalGrantDirectory, 'path' | 'writable'>;
 
 /** 工具审批请求（Permission Engine 触发） */
 export interface ToolApprovalRequest {

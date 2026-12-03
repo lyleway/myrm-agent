@@ -6,6 +6,9 @@ import {
   resumeDecisionsIncludeDirectoryGrant,
 } from '@/lib/approval/approvalDecision';
 
+/** A folder as the card offers it: the path the server opens, and the text the card shows for it. */
+const offer = (path: string, writable: boolean) => ({ path, writable, displayPath: path });
+
 describe('buildApprovalDecision', () => {
   it('builds approve decisions with extensions', () => {
     expect(buildApprovalDecision('approve')).toEqual({
@@ -110,7 +113,7 @@ describe('buildApprovalDecision', () => {
   it('detects directory grant in resume decisions', () => {
     expect(
       resumeDecisionsIncludeDirectoryGrant([
-        buildApprovalDecision('approve', { grant_directories: [{ path: '/tmp', writable: false }] }),
+        buildApprovalDecision('approve', { grant_directories: [offer('/tmp', false)] }),
       ]),
     ).toBe(true);
     expect(resumeDecisionsIncludeDirectoryGrant([buildApprovalDecision('approve')])).toBe(false);
@@ -118,32 +121,37 @@ describe('buildApprovalDecision', () => {
   });
 
   it('sends every folder the card offered with the grant flag, and nothing when none was chosen', () => {
-    const folders = [
-      { path: '/tmp/a', writable: false },
-      { path: '/tmp/b', writable: true },
-    ];
+    const folders = [offer('/tmp/a', false), offer('/tmp/b', true)];
 
     expect(buildApprovalDecision('approve', { grant_directories: folders }).extensions).toMatchObject({
       grantDirectory: true,
-      grantDirectories: folders,
+      grantDirectories: [
+        { path: '/tmp/a', writable: false },
+        { path: '/tmp/b', writable: true },
+      ],
     });
     const none = buildApprovalDecision('approve', { grant_directories: [] }).extensions;
     expect(none.grantDirectory).toBeUndefined();
     expect(none.grantDirectories).toBeUndefined();
   });
 
+  it('sends the path the server opens, never the text the card shows for it', () => {
+    const folder = { path: '/tmp/docs\u202Etxt', writable: false, displayPath: '/tmp/docs\\u{202E}txt' };
+
+    expect(buildApprovalDecision('approve', { grant_directories: [folder] }).extensions.grantDirectories).toEqual([
+      { path: '/tmp/docs\u202Etxt', writable: false },
+    ]);
+  });
+
   it('extracts every optimistic root from the approved grant decisions only, once per folder', () => {
     expect(
       extractDirectoryGrantOptimistic([
         buildApprovalDecision('approve', {
-          grant_directories: [
-            { path: '/tmp/proj', writable: true },
-            { path: '/tmp/ref', writable: false },
-          ],
+          grant_directories: [offer('/tmp/proj', true), offer('/tmp/ref', false)],
         }),
-        buildApprovalDecision('approve', { grant_directories: [{ path: '/tmp/proj', writable: true }] }),
-        buildApprovalDecision('edit', { grant_directories: [{ path: '/tmp/edited', writable: true }] }),
-        buildApprovalDecision('reject', { grant_directories: [{ path: '/tmp/never', writable: true }] }),
+        buildApprovalDecision('approve', { grant_directories: [offer('/tmp/proj', true)] }),
+        buildApprovalDecision('edit', { grant_directories: [offer('/tmp/edited', true)] }),
+        buildApprovalDecision('reject', { grant_directories: [offer('/tmp/never', true)] }),
       ]),
     ).toEqual([
       { path: '/tmp/proj', writable: true, source: 'path_ask_grant' },

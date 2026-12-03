@@ -9,7 +9,7 @@
  * - PathGrantToggle: 「同时授予文件夹访问」勾选项，并列出将要授权的每个文件夹及其读写范围
  *
  * [POS]
- * 路径审批卡片的目录授权开关；文件夹列表由 harness 规划，卡片只展示不推断。
+ * 路径审批卡片的目录授权开关；文件夹列表由 harness 规划，卡片只展示不推断，显示的是已转义不可见字符的 `displayPath`。
  */
 
 import { useTranslations } from 'next-intl';
@@ -53,9 +53,9 @@ export default function PathGrantToggle({ directories, checked, onCheckedChange,
         </span>
       </label>
       <ul className="space-y-1 pl-6">
-        {directories.map(({ path, writable }) => (
+        {directories.map(({ path, displayPath, writable }) => (
           <li key={path} className="flex min-w-0 items-start gap-2 text-[11px] text-muted-foreground">
-            <span className="min-w-0 flex-1 break-all font-mono">{path}</span>
+            <span className="min-w-0 flex-1 break-all font-mono">{displayPath}</span>
             <Badge
               variant={writable ? 'outline' : 'secondary'}
               className={`h-4 shrink-0 px-1 text-[10px] ${writable ? 'border-warning/40 bg-warning/10 text-warning' : ''}`}

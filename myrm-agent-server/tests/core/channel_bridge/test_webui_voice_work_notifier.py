@@ -87,25 +87,40 @@ class TestWebuiVoiceWorkNotifier:
             get_chat.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_deliver_skips_non_web_chat(self) -> None:
+    @pytest.mark.parametrize(
+        ("source", "channel_session_key", "told_by"),
+        [("web", None, "this notifier"), ("discord", None, "this notifier"), ("discord", "discord:dm:42", "the IM notifier")],
+        ids=["web-chat", "fork-of-an-im-chat", "chat-with-a-channel-peer"],
+    )
+    async def test_a_chat_is_told_by_exactly_one_of_the_two_notifiers(
+        self, source: str, channel_session_key: str | None, told_by: str
+    ) -> None:
+        """The IM notifier tells the chats that have a channel peer, this one the rest: none is told twice or by nobody.
+
+        A fork of an IM chat keeps the source of its parent and starts without the peer, so a rule on the source alone
+        would leave it with neither.
+        """
+        from app.core.channel_bridge.btw_notifier import BtwTaskNotifier
         from app.core.channel_bridge.webui_voice_work_notifier import WebuiVoiceWorkNotifier
 
-        bus = _make_event_bus()
-        notifier = WebuiVoiceWorkNotifier(bus)
+        chat = MagicMock(source=source, channel_session_key=channel_session_key)
+        gateway = MagicMock()
+        gateway.bus.send_now = AsyncMock(return_value="mid-1")
+        append_message = AsyncMock()
+        payload = {**_voice_done_payload(), "chat_id": "web-chat-1"}
 
-        chat = MagicMock()
-        chat.source = "discord"
-
-        with patch(
-            "app.core.channel_bridge.webui_voice_work_notifier.ChatService.get_chat_by_id",
-            new=AsyncMock(return_value=chat),
+        with (
+            patch("app.services.chat.chat_service.ChatService.get_chat_by_id", new=AsyncMock(return_value=chat)),
+            patch("app.services.chat.chat_service.ChatService.append_message", new=append_message),
+            patch("app.core.channel_bridge.channel_gateway", gateway),
+            patch("app.remote_access.web_deep_link.resolve_web_handoff_components", new=AsyncMock(return_value=())),
+            patch("app.core.channel_bridge.webui_voice_work_notifier.get_event_bus", return_value=MagicMock(publish=MagicMock())),
         ):
-            with patch(
-                "app.core.channel_bridge.webui_voice_work_notifier.ChatService.append_message",
-                new=AsyncMock(),
-            ) as append_message:
-                await notifier._deliver(_voice_done_payload())
-                append_message.assert_not_called()
+            await BtwTaskNotifier(_make_event_bus())._deliver(payload)
+            await WebuiVoiceWorkNotifier(_make_event_bus())._deliver(payload)
+
+        sent_by_the_channel, appended_to_the_chat = gateway.bus.send_now.await_count, append_message.await_count
+        assert (sent_by_the_channel, appended_to_the_chat) == ((0, 1) if told_by == "this notifier" else (1, 0))
 
     @pytest.mark.asyncio
     async def test_deliver_appends_web_chat_and_publishes_sse(self) -> None:

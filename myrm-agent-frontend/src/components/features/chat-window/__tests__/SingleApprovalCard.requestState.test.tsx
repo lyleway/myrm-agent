@@ -34,7 +34,7 @@ vi.mock('@/store/useBrowserInspectorStore', () => ({
   selectScopedBrowserViewData: () => null,
 }));
 
-const FOLDERS = [{ path: '/Users/me/Downloads', writable: false }];
+const FOLDERS = [{ path: '/Users/me/Downloads', writable: false, displayPath: '/Users/me/Downloads' }];
 
 const SHELL_SCOPE = { tool: true, args: true, duration: 'session', ttl_seconds: -1 };
 const TOOL_SCOPE = { tool: true, duration: 'session', ttl_seconds: -1 };

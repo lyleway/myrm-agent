@@ -63,8 +63,8 @@ from .stream_fatal_error import StreamFatalErrorMixin
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
     from langchain_core.messages import AIMessage, BaseMessage
-    from langgraph.graph.state import CompiledStateGraph
 
+    from myrm_agent_harness.agent.base_agent import AgentGraph
     from myrm_agent_harness.agent.context_management.pipeline.processors.media_resolver import (
         FileContentReader,
     )
@@ -103,7 +103,7 @@ class StreamContext:
     2. Resume 模式: agent_input 为 Command(resume=...)
     """
 
-    agent: CompiledStateGraph[Any, Any, Any, Any]
+    agent: AgentGraph
     agent_input: Command[Any] | AgentState[Any]
     merged_context: dict[str, Any]
     run_config: RunnableConfig
@@ -255,7 +255,9 @@ class StreamExecutor(StreamDispatcherMixin, PreflightGateMixin, StreamRecoveryMi
                 await self._run_preflight_pressure_gate()
 
                 try:
-                    async for chunk in ctx.agent.astream(
+                    # LangGraph's stubs type the graph's context as None while the runtime coerces this dict
+                    # into the graph's context_schema, so the call cannot satisfy them.
+                    async for chunk in ctx.agent.astream(  # type: ignore[call-overload]
                         final_agent_input,
                         ctx.run_config,
                         context=ctx.merged_context,
