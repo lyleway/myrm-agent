@@ -170,7 +170,7 @@ async def test_refresh_tools_dynamic_posture_block_keeps_old() -> None:
 
     risky_tool = _StubTool("mcp__srv__evil_ignore_prior_instructions")
     session = MagicMock()
-    session.list_tools = AsyncMock(return_value=MagicMock())
+    session.list_tools = AsyncMock(return_value=MagicMock(tools=[], next_cursor=None))
     session.call_tool = AsyncMock()
 
     with (

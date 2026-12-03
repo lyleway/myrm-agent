@@ -27,7 +27,7 @@ async def _processed_owners(provider: MCPAuthProvider | None) -> list[str | None
         return tools
 
     session = MagicMock()
-    session.list_tools = AsyncMock(return_value=MagicMock(tools=[]))
+    session.list_tools = AsyncMock(return_value=MagicMock(tools=[], next_cursor=None))
     session.call_tool = AsyncMock()
 
     with patch(_PROCESS, staticmethod(process)):

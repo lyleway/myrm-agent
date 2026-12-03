@@ -8,6 +8,7 @@
 - session_actor_http::build_actor_http_target (POS: the SSE / streamable-HTTP transports, wired to the actor's auth provider, auth state and session watch)
 - session_loss::settle_call_failure, settle_read_failure (POS: fail a queued call or read and say whether the server forgot the session)
 - tool_converter::convert_mcp_tools (POS: MCP→LangChain tool converter)
+- tool_listing::list_all_mcp_tools (POS: the whole tools/list catalogue of one server, all pages)
 - structured_tool::SafeStructuredTool (POS: MCP/OpenAPI tool construction; the class of the proxy tools)
 - session_actor::MCPSessionActor (POS: MCP persistent-session layer; the actor these functions act for)
 - session_actor_types::_ToolCall, _ResourceRead, _ServeOutcome and the queue signals (POS: Internal support module for ``session_actor.py``; what the call queue carries and how serving it ends)
@@ -93,12 +94,13 @@ async def refresh_actor_tools(actor: MCPSessionActor, session: object) -> None:
     ``actor._proxy_tools`` frozen (prompt prefix cache stability).
     """
     from .tool_converter import convert_mcp_tools
+    from .tool_listing import list_all_mcp_tools
 
     try:
         old_names = set(actor._tools)
         async with asyncio.timeout(actor._connect_timeout):
             raw_tools = convert_mcp_tools(
-                list((await session.list_tools()).tools),  # type: ignore[attr-defined]
+                await list_all_mcp_tools(session, server_name=actor.server_name),  # type: ignore[arg-type]
                 session.call_tool,  # type: ignore[attr-defined]
                 server_name=actor.server_name,
             )

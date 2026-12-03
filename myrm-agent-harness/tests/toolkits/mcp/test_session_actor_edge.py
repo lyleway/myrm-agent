@@ -44,6 +44,7 @@ def _install_fake_client(init_calls: list[int], tools: list[_FakeTool]) -> tuple
 
     mock_list_result = MagicMock()
     mock_list_result.tools = [MagicMock()]
+    mock_list_result.next_cursor = None
     init_result = SimpleNamespace(instructions=None, server_info=None)
 
     client_instance = MagicMock()
