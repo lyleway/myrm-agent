@@ -7,6 +7,7 @@ import stat
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -192,7 +193,7 @@ def test_sqlite_prepare_failure_never_ships_the_unprepared_copy(tmp_path: Path) 
         assert writer.add_sqlite(src, "data.db", prepare=_fail) is None
         manifest = writer.finalize()
     assert manifest.entries == ()
-    assert manifest.metadata["skipped"][0]["path"] == "data.db"
+    assert cast("list[dict[str, str]]", manifest.metadata["skipped"])[0]["path"] == "data.db"
 
 
 def test_duplicate_path_is_rejected(tmp_path: Path) -> None:

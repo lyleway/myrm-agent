@@ -10,9 +10,9 @@ class TestCanonicalArgsHash:
 
     def test_bash_tool_ignores_reason(self):
         """Verify bash tool hash only depends on command, not reason."""
-        args1 = {"command": "ls -la /tmp", "reason": "列出 /tmp 目录内容及详细信息"}
-        args2 = {"command": "ls -la /tmp", "reason": "列出 /tmp 目录下的所有文件及详细信息"}
-        args3 = {"command": "ls -la /tmp", "reason": "Show all files in /tmp"}
+        args1: dict[str, object] = {"command": "ls -la /tmp", "reason": "列出 /tmp 目录内容及详细信息"}
+        args2: dict[str, object] = {"command": "ls -la /tmp", "reason": "列出 /tmp 目录下的所有文件及详细信息"}
+        args3: dict[str, object] = {"command": "ls -la /tmp", "reason": "Show all files in /tmp"}
 
         hash1 = compute_canonical_args_hash("bash_code_execute_tool", args1)
         hash2 = compute_canonical_args_hash("bash_code_execute_tool", args2)
@@ -22,8 +22,8 @@ class TestCanonicalArgsHash:
 
     def test_bash_tool_different_commands_different_hash(self):
         """Verify different commands produce different hashes."""
-        args1 = {"command": "ls -la /tmp", "reason": "list files"}
-        args2 = {"command": "pwd", "reason": "list files"}
+        args1: dict[str, object] = {"command": "ls -la /tmp", "reason": "list files"}
+        args2: dict[str, object] = {"command": "pwd", "reason": "list files"}
 
         hash1 = compute_canonical_args_hash("bash_code_execute_tool", args1)
         hash2 = compute_canonical_args_hash("bash_code_execute_tool", args2)
@@ -32,8 +32,8 @@ class TestCanonicalArgsHash:
 
     def test_file_read_canonical_params(self):
         """Verify file_read_tool only hashes path."""
-        args1 = {"path": "/etc/hosts", "reason": "read hosts file", "extra": "ignored"}
-        args2 = {"path": "/etc/hosts", "description": "different desc"}
+        args1: dict[str, object] = {"path": "/etc/hosts", "reason": "read hosts file", "extra": "ignored"}
+        args2: dict[str, object] = {"path": "/etc/hosts", "description": "different desc"}
 
         hash1 = compute_canonical_args_hash("file_read_tool", args1)
         hash2 = compute_canonical_args_hash("file_read_tool", args2)
@@ -42,23 +42,23 @@ class TestCanonicalArgsHash:
 
     def test_file_write_canonical_params(self):
         """Verify file_write_tool hashes path and content."""
-        args1 = {"path": "/tmp/test.txt", "content": "hello", "reason": "write file"}
-        args2 = {"path": "/tmp/test.txt", "content": "hello", "description": "different"}
+        args1: dict[str, object] = {"path": "/tmp/test.txt", "content": "hello", "reason": "write file"}
+        args2: dict[str, object] = {"path": "/tmp/test.txt", "content": "hello", "description": "different"}
 
         hash1 = compute_canonical_args_hash("file_write_tool", args1)
         hash2 = compute_canonical_args_hash("file_write_tool", args2)
 
         assert hash1 == hash2, "Hash should only depend on path and content"
 
-        args3 = {"path": "/tmp/test.txt", "content": "world"}
+        args3: dict[str, object] = {"path": "/tmp/test.txt", "content": "world"}
         hash3 = compute_canonical_args_hash("file_write_tool", args3)
 
         assert hash1 != hash3, "Different content should produce different hash"
 
     def test_browser_navigate_canonical_params(self):
         """Verify browser_navigate only hashes url."""
-        args1 = {"url": "https://example.com", "reason": "navigate to example"}
-        args2 = {"url": "https://example.com", "description": "open website"}
+        args1: dict[str, object] = {"url": "https://example.com", "reason": "navigate to example"}
+        args2: dict[str, object] = {"url": "https://example.com", "description": "open website"}
 
         hash1 = compute_canonical_args_hash("browser_navigate_tool", args1)
         hash2 = compute_canonical_args_hash("browser_navigate_tool", args2)
@@ -67,7 +67,7 @@ class TestCanonicalArgsHash:
 
     def test_unknown_tool_uses_all_params(self):
         """Verify unknown tools hash all parameters as fallback."""
-        args = {"param1": "value1", "param2": "value2"}
+        args: dict[str, object] = {"param1": "value1", "param2": "value2"}
 
         hash1 = compute_canonical_args_hash("unknown_mcp_tool", args)
         hash2 = compute_canonical_args_hash("unknown_mcp_tool", args)
@@ -76,8 +76,8 @@ class TestCanonicalArgsHash:
 
     def test_browser_interact_canonical_params(self):
         """Verify browser_interact hashes action, ref, and value."""
-        args1 = {"action": "fill", "ref": "123", "value": "test", "reason": "fill input"}
-        args2 = {"action": "fill", "ref": "123", "value": "test", "description": "different"}
+        args1: dict[str, object] = {"action": "fill", "ref": "123", "value": "test", "reason": "fill input"}
+        args2: dict[str, object] = {"action": "fill", "ref": "123", "value": "test", "description": "different"}
 
         hash1 = compute_canonical_args_hash("browser_interact_tool", args1)
         hash2 = compute_canonical_args_hash("browser_interact_tool", args2)
@@ -90,7 +90,7 @@ class TestCanonicalArgsHash:
 
     def test_empty_canonical_params_hashes_all(self):
         """Verify tools with empty canonical params list hash all params."""
-        args = {"param": "value", "reason": "test"}
+        args: dict[str, object] = {"param": "value", "reason": "test"}
 
         hash1 = compute_canonical_args_hash("browser_snapshot_tool", args)
 
@@ -98,7 +98,7 @@ class TestCanonicalArgsHash:
 
     def test_hash_format(self):
         """Verify hash format is SHA256[:16]."""
-        args = {"command": "echo hello"}
+        args: dict[str, object] = {"command": "echo hello"}
         hash_value = compute_canonical_args_hash("bash_code_execute_tool", args)
 
         assert hash_value is not None
@@ -107,7 +107,7 @@ class TestCanonicalArgsHash:
 
     def test_hash_deterministic(self):
         """Verify hash is deterministic across multiple calls."""
-        args = {"command": "ls -la", "reason": "list files"}
+        args: dict[str, object] = {"command": "ls -la", "reason": "list files"}
 
         hashes = [compute_canonical_args_hash("bash_code_execute_tool", args) for _ in range(100)]
 
