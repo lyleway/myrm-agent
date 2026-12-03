@@ -9,20 +9,30 @@ Both the frontend and the Agent tool consume these definitions via the
 tasks use identical, professionally tuned prompts and schedules.
 
 [INPUT]
-- (none)
+- app.core.cron.blueprints.catalog.daily / finance / knowledge / marketing::BLUEPRINTS (POS: Cron 蓝图目录的一部分；由注册表按声明顺序拼成内置清单。)
+- app.core.cron.blueprints.core.types (POS: 蓝图目录（blueprints/catalog/）与注册表（blueprints/core/registry.py）共用的类型和纯函数；不包含任何具体蓝图。)
+- myrm_agent_harness.utils.locale::is_chinese (POS: single definition of which locale tags count as Chinese)
 
 [OUTPUT]
 - BlueprintSlot: Slot schema with optional flag for non-required text fields.
 - CronBlueprint: Single blueprint definition dataclass.
 - BUILTIN_BLUEPRINTS: Registry of all built-in blueprints.
 - BlueprintFillError: Slot validation error for fill operations.
-- fill_blueprint: Fills a blueprint with slot values; name from title[locale]; validates required text slots (optional slots may be empty).
+- get_blueprint: Look up a blueprint by ID.
+- fill_blueprint: Fills a blueprint with slot values; name, prompt and pre-condition script come from the text written in the locale's language; validates required text slots (optional slots may be empty).
+- get_blueprints_for_tool_description: The concise blueprint catalog the agent reads, with titles in the locale's language.
 
 [POS]
-Cron blueprint single-source-of-truth definitions.
+Cron blueprint single-source-of-truth definitions. Blueprint text ships in ``zh`` and ``en``; Chinese in any spelling
+reads ``zh`` and every other language reads ``en``, so a caller may hand over a normalized tag (``zh-CN``) or the
+bare UI value (``zh``) and get the same text.
 """
 
 from __future__ import annotations
+
+from collections.abc import Mapping
+
+from myrm_agent_harness.utils.locale import is_chinese
 
 from app.core.cron.blueprints.catalog.daily import BLUEPRINTS as _DAILY
 from app.core.cron.blueprints.catalog.finance import BLUEPRINTS as _FINANCE
@@ -67,9 +77,13 @@ def get_blueprint(blueprint_id: str) -> CronBlueprint | None:
     return _BLUEPRINT_MAP.get(blueprint_id)
 
 
-def _resolve_locale_title(bp: CronBlueprint, locale: str) -> str:
-    lang = locale if locale in bp.title else "en"
-    return bp.title.get(lang, bp.title.get("en", bp.id))
+def _localized_text(texts: Mapping[str, str], locale: str, default: str) -> str:
+    """Pick the blueprint text written in ``locale``'s language: ``zh`` for any Chinese tag, ``en`` otherwise.
+
+    Callers pass both the normalized tag the agent runs with (``zh-CN``) and the bare UI value (``zh``); a
+    literal key lookup would read English for the former.
+    """
+    return texts.get("zh" if is_chinese(locale) else "en", texts.get("en", default))
 
 
 def _validate_slot_values(bp: CronBlueprint, values: dict[str, str]) -> dict[str, str]:
@@ -114,7 +128,7 @@ def fill_blueprint(
     schedule = _build_schedule_from_blueprint(bp, effective_values, tz)
     prompt = _build_prompt_from_blueprint(bp, effective_values, locale)
     pre_condition_script = _build_pre_condition_script(bp, effective_values, locale)
-    name = _resolve_locale_title(bp, locale)[:40]
+    name = _localized_text(bp.title, locale, bp.id)[:40]
     defaults = bp.job_defaults
 
     command = defaults.command
@@ -172,8 +186,7 @@ def _build_prompt_from_blueprint(
     locale: str,
 ) -> str:
     """Build the prompt by interpolating slot values into the template."""
-    lang = locale if locale in bp.prompt_template else "en"
-    template = bp.prompt_template.get(lang, bp.prompt_template.get("en", ""))
+    template = _localized_text(bp.prompt_template, locale, "")
     try:
         return template.format(**values)
     except KeyError as exc:
@@ -234,8 +247,7 @@ def _build_pre_condition_script(
     if not templates:
         return None
 
-    lang = locale if locale in templates else "en"
-    template = templates.get(lang, templates.get("en", ""))
+    template = _localized_text(templates, locale, "")
     if not template:
         return None
 
@@ -260,8 +272,7 @@ def get_blueprints_for_tool_description(locale: str = "en") -> str:
     """
     lines: list[str] = ["Available blueprints (use blueprint param for pre-tuned prompts):"]
     for bp in BUILTIN_BLUEPRINTS:
-        lang = locale if locale in bp.title else "en"
-        title = bp.title.get(lang, bp.title.get("en", bp.id))
+        title = _localized_text(bp.title, locale, bp.id)
         slot_names = ", ".join(_slot_name_for_tool_description(s) for s in bp.slots)
         lines.append(f'  - "{bp.id}": {title} (slots: {slot_names})')
     return "\n".join(lines)
