@@ -48,18 +48,18 @@ import asyncio
 import json
 import logging
 import os
-import signal
 import threading
 import time
 from collections import Counter
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
-from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, DELEGATE_TOOL, chore_prompt, worker_types
+from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, chore_prompt, worker_types
+from tests.support.delegation_queue_turn import SLOTS, Outcome, Turn
+from tests.support.live_attempt_budget import FanOutWatch, another_attempt_fits
 from tests.support.marked_command_lines import processes_with_marker
 from tests.support.real_model_workspace_turns import (
     create_yolo_agent,
@@ -71,26 +71,23 @@ from tests.support.real_model_workspace_turns import (
 )
 from tests.support.tool_order_probe import (
     DELEGATION_TAKEN,
-    STEP_LOG_NAME,
     delegation_calls_in,
     delegation_refusals_in,
     delegations_blocked_without_a_worker,
-    read_steps,
-    started_tags,
     step_script,
     stored_stop_reason,
 )
 
 _CHORE_LETTERS = "ABCDEFGH"
 _OVER_LIMIT_LETTERS = "ABCDEFGHIJKL"
-# The manager's concurrency slots: the delegations past them queue.
-_SLOTS = 5
 # The manager's in-flight limit: a delegation past it is turned away, with this in its receipt.
 _IN_FLIGHT_LIMIT = 10
 _LIMIT_PHRASE = "Active child limit exceeded"
 _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_WAIT_SECONDS = 60.0
+# The model's calls come together, in one message: a count that has stood short of the chores for this long is final.
+_FAN_OUT_STALL_SECONDS = 20.0
 # Long enough for a worker the manager should have held back to show itself, and short of the first step ending.
 _QUEUE_SETTLE_SECONDS = 4.0
 _STOP_DEADLINE_SECONDS = 30.0
@@ -99,7 +96,9 @@ _LIMIT_DEADLINE_SECONDS = 360.0
 # What detached workers are given, once the turn has ended, to end their shell steps one after the other.
 _WORKERS_END_SECONDS = 240.0
 _SETTLE_SECONDS = 8.0
-_MAX_ATTEMPTS = 3
+_MAX_ATTEMPTS = 10
+# Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
+_TEST_BUDGET_SECONDS = 540.0
 
 _LIMIT_AGENT_SYSTEM_PROMPT = (
     f"{AGENT_SYSTEM_PROMPT} When a call comes back refused because too many subagents are running, make that call again, with the same "
@@ -112,73 +111,6 @@ pytestmark = [
     pytest.mark.skipif(not os.environ.get("LITE_API_KEY"), reason="E2E test requires LITE_API_KEY"),
     pytest.mark.timeout(600, method="thread"),
 ]
-
-
-@dataclass(frozen=True)
-class Turn:
-    """A turn of eight delegations that has been sent; ``events`` fills in while it streams."""
-
-    chat_id: str
-    workspace: Path
-    script: Path
-    events: list[dict[str, object]]
-    failures: list[Exception]
-    worker: threading.Thread
-
-    def shell_steps_started(self) -> int:
-        """How many different workers have started their shell step."""
-        return len(set(started_tags(self.workspace / STEP_LOG_NAME)))
-
-    def shell_steps_finished(self) -> int:
-        return len(read_steps(self.workspace / STEP_LOG_NAME))
-
-    def workers_announced(self) -> int:
-        return sum(1 for event in list(self.events) if event.get("type") == "subagent_start")
-
-    def delegations_announced(self) -> int:
-        calls = {
-            event.get("tool_call_id")
-            for event in list(self.events)
-            if event.get("type") == "tasks_steps" and event.get("tool_name") == DELEGATE_TOOL
-        }
-        return len(calls)
-
-    def kill_leftovers(self) -> None:
-        for pid in processes_with_marker(str(self.script)):
-            os.kill(pid, signal.SIGKILL)
-
-
-@dataclass(frozen=True)
-class Outcome:
-    """What a turn of delegations showed once five workers held the slots, and once it had ended."""
-
-    chores: int
-    delegations: int
-    delegations_at_end: int
-    announced_with_slots_full: int
-    shell_steps_with_slots_full: int
-    announced_at_end: int
-    shell_steps_started: int
-    shell_steps_finished: int
-    ended: bool
-    alive: list[int]
-    stop_reason: str | None
-    refusals: list[str]
-    # The chore and the receipt of each stored delegation, in the order of the calls: shows which were turned away and which were blocked.
-    calls: list[tuple[str, str]]
-    # The roles of the stored messages after the turn's last answer: a settlement notice of a stopped worker would be one.
-    appended_after_the_turn: list[str]
-    # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
-    subagent_statuses: dict[str, int]
-    # The start of each listed worker's final reply: what a worker says of a shell step that did not end.
-    worker_replies: list[str]
-    event_types: dict[str, int]
-    events: list[dict[str, object]] = field(repr=False)
-
-    @property
-    def conclusive(self) -> bool:
-        """Whether all the chores were announced as delegations and five workers held the slots, so the rest were waiting."""
-        return self.delegations == self.chores and self.announced_with_slots_full >= _SLOTS
 
 
 def _subagent_rows(client: TestClient, chat_id: str) -> list[dict[str, object]]:
@@ -257,13 +189,17 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
     """
     turn = _send_turn(client, agent_id, scenario)
     chores = len(scenario.letters)
+    fan_out = FanOutWatch(chores, _FAN_OUT_STALL_SECONDS)
     try:
-        holds_within(lambda: turn.workers_announced() >= _SLOTS, _SLOTS_FULL_WAIT_SECONDS)
+        holds_within(
+            lambda: turn.workers_announced() >= SLOTS or fan_out.stalled(turn.delegations_announced(), time.monotonic()),
+            _SLOTS_FULL_WAIT_SECONDS,
+        )
         time.sleep(_QUEUE_SETTLE_SECONDS)
         announced_with_slots_full = turn.workers_announced()
         shell_steps_with_slots_full = turn.shell_steps_started()
         delegations = turn.delegations_announced()
-        shows_the_queue = delegations == chores and announced_with_slots_full >= _SLOTS
+        shows_the_queue = delegations == chores and announced_with_slots_full >= SLOTS
         if scenario.stop or not shows_the_queue:
             cancelled = client.post(f"/api/v1/agents/chats/{turn.chat_id}/cancel")
             assert cancelled.status_code == 200, cancelled.text
@@ -308,13 +244,18 @@ def _conclusive_outcome(client: TestClient, scenario: Scenario) -> Outcome:
     """The first attempt that showed the queue; the test fails, rather than passes, when none did."""
     agent_id = _create_agent(client, scenario.system_prompt)
     inconclusive: list[Outcome] = []
+    test_started = time.monotonic()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
+        attempt_started = time.monotonic()
         outcome = _drive_one_turn(client, agent_id, scenario)
         print(f"E2E_DELEGATION_QUEUE_{scenario.mode}: attempt={attempt} {outcome}", flush=True)
         check_e2e_errors(outcome.events)
         if outcome.conclusive:
             return outcome
         inconclusive.append(outcome)
+        turn_seconds = time.monotonic() - attempt_started
+        if not another_attempt_fits(time.monotonic() - test_started, turn_seconds, budget_seconds=_TEST_BUDGET_SECONDS):
+            break
     pytest.fail(
         f"no attempt had all {len(scenario.letters)} delegations announced with five workers holding the slots: "
         f"{[(o.delegations, o.announced_with_slots_full, o.event_types) for o in inconclusive]}"
@@ -324,8 +265,8 @@ def _conclusive_outcome(client: TestClient, scenario: Scenario) -> Outcome:
 def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait(client: TestClient) -> None:
     outcome = _conclusive_outcome(client, _STOP)
 
-    assert outcome.announced_with_slots_full == _SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    assert outcome.announced_with_slots_full == SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
     )
     assert outcome.announced_at_end == outcome.announced_with_slots_full, f"a worker was announced after Stop: {outcome}"
     assert outcome.shell_steps_started == outcome.shell_steps_with_slots_full, f"a shell step started after Stop: {outcome}"
@@ -341,8 +282,8 @@ def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait
 def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client: TestClient) -> None:
     outcome = _conclusive_outcome(client, _DRAIN)
 
-    assert outcome.announced_with_slots_full == _SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    assert outcome.announced_with_slots_full == SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
     )
     assert outcome.ended, f"the turn did not end within {_DRAIN.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
@@ -358,8 +299,8 @@ def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_
     turned_away = receipts.count(_LIMIT_PHRASE)
     taken = receipts.count(DELEGATION_TAKEN)
 
-    assert outcome.announced_with_slots_full == _SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    assert outcome.announced_with_slots_full == SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
     )
     assert outcome.ended, f"the turn did not end within {_LIMIT.end_deadline_seconds}s: {outcome}"
     assert len(receipts) == outcome.delegations_at_end, f"the chat stores {len(receipts)} delegations: {outcome}"
@@ -387,8 +328,8 @@ def test_detached_workers_run_their_shell_steps_to_the_end_after_the_turn_that_m
     caplog.set_level(logging.INFO, logger="myrm_agent_harness.toolkits.code_execution")
     outcome = _conclusive_outcome(client, _DETACHED)
 
-    assert outcome.announced_with_slots_full == _SLOTS, (
-        f"{outcome.announced_with_slots_full} workers announced, the manager has {_SLOTS} slots"
+    assert outcome.announced_with_slots_full == SLOTS, (
+        f"{outcome.announced_with_slots_full} workers announced, the manager has {SLOTS} slots"
     )
     assert outcome.ended, f"the turn did not end within {_DETACHED.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"

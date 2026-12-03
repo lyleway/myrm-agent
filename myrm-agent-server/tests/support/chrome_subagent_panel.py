@@ -1,4 +1,4 @@
-"""@input: tests.support.chrome_mcp_e2e (ChromeMcpClient, McpPage), tests.support.e2e_runtime_guard (heartbeat_once)
+"""@input: tests.support.chrome_mcp_e2e (ChromeMcpClient, McpPage), tests.support.e2e_runtime_guard (heartbeat_once), tests.support.live_attempt_budget (FanOutWatch)
 @output: PanelNode, PanelReading, PanelUpdates, read_panel, read_updates, poll_panel, wait_for_announced_workers
 @pos: [T] what the chat page's subagent panel shows, read from the page: the nodes of the store behind the dashboard, whether the dashboard's trigger button still spins, and the ``subagents_updated`` events the page's global event channel handed it.
 """
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage
 from tests.support.e2e_runtime_guard import heartbeat_once
+from tests.support.live_attempt_budget import FanOutWatch
 
 _POLL_SECONDS = 0.5
 
@@ -180,17 +181,10 @@ def wait_for_announced_workers(
     for that many workers: the last reading and False, and the turn does not count. A turn in which the model made them all, yet the
     page was not told of the workers within ``timeout_sec``, is the manager's or the page's failure and fails here with the last reading.
     """
-    seen_calls = 0
-    grew_at = time.monotonic()
-
-    def stalled() -> bool:
-        nonlocal seen_calls, grew_at
-        calls = made_calls()
-        if calls != seen_calls:
-            seen_calls, grew_at = calls, time.monotonic()
-        return 0 < seen_calls < expected_calls and time.monotonic() - grew_at >= stall_sec
-
-    reading, _ = poll_panel(client, page, lambda p: p.announced >= workers or stalled(), timeout_sec=timeout_sec)
+    watch = FanOutWatch(expected_calls, stall_sec)
+    reading, _ = poll_panel(
+        client, page, lambda p: p.announced >= workers or watch.stalled(made_calls(), time.monotonic()), timeout_sec=timeout_sec
+    )
     if reading.announced >= workers:
         return reading, True
     calls = made_calls()
