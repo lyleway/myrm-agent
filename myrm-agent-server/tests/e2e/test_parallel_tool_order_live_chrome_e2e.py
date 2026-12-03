@@ -6,7 +6,8 @@ ended in a log the steps share, so the log shows what really ran: the order and 
 ledger (one row per model call, with the reason the call ended) shows whether two calls came from one model message: no
 model call that ended by asking for tools falls between their starts. With approval on, the calls only start once the
 user pressed Approve in the card(s) the run parked behind, and the run that executes them is resumed from the stored
-state.
+state. A model that answers one command per message gets another turn: the scenario needs a turn whose calls came in one
+message.
 
 Formal run::
 
@@ -45,6 +46,8 @@ from tests.api.agent.utils import _strip_provider_prefix, get_lite_model_selecti
 from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.hitl_live_e2e import pin_private_hitl_mode  # noqa: E402
+from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
+from tests.support.one_response_prompt import one_response_request, one_response_rules  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     BASH_STEP_KEY,
     LEDGER_NAME,
@@ -61,9 +64,10 @@ from tests.support.tool_order_probe import (  # noqa: E402
 BASE_URL = os.getenv("E2E_UI_BASE", shared_ui_base()).rstrip("/")
 
 _DONE_MARKER = "ORDER_LIVE_OK"
-_MAX_TURN_ATTEMPTS = 3
+_STEP_NOTE = "Each command only waits half a second and prints nothing."
+_MAX_TURN_ATTEMPTS = 10
 _TURN_TIMEOUT_SEC = 240.0
-# Another attempt only starts when a whole turn still fits in the test's own timeout.
+# Another attempt only starts when a turn like the last one still fits in the test's own timeout.
 _TEST_BUDGET_SEC = 540.0
 _APPROVAL_CLICK_BUDGET = 8
 _STORED_STEPS_TIMEOUT_SEC = 60.0
@@ -129,14 +133,16 @@ class Turn:
 
 
 def _create_agent(api_url: str, *, yolo: bool) -> str:
-    payload = {
+    payload: dict[str, object] = {
         "name": f"Parallel order LIVE {uuid.uuid4().hex[:8]}",
         "description": "Chrome LIVE E2E for the start order of conflicting tool calls",
         "system_prompt": (
-            f"You run shell commands with {BASH_STEP_KEY}. The tool runs the calls of one response one after another, "
-            "in the order you list them. When the user lists several commands, make one call per command, all in the "
-            "same response and in the order listed; never wait for one result before the next call and never combine "
-            "commands into one call. After the results arrive, reply with the text the user asked for."
+            one_response_rules(
+                f"You run shell commands with {BASH_STEP_KEY}.",
+                how_they_run="The tool runs the calls of one response one after another, in the order you list them",
+                noun="commands",
+            )
+            + " After the results arrive, reply with the text the user asked for."
         ),
         "skill_ids": [],
         "mcp_ids": [],
@@ -152,12 +158,8 @@ def _create_agent(api_url: str, *, yolo: bool) -> str:
 
 
 def _user_prompt(script: Path) -> str:
-    commands = "\n".join(f"{number}. python3 {script} {tag}" for number, tag in enumerate(TAGS, start=1))
-    return (
-        f"Run these four shell commands, each as its own call of {BASH_STEP_KEY}, all four in your next response "
-        f"(the tool runs them one after another in the order you list them):\n{commands}\n"
-        f"When they have finished, reply with exactly: {_DONE_MARKER}"
-    )
+    calls = [f"{BASH_STEP_KEY}: python3 {script} {tag}" for tag in TAGS]
+    return f"{one_response_request(calls, note=_STEP_NOTE)}\nWhen they have finished, reply with exactly: {_DONE_MARKER}"
 
 
 async def _wait_stored_bash_tags(chat_id: str, *, api_url: str) -> list[str]:
@@ -169,6 +171,11 @@ async def _wait_stored_bash_tags(chat_id: str, *, api_url: str) -> list[str]:
         await asyncio.sleep(2.0)
         tags = bash_tags_in(fetch_chat_messages(chat_id, api_url=api_url))
     return tags
+
+
+def _count(state: dict[str, object], key: str) -> int:
+    value = state.get(key)
+    return int(value) if isinstance(value, int | float) else 0
 
 
 async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int:
@@ -183,7 +190,7 @@ async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int
         heartbeat_once()
         raw = await chat.evaluate(_TURN_STATE_JS, intent=EvaluateIntent.BRIDGE_POLL)
         state = raw if isinstance(raw, dict) else {"value": raw}
-        if approval and int(state.get("queueLen") or 0) > 0:
+        if approval and _count(state, "queueLen") > 0:
             clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
             if isinstance(clicked, dict) and clicked.get("ok") is True:
                 clicks += 1
@@ -192,7 +199,7 @@ async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int
                 await asyncio.sleep(1.0)
                 continue
         finished = len(read_steps(log)) >= len(TAGS) and state.get("isStreaming") is False
-        if finished and int(state.get("userCount") or 0) >= 1:
+        if finished and _count(state, "userCount") >= 1:
             return clicks
         await asyncio.sleep(1.5)
     raise AssertionError(
@@ -307,18 +314,24 @@ async def test_conflicting_calls_of_one_message_start_in_the_users_order_live(
         _trace("ready", f"agent={agent_id} approval={approval}")
 
         for attempt in range(1, _MAX_TURN_ATTEMPTS + 1):
+            attempt_started = time.monotonic()
             turn = await _run_turn(chat, api_base, e2e_resource_ledger, approval=approval)
             steps = turn.steps
             # What the log shows holds however the model split its calls over messages: one at a time, in listed order.
             assert [step.tag for step in steps] == list(TAGS), f"steps ran as {steps}, expected {list(TAGS)}"
             assert all(earlier.ended_ns <= later.started_ns for earlier, later in zip(steps, steps[1:], strict=False)), steps
-            assert turn.stored_tags == list(TAGS), f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
             assert (turn.approvals > 0) == approval, f"approvals pressed: {turn.approvals}; approval mode: {approval}"
             if ran_in_one_message(steps, turn.tool_round_ends_ns):
+                # The stored steps are checked on the turn whose calls came in one message, the case this scenario covers.
+                assert turn.stored_tags == list(TAGS), (
+                    f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
+                )
                 batched = True
                 break
             outcomes.append(f"attempt {attempt}: {turn}")
-            if time.monotonic() - test_started + _TURN_TIMEOUT_SEC > _TEST_BUDGET_SEC:
+            if not another_attempt_fits(
+                time.monotonic() - test_started, time.monotonic() - attempt_started, budget_seconds=_TEST_BUDGET_SEC
+            ):
                 break
 
     assert batched, f"the model never issued two of the calls as one message, so none were conflicting at once: {outcomes}"

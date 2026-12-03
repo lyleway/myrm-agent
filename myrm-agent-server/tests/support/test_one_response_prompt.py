@@ -17,7 +17,7 @@ def test_the_request_asks_for_all_calls_in_one_response_and_numbers_each_call_af
     )
 
 
-@pytest.mark.parametrize(("count", "word"), [(3, "three"), (8, "eight"), (12, "twelve")])
+@pytest.mark.parametrize(("count", "word"), [(3, "three"), (4, "four"), (8, "eight"), (12, "twelve")])
 def test_the_count_is_written_out_for_every_list_length_the_tests_send(count: int, word: str) -> None:
     first_line = one_response_request(["call"] * count).splitlines()[0]
 
@@ -26,7 +26,7 @@ def test_the_count_is_written_out_for_every_list_length_the_tests_send(count: in
 
 def test_a_list_length_without_a_word_is_refused_instead_of_asked_for_vaguely() -> None:
     with pytest.raises(KeyError):
-        one_response_request(["call"] * 4)
+        one_response_request(["call"] * 5)
 
 
 def test_a_note_sits_between_the_ask_and_the_sentence_that_the_calls_are_independent() -> None:

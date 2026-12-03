@@ -8,8 +8,9 @@
 - one_response_request(): the message that lists the calls and asks for all of them in one response
 
 [POS]
-Shared by tests/support/tool_order_probe.py (the batch a Stop is pressed on), tests/support/delegation_chores.py and
-tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py (the delegations). A model that is not told it gets every result together
+Shared by tests/support/tool_order_probe.py (the batch a Stop is pressed on), tests/support/delegation_chores.py,
+tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py (the delegations) and
+tests/e2e/test_parallel_tool_order_live_chrome_e2e.py (the four shell commands). A model that is not told it gets every result together
 afterwards makes the first call, waits for its result and lists the next ones in a later response, so no call is ever waiting behind
 another; saying so, and that no call needs another's result, keeps the whole list in one response.
 """
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-_NUMBER_WORDS = {3: "three", 8: "eight", 12: "twelve"}
+_NUMBER_WORDS = {3: "three", 4: "four", 8: "eight", 12: "twelve"}
 
 
 def one_response_rules(role: str, *, how_they_run: str, noun: str) -> str:
