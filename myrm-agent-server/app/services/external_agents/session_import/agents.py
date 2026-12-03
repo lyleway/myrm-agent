@@ -4,7 +4,7 @@
 - myrm_agent_harness.api::SessionSource, open_session_source (POS: the source of saved sessions that belongs to a configured agent)
 - myrm_agent_harness.toolkits.acp.drivers::command_driver (POS: the contract of every known agent)
 - app.ai_agents.general_agent.external_agents::agent_runtime_configs, resolve_external_agent_backends (POS: the agents a chat can run, as they are run)
-- app.core.channel_bridge.config_loader::load_user_configs (POS: the user's external agents)
+- app.core.channel_bridge.config_loader::load_user_config_entry (POS: the user's external agents, read without the model-provider config the full bundle needs)
 - app.core.channel_bridge.executor_helpers::extract_external_agents (POS: the agent entries of the user's config)
 - .errors::SessionImportError, SessionImportFailure
 
@@ -21,21 +21,25 @@ none a host may read is left out rather than listed and refused.
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from myrm_agent_harness.api import open_session_source
 from myrm_agent_harness.toolkits.acp.drivers import command_driver
+from myrm_agent_harness.utils.crypto import DecryptionError
 
 from app.ai_agents.general_agent.external_agents import agent_runtime_configs, resolve_external_agent_backends
-from app.core.channel_bridge.config_loader import load_user_configs
+from app.core.channel_bridge.config_loader import load_user_config_entry
 from app.core.channel_bridge.executor_helpers import extract_external_agents
 
 from .errors import SessionImportError, SessionImportFailure
 
 if TYPE_CHECKING:
     from myrm_agent_harness.api import SessionSource
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,9 +71,21 @@ class ImportableAgent:
         return os.path.normpath(named)
 
 
+async def _configured_agents() -> list[dict[str, object]] | None:
+    """The agents the user set up, read alone: the full config bundle also resolves a model and fails while no provider is set.
+
+    An entry sealed under a key this install no longer has reads as "none set up", as it does for a chat.
+    """
+    try:
+        entry = await load_user_config_entry("externalAgents")
+    except DecryptionError:
+        logger.warning("External agents could not be decrypted; the CLIs found on this machine are offered instead")
+        return None
+    return extract_external_agents(entry)
+
+
 async def importable_agents() -> list[ImportableAgent]:
-    configs = await load_user_configs()
-    agent_cfgs = await resolve_external_agent_backends(extract_external_agents(configs.external_agents_dict))
+    agent_cfgs = await resolve_external_agent_backends(await _configured_agents())
     agents: list[ImportableAgent] = []
     for name, config in agent_runtime_configs(agent_cfgs or []).items():
         source = open_session_source(name, config)

@@ -282,6 +282,10 @@ async def execute_realtime_tool(
             enable_web_fetch=resolve_enable_web_fetch(agent_security_raw),
             fetch_raw_webpage=bool(memory_settings.get("fetchRawWebpage")),
             enable_memory_auto_extraction=bool(memory_settings.get("enableMemoryAutoExtraction", True)),
+            # The agent applies the policy it was built with once more when it first runs, after the per-turn reload,
+            # so the saved config has to be among the build's inputs: without it the first run of a tool call judges
+            # approvals by the default policy (default countdown seconds, no saved rules or YOLO choice).
+            security_config_raw=configs.security_config_dict,
             agent_security_raw=agent_security_raw,
             locale=resolve_agent_params_locale(
                 personal_settings=memory_settings,

@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from myrm_agent_harness.toolkits.wiki import WikiStructure
 
 from app.services.wiki.source_sync import zotero as zotero_module
 from app.services.wiki.source_sync.schemas import WikiSourceSyncResult
@@ -65,7 +66,7 @@ class TestRenderNote:
 
 class TestRenderAnnotations:
     def test_highlight_and_note(self) -> None:
-        children = [
+        children: list[object] = [
             {
                 "data": {
                     "itemType": "annotation",
@@ -86,7 +87,7 @@ class TestRenderAnnotations:
         assert lines[1] == "- my thought"
 
     def test_skips_non_annotation_and_empty(self) -> None:
-        children = [
+        children: list[object] = [
             {"data": {"itemType": "note", "note": "regular child note"}},
             {
                 "data": {
@@ -103,7 +104,7 @@ class TestSyncZoteroLibrary:
     @pytest.mark.asyncio
     async def test_missing_config_fails_fast(self) -> None:
         result = await sync_zotero_library_to_wiki(
-            object(),  # type: ignore[arg-type]
+            MagicMock(spec=WikiStructure),
             api_key="",
             user_id="",
             max_items=5,
@@ -117,7 +118,7 @@ class TestSyncZoteroLibrary:
     @pytest.mark.asyncio
     async def test_invalid_base_url_rejected(self) -> None:
         result = await sync_zotero_library_to_wiki(
-            object(),  # type: ignore[arg-type]
+            MagicMock(spec=WikiStructure),
             api_key="k",
             user_id="u",
             max_items=5,
@@ -160,7 +161,7 @@ class TestSyncZoteroLibrary:
             ),
         ):
             result = await sync_zotero_library_to_wiki(
-                object(),  # type: ignore[arg-type]
+                MagicMock(spec=WikiStructure),
                 api_key="k",
                 user_id="u",
                 max_items=10,
@@ -177,7 +178,7 @@ class TestSyncZoteroLibrary:
             AsyncMock(side_effect=RuntimeError("boom")),
         ):
             result = await sync_zotero_library_to_wiki(
-                object(),  # type: ignore[arg-type]
+                MagicMock(spec=WikiStructure),
                 api_key="k",
                 user_id="u",
                 max_items=5,
@@ -210,7 +211,7 @@ class TestConfiguredAddress:
         publish = AsyncMock(return_value=_publish_result(written=True))
         with patch("app.services.wiki.source_sync.zotero.publish_source_markdown", publish):
             result = await sync_zotero_library_to_wiki(
-                object(),  # type: ignore[arg-type]
+                MagicMock(spec=WikiStructure),
                 api_key="secret-key",
                 user_id="u",
                 max_items=10,
