@@ -16,7 +16,7 @@ Child-agent management (spawn, observe, cancel, steer, wake up) lives in ``_inte
 - core.security.tool_registry::McpToolSafety, NO_MCP_TOOL_SAFETY (POS: the safety record of each MCP tool one agent reaches)
 
 [OUTPUT]
-- BaseAgent: Lightweight agent base class with streaming events, token tracking, and artifacts.
+- BaseAgent: Lightweight agent base class with streaming events, token tracking, and artifacts; its compiled graph type, AgentGraph, exists for type checking only.
 
 [POS]
 Base Agent — lightweight agent with streaming, token tracking, and artifacts.
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from myrm_agent_harness.utils.runtime.steering import SteeringToken
     from myrm_agent_harness.utils.token_economics.budget_guard import BudgetChecker
 
-    _AgentGraph = CompiledStateGraph[AgentState[object], None, InputAgentState, OutputAgentState[object]]
+    AgentGraph = CompiledStateGraph[AgentState[object], None, InputAgentState, OutputAgentState[object]]
 
 logger = get_agent_logger(__name__)
 
@@ -113,7 +113,7 @@ class BaseAgent(BaseAgentModesMixin, BaseAgentChildrenMixin):
         """The MCP skills a script of this agent can import; each run binds them for the approval stages."""
         self.mcp_tool_safety = mcp_tool_safety
         """The safety record of each MCP tool this agent reaches; each run binds them for the schedulers and guards."""
-        self._agent: _AgentGraph | None = None
+        self._agent: AgentGraph | None = None
         self._cached_tools: list[BaseTool] | None = None
         self._cached_system_prompt: str | None = None
         self._cached_middlewares: list[AgentMiddleware[Any, Any]] | None = None
@@ -247,7 +247,7 @@ class BaseAgent(BaseAgentModesMixin, BaseAgentChildrenMixin):
             self._cache_keepalive = CacheKeepAliveManager(self.llm, self._cached_system_prompt, model_name)
             self._cache_keepalive.start()
 
-    def _rebuild_agent_with_llm(self, new_llm: BaseChatModel) -> CompiledStateGraph[Any, Any, Any, Any]:
+    def _rebuild_agent_with_llm(self, new_llm: BaseChatModel) -> AgentGraph:
         """Rebuild agent graph with a different LLM for failover.
 
         Returns the newly compiled graph so the active stream

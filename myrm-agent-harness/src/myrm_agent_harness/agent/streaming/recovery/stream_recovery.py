@@ -24,7 +24,7 @@ StreamRecoveryMixin composes overflow, deferred failover (429 never failover unl
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from langgraph.types import Command
 
@@ -56,8 +56,8 @@ from .stream_recovery_window import ProviderWindowRecoveryMixin
 if TYPE_CHECKING:
     from langchain_core.language_models import BaseChatModel
     from langchain_core.messages import BaseMessage
-    from langgraph.graph.state import CompiledStateGraph
 
+    from myrm_agent_harness.agent.base_agent import AgentGraph
     from myrm_agent_harness.agent.streaming.stream_compactor import StreamCompactor
     from myrm_agent_harness.agent.streaming.stream_executor import StreamContext
 
@@ -119,7 +119,7 @@ class StreamRecoveryMixin(
         calling the failed primary LLM and failover would never take effect.
         """
         rebuild_fn = cast(
-            "Callable[[BaseChatModel], CompiledStateGraph[Any, Any, Any, Any]]",
+            "Callable[[BaseChatModel], AgentGraph]",
             self._rebuild_agent_fn,
         )
         self._ctx.agent = rebuild_fn(new_llm)
