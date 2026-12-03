@@ -55,7 +55,7 @@ async def _serve(route: Route) -> None:
 async def iframe_session() -> AsyncIterator[tuple[BrowserSession, Page]]:
     """A session on the host page ``http://main.example/main``, in a Chromium that gives every site its own renderer."""
     pool = GlobalBrowserPool(max_browsers=1, launch_options=_SITE_ISOLATION)
-    session = BrowserSession(pool, ContextType.AGENT, auto_dismiss_consent=False)
+    session = BrowserSession(pool, ContextType.AGENT)
     try:
         with process_dns(IFRAME_SITES):
             await session.new_tab()

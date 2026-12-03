@@ -853,7 +853,7 @@ BrowserError (root)
 
 浏览器导航重试由 `BrowserSession.navigate()` 内置完成：代理隔离重试、CAPTCHA 检测与引擎升级、blocked response 退避重试（见本节「CAPTCHA 检测与协调」及 navigation/ 章节）。middleware 层另有 `execute_with_retry` + circuit breaker 兜底整体环境故障。
 
-`Navigator._do_navigate` 内部错误分类：超时（builtin/patchright）先中止挂起的加载（`utils/page_health.abort_pending_navigation`：CDP `Page.stopLoading` 优先，`window.stop()` 兜底，均有界），再按 URL 是否已变化结算——已提交（文档已开始渲染）返回现有内容；**未提交**（服务端始终没有给出页面）抛 `BrowserNavigationError("… stalled: the server sent no page within …s.")` 并计入 circuit breaker；探活失败的页面抛 `PageUnresponsiveError`。非超时导航失败包装为 `BrowserNavigationError`（携带 url/error_text；恢复建议由 `utils/navigation_recovery.py::navigation_recovery_suggestions` 按状态码与 Chromium 错误文本生成，`net::ERR_CERT_*` 是证书被浏览器拒绝的专门建议；`format_for_llm`）；SSRF 安全拦截（`BrowserNavigationBlockedError`）原样透传不包装。页面就绪等待超时 soft-rescue（继续使用当前内容），consent 自动消除失败仅告警不阻断已成功的导航。
+`Navigator._do_navigate` 内部错误分类：超时（builtin/patchright）先中止挂起的加载（`utils/page_health.abort_pending_navigation`：CDP `Page.stopLoading` 优先，`window.stop()` 兜底，均有界），再按 URL 是否已变化结算——已提交（文档已开始渲染）返回现有内容；**未提交**（服务端始终没有给出页面）抛 `BrowserNavigationError("… stalled: the server sent no page within …s.")` 并计入 circuit breaker；探活失败的页面抛 `PageUnresponsiveError`。非超时导航失败包装为 `BrowserNavigationError`（携带 url/error_text；恢复建议由 `utils/navigation_recovery.py::navigation_recovery_suggestions` 按状态码与 Chromium 错误文本生成，`net::ERR_CERT_*` 是证书被浏览器拒绝的专门建议；`format_for_llm`）；SSRF 安全拦截（`BrowserNavigationBlockedError`）原样透传不包装。页面就绪等待超时 soft-rescue（继续使用当前内容）。
 
 ### 卡死页面与 Stop 的恢复
 
@@ -1206,8 +1206,7 @@ browser/
 │   ├── device_emulator.py — 运行时 CDP 移动设备仿真（三连注入 + 会话一致性 + DeviceRegistry 协议）
 │   ├── vision_verifier.py — 三层视觉验证
 │   ├── dialog_manager.py — JS dialog 生命周期
-│   ├── download/ — 文件下载：DownloadConfig（下载目录与它所在的受信根 `confined_to`（均必填）、体积上限、配额、超时、并发、扩展名白名单、页面发起下载的放行策略；传给 BrowserSession 即开启下载支持，未传则会话没有下载管理器，其浏览器上下文不接受任何下载）、DownloadManager（任何下载，显式请求的和页面自己发起的，先核对来源地址再落盘；被拒的取消并删除，处理完毕的下载不在浏览器里留副本，放弃的请求中止其导航）、DownloadStorage（读浏览器已下载完成的那一份、独占创建的唯一文件名、不跟随链接地落盘、目录配额）、DownloadOutcomes（已保存文件、被拒记录，以及尚无应答告知过的页面发起下载结果：每个结果只告知一次）、记录与 DownloadError
-│   └── consent_dismisser.py — Cookie consent 自动 dismiss
+│   └── download/ — 文件下载：DownloadConfig（下载目录与它所在的受信根 `confined_to`（均必填）、体积上限、配额、超时、并发、扩展名白名单、页面发起下载的放行策略；传给 BrowserSession 即开启下载支持，未传则会话没有下载管理器，其浏览器上下文不接受任何下载）、DownloadManager（任何下载，显式请求的和页面自己发起的，先核对来源地址再落盘；被拒的取消并删除，处理完毕的下载不在浏览器里留副本，放弃的请求中止其导航）、DownloadStorage（读浏览器已下载完成的那一份、独占创建的唯一文件名、不跟随链接地落盘、目录配额）、DownloadOutcomes（已保存文件、被拒记录，以及尚无应答告知过的页面发起下载结果：每个结果只告知一次）、记录与 DownloadError
 ├── utils/
 │   ├── navigation_recovery.py — 导航失败的恢复建议（按状态码与 Chromium 错误文本生成，含 `net::ERR_CERT_*` 证书被浏览器拒绝的专门步骤）
 │   ├── page_health.py — 浏览器/页面健康原语（abort_pending_navigation / probe_alive / probe_browser_alive / is_driver_closed_error（含原因链）/ close_page_bounded / detach_cdp_bounded / PageUnresponsiveError / DriverClosedError）

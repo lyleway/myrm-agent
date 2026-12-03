@@ -65,7 +65,6 @@ Browser session manager. As the aggregate root, composes single-responsibility c
     without a ``download_config`` the session has none and its browser context accepts no download)
 12. CaptchaCoordinator (CAPTCHA detection and solving coordination, optional)
 13. DialogManager (JS dialog lifecycle handling with configurable policy)
-14. ConsentDismisser (cookie consent auto-accept after navigation, zero LLM cost)
 
 The aggregate root class combines mixins via multiple inheritance (View, Persistence, Recording, Takeover,
 Extraction, Page, Interaction, Download, Network, Navigation, Lifecycle). MRO order is fixed: Network before
@@ -162,7 +161,6 @@ class BrowserSession(
         engine_preference: str | None = None,
         launch_mode_preference: str | None = None,
         dialog_policy: str | None = None,
-        auto_dismiss_consent: bool = True,
     ):
         """Initialize BrowserSession.
 
@@ -185,7 +183,6 @@ class BrowserSession(
             engine_preference: Preferred browser engine (e.g. 'chromium_patchright', 'firefox_camoufox').
             launch_mode_preference: Per-agent launch mode override (e.g. 'extension' to use user's real browser).
             dialog_policy: Dialog handling strategy ('smart', 'auto_accept', 'auto_dismiss', 'wait_for_agent').
-            auto_dismiss_consent: Auto-accept cookie consent banners after navigation (default True).
         """
         from myrm_agent_harness.toolkits.browser.pool.config import BrowserEngine, LaunchMode
 
@@ -281,10 +278,6 @@ class BrowserSession(
             policy = DialogPolicy.SMART
         self._dialog_manager = DialogManager(policy=policy)
 
-        # Cookie consent auto-dismisser (active by default)
-        from myrm_agent_harness.toolkits.browser.session.consent_dismisser import ConsentDismisser
-
-        self._consent_dismisser = ConsentDismisser(enabled=auto_dismiss_consent)
         self._view_emit_last_monotonic = 0.0
 
         # Whether a person drives the browser is a process-wide fact; the session only consults it.

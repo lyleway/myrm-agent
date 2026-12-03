@@ -487,7 +487,7 @@ class TestNavigatorTimeoutRescue:
 
 
 class TestNavigatorPostNavigationSoftFailures:
-    """Wait-timeout soft rescue and consent-dismiss degradation."""
+    """Wait-timeout soft rescue."""
 
     @pytest.mark.asyncio
     async def test_wait_timeout_soft_rescue(self, monkeypatch):
@@ -506,23 +506,6 @@ class TestNavigatorPostNavigationSoftFailures:
         title, _final_url, status = await navigator.goto("https://example.com")
 
         assert title == "Partial Page"
-        assert status == 200
-
-    @pytest.mark.asyncio
-    async def test_consent_dismiss_failure_is_non_fatal(self):
-        """Consent-dismiss failure must not fail an already-successful navigation."""
-        mock_page = create_mock_page("https://example.com", 200, "Test Page")
-        navigator = Navigator(mock_page)
-
-        class FailingDismisser:
-            async def dismiss(self, page) -> None:
-                raise RuntimeError("dismiss failed")
-
-        navigator._consent_dismisser = FailingDismisser()
-
-        title, _final_url, status = await navigator.goto("https://example.com")
-
-        assert title == "Test Page"
         assert status == 200
 
 
@@ -599,15 +582,3 @@ class TestNavigatorProtection:
 
         with pytest.raises(RuntimeError, match="page ready failed"):
             await navigator.goto("https://example.com")
-
-    @pytest.mark.asyncio
-    async def test_auto_dismiss_popups_false_leaves_consent_disabled(self):
-        """With auto_dismiss_popups=False no consent dismisser is installed."""
-        mock_page = create_mock_page("https://example.com", 200, "Test Page")
-        navigator = Navigator(mock_page, auto_dismiss_popups=False)
-
-        assert navigator._consent_dismisser is None
-
-        title, _final_url, status = await navigator.goto("https://example.com")
-        assert title == "Test Page"
-        assert status == 200

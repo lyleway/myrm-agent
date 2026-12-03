@@ -348,12 +348,6 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
                     title = await self._tab_controller.get_active_page().title()
                     final_url = self._tab_controller.get_active_page().url
 
-        # Auto-dismiss cookie consent banners (post-CAPTCHA, before snapshot baseline)
-        consent_msg: str | None = None
-        if self._consent_dismisser.enabled:
-            page = self._tab_controller.get_active_page()
-            consent_msg = await self._consent_dismisser.dismiss(page)
-
         snapshot_manager.reset_diff_baseline()
         self._tab_controller.clear_text_snapshot()
 
@@ -361,8 +355,6 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
         result = f"Navigated to {final_url} (status={status_code}, title={title})"
         if captcha_msg:
             result = f"{result}\n{captcha_msg}"
-        if consent_msg:
-            result = f"{result}\n{consent_msg}"
 
         experience_hint = self._get_site_experience_hint(final_url)
         if experience_hint:
