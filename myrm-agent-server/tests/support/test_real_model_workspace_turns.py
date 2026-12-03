@@ -123,3 +123,130 @@ class TestAnApprovalTheModelAsksFor:
             _run()
 
         assert len(server.requests) == turns._MAX_APPROVAL_ROUNDS + 1
+
+
+class _StreamedResponse:
+    status_code = 200
+
+    def __init__(self, lines: list[str]) -> None:
+        self._lines = lines
+
+    def __enter__(self) -> _StreamedResponse:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        return None
+
+    def iter_lines(self) -> list[str]:
+        return self._lines
+
+
+class _Client:
+    """A test client that answers a stream with the given SSE lines and a POST with the given reply."""
+
+    def __init__(self, lines: list[str] | None = None, status_code: int = 200, body: dict[str, object] | None = None) -> None:
+        self._lines = lines or []
+        self._reply = _Reply(status_code, body or {})
+        self.posted: list[tuple[str, dict[str, object]]] = []
+
+    def stream(self, method: str, url: str, *, json: dict[str, object], timeout: float) -> _StreamedResponse:
+        return _StreamedResponse(self._lines)
+
+    def post(self, url: str, *, json: dict[str, object]) -> _Reply:
+        self.posted.append((url, json))
+        return self._reply
+
+
+class _Reply:
+    def __init__(self, status_code: int, body: dict[str, object]) -> None:
+        self.status_code = status_code
+        self.text = str(body)
+        self._body = body
+
+    def json(self) -> dict[str, object]:
+        return self._body
+
+
+class TestAStreamedTurn:
+    def test_gathers_each_event_line_and_stops_at_the_end_marker(self) -> None:
+        client = _Client(['data: {"type": "message", "data": "a"}', "event: ping", "data: [DONE]", 'data: {"type": "late"}'])
+
+        assert turns.stream_turn(cast(TestClient, client), {}) == [{"type": "message", "data": "a"}]
+
+    def test_skips_a_line_that_is_not_an_event_object(self) -> None:
+        client = _Client(["data: {broken", "data: [1, 2]", 'data: {"type": "kept"}'])
+
+        assert turns.stream_turn(cast(TestClient, client), {}) == [{"type": "kept"}]
+
+    def test_puts_each_event_into_the_list_it_is_given_for_a_reader_on_another_thread(self) -> None:
+        seen: list[dict[str, object]] = []
+        client = _Client(['data: {"type": "one"}', 'data: {"type": "two"}'])
+
+        returned = turns.stream_turn(cast(TestClient, client), {}, into=seen)
+
+        assert returned is seen
+        assert seen == [{"type": "one"}, {"type": "two"}]
+
+
+class TestHoldsWithin:
+    def test_is_true_as_soon_as_the_condition_is(self) -> None:
+        asked: list[bool] = []
+
+        def condition() -> bool:
+            asked.append(True)
+            return len(asked) == 2
+
+        assert turns.holds_within(condition, 30.0)
+        assert len(asked) == 2
+
+    def test_asks_once_more_at_the_end_and_is_false_when_it_never_came_true(self) -> None:
+        asked: list[bool] = []
+
+        def never() -> bool:
+            asked.append(False)
+            return False
+
+        assert not turns.holds_within(never, 0.0)
+        assert asked == [False]
+
+
+class TestAnAgentThatNeedsNoApproval:
+    def test_is_created_with_the_prompt_the_tools_and_yolo_mode_and_its_id_is_returned(self) -> None:
+        client = _Client(body={"data": {"id": "agent-1"}})
+
+        agent_id = turns.create_yolo_agent(
+            cast(TestClient, client), name="Probe", system_prompt="do it", enabled_builtin_tools=("a", "b")
+        )
+
+        assert agent_id == "agent-1"
+        url, payload = client.posted[0]
+        assert url == "/api/agents"
+        assert str(payload["name"]).startswith("Probe ")
+        assert payload["system_prompt"] == "do it"
+        assert payload["enabled_builtin_tools"] == ["a", "b"]
+        assert cast(dict[str, object], payload["security_overrides"])["yoloModeEnabled"] is True
+
+    def test_gets_a_different_name_each_time(self) -> None:
+        client = _Client(body={"id": "agent-1"})
+
+        for _ in range(2):
+            turns.create_yolo_agent(cast(TestClient, client), name="Probe", system_prompt="p", enabled_builtin_tools=())
+
+        assert client.posted[0][1]["name"] != client.posted[1][1]["name"]
+
+    def test_has_its_id_read_from_an_unwrapped_body_too(self) -> None:
+        client = _Client(body={"id": "agent-2"})
+
+        assert (
+            turns.create_yolo_agent(cast(TestClient, client), name="n", system_prompt="p", enabled_builtin_tools=()) == "agent-2"
+        )
+
+    def test_is_not_taken_for_created_when_the_server_refuses_or_names_no_id(self) -> None:
+        with pytest.raises(AssertionError):
+            turns.create_yolo_agent(
+                cast(TestClient, _Client(status_code=422)), name="n", system_prompt="p", enabled_builtin_tools=()
+            )
+        with pytest.raises(AssertionError):
+            turns.create_yolo_agent(
+                cast(TestClient, _Client(body={"data": {}})), name="n", system_prompt="p", enabled_builtin_tools=()
+            )
