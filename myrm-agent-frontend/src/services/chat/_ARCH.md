@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-`@/services/chat` 分片实现：会话 REST / SSE 客户端按关注点拆成六个模块，`chat.ts` 是 facade：保留会话 CRUD、历史与消息读取、标题与建议，并 `export *` 全部分片，所有调用方与测试仍从 `@/services/chat` 导入与 mock。分片之间只有类型依赖（`stream.ts` → `references.ts`），分片不反向依赖 `chat.ts`。
+`@/services/chat` 分片实现：会话 REST / SSE 客户端按关注点拆成六个模块，`chat.ts` 是 facade：自己保留会话列表与历史、详情与会话设置（标签、技能、MOA 预设、工作目录）、消息分页读取、建议、标题 / 删除 / 导出、压缩归档与摘要、追赶简报与已读、置顶，并 `export *` 全部分片，所有调用方与测试仍从 `@/services/chat` 导入与 mock。分片之间只有类型依赖（`stream.ts` → `references.ts`），分片不反向依赖 `chat.ts`。
 
 ## 文件清单
 
@@ -19,4 +19,5 @@
 
 - `@/lib/api`、`@/lib/utils/requestManager`
 - `@/store/chat/types`（类型）
+- `stream.ts` 只在调用时才动态加载：`@/lib/mobileRemote`（按会话取消、回合预热）；`@/store/useChatStore`、`@/store/chat/`（消息请求、流错误、流处理、自适应调度、会话恢复）与 `@/lib/utils/messageUtils`（`resumePlanConfirmStream`）
 - 父模块 [services/_ARCH.md](../_ARCH.md)

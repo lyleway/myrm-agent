@@ -269,7 +269,7 @@ Works seamlessly with:
 - ⬜ Parent link (Chat Header) and fork lineage UI
 
 **Testing:**
-- ✅ Server: `tests/services/chat/test_conversation_fork_manager.py` (with `test_conversation_fork_inheritance.py`, `test_conversation_fork_info.py`, `test_conversation_fork_checkpoints.py`, `test_conversation_fork_lineage.py`), `test_fork_carries_parked_pastes.py`, `test_context_branch_fork.py`
+- ✅ Server: `tests/services/chat/test_conversation_fork_manager.py` (with `test_conversation_fork_inheritance.py`, `test_conversation_fork_info.py`, `test_conversation_fork_checkpoints.py`, `test_conversation_fork_lineage.py`, and for the steps `test_conversation_fork_messages.py` and `test_conversation_fork_side_effects.py`), `test_fork_carries_parked_pastes.py`, `test_context_branch_fork.py`
 - ✅ Client: `services/__tests__/fork-api.test.ts`
 
 ---
