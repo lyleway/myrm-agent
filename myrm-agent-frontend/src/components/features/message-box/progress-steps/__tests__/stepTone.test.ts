@@ -38,7 +38,7 @@ describe('getStepVisualState', () => {
     });
   });
 
-  it.each(['user_declined', 'approval_timeout'])('reads a %s refusal as a warning, not as an error', (category) => {
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('reads a %s refusal as a warning, not as an error', (category) => {
     const state = getStepVisualState(makeStep({ status: 'error', error: 'no', error_category: category }), false);
 
     expect(state.isWarning).toBe(true);

@@ -22,7 +22,7 @@ const refusedStep = (error_category: string): ProgressItem => ({
 const openModal = (step: ProgressItem) => render(<StepDetailModal step={step} open onOpenChange={vi.fn()} />);
 
 describe('StepDetailModal outcome', () => {
-  it.each(['user_declined', 'approval_timeout'])(
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])(
     'names a %s refusal by what happened, in the warning tone',
     (category) => {
       openModal(refusedStep(category));

@@ -180,8 +180,11 @@ class TestClassifyFaultSideUnified:
         assert FaultSide.UNKNOWN.value == "unknown"
 
 
-# A person saying no, or nobody answering, is nobody's fault: these categories abstain by design.
-_ABSTAINING_TOOL_CATEGORIES = frozenset({ToolErrorCategory.USER_DECLINED, ToolErrorCategory.APPROVAL_TIMEOUT})
+# A person saying no, nobody answering, or the run's own call budget being spent is nobody's fault: these categories
+# abstain by design.
+_ABSTAINING_TOOL_CATEGORIES = frozenset(
+    {ToolErrorCategory.USER_DECLINED, ToolErrorCategory.APPROVAL_TIMEOUT, ToolErrorCategory.TOOL_CALL_LIMIT}
+)
 
 
 class TestEnumCoverageGuard:
@@ -201,7 +204,7 @@ class TestEnumCoverageGuard:
         )
 
     @pytest.mark.parametrize("category", sorted(_ABSTAINING_TOOL_CATEGORIES))
-    def test_a_refusal_by_a_person_or_the_approval_timer_names_no_side_on_purpose(
+    def test_a_refusal_nobody_is_to_blame_for_names_no_side_on_purpose(
         self, category: ToolErrorCategory
     ) -> None:
         assert classify_tool_fault_side(category.value) is FaultSide.UNKNOWN

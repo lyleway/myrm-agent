@@ -172,8 +172,9 @@ def classify_tool_fault_side(error_category: str | None) -> FaultSide:
     Execution categories (``timeout``, ``oom``, ``syntax``...) are HARNESS_TOOL:
     the built-in tool itself failed to complete the requested operation.
 
-    Returns UNKNOWN for ``None`` or unrecognized categories (abstain). ``user_declined`` and
-    ``approval_timeout`` abstain on purpose: a person saying no, or nobody answering, is nobody's fault.
+    Returns UNKNOWN for ``None`` or unrecognized categories (abstain). ``user_declined``, ``approval_timeout`` and
+    ``tool_call_limit`` abstain on purpose: a person saying no, nobody answering, or the run's own call budget being
+    spent is nobody's fault.
     """
     if not error_category:
         return FaultSide.UNKNOWN

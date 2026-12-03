@@ -43,6 +43,7 @@ event_handlers._handle_tool_result()  ← 事件转换层
     │   - guard/guardrail 类（pii_guard/estop/loop_guard/guardrail_blocked 等）→ owner（用户内容/配置触发）
     │   - 审批拒绝类：policy_denied（策略拒绝）→ owner；user_declined（用户拒绝）、approval_timeout（审批超时没人回答）→ unknown（不归咎任何一方，前端不显示归因标签）
     │   - 配置/鉴权类：config_or_auth（搜索服务商拒绝了密钥，或缺密钥、缺端点；搜索工具抛的是搜索异常而非 ToolError，由 ReplanMiddleware 为这类失败附带该类别）→ owner（只有搜索配置的主人能修好，前端显示「密钥或配置有误」徽标）
+    │   - 调用次数上限类：tool_call_limit（LangChain 的工具调用上限拒绝了这次调用，该结果不带 error_category，由 tool_error_events 按其开头的固定句式给出该类别）→ unknown（本轮自己的预算花完了，没有工具坏掉，前端按警告色显示、不带归因标签）
     │   - 执行类（timeout/oom/syntax/not_found 等）→ harness_tool（内置工具自身失败）
     │   - 无 error_category 时默认 harness_tool
     │ tool_call_id 与成功路径一致：trace_builder 借此将 error 步骤与
