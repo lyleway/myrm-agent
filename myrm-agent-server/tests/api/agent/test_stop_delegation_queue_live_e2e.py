@@ -185,6 +185,10 @@ def _subagent_rows(client: TestClient, chat_id: str) -> list[dict[str, object]]:
     return list(reply.json()["data"])
 
 
+def _any_running(client: TestClient, chat_id: str) -> bool:
+    return any(row.get("status") == "running" for row in _subagent_rows(client, chat_id))
+
+
 def _create_agent(client: TestClient, system_prompt: str) -> str:
     return create_yolo_agent(
         client, name="Delegation queue LIVE", system_prompt=system_prompt, enabled_builtin_tools=("code_execute",)
@@ -264,7 +268,9 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
         ended = not turn.worker.is_alive()
         if ended and shows_the_queue and not scenario.wait:
             # The turn ends once every receipt is in; the workers go on without it, one shell step after the other.
-            holds_within(lambda: turn.shell_steps_finished() == chores, _WORKERS_END_SECONDS)
+            holds_within(
+                lambda: turn.shell_steps_finished() == chores and not _any_running(client, turn.chat_id), _WORKERS_END_SECONDS
+            )
         time.sleep(_SETTLE_SECONDS if scenario.stop else 2.0)
         if turn.failures:
             raise turn.failures[0]
@@ -383,7 +389,8 @@ def test_detached_workers_run_their_shell_steps_to_the_end_after_the_turn_that_m
     )
     assert outcome.ended, f"the turn did not end within {_DETACHED.end_deadline_seconds}s: {outcome}"
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
-    assert outcome.announced_at_end == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
+    # The stream is over when the waiting workers start, so it announces five; the steps and the server's list count all eight.
+    assert outcome.shell_steps_started == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
     assert outcome.shell_steps_finished == len(_CHORE_LETTERS), f"a worker's shell step was cut off: {outcome}"
     assert outcome.subagent_statuses == {"completed": len(_CHORE_LETTERS)}, f"the server's list of subagents: {outcome}"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
