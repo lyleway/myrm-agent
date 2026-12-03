@@ -51,7 +51,7 @@ from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_u
 from tests.support.chrome_run_settle import PageReading, read_page, read_stopped_run, stopped_run_claims, wait_until  # noqa: E402
 from tests.support.chrome_skill_hooks_composer import agent_bound, describe_page, drive_chat_turn  # noqa: E402
 from tests.support.chrome_skill_hooks_live_e2e import SkillChat, new_agent_chat, setup_auto_approving_agent  # noqa: E402
-from tests.support.chrome_subagent_panel import PanelReading, poll_panel, read_panel, wait_for_panel  # noqa: E402
+from tests.support.chrome_subagent_panel import PanelReading, poll_panel, read_panel, read_updates, wait_for_panel  # noqa: E402
 from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, DELEGATE_TOOL, chore_prompt, worker_types  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
@@ -71,6 +71,8 @@ _SLOTS = 5
 _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_SECONDS = 150.0
+# A worker's first model call decides on its shell step; on a loaded host that takes a while.
+_FIRST_STEP_SECONDS = 150.0
 # Long enough for a worker the manager should have held back to show itself, and short of the first step ending.
 _QUEUE_SETTLE_SECONDS = 4.0
 _TURN_SECONDS = 330.0
@@ -147,6 +149,7 @@ class _PanelScenario:
     def __call__(self, client: ChromeMcpClient, page: McpPage) -> None:
         started = time.monotonic()
         try:
+            read_updates(client, page)
             self._watch(client, page)
         except AssertionError as failure:
             raise AssertionError(f"{failure}; claims so far: {self.claims}; {describe_page(client, page)}") from failure
@@ -167,13 +170,23 @@ class _PanelScenario:
         self._end(client, page)
 
     def _hold_the_slots(self, client: ChromeMcpClient, page: McpPage) -> PanelReading:
-        """Wait until five workers were announced to the page and the waiting ones have had time to show themselves; read the panel."""
+        """Wait until five workers were announced to the page, one of them is in its shell step and the waiting ones have had time to show
+        themselves; read the panel.
+
+        The shell tool runs one step at a time across the workers, so with one step running no other can start until it ends: a step
+        that starts after the user's Stop is then the Stop being ignored, not a step that was already on its way when it was pressed.
+        """
         wait_for_panel(
             client,
             page,
             lambda p: p.announced >= _SLOTS,
             what="five workers announced to the page",
             timeout_sec=_SLOTS_FULL_SECONDS,
+        )
+        wait_until(
+            lambda: bool(started_tags(self.log)),
+            what="a worker's shell step started",
+            timeout_sec=_FIRST_STEP_SECONDS,
         )
         time.sleep(_QUEUE_SETTLE_SECONDS)
         full = read_panel(client, page)
@@ -192,6 +205,7 @@ class _PanelScenario:
     def _stop(self, client: ChromeMcpClient, page: McpPage, full: PanelReading) -> None:
         """The user presses Stop with the slots full; then the page, the panel, the shell steps and the stored turn are read."""
         steps_before = len(set(started_tags(self.log)))
+        updates_before = read_updates(client, page)
         pressed_at = time.monotonic()
         press_stop(client, page, require_controller=False)
         wait_until_not_streaming(client, page)
@@ -199,14 +213,17 @@ class _PanelScenario:
         _trace("STOPPED", f"reading={stopped.run}; {stopped.summary}")
         self.claims.extend(stopped_run_claims(stopped))
         after, settled_after = poll_panel(client, page, lambda p: p.at_rest, timeout_sec=_PANEL_SETTLE_SECONDS)
+        updates_after = read_updates(client, page)
         _trace(
             "PANEL_AFTER_STOP",
-            f"settled_after={settled_after} panel: {after.brief}; server: {_server_statuses(self.probe.chat_id)}",
+            f"settled_after={settled_after} panel: {after.brief}; server: {_server_statuses(self.probe.chat_id)}; "
+            f"page updates before Stop: {updates_before.brief}, now: {updates_after.brief}",
         )
         self.claim(
             settled_after is not None,
             f"S1. {_PANEL_SETTLE_SECONDS:.0f}s after Stop the panel still shows {after.running} subagents running (trigger spins: "
-            f"{after.trigger_spins}); was {full.brief}, now {after.brief}",
+            f"{after.trigger_spins}); was {full.brief}, now {after.brief}; the page received {updates_after.count - updates_before.count} "
+            f"subagent updates since Stop ({updates_after.brief})",
         )
         self.claim(
             len(set(started_tags(self.log))) == steps_before,
@@ -240,7 +257,10 @@ class _PanelScenario:
             lambda p: p.at_rest and p.statuses == {"completed": len(_CHORE_LETTERS)},
             timeout_sec=_PANEL_SETTLE_SECONDS,
         )
-        _trace(f"{self.scenario.name.upper()}_PANEL_AT_END", f"settled_after={settled_after} panel: {final.brief}")
+        _trace(
+            f"{self.scenario.name.upper()}_PANEL_AT_END",
+            f"settled_after={settled_after} panel: {final.brief}; page updates: {read_updates(client, page).brief}",
+        )
         self.claim(
             len(final.nodes) == len(_CHORE_LETTERS), f"D1. the panel lists {len(final.nodes)} subagents, not eight: {final.brief}"
         )

@@ -31,11 +31,11 @@ _DONE = _raw(("completed", True), ("completed", True), ("completed", False))
 class _Page:
     """Answers each reading with the next scripted one, and the last one for good once the script is used up."""
 
-    def __init__(self, *readings: dict[str, object]) -> None:
+    def __init__(self, *readings: object) -> None:
         self._readings = readings
         self.reads = 0
 
-    def evaluate(self, page: object, expression: str, *, timeout_sec: float) -> dict[str, object]:
+    def evaluate(self, page: object, expression: str, *, timeout_sec: float) -> object:
         reading = self._readings[min(self.reads, len(self._readings) - 1)]
         self.reads += 1
         return reading
@@ -123,3 +123,25 @@ def test_waiting_returns_the_reading_once_the_condition_holds() -> None:
     reading = panel.wait_for_panel(_Page(_RUNNING, _DONE).client, _PAGE, lambda r: r.at_rest, what="rest", timeout_sec=5.0)
 
     assert reading.statuses == {"completed": 3}
+
+
+def test_the_updates_the_page_received_are_read_with_the_statuses_of_each_tree() -> None:
+    page = _Page([["running", "running", "running"], None, ["completed", "completed", "cancelled"]])
+
+    updates = panel.read_updates(page.client, _PAGE)
+
+    assert updates.trees == (("running", "running", "running"), None, ("completed", "completed", "cancelled"))
+    assert updates.count == 3
+    assert updates.brief == "3 events, last tree {'completed': 2, 'cancelled': 1}"
+
+
+def test_a_page_that_received_no_update_says_so() -> None:
+    updates = panel.read_updates(_Page([]).client, _PAGE)
+
+    assert updates.count == 0
+    assert updates.brief == "0 events, last tree None"
+
+
+def test_an_update_that_is_not_a_list_of_statuses_is_reported_with_what_the_page_sent() -> None:
+    with pytest.raises(AssertionError, match="oops"):
+        panel.read_updates(_Page(["oops"]).client, _PAGE)
