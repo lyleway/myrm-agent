@@ -13,6 +13,7 @@ state. Integrates with FileIntegrityGuard (hash update) and the artifact trail (
 - RevertResult: Restores files to pre-AI-edit state.
 - FileChange: class — File change descriptor (revertible + skip_reason).
 - RevertService: Restores files to pre-AI-edit state.
+- baseline_snapshots: the first snapshot of each file, i.e. the state an undo returns to (shared by the revert and the review diff)
 - resolve_snapshot_path: the file a snapshot's path names, read as the file tools open it (shared by the revert and the review diff)
 
 [POS]
@@ -23,6 +24,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -66,105 +69,77 @@ def _snapshot_to_change(snap: FileSnapshot) -> FileChange:
     )
 
 
+def baseline_snapshots(snapshots: Iterable[FileSnapshot]) -> list[FileSnapshot]:
+    """The first snapshot of each file, in the order the files were first changed.
+
+    A turn can write one file many times (create it, then edit it twice). The first snapshot holds the file as it was
+    before the turn touched it, which is the state an undo returns to; a later snapshot only holds an intermediate
+    state of the turn. The file is the identity, not the path text: one file can be typed as ``a.txt``,
+    ``/workspace/a.txt`` and its absolute path.
+
+    ``snapshots`` must be in the order the changes were made.
+    """
+    first: dict[str, FileSnapshot] = {}
+    for snap in snapshots:
+        first.setdefault(os.path.normcase(os.path.realpath(resolve_snapshot_path(snap.path))), snap)
+    return list(first.values())
+
+
 class RevertService:
     """Restores files to pre-AI-edit state."""
 
     @staticmethod
     async def get_message_changes(session_id: str, message_id: str) -> list[FileChange]:
-        store = SnapshotStore.get()
-        snapshots = store.get_message_snapshots(session_id, message_id)
-        return [_snapshot_to_change(s) for s in snapshots]
+        """One change per file the message touched, as the file stood before the message first changed it."""
+        snapshots = SnapshotStore.get().get_message_snapshots(session_id, message_id)
+        return [_snapshot_to_change(s) for s in baseline_snapshots(snapshots)]
 
     @staticmethod
     async def get_session_changes(session_id: str) -> dict[str, list[FileChange]]:
-        store = SnapshotStore.get()
-        session_snaps = store.get_session_snapshots(session_id)
-        result: dict[str, list[FileChange]] = {}
-        for msg_id, snapshots in session_snaps.items():
-            result[msg_id] = [_snapshot_to_change(s) for s in snapshots]
-        return result
+        """The changes of every message of the session, one change per file within a message."""
+        session_snaps = SnapshotStore.get().get_session_snapshots(session_id)
+        return {
+            msg_id: [_snapshot_to_change(s) for s in baseline_snapshots(snapshots)]
+            for msg_id, snapshots in session_snaps.items()
+        }
 
     @staticmethod
     async def revert_message(session_id: str, message_id: str, executor: CodeExecutor | None = None) -> RevertResult:
-        """Revert all file changes from a specific message.
-
-        Processes snapshots in reverse order to handle multiple edits to the
-        same file correctly.
-        """
+        """Restore every file a message changed to the state before the message first changed it."""
         store = SnapshotStore.get()
         snapshots = store.get_message_snapshots(session_id, message_id)
 
         if not snapshots:
             return RevertResult(reverted_files=[], warnings=["No snapshots found for this message"], skipped_files=[])
 
-        revertible_snaps = [s for s in snapshots if s.revertible]
-        if not revertible_snaps:
+        files = baseline_snapshots(snapshots)
+        if not any(s.revertible for s in files):
             return RevertResult(
                 reverted_files=[],
                 warnings=["File changes cannot be reverted automatically"],
-                skipped_files=[s.path for s in snapshots],
+                skipped_files=[s.path for s in files],
             )
 
-        reverted: list[str] = []
-        warnings: list[str] = []
-        skipped: list[str] = []
-
-        seen_paths: set[str] = set()
-
-        for snap in reversed(revertible_snaps):
-            if snap.path in seen_paths:
-                continue
-            seen_paths.add(snap.path)
-
-            result = await _revert_single(snap, executor, session_id)
-            if result.success:
-                reverted.append(snap.path)
-            elif result.warning:
-                warnings.append(result.warning)
-                skipped.append(snap.path)
-
-        for snap in snapshots:
-            if not snap.revertible and snap.path not in skipped:
-                skipped.append(snap.path)
-
+        result = await _revert_files(files, executor, session_id)
         store.remove_message(session_id, message_id)
         _schedule_disk_cleanup(store, "message", session_id, message_id)
-        return RevertResult(reverted_files=reverted, warnings=warnings, skipped_files=skipped)
+        return result
 
     @staticmethod
     async def revert_session(session_id: str, executor: CodeExecutor | None = None) -> RevertResult:
-        """Revert all file changes in a session (processes newest first)."""
+        """Restore every file the session changed to the state before the session first changed it."""
         store = SnapshotStore.get()
-        session_snaps = store.get_session_snapshots(session_id)
+        # Messages loaded from disk arrive in file-name order, not in the order they ran, so the timestamps decide
+        # which snapshot of a file is the first.
+        changes_in_order = sorted(
+            (snap for snapshots in store.get_session_snapshots(session_id).values() for snap in snapshots),
+            key=lambda snap: snap.timestamp,
+        )
 
-        all_reverted: list[str] = []
-        all_warnings: list[str] = []
-        all_skipped: list[str] = []
-        seen_paths: set[str] = set()
-
-        for msg_id in reversed(list(session_snaps.keys())):
-            for snap in reversed(session_snaps[msg_id]):
-                if not snap.revertible:
-                    continue
-                if snap.path in seen_paths:
-                    continue
-                seen_paths.add(snap.path)
-
-                result = await _revert_single(snap, executor, session_id)
-                if result.success:
-                    all_reverted.append(snap.path)
-                elif result.warning:
-                    all_warnings.append(result.warning)
-                    all_skipped.append(snap.path)
-
-        for msg_snaps in session_snaps.values():
-            for snap in msg_snaps:
-                if not snap.revertible and snap.path not in all_skipped:
-                    all_skipped.append(snap.path)
-
+        result = await _revert_files(baseline_snapshots(changes_in_order), executor, session_id)
         store.clear_session(session_id)
         _schedule_disk_cleanup(store, "session", session_id)
-        return RevertResult(reverted_files=all_reverted, warnings=all_warnings, skipped_files=all_skipped)
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,11 +148,26 @@ class _SingleRevertResult:
     warning: str | None = None
 
 
-async def _revert_single(snap: FileSnapshot, executor: CodeExecutor | None, session_id: str) -> _SingleRevertResult:
-    """Revert a single file snapshot of ``session_id``."""
-    if not snap.revertible:
-        return _SingleRevertResult(success=False, warning=f"Cannot revert {snap.path}: not revertible")
+async def _revert_files(files: list[FileSnapshot], executor: CodeExecutor | None, session_id: str) -> RevertResult:
+    """Restore each file to its baseline snapshot; a file whose baseline was not stored is left as it is."""
+    reverted: list[str] = []
+    warnings: list[str] = []
+    skipped: list[str] = []
+    for snap in files:
+        if not snap.revertible:
+            skipped.append(snap.path)
+            continue
+        outcome = await _revert_single(snap, executor, session_id)
+        if outcome.success:
+            reverted.append(snap.path)
+        elif outcome.warning:
+            warnings.append(outcome.warning)
+            skipped.append(snap.path)
+    return RevertResult(reverted_files=reverted, warnings=warnings, skipped_files=skipped)
 
+
+async def _revert_single(snap: FileSnapshot, executor: CodeExecutor | None, session_id: str) -> _SingleRevertResult:
+    """Restore the file of one revertible snapshot of ``session_id``."""
     try:
         path = resolve_snapshot_path(snap.path)
 
