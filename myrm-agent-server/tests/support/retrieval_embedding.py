@@ -4,9 +4,8 @@
 Memory APIs that build a MemoryManager need ``retrieval.embeddingConfig``. This makes
 sure the backend has one that can actually embed, written through the same settings API
 the WebUI uses. The config the stack seeded (the ``.env.test`` account) is kept once a
-burst of one-text requests proves it works. Otherwise the ``.env.test`` accounts are
-tried in order, the ``EMBEDDING_*`` account, the Voyage backup and then the Volcengine Ark
-backup. When none can embed the block raises and names every refusal: a backend without a
+burst of one-text requests proves it works. Otherwise the ``EMBEDDING_*`` account of
+``.env.test`` is tried. When neither can embed the block raises and names every refusal: a backend without a
 working embedding silently degrades dense recall and fails every write that needs a vector,
 so the run stops there. An account that cannot embed is one with an exhausted balance, a
 rejected key, an unreachable endpoint, or a per-minute quota (a Voyage organisation without
@@ -95,21 +94,11 @@ def _settings_form(model: str, api_key: str, api_base: str = "") -> dict[str, st
     return {"provider": provider, "model": bare_model, "apiKey": api_key}
 
 
-def _test_accounts(secrets: TestSecrets) -> list[tuple[str, dict[str, str]]]:
-    """The ``.env.test`` accounts that can back dense recall, most preferred first."""
-    accounts: list[tuple[str, dict[str, str]]] = []
+def _test_account(secrets: TestSecrets) -> dict[str, str] | None:
+    """The ``EMBEDDING_*`` account of ``.env.test``; ``None`` when its key or model is missing."""
     if (key := secrets.get("EMBEDDING_API_KEY")) and (model := secrets.get("EMBEDDING_MODEL")):
-        accounts.append(("test account", _settings_form(model, key, secrets.get("EMBEDDING_BASE_URL"))))
-    if (key := secrets.get("VOYAGE_API_KEY")) and (model := secrets.get("VOYAGE_EMBEDDING_MODEL")):
-        accounts.append(("voyage backup", _settings_form(model, key)))
-    # Ark is only reachable through its own endpoint: without one the key would be sent to a provider's default host.
-    if (
-        (key := secrets.get("ARK_EMBEDDING_API_KEY"))
-        and (model := secrets.get("ARK_EMBEDDING_MODEL"))
-        and (api_base := secrets.get("ARK_EMBEDDING_BASE_URL"))
-    ):
-        accounts.append(("ark backup", _settings_form(model, key, api_base)))
-    return accounts
+        return _settings_form(model, key, secrets.get("EMBEDDING_BASE_URL"))
+    return None
 
 
 def _same_account(left: Mapping[str, object], right: Mapping[str, object]) -> bool:
@@ -139,19 +128,19 @@ def configured_retrieval_embedding(api_url: str) -> Iterator[None]:
         refused.append(f"seeded account: {reason}")
 
     chosen: dict[str, str] | None = None
-    for label, account in _test_accounts(load_test_secrets()):
-        if existing and _same_account(existing, account):
-            continue  # The seeded account is this one, and it was just refused.
+    account = _test_account(load_test_secrets())
+    # The seeded account may be this very account; it was just refused, so probing it again would repeat the refusal.
+    if account is not None and not (existing and _same_account(existing, account)):
         if (reason := embedding_unusable_reason(account)) is None:
-            print(f"E2E_EMBEDDING: {label} in use ({'; '.join(refused) or 'no seeded account'})", flush=True)
+            print(f"E2E_EMBEDDING: test account in use ({'; '.join(refused) or 'no seeded account'})", flush=True)
             chosen = account
-            break
-        refused.append(f"{label}: {reason}")
+        else:
+            refused.append(f"test account: {reason}")
 
     if chosen is None:
         raise RuntimeError(
             f"No embedding account can embed ({'; '.join(refused) or 'none configured'}). "
-            "Top up the quota or fix the EMBEDDING_*, VOYAGE_* and ARK_EMBEDDING_* accounts in .env.test."
+            "Swap a working account into EMBEDDING_* in .env.test."
         )
 
     original = {key: retrieval[key] for key in _OWNED_KEYS if key in retrieval}
