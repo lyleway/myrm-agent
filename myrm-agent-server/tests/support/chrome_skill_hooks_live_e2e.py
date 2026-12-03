@@ -1,4 +1,4 @@
-"""Chrome LIVE E2E support: a user-installed skill with command hooks, set up through the product's own API.
+"""Chrome LIVE E2E support: the agent and empty chat a real turn runs in, set up through the product's own API.
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: private SHPOIB backend + CDP page helpers)
@@ -14,8 +14,8 @@
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on
 
 [POS]
-Shared by tests/e2e/test_skill_hooks_live_chrome_e2e.py, tests/e2e/test_stop_exclusive_batch_chrome_e2e.py and tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py; the browser side lives in chrome_skill_hooks_composer and
-what a turn left behind is read by chrome_skill_hooks_observe.
+Shared by the Chrome LIVE E2E files that run a real agent turn through the chat page; the browser side lives in
+chrome_skill_hooks_composer and what a turn left behind is read by chrome_skill_hooks_observe.
 """
 
 from __future__ import annotations
