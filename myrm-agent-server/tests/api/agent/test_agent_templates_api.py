@@ -176,6 +176,19 @@ def test_office_role_template_instantiate_hr(client: TestClient):
     assert data["agent_type"] == "individual"
 
 
+def test_ui_design_expert_instantiate_enables_browser_and_both_design_skills(client: TestClient):
+    """The UI design expert gets the browser its visual verification drives, and the process and brand-system skills."""
+    with patch(
+        "app.api.agents.templates._ensure_skills_enabled",
+        new_callable=AsyncMock,
+    ):
+        response = client.post("/api/v1/agents/instantiate-template/ui_design_expert")
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert "browser" in data["enabled_builtin_tools"]
+    assert {"ui-design", "popular-web-designs"} <= set(data.get("skill_ids", []))
+
+
 def test_commerce_role_templates_loaded_and_categorized(client: TestClient):
     """Commerce role templates (shopper, merchant) are loaded with category 'commerce'."""
     response = client.get("/api/v1/agents/templates")

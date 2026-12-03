@@ -21,13 +21,13 @@ contract:
     - "Phase 1: Design Intent — understand purpose, audience, declare surface archetype, and commit to a bold aesthetic direction"
     - "Phase 2: Visual System — establish typography, color palette, spatial rhythm, and motion language"
     - "Phase 3: Implement — build production-grade code with meticulous aesthetic execution"
-    - "Phase 4: Refine — audit visual cohesion, motion polish, responsive elegance, and 10-Tell Slop Diagnostic (≥8/10)"
+    - "Phase 4: Refine — audit visual cohesion, motion polish, responsive elegance, the accessibility floor, and 10-Tell Slop Diagnostic (≥8/10); run the checker"
   potential_traps:
     - description: "Destroying existing business logic via full file rewrite during redesign"
       mitigation: "When restyling existing components, MUST use file_edit_tool for incremental edits; preserve all existing TypeScript props, state, hooks, and event callbacks"
       severity: critical
-    - description: "Falling into generic AI aesthetics — Inter font, purple gradients, predictable card layouts"
-      mitigation: "Every design must have a clear conceptual direction; verify font choices are distinctive and contextually appropriate"
+    - description: "Defaulting to generic AI aesthetics (Inter, purple gradients, stock cards) where the brief leaves the look open"
+      mitigation: "A typeface, colour or layout that the brief, brand or design system fixes always wins; only the open choices need a distinctive direction"
       severity: critical
     - description: "Over-animating with scattered micro-interactions instead of orchestrated motion"
       mitigation: "Focus on 2-3 high-impact motion moments (page load stagger, hover reveals, scroll triggers) rather than animating everything"
@@ -48,8 +48,12 @@ contract:
       validation_method: "Design intent statement exists with surface archetype, tone, differentiation, and font/color choices"
       is_required: true
     - step_id: typography_distinctive
-      description: "Typography uses distinctive, contextually appropriate fonts — not generic defaults"
-      validation_method: "Verify font choices are not Inter, Roboto, Arial, or system defaults"
+      description: "Typography is exactly what the brief, brand or design system specifies; where the typeface is open, it is distinctive and contextually appropriate"
+      validation_method: "A specified typeface is the one used. For an open choice, verify the fonts are not Inter, Roboto, Arial or system defaults unless the concept calls for them"
+      is_required: true
+    - step_id: quality_floor_met
+      description: "Every interactive element shows visible keyboard focus, and all motion honours prefers-reduced-motion"
+      validation_method: "python3 .claude/skills/ui-design/scripts/check_ui_design.py <output> reports no floor finding"
       is_required: true
     - step_id: visual_cohesion_verified
       description: "Color system, spacing rhythm, and visual details form a cohesive whole"
@@ -84,6 +88,8 @@ Great UI is not just functional — it's memorable. This skill transforms fronte
 
 **Core principle:** Every interface deserves a point of view. Bold maximalism and refined minimalism both work — the enemy is mediocrity and sameness.
 
+**Precedence:** the brief decides. When the user, their brand guidelines, an existing design system or the repository's own tokens (a `DESIGN.md`, `tokens.css`, a Tailwind theme) fix a typeface, colour, radius, motion or layout, use exactly that. It overrides every default in this skill, including the bans on Inter, system fonts and purple gradients; the bold direction applies only to what the brief leaves open. Never "improve" a specified brand. The two accessibility minimums in the Quality Floor (Phase 4) are the one thing a brief cannot waive.
+
 ## Phase 1: Design Intent
 
 Before writing any code, establish a clear creative direction:
@@ -95,7 +101,7 @@ Before writing any code, establish a clear creative direction:
    - Art deco & geometric / Soft & pastel / Industrial & utilitarian / Neo-morphic
    - Or any other intentional direction — the key is **commitment**, not intensity
 3. **Differentiation** — What makes this UNFORGETTABLE? What's the one visual element someone will remember?
-4. **Constraints** — Framework, performance budgets, accessibility requirements
+4. **Constraints** — Framework, performance budgets, accessibility requirements, and any brand or design-system specification (it wins over every default below; see Precedence)
 
 ### Design Intent Statement Template
 
@@ -131,9 +137,9 @@ Before designing any element, **declare** the composition archetype. This is the
 
 ### Typography
 
-Typography is the foundation of visual identity. Choose fonts that are **beautiful, unique, and contextually appropriate**.
+Typography is the foundation of visual identity. Where the brief leaves the typeface open, choose fonts that are **beautiful, unique, and contextually appropriate**. A typeface the brief, brand or design system names is used as given, never swapped for one from the table below.
 
-**NEVER use these overused defaults:**
+**When the typeface is open, do not reach for these overused defaults:**
 - Inter, Roboto, Arial, Helvetica, system-ui, sans-serif (as primary)
 - Space Grotesk (overused in AI-generated designs)
 
@@ -172,6 +178,7 @@ Break free from predictable grid layouts:
 - **CSS-first** — Use CSS transitions and animations for performance; reach for Motion/Framer only when CSS can't express the intent
 - **High-impact moments** — Focus on: page load entrance, scroll-triggered reveals, hover state transformations
 - **Timing is everything** — Use `animation-delay` for staggered sequences; ease curves should match the aesthetic (snappy for modern, gentle for organic)
+- **Honour reduced motion** — Put every animation and transform transition behind `@media (prefers-reduced-motion: no-preference)`, or give it a Tailwind `motion-reduce:` variant; content and state changes never depend on motion alone
 
 ## Phase 3: Implement
 
@@ -197,18 +204,19 @@ These details separate "generated" from "designed":
 </div>
 
 {/* Staggered entrance animation */}
-<div className="animate-in fade-in slide-in-from-bottom-4 duration-700"
+<div className="animate-in fade-in slide-in-from-bottom-4 duration-700 motion-reduce:animate-none"
      style={{ animationDelay: '200ms' }}>
 
-{/* Refined hover with multiple properties */}
+{/* Refined hover with multiple properties, a visible focus ring and no motion for reduced-motion users */}
 <button className="group relative overflow-hidden rounded-xl bg-white px-6 py-3
-  shadow-sm transition-all duration-300
-  hover:shadow-xl hover:-translate-y-0.5">
+  shadow-sm transition-[box-shadow,transform] duration-300 motion-reduce:transition-none
+  hover:shadow-xl hover:-translate-y-0.5
+  focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
   <span className="relative z-10 transition-colors group-hover:text-indigo-600">
     Get Started
   </span>
   <div className="absolute inset-0 -translate-x-full bg-indigo-50
-    transition-transform duration-500 group-hover:translate-x-0" />
+    transition-transform duration-500 motion-reduce:transition-none group-hover:translate-x-0" />
 </button>
 ```
 
@@ -222,8 +230,17 @@ These details separate "generated" from "designed":
 | `mix-blend-mode` for creative overlays | Unique visual textures |
 | Gradient borders via background-clip trick | Elevated visual refinement |
 | Custom `@keyframes` for unique animations | Personality in motion |
+| A `:focus-visible` style (outline, ring or shadow) on every interactive element | Keyboard users must see where they are |
+| Motion behind `prefers-reduced-motion: no-preference`, or `motion-reduce:` variants | Some users get ill from motion; the page must work without it |
 
 ## Phase 4: Refine
+
+### Quality Floor
+
+Two accessibility minimums apply to every page, whatever the brief, brand or design system says. Fix a miss before delivery:
+
+- [ ] **Visible keyboard focus** — every link, button, input and custom control shows a `:focus-visible` style (outline, ring or shadow); the browser's outline is never removed without a replacement (checker rule `focus-visible`)
+- [ ] **Reduced motion honoured** — every animation and transform transition sits behind `@media (prefers-reduced-motion: no-preference)` or carries `motion-reduce:` variants (checker rule `reduced-motion`)
 
 ### Visual Cohesion Audit
 
@@ -235,25 +252,35 @@ These details separate "generated" from "designed":
 
 ### 10-Tell Slop Diagnostic
 
-Score the output against these 10 common AI-design flaws. Each item scores 0 (present) or 1 (absent). **Minimum passing score: 8/10.** Any score below → fix before delivery.
+Score the output against these 10 common AI-design flaws. Each item scores 0 (present) or 1 (absent). **Minimum passing score: 8/10.** Any score below → fix before delivery. A tell is a default nobody chose: a gradient, typeface or layout that the brief, brand or design system specifies scores 1.
 
-| # | Tell | What to Look For |
-|---|------|-----------------|
-| 1 | **Generic hero** | Full-width hero with centered H1 + subtitle + CTA button when the archetype doesn't call for it |
-| 2 | **Card trinity** | Exactly 3 feature cards in a row with icon + title + paragraph |
-| 3 | **Purple/blue gradient** | Default AI color palette — purple-to-blue gradients without conceptual justification |
-| 4 | **Inter/system font** | Using Inter, Roboto, Arial, or system-ui as the primary display font |
-| 5 | **Symmetry everywhere** | Every section perfectly centered; no asymmetry, overlap, or tension |
-| 6 | **Decoration without meaning** | Floating blobs, random dots, gradient orbs that serve no informational purpose |
-| 7 | **Uniform spacing** | Every section has identical padding; no rhythm variation or density contrast |
-| 8 | **Stock motion** | `transition-all duration-300` on everything; no orchestrated timing or meaningful easing |
-| 9 | **No signature element** | Nothing memorable; remove the logo and it could be any product |
-| 10 | **Responsive afterthought** | Mobile is just "stack everything vertically" with no design adaptation |
+| # | Tell | What to Look For | Checker rule |
+|---|------|-----------------|--------------|
+| 1 | **Generic hero** | Full-width hero with centered H1 + subtitle + CTA button when the archetype doesn't call for it | — |
+| 2 | **Card trinity** | Exactly 3 feature cards in a row with icon + title + paragraph | — |
+| 3 | **Purple/blue gradient** | Default AI color palette — purple-to-blue gradients without conceptual justification | `ai-gradient` |
+| 4 | **Inter/system font** | Using Inter, Roboto, Arial, or system-ui as the primary display font | `default-font` |
+| 5 | **Symmetry everywhere** | Every section perfectly centered; no asymmetry, overlap, or tension | — |
+| 6 | **Decoration without meaning** | Floating blobs, random dots, gradient orbs that serve no informational purpose | — |
+| 7 | **Uniform spacing** | Every section has identical padding; no rhythm variation or density contrast | — |
+| 8 | **Stock motion** | `transition-all duration-300` on everything; no orchestrated timing or meaningful easing | `stock-motion` |
+| 9 | **No signature element** | Nothing memorable; remove the logo and it could be any product | — |
+| 10 | **Responsive afterthought** | Mobile is just "stack everything vertically" with no design adaptation | — |
 
 **Scoring & repair:**
 - **8-10**: Ship it
 - **5-7**: Fix the failing tells — each has a direct remedy in Phase 2/3
 - **Below 5**: Restart from Phase 1 — the design intent was too weak
+
+### Automated Check
+
+Run the checker on the files you wrote (HTML, CSS, JSX, TSX, Vue, Svelte or Astro; a directory is walked):
+
+```bash
+python3 .claude/skills/ui-design/scripts/check_ui_design.py <file-or-directory>
+```
+
+Each line reads `path:line: [tier/rule] advice`. **floor** findings (`focus-visible`, `reduced-motion`) are the Quality Floor: fix them. **finish** findings (`ai-gradient`, `default-font`, `stock-motion`) are the checkable tells 3, 4 and 8: they are pattern matches, a prompt to look rather than a verdict, so skip any that the brief, brand or design system fixes and fix the rest. Exit code 0 means the checker ran, not that the design is good; the other seven tells stay a judgement call.
 
 ### Visual Verification (when browser available)
 
