@@ -23,7 +23,9 @@ from tests.support.session_import_kit import (
     FolderFakeSource,
     agent_of,
     configure_agents,
+    detect_on_this_machine,
     unique,
+    user_configs_in_database,
     write_claude_session,
 )
 
@@ -168,3 +170,37 @@ class TestTheAgentsThatCanBeRead:
                 await importable_agent(name)
 
             assert caught.value.reason is SessionImportFailure.AGENT_NOT_FOUND
+
+
+class TestTheAgentsOfAUserWhoHasNoModelProviderYet:
+    """The real loaders over a database that holds the user's agents and nothing else: a fresh install after the agents are set up."""
+
+    async def test_the_agents_the_user_set_up_are_listed_without_a_model_provider(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        agents: dict[str, object] = {"agents": [{"name": "claude", "command": "claude"}, {"name": "qwen", "command": "qwen"}]}
+
+        async with user_configs_in_database(monkeypatch, {"externalAgents": agents}):
+            listed = await importable_agents()
+
+        assert [(agent.name, agent.backend) for agent in listed] == [("claude", "claude"), ("qwen", "qwen")]
+
+    async def test_a_user_who_set_up_nothing_is_given_the_clis_found_on_this_machine(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        detect_on_this_machine(monkeypatch, [{"name": "codex", "command": "codex"}])
+
+        async with user_configs_in_database(monkeypatch, {}):
+            listed = await importable_agents()
+
+        assert [agent.name for agent in listed] == ["codex"]
+
+    async def test_agents_sealed_under_a_lost_key_read_as_none_set_up_so_the_clis_found_on_this_machine_are_offered(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        detect_on_this_machine(monkeypatch, [{"name": "codex", "command": "codex"}])
+
+        async with user_configs_in_database(
+            monkeypatch, {"externalAgents": {"agents": [{"name": "claude", "command": "claude"}]}}, key_lost=True
+        ):
+            listed = await importable_agents()
+
+        assert [agent.name for agent in listed] == ["codex"]

@@ -3,6 +3,7 @@
 [INPUT]
 - myrm_agent_harness.api (POS: the canonical turns and the contract of a source of saved sessions)
 - app.services.external_agents.session_import::ImportableAgent (POS: an agent with a source of saved sessions)
+- app.database.models::UserConfig, app.services.config.encryption::ConfigEncryptionService (POS: the sealed config rows the real loaders read)
 
 [OUTPUT]
 - FakeSource / FolderFakeSource: a source that lists and reads what it was given, and records what it was asked
@@ -10,7 +11,8 @@
 - agent_of: an importable agent over a source
 - unique: a name no other test uses (the database is shared by the tests of a run)
 - create_chat / create_task: the chats (optionally forks of another) and kanban tasks that hold a conversation, stored for real (tasks go on the ``board_id`` fixture)
-- configure_agents / write_claude_session: the user's agents (no detection on this machine), and a session file written the way Claude Code writes it
+- configure_agents / detect_on_this_machine / write_claude_session: the user's agents, the CLIs found on this machine (none unless given), and a session file written the way Claude Code writes it
+- user_configs_in_database: the real config loaders over a database that holds exactly the entries given, so no model provider exists unless one is given
 
 [POS]
 Shared by ``tests/services/external_agents/session_import`` and ``tests/api/external_agents``. The fake keeps the contract of
@@ -20,12 +22,13 @@ the harness source (a keyset cursor, ``needs_folder``, the errors) so a test exe
 from __future__ import annotations
 
 import json
+import os
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import pytest
 from myrm_agent_harness.api import (
@@ -41,12 +44,16 @@ from myrm_agent_harness.api import (
 from myrm_agent_harness.runtime.context.transcripts.claude_sessions import project_folder
 from myrm_agent_harness.toolkits.acp.types import delegation_session_id
 from myrm_agent_harness.toolkits.kanban.types import KanbanTask
-from sqlalchemy import update
+from sqlalchemy import Table, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.channel_bridge.config_cache import invalidate_user_configs_cache
 from app.core.kanban.adapters.sqlalchemy_store import SqlAlchemyKanbanStore
+from app.database.models import UserConfig
 from app.database.models.chat import Chat, ConversationFork
 from app.database.models.kanban import KanbanTaskModel
 from app.platform_utils import get_session_factory
+from app.services.config.encryption import ConfigEncryptionService
 from app.services.external_agents.session_import import ImportableAgent
 from app.services.external_agents.session_import import agents as agents_module
 
@@ -165,7 +172,7 @@ async def create_chat(
             Chat(
                 id=chat_id,
                 title="held",
-                external_cli_sessions=sessions,  # type: ignore[arg-type]
+                external_cli_sessions=sessions,
                 deleted_at=datetime.now(UTC) if trashed else None,
                 updated_at=updated_at or datetime.now(UTC),
             )
@@ -196,17 +203,71 @@ async def create_task(board: str, *, agent: str, cli_session_id: str) -> str:
     return task.task_id
 
 
+def detect_on_this_machine(monkeypatch: pytest.MonkeyPatch, found: Sequence[dict[str, object]] = ()) -> None:
+    """Make ``found`` the CLIs this machine has, which a user who set up no agents is given; by default there are none."""
+
+    async def resolve(configured: list[dict[str, object]] | None) -> list[dict[str, object]]:
+        return configured or list(found)
+
+    monkeypatch.setattr(agents_module, "resolve_external_agent_backends", resolve)
+
+
 def configure_agents(monkeypatch: pytest.MonkeyPatch, entries: Sequence[dict[str, object]]) -> None:
     """Make ``entries`` the external agents of the user: explicit settings, so nothing is detected on this machine."""
 
-    async def load_user_configs() -> SimpleNamespace:
-        return SimpleNamespace(external_agents_dict={"agents": list(entries)})
+    async def load_user_config_entry(config_key: str) -> dict[str, object]:
+        assert config_key == "externalAgents"
+        return {"agents": list(entries)}
 
-    async def resolve(configured: list[dict[str, object]] | None) -> list[dict[str, object]] | None:
-        return configured
+    monkeypatch.setattr(agents_module, "load_user_config_entry", load_user_config_entry)
+    detect_on_this_machine(monkeypatch)
 
-    monkeypatch.setattr(agents_module, "load_user_configs", load_user_configs)
-    monkeypatch.setattr(agents_module, "resolve_external_agent_backends", resolve)
+
+@asynccontextmanager
+async def user_configs_in_database(
+    monkeypatch: pytest.MonkeyPatch, configs: Mapping[str, dict[str, object]], *, key_lost: bool = False
+) -> AsyncIterator[None]:
+    """The real config loaders over a database that holds exactly ``configs``, each entry sealed the way it is at rest.
+
+    Nothing else is stored, so no model provider exists unless ``configs`` holds one. With ``key_lost`` the loaders open
+    the entries with a key other than the one that sealed them.
+    """
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(cast(Table, UserConfig.__table__).create)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    sealing = ConfigEncryptionService(encryption_key=os.urandom(32), is_sandbox=False, is_local=True)
+    opening = ConfigEncryptionService(encryption_key=os.urandom(32), is_sandbox=False, is_local=True) if key_lost else sealing
+    async with sessions() as session:
+        for key, value in configs.items():
+            stored, sealed = sealing.encrypt_if_needed(key, value)
+            session.add(
+                UserConfig(
+                    id=unique("config"),
+                    config_key=key,
+                    config_value={"_cipher": stored} if sealed else value,
+                    is_encrypted=sealed,
+                    version="1_0",
+                    last_device_id="test",
+                    updated_at=datetime.now(UTC),
+                )
+            )
+        await session.commit()
+
+    @asynccontextmanager
+    async def get_session() -> AsyncIterator[AsyncSession]:
+        async with sessions() as session:
+            yield session
+
+    monkeypatch.setattr("app.database.connection.get_session", get_session)
+    monkeypatch.setattr("app.services.config.encryption.get_encryption_service", lambda: opening)
+    # The batch loader caches what it read for 30 s; a result read from another database must not answer for this one.
+    invalidate_user_configs_cache()
+    try:
+        yield
+    finally:
+        invalidate_user_configs_cache()
+        await engine.dispose()
 
 
 def write_claude_session(home: Path, session_id: str, *, cwd: str, prompt: str, answer: str = "ok") -> Path:
