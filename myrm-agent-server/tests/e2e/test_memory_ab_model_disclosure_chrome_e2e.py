@@ -14,8 +14,8 @@ run really used plus a judge placeholder (WBBench is task-native).
 
 The embedding backend is a real account: ``configured_retrieval_embedding``
 (tests/support/retrieval_embedding.py) keeps the seeded one when it embeds,
-else takes a ``.env.test`` backup, and the test fails naming every refusal when
-none can. The run embeds for real, so an exhausted quota must surface.
+else takes the ``EMBEDDING_*`` account of ``.env.test``, and the test fails naming every refusal
+when neither can. The run embeds for real, so an exhausted quota must surface.
 """
 
 from __future__ import annotations

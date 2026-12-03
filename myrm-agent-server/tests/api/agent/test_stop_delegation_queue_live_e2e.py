@@ -9,14 +9,17 @@
 
 [OUTPUT]
 - The stop node fails when more than five workers were announced with the slots full or one more after the Stop, when a shell step started
-  after the Stop, when the turn is still streaming after the Stop, when a process of the turn is alive once it has ended, or when the chat
-  does not store the turn as stopped by the user.
+  after the Stop, when the turn is still streaming after the Stop, when a process of the turn is alive once it has ended, when the chat
+  does not store the turn as stopped by the user, or when the server's list of the chat's subagents (what the page's dashboard reads)
+  still has one running once the Stop has settled.
 - The drain node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when fewer
-  than eight workers were announced or eight shell steps finished by its end, or when a delegation was refused, stopped or cut.
+  than eight workers were announced or eight shell steps finished by its end, when a delegation was refused, stopped or cut, or when the
+  server's list of the chat's subagents is not eight completed ones.
 - The limit node fails when more than five workers were announced with the slots full, when the turn does not end by itself, when the
   number of delegations that never became a worker is not the two the in-flight limit turns away (a turned-away delegation sent again
   that the repeat guard blocked would add to it), when the stored turn shows a refusal other than the limit's, when fewer than ten workers
-  were announced, or when a worker's shell step did not finish.
+  were announced, when a worker's shell step did not finish, or when the server's list of the chat's subagents has one still running or
+  not as many completed ones as workers announced.
 - Each fails, rather than passes, when no attempt had all of the turn's delegations announced with five workers holding slots: nothing was
   checked then.
 
@@ -46,6 +49,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
+from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, DELEGATE_TOOL, chore_prompt, worker_types
 from tests.support.marked_command_lines import processes_with_marker
 from tests.support.real_model_workspace_turns import (
     create_yolo_agent,
@@ -66,9 +70,6 @@ from tests.support.tool_order_probe import (
 
 _CHORE_LETTERS = "ABCDEFGH"
 _OVER_LIMIT_LETTERS = "ABCDEFGHIJKL"
-_NUMBER_WORDS = {len(_CHORE_LETTERS): "eight", len(_OVER_LIMIT_LETTERS): "twelve"}
-_DELEGATE_TOOL = "delegate_task_tool"
-_WORKER_TYPE = "chore_worker"
 # The manager's concurrency slots: the delegations past them queue.
 _SLOTS = 5
 # The manager's in-flight limit: a delegation past it is turned away, with this in its receipt.
@@ -85,17 +86,9 @@ _LIMIT_DEADLINE_SECONDS = 360.0
 _SETTLE_SECONDS = 8.0
 _MAX_ATTEMPTS = 3
 
-_AGENT_SYSTEM_PROMPT = (
-    f"You hand chores to workers with {_DELEGATE_TOOL} and never run a command yourself. When the user lists several chores, make one call "
-    "per chore, all in the same response; never wait for one result before the next call and never combine chores into one call."
-)
 _LIMIT_AGENT_SYSTEM_PROMPT = (
-    f"{_AGENT_SYSTEM_PROMPT} When a call comes back refused because too many subagents are running, make that call again, with the same "
+    f"{AGENT_SYSTEM_PROMPT} When a call comes back refused because too many subagents are running, make that call again, with the same "
     "arguments, once the other results are in."
-)
-_WORKER_SYSTEM_PROMPT = (
-    "You run the command your objective gives you, exactly as written, with bash_code_execute_tool, then say that it finished. "
-    "You never run anything else."
 )
 
 pytestmark = [
@@ -131,7 +124,7 @@ class Turn:
         calls = {
             event.get("tool_call_id")
             for event in list(self.events)
-            if event.get("type") == "tasks_steps" and event.get("tool_name") == _DELEGATE_TOOL
+            if event.get("type") == "tasks_steps" and event.get("tool_name") == DELEGATE_TOOL
         }
         return len(calls)
 
@@ -156,6 +149,8 @@ class Outcome:
     alive: list[int]
     stop_reason: str | None
     refusals: list[str]
+    # How the server's list of the chat's subagents (what the page's dashboard reads) counts them by status, once the turn has settled.
+    subagent_statuses: dict[str, int]
     event_types: dict[str, int]
     events: list[dict[str, object]] = field(repr=False)
 
@@ -165,20 +160,16 @@ class Outcome:
         return self.delegations == self.chores and self.announced_with_slots_full >= _SLOTS
 
 
+def _subagent_statuses(client: TestClient, chat_id: str) -> dict[str, int]:
+    reply = client.get(f"/api/v1/chats/{chat_id}/subagents")
+    assert reply.status_code == 200, reply.text
+    return dict(Counter(str(row.get("status")) for row in reply.json()["data"]))
+
+
 def _create_agent(client: TestClient, system_prompt: str) -> str:
     return create_yolo_agent(
         client, name="Delegation queue LIVE", system_prompt=system_prompt, enabled_builtin_tools=("code_execute",)
     )
-
-
-def _worker_types() -> dict[str, object]:
-    return {
-        _WORKER_TYPE: {
-            "display_name": "Chore worker",
-            "system_prompt": _WORKER_SYSTEM_PROMPT,
-            "tools": ["bash_code_execute_tool"],
-        }
-    }
 
 
 @dataclass(frozen=True)
@@ -189,7 +180,7 @@ class Scenario:
     letters: str
     hold_seconds: float
     stop: bool
-    system_prompt: str = _AGENT_SYSTEM_PROMPT
+    system_prompt: str = AGENT_SYSTEM_PROMPT
     end_deadline_seconds: float = _DRAIN_DEADLINE_SECONDS
 
 
@@ -205,25 +196,14 @@ _LIMIT = Scenario(
 )
 
 
-def _prompt(script: Path, letters: str) -> str:
-    calls = "\n".join(
-        f"{number}. {_DELEGATE_TOOL}: mode single, agent_type {_WORKER_TYPE}, wait true, objective 'Run python3 {script} {letter}'"
-        for number, letter in enumerate(letters, start=1)
-    )
-    return (
-        f"Make these {_NUMBER_WORDS[len(letters)]} calls in your next response, all in the same response and in this order "
-        f"(the manager runs them side by side):\n{calls}"
-    )
-
-
 def _send_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Turn:
     """Send the scenario's delegations in a new chat; every worker's shell step holds for the scenario's ``hold_seconds``."""
     chat_id = new_chat(client)
     workspace = asyncio.run(harness_workspace(chat_id))
     script = workspace / "step.py"
     script.write_text(step_script({letter: scenario.hold_seconds for letter in scenario.letters}), encoding="utf-8")
-    request = turn_request(_prompt(script, scenario.letters), chat_id, get_lite_model_selection(), agent_id)
-    request["ephemeralSubagents"] = _worker_types()
+    request = turn_request(chore_prompt(script, scenario.letters), chat_id, get_lite_model_selection(), agent_id)
+    request["ephemeralSubagents"] = worker_types()
     events: list[dict[str, object]] = []
     failures: list[Exception] = []
 
@@ -275,6 +255,7 @@ def _drive_one_turn(client: TestClient, agent_id: str, scenario: Scenario) -> Ou
             alive=processes_with_marker(str(turn.script)),
             stop_reason=stored_stop_reason(messages),
             refusals=delegation_refusals_in(json.dumps(messages, ensure_ascii=False)),
+            subagent_statuses=_subagent_statuses(client, turn.chat_id),
             event_types=dict(Counter(str(event.get("type")) for event in turn.events)),
             events=turn.events,
         )
@@ -310,6 +291,7 @@ def test_a_stop_while_eight_delegations_queue_starts_none_of_the_three_that_wait
     assert outcome.ended, f"the turn was still streaming {_STOP_DEADLINE_SECONDS}s after Stop"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
     assert outcome.stop_reason == "user_cancelled", f"stored stop reason: {outcome.stop_reason}"
+    assert outcome.subagent_statuses.get("running", 0) == 0, f"the server still lists subagents as running: {outcome}"
 
 
 def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client: TestClient) -> None:
@@ -322,6 +304,7 @@ def test_the_three_delegations_that_wait_for_a_slot_run_once_a_slot_frees(client
     assert outcome.refusals == [], f"a delegation was refused, stopped or cut: {outcome}"
     assert outcome.announced_at_end == len(_CHORE_LETTERS), f"the waiting delegations did not all start: {outcome}"
     assert outcome.shell_steps_finished == len(_CHORE_LETTERS), f"not every worker's shell step finished: {outcome}"
+    assert outcome.subagent_statuses == {"completed": len(_CHORE_LETTERS)}, f"the server's list of subagents: {outcome}"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"
 
 
@@ -343,4 +326,6 @@ def test_two_of_twelve_delegations_are_turned_away_past_the_in_flight_limit_and_
     )
     assert outcome.announced_at_end >= _IN_FLIGHT_LIMIT, f"fewer than {_IN_FLIGHT_LIMIT} workers ran: {outcome}"
     assert outcome.shell_steps_finished == outcome.announced_at_end, f"not every worker's shell step finished: {outcome}"
+    assert outcome.subagent_statuses.get("running", 0) == 0, f"the server still lists subagents as running: {outcome}"
+    assert outcome.subagent_statuses.get("completed", 0) == outcome.announced_at_end, f"the server's list of subagents: {outcome}"
     assert outcome.alive == [], f"processes of the turn still alive after it ended: {outcome.alive}"

@@ -7,6 +7,7 @@ SYSTEM_NOTIFICATION over SSE. This guards the contract from the fixture side.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from importlib import import_module
 from unittest.mock import patch
 
@@ -24,7 +25,7 @@ def fixture_app() -> FastAPI:
 
 
 @pytest.fixture
-def client(init_test_database, fixture_app: FastAPI) -> TestClient:
+def client(init_test_database: None, fixture_app: FastAPI) -> Iterator[TestClient]:
     with TestClient(fixture_app) as test_client:
         yield test_client
 
