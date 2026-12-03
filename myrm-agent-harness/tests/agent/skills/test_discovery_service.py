@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from myrm_agent_harness.agent.skills.market.installers.base import InstalledSkillFiles
+from myrm_agent_harness.agent.skills.market.preview import SkillPreviewResult
 from myrm_agent_harness.agent.skills.market.service import (
     BaseSkillMarketService,
     EnrichedSearchResult,
-    SkillPreviewResult,
 )
 from myrm_agent_harness.agent.skills.market.sources.github import GitHubRef
 from myrm_agent_harness.backends.skills.market_protocols import (

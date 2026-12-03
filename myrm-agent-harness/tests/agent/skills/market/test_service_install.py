@@ -237,7 +237,7 @@ async def test_preview_downloads_scans_and_reports(
             "download",
             new=_async_return(_downloaded()),
         ),
-        patch("myrm_agent_harness.agent.skills.market.service.scan_all_text_files") as scan,
+        patch("myrm_agent_harness.agent.skills.market.preview.scan_all_text_files") as scan,
     ):
         scan.return_value = SimpleNamespace(findings=[], is_clean=True)
         preview = await service.preview("repo:alpha", "repo")
@@ -287,7 +287,7 @@ async def test_preview_surfaces_requirements_report(service: BaseSkillMarketServ
             "download",
             new=_async_return(_downloaded()),
         ),
-        patch("myrm_agent_harness.agent.skills.market.service.scan_all_text_files") as scan,
+        patch("myrm_agent_harness.agent.skills.market.preview.scan_all_text_files") as scan,
         patch(
             "myrm_agent_harness.backends.skills.prerequisites.check_skill_prerequisites",
             return_value=report,
