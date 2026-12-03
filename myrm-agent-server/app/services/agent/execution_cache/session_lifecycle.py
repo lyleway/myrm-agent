@@ -2,7 +2,10 @@
 
 [INPUT]
 - execution_cache.registry::get_execution_cache (POS: chat 级 BuiltExecutionUnit 池)
-- execution_cache.unit_ops::capture_built_unit (POS: wrapper ↔ unit 捕获)
+- execution_cache.unit_ops::capture_built_unit, detach_wrapper_refs (POS: wrapper ↔ unit 捕获与解除引用)
+- execution_cache.fingerprint::build_execution_scope_key (POS: 执行 scope 键)
+- execution_cache.types::ExecutionMode (POS: pooled / ephemeral 执行模式)
+- ai_agents.general_agent.agent::GeneralAgent (POS: 被收尾的 agent 包装，只作类型标注)
 
 [OUTPUT]
 - resolve_execution_mode, hand_back_pooled_unit, finalize_agent_session
