@@ -51,7 +51,13 @@ from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_u
 from tests.support.chrome_run_settle import PageReading, read_page, read_stopped_run, stopped_run_claims, wait_until  # noqa: E402
 from tests.support.chrome_skill_hooks_composer import agent_bound, describe_page, drive_chat_turn  # noqa: E402
 from tests.support.chrome_skill_hooks_live_e2e import SkillChat, new_agent_chat, setup_auto_approving_agent  # noqa: E402
-from tests.support.chrome_subagent_panel import PanelReading, poll_panel, read_panel, read_updates, wait_for_panel  # noqa: E402
+from tests.support.chrome_subagent_panel import (  # noqa: E402
+    PanelReading,
+    poll_panel,
+    read_panel,
+    read_updates,
+    wait_for_announced_workers,
+)
 from tests.support.delegation_chores import AGENT_SYSTEM_PROMPT, DELEGATE_TOOL, chore_prompt, worker_types  # noqa: E402
 from tests.support.delegation_server_view import shell_log, status_counts, subagent_rows, worker_replies  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
@@ -184,18 +190,26 @@ class _PanelScenario:
 
     def _hold_the_slots(self, client: ChromeMcpClient, page: McpPage) -> PanelReading:
         """Wait until five workers were announced to the page, one of them is in its shell step and the waiting ones have had time to show
-        themselves; read the panel.
+        themselves; read the panel. A model that made fewer than eight calls never asked for five workers: that turn does not count.
 
         The shell tool runs one step at a time across the workers, so with one step running no other can start until it ends: a step
         that starts after the user's Stop is then the Stop being ignored, not a step that was already on its way when it was pressed.
         """
-        wait_for_panel(
+        full, announced = wait_for_announced_workers(
             client,
             page,
-            lambda p: p.announced >= _SLOTS,
-            what="five workers announced to the page",
+            workers=_SLOTS,
+            made_calls=lambda: _delegations_on(read_page(client, page)),
+            expected_calls=len(_CHORE_LETTERS),
             timeout_sec=_SLOTS_FULL_SECONDS,
         )
+        if not announced:
+            _trace(
+                f"{self.scenario.name.upper()}_SLOTS_EMPTY",
+                f"delegations={_delegations_on(read_page(client, page))} panel: {full.brief}; "
+                f"server: {_server_statuses(self.probe.chat_id)}",
+            )
+            return full
         wait_until(
             lambda: bool(started_tags(self.log)),
             what="a worker's shell step started",

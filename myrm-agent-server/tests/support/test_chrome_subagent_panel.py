@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import cast
 
 import pytest
@@ -112,17 +113,45 @@ def test_polling_returns_the_last_reading_and_no_time_when_the_condition_never_h
     assert reading.running == 3
 
 
-def test_waiting_fails_with_what_was_waited_for_and_the_last_reading() -> None:
-    with pytest.raises(AssertionError, match=r"five workers announced: not reached within 0s; last reading ready=True nodes=3"):
-        panel.wait_for_panel(
-            _Page(_RUNNING).client, _PAGE, lambda r: r.announced >= 5, what="five workers announced", timeout_sec=0.0
+def _asked_for(calls: int, asked: list[int] | None = None) -> Callable[[], int]:
+    """What the page shows of the model's delegations, counted each time the wait looks (``asked`` collects the looks)."""
+
+    def made() -> int:
+        if asked is not None:
+            asked.append(calls)
+        return calls
+
+    return made
+
+
+def test_the_wait_for_announced_workers_ends_with_the_reading_that_has_them_without_counting_the_models_calls() -> None:
+    looks: list[int] = []
+    page = _Page(_raw(("running", False)), _RUNNING)
+
+    reading, announced = panel.wait_for_announced_workers(
+        page.client, _PAGE, workers=2, made_calls=_asked_for(8, looks), expected_calls=8, timeout_sec=5.0
+    )
+
+    assert announced
+    assert reading.announced == 2
+    assert looks == []
+
+
+def test_a_turn_in_which_the_model_made_fewer_calls_than_asked_does_not_count_when_the_workers_never_came() -> None:
+    reading, announced = panel.wait_for_announced_workers(
+        _Page(_RUNNING).client, _PAGE, workers=5, made_calls=_asked_for(1), expected_calls=8, timeout_sec=0.05
+    )
+
+    assert not announced
+    assert reading.announced == 2
+
+
+def test_a_turn_in_which_the_model_made_every_call_fails_with_the_last_reading_when_the_workers_never_came() -> None:
+    expected = r"all 8 delegations were made, yet 5 workers were not announced.*last reading ready=True nodes=3"
+    with pytest.raises(AssertionError, match=expected):
+        panel.wait_for_announced_workers(
+            _Page(_RUNNING).client, _PAGE, workers=5, made_calls=_asked_for(8), expected_calls=8, timeout_sec=0.0
         )
-
-
-def test_waiting_returns_the_reading_once_the_condition_holds() -> None:
-    reading = panel.wait_for_panel(_Page(_RUNNING, _DONE).client, _PAGE, lambda r: r.at_rest, what="rest", timeout_sec=5.0)
-
-    assert reading.statuses == {"completed": 3}
 
 
 def test_the_updates_the_page_received_are_read_with_the_statuses_of_each_tree_and_when_it_came() -> None:

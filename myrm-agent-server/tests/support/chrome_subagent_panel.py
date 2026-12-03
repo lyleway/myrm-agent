@@ -1,5 +1,5 @@
 """@input: tests.support.chrome_mcp_e2e (ChromeMcpClient, McpPage), tests.support.e2e_runtime_guard (heartbeat_once)
-@output: PanelNode, PanelReading, PanelUpdates, read_panel, read_updates, poll_panel, wait_for_panel
+@output: PanelNode, PanelReading, PanelUpdates, read_panel, read_updates, poll_panel, wait_for_announced_workers
 @pos: [T] what the chat page's subagent panel shows, read from the page: the nodes of the store behind the dashboard, whether the dashboard's trigger button still spins, and the ``subagents_updated`` events the page's global event channel handed it.
 """
 
@@ -163,10 +163,27 @@ def poll_panel(
     return reading, time.monotonic() - started
 
 
-def wait_for_panel(
-    client: ChromeMcpClient, page: McpPage, condition: Callable[[PanelReading], bool], *, what: str, timeout_sec: float
-) -> PanelReading:
-    """Like ``poll_panel``, failing with the last reading when ``condition`` does not hold within ``timeout_sec``."""
-    reading, took = poll_panel(client, page, condition, timeout_sec=timeout_sec)
-    assert took is not None, f"{what}: not reached within {timeout_sec:.0f}s; last reading {reading.brief}"
-    return reading
+def wait_for_announced_workers(
+    client: ChromeMcpClient,
+    page: McpPage,
+    *,
+    workers: int,
+    made_calls: Callable[[], int],
+    expected_calls: int,
+    timeout_sec: float,
+) -> tuple[PanelReading, bool]:
+    """Wait until the stream has announced ``workers`` subagents to the page: the reading and True.
+
+    When ``timeout_sec`` passes first, a turn in which the model made fewer than ``expected_calls`` delegations never asked for that many
+    workers: the last reading and False, and the turn does not count. A turn in which the model made them all, yet the page was not told
+    of the workers, is the manager's or the page's failure and fails here with the last reading.
+    """
+    reading, took = poll_panel(client, page, lambda p: p.announced >= workers, timeout_sec=timeout_sec)
+    if took is not None:
+        return reading, True
+    calls = made_calls()
+    assert calls < expected_calls, (
+        f"all {calls} delegations were made, yet {workers} workers were not announced to the page within {timeout_sec:.0f}s; "
+        f"last reading {reading.brief}"
+    )
+    return reading, False
