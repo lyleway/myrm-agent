@@ -125,9 +125,16 @@ class StreamMixin(VoiceBridgeHost):
     ) -> tuple[str, bool]:
         """Supervised full agent execution: hands off to background if duration exceeds 15s.
 
+        A handed-off task tells the user through the chat it came from, so only a session bound to a chat hands off; a
+        session without one runs the turn to its end here, as a task nobody hears back from would only lose the answer.
+
         A handed-off turn ends with the handoff notice as its text: the notice is what the assistant said this turn. A
         turn that could not be handed off ends empty, which the caller answers with the failure fallback.
         """
+        chat_id = self._chat_id
+        if not chat_id:
+            return await self._consume_agent_stream(params, cancel_token, turn_id)
+
         agent_task = asyncio.create_task(self._consume_agent_stream(params, cancel_token, turn_id))
 
         try:
@@ -142,7 +149,7 @@ class StreamMixin(VoiceBridgeHost):
             # Timeout occurred (> 15s). Hand off to background task handler.
             logger.info("Voice turn %s exceeded %.1fs, delegating to background", turn_id, _VOICE_SUPERVISOR_TIMEOUT_S)
             cancel_token.cancel(CancelReason.USER_CANCELLED)
-            notice = await self._handoff_to_background(effective_query, turn_id)
+            notice = await self._handoff_to_background(effective_query, turn_id, chat_id)
             return notice or "", False
 
         except asyncio.CancelledError:
@@ -226,7 +233,7 @@ class StreamMixin(VoiceBridgeHost):
 
         return "".join(full_text_parts), has_approval
 
-    async def _handoff_to_background(self, prompt: str, turn_id: str) -> str | None:
+    async def _handoff_to_background(self, prompt: str, turn_id: str, chat_id: str) -> str | None:
         """Spawn the persistent Kanban task for a turn that outlived the supervisor, then tell the user.
 
         The notice comes after the dispatch: it promises a message when the work finishes, which holds only once a
@@ -243,7 +250,6 @@ class StreamMixin(VoiceBridgeHost):
             return None
 
         chinese = speaks_chinese(self._voice_config.stt_language)
-        chat_id = self._chat_id or "voice_bridge"
         msg = InboundMessage(
             channel="voice_bridge",
             sender_id=chat_id,

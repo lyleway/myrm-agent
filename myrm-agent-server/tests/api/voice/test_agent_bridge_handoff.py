@@ -5,7 +5,8 @@ Covers:
     failure speech and no ``agent_error``; the task asks for the saved approval policy and carries the session's locale
   - a turn that could not be handed off (no handler, or the spawn raises) ends in the failure fallback, spoken once,
     without the claim that the work moved to the background
-  - a turn that finishes in time, and a cancelled turn, hand nothing over
+  - a turn that finishes in time, a cancelled turn, and a long turn of a session bound to no chat (a task tells the
+    user through a chat, so there is none to hand to) hand nothing over
 """
 
 from __future__ import annotations
@@ -13,7 +14,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -27,7 +30,9 @@ from app.api.voice.agent_bridge.common import (
     _HANDOFF_HINT_ZH,
 )
 from app.api.voice.agent_bridge.common import logger as bridge_logger
-from tests.support.voice_bridge import FakeVoiceConfig, make_bridge
+from tests.support.voice_bridge import make_bridge
+
+_AgentStream = Callable[[object, CancellationToken, str], Awaitable[tuple[str, bool]]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +47,12 @@ class _Turn:
         return [str(frame["type"]) for frame in self.frames]
 
 
+def _frames_sent(bridge: VoiceAgentBridge) -> list[dict[str, object]]:
+    """The JSON frames the bridge sent to the page, in order."""
+    ws = cast(AsyncMock, bridge._ws)
+    return [json.loads(call.args[0]) for call in ws.send_text.await_args_list]
+
+
 def _handler(task_id: str = "task-12345") -> AsyncMock:
     handler = AsyncMock()
     handler.spawn_background = AsyncMock(return_value=task_id)
@@ -52,8 +63,12 @@ async def _run_slow_turn(
     bridge: VoiceAgentBridge,
     handler: AsyncMock | None,
     tts: AsyncMock | None = None,
+    agent_stream: _AgentStream | None = None,
 ) -> _Turn:
-    """Run one voice turn whose agent outlives the supervisor timeout; ``tts`` records what is spoken."""
+    """Run one voice turn whose agent outlives the supervisor timeout; ``tts`` records what is spoken.
+
+    The agent runs until the supervisor cancels it, unless ``agent_stream`` stands in for it.
+    """
     speak = tts or AsyncMock()
     mock_params = MagicMock()
     mock_params.agent_skill_ids = []
@@ -70,17 +85,13 @@ async def _run_slow_turn(
         patch.object(bridge, "_build_agent_params", return_value=mock_params),
         patch.object(bridge, "_is_fast_lane_query", return_value=False),
         patch.object(bridge, "_tts_working_hint", new_callable=AsyncMock),
-        patch.object(bridge, "_consume_agent_stream", side_effect=slow_until_cancelled),
+        patch.object(bridge, "_consume_agent_stream", side_effect=agent_stream or slow_until_cancelled),
         patch.object(bridge, "_stream_tts_segment", speak),
         patch("app.core.channel_bridge.setup.get_background_task_handler", return_value=handler),
     ):
         await bridge.handle_stt_final("帮我做一个长耗时分析")
 
-    sent = bridge._ws.send_text.await_args_list  # type: ignore[attr-defined]
-    return _Turn(
-        spoken=[call.args[0] for call in speak.await_args_list],
-        frames=[json.loads(call.args[0]) for call in sent],
-    )
+    return _Turn(spoken=[call.args[0] for call in speak.await_args_list], frames=_frames_sent(bridge))
 
 
 class TestHandedOffTurn:
@@ -132,6 +143,17 @@ class TestHandedOffTurn:
         assert handler.spawn_background.await_args.kwargs.get("inherit_approval_policy") is True
 
     @pytest.mark.asyncio
+    async def test_the_task_reports_to_the_chat_of_the_session(self) -> None:
+        """The web chat notice finds the chat by this id, so the task carries the session's own."""
+        bridge = make_bridge()
+        handler = _handler()
+
+        await _run_slow_turn(bridge, handler)
+
+        dispatched = handler.spawn_background.await_args.args[0]
+        assert (dispatched.chat_id, dispatched.sender_id) == ("test-chat", "test-chat")
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize(
         ("stt_language", "locale", "notice"),
         [("en", "en", _HANDOFF_HINT_EN), ("zh-CN", "zh-CN", _HANDOFF_HINT_ZH)],
@@ -140,8 +162,7 @@ class TestHandedOffTurn:
         self, stt_language: str, locale: str, notice: str
     ) -> None:
         """The task's chat notices follow the language the user was just spoken to in."""
-        bridge = make_bridge()
-        bridge._voice_config = FakeVoiceConfig(stt_language=stt_language)  # type: ignore[assignment]
+        bridge = make_bridge(stt_language=stt_language)
         handler = _handler()
 
         turn = await _run_slow_turn(bridge, handler)
@@ -184,8 +205,7 @@ class TestTurnThatCouldNotBeHandedOff:
 
     @pytest.mark.asyncio
     async def test_the_failure_is_spoken_in_the_session_language(self) -> None:
-        bridge = make_bridge()
-        bridge._voice_config = FakeVoiceConfig(stt_language="zh-CN")  # type: ignore[assignment]
+        bridge = make_bridge(stt_language="zh-CN")
 
         turn = await _run_slow_turn(bridge, None)
 
@@ -211,9 +231,31 @@ class TestTurnThatHandsNothingOver:
             await bridge.handle_stt_final("quick one")
 
         handler.spawn_background.assert_not_awaited()
-        sent = [json.loads(call.args[0])["type"] for call in bridge._ws.send_text.await_args_list]  # type: ignore[attr-defined]
+        sent = [frame["type"] for frame in _frames_sent(bridge)]
         assert sent == ["agent_thinking", "stt_final", "agent_done"]
         assert bridge._transcript[-1].text == "All done."
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("no_chat", [None, ""])
+    async def test_a_session_bound_to_no_chat_runs_a_long_turn_to_its_end(self, no_chat: str | None) -> None:
+        """A task tells the user through a chat; with none the turn stays here, uncancelled, and ends with its own answer."""
+        bridge = make_bridge()
+        bridge._chat_id = no_chat
+        handler = _handler()
+        cancelled_when_it_ended: list[bool] = []
+
+        async def outlives_the_supervisor(params: object, cancel_token: CancellationToken, turn_id: str) -> tuple[str, bool]:
+            await asyncio.sleep(0.15)
+            cancelled_when_it_ended.append(cancel_token.is_cancelled)
+            return "Finished here.", False
+
+        turn = await _run_slow_turn(bridge, handler, agent_stream=outlives_the_supervisor)
+
+        handler.spawn_background.assert_not_awaited()
+        assert cancelled_when_it_ended == [False]
+        assert _HANDOFF_HINT_EN not in turn.spoken
+        assert "agent_error" not in turn.frame_types
+        assert bridge._transcript[-1].text == "Finished here."
 
     @pytest.mark.asyncio
     async def test_a_cancelled_turn_takes_its_agent_task_down_without_a_handoff(self) -> None:

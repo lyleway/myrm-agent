@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 from unittest.mock import AsyncMock
 
 from app.api.voice.agent_bridge import VoiceAgentBridge
+from app.channels.types import VoiceConfig
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,13 +24,13 @@ class FakeVoiceConfig:
     tts_voice: str = "en-US-GuyNeural"
 
 
-def make_bridge(ws: AsyncMock | None = None) -> VoiceAgentBridge:
+def make_bridge(ws: AsyncMock | None = None, *, stt_language: str | None = "en") -> VoiceAgentBridge:
     mock_ws = ws or AsyncMock()
     mock_ws.send_text = AsyncMock()
     mock_ws.send_bytes = AsyncMock()
     return VoiceAgentBridge(
         _ws=mock_ws,
-        _voice_config=FakeVoiceConfig(),  # type: ignore[arg-type]
+        _voice_config=cast(VoiceConfig, FakeVoiceConfig(stt_language=stt_language)),
         _agent_id="test-agent",
         _chat_id="test-chat",
     )
