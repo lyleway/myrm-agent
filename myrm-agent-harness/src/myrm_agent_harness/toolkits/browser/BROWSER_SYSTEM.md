@@ -863,7 +863,7 @@ BrowserError (root)
 - **非 Stop 的取消同样自愈**：执行器的工具超时（`asyncio.timeout`）、IM 通道卡死任务看门狗（令牌与任务同时取消）、关停会在不翻转令牌的情况下取消工具；边界对这类 `CancelledError` 同样先 `recover_active_tab()` 再继续抛出，否则卡死页面留在会话里，下一次运行立刻在同一个页面上再卡一次。二次取消落在自愈过程中时取消仍照常传播，自愈自身的 10 s 预算耗尽也不会吞掉取消。
 - **重置提示**：恢复后的标签页是空白页，读类工具对它返回的是「空文档」这种看似成功的结果。`recover_active_tab` 因此记下一条一次性提示（`take_tab_reset_notice`，取出即清除）；`navigate` 在自己的错误里说明后取走它，其余情况由下一次工具的文本结果前置带出，只告诉模型一次；一次成功的 `navigate` 让页面重新有内容，提示随之作废。结构化结果与错误不消耗提示。
 - **有界清理**：页面关闭与 CDP `detach` 统一走 `utils/page_health.py` 的 `close_page_bounded`（2 s）/ `detach_cdp_bounded`（1 s）；SSRF 守卫路径的 `unroute` 同为 2 s 上限，避免卡死页面在清理阶段继续挂住工具。
-- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图约 150 s 后才答复，调用自带的 `timeout` 不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退、目标核对）10 s。密码输入框默认遮罩，只给操作页面的人看的图（接管、录制）不遮。
+- **页面截图有时限、同页单飞**：所有页面截图经 `utils/page_screenshot.py::capture_page_screenshot` 这唯一出口（`tests/architecture/test_browser_screenshot_single_exit.py` 钉住）。跨站 iframe 卡在死循环的页面，对截图约 150 s 后才答复，调用自带的 `timeout` 不生效，取消调用也要等到那个答复，所以出口从不取消调用：调用方等满预算就放弃（`ScreenshotUnavailableError`；它不是 `PageUnresponsiveError`，`navigate()` 不会为一张拍不了的图关掉仍可读文本的标签页），调用本身留在驱动里。同一页面上后来的请求，在前一次调用健康时按自己的剩余预算等它，前一次已被判为卡死（发起者等满预算或被取消）时立即失败，不排到它后面。预算两档：随动作附带的图（观察窗、核验的前后图、动作录制）3 s，被请求的图（`browser_extract`、接管、视觉回退）10 s。密码输入框默认遮罩，只给操作页面的人看的图（接管、录制）不遮。
 
 ---
 

@@ -147,6 +147,7 @@ class TestCapture:
         refs = data["refs"]
         assert isinstance(refs, dict)
         assert set(refs) == {"e1"}
+        assert session.snapshot.await_args is not None
         assert session.snapshot.await_args.kwargs["publish_inspector_view"] is False
 
     async def test_the_picture_is_asked_for_with_the_budget_of_an_image_that_rides_along(self) -> None:

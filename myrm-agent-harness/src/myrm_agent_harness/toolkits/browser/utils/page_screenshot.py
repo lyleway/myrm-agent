@@ -15,8 +15,9 @@
 Single exit to ``Page.screenshot`` (``tests/architecture/test_browser_screenshot_single_exit.py`` pins it). A page
 with a cross-site iframe stuck in a script loop answers a screenshot only after about 150 s, whatever the call's
 ``timeout`` says, and cancelling the call waits for that same answer. The call is therefore never cancelled: the
-caller stops waiting after its budget while the call runs on, and any later request on that page fails at once until
-the call is answered, instead of queueing behind it and stalling again.
+caller stops waiting after its budget while the call runs on. A later request on that page waits for the call within
+its own budget while the call's caller still waits, and fails at once when that caller has given up (budget spent or
+cancelled), instead of queueing behind a stalled call and stalling again.
 """
 
 from __future__ import annotations
@@ -37,10 +38,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# An image that rides along with an action (live view, verification baseline and result): the action's own result
-# is worth more than the picture, so the picture is the first thing given up.
+# An image that rides along with an action (live view, verification baseline and result, action recording): the
+# action's own result is worth more than the picture, so the picture is the first thing given up.
 ATTACHED_BUDGET_S = 3.0
-# An image somebody asked for (extract, takeover, vision fallback, goal check): worth waiting longer for.
+# An image somebody asked for (extract, takeover, vision fallback): worth waiting longer for.
 REQUESTED_BUDGET_S = 10.0
 
 _UNANSWERED_HINT = "A frame on the page may be stuck. Read the page as text instead, or open another page."
@@ -78,7 +79,7 @@ async def capture_page_screenshot(
         page: The page to capture.
         budget_s: Seconds the caller may be kept waiting, a request that waits for an earlier one on the page included.
         image_type: Image format.
-        quality: JPEG quality (ignored for PNG).
+        quality: JPEG quality. Only with ``image_type="jpeg"``: the driver rejects it for PNG.
         mask_passwords: Paint over password fields. ``False`` only for an image shown solely to the person operating
             the page.
 
