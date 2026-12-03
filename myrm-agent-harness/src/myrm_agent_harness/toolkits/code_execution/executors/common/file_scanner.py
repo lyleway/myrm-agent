@@ -3,7 +3,7 @@
 Scans files created during code execution for artifact collection.
 
 [INPUT]
-- (none)
+- executor_utils::should_ignore_artifact, should_filter_skill_resource (POS: Common utility functions for code executors)
 
 [OUTPUT]
 - GeneratedFilesScanner: Abstract base class for generated file scanning.

@@ -7,7 +7,8 @@ Provides artifact filtering, output truncation, and error extraction.
 - utils.text_utils::smart_truncate (POS: Head+tail truncation)
 
 [OUTPUT]
-- should_ignore_artifact: Check if a file should be ignored during artifact collection.
+- should_ignore_artifact: Check if a file name is one of the sandbox's own files, which artifact collection skips: a pattern names
+  a whole file, or a suffix when it starts with ``*``; a user file that only contains such a name is kept.
 - should_filter_skill_resource: Check if a file is a skill resource that should be filtered from artifacts.
 - truncate_output: Truncate oversized output, preserving head and tail; a private key the cut goes through is closed in the head.
 - extract_short_error: Extract key error information from a traceback.
