@@ -9,14 +9,16 @@
 - started_tags(): the tags the shared log records as started, finished or not, in the order they started
 - step_script(): the program each step runs; it appends its start and its end to the shared log, and holds the steps named in ``pauses`` for as long as asked
 - tool_round_ends_ns() / ran_in_one_message(): from the chat's usage ledger, whether two of the steps came from one model message
+- peak_concurrent_model_calls(): from the same ledger, the most model calls in flight at once
 - bash_tags_in(): the step tags among the bash steps a chat stored
 - step_keys_in(): the tool key of every step a chat stored, in the order they are listed
 - BATCH_SYSTEM_PROMPT / batch_prompt() / WAITING_FILES / BATCH_SHELL_TAG / WRITE_STEP_KEY: the batch a Stop is pressed on (one shell step, then a write of each waiting file) and the words that ask for it
 - stored_stop_reason(): the reason the chat stored as the end of its latest assistant turn
 
 [POS]
-Shared by tests/e2e/test_parallel_tool_order_live_chrome_e2e.py, tests/e2e/test_stop_exclusive_batch_chrome_e2e.py and
-tests/api/agent/test_stop_exclusive_batch_live_e2e.py; the pure parsing is covered by tests/support/test_tool_order_probe.py.
+Shared by tests/e2e/test_parallel_tool_order_live_chrome_e2e.py, tests/e2e/test_stop_exclusive_batch_chrome_e2e.py,
+tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py and tests/api/agent/test_stop_exclusive_batch_live_e2e.py; the pure
+parsing is covered by tests/support/test_tool_order_probe.py.
 """
 
 from __future__ import annotations
@@ -111,19 +113,44 @@ def started_tags(log: Path) -> list[str]:
     return [tag for tag, phase, _ in _log_rows(log) if phase == "start"]
 
 
-def tool_round_ends_ns(ledger: Path) -> list[int]:
-    """When each model call that ended by asking for tools finished, from the chat's usage ledger."""
+def _ledger_rows(ledger: Path) -> Iterator[dict[str, object]]:
+    """The rows of the chat's usage ledger, one per model call; a row still being appended is skipped."""
     if not ledger.exists():
-        return []
-    ends: list[int] = []
+        return
     for line in ledger.read_text(encoding="utf-8").splitlines():
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
-            continue  # a row still being appended
-        if row.get("finish_reason") in _TOOL_ROUND_FINISH_REASONS:
-            ends.append(int(datetime.fromisoformat(row["ts"]).timestamp() * 1_000_000_000))
-    return ends
+            continue
+        if isinstance(row, dict):
+            yield row
+
+
+def tool_round_ends_ns(ledger: Path) -> list[int]:
+    """When each model call that ended by asking for tools finished, from the chat's usage ledger."""
+    return [
+        int(datetime.fromisoformat(str(row["ts"])).timestamp() * 1_000_000_000)
+        for row in _ledger_rows(ledger)
+        if row.get("finish_reason") in _TOOL_ROUND_FINISH_REASONS
+    ]
+
+
+def peak_concurrent_model_calls(ledger: Path) -> int:
+    """The most model calls the usage ledger shows in flight at once; a call runs from its row's time back by its latency."""
+    edges: list[tuple[float, int]] = []
+    for row in _ledger_rows(ledger):
+        latency_ms = row.get("latency_ms")
+        if not isinstance(latency_ms, int | float) or latency_ms <= 0:
+            continue  # a call with no duration is never in flight beside another
+        ended = datetime.fromisoformat(str(row["ts"])).timestamp()
+        edges.append((ended - latency_ms / 1000.0, 1))
+        edges.append((ended, -1))
+    in_flight = peak = 0
+    # A call that ends as another starts has left before the other arrives: at one instant the end sorts first.
+    for _, change in sorted(edges):
+        in_flight += change
+        peak = max(peak, in_flight)
+    return peak
 
 
 def ran_in_one_message(steps: list[Step], round_ends_ns: list[int]) -> bool:

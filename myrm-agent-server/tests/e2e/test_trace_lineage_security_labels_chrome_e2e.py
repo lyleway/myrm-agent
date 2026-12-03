@@ -1,4 +1,4 @@
-"""Chrome E2E: Tool-Call Instruction Lineage + 步骤级安全标签传播 (roadmap item#2).
+"""Chrome E2E: Tool-Call Instruction Lineage + 步骤级安全标签传播.
 
 Prerequisites:
   ./myrm-dev ready --chrome

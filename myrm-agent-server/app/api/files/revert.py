@@ -10,6 +10,7 @@ from myrm_agent_harness.agent.meta_tools.file_ops.observers.snapshot_observer im
 from myrm_agent_harness.agent.meta_tools.file_ops.revert_service import (
     FileChange,
     RevertService,
+    baseline_snapshots,
     resolve_snapshot_path,
 )
 from pydantic import BaseModel, Field
@@ -131,18 +132,12 @@ async def get_message_changes(session_id: str, message_id: str) -> list[FileChan
 async def get_message_diff(session_id: str, message_id: str) -> list[FileDiffItem]:
     """Get diff content for all file changes in a message (for Review UI).
 
-    Returns original content (from snapshot) and current content (from disk)
-    for each modified file.
+    One item per file the message changed: the file as it stood before the message first changed it (from the
+    snapshot) against the file as it is now (from disk), which is what an undo of the message restores.
     """
     await _hydrate_session(session_id)
-    store = SnapshotStore.get()
-    snapshots = store.get_message_snapshots(session_id, message_id)
-
-    diffs: list[FileDiffItem] = []
-    for snap in snapshots:
-        diffs.append(_build_diff_item(snap.path, snap.operation.value, snap.original_content))
-
-    return diffs
+    snapshots = SnapshotStore.get().get_message_snapshots(session_id, message_id)
+    return [_build_diff_item(snap.path, snap.operation.value, snap.original_content) for snap in baseline_snapshots(snapshots)]
 
 
 def _read_current_safe(file_path: Path) -> tuple[str | None, bool]:
@@ -192,16 +187,15 @@ def _build_diff_item(path: str, operation: str, original: str | None) -> FileDif
 
 @router.get("/diff/{session_id}")
 async def get_session_diff(session_id: str) -> dict[str, list[FileDiffItem]]:
-    """Get diff content for all file changes in a session, grouped by message_id."""
+    """Get diff content for all file changes in a session, grouped by message_id (one item per file within a message)."""
     await _hydrate_session(session_id)
-    store = SnapshotStore.get()
-    session_snaps = store.get_session_snapshots(session_id)
-
-    result: dict[str, list[FileDiffItem]] = {}
-    for msg_id, snapshots in session_snaps.items():
-        result[msg_id] = [_build_diff_item(snap.path, snap.operation.value, snap.original_content) for snap in snapshots]
-
-    return result
+    session_snaps = SnapshotStore.get().get_session_snapshots(session_id)
+    return {
+        msg_id: [
+            _build_diff_item(snap.path, snap.operation.value, snap.original_content) for snap in baseline_snapshots(snapshots)
+        ]
+        for msg_id, snapshots in session_snaps.items()
+    }
 
 
 @router.post("/message")

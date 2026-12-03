@@ -16,6 +16,7 @@ from tests.support.tool_order_probe import (
     Step,
     bash_tags_in,
     batch_prompt,
+    peak_concurrent_model_calls,
     ran_in_one_message,
     read_steps,
     started_tags,
@@ -103,6 +104,41 @@ def test_only_model_calls_that_ended_by_asking_for_tools_are_rounds(tmp_path: Pa
 
 def test_a_missing_ledger_has_no_rounds(tmp_path: Path) -> None:
     assert tool_round_ends_ns(tmp_path / "usage_ledger.jsonl") == []
+
+
+def _timed_row(ended_s: int, latency_s: float | None) -> str:
+    row: dict[str, object] = {"ts": datetime.fromtimestamp(ended_s, tz=UTC).isoformat(), "finish_reason": "stop"}
+    if latency_s is not None:
+        row["latency_ms"] = latency_s * 1000
+    return json.dumps(row)
+
+
+def _peak(tmp_path: Path, *rows: str) -> int:
+    ledger = tmp_path / "usage_ledger.jsonl"
+    ledger.write_text("\n".join(rows), encoding="utf-8")
+    return peak_concurrent_model_calls(ledger)
+
+
+def test_calls_that_ran_over_each_other_count_as_in_flight_together(tmp_path: Path) -> None:
+    # Three calls of ten seconds each, all ending at the same second, were all running during the seconds before it.
+    assert _peak(tmp_path, *(_timed_row(110, 10) for _ in range(3))) == 3
+
+
+def test_a_call_that_began_as_another_ended_does_not_overlap_it(tmp_path: Path) -> None:
+    assert _peak(tmp_path, _timed_row(110, 10), _timed_row(120, 10)) == 1
+
+
+def test_calls_that_queued_behind_a_cap_never_exceed_it(tmp_path: Path) -> None:
+    # Two slots, four calls of ten seconds: the second pair starts when the first pair ends.
+    assert _peak(tmp_path, _timed_row(110, 10), _timed_row(110, 10), _timed_row(120, 10), _timed_row(120, 10)) == 2
+
+
+def test_a_row_without_a_duration_and_a_half_written_row_are_not_calls_in_flight(tmp_path: Path) -> None:
+    assert _peak(tmp_path, _timed_row(110, None), _timed_row(110, 0), _timed_row(110, 10), '{"ts": "2026-11-13T07:2') == 1
+
+
+def test_a_missing_ledger_has_no_calls_in_flight(tmp_path: Path) -> None:
+    assert peak_concurrent_model_calls(tmp_path / "usage_ledger.jsonl") == 0
 
 
 def test_steps_started_after_one_model_message_came_from_it() -> None:

@@ -7,6 +7,7 @@
 - agent.streaming.types::AgentEventType (POS: Streaming module core type definitions.)
 - core.security.model_directed_notes::user_facing_text (POS: where a failed tool result stops being written for a person and starts being written for the model)
 - toolkits.code_execution.executors.models::scrub_sensitive_info (POS: host paths and credential tokens masked out of text a person reads)
+- utils.errors::ToolErrorCategory (POS: the category a step shows and the fault side is attributed from)
 
 [OUTPUT]
 - tool_error_events(): the error step event of a failed ToolMessage, then an engine-limit event when the failure is a run limit
@@ -15,7 +16,8 @@
 Error half of the ToolMessage → business event conversion. The error step and the engine-limit event show the same
 scrubbed text, the part of the result written for a person, and the limit comes from the field the replan loop writes
 on its result (for LangChain's tool-call limit, which has none, from the sentence the result opens with), so a tool's
-own error text that quotes either sentence reports no limit.
+own error text that quotes either sentence reports no limit. A call the tool-call limit refused carries no category of
+its own, so its step gets ``tool_call_limit`` and no fault side: the run's budget was spent, no tool broke.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from myrm_agent_harness.agent.streaming.step_builder import get_step_key
 from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.core.security.model_directed_notes import user_facing_text
 from myrm_agent_harness.toolkits.code_execution.executors.models import scrub_sensitive_info
+from myrm_agent_harness.utils.errors import ToolErrorCategory
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
 logger = get_agent_logger(__name__)
@@ -67,11 +70,16 @@ def tool_error_events(msg: ToolMessage, tool_name: str, message_id: str) -> Iter
     # error_category (ToolErrorCategory). Guard/guardrail categories (PII,
     # estop, budget guards) are triggered by user content or config →
     # OWNER; execution categories are the built-in tool itself →
-    # HARNESS_TOOL. Fall back to HARNESS_TOOL when no category is attached.
+    # HARNESS_TOOL. Fall back to HARNESS_TOOL when no category is attached, except for the call LangChain's cap
+    # refused: the run's own budget was spent before the call ran, so no tool is at fault.
+    limit_type = _engine_limit_type(msg, content)
     if error_category := msg.additional_kwargs.get("error_category"):
         category_value = _error_category_value(error_category)
         event["error_category"] = category_value
         event["fault_side"] = classify_tool_fault_side(category_value).value
+    elif limit_type == _TOOL_CALL_LIMIT_TYPE:
+        event["error_category"] = ToolErrorCategory.TOOL_CALL_LIMIT.value
+        event["fault_side"] = classify_tool_fault_side(ToolErrorCategory.TOOL_CALL_LIMIT.value).value
     else:
         event["fault_side"] = FaultSide.HARNESS_TOOL.value
 
@@ -80,7 +88,7 @@ def tool_error_events(msg: ToolMessage, tool_name: str, message_id: str) -> Iter
 
     yield event
 
-    if limit_type := _engine_limit_type(msg, content):
+    if limit_type:
         yield {
             "type": AgentEventType.ENGINE_LIMIT_REACHED.value,
             "data": {

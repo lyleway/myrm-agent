@@ -48,6 +48,7 @@ from tests.support.chrome_mcp_e2e import (  # noqa: E402
 from tests.support.chrome_skill_hooks_composer import describe_page, drive_chat_turn  # noqa: E402
 from tests.support.chrome_skill_hooks_live_e2e import new_agent_chat, setup_auto_approving_agent  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
+from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
 from tests.support.marked_command_lines import processes_with_marker  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     BATCH_SHELL_TAG,
@@ -69,9 +70,7 @@ _STOP_DELAY_SECONDS = 1.0
 _STORED_TURN_TIMEOUT_SECONDS = 60.0
 _SETTLE_SECONDS = 6.0
 _MAX_ATTEMPTS = 3
-# The longest an attempt can take: the shell step never starts, Stop is offered late, the page and the stored turn are slow to settle.
-_ATTEMPT_SECONDS = _SHELL_STEP_WAIT_SECONDS + 70.0 + 60.0 + _STORED_TURN_TIMEOUT_SECONDS + _SETTLE_SECONDS
-# Another attempt only starts when a whole attempt still fits in the test's own timeout.
+# Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 
 # The agent reaches the page after it opens the chat: a message sent earlier runs on the defaults.
@@ -97,6 +96,9 @@ class StoppedBatch:
     alive: list[int]
     stop_reason: str | None
     page_reaction: dict[str, object]
+    stored_keys: list[str]
+    # From sending the message to the end of the read: the page's own opening is not in it.
+    turn_seconds: float
 
     @property
     def conclusive(self) -> bool:
@@ -148,6 +150,7 @@ def _stop_one_batch(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, at
         assert bound.get("ready") is True, bound
 
     def stop_the_batch(client: ChromeMcpClient, page: McpPage) -> None:
+        turn_started = time.monotonic()
         shell_started = _wait_until(lambda: BATCH_SHELL_TAG in started_tags(log), _SHELL_STEP_WAIT_SECONDS)
         if shell_started:
             time.sleep(_STOP_DELAY_SECONDS)
@@ -177,6 +180,8 @@ def _stop_one_batch(tmp_path: Path, ledger: E2EResourceLedger, agent_id: str, at
                 alive=processes_with_marker(str(script)),
                 stop_reason=stop_reason,
                 page_reaction=reaction,
+                stored_keys=stored_keys,
+                turn_seconds=time.monotonic() - turn_started,
             )
         )
 
@@ -217,12 +222,12 @@ def test_stop_pressed_while_a_shell_step_runs_changes_no_file_that_waited_behind
             conclusive = batch
             break
         inconclusive.append(batch)
-        if time.monotonic() - test_started + _ATTEMPT_SECONDS > _TEST_BUDGET_SECONDS:
+        if not another_attempt_fits(time.monotonic() - test_started, batch.turn_seconds, budget_seconds=_TEST_BUDGET_SECONDS):
             break
 
     assert conclusive is not None, (
         "no attempt had the shell step running with a file write waiting behind it when Stop was pressed: "
-        f"{[(b.shell_started, b.announced_writes, b.written_at_stop) for b in inconclusive]}"
+        f"{[(b.shell_started, b.announced_writes, b.written_at_stop, b.stored_keys) for b in inconclusive]}"
     )
     assert conclusive.written_after == [], f"files written after Stop: {conclusive.written_after}; {conclusive}"
     assert conclusive.alive == [], f"processes of the turn still alive after it ended: {conclusive.alive}; {conclusive}"

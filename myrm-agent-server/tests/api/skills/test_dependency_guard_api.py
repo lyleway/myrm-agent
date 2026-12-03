@@ -1,6 +1,6 @@
 """API tests for skill dependency impact surfacing and management guards.
 
-Covers the three server-side dependency integrations of the roadmap item:
+Covers the three server-side dependency integrations of skill dependency management:
 - growth/pending review payloads expose ``impacted_dependents``
 - disable is blocked with DEPENDENTS_EXIST unless ``force`` is set
 - force bypass proceeds with the underlying disable flow

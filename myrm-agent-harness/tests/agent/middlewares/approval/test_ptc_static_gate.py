@@ -15,7 +15,7 @@ and the skills the agent carries.
 - Tests of the route gate, the path verdict of the script's calls, and the payment that waits for a person.
 
 [POS]
-Guards the static half of PTC repair roadmap items R9 (route-aware path gate) and T1b (the script as the unit of approval).
+Guards the static half of the route-aware path gate and of the script as the unit of approval.
 """
 
 from __future__ import annotations

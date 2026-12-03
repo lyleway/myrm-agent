@@ -8,13 +8,13 @@
 [OUTPUT]
 - setup_skill_chat(): providers + agent owning the adopted hook skill (its declared shell permission granted) + empty chat
 - setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
-- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist or the only capability set it holds) whose tool calls need no approval; an empty chat for it (as many as a test needs)
+- setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist or the only capability set it holds) whose tool calls need no approval; an empty chat for it (as many as a test needs), which can carry the chat's own subagent types
 - SkillChat: one probe (agent, chat, the folder hooks write into)
 - audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on
 
 [POS]
-Shared by tests/e2e/test_skill_hooks_live_chrome_e2e.py and tests/e2e/test_stop_exclusive_batch_chrome_e2e.py; the browser side lives in chrome_skill_hooks_composer and
+Shared by tests/e2e/test_skill_hooks_live_chrome_e2e.py, tests/e2e/test_stop_exclusive_batch_chrome_e2e.py and tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py; the browser side lives in chrome_skill_hooks_composer and
 what a turn left behind is read by chrome_skill_hooks_observe.
 """
 
@@ -24,7 +24,7 @@ import json
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -161,18 +161,17 @@ def _create_agent(
     return agent_id
 
 
-def _create_chat(api_url: str, chat_id: str, agent_id: str) -> None:
-    created = http_json(
-        "POST",
-        f"{api_url}/api/v1/chats/",
-        body={
-            "chat_id": chat_id,
-            "title": "Skill hooks live E2E",
-            "agent_id": agent_id,
-            "action_mode": "agent",
-            "messages": [],
-        },
-    )
+def _create_chat(api_url: str, chat_id: str, agent_id: str, *, ephemeral_subagents: Mapping[str, object] | None = None) -> None:
+    body: dict[str, object] = {
+        "chat_id": chat_id,
+        "title": "Skill hooks live E2E",
+        "agent_id": agent_id,
+        "action_mode": "agent",
+        "messages": [],
+    }
+    if ephemeral_subagents:
+        body["ephemeral_subagents"] = dict(ephemeral_subagents)
+    created = http_json("POST", f"{api_url}/api/v1/chats/", body=body)
     assert isinstance(created, dict) and created.get("success") is True, created
 
 
@@ -328,11 +327,22 @@ def setup_auto_approving_agent(
     return agent_id
 
 
-def new_agent_chat(tmp_path: Path, ledger: E2EResourceLedger, prefix: str, agent_id: str) -> SkillChat:
-    """An empty chat for ``agent_id``; the probe's ``skill_name`` is empty, so turns on it are sent with ``invoke_skill=False``."""
+def new_agent_chat(
+    tmp_path: Path,
+    ledger: E2EResourceLedger,
+    prefix: str,
+    agent_id: str,
+    *,
+    ephemeral_subagents: Mapping[str, object] | None = None,
+) -> SkillChat:
+    """An empty chat for ``agent_id``; the probe's ``skill_name`` is empty, so turns on it are sent with ``invoke_skill=False``.
+
+    ``ephemeral_subagents`` are the subagent types the chat holds besides the built-in ones, keyed by type id, in the shape the
+    page's agent panel stores them.
+    """
     api_url = get_e2e_api_url()
     chat_id = f"{prefix}{uuid.uuid4().hex[:8]}"
-    _create_chat(api_url, chat_id, agent_id)
+    _create_chat(api_url, chat_id, agent_id, ephemeral_subagents=ephemeral_subagents)
     ledger.register("chat", chat_id)
     return SkillChat(
         skill_name="", agent_id=agent_id, chat_id=chat_id, out=tmp_path, log_offset=snapshot_backend_log_offset(api_url)

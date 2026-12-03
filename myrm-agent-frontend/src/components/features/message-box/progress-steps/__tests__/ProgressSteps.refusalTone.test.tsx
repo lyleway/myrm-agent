@@ -30,7 +30,7 @@ const refusedStep = (error_category: string): ProgressItem => ({
 const expand = () => userEvent.click(screen.getByTestId('progress-steps-toggle'));
 
 describe('ProgressSteps refusal tone', () => {
-  it.each(['user_declined', 'approval_timeout'])(
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])(
     'shows %s in the warning tone, collapsed and expanded',
     async (category) => {
       render(<ProgressSteps messageId="msg-refused" steps={[refusedStep(category)]} loading={false} />);
