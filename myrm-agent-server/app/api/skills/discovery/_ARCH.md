@@ -9,7 +9,7 @@
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | 门面 | 聚合导出 `router` 与全部 schema 名，保持外部 import 稳定 | ✅ |
-| `routes.py` | 核心 | `/discovery/*` 读路径：search（含 package_type 过滤与 MCP 声明透传）、preview、detail、updates、registry-probe；并挂载 sources / index_admin / install 子路由 |  |
+| `routes.py` | 核心 | `/discovery/*` 读路径：search（含 package_type 过滤与 MCP 声明透传）、recommended（按 `Accept-Language` 返回推荐货架，条目带许可证与安装状态）、preview、detail、updates、registry-probe；并挂载 sources / index_admin / install 子路由 |  |
 | `sources.py` | 核心 | 自定义技能来源：列表、探测添加、删除 |  |
 | `index_admin.py` | 核心 | 静态索引状态/刷新与技能池同步 |  |
 | `install.py` | 核心 | `/discovery/*` 写路径：install/update/uninstall（受沙箱能力门控）、analyze-url、install-from-url；uninstall 支持父子技能级联清理与依赖者校验，安装响应形状只在这里构造 | ✅ |

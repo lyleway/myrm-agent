@@ -1382,6 +1382,16 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `e2e/test_installed_app_live_chrome_e2e.py` | 模块 | 真实模型做出需要实时数据的应用，用户安装并允许（PRIVATE+NAMESPACE_WRITE+LIVE×1，`live_shpoib`）：用户先开启生活工作台技能并授予文件权限、建一个绑定该技能的智能体，再让它做带柏林实时天气与提醒的工作台 → 智能体选用该技能，写出带 `myrm-app` 声明、调用 `window.myrm` 的页面 → 答复卡片提供「安装为应用」，权限框列出页面声明的天气主机 → 保存后重新打开，页面自己的请求由服务端代理答复、提醒送达，两者都在活动记录里 |
 | `e2e/test_installed_app_ai_live_chrome_e2e.py` | 模块 | 已装应用向用户自己的模型提问（PRIVATE+NAMESPACE_WRITE+LIVE×2，`live_shpoib`，真实模型）：种子页改成声明 `ai` 并安装、用户放行 → 页面问一个单词的问题，宿主交给服务端，服务端按最坏情况算价、在应用账本预留、问用户配置的模型、按真实花费结算；答案由价格表决定而非测试：有价格的模型回答页面且活动记录有一条写明收取费用的 `ai ok`，价格表没有的模型在调用前以 `unavailable` 被拒、活动记录写 `error unavailable`；用户拒绝后页面得到 `permission_denied`，活动记录只有宿主写的 `denied`、没有 `ok` 和 `error` |
 | `support/installed_app_e2e.py` | 辅助 | 已装应用 E2E 共用的页内脚本与接口读取（含 `seeded_app` 种子与卸载、一阵并发调用或向模型提一个问题、开关与应用菜单的操作）：按钮与对话框用中英两种标签匹配、只驱动产品自己的控件；`page_wait_sec` 给首次访问编译路由的页面留足时间；`app_detail` / `activity_counts` / `installed_ids` 读已装应用接口 |
+| `assets/test_ui_design_checker.py` | 单元 | `ui-design` 技能检查脚本的规则引擎：5 条规则（2 条底线：键盘焦点可见、尊重减少动效；3 条收尾：套路渐变、默认字体、`transition-all`）在真实写法上各报什么、放过什么，行号、注释处理、变量解析与多文件的项目级读取；规则停止触发会放走它点名的问题，误报则教会 Agent 忽略检查 |
+| `assets/test_ui_design_cli.py` | 单元 | 检查命令从技能自己的目录启动时的对外行为（子进程）：输出格式、默认只提示、`--strict` 才以非零退出、读不到任何文件是与「有发现」不同的退出码、不进入依赖目录 |
+| `assets/test_ui_design_seeded_bundle.py` | 单元 | 种子同步写给用户的 `ui-design` 技能包：两份脚本都到位且与源文件一致，同步出来的那份命令能检查页面（命令导入同目录的 `design_rules`，少一份就在用户那里导入失败） |
+| `support/ui_design_skill_script.py` | 辅助 | `ui-design` 技能文件的位置（`SKILL_DIR`、`SKILL_DOCUMENT`、`AGENT_TEMPLATE`）与按路径一次性导入的规则引擎 `load_design_rules`，不把技能脚本目录加进整个会话的 `sys.path` |
+| `support/ui_design_eval.py` | 辅助 | `ui-design` 技能的实测套件：12 条简报（开放 / 品牌）、按产品方式展示技能的提示、从回复里取页面（被截断时重问）、确定性打分，以及把页面连同技能自带命令的报告送回去的修复轮；每项检查都是对生成源码的正则事实，所以两组对照无需评审模型 |
+| `support/test_ui_design_eval.py` | 单元 | 实测套件本身不靠模型也钉住：页面提取、确定性打分、提示内容、截断重试与修复轮 |
+| `architecture/test_prebuilt_agent_ui_design_expert.py` | 架构 | UI 设计专家模板保留它的设计流程所需：绑定设计流程技能与品牌设计系统技能且都在磁盘上，技能里的视觉验证所驱动的浏览器已启用，工具 id 是规范写法 |
+| `core/skills/marketplace/test_recommended.py` | 单元 | 推荐货架的清单规则：随包清单合法且固定到提交；未固定、不在 GitHub、路径越界、只有一种语言的条目加载即失败；推荐项给出固定提交 git 安装的契约并随 `Accept-Language`；搜索从不列出它；任何第一方技能列表与模板都不绑定推荐项 |
+| `api/skills/test_discovery_recommended.py` | 集成 | 搜索框为空时发现页拿到的货架（真实清单、无网络）：每条清单项都是带许可证的固定提交第三方 git 技能，按调用方语言描述并报告安装状态；按名字可预览与安装；开放搜索从不返回推荐项 |
+| `integration/skills/test_recommended_skills_pinned_install.py` | 集成 | 网络、`-m e2e`：清单里每一项经真实市场管线在固定提交上预览（下发的文件不含 `exclude`、安全扫描干净）、安装（`origin.json` 记下仓库、目录、提交与排除项）并核对仓库在该提交上的 LICENSE 与清单声明一致；移动固定提交前必须先在新提交上通过 |
 | `services/artifact_apps/test_store_transactions.py` | 单元 | 已装应用登记表的写入在生产 SQLite 事务策略下（WAL 文件库，别的请求在调用方读之后提交）仍然成功：`record_activity` / `set_grant` / `install_app` / `uninstall_app` 各一例，另有 24 个请求各用自己的会话同时先读后写（含授权与活动）全部落库；内存库共用一条连接，复现不了这类 `database is locked` |
 
 ---

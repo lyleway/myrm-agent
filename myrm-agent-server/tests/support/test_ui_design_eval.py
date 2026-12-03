@@ -163,7 +163,9 @@ async def test_only_pages_with_findings_are_sent_back_and_the_second_version_is_
     fixed = _ANIMATED_PAGE.replace("</style>", "@media (prefers-reduced-motion:reduce){.x{animation:none}}</style>")
     model = GenericFakeChatModel(messages=iter([AIMessage(content=f"```html\n{fixed}\n```")]))
 
-    repairs = await kit.repair(model, "You are a designer.", SKILL_DOCUMENT.read_text(encoding="utf-8"), [clean, flawed], concurrency=2)
+    repairs = await kit.repair(
+        model, "You are a designer.", SKILL_DOCUMENT.read_text(encoding="utf-8"), [clean, flawed], concurrency=2
+    )
 
     assert len(repairs) == 1
     assert repairs[0].before is flawed
@@ -178,9 +180,7 @@ def test_a_finding_counts_as_gone_only_when_the_second_version_is_a_whole_docume
     cut = _result(_OPEN, "<html>", complete=False)
     still = _result(_OPEN, _ANIMATED_PAGE)
 
-    summary = kit.summarize_repairs(
-        [kit.Repair(first, "r", fixed), kit.Repair(first, "r", cut), kit.Repair(first, "r", still)]
-    )
+    summary = kit.summarize_repairs([kit.Repair(first, "r", fixed), kit.Repair(first, "r", cut), kit.Repair(first, "r", still)])
 
     assert summary["reduced-motion"] == (1, 3)
     assert summary["focus-visible"] == (2, 3)

@@ -31,6 +31,7 @@ _DATA_READERS = {
     "app/core/eval/locomo.py": "app/core/eval/fixtures",
     "app/core/integrations/catalog/registry.py": "app/core/integrations/catalog/data",
     "app/core/integrations/search_catalog/registry.py": "app/core/integrations/search_catalog/manifest.json",
+    "app/core/skills/marketplace/recommended.py": "assets/recommended_skills.yaml",
     "app/core/skills/prebuilt_sync.py": "assets/prebuilt_skills",
     "app/services/agent/template_utils.py": "assets/prebuilt_agents",
     "app/services/kanban/pipeline/spec_io.py": "assets/prebuilt_skills",
