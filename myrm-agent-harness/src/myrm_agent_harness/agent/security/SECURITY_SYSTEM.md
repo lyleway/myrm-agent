@@ -869,7 +869,6 @@ class AllowlistEntry:
 elif decision_type == "edit":
     edited_args = decision.get("args")
     if edited_args is not None:
-        # normalized_edited_args = restore_untouched_args(original_args, edited_args)：未改的键取回调用的原值
         # shell 类工具编辑后的命令文本有变化且风险不是 SAFE：不执行，
         # 记 USER_EDIT_REJECTED，并以策略拒绝答复该调用（必须重新审批）
         edit_block_reason = edited_shell_edit_block_reason(
