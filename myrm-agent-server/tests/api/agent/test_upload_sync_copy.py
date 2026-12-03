@@ -1,7 +1,8 @@
-"""Tests for how upload_sync places a copy in the workspace.
+"""Tests for how upload_sync places a copy in the workspace and what it reports when a file gets none.
 
 The copy is written off the event loop, a file the workspace already holds with the same bytes keeps its path, and a
-name that another file holds is never overwritten.
+name that another file holds is never overwritten. A file that had to be copied and was not is named to the caller with
+the reason, and a file that needed no copy never is.
 """
 
 from __future__ import annotations
@@ -23,12 +24,12 @@ from app.services.agent.params.enrichment.upload_sync import (
 )
 
 
-def _stored(file_id: str, filename: str, content: bytes) -> tuple[File, bytes]:
+def _stored(file_id: str, filename: str, content: bytes, content_type: str = "text/csv") -> tuple[File, bytes]:
     meta = File(
         id=file_id,
         purpose=FilePurpose.UPLOAD,
         filename=filename,
-        content_type="text/csv",
+        content_type=content_type,
         size=len(content),
         storage_path=f"uploads/{file_id}/{filename}",
     )
@@ -119,6 +120,133 @@ async def test_the_copy_is_written_off_the_event_loop(tmp_path: Path, monkeypatc
 
     assert writers
     assert writers[0] != threading.get_ident()
+
+
+@pytest.mark.asyncio
+class TestNotCopiedReport:
+    """What the caller learns about a file that had to be copied and was not."""
+
+    async def test_a_file_the_byte_budget_has_no_room_for_is_named_with_that_reason(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        monkeypatch.setattr(upload_sync, "_MAX_SYNC_TOTAL_BYTES", 100)
+        service = _service(_stored("file_a", "a.csv", b"a" * 60), _stored("file_b", "b.csv", b"b" * 60))
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(
+                ["file_a", "file_b"], str(tmp_path), always_sync_ids={"file_a", "file_b"}, not_copied=not_copied
+            )
+
+        assert synced == [("a.csv", "_uploaded/a.csv")]
+        assert not_copied == [("b.csv", "over_sync_budget")]
+
+    async def test_a_file_whose_content_cannot_be_read_is_named_as_a_failed_copy(self, tmp_path: Path):
+        service = _service(_stored("file_a", "a.csv", b"a"))
+        service.get_file_content_by_path = AsyncMock(return_value=None)
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(
+                ["file_a"], str(tmp_path), always_sync_ids={"file_a"}, not_copied=not_copied
+            )
+
+        assert synced == []
+        assert not_copied == [("a.csv", "copy_failed")]
+
+    async def test_a_file_that_cannot_be_written_is_named_and_costs_no_other_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        real_store_copy = upload_sync._store_copy
+
+        def refuse_the_first(uploaded_dir: str, safe_name: str, content: bytes) -> tuple[str, bool]:
+            if safe_name == "a.csv":
+                raise OSError("disk full")
+            return real_store_copy(uploaded_dir, safe_name, content)
+
+        monkeypatch.setattr(upload_sync, "_store_copy", refuse_the_first)
+        service = _service(_stored("file_a", "a.csv", b"a"), _stored("file_b", "b.csv", b"b"))
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(
+                ["file_a", "file_b"], str(tmp_path), always_sync_ids={"file_a", "file_b"}, not_copied=not_copied
+            )
+
+        assert synced == [("b.csv", "_uploaded/b.csv")]
+        assert not_copied == [("a.csv", "copy_failed")]
+
+    async def test_an_image_whose_copy_failed_is_named_although_nothing_named_it_for_a_copy(self, tmp_path: Path):
+        service = _service(_stored("file_i", "photo.png", b"png", content_type="image/png"))
+        service.get_file_content_by_path = AsyncMock(return_value=None)
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            await sync_uploaded_files_to_workspace(["file_i"], str(tmp_path), not_copied=not_copied)
+
+        assert not_copied == [("photo.png", "copy_failed")]
+
+    async def test_a_file_that_needs_no_copy_is_never_named(self, tmp_path: Path):
+        service = _service(_stored("file_s", "small.csv", b"small"))
+        service.get_file_content_by_path = AsyncMock(return_value=None)
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(["file_s"], str(tmp_path), not_copied=not_copied)
+
+        assert synced == []
+        assert not_copied == []
+        service.get_file_content_by_path.assert_not_called()
+
+    async def test_a_named_file_the_storage_no_longer_has_is_reported_by_its_id(self, tmp_path: Path):
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", _service()):
+            synced = await sync_uploaded_files_to_workspace(
+                ["file_gone"], str(tmp_path), always_sync_ids={"file_gone"}, not_copied=not_copied
+            )
+
+        assert synced == []
+        assert not_copied == [("file_gone", "not_found")]
+
+    async def test_a_named_file_the_storage_cannot_describe_is_reported_by_its_id_as_a_failed_copy(self, tmp_path: Path):
+        service = _service()
+        service.get_file = AsyncMock(side_effect=OSError("storage down"))
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(
+                ["file_gone"], str(tmp_path), always_sync_ids={"file_gone"}, not_copied=not_copied
+            )
+
+        assert synced == []
+        assert not_copied == [("file_gone", "copy_failed")]
+
+    @pytest.mark.parametrize("failure", [None, OSError("storage down")])
+    async def test_an_attachment_the_storage_cannot_describe_is_not_reported(self, tmp_path: Path, failure: OSError | None):
+        service = _service()
+        if failure is not None:
+            service.get_file = AsyncMock(side_effect=failure)
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(["file_gone"], str(tmp_path), not_copied=not_copied)
+
+        assert synced == []
+        assert not_copied == []
+
+    async def test_ids_past_the_file_limit_are_counted_and_not_looked_up(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(upload_sync, "_MAX_SYNC_FILES", 2)
+        stored = [_stored(f"file_{index}", f"f{index}.csv", b"x") for index in range(5)]
+        service = _service(*stored)
+        ids = [meta.id for meta, _ in stored]
+        not_copied: list[tuple[str, str]] = []
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(ids, str(tmp_path), always_sync_ids=set(ids), not_copied=not_copied)
+
+        assert [name for name, _ in synced] == ["f0.csv", "f1.csv"]
+        assert not_copied == [("3 more files", "over_file_limit")]
+        assert service.get_file.await_count == 2
+
+    async def test_the_report_is_optional(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        monkeypatch.setattr(upload_sync, "_MAX_SYNC_TOTAL_BYTES", 1)
+        service = _service(_stored("file_a", "a.csv", b"aa"))
+        with patch("app.core.storage.files_service", service):
+            synced = await sync_uploaded_files_to_workspace(["file_a"], str(tmp_path), always_sync_ids={"file_a"})
+
+        assert synced == []
 
 
 class TestStoreCopy:

@@ -9,10 +9,13 @@
 - test_a_file_over_the_per_file_limit_is_read_from_the_workspace: 165 KB of text the block cannot carry; the model finds the codeword
 - test_a_file_the_total_budget_has_no_room_for_is_read_from_the_workspace: the sixth of six 95 KiB files; the model finds its codeword
 - test_a_file_that_fits_is_answered_from_the_message_alone: no tool call and no workspace listing for a file that is inline
+- test_a_file_the_copy_could_not_be_made_for_is_reported_as_unreadable: the copy budget has no room for the 165 KB file; the model is
+  told the file has no workspace path and says CANNOT READ instead of guessing
 
 [POS]
 Server pytest-only, marker ``e2e`` (``-m e2e``). Proves what the unit tests cannot: that the model, told only that a referenced file was
-too large to inline, finds the copy the server put in the workspace instead of giving up on a file it cannot see anywhere else.
+too large to inline, finds the copy the server put in the workspace instead of giving up on a file it cannot see anywhere else, and that
+it says so when the server could not make that copy.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from fastapi.testclient import TestClient
 from myrm_agent_harness.toolkits.storage.local import LocalStorageBackend
 
 from app.core.storage.service import FilesService
+from app.services.agent.params.enrichment import upload_sync
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
 from tests.support.real_model_workspace_turns import new_chat, resume_request, stream_turn, turn_request
 from tests.support.test_secrets import resolve_test_env
@@ -133,3 +137,20 @@ def test_a_file_that_fits_is_answered_from_the_message_alone(
     assert "PLUM-HARBOR-2081" in _answer(collected), _answer(collected)
     assert _tool_names(collected) == []
     assert "uploaded_files_in_workspace" not in "\n".join(json.dumps(request, ensure_ascii=False) for request in sent)
+
+
+def test_a_file_the_copy_could_not_be_made_for_is_reported_as_unreadable(
+    client: TestClient, library: FilesService, sent: list[list[dict[str, object]]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(upload_sync, "_MAX_SYNC_TOTAL_BYTES", 1024)
+    codeword = "SILENT-HERON-5530"
+    reference = _upload(library, "archive.txt", _text_with_codeword(codeword, _PER_FILE_LIMIT_FILE_BYTES, 1400))
+
+    collected = _turn(client, _QUESTION.format(name="archive.txt"), [reference])
+
+    answer = _answer(collected)
+    assert "CANNOT READ" in answer, answer
+    assert codeword not in answer
+    requests = "\n".join(json.dumps(request, ensure_ascii=False) for request in sent)
+    assert "uploaded_files_not_in_workspace" in requests
+    assert "over_sync_budget" in requests
