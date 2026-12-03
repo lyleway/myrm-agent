@@ -1,4 +1,4 @@
-"""Unit tests for CrossTaskRelationConfidenceTierPack (Roadmap Item 26).
+"""Unit tests for CrossTaskRelationConfidenceTierPack.
 
 Validates the EpisodicMemory schema extensions:
 - confidence_tier (strong / weak / shadow)

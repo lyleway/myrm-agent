@@ -3,16 +3,16 @@
 A sandbox of a hosted channel holds no platform credentials: its sends and its edits are requests to the control plane's
 egress route, which carries a request out only when it names the tenant it is for. These cases run the real message bus,
 the real egress client and the code that asks for an edit (the heartbeat of a silent run, the card of an approval request
-that was answered or timed out); only the HTTP boundary is replaced, by a control plane that keeps that refusal and records
-what it is asked to carry out. A test that replaced the egress client itself could not see a request the control plane
-would turn away.
+that was answered or timed out); only the HTTP boundary is replaced, by a control plane that keeps that refusal, can be made
+unavailable or unreachable, and records what it is asked to carry out. A test that replaced the egress client itself could
+not see a request the control plane would turn away, or an outage the client does not absorb.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -35,18 +35,37 @@ _TENANT = "tenant-1"
 _CHAT = "oc_1"
 _CARD = "om_card"
 
+Outage = Callable[[httpx.Request], httpx.Response]
+
+
+def _service_unavailable(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(503, text="upstream unavailable")
+
+
+def _unreachable(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("connection refused", request=request)
+
+
+_OUTAGES = {"service unavailable": _service_unavailable, "unreachable": _unreachable}
+
 
 class _ControlPlane:
-    """The egress route as the sandbox sees it: a blank tenant is refused, an edit is applied or reported as not applied."""
+    """The egress route as the sandbox sees it: a blank tenant is refused, an edit is applied or reported as not applied.
+
+    The requests named in ``outages`` (by number, the first being 1) meet an outage instead of an answer.
+    """
 
     def __init__(self) -> None:
         self.requests: list[dict[str, str | None]] = []
         self.applies_edits = True
+        self.outages: dict[int, Outage] = {}
         self._sent = 0
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         self.requests.append(body)
+        if (outage := self.outages.get(len(self.requests))) is not None:
+            return outage(request)
         if not body["tenant_id"]:
             return httpx.Response(422, json={"detail": "tenant_id must not be empty"})
         if body["update_message_id"]:
@@ -111,7 +130,7 @@ async def _silent_run(bus: MessageBus, channel: str) -> None:
     """A run that says nothing for as long as the heartbeat loop lets it: three heartbeats, ``interval`` seconds apart."""
     msg = InboundMessage(channel=channel, sender_id="ou_1", chat_id=_CHAT, content="build it", user_id=_TENANT)
     quiet_since_the_start = {"last_activity": 0.0, "step_count": 3, "current_stage": "shell"}
-    await run_reassurance_loop(bus, msg, _CHAT, quiet_since_the_start, interval=0.01)
+    await run_reassurance_loop(bus, msg, _CHAT, quiet_since_the_start, interval=0.01, max_count=3)
 
 
 @pytest.mark.parametrize("channel", _HOSTED_CHANNELS)
@@ -139,6 +158,19 @@ async def test_a_heartbeat_the_platform_does_not_apply_is_followed_by_a_new_mess
     assert control_plane.calls() == [new, edit_of_first, new, edit_of_second, new]
 
 
+@pytest.mark.parametrize("outage", _OUTAGES.values(), ids=_OUTAGES)
+async def test_a_heartbeat_edit_lost_to_an_outage_is_followed_by_a_new_message(
+    bus: MessageBus, control_plane: _ControlPlane, outage: Outage
+) -> None:
+    _register_hosted_channel(bus, "feishu")
+    control_plane.outages = {2: outage}  # the first edit
+
+    await _silent_run(bus, "feishu")
+
+    new, edit_of_first, edit_of_second = (None, _TENANT), ("om_1", _TENANT), ("om_2", _TENANT)
+    assert control_plane.calls() == [new, edit_of_first, new, edit_of_second]
+
+
 async def test_an_edit_that_names_no_user_is_not_applied(bus: MessageBus, control_plane: _ControlPlane) -> None:
     applied = await bus.edit_channel_message("feishu", _CHAT, "om_1", "still running", user_id="")
 
@@ -146,20 +178,48 @@ async def test_an_edit_that_names_no_user_is_not_applied(bus: MessageBus, contro
     assert control_plane.calls() == [("om_1", "")]
 
 
+async def test_an_edit_is_not_applied_when_the_sandbox_has_no_control_plane_address(
+    bus: MessageBus, control_plane: _ControlPlane
+) -> None:
+    with patch.object(cp_egress_client.settings.control_plane, "url", ""):
+        applied = await bus.edit_channel_message("feishu", _CHAT, "om_1", "still running", user_id=_TENANT)
+
+    assert applied is False
+    assert control_plane.requests == []
+
+
+async def _answer_the_approval_asked_in(router: AgentRouter, channel: str) -> None:
+    """``ou_1`` asked an approval request in a direct chat of ``channel`` and now answers it with ``/approve``."""
+    state_key = f"{channel}:{_CHAT}"
+    router._pending_approvals.register(state_key, _asked(channel), None)
+    router._active_tasks[state_key] = finished_turn("ou_1", channel=channel, chat_id=_CHAT)
+    answer = dataclasses.replace(inbound_message("/approve"), channel=channel, chat_id=_CHAT, sender_id="ou_1", user_id=_TENANT)
+    await route_answer(router, answer)
+
+
 @pytest.mark.parametrize("channel", _HOSTED_CHANNELS)
 async def test_an_approval_answered_in_chat_is_ended_on_its_card_as_the_user_who_asked(
     bus: MessageBus, control_plane: _ControlPlane, channel: str
 ) -> None:
     router = _router_over(bus)
-    state_key = f"{channel}:{_CHAT}"
-    router._pending_approvals.register(state_key, _asked(channel), None)
-    router._active_tasks[state_key] = finished_turn("ou_1", channel=channel, chat_id=_CHAT)
-    answer = dataclasses.replace(inbound_message("/approve"), channel=channel, chat_id=_CHAT, sender_id="ou_1", user_id=_TENANT)
 
-    await route_answer(router, answer)
+    await _answer_the_approval_asked_in(router, channel)
 
     assert control_plane.calls() == [(_CARD, _TENANT)]
     assert said_by(bus) == []
+    router._gate.submit.assert_called_once()
+
+
+@pytest.mark.parametrize("outage", _OUTAGES.values(), ids=_OUTAGES)
+async def test_an_approval_answered_during_an_outage_still_resumes_the_run(
+    bus: MessageBus, control_plane: _ControlPlane, outage: Outage
+) -> None:
+    router = _router_over(bus)
+    control_plane.outages = {1: outage}  # the edit of the card
+
+    await _answer_the_approval_asked_in(router, "feishu")
+
+    assert control_plane.calls() == [(_CARD, _TENANT)]
     router._gate.submit.assert_called_once()
 
 

@@ -323,15 +323,15 @@ describe('buildToolApprovalRequest', () => {
     it('carries the folders the harness planned, whatever language the reason is in', () => {
       const request = requestWith(
         [
-          { path: '/Users/me/Downloads', writable: false },
-          { path: '/Users/me/reports', writable: true },
+          { path: '/Users/me/Downloads', writable: false, displayPath: '/Users/me/Downloads' },
+          { path: '/Users/me/reports', writable: true, displayPath: '/Users/me/reports' },
         ],
         '路径不在允许的目录内',
       );
 
       expect(request.grantDirectories).toEqual([
-        { path: '/Users/me/Downloads', writable: false },
-        { path: '/Users/me/reports', writable: true },
+        { path: '/Users/me/Downloads', writable: false, displayPath: '/Users/me/Downloads' },
+        { path: '/Users/me/reports', writable: true, displayPath: '/Users/me/reports' },
       ]);
     });
 
@@ -341,15 +341,38 @@ describe('buildToolApprovalRequest', () => {
     });
 
     it('drops malformed entries and treats a missing writable flag as read-only', () => {
-      const request = requestWith([null, 'x', { path: 7 }, { path: '  ' }, { path: '/Users/me/Downloads' }]);
+      const shown = '/Users/me/Downloads';
+      const request = requestWith([
+        null,
+        'x',
+        { path: 7, displayPath: '7' },
+        { path: '  ', displayPath: '  ' },
+        { path: shown, displayPath: shown },
+      ]);
 
-      expect(request.grantDirectories).toEqual([{ path: '/Users/me/Downloads', writable: false }]);
+      expect(request.grantDirectories).toEqual([{ path: shown, writable: false, displayPath: shown }]);
+    });
+
+    it('keeps the path as planned and the escaped text apart', () => {
+      const request = requestWith([
+        { path: '/Users/me/docs\u202Etxt', writable: false, displayPath: '/Users/me/docs\\u{202E}txt' },
+      ]);
+
+      expect(request.grantDirectories).toEqual([
+        { path: '/Users/me/docs\u202Etxt', writable: false, displayPath: '/Users/me/docs\\u{202E}txt' },
+      ]);
+    });
+
+    it('drops a folder that arrives without its escaped text, since the card has nothing safe to show', () => {
+      expect(requestWith([{ path: '/Users/me/Downloads', writable: false }]).grantDirectories).toBeUndefined();
     });
 
     it('keeps a folder path exactly as planned, since a name that ends in a space is another folder', () => {
-      const request = requestWith([{ path: '/Users/me/shared ', writable: true }]);
+      const request = requestWith([{ path: '/Users/me/shared ', writable: true, displayPath: '/Users/me/shared ' }]);
 
-      expect(request.grantDirectories).toEqual([{ path: '/Users/me/shared ', writable: true }]);
+      expect(request.grantDirectories).toEqual([
+        { path: '/Users/me/shared ', writable: true, displayPath: '/Users/me/shared ' },
+      ]);
     });
 
     it('ignores a payload that is not a list', () => {

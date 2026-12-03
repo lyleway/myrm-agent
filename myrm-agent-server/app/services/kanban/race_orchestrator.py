@@ -49,7 +49,7 @@ MIN_LANES = 2
 MAX_LANES = 5
 DEFAULT_LANES = 3
 # Interim per-lane token estimate when the board has no completed-task
-# history yet. Superseded by the dedicated quota service (roadmap 260).
+# history yet.
 FALLBACK_TOKENS_PER_LANE = 30_000
 
 

@@ -869,6 +869,7 @@ class AllowlistEntry:
 elif decision_type == "edit":
     edited_args = decision.get("args")
     if edited_args is not None:
+        # normalized_edited_args = restore_untouched_args(original_args, edited_args)：未改的键取回调用的原值
         # shell 类工具编辑后的命令文本有变化且风险不是 SAFE：不执行，
         # 记 USER_EDIT_REJECTED，并以策略拒绝答复该调用（必须重新审批）
         edit_block_reason = edited_shell_edit_block_reason(
@@ -895,6 +896,8 @@ elif decision_type == "edit":
         record_approval(session_key)
         await try_add_to_allowlist(...)
 ```
+
+**编辑只改人改过的键**：审批卡展示的参数是 `redact_for_display` 的结果（凭据遮蔽、不可见字符转义），两者都不可逆，而客户端改一个键后会把整份展示字典回传。`_edit_args.restore_untouched_args` 先把每个「值与卡片当时展示的完全相同（含 JSON 类型：`true` 不是 `1`，`123` 不是 `"123"`）」的键还原成调用本来的值，再交给 shell 编辑拦截与执行；人改过或新增的键保持所填的值，没写的键不补回。否则只改 `timeout` 的 shell 卡会因命令里的零宽字符被误判为「改了命令」而拒绝，只改 `mode` 的写文件卡会把 `api_key` 的遮蔽值与转义写进真实调用。`APPROVAL_CORRECTION` 钩子报告的 `edited_args` 同样是还原后的字典。
 
 **shell 编辑的重新审批**：用户把 shell 命令改成另一条命令时，审批只覆盖了原命令；编辑后的命令经 `classify_command_risk` 判定不是 `SAFE` 就不执行，调用被拒绝并要求模型重新发起，让用户对真正要跑的命令再审批一次。
 

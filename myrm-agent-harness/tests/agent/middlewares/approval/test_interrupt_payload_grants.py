@@ -47,6 +47,11 @@ def _call(name: str, args: dict[str, object], call_id: str = "c1") -> ToolCall:
     return ToolCall(type="tool_call", name=name, args=args, id=call_id)
 
 
+def _folder(directory: Path, *, writable: bool) -> dict[str, object]:
+    real = os.path.realpath(directory)
+    return {"path": real, "writable": writable, "displayPath": real}
+
+
 def _payload(call: ToolCall, permission_type: str, workspace: Path, policy: PathPolicy | None = _POLICY) -> dict:
     payload, _ = build_interrupt_payload(
         [(0, call, permission_type, "needs approval", None)],
@@ -61,21 +66,21 @@ def test_an_outside_read_carries_the_read_only_folder(dirs: tuple[Path, Path]) -
     workspace, downloads = dirs
     request = _payload(_call("file_read_tool", {"paths": [f"{downloads}/a.csv:1-5"]}), "file_read", workspace)
 
-    assert request["grantDirectories"] == [{"path": os.path.realpath(downloads), "writable": False}]
+    assert request["grantDirectories"] == [_folder(downloads, writable=False)]
 
 
 def test_an_outside_write_carries_the_read_write_folder(dirs: tuple[Path, Path]) -> None:
     workspace, downloads = dirs
     request = _payload(_call("file_write_tool", {"file_path": f"{downloads}/out.csv"}), "file_write", workspace)
 
-    assert request["grantDirectories"] == [{"path": os.path.realpath(downloads), "writable": True}]
+    assert request["grantDirectories"] == [_folder(downloads, writable=True)]
 
 
 def test_a_search_of_an_outside_directory_carries_that_directory(dirs: tuple[Path, Path]) -> None:
     workspace, downloads = dirs
     request = _payload(_call("grep_tool", {"pattern": "x", "path": str(downloads)}), "file_read", workspace)
 
-    assert request["grantDirectories"] == [{"path": os.path.realpath(downloads), "writable": False}]
+    assert request["grantDirectories"] == [_folder(downloads, writable=False)]
 
 
 @pytest.mark.parametrize(
@@ -148,7 +153,7 @@ async def test_a_write_into_a_read_only_grant_is_offered_and_applied_as_an_upgra
     call = _call("file_write_tool", {"file_path": f"{downloads}/out.csv"})
 
     request = _payload(call, "file_write", workspace, merge_path_policy_with_session_access(_POLICY))
-    assert request["grantDirectories"] == [{"path": os.path.realpath(downloads), "writable": True}]
+    assert request["grantDirectories"] == [_folder(downloads, writable=True)]
 
     await apply_approval_decisions(
         [{"type": "approve", "extensions": {"grantDirectory": True}}],
@@ -178,3 +183,22 @@ async def test_an_edited_approval_grants_nothing(dirs: tuple[Path, Path]) -> Non
     )
 
     assert get_session_access_roots() == ()
+
+
+def test_a_folder_name_with_a_hidden_character_keeps_its_path_and_shows_it_escaped(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    tricky = tmp_path / "docs\u202etxt.exe"
+    for directory in (workspace, tricky):
+        directory.mkdir()
+    set_session_access_roots(())
+    previous = get_workspace_root()
+    set_workspace_root(str(workspace))
+    try:
+        request = _payload(_call("file_read_tool", {"paths": [f"{tricky}/a.csv"]}), "file_read", workspace)
+    finally:
+        set_workspace_root(previous)
+
+    [folder] = request["grantDirectories"]
+    assert folder["path"] == os.path.realpath(tricky)
+    assert "\u202e" in folder["path"]
+    assert folder["displayPath"] == os.path.realpath(tricky).replace("\u202e", "\\u{202E}")

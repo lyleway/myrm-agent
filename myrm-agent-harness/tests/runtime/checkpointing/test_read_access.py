@@ -10,7 +10,7 @@ run so a mock cannot re-encode the same wrong assumption.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, TypedDict
 from unittest.mock import AsyncMock
 
 import pytest
@@ -34,7 +34,7 @@ def _echo_node(state: _State) -> _State:
     return {"messages": [AIMessage(content=f"echo:{state['messages'][-1].content}")]}
 
 
-def _build_graph(saver: MemorySaver) -> CompiledStateGraph[Any, Any, Any, Any]:
+def _build_graph(saver: MemorySaver) -> CompiledStateGraph[_State, None, _State, _State]:
     graph = StateGraph(_State)
     graph.add_node("respond", _echo_node)
     graph.add_edge(START, "respond")
@@ -84,9 +84,7 @@ class TestReadCheckpointMessagesGuards:
     @pytest.mark.asyncio
     async def test_non_list_messages_returns_empty(self) -> None:
         checkpointer = AsyncMock()
-        checkpointer.aget = AsyncMock(
-            return_value={"channel_values": {"messages": "not-a-list"}}
-        )
+        checkpointer.aget = AsyncMock(return_value={"channel_values": {"messages": "not-a-list"}})
         assert await read_checkpoint_messages(checkpointer, _THREAD_ID) == []
 
 
@@ -97,9 +95,7 @@ class TestReadCheckpointMessagesContract:
     async def test_dict_payload_is_read_via_mapping_lookup(self) -> None:
         message = HumanMessage(content="stored turn")
         checkpointer = AsyncMock()
-        checkpointer.aget = AsyncMock(
-            return_value={"channel_values": {"messages": [message]}}
-        )
+        checkpointer.aget = AsyncMock(return_value={"channel_values": {"messages": [message]}})
 
         messages = await read_checkpoint_messages(checkpointer, _THREAD_ID)
 

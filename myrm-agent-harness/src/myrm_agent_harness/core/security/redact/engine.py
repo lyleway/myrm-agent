@@ -18,7 +18,8 @@ defense layer complementing ``sanitize_env`` (source removal).
 [OUTPUT]
 - redact_sensitive_text(text, *, source_code=False) -> str — apply all redaction patterns; ``source_code`` limits the name-based assignment passes to lines with a string literal; redact_closed_text(text) -> str — the same for one piece that other text follows, with the private key it ends inside closed
 - redact_for_llm(value) -> str — recursive redaction of nested diagnostic values, flattened to str with each string closed by ``redact_closed_text`` (LLM error formatting)
-- escape_invisible_unicode(text) -> str — escape invisible chars to \\u{XXXX}
+- escape_invisible_unicode(text) -> str — escape every invisible character (the Unicode format category and the combining grapheme joiner) to \\u{XXXX}
+- escape_invisible_values(value) -> dict — the same escape for every string value of a nested dict
 - redact_field_text(key, text, *, scan) -> str — redact the value of one named field: a credential-named field is masked whatever its shape, any other text goes through ``scan`` (the full redactor by default)
 - redact_for_display(args) -> dict — redaction of every string in tool arguments for the approval UI, by field name, bounded in depth and safe on loops
 - RedactingFormatter — logging.Formatter subclass for production logs; masks secret-shaped strings in every formatted line
@@ -35,6 +36,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from collections.abc import Callable
 
 from .bounded_replace import _replace_pattern_bounded
@@ -273,36 +275,36 @@ class RedactingFormatter(logging.Formatter):
 
 # ── Invisible Unicode escaping (approval display) ─────────────
 
-_INVISIBLE_CODEPOINTS: frozenset[int] = frozenset(
-    {
-        0x200B,  # zero width space
-        0x200C,  # zero width non-joiner
-        0x200D,  # zero width joiner
-        0xFEFF,  # byte order mark / zero width no-break space
-        0x2060,  # word joiner
-        0x2061,  # function application
-        0x2062,  # invisible times
-        0x2063,  # invisible separator
-        0x2064,  # invisible plus
-        0x00AD,  # soft hyphen
-        0x034F,  # combining grapheme joiner
-        0x061C,  # Arabic letter mark
-        0x180E,  # Mongolian vowel separator
-    }
-)
-
-_INVISIBLE_ESCAPE_RE = re.compile("[" + "".join(f"\\u{cp:04X}" for cp in sorted(_INVISIBLE_CODEPOINTS)) + "]")
+# The combining grapheme joiner is the one invisible mark outside the format category (``Cf``).
+_COMBINING_GRAPHEME_JOINER = "\u034f"
 
 
 def escape_invisible_unicode(text: str) -> str:
     r"""Replace invisible Unicode codepoints with visible ``\u{XXXX}`` escapes.
 
-    Unlike ``content_boundary.strip_invisible_unicode`` (which removes them),
-    this preserves evidence of their presence for human review in approval UIs.
+    Invisible means the Unicode format category (``Cf``: zero-width characters, bidirectional controls such as U+202E,
+    soft hyphen, word joiner, tag characters) and the combining grapheme joiner, so a character a later Unicode release
+    adds to the category is escaped without a list edit. Unlike ``content_boundary.strip_invisible_unicode`` (which
+    removes them), this preserves evidence of their presence for human review in approval UIs.
     """
-    if not text:
+    if text.isascii():
         return text
-    return _INVISIBLE_ESCAPE_RE.sub(lambda m: f"\\u{{{ord(m.group()):04X}}}", text)
+    # One category lookup per distinct character, and no rewrite at all for the usual text without a hidden one.
+    hidden = {char for char in set(text) if char == _COMBINING_GRAPHEME_JOINER or unicodedata.category(char) == "Cf"}
+    for char in hidden:
+        text = text.replace(char, f"\\u{{{ord(char):04X}}}")
+    return text
+
+
+def escape_invisible_values(value: dict[str, object]) -> dict[str, object]:
+    """A copy of ``value`` with every string value (not a key) escaped by ``escape_invisible_unicode``.
+
+    The one exit for text a person reads that no redaction pass has seen yet: the approval card's reasons, subjects and
+    review settings. It walks as ``redact_nested`` does (bounded in depth, safe on loops), so a number under a
+    credential name is masked here too.
+    """
+    result = redact_nested(value, lambda _key, text: escape_invisible_unicode(text))
+    return result if isinstance(result, dict) else value
 
 
 def redact_for_llm(value: object) -> str:

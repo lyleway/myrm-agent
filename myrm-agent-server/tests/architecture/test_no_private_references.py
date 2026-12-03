@@ -17,14 +17,21 @@ _USER_CLI = _REPO_ROOT / "scripts" / "myrm"
 # trailing slash), its own name, its maintainer quick-start document, the directory a maintainer keeps
 # sibling projects in on their own machine, and planning item ids, matched case-insensitively. The id
 # alternative uses explicit non-word boundaries instead of \b so an id glued to CJK text is still
-# caught, while chat topic keys (leading underscore) and longer digit runs are not. The patterns and
-# the samples are assembled from fragments so this file does not match itself.
+# caught, while chat topic keys (leading underscore) and longer digit runs are not. The planning
+# document is also caught when cited by a number or an item word ("<doc> item", "<doc> #", "<doc> §",
+# "<doc> 7", "见 <doc>") or by its master file name; the bare word stays legal because the product has
+# a feature of that name. The patterns and the samples are assembled from fragments so this file does
+# not match itself.
 _DIR = "temp-" + "docs"
 _SHELL = "vortex" + "ai"
 _QUICKSTART = "MAINTAINER_" + "QUICKSTART"
 _CHECKOUT = "~/projects/" + "AI/"
 _ID = "topic" + "_12"
-_PRIVATE_REFERENCE_PATTERN = rf"{_DIR}|{_SHELL}|{_QUICKSTART}|{_CHECKOUT}|(^|[^A-Za-z0-9_])topic_[0-9]{{2}}([^0-9]|$)"
+_PLAN = "road" + "map"
+_PRIVATE_REFERENCE_PATTERN = (
+    rf"{_DIR}|{_SHELL}|{_QUICKSTART}|{_CHECKOUT}|(^|[^A-Za-z0-9_])topic_[0-9]{{2}}([^0-9]|$)"
+    rf"|{_PLAN}[ ]+(item|#|§|[0-9])|MASTER_IMPLEMENTATION_{_PLAN}|见 {_PLAN}"
+)
 
 # Subcommands of the developer CLI (./myrm-dev, private dev shell). The user CLI dispatches none of
 # them, so a reader told to run one through it only gets the help text. A command inside quotes is
@@ -47,6 +54,13 @@ _PATTERN_CASES = [
     pytest.param(f"see {_QUICKSTART}.md", True, id="quick-start-document"),
     pytest.param(f"built from {_CHECKOUT}chrome-agent", True, id="local-checkout-path"),
     pytest.param("placeholder ~/projects/some-sdk", False, id="generic-home-path"),
+    pytest.param(f"Tests for {_PLAN.title()} Item 26", True, id="plan-item-word"),
+    pytest.param(f"tests the {_PLAN} #4C", True, id="plan-hash-id"),
+    pytest.param(f"{_PLAN.upper()} §13.1", True, id="plan-section-sign"),
+    pytest.param(f"superseded by quota ({_PLAN} 260)", True, id="plan-number"),
+    pytest.param(f"见 {_PLAN} 的核对记录", True, id="plan-cited-in-chinese"),
+    pytest.param(f"Reference: MASTER_IMPLEMENTATION_{_PLAN.upper()}.md", True, id="plan-master-file"),
+    pytest.param(f"the product {_PLAN} view", False, id="product-feature-word"),
     pytest.param(f"chat key _{_ID}", False, id="chat-topic-key"),
     pytest.param(f"my{_ID}", False, id="id-inside-a-word"),
     pytest.param(f"{_ID}3", False, id="three-digit-number"),

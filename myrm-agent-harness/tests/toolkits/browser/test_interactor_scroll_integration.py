@@ -1,10 +1,10 @@
 """Real-browser integration tests for humanized scrolling and CAREFUL click pre-scroll.
 
-Covers the current roadmap deliverables against a real Chromium page:
-- Roadmap #1: wheel-input humanized scrolling (DEFAULT burst / CAREFUL rhythm) moves
+Covers the following against a real Chromium page:
+- wheel-input humanized scrolling (DEFAULT burst / CAREFUL rhythm) moves
   the page for real, and no-op scrolls are reported honestly instead of lying.
 - scroll_to_bottom reaches the actual container end.
-- R1: a CAREFUL click on an off-viewport target first humanized-wheels it into view
+- a CAREFUL click on an off-viewport target first humanized-wheels it into view
   and the click really lands on the element.
 - O-A: on a locked-scroll page (body overflow hidden) a CAREFUL click on an
   off-viewport target never silently misses — it either lands via the native
@@ -108,7 +108,7 @@ async def _open_page(browser: GlobalBrowserPool, html: str):
 
 
 # =============================================================================
-# Roadmap #1: humanized wheel scrolling
+# Humanized wheel scrolling
 # =============================================================================
 
 

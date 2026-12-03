@@ -1,6 +1,6 @@
 import type { AllowAlwaysValue } from '@/lib/approval/allowAlwaysScope';
 import type { SessionAccessRoot } from '@/store/chat/types/sessionAccess';
-import type { ApprovalGrantDirectory } from '@/store/chat/types/toolApproval';
+import type { ApprovalGrantDirectory, GrantDirectoryChoice } from '@/store/chat/types/toolApproval';
 
 type DecisionType = 'approve' | 'edit' | 'reject';
 
@@ -16,7 +16,7 @@ export interface ApprovalDecision {
     ttlSeconds?: number;
     allowDomain?: boolean;
     grantDirectory?: boolean;
-    grantDirectories?: ApprovalGrantDirectory[];
+    grantDirectories?: GrantDirectoryChoice[];
     actionDigest?: string;
     action_digest?: string;
   };
@@ -112,7 +112,13 @@ export function buildApprovalDecision(decision: DecisionType, extra?: ToolApprov
       ...(effectiveTtl !== undefined && { ttlSeconds: effectiveTtl }),
       ...(extra?.allow_domain && { allowDomain: true }),
       ...(resolvedDigest && { actionDigest: resolvedDigest, action_digest: resolvedDigest }),
-      ...(extra?.grant_directories?.length ? { grantDirectory: true, grantDirectories: extra.grant_directories } : {}),
+      ...(extra?.grant_directories?.length
+        ? {
+            grantDirectory: true,
+            // Only the data the server opens goes back; the card's display text stays on the card.
+            grantDirectories: extra.grant_directories.map(({ path, writable }) => ({ path, writable })),
+          }
+        : {}),
     },
   };
 }

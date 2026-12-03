@@ -5,7 +5,7 @@
 - .spec::ContextScene (POS: context bundle specification types)
 
 [OUTPUT]
-- ContextIndexBackend: pluggable index backend contract (roadmap #2 mount point)
+- ContextIndexBackend: pluggable index backend contract (mount point for scene-specific indexing)
 - ContextIndexRegistry: scene-scoped backend registry
 
 [POS]
