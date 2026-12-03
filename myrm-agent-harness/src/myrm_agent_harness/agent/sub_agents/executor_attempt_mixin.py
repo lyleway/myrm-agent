@@ -13,7 +13,7 @@
 
 [OUTPUT]
 - SubagentExecutorAttemptMixin._inherit_parent_context
-- SubagentExecutorAttemptMixin._run_single_attempt: returns the attempt's result (any status) or raises; closing the run with SUBAGENT_STOP is the retry loop's job
+- SubagentExecutorAttemptMixin._run_single_attempt: returns the attempt's result (any status) or raises; closing the run with SUBAGENT_STOP is the retry loop's job. A child whose stream reported its own cancellation leaves the attempt as cancelled (``CancelledError``) however much it had said by then: a run that was cut short has no answer to hand back
 
 [POS]
 One child-agent run attempt including fork context and result post-processing.
@@ -25,7 +25,7 @@ import asyncio
 import re
 import time
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, NoReturn, cast
 
 from langchain_core.tools import BaseTool
 
@@ -193,6 +193,23 @@ class SubagentExecutorAttemptMixin(SubagentExecutorDelegationMixin):
             except Exception as e:
                 logger.warning("[subagent:%s] Failed to fork parent context: %s", task_id, e)
 
+        async def leave_cancelled(cause: str) -> NoReturn:
+            """Leave the attempt as a cancelled one: the retry loop closes the run with CANCELLED."""
+            logger.info("[subagent:%s] %s, exiting gracefully", task_id, cause)
+            await fire_hook(
+                hook_event_cls.SUBAGENT_CANCEL_START,
+                {
+                    "task_id": task_id,
+                    "agent_type": agent_type,
+                    "elapsed_seconds": time.time() - start_time,
+                    "trace_id": trace_id,
+                },
+            )
+            raise asyncio.CancelledError()
+
+        # Set when the child's own stream reports that its cancel token cut the run short.
+        run_cancelled = False
+
         # The child is marked a subagent (so it never opens UI approvals nobody could answer) and runs on
         # guards of its own: a run resets the guards it finds, which would otherwise be this parent's.
         with child_run_scope(task_id):
@@ -219,22 +236,12 @@ class SubagentExecutorAttemptMixin(SubagentExecutorDelegationMixin):
                     cancel_token=cancel_token,
                 ):
                     if cancel_flags.get(task_id, False):
-                        logger.info(
-                            "[subagent:%s] Cancel flag detected, exiting gracefully",
-                            task_id,
-                        )
-                        await fire_hook(
-                            hook_event_cls.SUBAGENT_CANCEL_START,
-                            {
-                                "task_id": task_id,
-                                "agent_type": agent_type,
-                                "elapsed_seconds": time.time() - start_time,
-                                "trace_id": trace_id,
-                            },
-                        )
-                        raise asyncio.CancelledError()
+                        await leave_cancelled("Cancel flag detected")
 
                     event_type = event.get("type")
+                    if event_type == AgentEventType.CANCELLED.value:
+                        # The stream ends by itself right after this event; the exit waits for that so the run unwinds first.
+                        run_cancelled = True
                     if event_type == AgentEventType.MESSAGE.value and not isinstance(event.get("data"), str):
                         # The parent reads this answer as a tool result, so a payload that is not text is rendered as text.
                         event = {**event, "data": str(event.get("data", ""))}
@@ -255,6 +262,12 @@ class SubagentExecutorAttemptMixin(SubagentExecutorDelegationMixin):
             except Exception as exc:
                 attach_partial_output(exc, answer.text)
                 raise
+
+        if run_cancelled:
+            # What the child said before the cut is not its answer; the work it did still counts against the parent.
+            if parent_tracker and child_agent.last_run_stats:
+                merge_child_stats(parent_tracker, child_agent.last_run_stats)
+            await leave_cancelled("Run was cancelled")
 
         # Check if child was interrupted (e.g. for approval)
         is_interrupted = False

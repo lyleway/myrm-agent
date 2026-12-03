@@ -232,6 +232,21 @@ class _StubChild:
         yield {"type": AgentEventType.MESSAGE.value, "data": "all good"}
 
 
+class _CutShortChild(_StubChild):
+    """Child agent whose run() says half an answer, then reports that its cancel token cut the run short."""
+
+    async def run(self, **_: object) -> AsyncIterator[dict[str, object]]:
+        yield {"type": AgentEventType.MESSAGE.value, "data": "half an answer"}
+        yield {"type": AgentEventType.CANCELLED.value, "data": "Cancelled after 3 nodes"}
+
+
+class _CancelledBeforeStartChild(_StubChild):
+    """Child agent whose token was cancelled before the run began: the stream holds the report and nothing else."""
+
+    async def run(self, **_: object) -> AsyncIterator[dict[str, object]]:
+        yield {"type": AgentEventType.CANCELLED.value, "data": "Cancelled before start"}
+
+
 @pytest.mark.asyncio
 async def test_the_real_success_pipeline_closes_its_run_with_the_answer() -> None:
     with patch(
@@ -275,6 +290,31 @@ async def test_a_cancelled_run_is_closed_by_a_stop_that_follows_cancel_complete(
     ]
     assert hooks[2][1] == _failure_payload(result)
     assert hooks[2][1]["error"] == "Cancelled"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("child_class", [_CutShortChild, _CancelledBeforeStartChild], ids=["mid_run", "before_start"])
+async def test_a_run_its_cancel_token_cut_short_is_closed_as_cancelled_not_completed(
+    child_class: type[_StubChild],
+) -> None:
+    """A stopped worker is a cancelled one: its half answer must not come back as a finished result."""
+    with patch(
+        "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.build_child_agent",
+        return_value=child_class(),
+    ):
+        result, hooks = await _run(_config())
+
+    assert result.success is False
+    assert result.status is SubAgentStatus.CANCELLED
+    assert result.error == "Cancelled"
+    assert [event for event, _ in hooks] == [
+        HookEvent.SUBAGENT_START,
+        HookEvent.SUBAGENT_CANCEL_START,
+        HookEvent.SUBAGENT_CANCEL_COMPLETE,
+        HookEvent.SUBAGENT_STOP,
+    ]
+    assert hooks[1][1]["task_id"] == "stop-pair"
+    assert hooks[3][1] == _failure_payload(result)
 
 
 @pytest.mark.asyncio
