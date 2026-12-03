@@ -196,6 +196,25 @@ async def test_reassurance_send_tracked_returns_none(mock_bus: AsyncMock) -> Non
 
 
 @pytest.mark.asyncio
+async def test_reassurance_a_channel_that_cannot_edit_and_reports_no_id_gets_each_heartbeat_as_a_message(
+    mock_bus: AsyncMock,
+) -> None:
+    """A send without a message id counts as not delivered, so the next heartbeat is a new message, not an edit."""
+    channel_obj = _FakeChannel(capabilities=ChannelCapabilities(edit=False))
+    mock_bus.get_channel = MagicMock(return_value=channel_obj)
+    mock_bus.send_tracked = AsyncMock(return_value=None)
+
+    with (
+        patch(f"{_REASSURANCE_MOD}._SILENCE_REASSURANCE_THRESHOLD", _SHORT),
+        patch(f"{_REASSURANCE_MOD}._MAX_REASSURANCE_COUNT", 2),
+    ):
+        await run_reassurance_loop(mock_bus, _MSG, "chat-1", _stale_state())
+
+    assert mock_bus.send_tracked.call_count == 2
+    mock_bus.edit_channel_message.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_reassurance_exception_does_not_crash_loop(mock_bus: AsyncMock) -> None:
     """Exception in send_tracked does not crash the loop; next iteration retries."""
     channel_obj = _FakeChannel(capabilities=ChannelCapabilities(edit=False))
