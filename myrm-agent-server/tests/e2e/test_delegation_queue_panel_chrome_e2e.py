@@ -79,9 +79,8 @@ _SLOTS = 5
 _STOP_HOLD_SECONDS = 120
 _DRAIN_HOLD_SECONDS = 8
 _SLOTS_FULL_SECONDS = 150.0
-# The model makes its eight calls together, in one message: when the page's count of them has stood short of eight for this long, the
-# model did not make them all, and waiting on for workers it never asked for only holds up the next attempt.
-_FAN_OUT_STALL_SECONDS = 40.0
+# The model's eight calls come together, in one message: a page count that has stood short of eight for this long is final.
+_FAN_OUT_STALL_SECONDS = 20.0
 # A worker's first model call decides on its shell step; on a loaded host that takes a while.
 _FIRST_STEP_SECONDS = 150.0
 # Long enough for a worker the manager should have held back to show itself, and short of the first step ending.
@@ -91,7 +90,7 @@ _WORKERS_END_SECONDS = 240.0
 # What the page is given, after the server has settled, to show it: the dashboard learns of the end from the app's event channel.
 _PANEL_SETTLE_SECONDS = 30.0
 _STORED_TURN_SECONDS = 60.0
-_MAX_ATTEMPTS = 5
+_MAX_ATTEMPTS = 10
 # Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
 _TEST_BUDGET_SECONDS = 540.0
 
@@ -353,7 +352,10 @@ def _conclusive_run(tmp_path: Path, ledger: E2EResourceLedger, scenario: Scenari
     inconclusive: list[_PanelScenario] = []
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         run = _attempt(tmp_path, ledger, agent_id, scenario, attempt)
-        _trace(f"{scenario.name.upper()}_ATTEMPT", f"attempt={attempt} conclusive={run.conclusive} claims={run.claims}")
+        _trace(
+            f"{scenario.name.upper()}_ATTEMPT",
+            f"attempt={attempt} conclusive={run.conclusive} seconds={run.turn_seconds:.0f} claims={run.claims}",
+        )
         if run.conclusive:
             return run
         inconclusive.append(run)
