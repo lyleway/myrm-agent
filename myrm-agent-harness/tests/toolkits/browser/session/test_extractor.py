@@ -101,6 +101,20 @@ class TestExtractor:
         mock_page.screenshot.assert_called_once()
         assert mock_page.context.new_cdp_session.call_count == 2
 
+    async def test_extract_screenshot_restores_the_viewport_when_no_image_comes(
+        self, extractor: Extractor, mock_page: MagicMock
+    ) -> None:
+        """A failed capture must not leave the page rendered at 2x for every later call."""
+        mock_cdp = AsyncMock()
+        mock_page.context.new_cdp_session.return_value = mock_cdp
+        mock_page.screenshot.side_effect = RuntimeError("page crashed")
+
+        with pytest.raises(RuntimeError, match="page crashed"):
+            await extractor.extract_screenshot(retina=True)
+
+        scales = [call.args[1]["deviceScaleFactor"] for call in mock_cdp.send.await_args_list]
+        assert scales == [2.0, 1.0]
+
     async def test_set_device_scale_factor_success(self, extractor: Extractor, mock_page: MagicMock) -> None:
         """Test _set_device_scale_factor sets DPR successfully."""
         mock_cdp = AsyncMock()

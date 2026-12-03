@@ -15,6 +15,7 @@ from myrm_agent_harness.toolkits.browser.session.view_update_payload import (
     resolve_viewport_from_refs,
 )
 from myrm_agent_harness.toolkits.browser.snapshot import BBox, RefInfo, SnapshotMeta
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ATTACHED_BUDGET_S
 
 _BOX = BBox(
     x=10,
@@ -147,6 +148,14 @@ class TestCapture:
         assert isinstance(refs, dict)
         assert set(refs) == {"e1"}
         assert session.snapshot.await_args.kwargs["publish_inspector_view"] is False
+
+    async def test_the_picture_is_asked_for_with_the_budget_of_an_image_that_rides_along(self) -> None:
+        session = _Session(_Page("https://example.test/a", "Example"))
+
+        with patch(_SESSION_CLASS, _Session):
+            await capture_browser_view_update_data(session)
+
+        session.extract_screenshot.assert_awaited_once_with(scale=1.0, budget_s=ATTACHED_BUDGET_S)
 
     async def test_a_snapshot_the_caller_has_is_not_taken_again(self) -> None:
         session = _Session(_Page("https://example.test/a", "Example"))

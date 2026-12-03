@@ -9,6 +9,7 @@
 - exceptions::BrowserLaunchError, EngineUnavailableError (POS: launch failure vs. engine switch refused before any state change)
 - pool.engine_affinity::get_engine_affinity_store (POS: per-domain engine hint store)
 - utils.page_health::PageUnresponsiveError (POS: bounded browser and page health primitives)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots)
 
 [OUTPUT]
 - BrowserSessionNavigationMixin: navigate (the URL is canonicalized first), `_assert_not_blocklisted` (the URL blocklist check navigation and downloads share), private-network extension routing, Stealth Ladder upgrade
@@ -36,6 +37,7 @@ from myrm_agent_harness.toolkits.browser.navigation.ssrf_guard import canonical_
 from myrm_agent_harness.toolkits.browser.session.browser_session_captcha_mixin import BrowserSessionCaptchaMixin
 from myrm_agent_harness.toolkits.browser.session.browser_session_tab_mixin import BrowserSessionTabMixin
 from myrm_agent_harness.toolkits.browser.utils.page_health import PageUnresponsiveError
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 
 logger = logging.getLogger(__name__)
 
@@ -213,12 +215,7 @@ class BrowserSessionNavigationMixin(BrowserSessionTabMixin, BrowserSessionCaptch
             baseline_screenshot = None
             if verify_goal:
                 try:
-                    from myrm_agent_harness.toolkits.browser.utils.selectors import (
-                        PASSWORD_FIELD_SELECTOR,
-                    )
-
-                    password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-                    baseline_screenshot = await page.screenshot(type="png", full_page=False, mask=[password_locator])
+                    baseline_screenshot = await capture_page_screenshot(page, budget_s=ATTACHED_BUDGET_S)
                 except Exception as e:
                     logger.warning(
                         "Failed to take baseline screenshot for navigation verification: %s",

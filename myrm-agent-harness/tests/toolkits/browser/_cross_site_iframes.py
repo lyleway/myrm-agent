@@ -1,0 +1,78 @@
+"""A browser session in a site-isolating Chromium whose pages hold cross-site iframes that answer or spin forever.
+
+[INPUT]
+- tests.toolkits.browser._fake_dns::process_dns (POS: resolves the fake public hostnames in this process)
+- toolkits.browser.session::BrowserSession, toolkits.browser.pool::GlobalBrowserPool (POS: the session and pool under test)
+
+[OUTPUT]
+- iframe_session: async context manager yielding a session and its page, on the host page
+- load_iframe: add an iframe to the page and return once its document is committed
+- IFRAME_SITES: the fake public hostnames and the page paths they serve
+
+[POS]
+The pages live under fake public hostnames that the test serves itself (``page.route``, no network), and Chromium runs
+with site isolation, so a cross-site iframe has a renderer of its own, as in a user's Chrome: an endless script in it
+leaves the page itself usable while page-level protocol commands such as a screenshot stop being answered.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from urllib.parse import urlparse
+
+from patchright.async_api import Page, Route
+
+from myrm_agent_harness.toolkits.browser import BrowserSession
+from myrm_agent_harness.toolkits.browser.pool import ContextType, GlobalBrowserPool
+from tests.toolkits.browser._fake_dns import process_dns
+
+IFRAME_SITES = {"main.example": "93.184.216.34", "first.example": "93.184.216.35", "second.example": "93.184.216.36"}
+_ROUTED = re.compile(r"^http://(main|first|second)\.example/")
+# The page logs into the DOM, the one place its scripts and Patchright's isolated evaluation world share.
+_LOG = "document.body.dataset.clicks=(document.body.dataset.clicks||'')+'{name},'"
+_PAGES = {
+    "/main": f'<button onclick="{_LOG.format(name="host")}">Host action</button>',
+    "/login": '<input type="password" aria-label="Secret"><button>Sign in</button>',
+    "/ok": f'<button onclick="{_LOG.format(name="ok")}">Press OK</button>',
+    "/stuck": "<script>while (true) {}</script>",
+    "/old": f'<button onclick="{_LOG.format(name="old")}">Press old</button>',
+    "/new": f'<button onclick="{_LOG.format(name="new")}">Press new</button>',
+}
+_SITE_ISOLATION = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage", "--site-per-process"]}
+
+
+async def _serve(route: Route) -> None:
+    body = _PAGES.get(urlparse(route.request.url).path)
+    if body is None:
+        await route.fulfill(status=404, body="")
+    else:
+        await route.fulfill(status=200, content_type="text/html; charset=utf-8", body=body)
+
+
+@asynccontextmanager
+async def iframe_session() -> AsyncIterator[tuple[BrowserSession, Page]]:
+    """A session on the host page ``http://main.example/main``, in a Chromium that gives every site its own renderer."""
+    pool = GlobalBrowserPool(max_browsers=1, launch_options=_SITE_ISOLATION)
+    session = BrowserSession(pool, ContextType.AGENT, auto_dismiss_consent=False)
+    try:
+        with process_dns(IFRAME_SITES):
+            await session.new_tab()
+            page = session.get_active_page()
+            await page.route(_ROUTED, _serve)
+            await session.navigate("http://main.example/main")
+            yield session, page
+    finally:
+        await session.close()
+        await pool.shutdown()
+
+
+async def load_iframe(page: Page, frame_id: str, url: str) -> None:
+    """Add an iframe and return once its document is committed."""
+    async with page.expect_event("framenavigated", lambda frame: frame.url == url, timeout=5_000):
+        await page.evaluate(
+            "([id, url]) => { const frame = document.createElement('iframe'); frame.id = id; frame.src = url;"
+            " document.body.appendChild(frame); }",
+            [frame_id, url],
+        )

@@ -36,6 +36,7 @@ from myrm_agent_harness.toolkits.browser.diff.screenshot_comparator import (
     ScreenshotComparator,
 )
 from myrm_agent_harness.toolkits.browser.session.media_extractor import extract_page_media
+from myrm_agent_harness.toolkits.browser.utils.page_screenshot import REQUESTED_BUDGET_S, capture_page_screenshot
 from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
 
 if TYPE_CHECKING:
@@ -193,30 +194,26 @@ class Extractor:
         logger.info("Extractor: extracted full markdown length: %d", len(full_text))
         return full_text
 
-    async def extract_screenshot(self, retina: bool = False) -> str:
+    async def extract_screenshot(self, retina: bool = False, *, budget_s: float = REQUESTED_BUDGET_S) -> str:
         """Extract a page screenshot (base64-encoded JPEG).
 
         Args:
             retina: Whether to use 2x DPR (Retina high resolution).
+            budget_s: Seconds the caller may wait for the image (``ScreenshotUnavailableError`` after that).
 
         Returns:
             Base64-encoded JPEG image.
         """
         if retina:
             await self._set_device_scale_factor(2.0)
-
-        # Redact password fields in screenshot to prevent privacy leaks
-        password_locator = self._page.locator(PASSWORD_FIELD_SELECTOR)
-
-        screenshot_bytes = await self._page.screenshot(
-            type="jpeg",
-            quality=_SCREENSHOT_QUALITY,
-            full_page=False,
-            mask=[password_locator],
-        )
-
-        if retina:
-            await self._set_device_scale_factor(1.0)
+        try:
+            screenshot_bytes = await capture_page_screenshot(
+                self._page, budget_s=budget_s, image_type="jpeg", quality=_SCREENSHOT_QUALITY
+            )
+        finally:
+            # A failed capture must not leave the page rendered at 2x for every later call.
+            if retina:
+                await self._set_device_scale_factor(1.0)
 
         screenshot_base64 = base64.b64encode(screenshot_bytes).decode("utf-8")
         self._prev_screenshot = screenshot_base64

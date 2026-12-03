@@ -80,7 +80,6 @@ from typing import TYPE_CHECKING
 
 from myrm_agent_harness.toolkits.browser.observability import BrowserObservability
 from myrm_agent_harness.toolkits.browser.recording_manager import RecordingManager
-from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
 from myrm_agent_harness.utils.runtime.user_control import UserControl, get_user_control
 
 from ..navigation import Navigator
@@ -416,18 +415,6 @@ class BrowserSession(
         url = page.url
         report = await self._web_vitals.collect(page, url)
         return report.to_text()
-
-    async def get_final_screenshot(self) -> bytes:
-        """GetfinalStateScreenshot"""
-        await self._ensure_components()
-
-        if not self._tab_controller.list_tabs():
-            raise RuntimeError("Cannot capture screenshot: no active tabs")
-
-        page = self._tab_controller.get_active_page()
-        # Redact password fields in screenshot to prevent privacy leaks
-        password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-        return await page.screenshot(type="png", full_page=False, mask=[password_locator])
 
     def mark_task_success(self) -> None:
         """Mark the task as succeeded."""

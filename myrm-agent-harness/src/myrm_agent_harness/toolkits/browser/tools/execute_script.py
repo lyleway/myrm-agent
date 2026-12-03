@@ -5,6 +5,7 @@
 - session.browser_session::BrowserSession (POS: browser session)
 - script_runtime::ScriptRejectedError, vet_script, run_script (POS: runs a script in an isolated Monty worker whose only reach into the browser is `interact` and `evaluate`)
 - utils.runtime.user_control::planned_against (POS: pins the script's steps to the hand-over the model last observed)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots; masks password fields)
 
 [OUTPUT]
 - create_execute_script_tool: Create browser_execute_script tool bound to session.
@@ -30,6 +31,7 @@ from pydantic import BaseModel, Field
 
 from myrm_agent_harness.utils.runtime.user_control import planned_against
 
+from ..utils.page_screenshot import ATTACHED_BUDGET_S, capture_page_screenshot
 from .common import mark_untrusted
 from .script_runtime import ScriptRejectedError, run_script, vet_script
 
@@ -82,10 +84,7 @@ def create_execute_script_tool(session: BrowserSession) -> BaseTool:
         if verify_goal:
             try:
                 page = session._tab_controller.get_active_page()
-                from myrm_agent_harness.toolkits.browser.utils.selectors import PASSWORD_FIELD_SELECTOR
-
-                password_locator = page.locator(PASSWORD_FIELD_SELECTOR)
-                baseline_screenshot = await page.screenshot(type="png", full_page=False, mask=[password_locator])
+                baseline_screenshot = await capture_page_screenshot(page, budget_s=ATTACHED_BUDGET_S)
             except Exception as e:
                 logger.warning("Failed to take baseline screenshot for verification: %s", e)
 
