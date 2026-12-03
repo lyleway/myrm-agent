@@ -18133,6 +18133,10 @@
         "forceUninstall": "仍要卸载",
         "browseEmptyTitle": "搜索社区技能",
         "browseEmptyDesc": "输入关键词搜索 ClawHub、GitHub、ModelScope 等来源的技能",
+        "recommendedTitle": "精选推荐",
+        "recommendedDesc": "来自开源社区的第三方技能，非官方维护。安装前会先做安全扫描，发现风险时由你确认。",
+        "thirdParty": "第三方，非官方维护",
+        "license": "许可证：{license}",
         "installedAndEnabled": "已安装并启用：{name}",
         "installedAlreadyEnabled": "{name} 已启用",
         "installedEnableFailed": "已安装 {name}，但启用失败",
@@ -18147,7 +18151,8 @@
           "clawhub": "ClawHub",
           "lobehub": "LobeHub",
           "modelscope": "ModelScope",
-          "aliyun": "阿里云"
+          "aliyun": "阿里云",
+          "recommended": "推荐"
         },
         "registryMirror": {
           "title": "技能市场镜像",

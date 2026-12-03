@@ -18133,6 +18133,10 @@
         "forceUninstall": "Uninstall anyway",
         "browseEmptyTitle": "Search community skills",
         "browseEmptyDesc": "Enter keywords to search ClawHub, GitHub, ModelScope, and other sources",
+        "recommendedTitle": "Recommended skills",
+        "recommendedDesc": "Third-party skills from the open-source community, not officially maintained. Each one is security-scanned before it installs, and you confirm if anything is flagged.",
+        "thirdParty": "Third-party, not officially maintained",
+        "license": "License: {license}",
         "installedAndEnabled": "Installed and enabled: {name}",
         "installedAlreadyEnabled": "{name} is already enabled",
         "installedEnableFailed": "Installed {name}, but failed to enable",
@@ -18147,7 +18151,8 @@
           "clawhub": "ClawHub",
           "lobehub": "LobeHub",
           "modelscope": "ModelScope",
-          "aliyun": "Aliyun"
+          "aliyun": "Aliyun",
+          "recommended": "Recommended"
         },
         "registryMirror": {
           "title": "Skill market mirror",
