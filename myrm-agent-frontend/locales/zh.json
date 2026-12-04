@@ -1122,7 +1122,7 @@
         "video_generation": "根据描述生成视频",
         "tts": "使用 TTS 模型将文本转换为语音",
         "kanban": "管理看板任务 — 报告进度、阻塞任务、标记完成",
-        "cron": "在对话中直接创建定时任务；关闭时仍可通过能力发现按需加载",
+        "cron": "在对话中直接创建和管理定时任务；关闭时 Agent 没有定时任务工具，请在设置中创建任务",
         "planning": "主 Agent 多步 todo 清单 — 在对话中更新进度树（无 Planner 子 Agent）",
         "structured_clarify": "意图不明确时弹出结构化澄清表单 — Agent 暂停直至你回复",
         "external_cli": "允许 Agent 通过 delegate_to_agent 将编码任务委派给外部 CLI Agent（Claude Code、Codex、Gemini CLI 等）",

@@ -1122,7 +1122,7 @@
         "video_generation": "Generate videos from text descriptions",
         "tts": "Generate audio from text using TTS models",
         "kanban": "Manage tasks on kanban boards — report progress, block tasks, and mark completion",
-        "cron": "Create scheduled tasks directly in chat; when off, the tool loads on demand via capability discovery",
+        "cron": "Create and manage scheduled tasks directly in chat; when off, the agent has no cron tool and tasks are created in Settings",
         "planning": "Main-agent todo list for multi-step tasks — updates the progress tree in chat (no sub-agent planner)",
         "structured_clarify": "Ask structured clarification forms when user intent is ambiguous — pauses the agent until you respond",
         "external_cli": "Let the agent delegate coding tasks to external CLI agents (Claude Code, Codex, Gemini CLI) via delegate_to_agent",
