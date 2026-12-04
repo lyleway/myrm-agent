@@ -8,17 +8,16 @@ import logging
 import os
 import random
 import sys
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from importlib import import_module
 from pathlib import Path
-from typing import Optional
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import app.database.repositories.uow
+import app.database.repositories.uow  # noqa: F401  (the module setup_test_database patches)
 from tests.api.agent.utils import (
     _infer_provider_id,
     _normalize_model_id,
@@ -170,13 +169,10 @@ def _build_mock_user_configs() -> object:
     )
 
 
-@pytest.fixture(scope="function")
-def app() -> FastAPI:
+@pytest.fixture(scope="function", name="app")
+def agent_test_app() -> FastAPI:
     """创建最小化测试应用，mock 所有 DB 依赖"""
     app = FastAPI(title="Agent Test App")
-
-    async def mock_get_deploy_identity() -> Optional[str]:
-        return "test-user-id"
 
     general_agent_module = import_module("app.api.agents.general_agent")
     app.include_router(general_agent_module.router, prefix="/api/v1/agents", tags=["agents"])
@@ -236,21 +232,20 @@ def app() -> FastAPI:
 
 
 @pytest.fixture(scope="function")
-def client(app: FastAPI, setup_test_database) -> TestClient:
+def client(app: FastAPI, setup_test_database: None) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         test_client.event_hooks["response"].append(hide_sse_heartbeats)
         yield test_client
 
 
 @pytest.fixture(autouse=False)
-async def setup_test_database(tmp_path: Path):
+async def setup_test_database(tmp_path: Path) -> AsyncIterator[None]:
     """Initialize a file-backed SQLite database with schema for agent CRUD tests.
 
     Uses file-backed SQLite instead of in-memory to prevent data loss
     when connections are momentarily closed during long-running Agent tests.
     """
-    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
     from sqlalchemy.pool import StaticPool
 
     import app.database.models  # noqa: F401
@@ -276,19 +271,19 @@ async def setup_test_database(tmp_path: Path):
         for sql in CONVERSATION_RECALL_SCHEMA_SQL:
             await conn.execute(text(sql))
 
-    TestSession = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    TestSession = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
-    async def mock_get_session():
+    async def mock_get_session() -> AsyncIterator[AsyncSession]:
         async with TestSession() as session:
             try:
                 yield session
             finally:
                 await session.close()
 
-    def mock_get_session_factory():
+    def mock_get_session_factory() -> async_sessionmaker[AsyncSession]:
         return TestSession
 
     with (
@@ -356,7 +351,7 @@ def mock_load_user_configs(
 
 
 @pytest.fixture(autouse=True)
-def disable_memory_auto_extraction():
+def disable_memory_auto_extraction() -> Iterator[None]:
     """Disable background memory extraction in tests.
 
     auto_extract_memories runs LLM-generated bash commands that time out in
@@ -379,7 +374,7 @@ def disable_memory_auto_extraction():
 
 
 @pytest.fixture(autouse=True)
-def disable_commitment_extraction():
+def disable_commitment_extraction() -> Iterator[None]:
     """Disable commitment extraction in tests.
 
     Commitment extraction is a fire-and-forget background task that races with
@@ -387,7 +382,7 @@ def disable_commitment_extraction():
     exercise this feature, mock it out to eliminate log noise.
     """
 
-    def _noop_factory(*args: object, **kwargs: object):
+    def _noop_factory(*args: object, **kwargs: object) -> Callable[[object, object], Awaitable[None]]:
         async def _noop_extract(messages: object, chat_id: object) -> None:
             return
 
@@ -401,7 +396,7 @@ def disable_commitment_extraction():
 
 
 @pytest.fixture(autouse=True)
-def setup_random_mcp_port():
+def setup_random_mcp_port() -> Iterator[None]:
     """为每个测试分配随机 MCP HTTP 端口，避免端口冲突"""
     os.environ["MCP_HTTP_PORT"] = str(random.randint(10000, 60000))
     yield
@@ -441,7 +436,7 @@ def _clear_agent_test_process_state() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_agent_test_singletons(request: pytest.FixtureRequest):
+def _reset_agent_test_singletons(request: pytest.FixtureRequest) -> Iterator[None]:
     """Reset process-level singletons that leak across agent API tests."""
     if "test_phase_stepper" in request.node.nodeid:
         yield
@@ -471,7 +466,7 @@ def _reset_deploy_caches() -> None:
 
 
 @pytest.fixture
-def sandbox_no_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
+def sandbox_no_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _reset_deploy_caches()
     monkeypatch.setenv("DEPLOY_MODE", "sandbox")
     monkeypatch.delenv("VISUAL_DESKTOP", raising=False)
@@ -480,7 +475,7 @@ def sandbox_no_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def sandbox_with_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
+def sandbox_with_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _reset_deploy_caches()
     monkeypatch.setenv("DEPLOY_MODE", "sandbox")
     monkeypatch.setenv("VISUAL_DESKTOP", "1")
@@ -489,7 +484,7 @@ def sandbox_with_visual_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def local_deploy(monkeypatch: pytest.MonkeyPatch) -> None:
+def local_deploy(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _reset_deploy_caches()
     monkeypatch.setenv("DEPLOY_MODE", "local")
     monkeypatch.delenv("VISUAL_DESKTOP", raising=False)
