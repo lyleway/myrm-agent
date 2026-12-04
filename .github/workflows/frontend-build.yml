@@ -65,8 +65,10 @@ jobs:
         run: bun run verify:i18n
       # The full suite is not run here. These are the contracts no static gate can see: the shared provider remap, the
       # copy that is read through a key built at run time or through a translator the component picks itself (a wrong
-      # namespace or a missing key shows the person a raw key path), the Retry button of a failure toast (a retry that
-      # re-sends the wrong request raises no error and the failed operation is never redone), the search verification
+      # namespace or a missing key shows the person a raw key path), the cron copy (a sentence that promises the cron
+      # tool on demand sends the person to a chat request that cannot work and raises no error), the Retry button of a
+      # failure toast (a retry that re-sends the wrong request raises no error and the failed operation is never
+      # redone), the search verification
       # (a refused key must read the same on the card and in the dialog, still save and enable, and raise no retry
       # toast: a wrong message or a lost enable raises no error), and the Web Push chain
       # (worker display and click routing, the URL allowlist, the subscription and install hooks, the registrar), which
@@ -76,13 +78,14 @@ jobs:
       # throws on that page too (no file or photo can be attached), and a phone pairing link that points at the
       # desktop's own loopback address opens nothing on the phone and raises no error where it is built. The two
       # directories are passed whole so a new test beside them runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links)
+      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           contracts=(
             src/store/config/__tests__/providerIdentityMigration.test.ts
             src/i18n/__tests__/dynamic-key-families.test.ts
+            src/i18n/__tests__/cron-copy-claims.test.ts
             src/lib/i18n/__tests__/translateOrRaw.test.ts
             src/components/features/background-tasks/__tests__/BackgroundTaskRow.test.tsx
             src/lib/__tests__/api.retry.test.ts

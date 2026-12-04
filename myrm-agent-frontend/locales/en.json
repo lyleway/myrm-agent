@@ -7278,7 +7278,7 @@
   "cron": {
     "sectionTitle": "Scheduled Tasks",
     "sectionDesc": "Manage agent-created tasks that run automatically on a schedule.",
-    "agentChatHint": "You can also say something like \"Summarize AI news every morning at 8\" in chat. Enable \"Scheduled Tasks (Chat)\" in agent settings to create jobs directly without a discovery step.",
+    "agentChatHint": "Say something like \"Summarize AI news every morning at 8\" in chat to create a job. This works when \"Scheduled Tasks (Chat)\" is switched on in the agent settings; without it, create jobs here.",
     "title": "Scheduled Tasks",
     "loading": "Loading...",
     "empty": "No scheduled tasks yet",

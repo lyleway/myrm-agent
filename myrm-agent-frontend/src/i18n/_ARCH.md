@@ -17,6 +17,7 @@ Next.js App Router 国际化：`next-intl` 路由与 cookie locale 读写。翻�
 | `__tests__/ClientIntlProvider.test.tsx` | deferred fetch retry / fail-closed 单测                                                           |
 | `__tests__/get-locale.test.ts`          | cookie 为受支持值 / 非法值（如 `zh-CN`）/ 缺失时的 locale 解析单测                                |
 | `__tests__/dynamic-key-families.test.ts` | 运行时才算出的 key 族（权限 id、产物类型、上下文天气档位、桌面 Locked Use 诊断徽标、看板决策帧动作、思考强度选择器、Shell 后台任务退出类别、迁移向导预览分组与车道标题）的每个取值在中英两个语言文件里都有文案 |
+| `__tests__/cron-copy-claims.test.ts` | 产品文案不得把定时任务说成「能力发现 / 按需加载」：Cron 开关关闭时 Agent 没有 cron 工具，唯一挂载路径是开关，能力发现只搜已绑定的技能；同一条文案里既提到定时任务又提到发现、按需加载的键，中英两个语言文件都不许有 |
 | `ClientIntlProvider.tsx`                | mount 后 fetch `/api/i18n/deferred?lang=&v=`（按语言 + 翻译内容版本分 HTTP 缓存键）并 merge messages；失败 fail-closed + 指数 retry              |
 | `deferred-locale-context.tsx`           | Settings 路由等待 deferred settings 加载后再渲染                                                  |
 | `index.ts`                              | `getLocale`（cookie 读取，非受支持值回退 `defaultLocale`）/ `setLocale`（cookie 写入）            |
