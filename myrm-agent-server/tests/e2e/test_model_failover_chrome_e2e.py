@@ -183,9 +183,8 @@ async def test_chrome_ui_model_failover_primary_to_fallback(
 
     backup = fetch_config_value("providers", api_url=api_url)
     try:
-        # R2: the unreachable-primary seed must stay authoritative for the whole
-        # flow. A parallel peer's preflight seed would otherwise overwrite it
-        # mid-flow. A per-key mutex keeps the seed authoritative, with no re-seed race.
+        # The unreachable-primary seed must stay authoritative for the whole flow: a parallel peer's preflight seed
+        # would otherwise overwrite it mid-flow. A per-key mutex keeps it authoritative, with no re-seed race.
         with config_write_mutex("providers", wait_sec=900.0):
             merged = _configure_failover_providers(api_url)
             print(

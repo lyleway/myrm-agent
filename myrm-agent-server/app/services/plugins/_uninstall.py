@@ -2,12 +2,15 @@
 
 Handles full 3-dimensional capability eviction when uninstalling plugins:
 1. MCP servers and Agent binding revocation.
-2. Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused).
+2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an active
+   job whose prompt contains one of them is paused (both by case-insensitive substring).
 3. Physical bundle and data directory removal.
 
 [INPUT]
 - app.services.config.service::config_service (POS: persisted MCP server records.)
 - app.core.skills.store.evolution_store (POS: skills database path.)
+- app.core.cron.adapters.setup::get_cron_manager (POS: app-layer assembly of the framework cron manager.)
+- myrm_agent_harness.toolkits.cron.types::CronJobPatch, JobStatus (POS: cron job domain types.)
 - ._mcp_persist (POS: MCP config queries and agent unbinding.)
 - ._plugin_files (POS: safe plugin name check and directory removal.)
 
@@ -35,8 +38,8 @@ __all__ = [
 async def list_installed_plugins() -> list[dict[str, object]]:
     """Return imported plugins grouped by their provenance ``extra_params.plugin_name``.
 
-    Only servers that were imported through this service carry the
-    plugin marker (user-configured servers) are not listed here.
+    Only servers imported through this service carry the plugin marker;
+    user-configured servers are not listed here.
     """
     from app.services.config.service import config_service
 
@@ -107,7 +110,8 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
 
     Performs complete 3-Dimensional Runtime Capability Eviction:
     1. MCP Server process/config teardown & Agent binding revocation
-    2. Associated Cron jobs cascade cleanup (managed jobs deleted, workflows auto-paused)
+    2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an
+       active job whose prompt contains one of them is paused (both by case-insensitive substring)
     3. Physical bundle & data directory removal + audit log
 
     The safety records of a server's tools live with the agent that routed them, so there is no process-wide
