@@ -1,11 +1,14 @@
 """Unit tests for Navigator: timeout rescue, post-navigation soft failures, throttle and circuit breaker."""
 
+from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from myrm_agent_harness.toolkits.browser.navigation import Navigator
 from tests.toolkits.browser._navigator_doubles import create_mock_page
+
+NavigationResult = tuple[str, str, int]
 
 
 class TestNavigatorTimeoutRescue:
@@ -184,12 +187,16 @@ class TestNavigatorProtection:
         assert args[1] is True
 
     @pytest.mark.asyncio
-    async def test_circuit_breaker_closed_invokes_navigation(self):
-        """A CLOSED domain circuit breaker delegates to the navigation path."""
+    async def test_circuit_breaker_closed_runs_the_navigation_through_the_breaker(self):
+        """A CLOSED domain circuit breaker is handed the navigation; what it returns is what goto returns."""
         mock_page = create_mock_page("https://example.com", 200, "Test Page")
+
+        async def run_delegate(url: str, delegate: Callable[[], Awaitable[NavigationResult]]) -> NavigationResult:
+            return await delegate()
+
         breaker = MagicMock()
         breaker.get_state.return_value = "CLOSED"
-        breaker.call = AsyncMock(return_value=("Test Page", "https://example.com", 200))
+        breaker.call = AsyncMock(side_effect=run_delegate)
         navigator = Navigator(mock_page, circuit_breaker=breaker)
 
         title, final_url, status = await navigator.goto("https://example.com")
@@ -199,6 +206,8 @@ class TestNavigatorProtection:
         assert status == 200
         breaker.get_state.assert_called_once()
         breaker.call.assert_awaited_once()
+        assert breaker.call.await_args.args[0] == "https://example.com"
+        mock_page.goto.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_wait_non_timeout_error_propagates(self, monkeypatch):

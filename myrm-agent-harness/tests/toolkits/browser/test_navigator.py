@@ -1,10 +1,13 @@
 """Unit tests for Navigator"""
 
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from myrm_agent_harness.toolkits.browser.navigation import Navigator
+from myrm_agent_harness.toolkits.browser.navigation import logger as navigation_logger
+from myrm_agent_harness.toolkits.browser.wait import WaitMetrics, WaitStrategy
 from tests.toolkits.browser._navigator_doubles import create_mock_page
 
 
@@ -344,3 +347,46 @@ class TestNavigatorPrivateNetworks:
 
         _, _, status = await navigator.goto("http://172.16.0.1/service")
         assert status == 200
+
+
+class TestNavigatorDomainAndWaitLogging:
+    """The domain a navigation is attributed to, and how its wait outcome is reported."""
+
+    @pytest.mark.parametrize(
+        ("url", "domain"),
+        [
+            ("https://Example.COM/Path?q=1", "example.com"),
+            ("About:Blank", "about:blank"),
+            ("http://[::1", "http://[::1"),
+        ],
+        ids=["host-lowercased", "no-host-keeps-the-url", "unparseable-keeps-the-url"],
+    )
+    def test_extract_domain(self, url: str, domain: str):
+        assert Navigator._extract_domain(url) == domain
+
+    @pytest.mark.parametrize(
+        ("reason", "level", "fragment"),
+        [
+            ("both", logging.INFO, "DOM+Network both stable"),
+            ("quiet", logging.INFO, "DOM stable after"),
+            ("network_only", logging.INFO, "Network idle after"),
+            ("capped", logging.WARNING, "Timeout after"),
+        ],
+    )
+    def test_wait_outcome_is_logged_at_its_level(self, caplog: pytest.LogCaptureFixture, reason, level, fragment):
+        navigator = Navigator(create_mock_page())
+        metrics = WaitMetrics(strategy=WaitStrategy.HYBRID, reason=reason, elapsed_ms=120, dom_stable_ms=40)
+
+        with caplog.at_level(logging.DEBUG, logger=navigation_logger.name):
+            navigator._log_wait_metrics(metrics)
+
+        assert any(record.levelno == level and fragment in record.getMessage() for record in caplog.records)
+
+    def test_other_wait_outcomes_are_only_debug_logged(self, caplog: pytest.LogCaptureFixture):
+        navigator = Navigator(create_mock_page())
+        metrics = WaitMetrics(strategy=WaitStrategy.SMART, reason="first_completed", elapsed_ms=80)
+
+        with caplog.at_level(logging.DEBUG, logger=navigation_logger.name):
+            navigator._log_wait_metrics(metrics)
+
+        assert [record.levelno for record in caplog.records] == [logging.DEBUG]
