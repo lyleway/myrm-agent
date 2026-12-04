@@ -23,6 +23,9 @@ from sqlalchemy import delete, select
 from app.channels.core.base import BaseChannel
 from app.channels.core.bus import MessageBus
 from app.channels.protocols.pairing import DmPolicy, GroupPolicy, GroupTriggerMode, PairingRole, PairingStatus
+from app.channels.protocols.skill_command import SkillCommandHandler
+from app.channels.protocols.topic import TopicManager
+from app.channels.routing.command_defs import CommandDef
 from app.channels.routing.router import AgentRouter
 from app.channels.routing.session_gate import SessionGateConfig
 from app.channels.types import (
@@ -39,6 +42,7 @@ from app.core.channel_bridge.agent_executor.execute_preamble import preamble
 from app.core.channel_bridge.config_cache import invalidate_user_configs_cache
 from app.database.connection import get_session
 from app.database.models import Chat, UserConfig
+from app.services.agent.profile.profile_resolver import DEFAULT_ENABLED_BUILTIN_TOOLS
 from app.services.chat.chat_service import ChatService
 from tests.support.e2e_provider_seed import (
     infer_provider_id,
@@ -230,13 +234,18 @@ async def running_stack(
     *,
     reaction_level: ReactionLevel = ReactionLevel.OFF,
     groups: frozenset[str] = frozenset(),
+    skill_command_handler: SkillCommandHandler | None = None,
+    extra_commands: tuple[CommandDef, ...] = (),
+    topic_resolver: TopicManager | None = None,
 ) -> AsyncIterator[Stack]:
     """A running router and bus whose only channel is the recording platform edge, with the real executor.
 
     The agent runs without the web search tool: an agent that has it is only ready while a live search service answers
-    a probe, and that service is an external dependency this hand-off chain does not touch.
+    a probe, and that service is an external dependency this hand-off chain does not touch. ``skill_command_handler`` and
+    ``extra_commands`` wire slash commands bound to skills, and ``topic_resolver`` the chat-to-agent bindings, the way the
+    application's gateway does.
     """
-    without_search = tuple(tool for tool in preamble.DEFAULT_ENABLED_BUILTIN_TOOLS if tool != "web_search")
+    without_search = tuple(tool for tool in DEFAULT_ENABLED_BUILTIN_TOOLS if tool != "web_search")
     with mock.patch.object(preamble, "DEFAULT_ENABLED_BUILTIN_TOOLS", without_search):
         bus = MessageBus()
         channel = RecordingChannel(capabilities)
@@ -247,6 +256,9 @@ async def running_stack(
             agent_executor=ChannelAgentExecutor(),
             policy_provider=_OpenPolicyProvider(reaction_level, groups),
             session_gate_config=SessionGateConfig(debounce_window_ms=0),
+            skill_command_handler=skill_command_handler,
+            extra_commands=extra_commands,
+            topic_resolver=topic_resolver,
         )
         await bus.start()
         await router.start()
@@ -344,7 +356,7 @@ def handoff_chat_id(message: OutboundMessage) -> str:
 
 def linked_chat_id(content: str) -> str:
     """The chat id of the hand-off link a message carries as text: where a channel has no buttons the link is in the content."""
-    found = re.findall(rf"{re.escape(PUBLIC_BASE)}/([A-Za-z0-9-]+)", content)
+    found: list[str] = re.findall(rf"{re.escape(PUBLIC_BASE)}/([A-Za-z0-9-]+)", content)
     assert len(found) == 1, f"expected one hand-off link in {content!r}"
     return found[0]
 

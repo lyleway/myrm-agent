@@ -10,7 +10,8 @@ resolve_channel_session_context(): session_key、历史、冷启动标记与 res
 [POS]
 preamble 子模块：会话键解析、backfill、历史加载与 auto-reset 通知。审批续跑回合不重算会话键：沿用提问回合的会话
 （``METADATA_RESUME_SESSION_KEY``），不落库、不 backfill、不播报 reset；该会话的聊天已不存在时如实答复。按请求开出的会话
-（``/new``）是人选定的空白起点，同样不 backfill、不播报 reset。
+（``/new``）是人选定的空白起点，同样不 backfill、不播报 reset。新对话首条消息的“全新对话”说明语放在用户文本最前，但让位于开头的
+``[use skill]`` 标签（agent 只认文本最开头的标签，说明语压在前面会让技能绑定命令的首条消息丢掉技能）。
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from app.core.channel_bridge.executor_helpers import (
     persist_and_load_history,
 )
 from app.core.channel_bridge.executor_helpers.topic_workspace_sync import ChannelWorkspaceSyncError
+from app.core.utils.skill_invocation import decorate_behind_skill_tag
 from app.services.agent.profile.profile_resolver import ResolvedAgentProfile
 
 from ..execute_errors import build_early_failure_reply
@@ -49,6 +51,10 @@ if TYPE_CHECKING:
     from ..executor import ChannelAgentExecutor
 
 logger = logging.getLogger(__name__)
+
+_FRESH_CONVERSATION_NOTE = (
+    "[System note: This is a fresh conversation with no prior context. Do not reference any previous conversation.]"
+)
 
 
 @dataclass
@@ -101,14 +107,7 @@ async def resolve_channel_session_context(
     session_was_auto_reset = is_fresh_start and session_policy.mode != SessionResetMode.PERSISTENT
     working_query: str | list[dict[str, object]] = query
     if session_was_auto_reset and session_policy.notify_on_reset:
-        context_note = (
-            "[System note: This is a fresh conversation with no prior context. Do not reference any previous conversation.]"
-        )
-        if isinstance(query, str):
-            working_query = f"{context_note}\n{query}"
-        else:
-            head_part: dict[str, object] = {"type": "text", "text": context_note}
-            working_query = [head_part, *query]
+        working_query = _announce_fresh_conversation(query)
 
         if session_policy.mode == SessionResetMode.IDLE:
             reset_label = get_text(
@@ -251,3 +250,23 @@ async def _detect_cold_start(session_key: str) -> bool:
     except Exception as e:
         logger.warning("Error checking cold-start for session %s: %s", session_key, e)
         return False
+
+
+def _announce_fresh_conversation(query: str | list[dict[str, object]]) -> str | list[dict[str, object]]:
+    """``query`` led by the fresh-conversation note, behind a leading ``[use skill]`` tag.
+
+    The agent honours the tag only at the very start of the user's text (the first text block of a multimodal query), so a
+    note placed in front of it would drop the invocation of a skill-bound command on the first message of a conversation.
+    """
+
+    def note_first(text: str) -> str:
+        return f"{_FRESH_CONVERSATION_NOTE}\n{text}"
+
+    if isinstance(query, str):
+        return decorate_behind_skill_tag(query, note_first)
+    head = query[0] if query else None
+    head_text = head.get("text") if head is not None and head.get("type") == "text" else None
+    if head is not None and isinstance(head_text, str):
+        return [{**head, "text": decorate_behind_skill_tag(head_text, note_first)}, *query[1:]]
+    note_block: dict[str, object] = {"type": "text", "text": _FRESH_CONVERSATION_NOTE}
+    return [note_block, *query]
