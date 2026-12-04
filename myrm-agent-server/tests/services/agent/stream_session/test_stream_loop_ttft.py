@@ -9,6 +9,7 @@ from app.services.agent.stream_session.stream_loop import (
     ApprovalTimeoutHolder,
     ClarificationTimeoutHolder,
     _capture_stream_ttft_if_needed,
+    _has_visible_text_for_ttft,
     iter_agent_stream_chunks,
 )
 from app.services.agent.streaming_support.stream_collector import StreamContentCollector
@@ -94,6 +95,12 @@ def test_capture_stream_ttft_ignores_empty_or_non_visible_payload(monkeypatch) -
         chunk={"type": "status", "data": {"phase": "waiting"}},
     )
     assert session.stream_ttft_ms is None
+
+
+def test_only_message_and_reasoning_events_can_carry_the_first_token() -> None:
+    assert _has_visible_text_for_ttft("message", "hello") is True
+    assert _has_visible_text_for_ttft("reasoning", "hmm") is True
+    assert _has_visible_text_for_ttft("status", "hello") is False
 
 
 @pytest.mark.asyncio

@@ -77,6 +77,19 @@ async def test_clear_conversation_state_reports_an_incomplete_checkpoint_clear_y
 
 
 @pytest.mark.asyncio
+async def test_a_failing_grant_clear_does_not_change_what_clear_conversation_state_reports(
+    checkpointer: BaseCheckpointSaver[str],
+) -> None:
+    await grant_and_checkpoint(checkpointer)
+    unavailable = AsyncMock(side_effect=RuntimeError("allowlist is unavailable"))
+
+    with patch.object(get_allowlist(), "clear_session", unavailable):
+        assert await chat_disposal.clear_conversation_state(CHAT_ID) is True
+
+    unavailable.assert_awaited_once_with(OWNER, APPROVAL_KEY)
+
+
+@pytest.mark.asyncio
 async def test_clear_conversation_state_without_a_checkpointer_is_not_an_error() -> None:
     _reset_checkpointer_for_testing()
     await get_allowlist().add(OWNER, AllowlistEntry(permission="shell_exec", tool_name="bash", session_id=APPROVAL_KEY))
@@ -282,6 +295,19 @@ async def test_clear_runtime_caches_ends_the_background_jobs_of_the_chat_and_onl
         assert not own.is_running
         assert own.status == "killed"
         assert other.is_running
+
+
+@pytest.mark.asyncio
+async def test_clearing_a_chat_whose_id_looks_like_a_session_key_ends_only_its_own_jobs(spies: Spies) -> None:
+    """The jobs of chat "chat_a" are keyed ``chat_chat_a``; the key ``chat_a`` is chat "a"'s, whose id this one is not."""
+    async with live_background_jobs() as jobs:
+        own = await jobs.start(chat_session_id("chat_a"))
+        lookalike = await jobs.start(chat_session_id("a"))
+
+        await chat_disposal.clear_runtime_caches("chat_a")
+
+        assert own.status == "killed"
+        assert lookalike.is_running
 
 
 @pytest.mark.asyncio
