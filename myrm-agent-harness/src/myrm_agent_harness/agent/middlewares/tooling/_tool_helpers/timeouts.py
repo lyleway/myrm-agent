@@ -34,13 +34,17 @@ def get_tool_timeout(tool_name: str, tool_args: dict[str, object] | None = None)
     zero-config default.
 
     Returns:
-        Timeout in seconds: 300s for media generation, 120s for shell/browser/mcp,
-        30s for file I/O, 60s default. An explicit ``tool_args["timeout"]`` on
-        shell/browser/mcp floats the floor up to it (clamped to 600s, matching the
-        ``BashInput.timeout`` max).
+        Timeout in seconds: 300s for media generation (image, video, speech), 120s for
+        shell/browser/mcp, 30s for file I/O, 60s default. An explicit
+        ``tool_args["timeout"]`` on shell/browser/mcp floats the floor up to it (clamped
+        to 600s, matching the ``BashInput.timeout`` max).
+
+    The executor cuts a call that outlives this deadline and runs it once more, so a
+    tool whose own HTTP timeout is longer would be cut mid-request and started over;
+    the deadline of a tool therefore stays above the timeout the tool enforces itself.
     """
     base = 60.0
-    if tool_name.startswith(("image_tool", "video_tool")):
+    if tool_name.startswith(("image_tool", "video_tool", "tts_generate")):
         base = 300.0
     elif tool_name.startswith(("bash", "browser", "mcp_")):
         base = 120.0

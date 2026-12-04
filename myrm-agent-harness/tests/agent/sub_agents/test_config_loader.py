@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.config_loader import (
     SubagentConfigLoader,
     load_subagent_configs_from_directory,
@@ -104,6 +105,9 @@ class TestSubagentConfigLoader:
         assert config.tools == ()
         assert config.timeout_seconds is None  # default: no wall-clock timeout
         assert config.max_spawn_depth == 0  # default
+        # The loader, the dataclass and the manager read one constant, so a changed default cannot leave one behind.
+        assert config.max_children_per_agent == DEFAULT_MAX_CHILDREN_PER_AGENT
+        assert SubagentConfig(system_prompt="s").max_children_per_agent == DEFAULT_MAX_CHILDREN_PER_AGENT
 
     def test_unknown_config_keys_are_ignored(self, temp_config_dir):
         """A key the loader does not read (here ``concurrency_limit``) neither fails the load nor reaches the config"""

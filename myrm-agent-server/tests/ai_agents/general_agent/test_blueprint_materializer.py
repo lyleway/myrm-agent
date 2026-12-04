@@ -164,12 +164,12 @@ class TestMaterializeJitConfigs:
         assert config.max_descendants_per_run == 7
         assert config.max_batch_size == 2
 
-    def test_a_blueprint_that_sets_no_child_limit_gets_the_harness_default(self):
+    def test_a_blueprint_that_sets_no_child_limit_gets_the_harness_default(self) -> None:
         result = materialize_jit_configs({"helper": {"display_name": "@Helper"}})
 
         assert result["helper"].max_children_per_agent == DEFAULT_MAX_CHILDREN_PER_AGENT
 
-    def test_a_blueprint_keeps_both_its_child_limit_and_its_vault_threshold(self):
+    def test_a_blueprint_keeps_both_its_child_limit_and_its_vault_threshold(self) -> None:
         """Each optional field is applied on top of the config the other one was applied to, so neither is lost."""
         result = materialize_jit_configs(
             {"helper": {"display_name": "@Helper", "max_children_per_agent": 3, "auto_vault_threshold": 500}}

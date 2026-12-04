@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 from myrm_agent_harness.agent.tool_management.tool_layers import is_registered_action_tool
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
+from .budget_scaling.types import DEFAULT_MAX_CHILDREN_PER_AGENT
 from .strategic_advisor_schema import (
     StrategicAdvisorySchema,
     StrategicIdentitySchema,
@@ -129,9 +130,7 @@ class SubagentConfigSchema(BaseModel):
     @model_validator(mode="after")
     def validate_and_compile_advisory(self) -> SubagentConfigSchema:
         has_advisory_fields = (
-            self.advisory is not None
-            or self.identity is not None
-            or self.advisory_principles is not None
+            self.advisory is not None or self.identity is not None or self.advisory_principles is not None
         )
         if has_advisory_fields:
             if self.advisory is None:
@@ -251,7 +250,9 @@ class SubagentConfigLoader:
             # Convert to SubagentConfig dataclass
             config_dict = validated.config
             raw_vault_threshold = config_dict.get("auto_vault_threshold", 8000)
-            auto_vault_threshold = int(raw_vault_threshold) if raw_vault_threshold is not None else None
+            auto_vault_threshold = (
+                int(cast(int | str, raw_vault_threshold)) if raw_vault_threshold is not None else None
+            )
             cancellation_strategy = _enum_from_config(
                 CancellationStrategy,
                 config_dict.get("cancellation_strategy"),
@@ -295,15 +296,17 @@ class SubagentConfigLoader:
                 display_name=validated.display_name,
                 theme_color=validated.theme_color,
                 model=validated.model,
-                timeout_seconds=migrated_dict.get("timeout_seconds"),
+                timeout_seconds=cast(int | None, migrated_dict.get("timeout_seconds")),
                 max_turns=int(cast(int | str, migrated_dict.get("max_turns", 250))),
                 max_retries=int(cast(int | str, migrated_dict.get("max_retries", 3))),
                 retry_backoff_seconds=float(cast(float | str, migrated_dict.get("retry_backoff_seconds", 2.0))),
                 max_spawn_depth=int(cast(int | str, migrated_dict.get("max_spawn_depth", 0))),
-                budget_tokens=migrated_dict.get("budget_tokens"),
-                max_cost_usd=migrated_dict.get("max_cost_usd"),
-                max_result_tokens=migrated_dict.get("max_result_tokens"),
-                max_children_per_agent=int(cast(int | str, migrated_dict.get("max_children_per_agent", 10))),
+                budget_tokens=cast(int | None, migrated_dict.get("budget_tokens")),
+                max_cost_usd=cast(float | None, migrated_dict.get("max_cost_usd")),
+                max_result_tokens=cast(int | None, migrated_dict.get("max_result_tokens")),
+                max_children_per_agent=int(
+                    cast(int | str, migrated_dict.get("max_children_per_agent", DEFAULT_MAX_CHILDREN_PER_AGENT))
+                ),
                 max_descendants_per_run=int(cast(int | str, migrated_dict.get("max_descendants_per_run", 50))),
                 max_batch_size=int(cast(int | str, migrated_dict.get("max_batch_size", 10))),
                 auto_vault_threshold=auto_vault_threshold,
@@ -315,7 +318,7 @@ class SubagentConfigLoader:
                 control_scope=control_scope,
                 workspace_policy=workspace_policy,
                 context_mode=context_mode,
-                max_fork_tokens=migrated_dict.get("max_fork_tokens"),
+                max_fork_tokens=cast(int | None, migrated_dict.get("max_fork_tokens")),
                 is_advisory=validated.advisory is not None,
                 advisory_schema=validated.advisory.model_dump() if validated.advisory is not None else None,
             )
