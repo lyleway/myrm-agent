@@ -192,7 +192,7 @@ async def test_registry_close_all_stops_idle_reaper() -> None:
 async def test_registry_defer_replace_during_active_turn() -> None:
     registry = ChatAgentExecutionCache(idle_seconds=3600.0)
     unit = idle_unit()
-    skill = unit.skill_agent
+    close = agent_close(unit)
     build_count = 0
 
     async def build_one() -> BuiltExecutionUnit:
@@ -212,7 +212,7 @@ async def test_registry_defer_replace_during_active_turn() -> None:
 
     second = await registry.acquire("chat-3:default", "fp-b", build_one)
     assert second is first
-    skill.close.assert_not_called()
+    close.assert_not_called()
     assert build_count == 1
 
     release.set()
@@ -220,7 +220,7 @@ async def test_registry_defer_replace_during_active_turn() -> None:
 
     third = await registry.acquire("chat-3:default", "fp-b", build_one)
     assert third is unit
-    skill.close.assert_awaited_once()
+    close.assert_awaited_once()
     assert build_count == 2
 
 

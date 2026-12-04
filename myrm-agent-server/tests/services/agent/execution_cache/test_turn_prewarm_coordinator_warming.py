@@ -21,7 +21,7 @@ from app.services.agent.execution_cache.prewarm.coordinator import TurnPrewarmCo
 from app.services.agent.execution_cache.registry import get_execution_cache
 from app.services.agent.execution_cache.types import ExecutionMode
 from tests.support.execution_unit_mocks import idle_unit
-from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, chat_params, settle
+from tests.support.prewarm_coordinator import COORDINATOR, PREVIEW, SNAPSHOT, chat_params, pending_build, settle
 
 
 @pytest.fixture(autouse=True)
@@ -70,7 +70,8 @@ def test_the_ready_stamps_keep_the_newest_when_they_outgrow_their_cap() -> None:
 @pytest.mark.asyncio
 async def test_leaving_a_chat_cancels_the_builds_and_briefs_it_has_in_flight_and_only_those() -> None:
     coordinator = TurnPrewarmCoordinator()
-    leaving_build, leaving_brief, staying_build = (asyncio.create_task(asyncio.sleep(30)) for _ in range(3))
+    leaving_build, staying_build = pending_build(), pending_build()
+    leaving_brief = asyncio.create_task(asyncio.sleep(30))
     coordinator._inflight_acquire["c-leave:default:fp"] = leaving_build
     coordinator._inflight_brief["c-leave:default:fp"] = leaving_brief
     coordinator._inflight_acquire["c-stay:default:fp"] = staying_build
@@ -90,7 +91,7 @@ async def test_leaving_a_chat_cancels_the_builds_and_briefs_it_has_in_flight_and
 @pytest.mark.asyncio
 async def test_leaving_a_chat_without_an_id_touches_nothing() -> None:
     coordinator = TurnPrewarmCoordinator()
-    build = asyncio.create_task(asyncio.sleep(30))
+    build = pending_build()
     coordinator._inflight_acquire["c-stay:default:fp"] = build
 
     await coordinator.cancel_scope("   ", None)
@@ -107,7 +108,7 @@ async def test_a_prewarm_starts_a_build_only_for_a_unit_neither_warm_nor_already
     coordinator = TurnPrewarmCoordinator()
     scope_key, fingerprint = f"c-schedule-{state}:default", "fp"
     task_key = f"{scope_key}:{fingerprint}"
-    building = asyncio.create_task(asyncio.sleep(30))
+    building = pending_build()
     if state == "warm":
         await get_execution_cache().acquire(scope_key, fingerprint, AsyncMock(return_value=idle_unit()))
     if state == "building":
