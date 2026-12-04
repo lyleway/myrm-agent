@@ -32,7 +32,7 @@ Chat 级 `BuiltExecutionUnit` 池（SkillAgent + 它的执行器 + BrowserSessio
 | WebUI / Channel / Wakeup | POOLED | 同 chat 复用 BuiltExecutionUnit；执行器与 shell 随单元存活，单元被拆除时才关闭 |
 | Cron / Eval / Kanban | EPHEMERAL | 每条消息 build + close（`GeneralAgent.close()` 关闭其执行器） |
 
-删 chat：`chat_disposal` 调用 `close_execution_cache_for_chat_all_agents`。`close_scope` 不等回合锁，该 chat 正在执行的命令随执行器关闭而结束；空闲回收跳过持有回合锁的 scope，不打断进行中的回合，单元空闲超过回收时间后拆除，shell 随之关闭。
+删 chat：`chat_disposal` 调用 `close_execution_cache_for_chat_all_agents`。`close_scope` 不等回合锁，该 chat 正在执行的命令随执行器关闭而结束；空闲回收跳过持有回合锁的 scope 与还有子智能体在跑的单元，不打断进行中的工作，其余单元空闲超过回收时间后拆除，shell 随之关闭。
 
 ---
 
@@ -52,7 +52,7 @@ POOLED 回合在 `stream_pipeline` 里持有该 scope 的 `guard_turn`，回合�
 
 - **其他回合正在运行**：该 scope 的 turn lock 被另一个回合持有时，只推迟替换并复用旧单元（保护运行中的回合），回合结束后的下一次 `acquire` 再替换。
 - **单元的 agent 还有在跑的子智能体**：`wait=false` 的委托在父回合结束后继续跑，它们的每一步都在单元执行器的 shell 里，拆单元会以 SIGTERM（退出码 143）结束正在跑的那一步。子智能体全部结束前，指纹变化也只推迟替换并复用旧单元（日志 `execution_cache_replace_deferred ... reason=config_changed_running_children`），持锁回合自己 acquire 也一样；子智能体结束后的下一次 `acquire` 再替换。起这类回合的典型调用方是唤醒回合（`adaptive_wakeup/wake_turn_stream.py`，`channel_name=headless_wakeup`，指纹与用户回合不同）：它在一个后台子智能体完成后起来，那时其余子智能体不一定已结束，所以它跑在子智能体所属的那个单元上。代价：此间改动的构建配置（模型、MCP、技能等）要等子智能体都结束后的下一次 `acquire` 才生效；要立刻生效，先停掉这些子智能体。空闲回收同理：有子智能体在跑的单元不算空闲。
-- **持锁回合自己 acquire**：`guard_turn` 保证同 scope 的回合串行，持锁者就是唯一使用该单元的回合，经 `holds_turn_guard=True` 声明身份后立即替换。`stream_pipeline` 整个回合都在 `guard_turn` 内，经 `coalesced_acquire(..., holds_turn_guard=True)` acquire，所以所有 POOLED 入口（编排器、无人值守目标触发、自动续跑、语音、OpenAI 兼容、fast 模式）在指纹变化后的第一个回合就跑在新单元上，不依赖回合前的预热。
+- **持锁回合自己 acquire**：`guard_turn` 保证同 scope 的回合串行，持锁者就是唯一使用该单元的回合，经 `holds_turn_guard=True` 声明身份后立即替换。`stream_pipeline` 整个回合都在 `guard_turn` 内，经 `coalesced_acquire(..., holds_turn_guard=True)` acquire，所以所有 POOLED 入口（编排器、无人值守目标触发、自动续跑、语音、OpenAI 兼容、fast 模式）在指纹变化后的第一个回合就跑在新单元上，不依赖回合前的预热。单元上有子智能体在跑时，这一步按上一条推迟。
 - **合并到预热的在途 acquire**：`coalesced_acquire` 会把持锁回合合并到预热（不持锁）已在途的 acquire 上，该 acquire 可能已被推迟。持锁方在合并结束后复核 `is_warm`，不匹配就以持锁身份自己完成替换。
 - **停在中断上的单元**：回合以一个没等到答案的审批或澄清中断结束时（`approval_payload.event_awaits_answer`；循环守卫暂停不算），流水线在回合锁内经 `hand_back_pooled_unit` 把条目标为 parked（见“回合收尾：单元交还”），下一个回合结束时按那个回合覆盖。等答案的调用（如浏览器点击）作用在该单元的标签页与工具上，所以续写它的调用——恢复请求（`stream_pipeline` 的 query 是 `Command`）与预热（`_schedule_agent_warm`）——经 `reuse_parked=True` 取 parked 单元，不论自己的指纹是否一致：页面重载、另一个标签页或设备上批准时，恢复请求只带精简的构建，指纹对不上，替换就会新建单元与浏览器会话，重放的点击报没有活动标签页。用户发新消息（不是恢复）仍按指纹替换。空闲回收仍会拆掉等得太久的 parked 单元，之后的恢复新建单元。续写沿用的是停靠前的构建：停靠期间改过的构建配置（模型、MCP、技能等），要到续写之后的下一条新消息（按指纹替换）才生效。
 - **预热的作用**：`join_for_turn` / `ensure_warming` 只把构建挪到回合之前以缩短首 token 延迟，不决定单元是否被替换，也不替换 parked 单元。

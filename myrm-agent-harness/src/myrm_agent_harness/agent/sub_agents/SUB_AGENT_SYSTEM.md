@@ -61,7 +61,7 @@
 | `agent/sub_agents/config_loader.py` | YAML 配置加载器（SubagentConfigLoader, Pydantic 验证, 批量目录加载） |
 | `agent/hooks/graceful_shutdown.py` | 优雅关机管理器（GracefulShutdownManager，SIGTERM/SIGINT信号处理，单例模式） |
 | `agent/base_agent.py` | `_last_context` 保存 + 父取消传播；子智能体管理方法经 `BaseAgentChildrenMixin` 提供 |
-| `agent/_internals/base_agent_children_mixin.py` | 委托入口：`_spawn_child` / `list_children` / `cancel_child` / `cancel_all_children` / `steer_child` / `wait_children` 转发给 `SubagentManager`；`trigger_async_wakeup` 不经它，直接通知全局唤醒处理器并推送到当前进度通道 |
+| `agent/_internals/base_agent_children_mixin.py` | 委托入口：`_spawn_child` / `list_children` / `cancel_child` / `cancel_all_children` / `steer_child` / `wait_children` / `has_running_children` 转发给 `SubagentManager`；`trigger_async_wakeup` 不经它，直接通知全局唤醒处理器并推送到当前进度通道 |
 | `agent/meta_tools/spawn_subagent/delegate_task_tool.py` | LLM `delegate_task_tool`（mode=single\|batch\|parallel\|council\|alternatives 的路由；动态 roster） |
 | `agent/meta_tools/spawn_subagent/_delegate_single.py` | 单任务委派执行：agent_type 准入、重复委派指纹、readonly/spawn 策略、OCap 句柄、验证循环、审批恢复 |
 | `agent/meta_tools/spawn_subagent/_delegate_budget.py` | 预算准入、策略拒绝、重复委派指纹、动态 roster |
@@ -79,7 +79,7 @@
 | **ModelResolver** | "用什么模型" — 业务层注入的 model→LLM 解析协议 | resolve(model_name, complexity_tier, task_description) → BaseChatModel |
 | **SubAgentResult** | "结果是什么" — 结构化输出 | success, result, token_usage, duration, completed_at, status, accumulated_duration_seconds, handover_state（结构化交接状态 AgentHandoverState）, verification（独立对抗验证结果 VerificationSummary，仅当 worker 被验证时填充） |
 | **AgentHandoverState** | "交接单是什么" — 结构化接力状态 | summary, findings（含证据与置信度）, citations, artifact_refs, context_artifacts, task_completed, pending_todos, risks_or_notes, relevant_files |
-| **SubagentManager** | "怎么做" — 执行器 + 编排 | spawn_child, execute_batch_delegation, run_alternatives, run_chain, run_with_verification, cancel_all, wait_children(timeout) |
+| **SubagentManager** | "怎么做" — 执行器 + 编排 | spawn_child, execute_batch_delegation, run_alternatives, run_chain, run_with_verification, cancel_all, wait_children(timeout), has_running_children |
 | **SubAgentStatus** | "做到哪了" — 状态枚举 | PENDING, RUNNING, COMPLETED, FAILED, TIMED_OUT, CANCELLED, CANCELLED_BY_BUDGET, PENDING_APPROVAL, YIELDED, INTERRUPTED, BLOCKED |
 | **DelegationCapabilityManifest** | "能注入/能剥离什么" — 委派工具能力清单 | leaf_blocked_tools, orchestrator_child_tools, privileged_skill_tools |
 
@@ -473,7 +473,7 @@ config = SubagentConfig(
    - **被取消 / 启动前取消**（`was_cancelled=True`）→ `include_detached=True`：级联取消所有子代理（含后台），与 §5 语义一致
    - **用户显式 cancel**（cancel-all API / cancel-child / `cancel_active_children_for_session`）始终取消全部（含后台），不做区分
    - 后台子代理由事件循环 + `manager._children` 强引用持有，父流结束后仍存活；`_cleanup_child` 在完成时写入 `COMPLETED_SUBAGENT_RESULTS` 供 REST/SSE 观测
-   - **共享执行器的归属**：子代理沿用父 agent 的 `executor`（`builder.py` 传入 `parent_agent.executor`）和 `session_id`（`executor_attempt_mixin.py:_inherit_parent_context` 继承），所以父子共用同一个 shell。`cleanup_run` 只关闭本次 run 自己创建的执行器，子代理 run 结束不会关闭与父共享的执行器，也就不会打断父或兄弟 run 正在执行的命令；这个执行器由创建它的一方（父 agent 的宿主）负责关闭
+   - **共享执行器的归属**：子代理沿用父 agent 的 `executor`（`builder.py` 传入 `parent_agent.executor`）和 `session_id`（`executor_attempt_mixin.py:_inherit_parent_context` 继承），所以父子共用同一个 shell。`cleanup_run` 只关闭本次 run 自己创建的执行器，子代理 run 结束不会关闭与父共享的执行器，也就不会打断父或兄弟 run 正在执行的命令；这个执行器由创建它的一方（父 agent 的宿主）负责关闭；子代理的每一步都跑在这个 shell 里，关闭它就结束这些步骤，所以宿主关闭它之前先问 `has_running_children()`：分离运行（`wait=false`）、验证者、取消收尾中的子代理都算在跑
 
 **优势**：
 - ✅ 灵活：支持三种取消策略，满足不同场景
