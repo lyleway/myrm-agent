@@ -5,6 +5,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { ApiError } from '@/lib/api';
 import type { DiscoverySearchResult, DiscoveryPreviewResponse, DiscoveryInstallResponse } from '@/services/skill';
 import {
@@ -49,6 +50,8 @@ interface UseSkillDiscoveryReturn {
 export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillDiscoveryReturn {
   // Callbacks depend on the individual options, so the compiler infers the same dependencies as written.
   const { userId, agentId, mountToAgent, packageType } = options ?? {};
+  // Wording shown when a failure arrives without a message of its own.
+  const t = useTranslations('settings.skills.discover');
   const [results, setResults] = useState<DiscoverySearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isInstalling, setIsInstalling] = useState<string | null>(null);
@@ -91,7 +94,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
         }
       } catch (error) {
         if (requestId === latestListingRef.current) {
-          setSearchError(error instanceof Error ? error.message : 'Search failed');
+          setSearchError(error instanceof Error ? error.message : t('searchFailed'));
           setResults([]);
         }
       } finally {
@@ -100,7 +103,7 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
         }
       }
     },
-    [userId, packageType, markShelf],
+    [userId, packageType, markShelf, t],
   );
 
   const browse = useCallback(async () => {
@@ -130,21 +133,24 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
     }
   }, [markShelf]);
 
-  const preview = useCallback(async (skillId: string, source: string): Promise<DiscoveryPreviewResponse | null> => {
-    setIsPreviewing(skillId);
-    setPreviewResult(null);
+  const preview = useCallback(
+    async (skillId: string, source: string): Promise<DiscoveryPreviewResponse | null> => {
+      setIsPreviewing(skillId);
+      setPreviewResult(null);
 
-    try {
-      const result = await previewDiscoverySkill(skillId, source);
-      setPreviewResult(result);
-      return result;
-    } catch (error) {
-      setInstallError(error instanceof Error ? error.message : 'Preview failed');
-      return null;
-    } finally {
-      setIsPreviewing(null);
-    }
-  }, []);
+      try {
+        const result = await previewDiscoverySkill(skillId, source);
+        setPreviewResult(result);
+        return result;
+      } catch (error) {
+        setInstallError(error instanceof Error ? error.message : t('previewFailed'));
+        return null;
+      } finally {
+        setIsPreviewing(null);
+      }
+    },
+    [t],
+  );
 
   const install = useCallback(
     async (skillId: string, source: string): Promise<DiscoveryInstallResponse | null> => {
@@ -169,16 +175,16 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
           );
           return response;
         }
-        setInstallError(response.error || 'Installation failed');
+        setInstallError(response.error || t('installFailed'));
         return null;
       } catch (error) {
-        setInstallError(error instanceof Error ? error.message : 'Installation failed');
+        setInstallError(error instanceof Error ? error.message : t('installFailed'));
         return null;
       } finally {
         setIsInstalling(null);
       }
     },
-    [agentId, mountToAgent],
+    [agentId, mountToAgent, t],
   );
 
   const update = useCallback(
@@ -205,52 +211,55 @@ export function useSkillDiscovery(options?: UseSkillDiscoveryOptions): UseSkillD
           );
           return response;
         }
-        setInstallError(response.error || 'Update failed');
+        setInstallError(response.error || t('updateFailed'));
         return null;
       } catch (error) {
-        setInstallError(error instanceof Error ? error.message : 'Update failed');
+        setInstallError(error instanceof Error ? error.message : t('updateFailed'));
         return null;
       } finally {
         setIsInstalling(null);
       }
     },
-    [],
+    [t],
   );
 
   const [isUninstalling, setIsUninstalling] = useState<string | null>(null);
 
-  const uninstall = useCallback(async (skillId: string, force: boolean = false): Promise<boolean> => {
-    setIsUninstalling(skillId);
-    setInstallError(null);
+  const uninstall = useCallback(
+    async (skillId: string, force: boolean = false): Promise<boolean> => {
+      setIsUninstalling(skillId);
+      setInstallError(null);
 
-    try {
-      const response = await uninstallDiscoverySkill(skillId, force);
-      if (response.success) {
-        // A search result of a skill that is gone drops out of the list; a shelf entry stays, installable again.
-        const keepEntries = showingRecommendedRef.current;
-        setResults((prev) =>
-          keepEntries
-            ? prev.map((r) =>
-                r.installed_skill_id === skillId ? { ...r, installed_version: null, installed_skill_id: null } : r,
-              )
-            : prev.filter((r) => (r.installed_skill_id ?? '') !== skillId),
-        );
-        return true;
+      try {
+        const response = await uninstallDiscoverySkill(skillId, force);
+        if (response.success) {
+          // A search result of a skill that is gone drops out of the list; a shelf entry stays, installable again.
+          const keepEntries = showingRecommendedRef.current;
+          setResults((prev) =>
+            keepEntries
+              ? prev.map((r) =>
+                  r.installed_skill_id === skillId ? { ...r, installed_version: null, installed_skill_id: null } : r,
+                )
+              : prev.filter((r) => (r.installed_skill_id ?? '') !== skillId),
+          );
+          return true;
+        }
+        setInstallError(response.error || t('uninstallFailed'));
+        return false;
+      } catch (error) {
+        // Dependency guard rejects with 409 DEPENDENTS_EXIST; surface it so the
+        // caller can offer a force-uninstall confirmation.
+        if (error instanceof ApiError && error.code === 409) {
+          throw error;
+        }
+        setInstallError(error instanceof Error ? error.message : t('uninstallFailed'));
+        return false;
+      } finally {
+        setIsUninstalling(null);
       }
-      setInstallError(response.error || 'Uninstall failed');
-      return false;
-    } catch (error) {
-      // Dependency guard rejects with 409 DEPENDENTS_EXIST; surface it so the
-      // caller can offer a force-uninstall confirmation.
-      if (error instanceof ApiError && error.code === 409) {
-        throw error;
-      }
-      setInstallError(error instanceof Error ? error.message : 'Uninstall failed');
-      return false;
-    } finally {
-      setIsUninstalling(null);
-    }
-  }, []);
+    },
+    [t],
+  );
 
   const clearResults = useCallback(() => {
     // A request still in flight must not bring the cleared results back.

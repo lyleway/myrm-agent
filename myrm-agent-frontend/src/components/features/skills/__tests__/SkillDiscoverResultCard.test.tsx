@@ -8,7 +8,11 @@ import type { DiscoverySearchResult } from '@/services/skill';
 
 import { SkillResultCard, TagButton, TranslatedTag } from '../SkillDiscoverResultCard';
 
-const LABELS: Record<string, string> = { 'tagLabels.dev': 'Developer', license: 'License: {license}' };
+const LABELS: Record<string, string> = {
+  'tagLabels.dev': 'Developer',
+  license: 'License: {license}',
+  pluginBadge: '插件',
+};
 
 const stableT = Object.assign(
   (key: string, values?: Record<string, string>): string =>
@@ -134,7 +138,7 @@ describe('SkillResultCard', () => {
   it('labels plugin packages and well-known sources', () => {
     renderCard({ skill: { package_type: 'agent_plugin', source: 'well-known:https://example.com/skills' } });
 
-    expect(screen.getByText('Plugin')).toBeInTheDocument();
+    expect(screen.getByText('插件')).toBeInTheDocument();
     expect(screen.getByText('example.com/skills')).toBeInTheDocument();
   });
 

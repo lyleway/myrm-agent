@@ -143,7 +143,7 @@ export const SkillResultCard = memo(
                   variant="secondary"
                   className="text-[10px] px-1.5 py-0 bg-primary/10 text-primary border-primary/20"
                 >
-                  Plugin
+                  {t('pluginBadge')}
                 </Badge>
               )}
               {skill.upgrade_available && (

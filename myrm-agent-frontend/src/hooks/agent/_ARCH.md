@@ -14,7 +14,7 @@
 | `useAgentResources.ts`        | 资源选择解析                                                                                                                                                                                                                   |
 | `useAgentName.ts`             | agent_id → 本地化显示名（内置 agent 走 `getBuiltinAgentName`）                                                                                                                                                                 |
 | `useAgentReadiness.ts`        | Per-agent readiness SWR hook (5min polling)                                                                                                                                                                                    |
-| `useSkillDiscovery.ts`        | 技能发现：搜索与推荐货架浏览（`browse`，二者共用 `results`，只有最新一次请求能写入；货架条目卸载后留在列表里可再装，搜索结果卸载后移出列表）、预览、安装、卸载及 `skill_pool_updated` 实时热同步                               |
+| `useSkillDiscovery.ts`        | 技能发现：搜索与推荐货架浏览（`browse`，二者共用 `results`，只有最新一次请求能写入；货架条目卸载后留在列表里可再装，搜索结果卸载后移出列表）、预览、安装、卸载及 `skill_pool_updated` 实时热同步；无说明的失败按界面语言提示   |
 | `editor/`                     | Agent 编辑表单的数据模型、请求体构造与字段 setter                                                                                                                                                                              | [_ARCH.md](editor/_ARCH.md)       |
 | `config-panel/`               | 配置变更检测与 save handler                                                                                                                                                                                                    | [_ARCH.md](config-panel/_ARCH.md) |
 
