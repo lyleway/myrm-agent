@@ -21,7 +21,10 @@ if TYPE_CHECKING:
 
 def _hook_events(**members: str) -> type[HookEvent]:
     """Stand-in for the hook event enum that carries only the members a test reads."""
-    return cast("type[HookEvent]", MagicMock(**members))
+    events = MagicMock()
+    for name, value in members.items():
+        setattr(events, name, value)
+    return cast("type[HookEvent]", events)
 
 
 @pytest.fixture
