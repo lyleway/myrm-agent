@@ -38,12 +38,15 @@ describe('getStepVisualState', () => {
     });
   });
 
-  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('reads a %s refusal as a warning, not as an error', (category) => {
-    const state = getStepVisualState(makeStep({ status: 'error', error: 'no', error_category: category }), false);
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])(
+    'reads a %s refusal as a warning, not as an error',
+    (category) => {
+      const state = getStepVisualState(makeStep({ status: 'error', error: 'no', error_category: category }), false);
 
-    expect(state.isWarning).toBe(true);
-    expect(state.isError).toBe(false);
-  });
+      expect(state.isWarning).toBe(true);
+      expect(state.isError).toBe(false);
+    },
+  );
 
   it('reads any other refusal category as an error', () => {
     const state = getStepVisualState(

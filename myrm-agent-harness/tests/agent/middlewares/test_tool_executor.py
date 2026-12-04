@@ -36,9 +36,7 @@ def _no_event_logger() -> Any:
 class TestExecuteWithRetrySuccess:
     @pytest.mark.asyncio
     async def test_success_first_attempt(self) -> None:
-        handler = AsyncMock(
-            return_value=ToolMessage(content="ok", name="my_tool", tool_call_id="tc_1")
-        )
+        handler = AsyncMock(return_value=ToolMessage(content="ok", name="my_tool", tool_call_id="tc_1"))
         result = await execute_with_retry(
             _make_request(),
             handler,
@@ -57,11 +55,7 @@ class TestExecuteWithRetryToolArgsTimeout:
 
     @pytest.mark.asyncio
     async def test_tool_args_timeout_reaches_get_tool_timeout(self) -> None:
-        handler = AsyncMock(
-            return_value=ToolMessage(
-                content="ok", name="bash_code_execute_tool", tool_call_id="tc_1"
-            )
-        )
+        handler = AsyncMock(return_value=ToolMessage(content="ok", name="bash_code_execute_tool", tool_call_id="tc_1"))
         request = _make_request("bash_code_execute_tool")
         request.tool_call = {
             "name": "bash_code_execute_tool",
@@ -94,11 +88,7 @@ class TestExecuteWithRetryToolArgsTimeout:
             "id": "tc_1",
             "args": {"timeout": 240},
         }
-        handler = AsyncMock(
-            return_value=ToolMessage(
-                content="ok", name="bash_code_execute_tool", tool_call_id="tc_1"
-            )
-        )
+        handler = AsyncMock(return_value=ToolMessage(content="ok", name="bash_code_execute_tool", tool_call_id="tc_1"))
         with patch(
             "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_tool_timeout",
             return_value=240.0,
@@ -406,9 +396,7 @@ class TestExecuteWithRetryErrors:
             ),
             pytest.raises(ToolError),
         ):
-            await execute_with_retry(
-                _make_request(), slow, "t", "tc_1", allowed_domains=None
-            )
+            await execute_with_retry(_make_request(), slow, "t", "tc_1", allowed_domains=None)
         assert event_logger.log.await_count >= 2
 
     @pytest.mark.asyncio
@@ -427,9 +415,7 @@ class TestExecuteWithRetryErrors:
             ),
             pytest.raises(ToolError),
         ):
-            await execute_with_retry(
-                _make_request(), handler, "search", "tc_1", allowed_domains=None
-            )
+            await execute_with_retry(_make_request(), handler, "search", "tc_1", allowed_domains=None)
         assert event_logger.log.await_count >= 1
 
     @pytest.mark.asyncio
@@ -468,10 +454,7 @@ class TestExecuteWithRetryErrors:
         assert isinstance(result, ToolMessage)
         assert result.status == "error"
         assert result.additional_kwargs.get("error_category") == "guardrail_blocked"
-        assert (
-            result.additional_kwargs.get("error_hint")
-            == "Use skills.* imports instead."
-        )
+        assert result.additional_kwargs.get("error_hint") == "Use skills.* imports instead."
 
     @pytest.mark.asyncio
     async def test_emit_timeout_event_with_sink(self) -> None:

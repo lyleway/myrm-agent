@@ -1,6 +1,5 @@
 # 工具错误处理系统（Error Handling System）
 
-
 ---
 
 ## 设计目标
@@ -44,10 +43,8 @@ event_handlers._handle_tool_result()  ← 事件转换层
     │   - 审批拒绝类：policy_denied（策略拒绝）→ owner；user_declined（用户拒绝）、approval_timeout（审批超时没人回答）→ unknown（不归咎任何一方，前端不显示归因标签）
     │   - 配置/鉴权类：config_or_auth（搜索服务商拒绝了密钥，或缺密钥、缺端点；搜索工具抛的是搜索异常而非 ToolError，由 ReplanMiddleware 为这类失败附带该类别）→ owner（只有搜索配置的主人能修好，前端显示「密钥或配置有误」徽标）
     │   - 调用次数上限类：tool_call_limit（LangChain 的工具调用上限拒绝了这次调用，该结果不带 error_category，由 tool_error_events 按其开头的固定句式给出该类别）→ unknown（本轮自己的预算花完了，没有工具坏掉，前端按警告色显示、不带归因标签）
-    │   - 执行类（timeout/oom/syntax/not_found 等）→ harness_tool（内置工具自身失败）
-    │   - 无 error_category 时默认 harness_tool
-    │ tool_call_id 与成功路径一致：trace_builder 借此将 error 步骤与
-    │   tool_failure 生命周期事件合并为同一条记录，避免 trace 双写
+    │   - 执行类（timeout/oom/syntax/not_found 等）→ harness_tool（内置工具自身失败）；无 error_category 时默认 harness_tool
+    │ tool_call_id 与成功路径一致：trace_builder 借此将 error 步骤与 tool_failure 生命周期事件合并为同一条记录，避免 trace 双写
     ↓
 SSE 推送到前端
     ↓
@@ -153,8 +150,7 @@ WebSearchError
   - `import`：提取模块名 → `_IMPORT_TO_PYPI` 映射 PyPI 包名 → `shutil.which("uv")` 命中时优先使用 uv（`uv pip install` vs `pip install`）
   - `not_found`：提取命令名 → 通用提示（`Command '<name>' not found. Install it or check the PATH.`）；不内置按平台的安装命令表
   - `permission_denied`：提取文件路径 → `chmod +x` 建议
-  - `sandbox_ro`：只读挂载（含受保护的 `.git/config`、`.git/hooks`）→ 要求把输出写进 `/workspace`
-  - `network_blocked`：沙箱不放行网络（审计钩子的 `Network access is blocked by sandbox policy` 即此类）→ 不要换 HTTP 库重试，改换思路
+  - `sandbox_ro`：只读挂载（含受保护的 `.git/config`、`.git/hooks`）→ 要求把输出写进 `/workspace`；`network_blocked`：沙箱不放行网络（审计钩子的 `Network access is blocked by sandbox policy` 即此类）→ 不要换 HTTP 库重试，改换思路
   - `timeout`：方向性建议（减少数据量/拆分任务）
   - `oom`：方向性建议（分批处理/减少内存）
 - **不覆盖**：syntax / unknown（Agent 直接读 stderr 更有效）
