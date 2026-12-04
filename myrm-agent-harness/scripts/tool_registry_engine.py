@@ -97,9 +97,7 @@ def _build_string_constants(tree: ast.Module) -> dict[str, str]:
     return constants
 
 
-def _tool_name_from_decorator(
-    decorator: ast.expr, func_name: str, constants: dict[str, str]
-) -> str | None:
+def _tool_name_from_decorator(decorator: ast.expr, func_name: str, constants: dict[str, str]) -> str | None:
     """Extract the tool name. Resolves string literals and module-level constants.
 
     Falls back to the function name when neither literal nor known constant is present.
@@ -142,9 +140,7 @@ def _collect_decorated_tools(tree: ast.Module, path: Path) -> list[ToolDeclarati
     return decls
 
 
-def _collect_module_tool_assignments(
-    tree: ast.Module, path: Path, constants: dict[str, str]
-) -> list[ToolDeclaration]:
+def _collect_module_tool_assignments(tree: ast.Module, path: Path, constants: dict[str, str]) -> list[ToolDeclaration]:
     """Detect `xxx_tool = tool("name")(func)` module-level constructions."""
     decls: list[ToolDeclaration] = []
     for node in tree.body:
@@ -183,7 +179,11 @@ def _collect_basetool_subclass(node: ast.ClassDef, path: Path) -> list[ToolDecla
             and isinstance(body_node.value, ast.Constant)
             and isinstance(body_node.value.value, str)
         ):
-            return [ToolDeclaration(name=body_node.value.value, kind="basetool", file=path, line=body_node.lineno, container=node.name)]
+            return [
+                ToolDeclaration(
+                    name=body_node.value.value, kind="basetool", file=path, line=body_node.lineno, container=node.name
+                )
+            ]
         if isinstance(body_node, ast.Assign):
             for target in body_node.targets:
                 if (
@@ -192,7 +192,15 @@ def _collect_basetool_subclass(node: ast.ClassDef, path: Path) -> list[ToolDecla
                     and isinstance(body_node.value, ast.Constant)
                     and isinstance(body_node.value.value, str)
                 ):
-                    return [ToolDeclaration(name=body_node.value.value, kind="basetool", file=path, line=body_node.lineno, container=node.name)]
+                    return [
+                        ToolDeclaration(
+                            name=body_node.value.value,
+                            kind="basetool",
+                            file=path,
+                            line=body_node.lineno,
+                            container=node.name,
+                        )
+                    ]
     return []
 
 
@@ -269,6 +277,7 @@ def load_registered_layers() -> dict[str, str]:
         tree = _parse(bootstrap)
         if tree is not None:
             for node in ast.walk(tree):
+                targets: list[ast.expr]
                 if isinstance(node, ast.AnnAssign):
                     targets = [node.target]
                 elif isinstance(node, ast.Assign):
