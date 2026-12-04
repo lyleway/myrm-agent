@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock
 
 import pytest
@@ -77,7 +78,7 @@ class _FakeNotificationDispatcher:
         self.started = False
 
 
-async def _empty_channels():
+async def _empty_channels() -> AsyncIterator[object]:
     if False:
         yield None
 
