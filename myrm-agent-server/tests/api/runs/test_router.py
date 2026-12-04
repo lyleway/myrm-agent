@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,12 +30,11 @@ def _run(**kwargs: object) -> UnifiedRunResponse:
         "started_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
         "has_execution_steps": False,
     }
-    defaults.update(kwargs)
-    return UnifiedRunResponse(**defaults)
+    return UnifiedRunResponse.model_validate({**defaults, **kwargs})
 
 
 @pytest.fixture
-def client() -> TestClient:
+def client() -> Iterator[TestClient]:
     from app.api.runs.router import router as runs_router
 
     app = FastAPI()

@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.cron.adapters.agent_runner.stream import (
-    _derive_stop_reason_from_event,
-    _StreamAccumulator,
-)
+from app.core.cron.adapters.agent_runner.stream import _StreamAccumulator
+from app.core.cron.adapters.agent_runner.support import _derive_stop_reason_from_event
 
 
 def test_derive_iteration_limit_stop_reason() -> None:

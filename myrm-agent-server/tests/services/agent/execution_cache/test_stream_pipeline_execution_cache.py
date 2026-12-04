@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -20,14 +20,14 @@ from tests.support.pooled_pipeline import collect_pipeline_events, skill_agent_m
 
 
 @pytest.fixture(autouse=True)
-async def _reset_execution_cache_singleton() -> None:
+async def _reset_execution_cache_singleton() -> AsyncGenerator[None]:
     await get_execution_cache().close_all()
     yield
     await get_execution_cache().close_all()
 
 
 @pytest.fixture(autouse=True)
-def _mock_security_store_sync() -> None:
+def _mock_security_store_sync() -> Iterator[None]:
     with patch(
         "app.ai_agents.extensions.security_policy_extension.sync_wrapper_security_from_store",
         new=AsyncMock(),
@@ -65,7 +65,7 @@ async def test_pooled_same_chat_builds_once_across_two_messages() -> None:
         return skill_agent
 
     @asynccontextmanager
-    async def noop_async_context(*_args: object, **_kwargs: object):
+    async def noop_async_context(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
 
     with (
@@ -136,7 +136,7 @@ async def test_ephemeral_same_chat_rebuilds_each_message() -> None:
         return skill_agent
 
     @asynccontextmanager
-    async def noop_async_context(*_args: object, **_kwargs: object):
+    async def noop_async_context(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
 
     with (
@@ -226,7 +226,7 @@ async def test_pooled_stream_seeds_yolo_security_context_before_run() -> None:
         return skill_agent
 
     @asynccontextmanager
-    async def noop_async_context(*_args: object, **_kwargs: object):
+    async def noop_async_context(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
 
     with (
@@ -284,7 +284,9 @@ async def test_goal_provider_injection_decoupled_from_memory_manager() -> None:
         *_args: object,
         **_kwargs: object,
     ) -> AsyncGenerator[dict[str, object], None]:
-        captured_contexts.append(_kwargs.get("context", {}))
+        context = _kwargs.get("context", {})
+        assert isinstance(context, dict)
+        captured_contexts.append(context)
         yield {"type": "message", "data": "ok"}
 
     skill_agent.run = fake_run
@@ -298,7 +300,7 @@ async def test_goal_provider_injection_decoupled_from_memory_manager() -> None:
         return skill_agent
 
     @asynccontextmanager
-    async def noop_async_context(*_args: object, **_kwargs: object):
+    async def noop_async_context(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
 
     with (

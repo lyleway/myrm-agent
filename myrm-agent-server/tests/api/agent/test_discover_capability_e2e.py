@@ -36,6 +36,9 @@ class _StubSkillBackend:
     async def get_skill_resources(self, skill_name: str, path: str) -> bytes:
         return b""
 
+    async def list_skill_resources(self, skill_name: str) -> list[str]:
+        return []
+
 
 def _sample_skill() -> SkillMetadata:
     return SkillMetadata(
@@ -115,12 +118,13 @@ async def test_discover_capability_e2e_real_model() -> None:
         },
     ):
         et = event.get("type")
+        data = event.get("data")
         if et == AgentEventType.TASKS_STEPS.value:
             tn = event.get("tool_name")
             if tn:
                 tool_calls_made.append(str(tn))
-        elif et == AgentEventType.MESSAGE.value and isinstance(event.get("data"), str):
-            message_chunks.append(event["data"])
+        elif et == AgentEventType.MESSAGE.value and isinstance(data, str):
+            message_chunks.append(data)
 
     final_response = "".join(message_chunks).strip()
 

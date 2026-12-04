@@ -23,8 +23,6 @@ class _Host(ToolSetupMixin):
     fetch_raw_webpage = False
     enable_web_search = False
     search_service_cfg = None
-    model_cfg: None = None
-    skill_ids: None = None
     security_config_raw: dict[str, object] | None = None
     agent_security_raw: dict[str, object] | None = None
     declared_capabilities: tuple[str, ...] = ()

@@ -8,22 +8,23 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from typing import Any
+from collections.abc import AsyncIterator
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 from tests.api.agent.utils import build_approval_resume_value, get_model_selection, get_search_service_config
 
 
-def _extract_engine_limit_event(events: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _extract_engine_limit_event(events: list[dict[str, object]]) -> dict[str, object] | None:
     """The engine_limit_reached event in SSE payloads; the error step that precedes it is not a substitute."""
     return next((data for data in events if data.get("type") == "engine_limit_reached"), None)
 
 
-def _consume_agent_stream(client: TestClient, payload: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
-    collected: list[dict[str, Any]] = []
+def _consume_agent_stream(client: TestClient, payload: dict[str, object]) -> tuple[list[dict[str, object]], bool]:
+    collected: list[dict[str, object]] = []
     approval_required = False
     with client.stream("POST", "/api/v1/agents/agent-stream", json=payload) as stream_response:
         for line in stream_response.iter_lines():
@@ -44,7 +45,7 @@ def _consume_agent_stream(client: TestClient, payload: dict[str, Any]) -> tuple[
 
 
 @pytest.fixture
-async def async_client(app):
+async def async_client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
 
@@ -58,7 +59,7 @@ async def async_client(app):
 class TestEngineLimitE2E:
     """End-to-End tests for Engine Limits."""
 
-    async def test_max_tool_calls_limit(self, async_client: AsyncClient, client: TestClient):
+    async def test_max_tool_calls_limit(self, async_client: AsyncClient, client: TestClient) -> None:
         """Test that max_tool_calls limit triggers ENGINE_LIMIT_REACHED."""
         create_payload = {
             "name": "Limit Test Agent",
@@ -112,7 +113,9 @@ class TestEngineLimitE2E:
             assert limit_reached_event is not None, (
                 f"ENGINE_LIMIT_REACHED event should be emitted; got event types: {[d.get('type') for d in collected_data]}"
             )
-            assert limit_reached_event["data"]["limit_type"] == "max_tool_calls"
+            limit_data = limit_reached_event["data"]
+            assert isinstance(limit_data, dict)
+            assert limit_data["limit_type"] == "max_tool_calls"
 
         finally:
             await async_client.delete(f"/api/agents/{agent_id}")

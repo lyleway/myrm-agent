@@ -11,7 +11,7 @@ from app.api.runs.stop_reason import (
 
 
 def test_extract_stop_reason_from_metadata() -> None:
-    metadata = {
+    metadata: dict[str, object] = {
         "stopReason": {
             "code": "iteration_limit_reached",
             "category": "limit",

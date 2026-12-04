@@ -66,7 +66,10 @@ def calls_without_locale(source: str, factories: Mapping[str, frozenset[str]]) -
     return [
         (node.lineno, name)
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call) and (name := _callee(node)) in factories and not _passes_locale(node, factories[name])
+        if isinstance(node, ast.Call)
+        and (name := _callee(node)) is not None
+        and name in factories
+        and not _passes_locale(node, factories[name])
     ]
 
 

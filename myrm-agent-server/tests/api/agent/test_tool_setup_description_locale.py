@@ -8,7 +8,6 @@ web_search); the skill market, skill manage and cron tools by the descriptions t
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import cast
 from unittest.mock import MagicMock, patch
 
@@ -19,19 +18,21 @@ from myrm_agent_harness.agent.meta_tools.skills.market.skill_market_tool import 
 from myrm_agent_harness.toolkits.cron import resolve_cron_tool_description
 
 from app.ai_agents.general_agent.tool_setup import ToolSetupMixin
+from app.core.types import ModelConfig
+
+# The resolver reads the channel with a None default, for hosts that mount only some tool families and carry none.
+_NO_CHANNEL = cast("str", None)
 
 
 class _Stub(ToolSetupMixin):
     """Minimal mixin stand-in exposing only the attrs ``_setup_search_and_basic_tools`` reads."""
 
-    locale = "zh-CN"
-    channel_name: str | None = None
+    locale: str | None = "zh-CN"
+    channel_name = _NO_CHANNEL
     enable_web_fetch = True
     fetch_raw_webpage = False
     enable_web_search = False
     search_service_cfg = None
-    model_cfg: None = None
-    skill_ids: None = None
 
 
 def test_web_fetch_tool_receives_resolved_description_locale() -> None:
@@ -72,7 +73,7 @@ class _SkillHost(ToolSetupMixin):
     enable_skill_manage = True
     force_skill_manage = False
     locale: str | None = None
-    channel_name: str | None = None
+    channel_name = _NO_CHANNEL
 
 
 @pytest.mark.parametrize(
@@ -106,11 +107,11 @@ class _CronHost(ToolSetupMixin):
     """Minimal mixin stand-in exposing only the attrs ``_setup_cron_tools`` reads."""
 
     locale: str | None = None
-    channel_name: str | None = None
+    channel_name = _NO_CHANNEL
     chat_id = "chat-1"
     agent_id = "agent-1"
     memory_conversation_id = None
-    model_cfg: SimpleNamespace = SimpleNamespace(model="test-model")
+    model_cfg = ModelConfig(model="test-model", api_key="test-key")
 
 
 @pytest.mark.parametrize(
