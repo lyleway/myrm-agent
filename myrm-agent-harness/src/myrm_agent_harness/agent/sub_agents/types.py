@@ -49,9 +49,7 @@ from myrm_agent_harness.agent.sub_agents.handover import (
 from myrm_agent_harness.agent.sub_agents.handover import (
     HandoffFinding as HandoffFinding,
 )
-from myrm_agent_harness.agent.sub_agents.hitl_tool_policy import (
-    HITL_TOOL_POLICY,
-)
+from myrm_agent_harness.agent.sub_agents.hitl_tool_policy import HITL_TOOL_POLICY
 from myrm_agent_harness.core.security.tool_registry import PARENT_BOUND_WRITER_TOOLS
 from myrm_agent_harness.utils.token_economics.tracker import TokenUsage
 

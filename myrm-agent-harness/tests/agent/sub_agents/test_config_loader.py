@@ -471,4 +471,4 @@ def test_load_real_core_configs():
     for _name, config in configs.items():
         assert isinstance(config, SubagentConfig)
         assert config.system_prompt
-        assert config.timeout_seconds > 0
+        assert config.timeout_seconds and config.timeout_seconds > 0

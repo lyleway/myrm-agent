@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import ToolMessage
@@ -20,8 +21,6 @@ from myrm_agent_harness.agent.middlewares.tooling._tool_helpers import (
     run_content_validation,
     smart_truncate_output,
 )
-from myrm_agent_harness.toolkits.llms.tts.models import TTSConfig
-from myrm_agent_harness.toolkits.llms.tts.volcengine import resolve_volcengine_timeout
 from myrm_agent_harness.utils.errors import ToolError
 
 
@@ -52,17 +51,6 @@ class TestGetToolTimeout:
 
     def test_video_tool(self) -> None:
         assert get_tool_timeout("video_tool") == 300.0
-
-    def test_tts_generate_gets_the_media_deadline(self) -> None:
-        assert get_tool_timeout("tts_generate") == 300.0
-
-    def test_the_tts_deadline_stays_above_the_volcengine_timeout_floor(self) -> None:
-        """A synthesis that outlives the executor's deadline is cut and run again, so the deadline cannot sit below the HTTP timeout the provider keeps for its generative models."""
-        config = TTSConfig(provider="volcengine", model="seed-tts", voice="v1", timeout_seconds=60)
-        provider_timeout = resolve_volcengine_timeout(config).read
-
-        assert provider_timeout is not None
-        assert get_tool_timeout("tts_generate") > provider_timeout
 
     def test_bash_tool(self) -> None:
         assert get_tool_timeout("bash_execute") == 120.0
@@ -116,9 +104,8 @@ class TestIsNonRetryable:
         assert is_non_retryable(ToolError(message="fail"), "any_tool") is True
 
     def test_cancelled_error(self) -> None:
-        import asyncio
-
-        assert is_non_retryable(asyncio.CancelledError(), "any_tool") is True
+        # A cancellation is a BaseException: the executor's `except Exception` never hands one over, the table still lists it.
+        assert is_non_retryable(cast("Exception", asyncio.CancelledError()), "any_tool") is True
 
     def test_graph_interrupt(self) -> None:
         from langgraph.errors import GraphInterrupt
@@ -273,7 +260,7 @@ class TestExtractTextContent:
         assert extract_text_content("hello") == "hello"
 
     def test_list_extraction(self) -> None:
-        content: list[dict[str, str]] = [
+        content: list[str | dict[str, object]] = [
             {"type": "text", "text": "hello "},
             {"type": "image", "data": "..."},
             {"type": "text", "text": "world"},

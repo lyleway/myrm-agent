@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -13,6 +14,14 @@ from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentStatus
 from myrm_agent_harness.toolkits.llms.errors.exceptions import MyrmLLMError
 from myrm_agent_harness.utils.runtime.cancellation import CancellationToken, CancelReason
+
+if TYPE_CHECKING:
+    from myrm_agent_harness.agent.hooks.types import HookEvent
+
+
+def _hook_events(**members: str) -> type[HookEvent]:
+    """Stand-in for the hook event enum that carries only the members a test reads."""
+    return cast("type[HookEvent]", MagicMock(**members))
 
 
 @pytest.fixture
@@ -59,7 +68,7 @@ async def test_run_single_attempt_cancel_flag_exits(executor: SubagentExecutor, 
             cancel_flags={"cancel-me": True},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(SUBAGENT_CANCEL_START="cancel_start"),
+            hook_event_cls=_hook_events(SUBAGENT_CANCEL_START="cancel_start"),
         )
 
 
@@ -105,7 +114,7 @@ async def test_run_single_attempt_cancelled_stream_exits_cancelled_and_still_cou
             cancel_flags={},
             children_agents={},
             fire_hook=fire_hook,
-            hook_event_cls=MagicMock(SUBAGENT_CANCEL_START="cancel_start"),
+            hook_event_cls=_hook_events(SUBAGENT_CANCEL_START="cancel_start"),
         )
 
     merge_stats.assert_called_once_with(parent_tracker, child_agent.last_run_stats)
@@ -162,7 +171,7 @@ async def test_run_single_attempt_keeps_the_answer_of_a_run_that_finished_before
             cancel_flags={},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(),
+            hook_event_cls=_hook_events(),
             cancel_token=token,
         )
 
@@ -207,7 +216,7 @@ async def test_run_single_attempt_raises_on_child_error_event(
             cancel_flags={},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(),
+            hook_event_cls=_hook_events(),
         )
 
 
@@ -260,7 +269,7 @@ async def test_run_single_attempt_pending_approval_interrupt(
             cancel_flags={},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(),
+            hook_event_cls=_hook_events(),
         )
 
     assert result.success is True
@@ -314,7 +323,7 @@ async def test_run_single_attempt_swarm_fission_yield(executor: SubagentExecutor
             cancel_flags={},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(),
+            hook_event_cls=_hook_events(),
         )
 
     assert result.success is True
@@ -375,7 +384,7 @@ async def test_run_single_attempt_strips_handover_block(
             cancel_flags={},
             children_agents={},
             fire_hook=AsyncMock(),
-            hook_event_cls=MagicMock(SUBAGENT_STOP="stop"),
+            hook_event_cls=_hook_events(SUBAGENT_STOP="stop"),
         )
 
     assert result.success is True

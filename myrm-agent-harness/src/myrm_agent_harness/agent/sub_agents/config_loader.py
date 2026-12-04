@@ -249,10 +249,8 @@ class SubagentConfigLoader:
 
             # Convert to SubagentConfig dataclass
             config_dict = validated.config
-            raw_vault_threshold = config_dict.get("auto_vault_threshold", 8000)
-            auto_vault_threshold = (
-                int(cast(int | str, raw_vault_threshold)) if raw_vault_threshold is not None else None
-            )
+            raw_vault_threshold = cast(int | str | None, config_dict.get("auto_vault_threshold", 8000))
+            auto_vault_threshold = int(raw_vault_threshold) if raw_vault_threshold is not None else None
             cancellation_strategy = _enum_from_config(
                 CancellationStrategy,
                 config_dict.get("cancellation_strategy"),
@@ -288,6 +286,7 @@ class SubagentConfigLoader:
                     ", ".join(migration_result.reasons),
                 )
 
+            max_children = migrated_dict.get("max_children_per_agent", DEFAULT_MAX_CHILDREN_PER_AGENT)
             subagent_config = SubagentConfig(
                 system_prompt=validated.system_prompt,
                 tools=tuple(validated.tools),
@@ -304,9 +303,7 @@ class SubagentConfigLoader:
                 budget_tokens=cast(int | None, migrated_dict.get("budget_tokens")),
                 max_cost_usd=cast(float | None, migrated_dict.get("max_cost_usd")),
                 max_result_tokens=cast(int | None, migrated_dict.get("max_result_tokens")),
-                max_children_per_agent=int(
-                    cast(int | str, migrated_dict.get("max_children_per_agent", DEFAULT_MAX_CHILDREN_PER_AGENT))
-                ),
+                max_children_per_agent=int(cast(int | str, max_children)),
                 max_descendants_per_run=int(cast(int | str, migrated_dict.get("max_descendants_per_run", 50))),
                 max_batch_size=int(cast(int | str, migrated_dict.get("max_batch_size", 10))),
                 auto_vault_threshold=auto_vault_threshold,

@@ -6,8 +6,10 @@ configurations from frontend into SubagentConfig objects.
 
 import asyncio
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
+from langchain_core.tools import BaseTool
 from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from myrm_agent_harness.agent.sub_agents.builder import filter_tools
 from myrm_agent_harness.agent.sub_agents.types import (
@@ -303,9 +305,9 @@ class TestMaterializedChildrenToolBoundary:
     """What a materialised roster member may inherit from its parent, through the harness child filter."""
 
     @staticmethod
-    def _parent_tools() -> list[SimpleNamespace]:
+    def _parent_tools() -> list[BaseTool]:
         names = ("memory_search_tool", "memory_save_tool", "memory_manage_tool", "web_search_tool", "file_read_tool")
-        return [SimpleNamespace(name=name) for name in names]
+        return cast("list[BaseTool]", [SimpleNamespace(name=name) for name in names])
 
     @pytest.mark.parametrize("policy", [policy.value for policy in MemoryIsolationPolicy])
     def test_member_without_an_allowlist_never_inherits_memory_write_tools(self, policy: str) -> None:

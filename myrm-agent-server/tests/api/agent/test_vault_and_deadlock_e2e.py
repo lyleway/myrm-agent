@@ -7,6 +7,7 @@
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +16,9 @@ from tests.api.agent.utils import (
     get_model_selection,
     get_search_service_config,
 )
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
 
 
 @pytest.fixture
@@ -34,7 +38,7 @@ class TestVaultAndDeadlock:
 
         from app.api.dependencies import get_workspace_root
 
-        client.app.dependency_overrides[get_workspace_root] = lambda: Path(tmp_workspace)
+        cast("FastAPI", client.app).dependency_overrides[get_workspace_root] = lambda: Path(tmp_workspace)
 
         # 1. 存入一个虚构的大文件
         vault = ArtifactVault(tmp_workspace)
