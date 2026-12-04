@@ -10,6 +10,7 @@ from myrm_agent_harness.agent.middlewares.tooling._runtime_tool_governance impor
     derive_runtime_allowed_tools,
     extract_recent_human_text,
 )
+from myrm_agent_harness.backends.skills.types import SkillMetadata
 from myrm_agent_harness.core.message_origin import runtime_human_message
 
 
@@ -150,7 +151,7 @@ def test_compute_turn_allowed_names_applies_skill_attenuation(
 
     tool_names = ["file_read_tool", "bash_code_execute_tool"]
     messages: list[object] = [HumanMessage(content="请修改这个配置文件并修复报错")]
-    loaded_skills = [SimpleNamespace(name="demo-skill")]
+    loaded_skills = [SkillMetadata(name="demo-skill", description="demo skill")]
 
     monkeypatch.setattr(
         "myrm_agent_harness.agent.skills.runtime.attenuator.attenuate_tools",

@@ -7,7 +7,6 @@ from unittest.mock import patch
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
-from langgraph.runtime import Runtime
 
 import myrm_agent_harness.agent.middlewares.completion.completion_guard.state as _cg_state
 from myrm_agent_harness.agent.middlewares.completion.completion_guard import (
@@ -20,8 +19,10 @@ from myrm_agent_harness.agent.security.guards.loop_guard import (
 )
 from tests.support.completion_guard_harness import (
     LOOP_GUARD_PATCH,
+    after_model,
     make_state,
     reasons_of,
+    runtime_over,
 )
 
 
@@ -47,7 +48,7 @@ class TestCompletionGuardTriggerConditions:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -56,7 +57,7 @@ class TestCompletionGuardTriggerConditions:
         state = make_state([AIMessage(content="All done.")])
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -70,7 +71,7 @@ class TestCompletionGuardTriggerConditions:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert reasons_of(result).evidence
 
@@ -92,7 +93,7 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -118,7 +119,7 @@ class TestCompletionGuardTriggerConditions:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert "Substantial unpersisted deliverables" in reasons_of(result).unwritten_deliverable
 
@@ -147,15 +148,15 @@ class TestCompletionGuardTriggerConditions:
         reset_completion_guard()
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            runtime = Runtime(context={"workspace_path": tmp_dir})
+            runtime = runtime_over({"workspace_path": tmp_dir})
             with patch(LOOP_GUARD_PATCH) as mock_guard:
                 mock_guard.return_value.recorded_calls.return_value = []
                 # First rejection (rejection_count=1)
-                r1 = await guard.aafter_model(state, runtime)
+                r1 = await after_model(guard, state, runtime)
                 assert r1 is not None
 
                 # Second attempt hits max_rejections -> forced finish with auto-staging
-                r2 = await guard.aafter_model(state, runtime)
+                r2 = await after_model(guard, state, runtime)
                 forced = reasons_of(r2)
                 assert forced.forced_finish is True
                 staged = forced.staged_artifacts
@@ -163,7 +164,7 @@ class TestCompletionGuardTriggerConditions:
                 assert staged[0]["original_hint"] == "draft_worker.py"
 
                 # Check physical file staged in workspace
-                staged_path = Path(tmp_dir) / staged[0]["relative_path"]
+                staged_path = Path(tmp_dir) / str(staged[0]["relative_path"])
                 assert staged_path.exists()
                 assert "run_worker" in staged_path.read_text(encoding="utf-8")
 
@@ -180,7 +181,7 @@ class TestCompletionGuardTriggerConditions:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert "Substantial unpersisted deliverables detected" in reasons_of(result).unwritten_deliverable
 
@@ -202,7 +203,7 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -217,7 +218,7 @@ class TestCompletionGuardTriggerConditions:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -232,7 +233,7 @@ class TestCompletionGuardTriggerConditions:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -249,7 +250,7 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -257,7 +258,7 @@ class TestCompletionGuardTriggerConditions:
         """Should skip when enabled=False."""
         guard = CompletionGuard(enabled=False)
         state = make_state([AIMessage(content="Done.")])
-        result = await guard.aafter_model(state, None)
+        result = await after_model(guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -273,7 +274,7 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert reasons_of(result).forced_finish is False
         assert _cg_state.current_run_state().rejections == 1
@@ -293,7 +294,7 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert _cg_state.current_run_state().forced_finish is True
         assert reasons_of(result).forced_finish is True
@@ -313,10 +314,10 @@ class TestCompletionGuardTriggerConditions:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            first = await self.guard.aafter_model(state, None)
+            first = await after_model(self.guard, state)
         assert first is not None and _cg_state.current_run_state().forced_finish is True
         # Next completion attempt is released without further injections.
-        released = await self.guard.aafter_model(state, None)
+        released = await after_model(self.guard, state)
         assert released is None
 
 

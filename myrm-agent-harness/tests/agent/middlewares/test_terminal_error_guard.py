@@ -267,6 +267,7 @@ class TestCircuitBreakerConfigOrAuth:
         ):
             result = check_circuit_breaker("web_search_tool", "call_3")
         assert result is not None
+        assert isinstance(result.content, str)
         assert "circuit breaker" in result.content.lower()
         assert "Search is unavailable" in result.content
         assert "config_or_auth" not in result.content

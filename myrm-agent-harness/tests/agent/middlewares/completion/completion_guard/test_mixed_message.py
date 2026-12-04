@@ -18,7 +18,9 @@ from myrm_agent_harness.agent.security.guards.loop_guard import (
 from myrm_agent_harness.core.security.tool_registry import SafetyMetadata
 from tests.support.completion_guard_harness import (
     LOOP_GUARD_PATCH,
+    after_model,
     make_state,
+    messages_of,
 )
 from tests.support.mcp_tool_safety import bound_tool_record
 
@@ -76,10 +78,10 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
 
         assert result is not None
-        ai_msg = result["messages"][0]
+        ai_msg = messages_of(result)[0]
         assert isinstance(ai_msg, AIMessage)
         assert ai_msg.tool_calls == []
         assert "Analysis of Router Structure" in ai_msg.content
@@ -101,7 +103,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -123,7 +125,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -146,7 +148,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -173,7 +175,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -198,7 +200,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -218,7 +220,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -239,7 +241,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -260,7 +262,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -280,7 +282,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -300,7 +302,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -320,7 +322,7 @@ class TestMixedMessageGuard:
                 ),
             ]
         )
-        result = await self.guard.aafter_model(state, None)
+        result = await after_model(self.guard, state)
         assert result is None
 
     @pytest.mark.asyncio
@@ -344,7 +346,7 @@ class TestMixedMessageGuard:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -376,10 +378,11 @@ class TestMixedMessageGuard:
                     success_level=SuccessLevel.FULL_SUCCESS,
                 )
             ]
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is not None
-        ai_msg = result["messages"][0]
+        ai_msg = messages_of(result)[0]
+        assert isinstance(ai_msg, AIMessage)
         assert ai_msg.tool_calls == []
 
     @pytest.mark.asyncio
@@ -404,7 +407,7 @@ class TestMixedMessageGuard:
         )
         with patch(LOOP_GUARD_PATCH) as mock_guard:
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         assert result is None
 
@@ -441,10 +444,11 @@ class TestMixedMessageGuard:
             patch(LOOP_GUARD_PATCH) as mock_guard,
         ):
             mock_guard.return_value.recorded_calls.return_value = []
-            result = await self.guard.aafter_model(state, None)
+            result = await after_model(self.guard, state)
 
         if stripped:
-            assert result is not None
-            assert result["messages"][0].tool_calls == []
+            ai_msg = messages_of(result)[0]
+            assert isinstance(ai_msg, AIMessage)
+            assert ai_msg.tool_calls == []
         else:
             assert result is None

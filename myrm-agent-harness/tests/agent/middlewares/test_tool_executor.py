@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from collections.abc import Iterator
+from typing import NoReturn
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.middlewares._session_context import get_terminal_errors
@@ -23,12 +25,9 @@ def _make_request(tool_name: str = "my_tool", tool_call_id: str = "tc_1") -> Mag
 
 
 @pytest.fixture()
-def _no_event_logger() -> Any:
+def _no_event_logger() -> Iterator[None]:
     """Patch session context to return no event logger."""
-    with patch(
-        "myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger",
-        return_value=None,
-    ):
+    with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):
         yield
 
 
@@ -45,7 +44,7 @@ class TestExecuteWithRetrySuccess:
             allowed_domains=None,
         )
         assert isinstance(result, ToolMessage)
-        assert result.content == "ok"
+        assert isinstance(result, ToolMessage) and result.content == "ok"
         handler.assert_awaited_once()
 
 
@@ -100,7 +99,7 @@ class TestExecuteWithRetryToolArgsTimeout:
                 "tc_1",
                 allowed_domains=None,
             )
-        assert result.content == "ok"
+        assert isinstance(result, ToolMessage) and result.content == "ok"
         mock_timeout.assert_called_once_with("bash_code_execute_tool", {"timeout": 240})
 
 
@@ -108,7 +107,7 @@ class TestExecuteWithRetryToolArgsTimeout:
 class TestExecuteWithRetryTimeout:
     @pytest.mark.asyncio
     async def test_timeout_retries_then_raises(self) -> None:
-        async def slow_handler(req: MagicMock) -> ToolMessage:
+        async def slow_handler(req: ToolCallRequest) -> ToolMessage:
             await asyncio.sleep(999)
             return ToolMessage(content="never", name="t", tool_call_id="id")
 
@@ -141,7 +140,7 @@ class TestExecuteWithRetryTimeout:
     async def test_timeout_first_then_success(self) -> None:
         call_count = 0
 
-        async def intermittent_handler(req: MagicMock) -> ToolMessage:
+        async def intermittent_handler(req: ToolCallRequest) -> ToolMessage:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
@@ -169,7 +168,7 @@ class TestExecuteWithRetryTimeout:
                 "tc_1",
                 allowed_domains=None,
             )
-            assert result.content == "ok"
+            assert isinstance(result, ToolMessage) and result.content == "ok"
             assert call_count == 2
 
 
@@ -180,7 +179,7 @@ class TestExecuteWithRetryMetrics:
         """Timeout final failure increments the failed counter with error_type=timeout."""
         failed = MagicMock()
 
-        async def slow_handler(req: MagicMock) -> ToolMessage:
+        async def slow_handler(req: ToolCallRequest) -> ToolMessage:
             await asyncio.sleep(999)
             return ToolMessage(content="never", name="t", tool_call_id="id")
 
@@ -218,7 +217,7 @@ class TestExecuteWithRetryMetrics:
         """A network_blocked ToolError increments the counter and registers the terminal category."""
         failed = MagicMock()
 
-        def handler(req: MagicMock) -> ToolMessage:
+        def handler(req: ToolCallRequest) -> NoReturn:
             raise ToolError(
                 message="blocked",
                 diagnostic_info={"error_category": "network_blocked"},
@@ -236,7 +235,7 @@ class TestExecuteWithRetryMetrics:
                 "tc_1",
                 allowed_domains=None,
             )
-        assert "blocked" in result.content
+        assert isinstance(result, ToolMessage) and "blocked" in result.content
         assert "network_blocked" in get_terminal_errors().get_all()
         failed.labels.assert_called_once_with(tool_name="my_tool", error_type="network_blocked")
 
@@ -299,7 +298,7 @@ class TestExecuteWithRetryErrors:
     async def test_retryable_error_succeeds_on_retry(self) -> None:
         call_count = 0
 
-        async def intermittent_handler(req: MagicMock) -> ToolMessage:
+        async def intermittent_handler(req: ToolCallRequest) -> ToolMessage:
             nonlocal call_count
             call_count += 1
             if call_count == 1:
@@ -319,7 +318,7 @@ class TestExecuteWithRetryErrors:
                 "tc_1",
                 allowed_domains=None,
             )
-            assert result.content == "ok"
+            assert isinstance(result, ToolMessage) and result.content == "ok"
             assert call_count == 2
 
     @pytest.mark.asyncio
@@ -327,7 +326,7 @@ class TestExecuteWithRetryErrors:
         """A response Retry-After header is parsed and used as backoff."""
         call_count = 0
 
-        async def rate_limited(req: MagicMock) -> ToolMessage:
+        async def rate_limited(req: ToolCallRequest) -> ToolMessage:
             nonlocal call_count
             call_count += 1
             e = RuntimeError("rate limited")
@@ -373,7 +372,7 @@ class TestExecuteWithRetryErrors:
         """Verify event_logger.log is called on timeout/retry when available."""
         event_logger = AsyncMock()
 
-        async def slow(req: MagicMock) -> ToolMessage:
+        async def slow(req: ToolCallRequest) -> ToolMessage:
             await asyncio.sleep(999)
             return ToolMessage(content="x", name="t", tool_call_id="id")
 
@@ -476,10 +475,7 @@ class TestExecuteWithRetryErrors:
             _emit_timeout_event,
         )
 
-        with patch(
-            "myrm_agent_harness.utils.runtime.progress_sink.get_tool_progress_sink",
-            return_value=None,
-        ):
+        with patch("myrm_agent_harness.utils.runtime.progress_sink.get_tool_progress_sink", return_value=None):
             await _emit_timeout_event("my_tool", 60.0, 0, 500.0)
 
     @pytest.mark.asyncio
@@ -520,10 +516,7 @@ class TestExecuteWithRetryErrors:
             _emit_retry_event,
         )
 
-        with patch(
-            "myrm_agent_harness.utils.runtime.progress_sink.get_tool_progress_sink",
-            return_value=None,
-        ):
+        with patch("myrm_agent_harness.utils.runtime.progress_sink.get_tool_progress_sink", return_value=None):
             await _emit_retry_event("my_tool", 0, 1.5)
 
     @pytest.mark.asyncio

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
 from myrm_agent_harness.agent.meta_tools.progress.storage import todos_path
@@ -25,7 +27,7 @@ class _TodoHarness(SkillAgentToolsMixin):
         storage_backend: object | None,
         enable_planning: bool = False,
         task_workspace_root: str | None = None,
-        user_tools: list[object] | None = None,
+        user_tools: list[BaseTool] | None = None,
     ) -> None:
         self.storage_backend = storage_backend
         self._enable_planning = enable_planning
@@ -130,7 +132,7 @@ def test_resolve_task_workspace_root_falls_back_to_bound_root() -> None:
         assert harness._resolve_task_workspace_root() == "/bound/path"
 
 
-def test_workspace_has_todos_detects_a_chats_list_in_the_workspace(tmp_path) -> None:
+def test_workspace_has_todos_detects_a_chats_list_in_the_workspace(tmp_path: Path) -> None:
     workspace = tmp_path / "chat_resume"
     todos_file = todos_path(str(workspace), "earlier_chat")
     todos_file.parent.mkdir(parents=True)
@@ -147,7 +149,7 @@ def test_workspace_has_todos_detects_a_chats_list_in_the_workspace(tmp_path) -> 
     assert harness._should_load_todo_write_tool() is True
 
 
-def test_workspace_without_a_todo_list_does_not_load_todo_write(tmp_path) -> None:
+def test_workspace_without_a_todo_list_does_not_load_todo_write(tmp_path: Path) -> None:
     harness = _TodoHarness(storage_backend=None, enable_planning=False, task_workspace_root=str(tmp_path))
     assert harness._workspace_has_todos() is False
     assert harness._should_load_todo_write_tool() is False

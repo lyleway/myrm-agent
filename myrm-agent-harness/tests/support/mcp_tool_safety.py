@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from typing import cast
 
 from myrm_agent_harness.core.context_vars import scoped_value
 from myrm_agent_harness.core.security.tool_registry import (
@@ -39,8 +40,11 @@ def bound_tool_safety(records: Mapping[str, tuple[SafetyMetadata, MCPAnnotations
 
 @contextmanager
 def bound_tool_record(
-    tool_name: str, record: SafetyMetadata, claims: MCPAnnotations | None = None
+    tool_name: str, record: SafetyMetadata, claims: Mapping[str, object] | None = None
 ) -> Iterator[McpToolSafety]:
-    """Bind the record of one tool for the block, with no claims unless given."""
-    with bound_tool_safety({tool_name: (record, claims or {})}) as safety:
+    """Bind the record of one tool for the block, with no claims unless given.
+
+    A server may claim any key; the code reads only the ones ``MCPAnnotations`` names.
+    """
+    with bound_tool_safety({tool_name: (record, cast("MCPAnnotations", dict(claims or {})))}) as safety:
         yield safety

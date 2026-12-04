@@ -1,13 +1,13 @@
 """Test replan_middleware.py."""
 
-from collections.abc import Awaitable, Callable
-from typing import NoReturn
+from collections.abc import Awaitable, Callable, Iterator
+from typing import NoReturn, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
 from langchain.agents.middleware.types import ToolCallRequest
-from langchain_core.messages import ToolMessage
-from langgraph.types import Command
+from langchain_core.messages import ToolCall, ToolMessage
+from langgraph.types import Command, Interrupt
 
 from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
 from myrm_agent_harness.agent.middlewares.replan_middleware import (
@@ -23,19 +23,19 @@ from myrm_agent_harness.utils.errors import ToolError
 
 
 @pytest.fixture(autouse=True)
-def reset_attempts():
+def reset_attempts() -> Iterator[None]:
     reset_replan_attempts()
     yield
     reset_replan_attempts()
 
 
 @pytest.fixture
-def middleware():
+def middleware() -> ReplanMiddleware:
     return ReplanMiddleware()
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_success(middleware):
+async def test_awrap_tool_call_success(middleware: ReplanMiddleware) -> None:
     """Test that awrap_tool_call returns handler result on success."""
     request = ToolCallRequest(
         tool_call={"name": "test_tool", "args": {}, "id": "call_1"},
@@ -45,7 +45,7 @@ async def test_awrap_tool_call_success(middleware):
     )
     expected_message = ToolMessage(content="success", name="test_tool", tool_call_id="call_1")
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> ToolMessage:
         return expected_message
 
     result = await middleware.awrap_tool_call(request, handler)
@@ -53,7 +53,7 @@ async def test_awrap_tool_call_success(middleware):
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_propagates_graph_interrupt(middleware):
+async def test_awrap_tool_call_propagates_graph_interrupt(middleware: ReplanMiddleware) -> None:
     """GraphInterrupt from HITL tools (e.g. ask_question_tool) must not be swallowed."""
     from langgraph.errors import GraphInterrupt
 
@@ -64,8 +64,8 @@ async def test_awrap_tool_call_propagates_graph_interrupt(middleware):
         runtime=MagicMock(),
     )
 
-    async def handler(req):
-        raise GraphInterrupt("clarification")
+    async def handler(req: ToolCallRequest) -> NoReturn:
+        raise GraphInterrupt([Interrupt(value="clarification")])
 
     with pytest.raises(GraphInterrupt):
         await middleware.awrap_tool_call(request, handler)
@@ -73,7 +73,7 @@ async def test_awrap_tool_call_propagates_graph_interrupt(middleware):
 
 @pytest.mark.asyncio
 @patch("myrm_agent_harness.agent.security.guards.loop_guard.suggestions.core.get_tool_suggestion")
-async def test_awrap_tool_call_catches_error(mock_get_suggestion, middleware):
+async def test_awrap_tool_call_catches_error(mock_get_suggestion: MagicMock, middleware: ReplanMiddleware) -> None:
     """Test that awrap_tool_call catches exceptions and returns a Replan ToolMessage."""
     mock_get_suggestion.return_value = "Try checking the permissions."
 
@@ -88,7 +88,7 @@ async def test_awrap_tool_call_catches_error(mock_get_suggestion, middleware):
         runtime=MagicMock(),
     )
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> NoReturn:
         raise ValueError("Permission denied")
 
     result = await middleware.awrap_tool_call(request, handler)
@@ -104,7 +104,7 @@ async def test_awrap_tool_call_catches_error(mock_get_suggestion, middleware):
 
 @pytest.mark.asyncio
 @patch("myrm_agent_harness.agent.security.guards.loop_guard.suggestions.core.get_tool_suggestion")
-async def test_awrap_tool_call_empty_args(mock_get_suggestion, middleware):
+async def test_awrap_tool_call_empty_args(mock_get_suggestion: MagicMock, middleware: ReplanMiddleware) -> None:
     """Test error handling when tool_call args is an empty dict."""
     mock_get_suggestion.return_value = "Check docs."
 
@@ -115,7 +115,7 @@ async def test_awrap_tool_call_empty_args(mock_get_suggestion, middleware):
         runtime=MagicMock(),
     )
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> NoReturn:
         raise FileNotFoundError("No such file")
 
     result = await middleware.awrap_tool_call(request, handler)
@@ -128,18 +128,18 @@ async def test_awrap_tool_call_empty_args(mock_get_suggestion, middleware):
 
 @pytest.mark.asyncio
 @patch("myrm_agent_harness.agent.security.guards.loop_guard.suggestions.core.get_tool_suggestion")
-async def test_awrap_tool_call_missing_name(mock_get_suggestion, middleware):
+async def test_awrap_tool_call_missing_name(mock_get_suggestion: MagicMock, middleware: ReplanMiddleware) -> None:
     """Test handling when tool_call lacks 'name' key."""
     mock_get_suggestion.return_value = "Generic recovery."
 
     request = ToolCallRequest(
-        tool_call={"args": {"x": 1}, "id": "call_no_name"},
+        tool_call=cast("ToolCall", {"args": {"x": 1}, "id": "call_no_name"}),
         tool=MagicMock(),
         state={},
         runtime=MagicMock(),
     )
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> NoReturn:
         raise RuntimeError("Something broke")
 
     result = await middleware.awrap_tool_call(request, handler)
@@ -149,7 +149,7 @@ async def test_awrap_tool_call_missing_name(mock_get_suggestion, middleware):
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_no_exception(middleware):
+async def test_awrap_tool_call_no_exception(middleware: ReplanMiddleware) -> None:
     """Test that successful handler returns result as-is (no error wrapping)."""
     request = ToolCallRequest(
         tool_call={"name": "test_tool", "args": {"query": "hello"}, "id": "call_ok"},
@@ -160,7 +160,7 @@ async def test_awrap_tool_call_no_exception(middleware):
 
     expected = ToolMessage(content="result data", name="test_tool", tool_call_id="call_ok")
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> ToolMessage:
         return expected
 
     _per_tool_errors_var.set({"test_tool": 2})
@@ -170,7 +170,7 @@ async def test_awrap_tool_call_no_exception(middleware):
 
 
 @pytest.mark.asyncio
-async def test_awrap_tool_call_exceeds_max_attempts(middleware):
+async def test_awrap_tool_call_exceeds_max_attempts(middleware: ReplanMiddleware) -> None:
     """Test that awrap_tool_call returns engine limit reached message when max attempts exceeded."""
     middleware.max_attempts = 2
     _per_tool_errors_var.set({"bash_code_execute_tool": 2})
@@ -186,7 +186,7 @@ async def test_awrap_tool_call_exceeds_max_attempts(middleware):
         runtime=MagicMock(),
     )
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> NoReturn:
         raise ValueError("Permission denied")
 
     result = await middleware.awrap_tool_call(request, handler)
@@ -203,7 +203,7 @@ async def test_awrap_tool_call_exceeds_max_attempts(middleware):
 
 @pytest.mark.asyncio
 @patch("myrm_agent_harness.agent.security.guards.loop_guard.suggestions.core.get_tool_suggestion")
-async def test_per_tool_counting_isolation(mock_get_suggestion, middleware):
+async def test_per_tool_counting_isolation(mock_get_suggestion: MagicMock, middleware: ReplanMiddleware) -> None:
     """Verify that a success on tool_a does NOT reset tool_b's error count."""
     mock_get_suggestion.return_value = "Check syntax."
     middleware.max_attempts = 3
@@ -217,7 +217,7 @@ async def test_per_tool_counting_isolation(mock_get_suggestion, middleware):
         runtime=MagicMock(),
     )
 
-    async def ok_handler(req):
+    async def ok_handler(req: ToolCallRequest) -> ToolMessage:
         return ToolMessage(content="ok", name="skill_select_tool", tool_call_id="call_ok")
 
     await middleware.awrap_tool_call(success_request, ok_handler)
@@ -234,16 +234,17 @@ async def test_per_tool_counting_isolation(mock_get_suggestion, middleware):
         runtime=MagicMock(),
     )
 
-    async def fail_handler(req):
+    async def fail_handler(req: ToolCallRequest) -> NoReturn:
         raise SyntaxError("bad code")
 
     result = await middleware.awrap_tool_call(fail_request, fail_handler)
     assert get_replan_error_summary()["bash_code_execute_tool"] == 4
+    assert isinstance(result, ToolMessage)
     assert "Engine limit reached" in result.content
 
 
 @pytest.mark.asyncio
-async def test_error_text_is_sent_once_with_the_diagnosis_and_the_hint(middleware):
+async def test_error_text_is_sent_once_with_the_diagnosis_and_the_hint(middleware: ReplanMiddleware) -> None:
     """The result is re-sent with every later request, so the error (and its traceback) must not repeat."""
     marker = "UNIQUE-MARKER-4f1c"
     request = ToolCallRequest(
@@ -253,11 +254,13 @@ async def test_error_text_is_sent_once_with_the_diagnosis_and_the_hint(middlewar
         runtime=MagicMock(),
     )
 
-    async def handler(req):
+    async def handler(req: ToolCallRequest) -> NoReturn:
         raise ValueError(f"Missing required argument(s): name. {marker}\nTraceback (most recent call last):\n  File x")
 
     result = await middleware.awrap_tool_call(request, handler)
 
+    assert isinstance(result, ToolMessage)
+    assert isinstance(result.content, str)
     assert result.content.startswith("ToolExecutionError: Missing required argument(s): name.")
     assert result.content.count(marker) == 1
     assert "## Error Recovery Context" not in result.content

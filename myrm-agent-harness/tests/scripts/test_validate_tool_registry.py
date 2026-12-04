@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
@@ -17,8 +16,10 @@ _repo_root = Path(__file__).resolve().parent.parent.parent
 if str(_repo_root) not in sys.path:
     sys.path.insert(0, str(_repo_root))
 
+from myrm_agent_harness.core.security import tool_registry as registry
 from scripts import tool_registry_models
 from scripts.tool_registry_config import SERVER_TREE_AVAILABLE
+from scripts.tool_registry_engine import load_registered_layers
 from scripts.tool_registry_models import ScanReport, ToolDeclaration
 from scripts.validate_tool_registry import (
     _BLOCK_BEGIN,
@@ -177,17 +178,23 @@ def test_format_report_reports_ghosts_and_orphans_and_duplicates(
     assert "FAIL" in out
 
 
-def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str], **scan_kwargs: object) -> tuple[int, str, str]:
+def _run_main(
+    monkeypatch: pytest.MonkeyPatch,
+    argv: list[str],
+    *,
+    capsys: pytest.CaptureFixture[str],
+    report: ScanReport | None = None,
+    side_effect: Exception | None = None,
+) -> tuple[int, str, str]:
     """Drive `main()` with synthetic argv and a stubbed `scan()`."""
     import scripts.validate_tool_registry as cli
 
-    fake_report = scan_kwargs.get("report", ScanReport(registered_names=set()))
+    fake_report = ScanReport(registered_names=set()) if report is None else report
 
     def _fake_scan() -> ScanReport:
-        result = scan_kwargs.get("side_effect")
-        if isinstance(result, Exception):
-            raise result
-        return fake_report  # type: ignore[return-value]
+        if side_effect is not None:
+            raise side_effect
+        return fake_report
 
     monkeypatch.setattr(cli, "scan", _fake_scan)
     monkeypatch.setattr(cli, "_layer_counts", lambda _r: {"CORE": 1, "HIGH_PRIORITY": 1, "EXTENDED": 1, "EXTERNAL": 0})
@@ -199,10 +206,9 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str], **scan_kwargs: o
         "_load_registry_metadata_keys",
         lambda: fake_report.declared_names | fake_report.registered_names,
     )
-    monkeypatch.setattr(cli.sys, "argv", ["validate_tool_registry.py", *argv])
-    capsys = scan_kwargs["capsys"]
+    monkeypatch.setattr(sys, "argv", ["validate_tool_registry.py", *argv])
     rc = cli.main()
-    out, err = capsys.readouterr()  # type: ignore[union-attr]
+    out, err = capsys.readouterr()
     return rc, out, err
 
 
@@ -408,7 +414,7 @@ def test_main_incremental_filters_to_changed_files(
     # `ToolLayer` enum values, so isolate governance here — this test only
     # exercises the incremental file filter (governance has dedicated tests).
     monkeypatch.setattr(cli, "_check_governance_coverage", lambda: ([], {}))
-    monkeypatch.setattr(cli.sys, "argv", ["validate_tool_registry.py", "--incremental"])
+    monkeypatch.setattr(sys, "argv", ["validate_tool_registry.py", "--incremental"])
     rc = cli.main()
     out, _ = capsys.readouterr()
     assert rc == 0
@@ -499,12 +505,11 @@ def test_main_generate_docs_rewrites_existing_marker_block(
 # ---------------------------------------------------------------------------
 
 
-def _governance_registry() -> ModuleType:
-    """Return the live tool_registry module so tests can monkeypatch constants."""
-    from myrm_agent_harness.core.security import tool_registry
-
-    assert isinstance(tool_registry, ModuleType)
-    return tool_registry
+def _section(matrix: dict[str, object], key: str) -> dict[str, dict[str, object]]:
+    """One keyed section of the governance matrix, as the dict of dicts the gate builds."""
+    section = matrix[key]
+    assert isinstance(section, dict)
+    return section
 
 
 @requires_server_tree
@@ -513,8 +518,7 @@ def test_governance_coverage_passes_on_clean_metadata() -> None:
 
     errors, matrix = cli._check_governance_coverage()
     assert errors == []
-    tool_coverage = matrix["tool_coverage"]
-    for tool, meta in tool_coverage.items():  # type: ignore[union-attr]
+    for tool, meta in _section(matrix, "tool_coverage").items():
         assert (
             meta["permission"]
             or meta["dynamic_resolved"]
@@ -547,7 +551,7 @@ def test_governance_coverage_flags_uncovered_builtin_tool(
     the full registered built-in universe, not a static whitelist)."""
     import scripts.validate_tool_registry as cli
 
-    original = cli.load_registered_layers()
+    original = load_registered_layers()
     monkeypatch.setattr(
         cli,
         "load_registered_layers",
@@ -564,7 +568,6 @@ def test_governance_coverage_flags_unregistered_builtin_ghost(
     the upward-blindness drift check (governance declarations lose their anchor)."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.BUILTIN_TOOL_NAMES
     registry.BUILTIN_TOOL_NAMES = frozenset(original | {"phantom_registered_tool"})
     try:
@@ -588,7 +591,7 @@ def test_governance_coverage_explicit_mcp_fallback_legal() -> None:
     assert errors == []
     assert not (BUILTIN_TOOL_NAMES & EXPLICIT_MCP_FALLBACK_TOOLS)
     for tool in EXPLICIT_MCP_FALLBACK_TOOLS:
-        meta = matrix["tool_coverage"][tool]  # type: ignore[index]
+        meta = _section(matrix, "tool_coverage")[tool]
         assert meta["explicit_mcp_fallback"] is True
 
 
@@ -600,7 +603,6 @@ def test_governance_coverage_flags_builtin_fallback_overlap(
     the intentional mcp_invoke fallback."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.BUILTIN_TOOL_NAMES
     registry.BUILTIN_TOOL_NAMES = frozenset(original | registry.EXPLICIT_MCP_FALLBACK_TOOLS)
     try:
@@ -618,7 +620,6 @@ def test_governance_coverage_flags_invalid_whitelist_reason(
     reason gate)."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.RULESET_COVERAGE_WHITELIST
     registry.RULESET_COVERAGE_WHITELIST = {
         **original,
@@ -640,8 +641,10 @@ def test_governance_coverage_external_tools_annotated_server_managed() -> None:
     errors, matrix = cli._check_governance_coverage()
     assert errors == []
     assert "external_tools" in matrix
-    for tool in matrix["external_tools"]:  # type: ignore[union-attr]
-        assert tool not in matrix["tool_coverage"]  # type: ignore[index]
+    external_tools = matrix["external_tools"]
+    assert isinstance(external_tools, list)
+    for tool in external_tools:
+        assert tool not in _section(matrix, "tool_coverage")
 
 
 def test_governance_coverage_flags_invalid_approve_reason(
@@ -649,7 +652,6 @@ def test_governance_coverage_flags_invalid_approve_reason(
 ) -> None:
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.AUTO_APPROVED_BUILTIN_TOOLS
     registry.AUTO_APPROVED_BUILTIN_TOOLS = {
         **original,
@@ -666,7 +668,6 @@ def test_governance_coverage_flags_ghost_declaration(monkeypatch: pytest.MonkeyP
     """An AUTO_APPROVED_BUILTIN_TOOLS key for a non-built-in tool must fail."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.AUTO_APPROVED_BUILTIN_TOOLS
     registry.AUTO_APPROVED_BUILTIN_TOOLS = {**original, "phantom_tool": "read_only"}
     try:
@@ -681,7 +682,6 @@ def test_governance_coverage_flags_uncovered_permission_type(
 ) -> None:
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.RULESET_COVERAGE_WHITELIST
     registry.RULESET_COVERAGE_WHITELIST = {k: v for k, v in original.items() if k != "browser_read"}
     try:
@@ -698,7 +698,6 @@ def test_governance_coverage_flags_stale_whitelist_entry(
     is stale — the audit matrix would report contradictory state."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.RULESET_COVERAGE_WHITELIST
     registry.RULESET_COVERAGE_WHITELIST = {
         **original,
@@ -718,7 +717,6 @@ def test_governance_coverage_flags_orphan_whitelist_entry(
     is an orphan declaration with no governance anchor."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.RULESET_COVERAGE_WHITELIST
     registry.RULESET_COVERAGE_WHITELIST = {
         **original,
@@ -736,7 +734,6 @@ def test_governance_coverage_flags_missing_canonical_params(
 ) -> None:
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.TOOL_CANONICAL_PARAMS
     registry.TOOL_CANONICAL_PARAMS = {k: v for k, v in original.items() if k != "cron_manage_tool"}
     try:
@@ -752,11 +749,9 @@ def test_governance_coverage_matrix_contains_audit_fields() -> None:
     _, matrix = cli._check_governance_coverage()
     assert isinstance(matrix["registered_builtin_tools"], list)
     assert isinstance(matrix["external_tools"], list)
-    ptc = matrix["permission_type_coverage"]  # type: ignore[index]
-    assert isinstance(ptc, dict)
-    for meta in ptc.values():
+    for meta in _section(matrix, "permission_type_coverage").values():
         assert set(meta) == {"has_ruleset_rule", "whitelist_reason", "whitelist_orphan"}
-    assert matrix["tool_coverage"]["cron_manage_tool"] == {  # type: ignore[index]
+    assert _section(matrix, "tool_coverage")["cron_manage_tool"] == {
         "permission": "cron_manage",
         "dynamic_resolved": False,
         "auto_approved_reason": None,
@@ -771,7 +766,6 @@ def test_governance_coverage_matrix_reflects_orphan_entry() -> None:
     (whitelist_orphan=True) instead of silently disappearing from it."""
     import scripts.validate_tool_registry as cli
 
-    registry = _governance_registry()
     original = registry.RULESET_COVERAGE_WHITELIST
     registry.RULESET_COVERAGE_WHITELIST = {
         **original,
@@ -782,7 +776,7 @@ def test_governance_coverage_matrix_reflects_orphan_entry() -> None:
     finally:
         registry.RULESET_COVERAGE_WHITELIST = original
     assert any("phantom_permission" in e and "orphan declaration" in e for e in errors)
-    entry = matrix["permission_type_coverage"]["phantom_permission"]  # type: ignore[index]
+    entry = _section(matrix, "permission_type_coverage")["phantom_permission"]
     assert entry == {
         "has_ruleset_rule": False,
         "whitelist_reason": "read_only",
@@ -801,7 +795,7 @@ def test_governance_coverage_consumes_registry_dynamic_ssot() -> None:
     assert not hasattr(cli, "_DYNAMICALLY_RESOLVED_TOOLS")
     _, matrix = cli._check_governance_coverage()
     for tool in DYNAMICALLY_RESOLVED_TOOL_NAMES:
-        meta = matrix["tool_coverage"][tool]  # type: ignore[index]
+        meta = _section(matrix, "tool_coverage")[tool]
         assert meta["dynamic_resolved"] is True, f"{tool} should be dynamic-resolved"
 
 

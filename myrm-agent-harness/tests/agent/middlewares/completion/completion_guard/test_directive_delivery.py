@@ -16,8 +16,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from langchain.agents.middleware import AgentMiddleware, ModelRequest
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
-from langgraph.runtime import Runtime
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
 
 from myrm_agent_harness.agent._internals._agent_build import build_middlewares
 from myrm_agent_harness.agent.meta_tools.mount_policy import FileAccessMode
@@ -32,7 +31,7 @@ from myrm_agent_harness.agent.middlewares.completion.completion_guard.state impo
 from myrm_agent_harness.agent.security.channel_presets import build_channel_security_config
 from myrm_agent_harness.agent.streaming.answer_draft import AnswerDraft
 from myrm_agent_harness.core.message_origin import runtime_human_message
-from tests.support.completion_guard_harness import CHECK_MARK, CountingModel, registry_of, run_agent
+from tests.support.completion_guard_harness import CHECK_MARK, CountingModel, registry_of, run_agent, runtime_over
 
 _REQUEST = "今天最新的 AI 新闻是什么？"
 _FROM_MEMORY = "根据我所知，近期 AI 领域的主要进展包括多模态模型与推理能力的提升。"
@@ -53,19 +52,18 @@ def _draft() -> AIMessage:
     return AIMessage(content=_FROM_MEMORY, id="draft-1")
 
 
-def _owe(anchor_id: str, text: str = _DIRECTIVE) -> None:
+def _owe(anchor_id: str | None, text: str = _DIRECTIVE) -> None:
+    assert anchor_id is not None
     current_run_state().pending_directive = PendingDirective(anchor_id=anchor_id, text=text)
 
 
-async def _delivered(messages: list[BaseMessage], *, run: dict[str, object] | None = None) -> list[BaseMessage]:
+async def _delivered(messages: list[AnyMessage], *, run: dict[str, object] | None = None) -> list[AnyMessage]:
     """The messages the model call receives when the middleware wraps a request holding ``messages``.
 
     Requests that share ``run`` belong to one run of the agent, so they share what the middleware wrote.
     """
     handler = AsyncMock(return_value=MagicMock())
-    request = ModelRequest(
-        model=MagicMock(), messages=messages, runtime=Runtime(context=run) if run is not None else None
-    )
+    request = ModelRequest(model=MagicMock(), messages=messages, runtime=runtime_over(run) if run is not None else None)
     await CompletionDirectiveMiddleware().awrap_model_call(request, handler)
     return list(handler.await_args_list[-1].args[0].messages)
 
@@ -87,7 +85,7 @@ class TestDelivery:
 
     @pytest.mark.asyncio
     async def test_nothing_owed_changes_nothing(self) -> None:
-        messages = [_user(), _draft()]
+        messages: list[AnyMessage] = [_user(), _draft()]
 
         assert await _delivered(messages) == messages
 
@@ -95,8 +93,8 @@ class TestDelivery:
     async def test_the_instruction_is_not_written_once_the_conversation_moved_past_the_draft(self) -> None:
         draft = _draft()
         _owe(draft.id)
-        with_tool_result = [_user(), draft, ToolMessage(content="ok", tool_call_id="t1", id="tool-1")]
-        with_follow_up = [_user(), draft, HumanMessage(content="and tomorrow?", id="user-2")]
+        with_tool_result: list[AnyMessage] = [_user(), draft, ToolMessage(content="ok", tool_call_id="t1", id="tool-1")]
+        with_follow_up: list[AnyMessage] = [_user(), draft, HumanMessage(content="and tomorrow?", id="user-2")]
 
         assert await _delivered(with_tool_result) == with_tool_result
         assert await _delivered(with_follow_up) == with_follow_up
@@ -150,14 +148,14 @@ class TestDelivery:
         draft = _draft()
         _owe(draft.id)
         await _delivered([_user(), draft], run={})
-        next_run = [_user(), draft, AIMessage(content="a second answer", id="answer-2")]
+        next_run: list[AnyMessage] = [_user(), draft, AIMessage(content="a second answer", id="answer-2")]
 
         assert await _delivered(next_run, run={}) == next_run
 
     @pytest.mark.asyncio
     async def test_an_instruction_for_another_draft_is_not_sent(self) -> None:
         _owe("draft-0")
-        messages = [_user(), _draft()]
+        messages: list[AnyMessage] = [_user(), _draft()]
 
         assert await _delivered(messages) == messages
 
@@ -165,7 +163,7 @@ class TestDelivery:
     async def test_delivery_leaves_the_conversation_the_run_keeps_untouched(self) -> None:
         draft = _draft()
         _owe(draft.id)
-        messages = [_user(), draft]
+        messages: list[AnyMessage] = [_user(), draft]
         handler = AsyncMock(return_value=MagicMock())
         request = ModelRequest(model=MagicMock(), messages=messages)
 
