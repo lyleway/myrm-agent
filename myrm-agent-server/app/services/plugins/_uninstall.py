@@ -2,8 +2,9 @@
 
 Handles full 3-dimensional capability eviction when uninstalling plugins:
 1. MCP servers and Agent binding revocation.
-2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an active
-   job whose prompt contains one of them is paused (both by case-insensitive substring).
+2. Cron jobs cascade: a job whose name mentions the plugin name or one of its server names is deleted, and an active
+   job whose prompt mentions one of them is paused (case-insensitive; an ASCII name counts only as a whole word,
+   a name with non-ASCII characters counts as a substring).
 3. Physical bundle and data directory removal.
 
 [INPUT]
@@ -26,6 +27,7 @@ from the installation orchestration pipeline.
 from __future__ import annotations
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +35,19 @@ __all__ = [
     "list_installed_plugins",
     "uninstall_plugin",
 ]
+
+
+def _compile_name_matcher(plugin_name: str, server_names: list[str]) -> re.Pattern[str]:
+    """One case-insensitive pattern for the plugin name and its server names.
+
+    A job is tied to a plugin only by the names it mentions, so a server called ``ai`` must not match "Email triage"
+    or "Daily weather digest": an ASCII name matches only as a whole word. A name with non-ASCII characters has no
+    word boundary to check (Chinese is not space-delimited) and matches as a substring. ``plugin_name`` is a
+    validated non-empty name; an empty server name is dropped because an empty alternative would match every job.
+    """
+    names = sorted({plugin_name, *server_names} - {""})
+    parts = [re.escape(n) if not n.isascii() else rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])" for n in names]
+    return re.compile("|".join(parts), re.IGNORECASE)
 
 
 async def list_installed_plugins() -> list[dict[str, object]]:
@@ -110,8 +125,9 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
 
     Performs complete 3-Dimensional Runtime Capability Eviction:
     1. MCP Server process/config teardown & Agent binding revocation
-    2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an
-       active job whose prompt contains one of them is paused (both by case-insensitive substring)
+    2. Cron jobs cascade: a job whose name mentions the plugin name or one of its server names is deleted, and an
+       active job whose prompt mentions one of them is paused (see ``_compile_name_matcher`` for what counts as a
+       mention)
     3. Physical bundle & data directory removal + audit log
 
     The safety records of a server's tools live with the agent that routed them, so there is no process-wide
@@ -157,13 +173,11 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
 
         mgr = get_cron_manager()
         all_jobs = await mgr.list_jobs(limit=200)
-        target_names = {plugin_name.lower(), *[s.lower() for s in server_names]}
+        matcher = _compile_name_matcher(plugin_name, server_names)
 
         for job in all_jobs:
-            job_name_lower = job.name.lower()
-            job_prompt_lower = (job.prompt or "").lower()
-            is_plugin_job = any(tn in job_name_lower for tn in target_names)
-            is_referencing_job = any(tn in job_prompt_lower for tn in target_names)
+            is_plugin_job = matcher.search(job.name) is not None
+            is_referencing_job = matcher.search(job.prompt or "") is not None
 
             if is_plugin_job:
                 deleted = await mgr.delete_job(job.id)
