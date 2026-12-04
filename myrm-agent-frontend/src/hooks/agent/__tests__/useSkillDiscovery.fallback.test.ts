@@ -25,7 +25,17 @@ vi.mock('@/services/skill', () => ({
   uninstallDiscoverySkill: services.uninstall,
 }));
 
+type DiscoveryHook = ReturnType<typeof useSkillDiscovery>;
+
 const NO_MESSAGE = 'a rejection that is not an Error';
+
+/** The calls that report their failure through `installError`, each driving its own service call. */
+const CALLS = {
+  preview: (hook: DiscoveryHook) => hook.preview('s', 'github'),
+  install: (hook: DiscoveryHook) => hook.install('s', 'github'),
+  update: (hook: DiscoveryHook) => hook.update('name', 's', 'github'),
+  uninstall: (hook: DiscoveryHook) => hook.uninstall('s'),
+} as const;
 
 describe('useSkillDiscovery failure wording', () => {
   beforeEach(() => {
@@ -64,10 +74,7 @@ describe('useSkillDiscovery failure wording', () => {
     const { result } = renderHook(() => useSkillDiscovery());
 
     await act(async () => {
-      if (action === 'preview') await result.current.preview('s', 'github');
-      if (action === 'install') await result.current.install('s', 'github');
-      if (action === 'update') await result.current.update('name', 's', 'github');
-      if (action === 'uninstall') await result.current.uninstall('s');
+      await CALLS[action](result.current);
     });
 
     expect(result.current.installError).toBe(`translated:${key}`);
@@ -82,9 +89,7 @@ describe('useSkillDiscovery failure wording', () => {
     const { result } = renderHook(() => useSkillDiscovery());
 
     await act(async () => {
-      if (action === 'install') await result.current.install('s', 'github');
-      if (action === 'update') await result.current.update('name', 's', 'github');
-      if (action === 'uninstall') await result.current.uninstall('s');
+      await CALLS[action](result.current);
     });
 
     expect(result.current.installError).toBe(`translated:${key}`);
