@@ -1,17 +1,20 @@
 """Git 技能安装器
 
 通过 git clone --depth 1（或按完整提交 SHA 浅拉取）下载技能仓库，提取 SKILL.md 和相关文件，并报告下载到的确切
-提交。克隆出来的一切都不可信：技能目录必须落在克隆之内；符号链接只有在真实目标仍在克隆之内时才会被跟随；
-文件大小在读入内存之前就按安装时同一套限额检查。请求指向哪个技能由 skill_locator 严格决定，不做猜测。
+提交。主机上没有 git 可执行文件时，按 SHA 钉住的公开 github.com 仓库改取该提交的归档。克隆出来的一切都不可信：
+技能目录必须落在克隆之内；符号链接只有在真实目标仍在克隆之内时才会被跟随；文件大小在读入内存之前就按安装时同一套
+限额检查。请求指向哪个技能由 skill_locator 严格决定，不做猜测。
 
 [INPUT]
 - core.security.path::safe_join_path (POS: real-path containment of the clone)
+- agent.skills.market.installers.github_archive::fetch_commit_files (POS: the files of one commit of a public GitHub repository, downloaded without git)
 - core.security.safe_git::HARDENED_GIT_ENV, GitHardeningError, hardened_git_argv_async (POS: the argv of the one command that writes the clone's work tree)
 - agent.skills.market.sanitizer::SKILL_MD_FILE, check_size_budget, is_blocked_file (POS: the same file filter and size limits the install step applies)
 - agent.skills.market.installers.skill_locator::find_skill_file, locate_skills, select_skill, require_single_skill, escapes_clone, parse_skill_md_metadata (POS: which skill of a clone a request names)
 
 [OUTPUT]
 - GitInstaller: class — Git Installer
+- GitUnavailableError: ValueError raised when no git executable could be started
 
 [POS]
 Provides GitInstaller.
@@ -25,7 +28,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
@@ -34,6 +37,7 @@ from myrm_agent_harness.core.security.safe_git import HARDENED_GIT_ENV, GitHarde
 
 from ..sanitizer import SKILL_MD_FILE, check_size_budget, is_blocked_file
 from .base import InstalledSkillFiles, SourceRevision
+from .github_archive import fetch_commit_files
 from .skill_locator import (
     escapes_clone,
     find_skill_file,
@@ -50,6 +54,10 @@ _EXCLUDED_DIR_NAMES = frozenset({"__pycache__", "node_modules"})
 _COMMIT_SHA = re.compile(r"[0-9a-fA-F]{40}")
 
 
+class GitUnavailableError(ValueError):
+    """No git executable could be started: git is not installed, or is not executable."""
+
+
 async def _run_git(argv: Sequence[str], *, action: str, subject: str) -> str:
     """Run one git command given as a full argv (``git`` first); ``action`` and ``subject`` word the error
     (``Git clone failed: ...``).
@@ -58,14 +66,22 @@ async def _run_git(argv: Sequence[str], *, action: str, subject: str) -> str:
     waiting for a password nobody can type.
 
     Raises:
-        ValueError: git failed or did not finish within ``GIT_CLONE_TIMEOUT`` seconds.
+        GitUnavailableError: git could not be started (not installed or not executable).
+        ValueError: git failed, or did not finish within ``GIT_CLONE_TIMEOUT`` seconds.
     """
-    proc = await asyncio.create_subprocess_exec(
-        *argv,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, **HARDENED_GIT_ENV},
-    )
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            *argv,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env={**os.environ, **HARDENED_GIT_ENV},
+        )
+    except OSError as error:
+        # A ValueError ends the install as a failed result the user can read; an OSError would surface as a server error.
+        raise GitUnavailableError(
+            f"Git {action} failed: the git executable could not be started ({error.strerror or error}); "
+            "install git and make sure it is on PATH"
+        ) from None
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=GIT_CLONE_TIMEOUT)
     except TimeoutError:
@@ -76,6 +92,22 @@ async def _run_git(argv: Sequence[str], *, action: str, subject: str) -> str:
         error_msg = stderr.decode("utf-8", errors="replace").strip() if stderr else "unknown error"
         raise ValueError(f"Git {action} failed: {error_msg}")
     return stdout.decode("utf-8", errors="replace") if stdout else ""
+
+
+def _write_tree(root: Path, files: Mapping[str, bytes]) -> None:
+    """Write an extracted archive below ``root``.
+
+    Raises:
+        ValueError: a path would leave ``root``, or the archive cannot be laid out as a tree (a name used both as a
+            file and as a directory); both are the archive's fault, so they end the install as a readable failure.
+    """
+    for relative, content in files.items():
+        path = safe_join_path(root, relative)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        except OSError as error:
+            raise ValueError(f"GitHub archive cannot be unpacked at {relative}: {error.strerror or error}") from error
 
 
 def _reject_option_like(url: str) -> None:
@@ -102,19 +134,21 @@ class GitInstaller:
         Args:
             install_url: Git clone URL
             subdirectory: A skill's path in the repo, or its name; ``None`` for the repo's only skill
-            ref: Optional branch or tag, or a full 40-character commit SHA to pin the download to
+            ref: Optional branch or tag, or a full 40-character commit SHA to pin the download to; where no git
+                executable exists, a pinned commit of a public github.com repository comes as an archive instead
             exclude: Paths inside the skill directory to leave out (a directory takes everything below it);
                 the skill file itself is never left out, and the size limits count only what is kept
 
         Raises:
-            ValueError: git failed, the skill directory leaves the repo, or no single skill matches
+            ValueError: the download failed (git is missing — ``GitUnavailableError`` — or failed, or the archive
+                could not be fetched or verified), the skill directory leaves the repo, or no single skill matches
                 (``SkillSelectionError`` lists what the repo holds).
         """
         tmp_dir = Path(tempfile.mkdtemp(prefix="skill_git_"))
         try:
             commit: str | None
             if ref is not None and _COMMIT_SHA.fullmatch(ref):
-                commit = await self._git_fetch_commit(install_url, tmp_dir, ref.lower())
+                commit = await self._fetch_commit(install_url, tmp_dir, ref.lower())
             else:
                 await self._git_clone(install_url, tmp_dir, ref=ref)
                 commit = await self._head_commit(tmp_dir)
@@ -177,6 +211,25 @@ class GitInstaller:
             argv.extend(["--branch", ref])
         argv.extend(["--", url, str(target)])
         await _run_git(argv, action="clone", subject=url)
+
+    async def _fetch_commit(self, url: str, target: Path, commit: str) -> str:
+        """Put exactly ``commit`` (a full SHA) into ``target`` and return it.
+
+        Git fetches it. Where no git executable exists, a public github.com repository comes as the commit's archive
+        instead; for any other repository, or one GitHub does not serve publicly, the missing git is the answer.
+
+        Raises:
+            GitUnavailableError: no git executable, and no archive to take its place.
+            ValueError: git failed (see ``_git_fetch_commit``), or the archive could not be fetched or verified.
+        """
+        try:
+            return await self._git_fetch_commit(url, target, commit)
+        except GitUnavailableError:
+            files = await fetch_commit_files(url, commit)
+            if files is None:
+                raise
+            await asyncio.to_thread(_write_tree, target, files)
+            return commit
 
     async def _git_fetch_commit(self, url: str, target: Path, commit: str) -> str:
         """Fetch exactly ``commit`` (a full SHA, which ``clone --branch`` cannot take) into ``target``.
