@@ -851,9 +851,7 @@ BrowserError (root)
 
 ### 重试策略
 
-浏览器导航重试由 `BrowserSession.navigate()` 内置完成：代理隔离重试、CAPTCHA 检测与引擎升级、blocked response 退避重试（见本节「CAPTCHA 检测与协调」及 navigation/ 章节）。middleware 层另有 `execute_with_retry` + circuit breaker 兜底整体环境故障。
-
-`Navigator._do_navigate` 内部错误分类：超时（builtin/patchright）先中止挂起的加载（`utils/page_health.abort_pending_navigation`：CDP `Page.stopLoading` 优先，`window.stop()` 兜底，均有界），再按 URL 是否已变化结算——已提交（文档已开始渲染）返回现有内容；**未提交**（服务端始终没有给出页面）抛 `BrowserNavigationError("… stalled: the server sent no page within …s.")` 并计入 circuit breaker；探活失败的页面抛 `PageUnresponsiveError`。非超时导航失败包装为 `BrowserNavigationError`（携带 url/error_text；恢复建议由 `utils/navigation_recovery.py::navigation_recovery_suggestions` 按状态码与 Chromium 错误文本生成，`net::ERR_CERT_*` 是证书被浏览器拒绝的专门建议；`format_for_llm`）；SSRF 安全拦截（`BrowserNavigationBlockedError`）原样透传不包装。页面就绪等待超时 soft-rescue（继续使用当前内容）。
+浏览器导航重试由 `BrowserSession.navigate()` 内置完成：代理隔离重试、CAPTCHA 检测与引擎升级、blocked response 退避重试（见本节「CAPTCHA 检测与协调」及 navigation/ 章节）。middleware 层另有 `execute_with_retry` + circuit breaker 兜底整体环境故障。`Navigator._do_navigate` 内部错误分类：超时（builtin/patchright）先中止挂起的加载（`utils/page_health.abort_pending_navigation`：CDP `Page.stopLoading` 优先，`window.stop()` 兜底，均有界），再按 URL 是否已变化结算——已提交（文档已开始渲染）返回现有内容；**未提交**（服务端始终没有给出页面）抛 `BrowserNavigationError("… stalled: the server sent no page within …s.")` 并计入 circuit breaker；探活失败的页面抛 `PageUnresponsiveError`。非超时导航失败包装为 `BrowserNavigationError`（携带 url/error_text；恢复建议由 `utils/navigation_recovery.py::navigation_recovery_suggestions` 按状态码与 Chromium 错误文本生成，`net::ERR_CERT_*` 是证书被浏览器拒绝的专门建议；`format_for_llm`）；SSRF 安全拦截（`BrowserNavigationBlockedError`）原样透传不包装。页面就绪等待超时 soft-rescue（继续使用当前内容）。
 
 ### 卡死页面与 Stop 的恢复
 

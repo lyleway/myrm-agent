@@ -6,6 +6,7 @@
 - diff::FastComparisonResult (POS: fast comparison result)
 - diff::AccurateComparisonResult (POS: accurate comparison result)
 - media_extractor::extract_page_media (POS: media half of content extraction, one script per frame)
+- utils.page_screenshot::capture_page_screenshot (POS: the time-bounded single exit to page screenshots; masks password fields)
 
 [OUTPUT]
 - Extractor: content extraction manager
