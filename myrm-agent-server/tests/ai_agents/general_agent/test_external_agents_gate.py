@@ -12,8 +12,6 @@ from myrm_agent_harness.toolkits.acp.types import PermissionMode
 from app.ai_agents.general_agent.external_agents import (
     BUILTIN_CLI_VISUAL_AGENT_ID,
     ExternalAgentsMixin,
-    _auth_mode,
-    _cfg_int,
     _config_fingerprint,
     _register_backends_on_pool,
     _resolve_external_agent_cfgs,
@@ -21,7 +19,7 @@ from app.ai_agents.general_agent.external_agents import (
     needs_runtime_pool,
     should_mount_invoke_acp_agent_tool,
 )
-from app.ai_agents.general_agent.external_agents_runtime_config import _permission_mode
+from app.ai_agents.general_agent.external_agents_cfg_fields import _auth_mode, _cfg_int, _permission_mode
 from app.services.external_agents.permission_broker import ChatPermissionBroker
 
 

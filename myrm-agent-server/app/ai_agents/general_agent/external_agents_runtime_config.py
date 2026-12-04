@@ -2,18 +2,15 @@
 
 [INPUT]
 - myrm_agent_harness.toolkits.acp.core.backend_detector::BackendDetector (POS: CLI backend detection)
-- myrm_agent_harness.toolkits.acp.drivers::command_driver, effective_transport, cli_launch_args (POS: The agent a command is, the transport and the baseline launch args its contract names; a stored choice cannot override the transport)
+- myrm_agent_harness.toolkits.acp.drivers::effective_transport, cli_launch_args (POS: The transport and the baseline launch args a known agent's contract names; a stored choice cannot override the transport)
 - myrm_agent_harness.toolkits.acp.types::RuntimeConfig, BackendType (POS: ACP runtime config contract and the kinds of backend the harness can run)
-- myrm_agent_harness.toolkits.acp.auth::is_valid_account_name (POS: Whether a name is one an account can have)
+- .external_agents_cfg_fields (POS: The parsers of the single fields of a config entry)
 - app.config.deploy_mode::is_local_mode (POS: deploy mode guard)
 - app.services.external_agents.accounts::agent_home (POS: The home an external agent's CLI is run in)
-- app.platform_utils.deployment_capabilities::get_deployment_capabilities (POS: whether the deployment keeps subscription logins)
 - app.services.external_agents.deployment_policy::blocked_backend (POS: The known agent a command names when this deployment does not run it) [lazy]
-- app.config.settings::settings (POS: Gateway wall-clock ceiling that bounds a delegated turn)
 - app.services.external_agents.memory_grants::memory_server_for (POS: The MCP server entry that gives an external agent the memory of a Myrm agent) [lazy]
 
 [OUTPUT]
-- _auth_mode / _permission_mode / _ask_mode / _share_memory / _cfg_int / _turn_timeout: Config parsing helpers (the memory of the user is shared with an agent only when its config says ``shareMemory: true``, exactly; a deployment that keeps no subscription logins resolves every auth mode to api_key; an unknown permission mode fails closed to safe; only a custom ACP agent has an ``askMode``, the session mode the user says it asks in; the turn timeout defaults to 30 min and stays under the Gateway ceiling)
 - _config_fingerprint: Stable hash aligned with RuntimeConfig-relevant fields (the account an agent runs as and its ask mode included, and whose memory it is given)
 - _resolve_external_agent_cfgs: Resolve explicit config or local auto-detect
 - _register_backends_on_pool: Register normalized runtime configs into RuntimePool (the directory a turn runs in is the turn's, not the config's; the kinds of backend the harness defines are the ones accepted; an agent the deployment does not run is skipped, and so is left out of the fingerprint; an agent runs in the home of its account, or in the one a deployment without subscription logins gives every agent; an agent that shares memory is handed the read-only memory server of the Myrm agent the pool belongs to)
@@ -32,7 +29,16 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, get_args
 
-from app.platform_utils.deployment_capabilities import get_deployment_capabilities
+from .external_agents_cfg_fields import (
+    _account,
+    _ask_mode,
+    _auth_mode,
+    _cfg_int,
+    _normalized_env,
+    _permission_mode,
+    _share_memory,
+    _turn_timeout,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -42,113 +48,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.acp.types import AuthMode, BackendType, PermissionMode, RuntimeConfig
 
 logger = logging.getLogger(__name__)
-
-_DEFAULT_TURN_TIMEOUT_SECONDS = 1800
-# A delegated turn is cut by the Gateway's wall-clock ceiling anyway; ending it a little earlier lets the
-# runtime stop the CLI itself and report a timeout the user can read.
-_CEILING_MARGIN_SECONDS = 60
-
-
-def _auth_mode(cfg: dict[str, object]) -> AuthMode:
-    """Resolve the configured auth mode, defaulting to subscription (use login state).
-
-    A deployment that does not allow subscription login runs every delegated CLI on an API key whatever the stored
-    config says, so a login left on the host cannot carry delegated work onto someone's subscription.
-    """
-    if not get_deployment_capabilities().allows_subscription_login:
-        return "api_key"
-    return "api_key" if cfg.get("authMode") == "api_key" else "subscription"
-
-
-def _permission_mode(cfg: dict[str, object]) -> PermissionMode:
-    """Resolve the configured permission mode; a missing or unknown value fails closed to ``safe``.
-
-    The harness refuses to launch under a mode name it does not know, so the name is validated here instead.
-    """
-    match cfg.get("permissionMode"):
-        case "allow_all":
-            return "allow_all"
-        case "safe" | None:
-            return "safe"
-        case other:
-            logger.warning("Unknown external agent permissionMode %r; using 'safe'", other)
-            return "safe"
-
-
-def _ask_mode(cfg: dict[str, object], command: str, backend_type: str) -> str | None:
-    """The session mode the user says a custom ACP agent asks the host in, or ``None``.
-
-    A known agent's mode is its contract's, and only an ACP agent has one: a stored value for any other is not passed on.
-    """
-    from myrm_agent_harness.toolkits.acp.drivers import command_driver
-
-    raw = cfg.get("askMode")
-    if backend_type != "acp" or command_driver(command) is not None or not isinstance(raw, str):
-        return None
-    return raw.strip() or None
-
-
-def _share_memory(cfg: dict[str, object]) -> bool:
-    """Whether the user chose to share their memory with this agent: only an explicit ``true`` counts (a consent)."""
-    return cfg.get("shareMemory") is True
-
-
-def _cfg_int(cfg: dict[str, object], key: str, default: int) -> int:
-    """Extract an int value from a config dict with safe fallback."""
-    v = cfg.get(key, default)
-    if isinstance(v, int) and not isinstance(v, bool):
-        return v
-    if isinstance(v, str):
-        try:
-            return int(v.strip())
-        except ValueError:
-            return default
-    return default
-
-
-def _turn_timeout(cfg: dict[str, object]) -> int:
-    """Whole-turn time limit of a delegated CLI turn.
-
-    A missing or non-positive value means the default, which is generous because a CLI turn that edits
-    code and runs tests takes minutes; the Gateway's wall-clock ceiling caps it.
-    """
-    from app.config.settings import settings
-
-    value = _cfg_int(cfg, "timeout", _DEFAULT_TURN_TIMEOUT_SECONDS)
-    if value <= 0:
-        logger.warning("Invalid external agent timeout %r; using %ds", cfg.get("timeout"), _DEFAULT_TURN_TIMEOUT_SECONDS)
-        value = _DEFAULT_TURN_TIMEOUT_SECONDS
-    ceiling = int(settings.agent.execution_hard_ceiling) - _CEILING_MARGIN_SECONDS
-    return min(value, max(ceiling, 1))
-
-
-def _normalized_env(cfg: dict[str, object]) -> dict[str, str] | None:
-    """Return a stable env mapping used by RuntimeConfig or None."""
-    raw_env = cfg.get("env")
-    if not isinstance(raw_env, dict):
-        return None
-
-    normalized: dict[str, str] = {}
-    for raw_key, raw_value in raw_env.items():
-        key = raw_key if isinstance(raw_key, str) else str(raw_key)
-        normalized[key] = raw_value if isinstance(raw_value, str) else str(raw_value)
-
-    if not normalized:
-        return None
-    return {key: normalized[key] for key in sorted(normalized)}
-
-
-def _account(cfg: dict[str, object]) -> str | None:
-    """The account the agent runs as, or ``None`` for the CLI's own login; a name no account can have raises ``ValueError``."""
-    from myrm_agent_harness.toolkits.acp.auth import is_valid_account_name
-
-    raw = cfg.get("account")
-    if raw is None or raw == "":
-        return None
-    if isinstance(raw, str) and is_valid_account_name(raw):
-        return raw
-    msg = f"invalid account name {raw!r}"
-    raise ValueError(msg)
 
 
 @dataclass(frozen=True, slots=True)

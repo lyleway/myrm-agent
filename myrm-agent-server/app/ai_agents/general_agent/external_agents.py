@@ -51,8 +51,6 @@ logger = logging.getLogger(__name__)
 
 BUILTIN_CLI_VISUAL_AGENT_ID = "builtin-cli_visual"
 
-_auth_mode = _runtime_cfg_helpers._auth_mode
-_cfg_int = _runtime_cfg_helpers._cfg_int
 _config_fingerprint = _runtime_cfg_helpers._config_fingerprint
 _resolve_external_agent_cfgs = _runtime_cfg_helpers._resolve_external_agent_cfgs
 _register_backends_on_pool = _runtime_cfg_helpers._register_backends_on_pool

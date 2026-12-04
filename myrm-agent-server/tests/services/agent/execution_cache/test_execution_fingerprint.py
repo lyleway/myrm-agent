@@ -715,7 +715,7 @@ def test_execution_fingerprint_stable_when_openapi_credentials_rotate() -> None:
 
 def test_execution_fingerprint_stable_when_external_agent_credentials_rotate() -> None:
     """External ACP agent configs (name/command/args/authMode) are build-solidified
-    (external_agents_runtime_config:104-129); any embedded api_key must be stripped
+    (``external_agents_runtime_config._config_fingerprint``); any embedded api_key must be stripped
     before hashing so credential rotation does not bust the POOLED cache while a
     command/args change still must."""
     wrapper = _base_wrapper()
