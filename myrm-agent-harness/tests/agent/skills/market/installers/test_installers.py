@@ -4,10 +4,10 @@
 - myrm_agent_harness.agent.skills.market.installers.git_installer
 
 [OUTPUT]
-- pytest suite covering skill directory resolution, file collection,
-  frontmatter parsing, the clone command line, and clone/extract failure paths.
+- pytest suite covering skill directory resolution (a request names one skill, or the install fails and says what the
+  repository holds), file collection, frontmatter parsing, the clone command line, and clone/extract failure paths.
   The git clone itself is stubbed, so no network or subprocess runs. The walk, the
-  symlink policy and the size limits are in test_git_installer_collection.py.
+  symlink policy and the size limits are in test_git_installer_collection.py; the scan is in test_skill_locator.py.
 
 [POS]
 myrm-agent-harness/tests/agent/skills/market/installers/test_installers.py
@@ -20,10 +20,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from myrm_agent_harness.agent.skills.market.installers.git_installer import (
-    GitInstaller,
-    _parse_skill_md_metadata,
-)
+from myrm_agent_harness.agent.skills.market.installers.git_installer import GitInstaller
+from myrm_agent_harness.agent.skills.market.installers.skill_locator import SkillSelectionError, parse_skill_md_metadata
 
 SKILL_MD = b"---\nname: Alpha\ndescription: does alpha\n---\n# Alpha\n"
 
@@ -54,41 +52,117 @@ async def _clone_argv(
 
 
 class TestResolveSkillDir:
-    def test_no_subdirectory_returns_root(self, tmp_path: Path) -> None:
+    def test_no_subdirectory_uses_the_root_skill(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, ".")
+        _make_skill(tmp_path, "skills/nested", name="Nested")
+
         assert GitInstaller._resolve_skill_dir(tmp_path, None) == tmp_path
 
-    def test_exact_path_wins(self, tmp_path: Path) -> None:
+    def test_no_subdirectory_uses_the_only_skill_of_the_repository(self, tmp_path: Path) -> None:
         _make_skill(tmp_path, "skills/pdf")
+
+        assert GitInstaller._resolve_skill_dir(tmp_path, None) == tmp_path / "skills" / "pdf"
+
+    def test_no_subdirectory_with_several_skills_asks_which_one(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "skills/pdf", name="pdf")
+        _make_skill(tmp_path, "skills/xlsx", name="xlsx")
+
+        with pytest.raises(SkillSelectionError, match=r"Found 2 skills.*pdf \(skills/pdf\), xlsx \(skills/xlsx\)"):
+            GitInstaller._resolve_skill_dir(tmp_path, None)
+
+    def test_no_subdirectory_without_skills_is_not_found(self, tmp_path: Path) -> None:
+        with pytest.raises(ValueError, match=r"SKILL\.md not found"):
+            GitInstaller._resolve_skill_dir(tmp_path, None)
+
+    def test_exact_path_wins(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "skills/pdf", name="pdf")
+        _make_skill(tmp_path, "other/skills/pdf", name="pdf")
+
         assert GitInstaller._resolve_skill_dir(tmp_path, "skills/pdf") == tmp_path / "skills/pdf"
 
     def test_matches_by_directory_name(self, tmp_path: Path) -> None:
         _make_skill(tmp_path, "nested/deep/pdf")
+
         assert GitInstaller._resolve_skill_dir(tmp_path, "pdf") == tmp_path / "nested" / "deep" / "pdf"
 
-    def test_matches_by_substring(self, tmp_path: Path) -> None:
-        _make_skill(tmp_path, "skills/pdf-tools")
-        assert GitInstaller._resolve_skill_dir(tmp_path, "pdf") == tmp_path / "skills" / "pdf-tools"
+    def test_matches_by_the_name_the_skill_declares(self, tmp_path: Path) -> None:
+        # The directory is called minimalist-skill, the skill minimalist-ui: skills.sh lists it by the latter.
+        _make_skill(tmp_path, "skills/minimalist-skill", name="minimalist-ui")
+        _make_skill(tmp_path, "skills/taste", name="design-taste")
 
-    def test_single_candidate_is_used(self, tmp_path: Path) -> None:
-        _make_skill(tmp_path, "whatever/other")
-        assert GitInstaller._resolve_skill_dir(tmp_path, "absent") == tmp_path / "whatever" / "other"
+        assert GitInstaller._resolve_skill_dir(tmp_path, "minimalist-ui") == tmp_path / "skills" / "minimalist-skill"
 
-    def test_existing_dir_without_skill_md(self, tmp_path: Path) -> None:
-        (tmp_path / "empty").mkdir()
-        _make_skill(tmp_path, "a/first")
-        _make_skill(tmp_path, "b/second")
-        assert GitInstaller._resolve_skill_dir(tmp_path, "empty") == tmp_path / "empty"
+    @pytest.mark.parametrize(
+        "requested", ["frontend-design", "Frontend Design", "FRONTEND_DESIGN", "skills/Frontend-Design"]
+    )
+    def test_matching_ignores_letter_case_and_separators(self, tmp_path: Path, requested: str) -> None:
+        _make_skill(tmp_path, "skills/fd", name="Frontend Design")
 
-    def test_falls_back_to_root_without_candidates(self, tmp_path: Path) -> None:
-        assert GitInstaller._resolve_skill_dir(tmp_path, "absent") == tmp_path
+        assert GitInstaller._resolve_skill_dir(tmp_path, requested) == tmp_path / "skills" / "fd"
+
+    def test_a_name_that_matches_nothing_is_an_error_even_with_one_skill_left(self, tmp_path: Path) -> None:
+        # The upstream moved minimalist-ui away; the one skill that remains must not be installed in its place.
+        _make_skill(tmp_path, "skills/taste", name="design-taste-frontend")
+
+        with pytest.raises(
+            SkillSelectionError, match=r"No skill named 'minimalist-ui'.*design-taste-frontend \(skills/taste\)"
+        ):
+            GitInstaller._resolve_skill_dir(tmp_path, "minimalist-ui")
+
+    def test_a_longer_directory_name_is_not_a_match(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "skills/pdf-tools", name="pdf-tools")
+
+        with pytest.raises(SkillSelectionError, match="No skill named 'pdf'"):
+            GitInstaller._resolve_skill_dir(tmp_path, "pdf")
+
+    def test_the_error_names_what_the_repository_holds(self, tmp_path: Path) -> None:
+        for index in range(25):
+            _make_skill(tmp_path, f"skills/s{index:02d}", name=f"s{index:02d}")
+
+        with pytest.raises(SkillSelectionError) as raised:
+            GitInstaller._resolve_skill_dir(tmp_path, "absent")
+
+        message = str(raised.value)
+        assert "s00 (skills/s00)" in message
+        assert "and 5 more" in message
+
+    def test_an_empty_repository_has_nothing_to_choose_from(self, tmp_path: Path) -> None:
+        with pytest.raises(SkillSelectionError, match="The repository contains no skills"):
+            GitInstaller._resolve_skill_dir(tmp_path, "absent")
+
+    def test_two_skills_with_one_name_are_ambiguous(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "skills/pdf", name="pdf")
+        _make_skill(tmp_path, "tools/pdf", name="pdf")
+
+        with pytest.raises(SkillSelectionError, match=r"matches 2 skills.*skills/pdf, tools/pdf"):
+            GitInstaller._resolve_skill_dir(tmp_path, "pdf")
+
+    def test_a_directory_without_skill_md_resolves_to_its_only_skill(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "packs/design/skills/polish", name="polish")
+        _make_skill(tmp_path, "packs/other/skills/lint", name="lint")
+
+        assert GitInstaller._resolve_skill_dir(tmp_path, "packs/design") == tmp_path / "packs/design/skills/polish"
+
+    def test_a_directory_without_skill_md_and_several_skills_asks_which_one(self, tmp_path: Path) -> None:
+        _make_skill(tmp_path, "skills/a", name="a")
+        _make_skill(tmp_path, "skills/b", name="b")
+
+        with pytest.raises(SkillSelectionError, match="Found 2 skills"):
+            GitInstaller._resolve_skill_dir(tmp_path, "skills")
+
+    def test_a_plain_directory_does_not_hide_a_skill_of_that_name_elsewhere(self, tmp_path: Path) -> None:
+        (tmp_path / "docs").mkdir()
+        _make_skill(tmp_path, "skills/docs", name="docs")
+
+        assert GitInstaller._resolve_skill_dir(tmp_path, "docs") == tmp_path / "skills" / "docs"
 
     def test_ignores_git_internal_candidates(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
         (tmp_path / ".git" / "SKILL.md").write_bytes(SKILL_MD)
-        (tmp_path / "real").mkdir()
-        (tmp_path / "real" / "SKILL.md").write_bytes(SKILL_MD)
-        # .git 内的候选被排除后只剩 real，走单候选回退
-        assert GitInstaller._resolve_skill_dir(tmp_path, "zzz") == tmp_path / "real"
+        _make_skill(tmp_path, "real", name="real")
+
+        with pytest.raises(SkillSelectionError, match=r"No skill named 'Alpha'.*real \(real\)"):
+            GitInstaller._resolve_skill_dir(tmp_path, "Alpha")
 
 
 class TestCollectSkillFiles:
@@ -100,17 +174,13 @@ class TestCollectSkillFiles:
         assert set(result.files) == {"SKILL.md", "data.txt"}
         assert result.files["data.txt"] == b"payload"
 
-    def test_falls_back_to_searched_skill_md(self, tmp_path: Path) -> None:
+    def test_a_wrapper_directory_is_not_searched_for_a_skill(self, tmp_path: Path) -> None:
         wrapper = tmp_path / "wrapper"
-        inner = wrapper / "inner"
-        inner.mkdir(parents=True)
-        (inner / "SKILL.md").write_bytes(SKILL_MD)
+        _make_skill(wrapper, "inner")
         (wrapper / "readme.md").write_bytes(b"ignored")
 
-        result = GitInstaller()._collect_skill_files(wrapper)
-
-        assert result.name == "Alpha"
-        assert set(result.files) == {"SKILL.md"}
+        with pytest.raises(ValueError, match=r"SKILL\.md not found"):
+            GitInstaller()._collect_skill_files(wrapper)
 
     def test_missing_skill_md_raises(self, tmp_path: Path) -> None:
         (tmp_path / "nothing").mkdir()
@@ -150,7 +220,7 @@ class TestSkillMdMetadata:
         ],
     )
     def test_parse_skill_md_metadata(self, content: bytes, expected: tuple[str, str]) -> None:
-        assert _parse_skill_md_metadata(content) == expected
+        assert parse_skill_md_metadata(content) == expected
 
 
 class TestGitInstallerDownload:

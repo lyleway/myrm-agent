@@ -42,14 +42,16 @@ async def test_myrm_tools_blocked_reaches_sse_as_guardrail_blocked() -> None:
     assert isinstance(tool_msg, ToolMessage)
     assert tool_msg.additional_kwargs.get("error_category") == "guardrail_blocked"
 
-    events: list[dict] = []
+    events: list[dict[str, object]] = []
     async for event in _handle_tool_result(tool_msg, "msg_guardrail", None):
         events.append(event)
 
     assert events[0]["type"] == AgentEventType.TASKS_STEPS.value
     assert events[0]["status"] == "error"
     assert events[0]["error_category"] == "guardrail_blocked"
-    assert "skills" in events[0]["error_hint"]
+    hint = events[0]["error_hint"]
+    assert isinstance(hint, str)
+    assert "skills" in hint
 
 
 @pytest.mark.asyncio
@@ -79,7 +81,8 @@ async def test_enum_category_object_reaches_sse_as_value_and_attributes_owner() 
             allowed_domains=None,
         )
 
-    events: list[dict] = []
+    assert isinstance(tool_msg, ToolMessage)
+    events: list[dict[str, object]] = []
     async for event in _handle_tool_result(tool_msg, "msg_estop", None):
         events.append(event)
 
@@ -123,7 +126,7 @@ async def test_tool_error_with_traceback_and_secrets_is_redacted_in_sse() -> Non
     assert "sk-ant-api03" not in str(tool_msg.additional_kwargs.get("error_hint", ""))
 
     # 2. SSE streaming event layer assertions
-    events: list[dict] = []
+    events: list[dict[str, object]] = []
     async for event in _handle_tool_result(tool_msg, "msg_redact_test", None):
         events.append(event)
 
@@ -131,12 +134,14 @@ async def test_tool_error_with_traceback_and_secrets_is_redacted_in_sse() -> Non
     step_event = events[0]
     assert step_event["status"] == "error"
     error_payload = step_event["error"]
+    assert isinstance(error_payload, str)
     assert "sk-ant-api03" not in error_payload
     assert "ghp_abcdefghijklmnop12345678901234567890" not in error_payload
     assert "/Users/alice" not in error_payload
     assert "<HOME>" in error_payload
 
     hint_payload = step_event["error_hint"]
+    assert isinstance(hint_payload, str)
     assert "sk-ant-api03" not in hint_payload
     assert "/Users/alice" not in hint_payload
     assert "<HOME>" in hint_payload

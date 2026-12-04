@@ -24,12 +24,25 @@ import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, TypedDict, cast
 
 if TYPE_CHECKING:
     from pdfplumber.page import Page
 
 logger = logging.getLogger(__name__)
+
+
+class _PdfChar(TypedDict):
+    """The fields of a pdfplumber character this module reads (pdfplumber types the whole dict as ``dict[str, Any]``)."""
+
+    text: str
+    size: float
+    top: float
+    x0: float
+
+
+def _page_chars(page: Page) -> list[_PdfChar]:
+    return cast("list[_PdfChar]", page.chars)
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +122,7 @@ def _compute_heading_sizes(
 
     sample_pages = pages[:: cfg.sample_interval]
     for page in sample_pages:
-        for char in page.chars:
+        for char in _page_chars(page):
             if char.get("text", "").strip():
                 rounded = round(char["size"] * 2) / 2
                 size_counter[rounded] += 1
@@ -153,9 +166,9 @@ def _page_headings(
     """Heading lines of one page: runs of characters in a heading size, split where the baseline moves."""
     headings: list[DetectedHeading] = []
     page_num = page.page_number
-    chars = sorted(page.chars, key=lambda c: (c["top"], c["x0"]))
+    chars = sorted(_page_chars(page), key=lambda c: (c["top"], c["x0"]))
 
-    current_line_chars: list[dict[str, Any]] = []
+    current_line_chars: list[_PdfChar] = []
     current_top: float | None = None
 
     for char in chars:
@@ -178,7 +191,7 @@ def _page_headings(
 
 
 def _flush_line(
-    chars: list[dict[str, Any]],
+    chars: list[_PdfChar],
     page_num: int,
     size_to_level: dict[float, int],
     cfg: FontHeadingConfig,

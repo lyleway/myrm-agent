@@ -114,7 +114,13 @@ def test_a_chinese_reply_of_one_short_sentence_is_spoken(tmp_path: Path) -> None
             },
             api_url=api,
         )
-        config = {"type": "config", "mode": "agent_bridge", "agent_id": agent_id, "chat_id": chat_id, "keyterms": []}
+        config: dict[str, object] = {
+            "type": "config",
+            "mode": "agent_bridge",
+            "agent_id": agent_id,
+            "chat_id": chat_id,
+            "keyterms": [],
+        }
         frames = asyncio.run(_speak_and_hear_the_reply(api, config, wav))
         reply = [str(f["text"]).strip() for f in frames if f.get("type") == "agent_response" and str(f.get("text", "")).strip()]
         spoken = _wait_until_spoken(capture, reply)

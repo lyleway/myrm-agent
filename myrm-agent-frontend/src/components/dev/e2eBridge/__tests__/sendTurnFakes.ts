@@ -50,6 +50,7 @@ export const world = {
   api: { users: 0 },
   guardSearchServiceConfigured: vi.fn(),
   getModelSelection: vi.fn(),
+  loadMessageRequest: vi.fn(),
   prepareAutomationSend: vi.fn(),
   resolveE2eTurnProgress: vi.fn(),
   pollApiUserMessages: vi.fn(),
@@ -75,6 +76,7 @@ export const mocks = {
   configStore: { default: { getState: () => world.config } },
   searchService: { guardSearchServiceConfigured: world.guardSearchServiceConfigured },
   messageRequest: { getModelSelection: world.getModelSelection },
+  messageRequestLoader: { loadMessageRequest: world.loadMessageRequest },
   turnProgress: {
     readE2eSendGeneration: () => world.generation.value,
     resolveE2eTurnProgress: world.resolveE2eTurnProgress,
@@ -113,6 +115,7 @@ export function resetWorld(): void {
   world.api.users = 0;
   world.guardSearchServiceConfigured.mockReset().mockReturnValue(true);
   world.getModelSelection.mockReset().mockReturnValue({ providerId: 'p', model: 'm' });
+  world.loadMessageRequest.mockReset().mockResolvedValue({});
   world.prepareAutomationSend.mockReset();
   world.resolveE2eTurnProgress.mockReset().mockImplementation(() => world.progress.value);
   world.pollApiUserMessages

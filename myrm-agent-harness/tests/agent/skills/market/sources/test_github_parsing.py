@@ -163,7 +163,10 @@ class TestGitHubRefUrlParsing:
         [
             ("acme/tools/tree/v2", "v2", None),
             ("acme/tools/tree/main/skills/pdf", "main", "skills/pdf"),
-            ("acme/tools/blob/v2/SKILL.md", "v2", "SKILL.md"),
+            ("acme/tools/blob/v2/SKILL.md", "v2", None),
+            ("acme/tools/blob/v2/skills/pdf/SKILL.md", "v2", "skills/pdf"),
+            ("acme/tools/blob/v2/skills/pdf/skill.md", "v2", "skills/pdf"),
+            ("acme/tools/blob/v2/skills/pdf/README.md", "v2", "skills/pdf/README.md"),
         ],
     )
     def test_parses_shorthand_tree_forms(self, url: str, ref: str, subdir: str | None) -> None:
@@ -612,6 +615,72 @@ class TestAnalyzeGitHubUrl:
         with pytest.raises(ValueError):
             await analyze_github_url("")
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_host_directory_skills_are_listed_and_tooling_directories_are_not(self) -> None:
+        self._repo_main()
+        respx.get("https://api.github.com/repos/acme/tools/git/trees/main", params={"recursive": "1"}).mock(
+            return_value=self._tree(
+                ".claude/skills/alpha/SKILL.md",
+                ".cursor/skills/beta/skill.md",
+                "skills/.curated/gamma/SKILL.md",
+                ".github/skills/ci/SKILL.md",
+                ".claude/commands/SKILL.md",
+            )
+        )
+
+        refs = await analyze_github_url("acme/tools")
+
+        assert [r.subdirectory for r in refs] == [
+            "skills/.curated/gamma",
+            ".cursor/skills/beta",
+            ".claude/skills/alpha",
+        ]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_skill_that_host_directories_repeat_is_listed_once_at_its_repository_path(self) -> None:
+        self._repo_main()
+        respx.get("https://api.github.com/repos/acme/tools/git/trees/main", params={"recursive": "1"}).mock(
+            return_value=self._tree(
+                ".agents/skills/pdf/SKILL.md",
+                ".claude/skills/pdf/SKILL.md",
+                "plugin/skills/pdf/SKILL.md",
+                "skills/xlsx/SKILL.md",
+                ".claude/skills/xlsx/SKILL.md",
+            )
+        )
+
+        refs = await analyze_github_url("acme/tools")
+
+        assert [r.subdirectory for r in refs] == ["plugin/skills/pdf", "skills/xlsx"]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_mirrors_do_not_use_up_the_listing_limit(self) -> None:
+        self._repo_main()
+        mirrors = [f".claude/skills/s{i:03d}/SKILL.md" for i in range(150)]
+        originals = [f"skills/s{i:03d}/SKILL.md" for i in range(60)]
+        respx.get("https://api.github.com/repos/acme/tools/git/trees/main", params={"recursive": "1"}).mock(
+            return_value=self._tree(*mirrors, *originals)
+        )
+
+        refs = await analyze_github_url("acme/tools")
+
+        assert len(refs) == 100
+        assert [r.subdirectory for r in refs[:60]] == [f"skills/s{i:03d}" for i in range(60)]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_link_to_a_skill_file_lists_its_folder(self) -> None:
+        respx.get("https://api.github.com/repos/acme/tools/git/trees/main", params={"recursive": "1"}).mock(
+            return_value=self._tree("skills/pdf/SKILL.md", "skills/pdf/run.py", "skills/xlsx/SKILL.md")
+        )
+
+        refs = await analyze_github_url("https://github.com/acme/tools/blob/main/skills/pdf/SKILL.md")
+
+        assert [r.subdirectory for r in refs] == ["skills/pdf"]
+
 
 class TestParserDefensiveBranches:
     def test_non_list_items_returns_empty(self) -> None:
@@ -641,6 +710,27 @@ class TestParserDefensiveBranches:
 
         assert _sanitize_path("///") is None
         assert _sanitize_path(None) is None
+
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            ("skills/pdf/SKILL.md", "skills/pdf"),
+            ("skills/pdf/skill.MD", "skills/pdf"),
+            ("SKILL.md", None),
+            ("skills/SKILL.md/x", "skills/SKILL.md/x"),
+        ],
+    )
+    def test_a_link_to_a_skill_file_names_its_folder(self, path: str, expected: str | None) -> None:
+        from myrm_agent_harness.agent.skills.market.sources.github import _sanitize_path
+
+        assert _sanitize_path(path) == expected
+
+    def test_a_blob_url_of_a_skill_file_parses_to_the_folder(self) -> None:
+        from myrm_agent_harness.agent.skills.market.sources.github import parse_github_url
+
+        parsed = parse_github_url("https://github.com/acme/tools/blob/main/skills/pdf/SKILL.md")
+
+        assert (parsed.ref, parsed.subdirectory) == ("main", "skills/pdf")
 
     @pytest.mark.asyncio
     @respx.mock

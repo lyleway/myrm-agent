@@ -30,6 +30,9 @@ const SORT_OPTIONS: { value: SortMode; labelKey: string }[] = [
   { value: 'downloads', labelKey: 'sortDownloads' },
 ];
 
+// Product label of the WorkBuddy top-20 list; it reads the same in every language.
+const WORKBUDDY_TOP_LABEL = 'WorkBuddy Top 20';
+
 interface SkillDiscoverTabProps {
   onInstalled?: () => void;
 }
@@ -68,6 +71,7 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
   }, [searchParams, pathname, router]);
   const {
     results,
+    showingRecommended,
     isSearching,
     isInstalling,
     isPreviewing,
@@ -77,6 +81,7 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
     installError,
     installSuccess,
     search,
+    browse,
     preview,
     install,
     update,
@@ -84,13 +89,23 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
     clearPreview,
   } = useSkillDiscovery({ agentId: mountAgentId, mountToAgent: true });
 
+  // An empty search box shows the recommended shelf; a search needs a keyword.
   const runSearch = useCallback(
     async (value: string) => {
+      if (value.trim() === '') {
+        setHasSearched(false);
+        await browse();
+        return;
+      }
       setHasSearched(true);
       await search(value);
     },
-    [search],
+    [browse, search],
   );
+
+  useEffect(() => {
+    void browse();
+  }, [browse]);
 
   const availableTags = useMemo(() => {
     const tagCounts = new Map<string, number>();
@@ -280,7 +295,7 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
               {t('allTags')}
             </TagButton>
             <TagButton active={activeTag === 'wb-top20'} onClick={() => setActiveTag('wb-top20')}>
-              <span className="font-medium text-amber-600 dark:text-amber-400">WorkBuddy Top 20</span>
+              <span className="font-medium text-amber-600 dark:text-amber-400">{WORKBUDDY_TOP_LABEL}</span>
             </TagButton>
             {availableTags.slice(0, 8).map((tag) => (
               <TagButton key={tag} active={activeTag === tag} onClick={() => setActiveTag(tag)}>
@@ -303,21 +318,29 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
       {installError && <p className="text-sm text-destructive-text">{installError}</p>}
 
       {filteredAndSorted.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {filteredAndSorted.map((skill) => (
-            <SkillResultCard
-              key={`${skill.source}-${skill.id}`}
-              skill={skill}
-              isInstalling={isInstalling === skill.id}
-              isPreviewing={isPreviewing === skill.id}
-              isUninstalling={isUninstalling === skill.installed_skill_id}
-              justInstalled={installSuccess === skill.name}
-              onInstall={handleInstall}
-              onUninstall={requestUninstall}
-              t={t}
-            />
-          ))}
-        </div>
+        <>
+          {showingRecommended && (
+            <div className="space-y-1 pt-1">
+              <h3 className="text-sm font-medium">{t('recommendedTitle')}</h3>
+              <p className="text-xs text-muted-foreground">{t('recommendedDesc')}</p>
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {filteredAndSorted.map((skill) => (
+              <SkillResultCard
+                key={`${skill.source}-${skill.id}`}
+                skill={skill}
+                isInstalling={isInstalling === skill.id}
+                isPreviewing={isPreviewing === skill.id}
+                isUninstalling={isUninstalling === skill.installed_skill_id}
+                justInstalled={installSuccess === skill.name}
+                onInstall={handleInstall}
+                onUninstall={requestUninstall}
+                t={t}
+              />
+            ))}
+          </div>
+        </>
       ) : !isSearching && hasSearched ? (
         <div className="text-center py-12 text-muted-foreground">
           <Search className="h-12 w-12 mx-auto mb-3 opacity-30" />
@@ -346,7 +369,7 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
         onOpenChange={setUrlImportOpen}
         onInstalled={() => {
           onInstalled?.();
-          search(query);
+          void runSearch(query);
         }}
         initialUrl={initialImportUrl}
       />

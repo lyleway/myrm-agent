@@ -63,6 +63,7 @@ class TestWhatQualifies:
     def test_a_file_in_the_workspace_qualifies_as_edits_in_its_folder(self, tree: Tree) -> None:
         candidate = _assess(edit_request(tree.path("src/app.py")), tree)
 
+        assert candidate is not None
         assert candidate == RuleCandidate("edit", label=str(tree.workspace), roots=(str(tree.workspace),))
         assert candidate.offer() == {"kind": "edit", "label": str(tree.workspace), "ttl_seconds": 8 * 60 * 60}
 

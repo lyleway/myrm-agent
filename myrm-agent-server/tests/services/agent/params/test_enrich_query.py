@@ -9,8 +9,8 @@
 [OUTPUT]
 - Pins that the stage announces @-mentioned agents in a copy of the query, reports the references it skipped, tells an
   @url reference whether the turn's agent can fetch it, puts a stored file its block could not carry into the workspace
-  and lists it, parks an oversized query and keeps the turn alive when a step that may fail (upload sync, agent lookup,
-  sweep) does
+  and lists it (or names it as a file with no path there when the copy is not made), parks an oversized query and keeps
+  the turn alive when a step that may fail (upload sync, agent lookup, sweep) does
 
 [POS]
 `enrich_query` is the one place where server-side blocks reach the model as part of the user message. A failing step
@@ -30,13 +30,14 @@ import pytest
 from myrm_agent_harness.agent.context_guard import KEPT_SPILLOVER_DIR
 
 from app.services.agent.params.conversion.chat_context import ChatContext
-from app.services.agent.params.enrichment import enrich_query
+from app.services.agent.params.enrichment import enrich_query, upload_sync
 from app.services.agent.params.models import AgentRequest, MentionReferenceRequest
 from app.services.agent.params.reference_warnings import ContextReferenceWarning
 from app.services.chat.context_bomb_guard import ContextBombDefenseService
 from tests.support.oversized_paste import paste_over_the_limit
 
 _PIPELINE = "app.services.agent.params.enrichment.pipeline"
+_UPLOAD_SYNC = "app.services.agent.params.enrichment.upload_sync"
 _AGENT_LOOKUP = "app.services.agent.agent_service.AgentService.get_agent_by_id"
 _IMAGE: dict[str, object] = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
 _STUB_PATH = re.compile(r'<file_spillover path="([^"]+)"')
@@ -259,6 +260,43 @@ class TestStoredReferences:
         assert enriched.query.index('workspace_path="_uploaded/big.txt"') < enriched.query.index(
             'workspace_path="_uploaded/sheet.csv"'
         )
+
+    async def test_a_file_the_copy_budget_has_no_room_for_is_named_as_having_no_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(upload_sync, "_MAX_SYNC_TOTAL_BYTES", 1024)
+        storage = self._storage({"big": ("big.txt", b"line\n" * 30_000)})
+        request = _request(query="what is in it", mention_references=self._references("big"))
+
+        with patch("app.core.storage.files_service", storage):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert "Content too large to inline" in enriched.query
+        assert '<file name="big.txt" reason="over_sync_budget"/>' in enriched.query
+        assert "uploaded_files_in_workspace" not in enriched.query
+        assert not (tmp_path / "_uploaded").exists()
+
+    async def test_a_copy_that_fails_is_named_and_the_file_after_it_is_still_listed(self, tmp_path: Path) -> None:
+        storage = self._storage({"big": ("big.txt", b"line\n" * 30_000), "sheet": ("sheet.csv", b"c" * 150 * 1024)})
+        request = _request(query="compare", mention_references=self._references("big"), uploaded_file_ids=["sheet"])
+        real_store_copy = upload_sync._store_copy
+
+        def refuse_big(uploaded_dir: str, safe_name: str, content: bytes) -> tuple[str, bool]:
+            if safe_name == "big.txt":
+                raise OSError("disk full")
+            return real_store_copy(uploaded_dir, safe_name, content)
+
+        with (
+            patch("app.core.storage.files_service", storage),
+            patch(f"{_UPLOAD_SYNC}._store_copy", new=refuse_big),
+        ):
+            enriched = await enrich_query(request, ChatContext(chat_workspace_dir=str(tmp_path)), None)
+
+        assert isinstance(enriched.query, str)
+        assert '<file name="sheet.csv" workspace_path="_uploaded/sheet.csv"/>' in enriched.query
+        assert '<file name="big.txt" reason="copy_failed"/>' in enriched.query
+        assert enriched.query.index("<uploaded_files_in_workspace>") < enriched.query.index("<uploaded_files_not_in_workspace>")
 
     async def test_references_without_a_workspace_copy_nothing(self) -> None:
         storage = self._storage({"big": ("big.txt", b"line\n" * 30_000)})

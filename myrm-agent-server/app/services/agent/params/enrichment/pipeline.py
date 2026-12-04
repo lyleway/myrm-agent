@@ -66,7 +66,8 @@ async def enrich_query(
 
     ``web_fetch_enabled`` is the turn's web_fetch_tool gate: an @url mention points the model at that tool, or says
     plainly that the agent has none. A stored file an @ mention could not inline is copied into the workspace and listed
-    with the attachments, so a tool can read what the message could not carry.
+    with the attachments, so a tool can read what the message could not carry; one that could not be copied is named as
+    a file with no path there.
     """
 
     final_query = request.query
@@ -119,13 +120,17 @@ async def enrich_query(
     # place left where a tool can read it. Listed first, so the per-sync file cap cuts attachments before such a reference.
     sync_file_ids = list(dict.fromkeys([*unread_stored_file_ids, *(request.uploaded_file_ids or [])]))
     if sync_file_ids and context.chat_workspace_dir:
+        not_copied: list[tuple[str, str]] = []
         try:
             synced = await sync_uploaded_files_to_workspace(
-                sync_file_ids, context.chat_workspace_dir, always_sync_ids=unread_stored_file_ids
+                sync_file_ids,
+                context.chat_workspace_dir,
+                always_sync_ids=unread_stored_file_ids,
+                not_copied=not_copied,
             )
-            if synced:
-                final_query = inject_uploaded_files_into_query(final_query, synced)
-                logger.info("Synced %d uploaded files to workspace", len(synced))
+            if synced or not_copied:
+                final_query = inject_uploaded_files_into_query(final_query, synced, not_copied)
+                logger.info("Synced %d uploaded files to workspace, %d could not be copied", len(synced), len(not_copied))
         except Exception:
             logger.warning("Failed to sync uploaded files to workspace", exc_info=True)
 

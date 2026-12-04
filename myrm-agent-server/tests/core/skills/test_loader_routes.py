@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from myrm_agent_harness.agent.security import CredentialTrack
+from myrm_agent_harness.api.skills import WORKSPACE_SKILL_DIRS
 from myrm_agent_harness.backends.skills import (
     CompositeSkillBackend,
     InMemorySkillBackend,
@@ -158,6 +159,14 @@ class TestWorkspaceSkillBackend:
 
         assert isinstance(backend, LocalSkillBackend)
         assert await _names(backend) == {"only"}
+
+    # The skill market scans a third-party repository in the same directories, from the same list; a host the market
+    # recognises is a host this loader serves, so the two cannot drift apart.
+    @pytest.mark.parametrize("host_dir", WORKSPACE_SKILL_DIRS)
+    async def test_every_host_directory_the_market_also_scans_is_served(self, tmp_path: Path, host_dir: str) -> None:
+        _write_skill(tmp_path / host_dir, "from-host")
+
+        assert await _names(loader._load_workspace_skill_backend(str(tmp_path))) == {"from-host"}  # noqa: SLF001
 
     async def test_several_skill_directories_are_served_side_by_side(self, tmp_path: Path) -> None:
         _write_skill(tmp_path / ".cursor" / "skills", "from-cursor")

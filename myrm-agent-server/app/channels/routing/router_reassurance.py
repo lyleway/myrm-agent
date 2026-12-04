@@ -10,9 +10,11 @@
 [POS]
 Edit-in-place heartbeat for long-task silence detection: the first heartbeat sends a message and later ones
 edit it with the elapsed time and stage, so a quiet run never spams the chat. A failed edit falls back to a new
-message; a channel that cannot edit gets the first heartbeat only. The caller owns the shared ``state`` and
-refreshes ``last_activity`` on every event, and may pace the loop and name its message (the foreground turn uses
-the defaults, a delegated run its own). Logger name consistent with the router stream.
+message; a channel that cannot edit gets the first heartbeat only, provided its send reports the id of the message:
+a send without an id counts as not delivered, so each later heartbeat goes out as a new message, up to the limit.
+The caller owns the shared ``state`` and refreshes ``last_activity`` on every event, and may pace the loop and name
+its message (the foreground turn uses the defaults, a delegated run its own). Logger name consistent with the router
+stream.
 """
 
 from __future__ import annotations
@@ -52,7 +54,9 @@ async def run_reassurance_loop(
     First heartbeat sends a new message and saves its ``message_id``.
     Subsequent heartbeats edit the same message with updated elapsed time
     and stage info, avoiding message spam. A failed edit falls back to a new
-    message; a channel that does not support editing gets the first one only.
+    message. A channel that does not support editing gets the first one only,
+    provided its send reports a ``message_id``; a send without one counts as
+    not delivered, so every later heartbeat goes out as a new message, up to ``max_count``.
 
     ``interval`` (seconds of silence before a heartbeat) and ``max_count`` default to the foreground pacing;
     ``text_key`` names the catalog message and ``text_params`` fills its extra placeholders.

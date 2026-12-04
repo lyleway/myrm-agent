@@ -1,5 +1,4 @@
-"""A direct call to an MCP tool is judged by the path floor before any ruleset, mode or approver can release it
-(PTC repair roadmap R3).
+"""A direct call to an MCP tool is judged by the path floor before any ruleset, mode or approver can release it.
 
 The host reads no schema of an MCP tool, so a path can sit under any argument and a read cannot be told from a write:
 every path a call's arguments name is judged as a write, by the same floor that judges a script's calls at the IPC
@@ -15,7 +14,7 @@ scheduled run, the real cron policy.
 - Tests of the MCP branch of the tool path policy, across approval modes, spellings of a path and benign arguments.
 
 [POS]
-Guards the human-approval floor of MCP direct calls; the human-only asks themselves are pinned in ``test_human_only_floor.py``.
+Guards the path floor on direct MCP calls; the human-only asks themselves are pinned in ``test_human_only_floor.py``.
 """
 
 from __future__ import annotations

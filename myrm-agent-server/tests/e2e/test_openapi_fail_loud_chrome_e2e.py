@@ -51,7 +51,8 @@ def _create_agent(api_url: str, *, openapi_services: list[dict[str, object]], la
     }
     created = http_json("POST", f"{api_url}/api/v1/user-agents", payload)
     assert isinstance(created, dict)
-    data = created.get("data") if isinstance(created.get("data"), dict) else created
+    wrapped = created.get("data")
+    data = wrapped if isinstance(wrapped, dict) else created
     agent_id = str(data.get("id") or "")
     assert agent_id
     return agent_id
@@ -65,7 +66,8 @@ def _assert_agent_openapi_services(
 ) -> None:
     fetched = http_json("GET", f"{api_url}/api/v1/user-agents/{agent_id}")
     assert isinstance(fetched, dict)
-    data = fetched.get("data") if isinstance(fetched.get("data"), dict) else fetched
+    wrapped = fetched.get("data")
+    data = wrapped if isinstance(wrapped, dict) else fetched
     services = data.get("openapi_services")
     assert isinstance(services, list) and len(services) >= min_count, f"agent {agent_id} missing openapi_services: {data!r}"
 

@@ -45,7 +45,6 @@ src/components/features/message-input-actions/GoalModeToggle.tsx
 src/components/features/settings/ConfigImportExport.tsx
 src/components/features/settings/SearchServiceEditDialog.tsx
 src/components/features/settings/SettingsMenu.tsx
-src/components/features/settings/mcp/MCPConfigEditor.tsx
 src/components/features/settings/model-service/ApiKeyManager.tsx
 src/components/features/settings/model-service/ProviderConfig.tsx
 src/components/features/settings/sections/ai-core/AgentEditPanel.tsx

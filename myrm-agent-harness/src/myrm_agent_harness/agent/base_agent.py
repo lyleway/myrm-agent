@@ -305,7 +305,7 @@ class BaseAgent(BaseAgentModesMixin, BaseAgentChildrenMixin):
             model=self.llm,
             tools=self._cached_tools,
             system_prompt=self._cached_system_prompt,
-            middleware=cast(list["AgentMiddleware[Any, Any]"], self._cached_middlewares),
+            middleware=cast(list["AgentMiddleware[AgentState[object], None]"], self._cached_middlewares),
             context_schema=self.context_schema,
             checkpointer=self.checkpointer,
         )

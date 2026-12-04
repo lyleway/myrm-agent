@@ -11,7 +11,7 @@ from myrm_agent_harness.infra.delivery.storage import load_pending_deliveries
 
 from app.channels.core.bus import MessageBus
 from app.channels.core.exceptions import ChannelSendError, DeliveryUnconfirmedError
-from app.channels.types import ChannelCapabilities, ChannelStatus
+from app.channels.types import ChannelCapabilities, ChannelStatus, OutboundMessage
 from tests.channels.core.outbound_testkit import CP_MODULE, ProbeChannel, make_doc, make_msg, running_bus
 
 
@@ -209,6 +209,21 @@ class TestControlPlaneRoute:
             assert sent["chat_id"] == "chat-1"
             assert sent["content"].startswith("see file")
             assert "report.pdf" in sent["content"]  # attachment degraded to a note, never dropped silently
+
+    @pytest.mark.asyncio
+    async def test_a_queued_message_is_always_a_new_message_never_an_edit(self, tmp_path: Path) -> None:
+        # Edits leave through ``MessageBus.edit_channel_message``; nothing a queued message carries may turn it into one.
+        msg = OutboundMessage(
+            channel="probe", recipient_id="chat-1", content="hi", user_id="u1", metadata={"update_message_id": "om_old"}
+        )
+        async with running_bus(tmp_path) as bus:
+            with (
+                patch(f"{CP_MODULE}.should_route_via_control_plane", return_value=True),
+                patch(f"{CP_MODULE}.send_via_control_plane", new=AsyncMock(return_value="cp-mid-1")) as egress,
+            ):
+                await bus.send_now(msg)
+
+            assert egress.await_args.kwargs.get("update_message_id") is None
 
     @pytest.mark.asyncio
     async def test_egress_failure_raises_and_is_recorded(self, tmp_path: Path) -> None:

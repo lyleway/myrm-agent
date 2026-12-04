@@ -1,15 +1,16 @@
 """Git skill install: which files of a cloned skill are read, and what stops the read.
 
 [INPUT]
-- myrm_agent_harness.agent.skills.market.installers.git_installer: `GitInstaller`, `_find_skill_md`, `_walk_skill_dir`
+- myrm_agent_harness.agent.skills.market.installers.git_installer: `GitInstaller`, `_walk_skill_dir`
 - myrm_agent_harness.agent.skills.market.sanitizer: the size limits the install step applies
 
 [OUTPUT]
 - Hidden and junk directories are judged by names below the skill directory only and are never entered
 - A symlink is followed only when its real target is inside the clone; a link leaving it is skipped with a warning,
   a symlinked directory is never entered by the walk
-- A link loop is skipped on its own: the other files of its directory are still read, the SKILL.md search goes on, and a
-  SKILL.md that is a loop is reported as not found
+- A link loop is skipped on its own: the other files of its directory are still read, and a SKILL.md that is a loop is
+  reported as not found
+- The skill file is stored as `SKILL.md` whatever letter case the repository gave it
 - A file over the single-file limit, or a skill over the total limit, is refused before the bytes are read; files in
   filtered paths (`dist/`, `build/`) count toward neither
 
@@ -24,11 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from myrm_agent_harness.agent.skills.market.installers.git_installer import (
-    GitInstaller,
-    _find_skill_md,
-    _walk_skill_dir,
-)
+from myrm_agent_harness.agent.skills.market.installers.git_installer import GitInstaller, _walk_skill_dir
 from myrm_agent_harness.agent.skills.market.sanitizer import MAX_SINGLE_FILE_SIZE, MAX_TOTAL_UPLOAD_SIZE
 
 SKILL_MD = b"---\nname: Alpha\ndescription: does alpha\n---\n# Alpha\n"
@@ -149,62 +146,6 @@ class TestWalkSkillDir:
         assert names == {"SKILL.md", "notes.md"}
 
 
-class TestFindSkillMd:
-    def test_respects_depth(self, tmp_path: Path) -> None:
-        deep = tmp_path / "a" / "b" / "c" / "d"
-        _file(deep / "SKILL.md", SKILL_MD)
-
-        assert _find_skill_md(tmp_path) is None
-        assert _find_skill_md(tmp_path, max_depth=6) == deep / "SKILL.md"
-
-    def test_at_depth_zero(self, tmp_path: Path) -> None:
-        assert _find_skill_md(tmp_path, max_depth=0) is None
-
-    def test_skips_hidden_dirs(self, tmp_path: Path) -> None:
-        _file(tmp_path / ".hidden" / "SKILL.md", SKILL_MD)
-
-        assert _find_skill_md(tmp_path) is None
-
-    def test_survives_permission_error(self, tmp_path: Path) -> None:
-        blocked = tmp_path / "blocked"
-        blocked.mkdir()
-        blocked.chmod(0o000)
-        try:
-            assert _find_skill_md(tmp_path) is None
-        finally:
-            blocked.chmod(0o755)
-
-    def test_skill_md_link_leaving_the_clone_is_skipped(self, clone: Path, outside: Path) -> None:
-        _link(clone / "SKILL.md", outside / "SKILL.md")
-
-        assert _find_skill_md(clone, boundary=clone) is None
-
-    def test_directory_link_leaving_the_clone_is_not_followed(self, clone: Path, outside: Path) -> None:
-        _link(clone / "linked", outside)
-
-        assert _find_skill_md(clone, boundary=clone) is None
-
-    def test_directory_link_inside_the_clone_is_followed(self, clone: Path) -> None:
-        scan_root = clone / "scan"
-        _file(clone / "other" / "real" / "SKILL.md", SKILL_MD)
-        _link(scan_root / "linked", clone / "other" / "real")
-
-        assert _find_skill_md(scan_root, boundary=clone) == scan_root / "linked" / "SKILL.md"
-        assert _find_skill_md(scan_root) is None
-
-    def test_a_link_loop_named_like_the_skill_file_is_not_found(self, clone: Path) -> None:
-        _link(clone / "SKILL.md", clone / "SKILL.md")
-
-        assert _find_skill_md(clone, boundary=clone) is None
-
-    def test_a_link_loop_in_a_directory_does_not_stop_the_search(self, clone: Path) -> None:
-        _link(clone / "aaa" / "loop", clone / "aaa" / "loop")
-        _link(clone / "SKILL.md", clone / "SKILL.md")
-        _file(clone / "zzz" / "SKILL.md", SKILL_MD)
-
-        assert _find_skill_md(clone, boundary=clone) == clone / "zzz" / "SKILL.md"
-
-
 class TestCollectSkillFiles:
     def test_skill_md_that_links_to_a_file_elsewhere_in_the_clone_installs(self, clone: Path) -> None:
         skill_dir = clone / "mirror" / "alpha"
@@ -229,6 +170,27 @@ class TestCollectSkillFiles:
 
         with pytest.raises(ValueError, match=r"SKILL\.md not found"):
             GitInstaller()._collect_skill_files(skill_dir, clone)
+
+    def test_a_lowercase_skill_file_is_stored_as_skill_md_with_its_metadata(self, clone: Path) -> None:
+        _file(clone / "skill.md", SKILL_MD)
+        _file(clone / "run.py", b"print('x')")
+
+        result = GitInstaller()._collect_skill_files(clone)
+
+        assert result.name == "Alpha"
+        assert result.files == {"SKILL.md": SKILL_MD, "run.py": b"print('x')"}
+
+    def test_the_other_case_twin_of_the_skill_file_is_not_installed(self, clone: Path) -> None:
+        # Where the filesystem tells two names apart; on a case-insensitive one the second write replaces the first.
+        _file(clone / "SKILL.md", SKILL_MD)
+        _file(clone / "skill.md", b"---\nname: Twin\n---\n")
+        if len({entry.name for entry in clone.iterdir()}) < 2:
+            pytest.skip("the filesystem folds letter case")
+
+        result = GitInstaller()._collect_skill_files(clone)
+
+        assert result.name == "Alpha"
+        assert result.files == {"SKILL.md": SKILL_MD}
 
     def test_a_link_loop_next_to_the_skill_files_does_not_empty_the_install(self, clone: Path) -> None:
         _file(clone / "SKILL.md", SKILL_MD)

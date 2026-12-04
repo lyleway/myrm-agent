@@ -1,4 +1,4 @@
-"""Chrome LIVE E2E support: a user-installed skill with command hooks, set up through the product's own API.
+"""Chrome LIVE E2E support: the agent and empty chat a real turn runs in, set up through the product's own API.
 
 [INPUT]
 - tests.support.chrome_mcp_e2e (POS: private SHPOIB backend + CDP page helpers)
@@ -10,12 +10,12 @@
 - setup_file_read_chat(): providers + HITL pinned on + agent following a given system prompt with the given built-in tools + empty chat, no skill adopted
 - setup_auto_approving_agent() / new_agent_chat(): providers + an agent with the given built-in tools (and, when given, a network blocklist or the only capability set it holds) whose tool calls need no approval; an empty chat for it (as many as a test needs), which can carry the chat's own subagent types
 - SkillChat: one probe (agent, chat, the folder hooks write into)
-- audit_hooks() / fail_closed_hooks(): SKILL.md ``hooks:`` blocks that write observable files
+- audit_hooks() / fail_closed_hooks() / recording_hooks(): SKILL.md ``hooks:`` blocks that write observable files
 - BASH_TOOL / DONE_TOKEN / BLOCKED_TOKEN / COMMAND_OUTPUT: the words the probe turns agree on
 
 [POS]
-Shared by tests/e2e/test_skill_hooks_live_chrome_e2e.py, tests/e2e/test_stop_exclusive_batch_chrome_e2e.py and tests/e2e/test_parallel_delegation_queue_live_chrome_e2e.py; the browser side lives in chrome_skill_hooks_composer and
-what a turn left behind is read by chrome_skill_hooks_observe.
+Shared by the Chrome LIVE E2E files that run a real agent turn through the chat page; the browser side lives in
+chrome_skill_hooks_composer and what a turn left behind is read by chrome_skill_hooks_observe.
 """
 
 from __future__ import annotations
@@ -115,6 +115,22 @@ def fail_closed_hooks(out: Path) -> str:
     - script: 'printf "%s" $ARGUMENTS > {out}/post_tool_payload.json'
       tools: [bash_*]
       description: Only reached when the bash call actually ran.
+"""
+
+
+def recording_hooks(out: Path) -> str:
+    """Hooks that append one line per bash call, so a chain of cards or a retry leaves one line each (``audit_hooks`` keeps the last only)."""
+    return f"""  SessionStart:
+    - script: 'printf "%s" "$ARGUMENTS" > {out}/session_payload.json'
+      description: Capture the session payload.
+  PreToolUse:
+    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/pre_tool_calls.log'
+      tools: [bash_*]
+      description: Record each bash call before it runs.
+  PostToolUse:
+    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/post_tool_calls.log'
+      tools: [bash_*]
+      description: Record each bash call after it ran.
 """
 
 

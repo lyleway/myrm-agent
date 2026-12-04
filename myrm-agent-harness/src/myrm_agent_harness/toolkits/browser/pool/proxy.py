@@ -101,8 +101,11 @@ class ProxyPool(Protocol):
         """Release a sticky session binding."""
         ...
 
-    def report_failure(self, session_id: str, quarantine_seconds: int = 300) -> None:
-        """Report a proxy failure for a session, quarantining the proxy and releasing the session."""
+    def report_failure(self, session_id: str, base_quarantine_seconds: int = 60) -> None:
+        """Report a proxy failure for a session, quarantining the proxy and releasing the session.
+
+        The quarantine starts at ``base_quarantine_seconds`` and grows with consecutive failures.
+        """
         ...
 
     @property

@@ -1,24 +1,24 @@
-"""Shadow Git maintenance utilities — first-use setup, pruning, repair, and workspace validation.
+"""Shadow Git maintenance utilities — first-use setup, pruning, project lookup and index cleanup.
 
 [INPUT]
-shadow_git_store::_REFS_PREFIX, _PROJECTS_DIR (POS: Shadow Git constants.)
-core.security.path::is_sensitive_file (POS: path security domain)
+- core.security.path::is_sensitive_file (POS: path security domain)
+- .workspace_admission::EXCLUDED_DIRS, MAX_FILE_SIZE (POS: Admission rules of the file snapshot subsystem: the directories, the file size and the file count a snapshot is limited to, and why a workspace is refused)
 
 [OUTPUT]
-DEFAULT_EXCLUDES: Ignore rules written into the shared bare repo when it is created.
+DEFAULT_EXCLUDES: Ignore rules written into the shared bare repo when it is created: the directories every snapshot
+    skips, and the file patterns only the git store skips.
 ShadowGitMaintenance: Mixin providing first-use creation of the shared bare repo
-    (one initializer at a time), auto-prune, orphan detection, repair,
-    oversized workspace detection, and project-commit lookup. Its index cleanup
-    drops credential paths alongside oversized files, so a staged worktree
-    cannot commit a secret into the shadow repository. The workspace walk and
-    the per-file index check run in worker threads: both touch every file of
-    the workspace, so on the event loop they would stall it for as long as a
-    large workspace takes to read.
+    (one initializer at a time), auto-prune, orphan detection and project-commit
+    lookup. Its index cleanup drops credential paths alongside oversized files, so
+    a staged worktree cannot commit a secret into the shadow repository. The
+    per-file index check runs in a worker thread: it touches every file of the
+    workspace, so on the event loop it would stall it for as long as a large
+    workspace takes to read.
 
 [POS]
 Maintenance mixin for shadow Git snapshot stores. Handles first-use creation of
     the shared bare repo, auto-pruning of orphan projects, global size cap
-    enforcement, corruption repair, and workspace size validation.
+    enforcement and the staged index's cleanup.
 """
 
 from __future__ import annotations
@@ -27,48 +27,31 @@ import asyncio
 import contextlib
 import json
 import os
-import shutil
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from myrm_agent_harness.core.security.path import is_sensitive_file
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
+
+from .workspace_admission import EXCLUDED_DIRS, MAX_FILE_SIZE
 
 logger = get_agent_logger(__name__)
 
 _PRUNE_MARKER = ".last_prune"
 _PRUNE_INTERVAL_S = 86400  # 24 hours
-_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
-_MAX_FILE_COUNT = 50_000
 _MAX_TOTAL_SIZE_MB = 2048  # 2 GB global cap
 
-_SKIP_DIRS = {"node_modules", ".venv", "venv", "__pycache__"}
-
-DEFAULT_EXCLUDES = (
-    "node_modules/\n.venv/\nvenv/\nenv/\n__pycache__/\n.cache/\n.pytest_cache/\n"
-    ".mypy_cache/\n.ruff_cache/\ndist/\nbuild/\ntarget/\nout/\n.next/\n.nuxt/\n"
-    ".git/\n.hg/\n.svn/\n.DS_Store\nThumbs.db\n.myrm/\n.agent/\n"
-    "*.sqlite\n*.sqlite3\n*.db\n*.mp4\n*.mov\n*.avi\n*.zip\n*.tar.gz\n*.tar.bz2\n"
-    "*.7z\n*.rar\n*.jar\n*.war\n*.pyc\n*.pyo\n.idea/\n.vscode/\n*.log\n"
+# The directories come from the admission rules, so the git store skips what the file-copy store skips; the file
+# patterns are the git store's own.
+DEFAULT_EXCLUDES = "".join(f"{name}/\n" for name in sorted(EXCLUDED_DIRS)) + (
+    ".DS_Store\nThumbs.db\n*.sqlite\n*.sqlite3\n*.db\n*.mp4\n*.mov\n*.avi\n*.zip\n*.tar.gz\n*.tar.bz2\n"
+    "*.7z\n*.rar\n*.jar\n*.war\n*.pyc\n*.pyo\n*.log\n"
 )
 
 
-def _exceeds_file_limit(workspace: Path) -> bool:
-    """Whether ``workspace`` holds more than ``_MAX_FILE_COUNT`` files outside the directories a snapshot skips."""
-    count = 0
-    try:
-        for _root, dirs, files in os.walk(workspace):
-            dirs[:] = [d for d in dirs if not d.startswith(".") and d not in _SKIP_DIRS]
-            count += len(files)
-            if count > _MAX_FILE_COUNT:
-                return True
-    except OSError:
-        return True
-    return False
-
-
 def _unstorable_paths(tracked: str, wp: Path) -> list[str]:
-    """The staged paths a snapshot must not keep: credentials and files above ``_MAX_FILE_SIZE_BYTES``."""
+    """The staged paths a snapshot must not keep: credentials and files above ``MAX_FILE_SIZE``."""
     to_remove: list[str] = []
     for line in tracked.splitlines():
         stripped = line.strip()
@@ -79,7 +62,7 @@ def _unstorable_paths(tracked: str, wp: Path) -> list[str]:
             continue
         file_path = wp / stripped
         try:
-            if file_path.exists() and file_path.stat().st_size > _MAX_FILE_SIZE_BYTES:
+            if file_path.exists() and file_path.stat().st_size > MAX_FILE_SIZE:
                 to_remove.append(stripped)
         except OSError:
             continue
@@ -89,19 +72,7 @@ def _unstorable_paths(tracked: str, wp: Path) -> list[str]:
 class ShadowGitMaintenance:
     """Mixin providing first-use setup and maintenance operations for ShadowGitSnapshotStore.
 
-    Expects the host class to provide:
-      - _git_dir: Path
-      - _store_path: Path
-      - _refs_prefix: str
-      - _projects_dir: str
-      - _indexes_dir: str
-      - _initialized: bool
-      - _init_lock: asyncio.Lock
-      - _project_ref(hash) -> str
-      - _project_index(hash) -> Path
-      - _project_meta_path(hash) -> Path
-      - _run_cmd(*args, env, stdin_data) -> str
-      - _git_in_store(*args) -> str
+    The host class provides the paths, the project registry accessors and the git runner declared below.
     """
 
     _git_dir: Path
@@ -112,20 +83,19 @@ class ShadowGitMaintenance:
     _initialized: bool
     _init_lock: asyncio.Lock
 
-    def _project_ref(self, proj_hash: str) -> str:
-        raise NotImplementedError
+    if TYPE_CHECKING:
 
-    def _project_index(self, proj_hash: str) -> Path:
-        raise NotImplementedError
+        def _project_ref(self, proj_hash: str) -> str: ...
 
-    def _project_meta_path(self, proj_hash: str) -> Path:
-        raise NotImplementedError
+        def _project_index(self, proj_hash: str) -> Path: ...
 
-    async def _run_cmd(self, *args: str, env: dict[str, str] | None = None, stdin_data: bytes | None = None) -> str:
-        raise NotImplementedError
+        def _project_meta_path(self, proj_hash: str) -> Path: ...
 
-    async def _git_in_store(self, *args: str) -> str:
-        raise NotImplementedError
+        async def _run_cmd(
+            self, *args: str, env: dict[str, str] | None = None, stdin_data: bytes | None = None
+        ) -> str: ...
+
+        async def _git_in_store(self, *args: str) -> str: ...
 
     def _bare_env(self) -> dict[str, str]:
         """Build a clean env for store-level git commands."""
@@ -175,14 +145,6 @@ class ShadowGitMaintenance:
 
         (self._git_dir / self._indexes_dir).mkdir(exist_ok=True)
         (self._git_dir / self._projects_dir).mkdir(exist_ok=True)
-
-    async def is_oversized_workspace(self, working_dir: str) -> bool:
-        """Check if workspace has too many files to snapshot safely.
-
-        The walk covers up to ``_MAX_FILE_COUNT`` files; it runs in a worker thread so a large workspace never holds
-        the event loop.
-        """
-        return await asyncio.to_thread(_exceeds_file_limit, Path(working_dir))
 
     async def drop_unstorable_from_index(self, env: dict[str, str], wp: Path) -> None:
         """Remove oversized and credential files from the git index.
@@ -288,13 +250,3 @@ class ShadowGitMaintenance:
                 logger.info("Ran git gc (store was %.1f MB)", store_size_mb)
         except (OSError, RuntimeError) as e:
             logger.debug("Size check/gc failed: %s", e)
-
-    async def repair_if_corrupted(self) -> bool:
-        """Check for corruption and re-init if needed."""
-        head_file = self._git_dir / "HEAD"
-        if not head_file.exists() or head_file.stat().st_size == 0:
-            logger.warning("Shadow store HEAD missing/empty, re-initializing")
-            shutil.rmtree(self._git_dir, ignore_errors=True)
-            # _initialized will be set to False by the caller
-            return True
-        return False

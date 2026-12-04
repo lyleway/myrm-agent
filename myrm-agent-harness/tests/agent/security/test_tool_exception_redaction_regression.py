@@ -7,10 +7,11 @@ silently leak secrets/credentials (sk-proj-..., ghp_..., xoxb-..., etc.).
 
 from __future__ import annotations
 
-from typing import cast
+from typing import NoReturn, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import (
@@ -125,7 +126,7 @@ async def test_tool_execution_middleware_pipeline_redaction() -> None:
     req = MagicMock()
     req.tool_call = {"name": "code_execution_tool", "id": "tc_test_redaction"}
 
-    async def _failing_handler(call_req: object = None, **kwargs: object) -> str:
+    async def _failing_handler(call_req: ToolCallRequest) -> NoReturn:
         raise RuntimeError(f"Sandbox runner crashed with token {_TEST_SECRET_GITHUB}")
 
     with patch("myrm_agent_harness.agent.middlewares.tooling.tool_executor.get_event_logger", return_value=None):

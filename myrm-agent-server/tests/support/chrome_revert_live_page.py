@@ -1,15 +1,19 @@
-"""Page side of the live revert flow: the scripts that run in the chat page and the helpers that run them.
+"""Page side of the live revert and rewind flows: the scripts that run in the chat page and the helpers that run them.
 
 [INPUT]
-- cdp_chat.mcp_ui (POS: the chat page session the scripts run in)
+- cdp_chat.mcp_ui::McpChatSession (POS: Chat UI session backed by the Chrome DevTools MCP mux owner model)
+- dev_gate.contract::EvaluateIntent (POS: Dev Gate contract SSOT for Chrome MCP E2E orchestration)
+- tests.support.e2e_runtime_guard::heartbeat_once (POS: LIVE Chrome E2E runtime guard)
 
 [OUTPUT]
-- AGENT_READY_JS / ENSURE_CHAT_SESSION_JS / TURN_JS / HOOK_RESYNC_JS / SUCCESS_STATE_JS / HYDRATE_JS / UNDO_BUTTON_JS / CLICK_CONFIRM_JS
+- AGENT_READY_JS / ENSURE_CHAT_SESSION_JS / TURN_JS / APPROVE_PARKED_JS / HOOK_RESYNC_JS / SUCCESS_STATE_JS / HYDRATE_JS / UNDO_BUTTON_JS
+  / CLICK_CONFIRM_JS
 - probe_changes_script() / open_popover_script() / expand_diff_script(): the scripts that name the scenario's file or diff lines
 - evaluate() / poll_until_ready(): run a script and return its dict; run one until it reports ready
 
 [POS]
-Shared by tests/support/chrome_revert_live.py and tests/support/chrome_revert_live_turn.py.
+Page scripts of the live revert and rewind flows. They hold the JavaScript that runs in the chat page (agent ready, turn state, Approve
+presses, hydrate, undo popover and diff) and the helpers that run a script and poll it until it reports ready.
 """
 
 from __future__ import annotations
@@ -118,6 +122,20 @@ TURN_JS = """(() => {
     userCount: snap.userCount ?? 0,
     sample: String(snap.lastAssistantSample || '').slice(0, 600),
   };
+})()"""
+
+# Presses Approve on the card a run parked behind its HITL interrupt waits at, as a user does. Several parked calls share one dialog
+# with an Approve All button, a lone call has its own Approve button; matching the whole label keeps the press off buttons that only
+# mention approval. The card disables its buttons while the resume of an earlier press is in flight, so one card is never answered twice.
+APPROVE_PARKED_JS = """(() => {
+  const queueLen = Number(window.__MYRM_E2E_CHAT__?.toolApprovalSnapshot?.().queueLen ?? 0);
+  if (queueLen <= 0) return { approved: false, queueLen };
+  const buttons = Array.from(document.querySelectorAll('button'));
+  const labelled = (pattern) => buttons.find((btn) => !btn.disabled && pattern.test((btn.textContent || '').trim()));
+  const approve = labelled(/^(Approve All|全部批准)$/) ?? labelled(/^(Approve|批准)$/);
+  if (!approve) return { approved: false, queueLen };
+  approve.click();
+  return { approved: true, queueLen, label: (approve.textContent || '').trim() };
 })()"""
 
 

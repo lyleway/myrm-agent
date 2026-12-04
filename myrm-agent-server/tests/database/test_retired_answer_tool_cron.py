@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.cron.adapters.sqlalchemy_mapping import job_to_domain
@@ -79,6 +80,7 @@ async def _run(factory: async_sessionmaker[AsyncSession]) -> int:
     async with factory() as db:
         result = await db.execute(text(STRIP_RETIRED_ANSWER_TOOL_FROM_CRON_JOBS_SQL))
         await db.commit()
+        assert isinstance(result, CursorResult)
         return result.rowcount
 
 

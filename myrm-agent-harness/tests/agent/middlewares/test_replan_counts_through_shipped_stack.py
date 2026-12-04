@@ -8,7 +8,7 @@ test reads the counters from inside such a call, the way the replan limit, the a
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NoReturn
@@ -102,7 +102,7 @@ async def _run(
 
 
 @pytest.fixture(autouse=True)
-def _clean_session(tmp_path: Path):
+def _clean_session(tmp_path: Path) -> Iterator[None]:
     with shipped_session(tmp_path):
         yield
 

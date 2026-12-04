@@ -10,6 +10,7 @@ alongside btw-spawned tasks. Non-persistent tasks are filtered out.
 from __future__ import annotations
 
 import pytest
+from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from myrm_agent_harness.toolkits.kanban.types import TaskPriority, TaskStatus
 
@@ -23,9 +24,7 @@ from app.core.channel_bridge.persistent_background import (
 )
 
 
-def _build_app():
-    from fastapi import FastAPI
-
+def _build_app() -> FastAPI:
     from app.api.background_tasks.router import router
 
     app = FastAPI()

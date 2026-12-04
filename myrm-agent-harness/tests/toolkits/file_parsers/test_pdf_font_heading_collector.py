@@ -9,10 +9,13 @@ import random
 import threading
 import time
 from collections import Counter
+from typing import cast
 from unittest.mock import patch
 
 import pytest
+from pdfplumber.page import Page
 
+from myrm_agent_harness.toolkits.file_parsers.base import PDFParseResult
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf import PDFParseCancelledError, PDFPlumberParser
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_content_extractor import extract_pdf_content
 from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading import (
@@ -23,6 +26,7 @@ from myrm_agent_harness.toolkits.file_parsers.pdf.pdf_font_heading import (
     _compute_heading_sizes,
     _deduplicate_headers,
     _flush_line,
+    _PdfChar,
 )
 
 
@@ -31,7 +35,7 @@ def _old_extract(pages: list, size_to_level: dict[float, int], cfg: FontHeadingC
     headings: list[DetectedHeading] = []
     for page in pages:
         chars = sorted(page.chars, key=lambda c: (c["top"], c["x0"]))
-        line: list[dict] = []
+        line: list[_PdfChar] = []
         top: float | None = None
         for char in chars:
             if round(char["size"] * 2) / 2 not in size_to_level:
@@ -77,7 +81,7 @@ class _Page:
     """A page that counts layouts the way pdfplumber does: reading ``chars`` or the text loads it, ``close`` frees it."""
 
     def __init__(
-        self, number: int, chars: list[dict], tracker: _Tracker, on_text: threading.Event | None = None
+        self, number: int, chars: list[_PdfChar], tracker: _Tracker, on_text: threading.Event | None = None
     ) -> None:
         self.page_number = number
         self._chars = chars
@@ -85,7 +89,7 @@ class _Page:
         self._on_text = on_text
 
     @property
-    def chars(self) -> list[dict]:
+    def chars(self) -> list[_PdfChar]:
         self._tracker.load(self.page_number)
         return self._chars
 
@@ -99,11 +103,11 @@ class _Page:
         self._tracker.unload(self.page_number)
 
 
-def _char(text: str, size: float, top: float, x0: float = 0.0) -> dict:
+def _char(text: str, size: float, top: float, x0: float = 0.0) -> _PdfChar:
     return {"text": text, "size": size, "top": top, "x0": x0}
 
 
-def _line(title: str, size: float, top: float) -> list[dict]:
+def _line(title: str, size: float, top: float) -> list[_PdfChar]:
     return [_char(c, size, top, i * 5.0) for i, c in enumerate(title)]
 
 
@@ -132,7 +136,7 @@ _TITLES = [
 ]
 
 
-def _random_page(rng: random.Random, number: int) -> list[dict]:
+def _random_page(rng: random.Random, number: int) -> list[_PdfChar]:
     chars = [_char("x", 10.0, 200.0 + i * 0.5, i) for i in range(rng.randint(60, 140))]
     if rng.random() < 0.9:
         chars += _line("Annual Report", 14.0, 5.0)  # a running header: repeats on most pages
@@ -180,8 +184,8 @@ def test_noise_pattern_still_drops_punctuation_and_digit_runs() -> None:
     assert _NOISE_PATTERN.match("1.2 …") and not _NOISE_PATTERN.match("1.2 Scope")
 
 
-def _parse(pages: list[_Page], **parser_options: object) -> object:
-    parser = PDFPlumberParser(extract_tables=False, extract_bookmarks=False, **parser_options)
+def _parse(pages: list[_Page], max_pages: int | None = None) -> PDFParseResult:
+    parser = PDFPlumberParser(extract_tables=False, extract_bookmarks=False, max_pages=max_pages)
     with patch("pdfplumber.open") as opened:
         opened.return_value.__enter__.return_value.pages = pages
         return parser.parse_sync("unused.pdf")
@@ -226,10 +230,10 @@ def test_feed_before_any_heading_size_exists_reads_nothing() -> None:
     tracker = _Tracker()
     pages = [_Page(n, [_char("x", 10.0, float(i)) for i in range(50)], tracker) for n in range(1, 11)]
 
-    collector = FontHeadingCollector(pages, FontHeadingConfig(sample_interval=5))
+    collector = FontHeadingCollector(cast("list[Page]", pages), FontHeadingConfig(sample_interval=5))
     loaded_by_sampling = set(tracker.loaded)
     for page in pages:
-        collector.feed(page)
+        collector.feed(cast("Page", page))
 
     assert collector.headings() == []
     assert tracker.loaded == loaded_by_sampling == {1, 6}
@@ -238,13 +242,13 @@ def test_feed_before_any_heading_size_exists_reads_nothing() -> None:
 def test_after_a_failure_the_remaining_pages_are_not_read_for_headings() -> None:
     tracker = _Tracker()
     pages = _doc(8, tracker)
-    pages[2]._chars = None  # reading this page's characters fails (None is not iterable)
-    collector = FontHeadingCollector(pages[:1], FontHeadingConfig(sample_interval=100))
+    pages[2]._chars = cast("list[_PdfChar]", None)  # reading this page's characters fails (None is not iterable)
+    collector = FontHeadingCollector(cast("list[Page]", pages[:1]), FontHeadingConfig(sample_interval=100))
     tracker.loaded.clear()
     tracker.loads.clear()
 
     for page in pages:
-        collector.feed(page)
+        collector.feed(cast("Page", page))
 
     assert collector.headings() == []
     assert set(tracker.loads) == {1, 2, 3}  # pages 4 to 8 were never read once page 3 had failed

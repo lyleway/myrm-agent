@@ -65,7 +65,7 @@ from tests.support.chrome_chat_page_stop import finished_fetches, press_stop
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, get_e2e_ui_url
 from tests.support.chrome_skill_hooks_approval import wait_for_approval_card
 from tests.support.chrome_skill_hooks_composer import drive_chat_turn
-from tests.support.chrome_skill_hooks_live_e2e import SkillChat
+from tests.support.chrome_skill_hooks_live_e2e import SkillChat, recording_hooks
 from tests.support.chrome_skill_hooks_observe import wait_assistant_reply_ending_with
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 
@@ -77,22 +77,6 @@ _FIRST_COMMAND_URL = f"{APPROVAL_PROBE_URL}_FIRST"
 _SECOND_COMMAND_URL = f"{APPROVAL_PROBE_URL}_SECOND"
 _IDLE_TURN = {"running": False, "awaitingApproval": False}
 _FOLLOW_UP_TOKEN = "TIMER-FOLLOW-UP-OK"
-
-
-def _recording_hooks(out: Path) -> str:
-    """Hooks that append one line per bash call, so a chain of cards leaves one line each (``audit_hooks`` keeps the last only)."""
-    return f"""  SessionStart:
-    - script: 'printf "%s" "$ARGUMENTS" > {out}/session_payload.json'
-      description: Capture the session payload.
-  PreToolUse:
-    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/pre_tool_calls.log'
-      tools: [bash_*]
-      description: Record each bash call before it runs.
-  PostToolUse:
-    - script: 'printf "%s\\n" "$ARGUMENTS" >> {out}/post_tool_calls.log'
-      tools: [bash_*]
-      description: Record each bash call after it ran.
-"""
 
 
 def _two_commands_request(answer: str) -> str:
@@ -193,7 +177,7 @@ def test_two_cards_in_a_row_are_answered_by_the_timer_one_after_the_other(
         let_the_timers_answer_both,
         approval_timeout_sec=_TIMER_SEC,
         approval_timeout_behavior="allow",
-        hooks_for=_recording_hooks,
+        hooks_for=recording_hooks,
     )
 
 

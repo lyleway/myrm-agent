@@ -7,8 +7,11 @@ frontend i18n lookup.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 from langchain_core.messages import ToolMessage
+from langgraph.types import Interrupt
 
 from myrm_agent_harness.agent.errors.tool_error_category import ToolErrorCategory
 from myrm_agent_harness.agent.streaming.event_handlers import (
@@ -21,11 +24,19 @@ from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.agent.types import AgentRunStatistics
 
 
-async def _collect_events(msg: ToolMessage) -> list[dict]:
-    events: list[dict] = []
+async def _collect_events(msg: ToolMessage) -> list[dict[str, object]]:
+    events: list[dict[str, object]] = []
     async for event in _handle_tool_result(msg, "msg_123", None):
         events.append(event)
     return events
+
+
+def _interrupt_chunk(*interrupts: Interrupt[object]) -> dict[str, dict[str, object]]:
+    """An updates chunk as LangGraph emits it: the ``__interrupt__`` entry is a tuple of interrupts.
+
+    The handler's declared chunk type only models node outputs, so the tuple is cast to it.
+    """
+    return cast("dict[str, dict[str, object]]", {"__interrupt__": interrupts})
 
 
 @pytest.mark.asyncio
@@ -124,7 +135,9 @@ async def test_myrm_tools_guardrail_blocked_propagates() -> None:
     events = await _collect_events(msg)
 
     assert events[0]["error_category"] == "guardrail_blocked"
-    assert "myrm_tools" in events[0]["error_hint"]
+    hint = events[0]["error_hint"]
+    assert isinstance(hint, str)
+    assert "myrm_tools" in hint
     # Content/guardrail blocks are user-input triggers → OWNER.
     assert events[0]["fault_side"] == "owner"
 
@@ -132,17 +145,15 @@ async def test_myrm_tools_guardrail_blocked_propagates() -> None:
 @pytest.mark.asyncio
 async def test_interrupt_plan_confirm_emits_waiting_status() -> None:
     """A ``plan_confirm`` interrupt surfaces as a waiting status for the plan UI."""
-    from langgraph.types import Interrupt
-
     payload = {
         "action_type": "plan_confirm",
         "plan_items": ["step one", "step two"],
         "total_items": 2,
         "goal": "ship it",
     }
-    events: list[dict] = []
+    events: list[dict[str, object]] = []
     async for event in process_updates_chunk(
-        {"__interrupt__": (Interrupt(value=payload),)},
+        _interrupt_chunk(Interrupt(value=payload)),
         AgentRunStatistics(),
         "msg_plan",
     ):
@@ -150,22 +161,22 @@ async def test_interrupt_plan_confirm_emits_waiting_status() -> None:
 
     assert len(events) == 1
     assert events[0]["type"] == AgentEventType.STATUS.value
-    assert events[0]["data"]["phase"] == "plan_confirm"
-    assert events[0]["data"]["status"] == "waiting"
-    assert events[0]["data"]["plan_items"] == ["step one", "step two"]
-    assert events[0]["data"]["goal"] == "ship it"
+    data = events[0]["data"]
+    assert isinstance(data, dict)
+    assert data["phase"] == "plan_confirm"
+    assert data["status"] == "waiting"
+    assert data["plan_items"] == ["step one", "step two"]
+    assert data["goal"] == "ship it"
     assert events[0]["messageId"] == "msg_plan"
 
 
 @pytest.mark.asyncio
 async def test_interrupt_tool_approval_request_emits_payload() -> None:
     """A non-plan interrupt surfaces the raw approval payload for the frontend."""
-    from langgraph.types import Interrupt
-
     payload = {"actionRequests": [{"action": "browser_ask_human"}, {"action": "file_write"}]}
-    events: list[dict] = []
+    events: list[dict[str, object]] = []
     async for event in process_updates_chunk(
-        {"__interrupt__": (Interrupt(value=payload),)},
+        _interrupt_chunk(Interrupt(value=payload)),
         AgentRunStatistics(),
         "msg_approval",
     ):
@@ -180,11 +191,9 @@ async def test_interrupt_tool_approval_request_emits_payload() -> None:
 @pytest.mark.asyncio
 async def test_interrupt_without_action_requests_labels_unknown() -> None:
     """An interrupt carrying no parsable actionRequests still emits an approval request."""
-    from langgraph.types import Interrupt
-
-    events: list[dict] = []
+    events: list[dict[str, object]] = []
     async for event in process_updates_chunk(
-        {"__interrupt__": (Interrupt(value={"foo": "bar"}),)},
+        _interrupt_chunk(Interrupt(value={"foo": "bar"})),
         AgentRunStatistics(),
         "msg_unknown",
     ):

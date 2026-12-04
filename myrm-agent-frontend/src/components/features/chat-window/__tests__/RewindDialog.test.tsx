@@ -140,6 +140,23 @@ describe('RewindDialog', () => {
     );
   });
 
+  it('asks for the file changes of a reloaded assistant row by the request id its snapshots are filed under', async () => {
+    const reloadedAssistant = { ...makeMessage('db-uuid-a1', 'assistant'), requestMessageId: 'r-a1' };
+    useChatStore.setState({
+      messages: [makeMessage('u1', 'user'), reloadedAssistant, makeMessage('u2', 'user')],
+      loading: false,
+    });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderDialog(0, 'u1');
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith('/api/v1/files/revert/changes/c1/r-a1', expect.anything());
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('shows empty hint when no snapshots exist', async () => {
     useChatStore.setState({
       messages: [makeMessage('u1', 'user'), makeMessage('a1', 'assistant'), makeMessage('u2', 'user')],

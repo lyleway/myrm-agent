@@ -14,7 +14,11 @@ import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { ToolContextCostMeter, type ToolContextCostMeterProps, type Turn1CatalogPreview } from '../ToolContextCostMeter';
+import {
+  ToolContextCostMeter,
+  type ToolContextCostMeterProps,
+  type Turn1CatalogPreview,
+} from '../ToolContextCostMeter';
 
 interface ContextCostMessages {
   agent: {
@@ -53,7 +57,9 @@ const renderMeter = (overrides: Partial<ToolContextCostMeterProps> = {}) =>
 
 /** The widths of the share bar's segments, left to right. */
 const segmentWidths = (container: HTMLElement): string[] =>
-  Array.from(container.querySelectorAll<HTMLElement>('[aria-hidden="true"] > div')).map((segment) => segment.style.width);
+  Array.from(container.querySelectorAll<HTMLElement>('[aria-hidden="true"] > div')).map(
+    (segment) => segment.style.width,
+  );
 
 describe('ToolContextCostMeter: what the draft costs per turn', () => {
   it('totals the tools and lists each one, heaviest first, in the language of the interface', () => {
@@ -255,7 +261,10 @@ describe('context cost copy in every locale', () => {
   const localesDir = path.resolve(__dirname, '../../../../../../locales');
   const packs = readdirSync(localesDir)
     .filter((file) => file.endsWith('.json'))
-    .map((file): [string, ContextCostMessages] => [file, JSON.parse(readFileSync(path.join(localesDir, file), 'utf-8'))]);
+    .map((file): [string, ContextCostMessages] => [
+      file,
+      JSON.parse(readFileSync(path.join(localesDir, file), 'utf-8')),
+    ]);
 
   it.each(packs)('%s keeps every placeholder the component passes', (_path, messages) => {
     const cost = messages.agent.configEditor.contextCost;

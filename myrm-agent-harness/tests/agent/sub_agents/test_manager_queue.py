@@ -283,3 +283,60 @@ async def test_a_stream_that_cannot_be_told_never_stops_the_child(
     warnings = [record for record in caplog.records if record.name == _SPAWN_LOGGER]
     assert len(warnings) == 1
     assert "child" in warnings[0].getMessage()
+
+
+async def test_a_manager_without_children_has_none_running(parent: DelegatingParent) -> None:
+    assert not parent.has_running_children()
+
+
+async def test_a_manager_has_running_children_while_one_runs_or_waits_for_a_slot_and_none_once_they_ended(
+    parent: DelegatingParent,
+) -> None:
+    with scripted_children(parent, seconds=60) as children:
+        for i in range(CONCURRENCY + 2):
+            await _spawn(parent, f"child-{i}")
+        await wait_until(lambda: children.running == CONCURRENCY)
+
+        assert parent.has_running_children()
+
+        await parent.settle()
+
+    assert not parent.has_running_children()
+
+
+async def test_a_detached_child_still_runs_when_the_run_that_started_it_ends_normally(parent: DelegatingParent) -> None:
+    """A run that ends normally cancels the children it waits for only: the detached ones, and the step each is in, go on."""
+    with scripted_children(parent, seconds=60) as children:
+        await _spawn(parent, "detached", wait=False)
+        await wait_until(lambda: children.running == 1)
+
+        parent.cancel_all_children(include_detached=False)
+
+        assert parent.has_running_children()
+        assert children.stopped == []
+
+
+async def test_a_child_that_ignores_a_cancel_still_counts_until_its_task_has_ended(parent: DelegatingParent) -> None:
+    """The list reports a child whose cancel was requested as cancelled; the manager's own count is of tasks not done."""
+    config = SubagentConfig(
+        system_prompt="explore",
+        cancellation_strategy=CancellationStrategy.GRACEFUL,
+        graceful_cancel_timeout_seconds=60.0,
+    )
+    with scripted_children(parent, seconds=60, heeds_stop=False) as children:
+        await _spawn(parent, "stubborn", config=config)
+        await wait_until(lambda: children.running == 1)
+
+        assert parent.cancel_child("stubborn")
+
+        assert [child["status"] for child in parent.list_children()] == [SubAgentStatus.CANCELLED.value]
+        assert parent.has_running_children()
+
+
+async def test_an_internal_child_counts_though_the_list_does_not_show_it(parent: DelegatingParent) -> None:
+    with scripted_children(parent, seconds=60) as children:
+        await _spawn(parent, "internal-child", internal=True)
+        await wait_until(lambda: children.running == 1)
+
+        assert parent.list_children() == []
+        assert parent.has_running_children()

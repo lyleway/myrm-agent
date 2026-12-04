@@ -242,6 +242,7 @@ class TestToolExecution:
         config = _make_config()
         tools = await generate_tools(config, spec)
         args_schema = tools[0].args_schema
+        assert isinstance(args_schema, dict)
         props = args_schema["properties"]
         assert props["source"] == {"type": "string"}
         assert props["product_id"] == {"type": "integer"}

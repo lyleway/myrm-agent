@@ -16,6 +16,7 @@ Pure functions for channel progress cleaning, 100% unit testable.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 _THINK_TAG_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
 _THINK_OPEN_RE = re.compile(r"<think>[\s\S]*?$", re.IGNORECASE)
@@ -55,24 +56,20 @@ def normalize_progress_stage(raw_label: str) -> str:
     if "{" in label and "}" in label:
         label = _TOOL_JSON_RE.sub("", label).strip()
 
+    # A step label already opens with its own glyph; a category glyph in front of it would stack two.
+    if label and unicodedata.category(label[0]).startswith("S"):
+        return label
+
     # Normalize common keywords
     lower_label = label.lower()
     if any(k in lower_label for k in ["search", "google", "bing", "query", "搜索", "检索"]):
-        if not label.startswith("🔍"):
-            return f"🔍 {label}"
-    elif any(k in lower_label for k in ["fetch", "browse", "url", "http", "访问", "网页"]):
-        if not label.startswith("🌐"):
-            return f"🌐 {label}"
-    elif any(k in lower_label for k in ["bash", "terminal", "exec", "shell", "代码", "执行"]):
-        if not label.startswith("⚡"):
-            return f"⚡ {label}"
-    elif any(k in lower_label for k in ["file", "read", "write", "doc", "文件", "写入"]):
-        if not label.startswith("📂"):
-            return f"📂 {label}"
-    elif any(k in lower_label for k in ["think", "plan", "reason", "思考", "规划"]):
-        if not label.startswith("💭"):
-            return f"💭 {label}"
-    elif not any(label.startswith(p) for p in ["⏳", "🔍", "🌐", "⚡", "📂", "💭", "✍️", "📊"]):
-        return f"⏳ {label}"
-
-    return label
+        return f"🔍 {label}"
+    if any(k in lower_label for k in ["fetch", "browse", "url", "http", "访问", "网页"]):
+        return f"🌐 {label}"
+    if any(k in lower_label for k in ["bash", "terminal", "exec", "shell", "代码", "执行"]):
+        return f"⚡ {label}"
+    if any(k in lower_label for k in ["file", "read", "write", "doc", "文件", "写入"]):
+        return f"📂 {label}"
+    if any(k in lower_label for k in ["think", "plan", "reason", "思考", "规划"]):
+        return f"💭 {label}"
+    return f"⏳ {label}"

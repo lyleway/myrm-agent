@@ -150,6 +150,25 @@ class TestUploadSyncIntegration:
         with open(os.path.join(workspace_dir, synced2[0][1]), "rb") as f:
             assert f.read() == content_v2
 
+    async def test_the_same_upload_keeps_one_path_across_turns(self, tmp_path):
+        """A file referenced again in a later turn is listed under the path it already has, and nothing is copied twice."""
+        storage_root = str(tmp_path / "storage")
+        workspace_dir = str(tmp_path / "workspace")
+        os.makedirs(workspace_dir)
+
+        svc = _make_service(storage_root)
+        content = b"id,value\n" + b"row,data\n" * (_SYNC_THRESHOLD_BYTES // 9 + 1)
+        uploaded = await svc.upload_file("sales.csv", content, "text/csv")
+
+        from unittest.mock import patch
+
+        with patch("app.core.storage.files_service", svc):
+            first_turn = await sync_uploaded_files_to_workspace([uploaded.id], workspace_dir)
+            second_turn = await sync_uploaded_files_to_workspace([uploaded.id], workspace_dir)
+
+        assert first_turn == second_turn == [("sales.csv", "_uploaded/sales.csv")]
+        assert os.listdir(os.path.join(workspace_dir, "_uploaded")) == ["sales.csv"]
+
     async def test_nonexistent_file_id_graceful(self, tmp_path):
         """Non-existent file IDs produce empty result without errors."""
         storage_root = str(tmp_path / "storage")

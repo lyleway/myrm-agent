@@ -1,4 +1,4 @@
-"""The path floor at the MCP IPC server: every request is judged before any tool is reached (PTC repair roadmap R6).
+"""The path floor at the MCP IPC server: every request is judged before any tool is reached.
 
 The floor is the one place that sees the path a script's call names, whatever the approval mode was when the script was
 approved, so these tests drive the server itself: the real request handler, the real generated client in a real

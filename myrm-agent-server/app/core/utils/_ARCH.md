@@ -19,7 +19,7 @@
 | `media_file_reader.py` | 核心 | `read_media_content`：为 harness `FileContentReader` 注入字节，键是 `media://<id>` 生成产物引用或上传文件 id（`/api/media/files/{id}/content`），读不到返回 `None`（VisionFallback + MediaResolver） | — |
 | `chat_utils/` | 子包 | 聊天工具：`history`（`convert_chat_history` 前端 → LangChain、`parse_judge_json`）、`images`（旧图降级 / base64 压缩）、`multimodal`（`preprocess_inbound_multimodal_query` + `_process_human_content`）、`image_items` / `video_items`（单条内容转换）。见 [chat_utils/_ARCH.md](chat_utils/_ARCH.md) | ✅ |
 | `delivery_provenance.py` | 核心 | Human 前缀投递横幅：`format_delivery_banner`、`prepend_plain_banner`、`ingress_from_channel_metadata`、`apply_delivery_banner`、`resolve_general_agent_pipeline_labels`（日志与横幅的标签：`web_chat`→http_gui/browser_sse、`cron`、`eval`、**`headless_wakeup`→async_wake_consumer** 等）、`apply_general_agent_pipeline_banner`（智能体运行用户消息的横幅入口；网页聊天原样返回，不加横幅）；多模态首块合并且幂等；横幅经 `skill_invocation.decorate_behind_skill_tag` 落在开头的 `[use skill]` 标签之后 | ✅ I/O/P 见文件头 |
-| `skill_invocation.py` | 核心 | `decorate_behind_skill_tag`：宿主在用户文本前加内容（投递横幅、回复上下文）或替换用户文本（超大载荷落盘后的引用块）时，让开头的 `[use skill]` 标签保持在最前（harness 只认位于文本最开头的标签，否则显式调用技能与其钩子静默失效） | ✅ I/O/P 见文件头 |
+| `skill_invocation.py` | 核心 | `decorate_behind_skill_tag`：宿主在用户文本前加内容（投递横幅、回复上下文、新对话首条消息的“全新对话”说明语）或替换用户文本（超大载荷落盘后的引用块）时，让开头的 `[use skill]` 标签保持在最前（harness 只认位于文本最开头的标签，否则显式调用技能与其钩子静默失效） | ✅ I/O/P 见文件头 |
 | `session_id.py` | 核心 | `is_safe_session_id`：session_id/chat_id 文件路径插值的统一白名单校验（`[A-Za-z0-9:_-]`，1～255 位：255 是 `chats.id` 列宽，也是文件名长度上限），入参可以是任意值，非字符串一律拒绝，并拒绝 `..`/反斜杠/空字节等路径逃逸 | ✅ |
 | `time_utils.py` | 核心 | `as_utc`：SQLite 读回的时间不带时区（应用只存 UTC），补成带 UTC 时区的值后再与 `datetime.now(UTC)` 或带时区的时间比较，直接相减会抛 `TypeError` | ✅ I/O/P 见文件头 |
 | `__init__.py` | 核心 | 模块入口，公共 API 导出 | — |

@@ -10688,6 +10688,11 @@
     "confirmCreate": "Create",
     "createSuccess": "Snapshot created",
     "createError": "Failed to create file snapshot",
+    "createRefused": {
+      "workspaceMissing": "This workspace folder no longer exists, so no version can be created. Open the conversation in a folder that exists and try again.",
+      "workspaceRootOrHome": "A version cannot be created of the whole disk or your home folder. Work in a project folder instead.",
+      "workspaceTooManyFiles": "This folder holds too many files to create a version (dependency and build folders are not counted). Work in a smaller project folder instead."
+    },
     "trigger": {
       "turn_start": "Before reply",
       "write_file": "File written",
@@ -18096,6 +18101,7 @@
         "searching": "Searching...",
         "noResults": "No skills found",
         "noResultsDesc": "Try different keywords or describe your need differently",
+        "searchFailed": "Search failed",
         "install": "Install",
         "installing": "Installing...",
         "installed": "Installed!",
@@ -18133,6 +18139,11 @@
         "forceUninstall": "Uninstall anyway",
         "browseEmptyTitle": "Search community skills",
         "browseEmptyDesc": "Enter keywords to search ClawHub, GitHub, ModelScope, and other sources",
+        "recommendedTitle": "Recommended skills",
+        "recommendedDesc": "Third-party skills from the open-source community, not officially maintained. Each one is security-scanned before it installs, and you confirm if anything is flagged.",
+        "thirdParty": "Third-party, not officially maintained",
+        "pluginBadge": "Plugin",
+        "license": "License: {license}",
         "installedAndEnabled": "Installed and enabled: {name}",
         "installedAlreadyEnabled": "{name} is already enabled",
         "installedEnableFailed": "Installed {name}, but failed to enable",
@@ -18147,7 +18158,8 @@
           "clawhub": "ClawHub",
           "lobehub": "LobeHub",
           "modelscope": "ModelScope",
-          "aliyun": "Aliyun"
+          "aliyun": "Aliyun",
+          "recommended": "Recommended"
         },
         "registryMirror": {
           "title": "Skill market mirror",
@@ -20648,6 +20660,9 @@
     "mcpOAuthScope": "Scope",
     "mcpOAuthClear": "Clear OAuth configuration",
     "mcpOAuthHint": "Configure OAuth 2.0 + PKCE for remote MCP servers requiring authorization. After saving, click 'Authorize' in the server list to complete the OAuth flow.",
+    "mcpOAuthRedirectUri": "OAuth redirect URI",
+    "mcpOAuthRedirectUriCopy": "Copy redirect URI",
+    "mcpOAuthRedirectUriHint": "Enter this address as the redirect URI when you register the OAuth app with the provider. It must match the authorization request exactly, so register it again if you open Myrm from a different address or port.",
     "mcpOAuthAuthorize": "Authorize",
     "mcpOAuthAuthorizing": "Authorizing...",
     "mcpOAuthDisconnect": "Disconnect",

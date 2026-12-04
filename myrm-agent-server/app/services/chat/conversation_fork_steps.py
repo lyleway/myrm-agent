@@ -2,8 +2,10 @@
 
 [INPUT]
 - database.models::Chat, Message (POS: ORM models)
+- app.services.chat.chat_service::ChatService (POS: 会话元数据读取)
 - app.services.chat.effective_workspace::resolve_effective_chat_workspace (POS: 会话有效工作区 SSOT)
-- platform::get_checkpointer (POS: LangGraph checkpointer instance, passed in by the caller)
+- langgraph.checkpoint.base::BaseCheckpointSaver (POS: checkpointer 类型；实例由调用方传入)
+- myrm_agent_harness.agent.event_log::FileEventLogBackend, StructuredEvent (POS: 不可变事件日志)
 
 [OUTPUT]
 - load_tip_checkpoint: The parent's checkpoint when the fork point is the last message

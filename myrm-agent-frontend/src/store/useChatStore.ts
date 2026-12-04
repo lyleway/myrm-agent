@@ -1,6 +1,6 @@
 /**
  * [INPUT]
- * @/store/chat/messageRequest::sendMessage (POS: Chat message request assembly layer, lazily imported)
+ * @/store/chat/messageRequestLoader::loadMessageRequest (POS: The lazy import site the chat store sends and recovers through)
  * @/store/useWorkspaceStore::useWorkspaceStore (POS: Workspace state manager)
  *
  * [OUTPUT]
@@ -13,16 +13,11 @@
 import { enableMapSet } from 'immer';
 import { create } from 'zustand';
 import { immer } from 'zustand/middleware/immer';
-import {
-  ChatState,
-  Message,
-  DEFAULT_ENABLED_BUILTIN_TOOLS,
-  isBuiltinToolId,
-  type BuiltinToolId,
-} from '@/store/chat/types';
+import { ChatState, Message, DEFAULT_ENABLED_BUILTIN_TOOLS } from '@/store/chat/types';
 export type { Message, File, ProgressItem, ChatHistoryItem, PaginationInfo, AgentConfig } from '@/store/chat/types';
 import { normalizeArchiveRestoreActions } from './chat/archiveRestoreActions';
 import { generateStreamRequestMessageId } from './chat/streamRequestMessageId';
+import { readStoredBuiltinTools } from './chat/storedBuiltinTools';
 import {
   initializeChat,
   persistActiveChatNavigationSnapshot,
@@ -31,6 +26,7 @@ import {
 import { processSuggestions, findAssistantMessageIndex, settleStoppedRun } from './chat/messageUtils';
 import { disarmYoloForPreset, normalizeSecurityPreset } from './chat/securityPreset';
 import { postTurnInstruction } from './chat/turnInstruction';
+import { loadMessageRequest } from './chat/messageRequestLoader';
 import { cancelChatTurn, selectChatGenerating } from './chat/serverTurn';
 import { useMessageQueueStore } from './chat/useMessageQueueStore';
 import useQuoteStore from './useQuoteStore';
@@ -70,31 +66,6 @@ function mergeChatHistoryItems(existing: ChatItem[], incoming: ChatItem[]): Chat
  * list has since left, so it is dropped instead of replacing what the newer request shows.
  */
 let latestChatHistoryRequest = 0;
-
-function readStoredBuiltinTools(): BuiltinToolId[] {
-  if (typeof window === 'undefined') {
-    return [...DEFAULT_ENABLED_BUILTIN_TOOLS];
-  }
-
-  const stored = localStorage.getItem('currentBuiltinTools');
-  if (!stored) {
-    return [...DEFAULT_ENABLED_BUILTIN_TOOLS];
-  }
-
-  try {
-    const parsed = JSON.parse(stored) as string[];
-    const legacyMinimal: BuiltinToolId[] = ['web_search', 'memory'];
-    const isLegacyMinimal =
-      parsed.length === legacyMinimal.length && legacyMinimal.every((toolId) => parsed.includes(toolId));
-    if (isLegacyMinimal) {
-      return [...DEFAULT_ENABLED_BUILTIN_TOOLS];
-    }
-    // Stored lists outlive tool retirements; the server rejects a retired ID in any Agent-mode request.
-    return parsed.filter(isBuiltinToolId);
-  } catch {
-    return [...DEFAULT_ENABLED_BUILTIN_TOOLS];
-  }
-}
 
 /** Restore chat UI preferences from localStorage after hydration (SSR-safe). */
 export function hydrateChatPreferencesFromStorage(): void {
@@ -942,8 +913,7 @@ const useChatStore = create<ChatState>()(
         const state = get();
         const streamChatId = state.chatId;
         set({ isConfigPanelExpanded: false, environmentAlerts: new Set<string>() });
-        // Lazy: the request pipeline reads this store, so a static import would form an import cycle.
-        const { sendMessage: sendChatMessage } = await import('./chat/messageRequest');
+        const { sendMessage: sendChatMessage } = await loadMessageRequest();
         const dispatched = await sendChatMessage(
           input,
           messageId,
@@ -1011,7 +981,7 @@ const useChatStore = create<ChatState>()(
           scheduleAutoSave: get().scheduleAutoSave,
           setInputMessage: (message: string) => set({ inputMessage: message }),
         };
-        const { attachForHitlRecovery } = await import('./chat/messageRequest');
+        const { attachForHitlRecovery } = await loadMessageRequest();
         const recovery = await attachForHitlRecovery(normalized, actions, get);
         return {
           ok: true as const,

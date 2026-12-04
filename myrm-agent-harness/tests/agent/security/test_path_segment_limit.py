@@ -1,4 +1,4 @@
-"""The entry guard of ``check_path_policy``: typed path text names at most 64 segments (PTC repair roadmap R0).
+"""The entry guard of ``check_path_policy``: typed path text names at most 64 segments.
 
 The guard is a CPU bound decided on the text, before any resolution; it is no judgement of where the path points, so
 the allow-always guard (`protected_instruction_file_target`) deliberately has no second entry of its own.

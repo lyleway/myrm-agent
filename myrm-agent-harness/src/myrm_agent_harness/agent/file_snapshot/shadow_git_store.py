@@ -12,13 +12,21 @@ Storage layout (single shared store, git objects deduplicated across projects):
             indexes/<hash16>            — per-project git index
             projects/<hash16>.json      — {workdir, created_at, last_touch}
             info/exclude                — default excludes (shared)
+            shallow                     — snapshots a cleanup made roots of their chain
 
 [INPUT]
-shadow_git_maintenance::ShadowGitMaintenance (POS: Maintenance mixin for first-use setup, pruning, repair, workspace validation.)
-infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
+- shadow_git_maintenance::ShadowGitMaintenance (POS: Maintenance mixin for first-use setup, pruning, project lookup and index cleanup.)
+- shadow_git_history::ShadowGitHistory (POS: Chain operations of the shadow git store: list, delete newest, cleanup.)
+- shadow_git_format::format_commit_message, is_commit_id, parse_changes, project_hash (POS: Pure text functions of the shadow git store: identifiers, commit message, diff output.)
+- workspace_admission::resolve_workspace, require_within_file_limit (POS: Admission rules of the file snapshot subsystem: the directories, the file size and the file count a snapshot is limited to, and why a workspace is refused.)
+- infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
 
 [OUTPUT]
-ShadowGitSnapshotStore: Shadow Git-backed file snapshot store with env-variable isolation.
+ShadowGitSnapshotStore: Shadow Git-backed file snapshot store with env-variable isolation. ``take_snapshot`` raises
+    ``WorkspaceRefusedError`` for a workspace the admission rules refuse, and stages the workspace with
+    ``git add --all --ignore-errors``, so a file git cannot read or a nested repository without a commit costs its own
+    entry, not the snapshot.
+GitCommandError: a git command that exited non-zero, with its exit code.
 
 [POS]
 Shadow Git file snapshot store using an isolated bare repo with env-variable
@@ -29,22 +37,20 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import os
-import re
 import time
 from pathlib import Path
-from typing import Any
 
 from myrm_agent_harness.infra.data_dir import resolve_data_dir
 from myrm_agent_harness.utils.logger_utils import get_agent_logger
 
+from . import workspace_admission
+from .shadow_git_format import format_commit_message, is_commit_id, parse_changes, project_hash
+from .shadow_git_history import ShadowGitHistory
 from .shadow_git_maintenance import ShadowGitMaintenance
 from .types import (
-    FileChange,
     FileDiff,
-    FileSnapshotInfo,
     RestoreResult,
     SnapshotId,
     SnapshotTrigger,
@@ -55,19 +61,17 @@ logger = get_agent_logger(__name__)
 _REFS_PREFIX = "refs/myrm"
 _INDEXES_DIR = "indexes"
 _PROJECTS_DIR = "projects"
-_MAX_SNAPSHOTS_PER_PROJECT = 50
 
-_COMMIT_ID_RE = re.compile(r"^[0-9a-f]{40}$")
-
-
-def _project_hash(working_dir: str) -> str:
-    """Deterministic per-project hash from absolute path."""
-    abs_path = str(Path(working_dir).expanduser().resolve())
-    return hashlib.sha256(abs_path.encode()).hexdigest()[:16]
+# ``git add --ignore-errors`` exits 1 when it left out an entry it could not read and 128 for every other failure.
+_STAGED_WITH_SKIPS = 1
 
 
-def _validate_commit_hash(value: str) -> bool:
-    return bool(_COMMIT_ID_RE.match(value))
+class GitCommandError(RuntimeError):
+    """A git command that exited non-zero; ``returncode`` is its exit code."""
+
+    def __init__(self, command: tuple[str, ...], returncode: int, stderr: str) -> None:
+        super().__init__(f"Command {' '.join(command)} failed (rc={returncode}): {stderr}")
+        self.returncode = returncode
 
 
 def _safe_path(base: Path, user_input: str) -> Path:
@@ -84,7 +88,7 @@ def _default_store_path() -> Path:
     return resolve_data_dir() / "file_snapshots"
 
 
-class ShadowGitSnapshotStore(ShadowGitMaintenance):
+class ShadowGitSnapshotStore(ShadowGitHistory, ShadowGitMaintenance):
     """Shadow Git-backed file snapshot store.
 
     Uses a single shared bare repo with per-project refs and indexes
@@ -99,6 +103,7 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
         self._indexes_dir = _INDEXES_DIR
         self._initialized = False
         self._init_lock = asyncio.Lock()
+        self._shallow_lock = asyncio.Lock()
 
     def _project_ref(self, proj_hash: str) -> str:
         return f"{_REFS_PREFIX}/{proj_hash}"
@@ -140,8 +145,8 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
             env=env,
         )
         stdout, stderr = await proc.communicate(input=stdin_data)
-        if proc.returncode != 0:
-            raise RuntimeError(f"Command {' '.join(args)} failed (rc={proc.returncode}): {stderr.decode().strip()}")
+        if returncode := proc.returncode:
+            raise GitCommandError(args, returncode, stderr.decode().strip())
         return stdout.decode().strip()
 
     def _touch_project(self, proj_hash: str, working_dir: str) -> None:
@@ -158,6 +163,21 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
             meta = {"workdir": working_dir, "created_at": now, "last_touch": now}
         meta_path.write_text(json.dumps(meta, indent=2))
 
+    async def _stage_workspace(self, env: dict[str, str], working_dir: str) -> None:
+        """Stage the workspace into the project's index, leaving out the entries git cannot read.
+
+        An unreadable file or a nested repository without a commit stops a plain ``git add --all`` with exit 128 and
+        stages nothing. With ``--ignore-errors`` git stages every entry it can and exits 1 for the ones it left out,
+        which is the only case that code stands for, so it reads as a snapshot without them; any other failure (a
+        locked index, a full disk) is raised.
+        """
+        try:
+            await self._run_cmd("git", "add", "--all", "--ignore-errors", env=env)
+        except GitCommandError as e:
+            if e.returncode != _STAGED_WITH_SKIPS:
+                raise
+            logger.info("Staged %s without the entries git could not read", working_dir)
+
     # ------------------------------------------------------------------
     # FileSnapshotProtocol implementation
     # ------------------------------------------------------------------
@@ -167,26 +187,23 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
         working_dir: str,
         trigger: SnapshotTrigger,
         description: str = "",
-        metadata: dict[str, Any] | None = None,
+        metadata: dict[str, object] | None = None,
     ) -> SnapshotId:
-        """Take a snapshot of the current workspace state."""
+        """Take a snapshot of the current workspace state.
+
+        Raises:
+            WorkspaceRefusedError: The workspace is missing, is the filesystem root or the home directory, or holds more
+                than ``MAX_FILE_COUNT`` files.
+        """
+        wp = workspace_admission.resolve_workspace(working_dir)
+        await asyncio.to_thread(workspace_admission.require_within_file_limit, wp)
         await self._ensure_initialized()
 
-        wp = Path(working_dir).resolve()
-        if not wp.exists() or not wp.is_dir():
-            raise ValueError(f"Workspace does not exist: {working_dir}")
-
-        if str(wp) in ("/", str(Path.home())):
-            raise ValueError(f"Refusing to snapshot root or home directory: {wp}")
-
-        if await self.is_oversized_workspace(str(wp)):
-            raise ValueError("Workspace exceeds file count limit")
-
-        proj_hash = _project_hash(str(wp))
+        proj_hash = project_hash(str(wp))
         env = self._git_env(str(wp), proj_hash)
         ref = self._project_ref(proj_hash)
 
-        await self._run_cmd("git", "add", "--all", env=env)
+        await self._stage_workspace(env, working_dir)
         await self.drop_unstorable_from_index(env, wp)
 
         parent: str | None = None
@@ -203,18 +220,7 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
                 pass  # diff-index returns non-zero when changes exist
 
         tree_hash = await self._run_cmd("git", "write-tree", env=env)
-
-        msg_lines = [
-            f"snapshot {trigger.value}: {description}",
-            "",
-            f"trigger={trigger.value}",
-            f"timestamp={time.time()}",
-            f"working_dir={wp}",
-        ]
-        if metadata:
-            msg_lines.append(f"metadata={json.dumps(metadata, separators=(',', ':'))}")
-        commit_msg = "\n".join(msg_lines)
-
+        commit_msg = format_commit_message(trigger, description, wp, time.time(), metadata)
         parent_args = ["-p", parent] if parent else []
 
         commit_hash = await self._run_cmd(
@@ -250,7 +256,7 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
         """Restore workspace to a snapshot state."""
         await self._ensure_initialized()
 
-        if not _validate_commit_hash(snapshot_id):
+        if not is_commit_id(snapshot_id):
             return RestoreResult(
                 success=False,
                 snapshot_id=snapshot_id,
@@ -322,7 +328,7 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
         """Compare a snapshot with current workspace state."""
         await self._ensure_initialized()
 
-        if not _validate_commit_hash(snapshot_id):
+        if not is_commit_id(snapshot_id):
             return FileDiff(snapshot_id=snapshot_id)
 
         proj_hash, working_dir = await self.find_project_for_commit(snapshot_id)
@@ -332,277 +338,15 @@ class ShadowGitSnapshotStore(ShadowGitMaintenance):
         env = self._git_env(working_dir, proj_hash)
 
         try:
-            await self._run_cmd("git", "add", "--all", env=env)
+            await self._stage_workspace(env, working_dir)
             current_tree = await self._run_cmd("git", "write-tree", env=env)
-            diff_output = await self._run_cmd(
-                "git",
-                "diff-tree",
-                "-r",
-                "--name-status",
-                snapshot_id,
-                current_tree,
-                env=env,
+            name_status = await self._run_cmd(
+                "git", "diff-tree", "-r", "--name-status", snapshot_id, current_tree, env=env
             )
-            numstat_output = await self._run_cmd(
-                "git",
-                "diff-tree",
-                "-r",
-                "--numstat",
-                snapshot_id,
-                current_tree,
-                env=env,
-            )
+            numstat = await self._run_cmd("git", "diff-tree", "-r", "--numstat", snapshot_id, current_tree, env=env)
         except RuntimeError as e:
             logger.warning("Diff failed: %s", e)
             return FileDiff(snapshot_id=snapshot_id)
 
-        line_stats: dict[str, tuple[int | None, int | None]] = {}
-        for line in numstat_output.splitlines():
-            if not line.strip():
-                continue
-            parts = line.split("\t")
-            if len(parts) != 3:
-                continue
-            added_str, deleted_str, filepath = parts
-            added = int(added_str) if added_str != "-" else None
-            deleted = int(deleted_str) if deleted_str != "-" else None
-            line_stats[filepath] = (added, deleted)
-
-        changes: list[FileChange] = []
-        wp = Path(working_dir)
-        for line in diff_output.splitlines():
-            if not line.strip():
-                continue
-            parts = line.split("\t", 1)
-            if len(parts) != 2:
-                continue
-            status, filepath = parts[0].strip(), parts[1].strip()
-            change_type = {"A": "added", "D": "deleted", "M": "modified"}.get(status, "modified")
-            new_size: int | None = None
-            if change_type != "deleted":
-                with contextlib.suppress(OSError):
-                    new_size = (wp / filepath).stat().st_size
-            lines_added, lines_deleted = line_stats.get(filepath, (None, None))
-            changes.append(
-                FileChange(
-                    path=filepath,
-                    change_type=change_type,
-                    new_size=new_size,
-                    lines_added=lines_added,
-                    lines_deleted=lines_deleted,
-                )
-            )
-
+        changes = parse_changes(name_status, numstat, Path(working_dir))
         return FileDiff(snapshot_id=snapshot_id, changes=changes, total_changes=len(changes))
-
-    async def list_snapshots(
-        self,
-        working_dir: str,
-        limit: int = 20,
-    ) -> list[FileSnapshotInfo]:
-        """List snapshots for a workspace, newest first."""
-        await self._ensure_initialized()
-
-        proj_hash = _project_hash(working_dir)
-        ref = self._project_ref(proj_hash)
-        env = self._git_env(working_dir, proj_hash)
-
-        try:
-            log_output = await self._run_cmd(
-                "git",
-                "log",
-                ref,
-                f"--max-count={limit}",
-                "--format=%H%n%ct%n%B%n---END---",
-                env=env,
-            )
-        except RuntimeError:
-            return []
-
-        snapshots: list[FileSnapshotInfo] = []
-
-        for entry in log_output.split("---END---"):
-            lines = entry.strip().splitlines()
-            if len(lines) < 3:
-                continue
-
-            commit_hash = lines[0].strip()
-            try:
-                created_at = float(lines[1].strip())
-            except ValueError:
-                created_at = 0.0
-
-            trigger = SnapshotTrigger.MANUAL
-            description = ""
-            file_count = 0
-            meta: dict[str, Any] = {}
-
-            for line in lines[2:]:
-                if line.startswith("trigger="):
-                    with contextlib.suppress(ValueError):
-                        trigger = SnapshotTrigger(line.split("=", 1)[1])
-                elif line.startswith("metadata="):
-                    with contextlib.suppress(json.JSONDecodeError, IndexError):
-                        meta = json.loads(line.split("=", 1)[1])
-                elif line.startswith("snapshot "):
-                    # The stored first line is "snapshot {trigger}: {description}".
-                    # Surface only the business description, never the internal format prefix.
-                    description = line.split(": ", 1)[1] if ": " in line else ""
-
-            with contextlib.suppress(RuntimeError):
-                tree_output = await self._run_cmd("git", "ls-tree", "-r", "--name-only", commit_hash, env=env)
-                file_count = len(tree_output.splitlines())
-
-            snapshots.append(
-                FileSnapshotInfo(
-                    snapshot_id=commit_hash,
-                    working_dir=working_dir,
-                    trigger=trigger,
-                    created_at=created_at,
-                    file_count=file_count,
-                    description=description,
-                    metadata=meta,
-                )
-            )
-
-        return snapshots
-
-    async def get_snapshot_info(self, snapshot_id: SnapshotId) -> FileSnapshotInfo | None:
-        """Get metadata for a specific snapshot by commit hash."""
-        await self._ensure_initialized()
-
-        if not _validate_commit_hash(snapshot_id):
-            return None
-
-        proj_hash, working_dir = await self.find_project_for_commit(snapshot_id)
-        if not proj_hash or not working_dir:
-            return None
-
-        env = self._git_env(working_dir, proj_hash)
-
-        try:
-            log_output = await self._run_cmd(
-                "git",
-                "log",
-                snapshot_id,
-                "--max-count=1",
-                "--format=%H%n%ct%n%B",
-                env=env,
-            )
-        except RuntimeError:
-            return None
-
-        lines = log_output.strip().splitlines()
-        if len(lines) < 3:
-            return None
-
-        commit_hash = lines[0].strip()
-        try:
-            created_at = float(lines[1].strip())
-        except ValueError:
-            created_at = 0.0
-
-        trigger = SnapshotTrigger.MANUAL
-        description = ""
-        meta: dict[str, Any] = {}
-
-        for line in lines[2:]:
-            if line.startswith("trigger="):
-                with contextlib.suppress(ValueError):
-                    trigger = SnapshotTrigger(line.split("=", 1)[1])
-            elif line.startswith("metadata="):
-                with contextlib.suppress(json.JSONDecodeError, IndexError):
-                    meta = json.loads(line.split("=", 1)[1])
-            elif line.startswith("snapshot "):
-                # The stored first line is "snapshot {trigger}: {description}".
-                # Surface only the business description, never the internal format prefix.
-                description = line.split(": ", 1)[1] if ": " in line else ""
-
-        return FileSnapshotInfo(
-            snapshot_id=commit_hash,
-            working_dir=working_dir,
-            trigger=trigger,
-            created_at=created_at,
-            file_count=0,
-            description=description,
-            metadata=meta,
-        )
-
-    async def delete_snapshot(self, snapshot_id: SnapshotId) -> bool:
-        """Delete the newest snapshot of its project.
-
-        Snapshots form a linear commit chain where intermediate nodes are
-        immutable; they are managed via cleanup(). Only the ref head (the
-        newest snapshot) can be removed so the chain stays valid.
-        """
-        await self._ensure_initialized()
-
-        if not _validate_commit_hash(snapshot_id):
-            return False
-
-        proj_hash, working_dir = await self.find_project_for_commit(snapshot_id)
-        if not proj_hash or not working_dir:
-            return False
-
-        env = self._git_env(working_dir, proj_hash)
-        ref = self._project_ref(proj_hash)
-
-        try:
-            head = (await self._run_cmd("git", "rev-parse", "--verify", ref, env=env)).strip()
-        except RuntimeError:
-            return False
-        if head != snapshot_id:
-            return False
-
-        try:
-            parent = (await self._run_cmd("git", "rev-parse", f"{snapshot_id}^", env=env)).strip()
-        except RuntimeError:
-            parent = None
-
-        # CAS: pass the current head as old value so a concurrent take_snapshot
-        # that moved the ref cannot be silently rolled back.
-        try:
-            if parent:
-                await self._run_cmd("git", "update-ref", ref, parent, snapshot_id, env=env)
-            else:
-                await self._run_cmd("git", "update-ref", "-d", ref, snapshot_id, env=env)
-        except RuntimeError:
-            return False
-        logger.info("Deleted snapshot %s for %s", snapshot_id[:12], working_dir)
-        return True
-
-    async def cleanup(
-        self,
-        working_dir: str,
-        max_snapshots: int = _MAX_SNAPSHOTS_PER_PROJECT,
-    ) -> int:
-        """Cleanup old snapshots for a project, keeping the most recent."""
-        await self._ensure_initialized()
-
-        snapshots = await self.list_snapshots(working_dir, limit=max_snapshots + 100)
-        if len(snapshots) <= max_snapshots:
-            return 0
-
-        proj_hash = _project_hash(working_dir)
-        env = self._git_env(working_dir, proj_hash)
-
-        # The Nth-newest snapshot becomes a graft root: the newest
-        # ``max_snapshots`` commits stay reachable, older ones are severed
-        # from the chain and become unreachable.
-        keep = snapshots[max_snapshots - 1]
-        try:
-            await self._run_cmd("git", "replace", "--graft", keep.snapshot_id, env=env)
-            deleted = len(snapshots) - max_snapshots
-            logger.info("Pruned %d old snapshots for %s", deleted, working_dir)
-            return deleted
-        except RuntimeError as e:
-            logger.warning("Cleanup failed for %s: %s", working_dir, e)
-            return 0
-
-    async def repair_if_corrupted(self) -> bool:
-        """Check for corruption and re-init if needed."""
-        needs_repair = await super().repair_if_corrupted()
-        if needs_repair:
-            self._initialized = False
-            await self._ensure_initialized()
-        return needs_repair

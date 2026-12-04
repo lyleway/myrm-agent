@@ -14,7 +14,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,14 +27,14 @@ from app.services.agent.execution_cache import ExecutionMode, finalize_agent_ses
 
 
 @pytest.fixture(autouse=True)
-async def _reset_execution_cache_singleton() -> None:
+async def _reset_execution_cache_singleton() -> AsyncGenerator[None]:
     await get_execution_cache().close_all()
     yield
     await get_execution_cache().close_all()
 
 
 @pytest.fixture(autouse=True)
-def _mock_security_store_sync() -> None:
+def _mock_security_store_sync() -> Iterator[None]:
     with patch(
         "app.ai_agents.extensions.security_policy_extension.sync_wrapper_security_from_store",
         new=AsyncMock(),
@@ -70,12 +70,12 @@ async def _run_once(*, desktop_session: object | None) -> list[bool]:
     hold_calls: list[bool] = []
 
     @asynccontextmanager
-    async def recording_hold(prevent_display_sleep: bool = False):
+    async def recording_hold(prevent_display_sleep: bool = False) -> AsyncIterator[None]:
         hold_calls.append(prevent_display_sleep)
         yield
 
     @asynccontextmanager
-    async def noop_async_context(*_args: object, **_kwargs: object):
+    async def noop_async_context(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
         yield
 
     with (
@@ -86,7 +86,7 @@ async def _run_once(*, desktop_session: object | None) -> list[bool]:
         patch("app.services.web_fetch.binding.open_web_fetch_escalation_context", noop_async_context),
     ):
         artifact_mock.return_value.process_artifacts_ready = MagicMock()
-        extra_context = {"execution_mode": ExecutionMode.EPHEMERAL}
+        extra_context: dict[str, object] = {"execution_mode": ExecutionMode.EPHEMERAL}
         async for _ in execute_stream_pipeline(wrapper, query="hello", chat_id="chat-keep-awake", extra_context=extra_context):
             pass
         await finalize_agent_session(wrapper, chat_id="chat-keep-awake", agent_id=None, extra_context=extra_context)

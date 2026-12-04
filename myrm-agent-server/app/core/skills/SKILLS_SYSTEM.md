@@ -26,7 +26,7 @@ app/core/skills/   业务适配层（本模块）
     ├── packaging/      打包 / 解包 / 校验
     ├── providers/      本地提供者
     ├── discovery/      发现 / 采纳 / 挂载 / 上游更新
-    ├── marketplace/    市场 / ClawHub 镜像 / 自定义源
+    ├── marketplace/    市场 / 推荐货架 / ClawHub 镜像 / 自定义源
     ├── gates/          集成凭证 / 权限 / 隔离 / 依赖 gate
     └── curator/        Curator 治理 / 技能合并（consolidation）
     ↓
@@ -61,6 +61,7 @@ discovery/    搜索外部源（空 query 返回 []，需用户显式搜索）
     → sources/     MCP 源、市场源（ClawHub / ModelScope / Aliyun 等）
     → installers/  安装流程编排
 marketplace/market_service  业务层：GitHub 源分析、自定义源、ClawHub 镜像懒加载、installed_skill_id 搜索 enrich
+marketplace/recommended     推荐货架：assets/recommended_skills.yaml 的清单作为市场源，每项固定到完整提交，装到的就是评审过的文件；GET /skills/discovery/recommended 列出（发现页搜索框为空时展示），预览与安装走与其他来源相同的流水线，不进任何智能体模板与默认启用集
 discovery/mount 安装/更新后 catalog enable 入口（prebuilt/local）
 discovery/adopt   显式 agent.skill_ids 非空时，Discover install 自动 append 新技能（采纳契约）
 marketplace/clawhub_registry UserSkillConfig.clawhub_registry_url → CLAWHUB_URL（运行时 SSOT）；bootstrap 迁移 OpenClaw legacy env；CN 预设 skill.xfyun.cn；legacy skillhub.cn 自动迁移；strict probe 验 ClawHub dict JSON

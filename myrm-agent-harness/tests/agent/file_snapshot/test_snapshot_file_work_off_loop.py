@@ -61,7 +61,7 @@ class TestShadowGitScans:
         threads: set[int] = set()
         monkeypatch.setattr(os, "walk", _recording(threads, os.walk))
 
-        assert await store.is_oversized_workspace(str(workspace)) is False
+        await store.take_snapshot(str(workspace), SnapshotTrigger.MANUAL)
 
         _assert_off_the_loop_thread(threads)
 

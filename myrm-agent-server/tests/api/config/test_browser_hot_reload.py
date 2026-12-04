@@ -19,7 +19,7 @@ from app.config.browser import ensure_browser_pool
 from tests.support.browser_pool_build import PoolBuild, as_double, install_pool_build
 
 _CLOUD = {"enabled": True, "provider": "custom", "credential": "key", "custom_ws_url": "wss://saved.example/cdp"}
-_CLOUD_OFF = {"enabled": False}
+_CLOUD_OFF: dict[str, object] = {"enabled": False}
 _PROXIES = ["http://saved-one.example:8080", "http://saved-two.example:8080"]
 _BOUND_S = 5.0
 

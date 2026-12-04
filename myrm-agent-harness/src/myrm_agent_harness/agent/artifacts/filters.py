@@ -8,7 +8,8 @@ This module provides rules to filter out:
 - (none)
 
 [OUTPUT]
-- should_ignore_artifact: Check if file should be ignored (not collected as artifact).
+- should_ignore_artifact: Check if file should be ignored (not collected as artifact): a pattern names a whole file, or a suffix
+  when it starts with ``*``.
 - should_filter_skill_resource: Check if file is a skill resource (should be filtered).
 
 [POS]
@@ -34,7 +35,8 @@ IGNORED_ARTIFACT_PATTERNS: list[str] = [
 def should_ignore_artifact(filename: str) -> bool:
     """Check if file should be ignored (not collected as artifact).
 
-    Checks against system/temporary file patterns.
+    Checks against system/temporary file patterns. A pattern names a whole file, or a file suffix when it starts with
+    ``*``; a file that only contains a pattern (``autorun.py``, ``video_metadata.json``) is the user's output and is kept.
 
     Args:
         filename: Filename only (no path)

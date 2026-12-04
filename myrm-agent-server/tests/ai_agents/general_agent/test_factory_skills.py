@@ -8,7 +8,7 @@
   backend lists) and that a failure costs the instances, never the agent.
 
 [POS]
-Pins the state resolution the builder used to run inline: which manager survives which failure.
+Pins the state resolution of ``resolve_skill_state``: which manager survives which failure.
 """
 
 from __future__ import annotations

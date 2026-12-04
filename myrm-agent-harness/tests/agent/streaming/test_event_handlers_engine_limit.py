@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from langchain.agents.middleware import ToolCallLimitMiddleware
+from langchain.agents.middleware.tool_call_limit import ToolCallLimitState
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from myrm_agent_harness.agent.streaming.event_handlers import _handle_tool_result
@@ -22,7 +23,7 @@ def _blocked_call_result(limited_tool: str | None) -> ToolMessage:
     """The result the middleware gives the second call of a run that may make one."""
     middleware = ToolCallLimitMiddleware(tool_name=limited_tool, run_limit=1, exit_behavior="continue")
     calls = [{"name": _TOOL, "args": {}, "id": f"call_{number}"} for number in (1, 2)]
-    state = {
+    state: ToolCallLimitState[object] = {
         "messages": [HumanMessage(content="go"), AIMessage(content="", tool_calls=calls)],
         "run_tool_call_count": {},
         "thread_tool_call_count": {},

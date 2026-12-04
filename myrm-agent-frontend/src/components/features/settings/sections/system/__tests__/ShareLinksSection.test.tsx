@@ -20,7 +20,7 @@ vi.mock('sonner', () => ({
 
 vi.mock('@/lib/api', () => ({
   getApiUrl: (path: string) => path,
-  BACKEND_BASE_URL: { toString: () => '' },
+  getBackendOrigin: () => window.location.origin,
 }));
 
 import ShareLinksSection from '../ShareLinksSection';

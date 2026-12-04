@@ -189,6 +189,7 @@ async def test_bash_tool_failure_emits_stderr_evicted_ref():
     assert str(exc_info.value) == "ValueError: bad row 150"
     mock_emit.assert_awaited_once()
     call = mock_emit.await_args
+    assert call is not None
     assert call.args[0] == "output_fail123.txt"
     kwargs = call.kwargs
     assert kwargs["stream"] == "stderr"
@@ -304,6 +305,7 @@ async def test_bash_tool_success_emits_stderr_evicted_ref() -> None:
 
     mock_emit.assert_awaited_once()
     call = mock_emit.await_args
+    assert call is not None
     assert call.args[0] == "stderr_out_1.txt"
     assert call.kwargs["stream"] == "stderr"
     assert call.kwargs["stored_chars"] == 2048

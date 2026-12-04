@@ -1,8 +1,8 @@
-"""``is_special_file`` and the canonical step 5 of ``is_blocked_device_path`` (PTC repair roadmap G9a and R12).
+"""``is_special_file`` and the canonical step 5 of ``is_blocked_device_path``.
 
-``is_special_file`` is the stat check that ``is_blocked_device_path`` always made, now a predicate of its own so the
-MCP path floor can ask it of both readings of a path; the predicate keeps its answers. Step 5 compares the canonical path
-with the special filesystem roots as text instead of resolving both sides again.
+``is_special_file`` is the stat check of ``is_blocked_device_path`` as a predicate of its own, so the MCP path floor
+can ask it of both readings of a path, and ``is_blocked_device_path`` answers as the predicate does. Step 5 compares the
+canonical path with the special filesystem roots as text instead of resolving both sides again.
 """
 
 from __future__ import annotations
@@ -98,8 +98,8 @@ class TestIsSpecialFile:
 
 
 @POSIX_ONLY
-class TestBlockedDevicePathKeepsItsAnswers:
-    """The predicate used to run the stat inline; moving it out changes no answer."""
+class TestBlockedDevicePathAnswers:
+    """``is_blocked_device_path`` blocks what the predicate calls special and the special roots, nothing else."""
 
     def test_a_fifo_and_a_socket_are_blocked_and_a_link_to_one_is_not(self, specials: dict[str, Path]) -> None:
         assert is_blocked_device_path(str(specials["pipe"]))
@@ -137,7 +137,10 @@ class TestBlockedDevicePathKeepsItsAnswers:
 
 @POSIX_ONLY
 class TestStep5ComparesCanonicalText:
-    """Step 5 replaces ``is_within_boundary(real, root)`` by a text comparison with the root's ``realpath``."""
+    """Step 5 compares the canonical path with the root's ``realpath`` as text.
+
+    It answers as ``is_within_boundary(real, root)`` does for every text of the corpus below.
+    """
 
     @staticmethod
     def _corpus(arena: Path) -> Iterator[str]:
@@ -166,7 +169,7 @@ class TestStep5ComparesCanonicalText:
             *("/tmp/" + "/".join(["a"] * depth) + "/x.txt" for depth in (10, 100, 400, 1000)),
         )
 
-    def test_the_text_comparison_answers_as_the_resolving_one_did(self, arena: Path) -> None:
+    def test_the_text_comparison_answers_as_resolving_both_sides_does(self, arena: Path) -> None:
         for text in self._corpus(arena):
             real = os.path.realpath(text)
             expected = any(is_within_boundary(real, root) for root in _ROOTS)

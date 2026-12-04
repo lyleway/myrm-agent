@@ -33,7 +33,8 @@ def _task_left_pending_on_a_closed_loop() -> asyncio.Task[None]:
     task = loop.create_task(asyncio.sleep(3600))
     loop.run_until_complete(asyncio.sleep(0))
     loop.close()
-    task._log_destroy_pending = False  # no loop will ever resume it, so its destruction is not an event
+    # No loop will ever resume it, so its destruction is not an event; typeshed does not declare the private flag.
+    task._log_destroy_pending = False  # type: ignore[attr-defined]
     return task
 
 

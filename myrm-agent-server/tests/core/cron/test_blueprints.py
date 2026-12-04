@@ -32,23 +32,16 @@ class TestBlueprintRegistry:
         orders = [bp.sort_order for bp in BUILTIN_BLUEPRINTS]
         assert len(orders) == len(set(orders)), f"Duplicate sort_orders: {orders}"
 
-    def test_all_blueprints_have_titles_in_every_ui_locale(self) -> None:
+    def test_every_blueprint_text_is_written_in_exactly_the_ui_locales(self) -> None:
+        """A missing language falls back to another text without any error, and a stray one is never read."""
         for bp in BUILTIN_BLUEPRINTS:
-            for locale in _UI_LOCALES:
-                assert locale in bp.title, f"{bp.id} missing {locale} title"
-                assert bp.title[locale].strip(), f"{bp.id} empty {locale} title"
-
-    def test_all_blueprints_have_descriptions_in_every_ui_locale(self) -> None:
-        for bp in BUILTIN_BLUEPRINTS:
-            for locale in _UI_LOCALES:
-                assert locale in bp.description, f"{bp.id} missing {locale} description"
-                assert bp.description[locale].strip(), f"{bp.id} empty {locale} description"
-
-    def test_all_blueprints_have_prompts_in_every_ui_locale(self) -> None:
-        for bp in BUILTIN_BLUEPRINTS:
-            for locale in _UI_LOCALES:
-                assert locale in bp.prompt_template, f"{bp.id} missing {locale} prompt"
-                assert bp.prompt_template[locale].strip(), f"{bp.id} empty {locale} prompt"
+            texts = {"title": bp.title, "description": bp.description, "prompt": bp.prompt_template}
+            pre_condition = bp.job_defaults.pre_condition_script_template
+            if pre_condition is not None:
+                texts["pre-condition script"] = pre_condition
+            for kind, by_locale in texts.items():
+                assert set(by_locale) == set(_UI_LOCALES), f"{bp.id} {kind} is written in {sorted(by_locale)}"
+                assert all(text.strip() for text in by_locale.values()), f"{bp.id} {kind} has an empty text"
 
     def test_default_capabilities_are_tokens_a_tool_call_resolves_to(self) -> None:
         """A capability is the permission type of a tool call; a token no call resolves to is never granted."""

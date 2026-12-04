@@ -11,12 +11,18 @@ from pathlib import Path
 from tests.support.tool_order_probe import (
     BASH_STEP_KEY,
     BATCH_SHELL_TAG,
+    DELEGATE_STEP_KEY,
+    DELEGATION_REFUSAL_PHRASES,
+    DELEGATION_TAKEN,
     STEP_LOG_NAME,
     WRITE_STEP_KEY,
     Step,
     bash_tags_in,
     batch_prompt,
-    peak_concurrent_model_calls,
+    delegation_calls_in,
+    delegation_receipts_in,
+    delegation_refusals_in,
+    delegations_blocked_without_a_worker,
     ran_in_one_message,
     read_steps,
     started_tags,
@@ -106,55 +112,6 @@ def test_a_missing_ledger_has_no_rounds(tmp_path: Path) -> None:
     assert tool_round_ends_ns(tmp_path / "usage_ledger.jsonl") == []
 
 
-def _timed_row(ended_s: int, latency_s: float | None, finish_reason: str = "stop") -> str:
-    row: dict[str, object] = {"ts": datetime.fromtimestamp(ended_s, tz=UTC).isoformat(), "finish_reason": finish_reason}
-    if latency_s is not None:
-        row["latency_ms"] = latency_s * 1000
-    return json.dumps(row)
-
-
-def _peak(tmp_path: Path, *rows: str, count_tool_rounds: bool = True) -> int:
-    ledger = tmp_path / "usage_ledger.jsonl"
-    ledger.write_text("\n".join(rows), encoding="utf-8")
-    return peak_concurrent_model_calls(ledger, count_tool_rounds=count_tool_rounds)
-
-
-def test_calls_that_ran_over_each_other_count_as_in_flight_together(tmp_path: Path) -> None:
-    # Three calls of ten seconds each, all ending at the same second, were all running during the seconds before it.
-    assert _peak(tmp_path, *(_timed_row(110, 10) for _ in range(3))) == 3
-
-
-def test_a_call_that_began_as_another_ended_does_not_overlap_it(tmp_path: Path) -> None:
-    assert _peak(tmp_path, _timed_row(110, 10), _timed_row(120, 10)) == 1
-
-
-def test_calls_that_queued_behind_a_cap_never_exceed_it(tmp_path: Path) -> None:
-    # Two slots, four calls of ten seconds: the second pair starts when the first pair ends.
-    assert _peak(tmp_path, _timed_row(110, 10), _timed_row(110, 10), _timed_row(120, 10), _timed_row(120, 10)) == 2
-
-
-def test_the_agents_own_call_that_asked_for_tools_is_left_out_to_count_only_the_workers(tmp_path: Path) -> None:
-    # The agent's call is still streaming its last calls while five workers already run: six in flight, five of them workers.
-    rows = (_timed_row(110, 10, "tool_calls"), *(_timed_row(115, 8) for _ in range(5)))
-
-    assert _peak(tmp_path, *rows) == 6
-    assert _peak(tmp_path, *rows, count_tool_rounds=False) == 5
-
-
-def test_a_call_that_asked_for_tools_with_either_wire_value_is_left_out(tmp_path: Path) -> None:
-    rows = (_timed_row(110, 10, "tool_calls"), _timed_row(110, 10, "tool_use"), _timed_row(110, 10))
-
-    assert _peak(tmp_path, *rows, count_tool_rounds=False) == 1
-
-
-def test_a_row_without_a_duration_and_a_half_written_row_are_not_calls_in_flight(tmp_path: Path) -> None:
-    assert _peak(tmp_path, _timed_row(110, None), _timed_row(110, 0), _timed_row(110, 10), '{"ts": "2026-11-13T07:2') == 1
-
-
-def test_a_missing_ledger_has_no_calls_in_flight(tmp_path: Path) -> None:
-    assert peak_concurrent_model_calls(tmp_path / "usage_ledger.jsonl") == 0
-
-
 def test_steps_started_after_one_model_message_came_from_it() -> None:
     steps = [_step("ALPHA", 10, 11), _step("BRAVO", 13, 14), _step("CHARLIE", 18, 19)]
 
@@ -222,6 +179,8 @@ def test_step_keys_name_every_stored_step_in_listed_order() -> None:
 def test_the_batch_prompt_asks_for_the_shell_step_first_and_a_write_of_each_waiting_file_behind_it() -> None:
     lines = batch_prompt(Path("/w/step.py"), Path("/w")).splitlines()
 
+    assert lines[0].startswith("Make these three calls in your next response, all three in that one response;")
+    assert "The first one is only a timer: it waits and prints nothing." in lines[0]
     assert lines[1:] == [
         f"1. {BASH_STEP_KEY}: python3 /w/step.py {BATCH_SHELL_TAG}",
         f"2. {WRITE_STEP_KEY}: path /w/waiting_one.txt, content waiting_one.txt",
@@ -244,3 +203,100 @@ def test_a_chat_that_stored_no_stop_reason_has_none() -> None:
     assert stored_stop_reason([]) is None
     assert stored_stop_reason([{"role": "user", "content": "go"}]) is None
     assert stored_stop_reason([{"role": "assistant", "metadata": {"stopReason": {"detail": "not a mapping"}}}]) is None
+
+
+def test_the_refusal_phrases_a_text_contains_are_listed_in_the_order_they_are_defined() -> None:
+    text = "receipt: timed out after 30s; before that: Active child limit exceeded"
+
+    assert delegation_refusals_in(text) == ["Active child limit exceeded", "timed out after"]
+
+
+def test_a_text_without_any_refusal_phrase_has_none() -> None:
+    assert delegation_refusals_in("CHORE-A-ab12cd and nothing else") == []
+
+
+def test_every_refusal_phrase_is_found_in_a_text_that_holds_it() -> None:
+    assert delegation_refusals_in(" | ".join(DELEGATION_REFUSAL_PHRASES)) == list(DELEGATION_REFUSAL_PHRASES)
+
+
+def test_each_stored_delegation_is_listed_in_call_order_with_what_it_came_back_with() -> None:
+    delegation = f"{DELEGATE_STEP_KEY}_tool"
+    messages: list[object] = [
+        {"role": "user", "content": "delegate"},
+        {
+            "role": "assistant",
+            "progressSteps": [
+                {"step_key": delegation, "items": [{"result": "CHORE-A done"}]},
+                {"step_key": f"{BASH_STEP_KEY}_tool", "items": [{"result": "Active child limit exceeded"}]},
+                {"step_key": delegation, "items": [{"result": "Active child limit exceeded"}]},
+            ],
+        },
+        {
+            "role": "assistant",
+            "metadata": {
+                "progressSteps": [
+                    {"step_key": delegation, "items": [{"result": "Safety interception: meaningless repeated delegation"}]}
+                ]
+            },
+        },
+    ]
+
+    assert delegation_receipts_in(messages) == [
+        "ok",
+        "Active child limit exceeded",
+        "Safety interception + meaningless repeated delegation",
+    ]
+
+
+def test_each_stored_delegation_carries_the_chore_its_objective_names_beside_its_receipt() -> None:
+    delegation = f"{DELEGATE_STEP_KEY}_tool"
+    messages: list[object] = [
+        {
+            "role": "assistant",
+            "progressSteps": [
+                {"step_key": delegation, "items": [{"args": {"objective": "Run python3 /w/step.py B"}, "result": "accepted"}]},
+                {
+                    "step_key": delegation,
+                    "items": [{"args": {"objective": "Run python3 /w/step.py K"}, "result": "Active child limit exceeded"}],
+                },
+                {
+                    "step_key": delegation,
+                    "items": [{"args": {"objective": "Run python3 /w/step.py B"}, "result": "Safety interception"}],
+                },
+                {"step_key": delegation, "items": [{"args": {"objective": "say hello"}, "result": "accepted"}]},
+                {"step_key": f"{BASH_STEP_KEY}_tool", "items": [{"args": {"command": "python3 /w/step.py Z"}}]},
+            ],
+        }
+    ]
+
+    assert delegation_calls_in(messages) == [
+        ("B", DELEGATION_TAKEN),
+        ("K", "Active child limit exceeded"),
+        ("B", "Safety interception"),
+        ("", DELEGATION_TAKEN),
+    ]
+    assert delegation_receipts_in(messages) == [receipt for _, receipt in delegation_calls_in(messages)]
+
+
+def test_a_chore_sent_again_after_a_worker_took_it_is_rightly_blocked_but_one_only_turned_away_is_not() -> None:
+    limit = "Active child limit exceeded"
+    repeat = "Safety interception + meaningless repeated delegation"
+    calls = [
+        ("A", DELEGATION_TAKEN),
+        ("K", limit),
+        ("A", repeat),
+        ("K", repeat),
+        ("L", "timed out after"),
+    ]
+
+    assert delegations_blocked_without_a_worker(calls, turned_away=limit) == [f"K: {repeat}", "L: timed out after"]
+
+
+def test_no_delegation_is_blocked_when_each_is_taken_or_turned_away() -> None:
+    calls = [("A", DELEGATION_TAKEN), ("B", "Active child limit exceeded"), ("B", DELEGATION_TAKEN)]
+
+    assert delegations_blocked_without_a_worker(calls, turned_away="Active child limit exceeded") == []
+
+
+def test_a_chat_without_delegations_has_no_receipts() -> None:
+    assert delegation_receipts_in([{"role": "assistant", "progressSteps": [{"step_key": f"{BASH_STEP_KEY}_tool"}]}]) == []

@@ -28,6 +28,7 @@ from .sealed_io import (
 )
 from .shadow_git_store import ShadowGitSnapshotStore
 from .types import FileDiff, FileSnapshotInfo, RestoreResult, SnapshotId, SnapshotTrigger
+from .workspace_admission import RefusalReason, WorkspaceRefusedError
 
 __all__ = [
     "CURRENT_ENVELOPE_VERSION",
@@ -36,11 +37,13 @@ __all__ = [
     "FileSnapshotInfo",
     "FileSnapshotProtocol",
     "LocalFileSnapshotStore",
+    "RefusalReason",
     "RestoreResult",
     "SealedEnvelope",
     "ShadowGitSnapshotStore",
     "SnapshotId",
     "SnapshotTrigger",
+    "WorkspaceRefusedError",
     "atomic_sealed_write",
     "compute_payload_checksum",
     "create_file_snapshot_store",

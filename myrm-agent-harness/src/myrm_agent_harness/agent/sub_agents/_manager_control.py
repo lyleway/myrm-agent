@@ -9,7 +9,7 @@
 
 [OUTPUT]
 - SubagentControlMixin: Mixin providing cancel_child, cancel_all, steer_child,
-  list_children, wait_children, drain_notifications, run_alternatives, run_chain,
+  list_children, has_running_children, wait_children, drain_notifications, run_alternatives, run_chain,
   run_council, run_with_verification
 
 [POS]
@@ -99,6 +99,14 @@ class SubagentControlMixin:
             )
 
         return children
+
+    def has_running_children(self) -> bool:
+        """Whether any child still executes: detached and verifier children count, so does one winding down after a cancel.
+
+        A host that is about to close what this agent runs on (its executor and its shell) asks first, because a child's
+        running step ends with it.
+        """
+        return any(not task.done() for task in self._children.values())
 
     def patch_child_running_token_usage(self, task_id: str, token_usage: dict[str, object]) -> None:
         """Update running-child observability with cumulative token usage (REST + list)."""

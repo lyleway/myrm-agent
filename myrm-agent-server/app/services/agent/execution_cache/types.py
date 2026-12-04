@@ -5,11 +5,11 @@
 - myrm_agent_harness.toolkits.browser::BrowserSession (POS: 随单元复用的浏览器会话，类型与 GeneralAgent 持有的一致)
 
 [OUTPUT]
-- ExecutionMode, BuiltExecutionUnit (teardown 依次关闭浏览器、桌面、执行器与 agent)
+- ExecutionMode, BuiltExecutionUnit (teardown 依次关闭浏览器、桌面、执行器与 agent；has_running_children 回答单元的 agent 是否还有在跑的子智能体)
 
 [POS]
 execution_cache 类型层。定义 pooled/ephemeral 模式与可复用构建单元。单元复用 agent 的执行器，run 结束只关闭它自己创建的执行器，
-所以池化 chat 的执行器（及其中的 shell）只在单元 teardown 时关闭。
+所以池化 chat 的执行器（及其中的 shell）只在单元 teardown 时关闭；子智能体的每一步都跑在这个执行器的 shell 里，拆单元就是结束它们正在跑的步骤。
 """
 
 from __future__ import annotations
@@ -41,6 +41,10 @@ class BuiltExecutionUnit:
     skill_agent: SkillAgent
     browser_session: BrowserSession | None = None
     desktop_session: object | None = None
+
+    def has_running_children(self) -> bool:
+        """Whether a subagent the unit's agent started still runs: its steps run in the executor and shell the unit owns."""
+        return self.skill_agent.has_running_children()
 
     async def teardown(self) -> None:
         """Fully close resources when evicting or deleting a chat scope.

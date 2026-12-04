@@ -1,4 +1,4 @@
-"""The scope the IPC server of an inline script starts with (PTC repair roadmap T1b).
+"""The scope the IPC server of an inline script starts with.
 
 [INPUT]
 - myrm_agent_harness.agent.meta_tools.bash._executor.executor::BashExecutor (POS: builds the scope of the IPC server an execution starts)

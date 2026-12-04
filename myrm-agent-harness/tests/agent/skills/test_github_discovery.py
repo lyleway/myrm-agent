@@ -133,7 +133,7 @@ def test_parse_github_url_blob():
     assert ref.owner == "owner"
     assert ref.repo == "repo"
     assert ref.ref == "main"
-    assert ref.subdirectory == "subdir/SKILL.md"
+    assert ref.subdirectory == "subdir"
 
 
 def test_parse_github_url_root():

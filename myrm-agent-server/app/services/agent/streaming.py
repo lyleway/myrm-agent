@@ -5,6 +5,8 @@ Bridges Agent/Orchestrator → AgentGateway → SSE output.
 [INPUT]
 - ai_agents::AgentFactory, GeneralAgentParams
 - services.agent.gateway::get_agent_gateway
+- services.agent.approval_payload::extract_approval_registry_payload, event_awaits_answer (POS: 中断载荷的审批记录规范化，以及事件是否让回合停在等用户的回答上)
+- services.agent.execution_cache::finalize_agent_session (POS: 请求收尾：兜底交还池化单元，释放外部 agent 池并解除引用，临时模式关闭 agent)
 - services.agent.streaming_support.takeover_live_assist::inject_takeover_live_assist_url (POS: browser takeover 事件的签名 live-assist 链接注入)
 - app.services.approvals.registry::ApprovalRegistry (POS: 统一的拦截审批注册与唤醒中枢)
 

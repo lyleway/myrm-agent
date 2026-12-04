@@ -178,8 +178,8 @@ def count_tool_calls(messages: Sequence[BaseMessage]) -> int:
     """Count total tool calls across all messages."""
     count = 0
     for msg in messages:
-        if msg.type == "ai" and getattr(msg, "tool_calls", None):
-            count += len(msg.tool_calls)
+        if msg.type == "ai":
+            count += len(getattr(msg, "tool_calls", None) or ())
     return count
 
 

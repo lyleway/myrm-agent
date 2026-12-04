@@ -8,7 +8,7 @@
 - utils.runtime.progress_sink::get_tool_progress_sink (POS: Progress event push mechanism. Tools implicitly obtain a sink via ContextVar to push intermediate progress events to the Agent SSE stream.)
 
 [OUTPUT]
-- BaseAgentChildrenMixin: BaseAgent's child-agent surface — spawn, list, cancel, steer and wait on children, and the async-wakeup notification for a result nobody has received.
+- BaseAgentChildrenMixin: BaseAgent's child-agent surface — spawn, list, cancel, steer and wait on children, ask whether any still runs, and the async-wakeup notification for a result nobody has received.
 
 [POS]
 Mixin: the child-agent management methods of BaseAgent; all of them delegate to the agent's SubagentManager except trigger_async_wakeup, which notifies the global wakeup handler and the active progress sink.
@@ -74,6 +74,9 @@ class BaseAgentChildrenMixin:
 
     def list_children(self) -> list[dict[str, object]]:
         return self._subagent_manager.list_children()
+
+    def has_running_children(self) -> bool:
+        return self._subagent_manager.has_running_children()
 
     def cancel_child(self, task_id: str) -> bool:
         return self._subagent_manager.cancel_child(task_id)

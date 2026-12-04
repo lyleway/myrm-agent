@@ -37,6 +37,7 @@ from fastapi.testclient import TestClient
 from myrm_agent_harness.agent.streaming.stream_compactor import StreamCompactor
 
 from tests.api.agent.utils import check_e2e_errors, get_lite_model_selection
+from tests.support.live_attempt_budget import another_attempt_fits
 from tests.support.marked_command_lines import processes_with_marker
 from tests.support.real_model_workspace_turns import (
     create_yolo_agent,
@@ -65,15 +66,15 @@ _HOLD_SECONDS = 3.0
 _STOP_DEADLINE_SECONDS = 20.0
 _SETTLE_SECONDS = 6.0
 _CONTROL_TURN_SECONDS = 150.0
-_MAX_ATTEMPTS = 3
-# The longest an attempt can take: the shell step never starts, then the Stop, the hold, the wait for the stream to end, the settle and the read-back.
-_ATTEMPT_SECONDS = _SHELL_STEP_WAIT_SECONDS + _HOLD_SECONDS + _STOP_DEADLINE_SECONDS + _SETTLE_SECONDS + 15
+_MAX_ATTEMPTS = 20
+# Another attempt only starts when it is expected to end inside this, short of the test's own timeout.
+_TEST_BUDGET_SECONDS = 540.0
 
 pytestmark = [
     pytest.mark.usefixtures("stuck_turn_report"),
     pytest.mark.e2e,
     pytest.mark.skipif(not os.environ.get("LITE_API_KEY"), reason="E2E test requires LITE_API_KEY"),
-    pytest.mark.timeout(int(_MAX_ATTEMPTS * _ATTEMPT_SECONDS), method="thread"),
+    pytest.mark.timeout(600, method="thread"),
 ]
 
 
@@ -186,7 +187,10 @@ def _stop_one_turn(client: TestClient, agent_id: str, event_path_hold: threading
         assert not batch.worker.is_alive(), (
             f"the turn was still streaming {_STOP_DEADLINE_SECONDS}s after the event path was let go"
         )
-        time.sleep(_SETTLE_SECONDS)
+        if batch.announced_writes():
+            # Only a batch that had a write waiting can show one landing after Stop: give it the time. A batch without one is not a
+            # finding and the next attempt should not wait for it.
+            time.sleep(_SETTLE_SECONDS)
         if batch.failures:
             raise batch.failures[0]
         messages = client.get(f"/api/v1/chats/{batch.chat_id}/messages").json()["data"]["messages"]
@@ -209,24 +213,31 @@ def _stop_one_turn(client: TestClient, agent_id: str, event_path_hold: threading
 def test_a_stop_during_a_batch_lets_none_of_the_waiting_file_writes_change_a_file(
     client: TestClient, event_path_hold: threading.Event, hold_seconds: float
 ) -> None:
+    test_started = time.monotonic()
     agent_id = _create_agent(client)
     inconclusive: list[StoppedTurn] = []
+    conclusive: StoppedTurn | None = None
     for _ in range(_MAX_ATTEMPTS):
+        attempt_started = time.monotonic()
         turn = _stop_one_turn(client, agent_id, event_path_hold, hold_seconds)
         check_e2e_errors(turn.events)
         if turn.conclusive:
+            conclusive = turn
             break
         inconclusive.append(turn)
-    else:
-        pytest.fail(
-            "no attempt had the shell step running with a file write waiting behind it when Stop was pressed: "
-            f"{[(t.shell_started, t.announced_writes, t.written_at_stop) for t in inconclusive]}"
-        )
+        if not another_attempt_fits(
+            time.monotonic() - test_started, time.monotonic() - attempt_started, budget_seconds=_TEST_BUDGET_SECONDS
+        ):
+            break
 
-    assert turn.written_during_hold == [], f"files written while the event path was held: {turn.written_during_hold}"
-    assert turn.written_after == [], f"files written after Stop: {turn.written_after}"
-    assert turn.alive == [], f"processes of the turn still alive after it ended: {turn.alive}"
-    assert turn.stop_reason == "user_cancelled", f"stored stop reason: {turn.stop_reason}"
+    assert conclusive is not None, (
+        "no attempt had the shell step running with a file write waiting behind it when Stop was pressed: "
+        f"{[(t.shell_started, t.announced_writes, t.written_at_stop) for t in inconclusive]}"
+    )
+    assert conclusive.written_during_hold == [], f"files written while the event path was held: {conclusive.written_during_hold}"
+    assert conclusive.written_after == [], f"files written after Stop: {conclusive.written_after}"
+    assert conclusive.alive == [], f"processes of the turn still alive after it ended: {conclusive.alive}"
+    assert conclusive.stop_reason == "user_cancelled", f"stored stop reason: {conclusive.stop_reason}"
 
 
 def test_control_a_batch_nobody_stops_writes_every_waiting_file(client: TestClient) -> None:

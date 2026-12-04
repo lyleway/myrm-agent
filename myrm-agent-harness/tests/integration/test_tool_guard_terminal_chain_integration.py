@@ -37,10 +37,12 @@ Verifies the full real path (no mocks on the guard chain itself):
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from langchain.agents.middleware import ToolCallRequest
 from langchain_core.messages import ToolMessage
 
 from myrm_agent_harness.agent.middlewares.terminal_errors import (
@@ -64,7 +66,7 @@ pytestmark = [pytest.mark.integration]
 
 
 @pytest.fixture
-def terminal_errors_path(tmp_path: Path) -> Path:
+def terminal_errors_path(tmp_path: Path) -> Iterator[Path]:
     """Point the real registry storage at a throw-away path and isolate state."""
     from myrm_agent_harness.agent.middlewares._session_context import (
         _terminal_errors_var,
@@ -315,12 +317,11 @@ def test_god_mode_file_injection_survives_reset_and_blocks(
 # ---------------------------------------------------------------------------
 
 
-def _make_request(tool_name: str, call_id: str):
+ToolHandler = Callable[[ToolCallRequest], Awaitable[ToolMessage]]
+
+
+def _make_request(tool_name: str, call_id: str) -> ToolCallRequest:
     """Build a a minimal ToolCallRequest for the real middleware entry."""
-    from unittest.mock import MagicMock
-
-    from langchain.agents.middleware import ToolCallRequest
-
     return ToolCallRequest(
         tool_call={"name": tool_name, "id": call_id, "args": {}},
         tool=MagicMock(),
@@ -329,24 +330,29 @@ def _make_request(tool_name: str, call_id: str):
     )
 
 
+async def _intercept(tool_name: str, call_id: str, handler: ToolHandler) -> ToolMessage:
+    """One tool call through the real interceptor entry; the result is the tool's message, never a ``Command``."""
+    from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
+        _tool_interceptor_middleware_inner,
+    )
+
+    result = await _tool_interceptor_middleware_inner(_make_request(tool_name, call_id), handler)
+    assert isinstance(result, ToolMessage)
+    return result
+
+
 @pytest.mark.asyncio
 async def test_full_middleware_chain_blocks_same_family_after_real_failure(
     terminal_errors_path: Path,
 ) -> None:
     """Real middleware: a search failure registers a terminal tag, and the next
     same-family call in the same turn is blocked by the real circuit breaker."""
-    from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
-        _tool_interceptor_middleware_inner,
-    )
 
-    async def failing_handler(_req) -> ToolMessage:
+    async def failing_handler(_req: ToolCallRequest) -> ToolMessage:
         raise SearchConfigError("search requires API key configuration", config_key="api_key")
 
     # First call: the search tool fails with a terminal error.
-    first = await _tool_interceptor_middleware_inner(
-        _make_request("web_search_tool", "call_fail"),
-        failing_handler,
-    )
+    first = await _intercept("web_search_tool", "call_fail", failing_handler)
     assert first.status == "error"
 
     # The turn-scoped registry holds the family tag (in-memory, no file write).
@@ -360,24 +366,18 @@ async def test_full_middleware_chain_blocks_same_family_after_real_failure(
     # Second same-family call in the same turn: circuit breaker blocks it.
     ok = False
 
-    async def succeeding_handler(_req) -> ToolMessage:
+    async def succeeding_handler(_req: ToolCallRequest) -> ToolMessage:
         nonlocal ok
         ok = True
         return ToolMessage(content="unexpected", name="web_search_tool", tool_call_id="call_2")
 
-    second = await _tool_interceptor_middleware_inner(
-        _make_request("web_search_tool", "call_2"),
-        succeeding_handler,
-    )
+    second = await _intercept("web_search_tool", "call_2", succeeding_handler)
     assert second.status == "error"
     assert "SYSTEM_ENFORCED" in second.content
     assert not ok, "the real circuit breaker must not delegate to the handler"
 
     # An independent-family tool is still allowed through to the handler.
-    allowed = await _tool_interceptor_middleware_inner(
-        _make_request("browser_navigate", "call_3"),
-        succeeding_handler,
-    )
+    allowed = await _intercept("browser_navigate", "call_3", succeeding_handler)
     assert "unexpected" in allowed.content
     assert ok
 
@@ -387,17 +387,11 @@ async def test_full_middleware_chain_retryable_error_is_not_blocked(
     terminal_errors_path: Path,
 ) -> None:
     """A transient error must not poison the breaker for later calls."""
-    from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
-        _tool_interceptor_middleware_inner,
-    )
 
-    async def transient_handler(_req) -> ToolMessage:
+    async def transient_handler(_req: ToolCallRequest) -> ToolMessage:
         raise ValueError("transient")
 
-    first = await _tool_interceptor_middleware_inner(
-        _make_request("web_search_tool", "call_fail"),
-        transient_handler,
-    )
+    first = await _intercept("web_search_tool", "call_fail", transient_handler)
     assert first.status == "error"
     from myrm_agent_harness.agent.middlewares._session_context import (
         get_terminal_errors,
@@ -407,15 +401,12 @@ async def test_full_middleware_chain_retryable_error_is_not_blocked(
 
     ok = False
 
-    async def succeeding_handler(_req) -> ToolMessage:
+    async def succeeding_handler(_req: ToolCallRequest) -> ToolMessage:
         nonlocal ok
         ok = True
         return ToolMessage(content="ok", name="web_search_tool", tool_call_id="call_2")
 
-    second = await _tool_interceptor_middleware_inner(
-        _make_request("web_search_tool", "call_2"),
-        succeeding_handler,
-    )
+    second = await _intercept("web_search_tool", "call_2", succeeding_handler)
     assert "ok" in second.content
     assert "SYSTEM_ENFORCED" not in second.content
     assert ok
@@ -427,18 +418,12 @@ async def test_full_middleware_chain_browser_family_blocked_after_launch_failure
 ) -> None:
     """Real middleware: a BrowserLaunchError registers the browser family, the next
     browser call is blocked SYSTEM_ENFORCED, and search stays available."""
-    from myrm_agent_harness.agent.middlewares.tooling.tool_interceptor_middleware import (
-        _tool_interceptor_middleware_inner,
-    )
     from myrm_agent_harness.toolkits.browser.exceptions import BrowserLaunchError
 
-    async def failing_handler(_req) -> ToolMessage:
+    async def failing_handler(_req: ToolCallRequest) -> ToolMessage:
         raise BrowserLaunchError("Failed to launch browser: executable not found")
 
-    first = await _tool_interceptor_middleware_inner(
-        _make_request("browser_navigate_tool", "call_launch_fail"),
-        failing_handler,
-    )
+    first = await _intercept("browser_navigate_tool", "call_launch_fail", failing_handler)
     assert first.status == "error"
 
     from myrm_agent_harness.agent.middlewares._session_context import (
@@ -449,22 +434,16 @@ async def test_full_middleware_chain_browser_family_blocked_after_launch_failure
 
     ok = False
 
-    async def succeeding_handler(_req) -> ToolMessage:
+    async def succeeding_handler(_req: ToolCallRequest) -> ToolMessage:
         nonlocal ok
         ok = True
         return ToolMessage(content="browser-ok", name="browser_navigate_tool", tool_call_id="call_b2")
 
-    second = await _tool_interceptor_middleware_inner(
-        _make_request("browser_navigate_tool", "call_b2"),
-        succeeding_handler,
-    )
+    second = await _intercept("browser_navigate_tool", "call_b2", succeeding_handler)
     assert second.status == "error"
     assert "SYSTEM_ENFORCED" in second.content
     assert not ok, "the browser family circuit breaker must not delegate to the handler"
 
-    search_allowed = await _tool_interceptor_middleware_inner(
-        _make_request("web_search_tool", "call_s2"),
-        succeeding_handler,
-    )
+    search_allowed = await _intercept("web_search_tool", "call_s2", succeeding_handler)
     assert "browser-ok" in search_allowed.content
     assert ok

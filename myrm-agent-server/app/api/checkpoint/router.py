@@ -3,6 +3,18 @@
 Provides endpoints for:
 - Subagent checkpoint management (list, delete, cleanup)
 - File snapshot management (list, restore, diff, delete, cleanup)
+
+[INPUT]
+- myrm_agent_harness.agent.file_snapshot::FileSnapshotProtocol, WorkspaceRefusedError, create_file_snapshot_store (POS: Workspace restore points: the protocol both stores implement, the refusal they raise and the factory that picks the store.)
+- myrm_agent_harness.agent.sub_agents.checkpoint.saver::SubagentCheckpointStorage (POS: Persistence of sub-agent checkpoints.)
+- app.services.checkpoint.snapshot_effects::get_snapshot_effect_ledger (POS: External effects of each restore point.)
+- ._snapshot_notify::notify_agent_of_restore (POS: Tells the agent that a restore happened.)
+
+[OUTPUT]
+- router: APIRouter mounted at /checkpoint, with the airbag router included.
+
+[POS]
+Server-layer HTTP surface of checkpoints and file snapshots; it reads the store the snapshot interceptor writes.
 """
 
 from __future__ import annotations
@@ -10,12 +22,14 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, HTTPException, Query
-from myrm_agent_harness.agent.file_snapshot import FileSnapshotProtocol
+from myrm_agent_harness.agent.file_snapshot import FileSnapshotProtocol, WorkspaceRefusedError
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
 from myrm_agent_harness.agent.sub_agents.checkpoint.saver import (
     CheckpointCorruptedError,
     SubagentCheckpointStorage,
 )
+
+from app.services.checkpoint.snapshot_effects import get_snapshot_effect_ledger
 
 from ._snapshot_notify import notify_agent_of_restore
 from .airbag import airbag_router
@@ -54,23 +68,6 @@ async def _get_file_snapshot_store() -> FileSnapshotProtocol:
 
         _file_snapshot_store = await create_file_snapshot_store()
     return _file_snapshot_store
-
-
-async def _get_snapshot_external_effects(store: FileSnapshotProtocol, snapshot_id: str) -> tuple[str, ...] | None:
-    """The external effects recorded with a snapshot, for the rollback warning (best-effort).
-
-    Every store answers ``get_snapshot_info``. A read that fails is logged and read as no effects: it must not fail a
-    restore that already succeeded.
-    """
-    try:
-        snap_info = await store.get_snapshot_info(snapshot_id)
-        if snap_info and snap_info.metadata:
-            effects = snap_info.metadata.get("external_effects", [])
-            if effects:
-                return tuple(effects)
-    except Exception:
-        logger.warning("Snapshot %s metadata unreadable, rollback warning skipped", snapshot_id, exc_info=True)
-    return None
 
 
 @router.get("/list", response_model=CheckpointListResponse)
@@ -191,6 +188,7 @@ async def list_file_snapshots(
         store = await _get_file_snapshot_store()
         fetch_limit = limit * 3 if agent_id else limit
         snapshots = await store.list_snapshots(working_dir, limit=fetch_limit)
+        ledger = get_snapshot_effect_ledger()
         items: list[FileSnapshotInfoResponse] = []
         for s in snapshots:
             if len(items) >= limit:
@@ -207,7 +205,7 @@ async def list_file_snapshots(
                     created_at=s.created_at,
                     file_count=s.file_count,
                     description=s.description,
-                    external_effects=meta.get("external_effects", []),
+                    external_effects=list(ledger.get(s.snapshot_id)),
                     agent_id=snap_agent_id,
                 )
             )
@@ -221,7 +219,9 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
     """Create a manual snapshot of the current workspace state.
 
     Lets the user checkpoint a workspace before risky changes, complementing
-    the automatic snapshot taken at the start of every agent turn.
+    the automatic snapshot taken at the start of every agent turn. A workspace the store refuses (missing, the
+    filesystem root or the home directory, too many files) answers 422 with the stable code of the refusal, so the
+    caller can tell the user why; any other failure answers 500.
     """
     try:
         store = await _get_file_snapshot_store()
@@ -235,6 +235,8 @@ async def create_file_snapshot(request: FileSnapshotCreateRequest) -> FileSnapsh
             snapshot_id=snapshot_id,
             working_dir=request.working_dir,
         )
+    except WorkspaceRefusedError as e:
+        raise HTTPException(status_code=422, detail={"code": e.reason.value, "message": str(e)}) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to create file snapshot") from e
 
@@ -251,8 +253,8 @@ async def restore_file_snapshot(request: FileSnapshotRestoreRequest) -> FileSnap
         result = await store.restore(request.snapshot_id, files=request.files)
 
         if result.success:
-            external_effects = await _get_snapshot_external_effects(store, request.snapshot_id)
-            notify_agent_of_restore(result.snapshot_id, result.files_restored, request.files, external_effects)
+            external_effects = get_snapshot_effect_ledger().get(request.snapshot_id)
+            notify_agent_of_restore(result.snapshot_id, result.files_restored, request.files, external_effects or None)
 
         return FileSnapshotRestoreResponse(
             success=result.success,

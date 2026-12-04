@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { getDisplayStatus, getStatusLabelKey } from '../utils';
 
 describe('getDisplayStatus', () => {
-  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('shows a refused call (%s) as a warning', (error_category) => {
-    expect(getDisplayStatus({ status: 'error', error_category })).toBe('warning');
-  });
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])(
+    'shows a refused call (%s) as a warning',
+    (error_category) => {
+      expect(getDisplayStatus({ status: 'error', error_category })).toBe('warning');
+    },
+  );
 
   it.each(['policy_denied', 'guardrail_blocked', 'execution_failure', undefined])(
     'keeps %s as an error',
@@ -22,9 +25,12 @@ describe('getDisplayStatus', () => {
 });
 
 describe('getStatusLabelKey', () => {
-  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])('names a refused call (%s) by what happened', (error_category) => {
-    expect(getStatusLabelKey({ status: 'error', error_category })).toBe(`errorCategories.${error_category}`);
-  });
+  it.each(['user_declined', 'approval_timeout', 'tool_call_limit'])(
+    'names a refused call (%s) by what happened',
+    (error_category) => {
+      expect(getStatusLabelKey({ status: 'error', error_category })).toBe(`errorCategories.${error_category}`);
+    },
+  );
 
   it.each(['policy_denied', 'execution_failure', undefined])('names %s as a failure', (error_category) => {
     expect(getStatusLabelKey({ status: 'error', error_category })).toBe('statusLabels.error');

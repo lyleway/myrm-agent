@@ -11,6 +11,7 @@ import pytest
 
 from app.channels.routing.router_reassurance import run_reassurance_loop
 from app.channels.types.messages import InboundMessage, MessagePriority, OutboundMessage
+from app.channels.types.notification import should_notify
 from app.channels.types.status import ChannelCapabilities
 
 _REASSURANCE_MOD = "app.channels.routing.router_reassurance"
@@ -128,7 +129,8 @@ async def test_reassurance_fallback_on_edit_failure(mock_bus: AsyncMock) -> None
 
 @pytest.mark.asyncio
 async def test_reassurance_uses_normal_priority(mock_bus: AsyncMock) -> None:
-    """Reassurance messages must use NORMAL priority to avoid push notifications."""
+    """A heartbeat is NORMAL priority with no notify mark, so a provider that silences non-important messages
+    (Telegram in its default mode) sends it without a push notification."""
     channel_obj = _FakeChannel(capabilities=ChannelCapabilities(edit=False))
     mock_bus.get_channel = MagicMock(return_value=channel_obj)
     mock_bus.send_tracked = AsyncMock(return_value="msg-1")
@@ -144,6 +146,7 @@ async def test_reassurance_uses_normal_priority(mock_bus: AsyncMock) -> None:
 
     sent_msg: OutboundMessage = mock_bus.send_tracked.call_args[0][0]
     assert sent_msg.priority == MessagePriority.NORMAL
+    assert not should_notify(sent_msg)
 
 
 @pytest.mark.asyncio
@@ -190,6 +193,25 @@ async def test_reassurance_send_tracked_returns_none(mock_bus: AsyncMock) -> Non
         patch(f"{_REASSURANCE_MOD}._MAX_REASSURANCE_COUNT", 2),
     ):
         await run_reassurance_loop(mock_bus, msg, "chat-1", state)
+
+    assert mock_bus.send_tracked.call_count == 2
+    mock_bus.edit_channel_message.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_reassurance_a_channel_that_cannot_edit_and_reports_no_id_gets_each_heartbeat_as_a_message(
+    mock_bus: AsyncMock,
+) -> None:
+    """A send without a message id counts as not delivered, so the next heartbeat is a new message, not an edit."""
+    channel_obj = _FakeChannel(capabilities=ChannelCapabilities(edit=False))
+    mock_bus.get_channel = MagicMock(return_value=channel_obj)
+    mock_bus.send_tracked = AsyncMock(return_value=None)
+
+    with (
+        patch(f"{_REASSURANCE_MOD}._SILENCE_REASSURANCE_THRESHOLD", _SHORT),
+        patch(f"{_REASSURANCE_MOD}._MAX_REASSURANCE_COUNT", 2),
+    ):
+        await run_reassurance_loop(mock_bus, _MSG, "chat-1", _stale_state())
 
     assert mock_bus.send_tracked.call_count == 2
     mock_bus.edit_channel_message.assert_not_called()

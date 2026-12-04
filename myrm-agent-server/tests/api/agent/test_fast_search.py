@@ -25,7 +25,7 @@ apply_test_secrets_to_environ()
 class TestFastSearchPrompt:
     """get_fast_search_agent_prompt 单元测试"""
 
-    def test_normal_mode_no_deep_suffix(self):
+    def test_normal_mode_no_deep_suffix(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
@@ -35,7 +35,7 @@ class TestFastSearchPrompt:
         assert "web_fetch_tool" in prompt
         assert "request_answer_user_tool" not in prompt
 
-    def test_deep_mode_has_suffix(self):
+    def test_deep_mode_has_suffix(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
@@ -45,7 +45,7 @@ class TestFastSearchPrompt:
         assert "web_fetch_tool" in prompt
         assert "request_answer_user_tool" not in prompt
 
-    def test_deep_mode_zh_has_suffix_without_answer_tool(self):
+    def test_deep_mode_zh_has_suffix_without_answer_tool(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
@@ -55,7 +55,7 @@ class TestFastSearchPrompt:
         assert "web_fetch_tool" in prompt
         assert "request_answer_user_tool" not in prompt
 
-    def test_default_is_normal(self):
+    def test_default_is_normal(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
@@ -64,7 +64,7 @@ class TestFastSearchPrompt:
         normal_prompt = get_fast_search_agent_prompt(search_depth="normal")
         assert default_prompt == normal_prompt
 
-    def test_deep_prompt_is_superset_of_normal(self):
+    def test_deep_prompt_is_superset_of_normal(self) -> None:
         """deep prompt = normal prompt + suffix"""
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
@@ -75,7 +75,7 @@ class TestFastSearchPrompt:
         assert deep.startswith(normal)
         assert len(deep) > len(normal)
 
-    def test_search_prompt_mode_uses_same_base(self):
+    def test_search_prompt_mode_uses_same_base(self) -> None:
         """general_agent_prompt search mode should use same base as fast_search_agent_prompt"""
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
@@ -92,7 +92,7 @@ class TestFastSearchPrompt:
         deep_prompt = get_fast_search_agent_prompt(search_depth="deep")
         assert search_prompt + SEARCH_DEEP_SUFFIX == deep_prompt
 
-    def test_bilingual_search_prompt(self):
+    def test_bilingual_search_prompt(self) -> None:
         from app.ai_agents.prompts.fast_search_agent_prompt import (
             get_fast_search_agent_prompt,
         )
@@ -107,22 +107,22 @@ class TestFastSearchPrompt:
 class TestSearchDepthValidation:
     """search_depth 参数校验（无需 LLM）"""
 
-    def test_invalid_depth_defaults_to_normal(self):
+    def test_invalid_depth_defaults_to_normal(self) -> None:
         raw = "invalid"
         result: str = raw if raw in ("normal", "deep") else "normal"
         assert result == "normal"
 
-    def test_empty_depth_defaults_to_normal(self):
+    def test_empty_depth_defaults_to_normal(self) -> None:
         raw = ""
         result: str = raw if raw in ("normal", "deep") else "normal"
         assert result == "normal"
 
-    def test_valid_normal(self):
+    def test_valid_normal(self) -> None:
         raw = "normal"
         result: str = raw if raw in ("normal", "deep") else "normal"
         assert result == "normal"
 
-    def test_valid_deep(self):
+    def test_valid_deep(self) -> None:
         raw = "deep"
         result: str = raw if raw in ("normal", "deep") else "normal"
         assert result == "deep"
@@ -134,14 +134,14 @@ class TestFastSearchBuiltinAgentSpecs:
     验证 `builtin-fast-search` / `builtin-deep-search` 的规格（引擎参数、提示词模式、system_prompt 留空）。
     """
 
-    def test_builtin_initializer_search_agents_exist(self):
+    def test_builtin_initializer_search_agents_exist(self) -> None:
         from app.services.agent.builtin_specs.builtin_initializer import _BUILTIN_AGENTS
 
         agent_ids = {spec.id for spec in _BUILTIN_AGENTS}
         assert "builtin-fast-search" in agent_ids
         assert "builtin-deep-search" in agent_ids
 
-    def test_builtin_fast_search_config(self):
+    def test_builtin_fast_search_config(self) -> None:
         from app.services.agent.builtin_specs.builtin_initializer import _BUILTIN_AGENTS
 
         spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-fast-search")
@@ -151,7 +151,7 @@ class TestFastSearchBuiltinAgentSpecs:
         # 搜索提示词由 prompt_mode="search" 单一提供，system_prompt 必须留空
         assert spec.system_prompt == ""
 
-    def test_builtin_deep_search_config(self):
+    def test_builtin_deep_search_config(self) -> None:
         from app.services.agent.builtin_specs.builtin_initializer import _BUILTIN_AGENTS
 
         spec = next(s for s in _BUILTIN_AGENTS if s.id == "builtin-deep-search")
@@ -193,7 +193,7 @@ def perform_fast_search(
         lite_model_selection = get_lite_model_selection()
         search_request["liteModelSelection"] = lite_model_selection
 
-    collected_data: list[dict] = []
+    collected_data: list[dict[str, object]] = []
     message_chunks: list[str] = []
     tool_call_count = 0
     has_sources = False
@@ -241,7 +241,7 @@ def perform_fast_search(
 class TestFastSearchAgent:
     """快速搜索（统一端点）E2E 测试"""
 
-    def test_fast_search_basic(self, client: TestClient):
+    def test_fast_search_basic(self, client: TestClient) -> None:
         query = "python 3.14 新特性"
         full_answer, collected_data, tool_call_count, has_sources = perform_fast_search(
             client, query, user_instructions="请用中文简要回答"
@@ -259,7 +259,7 @@ class TestFastSearchAgent:
             "Should have message_end event, message chunks, or tool calls"
         )
 
-    def test_fast_search_deep_mode(self, client: TestClient):
+    def test_fast_search_deep_mode(self, client: TestClient) -> None:
         query = "Python 3.13 有哪些新特性"
         full_answer, collected_data, tool_call_count, has_sources = perform_fast_search(
             client, query, user_instructions="请用中文回答", search_depth="deep"
@@ -277,7 +277,7 @@ class TestFastSearchAgent:
             "Should have message_end event, message chunks, or tool calls"
         )
 
-    def test_fast_search_agent_flow_learning_loop(self, client: TestClient):
+    def test_fast_search_agent_flow_learning_loop(self, client: TestClient) -> None:
         """
         测试 fast 模式，用于检查我们的 skill learning loop 提取机制。
         这里构造一个简单的查询，使得 Agent 能产生 1 次工具调用 (web_search) 然后完成。

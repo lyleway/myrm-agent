@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast, overload
 
 from app.core.types import ModelConfig
 
@@ -33,7 +34,28 @@ from .routing_memory import (
     resolve_turn_routing as resolve_pinned_turn_routing,
 )
 
+if TYPE_CHECKING:
+    from myrm_agent_harness.api import LLMConfig
+
 logger = logging.getLogger(__name__)
+
+
+@overload
+def _as_harness(cfg: ModelConfig) -> LLMConfig: ...
+@overload
+def _as_harness(cfg: ModelConfig | None) -> LLMConfig | None: ...
+def _as_harness(cfg: ModelConfig | None) -> LLMConfig | None:
+    """Hand a server model config to a harness router.
+
+    ``ModelConfig`` mirrors ``LLMConfig`` field for field but cannot subclass it under strict mypy. The routers only
+    read the object and return it unchanged, so this cast and ``_from_harness`` are the one place the two meet.
+    """
+    return cast("LLMConfig | None", cfg)
+
+
+def _from_harness(cfg: LLMConfig) -> ModelConfig:
+    """Take back the very object a router was given."""
+    return cast("ModelConfig", cfg)
 
 
 @dataclass(slots=True)
@@ -92,55 +114,58 @@ async def resolve_routing_outcome(
         try:
             from myrm_agent_harness.toolkits.llms.routing import TaskSpecialty, route_task_specialty
 
-            specialty_slots: dict[TaskSpecialty, ModelConfig] = {}
-            specialty_fallback_slots: dict[TaskSpecialty, ModelConfig] = {}
+            specialty_slots: dict[TaskSpecialty, LLMConfig] = {}
+            specialty_fallback_slots: dict[TaskSpecialty, LLMConfig] = {}
 
             if request.code_model_selection:
                 try:
-                    specialty_slots[TaskSpecialty.CODE] = await resolve(request.code_model_selection, providers_dict)
+                    specialty_slots[TaskSpecialty.CODE] = _as_harness(await resolve(request.code_model_selection, providers_dict))
                 except ValueError:
                     logger.warning("Failed to resolve code specialty model")
             if request.fallback_code_model_selection:
                 try:
-                    specialty_fallback_slots[TaskSpecialty.CODE] = await resolve(
-                        request.fallback_code_model_selection, providers_dict
+                    specialty_fallback_slots[TaskSpecialty.CODE] = _as_harness(
+                        await resolve(request.fallback_code_model_selection, providers_dict)
                     )
                 except ValueError:
                     pass
 
             if request.long_doc_model_selection:
                 try:
-                    specialty_slots[TaskSpecialty.LONG_DOC] = await resolve(request.long_doc_model_selection, providers_dict)
+                    specialty_slots[TaskSpecialty.LONG_DOC] = _as_harness(
+                        await resolve(request.long_doc_model_selection, providers_dict)
+                    )
                 except ValueError:
                     logger.warning("Failed to resolve long_doc specialty model")
             if request.fallback_long_doc_model_selection:
                 try:
-                    specialty_fallback_slots[TaskSpecialty.LONG_DOC] = await resolve(
-                        request.fallback_long_doc_model_selection, providers_dict
+                    specialty_fallback_slots[TaskSpecialty.LONG_DOC] = _as_harness(
+                        await resolve(request.fallback_long_doc_model_selection, providers_dict)
                     )
                 except ValueError:
                     pass
 
             if request.reasoning_model_selection and (request.code_model_selection or request.long_doc_model_selection):
                 try:
-                    reasoning_cfg_slot = await resolve(request.reasoning_model_selection, providers_dict)
-                    specialty_slots[TaskSpecialty.REASONING] = reasoning_cfg_slot
+                    specialty_slots[TaskSpecialty.REASONING] = _as_harness(
+                        await resolve(request.reasoning_model_selection, providers_dict)
+                    )
                 except ValueError:
                     pass
 
             specialty_result = await route_task_specialty(
                 query=request.query,
-                default_model_cfg=model_cfg,
+                default_model_cfg=_as_harness(model_cfg),
                 specialty_model_slots=specialty_slots if specialty_slots else None,
                 specialty_fallback_slots=(specialty_fallback_slots if specialty_fallback_slots else None),
-                default_fallback_cfg=fallback_model_cfg,
+                default_fallback_cfg=_as_harness(fallback_model_cfg),
                 recent_specialties=recent_routing.specialties or None,
             )
 
             if "specialty_slot_hit" in specialty_result.reason:
-                model_cfg = specialty_result.model_cfg
+                model_cfg = _from_harness(specialty_result.model_cfg)
                 if specialty_result.fallback_model_cfg is not None:
-                    fallback_model_cfg = specialty_result.fallback_model_cfg
+                    fallback_model_cfg = _from_harness(specialty_result.fallback_model_cfg)
                 routing_tier = specialty_result.specialty.value
                 routing_specialty = specialty_result.specialty.value
                 routing_reason = specialty_result.reason
@@ -218,20 +243,20 @@ async def resolve_routing_outcome(
             route_started = time.perf_counter()
             routing_result = await route_task(
                 query=request.query,
-                standard_model_cfg=model_cfg,
-                light_model_cfg=light_model_cfg,
-                reasoning_model_cfg=reasoning_model_cfg,
-                standard_fallback_cfg=fallback_model_cfg,
-                light_fallback_cfg=light_fallback_cfg,
-                reasoning_fallback_cfg=reasoning_fallback_cfg,
+                standard_model_cfg=_as_harness(model_cfg),
+                light_model_cfg=_as_harness(light_model_cfg),
+                reasoning_model_cfg=_as_harness(reasoning_model_cfg),
+                standard_fallback_cfg=_as_harness(fallback_model_cfg),
+                light_fallback_cfg=_as_harness(light_fallback_cfg),
+                reasoning_fallback_cfg=_as_harness(reasoning_fallback_cfg),
                 judge_llm=judge_llm,
                 recent_tiers=recent_routing_tiers,
                 min_tier=complaint_min_tier,
             )
             routing_ms = (time.perf_counter() - route_started) * 1000
-            model_cfg = routing_result.model_cfg
+            model_cfg = _from_harness(routing_result.model_cfg)
             if routing_result.fallback_model_cfg is not None:
-                fallback_model_cfg = routing_result.fallback_model_cfg
+                fallback_model_cfg = _from_harness(routing_result.fallback_model_cfg)
             routing_tier = routing_result.tier.value
             routing_reason = routing_result.reason
             if not retry_climbs and routing_reason is not None and routing_reason.startswith("min_tier_escalation("):

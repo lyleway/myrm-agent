@@ -19,6 +19,7 @@ vi.mock('@/store/useToolApprovalStore', async () => (await import('./sendTurnFak
 vi.mock('@/store/useConfigStore', async () => (await import('./sendTurnFakes')).mocks.configStore);
 vi.mock('@/store/config/searchService', async () => (await import('./sendTurnFakes')).mocks.searchService);
 vi.mock('@/store/chat/messageRequest', async () => (await import('./sendTurnFakes')).mocks.messageRequest);
+vi.mock('@/store/chat/messageRequestLoader', async () => (await import('./sendTurnFakes')).mocks.messageRequestLoader);
 vi.mock('@/components/dev/e2eBridge/turnProgress', async () => (await import('./sendTurnFakes')).mocks.turnProgress);
 vi.mock(
   '@/components/dev/e2eBridge/e2eStoreTimelineWatcher',
@@ -40,6 +41,7 @@ describe('before the message is sent', () => {
     const result = await run('   ');
 
     expect(result).toEqual({ ok: false, err: 'empty-message', mode: 'sendTurnEmpty' });
+    expect(world.loadMessageRequest).not.toHaveBeenCalled();
     expect(bridge.abortActiveStream).not.toHaveBeenCalled();
   });
 
@@ -60,6 +62,7 @@ describe('before the message is sent', () => {
     expect(world.chat.setInputMessage).toHaveBeenCalledWith('hello');
     expect(world.chat.sendMessage).toHaveBeenCalledWith('hello', undefined, undefined, undefined, undefined, undefined);
     const order = [
+      world.loadMessageRequest,
       bridge.abortActiveStream,
       bridge.releaseActiveStreamForApiResume,
       bridge.ensureChatSession,
@@ -221,6 +224,62 @@ describe('before the message is sent', () => {
       debug: { phase: 'SUBMIT', sendGeneration: 4 },
     });
     expect(world.watchChatStoreTimeline).not.toHaveBeenCalled();
+  });
+});
+
+describe('the request layer a send runs through', () => {
+  const loadedAfter = (ms: number) => () => new Promise((resolve) => setTimeout(() => resolve({}), ms));
+
+  it('is loaded before the chat is touched and the message is handed over', async () => {
+    world.loadMessageRequest.mockImplementation(loadedAfter(10_000));
+    let abortedAt = 0;
+    bridge.abortActiveStream.mockImplementation(() => {
+      abortedAt = Date.now();
+    });
+    let sentAt = 0;
+    world.chat.sendMessage.mockImplementation(() => {
+      sentAt = Date.now();
+      return NEVER();
+    });
+    sealable();
+    const result = await run();
+
+    expect(result.ok).toBe(true);
+    expect(abortedAt - START).toBeGreaterThanOrEqual(10_000);
+    expect(sentAt - START).toBeGreaterThanOrEqual(10_000);
+    expect(sentAt - START).toBeLessThan(10_400);
+    expect(world.watchChatStoreTimeline.mock.invocationCallOrder[0]).toBeGreaterThan(
+      world.loadMessageRequest.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('is reported when it does not arrive in time, before anything is sent', async () => {
+    world.loadMessageRequest.mockImplementation(() => new Promise(() => undefined));
+
+    expect(await run()).toEqual({
+      ok: false,
+      err: 'send-pipeline-not-loaded',
+      mode: 'sendTurnPipelineLoad',
+      debug: { waitedMs: 60_000, reason: 'not loaded within 60000 ms' },
+    });
+    expect(bridge.abortActiveStream).not.toHaveBeenCalled();
+    expect(world.chat.sendMessage).not.toHaveBeenCalled();
+    expect(world.watchChatStoreTimeline).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error('Loading chunk 1_iz failed'), 'Loading chunk 1_iz failed'],
+    ['plain', 'plain'],
+  ])('is reported when it fails to load, rejected with %j', async (reason, message) => {
+    world.loadMessageRequest.mockRejectedValue(reason);
+
+    expect(await run()).toEqual({
+      ok: false,
+      err: 'send-pipeline-not-loaded',
+      mode: 'sendTurnPipelineLoad',
+      debug: { waitedMs: 0, reason: message },
+    });
+    expect(world.chat.sendMessage).not.toHaveBeenCalled();
   });
 });
 

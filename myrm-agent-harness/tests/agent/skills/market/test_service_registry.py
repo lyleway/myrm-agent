@@ -119,7 +119,7 @@ def test_enrich_results_marks_upgrades_against_local_version(service: BaseSkillM
     older = _result("s:1", "custom", name="Alpha", version="1.0.0")
     newer = _result("s:2", "custom", name="Beta", version="2.0.0")
 
-    enriched = service._enrich_results([older, newer], {"alpha": "1.0.0", "beta": "0.9.0"})
+    enriched = service.enrich_results([older, newer], {"alpha": "1.0.0", "beta": "0.9.0"})
 
     assert enriched[0].installed_version == "1.0.0"
     assert enriched[0].upgrade_available is False
@@ -132,7 +132,7 @@ def test_enrich_results_without_local_versions_returns_passthrough(
 ) -> None:
     results = [_result("s:1", "custom", name="Alpha", version="1.0.0")]
 
-    enriched = service._enrich_results(results, None)
+    enriched = service.enrich_results(results, None)
 
     assert [e.result for e in enriched] == results
     assert enriched[0].installed_version == ""

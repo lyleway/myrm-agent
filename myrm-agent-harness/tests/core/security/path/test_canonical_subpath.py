@@ -194,7 +194,7 @@ class TestCheckPathPolicyZones:
             "sibling": PermissionAction.ASK,
         }
 
-    # 40 below the workspace stays under the 64-segment entry guard (R0) beside any temporary directory's own depth.
+    # 40 below the workspace stays under the 64-segment entry guard beside any temporary directory's own depth.
     @pytest.mark.parametrize("depth", [1, 8, 40])
     @pytest.mark.parametrize(
         ("name", "expected"),

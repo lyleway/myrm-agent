@@ -234,7 +234,7 @@ class TestSyncUploadedFilesToWorkspace:
 
     @pytest.mark.asyncio
     async def test_respects_budget_limit(self, tmp_path: Path):
-        """Files that would exceed 50 MB budget should be skipped."""
+        """Files that would exceed the per-call sync budget should be skipped."""
         from app.core.storage.models import File
         from app.core.storage.types import FilePurpose
 

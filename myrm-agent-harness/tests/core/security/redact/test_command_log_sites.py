@@ -251,8 +251,13 @@ class TestPythonRoute:
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
         "source",
-        [f'API_TOKEN = "{_SECRET}"\nprint("python route ran")', f'print("python route ran")  # tool {_KEY}'],
-        ids=["assigned-token", "key-option"],
+        [
+            f'API_TOKEN = "{_SECRET}"\nprint("python route ran")',
+            f'print("python route ran")  # tool {_KEY}',
+            f'argv = ["curl", "--key", "{_SECRET}"]\nprint("python route ran")',
+            f'import os\nos.environ["X_API_KEY"] = "{_SECRET}"\nprint("python route ran")',
+        ],
+        ids=["assigned-token", "key-option", "argv-list", "environ-item"],
     )
     async def test_the_start_line_shows_masked_code(
         self, source: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
@@ -277,7 +282,7 @@ class TestPythonRoute:
 
     def test_a_level_that_drops_the_line_does_not_mask_the_source(self, caplog: pytest.LogCaptureFixture) -> None:
         caplog.set_level(logging.WARNING)
-        with patch(f"{_EXECUTION_HELPER}.command_preview") as masked:
+        with patch(f"{_EXECUTION_HELPER}.python_source_preview") as masked:
             ExecutionHelper.log_execution_start("T", "Python", "print(1)")
         masked.assert_not_called()
         assert "Executing" not in caplog.text

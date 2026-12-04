@@ -22,7 +22,7 @@ def client() -> TestClient:
 
 @patch("myrm_agent_harness.toolkits.browser.pool.peek_global_browser_pool")
 def test_browser_health_returns_pool_status(
-    mock_pool_get: object,
+    mock_pool_get: MagicMock,
     client: TestClient,
 ) -> None:
     """GET /browser must surface the pool health dict verbatim."""
@@ -34,7 +34,7 @@ def test_browser_health_returns_pool_status(
             "total": 4,
         }
     )
-    mock_pool_get.return_value = mock_pool  # type: ignore[attr-defined]
+    mock_pool_get.return_value = mock_pool
 
     response = client.get("/api/v1/health/browser")
 
@@ -44,14 +44,14 @@ def test_browser_health_returns_pool_status(
 
 @patch("myrm_agent_harness.toolkits.browser.pool.peek_global_browser_pool")
 def test_browser_health_degrades_on_exception(
-    mock_pool_get: object,
+    mock_pool_get: MagicMock,
     client: TestClient,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """GET /browser must degrade to unhealthy when pool.health raises."""
     mock_pool = MagicMock()
     mock_pool.health = AsyncMock(side_effect=RuntimeError("pool exploded"))
-    mock_pool_get.return_value = mock_pool  # type: ignore[attr-defined]
+    mock_pool_get.return_value = mock_pool
 
     with caplog.at_level(logging.WARNING, logger="app.api.health.browser"):
         response = client.get("/api/v1/health/browser")

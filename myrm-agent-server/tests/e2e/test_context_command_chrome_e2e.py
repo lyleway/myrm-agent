@@ -79,6 +79,20 @@ _ATTACH_CHAT_JS = """(async () => {
   };
 })()"""
 
+# The page's own route binds it to its chat; this is that binding read off the store.
+_CHAT_BOUND_JS = """(() => {
+  const store = window.__myrmChatStore?.getState?.();
+  return {
+    ready:
+      store?.chatId === __MYRM_CHAT_ID__ &&
+      Boolean(store?.isMessagesLoaded) &&
+      !store?.loading &&
+      !store?.notFound &&
+      !store?.loadError &&
+      Boolean(document.querySelector('[data-chat-input]')),
+  };
+})()"""
+
 # What the open panel shows, next to the usage the last reply carried; the total is formatted the way the panel formats it.
 _PANEL_USAGE_JS = """(() => {
   const panel = document.querySelector('[data-testid="context-usage-panel"]');
@@ -180,8 +194,13 @@ def _set_usage_ring_setting(api_url: str, *, on: bool) -> None:
 
 
 @contextmanager
-def _open_chat_page(chat_id: str, chat_path: str) -> Iterator[tuple[ChromeMcpClient, McpPage]]:
-    """A desktop-sized page of the seeded chat, attached to it and ready for the composer."""
+def _open_chat_page(chat_id: str, chat_path: str, *, will_send: bool = False) -> Iterator[tuple[ChromeMcpClient, McpPage]]:
+    """A desktop-sized page of the seeded chat, bound to it and ready for the composer.
+
+    The page's route binds it to the chat. A node that sends a turn also has the chat bridge attach it, and the bridge
+    first waits for the providers a send needs; a node that only opens the usage panel never sends, so it reads the
+    binding off the store and does not wait for providers the runtime may not hold.
+    """
     wait_sec = _warm_ui_parallel_wait_sec(_CHAT_PAGE_WAIT_BASE_SEC)
     warm_ui_route(chat_path)
     # The request ceiling must not undercut the stretched wait, or the evaluate below would give up at the ceiling.
@@ -190,10 +209,15 @@ def _open_chat_page(chat_id: str, chat_path: str) -> Iterator[tuple[ChromeMcpCli
     ) as (client, page):
         ensure_desktop_viewport(client, page)
         dismiss_blocking_modals(client, page)
-        bridge = wait_for_state(client, page, _BRIDGE_READY_JS, timeout_sec=wait_sec)
-        assert bridge.get("ready") is True, bridge
-        attached = client.evaluate(page, _ATTACH_CHAT_JS.replace("__MYRM_CHAT_ID__", json.dumps(chat_id)), timeout_sec=wait_sec)
-        assert isinstance(attached, dict) and attached.get("ok") is True, attached
+        chat_id_json = json.dumps(chat_id)
+        if will_send:
+            bridge = wait_for_state(client, page, _BRIDGE_READY_JS, timeout_sec=wait_sec)
+            assert bridge.get("ready") is True, bridge
+            attached = client.evaluate(page, _ATTACH_CHAT_JS.replace("__MYRM_CHAT_ID__", chat_id_json), timeout_sec=wait_sec)
+            assert isinstance(attached, dict) and attached.get("ok") is True, attached
+        else:
+            bound = wait_for_state(client, page, _CHAT_BOUND_JS.replace("__MYRM_CHAT_ID__", chat_id_json), timeout_sec=wait_sec)
+            assert bound.get("ready") is True, bound
         yield client, page
 
 
@@ -290,7 +314,7 @@ async def test_context_command_opens_the_panel_with_the_usage_of_a_real_turn() -
     assert wait_e2e_provider_ready(timeout_sec=90.0), "providers are not ready: run through ./myrm-dev test -m chrome_e2e"
     chat_id, chat_path = _seed(api_url, "seed-skill-chip-composer-fixture", "e2eslashchip")
 
-    with _open_chat_page(chat_id, chat_path) as (client, page):
+    with _open_chat_page(chat_id, chat_path, will_send=True) as (client, page):
         chat = McpChatSession(client, page)
         await pin_lite_model_for_e2e(chat)
         before = wait_for_state(client, page, _usage_js("true"), timeout_sec=60.0)

@@ -7,6 +7,7 @@
  * [OUTPUT]
  * - API_BASE_URL: 规范化的 API 基础地址。
  * - BACKEND_BASE_URL: 规范化的后端基础地址。
+ * - getBackendOrigin: 浏览器可直接打开的后端来源（真字符串，恒为绝对地址）；要把后端地址交给外部系统的调用方用它，不对 `BACKEND_BASE_URL` 做真值判断。
  * - getApiUrl / getWebuiUrl / getWsUrl / getStorageUrl: 统一 URL 拼接工具（getWsUrl 动态读取 getApiBaseUrl 以支持 sandbox 部署；
  *   getStorageUrl 把 `vault://`、`media://` 引用解析成可直接给 img/video/audio 使用的后端地址）。
  *
@@ -20,6 +21,14 @@ import { BACKEND_BASE_URL, createDynamicUrl } from '@/lib/utils/backend-url';
 export const API_BASE_URL = createDynamicUrl(getApiBaseUrl);
 
 export { BACKEND_BASE_URL };
+
+/**
+ * 后端的绝对来源，可直接交给服务商、分享对象等外部系统。
+ *
+ * 本地部署里后端经 Next 代理同源访问，`BACKEND_BASE_URL` 为空串，此时回落到页面来源。
+ * `BACKEND_BASE_URL` 是伪装成字符串的对象，对象永远为真，所以必须先取字符串再判断。
+ */
+export const getBackendOrigin = (): string => BACKEND_BASE_URL.toString() || window.location.origin;
 
 /**
  * 获取完整的API地址

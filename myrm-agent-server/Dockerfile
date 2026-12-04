@@ -105,6 +105,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /build/.venv /app/.venv
 COPY --from=builder /build/app /app/app
 COPY --from=builder /build/run.py /app/run.py
+# The server reads its bundled seeds (prebuilt skills, agent templates, the recommended-skills manifest) from
+# <root>/assets; without them a start finds nothing to seed and the Discover shelf is empty.
+COPY myrm-agent-server/assets /app/assets
 COPY myrm-agent-server/docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 

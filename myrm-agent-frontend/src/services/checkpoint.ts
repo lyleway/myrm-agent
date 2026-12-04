@@ -1,4 +1,4 @@
-import { apiRequest } from '@/lib/api';
+import { ApiError, apiRequest } from '@/lib/api';
 
 export interface CheckpointInfo {
   taskId: string;
@@ -44,6 +44,23 @@ export interface FileSnapshotCreateResponse {
   snapshotId: string;
   workingDir: string;
 }
+
+/** Why the store refused to snapshot a workspace: the `detail.code` of the 422 answer of `createFileSnapshot`. */
+export const FILE_SNAPSHOT_REFUSALS = [
+  'workspace_missing',
+  'workspace_root_or_home',
+  'workspace_too_many_files',
+] as const;
+
+export type FileSnapshotRefusal = (typeof FILE_SNAPSHOT_REFUSALS)[number];
+
+/** The refusal behind a failed `createFileSnapshot`; `null` for any other failure, which stays a generic error. */
+export const fileSnapshotRefusal = (error: unknown): FileSnapshotRefusal | null => {
+  if (!(error instanceof ApiError) || error.code !== 422) {
+    return null;
+  }
+  return FILE_SNAPSHOT_REFUSALS.find((refusal) => refusal === error.businessCode) ?? null;
+};
 
 export interface FileSnapshotRestoreResponse {
   success: boolean;
@@ -157,7 +174,10 @@ export const listFileSnapshots = async (
 };
 
 /**
- * Create a manual snapshot of the workspace
+ * Create a manual snapshot of the workspace.
+ *
+ * `silent`: the caller words every failure itself (`fileSnapshotRefusal` tells a refused workspace from a fault),
+ * so the global handler must not toast the server's English message on top of it.
  */
 export const createFileSnapshot = async (
   workingDir: string,
@@ -167,6 +187,7 @@ export const createFileSnapshot = async (
     await apiRequest('/checkpoint/file-snapshot/create', {
       method: 'POST',
       body: JSON.stringify({ working_dir: workingDir, description }),
+      silent: true,
     }),
   );
 };

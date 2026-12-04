@@ -6,6 +6,8 @@
 [OUTPUT]
 - test_each_event_loop_gets_a_client_of_its_own: three calls, one event loop each, all answered
 - test_the_model_carries_the_settings_it_was_given: model, sampling, output cap, timeout, endpoint and key reach the model
+- test_the_opencode_relay_is_sent_a_session_header: a model on opencode.ai carries ``x-opencode-session``
+- test_any_other_endpoint_is_sent_no_session_header: a model anywhere else, or on the SDK default endpoint, carries no extra header
 - test_the_client_is_closed_when_the_block_ends: no connection outlives the test that opened it
 
 [POS]
@@ -86,6 +88,18 @@ async def test_the_model_carries_the_settings_it_was_given() -> None:
         assert chat.openai_api_base == "http://127.0.0.1:1/v1"
         assert isinstance(chat.openai_api_key, SecretStr)
         assert chat.openai_api_key.get_secret_value() == "k"
+
+
+async def test_the_opencode_relay_is_sent_a_session_header() -> None:
+    # The relay answers 400 "Request is missing x-opencode-session" without it; the product adds one per conversation.
+    async with live_chat_model(model="m", api_key="k", base_url="https://opencode.ai/zen/go/v1") as chat:
+        assert chat.default_headers == {"x-opencode-session": "live-test-session"}
+
+
+@pytest.mark.parametrize("base_url", ["http://127.0.0.1:1/v1", "https://openrouter.ai/api/v1", None])
+async def test_any_other_endpoint_is_sent_no_session_header(base_url: str | None) -> None:
+    async with live_chat_model(model="m", api_key="k", base_url=base_url) as chat:
+        assert not chat.default_headers
 
 
 async def test_the_client_is_closed_when_the_block_ends() -> None:

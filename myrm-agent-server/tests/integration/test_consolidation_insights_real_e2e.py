@@ -137,8 +137,9 @@ async def _open_manager(
         tmp_path / "memory",
         # Patient retries outwait a per-minute request quota instead of failing the cycle.
         EmbeddingConfig(
-            model=os.environ["VOYAGE_EMBEDDING_MODEL"],
-            api_key=os.environ["VOYAGE_API_KEY"],
+            model=os.environ["EMBEDDING_MODEL"],
+            api_key=os.environ["EMBEDDING_API_KEY"],
+            api_base=os.environ["EMBEDDING_BASE_URL"],
             max_retries=8,
             retry_wait_min=10,
             retry_wait_max=30,

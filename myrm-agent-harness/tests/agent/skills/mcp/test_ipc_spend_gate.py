@@ -1,5 +1,5 @@
-"""The spend guard at the MCP IPC server: a call that looks like a payment or transfer runs only for a script a person
-approved (PTC repair roadmap R4 and T1b).
+"""The spend guard at the MCP IPC server: a call that looks like a payment or transfer runs only for a script a
+person approved.
 
 The approval of a script is one decision for every call its code makes, and only a person's approval of that code is a
 decision about the payment. The server is the one place that sees each call of a script that was approved, auto-approved

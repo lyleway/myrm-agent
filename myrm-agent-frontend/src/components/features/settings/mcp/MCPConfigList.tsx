@@ -18,11 +18,11 @@ import {
   disconnectMCPOAuth,
   MCPOAuthStatusMap,
 } from '@/services/llm-config';
-import { BACKEND_BASE_URL } from '@/lib/api';
 import { isTauriRuntime } from '@/lib/deploy-mode';
 import { useToast } from '@/hooks/shared/useToast';
 import { cn } from '@/lib/utils/classnameUtils';
 import { activateOnKey } from '@/lib/utils/a11y';
+import { getMcpOAuthRedirectUri } from './mcpOAuthRedirectUri';
 
 function severityBadgeClass(severity: string | null | undefined): string {
   switch (severity) {
@@ -102,8 +102,6 @@ export function MCPConfigList({
       }
       setOauthLoading(config.name);
       try {
-        const callbackBase = BACKEND_BASE_URL || window.location.origin;
-        const backendCallbackUrl = `${callbackBase}/api/v1/integrations/mcp/oauth/callback`;
         const resp = await startMCPOAuth({
           server_name: config.name,
           server_url: config.url,
@@ -112,7 +110,7 @@ export function MCPConfigList({
           client_id: config.oauth.clientId,
           client_secret: config.oauth.clientSecret,
           scope: config.oauth.scope,
-          redirect_uri: backendCallbackUrl,
+          redirect_uri: getMcpOAuthRedirectUri(),
         });
 
         if (isTauriRuntime()) {

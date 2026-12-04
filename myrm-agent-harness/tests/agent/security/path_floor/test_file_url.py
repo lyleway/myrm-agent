@@ -1,4 +1,4 @@
-"""P1 of the path floor: the one spelling a text is read in, and the ``file:`` URL forms it refuses (PTC repair roadmap R13).
+"""P1 of the path floor: the one spelling a text is read in, and the ``file:`` URL forms it refuses.
 
 A URL is accepted in one canonical form whose every escape has one meaning; every other form is refused, never rewritten,
 because a rewrite would change which file the tool opens. The refused sets below are the spellings two real parsers

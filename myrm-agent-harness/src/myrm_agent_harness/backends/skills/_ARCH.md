@@ -17,7 +17,8 @@ Skill backend implementations — read/write/discovery protocols, local/memory/s
 | creation_protocols.py | Core | SkillWriteBackend protocol and save/delete/write result types. | ✅ |
 | credentials/ | Core | Optional DX helpers for validating credentials and detecting missing skill secrets. | ✅ |
 | prerequisites/ | Core | Skill runtime prerequisites contract, host system dependency sniffing (OS/binaries/Python), and cross-platform one-click remediation command generators. | ✅ |
-| market_protocols.py | Core | SkillMarketBackend protocol and search/install result types. | ✅ |
+| market_protocols.py | Core | SkillMarketBackend protocol and search/install result types. A `SkillSearchResult` can pin the download (`ref`), leave paths of the skill folder out (`exclude`) and state the publisher's license (`license`, an SPDX identifier). | ✅ |
+| workspace_dirs.py | Core | `WORKSPACE_SKILL_DIRS`: the project skill directories of the agent hosts (`.myrm/skills`, `.claude/skills`, ...), one list for the business layer's workspace loader and the skill market's repository scan. | ✅ |
 | curator_config.py | Core | `CuratorConfig`: curator knobs, defaults and construction-time range validation (`ValueError` outside the safe ranges). | ✅ |
 | forgetting_strategy.py | Core | Curator forgetting strategies (pinned exemption, grace, stale/archive, low quality); `evolution_locked` guards content rewrites only and does not stop the lifecycle sweep; installed-skill exemption is applied by the engine from the caller's `installed_names`. | ✅ |
 | skill_doctor.py | Core | Skill library health report for the curator doctor: `evaluate_skill_health_findings` flags frequently failing skills (needs enough observed run outcomes) and idle pinned skills. Each finding carries a type code plus `details` parameters that the UI phrases itself; read-only, never changes lifecycle state. | ✅ |

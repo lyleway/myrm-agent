@@ -1,4 +1,4 @@
-import { BACKEND_BASE_URL, getApiUrl } from '@/lib/api';
+import { getApiUrl, getBackendOrigin } from '@/lib/api';
 
 export interface ArtifactShareRecord {
   id: string;
@@ -21,8 +21,7 @@ export function buildPublicArtifactShareUrl(sharePath: string): string {
   if (sharePath.startsWith('http://') || sharePath.startsWith('https://')) {
     return sharePath;
   }
-  const backendBase = BACKEND_BASE_URL.toString() || window.location.origin;
-  return `${backendBase}${sharePath}`;
+  return `${getBackendOrigin()}${sharePath}`;
 }
 
 export async function fetchArtifactShares(): Promise<ArtifactShareRecord[]> {

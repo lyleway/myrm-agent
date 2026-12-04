@@ -18,8 +18,9 @@
 [POS]
 Used by tests/e2e/test_stop_settles_run_chrome_e2e.py and tests/e2e/test_chat_stop_button_chrome_e2e.py. A run is settled when its row
 shows the stop notice and nothing in it moves for good; "moves for good" means a CSS animation that never ends (spinner, pulse), which is
-what a run in flight shows. The memory pipeline strip under an answer is left out: its spinner is the memory extraction that follows a
-turn (a stopped one too) and lasts as long as that job, not as long as the run.
+what a run in flight shows. Two things that turn for good are left out: the memory pipeline strip under an answer (its spinner is the
+memory extraction that follows a turn, a stopped one too, and lasts as long as that job, not as long as the run) and decoration the user
+cannot make out (the cost card's background wave, drawn at 8 percent opacity, turns on every answer that has one, run or no run).
 """
 
 from __future__ import annotations
@@ -42,11 +43,14 @@ _SAMPLE_SECONDS = 0.2
 # The step the page appends to a run the user stopped, and the banner text under such an answer (English and Chinese locales).
 _CANCELLED_STEP_KEY = "agent_cancelled"
 _STOP_NOTICE_PATTERN = "Generation stopped|已停止生成"
-_MOTION_REPORT_CHARS = 6000
+_MOTION_REPORT_CHARS = 8000
 
 # The memory pipeline strip (write, extract, recall) under an answer: an extraction that is still running after the turn shows a spinner
 # there, a job of the memory service that is not part of the run.
 _MEMORY_STRIP_SELECTOR = '[data-testid="memory-lifecycle-timeline"]'
+# An animation counts as motion of the run only when the elements above it let more than this share of the light through: the cost card's
+# background wave sits under a 0.08 (0.05 in the dark theme) layer and turns on every answer that has the card, a stopped one too.
+_IMPERCEPTIBLE_OPACITY = 0.1
 
 # The answer of a message as the user sees it is the ``assistant-message`` root that holds the message id: the list wraps each message
 # in an element carrying the id and the answer body carries it too, so the id is looked up above the root and inside it. A message the
@@ -58,9 +62,15 @@ _READ_PAGE_JS = f"""(() => {{
   const state = window.__myrmChatStore?.getState?.();
   if (!state) return {{ ready: false, err: 'no-store' }};
   {_ROW_OF_JS}
+  const seen = (node) => {{
+    let opacity = 1;
+    for (let parent = node?.parentElement; parent; parent = parent.parentElement) opacity *= Number(getComputedStyle(parent).opacity);
+    return opacity > {_IMPERCEPTIBLE_OPACITY};
+  }};
   const endless = (animation) => animation.playState === 'running'
     && animation.effect?.getComputedTiming?.().iterations === Infinity
-    && !animation.effect?.target?.closest?.('{_MEMORY_STRIP_SELECTOR}');
+    && !animation.effect?.target?.closest?.('{_MEMORY_STRIP_SELECTOR}')
+    && seen(animation.effect?.target);
   const label = (animation) => `${{animation.animationName ?? animation.transitionProperty ?? 'animation'}}<${{animation.effect?.target?.tagName?.toLowerCase() ?? '?'}}>`;
   const runs = (state.messages ?? []).filter((message) => message.role === 'assistant').map((message) => {{
     const row = rowOf(String(message.messageId));
@@ -85,13 +95,30 @@ _READ_PAGE_JS = f"""(() => {{
   }};
 }})()"""
 
-# Where the page's motion is when a run shows none: the start of the run's answer, every animation of the document with the answer it
-# sits in, every element that carries an animation class, and whether the page is visible.
+# Where the page's motion is when a run shows none, or still shows some after a Stop: the start of the run's answer, every animation of
+# the document with the answer it sits in (an endless one with the elements above it and the first text around it), every element that
+# carries an animation class, and whether the page is visible. An SVG's ``className`` is an animated string, so classes are read from
+# the attribute.
 _DESCRIBE_MOTION_JS = """((messageId) => {
   __ROW_OF__
   const answerOf = (node) => {
     const root = node?.closest?.('[data-test-id="assistant-message"]');
     return root ? idOf(root) : null;
+  };
+  const classOf = (node) => String(node?.getAttribute?.('class') ?? '');
+  const above = (node) => {
+    const chain = [];
+    for (let parent = node?.parentElement; parent && chain.length < 4; parent = parent.parentElement) {
+      chain.push(`${parent.tagName.toLowerCase()}.${classOf(parent).slice(0, 30)}`);
+    }
+    return chain;
+  };
+  const textAround = (node) => {
+    for (let parent = node?.parentElement; parent; parent = parent.parentElement) {
+      const text = (parent.innerText || '').trim();
+      if (text) return text.slice(0, 60);
+    }
+    return '';
   };
   const row = rowOf(messageId);
   const animations = document.getAnimations().map((animation) => {
@@ -101,20 +128,21 @@ _DESCRIBE_MOTION_JS = """((messageId) => {
       name: animation.animationName ?? animation.transitionProperty ?? 'animation',
       state: animation.playState,
       iterations: iterations === Infinity ? 'infinite' : (iterations ?? null),
-      target: `${target?.tagName?.toLowerCase() ?? '?'}.${String(target?.className ?? '').slice(0, 40)}`,
+      target: `${target?.tagName?.toLowerCase() ?? '?'}.${classOf(target).slice(0, 40)}`,
       answer: answerOf(target),
+      ...(iterations === Infinity ? { above: above(target), textAround: textAround(target) } : {}),
     };
   });
   const classed = [...document.querySelectorAll('[class*="animate-"]')].map((node) => ({
     tag: node.tagName.toLowerCase(),
-    classes: String(node.className).split(/\\s+/).filter((name) => name.startsWith('animate-')).join(' '),
+    classes: classOf(node).split(/\\s+/).filter((name) => name.startsWith('animate-')).join(' '),
     answer: answerOf(node),
   }));
   return {
     visibility: document.visibilityState,
     focused: document.hasFocus(),
     rowText: row ? (row.innerText || '').slice(0, 300) : null,
-    rowHtml: row ? row.outerHTML.slice(0, 1500) : null,
+    rowHtml: row ? row.outerHTML.slice(0, 800) : null,
     animations,
     animateClassed: classed,
   };

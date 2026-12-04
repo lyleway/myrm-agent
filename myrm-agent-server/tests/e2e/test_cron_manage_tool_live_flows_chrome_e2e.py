@@ -15,7 +15,9 @@ Contracts asserted:
 * the life of a task from its creation to its removal: the model finds the task's id by listing and removes that task, so no
   job is left;
 * a Chinese-speaking user: the page is shown in Chinese, the model schedules the reminder at the zone's local time, and the
-  page draws the created task in Chinese.
+  page draws the created task in Chinese;
+* a Chinese-speaking user creating a task from a blueprint: the model lists the blueprints and creates the weekday task from
+  the one the user names in Chinese, and the stored task carries the blueprint's Chinese prompt and the zone's local time.
 
 Formal run (one node at a time)::
 
@@ -32,6 +34,7 @@ from itertools import groupby
 
 import pytest
 
+from app.core.cron.blueprints import get_blueprint
 from tests.support.chrome_mcp_e2e import get_e2e_api_url
 from tests.support.cron_live_chat import (
     DONE_MARKER,
@@ -286,6 +289,49 @@ async def test_real_model_schedules_a_reminder_for_a_chinese_speaking_user_live(
         assert stored.get("job_type") == "reminder", f"a reminder is created with reminder=true: {stored}; steps={turn.steps}"
         assert as_utc(str(stored["next_run_at"])) == _FIRST_UTC, f"next run of the stored task: {stored}; steps={turn.steps}"
 
+        copy = cron_messages(turn.lang)
+        assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
+        assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"
+    finally:
+        delete_tasks_named(api_base, token)
+
+
+@pytest.mark.chrome_e2e(execution_mode="PRIVATE", access_scope="NAMESPACE_WRITE", workload="LIVE", private_reason="live_shpoib")
+async def test_real_model_creates_a_blueprint_task_in_chinese_for_a_chinese_speaking_user_live(
+    e2e_resource_ledger: E2EResourceLedger,
+) -> None:
+    api_base = get_e2e_api_url()
+    token = uuid.uuid4().hex[:8]
+    name = f"早报 {token}"
+    blueprint = get_blueprint("morning_briefing")
+    assert blueprint is not None
+    prompt = (
+        f"请先列出可用的任务蓝图，再用「每日早报」这个蓝图创建一个周期任务，名称为「{name}」，每个工作日 07:30 触发"
+        f"（{ZONE} 时区，即印度标准时间）。完成后，请在回复末尾原样写上：{DONE_MARKER}"
+    )
+    try:
+        turn = await run_live_cron_turn(e2e_resource_ledger, prompt, locale="zh")
+
+        assert turn.lang == "zh", f"the page was not shown in Chinese: {turn.lang!r}"
+        tasks = tasks_named(api_base, token)
+        assert len(tasks) == 1, (
+            f"expected exactly one task carrying {token!r}: {tasks}; steps={turn.steps}; answer={turn.answer!r}"
+        )
+        stored = tasks[0]
+        # A blueprint task runs the blueprint's own prompt, in the language the agent was filled in: the Chinese text is the
+        # proof that the agent of a Chinese-speaking user filled the blueprint in Chinese.
+        assert stored.get("prompt") == blueprint.prompt_template["zh"], f"prompt of the stored task: {stored}; steps={turn.steps}"
+        schedule = as_dict(stored.get("schedule"))
+        fields = str(schedule.get("expr")).split()
+        assert schedule.get("kind") == "cron" and schedule.get("tz") == ZONE, f"schedule of the stored task: {stored}"
+        assert fields[:2] == ["30", "7"] and fields[-1].upper() in _WEEKDAY_FIELDS, f"cron fields of the stored task: {schedule}"
+        # 07:30 in ZONE is 02:00 UTC on the same calendar day, so the weekday is the same in both.
+        next_run = as_utc(str(stored["next_run_at"]))
+        assert (next_run.hour, next_run.minute) == (2, 0) and next_run.weekday() < 5, f"next run of the stored task: {stored}"
+
+        actions = _actions(turn)
+        assert "blueprints" in actions and "add" in actions, f"calls of the model: {turn.steps}"
+        assert actions.index("blueprints") < actions.index("add"), f"calls of the model: {turn.steps}"
         copy = cron_messages(turn.lang)
         assert copy["taskCreated"] in turn.page_text and name in turn.page_text, f"page: {turn.page_text[-1200:]}"
         assert DONE_MARKER in turn.page_text, f"the model's last words are missing on the page: {turn.page_text[-600:]}"

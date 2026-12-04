@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -14,7 +13,7 @@ from app.services.agent.execution_cache.registry import (
     get_execution_cache,
 )
 from app.services.agent.execution_cache.types import BuiltExecutionUnit
-from tests.support.execution_unit_mocks import agent_close
+from tests.support.execution_unit_mocks import agent_close, idle_unit, set_running_children
 
 
 @pytest.fixture(autouse=True)
@@ -25,9 +24,7 @@ async def _reset_execution_cache_singleton() -> AsyncIterator[None]:
 
 
 def _make_unit(name: str = "unit") -> BuiltExecutionUnit:
-    skill_agent = MagicMock(executor=None)
-    skill_agent.close = AsyncMock()
-    return BuiltExecutionUnit(skill_agent=skill_agent)
+    return idle_unit()
 
 
 async def _failing_build() -> BuiltExecutionUnit:
@@ -105,6 +102,36 @@ async def test_a_scope_whose_replacement_failed_rebuilds_instead_of_reusing_the_
     assert again is not first
     assert len(units) == 2
     agent_close(again).assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("holds_turn_guard", [True, False])
+async def test_a_unit_whose_subagents_still_run_is_kept_when_the_fingerprint_changes(holds_turn_guard: bool) -> None:
+    """A detached subagent outlives the turn that made it and its steps run in the unit's shell: closing the unit
+    would end the step each of them is in, so the replacement waits until none is left."""
+    registry = ChatAgentExecutionCache(idle_seconds=3600.0)
+    units: list[BuiltExecutionUnit] = []
+
+    async def build_unit() -> BuiltExecutionUnit:
+        unit = _make_unit()
+        units.append(unit)
+        return unit
+
+    first = await registry.acquire("chat-1:default", "fp-a", build_unit)
+    set_running_children(first, True)
+
+    kept = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=holds_turn_guard)
+
+    assert kept is first
+    assert len(units) == 1
+    agent_close(first).assert_not_called()
+
+    set_running_children(first, False)
+    replacement = await registry.acquire("chat-1:default", "fp-b", build_unit, holds_turn_guard=holds_turn_guard)
+
+    assert replacement is not first
+    assert len(units) == 2
+    agent_close(first).assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -304,3 +331,44 @@ async def test_idle_reclaim_disabled_when_idle_seconds_zero() -> None:
 
     assert registry.warm_entry_count == 1
     assert registry.reclaimed_count == 0
+
+
+async def _evict_idle(registry: ChatAgentExecutionCache) -> None:
+    async with registry._lock:
+        await registry._evict_idle_unlocked()
+
+
+def _idle_for(registry: ChatAgentExecutionCache, scope_key: str, seconds: float) -> None:
+    registry._entries[scope_key].last_used -= seconds
+
+
+@pytest.mark.asyncio
+async def test_a_unit_whose_subagents_still_run_is_not_idle_and_its_clock_starts_again_when_they_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = ChatAgentExecutionCache(idle_seconds=60.0)
+    monkeypatch.setattr(registry, "_ensure_idle_reaper", lambda: None)
+
+    async def build_unit() -> BuiltExecutionUnit:
+        return _make_unit()
+
+    unit = await registry.acquire("chat-1:default", "fp-a", build_unit)
+    set_running_children(unit, True)
+    _idle_for(registry, "chat-1:default", 3600.0)
+
+    await _evict_idle(registry)
+
+    assert registry.warm_entry_count == 1
+    agent_close(unit).assert_not_called()
+
+    set_running_children(unit, False)
+    await _evict_idle(registry)
+
+    assert registry.warm_entry_count == 1, "the unit was idle from before its subagents ended"
+
+    _idle_for(registry, "chat-1:default", 3600.0)
+    await _evict_idle(registry)
+
+    assert registry.warm_entry_count == 0
+    assert registry.reclaimed_count == 1
+    agent_close(unit).assert_awaited_once()

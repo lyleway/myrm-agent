@@ -343,7 +343,9 @@ export function useRealtimeVoice(options: UseRealtimeVoiceOptions): UseRealtimeV
     [onTranscript, onError, executeToolCall, requestResponseCreate, flushPendingResponse],
   );
 
-  handleEventRef.current = handleServerEvent;
+  useEffect(() => {
+    handleEventRef.current = handleServerEvent;
+  });
 
   const disconnect = useCallback(() => {
     cleanup();

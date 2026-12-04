@@ -12,8 +12,10 @@ import {
   deleteFileSnapshot,
   cleanupFileSnapshots,
   getFileSnapshotDiff,
+  fileSnapshotRefusal,
   FileSnapshotInfo,
   FileChange,
+  FileSnapshotRefusal,
 } from '@/services/checkpoint';
 import { cn } from '@/lib/utils/classnameUtils';
 import { toast } from '@/hooks/shared/useToast';
@@ -25,6 +27,12 @@ interface FileSnapshotListProps {
 }
 
 const SSE_REFRESH_DEBOUNCE_MS = 500;
+
+const REFUSAL_MESSAGE_KEYS = {
+  workspace_missing: 'createRefused.workspaceMissing',
+  workspace_root_or_home: 'createRefused.workspaceRootOrHome',
+  workspace_too_many_files: 'createRefused.workspaceTooManyFiles',
+} as const satisfies Record<FileSnapshotRefusal, string>;
 
 const FileSnapshotList: React.FC<FileSnapshotListProps> = ({ workingDir, onRestoreSuccess }) => {
   const t = useTranslations('fileSnapshot');
@@ -75,6 +83,7 @@ const FileSnapshotList: React.FC<FileSnapshotListProps> = ({ workingDir, onResto
   }, [workingDir, t]);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the effect starts the list request; the loading and error flags only mirror that in-flight fetch
     loadSnapshots();
   }, [loadSnapshots]);
 
@@ -179,7 +188,8 @@ const FileSnapshotList: React.FC<FileSnapshotListProps> = ({ workingDir, onResto
       }
     } catch (err) {
       console.error('Failed to create file snapshot:', err);
-      setError(t('createError'));
+      const refusal = fileSnapshotRefusal(err);
+      setError(t(refusal ? REFUSAL_MESSAGE_KEYS[refusal] : 'createError'));
     } finally {
       setIsCreating(false);
     }

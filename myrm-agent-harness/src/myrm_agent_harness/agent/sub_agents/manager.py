@@ -476,7 +476,8 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
             self._children_results[task_id] = result
         # spawn 时已把 session_id 写入 ACTIVE_SUBAGENT_SESSIONS（_manager_spawn），
         # 它是父 agent 流结束后匹配 REST chat 会话的 SSOT；cleanup 时读取它，
-        # 以便把终态结果登记进强引用注册表供后续查询。
+        # 以便把终态结果登记进强引用注册表供后续查询，并让 complete 事件落在
+        # spawn 事件所属的同一会话（父 agent 把会话放在运行上下文里，没有 session_id 属性）。
         session_id = ACTIVE_SUBAGENT_SESSIONS.get(task_id, "")
         self._children.pop(task_id, None)
         self._children_detached.pop(task_id, None)
@@ -513,9 +514,6 @@ class SubagentManager(SubagentSpawnMixin, SubagentControlMixin):
 
         if not internal:
             self._notification_manager.add_notification(result, now)
-        session_id = ""
-        if hasattr(self._parent_agent, "session_id"):
-            session_id = str(getattr(self._parent_agent, "session_id", ""))
         metadata = self._child_observability_metadata(task_id)
         budget = metadata.get("budget")
 

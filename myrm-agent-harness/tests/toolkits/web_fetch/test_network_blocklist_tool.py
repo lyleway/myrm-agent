@@ -18,7 +18,7 @@ def _only_read_kwargs(fetch: AsyncMock) -> dict[str, object]:
     """Keyword arguments of the single read the tool started."""
     fetch.assert_awaited_once()
     assert fetch.await_args is not None
-    return fetch.await_args.kwargs
+    return dict(fetch.await_args.kwargs)
 
 
 @pytest.mark.asyncio

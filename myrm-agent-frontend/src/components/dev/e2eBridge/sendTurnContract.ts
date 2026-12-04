@@ -17,10 +17,9 @@ export const SEND_TURN_REV = 'R72-K';
 const SEND_TURN_NO_OP_MS = 3_000;
 
 /**
- * No-progress budget of a page bound to an injected E2E backend. The first send of a page waits for the dev
- * server to serve the lazily loaded send pipeline (about 15 s while it is cold), and persisting the user row and
- * arming SSE can exceed 3 s under parallel load. The budget has to outlast both, or a healthy send is reported
- * as dead.
+ * No-progress budget of a page bound to an injected E2E backend. Persisting the user row and arming SSE can exceed
+ * 3 s under parallel load, so the budget has to outlast that, or a healthy send is reported as dead. The lazily
+ * loaded send pipeline is not part of it: `prepareTurn` waits for that before the message is handed over.
  */
 const SEND_TURN_NO_OP_INJECTED_MS = 45_000;
 

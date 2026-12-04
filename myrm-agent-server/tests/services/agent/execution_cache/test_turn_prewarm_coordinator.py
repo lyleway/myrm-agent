@@ -15,7 +15,7 @@ from app.services.agent.execution_cache.prewarm.coordinator import TurnPrewarmCo
 from app.services.agent.execution_cache.registry import get_execution_cache
 from app.services.agent.execution_cache.types import BuiltExecutionUnit
 from app.services.agent.goals.goal_registry import GoalRegistry
-from tests.support.execution_unit_mocks import agent_close
+from tests.support.execution_unit_mocks import agent_close, idle_skill_agent, idle_unit
 
 
 @pytest.fixture(autouse=True)
@@ -26,9 +26,7 @@ async def _reset_execution_cache_singleton() -> AsyncIterator[None]:
 
 
 def _make_unit() -> BuiltExecutionUnit:
-    skill_agent = MagicMock(executor=None)
-    skill_agent.close = AsyncMock()
-    return BuiltExecutionUnit(skill_agent=skill_agent)
+    return idle_unit()
 
 
 def _make_params(*, chat_id: str = "c-test", agent_id: str | None = "default") -> MagicMock:
@@ -244,9 +242,7 @@ async def test_join_for_turn_rebuilds_the_agent_when_a_goal_starts_between_turns
     ) -> MagicMock:
         nonlocal build_count
         build_count += 1
-        skill_agent = MagicMock(executor=None)
-        skill_agent.close = AsyncMock()
-        return skill_agent
+        return idle_skill_agent()
 
     with (
         patch(
@@ -310,65 +306,6 @@ async def test_prewarm_keys_the_agent_by_the_stored_stdio_secrets(entry_point: s
         await getattr(coordinator, entry_point)(_make_params(chat_id=f"c-secrets-key-{entry_point}"))
 
     assert fingerprint.call_args.kwargs["stdio_secrets_digest"] == "digest-in-storage"
-
-
-async def _build_while_holding_registry_lock(entered: asyncio.Event, finish: asyncio.Event) -> BuiltExecutionUnit:
-    entered.set()
-    await finish.wait()
-    return _make_unit()
-
-
-@pytest.mark.asyncio
-async def test_guard_holder_finishes_the_replacement_a_prewarm_deferred() -> None:
-    """A prewarm acquires without the turn guard, so once the turn holds it that acquire is deferred to the
-    unit being replaced. The turn that joined it must still end on a unit of its own fingerprint."""
-    coordinator = TurnPrewarmCoordinator()
-    cache = get_execution_cache()
-    scope_key = "c-holder-join:default"
-    old_unit, new_unit = _make_unit(), _make_unit()
-    await cache.acquire(scope_key, "fp-a", AsyncMock(return_value=old_unit))
-
-    # Another chat's build holds the registry lock, so the prewarm and the turn queue behind it in this order.
-    build_entered, finish_build = asyncio.Event(), asyncio.Event()
-    other_chat_build = asyncio.create_task(
-        cache.acquire("c-other:default", "fp-x", lambda: _build_while_holding_registry_lock(build_entered, finish_build))
-    )
-    await build_entered.wait()
-    prewarm = asyncio.create_task(coordinator.coalesced_acquire(scope_key, "fp-b", AsyncMock(return_value=new_unit)))
-    await asyncio.sleep(0.01)
-
-    async with cache.guard_turn(scope_key):
-        turn = asyncio.create_task(
-            coordinator.coalesced_acquire(scope_key, "fp-b", AsyncMock(return_value=new_unit), holds_turn_guard=True)
-        )
-        await asyncio.sleep(0.01)
-        finish_build.set()
-        turn_unit = await turn
-
-    assert await prewarm is old_unit
-    assert turn_unit is new_unit
-    assert await cache.is_warm(scope_key, "fp-b")
-    agent_close(old_unit).assert_awaited_once()
-    await other_chat_build
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("prewarmed", [True, False])
-async def test_guard_holder_builds_at_most_once(prewarmed: bool) -> None:
-    """Checking the outcome of the acquire never costs a second build."""
-    coordinator = TurnPrewarmCoordinator()
-    scope_key = f"c-holder-once-{prewarmed}:default"
-    prewarmed_unit = _make_unit()
-    if prewarmed:
-        await coordinator.coalesced_acquire(scope_key, "fp-a", AsyncMock(return_value=prewarmed_unit))
-    own_unit = _make_unit()
-    build = AsyncMock(return_value=own_unit)
-
-    async with get_execution_cache().guard_turn(scope_key):
-        unit = await coordinator.coalesced_acquire(scope_key, "fp-a", build, holds_turn_guard=True)
-
-    assert unit is (prewarmed_unit if prewarmed else own_unit)
-    assert build.await_count == (0 if prewarmed else 1)
 
 
 @pytest.mark.asyncio

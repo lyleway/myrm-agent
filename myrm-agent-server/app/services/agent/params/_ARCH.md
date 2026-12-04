@@ -26,7 +26,7 @@ Web 前端的 `enable_memory` 会在这里进入 Server 业务参数，统一控
 
 - 前端通过 `AgentRequest.uploaded_file_ids` 传递本次消息附带的文件 ID 列表。
 - `enrichment/pipeline.py` 在 workspace 目录确定后调用 `sync_uploaded_files_to_workspace()`，将超过 100KB 的文件与所有图片从 StorageProvider 复制到 `{workspace}/_uploaded/`。
-- `@` 引用的上传 / 生成文件，正文放不进 `<mentioned_files>`（超过单文件 100KB、合计 500KB 已用尽、文档超限或无可抽取文字、二进制）时，`mention/references/stored_file.py` 把文件 id 记在 `MentionContext.unread_stored_file_ids`，经 `_build_mention_reference_context(unread_stored_file_ids=…)` 交给 `enrichment/pipeline.py`；它把这些 id 排在附件 id 之前、去重后一并同步，且不论大小都复制（`always_sync_ids`），模型凭同一个 `<uploaded_files_in_workspace>` 条目的路径读取。放得进去的引用不复制、不列出。
+- `@` 引用的上传 / 生成文件，正文放不进 `<mentioned_files>`（超过单文件 100KB、合计 500KB 已用尽、文档超限或无可抽取文字、二进制）时，`mention/references/stored_file.py` 把文件 id 记在 `MentionContext.unread_stored_file_ids`，经 `_build_mention_reference_context(unread_stored_file_ids=…)` 交给 `enrichment/pipeline.py`；它把这些 id 排在附件 id 之前、去重后一并同步，且不论大小都复制（`always_sync_ids`），模型凭同一个 `<uploaded_files_in_workspace>` 条目的路径读取。放得进去的引用不复制、不列出；该拷而没拷成的（字节预算用完、存储里已没有它、读不到内容、写盘失败）改在 `<uploaded_files_not_in_workspace>` 块里按名称列出并写明没有路径，模型据此告诉用户读不到，不再到处找一个不存在的路径。
 - 归档恢复：`enrichment/archive_restore.py` 校验 `archive_restore_actions` 并注入 XML；`enrichment/pipeline.py` 在参数转换期调用。
 - 文件路径以 XML 标签注入 user message 的 query context，不影响 system prompt 和 tool definitions 的 prompt cache 前缀：
   - 所有文件（含大型 PDF/Office 文档）：同一个 `<uploaded_files_in_workspace>` 标签，Agent 用 `file_read` 读文档本身；不按类型或大小分流，也不引导入库

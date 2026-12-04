@@ -6,13 +6,12 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from app.services.agent.profile.profile_builtin_tools import coerce_str_tuple, coerce_tool_selections
 from app.services.agent.profile.profile_resolver import (
     _CACHE_TTL_SECONDS,
     DEFAULT_ENABLED_BUILTIN_TOOLS,
     AgentProfileResolver,
     ResolvedAgentProfile,
-    coerce_str_tuple,
-    coerce_tool_selections,
     get_agent_profile_resolver,
     resolve_builtin_tool_flags,
 )
@@ -26,7 +25,7 @@ class _FakeAgentProfile:
     system_prompt: str | None = "You are a helpful assistant."
     model: str | None = "openai/gpt-4o"
     skills: list[str] | None = None
-    skill_configs: dict[str, dict] | None = None
+    skill_configs: dict[str, dict[str, object]] | None = None
     max_iterations: int | None = 10
     memory_policy: object | None = None
     tools_allowed: list[str] | None = None
@@ -61,7 +60,7 @@ class TestResolveFound:
     """resolve() returns a fully-populated ResolvedAgentProfile when agent exists."""
 
     @pytest.mark.asyncio
-    async def test_resolve_returns_complete_profile(self, resolver: AgentProfileResolver):
+    async def test_resolve_returns_complete_profile(self, resolver: AgentProfileResolver) -> None:
         fake = _make_fake_agent()
 
         with patch.object(
@@ -103,7 +102,7 @@ class TestResolveNotFound:
     """resolve() returns None when agent does not exist."""
 
     @pytest.mark.asyncio
-    async def test_resolve_returns_none_for_missing_agent(self, resolver: AgentProfileResolver):
+    async def test_resolve_returns_none_for_missing_agent(self, resolver: AgentProfileResolver) -> None:
         with patch.object(
             AgentProfileResolver,
             "_load_from_db",
@@ -119,7 +118,7 @@ class TestCacheHit:
     """resolve() serves from cache within TTL."""
 
     @pytest.mark.asyncio
-    async def test_cache_hit_avoids_db_call(self, resolver: AgentProfileResolver):
+    async def test_cache_hit_avoids_db_call(self, resolver: AgentProfileResolver) -> None:
         profile = ResolvedAgentProfile(
             agent_id="agent-1",
             system_prompt="cached",
@@ -152,7 +151,7 @@ class TestCacheExpiry:
     """resolve() reloads from DB after TTL expires."""
 
     @pytest.mark.asyncio
-    async def test_cache_expiry_triggers_reload(self, resolver: AgentProfileResolver):
+    async def test_cache_expiry_triggers_reload(self, resolver: AgentProfileResolver) -> None:
         profile = ResolvedAgentProfile(
             agent_id="agent-1",
             system_prompt="v1",
@@ -190,7 +189,7 @@ class TestInvalidate:
     """invalidate() clears cache entries for the given agent_id."""
 
     @pytest.mark.asyncio
-    async def test_invalidate_clears_all_users(self, resolver: AgentProfileResolver):
+    async def test_invalidate_clears_all_users(self, resolver: AgentProfileResolver) -> None:
         profile = ResolvedAgentProfile(
             agent_id="agent-1",
             system_prompt="test",
@@ -223,7 +222,7 @@ class TestInvalidate:
             assert mock_load.await_count == 2
 
     @pytest.mark.asyncio
-    async def test_invalidate_preserves_other_agents(self, resolver: AgentProfileResolver):
+    async def test_invalidate_preserves_other_agents(self, resolver: AgentProfileResolver) -> None:
         profile_a = ResolvedAgentProfile(
             agent_id="agent-a",
             system_prompt="a",
@@ -274,7 +273,7 @@ class TestEdgeCases:
     """Edge-case scenarios for resolve()."""
 
     @pytest.mark.asyncio
-    async def test_resolve_empty_agent_id_returns_none(self, resolver: AgentProfileResolver):
+    async def test_resolve_empty_agent_id_returns_none(self, resolver: AgentProfileResolver) -> None:
         with patch.object(
             AgentProfileResolver,
             "_load_from_db",
@@ -289,7 +288,7 @@ class TestEdgeCases:
 class TestSingleton:
     """get_agent_profile_resolver() returns the same instance."""
 
-    def test_singleton_returns_same_instance(self):
+    def test_singleton_returns_same_instance(self) -> None:
         import app.services.agent.profile.profile_resolver as mod
 
         old = mod._resolver_instance
@@ -305,22 +304,22 @@ class TestSingleton:
 class TestCoerceStrTuple:
     """coerce_str_tuple correctly normalizes various input types."""
 
-    def test_none_returns_empty_tuple(self):
+    def test_none_returns_empty_tuple(self) -> None:
         assert coerce_str_tuple(None) == ()
 
-    def test_string_returns_single_element_tuple(self):
+    def test_string_returns_single_element_tuple(self) -> None:
         assert coerce_str_tuple("web_search") == ("web_search",)
 
-    def test_list_returns_tuple(self):
+    def test_list_returns_tuple(self) -> None:
         assert coerce_str_tuple(["a", "b"]) == ("a", "b")
 
-    def test_empty_list_returns_empty_tuple(self):
+    def test_empty_list_returns_empty_tuple(self) -> None:
         assert coerce_str_tuple([]) == ()
 
-    def test_tuple_returns_same(self):
+    def test_tuple_returns_same(self) -> None:
         assert coerce_str_tuple(("x", "y")) == ("x", "y")
 
-    def test_scalar_returns_string_tuple(self):
+    def test_scalar_returns_string_tuple(self) -> None:
         assert coerce_str_tuple(42) == ("42",)
 
 
@@ -332,7 +331,7 @@ class TestFalsyEdgeCases:
     """
 
     @pytest.mark.asyncio
-    async def test_empty_builtin_tools_preserved(self, resolver: AgentProfileResolver):
+    async def test_empty_builtin_tools_preserved(self, resolver: AgentProfileResolver) -> None:
         """enabled_builtin_tools=[] must produce empty tuple, not default fallback."""
         profile = ResolvedAgentProfile(
             agent_id="agent-empty-tools",
@@ -360,7 +359,7 @@ class TestFalsyEdgeCases:
         assert result.enabled_builtin_tools == ()
 
     @pytest.mark.asyncio
-    async def test_none_builtin_tools_gets_defaults(self, resolver: AgentProfileResolver):
+    async def test_none_builtin_tools_gets_defaults(self, resolver: AgentProfileResolver) -> None:
         """When metadata has no enabled_builtin_tools key, defaults should apply."""
         profile = ResolvedAgentProfile(
             agent_id="agent-default-tools",
@@ -398,7 +397,7 @@ class TestFalsyEdgeCases:
         )
 
     @pytest.mark.asyncio
-    async def test_empty_subagent_ids_preserved(self, resolver: AgentProfileResolver):
+    async def test_empty_subagent_ids_preserved(self, resolver: AgentProfileResolver) -> None:
         """subagent_ids=[] must produce None (empty tuple → None), not default fallback."""
         profile = ResolvedAgentProfile(
             agent_id="agent-no-subs",
@@ -430,7 +429,7 @@ class TestSessionPolicyField:
     """Verify session_policy is correctly carried through resolve()."""
 
     @pytest.mark.asyncio
-    async def test_session_policy_present(self, resolver: AgentProfileResolver):
+    async def test_session_policy_present(self, resolver: AgentProfileResolver) -> None:
         policy_dict = {"mode": "idle", "daily_reset_hour": 6, "idle_minutes": 30}
         profile = ResolvedAgentProfile(
             agent_id="agent-sp",
@@ -463,7 +462,7 @@ class TestSessionPolicyField:
         assert policy["idle_minutes"] == 30
 
     @pytest.mark.asyncio
-    async def test_session_policy_none_when_not_set(self, resolver: AgentProfileResolver):
+    async def test_session_policy_none_when_not_set(self, resolver: AgentProfileResolver) -> None:
         profile = ResolvedAgentProfile(
             agent_id="agent-no-sp",
             system_prompt="test",
@@ -490,7 +489,7 @@ class TestSessionPolicyField:
         assert result.session_policy is None
 
     @pytest.mark.asyncio
-    async def test_session_policy_survives_cache(self, resolver: AgentProfileResolver):
+    async def test_session_policy_survives_cache(self, resolver: AgentProfileResolver) -> None:
         policy_dict = {"mode": "daily", "daily_reset_hour": 4, "idle_minutes": 120}
         profile = ResolvedAgentProfile(
             agent_id="agent-sp-cache",
@@ -525,28 +524,28 @@ class TestSessionPolicyField:
 class TestCoerceToolSelections:
     """coerce_tool_selections normalizes metadata mcp_tool_selections."""
 
-    def test_none_returns_empty(self):
+    def test_none_returns_empty(self) -> None:
         assert coerce_tool_selections(None) == {}
 
-    def test_non_dict_returns_empty(self):
+    def test_non_dict_returns_empty(self) -> None:
         assert coerce_tool_selections("invalid") == {}
         assert coerce_tool_selections(42) == {}
         assert coerce_tool_selections([]) == {}
 
-    def test_valid_dict(self):
+    def test_valid_dict(self) -> None:
         result = coerce_tool_selections({"server1": ["read", "write"], "server2": ["delete"]})
         assert result == {"server1": ("read", "write"), "server2": ("delete",)}
 
-    def test_empty_tool_list_skipped(self):
+    def test_empty_tool_list_skipped(self) -> None:
         result = coerce_tool_selections({"server1": ["read"], "server2": []})
         assert result == {"server1": ("read",)}
         assert "server2" not in result
 
-    def test_filters_non_string_values(self):
+    def test_filters_non_string_values(self) -> None:
         result = coerce_tool_selections({"srv": [123, True]})
         assert result == {}
 
-    def test_string_tool_value_coerced_to_single_tuple(self):
+    def test_string_tool_value_coerced_to_single_tuple(self) -> None:
         result = coerce_tool_selections({"srv": "single_tool"})
         assert result == {"srv": ("single_tool",)}
 
@@ -555,7 +554,7 @@ class TestMcpToolSelectionsField:
     """Verify mcp_tool_selections is correctly carried through resolve()."""
 
     @pytest.mark.asyncio
-    async def test_mcp_tool_selections_present(self, resolver: AgentProfileResolver):
+    async def test_mcp_tool_selections_present(self, resolver: AgentProfileResolver) -> None:
         selections = {
             "github": ("read_file", "search_code"),
             "slack": ("send_message",),
@@ -588,7 +587,7 @@ class TestMcpToolSelectionsField:
         assert result.mcp_tool_selections["github"] == ("read_file", "search_code")
 
     @pytest.mark.asyncio
-    async def test_mcp_tool_selections_default_empty(self, resolver: AgentProfileResolver):
+    async def test_mcp_tool_selections_default_empty(self, resolver: AgentProfileResolver) -> None:
         profile = ResolvedAgentProfile(
             agent_id="agent-no-mts",
             system_prompt="test",
@@ -665,31 +664,31 @@ class TestNotifyTargetsFiltering:
 class TestDefaultEnabledBuiltinTools:
     """Verify the canonical default contains expected tools."""
 
-    def test_contains_default_togglable_tools(self):
+    def test_contains_default_togglable_tools(self) -> None:
         assert "web_search" in DEFAULT_ENABLED_BUILTIN_TOOLS
         assert "memory" in DEFAULT_ENABLED_BUILTIN_TOOLS
 
-    def test_baseline_tools_not_in_default(self):
+    def test_baseline_tools_not_in_default(self) -> None:
         from app.services.agent.builtin_specs.builtin_tool_ids import AGENT_BASELINE_BUILTIN_TOOLS
 
         for tool_id in AGENT_BASELINE_BUILTIN_TOOLS:
             assert tool_id not in DEFAULT_ENABLED_BUILTIN_TOOLS
 
-    def test_is_tuple(self):
+    def test_is_tuple(self) -> None:
         assert isinstance(DEFAULT_ENABLED_BUILTIN_TOOLS, tuple)
 
 
 class TestResolveBuiltinToolFlags:
     """Verify enabled_builtin_tools → enable_xxx flag mapping."""
 
-    def test_resolve_agent_mount_forces_file_and_shell_on_web_chat(self):
+    def test_resolve_agent_mount_forces_file_and_shell_on_web_chat(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search", "memory"])
         mounted = resolve_agent_mount(ExecutionSurface.WEB_CHAT, flags)
         assert mounted["file_access_mode"].value == "full"
         assert mounted["enable_shell_tools"] is True
         assert mounted["enable_browser"] is False
 
-    def test_default_tools_enable_web_memory_and_structured_clarify(self):
+    def test_default_tools_enable_web_memory_and_structured_clarify(self) -> None:
         flags = resolve_builtin_tool_flags(DEFAULT_ENABLED_BUILTIN_TOOLS)
         assert flags["file_access_mode"].value == "none"
         assert flags["enable_shell_tools"] is False
@@ -698,7 +697,7 @@ class TestResolveBuiltinToolFlags:
         assert flags["enable_wiki"] is False
         assert flags["enable_structured_clarify"] is True
 
-    def test_all_tools_enabled(self):
+    def test_all_tools_enabled(self) -> None:
         tools = (
             "browser",
             "computer_use",
@@ -718,7 +717,7 @@ class TestResolveBuiltinToolFlags:
         assert flags["enable_browser"] is True
         assert flags["enable_shell_tools"] is True
 
-    def test_computer_use_flag_false_when_deploy_unsupported(self):
+    def test_computer_use_flag_false_when_deploy_unsupported(self) -> None:
         with patch(
             "app.config.computer_use_deploy.is_computer_use_deploy_supported",
             return_value=False,
@@ -727,7 +726,7 @@ class TestResolveBuiltinToolFlags:
         assert flags["enable_computer_use"] is False
         assert flags["enable_browser"] is True
 
-    def test_external_cli_flag_false_when_deploy_unsupported(self):
+    def test_external_cli_flag_false_when_deploy_unsupported(self) -> None:
         with patch(
             "app.config.external_cli_deploy.is_external_cli_deploy_supported",
             return_value=False,
@@ -736,63 +735,63 @@ class TestResolveBuiltinToolFlags:
         assert flags["enable_external_cli"] is False
         assert flags["enable_browser"] is True
 
-    def test_cron_maps_to_enable_cron_eager(self):
+    def test_cron_maps_to_enable_cron_eager(self) -> None:
         flags = resolve_builtin_tool_flags(["cron"])
         assert flags["enable_cron_eager"] is True
         assert flags["enable_browser"] is False
 
-    def test_cron_absent_disables_eager(self):
+    def test_cron_absent_disables_eager(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search", "memory"])
         assert flags["enable_cron_eager"] is False
 
-    def test_selective_enabling(self):
+    def test_selective_enabling(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search", "memory", "wiki", "file_ops"])
         assert flags["file_access_mode"].value == "full"
         assert flags["enable_browser"] is False
         assert flags["enable_shell_tools"] is False
 
-    def test_empty_list_disables_all(self):
+    def test_empty_list_disables_all(self) -> None:
         flags = resolve_builtin_tool_flags([])
         assert flags["file_access_mode"].value == "none"
         assert all(value is False for key, value in flags.items() if key != "file_access_mode")
 
-    def test_accepts_tuple_input(self):
+    def test_accepts_tuple_input(self) -> None:
         flags = resolve_builtin_tool_flags(("browser",))
         assert flags["enable_browser"] is True
         assert flags["enable_wiki"] is False
 
-    def test_planning_maps_to_enable_planning(self):
+    def test_planning_maps_to_enable_planning(self) -> None:
         flags = resolve_builtin_tool_flags(["planning"])
         assert flags["enable_planning"] is True
         assert flags["enable_browser"] is False
 
-    def test_default_tools_exclude_planning(self):
+    def test_default_tools_exclude_planning(self) -> None:
         flags = resolve_builtin_tool_flags(DEFAULT_ENABLED_BUILTIN_TOOLS)
         assert flags["enable_planning"] is False
 
-    def test_structured_clarify_maps_to_enable_structured_clarify(self):
+    def test_structured_clarify_maps_to_enable_structured_clarify(self) -> None:
         flags = resolve_builtin_tool_flags(["structured_clarify"])
         assert flags["enable_structured_clarify"] is True
         assert flags["enable_browser"] is False
 
-    def test_external_cli_maps_to_enable_external_cli(self):
+    def test_external_cli_maps_to_enable_external_cli(self) -> None:
         flags = resolve_builtin_tool_flags(["external_cli"])
         assert flags["enable_external_cli"] is True
         assert flags["enable_browser"] is False
 
-    def test_default_tools_include_structured_clarify(self):
+    def test_default_tools_include_structured_clarify(self) -> None:
         flags = resolve_builtin_tool_flags(DEFAULT_ENABLED_BUILTIN_TOOLS)
         assert flags["enable_structured_clarify"] is True
 
-    def test_file_access_mode_defaults_none_without_file_ops(self):
+    def test_file_access_mode_defaults_none_without_file_ops(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search"])
         assert flags["file_access_mode"].value == "none"
 
-    def test_retired_answer_tool_id_is_ignored(self):
+    def test_retired_answer_tool_id_is_ignored(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search", "answer_tool"])
         assert flags == resolve_builtin_tool_flags(["web_search"])
 
-    def test_returns_all_flag_keys(self):
+    def test_returns_all_flag_keys(self) -> None:
         flags = resolve_builtin_tool_flags([])
         assert set(flags.keys()) == {
             "enable_browser",
@@ -809,20 +808,20 @@ class TestResolveBuiltinToolFlags:
             "enable_skill_manage",
         }
 
-    def test_legacy_llm_map_tool_id_is_ignored(self):
+    def test_legacy_llm_map_tool_id_is_ignored(self) -> None:
         """Stale DB metadata may still list llm_map; it must not map to any flag."""
         flags = resolve_builtin_tool_flags(["web_search", "llm_map"])
         assert "enable_llm_map" not in flags
         assert flags == resolve_builtin_tool_flags(["web_search"])
 
-    def test_legacy_canvas_tool_id_is_ignored(self):
+    def test_legacy_canvas_tool_id_is_ignored(self) -> None:
         flags = resolve_builtin_tool_flags(["web_search", "canvas"])
         assert flags == resolve_builtin_tool_flags(["web_search"])
 
 
 class TestCronPostRunVerifyResolution:
     @pytest.mark.asyncio
-    async def test_load_from_db_reads_cron_post_run_verify_from_profile_metadata(self):
+    async def test_load_from_db_reads_cron_post_run_verify_from_profile_metadata(self) -> None:
         fake = _make_fake_agent(
             metadata={
                 "mcp_ids": [],

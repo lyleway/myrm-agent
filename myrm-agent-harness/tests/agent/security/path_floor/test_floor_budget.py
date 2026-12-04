@@ -1,4 +1,4 @@
-"""What one call may spend, and the deep zones a fold must still reach (PTC repair roadmap G1, G2, G12).
+"""What one call may spend, and the deep zones a fold must still reach.
 
 Resolving a path costs time in proportion to its segments, so the floor charges every reading ``READING_COST`` plus the
 segments it resolves to against ``CALL_BUDGET``. The checks assert counts and verdicts, never milliseconds.
@@ -98,7 +98,7 @@ class TestEveryKeyEveryPayload:
 
 @POSIX_ONLY
 class TestDeepZones:
-    """E15: a zone deeper than the fold's head floor must still be reached; the head is as deep as the deepest zone."""
+    """A zone deeper than the fold's head floor must still be reached; the head is as deep as the deepest zone."""
 
     @staticmethod
     def _zone(depth: int) -> list[str]:

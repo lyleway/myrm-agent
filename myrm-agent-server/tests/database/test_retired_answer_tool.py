@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from app.database import migrations
@@ -121,6 +122,7 @@ async def _run(factory: async_sessionmaker[AsyncSession], statement: str) -> int
     async with factory() as db:
         result = await db.execute(text(statement))
         await db.commit()
+        assert isinstance(result, CursorResult)
         return result.rowcount
 
 

@@ -236,6 +236,7 @@ def test_workflow_template_save_and_pinned_rerun_chrome_e2e(
                 "trustLatch": True,
             },
         )
+        assert isinstance(saved, dict)
         assert saved.get("templateId") == _workflow_template_id(), saved
 
         wait_for_chat_send_idle(client, page, timeout_sec=120.0)

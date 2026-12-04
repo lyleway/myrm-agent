@@ -34,6 +34,7 @@ class SkillSearchResultResponse(BaseModel):
     tags: list[EncodableStr] = []
     readme_url: EncodableStr | None = None
     subdirectory: EncodableStr | None = None
+    license: EncodableStr = ""
     installed_version: EncodableStr = ""
     upgrade_available: bool = False
     installed_skill_id: EncodableStr = ""

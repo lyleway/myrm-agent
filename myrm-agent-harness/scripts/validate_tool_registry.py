@@ -299,13 +299,13 @@ def _check_governance_coverage() -> tuple[list[str], dict[str, object]]:
     ruleset_permissions = {rule.permission for rule in DEFAULT_RULESET}
     mapped_permissions = set(TOOL_PERMISSION_MAP.values())
     for perm in sorted(mapped_permissions - ruleset_permissions):
-        reason = RULESET_COVERAGE_WHITELIST.get(perm)
-        if reason is None:
+        whitelist_reason = RULESET_COVERAGE_WHITELIST.get(perm)
+        if whitelist_reason is None:
             errors.append(
                 f"Permission type {perm!r} has no DEFAULT_RULESET rule and no "
                 "RULESET_COVERAGE_WHITELIST declaration (governance fail-closed)."
             )
-        elif reason not in AUTO_APPROVE_REASONS:
+        elif whitelist_reason not in AUTO_APPROVE_REASONS:
             errors.append(f"RULESET_COVERAGE_WHITELIST reason for {perm!r} not in AUTO_APPROVE_REASONS.")
     # Bidirectional symmetry: a whitelist declaration claims "this permission
     # type intentionally has no DEFAULT_RULESET rule". If a rule now exists or
@@ -371,7 +371,7 @@ def _check_default_enabled_product_parity() -> list[str]:
     if server_path not in sys.path:
         sys.path.insert(0, server_path)
     try:
-        from app.services.agent.builtin_specs.builtin_tool_ids import (
+        from app.services.agent.builtin_specs.builtin_tool_ids import (  # type: ignore[import-not-found,unused-ignore]
             DEFAULT_ENABLED_BUILTIN_TOOLS,
         )
 
@@ -634,13 +634,13 @@ def main() -> int:
         modified: list[Path] = []
         doc_errors: list[str] = []
         for target in _COUNT_DOC_TARGETS:
-            changed, err = _update_doc_blocks(target, {"count": count_block})
-            if changed:
+            rewritten, err = _update_doc_blocks(target, {"count": count_block})
+            if rewritten:
                 modified.append(target)
             if err:
                 doc_errors.append(err)
-        changed, err = _update_doc_blocks(_CATALOG_DOC_TARGET, {"catalog": catalog_block})
-        if changed:
+        rewritten, err = _update_doc_blocks(_CATALOG_DOC_TARGET, {"catalog": catalog_block})
+        if rewritten:
             modified.append(_CATALOG_DOC_TARGET)
         if err:
             doc_errors.append(err)

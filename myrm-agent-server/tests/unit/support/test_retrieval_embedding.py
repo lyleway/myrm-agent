@@ -23,8 +23,6 @@ from tests.support.retrieval_embedding import (
 
 _KEY = "account-key"
 _VOYAGE_KEY = "voyage-key"
-_ARK_KEY = "ark-key"
-_ARK_MODEL = "doubao-embedding-vision"
 # What a Voyage organisation without a payment method is allowed per minute.
 _QUOTA_PER_MINUTE = 3
 
@@ -110,20 +108,11 @@ def _voyage_account() -> dict[str, str]:
     return {"provider": "voyage", "model": "voyage-4-lite", "apiKey": _VOYAGE_KEY}
 
 
-def _ark_account(api_base: str) -> dict[str, str]:
-    """Volcengine Ark as the settings page stores it: an OpenAI-compatible endpoint of its own."""
-    return {"provider": "openai_compatible", "model": _ARK_MODEL, "apiKey": _ARK_KEY, "apiBase": api_base}
-
-
-def _secrets(primary: _Upstream | None = None, *, voyage: bool = False, ark: _Upstream | None = None) -> dict[str, str | None]:
-    """The ``.env.test`` view: an ``EMBEDDING_*`` account on ``primary``, the Voyage backup if ``voyage``, the Ark one on ``ark``."""
+def _secrets(primary: _Upstream | None = None) -> dict[str, str | None]:
+    """The ``.env.test`` view: an ``EMBEDDING_*`` account on ``primary``, or none."""
     secrets: dict[str, str | None] = {}
     if primary is not None:
         secrets.update(EMBEDDING_API_KEY=_KEY, EMBEDDING_MODEL="BAAI/bge-m3", EMBEDDING_BASE_URL=primary.base)
-    if voyage:
-        secrets.update(VOYAGE_API_KEY=_VOYAGE_KEY, VOYAGE_EMBEDDING_MODEL="voyage/voyage-4-lite")
-    if ark is not None:
-        secrets.update(ARK_EMBEDDING_API_KEY=_ARK_KEY, ARK_EMBEDDING_MODEL=_ARK_MODEL, ARK_EMBEDDING_BASE_URL=ark.base)
     return secrets
 
 
@@ -259,86 +248,46 @@ def test_a_provider_with_a_built_in_endpoint_is_probed_the_way_the_product_reach
 def test_a_seeded_account_that_can_embed_is_left_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     with _upstream(_alive) as upstream:
         existing = _account_at(upstream.base)
-        run = _run(monkeypatch, _secrets(upstream, voyage=True), existing)
+        run = _run(monkeypatch, _secrets(upstream), existing)
 
     assert run.backend.writes == 0
     assert run.config_while_open == existing
 
 
-def test_an_exhausted_seeded_account_gives_way_to_the_voyage_backup(
+def test_an_exhausted_seeded_account_gives_way_to_the_test_account(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    with _upstream(_exhausted) as seeded, _upstream(_alive) as voyage:
+    with _upstream(_exhausted) as seeded, _upstream(_alive) as test_account:
         existing = _account_at(seeded.base)
-        run = _run(monkeypatch, _secrets(seeded, voyage=True), existing, voyage_base=voyage.base)
+        run = _run(monkeypatch, _secrets(test_account), existing)
 
-        assert run.config_while_open == _voyage_account()
+        assert run.config_while_open == _account_at(test_account.base)
         assert run.reason_while_open is None
         assert run.backend.embedding_config == existing
-        assert seeded.requests == _PROBE_BURST, "the seeded account is the EMBEDDING_* account and is probed once"
-    assert "voyage backup in use (seeded account: HTTP 402)" in capsys.readouterr().out
+        assert seeded.requests == _PROBE_BURST
+    assert "test account in use (seeded account: HTTP 402)" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("backup_status", [_exhausted, _throttled], ids=["exhausted", "throttled"])
-def test_a_voyage_backup_that_cannot_serve_the_chain_leaves_no_account_and_names_each_refusal(
-    monkeypatch: pytest.MonkeyPatch, backup_status: Callable[[int], int]
-) -> None:
-    with _upstream(_exhausted) as seeded, _upstream(backup_status) as voyage:
-        existing = _account_at(seeded.base)
-        refusal = _refused(monkeypatch, _secrets(seeded, voyage=True), existing, voyage_base=voyage.base)
+def test_a_seeded_account_that_is_the_test_account_is_refused_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    with _upstream(_exhausted) as upstream:
+        refusal = _refused(monkeypatch, _secrets(upstream), _account_at(upstream.base))
 
-    assert "seeded account: HTTP 402" in refusal.message
-    assert "voyage backup: HTTP " in refusal.message
-    assert refusal.backend.writes == 0
-    assert refusal.backend.embedding_config == existing
-
-
-def test_a_throttled_voyage_backup_gives_way_to_the_ark_backup_and_each_key_reaches_only_its_own_endpoint(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with _upstream(_exhausted) as seeded, _upstream(_throttled) as voyage, _upstream(_alive) as ark:
-        existing = _account_at(seeded.base)
-        run = _run(monkeypatch, _secrets(seeded, voyage=True, ark=ark), existing, voyage_base=voyage.base)
-
-        assert run.config_while_open == _ark_account(ark.base)
-        assert run.reason_while_open is None
-        assert run.backend.embedding_config == existing
-        assert ark.last_body["model"] == _ARK_MODEL
-        assert seeded.last_authorization == f"Bearer {_KEY}"
-        assert voyage.last_authorization == f"Bearer {_VOYAGE_KEY}"
-        assert ark.last_authorization == f"Bearer {_ARK_KEY}"
-    assert "ark backup in use (seeded account: HTTP 402; voyage backup: HTTP 429)" in capsys.readouterr().out
+        assert upstream.requests == _PROBE_BURST, "probing the same account again would only repeat the refusal"
+    assert refusal.message.count("HTTP 402") == 1
 
 
 def test_with_every_account_refused_the_block_does_not_open_and_each_refusal_is_reported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with _upstream(_exhausted) as seeded, _upstream(_throttled) as voyage, _upstream(_exhausted) as ark:
+    with _upstream(_exhausted) as seeded, _upstream(_throttled) as test_account:
         existing = _account_at(seeded.base)
-        refusal = _refused(monkeypatch, _secrets(seeded, voyage=True, ark=ark), existing, voyage_base=voyage.base)
+        refusal = _refused(monkeypatch, _secrets(test_account), existing)
 
     assert "seeded account: HTTP 402" in refusal.message
-    assert "voyage backup: HTTP 429" in refusal.message
-    assert "ark backup: HTTP 402" in refusal.message
+    assert "test account: HTTP 429" in refusal.message
+    assert "Swap a working account into EMBEDDING_*" in refusal.message
     assert refusal.backend.writes == 0
     assert refusal.backend.embedding_config == existing
-
-
-@pytest.mark.parametrize(
-    "missing",
-    ["ARK_EMBEDDING_API_KEY", "ARK_EMBEDDING_MODEL", "ARK_EMBEDDING_BASE_URL"],
-)
-def test_an_ark_backup_missing_any_part_is_not_a_candidate(missing: str) -> None:
-    """Without its own endpoint the key would be sent to a provider's default host, so a part missing means no account."""
-    complete = {
-        "ARK_EMBEDDING_API_KEY": _ARK_KEY,
-        "ARK_EMBEDDING_MODEL": _ARK_MODEL,
-        "ARK_EMBEDDING_BASE_URL": "https://ark.example.invalid/api/v3",
-    }
-    assert [label for label, _ in retrieval_embedding._test_accounts(test_secrets.TestSecrets(raw=complete))] == ["ark backup"]
-
-    complete.pop(missing)
-    assert retrieval_embedding._test_accounts(test_secrets.TestSecrets(raw=complete)) == []
 
 
 def test_without_a_seeded_account_the_test_account_is_used_and_nothing_is_left_behind(
@@ -354,7 +303,7 @@ def test_without_a_seeded_account_the_test_account_is_used_and_nothing_is_left_b
 def test_a_test_account_switched_to_a_provider_model_id_reaches_the_provider_itself(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The ``.env.test`` comment says to put ``voyage/voyage-4-lite`` in ``EMBEDDING_MODEL`` and drop the base URL."""
+    """``.env.test.example`` says to put ``voyage/voyage-4-lite`` in ``EMBEDDING_MODEL`` and leave the base URL out."""
     with _upstream(_alive) as voyage:
         secrets: dict[str, str | None] = {"EMBEDDING_API_KEY": _VOYAGE_KEY, "EMBEDDING_MODEL": "voyage/voyage-4-lite"}
         run = _run(monkeypatch, secrets, voyage_base=voyage.base)

@@ -36,6 +36,12 @@ class SkillSearchResult:
     tags: list[str] = field(default_factory=list)
     readme_url: str | None = None
     subdirectory: str | None = None
+    ref: str | None = None
+    """Git branch, tag or full commit SHA to download; ``None`` follows the repository's default branch."""
+    exclude: tuple[str, ...] = ()
+    """Paths inside the skill folder that are left out of the install; a directory takes everything below it."""
+    license: str = ""
+    """SPDX identifier of the license the publisher states; empty when the source does not say."""
     package_type: Literal["skill", "agent_plugin"] = "skill"
     keywords: list[str] = field(default_factory=list)
     declared_mcp_servers: list[str] = field(default_factory=list)

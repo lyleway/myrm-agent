@@ -101,7 +101,9 @@ describe('BackgroundTaskRow blocked task', () => {
     const { container } = renderRow(blockedVoiceTask());
 
     expect(screen.getByText('Blocked')).toBeInTheDocument();
-    expect(screen.getByTestId('background-task-blocked-hint')).toHaveTextContent('Stopped and waiting for you. The chat says why.');
+    expect(screen.getByTestId('background-task-blocked-hint')).toHaveTextContent(
+      'Stopped and waiting for you. The chat says why.',
+    );
     expect(screen.queryByText('Failed')).toBeNull();
     // The spinner is the running style: a blocked task does not move.
     expect(container.querySelector('.animate-spin')).toBeNull();

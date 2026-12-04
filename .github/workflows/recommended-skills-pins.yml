@@ -1,0 +1,59 @@
+name: Recommended skills pins
+
+# Each entry of the Discover shelf names an outside repository, a path and a commit. The commit itself never changes,
+# but the repository can be deleted, renamed or made private, and a tightening of our own scan can start to flag a skill
+# that was reviewed clean. The shelf only references those repositories, so nothing else notices: every entry is
+# installed from its pin through the real market pipeline, as a person would, on a schedule and whenever what the check
+# reads changes. No model and no credential is involved.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'myrm-agent-server/assets/recommended_skills.yaml'
+      - 'myrm-agent-server/app/core/skills/marketplace/**'
+      - 'myrm-agent-harness/src/myrm_agent_harness/agent/skills/market/**'
+      - 'myrm-agent-server/tests/integration/skills/test_recommended_skills_pinned_install.py'
+      - 'myrm-agent-server/scripts/ci/run_recommended_pins_tests.sh'
+      - '.github/workflows/recommended-skills-pins.yml'
+  schedule:
+    - cron: '17 4 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run that a later push cancels ends without a verdict, so a push waits for the run in progress.
+concurrency:
+  group: recommended-skills-pins-${{ github.ref }}
+  cancel-in-progress: false
+
+# CI has no LLM credentials: tests resolve model identifiers from the environment first, so offline placeholders stand in
+# for the developer-only .env.test.
+env:
+  BASIC_MODEL: openai/ci-offline-placeholder
+  LITE_MODEL: openai/ci-offline-placeholder
+
+jobs:
+  pins:
+    name: Install every recommended skill from its pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4.2.0
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      # The network is the only thing that can fail for no fault of ours, so a whole attempt is repeated: a pin that
+      # stays unreachable for three attempts has drifted.
+      - name: Install every recommended skill from its pin
+        run: |
+          for attempt in 1 2 3; do
+            bash myrm-agent-server/scripts/ci/run_recommended_pins_tests.sh && exit 0
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep $((attempt * 30))
+          done

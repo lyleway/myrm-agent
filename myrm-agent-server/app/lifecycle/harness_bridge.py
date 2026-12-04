@@ -84,9 +84,24 @@ def _subagent_lifecycle_data_to_node(
 
 
 async def _emit_subagent_tree(session_id: str) -> None:
-    """Fetch the full tree and publish. Invoked after debounce period."""
+    """Fetch the full tree and publish. Invoked after debounce period.
+
+    The checkpoint lookup is the only point where this build suspends, so it comes first: the live children are read after it and
+    published in the same step. An event that lands during the lookup is then in this tree, and one that lands after the publish
+    finds the session's slot free; with the children read first, the tree would be out of date on arrival and the page would keep it.
+    """
     rest_chat_id = _rest_chat_id(session_id)
     try:
+        from myrm_agent_harness.agent.sub_agents.checkpoint.saver import (
+            SubagentCheckpointStorage,
+        )
+
+        try:
+            checkpoints = await SubagentCheckpointStorage().list_checkpoints(session_id=rest_chat_id)
+        except Exception:
+            logger.debug("Failed to list checkpoints in bridge")
+            checkpoints = []
+
         gateway = get_agent_gateway()
         info = gateway._session_info.get(rest_chat_id)
         if info is None and rest_chat_id != session_id:
@@ -103,36 +118,27 @@ async def _emit_subagent_tree(session_id: str) -> None:
 
         children_data.extend(merge_active_subagent_children(rest_chat_id, gateway_children))
 
-        # Also get checkpoints to build the full tree
-        from myrm_agent_harness.agent.sub_agents.checkpoint.saver import (
-            SubagentCheckpointStorage,
-        )
-
-        storage = SubagentCheckpointStorage()
-        try:
-            checkpoints = await storage.list_checkpoints(session_id=rest_chat_id)
-            active_task_ids = {c.get("task_id") for c in children_data if isinstance(c, dict)}
-            for c in checkpoints:
-                if c.task_id not in active_task_ids:
-                    status = "interrupted" if c.interruption_reason else "checkpoint"
-                    node: dict[str, object] = {
-                        "task_id": c.task_id,
-                        "agent_type": c.agent_type,
-                        "status": status,
-                        "progress": c.progress,
-                        "last_tool": c.last_tool,
-                        "done": True,
-                        "cancelled": True,
-                    }
-                    if c.interruption_reason:
-                        node["interruption_reason"] = c.interruption_reason
-                    if c.recovery_attempts > 0:
-                        node["recovery_attempts"] = c.recovery_attempts
-                    if c.task_description:
-                        node["description"] = c.task_description
-                    children_data.append(node)
-        except Exception:
-            logger.debug("Failed to list checkpoints in bridge")
+        # Checkpointed children the live tree no longer holds complete it
+        active_task_ids = {c.get("task_id") for c in children_data if isinstance(c, dict)}
+        for c in checkpoints:
+            if c.task_id not in active_task_ids:
+                status = "interrupted" if c.interruption_reason else "checkpoint"
+                node: dict[str, object] = {
+                    "task_id": c.task_id,
+                    "agent_type": c.agent_type,
+                    "status": status,
+                    "progress": c.progress,
+                    "last_tool": c.last_tool,
+                    "done": True,
+                    "cancelled": True,
+                }
+                if c.interruption_reason:
+                    node["interruption_reason"] = c.interruption_reason
+                if c.recovery_attempts > 0:
+                    node["recovery_attempts"] = c.recovery_attempts
+                if c.task_description:
+                    node["description"] = c.task_description
+                children_data.append(node)
 
         get_server_bus().publish(
             AppEvent(

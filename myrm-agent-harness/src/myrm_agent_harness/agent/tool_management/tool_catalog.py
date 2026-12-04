@@ -22,6 +22,7 @@ Orchestration signals live under ``agent/orchestration/``; only the Verifier sig
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -210,7 +211,7 @@ def _coerce_layer(layer: ToolLayer | str) -> ToolLayer:
 
 
 def build_tool_catalog_rows(
-    registered: dict[str, ToolLayer | str],
+    registered: Mapping[str, ToolLayer | str],
 ) -> list[ToolCatalogRow]:
     """Sorted catalog rows for all Action Tool names in _TOOL_LAYERS."""
     rows = [build_tool_catalog_row(name, layer=_coerce_layer(layer)) for name, layer in registered.items()]
@@ -219,7 +220,7 @@ def build_tool_catalog_rows(
 
 
 def validate_layer_product_consistency(
-    registered: dict[str, ToolLayer | str],
+    registered: Mapping[str, ToolLayer | str],
     *,
     default_enabled_product_ids: frozenset[str] | None = None,
 ) -> list[str]:
@@ -266,7 +267,7 @@ def validate_layer_product_consistency(
     return errors
 
 
-def validate_tool_catalog(registered: dict[str, ToolLayer | str]) -> list[str]:
+def validate_tool_catalog(registered: Mapping[str, ToolLayer | str]) -> list[str]:
     """Return error strings when Action Tool catalog metadata is inconsistent."""
     errors: list[str] = []
     for name in registered:

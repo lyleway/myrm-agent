@@ -145,7 +145,7 @@ def _needs_browser_singleton_reset(request: pytest.FixtureRequest) -> bool:
     resources and is left alone; a pool a test shut down is closed for good and would
     refuse the next test's work, so it is reset too.
     """
-    if Path(request.fspath).resolve().is_relative_to(_BROWSER_TEST_ROOT):
+    if request.path.resolve().is_relative_to(_BROWSER_TEST_ROOT):
         return True
     from myrm_agent_harness.toolkits.browser.pool import peek_global_browser_pool
 
@@ -198,6 +198,8 @@ def pytest_collection_finish(session: pytest.Session) -> None:
     for item in session.items:
         item_path = Path(item.path).resolve()
         if not item_path.is_relative_to(_BROWSER_TEST_ROOT):
+            continue
+        if not isinstance(item, pytest.Function):
             continue
         if any(item.get_closest_marker(name) is not None for name in _BROWSER_HEAVY_TEST_MARKERS):
             continue

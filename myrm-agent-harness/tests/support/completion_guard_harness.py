@@ -7,7 +7,7 @@
 
 [OUTPUT]
 - CHECK_MARK: the text every guard rejection starts with in the request the model reads
-- state / make_state / runtime / verdict: one ``aafter_model`` call for a request and a scripted answer, and the graph state holding any messages
+- state / make_state / messages_of / runtime / runtime_over / after_model / verdict: one ``aafter_model`` call for a request and a scripted answer, and the graph state holding any messages
 - stamped: the messages as the graph state holds them, each with the id the state reducer gives every stored message
 - GUARD_DECISIONS: the reasons of every answer the guard held back since the current test began (filled by the middleware conftest)
 - pending / reasons_of / directive_of: the instruction a rejecting verdict leaves for the model, the reasons it answers, and its text
@@ -26,9 +26,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
-from langchain.agents.middleware import AgentMiddleware
+from langchain.agents.middleware import AgentMiddleware, AgentState
 from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
@@ -89,18 +90,38 @@ def make_state(messages: Sequence[BaseMessage]) -> dict[str, object]:
     return {"messages": stamped(messages)}
 
 
+def messages_of(held: dict[str, object] | None) -> list[BaseMessage]:
+    """The messages a graph state, or a verdict that rewrites them, holds."""
+    assert held is not None
+    messages = held["messages"]
+    assert isinstance(messages, list)
+    return messages
+
+
+def runtime_over(context: dict[str, object]) -> Runtime:
+    """A ``Runtime`` over the plain mapping a host passes as context; the type names a state schema, the code reads a mapping."""
+    return Runtime(context=context)  # type: ignore[arg-type]
+
+
 def runtime(workspace: Path, security: SecurityConfig | None = None) -> Runtime:
     context: dict[str, object] = {"workspace_path": str(workspace)}
     if security is not None:
         context[EFFECTIVE_SECURITY_CONFIG_CONTEXT_KEY] = security
-    return Runtime(context=context)  # type: ignore[arg-type]
+    return runtime_over(context)
+
+
+async def after_model(
+    guard: CompletionGuard, messages: dict[str, object], at: Runtime | None = None
+) -> dict[str, object] | None:
+    """One ``aafter_model`` call: the guard reads the state as a mapping, and a bare ``Runtime()`` stands in when a case reads nothing from it."""
+    return await guard.aafter_model(cast("AgentState", messages), Runtime() if at is None else at)
 
 
 async def verdict(guard: CompletionGuard, messages: dict[str, object], at: Runtime) -> dict[str, object] | None:
     """What the guard does with one completion attempt, over a run that has called no tool yet."""
     with patch(LOOP_GUARD_PATCH) as loop_guard:
         loop_guard.return_value.recorded_calls.return_value = []
-        return await guard.aafter_model(messages, at)
+        return await after_model(guard, messages, at)
 
 
 def pending(result: dict[str, object] | None) -> PendingDirective:
@@ -180,7 +201,7 @@ async def run_agent(
     file_access_mode: FileAccessMode,
     enable_shell_tools: bool,
     events: list[dict[str, object]] | None = None,
-    checkpointer: BaseCheckpointSaver | bool = False,
+    checkpointer: BaseCheckpointSaver[str] | bool = False,
     then: Sequence[str] = (),
     middlewares: Sequence[AgentMiddleware] = (),
 ) -> tuple[SkillAgent, Path]:

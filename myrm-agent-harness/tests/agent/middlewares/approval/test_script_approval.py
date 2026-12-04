@@ -1,4 +1,4 @@
-"""The approval of a PTC script is one decision for the tool set its code reaches (PTC repair roadmap T1b).
+"""The approval of a PTC script is one decision for the tool set its code reaches.
 
 [INPUT]
 - myrm_agent_harness.agent.middlewares.approval.script_reading::read_script, approve_script_run (POS: the script a call runs, as the approval stages read it)
@@ -10,8 +10,9 @@
 - Tests of what a reading of a script holds, the allowlist key of a script, the YOLO and cron stages, and the record a person's approval leaves for the server.
 
 [POS]
-Guards the approval half of T1b: every stage judges the same reading of the script, an allowlist entry covers exactly the
-tool set it was granted for, and only a person's approval reaches the IPC server that releases a payment.
+Guards the approval half of the script as the unit of approval: every stage judges the same reading of the script, an
+allowlist entry covers exactly the tool set it was granted for, and only a person's approval reaches the IPC server
+that releases a payment.
 """
 
 from __future__ import annotations

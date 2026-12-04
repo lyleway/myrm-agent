@@ -1,0 +1,31 @@
+# Third-party skills the Discover tab recommends (loaded and validated by app/core/skills/marketplace/recommended.py).
+#
+# Every entry is opt-in and pinned to one full commit SHA, so an install fetches exactly the files that were reviewed and
+# scanned. Move a pin only after tests/integration/skills/test_recommended_skills_pinned_install.py passes against the
+# new commit: it installs each entry through the real market pipeline (download, size limits, security scan).
+#
+# summary: one line per language, shown on the card. exclude: paths of the skill folder the skill does not need at run
+# time, left out of the install.
+skills:
+  - name: emil-design-eng
+    author: Emil Kowalski
+    license: MIT
+    repository: https://github.com/emilkowalski/skills
+    path: skills/emil-design-eng
+    commit: f2a50de0df80919bea4a498af1c7d2b38bce5ebf
+    summary:
+      zh: Emil Kowalski 的设计工程方法：交互细节、动画取舍与界面打磨，让组件用起来更顺手。
+      en: "Emil Kowalski's design-engineering craft: interaction details, animation choices and UI polish that make components feel right."
+
+  - name: ui-ux-pro-max
+    author: Next Level Builder
+    license: MIT
+    repository: https://github.com/nextlevelbuilder/ui-ux-pro-max-skill
+    path: .claude/skills/ui-ux-pro-max
+    commit: 9ef93c0d87e466c23a5352ca0bc59f10c5fcca9f
+    exclude:
+      # Its unit tests start subprocesses, which the install security scan rejects (score 28 of 100); the rest scans clean.
+      - scripts/tests
+    summary:
+      zh: 可检索的设计知识库：界面风格、配色、字体搭配、体验准则与各技术栈的实现建议，先查再做。
+      en: "A searchable design knowledge base: UI styles, palettes, font pairings, UX guidelines and per-stack implementation advice."

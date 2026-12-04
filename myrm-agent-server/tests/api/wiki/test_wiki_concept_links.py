@@ -1,10 +1,13 @@
 """Test GET /api/v1/wiki/concepts/{name}/links endpoint."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.core.security.auth.identity import LOCAL_USER_ID
@@ -36,6 +39,11 @@ def client():
     return TestClient(app)
 
 
+def _overrides(client: TestClient) -> dict[Callable[..., object], Callable[..., object]]:
+    """The dependency overrides of the FastAPI app behind ``client`` (``TestClient.app`` is typed as a bare ASGI app)."""
+    return cast("FastAPI", client.app).dependency_overrides
+
+
 def test_get_concept_links_endpoint(client: TestClient):
     mock_archiver = MagicMock()
     mock_indexer = MagicMock()
@@ -63,11 +71,11 @@ def test_get_concept_links_endpoint(client: TestClient):
 
     from app.api.wiki.router import _get_wiki_archiver
 
-    client.app.dependency_overrides[_get_wiki_archiver] = lambda: mock_archiver
+    _overrides(client)[_get_wiki_archiver] = lambda: mock_archiver
     try:
         response = client.get("/api/v1/wiki/concepts/target-concept/links")
     finally:
-        client.app.dependency_overrides.pop(_get_wiki_archiver, None)
+        _overrides(client).pop(_get_wiki_archiver, None)
 
     assert response.status_code == 200, response.text
     mock_indexer.get_concept_links.assert_called_once_with("target-concept")
@@ -108,11 +116,11 @@ def test_get_concept_links_reports_which_direction_was_cut(client: TestClient):
 
     from app.api.wiki.router import _get_wiki_archiver
 
-    client.app.dependency_overrides[_get_wiki_archiver] = lambda: mock_archiver
+    _overrides(client)[_get_wiki_archiver] = lambda: mock_archiver
     try:
         response = client.get("/api/v1/wiki/concepts/hub/links")
     finally:
-        client.app.dependency_overrides.pop(_get_wiki_archiver, None)
+        _overrides(client).pop(_get_wiki_archiver, None)
 
     assert response.status_code == 200, response.text
     assert response.json()["outlinks_has_more"] is False
@@ -150,11 +158,11 @@ def test_get_concept_links_empty_and_cjk(client: TestClient):
 
     from app.api.wiki.router import _get_wiki_archiver
 
-    client.app.dependency_overrides[_get_wiki_archiver] = lambda: mock_archiver
+    _overrides(client)[_get_wiki_archiver] = lambda: mock_archiver
     try:
         response = client.get(f"/api/v1/wiki/concepts/{cjk_name}/links")
     finally:
-        client.app.dependency_overrides.pop(_get_wiki_archiver, None)
+        _overrides(client).pop(_get_wiki_archiver, None)
 
     assert response.status_code == 200, response.text
     assert response.json() == {
@@ -175,11 +183,11 @@ def test_get_concept_links_error_handling(client: TestClient):
 
     from app.api.wiki.router import _get_wiki_archiver
 
-    client.app.dependency_overrides[_get_wiki_archiver] = lambda: mock_archiver
+    _overrides(client)[_get_wiki_archiver] = lambda: mock_archiver
     try:
         response = client.get("/api/v1/wiki/concepts/test/links")
     finally:
-        client.app.dependency_overrides.pop(_get_wiki_archiver, None)
+        _overrides(client).pop(_get_wiki_archiver, None)
 
     assert response.status_code == 500
     assert response.json()["detail"] == "Failed to fetch concept links"

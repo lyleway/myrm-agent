@@ -3,7 +3,8 @@
  *
  * Real scenario: the user opens "details and fine-tuning" from the agent chip, reads the four configuration cards,
  * adjusts them in the edit dialog and, when no saved agent backs the conversation, saves the combination as a new
- * agent. The advanced selectors have their own file (AgentConfigPanel.advanced.test.tsx).
+ * agent. The advanced selectors have their own files (AgentConfigPanel.advanced.test.tsx and
+ * AgentConfigPanel.delegation.test.tsx).
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps, ReactElement } from 'react';

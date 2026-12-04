@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api';
 import SkillDiscoverTab from '../SkillDiscoverTab';
@@ -35,8 +35,13 @@ const DISCOVER_T: Record<string, string> = {
   noResultsDesc: 'Try another keyword',
   browseEmptyTitle: 'Browse skills',
   browseEmptyDesc: 'Search to explore',
+  recommendedTitle: 'Recommended skills',
+  recommendedDesc: 'Third-party skills, not officially maintained',
+  thirdParty: 'Third-party',
+  license: 'License: {license}',
   allTags: 'All',
   'source.github': 'GitHub',
+  'source.recommended': 'Recommended',
 };
 
 const stableT = Object.assign(
@@ -75,6 +80,7 @@ vi.mock('../SkillRegistryMirrorPanel', () => ({ default: () => null }));
 
 const discoveryHookMock = vi.hoisted(() => ({
   results: [] as DiscoverySearchResult[],
+  showingRecommended: false,
   isSearching: false,
   isInstalling: null,
   isPreviewing: null,
@@ -84,6 +90,7 @@ const discoveryHookMock = vi.hoisted(() => ({
   installError: null as string | null,
   installSuccess: null,
   search: vi.fn(),
+  browse: vi.fn(),
   preview: vi.fn(),
   install: vi.fn(),
   update: vi.fn(),
@@ -197,5 +204,95 @@ describe('SkillDiscoverTab error messages', () => {
     render(<SkillDiscoverTab />);
 
     expect(screen.queryByText(/exploded/)).not.toBeInTheDocument();
+  });
+});
+
+describe('SkillDiscoverTab recommended shelf', () => {
+  const shelfSkill: DiscoverySearchResult = {
+    ...installedSkill,
+    id: 'emil',
+    name: 'Emil Design',
+    source: 'recommended',
+    license: 'MIT',
+    installed_version: null,
+    installed_skill_id: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    discoveryHookMock.results = [shelfSkill];
+    discoveryHookMock.showingRecommended = true;
+    discoveryHookMock.searchError = null;
+    discoveryHookMock.installError = null;
+  });
+
+  afterEach(() => {
+    discoveryHookMock.showingRecommended = false;
+  });
+
+  function typeInSearchBox(value: string) {
+    const input = screen.getByPlaceholderText('Search skills');
+    fireEvent.change(input, { target: { value } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  }
+
+  it('loads the shelf when the tab opens, without searching', () => {
+    render(<SkillDiscoverTab />);
+
+    expect(discoveryHookMock.browse).toHaveBeenCalledTimes(1);
+    expect(discoveryHookMock.search).not.toHaveBeenCalled();
+  });
+
+  it('introduces the shelf and marks each entry as third-party with its licence', () => {
+    render(<SkillDiscoverTab />);
+
+    expect(screen.getByText('Recommended skills')).toBeInTheDocument();
+    expect(screen.getByText('Third-party skills, not officially maintained')).toBeInTheDocument();
+    expect(screen.getByText('Emil Design')).toBeInTheDocument();
+    expect(screen.getByText('Third-party')).toBeInTheDocument();
+    expect(screen.getByText('License: MIT')).toBeInTheDocument();
+  });
+
+  it('does not put the shelf heading over search results', () => {
+    discoveryHookMock.showingRecommended = false;
+    discoveryHookMock.results = [installedSkill];
+
+    render(<SkillDiscoverTab />);
+
+    expect(screen.getByText('GitHub Helper')).toBeInTheDocument();
+    expect(screen.queryByText('Recommended skills')).not.toBeInTheDocument();
+  });
+
+  it('searches for a keyword and returns to the shelf when the box is emptied', () => {
+    render(<SkillDiscoverTab />);
+
+    typeInSearchBox('design');
+    expect(discoveryHookMock.search).toHaveBeenCalledWith('design');
+    expect(discoveryHookMock.browse).toHaveBeenCalledTimes(1);
+
+    typeInSearchBox('');
+    expect(discoveryHookMock.search).toHaveBeenCalledTimes(1);
+    expect(discoveryHookMock.browse).toHaveBeenCalledTimes(2);
+  });
+
+  it('falls back to the browse hint when there is no shelf to show', () => {
+    discoveryHookMock.showingRecommended = false;
+    discoveryHookMock.results = [];
+
+    render(<SkillDiscoverTab />);
+
+    expect(screen.getByText('Browse skills')).toBeInTheDocument();
+    expect(screen.queryByText('Recommended skills')).not.toBeInTheDocument();
+  });
+
+  it('reports an empty keyword search instead of the browse hint', () => {
+    discoveryHookMock.showingRecommended = false;
+    discoveryHookMock.results = [];
+
+    render(<SkillDiscoverTab />);
+    typeInSearchBox('nothing-matches');
+
+    expect(screen.getByText('No results')).toBeInTheDocument();
+    expect(screen.queryByText('Browse skills')).not.toBeInTheDocument();
   });
 });

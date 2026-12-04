@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -73,7 +74,7 @@ async def test_shutdown_closes_the_pool_and_forgets_it(pool_constructor: MagicMo
 
     await shutdown_global_browser_pool()
 
-    pool.shutdown.assert_awaited_once()
+    cast("AsyncMock", pool.shutdown).assert_awaited_once()
     assert peek_global_browser_pool() is None
     assert get_global_browser_pool(max_browsers=1) is not pool, "the next first caller starts a new pool"
 

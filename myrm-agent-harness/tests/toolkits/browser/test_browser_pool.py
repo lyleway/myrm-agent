@@ -1,7 +1,8 @@
 """Unit tests for GlobalBrowserPool and PagePool"""
 
 import asyncio
-from typing import Any
+from collections.abc import AsyncIterator
+from typing import NoReturn, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,7 +22,7 @@ requires_browser = pytest.mark.skipif(
 
 
 @pytest.fixture
-async def browser_pool() -> GlobalBrowserPool:
+async def browser_pool() -> AsyncIterator[GlobalBrowserPool]:
     """创建测试用的 GlobalBrowserPool"""
     pool = GlobalBrowserPool(max_browsers=2)
     yield pool
@@ -76,7 +77,7 @@ async def test_warmup(browser_pool: GlobalBrowserPool) -> None:
 
     stats = browser_pool.stats
     assert stats["total_browsers"] == 1
-    assert stats["total_contexts"] >= 1
+    assert cast("int", stats["total_contexts"]) >= 1
 
 
 @requires_browser
@@ -124,7 +125,7 @@ async def test_browser_launch_retry_on_timeout() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count <= 2:
@@ -152,7 +153,7 @@ async def test_browser_launch_retry_on_connection_error() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count <= 2:
@@ -180,7 +181,7 @@ async def test_browser_launch_retry_on_generic_exception() -> None:
 
     attempt_count = 0
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> MagicMock:
         nonlocal attempt_count
         attempt_count += 1
         if attempt_count == 1:
@@ -205,7 +206,7 @@ async def test_browser_launch_all_attempts_fail() -> None:
     """Test browser launch fails after all retries exhausted."""
     pool = GlobalBrowserPool(max_browsers=1)
 
-    async def mock_launch(**kwargs: object) -> Any:
+    async def mock_launch(**kwargs: object) -> NoReturn:
         raise TimeoutError("Always fails")
 
     mock_playwright = AsyncMock()
@@ -291,7 +292,7 @@ async def test_cleanup_closed_contexts() -> None:
     await pool.release_page(page, ctx_key)
 
     stats = pool.stats
-    assert stats["total_contexts"] >= 1
+    assert cast("int", stats["total_contexts"]) >= 1
 
     await pool.shutdown()
 
@@ -380,7 +381,7 @@ async def test_create_context_emulation_and_extra_kwargs() -> None:
 
     emulation = EmulationConfig(locale="zh-CN", color_scheme="light")
 
-    extra_kwargs = {"color_scheme": "dark"}
+    extra_kwargs: dict[str, object] = {"color_scheme": "dark"}
 
     context = await pool._context_factory.create_context(
         browser_inst.browser,

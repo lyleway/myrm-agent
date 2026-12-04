@@ -67,3 +67,17 @@ jobs:
           assert LEGACY_STORAGE_PROVIDER_ID_REMAP.get('google') == 'gemini'
           print('provider remap ok', len(LEGACY_STORAGE_PROVIDER_ID_REMAP))
           "
+
+      - name: Smoke bundled seeds in container
+        run: |
+          docker run --rm myrm-server:ci python -c "
+          from pathlib import Path
+          from app.core.skills.marketplace.recommended import load_recommended_skills
+          from app.core.skills.prebuilt_sync import SEEDS_DIR
+          from app.services.agent.template_utils import PREBUILT_AGENTS_DIR
+          skills = [path for path in SEEDS_DIR.iterdir() if path.is_dir()]
+          agents = list(Path(PREBUILT_AGENTS_DIR).glob('*.yaml'))
+          shelf = load_recommended_skills()
+          assert skills and agents and shelf, (len(skills), len(agents), len(shelf))
+          print('bundled seeds ok', len(skills), len(agents), len(shelf))
+          "

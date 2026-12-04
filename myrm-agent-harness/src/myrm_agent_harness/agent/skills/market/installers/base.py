@@ -4,11 +4,12 @@
 - (none)
 
 [OUTPUT]
+- SourceRevision: class — where an installed skill's files came from (repository, commit, branch or tag, directory)
 - InstalledSkillFiles: class — Installed Skill Files
 - SkillInstaller: class — Skill Installer
 
 [POS]
-Provides InstalledSkillFiles, SkillInstaller.
+Provides SourceRevision, InstalledSkillFiles, SkillInstaller.
 """
 
 from __future__ import annotations
@@ -18,12 +19,29 @@ from typing import Protocol, runtime_checkable
 
 
 @dataclass(frozen=True)
+class SourceRevision:
+    """Where a downloaded skill came from: enough to fetch the same files again."""
+
+    repository: str
+    commit: str | None
+    """Resolved commit SHA; ``None`` when git could not report one."""
+    ref: str | None
+    """The branch, tag or commit the caller asked for; ``None`` for the repository's default branch."""
+    subdirectory: str
+    """Posix path of the skill directory inside the repository (``""`` for the repository root)."""
+    excluded: tuple[str, ...] = ()
+    """Paths of the skill directory that were left out, so the installed files are not the whole upstream folder."""
+
+
+@dataclass(frozen=True)
 class InstalledSkillFiles:
     """安装后的技能文件集合"""
 
     name: str
     description: str
     files: dict[str, bytes]
+    revision: SourceRevision | None = None
+    """Set by installers that know the exact revision they downloaded (git)."""
 
 
 @runtime_checkable

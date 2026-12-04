@@ -249,8 +249,9 @@ class WikiGraphStore:
 
         unique_edges: dict[tuple[str, str], dict[str, object]] = {}
         for e in all_edges:
-            if e["source"] in visited_nodes and e["target"] in visited_nodes:
-                unique_edges[(e["source"], e["target"])] = e
+            source, target = str(e["source"]), str(e["target"])
+            if source in visited_nodes and target in visited_nodes:
+                unique_edges[(source, target)] = e
 
         return nodes, list(unique_edges.values())
 

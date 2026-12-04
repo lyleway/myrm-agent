@@ -4,6 +4,7 @@
 
 [INPUT]
 - core.security.http.secure_fetch::secure_get (POS: SSRF-protected ZIP download)
+- .skill_locator::parse_skill_md_metadata (POS: Selection policy for the git installer, kept apart from the download so it can be tested on plain directories)
 
 [OUTPUT]
 - ZipInstaller: class — Zip Installer
@@ -19,7 +20,7 @@ import logging
 from myrm_agent_harness.backends.skills.scanning import safe_extract_zip
 
 from .base import InstalledSkillFiles
-from .git_installer import _parse_skill_md_metadata
+from .skill_locator import parse_skill_md_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +99,7 @@ class ZipInstaller:
             raise ValueError("SKILL.md or plugin.json not found in ZIP")
 
         if "SKILL.md" in files:
-            name, description = _parse_skill_md_metadata(files["SKILL.md"])
+            name, description = parse_skill_md_metadata(files["SKILL.md"])
         else:
             name, description = "agent-plugin", ""
         return InstalledSkillFiles(name=name, description=description, files=files)

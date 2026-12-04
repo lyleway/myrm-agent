@@ -13,8 +13,8 @@
 [POS]
 Everything here runs on this machine with no model and no network: child-process MCP servers, the production routing and
 generators, the production search engine and the red-line suites. Counts and sizes are exact and repeat; times are what this
-machine did. The report is the baseline the later roadmap cards are measured against, so it states its workload next to its
-numbers and changes nothing.
+machine did. The report is the baseline a later change is measured against, so it states its workload next to its numbers and
+changes nothing.
 """
 
 from __future__ import annotations

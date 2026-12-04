@@ -1,8 +1,8 @@
-"""A folder named with a line break takes nothing out of the protection checks it sits under (PTC repair roadmap D7).
+"""A folder named with a line break takes nothing out of the protection checks it sits under.
 
-The seven protection predicates used to answer ``False`` for any text holding a line break, so a workspace, a
-batch directory or a mentioned file whose folder is named like that lost its credential and system-folder
-checks. These tests drive the remaining consumers with such a path; the Files API consumers are in
+The seven protection predicates judge a text holding a line break like any other, so a workspace, a batch directory
+or a mentioned file whose folder is named like that keeps its credential and system-folder checks. These tests drive
+the consumers outside the Files API with such a path; the Files API consumers are in
 ``tests/api/files/test_shaped_name_guards.py``.
 """
 

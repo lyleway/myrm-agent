@@ -44,7 +44,7 @@ from myrm_agent_harness.utils.errors import ToolError
 
 from app.ai_agents.agents import AgentFactory
 from app.services.agent.params.converter import convert_to_general_agent_params
-from app.services.agent.params.models import AgentRequest
+from app.services.agent.params.models import AgentConfigRequest, AgentRequest, ModelSelection
 from app.services.agent.profile.profile_resolver import resolve_builtin_tool_flags
 from app.services.agent.tool_mount import ExecutionSurface, resolve_agent_mount
 from tests.api.agent.conftest import _build_mock_user_configs
@@ -85,7 +85,7 @@ def _make_local_executor(workspace: Path) -> LocalExecutor:
 
 
 @pytest.fixture(autouse=True)
-def _stop_sandbox_patches() -> None:
+def _stop_sandbox_patches() -> Iterator[None]:
     yield
     import unittest.mock
 
@@ -204,9 +204,9 @@ async def test_converter_fast_request_wires_spill_and_uploads_on_agent(
         message_id="test-msg-fast-evicted-integ",
         chat_id="test-chat-fast-evicted-integ",
         query="Summarize a long policy page",
-        model_selection=get_model_selection(),
+        model_selection=ModelSelection.model_validate(get_model_selection()),
         action_mode="fast",
-        agent_config={"enabledBuiltinTools": ["web_search", "browser"]},
+        agent_config=AgentConfigRequest.model_validate({"enabledBuiltinTools": ["web_search", "browser"]}),
     )
 
     with patch(

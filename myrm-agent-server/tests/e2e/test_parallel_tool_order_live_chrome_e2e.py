@@ -6,7 +6,8 @@ ended in a log the steps share, so the log shows what really ran: the order and 
 ledger (one row per model call, with the reason the call ended) shows whether two calls came from one model message: no
 model call that ended by asking for tools falls between their starts. With approval on, the calls only start once the
 user pressed Approve in the card(s) the run parked behind, and the run that executes them is resumed from the stored
-state.
+state. A model that answers one command per message gets another turn: the scenario needs a turn whose calls came in one
+message.
 
 Formal run::
 
@@ -21,6 +22,7 @@ import os
 import sys
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -41,10 +43,16 @@ from cdp_chat.support import (  # noqa: E402
 )
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
-from tests.api.agent.utils import _strip_provider_prefix, get_lite_model_selection  # noqa: E402
-from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page  # noqa: E402
+from tests.support.chrome_live_agent_chat import assert_chat_on_agent  # noqa: E402
+from tests.support.chrome_mcp_e2e import get_e2e_ui_url, http_json, open_mcp_page, prepare_e2e_ui_session  # noqa: E402
+from tests.support.chrome_openapi_fail_loud_e2e import apply_agent_from_e2e_api_js  # noqa: E402
+from tests.support.chrome_revert_live_page import AGENT_READY_JS, ENSURE_CHAT_SESSION_JS, evaluate, poll_until_ready  # noqa: E402
+from tests.support.e2e_lite_model_pin import pin_lite_model_for_e2e  # noqa: E402
+from tests.support.e2e_provider_seed import seed_live_e2e_providers  # noqa: E402
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once  # noqa: E402
 from tests.support.hitl_live_e2e import pin_private_hitl_mode  # noqa: E402
+from tests.support.live_attempt_budget import another_attempt_fits  # noqa: E402
+from tests.support.one_response_prompt import one_response_request, one_response_rules  # noqa: E402
 from tests.support.tool_order_probe import (  # noqa: E402
     BASH_STEP_KEY,
     LEDGER_NAME,
@@ -61,32 +69,13 @@ from tests.support.tool_order_probe import (  # noqa: E402
 BASE_URL = os.getenv("E2E_UI_BASE", shared_ui_base()).rstrip("/")
 
 _DONE_MARKER = "ORDER_LIVE_OK"
-_MAX_TURN_ATTEMPTS = 3
+_STEP_NOTE = "Each command only waits half a second and prints nothing."
+_MAX_TURN_ATTEMPTS = 10
 _TURN_TIMEOUT_SEC = 240.0
-# Another attempt only starts when a whole turn still fits in the test's own timeout.
+# Another attempt only starts when a turn like the last one still fits in the test's own timeout.
 _TEST_BUDGET_SEC = 540.0
 _APPROVAL_CLICK_BUDGET = 8
 _STORED_STEPS_TIMEOUT_SEC = 60.0
-
-_PIN_LITE_MODEL_JS = """(() => {
-  const bridge = window.__MYRM_E2E_CHAT__;
-  if (!bridge?.pinLiteModelForE2e) {
-    return { ok: false, err: 'no-pinLiteModelForE2e' };
-  }
-  return bridge.pinLiteModelForE2e().then((pinned) => ({ ok: true, pinned }));
-})()"""
-
-_AGENT_READY_JS = """(() => {
-  const bridge = window.__MYRM_E2E_CHAT__;
-  const debug = bridge?.debugProviderState?.() ?? {};
-  return { ready: !!bridge?.handleSubmit && !!debug.selection, selection: debug.selection ?? null };
-})()"""
-
-_ENSURE_CHAT_SESSION_JS = """(() => {
-  const bridge = window.__MYRM_E2E_CHAT__;
-  if (!bridge?.ensureChatSession) return { ok: false, err: 'no ensureChatSession' };
-  return bridge.ensureChatSession().then(() => ({ ok: true }));
-})()"""
 
 _TURN_STATE_JS = """(() => {
   const bridge = window.__MYRM_E2E_CHAT__;
@@ -129,14 +118,16 @@ class Turn:
 
 
 def _create_agent(api_url: str, *, yolo: bool) -> str:
-    payload = {
+    payload: dict[str, object] = {
         "name": f"Parallel order LIVE {uuid.uuid4().hex[:8]}",
         "description": "Chrome LIVE E2E for the start order of conflicting tool calls",
         "system_prompt": (
-            f"You run shell commands with {BASH_STEP_KEY}. The tool runs the calls of one response one after another, "
-            "in the order you list them. When the user lists several commands, make one call per command, all in the "
-            "same response and in the order listed; never wait for one result before the next call and never combine "
-            "commands into one call. After the results arrive, reply with the text the user asked for."
+            one_response_rules(
+                f"You run shell commands with {BASH_STEP_KEY}.",
+                how_they_run="The tool runs the calls of one response one after another, in the order you list them",
+                noun="commands",
+            )
+            + " After the results arrive, reply with the text the user asked for."
         ),
         "skill_ids": [],
         "mcp_ids": [],
@@ -152,12 +143,8 @@ def _create_agent(api_url: str, *, yolo: bool) -> str:
 
 
 def _user_prompt(script: Path) -> str:
-    commands = "\n".join(f"{number}. python3 {script} {tag}" for number, tag in enumerate(TAGS, start=1))
-    return (
-        f"Run these four shell commands, each as its own call of {BASH_STEP_KEY}, all four in your next response "
-        f"(the tool runs them one after another in the order you list them):\n{commands}\n"
-        f"When they have finished, reply with exactly: {_DONE_MARKER}"
-    )
+    calls = [f"{BASH_STEP_KEY}: python3 {script} {tag}" for tag in TAGS]
+    return f"{one_response_request(calls, note=_STEP_NOTE)}\nWhen they have finished, reply with exactly: {_DONE_MARKER}"
 
 
 async def _wait_stored_bash_tags(chat_id: str, *, api_url: str) -> list[str]:
@@ -169,6 +156,11 @@ async def _wait_stored_bash_tags(chat_id: str, *, api_url: str) -> list[str]:
         await asyncio.sleep(2.0)
         tags = bash_tags_in(fetch_chat_messages(chat_id, api_url=api_url))
     return tags
+
+
+def _count(state: dict[str, object], key: str) -> int:
+    value = state.get(key)
+    return int(value) if isinstance(value, int | float) else 0
 
 
 async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int:
@@ -183,7 +175,7 @@ async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int
         heartbeat_once()
         raw = await chat.evaluate(_TURN_STATE_JS, intent=EvaluateIntent.BRIDGE_POLL)
         state = raw if isinstance(raw, dict) else {"value": raw}
-        if approval and int(state.get("queueLen") or 0) > 0:
+        if approval and _count(state, "queueLen") > 0:
             clicked = await chat.evaluate(_CLICK_APPROVE_JS, intent=EvaluateIntent.AGENT_SUBMIT)
             if isinstance(clicked, dict) and clicked.get("ok") is True:
                 clicks += 1
@@ -192,7 +184,7 @@ async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int
                 await asyncio.sleep(1.0)
                 continue
         finished = len(read_steps(log)) >= len(TAGS) and state.get("isStreaming") is False
-        if finished and int(state.get("userCount") or 0) >= 1:
+        if finished and _count(state, "userCount") >= 1:
             return clicks
         await asyncio.sleep(1.5)
     raise AssertionError(
@@ -201,12 +193,15 @@ async def _drive_turn(chat: McpChatSession, log: Path, *, approval: bool) -> int
     )
 
 
-async def _run_turn(chat: McpChatSession, api_base: str, ledger: E2EResourceLedger, *, approval: bool) -> Turn:
-    """One real turn in a new chat."""
+async def _run_turn(chat: McpChatSession, api_base: str, ledger: E2EResourceLedger, *, agent_id: str, approval: bool) -> Turn:
+    """One real turn in a new chat of the node's agent."""
     await chat.click_new_chat()
     await chat.ensure_chat_surface(BASE_URL)
-    ensured = await chat.evaluate(_ENSURE_CHAT_SESSION_JS, intent=EvaluateIntent.ROUTE_ATTACH)
-    assert isinstance(ensured, dict) and ensured.get("ok") is True, ensured
+    ensured = await evaluate(chat, ENSURE_CHAT_SESSION_JS, intent=EvaluateIntent.ROUTE_ATTACH)
+    assert ensured.get("ok") is True, ensured
+    # The new-chat reset reloads the page at "/", which drops the agent the page was opened with.
+    applied = await evaluate(chat, apply_agent_from_e2e_api_js(agent_id), intent=EvaluateIntent.AGENT_SUBMIT)
+    assert applied.get("ok") is True, f"the chat page did not take the node's agent: {applied}"
 
     chat_id = str((await chat.bridge_chat_id()) or "").strip()
     assert chat_id, "expected a client chat id after opening a new chat"
@@ -225,6 +220,7 @@ async def _run_turn(chat: McpChatSession, api_base: str, ledger: E2EResourceLedg
     started = await chat.wait_stream_started(prompt, timeout_sec=120.0, chat_id_hint=chat_id_hint or None)
     resolved = chat_id_hint or str(started.get("chatId") or "").strip()
     assert resolved, f"expected a chat id once the stream started: started={started}; send={sent}"
+    assert_chat_on_agent(api_base, resolved, agent_id)
     ledger.register("chat", resolved)
     _trace("sent", f"chat={resolved} approval={approval}")
 
@@ -250,13 +246,14 @@ async def test_conflicting_calls_of_one_message_start_in_the_users_order_live(
     e2e_resource_ledger: E2EResourceLedger, approval: bool
 ) -> None:
     test_started = time.monotonic()
-    if not wait_e2e_provider_ready():
+    api_base = get_e2e_api_url()
+    ui_base = get_e2e_ui_url()
+    prepare_e2e_ui_session(api_base)
+    seed_live_e2e_providers(api_base)
+    if not wait_e2e_provider_ready(timeout_sec=90.0):
         pytest.fail(
             "Provider config not ready for the live E2E — run via ./myrm-dev test -m chrome_e2e after ./myrm-dev ready --chrome"
         )
-
-    api_base = get_e2e_api_url()
-    ui_base = get_e2e_ui_url()
     if approval:
         pin_private_hitl_mode(api_base)
     else:
@@ -273,27 +270,6 @@ async def test_conflicting_calls_of_one_message_start_in_the_users_order_live(
         if not isinstance(result, dict) or result.get("ok") is not True:
             raise RuntimeError(f"E2E runtime bootstrap failed: {result}")
 
-    async def wait_agent_applied(chat: McpChatSession) -> None:
-        deadline = time.monotonic() + 90.0
-        last: object = None
-        while time.monotonic() < deadline:
-            heartbeat_once()
-            last = await chat.evaluate(_AGENT_READY_JS, intent=EvaluateIntent.BRIDGE_POLL)
-            if isinstance(last, dict) and last.get("ready") is True:
-                return
-            await asyncio.sleep(1.0)
-        raise AssertionError(f"E2E chat bridge not ready after loading the agent: {last}")
-
-    async def pin_lite_model(chat: McpChatSession) -> None:
-        await chat.ensure_react_e2e_bridge(timeout_sec=60.0)
-        pinned = await chat.evaluate(_PIN_LITE_MODEL_JS, intent=EvaluateIntent.AGENT_SUBMIT)
-        assert isinstance(pinned, dict) and pinned.get("ok") is True, f"Failed to pin the lite model: {pinned}"
-        expected = get_lite_model_selection()
-        model = pinned.get("pinned")
-        assert isinstance(model, dict), f"Missing pinned model payload: {pinned}"
-        assert model.get("providerId") == expected["providerId"]
-        assert model.get("model") == _strip_provider_prefix(str(expected["model"]))
-
     agent_url = f"{ui_base}/?agentId={agent_id}"
     outcomes: list[str] = []
     batched = False
@@ -302,23 +278,32 @@ async def test_conflicting_calls_of_one_message_start_in_the_users_order_live(
         await chat.bootstrap(agent_url, timeout_sec=180.0)
         await apply_bootstrap(chat)
         await chat.dismiss_modals()
-        await wait_agent_applied(chat)
-        await pin_lite_model(chat)
+        await poll_until_ready(chat, AGENT_READY_JS, timeout_sec=90.0, what="E2E chat bridge after loading the agent")
+        await chat.ensure_react_e2e_bridge(timeout_sec=60.0)
+        await pin_lite_model_for_e2e(chat)
         _trace("ready", f"agent={agent_id} approval={approval}")
 
         for attempt in range(1, _MAX_TURN_ATTEMPTS + 1):
-            turn = await _run_turn(chat, api_base, e2e_resource_ledger, approval=approval)
+            attempt_started = time.monotonic()
+            turn = await _run_turn(chat, api_base, e2e_resource_ledger, agent_id=agent_id, approval=approval)
             steps = turn.steps
-            # What the log shows holds however the model split its calls over messages: one at a time, in listed order.
-            assert [step.tag for step in steps] == list(TAGS), f"steps ran as {steps}, expected {list(TAGS)}"
-            assert all(earlier.ended_ns <= later.started_ns for earlier, later in zip(steps, steps[1:], strict=False)), steps
-            assert turn.stored_tags == list(TAGS), f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
             assert (turn.approvals > 0) == approval, f"approvals pressed: {turn.approvals}; approval mode: {approval}"
-            if ran_in_one_message(steps, turn.tool_round_ends_ns):
-                batched = True
-                break
+            # A model that ran a command twice or left one out has nothing to judge: the shared log cannot pair the starts and ends of
+            # a repeated tag. The turn is tried again like one whose calls came in separate messages.
+            if Counter(step.tag for step in steps) == Counter(TAGS):
+                assert all(earlier.ended_ns <= later.started_ns for earlier, later in zip(steps, steps[1:], strict=False)), steps
+                if ran_in_one_message(steps, turn.tool_round_ends_ns):
+                    # The order and the stored steps are judged on the turn whose calls came in one message, the case this scenario covers.
+                    assert [step.tag for step in steps] == list(TAGS), f"steps ran as {steps}, expected {list(TAGS)}"
+                    assert turn.stored_tags == list(TAGS), (
+                        f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
+                    )
+                    batched = True
+                    break
             outcomes.append(f"attempt {attempt}: {turn}")
-            if time.monotonic() - test_started + _TURN_TIMEOUT_SEC > _TEST_BUDGET_SEC:
+            if not another_attempt_fits(
+                time.monotonic() - test_started, time.monotonic() - attempt_started, budget_seconds=_TEST_BUDGET_SEC
+            ):
                 break
 
     assert batched, f"the model never issued two of the calls as one message, so none were conflicting at once: {outcomes}"

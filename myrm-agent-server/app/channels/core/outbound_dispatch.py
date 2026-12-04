@@ -208,13 +208,14 @@ class OutboundDispatchMixin(OutboundFailureMixin):
         return result
 
     async def _send_via_control_plane(self, msg: OutboundMessage) -> str:
-        """Deliver through the Control Plane egress (cloud sandbox); text content only."""
+        """Deliver through the Control Plane egress (cloud sandbox); text content only, always as a new message.
+
+        Edits leave through ``MessageBus.edit_channel_message``, never through a queued message.
+        """
         from app.services.channels.cp_egress_client import send_via_control_plane
 
-        meta = msg.metadata if isinstance(msg.metadata, dict) else {}
         ctx = msg.correlation_context or get_correlation_context()
         tenant_id = ctx.user_id if ctx and ctx.user_id else (msg.user_id or "")
-        update_id = str(meta["update_message_id"]) if meta.get("update_message_id") else None
 
         message_id = await send_via_control_plane(
             channel=msg.channel,
@@ -222,7 +223,6 @@ class OutboundDispatchMixin(OutboundFailureMixin):
             content=msg.content,
             tenant_id=tenant_id,
             reply_to_message_id=msg.reply_to_id,
-            update_message_id=update_id,
             thread_id=msg.thread_id,
         )
         if message_id is None:
