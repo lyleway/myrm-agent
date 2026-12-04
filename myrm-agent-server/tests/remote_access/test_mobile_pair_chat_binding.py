@@ -8,7 +8,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.security.auth.identity import resolve_identity
-from app.remote_access.mobile_gate import PAIR_TOKEN_HEADER, require_mobile_pair_chat_access
+from app.remote_access.mobile_gate import require_mobile_pair_chat_access
 from app.remote_access.pairing import MOBILE_HUB_CONTROL_PURPOSE, create_pairing_token
 
 
@@ -17,11 +17,12 @@ def test_resolve_identity_sets_pair_bound_chat_id() -> None:
     identity = resolve_identity(
         path="/api/v1/agents/chat/chat-a/attach",
         method="GET",
-        headers={PAIR_TOKEN_HEADER: token, "Host": "abc.trycloudflare.com"},
+        headers={"Host": "abc.trycloudflare.com"},
         client_ip="127.0.0.1",
         admission_path="public_ingress",
         trust_zone="remote_exposed",
         local_trusted=False,
+        pair_token=token,
     )
     assert identity.auth_source == "pair_token"
     assert identity.pair_bound_chat_id == "chat-a"

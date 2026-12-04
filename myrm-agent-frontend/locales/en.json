@@ -20272,7 +20272,7 @@
           "pwaInstall": "Install app",
           "pwaInstalled": "Installed on home screen",
           "e2eeBadge": "E2EE protected",
-          "e2eeHint": "Mobile links include end-to-end encryption. Pair tokens and live streams stay unreadable to the tunnel relay.",
+          "e2eeHint": "Phone links use end-to-end encryption: pair tokens, request contents and live streams are unreadable to the tunnel. The tunnel still sees which pages and chats are opened, when, how much data moves and any voice audio, and it carries the page itself, so use a tunnel you trust.",
           "e2eeAlgorithm": "Algorithm",
           "e2eeFingerprint": "Fingerprint"
         },
