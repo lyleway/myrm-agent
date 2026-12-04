@@ -13185,10 +13185,7 @@
     "availableCount": "{count} available",
     "noAgentsFound": "No registered agents",
     "runningTasks": "{count} running",
-    "idleStatus": "Ready / Idle",
-    "cronDashboardTitle": "Automation Schedules",
-    "cronActiveCount": "{count} active",
-    "nextRunIn": "Next in {time}"
+    "idleStatus": "Ready / Idle"
   },
   "designerEye": {
     "hudAriaLabel": "Designer's Eye controller",

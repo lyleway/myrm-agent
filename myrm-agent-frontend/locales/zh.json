@@ -13185,10 +13185,7 @@
     "availableCount": "可用 {count} 个",
     "noAgentsFound": "暂无已注册智能体",
     "runningTasks": "{count} 任务运行中",
-    "idleStatus": "就绪待命",
-    "cronDashboardTitle": "自动化调度计划",
-    "cronActiveCount": "{count} 个运行中",
-    "nextRunIn": "{time} 后触发"
+    "idleStatus": "就绪待命"
   },
   "designerEye": {
     "hudAriaLabel": "设计师之眼交互控制器",
