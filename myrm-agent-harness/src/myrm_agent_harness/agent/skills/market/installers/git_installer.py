@@ -112,6 +112,7 @@ class GitInstaller:
         """
         tmp_dir = Path(tempfile.mkdtemp(prefix="skill_git_"))
         try:
+            commit: str | None
             if ref is not None and _COMMIT_SHA.fullmatch(ref):
                 commit = await self._git_fetch_commit(install_url, tmp_dir, ref.lower())
             else:

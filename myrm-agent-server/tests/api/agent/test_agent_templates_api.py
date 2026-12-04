@@ -176,7 +176,7 @@ def test_office_role_template_instantiate_hr(client: TestClient):
     assert data["agent_type"] == "individual"
 
 
-def test_ui_design_expert_instantiate_enables_browser_and_both_design_skills(client: TestClient):
+def test_ui_design_expert_instantiate_enables_browser_and_both_design_skills(client: TestClient) -> None:
     """The UI design expert gets the browser its visual verification drives, and the process and brand-system skills."""
     with patch(
         "app.api.agents.templates._ensure_skills_enabled",

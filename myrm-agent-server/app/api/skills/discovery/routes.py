@@ -3,6 +3,7 @@
 [INPUT]
 app.api.skills.discovery.install (POS: Install, update, uninstall and URL install routes)
 app.api.skills.discovery.schemas (POS: Request/response Pydantic models)
+app.api.skills.schemas::ScanFindingResponse (POS: Scan finding model shown in a preview)
 app.core.skills.discovery.autoupdate::get_update_checker (POS: Update availability checker)
 app.core.skills.marketplace.market_service::SkillMarketService (POS: Skill search/install orchestrator)
 
@@ -16,13 +17,11 @@ write path (install, update, uninstall) to install.py.
 """
 
 import logging
-from typing import cast
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService, EnrichedSearchResult
 
 from app.api.skills.discovery.schemas import (
-    ScanFindingResponse,
     SkillPreviewRequest,
     SkillPreviewResponse,
     SkillSearchResponse,
@@ -30,6 +29,7 @@ from app.api.skills.discovery.schemas import (
     SkillUpdateInfoResponse,
     UpdateCheckResponse,
 )
+from app.api.skills.schemas import ScanFindingResponse
 from app.core.skills.discovery.autoupdate import get_update_checker
 from app.core.skills.marketplace.market_service import (
     SkillMarketService,
@@ -42,7 +42,7 @@ router = APIRouter()
 
 
 def _discovery_framework(svc: SkillMarketService) -> BaseSkillMarketService:
-    return cast(BaseSkillMarketService, svc._base)
+    return svc._base
 
 
 @router.get("/registry-probe")

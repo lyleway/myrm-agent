@@ -24,7 +24,7 @@ import pytest
 
 from myrm_agent_harness.agent.skills.market.helpers import read_origin
 from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService
-from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
+from myrm_agent_harness.backends.skills.market_protocols import SkillInstallResult, SkillSearchResult
 from tests.support.git_probe import git, repository
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
@@ -69,7 +69,7 @@ def _detail(
     )
 
 
-async def _install(detail: SkillSearchResult, install_root: Path):
+async def _install(detail: SkillSearchResult, install_root: Path) -> SkillInstallResult:
     with (
         patch.object(BaseSkillMarketService, "get_detail", return_value=detail),
         patch("myrm_agent_harness.agent.skills.market.service.LOCAL_INSTALL_DIR", install_root),

@@ -93,9 +93,15 @@ def _shelf_js(names: list[str]) -> str:
     return _SHELF_JS.replace("__NAMES__", json.dumps(names))
 
 
+def _get_object(url: str) -> dict[str, object]:
+    payload = http_json("GET", url)
+    assert isinstance(payload, dict), payload
+    return payload
+
+
 def _shelf_names(api_url: str) -> list[dict[str, object]]:
     """What the API recommends: the contract the cards have to show."""
-    shelf = http_json("GET", f"{api_url}/api/v1/skills/discovery/recommended")
+    shelf = _get_object(f"{api_url}/api/v1/skills/discovery/recommended")
     entries = shelf.get("results")
     assert isinstance(entries, list) and entries, f"the shelf is empty: {shelf!r}"
     return [entry for entry in entries if isinstance(entry, dict)]
@@ -148,7 +154,7 @@ def test_a_search_replaces_the_shelf_and_an_emptied_box_brings_it_back() -> None
     api_url = get_e2e_api_url()
     names = [str(entry["name"]) for entry in _shelf_names(api_url)]
     query = "systematic"
-    search = http_json("GET", f"{api_url}/api/v1/skills/discovery/search?q={query}&limit=30")
+    search = _get_object(f"{api_url}/api/v1/skills/discovery/search?q={query}&limit=30")
     found = search.get("results")
     assert isinstance(found, list) and found, f"the search for {query!r} returns nothing: {search!r}"
     first_hit = str(found[0]["name"])
@@ -172,7 +178,7 @@ def test_a_search_replaces_the_shelf_and_an_emptied_box_brings_it_back() -> None
 
 
 def _installed_skill(api_url: str, name: str) -> dict[str, object] | None:
-    listing = http_json("GET", f"{api_url}/api/v1/skills/")
+    listing = _get_object(f"{api_url}/api/v1/skills/")
     skills = listing.get("skills")
     assert isinstance(skills, list), listing
     return next((skill for skill in skills if isinstance(skill, dict) and skill.get("name") == name), None)
