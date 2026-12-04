@@ -9,8 +9,8 @@
 
 [OUTPUT]
 - SubagentControlMixin: Mixin providing cancel_child, cancel_all, steer_child,
-  list_children, has_running_children, wait_children, drain_notifications, run_alternatives, run_chain,
-  run_council, run_with_verification
+  list_children, has_running_children, keep_while_descendants_run, wait_children, drain_notifications,
+  run_alternatives, run_chain, run_council, run_with_verification
 
 [POS]
 Control plane operations for SubagentManager.
@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
@@ -100,13 +101,33 @@ class SubagentControlMixin:
 
         return children
 
+    @cached_property
+    def _lingering_agents(self) -> dict[str, BaseAgent]:
+        """Children that ended normally while their own detached children still run, until those end."""
+        return {}
+
+    def keep_while_descendants_run(self, task_id: str, agent: BaseAgent) -> None:
+        """Hold an ended child whose own detached children still run: they sit in its manager, which nothing else reaches."""
+        self._drop_ended_lingering_agents()
+        if agent.has_running_children():
+            self._lingering_agents[task_id] = agent
+
+    def _drop_ended_lingering_agents(self) -> None:
+        for task_id, agent in list(self._lingering_agents.items()):
+            if not agent.has_running_children():
+                del self._lingering_agents[task_id]
+
     def has_running_children(self) -> bool:
         """Whether any child still executes: detached and verifier children count, so does one winding down after a cancel.
 
-        A host that is about to close what this agent runs on (its executor and its shell) asks first, because a child's
-        running step ends with it.
+        A child that ended while its own detached children still run counts until they end. A host that is about to
+        close what this agent runs on (its executor and its shell) asks first, because a child's running step ends with
+        it, whatever the depth it runs at.
         """
-        return any(not task.done() for task in self._children.values())
+        if any(not task.done() for task in self._children.values()):
+            return True
+        self._drop_ended_lingering_agents()
+        return bool(self._lingering_agents)
 
     def patch_child_running_token_usage(self, task_id: str, token_usage: dict[str, object]) -> None:
         """Update running-child observability with cumulative token usage (REST + list)."""
@@ -193,7 +214,7 @@ class SubagentControlMixin:
         ``include_detached=False`` skips children spawned with ``wait=False``
         (background/detached) so a parent run ending normally does not kill them.
         Explicit user cancel (cancel-all / cancel-child / cascade) always passes
-        ``True`` and cancels every running child.
+        ``True`` and cancels every running child, and the detached children of children that already ended.
         """
         cancelled = 0
         for task_id, task in list(self._children.items()):
@@ -204,6 +225,9 @@ class SubagentControlMixin:
             if self.cancel_child(task_id):
                 cancelled += 1
                 logger.info("[subagent:%s] Cancel requested (parent propagation)", task_id)
+        if include_detached:
+            # A child that ended normally left its own detached children running; only a stop ends them.
+            cancelled += sum(agent.cancel_all_children() for agent in list(self._lingering_agents.values()))
         return cancelled
 
     def steer_child(

@@ -473,7 +473,7 @@ config = SubagentConfig(
    - **被取消 / 启动前取消**（`was_cancelled=True`）→ `include_detached=True`：级联取消所有子代理（含后台），与 §5 语义一致
    - **用户显式 cancel**（cancel-all API / cancel-child / `cancel_active_children_for_session`）始终取消全部（含后台），不做区分
    - 后台子代理由事件循环 + `manager._children` 强引用持有，父流结束后仍存活；`_cleanup_child` 在完成时写入 `COMPLETED_SUBAGENT_RESULTS` 供 REST/SSE 观测
-   - **共享执行器的归属**：子代理沿用父 agent 的 `executor`（`builder.py` 传入 `parent_agent.executor`）和 `session_id`（`executor_attempt_mixin.py:_inherit_parent_context` 继承），所以父子共用同一个 shell。`cleanup_run` 只关闭本次 run 自己创建的执行器，子代理 run 结束不会关闭与父共享的执行器，也就不会打断父或兄弟 run 正在执行的命令；这个执行器由创建它的一方（父 agent 的宿主）负责关闭；子代理的每一步都跑在这个 shell 里，关闭它就结束这些步骤，所以宿主关闭它之前先问 `has_running_children()`：分离运行（`wait=false`）、验证者、取消收尾中的子代理都算在跑
+   - **共享执行器的归属**：子代理沿用父 agent 的 `executor`（`builder.py` 传入 `parent_agent.executor`）和 `session_id`（`executor_attempt_mixin.py:_inherit_parent_context` 继承），所以父子共用同一个 shell。`cleanup_run` 只关闭本次 run 自己创建的执行器，子代理 run 结束不会关闭与父共享的执行器，也就不会打断父或兄弟 run 正在执行的命令；这个执行器由创建它的一方（父 agent 的宿主）负责关闭；子代理的每一步都跑在这个 shell 里，关闭它就结束这些步骤，所以宿主关闭它之前先问 `has_running_children()`：分离运行（`wait=false`）、验证者、取消收尾中的子代理都算在跑；子代理正常结束时自己的分离孙代理还在跑，该子代理继续由起它的管理器持有（`keep_while_descendants_run`），孙代理都结束前同样算在跑，`cancel_all(include_detached=True)` 也会停到它们
 
 **优势**：
 - ✅ 灵活：支持三种取消策略，满足不同场景
