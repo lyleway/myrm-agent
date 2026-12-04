@@ -92,7 +92,9 @@ RUN chmod +x /app/entrypoint.sh
 COPY myrm-agent-server/docker/sandbox/matplotlibrc /opt/mpl-config/matplotlibrc
 COPY shared /shared
 
-RUN /app/.venv/bin/verify-harness-distribution --matplotlib-cjk \
+# Run through the interpreter: the venv was built under /build, so its console scripts carry a shebang
+# that does not exist in this stage.
+RUN /app/.venv/bin/python -m myrm_agent_harness.runtime.install_guard.verify --matplotlib-cjk \
     && rm -rf /tmp/_mpl_verify.png /tmp/matplotlib
 
 WORKDIR /app
