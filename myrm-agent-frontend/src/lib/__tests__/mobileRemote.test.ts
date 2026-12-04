@@ -7,6 +7,7 @@ import {
   buildMobileHubUrl,
   ensureMobileE2EE,
   isMobileRemotePath,
+  mintVoiceTicket,
   mobileApiRequest,
   mobileRemotePost,
   remoteFetch,
@@ -101,26 +102,15 @@ describe('remoteFetch on a page without a desktop key', () => {
     expect(kit.sealedFetch).not.toHaveBeenCalled();
   });
 
-  it('adds the plain pair token next to the given headers without touching them', async () => {
+  it('never puts the pair token in the open: the request goes out exactly as given', async () => {
     storeMobilePairToken('pair-1');
-    const given = { Accept: 'application/json' };
+    const init = { headers: { Accept: 'application/json' } };
 
-    await remoteFetch(CHATS_URL, { headers: given });
+    await remoteFetch(CHATS_URL, init);
 
-    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ Accept: 'application/json', 'X-Pair-Token': 'pair-1' });
-    expect(given).toEqual({ Accept: 'application/json' });
-  });
-
-  it.each([
-    ['a Headers object', new Headers({ 'X-Custom': '1' }), { 'x-custom': '1' }],
-    ['a list of pairs', [['X-Custom', '1']] as [string, string][], { 'X-Custom': '1' }],
-    ['no headers', undefined, {}],
-  ])('adds the pair token to %s', async (_name, headers, expected) => {
-    storeMobilePairToken('pair-1');
-
-    await remoteFetch(CHATS_URL, { headers });
-
-    expect(fetchMock.mock.calls[0]?.[1]?.headers).toEqual({ ...expected, 'X-Pair-Token': 'pair-1' });
+    expect(fetchMock.mock.calls[0]?.[1]).toBe(init);
+    expect(init).toEqual({ headers: { Accept: 'application/json' } });
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('pair-1');
   });
 });
 
@@ -227,12 +217,12 @@ describe('remoteFetchNow', () => {
     expect(kit.sealedFetch).not.toHaveBeenCalled();
   });
 
-  it('is a plain request, sent in the same task, on a page without a desktop key', () => {
+  it('is a plain request without the pair token, sent in the same task, on a page without a desktop key', () => {
     storeMobilePairToken('pair-1');
 
     void remoteFetchNow(CHATS_URL, { headers: { Accept: 'text/plain' } });
 
-    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, { headers: { Accept: 'text/plain', 'X-Pair-Token': 'pair-1' } });
+    expect(fetchMock).toHaveBeenCalledWith(CHATS_URL, { headers: { Accept: 'text/plain' } });
   });
 });
 
@@ -299,7 +289,7 @@ describe('buildMobileHubUrl', () => {
 });
 
 describe('mobileApiRequest sending', () => {
-  it('calls the backend with the session cookie and the pair token', async () => {
+  it('calls the backend with the session cookie and without the pair token in the open', async () => {
     storeMobilePairToken('pair-1');
 
     await mobileApiRequest('/api/v1/chats', { method: 'GET' });
@@ -307,7 +297,7 @@ describe('mobileApiRequest sending', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe(CHATS_URL);
-    expect(init).toEqual({ method: 'GET', headers: { 'X-Pair-Token': 'pair-1' }, credentials: 'include' });
+    expect(init).toEqual({ method: 'GET', credentials: 'include' });
   });
 
   it('sends no pair header before a phone was paired', async () => {
@@ -393,5 +383,89 @@ describe('mobileRemotePost', () => {
 
   it('answers with the data of the envelope', async () => {
     await expect(mobileRemotePost('/api/v1/remote-access/mobile/spawn', {})).resolves.toEqual({ ok: true });
+  });
+});
+
+describe('mintVoiceTicket', () => {
+  const TICKET_URL = `${BACKEND}/api/v1/remote-access/pairing-token/ws-ticket`;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('trades the pair token, sealed inside the secure session, for a voice ticket', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+    kit.sealedFetch.mockResolvedValue(jsonResponse({ data: { ticket: 'ticket-1' } }));
+
+    await expect(mintVoiceTicket()).resolves.toBe('ticket-1');
+
+    expect(kit.sealedFetch).toHaveBeenCalledWith(
+      SESSION,
+      TICKET_URL,
+      expect.objectContaining({ method: 'POST', credentials: 'include', signal: expect.any(AbortSignal) }),
+      { pairToken: 'pair-1' },
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('abandons a trade that stalls, so the microphone is not left waiting on it', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+    const budget = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(budget.signal);
+    kit.sealedFetch.mockImplementation(
+      (_session, _url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+
+    const trade = mintVoiceTicket();
+    await vi.waitFor(() => expect(kit.sealedFetch).toHaveBeenCalledTimes(1));
+    budget.abort(new DOMException('The operation timed out', 'TimeoutError'));
+
+    await expect(trade).resolves.toBeNull();
+    expect(timeout).toHaveBeenCalledWith(8_000);
+  });
+
+  it('asks for nothing when the page holds no pair token', async () => {
+    securePage();
+
+    await expect(mintVoiceTicket()).resolves.toBeNull();
+
+    expect(kit.sealedFetch).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('is null when the desktop refuses the trade', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+    kit.sealedFetch.mockResolvedValue(jsonResponse({ detail: 'Only a control token can open a voice socket' }, 403));
+
+    await expect(mintVoiceTicket()).resolves.toBeNull();
+  });
+
+  it('is null when the trade fails on the network', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+    kit.sealedFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    await expect(mintVoiceTicket()).resolves.toBeNull();
+  });
+
+  it('is null when the answer carries no ticket', async () => {
+    securePage();
+    storeMobilePairToken('pair-1');
+
+    await expect(mintVoiceTicket()).resolves.toBeNull();
+  });
+
+  it('does not send the token in the open from a page without a desktop key', async () => {
+    storeMobilePairToken('pair-1');
+
+    await expect(mintVoiceTicket()).resolves.toBeNull();
+
+    expect(JSON.stringify(fetchMock.mock.calls)).not.toContain('pair-1');
   });
 });

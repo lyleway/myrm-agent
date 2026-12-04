@@ -20,15 +20,17 @@ def _mock_request(
     auth_source: str | None,
     pair_bound_chat_id: str | None,
     session_username: str | None = None,
+    e2ee_pair_token: str | None = None,
 ) -> object:
+    """A request as the route sees it: ``e2ee_pair_token`` is the token its E2EE session carried."""
     state = SimpleNamespace(
         trust_zone=trust_zone,
         auth_source=auth_source,
         pair_bound_chat_id=pair_bound_chat_id,
         session_username=session_username,
+        e2ee_pair_token=e2ee_pair_token,
     )
-    url = SimpleNamespace(path=path, query="")
-    return SimpleNamespace(state=state, url=url, headers={})
+    return SimpleNamespace(state=state, url=SimpleNamespace(path=path))
 
 
 def _response_body(result: object) -> dict[str, object]:
@@ -42,13 +44,14 @@ def _response_body(result: object) -> dict[str, object]:
 @pytest.mark.asyncio
 async def test_mobile_takeover_snapshot_success(monkeypatch: pytest.MonkeyPatch) -> None:
     path = "/api/v1/remote-access/mobile/takeover/chat-a/snapshot"
+    token = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
     request = _mock_request(
         path=path,
         trust_zone=TrustZone.REMOTE_EXPOSED.value,
         auth_source="pair_token",
         pair_bound_chat_id="chat-a",
+        e2ee_pair_token=token,
     )
-    token = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
 
     async def _mock_snapshot(*, session_id: str | None = None) -> dict[str, object]:
         assert session_id == "chat-a"
@@ -67,7 +70,7 @@ async def test_mobile_takeover_snapshot_success(monkeypatch: pytest.MonkeyPatch)
         _mock_snapshot,
     )
 
-    result = await mobile_takeover_snapshot("chat-a", request, pair=token)
+    result = await mobile_takeover_snapshot("chat-a", request)
     body = _response_body(result)
     assert body["success"] is True
     assert body["data"]["page_url"] == "https://example.com"
@@ -84,7 +87,7 @@ async def test_mobile_takeover_snapshot_requires_pair_or_session() -> None:
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        await mobile_takeover_snapshot("chat-a", request, pair=None)
+        await mobile_takeover_snapshot("chat-a", request)
 
     assert exc_info.value.status_code == 401
 
@@ -92,15 +95,16 @@ async def test_mobile_takeover_snapshot_requires_pair_or_session() -> None:
 @pytest.mark.asyncio
 async def test_mobile_takeover_snapshot_rejects_pair_chat_mismatch() -> None:
     path = "/api/v1/remote-access/mobile/takeover/chat-a/snapshot"
+    token = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
     request = _mock_request(
         path=path,
         trust_zone=TrustZone.REMOTE_EXPOSED.value,
         auth_source="pair_token",
         pair_bound_chat_id="chat-b",
+        e2ee_pair_token=token,
     )
-    token = create_pairing_token(chat_id="chat-a", purpose=BROWSER_TAKEOVER_PURPOSE)
 
     with pytest.raises(HTTPException) as exc_info:
-        await mobile_takeover_snapshot("chat-a", request, pair=token)
+        await mobile_takeover_snapshot("chat-a", request)
 
     assert exc_info.value.status_code == 401

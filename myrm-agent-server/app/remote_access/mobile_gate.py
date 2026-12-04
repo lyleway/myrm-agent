@@ -1,54 +1,41 @@
 """Mobile remote API access gate: pair token or WebUI session on remote-exposed paths.
 
 [POS]
-Path-scoped pair token and session authorization for mobile hub APIs.
+Path-scoped pair token and session authorization for mobile hub APIs. A pair token reaches the gate only sealed inside
+an E2EE session; the one thing an address may carry is the voice ticket of a WebSocket handshake.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from urllib.parse import parse_qs
 
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
     MOBILE_HUB_CONTROL_PURPOSE,
     MOBILE_HUB_LIST_PURPOSE,
+    MOBILE_WS_PURPOSE,
     parse_pairing_token,
 )
 from app.remote_access.trust_zone import TrustZone
 
-PAIR_TOKEN_HEADER = "X-Pair-Token"
+WS_TICKET_PARAM = "ticket"
 
 
-def extract_pair_token(headers: Mapping[str, str], query_string: str = "") -> str | None:
-    """Read pairing token from header or `pair` query parameter."""
-    for key, value in headers.items():
-        if key.lower() == PAIR_TOKEN_HEADER.lower():
-            stripped = value.strip()
-            if stripped:
-                return stripped
-    if query_string:
-        from urllib.parse import parse_qs
-
-        parsed = parse_qs(query_string.lstrip("?"))
-        pair_values = parsed.get("pair")
-        if pair_values and pair_values[0].strip():
-            return pair_values[0].strip()
+def resolve_request_pair_token(request: object) -> str | None:
+    """The pair token the request's E2EE session carried; nothing else (header, query) counts as a pair token."""
+    state = getattr(request, "state", None)
+    token = getattr(state, "e2ee_pair_token", None)
+    if isinstance(token, str) and token.strip():
+        return token.strip()
     return None
 
 
-def resolve_request_pair_token(request: object, pair_query: str | None = None) -> str | None:
-    """Resolve pair token from E2EE decrypt, query param, or plain header."""
-    state = getattr(request, "state", None)
-    if state is not None:
-        override = getattr(state, "e2ee_pair_token", None)
-        if isinstance(override, str) and override.strip():
-            return override.strip()
-    if isinstance(pair_query, str) and pair_query.strip():
-        return pair_query.strip()
-    url = getattr(request, "url", None)
-    query_string = str(getattr(url, "query", "")) if url is not None else ""
-    headers = getattr(request, "headers", {})
-    return extract_pair_token(headers, query_string)
+def ws_ticket_from_query(query_string: str) -> str | None:
+    """The voice ticket in a WebSocket address; a token of any other purpose in that slot is not a ticket."""
+    values = parse_qs(query_string.lstrip("?")).get(WS_TICKET_PARAM)
+    ticket = values[0].strip() if values else ""
+    body = parse_pairing_token(ticket)
+    return ticket if body is not None and body["purpose"] == MOBILE_WS_PURPOSE else None
 
 
 # Reads under /agents/chat/<id>/ that a pair token bound to that chat may make: the live stream and the turn state a reloaded page samples.
@@ -107,6 +94,7 @@ MOBILE_SPAWN_OPTIONS_PATH = "/api/v1/remote-access/mobile/spawn-options"
 MOBILE_SPAWN_PATH = "/api/v1/remote-access/mobile/spawn"
 MOBILE_PAIRING_ISSUE_PATH = "/api/v1/remote-access/pairing-token"
 MOBILE_PAIRING_REFRESH_PATH = "/api/v1/remote-access/pairing-token/refresh"
+MOBILE_WS_TICKET_PATH = "/api/v1/remote-access/pairing-token/ws-ticket"
 NODE_EVENTS_PATH = "/api/v1/remote-access/node/events"
 E2EE_HANDSHAKE_PATH = "/api/v1/remote-access/e2ee/handshake"
 _AGENT_STREAM_PATH = "/api/v1/agents/agent-stream"
@@ -123,8 +111,8 @@ def is_e2ee_bootstrap_path(path: str) -> bool:
 
 
 def is_mobile_remote_pairing_path(path: str) -> bool:
-    """Pairing issue/refresh endpoints used by the mobile Hub token lifecycle."""
-    return path in (MOBILE_PAIRING_ISSUE_PATH, MOBILE_PAIRING_REFRESH_PATH)
+    """Pairing issue/refresh/voice-ticket endpoints used by the mobile Hub token lifecycle."""
+    return path in (MOBILE_PAIRING_ISSUE_PATH, MOBILE_PAIRING_REFRESH_PATH, MOBILE_WS_TICKET_PATH)
 
 
 def _purpose_allows_path(purpose: str, path: str) -> bool:
@@ -142,9 +130,12 @@ def _purpose_allows_path(purpose: str, path: str) -> bool:
             MOBILE_PAIRING_REFRESH_PATH,
             _AGENT_STREAM_PATH,
         ) or is_mobile_takeover_snapshot_path(path)
+    if purpose == MOBILE_WS_PURPOSE:
+        return is_mobile_remote_ws_path(path)
     if purpose != MOBILE_HUB_CONTROL_PURPOSE:
         return False
-    if path == MOBILE_SESSIONS_PATH:
+    # A socket opens with a voice ticket; a control token is traded for one over the sealed channel and never rides an address.
+    if path == MOBILE_SESSIONS_PATH or is_mobile_remote_ws_path(path):
         return False
     if is_mobile_remote_pairing_path(path):
         return True
@@ -182,12 +173,7 @@ def requires_mobile_remote_gate(*, trust_zone: str | None, path: str) -> bool:
     return trust_zone == TrustZone.REMOTE_EXPOSED.value and is_mobile_remote_api_path(path)
 
 
-def require_remote_access_gate(
-    request: object,
-    pair_query: str | None = None,
-    *,
-    strict_pair: bool = True,
-) -> None:
+def require_remote_access_gate(request: object, *, strict_pair: bool = True) -> None:
     """Enforce remote-exposed admission for a hub endpoint in one call.
 
     Remote zones demand a path-scoped pair token or a WebUI session; in any
@@ -199,7 +185,7 @@ def require_remote_access_gate(
     url = getattr(request, "url", None)
     path = str(getattr(url, "path", "")) if url is not None else ""
     trust_zone = getattr(state, "trust_zone", None)
-    pair_token = resolve_request_pair_token(request, pair_query)
+    pair_token = resolve_request_pair_token(request)
     if requires_mobile_remote_gate(trust_zone=trust_zone, path=path):
         session_user = getattr(state, "session_username", None)
         pair_ok = bool(pair_token and pair_token_authorizes_path(pair_token, path))
@@ -232,10 +218,11 @@ __all__ = [
     "MOBILE_SESSIONS_PATH",
     "MOBILE_SPAWN_OPTIONS_PATH",
     "MOBILE_SPAWN_PATH",
+    "MOBILE_WS_TICKET_PATH",
     "NODE_EVENTS_PATH",
-    "PAIR_TOKEN_HEADER",
-    "extract_pair_token",
+    "WS_TICKET_PARAM",
     "resolve_request_pair_token",
+    "ws_ticket_from_query",
     "is_e2ee_bootstrap_path",
     "is_mobile_remote_api_path",
     "is_mobile_remote_control_path",

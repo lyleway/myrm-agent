@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 
 from app.remote_access.pairing import (
+    MOBILE_WS_PURPOSE,
     PAIRING_REFRESH_GRACE_SECONDS,
     create_pairing_token,
     parse_pairing_token,
@@ -32,3 +33,8 @@ def test_refresh_pairing_token_allows_grace_after_expiry(monkeypatch) -> None:
     assert parsed is not None
     monkeypatch.setattr(time, "time", lambda: parsed["exp"] + PAIRING_REFRESH_GRACE_SECONDS - 1)
     assert refresh_pairing_token(token) is not None
+
+
+def test_a_voice_ticket_cannot_be_refreshed() -> None:
+    ticket = create_pairing_token(chat_id="chat-1", purpose=MOBILE_WS_PURPOSE)
+    assert refresh_pairing_token(ticket) is None

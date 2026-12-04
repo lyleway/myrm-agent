@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { apiRequest, ApiError, getWsUrl } from '@/lib/api';
+import { apiRequest, ApiError } from '@/lib/api';
 import { ensureLocalBackendReady, isLocalBackendReadyCached } from '@/lib/backend-health';
-import { getMobilePairToken } from '@/lib/mobileRemote';
 import { toast } from '@/lib/utils/toast';
+import { prepareSttSocketUrl } from './sttSocketUrl';
 
 export type SpeechState = 'idle' | 'recording' | 'transcribing';
 export type SpeechMode = 'toggle' | 'push-to-talk';
@@ -108,7 +108,9 @@ export function useSpeechInput({
   const animFrameRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
   // setupAudioAnalysis outlives renders; it must stop via the latest stopRecording.
   const stopRecordingRef = useRef<() => void>(() => {});
 
@@ -266,18 +268,7 @@ export function useSpeechInput({
   // ── WebSocket streaming STT (Deepgram via backend proxy) ──
 
   const startStreamingSTT = useCallback(
-    (stream: MediaStream) => {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null;
-      const pair = getMobilePairToken();
-      const params = new URLSearchParams();
-      if (token) {
-        params.set('token', token);
-      }
-      if (pair) {
-        params.set('pair', pair);
-      }
-      const query = params.toString();
-      const wsUrl = query ? `${getWsUrl('/ws/stt/stream')}?${query}` : getWsUrl('/ws/stt/stream');
+    (stream: MediaStream, wsUrl: string) => {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
@@ -393,9 +384,9 @@ export function useSpeechInput({
   );
 
   const startServerRecording = useCallback(
-    async (stream: MediaStream, useStreaming: boolean) => {
-      if (useStreaming) {
-        startStreamingSTT(stream);
+    async (stream: MediaStream, openSocketUrl: (() => Promise<string>) | null) => {
+      if (openSocketUrl) {
+        startStreamingSTT(stream, await openSocketUrl());
         return;
       }
 
@@ -527,12 +518,13 @@ export function useSpeechInput({
       if (sttBackendRef.current === 'browser') {
         startBrowserRecording();
       } else {
+        const useStreaming = (keyterms != null && keyterms.length > 0) || sttBackendRef.current === 'unknown';
+        // A paired phone's voice ticket is traded for while the microphone prompt is open.
+        const openSocketUrl = useStreaming ? prepareSttSocketUrl() : null;
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         streamRef.current = stream;
         setupAudioAnalysis(stream);
-
-        const useStreaming = (keyterms != null && keyterms.length > 0) || sttBackendRef.current === 'unknown';
-        await startServerRecording(stream, useStreaming);
+        await startServerRecording(stream, openSocketUrl);
       }
 
       timerRef.current = setInterval(() => {

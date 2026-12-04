@@ -112,7 +112,7 @@ describe('a phone scanned a link with the desktop key', () => {
 });
 
 describe('a phone on a link without the desktop key', () => {
-  it('sends plain requests that carry the pair token as a header, as before', async () => {
+  it('sends plain requests that carry no pair token: it never leaves the page in the clear', async () => {
     goTo('/mobile');
     const plain = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: { plain: true } }));
     vi.stubGlobal('fetch', plain);
@@ -121,10 +121,7 @@ describe('a phone on a link without the desktop key', () => {
 
     await expect(mobileApiRequest('/api/v1/chats')).resolves.toEqual({ plain: true });
 
-    expect(plain).toHaveBeenCalledWith('http://desktop.test/api/v1/chats', {
-      credentials: 'include',
-      headers: { 'X-Pair-Token': 'pair-1' },
-    });
+    expect(plain).toHaveBeenCalledWith('http://desktop.test/api/v1/chats', { credentials: 'include' });
     expect(daemon.handshakes).toBe(0);
   });
 });

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.api.remote_access.relay import router as relay_router
@@ -39,6 +39,7 @@ from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
     MOBILE_HUB_CONTROL_PURPOSE,
     MOBILE_HUB_LIST_PURPOSE,
+    MOBILE_WS_PURPOSE,
     create_pairing_token,
     parse_pairing_token,
     refresh_pairing_token,
@@ -215,13 +216,20 @@ async def refresh_pairing_token_route(request: Request) -> JSONResponse:
     )
 
 
+@router.post("/pairing-token/ws-ticket", response_model=None)
+async def issue_voice_ticket(request: Request) -> JSONResponse:
+    """Trade a control token for a voice ticket: a WebSocket address cannot carry the sealed pair header."""
+    caller = parse_pairing_token(resolve_request_pair_token(request))
+    if caller is None or caller["purpose"] != MOBILE_HUB_CONTROL_PURPOSE or caller["chat_id"] is None:
+        raise HTTPException(status_code=403, detail="Only a control token can open a voice socket")
+    ticket = create_pairing_token(chat_id=caller["chat_id"], purpose=MOBILE_WS_PURPOSE)
+    return success_response(data={"ticket": ticket})
+
+
 @router.get("/mobile/spawn-options")
-async def mobile_spawn_options(
-    request: Request,
-    pair: str | None = Query(default=None, min_length=8),
-) -> JSONResponse:
+async def mobile_spawn_options(request: Request) -> JSONResponse:
     """Return agent and project lists for mobile session spawn form."""
-    require_remote_access_gate(request, pair)
+    require_remote_access_gate(request)
 
     from app.services.agent.agent_service import AgentService
     from app.services.project.project_service import ProjectService
@@ -281,11 +289,8 @@ async def mobile_spawn(body: MobileSpawnRequest, request: Request) -> JSONRespon
 
 
 @router.get("/mobile/sessions")
-async def mobile_sessions(
-    request: Request,
-    pair: str | None = Query(default=None, min_length=8),
-) -> JSONResponse:
-    require_remote_access_gate(request, pair)
+async def mobile_sessions(request: Request) -> JSONResponse:
+    require_remote_access_gate(request)
 
     from app.remote_access.mobile_hub_payload import (
         annotate_active_sessions,
@@ -310,13 +315,9 @@ async def mobile_sessions(
 
 
 @router.get("/mobile/takeover/{chat_id}/snapshot")
-async def mobile_takeover_snapshot(
-    chat_id: str,
-    request: Request,
-    pair: str | None = Query(default=None, min_length=8),
-) -> JSONResponse:
+async def mobile_takeover_snapshot(chat_id: str, request: Request) -> JSONResponse:
     """Return browser snapshot for mobile takeover live preview."""
-    require_remote_access_gate(request, pair)
+    require_remote_access_gate(request)
     require_mobile_pair_chat_access(request, chat_id)
     from app.services.agent.browser_snapshot import (
         BrowserSnapshotUnavailableError,
@@ -339,7 +340,7 @@ async def mobile_takeover_snapshot(
 async def receive_node_event(body: NodeEventRequest, request: Request) -> JSONResponse:
     """Ingest a system event from a paired mobile node or external automation.
 
-    Authenticated via pair_token (hub_list scope) or WebUI session.
+    Authenticated via a hub_list pair token sealed in an E2EE session, or a WebUI session.
     Dispatches the event to CronScheduler.dispatch_system_event which matches
     against active SystemEventTrigger rules.
     """

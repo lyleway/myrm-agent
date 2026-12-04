@@ -33,10 +33,12 @@ from tests.support.curtain_watcher import dead_process_pid
 _MOBILE_SESSIONS_PATH = "/api/v1/remote-access/mobile/sessions"
 
 
-def _mock_request(*, trust_zone: str) -> MagicMock:
+def _mock_request(*, trust_zone: str, e2ee_pair_token: str | None = None) -> MagicMock:
+    """A request as the route sees it: ``e2ee_pair_token`` is the token its E2EE session carried."""
     request = MagicMock()
     request.state.trust_zone = trust_zone
     request.state.session_username = None
+    request.state.e2ee_pair_token = e2ee_pair_token
     request.url.path = _MOBILE_SESSIONS_PATH
     return request
 
@@ -66,15 +68,15 @@ async def test_mobile_sessions_requires_pair_on_remote_exposed() -> None:
     request = _mock_request(trust_zone=TrustZone.REMOTE_EXPOSED.value)
 
     with pytest.raises(HTTPException) as exc_info:
-        await mobile_sessions(request, pair=None)
+        await mobile_sessions(request)
 
     assert exc_info.value.status_code == 401
 
 
 @pytest.mark.asyncio
 async def test_mobile_sessions_accepts_valid_pair_on_remote_exposed(monkeypatch: pytest.MonkeyPatch) -> None:
-    request = _mock_request(trust_zone=TrustZone.REMOTE_EXPOSED.value)
     token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
+    request = _mock_request(trust_zone=TrustZone.REMOTE_EXPOSED.value, e2ee_pair_token=token)
 
     gateway = MagicMock()
     gateway.get_active_sessions.return_value = []
@@ -83,7 +85,7 @@ async def test_mobile_sessions_accepts_valid_pair_on_remote_exposed(monkeypatch:
     monkeypatch.setattr("app.api.remote_access.router.get_agent_gateway", lambda: gateway)
     _stub_payload(monkeypatch)
 
-    result = await mobile_sessions(request, pair=token)
+    result = await mobile_sessions(request)
     body = _response_body(result)
     assert body["success"] is True
     assert body["data"]["availableSlots"] == 2
@@ -100,7 +102,7 @@ async def test_mobile_sessions_allows_local_trusted_without_pair(monkeypatch: py
     monkeypatch.setattr("app.api.remote_access.router.get_agent_gateway", lambda: gateway)
     _stub_payload(monkeypatch)
 
-    result = await mobile_sessions(request, pair=None)
+    result = await mobile_sessions(request)
     body = _response_body(result)
     assert body["success"] is True
 
@@ -141,7 +143,7 @@ async def test_mobile_sessions_assembles_recent_with_agent_names(monkeypatch: py
         AsyncMock(return_value=([active_chat, finished_chat], 2)),
     )
 
-    result = await mobile_sessions(request, pair=None)
+    result = await mobile_sessions(request)
     body = _response_body(result)
     data = body["data"]
 
@@ -174,7 +176,7 @@ async def test_mobile_sessions_reports_curtain_unavailable_without_bridge(
     monkeypatch.delenv("MYRM_CURTAIN_STATE_FILE", raising=False)
     _stub_gateway(monkeypatch)
 
-    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value), pair=None)
+    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value))
     curtain = _response_body(result)["data"]["curtain"]
 
     assert curtain == {"available": False, "active": False}
@@ -190,7 +192,7 @@ async def test_mobile_sessions_survives_a_state_file_that_is_not_an_object(
     monkeypatch.setenv("MYRM_CURTAIN_STATE_FILE", str(state_file))
     _stub_gateway(monkeypatch)
 
-    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value), pair=None)
+    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value))
     data = _response_body(result)["data"]
 
     assert result.status_code == 200
@@ -222,7 +224,7 @@ async def test_mobile_sessions_reports_live_curtain_state(tmp_path: Path, monkey
     monkeypatch.setenv(SHELL_PID_ENV, str(os.getpid()))
     _stub_gateway(monkeypatch)
 
-    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value), pair=None)
+    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value))
     curtain = _response_body(result)["data"]["curtain"]
 
     assert curtain == {"available": True, "active": True}
@@ -237,7 +239,7 @@ async def test_mobile_sessions_stops_claiming_protection_when_the_shell_is_gone(
     monkeypatch.setenv(SHELL_PID_ENV, str(dead_process_pid()))
     _stub_gateway(monkeypatch)
 
-    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value), pair=None)
+    result = await mobile_sessions(_mock_request(trust_zone=TrustZone.LOCAL_TRUSTED.value))
     curtain = _response_body(result)["data"]["curtain"]
 
     assert curtain["available"] is True

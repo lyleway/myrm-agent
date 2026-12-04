@@ -2,22 +2,26 @@
 
 from __future__ import annotations
 
+import pytest
+
 from app.remote_access.mobile_gate import (
-    PAIR_TOKEN_HEADER,
-    extract_pair_token,
+    MOBILE_WS_TICKET_PATH,
     is_mobile_remote_api_path,
     is_mobile_remote_control_path,
+    is_mobile_remote_pairing_path,
     is_mobile_remote_ws_path,
     is_mobile_takeover_snapshot_path,
     pair_token_authorizes_path,
     pair_token_grants_access,
     requires_mobile_remote_gate,
     resolve_request_pair_token,
+    ws_ticket_from_query,
 )
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
     MOBILE_HUB_CONTROL_PURPOSE,
     MOBILE_HUB_LIST_PURPOSE,
+    MOBILE_WS_PURPOSE,
     create_pairing_token,
 )
 
@@ -37,6 +41,11 @@ def test_is_mobile_remote_api_path_excludes_pairing_issue() -> None:
     assert not is_mobile_remote_api_path("/api/v1/remote-access/pairing-token")
 
 
+def test_the_voice_ticket_endpoint_is_a_pairing_path() -> None:
+    assert is_mobile_remote_pairing_path(MOBILE_WS_TICKET_PATH)
+    assert not is_mobile_remote_api_path(MOBILE_WS_TICKET_PATH)
+
+
 def test_requires_mobile_remote_gate_only_on_remote_exposed() -> None:
     assert requires_mobile_remote_gate(
         trust_zone="remote_exposed",
@@ -46,12 +55,6 @@ def test_requires_mobile_remote_gate_only_on_remote_exposed() -> None:
         trust_zone="local_trusted",
         path="/api/v1/agents/chat/abc/attach",
     )
-
-
-def test_extract_pair_token_from_header() -> None:
-    token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
-    headers = {PAIR_TOKEN_HEADER: token}
-    assert extract_pair_token(headers) == token
 
 
 def test_pair_token_grants_access() -> None:
@@ -70,6 +73,7 @@ def test_hub_list_token_only_authorizes_hub_paths() -> None:
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chat/chat-a/attach")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/agent-stream")
     assert not pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, MOBILE_WS_TICKET_PATH)
 
 
 def test_hub_list_token_authorizes_spawn_paths() -> None:
@@ -95,13 +99,17 @@ def test_scoped_control_token_authorizes_refresh_path() -> None:
     assert pair_token_authorizes_path(token, "/api/v1/remote-access/pairing-token/refresh")
 
 
+def test_scoped_control_token_authorizes_the_voice_ticket_endpoint() -> None:
+    token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+    assert pair_token_authorizes_path(token, MOBILE_WS_TICKET_PATH)
+
+
 def test_scoped_control_token_authorizes_matching_paths() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
     assert pair_token_authorizes_path(token, "/api/v1/agents/chat/chat-a/attach")
     assert pair_token_authorizes_path(token, "/api/v1/agents/agent-stream")
     assert pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-a/steer")
     assert pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-a/cancel")
-    assert pair_token_authorizes_path(token, "/ws/stt/stream")
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/sessions")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chat/chat-b/attach")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-b/cancel")
@@ -121,26 +129,81 @@ def test_browser_takeover_token_scope_is_minimal() -> None:
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-a/steer")
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/takeover/chat-b/snapshot")
     assert not pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, MOBILE_WS_TICKET_PATH)
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/sessions")
 
 
-def test_scoped_pair_authorizes_mobile_stt_ws() -> None:
+def test_a_control_token_does_not_open_a_socket() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
-    assert pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, "/ws/stt/stream")
 
 
-def test_resolve_request_pair_token_prefers_e2ee_override() -> None:
+_EVERY_OTHER_PATH = (
+    MOBILE_WS_TICKET_PATH,
+    "/api/v1/remote-access/pairing-token",
+    "/api/v1/remote-access/pairing-token/refresh",
+    "/api/v1/remote-access/mobile/sessions",
+    "/api/v1/remote-access/mobile/spawn",
+    "/api/v1/remote-access/mobile/takeover/chat-a/snapshot",
+    "/api/v1/remote-access/node/events",
+    "/api/v1/agents/chat/chat-a/attach",
+    "/api/v1/agents/chat/chat-a/turn-state",
+    "/api/v1/agents/agent-stream",
+    "/api/v1/agents/chats/chat-a/steer",
+    "/api/v1/agents/chats/chat-a/cancel",
+    "/api/v1/chats/chat-a",
+)
+
+
+def test_a_voice_ticket_opens_the_voice_socket_and_nothing_else() -> None:
+    ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
+    assert pair_token_authorizes_path(ticket, "/ws/stt/stream")
+    assert [path for path in _EVERY_OTHER_PATH if pair_token_authorizes_path(ticket, path)] == []
+
+
+def test_resolve_request_pair_token_reads_the_e2ee_session_only() -> None:
     token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
 
     class _State:
-        e2ee_pair_token = token
+        e2ee_pair_token = f" {token} "
 
     class _Url:
-        query = "pair=ignored"
+        query = f"pair={token}"
 
-    class _Request:
+    class _Sealed:
         state = _State()
         url = _Url()
-        headers: dict[str, str] = {}
+        headers = {"X-Pair-Token": "ignored"}
 
-    assert resolve_request_pair_token(_Request(), None) == token
+    class _InTheOpen:
+        state = object()
+        url = _Url()
+        headers = {"X-Pair-Token": token}
+
+    assert resolve_request_pair_token(_Sealed()) == token
+    assert resolve_request_pair_token(_InTheOpen()) is None
+
+
+def test_ws_ticket_comes_from_the_ticket_param_only() -> None:
+    ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
+
+    assert ws_ticket_from_query(f"ticket={ticket}") == ticket
+    assert ws_ticket_from_query(f"?token=cloud&ticket={ticket}&lang=en") == ticket
+    assert ws_ticket_from_query(f"pair={ticket}") is None
+    assert ws_ticket_from_query("ticket=") is None
+    assert ws_ticket_from_query("") is None
+
+
+@pytest.mark.parametrize("purpose", [MOBILE_HUB_CONTROL_PURPOSE, BROWSER_TAKEOVER_PURPOSE])
+def test_a_token_of_another_purpose_is_no_ticket(purpose: str) -> None:
+    token = create_pairing_token(chat_id="chat-a", purpose=purpose)
+    assert ws_ticket_from_query(f"ticket={token}") is None
+
+
+def test_a_hub_list_token_is_no_ticket() -> None:
+    assert ws_ticket_from_query(f"ticket={create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)}") is None
+
+
+def test_a_forged_ticket_is_no_ticket() -> None:
+    ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
+    assert ws_ticket_from_query(f"ticket={ticket}x") is None

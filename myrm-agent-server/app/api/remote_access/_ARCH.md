@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-远程访问 HTTP 入口：CF quick tunnel 启停、Tailscale 状态探测、E2EE 握手、移动端 Pairing Token 签发、Mobile Hub 会话查询、节点事件接收。业务与安全逻辑见 [app/remote_access/_ARCH.md](../../remote_access/_ARCH.md)。
+远程访问 HTTP 入口：CF quick tunnel 启停、Tailscale 状态探测、E2EE 握手、移动端 Pairing Token 签发（含语音票据）、Mobile Hub 会话查询、节点事件接收。业务与安全逻辑见 [app/remote_access/_ARCH.md](../../remote_access/_ARCH.md)。
 
 ## 文件清单
 
@@ -18,9 +18,10 @@
 - `GET|POST /tunnel/*` — tunnel 状态与生命周期
 - `GET|PUT|DELETE /relay` — 自托管中继：状态（连接状态、设备号、手机链接基址、失败原因）、保存地址与令牌（未提供的字段沿用已存的值，首次保存两者都要）、清除；令牌不回显
 - `POST /e2ee/handshake` — `e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426
-- `POST /pairing-token` — WebUI session 签发 Hub list token；list pair upgrade **存在 chat**（运行中或已完成，回收站排除）scoped token；支持 `browser_takeover` purpose 并返回 `mobilePath/mobileUrl`；`mobile_hub` scoped 控制 token 只能签发自己那个 chat 的 `browser_takeover` token（别的 purpose 或别的 chat 返回 403）；调用者令牌的取法与门禁一致（`resolve_request_pair_token`，E2EE 密封头里的令牌同样算数）
-- `POST /pairing-token/refresh` — pair token 续期（Hub list / scoped 控制 / browser takeover；令牌取法同上，E2EE 密封头里的令牌也能续），返回续期后的 `mobilePath/mobileUrl`
-- `GET /mobile/sessions` — 进行中 Agent 会话（含 agentName）+ 最近完成会话（recentSessions ≤10，排除回收站与进行中重复）+ 并行额度（maxConcurrent/availableSlots）；远程暴露时需 pair token [含 E2EE 头] 或 WebUI session
+- `POST /pairing-token` — WebUI session 签发 Hub list token；list pair upgrade **存在 chat**（运行中或已完成，回收站排除）scoped token；支持 `browser_takeover` purpose 并返回 `mobilePath/mobileUrl`；`mobile_hub` scoped 控制 token 只能签发自己那个 chat 的 `browser_takeover` token（别的 purpose 或别的 chat 返回 403）；调用者令牌的取法与门禁一致（`resolve_request_pair_token`：只认 E2EE 会话里密封的令牌）
+- `POST /pairing-token/refresh` — pair token 续期（Hub list / scoped 控制 / browser takeover；令牌取法同上；语音票据不可续期），返回续期后的 `mobilePath/mobileUrl`
+- `POST /pairing-token/ws-ticket` — 语音票据：只有 scoped 控制令牌（`mobile_hub`，绑定 chat）能换，换到的是同一个 chat 的 `mobile_ws` 票据（60 秒、只放行 `/ws/stt/*`）；Hub list、takeover、WebUI session、无令牌一律 403。WebSocket 的地址带不了密封头，手机因此在密封通道里换票据，再把票据放进语音握手的 `ticket` 参数
+- `GET /mobile/sessions` — 进行中 Agent 会话（含 agentName）+ 最近完成会话（recentSessions ≤10，排除回收站与进行中重复）+ 并行额度（maxConcurrent/availableSlots）；远程暴露时需 E2EE 会话里密封的 pair token 或 WebUI session
 - `GET /mobile/spawn-options` — 远程新建任务可选 agents/projects（pair token 需 mobile_hub_list purpose）
 - `POST /mobile/spawn` — 远程创建会话（选择 agent/project + 初始消息 → 创建 chat → 签发 scoped token → 返回 mobilePath）
 - `GET /mobile/takeover/{chatId}/snapshot` — takeover 实时预览截图（pair token 需 chat 绑定一致；E2EE 会话下响应由中间件封住）
