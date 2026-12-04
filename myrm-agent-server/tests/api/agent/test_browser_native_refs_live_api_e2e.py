@@ -24,6 +24,7 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import cast
 
 import httpx
 import pytest
@@ -122,15 +123,19 @@ def _run_task(client: httpx.Client, backend_url: str, request: dict[str, object]
     return streams
 
 
-def _published_refs(events: list[dict[str, object]]) -> list[dict[str, dict[str, object]]]:
-    """The ``refs`` of every inspector view the stream published, in order."""
-    published: list[dict[str, dict[str, object]]] = []
+def _published_views(events: list[dict[str, object]]) -> list[dict[str, object]]:
+    """Every inspector view the stream published (its screenshot and its ``refs``), in order."""
+    views: list[dict[str, object]] = []
     for event in events:
         view = event.get("data") if event.get("type") == "browser_view_update" else None
-        refs = view.get("refs") if isinstance(view, dict) else None
-        if isinstance(refs, dict):
-            published.append(refs)
-    return published
+        if isinstance(view, dict) and isinstance(view.get("refs"), dict):
+            views.append(view)
+    return views
+
+
+def _published_refs(events: list[dict[str, object]]) -> list[dict[str, dict[str, object]]]:
+    """The ``refs`` of every inspector view the stream published, in order."""
+    return [cast("dict[str, dict[str, object]]", view["refs"]) for view in _published_views(events)]
 
 
 def _persisted_tool_names(client: httpx.Client, backend_url: str, chat_id: str) -> list[str]:
@@ -171,9 +176,15 @@ def _assert_approval_card_names_native_ref(stopped: list[dict[str, object]]) -> 
     ref = tool_input.get("ref") if isinstance(tool_input, dict) else None
     assert isinstance(ref, str) and NATIVE_REF.fullmatch(ref), f"the approval card carries no native ref: {card}"
     assert card.get("element") == {"role": "button", "name": "Remove", "ref": ref}, card
-    published_before = _published_refs(stopped[: stopped.index(approval)])
+    published_before = _published_views(stopped[: stopped.index(approval)])
     assert published_before, "the inspector view was never published before the approval"
-    assert published_before[-1].get(ref, {}).get("name") == "Remove", f"ref {ref} is not in the last published view"
+    last_view = published_before[-1]
+    last_refs = cast("dict[str, dict[str, object]]", last_view["refs"])
+    assert last_refs.get(ref, {}).get("name") == "Remove", f"ref {ref} is not in the last published view"
+    # The view carries the JPEG the time-bounded screenshot exit took of the page; without it the inspector shows no frame.
+    assert last_view.get("mime_type") == "image/jpeg" and last_view.get("screenshot_base64"), (
+        f"the last published view carries no screenshot: {sorted(last_view)}"
+    )
     return ref
 
 
