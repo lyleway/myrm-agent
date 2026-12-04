@@ -545,7 +545,7 @@ Scanner（编排器）
 **设计决策**：
 - 门禁在提升之前执行；提升阶段才发现的拒绝（目标不安全、包内文档超过解码上限）由事务回滚，被拒绝的包不会留下痕迹；`DOCUMENT_TOO_LARGE`、`INVALID_PACKAGE_PATH` 与 `INVALID_SKILL_NAME` 给用户的只是一句固定文案，包内路径、技能名、数字与解析器原文只写日志；`INVALID_SKILL_NAME` 与 `INVALID_PACKAGE_PATH` 的拒绝结果回显技能名时，把其中的孤立代理字符换成 `U+FFFD`，JSON 响应才编码得了
 - 先快照后覆盖，升级失败时用户的旧版本原样保留
-- git 下载的 `ref` 可以是分支、标签或完整的 40 位提交 SHA：SHA 只取这一个提交并核对检出结果，固定提交的安装拿到的正是评审过的文件；`exclude` 在读文件前就把不需要的路径（如技能自带的单元测试）挡在安装之外，它们不占大小限额、不进安全扫描，并记入 `origin.json` 的 `excluded`，所以「裁剪过」是可审计的，扫描器与评分门槛本身不放宽
+- git 下载的 `ref` 可以是分支、标签或完整的 40 位提交 SHA：SHA 只取这一个提交并核对检出结果，固定提交的安装拿到的正是评审过的文件；主机上没有 git 可执行文件时，git 以 `GitUnavailableError`（`ValueError` 的子类）失败，安装以可读的失败结果结束而不是服务端错误；固定提交的公开 github.com 仓库则改取该提交的 zip 归档（`installers/github_archive.py`：SSRF 防护的下载，核对归档注释里的提交号与请求一致，解压走 `safe_extract_zip`），其余仓库、分支与标签没有这条路；归档遵循仓库的 `export-ignore`，且解压的条目数、大小、压缩比上限与「含可执行二进制即拒绝」针对整个仓库，超出的仓库按解压器自己的提示失败；`exclude` 在读文件前就把不需要的路径（如技能自带的单元测试）挡在安装之外，它们不占大小限额、不进安全扫描，并记入 `origin.json` 的 `excluded`，所以「裁剪过」是可审计的，扫描器与评分门槛本身不放宽
 - 请求指向哪个技能由 `GitInstaller._resolve_skill_dir` 借助 `installers/skill_locator.py` 严格决定：路径精确匹配 → 普通目录下唯一的技能 → 按路径、目录名或声明的名称做不区分大小写的选择（同一技能在宿主目录里重复出现时取排名靠前的位置）；没有匹配或有多个匹配直接失败并列出仓库里有哪些技能，不会装上同名邻居
 - 评分通过但带有告警的技能照常安装，告警写入 `SkillInstallResult.scan_summary`，回执的 `security_verified` 记为 `false`
 - 安装根是 `<状态根>/skills`（`LOCAL_INSTALL_DIR`）；安装流水线不决定信任级别，由宿主载入技能时赋予（§5）
@@ -705,7 +705,7 @@ Scanner（编排器）
 ### 13.4 GitHub 智能安装
 
 - 智能 URL 解析：完整 URL、`owner/repo`、`owner/repo/path`、分支/标签/commit 引用
-- 下载：`GitInstaller` 浅克隆；`ref` 是完整 40 位提交 SHA 时只取那一个提交（§9.2）
+- 下载：`GitInstaller` 浅克隆；`ref` 是完整 40 位提交 SHA 时只取那一个提交，没有 git 的主机上公开 GitHub 仓库的固定提交改取提交归档（§9.2）
 - 仓库浏览（`analyze_github_url`）按仓库文件树列出技能，技能可以放在哪些位置的规则与安装共用 `market/skill_paths.py`，浏览与安装不会各走各的；安装按 §9.2 的规则严格定位技能，不做模糊匹配
 
 **设计决策**：

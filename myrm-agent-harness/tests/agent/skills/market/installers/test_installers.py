@@ -20,7 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from myrm_agent_harness.agent.skills.market.installers.git_installer import GitInstaller
+from myrm_agent_harness.agent.skills.market.installers.git_installer import GitInstaller, GitUnavailableError
 from myrm_agent_harness.agent.skills.market.installers.skill_locator import SkillSelectionError, parse_skill_md_metadata
 
 SKILL_MD = b"---\nname: Alpha\ndescription: does alpha\n---\n# Alpha\n"
@@ -289,6 +289,17 @@ class TestGitInstallerDownload:
             pytest.raises(ValueError, match="permission denied"),
         ):
             await GitInstaller()._git_clone("https://example.invalid/x.git", tmp_path)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("ref", [None, "0123456789abcdef0123456789abcdef01234567"], ids=["clone", "pinned-commit"])
+    async def test_download_without_a_git_executable_is_a_readable_failure(self, ref: str | None) -> None:
+        with (
+            patch(_SPAWN, new=AsyncMock(side_effect=FileNotFoundError(2, "No such file or directory"))),
+            pytest.raises(
+                GitUnavailableError, match=r"Git (clone|init) failed: the git executable could not be started"
+            ),
+        ):
+            await GitInstaller().download("https://example.invalid/x.git", ref=ref)
 
     @pytest.mark.asyncio
     async def test_clone_includes_branch_flag(self, tmp_path: Path) -> None:

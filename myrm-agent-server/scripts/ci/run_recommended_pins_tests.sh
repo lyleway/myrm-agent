@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Network check of the Discover shelf: every recommended skill installs through the real market pipeline from the commit
-# its manifest entry pins, scans clean and carries the license the entry states. It clones outside repositories, so the
-# default suite leaves it out (e2e marker); recommended-skills-pins.yml runs it on a schedule and whenever what it reads
-# changes.
+# its manifest entry pins (fetched with git, and as GitHub's commit archive when git is off PATH), scans clean and
+# carries the license the entry states. It fetches outside repositories, so the default suite leaves it out (e2e
+# marker); recommended-skills-pins.yml runs it on a schedule and whenever what it reads changes.
 set -euo pipefail
 
 SERVER_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

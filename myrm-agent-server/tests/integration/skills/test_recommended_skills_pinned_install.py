@@ -1,15 +1,18 @@
 """Every recommended skill installs through the real market pipeline at its pinned commit.
 
-Network test: it clones each entry's repository, so it only runs with the ``e2e`` marker. Move a pin in
-``assets/recommended_skills.yaml`` only after this passes against the new commit: it is the evidence that the reviewed
-files still fit the install size limits, scan clean and carry the license the manifest states. The
-``recommended-skills-pins.yml`` workflow runs it weekly and on every push that changes what it reads, so a pin that has
-gone stale (repository deleted, commit unreachable, a scan that now flags the skill) turns that workflow red.
+Network test: it fetches each entry's repository, so it only runs with the ``e2e`` marker. Every entry is fetched both
+ways a pinned commit can arrive: through git, and, with no git on PATH, as GitHub's commit archive, which is how an image
+without git (the official server image) installs it. Move a pin in ``assets/recommended_skills.yaml`` only after this
+passes against the new commit: it is the evidence that the reviewed files still fit the install size limits, scan clean
+and carry the license the manifest states. The ``recommended-skills-pins.yml`` workflow runs it weekly and on every push
+that changes what it reads, so a pin that has gone stale (repository deleted, commit unreachable, a scan that now flags
+the skill) turns that workflow red.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,6 +49,15 @@ def market() -> BaseSkillMarketService:
     return service
 
 
+@pytest.fixture(params=["git", "archive"])
+def transport(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """How the pinned commit reaches the installer; ``archive`` takes git off PATH, so the install has to use the archive."""
+    if request.param == "archive":
+        monkeypatch.setenv("PATH", str(tmp_path / "no-git"))
+        assert shutil.which("git") is None
+
+
+@pytest.mark.usefixtures("transport")
 @pytest.mark.parametrize("entry", _ENTRIES, ids=lambda entry: entry.name)
 async def test_preview_fetches_the_reviewed_files_and_they_scan_clean(
     market: BaseSkillMarketService, entry: RecommendedSkill
@@ -58,6 +70,7 @@ async def test_preview_fetches_the_reviewed_files_and_they_scan_clean(
     assert [path for path in preview.files if _is_left_out(path, entry)] == []
 
 
+@pytest.mark.usefixtures("transport")
 @pytest.mark.parametrize("entry", _ENTRIES, ids=lambda entry: entry.name)
 async def test_install_succeeds_and_records_the_pinned_revision(
     market: BaseSkillMarketService, entry: RecommendedSkill, tmp_path: Path
