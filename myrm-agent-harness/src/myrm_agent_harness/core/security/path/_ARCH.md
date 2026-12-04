@@ -63,11 +63,12 @@ matches nothing is logged by `invariant_snapshot.py` instead of being counted as
 `agent/meta_tools/bash/_security/path_guard.py` decides from the words of the command as the shell hands them to its
 programs (`core/security/shell_operands.py`: quotes and escapes dropped, redirection targets, braces and the home
 directory expanded, every script handed to a shell read as a line of its own), with `echo`/`printf` literals stripped,
-and matches protected names and operands. It does not resolve what the command will actually open, so a spelling that
-never puts the file's name in those words passes: a glob that builds the name (`.e?v`), a name assembled from variables
-or command output (`f=.en; cat ${f}v`), a path built inside an interpreter (`python -c`), text handed to a shell
-through a pipe or a here-string (`echo 'cat .env' | bash`), `awk`'s `system()`, a recursive search that reads the file
-by itself (`grep -r KEY .`) and a pre-existing symlink to the file.
+and matches protected names and operands; a word that carries a backslash is also judged as written, because a Windows
+shell reads the backslash as a path separator, not as an escape. It does not resolve what the command will actually
+open, so a spelling that never puts the file's name in those words passes: a glob that builds the name (`.e?v`),
+a name assembled from variables or command output (`f=.en; cat ${f}v`), a path built inside an interpreter
+(`python -c`), text handed to a shell through a pipe or a here-string (`echo 'cat .env' | bash`), `awk`'s `system()`,
+a recursive search that reads the file by itself (`grep -r KEY .`) and a pre-existing symlink to the file.
 
 So the guard stops plainly spelled access, which is the case a prompt-injected or careless
 command produces; it is not a boundary against a command written to evade it. Containing an
