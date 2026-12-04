@@ -11,18 +11,26 @@ import importlib.util
 import io
 import json
 import urllib.error
+import urllib.request
+from collections.abc import Mapping
 from contextlib import redirect_stderr
+from email.message import Message
 from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from app.core.skills.gates.oauth_availability import X_LIVE_SEARCH_SKILL_ID
 
+if TYPE_CHECKING:
+    from app.ai_agents.general_agent.tool_setup import ToolSetupMixin
+
 SCRIPT_PATH = Path(__file__).resolve().parents[2] / "assets" / "prebuilt_skills" / "x-live-search" / "scripts" / "search.py"
 
 
-def _load_search_script():
+def _load_search_script() -> ModuleType:
     spec = importlib.util.spec_from_file_location("x_search_script", SCRIPT_PATH)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -33,7 +41,7 @@ def _load_search_script():
 x_search_script = _load_search_script()
 
 
-def _make_search_mixin(*, skill_ids: list[str] | None) -> object:
+def _make_search_mixin(*, skill_ids: list[str] | None) -> ToolSetupMixin:
     from app.ai_agents.general_agent.tool_setup import ToolSetupMixin
 
     mixin = ToolSetupMixin.__new__(ToolSetupMixin)
@@ -169,7 +177,7 @@ class TestXLiveSearchSandboxScript:
         assert x_search_script._source_label("5", "https://x.com/search?q=ai") == "https://x.com/search?q=ai"
 
     @staticmethod
-    def _fake_urlopen_response(payload: dict[str, object]) -> MagicMock:
+    def _fake_urlopen_response(payload: Mapping[str, object]) -> MagicMock:
         fake = MagicMock()
         fake.__enter__.return_value = fake
         fake.__exit__.return_value = False
@@ -233,8 +241,9 @@ class TestXLiveSearchSandboxScript:
         monkeypatch.setenv("XAI_API_KEY", "test-key")
         captured: dict[str, object] = {}
 
-        def _capture_urlopen(req: object, timeout: int | None = None) -> MagicMock:
-            captured["body"] = json.loads(req.data.decode("utf-8"))  # type: ignore[attr-defined]
+        def _capture_urlopen(req: urllib.request.Request, timeout: int | None = None) -> MagicMock:
+            assert isinstance(req.data, bytes)
+            captured["body"] = json.loads(req.data.decode("utf-8"))
             captured["timeout"] = timeout
             return self._fake_urlopen_response({"output_text": "ok"})
 
@@ -250,6 +259,7 @@ class TestXLiveSearchSandboxScript:
 
         assert ret == 0
         body = captured["body"]
+        assert isinstance(body, dict)
         assert body["model"] == "grok-4.6"
         assert body["store"] is False
         tool = body["tools"][0]
@@ -267,15 +277,15 @@ class TestXLiveSearchSandboxScript:
         monkeypatch.setenv("XAI_API_KEY", "test-key")
         calls = {"count": 0}
 
-        def _flaky_urlopen(req: object, timeout: int | None = None) -> MagicMock:
+        def _flaky_urlopen(req: urllib.request.Request, timeout: int | None = None) -> MagicMock:
             calls["count"] += 1
             if calls["count"] == 1:
                 raise urllib.error.HTTPError(
                     req.full_url,
                     500,
                     "Server Error",
-                    None,
-                    io.BytesIO(b"temporary"),  # type: ignore[attr-defined]
+                    Message(),
+                    io.BytesIO(b"temporary"),
                 )
             return self._fake_urlopen_response({"output_text": "recovered"})
 
@@ -292,14 +302,14 @@ class TestXLiveSearchSandboxScript:
         monkeypatch.setenv("XAI_API_KEY", "test-key")
         calls = {"count": 0}
 
-        def _unauthorized(req: object, timeout: int | None = None) -> MagicMock:
+        def _unauthorized(req: urllib.request.Request, timeout: int | None = None) -> MagicMock:
             calls["count"] += 1
             raise urllib.error.HTTPError(
                 req.full_url,
                 401,
                 "Unauthorized",
-                None,
-                io.BytesIO(b'{"error":"bad key"}'),  # type: ignore[attr-defined]
+                Message(),
+                io.BytesIO(b'{"error":"bad key"}'),
             )
 
         with patch("urllib.request.urlopen", side_effect=_unauthorized), patch("time.sleep") as mock_sleep:
