@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 import pytest
+from langchain_core.tools import StructuredTool
 
 from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
 from tests.support.delegation_stack import DelegatingParent, delegation_tool, scripted_children
@@ -28,7 +29,9 @@ async def parent() -> AsyncIterator[DelegatingParent]:
 
 
 async def _delegate(parent: DelegatingParent, objective: str) -> dict[str, object]:
-    receipt = await delegation_tool(parent).coroutine(agent_type="explore", objective=objective, wait=False)
+    tool = delegation_tool(parent)
+    assert isinstance(tool, StructuredTool) and tool.coroutine is not None
+    receipt = await tool.coroutine(agent_type="explore", objective=objective, wait=False)
     assert isinstance(receipt, dict)
     return receipt
 

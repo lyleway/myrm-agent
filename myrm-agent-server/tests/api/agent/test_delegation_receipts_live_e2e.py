@@ -64,7 +64,7 @@ _WORKER_TYPE = "chore_worker"
 # The executor's deadline for a call that does not time itself: a blocking delegation that outlasts it was cut.
 _EXECUTOR_DEADLINE_SECONDS = 60.0
 # Each of the blocking worker's two steps stays inside the shell tool's own timeout; the two together outlast the executor's deadline.
-_BLOCKING_LETTERS = "AB"
+_BLOCKING_LETTERS = ("A", "B")
 _BLOCKING_STEP_SECONDS = 40.0
 _DETACHED_LETTERS = "ABCD"
 _DETACHED_STEP_SECONDS = 3.0

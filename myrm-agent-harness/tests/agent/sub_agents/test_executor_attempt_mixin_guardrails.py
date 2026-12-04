@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -32,7 +33,7 @@ async def test_run_single_attempt_cancel_flag_exits(executor: SubagentExecutor, 
 
     child_agent = MagicMock()
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": "partial"}
 
     child_agent.run = mock_run
@@ -76,7 +77,7 @@ async def test_run_single_attempt_cancelled_stream_exits_cancelled_and_still_cou
     child_agent = MagicMock()
     child_agent.last_run_stats = MagicMock(token_usage=None)
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": "half an answer"}
         yield {"type": AgentEventType.CANCELLED.value, "data": "Cancelled after 3 nodes"}
 
@@ -127,7 +128,7 @@ async def test_run_single_attempt_keeps_the_answer_of_a_run_that_finished_before
     child_agent._agent = None
     child_agent.checkpointer = None
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": "the whole answer"}
         token.cancel(CancelReason.USER_CANCELLED)
 
@@ -180,7 +181,7 @@ async def test_run_single_attempt_raises_on_child_error_event(
 
     child_agent = MagicMock()
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.ERROR.value, "error": "boom"}
 
     child_agent.run = mock_run
@@ -221,7 +222,7 @@ async def test_run_single_attempt_pending_approval_interrupt(
     child_agent = MagicMock()
     child_agent.last_run_stats = MagicMock(token_usage=None)
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": "done"}
 
     child_agent.run = mock_run
@@ -275,7 +276,7 @@ async def test_run_single_attempt_swarm_fission_yield(executor: SubagentExecutor
     child_agent = MagicMock()
     child_agent.last_run_stats = MagicMock(token_usage=None)
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": "yield"}
 
     child_agent.run = mock_run
@@ -336,7 +337,7 @@ async def test_run_single_attempt_strips_handover_block(
 
     raw = 'Summary<body/><handover>{"task_completed": ["x"], "pending_todos": [], "risks_or_notes": [], "relevant_files": []}</handover>'
 
-    async def mock_run(**kwargs: object):
+    async def mock_run(**kwargs: object) -> AsyncIterator[dict[str, str]]:
         yield {"type": AgentEventType.MESSAGE.value, "data": raw}
 
     child_agent.run = mock_run
