@@ -52,7 +52,7 @@
 - `POST /node/events`：外部节点（移动设备/IoT/Shortcuts/Tasker）上报系统事件；`mobile_hub_list` pair 或 WebUI session 鉴权；内部路由至 `CronScheduler.dispatch_system_event`（60/min 限流）
 - `GET|POST /tunnel/*`：CF quick tunnel 控制
 - `GET|PUT|DELETE /relay`：自托管中继的地址与令牌（令牌只收不回显）；仅桌面主人（本机信任域或 WebUI session）可用，托管沙箱没有中继；中继转发来的请求同样被拒
-- `POST /e2ee/handshake`：`e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426（30/min 限流）
+- `POST /e2ee/handshake`：`e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426；同一来源超过 30 次/分钟 429（`Retry-After`）
 
 ---
 

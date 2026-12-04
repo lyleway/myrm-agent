@@ -18,7 +18,7 @@ Mobile remote E2EE 域：手机经 Quick Tunnel 等公网入口访问桌面时�
 - 带重定向的 POST 会失败：浏览器把同一帧重发到新路径，路径与已用过的计数器都对不上。
 - WebSocket 语音输入（`/api/v1/ws/stt/*`）不在 E2EE 之内：音频对隧道可见；握手地址里只带语音票据（`mobile_ws`），不带控制令牌。票据 60 秒内有效、只放行 `/api/v1/ws/stt/*`、只属于换取它的那个 chat、不可续期；被隧道看到的票据在这一分钟内能被拿去开语音转写连接，读不到对话内容也操作不了会话。经自托管中继时语音不被转发。
 - 页面本身（脚本与整个 WebUI）经隧道或中继到达手机，在其中输入的内容也由这份脚本处理：E2EE 防的是被动窃听，不防主动改页面。Quick Tunnel 一方与自托管中继的运营者若改动脚本，就能让页面不做 E2EE 或把令牌送出去，所以隧道与中继要由用户自己信任（中继见 `../relay/_ARCH.md`）。
-- 握手洪泛可以挤掉别人的会话（握手接口有 30 次/分钟限流）。
+- 握手洪泛可以挤掉别人的会话：握手不要求身份，所以按来源地址限流（每个来源 30 次/分钟，超出得到 429 与 `Retry-After`）。限流只拖慢、不阻止：满员时淘汰最久未续期的会话，一个来源约 9 分钟（256 ÷ 30）能换掉全部空闲会话，来源越多越快；期间有过请求的会话因续期而不被挤掉，被挤掉的页面按上文 409 重握手。来源地址取 uvicorn 解析后的对端，访客自己写的转发头改变不了它；经未声明的代理访问时所有访客共用代理的地址，限流只会更严。
 - 空响应（204 等）没有可封的体，不被认证；流被路径上的一方截断，除了回合终止事件的看门狗之外无法察觉。
 - 不带桌面公钥的页面（例如从主屏幕图标重新打开的 PWA，地址里没有 `#e2ee=` 片段）按明文运行，也不出示配对令牌：远程暴露入口只认密封的令牌，这样的页面得不到放行，需要重新扫码。
 - 配对令牌与桌面公钥在链接的 `#` 片段里，浏览器不会把它发给任何服务器；页面载入后令牌即被抹出地址栏。
@@ -48,12 +48,14 @@ macOS 26.5（arm64，12 核）、Python 3.13、cryptography 50.0.2；跑的时�
 | `frames.py` | 核心 | 传输帧：`FrameSender`（计数器耗尽即停）、`FrameReceiver` 与 `ReplayWindow`、`FrameContext` / `FrameKind`（`body` / `pair` / `json` / `event`）；纯状态，无 I/O | ✅ |
 | `keystore.py` | 核心 | daemon 持久 X25519 密钥对（0600） | ✅ |
 | `session.py` | 核心 | `E2EESession`（两个方向的帧、封装与打开、`{"v":2,"c":…}` 信封）、`E2EESessionStore`（由握手第一条消息建会话，会话 ID 放在第二条消息的加密载荷里；TTL、上限与续期）、中间件与路由共用的头、内容类型与版本常量 | ✅ |
+| `handshake_limit.py` | 核心 | 握手接口的来源限流：`admit_handshake(来源地址)` 放行返回 `None`、超出返回要等的秒数；被拒的握手不计数（退让的来源在最早一次握手滑出窗口后即可再来，不会因为持续敲门而一直被挡）；进程内存、键集有界（多进程部署按进程各计） | ✅ |
 | `sealed_response.py` | 核心 | `SealedResponse`：封住一次 E2EE 请求的响应；JSON 整体缓冲后封一帧，事件流逐事件封帧，空体放行，其余内容类型换成已封的错误；响应头里描述明文的几项去掉并加 `Cache-Control: no-store` | ✅ |
 | `__init__.py` | 门面 | 对外 re-export 公共 API | ✅ |
 
 ## 模块依赖
 
 - 依赖 `app.config.settings`：keystore 持久化路径
+- 依赖 `app.core.security.auth.failed_attempt_guard`：握手限流的滑动窗口计数
 - 依赖 `PyNaCl`（libsodium 绑定）：X25519 与随机数
 - 依赖 `cryptography`（OpenSSL）：ChaCha20-Poly1305，握手载荷与传输帧同用。不用 libsodium 的实现，是因为 PyNaCl 自带的那份在 arm64（桌面 daemon 常在 Apple Silicon 上）只有约 45 MB/s，OpenSSL 的约 1.3 GB/s（32 KiB 数据 30 倍，1 MiB 36 倍，同一进程里先后实测），同样的密钥、随机数、关联数据与明文得到逐字节相同的密文，官方与共享向量照旧通过
 - 被 `app/middleware/e2ee.py` 消费（HTTP 层的打开与封装，留于 middleware 根）
@@ -61,4 +63,4 @@ macOS 26.5（arm64，12 核）、Python 3.13、cryptography 50.0.2；跑的时�
 
 ## API 入口
 
-- `POST /api/v1/remote-access/e2ee/handshake`：`e2ee_hello`（`version: 2`、`msg`）→ `e2ee_ready`（`msg`）；版本不符 426
+- `POST /api/v1/remote-access/e2ee/handshake`：`e2ee_hello`（`version: 2`、`msg`）→ `e2ee_ready`（`msg`）；版本不符 426；同一来源超过 30 次/分钟 429（`Retry-After` 为要等的秒数）

@@ -8,7 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
-from collections.abc import Coroutine, Iterator
+from collections.abc import Coroutine, Generator, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import TypeVar
@@ -68,6 +68,7 @@ pytest_plugins = (
 )
 
 # coverage/pytest-cov patches imports before mcp.types builds RootModel generics.
+import pluggy
 import pydantic.root_model  # noqa: F401
 import pytest
 from blockbuster import BlockBuster
@@ -83,7 +84,7 @@ from tests.support.chrome_e2e_policy import (
     item_path,
 )
 from tests.support.e2e_runtime_guard import E2EResourceLedger
-from tests.support.test_secrets import apply_test_secrets_to_environ, load_test_secrets
+from tests.support.test_secrets import TestSecrets, apply_test_secrets_to_environ, load_test_secrets
 
 _logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
@@ -186,7 +187,9 @@ def _shutdown_test_session_resources() -> None:
 
 
 @pytest.hookimpl(specname="pytest_runtest_makereport", hookwrapper=True)
-def pytest_runtest_makereport_signoff(item: pytest.Item, call: pytest.CallInfo[None]) -> Iterator[None]:
+def pytest_runtest_makereport_signoff(
+    item: pytest.Item, call: pytest.CallInfo[None]
+) -> Generator[None, pluggy.Result[pytest.TestReport], None]:
     """Release DB/MCP hygiene when a formal chrome_e2e item hits pytest-timeout."""
     outcome = yield
     rep = outcome.get_result()
@@ -234,7 +237,7 @@ def _needs_browser_singleton_reset(request: pytest.FixtureRequest) -> bool:
 
 
 @pytest.fixture(scope="session")
-def test_secrets():
+def test_secrets() -> TestSecrets:
     """Session-scoped [T] secrets fixture for new tests."""
     return load_test_secrets()
 
@@ -245,7 +248,7 @@ _LIVE_CHROME_E2E_LANES = frozenset({"READ", "LIVE_AGENT", "RESOURCE_WRITE", "GLO
 
 
 @pytest.fixture(scope="session", autouse=True)
-def init_test_database():
+def init_test_database() -> None:
     """Initialize database schema for isolated test DBs."""
     # Formal chrome_e2e runs against the live server stack; parallel pytest
     # processes must not race init_database() on the shared SQLite file.
@@ -373,16 +376,25 @@ def _isolate_oauth_token_state() -> Iterator[None]:
     _clear_oauth_token_state()
 
 
-@pytest.fixture(autouse=True)
-def _isolate_share_password_attempts(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test with an empty share-password failure memory.
+# Modules whose attempt counter (`_guard`) lives for the whole process and is keyed by client address.
+_ATTEMPT_GUARD_MODULES = (
+    "app.core.security.share.share_attempt_guard",
+    "app.remote_access.e2ee.handshake_limit",
+)
 
-    Failures are keyed by share token and client address; tests mint identical tokens within the same second
-    and always call from the same test client, so one test's wrong guesses would lock the next one out.
+
+@pytest.fixture(autouse=True)
+def _isolate_attempt_guards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Start every test with empty share-password failure and E2EE handshake counts.
+
+    Share failures are keyed by share token and client address, handshakes by client address alone; tests mint
+    identical tokens within the same second and always call from the same test client, so one test's wrong guesses
+    or handshakes would lock the next one out.
     """
-    module = sys.modules.get("app.core.security.share.share_attempt_guard")
-    if module is not None:
-        monkeypatch.setattr(module, "_guard", module._new_guard())
+    for name in _ATTEMPT_GUARD_MODULES:
+        module = sys.modules.get(name)
+        if module is not None:
+            monkeypatch.setattr(module, "_guard", module._new_guard())
 
 
 @pytest.fixture(autouse=True)
