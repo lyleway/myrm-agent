@@ -34,7 +34,7 @@ def _installed_plugin(
     cron: SimpleNamespace,
     *,
     unbind: AsyncMock | None = None,
-    remove_files: dict[str, object] | None = None,
+    remove_files: MagicMock | None = None,
 ) -> Iterator[None]:
     """One installed plugin with one MCP server, every collaborator of the teardown replaced."""
     stored = SimpleNamespace(
@@ -50,7 +50,7 @@ def _installed_plugin(
             "app.core.skills.store.evolution_store.get_evolution_skill_store_db_path",
             return_value=tmp_path / "skills.db",
         ),
-        patch("app.services.plugins._plugin_files.remove_plugin_files", **(remove_files or {"return_value": False})),
+        patch("app.services.plugins._plugin_files.remove_plugin_files", remove_files or MagicMock(return_value=False)),
     ):
         yield
 
@@ -83,7 +83,7 @@ async def test_a_failing_cron_manager_does_not_stop_the_file_removal(tmp_path: P
     cron = _cron_manager([])
     cron.list_jobs.side_effect = RuntimeError("scheduler down")
 
-    with _installed_plugin(tmp_path, cron, remove_files={"return_value": True}):
+    with _installed_plugin(tmp_path, cron, remove_files=MagicMock(return_value=True)):
         result = await uninstall_plugin(_PLUGIN)
 
     assert result["purged_cron_jobs"] == 0
@@ -92,7 +92,7 @@ async def test_a_failing_cron_manager_does_not_stop_the_file_removal(tmp_path: P
 
 
 async def test_a_failing_file_removal_is_reported_as_not_removed(tmp_path: Path) -> None:
-    with _installed_plugin(tmp_path, _cron_manager([]), remove_files={"side_effect": OSError("busy")}):
+    with _installed_plugin(tmp_path, _cron_manager([]), remove_files=MagicMock(side_effect=OSError("busy"))):
         result = await uninstall_plugin(_PLUGIN)
 
     assert result["removed_servers"] == 1

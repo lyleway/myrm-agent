@@ -5,9 +5,11 @@
 - utils.lru_cache::LRUCache (POS: bounded TTL cache)
 
 [OUTPUT]
-- DEFAULT_CACHE_TTL_SECONDS: default cache-bucket lifetime
-- resolve_cache_ttl(): per-server TTL/allowlist policy
-- is_explicitly_cacheable(): short/prefixed/hyphen name matching for allowlists
+- DEFAULT_CACHE_TTL_SECONDS: lifetime of the default cache bucket
+- server_cache_config() / cache_config_from_values(): the policy mapping of a skill's serialized config or of plain values
+- resolve_cache_ttl() / resolve_cache_ttl_from_config(): per-server TTL/allowlist policy
+- is_explicitly_cacheable() / is_explicitly_cacheable_config(): short/prefixed/hyphen name matching for allowlists
+- make_cache_key(): opaque key isolated by session, server, tool and arguments
 - CacheBuckets: fixed-TTL LRU buckets keyed by resolved TTL, with write invalidation
 - get_cache_buckets(): process-wide cache shared by PTC and Direct FC
 
@@ -30,11 +32,12 @@ if TYPE_CHECKING:
     from myrm_agent_harness.backends.skills.types import SkillMetadata
 
 DEFAULT_CACHE_TTL_SECONDS = 60
-"""Default cache bucket lifetime used when an explicit config omits a TTL.
+"""Lifetime of the default cache bucket; a configured TTL of the same length shares that bucket.
 
 Caching itself is opt-in via ``cache_ttl_seconds`` plus ``cacheable_tools``;
-there is no implicit readOnlyHint cache. The short bucket keeps repeated
-identical lookups inside one script from accumulating stale state.
+there is no implicit readOnlyHint cache and no default TTL for a config that
+omits it. The short bucket keeps repeated identical lookups inside one script
+from accumulating stale state.
 """
 
 
@@ -105,7 +108,12 @@ def resolve_cache_ttl(skill_meta: SkillMetadata | None, tool_name: str) -> int |
 
 
 def resolve_cache_ttl_from_config(config: dict[str, object], tool_name: str) -> int | None:
-    """Resolve TTL from a policy mapping shared by PTC and Direct FC callers."""
+    """Resolve TTL from a policy mapping shared by PTC and Direct FC callers.
+
+    ``cache_ttl_seconds`` is read as whole seconds: an int, a float (truncated) or whole-number text resolves; any
+    other text, a list, a mapping or ``None`` means no caching, as does a value that is not positive or a tool that
+    ``cacheable_tools`` does not name.
+    """
     raw_ttl = config.get("cache_ttl_seconds")
     if not isinstance(raw_ttl, int | float | str):
         return None
