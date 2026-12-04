@@ -26,11 +26,8 @@ _CREATE = "/api/v1/checkpoint/file-snapshot/create"
 
 
 @pytest.fixture(autouse=True)
-def _reset_store() -> AsyncIterator[None]:
-    saved = checkpoint_router_module._file_snapshot_store
-    checkpoint_router_module._file_snapshot_store = None
-    yield
-    checkpoint_router_module._file_snapshot_store = saved
+def _reset_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checkpoint_router_module, "_file_snapshot_store", None)
 
 
 @pytest.fixture

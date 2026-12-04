@@ -15,6 +15,7 @@ import pytest
 from myrm_agent_harness.agent.file_snapshot import shadow_git_history
 from myrm_agent_harness.agent.file_snapshot.shadow_git_store import ShadowGitSnapshotStore
 from myrm_agent_harness.agent.file_snapshot.types import SnapshotTrigger
+from myrm_agent_harness.infra.atomic_write import async_atomic_write
 
 _ALL = 100
 
@@ -134,11 +135,10 @@ async def test_cleanups_running_at_once_each_keep_their_cut(
         workspaces.append(ws)
     ids_a = await _chain(store, workspaces[0], 6)
     ids_b = await _chain(store, workspaces[1], 6)
-    real_write = shadow_git_history.async_atomic_write
 
     async def slow_write(path: Path, content: str) -> None:
         await asyncio.sleep(0.05)  # holds the file's old content in view of the cleanup that starts meanwhile
-        await real_write(path, content)
+        await async_atomic_write(path, content)
 
     monkeypatch.setattr(shadow_git_history, "async_atomic_write", slow_write)
 
@@ -146,7 +146,7 @@ async def test_cleanups_running_at_once_each_keep_their_cut(
         store.cleanup(str(workspaces[0]), max_snapshots=3), store.cleanup(str(workspaces[1]), max_snapshots=3)
     )
 
-    assert deleted == [3, 3]
+    assert list(deleted) == [3, 3]
     assert sorted(_shallow_roots(store)) == sorted([ids_a[3], ids_b[3]])
     assert await _listed(store, workspaces[0]) == ids_a[:2:-1]
     assert await _listed(store, workspaces[1]) == ids_b[:2:-1]

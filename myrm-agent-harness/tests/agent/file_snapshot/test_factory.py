@@ -7,7 +7,9 @@ Covers: create_file_snapshot_store git detection, fallback to local store,
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from pathlib import Path
+from typing import NoReturn
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -26,7 +28,7 @@ from myrm_agent_harness.agent.file_snapshot.shadow_git_store import (
 
 
 @pytest.fixture(autouse=True)
-def _reset_cached_store():
+def _reset_cached_store() -> Iterator[None]:
     """Clear factory cache between tests; each test runs in its own event loop, so the lock starts fresh too."""
     import myrm_agent_harness.agent.file_snapshot.factory as factory_mod
 
@@ -42,13 +44,13 @@ def _reset_cached_store():
 # ------------------------------------------------------------------
 
 
-def test_default_store_base_uses_myrm_data_dir():
+def test_default_store_base_uses_myrm_data_dir() -> None:
     with patch.dict("os.environ", {"MYRM_DATA_DIR": "/data/myrm"}, clear=False):
         base = _default_store_base()
     assert base == Path("/data/myrm/file_snapshots")
 
 
-def test_default_store_base_fallback():
+def test_default_store_base_fallback() -> None:
     with patch.dict("os.environ", {}, clear=True):
         base = _default_store_base()
         assert base == Path.home() / ".myrm" / "file_snapshots"
@@ -60,7 +62,7 @@ def test_default_store_base_fallback():
 
 
 @pytest.mark.asyncio
-async def test_creates_shadow_git_when_git_available():
+async def test_creates_shadow_git_when_git_available() -> None:
     with patch(
         "myrm_agent_harness.agent.file_snapshot.factory._detect_git",
         new_callable=AsyncMock,
@@ -76,7 +78,7 @@ async def test_creates_shadow_git_when_git_available():
 
 
 @pytest.mark.asyncio
-async def test_creates_local_store_when_git_absent():
+async def test_creates_local_store_when_git_absent() -> None:
     with patch(
         "myrm_agent_harness.agent.file_snapshot.factory._detect_git",
         new_callable=AsyncMock,
@@ -92,10 +94,10 @@ async def test_creates_local_store_when_git_absent():
 
 
 @pytest.mark.asyncio
-async def test_detect_git_handles_missing_binary(monkeypatch):
+async def test_detect_git_handles_missing_binary(monkeypatch: pytest.MonkeyPatch) -> None:
     """create_subprocess_exec raising FileNotFoundError → git detected as absent."""
 
-    async def raise_not_found(*args, **kwargs):
+    async def raise_not_found(*args: object, **kwargs: object) -> NoReturn:
         raise FileNotFoundError("git not found")
 
     monkeypatch.setattr("asyncio.create_subprocess_exec", raise_not_found)
@@ -108,7 +110,7 @@ async def test_detect_git_handles_missing_binary(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_factory_caches_result():
+async def test_factory_caches_result() -> None:
     with patch(
         "myrm_agent_harness.agent.file_snapshot.factory._detect_git",
         new_callable=AsyncMock,
@@ -122,7 +124,7 @@ async def test_factory_caches_result():
 
 
 @pytest.mark.asyncio
-async def test_factory_concurrent_first_callers_share_one_store():
+async def test_factory_concurrent_first_callers_share_one_store() -> None:
     """Callers that arrive together on first use must not each build a store."""
 
     async def slow_probe() -> bool:
@@ -145,12 +147,12 @@ async def test_factory_concurrent_first_callers_share_one_store():
 # ------------------------------------------------------------------
 
 
-def test_get_cached_store_returns_none_before_init():
+def test_get_cached_store_returns_none_before_init() -> None:
     assert get_cached_store() is None
 
 
 @pytest.mark.asyncio
-async def test_get_cached_store_returns_instance_after_init():
+async def test_get_cached_store_returns_instance_after_init() -> None:
     with patch(
         "myrm_agent_harness.agent.file_snapshot.factory._detect_git",
         new_callable=AsyncMock,
@@ -166,6 +168,6 @@ async def test_get_cached_store_returns_instance_after_init():
 # ------------------------------------------------------------------
 
 
-def test_every_store_implements_the_whole_protocol(tmp_path: Path):
+def test_every_store_implements_the_whole_protocol(tmp_path: Path) -> None:
     assert isinstance(LocalFileSnapshotStore(storage_path=tmp_path / "local"), FileSnapshotProtocol)
     assert isinstance(ShadowGitSnapshotStore(store_path=tmp_path / "shadow"), FileSnapshotProtocol)

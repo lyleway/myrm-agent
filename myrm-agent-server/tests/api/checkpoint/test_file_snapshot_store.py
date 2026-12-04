@@ -8,6 +8,7 @@ would make interceptor-created snapshots invisible in Git environments.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from importlib import import_module
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -30,11 +31,8 @@ app = build_minimal_app("checkpoint")
 
 
 @pytest.fixture(autouse=True)
-def _reset_store():
-    saved = checkpoint_router_module._file_snapshot_store
-    checkpoint_router_module._file_snapshot_store = None
-    yield
-    checkpoint_router_module._file_snapshot_store = saved
+def _reset_store(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(checkpoint_router_module, "_file_snapshot_store", None)
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +44,7 @@ def effect_ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> SnapshotEf
 
 
 @pytest.fixture
-async def async_client() -> httpx.AsyncClient:
+async def async_client() -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://testserver",

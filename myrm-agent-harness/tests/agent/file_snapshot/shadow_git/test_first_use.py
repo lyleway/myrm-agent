@@ -33,7 +33,7 @@ def test_the_default_store_falls_back_to_the_home_directory(monkeypatch: pytest.
 @pytest.mark.asyncio
 async def test_callers_arriving_together_share_one_git_init(
     store: ShadowGitSnapshotStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
-):
+) -> None:
     """Two ``git init --bare`` runs into one directory fail copying the git templates."""
     init_runs = 0
     real_run_cmd = store._run_cmd
@@ -57,7 +57,7 @@ async def test_callers_arriving_together_share_one_git_init(
 @pytest.mark.asyncio
 async def test_late_caller_waits_until_the_repo_is_configured(
     store: ShadowGitSnapshotStore, workspace: Path, monkeypatch: pytest.MonkeyPatch
-):
+) -> None:
     """``HEAD`` exists as soon as ``git init`` returns, long before the repo has its config and excludes."""
     head_exists = asyncio.Event()
     release_initializer = asyncio.Event()
