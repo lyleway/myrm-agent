@@ -3,6 +3,7 @@
 
 [INPUT]
 - File or directory paths on the command line (HTML, CSS, JSX, TSX, Vue, Svelte, Astro sources)
+- design_rules::Finding, Source, check_sources (POS: the rule engine behind this command: regular expressions over source text, floor rules and finish rules)
 
 [OUTPUT]
 - One finding per line as ``path:line: [tier/rule] advice``; ``--json`` prints a JSON list instead

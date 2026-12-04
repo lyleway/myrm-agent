@@ -7,6 +7,7 @@ Wraps the framework-layer BaseSkillMarketService to add:
 
 [INPUT]
 - myrm_agent_harness.agent.skills.market.service::BaseSkillMarketService
+- .recommended::RecommendedSkillSource (POS: the commit-pinned recommended-skills manifest as a market source: listed by `recommended()`, resolved by name for preview and install)
 - app.config.settings (GitHub token), app.core.skills.store.service (installed store)
 
 [OUTPUT]

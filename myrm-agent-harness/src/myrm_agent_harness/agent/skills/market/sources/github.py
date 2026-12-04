@@ -5,6 +5,7 @@
 
 [INPUT]
 - backends.skills.market_protocols::SkillSearchResult (POS: skill market backend protocol: the unified interface for searching and installing external skills)
+- agent.skills.market.skill_paths::skill_directories (POS: Pure path policy for the market: no I/O, so the walk and the GitHub tree scan cannot drift apart)
 - utils.clean_yaml::load_clean_yaml (POS: Parse step for skill frontmatter and package manifests that come from a market repository or a local directory the user pointed at.)
 
 [OUTPUT]

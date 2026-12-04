@@ -4,6 +4,7 @@
 
 [INPUT]
 - core.security.http.secure_fetch::secure_get (POS: SSRF-protected ZIP download)
+- .skill_locator::parse_skill_md_metadata (POS: Selection policy for the git installer, kept apart from the download so it can be tested on plain directories)
 
 [OUTPUT]
 - ZipInstaller: class — Zip Installer
