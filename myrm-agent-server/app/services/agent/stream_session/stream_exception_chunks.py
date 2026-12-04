@@ -139,25 +139,6 @@ async def yield_stream_exception_chunks(
         logger.warning("Agent cancelled: message_id=%s", session.params.message_id)
         session.cancel_token.cancel(CancelReason.DISCONNECT)
         session.collector.mark_stream_completion_cancelled()
-        if session.request.chat_id:
-            try:
-                from myrm_agent_harness.api.hooks import (
-                    get_background_registry,
-                )
-
-                killed = await get_background_registry().kill_session_jobs(session.request.chat_id)
-                if killed:
-                    logger.info(
-                        "CancelledError path killed %d background job(s) for chat_id=%s",
-                        killed,
-                        session.request.chat_id,
-                    )
-            except Exception as bg_exc:
-                logger.warning(
-                    "Failed to kill background jobs on CancelledError for chat_id=%s: %s",
-                    session.request.chat_id,
-                    bg_exc,
-                )
         await record_turn_capability_failed_once(
             session,
             classify_turn_capability_failure_reason(exc),

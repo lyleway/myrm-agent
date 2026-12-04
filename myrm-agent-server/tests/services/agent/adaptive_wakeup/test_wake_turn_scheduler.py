@@ -11,8 +11,6 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from myrm_agent_harness.utils.runtime.cancellation import CancellationRegistry, CancellationToken, CancelReason
@@ -44,16 +42,6 @@ def chat_id() -> Iterator[str]:
 @pytest.fixture(autouse=True)
 def quiet_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wake_turn_scheduler, "_POLL_INTERVAL_SECONDS", 0.01)
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
-    monkeypatch.setattr("myrm_agent_harness.api.hooks.get_background_registry", lambda: registry)
-
-
-@pytest.fixture
-def background_jobs() -> AsyncMock:
-    from myrm_agent_harness.api.hooks import get_background_registry
-
-    return cast("AsyncMock", get_background_registry().kill_session_jobs)
 
 
 @pytest.fixture
@@ -181,9 +169,7 @@ async def test_a_settlement_after_a_wake_turn_ended_joins_the_wake_queued_behind
 
 
 @pytest.mark.asyncio
-async def test_a_stop_during_the_wake_turn_reaches_it_and_ends_its_background_jobs(
-    chat_id: str, background_jobs: AsyncMock
-) -> None:
+async def test_a_stop_during_the_wake_turn_reaches_it(chat_id: str) -> None:
     started = asyncio.Event()
     outcome: list[bool] = []
 
@@ -202,7 +188,6 @@ async def test_a_stop_during_the_wake_turn_reaches_it_and_ends_its_background_jo
     await settle()
 
     assert outcome == [True]
-    background_jobs.assert_awaited_once_with(chat_id)
     assert not get_agent_gateway().is_session_active(chat_id)
 
 

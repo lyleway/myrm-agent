@@ -38,9 +38,6 @@ def quiet_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service_module, "get_event_bus", lambda: MagicMock())
     monkeypatch.setattr("app.services.chat.chat_service.ChatService.get_chat_metadata", AsyncMock(return_value=MagicMock()))
     monkeypatch.setattr("app.services.chat.chat_service.ChatService.ensure_chat_and_append_user_message", AsyncMock())
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
-    monkeypatch.setattr("myrm_agent_harness.api.hooks.get_background_registry", lambda: registry)
 
 
 @pytest.fixture

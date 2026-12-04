@@ -30,6 +30,8 @@ from app.platform_utils import get_session_factory
 from app.services.agent.background_job.background_job_finish_handler import (
     ServerBackgroundJobFinishHandler,
 )
+from app.services.agent.params.workspace_resolve import chat_session_id
+from app.services.chat import chat_disposal
 from app.services.chat.chat_service import ChatService
 
 
@@ -305,9 +307,9 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -> None:
-    """Stream-cancel path: kill_session_jobs kills all jobs and writes no finish message."""
-    chat_id = f"bg-cancel-{uuid.uuid4().hex[:12]}"
+async def test_deleting_the_chat_kills_its_jobs_and_skips_chat(tmp_path: Path) -> None:
+    """Delete path: the job the bash tool registered under the session key of the chat ends with the chat, silently."""
+    chat_id = f"bg-delete-{uuid.uuid4().hex[:12]}"
     await _create_chat(chat_id)
 
     executor = _make_local_executor(tmp_path)
@@ -318,7 +320,7 @@ async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -
     config: dict[str, object] = {
         "configurable": {
             "context": {
-                "session_id": chat_id,
+                "session_id": chat_session_id(chat_id),
                 "workspace_path": str(tmp_path),
                 "workspaces_storage_root": str(tmp_path),
             }
@@ -344,15 +346,14 @@ async def test_kill_session_jobs_kills_the_jobs_and_skips_chat(tmp_path: Path) -
         spawn_result = await bash_tool.ainvoke(
             {
                 "command": long_cmd,
-                "reason": "integration session cancel",
+                "reason": "integration chat delete",
                 "run_in_background": True,
             },
             config=config,
         )
 
     pid = int(spawn_result["metadata"]["pid"])
-    killed = await get_background_registry().kill_session_jobs(chat_id, grace_seconds=0.05)
-    assert killed >= 1
+    await chat_disposal.clear_runtime_caches(chat_id)
     await asyncio.sleep(0.2)
 
     job = get_background_registry().get(pid)

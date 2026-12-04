@@ -43,7 +43,10 @@ _CHAT_SESSION_PREFIX = "chat_"
 
 
 def chat_session_id(chat_id: str) -> str:
-    """The session key of a chat's agent runs: it names the chat's workspace and scopes its approvals and credentials."""
+    """The session key of a chat's agent runs.
+
+    It names the chat's workspace and scopes the chat's approvals, credentials and background jobs.
+    """
     return f"{_CHAT_SESSION_PREFIX}{chat_id}"
 
 

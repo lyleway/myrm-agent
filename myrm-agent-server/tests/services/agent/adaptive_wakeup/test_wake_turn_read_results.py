@@ -41,9 +41,6 @@ def quiet_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(service_module, "get_event_bus", lambda: MagicMock())
     monkeypatch.setattr(service_module, "check_estop", lambda: None)
     monkeypatch.setattr(service_module, "should_block_execution", AsyncMock(return_value=False))
-    registry = MagicMock()
-    registry.kill_session_jobs = AsyncMock(return_value=0)
-    monkeypatch.setattr("myrm_agent_harness.api.hooks.get_background_registry", lambda: registry)
 
 
 @pytest.fixture

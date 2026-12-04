@@ -9,7 +9,7 @@
 | 文件 | 地位 | 职责 | I/O/P |
 |------|------|------|-------|
 | `__init__.py` | ✅ 门面 | 对外入口 `server_turn_lease`、`hold_chat`、`is_chat_held` | ✅ |
-| `lease.py` | ✅ 核心 | `server_turn_lease(session_id, turn_id)`：`gateway.reserve_session` + 注册 `CancellationToken(request_id=turn_id)`；退出时注销令牌、回合被取消则结束该会话的后台任务（与聊天「停止」一致）、仅在流未接管时归还自己的预留（按 `turn_id` 校验，不会释放期间抢到会话的消息回合的预留）。`hold_chat(chat_id)`：只 `gateway.reserve_session`，没有消息 id、不注册令牌，所以聊天「停止」得到「没有活动的智能体」（404）、紧急停止无物可取消、不会去结束该聊天的后台任务；预留在第一个挂起点之前取得；退出时仅在流未接管时归还；会话被占用抛 `AgentBusyError`、应用排空抛 `AgentDrainingError`，被拒时不动对方的预留。`is_chat_held(chat_id)`：只问网关该会话此刻是否被占（回合或回退），什么也不预留，给只需避开在跑回合所写文件的调用方用 | ✅ |
+| `lease.py` | ✅ 核心 | `server_turn_lease(session_id, turn_id)`：`gateway.reserve_session` + 注册 `CancellationToken(request_id=turn_id)`；退出时注销令牌、仅在流未接管时归还自己的预留（按 `turn_id` 校验，不会释放期间抢到会话的消息回合的预留）。`hold_chat(chat_id)`：只 `gateway.reserve_session`，没有消息 id、不注册令牌，所以聊天「停止」得到「没有活动的智能体」（404）、紧急停止无物可取消；预留在第一个挂起点之前取得；退出时仅在流未接管时归还；会话被占用抛 `AgentBusyError`、应用排空抛 `AgentDrainingError`，被拒时不动对方的预留。`is_chat_held(chat_id)`：只问网关该会话此刻是否被占（回合或回退），什么也不预留，给只需避开在跑回合所写文件的调用方用 | ✅ |
 
 ## 边界
 
@@ -19,4 +19,4 @@
 ## 依赖
 
 - `app/services/agent/gateway.py`（会话预留 / 排空）
-- harness `utils/runtime/cancellation`（`CancellationRegistry` / `CancellationToken`）、`api.hooks.get_background_registry`
+- harness `utils/runtime/cancellation`（`CancellationRegistry` / `CancellationToken`）

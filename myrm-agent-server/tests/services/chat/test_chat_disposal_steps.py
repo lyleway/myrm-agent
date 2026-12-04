@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiosqlite
 import pytest
@@ -23,8 +23,10 @@ from myrm_agent_harness.toolkits.memory.ephemeral_delta.sqlite_persistence impor
 
 from app.platform_utils import _reset_checkpointer_for_testing
 from app.services.agent.adaptive_wakeup import get_adaptive_wakeup_service
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.chat import chat_disposal
 from tests.services.chat.disposal_support import (
+    APPROVAL_KEY,
     CHAT_ID,
     OWNER,
     Spies,
@@ -36,6 +38,7 @@ from tests.services.chat.disposal_support import (
     point_event_log_at_scratch,
     write_event_log,
 )
+from tests.support.live_background_jobs import live_background_jobs
 
 
 @pytest.fixture
@@ -76,7 +79,7 @@ async def test_clear_conversation_state_reports_an_incomplete_checkpoint_clear_y
 @pytest.mark.asyncio
 async def test_clear_conversation_state_without_a_checkpointer_is_not_an_error() -> None:
     _reset_checkpointer_for_testing()
-    await get_allowlist().add(OWNER, AllowlistEntry(permission="shell_exec", tool_name="bash", session_id=CHAT_ID))
+    await get_allowlist().add(OWNER, AllowlistEntry(permission="shell_exec", tool_name="bash", session_id=APPROVAL_KEY))
 
     assert await chat_disposal.clear_conversation_state(CHAT_ID) is False
     assert not is_granted()
@@ -266,6 +269,46 @@ async def test_clear_runtime_caches_forgets_the_wake_budget_and_stop_flag_of_the
 
     spies.runtime_pool.assert_awaited_once_with(CHAT_ID)
     assert not service.get_budget_state(CHAT_ID).is_user_stopped
+
+
+@pytest.mark.asyncio
+async def test_clear_runtime_caches_ends_the_background_jobs_of_the_chat_and_only_those(spies: Spies) -> None:
+    async with live_background_jobs() as jobs:
+        own = await jobs.start(APPROVAL_KEY)
+        other = await jobs.start(chat_session_id("another-chat"))
+
+        await chat_disposal.clear_runtime_caches(CHAT_ID)
+
+        assert not own.is_running
+        assert own.status == "killed"
+        assert other.is_running
+
+
+@pytest.mark.asyncio
+async def test_a_failing_job_registry_does_not_stop_the_remaining_runtime_steps(spies: Spies) -> None:
+    service = get_adaptive_wakeup_service()
+    service.record_user_stop(CHAT_ID)
+    registry = MagicMock(kill_session_jobs=AsyncMock(side_effect=RuntimeError("registry is unavailable")))
+
+    with patch("myrm_agent_harness.api.hooks.get_background_registry", return_value=registry):
+        await chat_disposal.clear_runtime_caches(CHAT_ID)
+
+    registry.kill_session_jobs.assert_awaited_once_with(APPROVAL_KEY)
+    spies.execution_cache.assert_awaited_once_with(CHAT_ID)
+    assert not service.get_budget_state(CHAT_ID).is_user_stopped
+
+
+@pytest.mark.asyncio
+async def test_clear_conversation_state_keeps_the_background_jobs_of_the_chat(
+    checkpointer: BaseCheckpointSaver[str],
+) -> None:
+    """Focus & Flush starts the conversation over; the dev server the chat started keeps serving."""
+    async with live_background_jobs() as jobs:
+        job = await jobs.start(APPROVAL_KEY)
+
+        await chat_disposal.clear_conversation_state(CHAT_ID)
+
+        assert job.is_running
 
 
 @pytest.mark.asyncio

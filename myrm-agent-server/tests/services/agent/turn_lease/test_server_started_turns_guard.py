@@ -1,9 +1,8 @@
 """Guardrail: every agent turn the server starts by itself runs under ``server_turn_lease``.
 
-A turn that nobody's request carries can be stopped only through its chat claim and its registered cancel token, and
-a stopped turn must end the background jobs it started. Every ``ai_agent_service_stream`` call under ``app/`` is
-therefore either bound to a request that has its own lifecycle (listed in ``REQUEST_BOUND``) or started by the server
-and wrapped in the lease (``SERVER_STARTED``). A new call site fails here until it is classified; one that claims the
+A turn that nobody's request carries can be stopped only through its chat claim and its registered cancel token. Every
+``ai_agent_service_stream`` call under ``app/`` is therefore either bound to a request that has its own lifecycle
+(listed in ``REQUEST_BOUND``) or started by the server and wrapped in the lease (``SERVER_STARTED``). A new call site fails here until it is classified; one that claims the
 chat or registers a token by hand instead of taking the lease fails too.
 """
 

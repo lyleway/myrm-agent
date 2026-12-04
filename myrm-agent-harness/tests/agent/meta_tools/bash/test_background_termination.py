@@ -376,6 +376,21 @@ async def test_shutdown_stops_what_a_finished_job_left_running(registry: Backgro
 
 
 @pytest.mark.asyncio
+async def test_ending_a_session_reaches_the_leftovers_of_its_finished_jobs(registry: BackgroundProcessRegistry) -> None:
+    """Only a job with something left to stop counts; the jobs of other sessions are not reached."""
+    mine, theirs = _sleeper(28), _sleeper(29)
+    await _spawn_job_that_leaves_a_sleeper(registry, mine, "term-session")
+    await _spawn_job_that_leaves_a_sleeper(registry, theirs, "term-other-session")
+    clean = await _spawn(registry, "exit 0", session_id="term-session")
+    await wait_until(lambda: _status(registry, clean) == "exited")
+
+    assert await registry.kill_session_jobs("term-session") == 1
+
+    assert not process_alive(mine)
+    assert process_alive(theirs)
+
+
+@pytest.mark.asyncio
 async def test_two_stops_at_once_leave_the_job_stopped(registry: BackgroundProcessRegistry) -> None:
     sleeper = _sleeper(25)
     pid = await _spawn(registry, f"{sleeper} & wait", session_id="term-twice")

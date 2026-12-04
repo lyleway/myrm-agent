@@ -40,8 +40,8 @@ dragging in the singleton's ``atexit`` hook. Stopping, reaping and the
   the job's log then; the last view is reused while the job prints nothing new),
   ``read_output`` (``get_output`` for a caller on the event loop: the window is masked in a worker thread),
   ``get_partial_line`` (the unfinished last line of a running job, computed per read)
-  and ``kill_session_jobs`` for cooperative cleanup when an agent session
-  is cancelled. A finished job whose children keep running stays listed with
+  and ``kill_session_jobs`` to end every job of a session that still has something
+  running. A finished job whose children keep running stays listed with
   ``leftover_processes`` until they exit or ``kill`` stops them.
 - get_background_registry: Lazy singleton accessor.
 
