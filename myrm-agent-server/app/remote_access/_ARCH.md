@@ -13,13 +13,17 @@
 不再是回环）；什么转发头都不带、Host 为本地值的同机代理与本机客户端无法区分，会被判为本机，这类代理必须保留公网 Host
 或转发客户端地址（`--webui --remote` 的启动横幅在建议反向代理处向运维者说明了同一要求）。
 
+另一台主机上的反向代理不在 `FORWARDED_ALLOW_IPS` 里，uvicorn 不会跳过它：`X-Forwarded-For` 链至少两跳、且来源（非回环）就是
+链尾时，来源是一个替别人转发却没有被声明的上游，它报告的访客无从核实，判 `REMOTE_BIND`（外网），不论访客是谁；把该代理写进
+`FORWARDED_ALLOW_IPS`，uvicorn 就跳过它，改按访客自己的地址判。同机代理、隧道与 Tailscale Serve 的链尾是回环，不命中这条。
+
 ---
 
 ## 文件清单
 
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
-| `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
+| `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露；非回环来源若同时是两跳以上 `X-Forwarded-For` 链的链尾，即未声明的转发者，判 `REMOTE_BIND`）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
 | `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
 | `mobile_hub_payload.py` | 核心 | Hub sessions 响应组装：agent 显示名解析与注入、recentSessions（≤10，repo 排除回收站与隐身）| ✅ |
 | `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
