@@ -4,6 +4,7 @@ import { Message } from '@/store/chat/types';
 import { requestManager } from '@/lib/utils/requestManager';
 import { parseServerTimestamp } from '@/lib/utils/timeUtils';
 import type { TurnOutlineItem } from './chat/trajectory';
+import type { ChatHistoryResponse, ChatItem, PaginationInfo } from './chat/types';
 
 // Chat REST client by concern; this module stays the one import path for all of it.
 export * from './chat/branching';
@@ -11,37 +12,8 @@ export * from './chat/references';
 export * from './chat/sharing';
 export * from './chat/stream';
 export * from './chat/trajectory';
+export * from './chat/types';
 export * from './chat/workspace';
-
-export interface ChatItem {
-  id: string;
-  title: string;
-  firstMessage: string;
-  lastMessage: string;
-  actionMode: string;
-  source: string;
-  isCompacted?: boolean;
-  isPinned?: boolean;
-  pinOrder?: number;
-  projectId?: string | null;
-  tags?: string[];
-  updatedAt: Date;
-  createdAt: Date;
-}
-
-export interface PaginationInfo {
-  page: number;
-  page_size: number;
-  total: number;
-  total_pages: number;
-  has_next: boolean;
-  has_prev: boolean;
-}
-
-export interface ChatHistoryResponse {
-  items: ChatItem[];
-  pagination: PaginationInfo;
-}
 
 /**
  * 获取聊天历史列表（支持分页、来源、项目和多维度标签过滤）

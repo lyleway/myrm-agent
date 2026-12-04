@@ -90,7 +90,6 @@ src/hooks/voice/useVoiceSession.ts
 src/lib/deploy-mode.ts
 src/lib/widget-theme-bridge.ts
 src/services/channels/providersMessaging.ts
-src/services/chat.ts
 src/services/cron.types.ts
 src/services/enterprise-org.ts
 src/services/expertSummonMetrics.ts

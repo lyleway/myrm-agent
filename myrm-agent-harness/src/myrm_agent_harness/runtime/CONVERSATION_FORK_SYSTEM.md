@@ -62,7 +62,7 @@ CREATE INDEX idx_fork_child_to_parent ON conversation_forks(child_chat_id);
 CREATE INDEX idx_fork_parent_children ON conversation_forks(parent_chat_id);
 ```
 
-**Fork Record Model:** `ConversationFork` (`app/database/models/chat.py`, `child_chat_id` is the primary key, the other columns are the table above). The service layer returns two NamedTuples: `ForkCreateResult` (`success`, `new_chat_id`, `parent_chat_id`, `fork_point`, `error`) and `ForkInfoResponse` (`parent_chat_id`, `fork_point`, `children`, `root_chat_id`, `depth`).
+**Fork Record Model:** `ConversationFork` (`app/database/models/chat.py`, `child_chat_id` is the primary key, the other columns are the table above). The service layer returns two NamedTuples (defined in `services/chat/conversation_fork_types.py`): `ForkCreateResult` (`success`, `new_chat_id`, `parent_chat_id`, `fork_point`, `error`) and `ForkInfoResponse` (`parent_chat_id`, `fork_point`, `children`, `root_chat_id`, `depth`).
 
 **Design Decision: Direct Copy (not COW)**
 

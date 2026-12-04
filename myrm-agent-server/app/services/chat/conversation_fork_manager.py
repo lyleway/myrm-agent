@@ -6,11 +6,10 @@
 - platform::get_checkpointer (POS: LangGraph checkpointer instance)
 - app.services.chat.conversation_recall_index_service::ConversationRecallIndexService (POS: Conversation Recall 索引生命周期服务)
 - app.services.chat.conversation_fork_steps::load_tip_checkpoint, resolve_fork_title, resolve_fork_workspace, clone_messages, clone_checkpoint, record_fork_point_event (POS: fork 各步骤)
+- app.services.chat.conversation_fork_types::ForkChildInfo, ForkCreateResult, ForkInfoResponse (POS: fork 结果类型)
 
 [OUTPUT]
 - ConversationForkManager: Fork conversation + query fork info + multi-generational lineage trace
-- ForkCreateResult: Fork operation result NamedTuple
-- ForkInfoResponse: Fork info query result NamedTuple with root_chat_id and depth
 
 [POS]
 Conversation forking service layer. Manages checkpoint-based conversation
@@ -20,7 +19,6 @@ forking and fork relationship queries.
 from __future__ import annotations
 
 import logging
-from typing import NamedTuple
 from uuid import uuid4
 
 from sqlalchemy import func, select
@@ -36,39 +34,12 @@ from app.services.chat.conversation_fork_steps import (
     resolve_fork_title,
     resolve_fork_workspace,
 )
+from app.services.chat.conversation_fork_types import ForkChildInfo, ForkCreateResult, ForkInfoResponse
 from app.services.chat.conversation_recall_index_service import (
     ConversationRecallIndexService,
 )
 
 logger = logging.getLogger(__name__)
-
-
-class ForkCreateResult(NamedTuple):
-    """Fork creation operation result."""
-
-    success: bool
-    new_chat_id: str | None
-    parent_chat_id: str
-    fork_point: int | None
-    error: str | None = None
-
-
-class ForkChildInfo(NamedTuple):
-    """Single child fork info."""
-
-    chat_id: str
-    title: str
-    created_at: str  # ISO format timestamp
-
-
-class ForkInfoResponse(NamedTuple):
-    """Fork info query response."""
-
-    parent_chat_id: str | None
-    fork_point: int | None
-    children: list[ForkChildInfo]
-    root_chat_id: str | None = None
-    depth: int = 0
 
 
 class ConversationForkManager:

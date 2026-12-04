@@ -85,7 +85,6 @@ app/services/agent/stream_session/orchestrator_turn_body.py
 app/services/agent/stream_session/stream_loop.py
 app/services/agent/streaming.py
 app/services/batch_directory/_helpers.py
-app/services/chat/conversation_fork_manager.py
 app/services/extension/bridge.py
 app/services/extension/cdp_relay/bridge.py
 app/services/hosting/crypto_packager.py
