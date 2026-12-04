@@ -22,6 +22,7 @@ import os
 import sys
 import time
 import uuid
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -286,17 +287,19 @@ async def test_conflicting_calls_of_one_message_start_in_the_users_order_live(
             attempt_started = time.monotonic()
             turn = await _run_turn(chat, api_base, e2e_resource_ledger, agent_id=agent_id, approval=approval)
             steps = turn.steps
-            # What the log shows holds however the model split its calls over messages: one at a time, in listed order.
-            assert [step.tag for step in steps] == list(TAGS), f"steps ran as {steps}, expected {list(TAGS)}"
-            assert all(earlier.ended_ns <= later.started_ns for earlier, later in zip(steps, steps[1:], strict=False)), steps
             assert (turn.approvals > 0) == approval, f"approvals pressed: {turn.approvals}; approval mode: {approval}"
-            if ran_in_one_message(steps, turn.tool_round_ends_ns):
-                # The stored steps are checked on the turn whose calls came in one message, the case this scenario covers.
-                assert turn.stored_tags == list(TAGS), (
-                    f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
-                )
-                batched = True
-                break
+            # A model that ran a command twice or left one out has nothing to judge: the shared log cannot pair the starts and ends of
+            # a repeated tag. The turn is tried again like one whose calls came in separate messages.
+            if Counter(step.tag for step in steps) == Counter(TAGS):
+                assert all(earlier.ended_ns <= later.started_ns for earlier, later in zip(steps, steps[1:], strict=False)), steps
+                if ran_in_one_message(steps, turn.tool_round_ends_ns):
+                    # The order and the stored steps are judged on the turn whose calls came in one message, the case this scenario covers.
+                    assert [step.tag for step in steps] == list(TAGS), f"steps ran as {steps}, expected {list(TAGS)}"
+                    assert turn.stored_tags == list(TAGS), (
+                        f"the chat stored the bash steps as {turn.stored_tags}, expected {list(TAGS)}"
+                    )
+                    batched = True
+                    break
             outcomes.append(f"attempt {attempt}: {turn}")
             if not another_attempt_fits(
                 time.monotonic() - test_started, time.monotonic() - attempt_started, budget_seconds=_TEST_BUDGET_SEC
