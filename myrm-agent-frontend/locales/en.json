@@ -22126,11 +22126,13 @@
         },
         "confirm": {
           "title": "Confirm Uninstall",
-          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. This cannot be undone."
+          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. Scheduled tasks that mention it are paused, not deleted. The removal cannot be undone."
         },
         "success": {
           "uninstalled": "Uninstall Successful",
-          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)"
+          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)",
+          "pausedTasks": "Paused {count, plural, one {# scheduled task that mentions} other {# scheduled tasks that mention}} this plugin: {names}. Resume in Settings > Scheduled Tasks if still needed.",
+          "pausedTasksMore": "{count} more"
         },
         "errors": {
           "listFailed": "Failed to load installed plugins",

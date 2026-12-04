@@ -983,8 +983,7 @@ class TestListAndUninstallPlugins:
             "plugin_name": "demo-plugin",
             "removed_servers": 1,
             "unbound_agents": 1,
-            "purged_cron_jobs": 0,
-            "paused_cron_jobs": 0,
+            "paused_cron_jobs": [],
             "removed_files": False,
         }
         # Only the plugin's server is removed; user-mcp survives.
@@ -1024,8 +1023,7 @@ class TestListAndUninstallPlugins:
             "plugin_name": "nope",
             "removed_servers": 0,
             "unbound_agents": 0,
-            "purged_cron_jobs": 0,
-            "paused_cron_jobs": 0,
+            "paused_cron_jobs": [],
             "removed_files": False,
         }
         config_service.set.assert_not_awaited()
@@ -1040,8 +1038,7 @@ class TestListAndUninstallPlugins:
             "plugin_name": "../important_dir",
             "removed_servers": 0,
             "unbound_agents": 0,
-            "purged_cron_jobs": 0,
-            "paused_cron_jobs": 0,
+            "paused_cron_jobs": [],
             "removed_files": False,
         }
 

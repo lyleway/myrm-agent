@@ -1,12 +1,13 @@
-"""Integration: uninstalling a plugin leaves the cron jobs of other work alone.
+"""Integration: uninstalling a plugin pauses the cron jobs that name it and leaves the jobs of other work alone.
 
 Nothing sits between the teardown and the data: the plugin's servers are real ``mcpServers`` rows read through the real
-``config_service``, and the jobs and their run records live in the production ``SqlAlchemyCronStore``, whose real
-cascade deletes them. Only the plugin bundle directory is redirected to a temporary directory.
+``config_service``, and the jobs and their run records live in the production ``SqlAlchemyCronStore``. Only the plugin
+bundle directory is redirected to a temporary directory.
 
 The plugin binds two servers, ``ai`` and ``time``. A job of other work that merely contains those letters ("Daily
 weather digest", "Email triage", "the main topics", "Bedtime reminder") keeps its row, its status and its run history.
-A job that names the plugin or a server as a word is deleted with its runs (by name) or paused (by prompt).
+A job that names the plugin or a server as a word, in its name or its prompt, is paused: its row and run history stay,
+and its name comes back in the uninstall result.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ _NAMING_THE_PLUGIN = {
     "Demo-Plugin refresh": "refresh the bundle",
 }
 _NAMING_A_SERVER_IN_THE_PROMPT = {"Weekly report": "ask the AI tool for the numbers"}
+_PAUSED = {*_NAMING_THE_PLUGIN, *_NAMING_A_SERVER_IN_THE_PROMPT}
 
 
 class _NoDelivery:
@@ -142,14 +144,13 @@ async def test_jobs_of_other_work_keep_their_status_and_run_history(teardown: _T
 
 
 @pytest.mark.asyncio
-async def test_jobs_naming_the_plugin_or_a_server_are_deleted_with_their_runs_or_paused(teardown: _Teardown) -> None:
-    assert (teardown.result["purged_cron_jobs"], teardown.result["paused_cron_jobs"]) == (2, 1)
-    for name in _NAMING_THE_PLUGIN:
-        assert await teardown.manager.get_job(teardown.job_ids[name]) is None, name
-        assert await teardown.store.count_runs(teardown.job_ids[name]) == 0, name
-
-    (name,) = _NAMING_A_SERVER_IN_THE_PROMPT
-    paused = await teardown.manager.get_job(teardown.job_ids[name])
-    assert paused is not None
-    assert paused.status == JobStatus.PAUSED
-    assert await teardown.store.count_runs(paused.id) == 1
+async def test_jobs_naming_the_plugin_or_a_server_are_paused_and_keep_their_run_history(teardown: _Teardown) -> None:
+    paused_names = teardown.result["paused_cron_jobs"]
+    assert isinstance(paused_names, list)
+    assert set(paused_names) == _PAUSED
+    assert len(paused_names) == len(_PAUSED)
+    for name in _PAUSED:
+        job = await teardown.manager.get_job(teardown.job_ids[name])
+        assert job is not None, name
+        assert job.status == JobStatus.PAUSED, name
+        assert await teardown.store.count_runs(job.id) == 1, name

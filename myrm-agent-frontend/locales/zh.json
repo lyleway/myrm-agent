@@ -22126,11 +22126,13 @@
         },
         "confirm": {
           "title": "确认卸载插件",
-          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件，此操作不可撤销。"
+          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件；提到它的定时任务只会被暂停、不会被删除。移除操作不可撤销。"
         },
         "success": {
           "uninstalled": "卸载成功",
-          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定"
+          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定",
+          "pausedTasks": "已暂停 {count} 个提到该插件的定时任务：{names}。如仍需要，可在「设置 > 定时任务」中恢复。",
+          "pausedTasksMore": "另外 {count} 个"
         },
         "errors": {
           "listFailed": "加载已安装插件失败",
