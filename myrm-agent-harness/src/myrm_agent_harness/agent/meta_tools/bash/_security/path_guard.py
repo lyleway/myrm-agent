@@ -24,7 +24,9 @@ shell reads them (``core.security.shell_operands``: quotes, escapes, redirection
 braces resolved), from the command line and from every script it hands to a shell
 (``sh -c``, ``eval``, ``$(...)``), and commit messages and ``echo``/``printf`` literals
 are stripped first, so neither a protected path hidden one quoting level down nor prose
-that merely names a credential decides the outcome.
+that merely names a credential decides the outcome. A word with a backslash is judged once
+more as written, because a Windows shell reads that backslash as a path separator, not as
+an escape.
 """
 
 from __future__ import annotations
@@ -43,9 +45,12 @@ logger = logging.getLogger(__name__)
 
 
 _SENSITIVE_PATH_RE = re.compile(
-    r'(?:^|[\s"\'=/])(?:\.ssh|\.aws|\.npmrc|\.gnupg|\.docker|\.kube|\.bash_history|\.zsh_history|id_rsa|id_ed25519|id_ecdsa|id_dsa|authorized_keys|etc/shadow|etc/passwd)(?:/|[\s"\'$]|$)',
+    r'(?:^|[\s"\'=/\\])(?:\.ssh|\.aws|\.npmrc|\.gnupg|\.docker|\.kube|\.bash_history|\.zsh_history|id_rsa|id_ed25519|id_ecdsa|id_dsa|authorized_keys|etc/shadow|etc/passwd)(?:[/\\]|[\s"\'$]|$)',
     re.IGNORECASE,
 )
+
+# Characters that end one word as written: blanks, quotes and the shell's operators.
+_WORD_END = re.compile(r"[\s\"'|<>;()`&]+")
 
 # A word carrying a URI scheme names a remote resource, not a file on this
 # machine, so its path component is out of scope for the local file rules.
@@ -261,14 +266,29 @@ def _matches_immutable_path(word: str) -> bool:
     return first_matching_pattern(word, get_protected_paths()) is not None
 
 
+def _written_backslash_words(command: str) -> Iterator[str]:
+    r"""Yield the words of *command* as written that contain a backslash.
+
+    A Windows shell reads a backslash as a path separator, but ``script_operands`` reads the command the POSIX way
+    and consumes the backslashes of an unquoted word: ``C:\Users\x\.aws\credentials`` becomes
+    ``C:Usersx.awscredentials``, which names no credential file. The path as written still does.
+    """
+    if "\\" not in command:
+        return
+    for word in _WORD_END.split(command):
+        if "\\" in word:
+            yield word
+
+
 def _find_sensitive_path(command: str, scripts: Sequence[tuple[str, Operands]]) -> str | None:
     """Return the first sensitive path *command* touches, else None.
 
     *scripts* pairs each command line to judge (the line itself and every script it hands to a shell, so a protected
     path cannot be hidden one quoting level down) with its operands. Credentials are looked for in every word,
-    heredoc text included; the immutable rules only in the words of a command that writes. The bare-credential
-    alternation is kept as a second opinion: it recognises filenames such as ``id_rsa`` that carry no dot or
-    separator, which the path-shaped test above cannot see.
+    heredoc text included; the immutable rules only in the words of a command that writes. A word with a backslash is
+    judged once more as written, because those operands have lost the backslashes of an unquoted Windows path. The
+    bare-credential alternation is kept as a second opinion: it recognises filenames such as ``id_rsa`` that carry no
+    dot or separator, which the path-shaped test above cannot see.
     """
     for script, operands in scripts:
         for word in (*operands.words, *operands.data_words):
@@ -281,8 +301,12 @@ def _find_sensitive_path(command: str, scripts: Sequence[tuple[str, Operands]]) 
                 if _matches_immutable_path(operand):
                     return operand
 
+    for word in _written_backslash_words(command):
+        if _is_protected_path_word(word):
+            return word
+
     match = _SENSITIVE_PATH_RE.search(command)
-    return match.group(0).strip(" \"'=/") if match else None
+    return match.group(0).strip(" \"'=/\\") if match else None
 
 
 def check_sensitive_paths(command: str) -> None:
