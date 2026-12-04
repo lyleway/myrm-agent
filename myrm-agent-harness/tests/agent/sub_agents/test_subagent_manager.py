@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from typing import cast
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -11,11 +12,8 @@ from langchain_core.tools import BaseTool
 
 from myrm_agent_harness.agent.base_agent import BaseAgent
 from myrm_agent_harness.agent.sub_agents.budget_scaling import DEFAULT_MAX_CHILDREN_PER_AGENT
-from myrm_agent_harness.agent.sub_agents.builder import (
-    build_parent_delegatable_toolkit,
-    filter_tools,
-)
-from myrm_agent_harness.agent.sub_agents.manager import SubagentManager
+from myrm_agent_harness.agent.sub_agents.builder import build_parent_delegatable_toolkit, filter_tools
+from myrm_agent_harness.agent.sub_agents.manager import SubagentManager, SubagentTask
 from myrm_agent_harness.agent.sub_agents.types import (
     CancellationStrategy,
     ControlScope,
@@ -24,6 +22,7 @@ from myrm_agent_harness.agent.sub_agents.types import (
     SubAgentStatus,
 )
 from myrm_agent_harness.agent.types import AgentRuntimeConfig
+from tests.support.typed_doubles import as_chat_model, as_mutable, at, items_at
 
 # The search subagent config the tests below spawn children from.
 _SEARCH_CONFIG = SubagentConfig(
@@ -89,18 +88,18 @@ class FakeWriteTool(BaseTool):
 
 
 def test_subagent_views_are_read_only() -> None:
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     with pytest.raises(TypeError):
-        manager.children["task"] = object()
+        as_mutable(manager.children)["task"] = object()
 
     with pytest.raises(TypeError):
-        manager.child_results["task"] = {"success": True}
+        as_mutable(manager.child_results)["task"] = {"success": True}
 
 
 def test_get_capacity_snapshot_initial_state() -> None:
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     snap = manager.get_capacity_snapshot()
@@ -151,7 +150,7 @@ class SlowLLM:
 @pytest.mark.asyncio
 async def test_spawn_child_wait_true_returns_result_and_cleans_up() -> None:
     llm = FakeLLM("final child response")
-    agent = BaseAgent(llm=llm, config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5))
+    agent = BaseAgent(llm=as_chat_model(llm), config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5))
     manager: SubagentManager = agent._subagent_manager
 
     result = await manager.spawn_child(
@@ -184,7 +183,7 @@ async def test_spawn_child_wait_true_returns_result_and_cleans_up() -> None:
 @pytest.mark.asyncio
 async def test_spawn_child_wait_false_populates_completed_results(tmp_path) -> None:
     llm = FakeLLM("background child response")
-    agent = BaseAgent(llm=llm, config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5))
+    agent = BaseAgent(llm=as_chat_model(llm), config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5))
     manager = agent._subagent_manager
 
     result = await manager.spawn_child(
@@ -228,7 +227,7 @@ async def test_spawn_child_wait_false_populates_completed_results(tmp_path) -> N
 @pytest.mark.asyncio
 async def test_spawn_child_retries_after_transient_failure() -> None:
     llm = FlakyLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(llm))
     manager = agent._subagent_manager
 
     config = SubagentConfig(
@@ -260,15 +259,15 @@ async def test_spawn_child_retries_after_transient_failure() -> None:
 
 
 @pytest.mark.asyncio
-async def test_spawn_child_times_out_when_execution_is_too_slow() -> None:
-    llm = SlowLLM()
-    agent = BaseAgent(llm=llm)
+async def test_spawn_child_times_out_when_execution_is_too_slow(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(SubagentConfig, "_MIN_TIMEOUT_SECONDS", 1)
+    agent = BaseAgent(llm=as_chat_model(SlowLLM()))
     manager = agent._subagent_manager
 
     config = SubagentConfig(
         tools=_SEARCH_CONFIG.tools,
         system_prompt=_SEARCH_CONFIG.system_prompt,
-        timeout_seconds=0.5,
+        timeout_seconds=1,
         max_retries=1,
         retry_backoff_seconds=0.0,
     )
@@ -302,8 +301,7 @@ async def test_spawn_child_times_out_when_execution_is_too_slow() -> None:
 
 @pytest.mark.asyncio
 async def test_spawn_child_rejects_duplicate_task_id() -> None:
-    llm = SlowLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(SlowLLM()))
     manager = agent._subagent_manager
 
     first_result = await manager.spawn_child(
@@ -346,8 +344,7 @@ async def test_spawn_child_rejects_duplicate_task_id() -> None:
 
 @pytest.mark.asyncio
 async def test_wait_children_counts_missing_task_as_failure() -> None:
-    llm = FakeLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     manager._children_results["finished_task"] = SubAgentResult(
@@ -362,15 +359,14 @@ async def test_wait_children_counts_missing_task_as_failure() -> None:
 
     assert result["success"] is True
     assert result["success_rate"] == 0.5
-    assert len(result["results"]) == 1
-    assert len(result["failures"]) == 1
-    assert result["failures"][0]["task_id"] == "missing_task"
+    assert len(items_at(result, "results")) == 1
+    assert len(items_at(result, "failures")) == 1
+    assert at(result, "failures", 0, "task_id") == "missing_task"
 
 
 @pytest.mark.asyncio
 async def test_wait_children_rejects_duplicate_task_ids() -> None:
-    llm = FakeLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     result = await manager.wait_children(["dup_task", "dup_task"], min_success_rate=0.5)
@@ -378,19 +374,18 @@ async def test_wait_children_rejects_duplicate_task_ids() -> None:
     assert result["success"] is False
     assert result["success_rate"] == 0.0
     assert result["results"] == []
-    assert len(result["failures"]) == 1
-    assert "Duplicate" in result["failures"][0]
+    assert len(items_at(result, "failures")) == 1
+    assert "Duplicate" in str(at(result, "failures", 0))
 
 
 @pytest.mark.asyncio
 async def test_cancel_child_stops_running_task() -> None:
-    llm = FakeLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     task_id = "cancel_me"
     running_task = asyncio.create_task(asyncio.sleep(10))
-    manager._children[task_id] = running_task
+    manager._children[task_id] = cast("SubagentTask", running_task)
 
     assert manager.cancel_child(task_id) is True
 
@@ -403,8 +398,7 @@ async def test_cancel_child_stops_running_task() -> None:
 @pytest.mark.asyncio
 async def test_spawn_child_accepts_parent_type() -> None:
     """spawn_child passes parent_type through (no nesting restriction enforced)."""
-    llm = FakeLLM()
-    agent = BaseAgent(llm=llm)
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
 
     result = await manager.spawn_child(
@@ -433,7 +427,7 @@ async def test_spawn_child_accepts_parent_type() -> None:
 
 def test_validate_depth_allows_spawn_at_depth_zero_with_max_zero() -> None:
     """max_spawn_depth=0 allows top-level spawn (depth=0)."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
     config = SubagentConfig(system_prompt="test", max_spawn_depth=0)
     assert manager._validate_depth("t1", config) is None
@@ -441,7 +435,7 @@ def test_validate_depth_allows_spawn_at_depth_zero_with_max_zero() -> None:
 
 def test_validate_depth_rejects_spawn_at_depth_one_with_max_zero() -> None:
     """max_spawn_depth=0 rejects nested spawn (depth=1)."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
     manager._current_depth = 1
     config = SubagentConfig(
@@ -457,7 +451,7 @@ def test_validate_depth_rejects_spawn_at_depth_one_with_max_zero() -> None:
 
 def test_validate_depth_allows_spawn_at_depth_one_with_max_one() -> None:
     """max_spawn_depth=1 allows 1-level nesting (depth=1)."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
     manager._current_depth = 1
     config = SubagentConfig(system_prompt="test", max_spawn_depth=1)
@@ -466,7 +460,7 @@ def test_validate_depth_allows_spawn_at_depth_one_with_max_one() -> None:
 
 def test_validate_depth_rejects_spawn_at_depth_two_with_max_one() -> None:
     """max_spawn_depth=1 rejects 2-level nesting (depth=2)."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
     manager._current_depth = 2
     config = SubagentConfig(
@@ -482,7 +476,7 @@ def test_validate_depth_rejects_spawn_at_depth_two_with_max_one() -> None:
 
 def test_validate_depth_rejects_at_global_max() -> None:
     """Global max depth (3) always rejects."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     manager = agent._subagent_manager
     manager._current_depth = 3
     config = SubagentConfig(system_prompt="test", max_spawn_depth=10)
@@ -553,10 +547,10 @@ def test_build_parent_delegatable_toolkit_includes_user_tools_not_in_resolve() -
 
     from myrm_agent_harness.agent.tool_management import ToolRegistry
 
-    browser_tool = MagicMock(spec=BaseTool)
+    browser_tool = cast("BaseTool", MagicMock(spec=BaseTool))
     browser_tool.name = "browser_navigate_tool"
 
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     agent.user_tools = [browser_tool]
     agent._cached_tools = []
     agent._tool_registry = ToolRegistry()
@@ -574,7 +568,7 @@ def test_build_parent_delegatable_toolkit_includes_user_tools_not_in_resolve() -
 
 def test_filter_tools_blocks_all_global_blacklisted_tools() -> None:
     """L1: all control/delegation tools are stripped regardless of config."""
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     _manager = agent._subagent_manager
 
     parent_tools = [
@@ -633,10 +627,13 @@ def test_filter_tools_blocks_blacklisted_even_with_explicit_allowlist() -> None:
 class MockCatalog:
     """Mock subagent catalog for testing."""
 
-    async def resolve(self, agent_type: str) -> dict | None:
-        if agent_type == "search":
+    async def resolve(self, type_id: str) -> SubagentConfig | None:
+        if type_id == "search":
             return SubagentConfig(system_prompt="Search Agent")
         return None
+
+    async def list_available(self) -> list[str]:
+        return ["search"]
 
 
 @pytest.mark.asyncio
@@ -646,7 +643,7 @@ async def test_delegate_task_tool_allowed_types_rejects_disallowed() -> None:
         create_delegate_task_tool,
     )
 
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     spawn_tool = create_delegate_task_tool(
         parent_agent=agent,
         tool_registry_getter=lambda: [],
@@ -666,7 +663,7 @@ async def test_delegate_task_tool_allowed_types_none_allows_all() -> None:
         create_delegate_task_tool,
     )
 
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     agent._last_context = {"session_id": "s", "workspace_path": "/tmp", "workspaces_storage_root": "/tmp"}
     spawn_tool = create_delegate_task_tool(
         parent_agent=agent,
@@ -688,7 +685,7 @@ async def test_delegate_task_tool_readonly_filters_tools() -> None:
         create_delegate_task_tool,
     )
 
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     spawn_tool = create_delegate_task_tool(
         parent_agent=agent,
         tool_registry_getter=lambda: [FakeSearchTool(), FakeWriteTool()],
@@ -721,7 +718,7 @@ async def test_delegate_task_tool_batch_mode() -> None:
         create_delegate_task_tool,
     )
 
-    agent = BaseAgent(llm=FakeLLM())
+    agent = BaseAgent(llm=as_chat_model(FakeLLM()))
     agent._last_context = {"session_id": "chat_test-session"}
     delegate_tool = create_delegate_task_tool(
         parent_agent=agent,
@@ -1054,7 +1051,7 @@ class TestWaitChildrenTimeout:
 
         assert not result["success"]
         assert result["success_rate"] == 0.0
-        assert any("timeout" in str(f).lower() for f in result["failures"])
+        assert any("timeout" in str(f).lower() for f in items_at(result, "failures"))
 
     @pytest.mark.asyncio
     async def test_completed_before_timeout(self) -> None:
@@ -1106,8 +1103,8 @@ class TestWaitChildrenTimeout:
         result = await wait_children(mock_manager, ["done", "missing"])
 
         assert result["success_rate"] == 0.5
-        assert len(result["results"]) == 1
-        assert len(result["failures"]) == 1
+        assert len(items_at(result, "results")) == 1
+        assert len(items_at(result, "failures")) == 1
 
     @pytest.mark.asyncio
     async def test_gather_exception_captured(self) -> None:
@@ -1128,7 +1125,7 @@ class TestWaitChildrenTimeout:
         result = await wait_children(mock_manager, ["err"], timeout=5.0)
 
         assert not result["success"]
-        assert any("RuntimeError" in str(f) for f in result["failures"])
+        assert any("RuntimeError" in str(f) for f in items_at(result, "failures"))
 
     @pytest.mark.asyncio
     async def test_timeout_with_error_and_still_running(self) -> None:
@@ -1161,8 +1158,8 @@ class TestWaitChildrenTimeout:
         result = await wait_children(mock_manager, ["fast", "slow"], timeout=0.1)
 
         assert not result["success"]
-        assert len(result["failures"]) == 2
-        failure_texts = [str(f) for f in result["failures"]]
+        assert len(items_at(result, "failures")) == 2
+        failure_texts = [str(f) for f in items_at(result, "failures")]
         assert any("ValueError" in t for t in failure_texts)
         assert any("timeout" in t.lower() for t in failure_texts)
 
@@ -1204,9 +1201,9 @@ class TestWaitChildrenTimeout:
         result = await wait_children(mock_manager, ["fast", "slow"], timeout=0.1)
 
         assert result["success_rate"] == 0.5
-        assert len(result["results"]) == 1
-        assert len(result["failures"]) == 1
-        assert any("timeout" in str(f).lower() for f in result["failures"])
+        assert len(items_at(result, "results")) == 1
+        assert len(items_at(result, "failures")) == 1
+        assert any("timeout" in str(f).lower() for f in items_at(result, "failures"))
 
 
 # ── filter_tools whitelist branch test ───────────────────────
@@ -1385,7 +1382,7 @@ class TestAgentManageTools:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         control_tool = create_subagent_control_tool(agent)
         result = await control_tool.ainvoke({"action": "list"})
         assert result["total"] == 0
@@ -1400,7 +1397,7 @@ class TestAgentManageTools:
         )
 
         agent = BaseAgent(
-            llm=FakeLLM(),
+            llm=as_chat_model(FakeLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5),
         )
         manager = agent._subagent_manager
@@ -1430,7 +1427,7 @@ class TestAgentManageTools:
         )
 
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1459,7 +1456,7 @@ class TestAgentManageTools:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         control_tool = create_subagent_control_tool(agent)
         result = await control_tool.ainvoke({"action": "cancel", "task_id": "nonexistent"})
         assert result["success"] is False
@@ -1472,7 +1469,7 @@ class TestAgentManageTools:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         control_tool = create_subagent_control_tool(agent)
         result = await control_tool.ainvoke({"action": "wait"})
         assert result["success"] is False
@@ -1486,7 +1483,7 @@ class TestAgentManageTools:
         )
 
         agent = BaseAgent(
-            llm=FakeLLM(),
+            llm=as_chat_model(FakeLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5),
         )
         control_tool = create_subagent_control_tool(agent)
@@ -1501,7 +1498,7 @@ class TestAgentManageTools:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         manager._children_results["done_task"] = SubAgentResult(
             task_id="done_task",
@@ -1524,12 +1521,12 @@ class TestAgentManageTools:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=SlowLLM())
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         # A pseudo-running task: never completes within the 1s wait window.
         async def _never_ends() -> SubAgentResult:  # pragma: no cover - never awaited to completion
-            await asyncio.Event().wait()
+            return await asyncio.get_running_loop().create_future()
 
         task = asyncio.create_task(_never_ends())
         manager._children["slow_wait"] = task
@@ -1553,7 +1550,7 @@ class TestPurgeExpiredResults:
     """Test _purge_expired_results eviction logic."""
 
     def test_purge_evicts_oldest_when_over_50(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         for i in range(55):
@@ -1573,7 +1570,7 @@ class TestPurgeExpiredResults:
         assert "task_5" in manager._children_results
 
     def test_purge_no_op_when_under_50(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         for i in range(10):
@@ -1595,7 +1592,7 @@ class TestManagerDuplicateTaskId:
     @pytest.mark.asyncio
     async def test_duplicate_task_id_rejected(self) -> None:
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1633,7 +1630,7 @@ class TestCancelAll:
     @pytest.mark.asyncio
     async def test_cancel_all_returns_count(self) -> None:
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1666,7 +1663,7 @@ class TestCleanupChildPaths:
     async def test_cleanup_successful_task(self) -> None:
         """Wait=False child that succeeds should have result in child_results."""
         agent = BaseAgent(
-            llm=FakeLLM("done"),
+            llm=as_chat_model(FakeLLM("done")),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5),
         )
         manager = agent._subagent_manager
@@ -1691,7 +1688,7 @@ class TestCleanupChildPaths:
     async def test_cleanup_cancelled_task_stores_result(self) -> None:
         """Cancelled bg task should store CANCELLED result in child_results."""
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1730,7 +1727,7 @@ class TestInheritParentContext:
     async def test_inherits_from_parent_last_context(self) -> None:
         from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         executor = SubagentExecutor()
 
         agent._last_context = {
@@ -1751,7 +1748,7 @@ class TestInheritParentContext:
     async def test_child_context_overrides_parent(self) -> None:
         from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         executor = SubagentExecutor()
 
         agent._last_context = {"session_id": "parent-sess"}
@@ -1762,7 +1759,7 @@ class TestInheritParentContext:
     async def test_no_parent_context_returns_child_as_is(self) -> None:
         from myrm_agent_harness.agent.sub_agents.executor import SubagentExecutor
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         executor = SubagentExecutor()
 
         child_ctx = await executor._inherit_parent_context({"query": "test"}, "t3", agent)
@@ -1776,12 +1773,12 @@ class TestInheritParentContext:
 
 class TestCurrentDepth:
     def test_default_depth_is_zero(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         assert agent._subagent_manager.current_depth == 0
 
     def test_depth_propagation(self) -> None:
         agent = BaseAgent(
-            llm=FakeLLM(),
+            llm=as_chat_model(FakeLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5),
         )
         manager = SubagentManager(parent_agent=agent, current_depth=3)
@@ -1796,7 +1793,7 @@ class TestCurrentDepth:
 class TestParentTypeRestriction:
     @pytest.mark.asyncio
     async def test_parent_type_does_not_apply_static_registry_limit(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         result = await manager.spawn_child(
@@ -1822,7 +1819,7 @@ class TestListChildrenMixed:
     @pytest.mark.asyncio
     async def test_list_includes_running_and_completed(self) -> None:
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1853,14 +1850,14 @@ class TestListChildrenMixed:
 
 class TestCancelChildEdgeCases:
     def test_cancel_nonexistent_task(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         assert manager.cancel_child("no_such_task") is False
 
     @pytest.mark.asyncio
     async def test_cancel_already_done_task(self) -> None:
         agent = BaseAgent(
-            llm=SlowLLM(),
+            llm=as_chat_model(SlowLLM()),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=30),
         )
         manager = agent._subagent_manager
@@ -1938,7 +1935,7 @@ class TestBudgetTokensLimit:
 
         mock_child = _MockChildAgent(events=events, last_run_stats=_FakeStats(1500))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         with patch(
@@ -1978,7 +1975,7 @@ class TestBudgetTokensLimit:
 
         mock_child = _MockChildAgent(events=events, last_run_stats=_FakeStats(5000))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         with patch(
@@ -2026,7 +2023,7 @@ class TestTimeoutRetryPath:
         mock_child = _MockChildAgent(events=[])
         mock_child.run = _timeout_run  # type: ignore[assignment]
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         with patch(
@@ -2055,7 +2052,7 @@ class TestDrainNotifications:
     """Test drain_notifications merging and TTL filtering."""
 
     def test_empty_returns_none(self) -> None:
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         assert manager.drain_notifications() is None
 
@@ -2067,7 +2064,7 @@ class TestDrainNotifications:
             SubagentNotification,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         now = _time.time()
         manager._notification_manager._pending_notifications = deque(
@@ -2092,7 +2089,7 @@ class TestDrainNotifications:
             SubagentNotification,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         old_ts = _time.time() - 600  # 10 minutes ago, well past 300s TTL
         manager._notification_manager._pending_notifications = deque(
@@ -2113,7 +2110,7 @@ class TestDrainNotifications:
             SubagentNotification,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         now = _time.time()
         manager._notification_manager._pending_notifications = deque(
@@ -2132,7 +2129,7 @@ class TestDrainNotifications:
     async def test_cleanup_child_pushes_notification(self) -> None:
         """Verify _cleanup_child adds a notification to the deque."""
         agent = BaseAgent(
-            llm=FakeLLM("ok"),
+            llm=as_chat_model(FakeLLM("ok")),
             config=AgentRuntimeConfig(recursion_limit=10, timeout_seconds=5),
         )
         manager = agent._subagent_manager
@@ -2224,14 +2221,15 @@ class TestHardTimeoutSemaphoreRelease:
     """Test that hard timeout (asyncio.wait_for) properly releases the semaphore."""
 
     @pytest.mark.asyncio
-    async def test_semaphore_released_after_timeout(self) -> None:
-        agent = BaseAgent(llm=SlowLLM())
+    async def test_semaphore_released_after_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(SubagentConfig, "_MIN_TIMEOUT_SECONDS", 1)
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
             tools=_SEARCH_CONFIG.tools,
             system_prompt=_SEARCH_CONFIG.system_prompt,
-            timeout_seconds=0.05,
+            timeout_seconds=1,
             max_retries=1,
             retry_backoff_seconds=0.0,
         )
@@ -2250,6 +2248,7 @@ class TestHardTimeoutSemaphoreRelease:
             wait=True,
         )
 
+        assert isinstance(result, SubAgentResult)
         assert result.success is False
         assert result.status == SubAgentStatus.TIMED_OUT
 
@@ -2273,7 +2272,7 @@ class TestTraceId:
 
         mock_child = _MockChildAgent(events=[{"type": "message", "data": "ok"}], last_run_stats=_FakeStats(50))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2302,7 +2301,7 @@ class TestTraceId:
 
         mock_child = _MockChildAgent(events=[{"type": "message", "data": "ok"}], last_run_stats=_FakeStats(50))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2324,15 +2323,16 @@ class TestTraceId:
         assert result.trace_id == "parent_trace_abc"
 
     @pytest.mark.asyncio
-    async def test_trace_id_in_hard_timeout(self) -> None:
+    async def test_trace_id_in_hard_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """trace_id is present in hard timeout SubAgentResult."""
-        agent = BaseAgent(llm=SlowLLM())
+        monkeypatch.setattr(SubagentConfig, "_MIN_TIMEOUT_SECONDS", 1)
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
             tools=_SEARCH_CONFIG.tools,
             system_prompt="t",
-            timeout_seconds=0.05,
+            timeout_seconds=1,
             max_retries=1,
             retry_backoff_seconds=0.0,
         )
@@ -2389,7 +2389,7 @@ class TestSteerChild:
     @pytest.mark.asyncio
     async def test_steer_nonexistent_task(self) -> None:
         """steer_child returns False for non-existent task."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         assert manager.steer_child("no_such_task", "hello") is False
 
@@ -2414,7 +2414,7 @@ class TestSteerChild:
                 await asyncio.sleep(2)
                 yield {"type": "message", "data": "end"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2456,7 +2456,7 @@ class TestSteerChild:
 
         mock_child = _MockChildAgent(events=[{"type": "message", "data": "done"}], last_run_stats=_FakeStats(10))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2483,7 +2483,7 @@ class TestSteerChild:
     @pytest.mark.asyncio
     async def test_base_agent_steer_child_delegation(self) -> None:
         """BaseAgent.steer_child delegates to SubagentManager."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         assert agent.steer_child("no_task", "msg") is False
 
 
@@ -2502,7 +2502,7 @@ class TestSteerSubagentTool:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         tool = create_subagent_control_tool(agent)
         assert tool.name == "subagent_control_tool"
         assert "steer" in tool.description
@@ -2514,7 +2514,7 @@ class TestSteerSubagentTool:
             create_subagent_control_tool,
         )
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         tool = create_subagent_control_tool(agent)
         result = await tool.ainvoke({"action": "steer", "task_id": "unknown", "message": "fix this"})
         assert result["success"] is False
@@ -2542,7 +2542,7 @@ class TestSteerSubagentTool:
                 await asyncio.sleep(5)
                 yield {"type": "message", "data": "done"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=10, max_retries=1)
 
@@ -2581,8 +2581,9 @@ class TestTraceIdExtended:
     """Additional trace_id edge cases."""
 
     @pytest.mark.asyncio
-    async def test_trace_id_wait_true_timeout(self) -> None:
+    async def test_trace_id_wait_true_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """trace_id is present in SubAgentResult when wait=True + timeout."""
+        monkeypatch.setattr(SubagentConfig, "_MIN_TIMEOUT_SECONDS", 1)
         from unittest.mock import patch
 
         class _HangChild:
@@ -2598,9 +2599,9 @@ class TestTraceIdExtended:
                 await asyncio.sleep(100)
                 yield {"type": "message", "data": "never"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
-        config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=0.1, max_retries=1)
+        config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=1, max_retries=1)
 
         with patch(
             "myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.build_child_agent",
@@ -2643,7 +2644,7 @@ class TestTraceIdExtended:
                     raise RuntimeError("transient error")
                 yield {"type": "message", "data": "ok"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(
             system_prompt="t",
@@ -2677,7 +2678,7 @@ class TestTraceIdExtended:
         """Concurrent spawns produce unique trace_ids."""
         from unittest.mock import patch
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2742,7 +2743,7 @@ class TestSteeringTokenLifecycle:
                 await asyncio.sleep(100)
                 yield {"type": "message", "data": "never"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=10, max_retries=1)
 
@@ -2771,7 +2772,7 @@ class TestSteeringTokenLifecycle:
         from unittest.mock import patch
 
         mock_child = _MockChildAgent(events=[{"type": "message", "data": "done"}], last_run_stats=_FakeStats(10))
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2811,7 +2812,7 @@ class TestSteeringTokenLifecycle:
                 raise RuntimeError("boom")
                 yield
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=5, max_retries=1)
 
@@ -2856,7 +2857,7 @@ class TestSteerEdgeCases:
                 await asyncio.sleep(100)
                 yield {"type": "message", "data": "never"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=10, max_retries=1)
 
@@ -2897,7 +2898,7 @@ class TestSteerEdgeCases:
                 await asyncio.sleep(5)
                 yield {"type": "message", "data": "done"}
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         config = SubagentConfig(system_prompt="t", description="t", timeout_seconds=10, max_retries=1)
 
@@ -2938,7 +2939,7 @@ class TestAddToolsDynamic:
             """A custom tool."""
             return x
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         initial_count = len(agent.user_tools)
         agent.add_tools([custom_tool])
         assert len(agent.user_tools) == initial_count + 1
@@ -2957,7 +2958,7 @@ class TestCancellationStrategy:
     async def test_immediate_cancellation_strategy(self) -> None:
         """IMMEDIATE strategy calls task.cancel() directly."""
 
-        agent = BaseAgent(llm=SlowLLM())
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -2994,7 +2995,7 @@ class TestCancellationStrategy:
     async def test_graceful_cancellation_strategy(self) -> None:
         """GRACEFUL strategy sets cancel_flag instead of calling task.cancel()."""
 
-        agent = BaseAgent(llm=SlowLLM())
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3034,7 +3035,7 @@ class TestCancellationStrategy:
     async def test_checkpoint_cancellation_strategy(self) -> None:
         """CHECKPOINT strategy sets cancel_flag (same as GRACEFUL for now)."""
 
-        agent = BaseAgent(llm=SlowLLM())
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3077,7 +3078,7 @@ class TestCancellationStrategy:
 
         mock_child = _MockChildAgent(events=[{"type": "message", "data": "done"}], last_run_stats=_FakeStats(10))
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3117,7 +3118,7 @@ class TestCancellationStrategy:
     async def test_graceful_cancel_timeout_triggers_immediate(self) -> None:
         """GRACEFUL cancellation forces immediate cancellation after timeout."""
 
-        agent = BaseAgent(llm=SlowLLM())
+        agent = BaseAgent(llm=as_chat_model(SlowLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3159,7 +3160,7 @@ class TestCancellationStrategy:
     async def test_graceful_cancel_timeout_cleanup(self) -> None:
         """Graceful cancellation timeout task is cleaned up after completion."""
 
-        agent = BaseAgent(llm=FakeLLM("ok"))
+        agent = BaseAgent(llm=as_chat_model(FakeLLM("ok")))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3198,7 +3199,7 @@ class TestCapacitySnapshotWithActiveChildren:
     @pytest.mark.asyncio
     async def test_snapshot_reflects_running_children(self) -> None:
         """CapacitySnapshot.active_children counts running tasks."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         # Start a child that will run for a while
@@ -3242,7 +3243,7 @@ class TestCapacitySnapshotWithActiveChildren:
 class TestCheckpointOperations:
     def test_save_all_checkpoints_delegates_to_manager(self) -> None:
         """_save_all_checkpoints delegates to checkpoint manager."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         # Should not raise even with no children
         manager._save_all_checkpoints()
@@ -3289,7 +3290,7 @@ class TestCleanupChildEdgeCases:
         """_cleanup_child handles file activity tracker errors gracefully."""
         from unittest.mock import patch
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3331,7 +3332,7 @@ class TestListChildrenDetails:
     @pytest.mark.asyncio
     async def test_list_children_includes_agent_type(self) -> None:
         """list_children includes agent_type for completed tasks."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3363,7 +3364,7 @@ class TestListChildrenDetails:
     @pytest.mark.asyncio
     async def test_list_children_hides_internal_nodes(self) -> None:
         """Internal nodes (verification workers/verifiers) never surface in list_children."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(
@@ -3416,7 +3417,7 @@ class TestListChildrenDetails:
 class TestDrainNotificationsDetails:
     def test_drain_returns_empty_when_no_notifications(self) -> None:
         """drain_pending_notifications returns empty list when nothing pending."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         result = manager.drain_notifications()
         assert result is None or result == []
@@ -3430,7 +3431,7 @@ class TestDrainNotificationsDetails:
 class TestGlobalMaxSpawnDepth:
     def test_rejects_at_depth_three(self) -> None:
         """Global max depth (3) rejects regardless of config."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         manager._current_depth = 3
         config = SubagentConfig(system_prompt="test", max_spawn_depth=100)
@@ -3441,7 +3442,7 @@ class TestGlobalMaxSpawnDepth:
 
     def test_allows_at_depth_two(self) -> None:
         """Depth 2 is below global max (3), so it's allowed."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         manager._current_depth = 2
         config = SubagentConfig(system_prompt="test", max_spawn_depth=100)
@@ -3459,13 +3460,12 @@ class TestValidateCapacityEdgeCases:
         """_validate_capacity returns error when max_children reached."""
         from unittest.mock import MagicMock
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         # Fill up all capacity slots
         for i in range(manager._max_children_per_agent):
-            manager._children[f"task_{i}"] = MagicMock()
-            manager._children[f"task_{i}"].done.return_value = False
+            manager._children[f"task_{i}"] = MagicMock(done=MagicMock(return_value=False))
 
         config = _SEARCH_CONFIG
         result = manager._validate_capacity("overflow_task", "search", config)
@@ -3477,13 +3477,12 @@ class TestValidateCapacityEdgeCases:
         """Completed children don't count against capacity."""
         from unittest.mock import MagicMock
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         # Add completed children
         for i in range(10):
-            manager._children[f"task_{i}"] = MagicMock()
-            manager._children[f"task_{i}"].done.return_value = True
+            manager._children[f"task_{i}"] = MagicMock(done=MagicMock(return_value=True))
 
         config = _SEARCH_CONFIG
         result = manager._validate_capacity("new_task", "search", config)
@@ -3500,16 +3499,14 @@ class TestCapacitySnapshotAfterSpawns:
         """get_capacity_snapshot correctly counts active vs completed children."""
         from unittest.mock import MagicMock
 
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         # Simulate 3 active, 2 completed children
         for i in range(3):
-            manager._children[f"active_{i}"] = MagicMock()
-            manager._children[f"active_{i}"].done.return_value = False
+            manager._children[f"active_{i}"] = MagicMock(done=MagicMock(return_value=False))
         for i in range(2):
-            manager._children[f"done_{i}"] = MagicMock()
-            manager._children[f"done_{i}"].done.return_value = True
+            manager._children[f"done_{i}"] = MagicMock(done=MagicMock(return_value=True))
 
         snap = manager.get_capacity_snapshot()
         assert snap.active_children == 3
@@ -3517,7 +3514,7 @@ class TestCapacitySnapshotAfterSpawns:
 
     def test_snapshot_tracks_descendants(self) -> None:
         """get_capacity_snapshot reflects spawned_descendants from budget state."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
         manager._budget_state.spawned_descendants = 7
 
@@ -3535,7 +3532,7 @@ class TestSteerDetails:
     @pytest.mark.asyncio
     async def test_steer_sets_message_on_token(self) -> None:
         """steer sets the message on the steering token."""
-        agent = BaseAgent(llm=FakeLLM())
+        agent = BaseAgent(llm=as_chat_model(FakeLLM()))
         manager = agent._subagent_manager
 
         config = SubagentConfig(

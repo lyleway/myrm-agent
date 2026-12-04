@@ -3,10 +3,11 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from langchain_core.tools import StructuredTool
+from langchain_core.tools import BaseTool, StructuredTool
 
 from myrm_agent_harness.agent.meta_tools.spawn_subagent.delegate_task_tool import create_delegate_task_tool
 from myrm_agent_harness.agent.sub_agents.types import SubagentConfig, SubAgentResult, SubAgentStatus
+from tests.support.typed_doubles import coroutine_of
 
 _BASH = "bash_code_execute_tool"
 
@@ -15,7 +16,7 @@ def _noop() -> str:
     return ""
 
 
-def _parent_tools(*names: str):
+def _parent_tools(*names: str) -> list[BaseTool]:
     return [StructuredTool.from_function(func=_noop, name=name, description=name) for name in names or (_BASH,)]
 
 
@@ -40,7 +41,7 @@ async def test_delegate_task_with_verifier_prompt_and_wait_false():
     catalog = AsyncMock()
     tool = create_delegate_task_tool(parent, lambda: [], catalog)
 
-    result = await tool.coroutine(
+    result = await coroutine_of(tool)(
         agent_type="coder",
         objective="Write a function",
         wait=False,
@@ -48,7 +49,7 @@ async def test_delegate_task_with_verifier_prompt_and_wait_false():
     )
 
     assert result["success"] is False
-    assert "Adversarial verification requires wait=True" in result["error"]
+    assert "Adversarial verification requires wait=True" in str(result["error"])
 
 
 @pytest.mark.asyncio
@@ -72,7 +73,7 @@ async def test_delegate_task_with_verifier_prompt_and_wait_true(mock_run_with_ve
     )
     mock_run_with_verification.return_value = mock_result
 
-    result = await tool.coroutine(
+    result = await coroutine_of(tool)(
         agent_type="coder",
         objective="Write a function",
         wait=True,
@@ -119,7 +120,7 @@ async def test_delegate_task_with_verifier_prompt_fallback_type(mock_run_with_ve
     )
     mock_run_with_verification.return_value = mock_result
 
-    await tool.coroutine(
+    await coroutine_of(tool)(
         agent_type="coder",
         objective="Write a function",
         wait=True,
@@ -148,7 +149,7 @@ async def test_delegate_task_refuses_a_verifier_that_cannot_run_commands(mock_ru
 
     tool = create_delegate_task_tool(parent, lambda: _parent_tools(_BASH, "web_search_tool"), catalog)
 
-    result = await tool.coroutine(
+    result = await coroutine_of(tool)(
         agent_type="coder",
         objective="Write a function",
         wait=True,
@@ -157,7 +158,7 @@ async def test_delegate_task_refuses_a_verifier_that_cannot_run_commands(mock_ru
     )
 
     assert result["success"] is False
-    assert "cannot run commands" in result["error"]
+    assert "cannot run commands" in str(result["error"])
     assert result["task_id"]
     mock_run_with_verification.assert_not_called()
     parent._spawn_child.assert_not_called()
@@ -186,10 +187,10 @@ async def test_corrected_verifier_retry_is_not_rejected_as_a_repeated_delegation
     tool = create_delegate_task_tool(parent, lambda: _parent_tools(_BASH, "web_search_tool"), catalog)
     call = {"agent_type": "coder", "objective": "Write a function", "wait": True, "verifier_prompt": "Verify it"}
 
-    refused = await tool.coroutine(**call, verifier_agent_type="searcher")
-    retried = await tool.coroutine(**call, verifier_agent_type="coder")
+    refused = await coroutine_of(tool)(**call, verifier_agent_type="searcher")
+    retried = await coroutine_of(tool)(**call, verifier_agent_type="coder")
 
-    assert "cannot run commands" in refused["error"]
+    assert "cannot run commands" in str(refused["error"])
     assert retried["success"] is True
     mock_run_with_verification.assert_called_once()
 
@@ -230,8 +231,8 @@ async def test_verified_delegation_is_not_answered_by_an_earlier_unverified_run(
     tool = create_delegate_task_tool(parent, _parent_tools, _open_catalog())
     call = {"agent_type": "coder", "objective": "Ship the migration", "wait": True}
 
-    await tool.coroutine(**call)
-    verified = await tool.coroutine(**call, verifier_prompt="Verify it")
+    await coroutine_of(tool)(**call)
+    verified = await coroutine_of(tool)(**call, verifier_prompt="Verify it")
 
     assert verified["success"] is True
     assert "cached" not in verified
@@ -262,8 +263,8 @@ async def test_delegations_differing_in_how_they_run_are_not_repeats(mock_run_wi
     tool = create_delegate_task_tool(parent, _parent_tools, _open_catalog())
     call = {"agent_type": "coder", "objective": "Ship the migration", "wait": True}
 
-    await tool.coroutine(**call, **first)
-    result = await tool.coroutine(**call, **second)
+    await coroutine_of(tool)(**call, **first)
+    result = await coroutine_of(tool)(**call, **second)
 
     assert result["task_id"] != "repeat-prevented"
     assert result["success"] is True
@@ -273,6 +274,6 @@ async def test_delegations_differing_in_how_they_run_are_not_repeats(mock_run_wi
 async def test_delegation_survives_a_lone_surrogate_in_the_objective():
     tool = create_delegate_task_tool(_delegating_parent(remembers_history=False), _parent_tools, _open_catalog())
 
-    result = await tool.coroutine(agent_type="coder", objective="fix \ud800 bug", wait=True)
+    result = await coroutine_of(tool)(agent_type="coder", objective="fix \ud800 bug", wait=True)
 
     assert result["success"] is True
