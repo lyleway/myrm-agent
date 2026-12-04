@@ -30,6 +30,9 @@ const SORT_OPTIONS: { value: SortMode; labelKey: string }[] = [
   { value: 'downloads', labelKey: 'sortDownloads' },
 ];
 
+// Product label of the WorkBuddy top-20 list; it reads the same in every language.
+const WORKBUDDY_TOP_LABEL = 'WorkBuddy Top 20';
+
 interface SkillDiscoverTabProps {
   onInstalled?: () => void;
 }
@@ -292,7 +295,7 @@ const SkillDiscoverTab = memo(({ onInstalled }: SkillDiscoverTabProps) => {
               {t('allTags')}
             </TagButton>
             <TagButton active={activeTag === 'wb-top20'} onClick={() => setActiveTag('wb-top20')}>
-              <span className="font-medium text-amber-600 dark:text-amber-400">WorkBuddy Top 20</span>
+              <span className="font-medium text-amber-600 dark:text-amber-400">{WORKBUDDY_TOP_LABEL}</span>
             </TagButton>
             {availableTags.slice(0, 8).map((tag) => (
               <TagButton key={tag} active={activeTag === tag} onClick={() => setActiveTag(tag)}>

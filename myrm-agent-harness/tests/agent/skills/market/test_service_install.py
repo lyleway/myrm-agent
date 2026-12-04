@@ -14,9 +14,10 @@ myrm-agent-harness/tests/agent/skills/market/test_service_install.py
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
@@ -204,11 +205,15 @@ async def test_preview_returns_prebuilt_without_download(service: BaseSkillMarke
     assert preview.is_clean is True
 
 
-def _async_return(value):
+def _async_return(value: object) -> AsyncMock:
     """Build a coroutine function returning a fixed value."""
-    from unittest.mock import AsyncMock
-
     return AsyncMock(return_value=value)
+
+
+def _last_await(mock: AsyncMock) -> tuple[tuple[object, ...], Mapping[str, object]]:
+    """The positional and keyword arguments the mock was last awaited with."""
+    assert mock.await_args is not None
+    return mock.await_args.args, mock.await_args.kwargs
 
 
 def _downloaded(revision: SourceRevision | None = None) -> InstalledSkillFiles:
@@ -352,7 +357,8 @@ async def test_install_downloads_at_the_pinned_ref_and_keeps_the_revision(servic
     download.assert_awaited_once_with(
         "https://example.invalid/o/r.git", "skills/alpha", ref=_PINNED, exclude=("tests",)
     )
-    assert quarantine.await_args.kwargs["revision"] == revision
+    _, kwargs = _last_await(quarantine)
+    assert kwargs["revision"] == revision
 
 
 @pytest.mark.asyncio
@@ -390,9 +396,10 @@ async def test_install_from_url_records_the_skill_the_link_resolved_to(service: 
         await service.install_from_url("https://github.com/o/r/tree/main/skills")
 
     download.assert_awaited_once_with("https://github.com/o/r.git", subdirectory="skills", ref="main")
-    assert quarantine.await_args.args[0] == "o/r/skills/alpha"
-    assert quarantine.await_args.kwargs["source"] == "github"
-    assert quarantine.await_args.kwargs["revision"] == revision
+    args, kwargs = _last_await(quarantine)
+    assert args[0] == "o/r/skills/alpha"
+    assert kwargs["source"] == "github"
+    assert kwargs["revision"] == revision
 
 
 @pytest.mark.asyncio
@@ -405,7 +412,8 @@ async def test_install_from_url_of_a_whole_repository_records_the_repository(ser
     ):
         await service.install_from_url("o/r")
 
-    assert quarantine.await_args.args[0] == "o/r"
+    args, _ = _last_await(quarantine)
+    assert args[0] == "o/r"
 
 
 @pytest.mark.asyncio

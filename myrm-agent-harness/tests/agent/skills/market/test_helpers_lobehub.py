@@ -230,6 +230,11 @@ class TestOrigin:
         (tmp_path / ORIGIN_FILENAME).write_text("{not json", encoding="utf-8")
         assert read_origin(tmp_path) == {}
 
+    @pytest.mark.parametrize("content", ["[1, 2]", '"text"', "null", "7"])
+    def test_origin_that_is_not_a_json_object_returns_empty(self, tmp_path: Path, content: str) -> None:
+        (tmp_path / ORIGIN_FILENAME).write_text(content, encoding="utf-8")
+        assert read_origin(tmp_path) == {}
+
     def test_write_failure_is_swallowed(self, tmp_path: Path) -> None:
         blocked = tmp_path / "blocked"
         blocked.write_text("file", encoding="utf-8")

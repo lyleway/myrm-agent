@@ -26,7 +26,8 @@ def _ids(html: str) -> list[str]:
 
 
 def _line(html: str, rule_id: str) -> int:
-    return next(finding.line for finding in rules.check_sources([rules.Source("index.html", html)]) if finding.rule.id == rule_id)
+    findings = rules.check_sources([rules.Source("index.html", html)])
+    return int(next(finding.line for finding in findings if finding.rule.id == rule_id))
 
 
 _FOCUS_AND_MOTION_SAFE = (

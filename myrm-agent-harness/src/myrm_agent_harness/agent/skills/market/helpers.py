@@ -116,7 +116,7 @@ def rank_results(results: list[SkillSearchResult], query: str) -> list[SkillSear
     keywords = query.lower().split()
 
     def score(r: SkillSearchResult) -> float:
-        s = SOURCE_PRIORITY.get(r.source, 0)
+        s = float(SOURCE_PRIORITY.get(r.source, 0))
         s += min(r.stars, 500) * 0.1
         name_lower = r.name.lower()
         desc_lower = r.description.lower()
@@ -238,11 +238,12 @@ def write_origin(
 
 
 def read_origin(skill_dir: Path) -> dict[str, object]:
-    """Read origin.json from a skill directory. Returns empty dict if missing."""
+    """Read origin.json from a skill directory. Returns an empty dict if it is missing, unreadable or not a JSON object."""
     origin_file = skill_dir / ORIGIN_FILENAME
     if not origin_file.exists():
         return {}
     try:
-        return json.loads(origin_file.read_text(encoding="utf-8"))
+        origin = json.loads(origin_file.read_text(encoding="utf-8"))
     except Exception:
         return {}
+    return origin if isinstance(origin, dict) else {}
