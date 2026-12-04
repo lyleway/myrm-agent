@@ -25,6 +25,9 @@ vi.mock('@/lib/deploy-mode', () => ({
   shouldRedirectToLoginOnAuthFailure: () => false,
   isRemoteGatewayActive: () => false,
 }));
+vi.mock('@/lib/mobileRemote', () => ({
+  isMobileRemoteSurface: () => false,
+}));
 
 const announceFromAnotherTab = (key: string, oldValue: string | null, newValue: string | null) =>
   window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue }));
