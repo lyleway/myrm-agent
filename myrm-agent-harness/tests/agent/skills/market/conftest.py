@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.agent.skills.market.service import BaseSkillMarketService
+
 
 @pytest.fixture
 def quarantine_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -15,3 +17,8 @@ def quarantine_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(root))
     return root
+
+
+@pytest.fixture
+def service() -> BaseSkillMarketService:
+    return BaseSkillMarketService()

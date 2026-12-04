@@ -100,6 +100,7 @@ Pytest-only helpers, not shipped in the harness wheel: process teardown and mark
 | `test_refused_lookups.py` | Unit | The refused path and everything below it (present or not), through `os.stat` and `Path.stat`, raise `PermissionError(EACCES)`; `os.path.isdir` / `isfile` answer false there; a sibling whose name only starts like the refused one is answered; a bytes path is judged by its text and a file descriptor is never refused; the host's `os.stat` and `os.path.isdir` are back when the patch ends | — |
 | `allocation_peak.py` | Core | `peak_allocation(call)`: runs a call and returns its result with the most memory it held at once (Python allocations), for tests that hold a reader to a size it was told | ✅ |
 | `zip_fixtures.py` | Core | ZIP archives for the unpacking and reading tests: ordinary containers and the hostile ones a page or an upload can serve (zero-run bombs, header forgery, `claim_only_prefix`, `padded_member_lie`: a member whose headers agree on a small size while its stream inflates to far more) | ✅ |
+| `market_install_stubs.py` | Core | Stubs of the skill market install tests: `async_return` (a mock coroutine function returning a fixed value), `last_await` (the arguments a mock was last awaited with) and `downloaded` (the installer download of one skill, optionally with the revision it came from), so an install test replaces the download and the quarantine step and states only what it asserts | ✅ |
 
 ## Key Dependencies
 

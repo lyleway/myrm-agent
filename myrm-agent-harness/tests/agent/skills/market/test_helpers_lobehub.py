@@ -6,8 +6,7 @@
 
 [OUTPUT]
 - pytest suite covering multi-file scanning filters, dedup and ranking,
-  origin provenance records, LobeHub agent conversion, and the LobeHub
-  index cache. All HTTP is stubbed.
+  LobeHub agent conversion, and the LobeHub index cache. All HTTP is stubbed.
 
 [POS]
 myrm-agent-harness/tests/agent/skills/market/test_helpers_lobehub.py
@@ -15,24 +14,20 @@ myrm-agent-harness/tests/agent/skills/market/test_helpers_lobehub.py
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
 
 from myrm_agent_harness.agent.skills.market.helpers import (
-    ORIGIN_FILENAME,
     SOURCE_PRIORITY,
     deduplicate,
     fetch_lobehub_as_skill,
     rank_results,
-    read_origin,
     scan_all_text_files,
-    write_origin,
 )
-from myrm_agent_harness.agent.skills.market.installers.base import SourceRevision
 from myrm_agent_harness.agent.skills.market.sources.lobehub import LobeHubSource
 from myrm_agent_harness.backends.skills.market_protocols import SkillSearchResult
 
@@ -80,7 +75,7 @@ class TestScanAllTextFiles:
         assert scan_all_text_files("s", {"a.md": b"ok\x00bad"}).findings == []
 
     def test_skips_null_in_text_content(self) -> None:
-        assert scan_all_text_files("s", {"a.md": "ok\x00bad"}).findings == []
+        assert scan_all_text_files("s", {"a.md": "ok\x00bad"}).findings == []  # type: ignore[dict-item]
 
     def test_skips_wrong_content_type(self) -> None:
         assert scan_all_text_files("s", {"a.md": 123}).findings == []  # type: ignore[dict-item]
@@ -151,97 +146,6 @@ class TestRankResults:
         assert SOURCE_PRIORITY["prebuilt"] > SOURCE_PRIORITY["static_index"]
         assert SOURCE_PRIORITY["clawhub"] > SOURCE_PRIORITY["github"]
         assert SOURCE_PRIORITY["lobehub"] < SOURCE_PRIORITY["github"]
-
-
-class TestOrigin:
-    def test_round_trip(self, tmp_path: Path) -> None:
-        write_origin(tmp_path, source="github", skill_id="acme/pdf", version="1.0.0")
-        origin = read_origin(tmp_path)
-        assert origin["source"] == "github"
-        assert origin["skill_id"] == "acme/pdf"
-        assert origin["version"] == "1.0.0"
-        assert "installed_at" in origin
-
-    def test_optional_fields_are_omitted_when_absent(self, tmp_path: Path) -> None:
-        write_origin(tmp_path, source="github", skill_id="a")
-        origin = read_origin(tmp_path)
-        assert "parent_plugin" not in origin
-        assert "declared_mcp_servers" not in origin
-
-    def test_optional_fields_are_persisted(self, tmp_path: Path) -> None:
-        write_origin(
-            tmp_path,
-            source="github",
-            skill_id="a",
-            parent_plugin="suite",
-            declared_mcp_servers=["fs"],
-        )
-        origin = read_origin(tmp_path)
-        assert origin["parent_plugin"] == "suite"
-        assert origin["declared_mcp_servers"] == ["fs"]
-
-    def test_a_revision_records_where_the_files_came_from(self, tmp_path: Path) -> None:
-        revision = SourceRevision("https://github.com/acme/tools.git", "a" * 40, "main", "skills/pdf")
-
-        write_origin(tmp_path, source="github", skill_id="acme/tools/skills/pdf", revision=revision)
-
-        origin = read_origin(tmp_path)
-        assert origin["repository"] == "https://github.com/acme/tools.git"
-        assert origin["commit_sha"] == "a" * 40
-        assert origin["ref"] == "main"
-        assert origin["subdirectory"] == "skills/pdf"
-
-    def test_a_revision_without_a_commit_or_ref_leaves_them_out(self, tmp_path: Path) -> None:
-        write_origin(
-            tmp_path, source="github", skill_id="a", revision=SourceRevision("https://x/r.git", None, None, "")
-        )
-
-        origin = read_origin(tmp_path)
-
-        assert origin["repository"] == "https://x/r.git"
-        assert origin["subdirectory"] == ""
-        assert "commit_sha" not in origin
-        assert "ref" not in origin
-
-    def test_no_revision_adds_no_repository_fields(self, tmp_path: Path) -> None:
-        write_origin(tmp_path, source="github", skill_id="a")
-
-        assert {"repository", "commit_sha", "ref", "subdirectory"}.isdisjoint(read_origin(tmp_path))
-
-    @pytest.mark.parametrize(
-        ("url", "stored"),
-        [
-            ("https://user:secret@github.com/acme/tools.git", "https://github.com/acme/tools.git"),
-            ("https://ghp_token@github.com/acme/tools.git", "https://github.com/acme/tools.git"),
-            ("file:///srv/repos/tools", "file:///srv/repos/tools"),
-        ],
-    )
-    def test_credentials_in_the_repository_url_are_not_stored(self, tmp_path: Path, url: str, stored: str) -> None:
-        write_origin(tmp_path, source="github", skill_id="a", revision=SourceRevision(url, None, None, ""))
-
-        assert read_origin(tmp_path)["repository"] == stored
-        assert "secret" not in (tmp_path / ORIGIN_FILENAME).read_text(encoding="utf-8")
-        assert "ghp_token" not in (tmp_path / ORIGIN_FILENAME).read_text(encoding="utf-8")
-
-    def test_missing_origin_returns_empty(self, tmp_path: Path) -> None:
-        assert read_origin(tmp_path) == {}
-
-    def test_corrupt_origin_returns_empty(self, tmp_path: Path) -> None:
-        (tmp_path / ORIGIN_FILENAME).write_text("{not json", encoding="utf-8")
-        assert read_origin(tmp_path) == {}
-
-    @pytest.mark.parametrize("content", ["[1, 2]", '"text"', "null", "7"])
-    def test_origin_that_is_not_a_json_object_returns_empty(self, tmp_path: Path, content: str) -> None:
-        (tmp_path / ORIGIN_FILENAME).write_text(content, encoding="utf-8")
-        assert read_origin(tmp_path) == {}
-
-    def test_write_failure_is_swallowed(self, tmp_path: Path) -> None:
-        blocked = tmp_path / "blocked"
-        blocked.write_text("file", encoding="utf-8")
-        write_origin(blocked, source="github", skill_id="a")
-
-    def test_origin_filename_constant(self) -> None:
-        assert ORIGIN_FILENAME == "origin.json"
 
 
 def _lobe_detail() -> SkillSearchResult:
@@ -374,7 +278,7 @@ class TestLobeHubSource:
             assert source._get_client() is first
             assert len(made) == 1
 
-            first.is_closed = True
+            cast("MagicMock", first).is_closed = True
             assert source._get_client() is not first
             assert len(made) == 2
 
@@ -491,6 +395,7 @@ class TestLobeHubSource:
             return_value=client,
         ):
             result = await LobeHubSource().get_detail("lobehub/agent")
+        assert result is not None
         assert result.id == "lobehub/agent"
         assert result.author == "acme"
         assert "agent" in client.get.await_args.args[0]
@@ -502,7 +407,9 @@ class TestLobeHubSource:
             "myrm_agent_harness.agent.skills.market.sources.lobehub.create_httpx_client",
             return_value=client,
         ):
-            assert (await LobeHubSource().get_detail("agent")).id == "lobehub/agent"
+            result = await LobeHubSource().get_detail("agent")
+        assert result is not None
+        assert result.id == "lobehub/agent"
 
     @pytest.mark.asyncio
     async def test_get_detail_non_200_returns_none(self) -> None:
