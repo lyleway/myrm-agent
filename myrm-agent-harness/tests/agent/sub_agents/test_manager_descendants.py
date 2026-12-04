@@ -11,11 +11,12 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from myrm_agent_harness.agent.base_agent import BaseAgent
+from myrm_agent_harness.agent.streaming.types import AgentEventType
 from myrm_agent_harness.agent.sub_agents.types import (
     CancellationStrategy,
     SubagentConfig,
@@ -83,6 +84,30 @@ async def test_a_child_that_ended_keeps_the_manager_busy_while_its_detached_chil
     with (
         scripted_children(lead, seconds=60) as grandchildren,
         patch.object(parent._subagent_manager._executor, "run_with_retry", _detaches_then_ends(lead, "grandchild")),
+    ):
+        await _spawn(parent, "lead")
+        await wait_until(lambda: grandchildren.running == 1 and "lead" not in parent._subagent_manager.children)
+
+        assert parent.has_running_children()
+
+
+async def test_the_agent_the_executor_built_for_a_child_is_the_one_kept_while_its_detached_child_runs(
+    parent: DelegatingParent, lead: DelegatingParent
+) -> None:
+    """Through the real executor and the real finish of a run: nothing here registers the child's agent by hand."""
+    agent = MagicMock()
+    agent.last_run_stats.token_usage.total_tokens = 0
+    agent.has_running_children = lead.has_running_children
+    agent.cancel_all_children = lead.cancel_all_children
+
+    async def run(*_: object, **__: object) -> AsyncIterator[dict[str, object]]:
+        await _spawn(lead, "grandchild")
+        yield {"type": AgentEventType.MESSAGE.value, "data": "done"}
+
+    agent.run = run
+    with (
+        scripted_children(lead, seconds=60) as grandchildren,
+        patch("myrm_agent_harness.agent.sub_agents.executor_attempt_mixin.build_child_agent", return_value=agent),
     ):
         await _spawn(parent, "lead")
         await wait_until(lambda: grandchildren.running == 1 and "lead" not in parent._subagent_manager.children)
