@@ -9,7 +9,8 @@
 Detects the leading [use skill] tag (grammar: skill_reference.parse_use_tag) and pre-injects bundled SOP
 content before run(). A skill the user named whose SOP the message cannot carry (unknown name, unreadable
 SOP, past the size budget) is named with its reason in a NOTE after the header, so the model knows the SOP
-is missing and can load the skill itself or tell the user.
+is missing and can load the skill itself or tell the user. A message in which no named skill delivers an SOP
+is returned as typed, without a NOTE.
 """
 
 from __future__ import annotations

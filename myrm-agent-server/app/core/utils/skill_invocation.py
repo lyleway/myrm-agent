@@ -8,8 +8,9 @@
 
 [POS]
 The harness recognizes an explicit skill invocation only at the very start of the user's text, so every
-host step that puts something ahead of the user's words (delivery banner, reply context) or in place of
-them (spilled-payload reference) has to keep the tag first, or the skill and its hooks silently stay off.
+host step that puts something ahead of the user's words (delivery banner, reply context, the fresh-conversation
+note) or in place of them (spilled-payload reference) has to keep the tag first, or the skill and its hooks
+silently stay off.
 """
 
 from __future__ import annotations

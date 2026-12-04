@@ -3,6 +3,7 @@
 [INPUT]
 app.core.channel_bridge.executor_helpers (POS: 渠道历史持久化/加载)
 backfill (POS: 冷启动 backfill)
+app.core.utils.skill_invocation::decorate_behind_skill_tag (POS: 让开头的 ``[use skill]`` 标签保持在最前)
 
 [OUTPUT]
 resolve_channel_session_context(): session_key、历史、冷启动标记与 reset 预事件。
@@ -255,8 +256,9 @@ async def _detect_cold_start(session_key: str) -> bool:
 def _announce_fresh_conversation(query: str | list[dict[str, object]]) -> str | list[dict[str, object]]:
     """``query`` led by the fresh-conversation note, behind a leading ``[use skill]`` tag.
 
-    The agent honours the tag only at the very start of the user's text (the first text block of a multimodal query), so a
-    note placed in front of it would drop the invocation of a skill-bound command on the first message of a conversation.
+    The agent honours the tag only at the very start of the user's text (the first block of a multimodal query, which holds
+    the user's own words), so a note placed in front of it would drop the invocation of a skill-bound command on the first
+    message of a conversation.
     """
 
     def note_first(text: str) -> str:
