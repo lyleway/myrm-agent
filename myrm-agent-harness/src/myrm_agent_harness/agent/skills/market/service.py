@@ -7,6 +7,7 @@ Implements SkillMarketBackend protocol.
 - backends.skills.market_protocols::SkillInstallResult (POS: skill market backend protocol: the unified interface for searching and installing external skills)
 - .file_install::install_skill_files, resolve_install_error (POS: The one install path for an in-memory file tree, and the mapping of install errors to codes)
 - .file_uninstall::uninstall_skill (POS: The one uninstall path, with cascade removal of a plugin's child skills)
+- .installers.base::InstalledSkillFiles, SourceRevision (POS: The files a source delivered, with where they came from)
 - .preview::SkillPreviewResult, build_preview, prebuilt_preview (POS: The preview of a skill before it is installed: its files, the security scan and what it declares)
 - infra.data_dir::resolve_data_dir (POS: Single entry point for the Myrm state root; harness and server code derive every state path from it)
 

@@ -5,7 +5,7 @@
 
 ## 架构概述
 
-技能市场、镜像注册表与自定义源子域。提供业务层市场服务（GitHub 源分析、ClawHub 镜像懒加载）、ClawHub registry URL 持久化/apply（`CLAWHUB_URL` SSOT）、连通性探测与自定义技能源（`.well-known/skills`）持久化管理。属于 Server 业务层。
+技能市场、推荐货架、镜像注册表与自定义源子域。提供业务层市场服务（GitHub 源分析、ClawHub 镜像懒加载）、推荐货架（随应用发布、固定到完整提交的第三方技能清单）、ClawHub registry URL 持久化/apply（`CLAWHUB_URL` SSOT）、连通性探测与自定义技能源（`.well-known/skills`）持久化管理。属于 Server 业务层。
 
 ## 文件清单
 
