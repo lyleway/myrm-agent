@@ -9,7 +9,7 @@
  * - next-supervisor::superviseNext / footprintProbe (POS: keeps one Next child alive and replaces it when its process tree outgrows the memory limit)
  *
  * [OUTPUT]
- * - Next.js dev server via `node --require next-dev-gate.cjs` + next bin (Turbopack when native SWC present)
+ * - Next.js dev server via `node --require next-dev-gate.cjs --require front-door-peer-hook.cjs` + next bin (Turbopack when native SWC present)
  * - Early exit when lock+HTTP prove an existing healthy dev server
  *
  * [POS]
@@ -344,6 +344,7 @@ if (bindLan) {
 console.log(`🚀 Starting Next.js on port ${APP_DEV_PORT}...`);
 const nextBin = path.join(process.cwd(), 'node_modules', 'next', 'dist', 'bin', 'next');
 const preloadGate = path.join(__dirname, 'next-dev-gate.cjs');
+const peerHook = path.join(__dirname, 'front-door-peer-hook.cjs');
 
 const requestedSampleSec = Number(process.env.MYRM_FRONTEND_FOOTPRINT_SAMPLE_SEC);
 const footprintSampleSec = requestedSampleSec > 0 ? requestedSampleSec : 30;
@@ -351,7 +352,7 @@ const footprintSampleSec = requestedSampleSec > 0 ? requestedSampleSec : 30;
 const FOOTPRINT_BREAKER = { max: 2, windowMs: 60 * 60 * 1000 };
 const supervisor = superviseNext({
   spawnChild: () =>
-    spawn(nodeBin, ['--require', preloadGate, nextBin, ...nextArgs.slice(1)], {
+    spawn(nodeBin, ['--require', preloadGate, '--require', peerHook, nextBin, ...nextArgs.slice(1)], {
       stdio: 'inherit',
       detached: false,
       env: nodeEnv(nodeBin, process.env),

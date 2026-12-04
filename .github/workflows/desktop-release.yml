@@ -49,6 +49,11 @@ jobs:
           cd myrm-agent-frontend
           bun run build:tauri
 
+      # The shell starts the frontend with this file preloaded and refuses to start without it, so an artifact
+      # that lacks it would only fail on a user's machine.
+      - name: Check the front door hook ships in the standalone output
+        run: test -s myrm-agent-frontend/.next/standalone/myrm-agent-frontend/scripts/front-door-peer-hook.cjs
+
       # tauri.conf.json bundles `.next/standalone` (the server) and `.next/static` (client assets).
       # The server's compiled output lives in `standalone/<app>/.next/`, a hidden folder that
       # upload-artifact silently skips unless told otherwise; a server without it cannot start.
