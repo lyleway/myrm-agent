@@ -1,6 +1,8 @@
 """[INPUT]
 - app.api.remote_access.router::e2ee_handshake (POS: the real route a phone opens its session with)
+- app.remote_access.e2ee (POS: the daemon side of the remote-access E2EE protocol: its keypair and base64url codec)
 - app.remote_access.relay.policy (POS: what the relay connector admits and the headers it forwards)
+- app.remote_access.relay.protocol::OpenRequest (POS: the request a relay opens one exchange with: method, target, headers, peer)
 - tests.support.e2ee_browser::E2EEBrowser (POS: the browser end of one E2EE session)
 
 [OUTPUT]
