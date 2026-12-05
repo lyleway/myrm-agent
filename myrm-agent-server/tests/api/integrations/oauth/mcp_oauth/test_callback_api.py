@@ -14,6 +14,7 @@ import json
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -22,6 +23,9 @@ from fastapi.testclient import TestClient
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
 from app.api.integrations.oauth.mcp import _pending_auth, check_mcp_oauth_state_status, handle_mcp_oauth_callback
+
+if TYPE_CHECKING:
+    from httpx2 import Response  # the response type starlette's TestClient returns
 
 API_PREFIX = "/api/v1/integrations/mcp/oauth"
 
@@ -52,7 +56,9 @@ def _token_endpoint(post: Callable[..., Awaitable[MagicMock]]) -> Iterator[Async
 
 
 async def _status_of(state: str) -> str:
-    return json.loads(bytes((await check_mcp_oauth_state_status(state)).body))["data"]["status"]
+    status = json.loads(bytes((await check_mcp_oauth_state_status(state)).body))["data"]["status"]
+    assert isinstance(status, str)
+    return status
 
 
 class TestCallbackEndpoint:
@@ -74,7 +80,7 @@ class TestCallbackEndpoint:
 
     def _complete_authorization(
         self, client: TestClient, store: AsyncMock, pool: MCPConnectionManager | MagicMock | None = None
-    ) -> httpx.Response:
+    ) -> Response:
         """Run a successful code exchange whose token is saved to *store*, with *pool* as the process-wide pool."""
         state = self._setup_pending()
 

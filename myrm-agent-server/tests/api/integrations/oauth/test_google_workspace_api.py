@@ -72,7 +72,9 @@ def _token_endpoint(post: Callable[..., Awaitable[MagicMock]], *, skill: AsyncMo
 
 
 async def _status_of(state: str) -> str:
-    return json.loads(bytes((await check_google_workspace_oauth_state_status(state)).body))["data"]["status"]
+    status = json.loads(bytes((await check_google_workspace_oauth_state_status(state)).body))["data"]["status"]
+    assert isinstance(status, str)
+    return status
 
 
 @pytest.fixture
