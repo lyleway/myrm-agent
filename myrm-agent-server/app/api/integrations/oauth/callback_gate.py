@@ -31,8 +31,9 @@ Pending = dict[str, str]
 # Set on the pending record when its attempt is admitted to the code exchange; a repeated redirect then finds it taken.
 EXCHANGING = "exchanging"
 
-# A repeated redirect waits at most this long for the running exchange to settle (the token request itself is capped at
-# 15 s), looking at the tables every poll interval.
+# A repeated redirect waits at most this long for the running exchange to settle, looking at the tables every poll
+# interval. Each phase of the token request (connect, send, read) is capped at 15 s, so an exchange stuck in one phase
+# ends inside the limit; one that crawls through several can outlast it, and its repeat then sees the expired page.
 _WAIT_LIMIT_SECONDS = 30.0
 _WAIT_POLL_SECONDS = 0.05
 
