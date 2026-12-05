@@ -10,6 +10,7 @@ Real business flow, no API shortcut for the turn:
         either way the program is gone from the process table and the job no longer reports it
     running:    the command is the program, and it runs on
         sidebar: the user deletes one of two chats that each run one -> only the deleted chat's program ends
+        sidebar, mid-answer: the user deletes the chat they have open while the model still writes -> its program ends
         stop: the user presses Stop while the model still writes its answer -> the program keeps running
 
 Formal run (one node per launch)::
@@ -27,7 +28,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.support.chrome_approval_turn import STOP_LIST_ANSWER, run_one_turn
+from tests.support.chrome_approval_turn import LONG_LIST_ANSWER, STOP_LIST_ANSWER, run_one_turn
 from tests.support.chrome_background_panel import (
     open_background_tasks_panel,
     stop_leftover_from_panel,
@@ -36,7 +37,12 @@ from tests.support.chrome_background_panel import (
     wait_marker_gone,
     wait_until_leftover_gone,
 )
-from tests.support.chrome_chat_page_observe import last_completion_status, wait_until_not_streaming, wait_until_the_turn_ends
+from tests.support.chrome_chat_page_observe import (
+    last_completion_status,
+    turn_state,
+    wait_until_not_streaming,
+    wait_until_the_turn_ends,
+)
 from tests.support.chrome_chat_page_stop import press_stop
 from tests.support.chrome_chat_trash import SeededChat, soft_delete_from_sidebar, trashed_ids
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, http_json
@@ -113,11 +119,8 @@ def _wait_until_not_running(api_base: str, chat_id: str, task_id: str, *, timeou
 def _cancel_tasks(api_base: str, task_ids: list[str]) -> None:
     """Whatever a failed run left behind; a job that is already finished and clean answers 400."""
     for task_id in task_ids:
-        http_json(
-            "POST",
-            f"{api_base}/api/v1/background-tasks/{task_id}/cancel",
-            expected_statuses=frozenset({200, 201, 400}),
-        )
+        url = f"{api_base}/api/v1/background-tasks/{task_id}/cancel"
+        http_json("POST", url, expected_statuses=frozenset({200, 201, 400}))
 
 
 def _sidebar_entry(chat_id: str) -> SeededChat:
@@ -126,10 +129,9 @@ def _sidebar_entry(chat_id: str) -> SeededChat:
 
 def _problem_lines_naming(api_base: str, log_offset: int, *needles: str) -> list[str]:
     """The backend's warnings and errors since ``log_offset`` that name one of the needles: what ending the jobs broke."""
-    lines = backend_log_since(api_base, log_offset, limit=_LOG_LINES_READ).splitlines()
-    return [
-        line for line in lines if any(level in line for level in _PROBLEM_LEVELS) and any(needle in line for needle in needles)
-    ]
+    log = backend_log_since(api_base, log_offset, limit=_LOG_LINES_READ)
+    problems = (line for line in log.splitlines() if any(level in line for level in _PROBLEM_LEVELS))
+    return [line for line in problems if any(needle in line for needle in needles)]
 
 
 @pytest.mark.chrome_e2e(
@@ -289,6 +291,47 @@ def test_deleting_a_chat_from_the_sidebar_ends_its_running_job_and_not_the_job_o
             "bgrunkeep",
             request_for(bystander_marker),
             delete_the_first_chat,
+            asks_approval=False,
+        )
+    finally:
+        _cancel_tasks(api_base, started)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="NAMESPACE_WRITE",
+    workload="LIVE",
+    private_reason="live_shpoib",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_deleting_the_open_chat_while_the_agent_is_still_writing_ends_its_running_job(
+    tmp_path: Path, e2e_resource_ledger: E2EResourceLedger
+) -> None:
+    api_base = get_e2e_api_url()
+    marker = f"rundelmid-{uuid.uuid4().hex[:8]}"
+    started: list[str] = []
+
+    def delete_while_the_answer_is_written(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
+        task_id = _wait_for_task(api_base, probe.chat_id, status="running")
+        started.append(task_id)
+        assert processes_with_marker(marker), "the job is listed as running, the process table has no such program"
+        assert turn_state(probe).get("running") is True, "the run had finished before the chat was deleted"
+
+        soft_delete_from_sidebar(client, page, chat_url, _sidebar_entry(probe.chat_id))
+
+        assert probe.chat_id in trashed_ids(api_base), "the sidebar's Delete did not move the chat to the trash"
+        wait_marker_gone(marker)
+        _wait_until_not_running(api_base, probe.chat_id, task_id)
+
+    try:
+        run_one_turn(
+            tmp_path,
+            e2e_resource_ledger,
+            "bgrundelmid",
+            _request(run_for_a_while_command(marker, lifetime_seconds=_OUTLIVES_THE_TEST_SECONDS), then=LONG_LIST_ANSWER),
+            delete_while_the_answer_is_written,
             asks_approval=False,
         )
     finally:
