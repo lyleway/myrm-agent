@@ -124,6 +124,25 @@ class TestCallbackEndpoint:
         assert saved_token.server_origin == "https://mcp.example.com", "the token is bound to the server the flow started for"
         assert not _pending_auth, "the attempt, with its code verifier, is released once its code is exchanged"
 
+    @pytest.mark.parametrize(
+        ("secret", "expected"), [("s3cret", "s3cret"), ("", None)], ids=["confidential-client", "public-client"]
+    )
+    def test_callback_presents_the_client_secret_only_for_a_confidential_client(
+        self, client: TestClient, secret: str, expected: str | None
+    ) -> None:
+        """A client registered without a secret presents none to the token endpoint and stores none."""
+        state = self._setup_pending()
+        _pending_auth[state]["client_secret"] = secret
+        post = AsyncMock(return_value=_token_response({"access_token": "access-xyz"}))
+
+        with _token_endpoint(post) as store:
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "auth-code-abc", "state": state})
+
+        assert resp.status_code == 200
+        assert post.await_args is not None
+        assert post.await_args.kwargs["data"].get("client_secret") == expected
+        assert store.save_token_with_config.await_args.args[2].client_secret == expected
+
     def test_callback_makes_the_pool_reconnect_the_server_after_the_token_is_saved(self, client: TestClient) -> None:
         order: list[str] = []
         mock_store = AsyncMock()

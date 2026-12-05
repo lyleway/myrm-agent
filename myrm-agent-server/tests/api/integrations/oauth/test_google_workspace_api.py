@@ -6,8 +6,7 @@ import asyncio
 import html
 import json
 import time
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
@@ -24,51 +23,15 @@ from app.api.integrations.oauth.google_workspace import (
     handle_google_workspace_oauth_callback,
 )
 from app.services.agent.oauth_refresher import GOOGLE_WORKSPACE_ISSUER
+from tests.api.integrations.oauth.google_workspace_testkit import (
+    API_PREFIX,
+    google_token_endpoint,
+    google_token_response,
+    register_attempt,
+)
 from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(preset="integrations")
-API_PREFIX = "/api/v1/integrations/google-workspace/oauth"
-
-
-def _register_attempt(state: str = "s") -> str:
-    _pending_auth[state] = {"code_verifier": "v" * 43, "redirect_uri": "http://localhost/cb", "created_at": str(time.time())}
-    return state
-
-
-def _token_response(body: dict[str, object] | None = None, *, status: int = 200) -> MagicMock:
-    """An answer of the token endpoint; ``None`` makes its body unreadable as JSON."""
-    response = MagicMock(status_code=status, text="invalid_grant")
-    if body is None:
-        response.json.side_effect = ValueError("not JSON")
-    else:
-        response.json.return_value = body
-    return response
-
-
-@contextmanager
-def _token_endpoint(post: Callable[..., Awaitable[MagicMock]], *, skill: AsyncMock | None = None) -> Iterator[AsyncMock]:
-    """Run the code exchange against *post* as the token endpoint, with a fake userinfo lookup and credential store.
-
-    *skill* stands in for enabling the Google Workspace skill (by default it enables it). Yields the credential
-    upsert the exchange saves to.
-    """
-    userinfo = MagicMock(status_code=200)
-    userinfo.json.return_value = {"email": "user@example.com"}
-    client = AsyncMock()
-    client.post = AsyncMock(side_effect=post)
-    client.get = AsyncMock(return_value=userinfo)
-    client.__aenter__ = AsyncMock(return_value=client)
-    client.__aexit__ = AsyncMock(return_value=None)
-    upsert = AsyncMock()
-    with (
-        patch("app.api.integrations.oauth.google_workspace.httpx.AsyncClient", return_value=client),
-        patch("app.api.integrations.oauth.google_workspace.upsert_oauth_credential", upsert),
-        patch(
-            "app.api.integrations.oauth.google_workspace._maybe_enable_google_workspace_skill",
-            skill if skill is not None else AsyncMock(return_value=(True, False)),
-        ),
-    ):
-        yield upsert
 
 
 async def _status_of(state: str) -> str:
@@ -187,12 +150,12 @@ class TestGoogleWorkspaceOAuthCallback:
         pending = _pending_auth[state]
         code_verifier = pending["code_verifier"]
 
-        token_response = _token_response(
+        token_response = google_token_response(
             {"access_token": "access-123", "refresh_token": "refresh-456", "expires_in": 3600, "scope": "calendar.readonly"}
         )
         enable_mock = AsyncMock(return_value=(True, False))
 
-        with _token_endpoint(AsyncMock(return_value=token_response), skill=enable_mock) as upsert_mock:
+        with google_token_endpoint(AsyncMock(return_value=token_response), skill=enable_mock) as upsert_mock:
             resp = client.get(
                 f"{API_PREFIX}/callback",
                 params={"code": "auth-code", "state": state},
@@ -223,9 +186,9 @@ class TestGoogleWorkspaceOAuthCallback:
     def test_callback_skips_enable_when_user_disabled_skill(self, client: TestClient, google_oauth_configured: None) -> None:
         start = client.post(f"{API_PREFIX}/start").json()["data"]
         state = start["state"]
-        token_response = _token_response({"access_token": "access-123", "refresh_token": "refresh-456", "expires_in": 3600})
+        token_response = google_token_response({"access_token": "access-123", "refresh_token": "refresh-456", "expires_in": 3600})
 
-        with _token_endpoint(AsyncMock(return_value=token_response), skill=AsyncMock(return_value=(False, True))):
+        with google_token_endpoint(AsyncMock(return_value=token_response), skill=AsyncMock(return_value=(False, True))):
             resp = client.get(
                 f"{API_PREFIX}/callback",
                 params={"code": "auth-code", "state": state},
@@ -237,10 +200,12 @@ class TestGoogleWorkspaceOAuthCallback:
 
     def test_callback_succeeds_when_enabling_the_skill_fails(self, client: TestClient, google_oauth_configured: None) -> None:
         """The credentials are already saved by then, so the connection counts as made."""
-        state = _register_attempt()
+        state = register_attempt()
         skill = AsyncMock(side_effect=RuntimeError("skill store unavailable"))
 
-        with _token_endpoint(AsyncMock(return_value=_token_response({"access_token": "access-123"})), skill=skill) as upsert:
+        with google_token_endpoint(
+            AsyncMock(return_value=google_token_response({"access_token": "access-123"})), skill=skill
+        ) as upsert:
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 200
@@ -249,15 +214,34 @@ class TestGoogleWorkspaceOAuthCallback:
         status = client.get(f"{API_PREFIX}/status/{state}").json()["data"]
         assert (status["status"], status["skill_auto_enabled"]) == ("success", False)
 
+    def test_callback_succeeds_when_enabling_the_wiki_gmail_sync_fails(
+        self, client: TestClient, google_oauth_configured: None
+    ) -> None:
+        """The sync is switched on after the credentials are saved, and left alone where the user already saved a source config."""
+        state = register_attempt()
+        wiki = AsyncMock(side_effect=RuntimeError("wiki config unavailable"))
+
+        with (
+            google_token_endpoint(AsyncMock(return_value=google_token_response({"access_token": "access-123"}))) as upsert,
+            patch("app.services.wiki.source_sync.defaults.maybe_enable_wiki_gmail_on_google_connect", wiki),
+        ):
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == 200
+        assert "Authorization complete" in resp.text
+        upsert.assert_awaited_once()
+        wiki.assert_awaited_once_with(respect_existing_config=True)
+        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "success"
+
     async def test_status_reads_an_exchange_in_flight_as_pending(self, google_oauth_configured: None) -> None:
-        state = _register_attempt()
+        state = register_attempt()
         seen: list[str] = []
 
         async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
             seen.append(await _status_of(state))
-            return _token_response({"access_token": "access-123"})
+            return google_token_response({"access_token": "access-123"})
 
-        with _token_endpoint(token_endpoint):
+        with google_token_endpoint(token_endpoint):
             page = await handle_google_workspace_oauth_callback(code="c", state=state, db=AsyncMock())
 
         assert page.status_code == 200
@@ -265,15 +249,15 @@ class TestGoogleWorkspaceOAuthCallback:
         assert await _status_of(state) == "success"
 
     async def test_a_cancelled_callback_releases_its_attempt(self, google_oauth_configured: None) -> None:
-        state = _register_attempt()
+        state = register_attempt()
         at_endpoint = asyncio.Event()
 
         async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
             at_endpoint.set()
             await asyncio.sleep(3600)
-            return _token_response({})
+            return google_token_response({})
 
-        with _token_endpoint(token_endpoint):
+        with google_token_endpoint(token_endpoint):
             callback = asyncio.create_task(handle_google_workspace_oauth_callback(code="c", state=state, db=AsyncMock()))
             await at_endpoint.wait()
             callback.cancel()
@@ -283,10 +267,10 @@ class TestGoogleWorkspaceOAuthCallback:
         assert state not in _pending_auth
 
     def test_a_replay_shows_success_and_exchanges_nothing(self, client: TestClient, google_oauth_configured: None) -> None:
-        state = _register_attempt()
-        post = AsyncMock(return_value=_token_response({"access_token": "access-123"}))
+        state = register_attempt()
+        post = AsyncMock(return_value=google_token_response({"access_token": "access-123"}))
 
-        with _token_endpoint(post) as upsert:
+        with google_token_endpoint(post) as upsert:
             pages = [client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state}) for _ in range(2)]
 
         assert [page.status_code for page in pages] == [200, 200]
@@ -295,14 +279,14 @@ class TestGoogleWorkspaceOAuthCallback:
         upsert.assert_awaited_once()
 
     async def test_concurrent_callbacks_of_one_attempt_exchange_the_code_once(self, google_oauth_configured: None) -> None:
-        state = _register_attempt()
+        state = register_attempt()
 
         async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
             await asyncio.sleep(0)  # the redirects already started reach the gate while this exchange is still running
-            return _token_response({"access_token": "access-123"})
+            return google_token_response({"access_token": "access-123"})
 
         post = AsyncMock(side_effect=token_endpoint)
-        with _token_endpoint(post) as upsert:
+        with google_token_endpoint(post) as upsert:
             pages = await asyncio.gather(
                 *(handle_google_workspace_oauth_callback(code="c", state=state, db=AsyncMock()) for _ in range(20))
             )
@@ -331,7 +315,7 @@ class TestGoogleWorkspaceOAuthStatus:
     def test_callback_provider_error_shows_its_words_escaped(self, client: TestClient, google_oauth_configured: None) -> None:
         """RFC 6749 4.1.2.1: a refusal carries error and state but no code, and it ends the attempt."""
         payload = '<img src=x onerror="alert(1)">'
-        state = _register_attempt()
+        state = register_attempt()
         resp = client.get(
             f"{API_PREFIX}/callback",
             params={"state": state, "error": "access_denied", "error_description": payload},
@@ -365,9 +349,9 @@ class TestGoogleWorkspaceOAuthStatus:
     def test_callback_unfinished_exchange_shows_one_plain_page(
         self, client: TestClient, google_oauth_configured: None, token_status: int, token_body: dict[str, object] | None
     ) -> None:
-        state = _register_attempt()
+        state = register_attempt()
 
-        with _token_endpoint(AsyncMock(return_value=_token_response(token_body, status=token_status))) as upsert:
+        with google_token_endpoint(AsyncMock(return_value=google_token_response(token_body, status=token_status))) as upsert:
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 400
@@ -378,22 +362,13 @@ class TestGoogleWorkspaceOAuthStatus:
         assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
 
     def test_callback_network_error_text_stays_off_the_page(self, client: TestClient, google_oauth_configured: None) -> None:
-        state = _register_attempt()
+        state = register_attempt()
         payload = "<script>alert(1)</script>"
 
-        with _token_endpoint(AsyncMock(side_effect=httpx.ConnectError(payload))):
+        with google_token_endpoint(AsyncMock(side_effect=httpx.ConnectError(payload))):
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 500
         assert "Couldn't reach the service" in resp.text
         assert payload not in resp.text
         assert html.escape(payload) not in resp.text
-
-    def test_connection_status_not_connected(self, client: TestClient) -> None:
-        with patch(
-            "app.api.integrations.oauth.google_workspace.load_oauth_credentials_row",
-            new=AsyncMock(return_value=None),
-        ):
-            resp = client.get(f"{API_PREFIX}/status")
-        assert resp.status_code == 200
-        assert resp.json()["data"]["connected"] is False
