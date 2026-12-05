@@ -43,9 +43,9 @@ class LoopbackOAuthProvider:
     """``GET /authorize``, ``POST /token`` and ``GET /userinfo`` of an authorization-code provider with PKCE (S256), on loopback.
 
     ``/authorize`` answers a well-formed request by redirecting to its ``redirect_uri`` with ``state`` and either a
-    fresh ``code`` (``decision="grant"``) or ``error=access_denied`` with ``explanation`` (``decision="deny"``); a
-    request without ``response_type=code``, the S256 method or the parameters of ``_REQUIRED_AUTHORIZATION_PARAMS``
-    answers 400.
+    fresh ``code`` (``decision="grant"``) or ``error=access_denied`` whose ``error_description`` is ``explanation``
+    (``decision="deny"``); a request without ``response_type=code``, the S256 method or the parameters of
+    ``_REQUIRED_AUTHORIZATION_PARAMS`` answers 400.
 
     ``/token`` answers ``ACCESS_TOKEN`` and ``REFRESH_TOKEN``, and the ``scope`` the authorization asked for, to a code
     it issued and has not redeemed, presented with the verifier of its challenge and the ``client_id`` and

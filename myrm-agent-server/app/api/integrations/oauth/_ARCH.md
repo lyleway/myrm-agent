@@ -26,7 +26,7 @@ OAuth 连接的 HTTP 层：个人凭证的加密存取、MCP 与 Google Workspac
 | `xai.py` | 模块 | xAI OAuth device-code 登录（仅 `/start`、`/poll`）；SuperGrok 订阅授权；`/poll` 把 RFC 8628 的 `slow_down` / `expired_token` / `access_denied` 映射为客户端据以行动的 `pending` / `expired` / `denied`；待完成的流程只存在于本进程内存，进程不持有该流程时 `/poll` 返回 404；复用 oauth_store 持久化 | ✅ |
 | `provider.py` | 模块 | Provider OAuth 状态与断开（仅 xAI SuperGrok）：`/status/{provider}`、`/disconnect/{provider}` 供模型页、凭证页与启动期登录标记校准共用（设备码登录在 `xai.py`）；`/test/seed-oauth`、`/test/cleanup-oauth` 仅本地模式供 Chrome E2E；OAuth token 经 `config_loader` 注入 model_resolver 链路 | ✅ |
 | `callback_gate.py` | 模块 | MCP 与 Google Workspace 回调的入口闸门：`admit_callback` 按固定顺序读一次回跳，返回该回的结果页或可以换令牌的待授权记录。`state` 已完成回成功页、未知回失效页；换令牌进行中的重复回跳最长等 30 秒，按结局回成功页或失效页；过期删记录回失效页；授权方回传错误删记录回拒绝页；缺 `code` 删记录回失败页；其余在记录里标「兑换中」并返回记录（读记录与写标记之间没有 await，并发回跳只放行一个）。放行后记录留在待授权表直到兑换结束，所以 `GET /status/{state}` 在兑换期间保持 `pending` | ✅ |
-| `result_page.py` | 页面 | OAuth 回调结果页的唯一出口：`OAuthOutcome`（成功 / 被拒 / 失效 / 失败 / 连不上）对应一页中英双语内容，提供方回传的错误描述截到 300 字符并转义后才显示，错误码、网络异常与内部错误只进日志；浅 / 深色对比度由 `tests/api/integrations/oauth/test_result_page.py` 钉住 | ✅ |
+| `result_page.py` | 页面 | OAuth 回调结果页的唯一出口：`OAuthOutcome`（成功 / 被拒 / 失效 / 失败 / 连不上）对应一页中英双语内容与状态码（成功 200，被拒、失效、失败 400，连不上 500）；只有成功页带 3 秒后 `window.close()` 的脚本，应用为授权开出的窗口随之关闭，浏览器不允许脚本关闭的标签页忽略它并保留文字说明；提供方回传的错误描述截到 300 字符并转义后才显示，错误码、网络异常与内部错误只进日志；浅 / 深色对比度由 `tests/api/integrations/oauth/test_result_page.py` 钉住 | ✅ |
 
 ## 模块依赖
 

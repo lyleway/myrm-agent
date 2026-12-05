@@ -103,7 +103,8 @@ span{display:block}
 @media(prefers-color-scheme:dark){.detail{border-top-color:#3a3a5c}}
 """
 
-# Closes the tab the app opened for the redirect; a tab the user opened themselves ignores it and keeps the instruction.
+# Closes the window the app opened for the redirect. A browser lets a script close only a window a script opened or one with a
+# single history entry; any other tab ignores this and keeps the instruction.
 _CLOSE_SCRIPT = "<script>setTimeout(function(){window.close()},3000)</script>"
 
 # The provider's words arrive in the query string, so their length is whatever the sender chose; the page shows at most this many.
