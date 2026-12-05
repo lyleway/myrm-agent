@@ -56,7 +56,15 @@ from tests.support.chrome_mcp_settings_e2e import (
     seed_empty_mcp_configs,
     wait_for_server_present,
 )
-from tests.support.oauth_chrome_support import MCP_OAUTH, RESULT_PAGE_JS, data_of, mcp_connected, scripts_of, status_of
+from tests.support.oauth_chrome_support import (
+    MCP_OAUTH,
+    RESULT_PAGE_JS,
+    assert_policy_held,
+    data_of,
+    mcp_connected,
+    scripts_of,
+    status_of,
+)
 from tests.support.oauth_provider_standin import LoopbackOAuthProvider, unanswered_endpoint
 
 _SERVER = "e2e-oauth-ui"
@@ -177,6 +185,7 @@ def _result_shown_by(window: str) -> dict[str, object]:
     while time.monotonic() < deadline:
         shown = evaluate_in_target(window, RESULT_PAGE_JS)
         if isinstance(shown, dict) and shown.get("ready") is True:
+            assert_policy_held(shown)
             return shown
         time.sleep(0.5)
     pytest.fail(f"the window never rendered a result page: {shown}")

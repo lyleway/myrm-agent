@@ -33,6 +33,7 @@ from tests.support.oauth_chrome_support import (
     GOOGLE_OAUTH,
     MCP_OAUTH,
     RESULT_PAGE_JS,
+    assert_policy_held,
     data_of,
     mcp_connected,
     scripts_of,
@@ -90,6 +91,7 @@ def _read_after_navigating(client: ChromeMcpClient, page: McpPage, url: str) -> 
     while time.monotonic() < deadline:
         state = client.evaluate(page, RESULT_PAGE_JS, timeout_sec=15.0)
         if isinstance(state, dict) and state.get("ready") is True:
+            assert_policy_held(state)
             return state
         time.sleep(1.0)
     pytest.fail(f"the callback never rendered a result page: {state}")

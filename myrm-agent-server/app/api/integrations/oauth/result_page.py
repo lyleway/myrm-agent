@@ -6,16 +6,21 @@
 
 [OUTPUT]
 - OAuthOutcome: the five ways a callback can end
-- oauth_result_response: one self-contained HTML page for an outcome, in English and Chinese, light and dark
+- oauth_result_response: one self-contained HTML page for an outcome, in English and Chinese, light and dark, sent with
+  headers that keep it out of every cache and let nothing run in it but its own closing script
 
 [POS]
 The one place the MCP and Google Workspace OAuth callbacks write their HTML. Text that came from the request is cut to
 300 characters and escaped here, so a callback cannot forget to. The copy tells the user what to do next and names no
-mechanism: status codes, token fields and exception text stay in the log.
+mechanism: status codes, token fields and exception text stay in the log. The page is served from the application's own
+origin and its address carries the authorization code and state, so it is never stored, and its policy names no source:
+markup that got past the escaping would still run no script there.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 from dataclasses import dataclass
 from enum import Enum
@@ -105,7 +110,19 @@ span{display:block}
 
 # Closes the window the app opened for the redirect. A browser lets a script close only a window a script opened or one with a
 # single history entry; any other tab ignores this and keeps the instruction.
-_CLOSE_SCRIPT = "<script>setTimeout(function(){window.close()},3000)</script>"
+_CLOSE_SCRIPT_SOURCE = "setTimeout(function(){window.close()},3000)"
+_CLOSE_SCRIPT = f"<script>{_CLOSE_SCRIPT_SOURCE}</script>"
+
+# The stylesheet is inline and the closing script is allowed by its hash, so the policy lists no source a page may load from.
+_SCRIPT_HASH = base64.b64encode(hashlib.sha256(_CLOSE_SCRIPT_SOURCE.encode()).digest()).decode()
+_RESPONSE_HEADERS: dict[str, str] = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": (
+        f"default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-{_SCRIPT_HASH}'; "
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+}
 
 # The provider's words arrive in the query string, so their length is whatever the sender chose; the page shows at most this many.
 _DETAIL_LIMIT = 300
@@ -146,4 +163,4 @@ def oauth_result_response(outcome: OAuthOutcome, *, detail: str | None = None) -
 </body>
 </html>
 """
-    return HTMLResponse(content=document, status_code=page.status_code)
+    return HTMLResponse(content=document, status_code=page.status_code, headers=_RESPONSE_HEADERS)
