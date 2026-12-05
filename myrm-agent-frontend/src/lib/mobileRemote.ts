@@ -1,3 +1,32 @@
+/**
+ * [INPUT]
+ * - @/lib/utils/apiConfig::getBackendUrl (POS: the one exit for the backend base address)
+ * - @/lib/e2ee/sealedFetch::sealedFetch (POS: `fetch` that seals the request and opens the response inside a secure session)
+ * - @/lib/e2ee/sessionManager::ensureE2EESession, getE2EESession, readServerPublicKey, renewE2EESession (POS: the page's secure-session lifecycle: remembers the desktop key, opens the session once, handshakes again after a desktop restart)
+ * - @/lib/e2ee/session::E2EESession (POS: one in-memory secure session with the desktop)
+ * - @/lib/e2ee/protocol::E2EE_SESSION_UNKNOWN_CODE (POS: wire constants of the remote-access E2EE protocol)
+ * - @/lib/e2ee/errors::E2EEHandshakeError (POS: error types of the E2EE layer)
+ * - @/lib/e2ee/base64::decodeUrlBase64 (POS: unpadded URL-safe base64)
+ * - @/lib/urlFragment::readFragmentParam, removeFragmentParam (POS: reads and removes one parameter of the link fragment, which no server, tunnel or relay sees)
+ * - @/lib/utils/urlUtils::isLoopbackHost (POS: URL and host checks)
+ *
+ * [OUTPUT]
+ * - getMobilePairToken / storeMobilePairToken / refreshMobilePairToken / scheduleMobilePairRefresh: the page's pair token (link fragment, then tab storage, memory when the browser refuses storage) and its renewal before it expires
+ * - ensureMobileE2EE: the page's secure session, opened on first use; `null` when the link carried no desktop key
+ * - remoteFetch / remoteFetchNow: `fetch` for a page that may be a paired phone; sealed, with the pair token inside the seal, when the page has a desktop key; plain and without any token when it has none (`remoteFetchNow` serves a closing page and only uses a session that is already open)
+ * - mobileApiRequest / mobileRemotePost: JSON requests to the desktop through `remoteFetch`
+ * - mintVoiceTicket: trades the pair token, inside the seal, for a one-minute ticket that opens the voice socket
+ * - buildMobileHubUrl: the absolute link a phone opens, or `null` when no address a phone could reach exists
+ * - isMobileRemotePath / isMobileRemoteSurface: whether a path, or this page, is the paired-phone remote surface (`/mobile`)
+ *
+ * [POS]
+ * Transport and token keeper of the paired-phone remote surface. A page opened from a pairing link keeps the pair token
+ * that the link's fragment carried and sends its requests through `remoteFetch`: sealed end to end, the pair token
+ * inside the seal, when the link also carried the desktop key; otherwise plain and without any token, which a desktop
+ * reached through a tunnel refuses. A WebSocket address cannot carry the seal, so a voice socket gets a one-minute
+ * ticket that was traded for inside it.
+ */
+
 import { getBackendUrl } from '@/lib/utils/apiConfig';
 import { decodeUrlBase64 } from '@/lib/e2ee/base64';
 import { E2EEHandshakeError } from '@/lib/e2ee/errors';

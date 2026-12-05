@@ -1,5 +1,25 @@
 'use client';
 
+/**
+ * [INPUT]
+ * - @/lib/api::apiRequest, ApiError (POS: the frontend's unified request entry; the batch upload goes through it)
+ * - @/lib/backend-health::ensureLocalBackendReady, isLocalBackendReadyCached (POS: local backend readiness gate)
+ * - @/lib/utils/toast::toast (POS: toast wrapper)
+ * - ./sttSocketUrl::prepareSttSocketUrl (POS: builds the streaming STT socket address, with a one-minute voice ticket for a paired phone)
+ * - DOM CustomEvent "voice-ptt-start" / "voice-ptt-stop" (global push-to-talk shortcut, bridged by useVoicePttListener)
+ * - Browser MediaRecorder, Web Speech API and WebSocket
+ *
+ * [OUTPUT]
+ * - useSpeechInput: speech-to-text input state and controls (`state`, `elapsed`, `audioLevel`, `interimText`, `toggle`, `startRecording`, `stopRecording`, `onPointerDown`, `onPointerUp`, `isSupported`, `mode`)
+ * - SpeechState / SpeechMode / SttBackend: state, trigger-mode and backend vocabulary of the hook
+ *
+ * [POS]
+ * Speech-to-text input over three backends: audio streamed over a WebSocket to the backend's STT proxy (when keyterms
+ * are given or the backend is not known yet), the finished recording uploaded to the batch endpoint, or the browser's
+ * own speech recognition. While the local backend is not ready a start is refused with a notice instead of recording
+ * blind (browser recognition excepted), and silence ends a recording against a threshold calibrated to the room's noise.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { apiRequest, ApiError } from '@/lib/api';
