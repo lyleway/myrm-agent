@@ -1294,7 +1294,7 @@ pytest 测试套件根目录。单元/集成/API/E2E 测试按域分子目录；
 | `api/runs/test_router.py` | 模块 | Unified Runs Hub 聚合 API 单测（源合并、degraded、分页、timed_out） |
 | `api/runs/test_stop_reason.py` | 模块 | 运行的停止原因：元数据里存的原因，以及状态与错误文字给出的 `timed_out`、`user_cancelled`、`error`；引用限额句子的错误文字也只得到 `error`，真实限额只来自事件落库的原因 |
 | `api/runs/test_router_failed_filter.py` | 模块 | Unified Runs Hub 的失败筛选：cron 源由真实的 `InMemoryCronStore` 作答（`status=error` 出错误与熔断，`circuit_break` 精确筛选只出熔断，`skipped` 只出跳过，cron 不存的状态不查 store）；kanban 源 `error` 出错误与超时、不含取消；shell 源按状态筛选；停止原因的存储形态解析为响应模型 |
-| `remote_access/` | 模块 | 远程访问 trust_zone / pairing / E2EE（Noise NK 握手、传输帧与重放窗口、会话表、请求体与响应的加解密）/ mobile_gate / host_allowlist / tailscale_guard / 配对令牌能换到什么（签发、续期与语音票据端点；令牌只认 E2EE 密封头，明文头与 query 里的一律不认；语音票据的换取资格、WebSocket 握手与过期）单测（35 文件） |
+| `remote_access/` | 模块 | 远程访问 trust_zone / pairing / E2EE（Noise NK 握手、传输帧与重放窗口、会话表、请求体与响应的加解密）/ mobile_gate / host_allowlist / tailscale_guard / 配对令牌能换到什么（签发、续期与语音票据端点；令牌只认 E2EE 密封头，明文头与 query 里的一律不认；语音票据的换取资格、WebSocket 握手与过期）/ 路由端点（桌面与手机各自能调哪些：隧道控制、配对令牌的请求规则、手机配对的派生表单、节点事件）单测（36 文件） |
 | `tasks/test_task_worker.py` | 模块 | TaskWorker 行为（真实 store + 脚本化 executor）：失败分类（`MediaInputError` 永久、其下载子类 `MediaFetchError` 与未列名的 `ValueError` 可重试）且不重入队、超时、优先级再 FIFO、并发上限、补位不等最慢任务、`abort` 保持 `cancelled`、迟到结果不覆盖终态、未到重试时间的任务不被认领、启动/停止时遗留 `running` 置 `interrupted` |
 | `api/tasks/test_task_cancel_retry_api.py` | 模块 | 任务 REST 取消/重试（真实 store + worker）：取消运行中任务会中止执行且终态不被改写、取消的排队任务不会被认领、已结束的任务取消返回 400 且不改状态、重试仅对仍为 `failed` 的任务生效（过期快照被拒） |
 | `tasks/test_task_event_bus.py` | 模块 | TaskEventBus 回归（事件正常入队；队列满时淘汰最旧并投递带 `sync_required` 的最新事件，断言 emitted/dropped/replaced 指标与 queue_full warning 节流） |

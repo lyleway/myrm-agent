@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
+from fastapi import HTTPException
 
 from app.remote_access.mobile_gate import (
+    MOBILE_SPAWN_PATH,
     MOBILE_WS_TICKET_PATH,
     is_mobile_remote_api_path,
     is_mobile_remote_control_path,
@@ -13,6 +17,7 @@ from app.remote_access.mobile_gate import (
     is_mobile_takeover_snapshot_path,
     pair_token_authorizes_path,
     pair_token_grants_access,
+    require_remote_access_gate,
     requires_mobile_remote_gate,
     resolve_request_pair_token,
     ws_ticket_from_query,
@@ -159,6 +164,46 @@ def test_a_voice_ticket_opens_the_voice_socket_and_nothing_else() -> None:
     ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
     assert pair_token_authorizes_path(ticket, "/ws/stt/stream")
     assert [path for path in _EVERY_OTHER_PATH if pair_token_authorizes_path(ticket, path)] == []
+
+
+def test_a_token_of_an_unknown_purpose_authorizes_nothing() -> None:
+    token = create_pairing_token(chat_id="chat-a", purpose="unknown_purpose")
+    assert [path for path in (*_EVERY_OTHER_PATH, "/ws/stt/stream") if pair_token_authorizes_path(token, path)] == []
+
+
+@pytest.mark.parametrize("purpose", [MOBILE_HUB_CONTROL_PURPOSE, BROWSER_TAKEOVER_PURPOSE])
+def test_a_token_that_acts_on_a_chat_authorizes_nothing_without_one(purpose: str) -> None:
+    token = create_pairing_token(purpose=purpose)
+    assert not pair_token_authorizes_path(token, "/api/v1/remote-access/pairing-token/refresh")
+    assert not pair_token_authorizes_path(token, "/api/v1/agents/agent-stream")
+
+
+def _request(path: str, *, trust_zone: str, pair: str | None = None, session_user: str | None = None) -> SimpleNamespace:
+    """The parts of a request the gate reads: its path, the zone it was admitted in, what its E2EE session and the WebUI session carry."""
+    state = SimpleNamespace(trust_zone=trust_zone, e2ee_pair_token=pair, session_username=session_user)
+    return SimpleNamespace(url=SimpleNamespace(path=path), state=state)
+
+
+def test_a_remote_request_needs_a_token_that_reaches_its_path_or_a_webui_session() -> None:
+    hub = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
+    control = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+
+    require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="remote_exposed", pair=hub))
+    require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="remote_exposed", session_user="alice"))
+    for pair in (None, control):
+        with pytest.raises(HTTPException) as refused:
+            require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="remote_exposed", pair=pair))
+        assert refused.value.status_code == 401
+
+
+def test_a_local_request_may_carry_no_token_but_not_one_that_does_not_reach_its_path() -> None:
+    control = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
+
+    require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="local_trusted"))
+    require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="local_trusted", pair=control), strict_pair=False)
+    with pytest.raises(HTTPException) as refused:
+        require_remote_access_gate(_request(MOBILE_SPAWN_PATH, trust_zone="local_trusted", pair=control))
+    assert (refused.value.status_code, refused.value.detail) == (401, "Invalid or expired pairing token")
 
 
 def test_resolve_request_pair_token_reads_the_e2ee_session_only() -> None:

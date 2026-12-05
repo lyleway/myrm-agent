@@ -52,3 +52,19 @@ def test_require_mobile_pair_chat_access_skips_webui_session() -> None:
     request.state.auth_source = "webui_session"
 
     require_mobile_pair_chat_access(request, "chat-b")
+
+
+def test_require_mobile_pair_chat_access_skips_a_request_no_layer_has_admitted() -> None:
+    require_mobile_pair_chat_access(object(), "chat-b")
+
+
+def test_require_mobile_pair_chat_access_rejects_a_pair_token_bound_to_no_chat() -> None:
+    request = MagicMock()
+    request.state.auth_source = "pair_token"
+    request.state.pair_bound_chat_id = None
+
+    with pytest.raises(HTTPException) as exc_info:
+        require_mobile_pair_chat_access(request, "chat-a")
+
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Scoped pair token required"
