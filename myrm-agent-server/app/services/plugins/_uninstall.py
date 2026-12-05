@@ -2,8 +2,10 @@
 
 Handles full 3-dimensional capability eviction when uninstalling plugins:
 1. MCP servers and Agent binding revocation.
-2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an active
-   job whose prompt contains one of them is paused (both by case-insensitive substring).
+2. Cron jobs cascade: an active job whose name or prompt mentions the plugin name or one of its server names is
+   paused, never deleted (case-insensitive; an ASCII name counts only as a whole word, a name with non-ASCII
+   characters counts as a substring). The link is only a name match, so the job and its run history stay and the
+   paused job names are returned for the user to review.
 3. Physical bundle and data directory removal.
 
 [INPUT]
@@ -26,6 +28,7 @@ from the installation orchestration pipeline.
 from __future__ import annotations
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +36,19 @@ __all__ = [
     "list_installed_plugins",
     "uninstall_plugin",
 ]
+
+
+def _compile_name_matcher(plugin_name: str, server_names: list[str]) -> re.Pattern[str]:
+    """One case-insensitive pattern for the plugin name and its server names.
+
+    A job is tied to a plugin only by the names it mentions, so a server called ``ai`` must not match "Email triage"
+    or "Daily weather digest": an ASCII name matches only as a whole word. A name with non-ASCII characters has no
+    word boundary to check (Chinese is not space-delimited) and matches as a substring. ``plugin_name`` is a
+    validated non-empty name; an empty server name is dropped because an empty alternative would match every job.
+    """
+    names = sorted({plugin_name, *server_names} - {""})
+    parts = [re.escape(n) if not n.isascii() else rf"(?<![A-Za-z0-9_]){re.escape(n)}(?![A-Za-z0-9_])" for n in names]
+    return re.compile("|".join(parts), re.IGNORECASE)
 
 
 async def list_installed_plugins() -> list[dict[str, object]]:
@@ -106,12 +122,13 @@ def _plugin_dir_exists(plugin_name: str) -> bool:
 
 
 async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
-    """Uninstall a plugin: remove its MCP servers, agent bindings, cron jobs, and files.
+    """Uninstall a plugin: remove its MCP servers, agent bindings, and files, and pause the cron jobs that mention it.
 
     Performs complete 3-Dimensional Runtime Capability Eviction:
     1. MCP Server process/config teardown & Agent binding revocation
-    2. Cron jobs cascade: a job whose name contains the plugin name or one of its server names is deleted, and an
-       active job whose prompt contains one of them is paused (both by case-insensitive substring)
+    2. Cron jobs cascade: an active job whose name or prompt mentions the plugin name or one of its server names is
+       paused, never deleted (see ``_compile_name_matcher`` for what counts as a mention); the paused job names are
+       returned as ``paused_cron_jobs``
     3. Physical bundle & data directory removal + audit log
 
     The safety records of a server's tools live with the agent that routed them, so there is no process-wide
@@ -125,8 +142,7 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
             "plugin_name": plugin_name,
             "removed_servers": 0,
             "unbound_agents": 0,
-            "purged_cron_jobs": 0,
-            "paused_cron_jobs": 0,
+            "paused_cron_jobs": [],
             "removed_files": False,
         }
 
@@ -147,9 +163,10 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
     removed_servers = await _remove_plugin_mcp_servers(plugin_name)
     unbound_agents = await _unbind_plugin_from_agents(server_names)
 
-    # D2: Associated Cron jobs cascade cleanup (dual-track)
-    purged_cron_jobs = 0
-    paused_cron_jobs = 0
+    # D2: Cron jobs that mention the plugin are paused, not deleted: the link is a name match, and a deleted job
+    # takes its run history with it. The names are collected as each job is paused, so a failure midway still
+    # reports the jobs that were stopped.
+    paused_cron_jobs: list[str] = []
     try:
         from myrm_agent_harness.toolkits.cron.types import CronJobPatch, JobStatus
 
@@ -157,26 +174,15 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
 
         mgr = get_cron_manager()
         all_jobs = await mgr.list_jobs(limit=200)
-        target_names = {plugin_name.lower(), *[s.lower() for s in server_names]}
+        matcher = _compile_name_matcher(plugin_name, server_names)
 
         for job in all_jobs:
-            job_name_lower = job.name.lower()
-            job_prompt_lower = (job.prompt or "").lower()
-            is_plugin_job = any(tn in job_name_lower for tn in target_names)
-            is_referencing_job = any(tn in job_prompt_lower for tn in target_names)
-
-            if is_plugin_job:
-                deleted = await mgr.delete_job(job.id)
-                if deleted:
-                    purged_cron_jobs += 1
-            elif is_referencing_job and job.status == JobStatus.ACTIVE:
-                await mgr.update_job(
-                    job.id,
-                    CronJobPatch(
-                        status=JobStatus.PAUSED,
-                    ),
-                )
-                paused_cron_jobs += 1
+            if job.status != JobStatus.ACTIVE:
+                continue
+            if matcher.search(job.name) is None and matcher.search(job.prompt or "") is None:
+                continue
+            await mgr.update_job(job.id, CronJobPatch(status=JobStatus.PAUSED))
+            paused_cron_jobs.append(job.name)
     except Exception as exc:
         logger.warning("Failed to cascade-clean cron jobs for '%s': %s", plugin_name, exc)
 
@@ -195,12 +201,11 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
         logger.warning("Failed to remove plugin files for '%s': %s", plugin_name, exc)
 
     logger.info(
-        "Plugin %s evicted: %d servers, %d agents unbound, %d cron deleted, %d cron paused, files=%s",
+        "Plugin %s evicted: %d servers, %d agents unbound, %d cron paused, files=%s",
         plugin_name,
         removed_servers,
         unbound_agents,
-        purged_cron_jobs,
-        paused_cron_jobs,
+        len(paused_cron_jobs),
         removed_files,
     )
 
@@ -208,7 +213,6 @@ async def uninstall_plugin(plugin_name: str) -> dict[str, object]:
         "plugin_name": plugin_name,
         "removed_servers": removed_servers,
         "unbound_agents": unbound_agents,
-        "purged_cron_jobs": purged_cron_jobs,
         "paused_cron_jobs": paused_cron_jobs,
         "removed_files": removed_files,
     }

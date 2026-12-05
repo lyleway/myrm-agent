@@ -23,11 +23,22 @@ const hoisted = vi.hoisted(() => ({
 
 export { hoisted as kit };
 
+/** The desktop key a secure page was opened with; opaque to the code under test. */
+export const SERVER_KEY = 'c2VydmVyLWtleQ';
+
 /** A page that was not opened from a link with a desktop key: no session, no key. Call after `vi.resetAllMocks()`. */
 export function plainPage(): void {
   hoisted.ensureE2EESession.mockResolvedValue(null);
   hoisted.getE2EESession.mockReturnValue(null);
   hoisted.readServerPublicKey.mockReturnValue(undefined);
+}
+
+/** A page opened from a link that carries the desktop key, with a session open. Call after `vi.resetAllMocks()`. */
+export function securePage(): void {
+  hoisted.ensureE2EESession.mockResolvedValue(SESSION);
+  hoisted.getE2EESession.mockReturnValue(SESSION);
+  hoisted.readServerPublicKey.mockReturnValue(SERVER_KEY);
+  hoisted.sealedFetch.mockResolvedValue(jsonResponse({ data: { ok: true } }));
 }
 
 /** The session manager with every entry point replaced, so that the code under test never opens a real session. */

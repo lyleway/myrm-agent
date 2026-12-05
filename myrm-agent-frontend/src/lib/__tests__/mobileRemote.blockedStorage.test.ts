@@ -49,6 +49,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.doUnmock('@/lib/e2ee/sessionManager');
+  vi.doUnmock('@/lib/e2ee/sealedFetch');
 });
 
 describe('pair token when session storage refuses it', () => {
@@ -109,18 +111,26 @@ describe('pair token when session storage refuses it', () => {
     expect(getMobilePairToken()).toBeUndefined();
   });
 
-  it('sends the held token with remote requests', async () => {
+  it('seals the held token into remote requests', async () => {
     stubSessionStorage().refuseWrites = true;
     goTo('/mobile#pair=tok');
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'));
-    vi.stubGlobal('fetch', fetchMock);
+    const session = {};
+    const sealedFetch = vi
+      .fn<typeof import('@/lib/e2ee/sealedFetch').sealedFetch>()
+      .mockResolvedValue(new Response('{}'));
+    // The page is loaded again below, so the mocks it will see are the ones registered here.
+    vi.doMock('@/lib/e2ee/sessionManager', () => ({ ensureE2EESession: async () => session }));
+    vi.doMock('@/lib/e2ee/sealedFetch', () => ({ sealedFetch }));
     const { getMobilePairToken, remoteFetch } = await loadMobileRemote();
     getMobilePairToken();
 
     await remoteFetch('http://backend.test/api/v1/chats', { headers: { Accept: 'application/json' } });
 
-    expect(fetchMock).toHaveBeenCalledWith('http://backend.test/api/v1/chats', {
-      headers: { Accept: 'application/json', 'X-Pair-Token': 'tok' },
-    });
+    expect(sealedFetch).toHaveBeenCalledWith(
+      session,
+      'http://backend.test/api/v1/chats',
+      { headers: { Accept: 'application/json' } },
+      { pairToken: 'tok' },
+    );
   });
 });

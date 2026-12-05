@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockToastError = vi.fn();
 const mockOnTranscript = vi.fn();
+const mockMintVoiceTicket = vi.fn<() => Promise<string | null>>(async () => null);
 
 const stableT = (key: string) => key;
 
@@ -25,7 +26,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
 });
 
 vi.mock('@/lib/mobileRemote', () => ({
-  getMobilePairToken: () => null,
+  mintVoiceTicket: () => mockMintVoiceTicket(),
 }));
 
 type WsHandler = {
@@ -38,14 +39,16 @@ type WsHandler = {
 class MockWebSocket {
   static OPEN = 1;
   static lastInstance: WsHandler | null = null;
+  static lastUrl: string | null = null;
   readyState = MockWebSocket.OPEN;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: ((event: { code: number }) => void) | null = null;
 
-  constructor(_url: string) {
+  constructor(url: string) {
     MockWebSocket.lastInstance = this;
+    MockWebSocket.lastUrl = url;
     queueMicrotask(() => this.onopen?.());
   }
 
@@ -80,7 +83,9 @@ function mockAudioStream(): MediaStream {
 describe('useSpeechInput local STT unavailable', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockMintVoiceTicket.mockImplementation(async () => null);
     MockWebSocket.lastInstance = null;
+    MockWebSocket.lastUrl = null;
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
     vi.stubGlobal('MediaRecorder', MockMediaRecorder as unknown as typeof MediaRecorder);
     Object.defineProperty(globalThis.navigator, 'mediaDevices', {
@@ -120,5 +125,44 @@ describe('useSpeechInput local STT unavailable', () => {
     expect(mockToastError).toHaveBeenCalledWith('localSttUnavailableTitle', {
       description: 'localSttUnavailableDesc',
     });
+  });
+
+  it('opens the streaming socket with the voice ticket traded for while the microphone prompt was open', async () => {
+    mockMintVoiceTicket.mockImplementation(async () => 'ticket-1');
+    const { useSpeechInput } = await import('../useSpeechInput');
+    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0 }));
+
+    await act(async () => {
+      await result.current.startRecording();
+    });
+
+    expect(MockWebSocket.lastUrl).toBe('ws://127.0.0.1:8080/ws/stt/stream?ticket=ticket-1');
+    const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+    expect(mockMintVoiceTicket.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]);
+  });
+
+  it('opens the streaming socket without a ticket when the page holds none to trade', async () => {
+    const { useSpeechInput } = await import('../useSpeechInput');
+    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0 }));
+
+    await act(async () => {
+      await result.current.startRecording();
+    });
+
+    expect(MockWebSocket.lastUrl).toBe('ws://127.0.0.1:8080/ws/stt/stream');
+  });
+
+  it('trades for no ticket when it records for batch transcription', async () => {
+    const { useSpeechInput } = await import('../useSpeechInput');
+    const { result } = renderHook(() =>
+      useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0, sttBackend: 'server' }),
+    );
+
+    await act(async () => {
+      await result.current.startRecording();
+    });
+
+    expect(mockMintVoiceTicket).not.toHaveBeenCalled();
+    expect(MockWebSocket.lastUrl).toBeNull();
   });
 });

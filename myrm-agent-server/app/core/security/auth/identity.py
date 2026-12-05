@@ -26,7 +26,7 @@ import hmac
 import ipaddress
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, cast
 
 from app.config.settings import settings
 
@@ -117,7 +117,10 @@ def _header_value(headers: Mapping[str, str], name: str) -> str:
     return ""
 
 
-def _headers_from_scope(raw_headers: Sequence[tuple[bytes, bytes]]) -> dict[str, str]:
+def _headers_from_scope(scope: Mapping[str, object]) -> dict[str, str]:
+    # The ASGI spec fixes raw headers as (name, value) byte pairs; the scope mapping is typed ``object``, so the
+    # narrowing happens here once.
+    raw_headers = cast("Sequence[tuple[bytes, bytes]]", scope.get("headers", []))
     decoded: dict[str, str] = {}
     for key_bytes, value_bytes in raw_headers:
         key = key_bytes.decode("latin-1")
@@ -162,10 +165,13 @@ def resolve_identity(
     admission_path: str | None = None,
     trust_zone: str | None = None,
     local_trusted: bool | None = None,
-    query_string: str = "",
-    pair_token_override: str | None = None,
+    pair_token: str | None = None,
 ) -> ResolvedIdentity:
-    """Resolve user identity from HTTP or WebSocket request metadata."""
+    """Resolve user identity from HTTP or WebSocket request metadata.
+
+    ``pair_token`` is the token the request is allowed to present: the one its E2EE session carried, or the voice
+    ticket of a WebSocket handshake. A token in a header or in a query string is never read from the request here.
+    """
     from app.core.security.auth.public_paths import is_public_path
     from app.platform_utils.deployment_capabilities import get_deployment_capabilities
     from app.remote_access.trust_zone import (
@@ -256,7 +262,6 @@ def resolve_identity(
             session_username = session_user
         elif trust_zone == TrustZone.REMOTE_EXPOSED.value:
             from app.remote_access.mobile_gate import (
-                extract_pair_token,
                 is_e2ee_bootstrap_path,
                 is_mobile_remote_control_path,
                 is_mobile_remote_pairing_path,
@@ -267,7 +272,6 @@ def resolve_identity(
                 user_id = LOCAL_USER_ID
                 auth_source = "e2ee_bootstrap"
             else:
-                pair_token = pair_token_override or extract_pair_token(headers, query_string)
                 mobile_pair_path = is_mobile_remote_control_path(path) or is_mobile_remote_pairing_path(path)
                 if mobile_pair_path and pair_token_authorizes_path(pair_token, path):
                     user_id = LOCAL_USER_ID
@@ -313,34 +317,36 @@ def _query_string_from_scope(scope: Mapping[str, object]) -> str:
 
 def resolve_identity_from_http_scope(scope: Mapping[str, object]) -> ResolvedIdentity:
     """Resolve identity from a Starlette HTTP ASGI scope."""
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))
     method = str(scope.get("method", "GET"))
-    query_string = _query_string_from_scope(scope)
     return resolve_identity(
         path=path,
         method=method,
         headers=headers,
         client_ip=client_ip,
-        query_string=query_string,
     )
 
 
 def resolve_identity_from_ws_scope(scope: Mapping[str, object]) -> ResolvedIdentity:
-    """Resolve identity from a Starlette WebSocket ASGI scope."""
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    """Resolve identity from a Starlette WebSocket ASGI scope.
+
+    A WebSocket cannot carry the sealed pair header, so a paired phone presents the voice ticket in the address.
+    """
+    from app.remote_access.mobile_gate import ws_ticket_from_query
+
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))
-    query_string = _query_string_from_scope(scope)
     return resolve_identity(
         path=path,
         method="GET",
         headers=headers,
         client_ip=client_ip,
-        query_string=query_string,
+        pair_token=ws_ticket_from_query(_query_string_from_scope(scope)),
     )
 
 

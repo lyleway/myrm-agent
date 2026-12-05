@@ -1122,7 +1122,7 @@
         "video_generation": "Generate videos from text descriptions",
         "tts": "Generate audio from text using TTS models",
         "kanban": "Manage tasks on kanban boards — report progress, block tasks, and mark completion",
-        "cron": "Create scheduled tasks directly in chat; when off, the tool loads on demand via capability discovery",
+        "cron": "Create and manage scheduled tasks directly in chat; when off, the agent has no cron tool and tasks are created in Settings",
         "planning": "Main-agent todo list for multi-step tasks — updates the progress tree in chat (no sub-agent planner)",
         "structured_clarify": "Ask structured clarification forms when user intent is ambiguous — pauses the agent until you respond",
         "external_cli": "Let the agent delegate coding tasks to external CLI agents (Claude Code, Codex, Gemini CLI) via delegate_to_agent",
@@ -7278,7 +7278,7 @@
   "cron": {
     "sectionTitle": "Scheduled Tasks",
     "sectionDesc": "Manage agent-created tasks that run automatically on a schedule.",
-    "agentChatHint": "You can also say something like \"Summarize AI news every morning at 8\" in chat. Enable \"Scheduled Tasks (Chat)\" in agent settings to create jobs directly without a discovery step.",
+    "agentChatHint": "Say something like \"Summarize AI news every morning at 8\" in chat to create a job. This works when \"Scheduled Tasks (Chat)\" is switched on in the agent settings; without it, create jobs here.",
     "title": "Scheduled Tasks",
     "loading": "Loading...",
     "empty": "No scheduled tasks yet",
@@ -20272,7 +20272,7 @@
           "pwaInstall": "Install app",
           "pwaInstalled": "Installed on home screen",
           "e2eeBadge": "E2EE protected",
-          "e2eeHint": "Mobile links include end-to-end encryption. Pair tokens and live streams stay unreadable to the tunnel relay.",
+          "e2eeHint": "Phone links use end-to-end encryption: pair tokens, request contents and live streams are unreadable to the tunnel. The tunnel still sees which pages and chats are opened, when, how much data moves and any voice audio, and it carries the page itself, so use a tunnel you trust.",
           "e2eeAlgorithm": "Algorithm",
           "e2eeFingerprint": "Fingerprint"
         },
@@ -22126,11 +22126,13 @@
         },
         "confirm": {
           "title": "Confirm Uninstall",
-          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. This cannot be undone."
+          "description": "Uninstalling \"{name}\" removes its MCP server configurations, agent bindings, and bundled files. Scheduled tasks that mention it are paused, not deleted. The removal cannot be undone."
         },
         "success": {
           "uninstalled": "Uninstall Successful",
-          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)"
+          "summary": "Removed {servers} MCP server(s) and unbound {agents} agent(s)",
+          "pausedTasks": "Paused {count, plural, one {# scheduled task that mentions} other {# scheduled tasks that mention}} this plugin: {names}. Resume in Settings > Scheduled Tasks if still needed.",
+          "pausedTasksMore": "{count} more"
         },
         "errors": {
           "listFailed": "Failed to load installed plugins",

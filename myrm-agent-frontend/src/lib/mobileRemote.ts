@@ -12,6 +12,8 @@ const MOBILE_PAIR_STORAGE_KEY = 'mobile_pair_token';
 const PAIR_FRAGMENT = 'pair';
 const PAIR_REFRESH_LEAD_MS = 5 * 60 * 1000;
 const MIN_REFRESH_DELAY_MS = 30_000;
+/** A voice ticket trade that a stalled network leaves hanging would hold the microphone open with no socket to feed. */
+const VOICE_TICKET_TIMEOUT_MS = 8_000;
 
 type PairingTokenResponse = {
   token: string;
@@ -89,22 +91,6 @@ export function ensureMobileE2EE(): Promise<E2EESession | null> {
   return ensureE2EESession(getBackendUrl());
 }
 
-/** Plain-mode requests (no desktop key in the link) identify the page by its pair token in a header. */
-function withPlainPairHeader(init: RequestInit): RequestInit {
-  const pair = getMobilePairToken();
-  if (!pair) {
-    return init;
-  }
-  const given = init.headers;
-  const headers =
-    given instanceof Headers
-      ? Object.fromEntries(given.entries())
-      : Array.isArray(given)
-        ? Object.fromEntries(given)
-        : { ...given };
-  return { ...init, headers: { ...headers, 'X-Pair-Token': pair } };
-}
-
 /** The desktop answers a session it no longer knows with a plain 409 that names this code. */
 async function isSessionUnknown(response: Response): Promise<boolean> {
   if (response.status !== 409) {
@@ -118,14 +104,15 @@ async function isSessionUnknown(response: Response): Promise<boolean> {
 }
 
 /**
- * `fetch` for a page that may be a paired phone. With a desktop key in the link the request is sealed end to end
- * (a desktop that restarted and forgot the session is handshaken with again, once); without one it is a plain
- * request that carries the pair token as a header. A page that has a key never falls back to the plain form.
+ * `fetch` for a page that may be a paired phone. With a desktop key in the link the request is sealed end to end,
+ * the pair token inside the seal (a desktop that restarted and forgot the session is handshaken with again, once);
+ * without one it is a plain request that carries no pair token: the pair token never travels in the clear. A page
+ * that has a key never falls back to the plain form.
  */
 export async function remoteFetch(url: string, init: RequestInit = {}): Promise<Response> {
   const session = await ensureMobileE2EE();
   if (!session) {
-    return fetch(url, withPlainPairHeader(init));
+    return fetch(url, init);
   }
   const pairToken = getMobilePairToken();
   const answer = await sealedFetch(session, url, init, { pairToken });
@@ -147,7 +134,7 @@ export function remoteFetchNow(url: string, init: RequestInit = {}): Promise<Res
   if (readServerPublicKey()) {
     return Promise.reject(new E2EEHandshakeError('failed', 'No secure session is open yet'));
   }
-  return fetch(url, withPlainPairHeader(init));
+  return fetch(url, init);
 }
 
 /**
@@ -219,6 +206,27 @@ export async function refreshMobilePairToken(): Promise<string | undefined> {
   }
   storeMobilePairToken(token);
   return token;
+}
+
+/**
+ * A WebSocket address cannot carry the sealed pair header, and an address is what a tunnel reads. A paired phone
+ * therefore trades its token, inside the seal, for a ticket that lives a minute and opens the voice socket only.
+ * `null` when this page holds no pair token (a desktop browser needs none) or the trade fails or stalls; the socket
+ * is then opened without a ticket, which a desktop that trusts this page's network accepts and a tunnel refuses.
+ */
+export async function mintVoiceTicket(): Promise<string | null> {
+  if (!getMobilePairToken()) {
+    return null;
+  }
+  try {
+    const { ticket } = await mobileApiRequest<{ ticket?: string }>('/api/v1/remote-access/pairing-token/ws-ticket', {
+      method: 'POST',
+      signal: AbortSignal.timeout(VOICE_TICKET_TIMEOUT_MS),
+    });
+    return ticket ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -9,7 +9,7 @@ import {
   scheduleMobilePairRefresh,
   storeMobilePairToken,
 } from '../mobileRemote';
-import { BACKEND, jsonResponse, NOW, pairToken, plainPage, tokenExpiringIn } from './mobileRemoteKit';
+import { BACKEND, jsonResponse, kit, NOW, pairToken, plainPage, SESSION, tokenExpiringIn } from './mobileRemoteKit';
 
 vi.mock('@/lib/e2ee/sessionManager', async () => (await import('./mobileRemoteKit')).sessionManagerMock());
 vi.mock('@/lib/e2ee/sealedFetch', async () => (await import('./mobileRemoteKit')).sealedFetchMock());
@@ -164,17 +164,20 @@ describe('refreshMobilePairToken', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('posts to the renewal endpoint with the current token, then keeps and returns the new one', async () => {
+  it('posts to the renewal endpoint with the current token sealed in, then keeps and returns the new one', async () => {
+    kit.ensureE2EESession.mockResolvedValue(SESSION);
+    kit.sealedFetch.mockResolvedValue(jsonResponse({ success: true, data: { token: 'fresh', mobilePath: '/mobile' } }));
     storeMobilePairToken('old');
-    fetchMock.mockResolvedValue(jsonResponse({ success: true, data: { token: 'fresh', mobilePath: '/mobile' } }));
 
     await expect(refreshMobilePairToken()).resolves.toBe('fresh');
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0];
+    expect(kit.sealedFetch).toHaveBeenCalledTimes(1);
+    const [session, url, init, seal] = kit.sealedFetch.mock.calls[0];
+    expect(session).toBe(SESSION);
     expect(url).toBe(REFRESH_URL);
     expect(init?.method).toBe('POST');
-    expect(init?.headers).toMatchObject({ 'X-Pair-Token': 'old' });
+    expect(seal).toEqual({ pairToken: 'old' });
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(stored()).toBe('fresh');
   });
 

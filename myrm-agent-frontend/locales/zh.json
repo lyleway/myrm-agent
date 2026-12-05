@@ -1122,7 +1122,7 @@
         "video_generation": "根据描述生成视频",
         "tts": "使用 TTS 模型将文本转换为语音",
         "kanban": "管理看板任务 — 报告进度、阻塞任务、标记完成",
-        "cron": "在对话中直接创建定时任务；关闭时仍可通过能力发现按需加载",
+        "cron": "在对话中直接创建和管理定时任务；关闭时 Agent 没有定时任务工具，请在设置中创建任务",
         "planning": "主 Agent 多步 todo 清单 — 在对话中更新进度树（无 Planner 子 Agent）",
         "structured_clarify": "意图不明确时弹出结构化澄清表单 — Agent 暂停直至你回复",
         "external_cli": "允许 Agent 通过 delegate_to_agent 将编码任务委派给外部 CLI Agent（Claude Code、Codex、Gemini CLI 等）",
@@ -7278,7 +7278,7 @@
   "cron": {
     "sectionTitle": "定时任务",
     "sectionDesc": "管理由 Agent 创建的自动定时任务。",
-    "agentChatHint": "也可在对话中说「每天早上 8 点总结 AI 资讯」；在智能体配置中开启「定时任务（对话）」可跳过能力发现、直接创建。",
+    "agentChatHint": "在对话中说「每天早上 8 点总结 AI 资讯」即可创建任务；需先在智能体配置中开启「定时任务（对话）」，未开启时请在此处创建。",
     "title": "定时任务",
     "loading": "加载中...",
     "empty": "暂无定时任务",
@@ -20272,7 +20272,7 @@
           "pwaInstall": "安装应用",
           "pwaInstalled": "已添加到主屏幕",
           "e2eeBadge": "端到端加密",
-          "e2eeHint": "移动端链接自动启用端到端加密；配对令牌与实时流对隧道中继不可读。",
+          "e2eeHint": "手机链接使用端到端加密：配对令牌、请求内容与实时流对隧道不可读。隧道仍能看到访问了哪些页面和会话、访问时间与数据量、语音音频，页面本身也经由隧道传送，请使用你信任的隧道。",
           "e2eeAlgorithm": "算法",
           "e2eeFingerprint": "指纹"
         },
@@ -22126,11 +22126,13 @@
         },
         "confirm": {
           "title": "确认卸载插件",
-          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件，此操作不可撤销。"
+          "description": "卸载「{name}」将移除其 MCP 服务器配置、智能体绑定及打包文件；提到它的定时任务只会被暂停、不会被删除。移除操作不可撤销。"
         },
         "success": {
           "uninstalled": "卸载成功",
-          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定"
+          "summary": "已移除 {servers} 个 MCP 服务器，解除 {agents} 个智能体绑定",
+          "pausedTasks": "已暂停 {count} 个提到该插件的定时任务：{names}。如仍需要，可在「设置 > 定时任务」中恢复。",
+          "pausedTasksMore": "另外 {count} 个"
         },
         "errors": {
           "listFailed": "加载已安装插件失败",
