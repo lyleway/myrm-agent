@@ -54,6 +54,9 @@ function getBrowserSpeechRecognition(): typeof SpeechRecognition | null {
   return (window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null) as typeof SpeechRecognition | null;
 }
 
+/** The browser has nothing to capture speech with; a start that hits this ends where it began, in `idle`. */
+class CaptureUnavailableError extends Error {}
+
 function playTone(frequency: number, endFrequency: number, duration: number) {
   try {
     const ctx = new AudioContext();
@@ -268,17 +271,12 @@ export function useSpeechInput({
   // ── WebSocket streaming STT (Deepgram via backend proxy) ──
 
   const startStreamingSTT = useCallback(
-    (stream: MediaStream, wsUrl: string) => {
+    (stream: MediaStream, wsUrl: string, mimeType: string) => {
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
       ws.onopen = () => {
         ws.send(JSON.stringify({ keyterms: keyterms ?? [] }));
-
-        const mimeType = getSupportedMimeType();
-        if (!mimeType) {
-          return;
-        }
 
         const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
         recorderRef.current = recorder;
@@ -385,14 +383,13 @@ export function useSpeechInput({
 
   const startServerRecording = useCallback(
     async (stream: MediaStream, openSocketUrl: (() => Promise<string>) | null) => {
-      if (openSocketUrl) {
-        startStreamingSTT(stream, await openSocketUrl());
-        return;
-      }
-
       const mimeType = getSupportedMimeType();
       if (!mimeType) {
-        onError?.('Browser does not support audio recording');
+        throw new CaptureUnavailableError('Browser does not support audio recording');
+      }
+
+      if (openSocketUrl) {
+        startStreamingSTT(stream, await openSocketUrl(), mimeType);
         return;
       }
 
@@ -418,7 +415,7 @@ export function useSpeechInput({
 
       recorder.start(250);
     },
-    [onError, cleanup, transcribeViaServer, startStreamingSTT],
+    [cleanup, transcribeViaServer, startStreamingSTT],
   );
 
   // ── Browser-native STT (Web Speech API) ──
@@ -426,8 +423,7 @@ export function useSpeechInput({
   const startBrowserRecording = useCallback(() => {
     const SRConstructor = getBrowserSpeechRecognition();
     if (!SRConstructor) {
-      onError?.('Browser speech recognition not supported');
-      return;
+      throw new CaptureUnavailableError('Browser speech recognition not supported');
     }
 
     const recognition = new SRConstructor();
@@ -534,9 +530,9 @@ export function useSpeechInput({
           stopRecording();
         }
       }, 200);
-    } catch {
+    } catch (error) {
       cleanup();
-      onError?.('Microphone access denied');
+      onError?.(error instanceof CaptureUnavailableError ? error.message : 'Microphone access denied');
       setState('idle');
     }
   }, [

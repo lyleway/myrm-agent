@@ -1,168 +1,203 @@
-import { act, renderHook } from '@testing-library/react';
+import { act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MockMediaRecorder,
+  MockWebSocket,
+  audioBlob,
+  begin,
+  finish,
+  getUserMedia,
+  installBrowserDoubles,
+  lastRecorder,
+  lastSocket,
+  mintVoiceTicket,
+  renderSpeech,
+  toastError,
+  trackStop,
+} from './speechInputKit';
 
-const mockToastError = vi.fn();
-const mockOnTranscript = vi.fn();
-const mockMintVoiceTicket = vi.fn<() => Promise<string | null>>(async () => null);
+const SOCKET = 'ws://127.0.0.1:8080/ws/stt/stream';
 
-const stableT = (key: string) => key;
+beforeEach(installBrowserDoubles);
 
-vi.mock('next-intl', () => ({
-  useTranslations: () => stableT,
-}));
-
-vi.mock('@/lib/utils/toast', () => ({
-  toast: {
-    error: (...args: unknown[]) => mockToastError(...args),
-  },
-}));
-
-vi.mock('@/lib/api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/api')>();
-  return {
-    ...actual,
-    getWsUrl: (path: string) => `ws://127.0.0.1:8080${path}`,
-  };
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
-vi.mock('@/lib/mobileRemote', () => ({
-  mintVoiceTicket: () => mockMintVoiceTicket(),
-}));
+describe('useSpeechInput streaming socket', () => {
+  it('shows bilingual toast keys when the socket reports local-stt missing', async () => {
+    const { result, onError } = renderSpeech();
+    await begin(result);
 
-type WsHandler = {
-  onopen: (() => void) | null;
-  onmessage: ((event: { data: string }) => void) | null;
-  onerror: (() => void) | null;
-  onclose: ((event: { code: number }) => void) | null;
-};
+    await act(async () => lastSocket().say({ type: 'error', message: 'Install local-stt (uv sync --extra local-stt)' }));
 
-class MockWebSocket {
-  static OPEN = 1;
-  static lastInstance: WsHandler | null = null;
-  static lastUrl: string | null = null;
-  readyState = MockWebSocket.OPEN;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
-  onclose: ((event: { code: number }) => void) | null = null;
-
-  constructor(url: string) {
-    MockWebSocket.lastInstance = this;
-    MockWebSocket.lastUrl = url;
-    queueMicrotask(() => this.onopen?.());
-  }
-
-  send = vi.fn();
-  close = vi.fn();
-}
-
-class MockMediaRecorder {
-  static isTypeSupported = () => true;
-  state: 'inactive' | 'recording' = 'inactive';
-  ondataavailable: ((event: { data: Blob }) => void) | null = null;
-  onstop: (() => void) | null = null;
-
-  constructor(_stream: MediaStream, _options?: MediaRecorderOptions) {}
-
-  start = vi.fn(() => {
-    this.state = 'recording';
+    expect(toastError).toHaveBeenCalledWith('localSttUnavailableTitle', { description: 'localSttUnavailableDesc' });
+    expect(onError).not.toHaveBeenCalled();
   });
 
-  stop = vi.fn(() => {
-    this.state = 'inactive';
-    this.onstop?.();
-  });
-}
+  it('opens the socket with the voice ticket traded for while the microphone prompt was open', async () => {
+    mintVoiceTicket.mockResolvedValue('ticket-1');
+    const { result } = renderSpeech();
 
-function mockAudioStream(): MediaStream {
-  return {
-    getTracks: () => [{ stop: vi.fn() }],
-  } as unknown as MediaStream;
-}
+    await begin(result);
 
-describe('useSpeechInput local STT unavailable', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockMintVoiceTicket.mockImplementation(async () => null);
-    MockWebSocket.lastInstance = null;
-    MockWebSocket.lastUrl = null;
-    vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
-    vi.stubGlobal('MediaRecorder', MockMediaRecorder as unknown as typeof MediaRecorder);
-    Object.defineProperty(globalThis.navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: vi.fn(async () => mockAudioStream()),
-      },
-    });
-    Object.defineProperty(globalThis, 'AudioContext', {
-      configurable: true,
-      writable: true,
-      value: undefined,
-    });
+    expect(lastSocket().url).toBe(`${SOCKET}?ticket=ticket-1`);
+    expect(mintVoiceTicket.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
+  it('opens the socket without a ticket when the page holds none to trade', async () => {
+    const { result } = renderSpeech();
 
-  it('shows bilingual toast keys when WS STT reports local-stt missing', async () => {
-    const { useSpeechInput } = await import('../useSpeechInput');
-    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0 }));
+    await begin(result);
 
-    await act(async () => {
-      await result.current.startRecording();
-    });
-
-    await act(async () => {
-      MockWebSocket.lastInstance?.onmessage?.({
-        data: JSON.stringify({
-          type: 'error',
-          message: 'Install local-stt (uv sync --extra local-stt)',
-        }),
-      });
-    });
-
-    expect(mockToastError).toHaveBeenCalledWith('localSttUnavailableTitle', {
-      description: 'localSttUnavailableDesc',
-    });
-  });
-
-  it('opens the streaming socket with the voice ticket traded for while the microphone prompt was open', async () => {
-    mockMintVoiceTicket.mockImplementation(async () => 'ticket-1');
-    const { useSpeechInput } = await import('../useSpeechInput');
-    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0 }));
-
-    await act(async () => {
-      await result.current.startRecording();
-    });
-
-    expect(MockWebSocket.lastUrl).toBe('ws://127.0.0.1:8080/ws/stt/stream?ticket=ticket-1');
-    const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
-    expect(mockMintVoiceTicket.mock.invocationCallOrder[0]).toBeLessThan(getUserMedia.mock.invocationCallOrder[0]);
-  });
-
-  it('opens the streaming socket without a ticket when the page holds none to trade', async () => {
-    const { useSpeechInput } = await import('../useSpeechInput');
-    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0 }));
-
-    await act(async () => {
-      await result.current.startRecording();
-    });
-
-    expect(MockWebSocket.lastUrl).toBe('ws://127.0.0.1:8080/ws/stt/stream');
+    expect(lastSocket().url).toBe(SOCKET);
   });
 
   it('trades for no ticket when it records for batch transcription', async () => {
-    const { useSpeechInput } = await import('../useSpeechInput');
-    const { result } = renderHook(() =>
-      useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0, sttBackend: 'server' }),
-    );
+    const { result } = renderSpeech({ sttBackend: 'server' });
 
-    await act(async () => {
-      await result.current.startRecording();
+    await begin(result);
+
+    expect(mintVoiceTicket).not.toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(0);
+  });
+
+  it('greets the socket with its key terms, streams the recording, and says goodbye when the recorder stops', async () => {
+    const { result } = renderSpeech({ keyterms: ['Myrm', 'Cursor'] });
+    await begin(result);
+
+    const socket = lastSocket();
+    const recorder = lastRecorder();
+    expect(socket.send).toHaveBeenNthCalledWith(1, JSON.stringify({ keyterms: ['Myrm', 'Cursor'] }));
+    expect(recorder.options).toEqual({ mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 64000 });
+    expect(recorder.start).toHaveBeenCalledWith(100);
+
+    const chunk = audioBlob(32);
+    recorder.emit(chunk);
+    recorder.emit(audioBlob(0));
+    expect(socket.send).toHaveBeenCalledTimes(2);
+    expect(socket.send).toHaveBeenLastCalledWith(chunk);
+
+    await finish(result);
+
+    expect(socket.send).toHaveBeenLastCalledWith(JSON.stringify({ action: 'close' }));
+  });
+
+  it('sends nothing more once the socket has left the open state', async () => {
+    const { result } = renderSpeech();
+    await begin(result);
+    const socket = lastSocket();
+    socket.readyState = 3;
+
+    lastRecorder().emit(audioBlob(32));
+    await finish(result);
+
+    expect(socket.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the user and lets go of the microphone when the browser records no audio format', async () => {
+    MockMediaRecorder.supports = () => false;
+    const { result, onError } = renderSpeech();
+
+    await begin(result);
+
+    expect(onError).toHaveBeenCalledWith('Browser does not support audio recording');
+    expect(trackStop).toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(0);
+    expect(result.current.state).toBe('idle');
+  });
+
+  it('shows interim text while the server hears, then hands over the final transcript', async () => {
+    const { result, onTranscript, onInterimTranscript } = renderSpeech();
+    await begin(result);
+
+    await act(async () => lastSocket().say({ type: 'transcript', text: 'hel', is_final: false }));
+    expect(result.current.interimText).toBe('hel');
+    expect(onInterimTranscript).toHaveBeenCalledWith('hel');
+
+    await act(async () => lastSocket().say({ type: 'transcript', text: 'hello', is_final: true }));
+    expect(onTranscript).toHaveBeenCalledWith('hello');
+    expect(result.current.interimText).toBe('');
+  });
+
+  it('ignores an empty transcript and a message that is not JSON', async () => {
+    const { result, onTranscript, onInterimTranscript, onError } = renderSpeech();
+    await begin(result);
+
+    await act(async () => lastSocket().say({ type: 'transcript', text: '', is_final: true }));
+    await act(async () => lastSocket().say('not json'));
+
+    expect([onTranscript, onInterimTranscript, onError].map((callback) => callback.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it('reports a server error with its own words, or a generic one without', async () => {
+    const { result, onError } = renderSpeech();
+    await begin(result);
+
+    await act(async () => lastSocket().say({ type: 'error', message: 'quota exceeded' }));
+    await act(async () => lastSocket().say({ type: 'error' }));
+
+    expect(onError.mock.calls).toEqual([['quota exceeded'], ['STT error']]);
+  });
+
+  it('reports a connection failure', async () => {
+    const { result, onError } = renderSpeech();
+    await begin(result);
+
+    await act(async () => lastSocket().onerror?.());
+
+    expect(onError).toHaveBeenCalledWith('STT streaming connection failed');
+  });
+
+  it('records for batch transcription from then on when the server says it cannot stream', async () => {
+    const { result } = renderSpeech();
+    await begin(result);
+    await act(async () => lastSocket().say({ type: 'info', fallback: 'batch' }));
+    await finish(result);
+    await act(async () => lastSocket().onclose?.({ code: 1000 }));
+    expect(result.current.state).toBe('idle');
+
+    await begin(result);
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(lastRecorder().options).toEqual({ mimeType: 'audio/webm;codecs=opus' });
+  });
+
+  it('lets go of the microphone, and records for batch transcription next, after the socket drops abnormally', async () => {
+    const { result } = renderSpeech();
+    await begin(result);
+    const socket = lastSocket();
+    socket.readyState = 3;
+
+    await act(async () => socket.onclose?.({ code: 1006 }));
+
+    expect(lastRecorder().stop).toHaveBeenCalled();
+    expect(trackStop).toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+    await begin(result);
+    expect(MockWebSocket.instances).toHaveLength(1);
+  });
+
+  it('streams again for the next recording after the socket closes normally', async () => {
+    const { result } = renderSpeech();
+    await begin(result);
+    const socket = lastSocket();
+    socket.readyState = 3;
+
+    await act(async () => socket.onclose?.({ code: 1000 }));
+    await begin(result);
+
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
+  it('tolerates a socket that refuses to close when the page goes away', async () => {
+    const { result, unmount } = renderSpeech();
+    await begin(result);
+    lastSocket().close.mockImplementation(() => {
+      throw new Error('already closed');
     });
 
-    expect(mockMintVoiceTicket).not.toHaveBeenCalled();
-    expect(MockWebSocket.lastUrl).toBeNull();
+    expect(() => unmount()).not.toThrow();
+    expect(trackStop).toHaveBeenCalled();
   });
 });
