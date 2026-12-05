@@ -1,7 +1,8 @@
 """A DevTools session of its own on one E2E page, next to the one the browser orchestrator holds.
 
 The orchestrator evaluates scripts without a user gesture and offers no emulation, so the checks that need either talk to the
-page over a session of their own. The session lives for one ``with`` block and leaves the page's other clients alone.
+page over a session of their own. The session lives for one ``with`` block and leaves the page's other clients alone. A page
+the orchestrator does not know, such as the popup a click opened, takes a session by its target id.
 """
 
 from __future__ import annotations
@@ -16,6 +17,11 @@ from chrome_mcp.client import McpPage
 from websockets.sync.client import ClientConnection, connect
 
 _CALL_TIMEOUT_SEC = 30.0
+
+
+def chrome_devtools_port() -> str:
+    """The remote-debugging port of the E2E Chrome."""
+    return os.environ.get("MYRM_CHROME_E2E_PORT", "9333")
 
 
 def _page_websocket_url(port: str, target_id: str) -> str:
@@ -50,8 +56,14 @@ class DevToolsSession:
 
 
 @contextmanager
+def target_devtools_session(target_id: str) -> Iterator[DevToolsSession]:
+    """Open a session on the page target ``target_id`` for the length of the block."""
+    with connect(_page_websocket_url(chrome_devtools_port(), target_id), open_timeout=10, close_timeout=5) as connection:
+        yield DevToolsSession(connection)
+
+
+@contextmanager
 def page_devtools_session(page: McpPage) -> Iterator[DevToolsSession]:
     """Open a session on ``page`` for the length of the block."""
-    port = os.environ.get("MYRM_CHROME_E2E_PORT", "9333")
-    with connect(_page_websocket_url(port, page.target_id), open_timeout=10, close_timeout=5) as connection:
-        yield DevToolsSession(connection)
+    with target_devtools_session(page.target_id) as session:
+        yield session

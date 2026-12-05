@@ -34,7 +34,10 @@ Submodules, primitives first: each imports only modules listed before it, except
 - ``time_zone``: Pin the time zone of one page for the length of a block, through a DevTools session of its own.
 - ``viewport``: Pin the layout size of one page, such as a phone's, for the length of a block, the same way; ``SCREENS`` names
   the sizes a layout check runs at.
-- ``user_activation``: Give a page the user gesture its audio needs to start, which the orchestrator's evaluate cannot.
+- ``user_activation``: Give a page the user gesture its audio needs to start and its popups need to open, which the
+  orchestrator's evaluate cannot.
+- ``popups``: The windows a page opens, found and read by their DevTools target: where a popup went and whether it
+  closed itself.
 - ``plan_api``: Dynamic-workflow plan and stream state read and confirmed through the HTTP API.
 - ``workflow_plan``: Wait for the workflow plan card and confirm the plan in the UI or through the API.
 - ``patching``: Monkeypatch helper for the per-concern layout of this package.
@@ -77,13 +80,14 @@ from .open_page_mux import _force_mux_attach_restart_after_new_page_timeout, _re
 from .page_guard import _restore_e2e_window_via_cdp, dismiss_blocking_modals, ensure_desktop_viewport
 from .parallel_load import _parallel_chrome_e2e_active, _parallel_open_page_peer_count, _warm_ui_parallel_wait_sec
 from .plan_api import _resolve_dw_stream_message_id, wait_for_dw_stream_done_via_api
+from .popups import close_page_target, evaluate_in_target, follow_until_closed, is_open, wait_for_page_target
 from .private_api import _ensure_e2e_private_api_live
 from .probe_result import _coerce_evaluate_result
 from .reload import _reapply_shpoib_runtime_after_reload, navigate_mcp_page, reload_mcp_page
 from .settings_open import open_settings_subroute, open_wiki_settings_mcp_page
 from .settings_wait import wait_for_agent_settings_editor, wait_for_settings_layout, wait_for_wiki_settings_shell
 from .time_zone import emulated_time_zone
-from .user_activation import grant_user_activation
+from .user_activation import evaluate_with_user_gesture, grant_user_activation
 from .viewport import SCREENS, Viewport, emulated_viewport
 from .wait_state import wait_for_state
 from .warm_ui import _trigger_attach_client_warmup_once, warm_ui_route
@@ -108,6 +112,7 @@ __all__ = [
     "_warm_ui_parallel_wait_sec",
     "attach_chat_and_wait_agent_binding",
     "chat_search",
+    "close_page_target",
     "composer",
     "dismiss_blocking_modals",
     "e2e_runtime_binding",
@@ -116,6 +121,9 @@ __all__ = [
     "emulated_viewport",
     "ensure_chat_route",
     "ensure_desktop_viewport",
+    "evaluate_in_target",
+    "evaluate_with_user_gesture",
+    "follow_until_closed",
     "get_e2e_api_url",
     "get_e2e_ui_url",
     "get_first_enabled_model",
@@ -124,6 +132,7 @@ __all__ = [
     "guarded_urlopen",
     "http_json",
     "http_json_once",
+    "is_open",
     "navigate_mcp_page",
     "open_mcp_page",
     "open_mcp_page_async",
@@ -135,6 +144,7 @@ __all__ = [
     "wait_for_agent_settings_editor",
     "wait_for_chat_send_idle",
     "wait_for_dw_stream_done_via_api",
+    "wait_for_page_target",
     "wait_for_react_e2e_bridge",
     "wait_for_security_preset_trigger",
     "wait_for_settings_layout",

@@ -8,17 +8,19 @@ handshake ends the flow on the failed page instead of passing.
 
 from __future__ import annotations
 
+import asyncio
 import html
-import socket
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.services.agent.backends.mcp_oauth_store import get_mcp_oauth_token_store
 from tests.support.minimal_app import build_minimal_app
-from tests.support.oauth_provider_standin import LoopbackOAuthProvider
+from tests.support.oauth_provider_standin import ACCESS_TOKEN, REFRESH_TOKEN, LoopbackOAuthProvider, unanswered_endpoint
 
 pytestmark = pytest.mark.integration
 
@@ -27,6 +29,8 @@ API_PREFIX = "/api/v1/integrations/mcp/oauth"
 REDIRECT_URI = f"http://test{API_PREFIX}/callback"
 CLIENT_ID = "flow-client"
 SERVER = "flow-mcp"
+SERVER_URL = "https://mcp.example.com/mcp"
+SERVER_ORIGIN = "https://mcp.example.com"
 
 
 @pytest.fixture
@@ -35,13 +39,6 @@ async def backend() -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
         await client.delete(f"{API_PREFIX}/{SERVER}")
-
-
-def _unanswered_endpoint() -> str:
-    """A token endpoint nobody listens on: the port was free a moment ago."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return f"http://127.0.0.1:{probe.getsockname()[1]}/token"
 
 
 async def _authorize(
@@ -55,7 +52,7 @@ async def _authorize(
         f"{API_PREFIX}/start",
         json={
             "server_name": SERVER,
-            "server_url": "https://mcp.example.com/mcp",
+            "server_url": SERVER_URL,
             "authorization_endpoint": provider.authorization_endpoint,
             "token_endpoint": token_endpoint or provider.token_endpoint,
             "client_id": CLIENT_ID,
@@ -81,6 +78,13 @@ async def _connected(backend: AsyncClient) -> bool:
     return SERVER in (await backend.get(f"{API_PREFIX}/status")).json()["data"]
 
 
+async def _until(condition: Callable[[], bool], what: str) -> None:
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline, f"timed out waiting for {what}"
+        await asyncio.sleep(0.02)
+
+
 async def test_a_granted_authorization_is_exchanged_once_and_connects_the_server(backend: AsyncClient) -> None:
     with LoopbackOAuthProvider() as provider:
         state, callback = await _authorize(backend, provider)
@@ -99,8 +103,35 @@ async def test_a_granted_authorization_is_exchanged_once_and_connects_the_server
     assert form["grant_type"] == "authorization_code"
     assert form["code"] == parse_qs(urlsplit(callback).query)["code"][0]
 
+    store = get_mcp_oauth_token_store()
+    token = await store.get_token(SERVER)
+    assert token is not None
+    assert (token.access_token, token.refresh_token, token.server_origin) == (ACCESS_TOKEN, REFRESH_TOKEN, SERVER_ORIGIN)
+    # What a later refresh needs is stored with the token: the endpoint to ask and the client to ask as.
+    config = await store.get_oauth_config(SERVER)
+    assert config is not None and (config.token_endpoint, config.client_id) == (provider.token_endpoint, CLIENT_ID)
+
     await backend.delete(f"{API_PREFIX}/{SERVER}")
     assert not await _connected(backend)
+
+
+async def test_a_refresh_while_the_code_is_at_the_token_endpoint_waits_for_the_exchange_and_shows_its_success(
+    backend: AsyncClient,
+) -> None:
+    with LoopbackOAuthProvider(token_delay=0.6) as provider:
+        state, callback = await _authorize(backend, provider)
+
+        landing = asyncio.create_task(backend.get(callback))
+        await _until(lambda: bool(provider.token_requests), "the code to reach the token endpoint")
+        assert await _status_of(backend, state) == "pending", "polling must not take an exchange in flight for a failure"
+        refreshed = await backend.get(callback)  # the browser reloads the page while the token endpoint is still answering
+        landed = await landing
+
+    for page in (landed, refreshed):
+        assert page.status_code == 200 and "Authorization complete" in page.text
+    assert len(provider.token_requests) == 1, "the repeat waited for the exchange instead of making its own"
+    assert await _status_of(backend, state) == "success"
+    assert await _connected(backend)
 
 
 async def test_a_refused_authorization_ends_the_attempt_and_shows_the_explanation_as_text(backend: AsyncClient) -> None:
@@ -131,7 +162,7 @@ async def test_a_code_the_provider_rejects_ends_the_attempt_on_the_failed_page(b
 
 async def test_a_token_endpoint_nobody_answers_ends_the_attempt_on_the_unreachable_page(backend: AsyncClient) -> None:
     with LoopbackOAuthProvider() as provider:
-        state, callback = await _authorize(backend, provider, token_endpoint=_unanswered_endpoint())
+        state, callback = await _authorize(backend, provider, token_endpoint=unanswered_endpoint())
 
         landed = await backend.get(callback)
 
