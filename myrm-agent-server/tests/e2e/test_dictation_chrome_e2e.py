@@ -1,7 +1,7 @@
 """Chrome E2E: speaking into the composer's mic button becomes text in the composer.
 
 Real business flow through the WebUI; the one stand-in is the microphone (see ``tests.support.voice_input_chrome``). The backend
-is private and fresh, so nobody has a model provider yet. Two users are under test:
+is private and fresh, so nobody has a model provider yet. Three users are under test:
 
 * The user who sets voice up first: turn on Voice Interaction (the experimental feature that shows the mic button), open
   Settings > Channels > Voice, switch speech-to-text on and pick Local Whisper (the page saves the settings itself), then
@@ -10,6 +10,8 @@ is private and fresh, so nobody has a model provider yet. Two users are under te
   ``/stt/transcribe`` and lands after the first sentence.
 * The user who has not set voice up: the mic button tells them so instead of failing silently, and the second press learns
   from the upload route's answer that the server cannot help and falls back to the browser's own recognition.
+* The same user in a browser that has no speech recognition of its own: the press names that gap and the mic button is idle
+  again, instead of showing a recording that records nothing.
 
 Formal run::
 
@@ -19,7 +21,9 @@ Formal run::
 
 from __future__ import annotations
 
+import contextlib
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -126,6 +130,16 @@ _STEP_PROGRESS_JS = """(() => {
 })()"""
 
 
+# A browser without speech recognition (Firefox is one). The page asks for the Web Speech API each time a recording starts, so
+# taking it off this page makes it that browser from the next press on.
+_REMOVE_SPEECH_RECOGNITION_JS = """(() => {
+  for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) {
+    Object.defineProperty(window, name, { value: undefined, configurable: true, writable: true });
+  }
+  return { gone: !window.SpeechRecognition && !window.webkitSpeechRecognition };
+})()"""
+
+
 def _first_dictation_progress_js(*, require_closed: bool) -> str:
     """The composer text, the mic button and the dictation sockets; ready once the spoken words are in the composer."""
     return (
@@ -167,8 +181,39 @@ def _press_mic(client: ChromeMcpClient, page: McpPage) -> None:
 
 
 def _session_with_voice_feature(api_url: str) -> None:
+    """A signed-in session with Voice Interaction on and no voice settings saved, whatever an earlier run left on the backend."""
     prepare_e2e_ui_session(api_url)
+    http_json("DELETE", f"{api_url}/api/v1/config/voice", expected_statuses=frozenset({200, 404}))
     http_json("POST", f"{api_url}/api/v1/features/voice_interaction/toggle", {"enabled": True})
+
+
+@contextlib.contextmanager
+def _chat_page_with_voice_not_set_up() -> Iterator[tuple[ChromeMcpClient, McpPage]]:
+    """The chat page of a user who turned Voice Interaction on and saved no voice settings, with the stand-in microphone."""
+    api_url = get_e2e_api_url()
+    chat_url = f"{get_e2e_ui_url().rstrip('/')}{_CHAT_PATH}"
+    _session_with_voice_feature(api_url)
+
+    warm_ui_route(_CHAT_PATH)
+    with open_mcp_page(chat_url, timeout_ms=_PAGE_TIMEOUT_MS) as (client, page):
+        ensure_chat_route(client, page, target_url=chat_url, timeout_ms=_PAGE_TIMEOUT_MS)
+        wait_for_state(client, page, COMPOSER_READY_JS, timeout_sec=90.0, page_url=chat_url)
+        install_speaking_microphone(client, page, tone_wav())
+        yield client, page
+
+
+def _press_until_the_page_turns_to_the_browser(
+    client: ChromeMcpClient, page: McpPage
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Press the mic twice on a server with no voice set up: the dictation socket is refused, then so is the upload."""
+    # No settings were saved: the dictation socket is refused and says why.
+    _press_mic(client, page)
+    refused = _wait_for_progress(client, page, _step_progress_js("/STT not configured/"), timeout_sec=60.0)
+
+    # The page then asks the upload route, which answers 400: the server cannot help, the browser's own recognition is next.
+    _press_mic(client, page)
+    turned = _wait_for_progress(client, page, _step_progress_js("/switching to browser speech recognition/"), timeout_sec=90.0)
+    return refused, turned
 
 
 @pytest.mark.chrome_e2e(
@@ -252,25 +297,8 @@ def test_dictation_turns_speech_into_composer_text_and_appends_the_next_one(tmp_
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 def test_dictation_before_voice_is_set_up_tells_the_user_and_leaves_the_mic_usable() -> None:
-    api_url = get_e2e_api_url()
-    chat_url = f"{get_e2e_ui_url().rstrip('/')}{_CHAT_PATH}"
-    _session_with_voice_feature(api_url)
-
-    warm_ui_route(_CHAT_PATH)
-    with open_mcp_page(chat_url, timeout_ms=_PAGE_TIMEOUT_MS) as (client, page):
-        ensure_chat_route(client, page, target_url=chat_url, timeout_ms=_PAGE_TIMEOUT_MS)
-        wait_for_state(client, page, COMPOSER_READY_JS, timeout_sec=90.0, page_url=chat_url)
-        install_speaking_microphone(client, page, tone_wav())
-
-        # No settings were saved: the dictation socket is refused and says why.
-        _press_mic(client, page)
-        refused = _wait_for_progress(client, page, _step_progress_js("/STT not configured/"), timeout_sec=60.0)
-
-        # The page then asks the upload route, which answers 400: the server cannot help, the browser's own recognition is next.
-        _press_mic(client, page)
-        fallback = _wait_for_progress(
-            client, page, _step_progress_js("/switching to browser speech recognition/"), timeout_sec=90.0
-        )
+    with _chat_page_with_voice_not_set_up() as (client, page):
+        refused, fallback = _press_until_the_page_turns_to_the_browser(client, page)
         answers = upload_answers(client, page)
 
     sockets = refused["sockets"]
@@ -286,4 +314,34 @@ def test_dictation_before_voice_is_set_up_tells_the_user_and_leaves_the_mic_usab
     )
     assert isinstance(fallback["sockets"], list) and len(fallback["sockets"]) == 1, (
         f"the second press opens no socket: {fallback}"
+    )
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_dictation_in_a_browser_without_speech_recognition_says_so_and_leaves_the_mic_idle() -> None:
+    with _chat_page_with_voice_not_set_up() as (client, page):
+        _press_until_the_page_turns_to_the_browser(client, page)
+        removed = client.evaluate(page, _REMOVE_SPEECH_RECOGNITION_JS, timeout_sec=15.0)
+        assert isinstance(removed, dict) and removed.get("gone") is True, removed
+
+        # The browser's own recognition is all that is left, and this browser has none: the press says so and ends idle.
+        _press_mic(client, page)
+        pressed = _wait_for_progress(
+            client, page, _step_progress_js("/Browser speech recognition not supported/"), timeout_sec=60.0
+        )
+
+    toasts = pressed["toasts"]
+    assert isinstance(toasts, list) and not any("Microphone access denied" in str(toast) for toast in toasts), (
+        f"a browser with no speech recognition must be named, not reported as a denied microphone: {pressed}"
+    )
+    assert isinstance(pressed["sockets"], list) and len(pressed["sockets"]) == 1, (
+        f"the press on the browser's recognition opens no socket: {pressed}"
     )

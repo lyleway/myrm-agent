@@ -13,9 +13,10 @@ Page globals the installed microphone leaves for the tests' progress probes:
 - ``__microphone``: what the stand-in did (``microphoneRequests``, ``plays``, ``ended``, ``endedAt``, ``contextState``);
 - ``__speakAgain(delaySec)``: play the speech once more into the stream of the latest microphone request (a second utterance
   of one voice session);
-- ``__voiceSockets``: one record per dictation or voice session socket (``path``, ``messages`` received, ``sent`` text frames,
-  ``binaryFrames`` sent, ``closeCode``); every sent text frame carries ``audioFramesBefore``, the audio frames sent since the
-  text frame before it, which tells an ``end_utterance`` that closes speech from one that is only the heartbeat of a quiet session;
+- ``__voiceSockets``: one record per dictation or voice session socket (``path``, the full ``url`` it was opened with,
+  ``messages`` received, ``sent`` text frames, ``binaryFrames`` sent, ``closeCode``); every sent text frame carries
+  ``audioFramesBefore``, the audio frames sent since the text frame before it, which tells an ``end_utterance`` that closes
+  speech from one that is only the heartbeat of a quiet session;
 - ``__toastLog``: the text of every toast the page showed, in order;
 - ``__uploadAnswers``: how the server answered each ``/stt/transcribe`` upload the page made (``status``, ``body``); the page
   says the same for every 400, so this is the only place the reason of a refusal shows.
@@ -158,10 +159,10 @@ _INSTALL_MICROPHONE_JS = """(async () => {
     constructor(url, protocols) {
       super(url, protocols);
       // The page reaches the backend under /api/v1 (the API base carries the prefix), so a route is the end of the path.
-      const pathname = new URL(String(url), location.href).pathname;
-      const path = ['/ws/stt/stream', '/ws/voice/session'].find((route) => pathname.endsWith(route));
+      const address = new URL(String(url), location.href);
+      const path = ['/ws/stt/stream', '/ws/voice/session'].find((route) => address.pathname.endsWith(route));
       if (!path) return;
-      const record = { path, messages: [], sent: [], binaryFrames: 0, closeCode: null };
+      const record = { path, url: address.href, messages: [], sent: [], binaryFrames: 0, closeCode: null };
       window.__voiceSockets.push(record);
       this.addEventListener('message', (event) => {
         if (typeof event.data !== 'string') return;
