@@ -39,6 +39,9 @@ const DEFAULT_SILENCE_THRESHOLD = 0.01;
 const DEFAULT_MIN_DURATION_MS = 500;
 
 function getSupportedMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') {
+    return '';
+  }
   for (const mime of PREFERRED_MIME_TYPES) {
     if (MediaRecorder.isTypeSupported(mime)) {
       return mime;

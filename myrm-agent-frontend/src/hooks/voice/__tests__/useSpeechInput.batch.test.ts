@@ -133,8 +133,21 @@ describe('useSpeechInput batch transcription', () => {
     await waitFor(() => expect(speech.result.current.state).toBe('idle'));
   });
 
-  it('tells the user and lets go of the microphone when the browser records no audio format', async () => {
-    MockMediaRecorder.supports = () => false;
+  it.each([
+    [
+      'supports no audio format',
+      () => {
+        MockMediaRecorder.supports = () => false;
+      },
+    ],
+    [
+      'has no recorder at all',
+      () => {
+        vi.stubGlobal('MediaRecorder', undefined);
+      },
+    ],
+  ])('tells the user and lets go of the microphone when the browser %s', async (_cause, breakRecording) => {
+    breakRecording();
     const speech = renderSpeech({ sttBackend: 'server' });
 
     await begin(speech.result);

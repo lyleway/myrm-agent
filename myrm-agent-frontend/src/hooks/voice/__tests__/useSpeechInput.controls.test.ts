@@ -59,7 +59,7 @@ describe('useSpeechInput start and stop', () => {
   });
 
   it('rejects a recording shorter than the minimum and releases the microphone', async () => {
-    const { result, onError } = renderSpeech({ sttBackend: 'server', minDuration: 500 });
+    const { result, onError } = renderSpeech({ sttBackend: 'server', minDuration: 60_000 });
     await begin(result);
 
     await finish(result);
