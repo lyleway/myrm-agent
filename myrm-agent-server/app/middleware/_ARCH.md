@@ -28,8 +28,8 @@ FastAPI 全局 HTTP 中间件。提供文本清洗、认证和缓存控制。
 | `host_allowlist.py` | ✅ 核心 | WebUI 远程暴露时 Host 头 allowlist（DNS rebinding 防护）；公网 Ingress、在线隧道与自托管中继的主机在名单里 | ✅ |
 | `session_idle.py` | ✅ 核心 | 远程暴露路径滑动刷新 WebUI session cookie（30min idle） | ✅ |
 | `e2ee.py` | ✅ 核心 | 纯 ASGI；对携带 `X-E2EE-Session` 的每个请求打开配对令牌帧与 JSON 体信封（只收已封的体，明文体拒绝），解密后的正文经 `receive` 交给下游，内容类型改为 `application/json`、长度与明文一致，并在 `send` 上以 `SealedResponse` 封住响应（JSON 整体、事件流逐事件，路由无须知道 E2EE）；会话与配对令牌放入 `scope["state"]`（路由里读作 `request.state`）；未知会话在到达任何处理器前 409 `e2ee_session_unknown`；解密失败 400；活跃请求 sliding refresh session TTL | ✅ |
-| `auth.py` | ✅ 核心 | HTTP 单租户认证；local loopback 跳过 ingress DB；注入 admission_path/trust_zone/`pair_bound_chat_id`；pair token 只取 E2EE 会话里密封的那一个（`resolve_request_pair_token`），头与 query 里的不算 | ✅ |
-| `ws_auth.py` | ✅ 核心 | WebSocket ASGI 握手鉴权：远程暴露时握手地址只认语音票据（`ticket` 参数，purpose `mobile_ws`），注入 `scope.state.user_id` 与 pair 绑定 | ✅ |
+| `auth.py` | ✅ 核心 | HTTP 单租户认证；local loopback 跳过 ingress DB；注入 admission_path/trust_zone/`auth_source`/`pair_bound_chat_id`；pair token 只取 E2EE 会话里密封的那一个（`resolve_request_pair_token`），头与 query 里的不算 | ✅ |
+| `ws_auth.py` | ✅ 核心 | WebSocket ASGI 握手鉴权：远程暴露时握手地址只认语音票据（`ticket` 参数，purpose `mobile_ws`），注入 `scope.state.user_id`、`auth_source`（Origin 守卫据此识别凭票据放行的握手）与 pair 绑定 | ✅ |
 | `auth_audit.py` | ✅ 核心 | Auth 审计 JSONL（`auth.py` 在非回环认证时写入）；建目录、轮转、写入任一步失败只记 ERROR 日志、从不抛出（审计故障不得改变认证结果，也不得把锁定上报变成 500） | ✅ |
 | `auth_alert.py` | ✅ 核心 | Auth 告警引擎（WebUI Remote / Sandbox） | ✅ |
 | `observability.py` | ✅ 核心 | 请求 Tracing 中间件：一次请求只有一个身份（`X-Trace-Id` 响应头 = 错误信封 `error.trace_id` = 日志 id = OpenTelemetry 根 span 的 trace id）。只采纳入站 `X-Trace-Id` / W3C `traceparent` 里合法的 32 位十六进制 trace id（统一小写；16/64 位、全零、含注入字符的一律弃用并换成新生成的 UUID4 hex）。从 URL 提取 session_id，注入 TracingContext（ContextVar），同时写入 `request.state.trace_id`：最外层的未捕获异常处理器运行在本中间件之外，ContextVar 已复位，只能从 `request.state` 取回（`request_trace_id`）。云托管场景下确保反代/APM 注入的 trace-id 在 Server 入口不断链。 |

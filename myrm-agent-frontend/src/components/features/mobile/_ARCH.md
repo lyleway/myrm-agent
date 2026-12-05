@@ -39,13 +39,13 @@
 - `@/lib/utils/imeUtils` — 输入法组合守卫（新建任务 Enter 提交保护）
 - `@/lib/utils/relativeTime` — 最近完成卡片相对时间（`formatRelativeTime`，中英双语本地化）
 - `@/components/agent/builtin-agent-i18n::getBuiltinAgentName` — 内置 Agent 显示名本地化（双区卡片）
-- `@/lib/mobileRemote` — pair header、token 存储与 refresh
+- `@/lib/mobileRemote` — 配对令牌的存储与续期、`remoteFetch`（令牌只封在 E2EE 会话里发出）
 - `@/lib/e2ee/useE2EEStatus` — E2EE 握手状态 Hook
 - `@/components/features/e2ee/E2EESecurityPanel` — E2EE 安全状态 badge
 - `@/components/dev/localDevHost::isLocalDevHost` — `MobileStatusBoard` 的 E2E 钩子只在非生产构建的本地开发主机上挂
 - `@/services/chat::cancelActiveChatAgent` — Stop（`POST /agents/chats/{chatId}/cancel`）：Hub 进行中卡片 + Mobile StatusBoard 两处消费
 - `@/services/i18nToastService::showI18nToast` — Stop 成功/失败 toast（desktop Multi-Pane + Hub 卡片 + mobile 远程，`stopTaskSuccess` / `stopTaskFailed`）
-- `@/lib/api::fetchWithTimeout` — pair header SSOT
+- `@/lib/api::fetchWithTimeout` — 请求出口（经 `remoteFetch`，页面带桌面公钥时密封发出）
 
 ## 用户入口
 

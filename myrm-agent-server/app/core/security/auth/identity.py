@@ -7,7 +7,7 @@
 - app.core.security.auth.cp_proxy (POS: CP HMAC proxy signature verification)
 - app.config.deploy_mode (POS: sandbox deploy-mode detection)
 - app.remote_access.trust_zone (POS: admission path and trust zone resolution)
-- app.remote_access.mobile_gate (POS: path-scoped pair token authorization)
+- app.remote_access.mobile_gate (POS: path-scoped pair token authorization, WebSocket voice ticket, pair-token auth_source)
 - app.remote_access.pairing (POS: HMAC-signed pairing token parsing)
 - app.services.webui.access_policy (POS: WebUI session requirement and cookie user resolution)
 - app.services.webui.session (POS: remote idle TTL for WebUI sessions)
@@ -15,9 +15,11 @@
 [OUTPUT]
 - resolve_identity, resolve_identity_from_http_scope, resolve_identity_from_ws_scope
 - webui_session auth_source when local API protection is enabled
+- pair_token auth_source and pair_bound_chat_id when a remote-exposed mobile path is authorized by a pair token
 
 [POS]
-Single identity resolver consumed by HTTP AuthMiddleware and WsAuthMiddleware.
+Single identity resolver consumed by HTTP AuthMiddleware and WsAuthMiddleware. A pair credential is read only from
+the caller's sealed E2EE session or a WebSocket handshake's voice ticket, never from a header or a query string.
 """
 
 from __future__ import annotations
