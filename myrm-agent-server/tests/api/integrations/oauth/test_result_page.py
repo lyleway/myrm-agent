@@ -22,6 +22,12 @@ def _visible_text(page: str) -> str:
     return re.sub(r"<[^>]+>", " ", without_code)
 
 
+def _detail_markup(page: str) -> str:
+    match = re.search(r'<p class="detail">(.*?)</p>', page, flags=re.DOTALL)
+    assert match is not None
+    return match.group(1)
+
+
 @pytest.mark.parametrize(
     ("outcome", "status"),
     [
@@ -63,6 +69,21 @@ def test_the_providers_words_are_shown_as_text() -> None:
     page = _page(OAuthOutcome.DENIED, detail=payload)
     assert payload not in page
     assert f'<p class="detail">{html.escape(payload)}</p>' in page
+
+
+@pytest.mark.parametrize(
+    ("length", "cut"),
+    [(300, False), (301, True), (12_000, True)],
+    ids=["at-the-limit", "one-over", "far-over"],
+)
+def test_the_providers_words_stop_at_300_characters(length: int, cut: bool) -> None:
+    shown = html.unescape(_detail_markup(_page(OAuthOutcome.DENIED, detail="a" * length)))
+    assert len(shown) == min(length, 300)
+    assert shown.endswith("…") is cut
+
+
+def test_the_cut_is_made_before_escaping() -> None:
+    assert _detail_markup(_page(OAuthOutcome.DENIED, detail="<" * 400)) == "&lt;" * 299 + "…"
 
 
 @pytest.mark.parametrize("detail", [None, ""])

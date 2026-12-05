@@ -2,7 +2,8 @@
 
 Covers state validation, code exchange, token persistence and the browser result pages, including expired
 state, provider errors and network failures, and the life of an attempt: a refusal ends it, polling reads an
-exchange in flight as pending, and every way the exchange can end releases it.
+exchange in flight as pending, every way the exchange can end releases it, a replay of a finished attempt shows
+its success again, and concurrent redirects exchange the code once.
 """
 
 from __future__ import annotations
@@ -276,3 +277,32 @@ class TestCallbackEndpoint:
                 await callback
 
         assert state not in _pending_auth
+
+    def test_a_replay_shows_success_and_exchanges_nothing(self, client: TestClient) -> None:
+        state = self._setup_pending()
+        post = AsyncMock(return_value=_token_response({"access_token": "access-xyz"}))
+        pool = MagicMock()
+
+        with _token_endpoint(post) as store, patch.object(MCPConnectionManager, "peek_instance", return_value=pool):
+            pages = [client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state}) for _ in range(2)]
+
+        assert [page.status_code for page in pages] == [200, 200]
+        assert "Authorization complete" in pages[1].text
+        post.assert_awaited_once()
+        store.save_token_with_config.assert_awaited_once()
+        pool.refresh_server_auth.assert_called_once_with("my-mcp")
+
+    async def test_concurrent_callbacks_of_one_attempt_exchange_the_code_once(self) -> None:
+        state = self._setup_pending()
+
+        async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
+            await asyncio.sleep(0)  # the redirects already started reach the gate while this exchange is still running
+            return _token_response({"access_token": "access-xyz"})
+
+        post = AsyncMock(side_effect=token_endpoint)
+        with _token_endpoint(post) as store:
+            pages = await asyncio.gather(*(handle_mcp_oauth_callback(code="c", state=state) for _ in range(20)))
+
+        assert all(page.status_code == 200 and "Authorization complete" in bytes(page.body).decode() for page in pages)
+        post.assert_awaited_once()
+        store.save_token_with_config.assert_awaited_once()

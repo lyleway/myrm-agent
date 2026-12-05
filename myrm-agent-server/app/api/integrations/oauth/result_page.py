@@ -9,9 +9,9 @@
 - oauth_result_response: one self-contained HTML page for an outcome, in English and Chinese, light and dark
 
 [POS]
-The one place the MCP and Google Workspace OAuth callbacks write their HTML. Text that came from the request is escaped
-here, so a callback cannot forget to. The copy tells the user what to do next and names no mechanism: status codes,
-token fields and exception text stay in the log.
+The one place the MCP and Google Workspace OAuth callbacks write their HTML. Text that came from the request is cut to
+300 characters and escaped here, so a callback cannot forget to. The copy tells the user what to do next and names no
+mechanism: status codes, token fields and exception text stay in the log.
 """
 
 from __future__ import annotations
@@ -106,16 +106,23 @@ span{display:block}
 # Closes the tab the app opened for the redirect; a tab the user opened themselves ignores it and keeps the instruction.
 _CLOSE_SCRIPT = "<script>setTimeout(function(){window.close()},3000)</script>"
 
+# The provider's words arrive in the query string, so their length is whatever the sender chose; the page shows at most this many.
+_DETAIL_LIMIT = 300
+
 
 def _pair(texts: tuple[str, str]) -> str:
     english, chinese = texts
     return f'<span>{english}</span><span lang="zh-Hans">{chinese}</span>'
 
 
+def _bounded(detail: str) -> str:
+    return detail if len(detail) <= _DETAIL_LIMIT else detail[: _DETAIL_LIMIT - 1] + "…"
+
+
 def oauth_result_response(outcome: OAuthOutcome, *, detail: str | None = None) -> HTMLResponse:
-    """The result page for *outcome*; *detail* is the provider's own words, shown escaped under the instruction."""
+    """The result page for *outcome*; *detail* is the provider's own words, cut short and shown escaped under the instruction."""
     page = _PAGES[outcome]
-    explanation = f'<p class="detail">{html.escape(detail)}</p>' if detail else ""
+    explanation = f'<p class="detail">{html.escape(_bounded(detail))}</p>' if detail else ""
     close = _CLOSE_SCRIPT if outcome is OAuthOutcome.SUCCESS else ""
     document = f"""<!DOCTYPE html>
 <html lang="en">
