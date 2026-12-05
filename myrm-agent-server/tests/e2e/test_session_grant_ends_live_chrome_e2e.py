@@ -8,6 +8,7 @@ Real business flow, no API shortcut for the turn or for the decisions:
     clear:   user presses the composer's Focus mode button and confirms -> the chat's history is cleared
              -> the grant is gone, and the same request parks behind a card again
     forever: user deletes the chat from the sidebar, then Delete Forever in the trash -> the grant is gone
+    empty:   user deletes the chat from the sidebar, then Empty Trash in the trash panel -> the grant is gone
 
 A grant is recorded under the session key of the chat the run belongs to, so the key its teardown clears it under has to be that one.
 
@@ -34,6 +35,7 @@ from tests.support.chrome_chat_trash import (
     SeededChat,
     act_on_trashed_chat,
     chat_is_gone,
+    empty_trash_from_panel,
     open_trash_panel,
     soft_delete_from_sidebar,
     titled_in_trash,
@@ -112,6 +114,16 @@ def _grant_for_the_chat(api_base: str, client: ChromeMcpClient, page: McpPage, p
     return started_at
 
 
+def _grant_then_trash(
+    api_base: str, client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str
+) -> tuple[float, SeededChat]:
+    """Grant for the chat's session, then Delete it from the sidebar; returns the time before the grant and the trashed chat."""
+    started_at = _grant_for_the_chat(api_base, client, page, probe)
+    chat = SeededChat(chat_id=probe.chat_id, title="", pins=(), bookmark_label="")
+    soft_delete_from_sidebar(client, page, chat_url, chat)
+    return started_at, titled_in_trash(api_base, chat, timeout_sec=_UI_STEP_SECONDS)
+
+
 def _wait_until_history_is_empty(probe: SkillChat, api_base: str) -> None:
     deadline = time.monotonic() + _ENDED_WAIT_SECONDS
     while stored_messages(probe.chat_id, api_base):
@@ -165,11 +177,7 @@ def test_a_session_grant_ends_when_the_user_deletes_the_chat_forever(
     api_base = get_e2e_api_url()
 
     def grant_then_delete_forever(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
-        started_at = _grant_for_the_chat(api_base, client, page, probe)
-        chat = SeededChat(chat_id=probe.chat_id, title="", pins=(), bookmark_label="")
-
-        soft_delete_from_sidebar(client, page, chat_url, chat)
-        chat = titled_in_trash(api_base, chat, timeout_sec=_UI_STEP_SECONDS)
+        started_at, chat = _grant_then_trash(api_base, client, page, probe, chat_url)
         open_trash_panel(client, page, chat_url)
         act_on_trashed_chat(client, page, chat_url, chat, forever=True)
 
@@ -177,3 +185,27 @@ def test_a_session_grant_ends_when_the_user_deletes_the_chat_forever(
         _wait_for_grants(api_base, started_at, count=0, timeout_sec=_ENDED_WAIT_SECONDS)
 
     run_one_turn(tmp_path, e2e_resource_ledger, "grantforever", bash_request(SHORT_ANSWER), grant_then_delete_forever)
+
+
+# Empty Trash disposes of every trashed chat of the backend, so it only runs against a backend of its own.
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="LIVE",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.e2e_search_policy("empty")
+@pytest.mark.integration
+@pytest.mark.timeout(600)
+def test_a_session_grant_ends_when_the_user_empties_the_trash(tmp_path: Path, e2e_resource_ledger: E2EResourceLedger) -> None:
+    api_base = get_e2e_api_url()
+
+    def grant_then_empty_the_trash(client: ChromeMcpClient, page: McpPage, probe: SkillChat, chat_url: str) -> None:
+        started_at, _ = _grant_then_trash(api_base, client, page, probe, chat_url)
+        open_trash_panel(client, page, chat_url)
+        empty_trash_from_panel(client, page, chat_url)
+
+        assert chat_is_gone(api_base, probe.chat_id), "Empty Trash left the chat behind"
+        _wait_for_grants(api_base, started_at, count=0, timeout_sec=_ENDED_WAIT_SECONDS)
+
+    run_one_turn(tmp_path, e2e_resource_ledger, "grantempty", bash_request(SHORT_ANSWER), grant_then_empty_the_trash)
