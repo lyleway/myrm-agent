@@ -1,3 +1,17 @@
+/**
+ * [INPUT]
+ * - @/lib/api::getWsUrl (POS: WS URL builder)
+ * - @/lib/mobileRemote::mintVoiceTicket (POS: trades a paired phone's pair token for a one-minute voice ticket, in the E2EE seal)
+ *
+ * [OUTPUT]
+ * - prepareSttSocketUrl: starts the ticket trade at once; returns a function that resolves the socket address
+ *
+ * [POS]
+ * Builds the streaming STT socket address. A WebSocket address is what a tunnel reads, so it carries a one-minute
+ * voice ticket (and the sign-in token, when there is one) and never the pair token; the ticket is traded for while the
+ * microphone prompt is open, and again when the prompt kept it waiting for most of that minute.
+ */
+
 import { getWsUrl } from '@/lib/api';
 import { mintVoiceTicket } from '@/lib/mobileRemote';
 

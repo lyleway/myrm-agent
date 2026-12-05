@@ -215,7 +215,7 @@ def test_the_phone_goes_from_the_hub_to_a_takeover_link_and_keeps_every_token_al
 def test_a_token_in_the_open_is_no_token(server_client: TestClient, carrier: str, method: str, path: str) -> None:
     """Through a tunnel the server reads a pair token only from inside the E2EE session: not from a header, not from the address.
 
-    The hub's list token is valid on both paths, so a carrier the server still read would turn the 401 into a 200.
+    The hub's list token is valid on both paths, so any carrier the server read would turn the 401 into a 200.
     """
     token = create_pairing_token(purpose=MOBILE_HUB_LIST_PURPOSE)
     url = f"{path}?pair={token}" if carrier == "query" else path

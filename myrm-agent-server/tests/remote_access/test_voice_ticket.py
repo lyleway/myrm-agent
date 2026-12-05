@@ -95,7 +95,8 @@ _TOKENS: dict[str, Callable[[], str]] = {
     "ticket": lambda: create_pairing_token(chat_id=_CHAT, purpose=MOBILE_WS_PURPOSE),
 }
 
-# Every way the old address-borne token could still reach the handshake, and a ticket where it does not belong.
+# Everything but a genuine ticket in the ticket slot: other tokens in it, tokens and tickets in the wrong slot or
+# header, a forged ticket, nothing.
 _ADDRESSES = [
     pytest.param("ticket={control}", {}, id="control-token-in-the-ticket-slot"),
     pytest.param("ticket={takeover}", {}, id="takeover-token-in-the-ticket-slot"),
