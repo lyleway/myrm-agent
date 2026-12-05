@@ -9,6 +9,8 @@
 - SealedPhone: a phone with an E2EE session to an app; its calls arrive through a tunnel or the relay connector
 - serve_handshake(app): mount the real handshake route on a test app
 - TUNNEL_HOST: the Host header of a request that came in through a quick tunnel
+- TUNNEL_ORIGIN: the Origin a phone's browser sends from a page served through that tunnel
+- VOICE_SOCKET: the path the server serves its streaming voice socket on, API prefix included (the address a browser opens)
 
 [POS]
 Test-only. A pair token reaches the server sealed inside an E2EE session, as a plain request from a loopback peer (the
@@ -31,6 +33,8 @@ from tests.support.e2ee_browser import E2EEBrowser
 
 HANDSHAKE_PATH = "/api/v1/remote-access/e2ee/handshake"
 TUNNEL_HOST = {"Host": "abc.trycloudflare.com"}
+TUNNEL_ORIGIN = "https://abc.trycloudflare.com"
+VOICE_SOCKET = "/api/v1/ws/stt/stream"
 _RELAY = Ingress(host="phone.example.com", scheme="https")
 
 Via = Literal["tunnel", "relay"]

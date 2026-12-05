@@ -17,6 +17,7 @@ from starlette.testclient import TestClient, WebSocketDenialResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.remote_access.router import router as remote_access_router
+from app.core.infra.ws_origin_guard import verify_ws_origin
 from app.remote_access.pairing import (
     BROWSER_TAKEOVER_PURPOSE,
     MOBILE_HUB_CONTROL_PURPOSE,
@@ -27,21 +28,25 @@ from app.remote_access.pairing import (
     rotate_pairing_key,
 )
 from app.services.chat.chat_service import ChatService
-from tests.support.sealed_phone import TUNNEL_HOST, SealedPhone
+from tests.support.sealed_phone import TUNNEL_HOST, TUNNEL_ORIGIN, VOICE_SOCKET, SealedPhone
 
 _ISSUE = "/api/v1/remote-access/pairing-token"
 _REFRESH = f"{_ISSUE}/refresh"
 _TICKET = f"{_ISSUE}/ws-ticket"
-_SOCKET = "/ws/stt/stream"
 _CHAT = "chat-existing"
 
 
 @pytest.fixture(autouse=True)
 def _voice_socket(server_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A voice socket that tells who the handshake admitted; the chat lookup is the only part of the server that needs a database."""
+    """A voice socket that tells who the handshake admitted; the chat lookup is the only part of the server that needs a database.
 
-    @server_app.websocket(_SOCKET)
+    It opens the way the real endpoint does: the origin guard first, then accept.
+    """
+
+    @server_app.websocket(VOICE_SOCKET)
     async def stt(ws: WebSocket) -> None:
+        if not await verify_ws_origin(ws):
+            return
         await ws.accept()
         await ws.send_json({"user": ws.state.user_id, "chat": getattr(ws.state, "pair_bound_chat_id", None)})
         await ws.close()
@@ -52,7 +57,7 @@ def _voice_socket(server_app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _open_socket(client: TestClient, query: str = "", headers: dict[str, str] | None = None) -> dict[str, str | None]:
-    with client.websocket_connect(f"{_SOCKET}{query}", headers={**TUNNEL_HOST, **(headers or {})}) as socket:
+    with client.websocket_connect(f"{VOICE_SOCKET}{query}", headers={**TUNNEL_HOST, **(headers or {})}) as socket:
         answer = socket.receive_json()
     assert isinstance(answer, dict)
     return answer
@@ -72,6 +77,13 @@ def test_a_paired_phone_trades_its_control_token_for_a_ticket_that_opens_the_voi
     ticket = _ticket_from(SealedPhone(server_client), control)
 
     assert _open_socket(server_client, f"?ticket={ticket}") == {"user": "local-user", "chat": _CHAT}
+
+
+def test_a_ticket_opens_the_voice_socket_for_a_page_served_from_the_tunnel(server_client: TestClient) -> None:
+    """A browser puts the page's origin on every handshake, and a phone's page is served from its tunnel's own address."""
+    ticket = _ticket_from(SealedPhone(server_client), create_pairing_token(chat_id=_CHAT, purpose=MOBILE_HUB_CONTROL_PURPOSE))
+
+    assert _open_socket(server_client, f"?ticket={ticket}", {"Origin": TUNNEL_ORIGIN}) == {"user": "local-user", "chat": _CHAT}
 
 
 def test_a_ticket_opens_the_socket_again_while_its_minute_lasts(server_client: TestClient) -> None:
@@ -108,6 +120,8 @@ _ADDRESSES = [
     pytest.param("", {"X-Pair-Token": "{ticket}"}, id="ticket-in-the-plain-header"),
     pytest.param("ticket={ticket}x", {}, id="forged-ticket"),
     pytest.param("", {}, id="nothing"),
+    pytest.param("", {"Origin": TUNNEL_ORIGIN}, id="a-page-of-the-tunnel-with-nothing"),
+    pytest.param("", {"Origin": "https://evil.example"}, id="a-foreign-page-with-nothing"),
 ]
 
 

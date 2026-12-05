@@ -19,6 +19,13 @@ from app.remote_access.pairing import (
 from app.remote_access.trust_zone import TrustZone
 
 WS_TICKET_PARAM = "ticket"
+# The ``auth_source`` the identity layer records for a request or handshake admitted on a pair token or voice ticket.
+PAIR_TOKEN_AUTH_SOURCE = "pair_token"
+
+
+def admitted_by_pair_token(connection: object) -> bool:
+    """True when the identity layer admitted ``connection`` on a pair token or voice ticket, not on ambient trust (loopback, session)."""
+    return getattr(getattr(connection, "state", None), "auth_source", None) == PAIR_TOKEN_AUTH_SOURCE
 
 
 def resolve_request_pair_token(request: object) -> str | None:
@@ -62,8 +69,8 @@ def is_mobile_remote_api_path(path: str) -> bool:
 
 
 def is_mobile_remote_ws_path(path: str) -> bool:
-    """Return True for WebSocket endpoints used by the mobile remote control surface."""
-    return path.startswith("/ws/stt/")
+    """Return True for WebSocket endpoints used by the mobile remote control surface (the address a browser opens, API prefix included)."""
+    return path.startswith("/api/v1/ws/stt/")
 
 
 def is_mobile_remote_control_path(path: str) -> bool:
@@ -199,12 +206,9 @@ def require_mobile_pair_chat_access(request: object, chat_id: str | None) -> Non
     """Reject pair-token requests when ``chat_id`` does not match the scoped token binding."""
     from fastapi import HTTPException
 
-    state = getattr(request, "state", None)
-    if state is None:
+    if not admitted_by_pair_token(request):
         return
-    if getattr(state, "auth_source", None) != "pair_token":
-        return
-    bound = getattr(state, "pair_bound_chat_id", None)
+    bound = getattr(getattr(request, "state", None), "pair_bound_chat_id", None)
     if not isinstance(bound, str):
         raise HTTPException(status_code=401, detail="Scoped pair token required")
     if not chat_id or bound != chat_id:
@@ -220,7 +224,9 @@ __all__ = [
     "MOBILE_SPAWN_PATH",
     "MOBILE_WS_TICKET_PATH",
     "NODE_EVENTS_PATH",
+    "PAIR_TOKEN_AUTH_SOURCE",
     "WS_TICKET_PARAM",
+    "admitted_by_pair_token",
     "resolve_request_pair_token",
     "ws_ticket_from_query",
     "is_e2ee_bootstrap_path",

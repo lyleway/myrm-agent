@@ -11,6 +11,7 @@ from app.remote_access.pairing import (
     MOBILE_WS_PURPOSE,
     create_pairing_token,
 )
+from tests.support.sealed_phone import VOICE_SOCKET
 
 _ATTACH = "/api/v1/agents/chat/chat-123/attach"
 _TUNNEL_HOST = "abc.trycloudflare.com"
@@ -33,7 +34,7 @@ def _ws_identity(query: str) -> ResolvedIdentity:
     return resolve_identity_from_ws_scope(
         {
             "type": "websocket",
-            "path": "/ws/stt/stream",
+            "path": VOICE_SOCKET,
             "query_string": query.encode("latin-1"),
             "headers": [(b"host", _TUNNEL_HOST.encode())],
             "client": ("127.0.0.1", 54321),

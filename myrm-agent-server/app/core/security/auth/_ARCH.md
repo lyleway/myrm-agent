@@ -4,7 +4,7 @@
 
 ## 架构概述
 
-单租户 HTTP/WebSocket 认证辅助：公开路径规则（按路径 + 方法）+ 共享 identity 解析。HTTP 在 `auth.py`，WS 在 `ws_auth.py`。远程暴露路径只认密封的 mobile pair token：HTTP 取 E2EE 会话里的令牌（`resolve_request_pair_token`），WebSocket 握手取地址里 purpose 为 `mobile_ws` 的 `ticket`（`ws_ticket_from_query`，仅 `/ws/stt/*` 放行）；头与 query 里的令牌不算令牌。scoped control token 与语音票据解析为 `ResolvedIdentity.pair_bound_chat_id` 供 handler 绑定 chat_id。Sandbox 模式下 CP 反代流量优先经 `cp_proxy.py` HMAC 验签，再 fallback API Key / 回环。
+单租户 HTTP/WebSocket 认证辅助：公开路径规则（按路径 + 方法）+ 共享 identity 解析。HTTP 在 `auth.py`，WS 在 `ws_auth.py`。远程暴露路径只认密封的 mobile pair token：HTTP 取 E2EE 会话里的令牌（`resolve_request_pair_token`），WebSocket 握手取地址里 purpose 为 `mobile_ws` 的 `ticket`（`ws_ticket_from_query`，仅 `/api/v1/ws/stt/*` 放行）；头与 query 里的令牌不算令牌。scoped control token 与语音票据解析为 `ResolvedIdentity.pair_bound_chat_id` 供 handler 绑定 chat_id。Sandbox 模式下 CP 反代流量优先经 `cp_proxy.py` HMAC 验签，再 fallback API Key / 回环。
 
 ---
 

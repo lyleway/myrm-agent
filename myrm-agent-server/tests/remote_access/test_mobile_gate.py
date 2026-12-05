@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from fastapi.routing import iter_route_contexts
 
 from app.remote_access.mobile_gate import (
     MOBILE_SPAWN_PATH,
@@ -29,6 +30,8 @@ from app.remote_access.pairing import (
     MOBILE_WS_PURPOSE,
     create_pairing_token,
 )
+from tests.support.public_api_app import build_public_api_app
+from tests.support.sealed_phone import VOICE_SOCKET
 
 
 def test_is_mobile_remote_api_path_attach() -> None:
@@ -38,8 +41,20 @@ def test_is_mobile_remote_api_path_attach() -> None:
 
 
 def test_is_mobile_remote_ws_path_stt() -> None:
-    assert is_mobile_remote_ws_path("/ws/stt/stream")
-    assert is_mobile_remote_control_path("/ws/stt/stream")
+    assert is_mobile_remote_ws_path(VOICE_SOCKET)
+    assert is_mobile_remote_control_path(VOICE_SOCKET)
+
+
+def test_the_gate_names_the_voice_socket_the_server_serves() -> None:
+    """The address a browser opens is the route table's, API prefix included; a gate that matched the bare route would admit nothing."""
+    served = sorted(
+        context.path_format
+        for context in iter_route_contexts(build_public_api_app().routes)
+        if context.path_format and "/ws/stt/" in context.path_format
+    )
+
+    assert served == [VOICE_SOCKET]
+    assert not is_mobile_remote_ws_path("/ws/stt/stream")
 
 
 def test_is_mobile_remote_api_path_excludes_pairing_issue() -> None:
@@ -77,7 +92,7 @@ def test_hub_list_token_only_authorizes_hub_paths() -> None:
     assert pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/spawn")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chat/chat-a/attach")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/agent-stream")
-    assert not pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, VOICE_SOCKET)
     assert not pair_token_authorizes_path(token, MOBILE_WS_TICKET_PATH)
 
 
@@ -133,14 +148,14 @@ def test_browser_takeover_token_scope_is_minimal() -> None:
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/pairing-token")
     assert not pair_token_authorizes_path(token, "/api/v1/agents/chats/chat-a/steer")
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/takeover/chat-b/snapshot")
-    assert not pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, VOICE_SOCKET)
     assert not pair_token_authorizes_path(token, MOBILE_WS_TICKET_PATH)
     assert not pair_token_authorizes_path(token, "/api/v1/remote-access/mobile/sessions")
 
 
 def test_a_control_token_does_not_open_a_socket() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose=MOBILE_HUB_CONTROL_PURPOSE)
-    assert not pair_token_authorizes_path(token, "/ws/stt/stream")
+    assert not pair_token_authorizes_path(token, VOICE_SOCKET)
 
 
 _EVERY_OTHER_PATH = (
@@ -162,13 +177,13 @@ _EVERY_OTHER_PATH = (
 
 def test_a_voice_ticket_opens_the_voice_socket_and_nothing_else() -> None:
     ticket = create_pairing_token(chat_id="chat-a", purpose=MOBILE_WS_PURPOSE)
-    assert pair_token_authorizes_path(ticket, "/ws/stt/stream")
+    assert pair_token_authorizes_path(ticket, VOICE_SOCKET)
     assert [path for path in _EVERY_OTHER_PATH if pair_token_authorizes_path(ticket, path)] == []
 
 
 def test_a_token_of_an_unknown_purpose_authorizes_nothing() -> None:
     token = create_pairing_token(chat_id="chat-a", purpose="unknown_purpose")
-    assert [path for path in (*_EVERY_OTHER_PATH, "/ws/stt/stream") if pair_token_authorizes_path(token, path)] == []
+    assert [path for path in (*_EVERY_OTHER_PATH, VOICE_SOCKET) if pair_token_authorizes_path(token, path)] == []
 
 
 @pytest.mark.parametrize("purpose", [MOBILE_HUB_CONTROL_PURPOSE, BROWSER_TAKEOVER_PURPOSE])

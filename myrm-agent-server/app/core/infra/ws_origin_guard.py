@@ -5,6 +5,8 @@ against the configured CORS origins allowlist before accepting connections.
 
 Strategy:
   - No Origin header → allow (non-browser client, not vulnerable to CSWSH)
+  - Handshake admitted on a pair ticket → allow (a paired phone's page lives on its tunnel's own origin, which no static
+    allowlist can name; the ticket is an explicit credential only that page holds, so a foreign page has nothing to ride)
   - Origin present and in cors_origins → allow
   - Origin present but not in cors_origins → reject with close code 4003
 
@@ -15,6 +17,7 @@ ensuring a unified security boundary for both HTTP and WebSocket traffic.
 - app.config.settings::settings (POS: Application settings singleton)
 - app.core.infra.cors_validator::parse_and_validate_cors_origins (POS: CORS origins parser)
 - app.core.infra.cors_validator::CORS_ORIGINS_DEFAULT (POS: CORS origins parser)
+- app.remote_access.mobile_gate::admitted_by_pair_token (POS: whether the identity layer admitted a connection on a pair token or voice ticket)
 
 [OUTPUT]
 - verify_ws_origin: Async guard function for WS endpoints (call before ws.accept())
@@ -32,6 +35,7 @@ from fastapi import WebSocket
 
 from app.config.settings import settings
 from app.core.infra.cors_validator import CORS_ORIGINS_DEFAULT, parse_and_validate_cors_origins
+from app.remote_access.mobile_gate import admitted_by_pair_token
 
 logger = logging.getLogger(__name__)
 
@@ -55,11 +59,11 @@ async def verify_ws_origin(ws: WebSocket) -> bool:
         ws: The incoming WebSocket connection (not yet accepted).
 
     Returns:
-        True if origin is valid or absent (non-browser), False if rejected.
+        True if origin is valid, absent (non-browser) or the handshake was admitted on a pair ticket; False if rejected.
     """
     origin = ws.headers.get("origin")
 
-    if not origin:
+    if not origin or admitted_by_pair_token(ws):
         return True
 
     allowed = _get_allowed_origins()

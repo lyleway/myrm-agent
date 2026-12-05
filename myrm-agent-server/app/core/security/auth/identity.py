@@ -262,6 +262,7 @@ def resolve_identity(
             session_username = session_user
         elif trust_zone == TrustZone.REMOTE_EXPOSED.value:
             from app.remote_access.mobile_gate import (
+                PAIR_TOKEN_AUTH_SOURCE,
                 is_e2ee_bootstrap_path,
                 is_mobile_remote_control_path,
                 is_mobile_remote_pairing_path,
@@ -275,7 +276,7 @@ def resolve_identity(
                 mobile_pair_path = is_mobile_remote_control_path(path) or is_mobile_remote_pairing_path(path)
                 if mobile_pair_path and pair_token_authorizes_path(pair_token, path):
                     user_id = LOCAL_USER_ID
-                    auth_source = "pair_token"
+                    auth_source = PAIR_TOKEN_AUTH_SOURCE
                     from app.remote_access.pairing import parse_pairing_token
 
                     parsed = parse_pairing_token(pair_token)

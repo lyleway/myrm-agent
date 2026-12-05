@@ -20,7 +20,7 @@
 - `POST /e2ee/handshake` — `e2ee_hello`（Noise 第一条消息）→ `e2ee_ready`（第二条消息，会话 ID 在其加密载荷里）；版本不符 426
 - `POST /pairing-token` — WebUI session 签发 Hub list token；list pair upgrade **存在 chat**（运行中或已完成，回收站排除）scoped token；支持 `browser_takeover` purpose 并返回 `mobilePath/mobileUrl`；`mobile_hub` scoped 控制 token 只能签发自己那个 chat 的 `browser_takeover` token（别的 purpose 或别的 chat 返回 403）；调用者令牌的取法与门禁一致（`resolve_request_pair_token`：只认 E2EE 会话里密封的令牌）
 - `POST /pairing-token/refresh` — pair token 续期（Hub list / scoped 控制 / browser takeover；令牌取法同上；语音票据不可续期），返回续期后的 `mobilePath/mobileUrl`
-- `POST /pairing-token/ws-ticket` — 语音票据：只有 scoped 控制令牌（`mobile_hub`，绑定 chat）能换，换到的是同一个 chat 的 `mobile_ws` 票据（60 秒、只放行 `/ws/stt/*`）；Hub list、takeover、WebUI session、无令牌一律 403。WebSocket 的地址带不了密封头，手机因此在密封通道里换票据，再把票据放进语音握手的 `ticket` 参数
+- `POST /pairing-token/ws-ticket` — 语音票据：只有 scoped 控制令牌（`mobile_hub`，绑定 chat）能换，换到的是同一个 chat 的 `mobile_ws` 票据（60 秒、只放行 `/api/v1/ws/stt/*`）；Hub list、takeover、WebUI session、无令牌一律 403。WebSocket 的地址带不了密封头，手机因此在密封通道里换票据，再把票据放进语音握手的 `ticket` 参数
 - `GET /mobile/sessions` — 进行中 Agent 会话（含 agentName）+ 最近完成会话（recentSessions ≤10，排除回收站与进行中重复）+ 并行额度（maxConcurrent/availableSlots）；远程暴露时需 E2EE 会话里密封的 pair token 或 WebUI session
 - `GET /mobile/spawn-options` — 远程新建任务可选 agents/projects（pair token 需 mobile_hub_list purpose）
 - `POST /mobile/spawn` — 远程创建会话（选择 agent/project + 初始消息 → 创建 chat → 签发 scoped token → 返回 mobilePath）

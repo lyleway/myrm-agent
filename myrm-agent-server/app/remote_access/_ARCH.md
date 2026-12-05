@@ -20,11 +20,11 @@
 | 文件 | 地位 | 职责 | I/O/P |
 | --- | --- | --- | --- |
 | `trust_zone.py` | 核心 | AdmissionPath / TrustZone 解析（桌面自己的中继连接器转发的请求带标记头 `x-myrm-ingress: relay`，仅当连接来自回环时在所有 Host 与转发头判断之前判为 `RELAY`，远程暴露）；入站 platform webhook 仅匹配 `/api/channels/{provider}/webhook`，排除 manage API 渠道名 `webhook` 与 shared-context binding target | ✅ |
-| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket | ✅ |
+| `mobile_gate.py` | 核心 | scoped pair token 校验；`resolve_request_pair_token`（只认 E2EE 会话里密封的令牌，头与 query 里的都不算令牌）；`ws_ticket_from_query`（语音 WebSocket 握手只认地址里 purpose 为 `mobile_ws` 的 `ticket`）；统一远程门禁 `require_remote_access_gate`（trust zone 强制 + 全域 pair 有效性）；HTTP（含 `/agents/chat/<id>/attach` 与 `/agents/chat/<id>/turn-state`）mobile 控制面路径；`/api/v1/ws/stt/*` 只放行语音票据，控制令牌不能直接开 WebSocket；`admitted_by_pair_token`（身份层是否凭配对令牌或语音票据放行，WebSocket Origin 守卫据此让票据握手跳过静态白名单：手机页面的源是它自己的隧道地址，白名单写不出来，而票据是只有该页面持有的显式凭据） | ✅ |
 | `mobile_hub_payload.py` | 核心 | Hub sessions 响应组装：agent 显示名解析与注入、recentSessions（≤10，repo 排除回收站与隐身）| ✅ |
 | `web_deep_link.py` | 核心 | Channel → 前端 deep link：`/{chatId}`（IM 回复上的 WebUI 续聊按钮）只指名页面、不带令牌与密钥，读到消息的人不会因此获得访问；base 取 `core.infra.ingress::resolve_public_link_base`（在线隧道优先，其次公网 Ingress；不指向中继，中继只服务移动面） | ✅ |
 | `tool_policy.py` | 核心 | 远程暴露时 harness `SecurityConfig.remote_exposed()` 的权限键，经 `with_restriction` 作为一个限制层追加到已保存的配置上，并关闭 YOLO、写入 `requestTrustContext`：已保存的拒绝与询问不会被它放宽，它只在点名某个权限的地方把裁决抬得更严 | ✅ |
-| `pairing.py` | 核心 | HMAC 签名 token；`mobile_hub_list`（Hub 列表）、`mobile_hub`（scoped 控制）、`browser_takeover`（takeover 最小权限）、`mobile_ws`（语音票据：60 秒、只放行 `/ws/stt/*`、不可续期，继承换取它的控制令牌的 chat）；改密时 `rotate_pairing_key` 一并作废全部令牌与票据 | ✅ |
+| `pairing.py` | 核心 | HMAC 签名 token；`mobile_hub_list`（Hub 列表）、`mobile_hub`（scoped 控制）、`browser_takeover`（takeover 最小权限）、`mobile_ws`（语音票据：60 秒、只放行 `/api/v1/ws/stt/*`、不可续期，继承换取它的控制令牌的 chat）；改密时 `rotate_pairing_key` 一并作废全部令牌与票据 | ✅ |
 | `pairing_links.py` | 核心 | 手机要打开的配对链接：`mobile_path_for_pairing_token` 给出 `/mobile`、`/mobile/status/{chatId}` 或 `/mobile/takeover/{chatId}` 加上 `#e2ee=<桌面公钥>&pair=<令牌>` 片段（`pairing_fragment`；片段不会被发给服务器、隧道或中继，公钥顺带钉住手机要对话的桌面），`mobile_url_for_path` 把它接在手机够得着的地址上（`resolve_mobile_link_base`：中继 > 隧道 > Ingress > 前端对局域网开放时的本机局域网地址） | ✅ |
 | `e2ee/` | 子包 | Mobile remote E2EE（Noise NK 握手 + 计数器帧 + 重放窗口）：crypto / noise / frames / keystore / session / sealed_response（见 `e2ee/_ARCH.md`） | ✅ |
 | `relay/` | 子包 | 自托管中继的桌面一端：桌面主动拨出 WebSocket 到用户自己的中继，手机经它访问移动控制面；只放行移动面且 API 必须是 E2EE 密文（见 `relay/_ARCH.md`） | ✅ |
