@@ -29,7 +29,9 @@ describe('useSpeechInput streaming socket', () => {
     const { result, onError } = renderSpeech();
     await begin(result);
 
-    await act(async () => lastSocket().say({ type: 'error', message: 'Install local-stt (uv sync --extra local-stt)' }));
+    await act(async () =>
+      lastSocket().say({ type: 'error', message: 'Install local-stt (uv sync --extra local-stt)' }),
+    );
 
     expect(toastError).toHaveBeenCalledWith('localSttUnavailableTitle', { description: 'localSttUnavailableDesc' });
     expect(onError).not.toHaveBeenCalled();
@@ -127,7 +129,9 @@ describe('useSpeechInput streaming socket', () => {
     await act(async () => lastSocket().say({ type: 'transcript', text: '', is_final: true }));
     await act(async () => lastSocket().say('not json'));
 
-    expect([onTranscript, onInterimTranscript, onError].map((callback) => callback.mock.calls.length)).toEqual([0, 0, 0]);
+    expect([onTranscript, onInterimTranscript, onError].map((callback) => callback.mock.calls.length)).toEqual([
+      0, 0, 0,
+    ]);
   });
 
   it('reports a server error with its own words, or a generic one without', async () => {
