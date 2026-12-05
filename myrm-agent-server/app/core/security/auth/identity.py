@@ -26,7 +26,7 @@ import hmac
 import ipaddress
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, cast
 
 from app.config.settings import settings
 
@@ -117,7 +117,10 @@ def _header_value(headers: Mapping[str, str], name: str) -> str:
     return ""
 
 
-def _headers_from_scope(raw_headers: Sequence[tuple[bytes, bytes]]) -> dict[str, str]:
+def _headers_from_scope(scope: Mapping[str, object]) -> dict[str, str]:
+    # The ASGI spec fixes raw headers as (name, value) byte pairs; the scope mapping is typed ``object``, so the
+    # narrowing happens here once.
+    raw_headers = cast("Sequence[tuple[bytes, bytes]]", scope.get("headers", []))
     decoded: dict[str, str] = {}
     for key_bytes, value_bytes in raw_headers:
         key = key_bytes.decode("latin-1")
@@ -314,7 +317,7 @@ def _query_string_from_scope(scope: Mapping[str, object]) -> str:
 
 def resolve_identity_from_http_scope(scope: Mapping[str, object]) -> ResolvedIdentity:
     """Resolve identity from a Starlette HTTP ASGI scope."""
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))
@@ -334,7 +337,7 @@ def resolve_identity_from_ws_scope(scope: Mapping[str, object]) -> ResolvedIdent
     """
     from app.remote_access.mobile_gate import ws_ticket_from_query
 
-    headers = _headers_from_scope(scope.get("headers", []))  # type: ignore[arg-type]
+    headers = _headers_from_scope(scope)
     client = scope.get("client")
     client_ip = _client_ip_from_scope(client if isinstance(client, tuple) else None)
     path = str(scope.get("path", ""))

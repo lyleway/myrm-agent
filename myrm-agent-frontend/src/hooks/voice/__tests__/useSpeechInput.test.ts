@@ -154,7 +154,9 @@ describe('useSpeechInput local STT unavailable', () => {
 
   it('trades for no ticket when it records for batch transcription', async () => {
     const { useSpeechInput } = await import('../useSpeechInput');
-    const { result } = renderHook(() => useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0, sttBackend: 'server' }));
+    const { result } = renderHook(() =>
+      useSpeechInput({ onTranscript: mockOnTranscript, minDuration: 0, sttBackend: 'server' }),
+    );
 
     await act(async () => {
       await result.current.startRecording();

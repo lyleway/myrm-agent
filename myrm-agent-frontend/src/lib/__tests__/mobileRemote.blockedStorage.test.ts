@@ -115,7 +115,9 @@ describe('pair token when session storage refuses it', () => {
     stubSessionStorage().refuseWrites = true;
     goTo('/mobile#pair=tok');
     const session = {};
-    const sealedFetch = vi.fn<typeof import('@/lib/e2ee/sealedFetch').sealedFetch>().mockResolvedValue(new Response('{}'));
+    const sealedFetch = vi
+      .fn<typeof import('@/lib/e2ee/sealedFetch').sealedFetch>()
+      .mockResolvedValue(new Response('{}'));
     // The page is loaded again below, so the mocks it will see are the ones registered here.
     vi.doMock('@/lib/e2ee/sessionManager', () => ({ ensureE2EESession: async () => session }));
     vi.doMock('@/lib/e2ee/sealedFetch', () => ({ sealedFetch }));
