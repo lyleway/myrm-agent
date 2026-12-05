@@ -14,12 +14,12 @@ WebUI 辅助服务：二维码/URL 组装、Open Graph 链接预览抓取，以�
 | `og_metadata.py` | Open Graph 元数据抓取，服务端代理绕过浏览器 CORS。经 harness `secure_get` 发起：只连被校验过的公网地址，重定向逐跳校验、最多 3 跳；运营方写进 `MYRM_ALLOWED_INTERNAL_HOSTS` 的主机是唯一例外，任何部署模式都一样（调用方与代理是不同的主体，局域网客户端也能打到这个端点）。响应流式读取，读满 64 KiB 即停；整个交换有 10 秒期限，因为读超时每收到一个字节就重新计时。任何失败（含被拒的地址）都只返回 `{"url": url}`，端点不区分「被拒」与「连不上」。结果（含失败）进 256 条、1 小时的 LRU 缓存 |
 | `admin_store.py` | `~/.myrm/webui/admin.json` 管理员凭据 |
 | `passwords.py` | scrypt 密码哈希 |
-| `temp_token.py` | 首次 setup 临时令牌（含 `WEBUI_SETUP_TOKEN`） |
-| `session.py` | 签名会话 Cookie `myrm_webui_session`；`rotate_session_signing_key` 改密后失效旧 Cookie |
-| `auth_service.py` | 认证状态解析、setup/login/logout；登录失败按客户端 IP 经 `FailedAttemptGuard` 节流（5 次/60 秒锁定），锁定生效时经 `services/audit/lockout_events.py` 上报；`invalidate_all_sessions` 同步轮换 session 签名键与 `pairing.rotate_pairing_key` |
+| `temp_token.py` | setup 临时令牌（内存 + 磁盘，含 `WEBUI_SETUP_TOKEN`，该变量只在尚无管理员时登记）。令牌只在签发时的凭据代际内有效：管理员创建前为空代际，之后为会话签名密钥指纹（`session_key_fingerprint`）；签发、校验、兑现前都先清掉过期与代际不符的令牌，所以创建管理员、改密、已有管理员时开启密码保护都会让未兑现的令牌立即失效；尚无管理员时轮换密钥与只轮换配对密钥都不动令牌 |
+| `session.py` | 签名会话 Cookie `myrm_webui_session`；`rotate_session_signing_key` 改密后失效旧 Cookie；`session_key_fingerprint` 给出当前签名密钥的不保密标识，每次轮换都会变 |
+| `auth_service.py` | 认证状态解析、setup/login/logout；登录失败按客户端 IP 经 `FailedAttemptGuard` 节流（5 次/60 秒锁定），锁定生效时经 `services/audit/lockout_events.py` 上报；`invalidate_all_sessions` 同步轮换 session 签名键与 `pairing.rotate_pairing_key`，已有管理员时未兑现的 setup 令牌随签名键轮换一并失效 |
 | `access_policy.py` | API 是否要求 WebUI 会话 + Cookie 解析 |
 | `protection_store.py` | `require_password` GUI 开关持久化 |
-| `pending_setup_store.py` | setup token 磁盘 TTL |
+| `pending_setup_store.py` | 单槽 `pending_setup.json`：磁盘上的 setup token 连同过期时间与签发时的凭据代际（`SetupToken`）；没有代际记录或代际类型不对的文件不恢复 |
 
 ## HTTP 路由
 
