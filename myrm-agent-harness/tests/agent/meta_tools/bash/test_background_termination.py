@@ -9,17 +9,15 @@ import sys
 import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import cast
 from unittest.mock import patch
 
 import pytest
 
 from myrm_agent_harness.agent.meta_tools.bash._background.registry import BackgroundProcessRegistry
-from myrm_agent_harness.agent.meta_tools.bash._background.types import BackgroundProcessInfo, FinishListener
+from myrm_agent_harness.agent.meta_tools.bash._background.types import BackgroundProcessInfo
 from myrm_agent_harness.agent.meta_tools.bash.bash_process_tools import create_bash_process_tool
-from myrm_agent_harness.toolkits.code_execution.executors.models import AsyncProcessProtocol
-from myrm_agent_harness.utils.os_compat import get_process_group_kwargs
 from tests.support.marked_processes import kill_marked, process_alive, wait_until
+from tests.support.real_background_jobs import spawn_real_job
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="job groups are named after the leader pid on POSIX only"
@@ -47,49 +45,6 @@ def _remove_sleepers() -> Iterator[None]:
     kill_marked(_SLEEPER_PREFIX)
 
 
-class _RealProc:
-    """A real child behind the handle shape the registry expects (it reads ``_proc.pid``)."""
-
-    def __init__(self, proc: asyncio.subprocess.Process) -> None:
-        self._proc = proc
-        self.stdout = proc.stdout
-        self.stderr = proc.stderr
-        self.stdin = proc.stdin
-
-    @property
-    def pid(self) -> int:
-        return self._proc.pid
-
-    async def wait(self) -> int:
-        return await self._proc.wait()
-
-
-async def _spawn(
-    registry: BackgroundProcessRegistry,
-    script: str,
-    *,
-    session_id: str,
-    finish_listener: FinishListener | None = None,
-) -> int:
-    proc = await asyncio.create_subprocess_exec(
-        "sh",
-        "-c",
-        script,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        **get_process_group_kwargs(),
-    )
-    real = _RealProc(proc)
-    await registry.register(
-        cast(AsyncProcessProtocol, real), command=script, session_id=session_id, finish_listener=finish_listener
-    )
-    # Another task can only stop the job after the reader has had its first turn; a stop issued before that would
-    # cancel a reader that never ran and skip the finish listener.
-    await asyncio.sleep(0)
-    return real.pid
-
-
 def _status(registry: BackgroundProcessRegistry, pid: int) -> str | None:
     info = registry.get(pid)
     return info.status if info is not None else None
@@ -103,7 +58,7 @@ def _leftover(registry: BackgroundProcessRegistry, pid: int) -> int:
 
 async def _spawn_job_that_leaves_a_sleeper(registry: BackgroundProcessRegistry, sleeper: str, session_id: str) -> int:
     """A job that exits at once after detaching a sleeper with closed pipes; return the job pid."""
-    pid = await _spawn(registry, f"{sleeper} >/dev/null 2>&1 & exit 0", session_id=session_id)
+    pid = await spawn_real_job(registry, f"{sleeper} >/dev/null 2>&1 & exit 0", session_id=session_id)
     await wait_until(lambda: _status(registry, pid) == "exited")
     await wait_until(lambda: process_alive(sleeper))
     return pid
@@ -138,7 +93,7 @@ async def test_a_finished_job_reports_what_it_left_running_and_kill_stops_it(
 @pytest.mark.asyncio
 async def test_killing_a_running_job_stops_its_background_children(registry: BackgroundProcessRegistry) -> None:
     sleeper = _sleeper(2)
-    pid = await _spawn(registry, f"{sleeper} & wait", session_id="term-run")
+    pid = await spawn_real_job(registry, f"{sleeper} & wait", session_id="term-run")
     await wait_until(lambda: process_alive(sleeper))
 
     assert await registry.kill(pid) is True
@@ -160,7 +115,7 @@ async def test_a_stopped_job_reaches_the_finish_listener_as_killed(
         seen.append(info.status)
 
     sleeper = _sleeper(11)
-    pid = await _spawn(registry, f"{sleeper} & wait", session_id="term-listener", finish_listener=on_finish)
+    pid = await spawn_real_job(registry, f"{sleeper} & wait", session_id="term-listener", finish_listener=on_finish)
     await wait_until(lambda: process_alive(sleeper))
 
     assert await registry.kill(pid, force=force) is True
@@ -174,7 +129,7 @@ async def test_a_job_that_ignores_sigterm_is_force_stopped_with_its_children(
     registry: BackgroundProcessRegistry,
 ) -> None:
     sleeper = _sleeper(3)
-    pid = await _spawn(registry, f"trap '' TERM; {sleeper} & wait", session_id="term-ignore")
+    pid = await spawn_real_job(registry, f"trap '' TERM; {sleeper} & wait", session_id="term-ignore")
     await wait_until(lambda: process_alive(sleeper))
 
     assert await registry.kill(pid, grace_seconds=0.3) is True
@@ -250,7 +205,7 @@ async def test_wait_names_what_a_job_left_running_when_it_finishes_during_the_wa
 ) -> None:
     sleeper = _sleeper(8)
     # The job is still running when the wait starts, so a count read before the wait would be zero.
-    pid = await _spawn(registry, f"sleep 0.4; {sleeper} >/dev/null 2>&1 & exit 0", session_id="term-wait")
+    pid = await spawn_real_job(registry, f"sleep 0.4; {sleeper} >/dev/null 2>&1 & exit 0", session_id="term-wait")
     tool = create_bash_process_tool()
     config = {"configurable": {"context": {"session_id": "term-wait"}}}
     with patch(f"{_PROCESS_HANDLERS}.get_background_registry", return_value=registry):
@@ -266,7 +221,7 @@ async def test_the_kill_tool_claims_nothing_where_the_platform_cannot_list_a_gro
     registry: BackgroundProcessRegistry,
 ) -> None:
     sleeper = _sleeper(27)
-    pid = await _spawn(registry, f"{sleeper} & wait", session_id="term-blind")
+    pid = await spawn_real_job(registry, f"{sleeper} & wait", session_id="term-blind")
     await wait_until(lambda: process_alive(sleeper))
     tool = create_bash_process_tool()
     config = {"configurable": {"context": {"session_id": "term-blind"}}}
@@ -287,7 +242,7 @@ async def test_a_process_that_joins_the_group_after_the_job_ended_is_reported_an
     parent, late_child = _sleeper(20), _sleeper(21)
     # The parent forks a SIGTERM-proof child half a second after the leader is gone, then becomes a sleeper itself.
     helper = f"sh -c 'sleep 0.5; (trap \"\" TERM; exec {late_child}) & exec {parent}'"
-    pid = await _spawn(registry, f"{helper} >/dev/null 2>&1 & exit 0", session_id="term-late")
+    pid = await spawn_real_job(registry, f"{helper} >/dev/null 2>&1 & exit 0", session_id="term-late")
     await wait_until(lambda: _status(registry, pid) == "exited")
     await wait_until(lambda: process_alive(late_child))
 
@@ -308,7 +263,7 @@ async def test_a_process_forked_while_the_job_is_being_stopped_is_stopped_too(
     helper, ready = _sleeper(26), tmp_path / "ready"
     handler = f'(trap "" TERM; exec {helper} >/dev/null 2>&1) & exit 0'
     script = f"trap '{handler}' TERM; : > {shlex.quote(str(ready))}; while :; do sleep 0.05; done"
-    pid = await _spawn(registry, script, session_id="term-fork")
+    pid = await spawn_real_job(registry, script, session_id="term-fork")
     await wait_until(ready.exists)
 
     assert await registry.kill(pid, grace_seconds=1.0) is True
@@ -326,7 +281,7 @@ async def test_a_process_that_left_the_group_is_no_longer_counted_as_a_leftover(
     escaped = _sleeper(22)
     code = "import os, sys, time; time.sleep(0.5); os.setsid(); os.execvp('sleep', ['sleep', sys.argv[1]])"
     helper = shlex.join([sys.executable, "-c", code, escaped.removeprefix("sleep ")])
-    pid = await _spawn(registry, f"{helper} >/dev/null 2>&1 & exit 0", session_id="term-escape")
+    pid = await spawn_real_job(registry, f"{helper} >/dev/null 2>&1 & exit 0", session_id="term-escape")
     await wait_until(lambda: _status(registry, pid) == "exited")
 
     await wait_until(lambda: process_alive(escaped) and _leftover(registry, pid) == 0)
@@ -353,7 +308,7 @@ async def test_a_slow_leader_and_a_child_that_ignores_sigterm_share_one_grace_pe
         "    time.sleep(0.05)\n"
     )
     leader = shlex.join([sys.executable, "-c", code, stubborn.removeprefix("sleep ")])
-    pid = await _spawn(registry, f"exec {leader}", session_id="term-budget")
+    pid = await spawn_real_job(registry, f"exec {leader}", session_id="term-budget")
     await wait_until(lambda: process_alive(stubborn))
 
     started = time.monotonic()
@@ -381,7 +336,7 @@ async def test_ending_a_session_reaches_the_leftovers_of_its_finished_jobs(regis
     mine, theirs = _sleeper(28), _sleeper(29)
     await _spawn_job_that_leaves_a_sleeper(registry, mine, "term-session")
     await _spawn_job_that_leaves_a_sleeper(registry, theirs, "term-other-session")
-    clean = await _spawn(registry, "exit 0", session_id="term-session")
+    clean = await spawn_real_job(registry, "exit 0", session_id="term-session")
     await wait_until(lambda: _status(registry, clean) == "exited")
 
     assert await registry.kill_session_jobs("term-session") == 1
@@ -393,7 +348,7 @@ async def test_ending_a_session_reaches_the_leftovers_of_its_finished_jobs(regis
 @pytest.mark.asyncio
 async def test_two_stops_at_once_leave_the_job_stopped(registry: BackgroundProcessRegistry) -> None:
     sleeper = _sleeper(25)
-    pid = await _spawn(registry, f"{sleeper} & wait", session_id="term-twice")
+    pid = await spawn_real_job(registry, f"{sleeper} & wait", session_id="term-twice")
     await wait_until(lambda: process_alive(sleeper))
 
     assert await asyncio.gather(registry.kill(pid), registry.kill(pid)) == [True, True]

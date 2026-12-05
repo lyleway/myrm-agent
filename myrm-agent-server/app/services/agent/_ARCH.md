@@ -159,7 +159,7 @@ Design notes:
 
 Memory Brief 遥测链（仅 sandbox Control Plane 场景）：
 
-`stream_loop` / `stream_finalize` → `memory_brief_telemetry`（`enqueue_memory_brief_status_telemetry`）→ `flush.py` → Control Plane；契约见 `contract.py`；dropped 落盘与失败指数退避重试窗口见 `dropped_store.py`。
+`stream_message_end` / `stream_finalize` → `memory_brief_telemetry`（`enqueue_memory_brief_status_telemetry`）→ `flush.py` → Control Plane；契约见 `contract.py`；dropped 落盘与失败指数退避重试窗口见 `dropped_store.py`。
 
 ### 被依赖方
 - `app/api/agents/`：Agent API 路由

@@ -5,11 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.services.agent.stream_session.stream_chunk_probes import (
+    capture_stream_ttft_if_needed,
+    has_visible_text_for_ttft,
+)
 from app.services.agent.stream_session.stream_loop import (
     ApprovalTimeoutHolder,
     ClarificationTimeoutHolder,
-    _capture_stream_ttft_if_needed,
-    _has_visible_text_for_ttft,
     iter_agent_stream_chunks,
 )
 from app.services.agent.streaming_support.stream_collector import StreamContentCollector
@@ -26,21 +28,21 @@ def _build_session(*, started_at: float) -> SimpleNamespace:
 def test_capture_stream_ttft_from_message_chunk(monkeypatch) -> None:
     session = _build_session(started_at=100.0)
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 100.251,
     )
 
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "message", "data": "hello"},
     )
     assert session.stream_ttft_ms == 251
 
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 101.0,
     )
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "message", "data": "later token"},
     )
@@ -50,11 +52,11 @@ def test_capture_stream_ttft_from_message_chunk(monkeypatch) -> None:
 def test_capture_stream_ttft_accepts_reasoning_dict_payload(monkeypatch) -> None:
     session = _build_session(started_at=10.0)
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 10.5,
     )
 
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "reasoning", "data": {"content": "thinking"}},
     )
@@ -64,11 +66,11 @@ def test_capture_stream_ttft_accepts_reasoning_dict_payload(monkeypatch) -> None
 def test_capture_stream_ttft_accepts_structured_payload(monkeypatch) -> None:
     session = _build_session(started_at=20.0)
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 20.5,
     )
 
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "message", "data": {"content": [{"text": "chunk text"}]}},
     )
@@ -78,19 +80,19 @@ def test_capture_stream_ttft_accepts_structured_payload(monkeypatch) -> None:
 def test_capture_stream_ttft_ignores_empty_or_non_visible_payload(monkeypatch) -> None:
     session = _build_session(started_at=1.0)
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 2.0,
     )
 
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "message", "data": ""},
     )
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "reasoning", "data": {}},
     )
-    _capture_stream_ttft_if_needed(
+    capture_stream_ttft_if_needed(
         session=session,
         chunk={"type": "status", "data": {"phase": "waiting"}},
     )
@@ -98,9 +100,9 @@ def test_capture_stream_ttft_ignores_empty_or_non_visible_payload(monkeypatch) -
 
 
 def test_only_message_and_reasoning_events_can_carry_the_first_token() -> None:
-    assert _has_visible_text_for_ttft("message", "hello") is True
-    assert _has_visible_text_for_ttft("reasoning", "hmm") is True
-    assert _has_visible_text_for_ttft("status", "hello") is False
+    assert has_visible_text_for_ttft("message", "hello") is True
+    assert has_visible_text_for_ttft("reasoning", "hmm") is True
+    assert has_visible_text_for_ttft("status", "hello") is False
 
 
 @pytest.mark.asyncio
@@ -114,7 +116,7 @@ async def test_iter_stream_injects_ttft_into_message_end(monkeypatch) -> None:
         lambda *_args, **_kwargs: _fake_fast_lane_stream(),
     )
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 100.2,
     )
 
@@ -166,7 +168,7 @@ async def test_iter_stream_hides_reasoning_chunks_when_mode_off(monkeypatch) -> 
         lambda *_args, **_kwargs: _fake_fast_lane_stream(),
     )
     monkeypatch.setattr(
-        "app.services.agent.stream_session.stream_loop.time.perf_counter",
+        "app.services.agent.stream_session.stream_chunk_probes.time.perf_counter",
         lambda: 300.2,
     )
 

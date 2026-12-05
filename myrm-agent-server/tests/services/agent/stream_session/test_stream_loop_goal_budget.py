@@ -15,7 +15,7 @@ from myrm_agent_harness.agent.goals.types import GoalStatus
 from myrm_agent_harness.utils.runtime.cancellation import CancelReason
 
 from app.services.agent.goals.goal_registry import GoalRegistry
-from app.services.agent.stream_session import stream_loop
+from app.services.agent.stream_session.stream_notices import BUDGET_EXHAUSTED_NOTICE
 from app.services.infra.system_notification import SystemNotificationService
 from tests.support.stream_loop_session import (
     CHAT_ID,
@@ -81,7 +81,7 @@ async def test_a_turn_that_reaches_its_budget_is_cancelled_and_announced(locale:
     assert card["status"] == "budget_limited"
     assert card["tokens_used"] == 990 + len(_REPLY_TEXT)
     assert card["budget"] == _BUDGET
-    notice = stream_loop._BUDGET_EXHAUSTED_NOTICE["zh" if locale == "zh-CN" else "en"]
+    notice = BUDGET_EXHAUSTED_NOTICE["zh" if locale == "zh-CN" else "en"]
     assert [event["data"] for event in of_type(events, "message")] == [notice]
     session.collector.feed_sse.assert_any_call(notice)
     notify.assert_awaited_once()
@@ -185,7 +185,7 @@ async def test_message_end_of_a_budget_limited_goal_is_preceded_by_the_notice(no
         events = await drive(session, scripted_stream([_message_end()]))
 
     assert [event["type"] for event in events if event["type"] in {"message", "message_end"}] == ["message", "message_end"]
-    notice = stream_loop._BUDGET_EXHAUSTED_NOTICE["en"]
+    notice = BUDGET_EXHAUSTED_NOTICE["en"]
     assert of_type(events, "message")[0]["data"] == notice
     session.collector.feed_sse.assert_any_call(notice)
     notify.assert_awaited_once()

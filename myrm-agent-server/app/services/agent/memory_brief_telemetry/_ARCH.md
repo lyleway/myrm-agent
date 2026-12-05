@@ -26,7 +26,7 @@
 ## 触发链
 
 ```
-stream_loop / stream_finalize
+stream_message_end / stream_finalize
   └── enqueue_memory_brief_status_telemetry (dispatcher.py)
         └── flush.py → Control Plane /api/telemetry/memory-brief-status/batch
 ```

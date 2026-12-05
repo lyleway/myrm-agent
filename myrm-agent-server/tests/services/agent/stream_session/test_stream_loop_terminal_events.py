@@ -15,7 +15,7 @@ from myrm_agent_harness.core.security.guards.privacy_ladder import (
     PrivacyLadderViolationType,
 )
 
-from app.services.agent.stream_session import stream_loop
+from app.services.agent.stream_session.stream_notices import PRIVACY_BLOCKED_HEADER
 from app.services.chat.chat_service import ChatService
 from tests.support.stream_loop_session import (
     CHAT_ID,
@@ -117,7 +117,7 @@ async def test_a_privacy_block_ends_the_turn_with_a_structured_event_and_a_local
     assert blocked["target_path"] == _TARGET
     explanation = of_type(events, "message")[-1]["data"]
     assert isinstance(explanation, str)
-    assert stream_loop._PRIVACY_BLOCKED_HEADER["zh" if locale == "zh-CN" else "en"] in explanation
+    assert PRIVACY_BLOCKED_HEADER["zh" if locale == "zh-CN" else "en"] in explanation
     assert _REASON in explanation
     assert _TARGET in explanation
     assert events[-1]["type"] == "message_end"
