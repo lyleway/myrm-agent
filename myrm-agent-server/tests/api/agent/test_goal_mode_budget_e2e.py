@@ -1,21 +1,28 @@
 """端到端集成测试：Goal 模式预算预警与熔断机制
 
 测试场景：
-1. test_goal_mode_message_with_budget: 验证 Goal 模式消息流式响应
-2. test_budget_warning_threshold: 验证预算预警机制
-3. test_budget_limit_exceeded: 验证预算耗尽熔断
+1. test_e2e_goal_budget_exhaustion_and_resume: 预算耗尽即熔断，追加预算并恢复后，再发一条消息能继续
+2. test_goal_mode_without_max_tokens_does_not_crash: 目标没有 token 上限时，流式响应不崩溃
 """
 
 import json
 import os
+import time
 import uuid
 from typing import Optional
 
 import pytest
 from fastapi.testclient import TestClient
+from myrm_agent_harness.core.features import init_features
 
 from app.services.agent.stream_session.stream_notices import BUDGET_EXHAUSTED_NOTICE
+from app.services.features.registration import register_all_features
 from tests.api.agent.utils import get_model_selection
+
+_SESSION_IDLE_TIMEOUT_S = 60.0
+_SESSION_IDLE_POLL_INTERVAL_S = 2.0
+# 恢复后的回合可由模型收尾为 complete，只要不再停在 budget_limited 即视为恢复成功。
+_GOAL_STATUS_AFTER_RESUME = ("active", "paused", "complete", "needs_human_review")
 
 
 def perform_agent_stream(
@@ -63,6 +70,21 @@ def perform_agent_stream(
     return "".join(message_chunks), collected_data, goal_status
 
 
+def perform_agent_stream_when_session_idle(
+    client: TestClient,
+    query: str,
+    chat_id: str,
+) -> tuple[str, list[dict[str, object]], dict[str, object] | None]:
+    """熔断取消的回合收尾之前，同一会话的新请求会收到 AgentBusyError，所以轮询到会话空闲再发。"""
+    deadline = time.monotonic() + _SESSION_IDLE_TIMEOUT_S
+    while True:
+        result = perform_agent_stream(client, query, chat_id)
+        busy = any(event.get("error_type") == "AgentBusyError" for event in result[1])
+        if not busy or time.monotonic() >= deadline:
+            return result
+        time.sleep(_SESSION_IDLE_POLL_INTERVAL_S)
+
+
 @pytest.mark.e2e
 @pytest.mark.skipif(
     not os.environ.get("BASIC_API_KEY"),
@@ -70,6 +92,12 @@ def perform_agent_stream(
 )
 class TestGoalModeBudgetE2E:
     """真实链路测试 Goal 模式预算熔断与恢复"""
+
+    @pytest.fixture(autouse=True)
+    def _goals_system_enabled(self) -> None:
+        """Goals 路由在功能开关初始化之前一律报错，app 夹具不会替测试初始化它。"""
+        register_all_features()
+        init_features(overrides={"goals_system": True})
 
     def test_e2e_goal_budget_exhaustion_and_resume(self, client: TestClient):
         chat_id = f"test-goal-e2e-{uuid.uuid4().hex[:8]}"
@@ -87,7 +115,7 @@ class TestGoalModeBudgetE2E:
         assert goal_status["status"] == "budget_limited", "Goal should be budget_limited after exhausting 5 tokens"
         assert goal_status["tokens_used"] >= 5, "Tokens used should be at least the budget"
 
-        goal_status["goal_id"]
+        assert goal_status["goal_id"], "goal_status should identify the goal"
 
         # 验证系统级通知消息 (The backend sends a warning message when budget is limited)
         warning_msg = BUDGET_EXHAUSTED_NOTICE["en"]
@@ -110,16 +138,13 @@ class TestGoalModeBudgetE2E:
         assert resume_data["status"] == "success"
         assert resume_data["new_status"] == "active"
 
-        # 4. 再次发送消息，验证能够正常继续并且 budget_status 是 active
+        # 4. 再次发送消息，验证能够正常继续，目标不再是 budget_limited
         query2 = "Are you still there?"
-        answer2, events2, goal_status2 = perform_agent_stream(client, query2, chat_id)
+        answer2, events2, goal_status2 = perform_agent_stream_when_session_idle(client, query2, chat_id)
 
-        assert goal_status2 is not None
-        assert goal_status2["status"] in [
-            "active",
-            "paused",
-        ], "Goal should not be budget_limited anymore"
-        assert goal_status2["tokens_used"] > goal_status["tokens_used"], "Tokens used should have increased"
+        assert goal_status2 is not None, f"message_end should contain goal_status, got: {events2[-1:]}"
+        assert goal_status2["status"] in _GOAL_STATUS_AFTER_RESUME, "Goal should not be budget_limited anymore"
+        # 被熔断切断的那次调用没有入账，第一回合展示的是实时估算值，恢复前后的 tokens_used 口径不同，所以这里只断言恢复本身。
         assert goal_status2["budget"]["max_tokens"] >= 100005
 
     def test_goal_mode_without_max_tokens_does_not_crash(self, client: TestClient):
