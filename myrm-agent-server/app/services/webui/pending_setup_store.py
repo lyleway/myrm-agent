@@ -51,8 +51,11 @@ def load_pending_setup_token() -> SetupToken | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # ValueError: broken JSON and bytes that are not UTF-8
         logger.warning("Failed to read pending setup token: %s", exc)
+        return None
+    # Valid JSON of another shape is as unusable as broken JSON; this runs while the token service is built at import.
+    if not isinstance(raw, dict):
         return None
     token = raw.get("token")
     expires_at = raw.get("expires_at")

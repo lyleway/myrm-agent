@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+import logging
 from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.config.deploy_mode import get_deploy_mode
-from app.config.settings import settings
 from app.remote_access.pairing import rotate_pairing_key
 from app.services.webui.admin_store import save_admin
 from app.services.webui.passwords import hash_password
@@ -25,24 +23,11 @@ from tests.support.minimal_app import build_minimal_app
 
 app = build_minimal_app(webui=True)
 
+pytestmark = pytest.mark.usefixtures("tokens")
+
 PASSWORD = "Str0ng!Pass"
 NEW_PASSWORD = "NewStr0ng!Pass"
 FAR_FUTURE = 4_102_444_800.0
-
-
-@pytest.fixture(autouse=True)
-def tokens(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TempTokenService]:
-    monkeypatch.setenv("DEPLOY_MODE", "local")
-    monkeypatch.setenv("WEBUI_MODE", "false")
-    monkeypatch.setenv("WEBUI_REMOTE_MODE", "false")
-    monkeypatch.delenv("WEBUI_SETUP_TOKEN", raising=False)
-    monkeypatch.setattr(settings.database, "state_dir", str(tmp_path))
-    # Own store: the shared singleton enforces an hourly issue limit across test modules.
-    isolated = TempTokenService()
-    monkeypatch.setattr("app.services.webui.auth_service.temp_token_service", isolated)
-    get_deploy_mode.cache_clear()
-    yield isolated
-    get_deploy_mode.cache_clear()
 
 
 def _configure_admin() -> None:
@@ -161,9 +146,44 @@ def test_pending_store_round_trips_generation(generation: str | None) -> None:
     assert load_pending_setup_token() == record
 
 
-@pytest.mark.parametrize("extra", [{}, {"generation": 7}], ids=["missing", "not-a-string"])
-def test_pending_store_drops_file_without_a_valid_generation(tmp_path: Path, extra: dict[str, object]) -> None:
+def _write_pending(tmp_path: Path, content: str | bytes) -> Path:
     path = tmp_path / "webui" / "pending_setup.json"
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"token": "stray", "expires_at": FAR_FUTURE, **extra}), encoding="utf-8")
+    path.write_bytes(content.encode() if isinstance(content, str) else content)
+    return path
+
+
+def _pending_json(**fields: object) -> str:
+    return json.dumps({"token": "stray", "expires_at": FAR_FUTURE, "generation": None, **fields})
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(json.dumps({"token": "stray", "expires_at": FAR_FUTURE}), id="generation-missing"),
+        pytest.param(_pending_json(generation=7), id="generation-not-a-string"),
+        pytest.param(_pending_json(token=5), id="token-not-a-string"),
+        pytest.param(_pending_json(expires_at="soon"), id="expiry-not-a-number"),
+        pytest.param("{not json", id="invalid-json"),
+        pytest.param(b"\xff\xfe\x00", id="not-utf8"),
+        pytest.param("[]", id="json-array"),
+        pytest.param("null", id="json-null"),
+        pytest.param('"text"', id="json-string"),
+    ],
+)
+def test_pending_store_drops_unusable_files(tmp_path: Path, content: str | bytes) -> None:
+    _write_pending(tmp_path, content)
     assert load_pending_setup_token() is None
+
+
+def test_pending_store_removes_an_expired_file(tmp_path: Path) -> None:
+    path = _write_pending(tmp_path, _pending_json(expires_at=1.0))
+    assert load_pending_setup_token() is None
+    assert not path.exists()
+
+
+def test_pending_store_logs_why_a_file_was_not_read(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    _write_pending(tmp_path, "{not json")
+    with caplog.at_level(logging.WARNING, logger="app.services.webui.pending_setup_store"):
+        assert load_pending_setup_token() is None
+    assert "Failed to read pending setup token" in caplog.text
