@@ -95,6 +95,7 @@ async def test_a_granted_authorization_is_exchanged_once_and_connects_the_server
 
     for page in (landed, refreshed):
         assert page.status_code == 200 and "Authorization complete" in page.text
+        assert page.headers["cache-control"] == "no-store" and "default-src 'none'" in page.headers["content-security-policy"]
     assert await _status_of(backend, state) == "success"
     assert await _connected(backend)
     # The provider redeems a code once, and only with the verifier, client and redirect URI of the request it was issued

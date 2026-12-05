@@ -1,7 +1,9 @@
-"""The page the OAuth provider sends the user back to: what it says, what it escapes, and that it stays readable."""
+"""The page the OAuth provider sends the user back to: what it says, what it escapes, what it may run, and that it stays readable."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import html
 import re
 
@@ -11,6 +13,11 @@ from app.api.integrations.oauth.result_page import OAuthOutcome, oauth_result_re
 from tests.support.wcag_contrast import Theme, assert_readable, assert_visible
 
 _THEMES: tuple[Theme, ...] = ("light", "dark")
+
+# What a page would have to ask the browser to load, run on an event, submit or embed: nothing the policy lets through.
+_OUTSIDE_REFERENCE = re.compile(
+    r"\b(?:src|href|action)\s*=|\bon[a-z]+\s*=|url\(|@import|<(?:link|img|iframe|form|object|embed)\b"
+)
 
 
 def _page(outcome: OAuthOutcome, detail: str | None = None) -> str:
@@ -26,6 +33,19 @@ def _detail_markup(page: str) -> str:
     match = re.search(r'<p class="detail">(.*?)</p>', page, flags=re.DOTALL)
     assert match is not None
     return match.group(1)
+
+
+def _script_hash(page: str) -> str:
+    """The CSP hash source of the one script ``page`` carries, computed from the page as the browser reads it."""
+    match = re.search(r"<script>(.*?)</script>", page, flags=re.DOTALL)
+    assert match is not None
+    return "'sha256-" + base64.b64encode(hashlib.sha256(match.group(1).encode()).digest()).decode() + "'"
+
+
+def _policy(outcome: OAuthOutcome) -> dict[str, str]:
+    """The Content-Security-Policy ``outcome``'s page is sent with, directive by directive."""
+    header = oauth_result_response(outcome).headers["content-security-policy"]
+    return dict(directive.strip().split(" ", 1) for directive in header.split(";"))
 
 
 @pytest.mark.parametrize(
@@ -94,6 +114,34 @@ def test_no_explanation_is_drawn_without_providers_words(detail: str | None) -> 
 @pytest.mark.parametrize("outcome", list(OAuthOutcome))
 def test_only_a_completed_authorization_closes_the_tab(outcome: OAuthOutcome) -> None:
     assert ("window.close" in _page(outcome)) is (outcome is OAuthOutcome.SUCCESS)
+
+
+@pytest.mark.parametrize("outcome", list(OAuthOutcome))
+def test_no_page_is_stored_because_its_address_carries_the_authorization_code(outcome: OAuthOutcome) -> None:
+    headers = oauth_result_response(outcome).headers
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("outcome", list(OAuthOutcome))
+def test_the_policy_lists_no_source_to_load_from_and_refuses_being_framed(outcome: OAuthOutcome) -> None:
+    policy = _policy(outcome)
+    assert policy["default-src"] == "'none'"
+    assert policy["style-src"] == "'unsafe-inline'"
+    assert [policy[name] for name in ("base-uri", "form-action", "frame-ancestors")] == ["'none'"] * 3
+    assert set(policy) == {"default-src", "style-src", "script-src", "base-uri", "form-action", "frame-ancestors"}
+
+
+@pytest.mark.parametrize("outcome", list(OAuthOutcome))
+def test_the_policy_runs_the_closing_script_by_its_hash_and_nothing_else(outcome: OAuthOutcome) -> None:
+    allowed = _policy(outcome)["script-src"]
+    assert allowed == _script_hash(_page(OAuthOutcome.SUCCESS))
+    assert ("<script" in _page(outcome)) is (outcome is OAuthOutcome.SUCCESS)
+
+
+@pytest.mark.parametrize("outcome", list(OAuthOutcome))
+def test_a_page_asks_for_nothing_the_policy_refuses(outcome: OAuthOutcome) -> None:
+    assert _OUTSIDE_REFERENCE.search(_page(outcome)) is None
 
 
 @pytest.mark.parametrize("outcome", list(OAuthOutcome))

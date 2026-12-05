@@ -119,6 +119,7 @@ async def test_a_granted_authorization_stores_the_credential_and_connects_google
 
     for page in (landed, refreshed):
         assert page.status_code == 200 and "Authorization complete" in page.text
+        assert page.headers["cache-control"] == "no-store" and "default-src 'none'" in page.headers["content-security-policy"]
     assert await _state_status(backend, state) == {
         "status": "success",
         "skill_auto_enabled": True,
