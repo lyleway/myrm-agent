@@ -47,10 +47,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-# Re-exported for tests and backward-compatible patch paths.
+# Module-level names for the flow's shared state and skill hook: the routes use them directly, and the tests clear
+# the tables and replace the hook under the same names.
 _pending_auth = flow.pending_auth
 _successful_auth = flow.successful_auth
 _successful_auth_meta = flow.successful_auth_meta
+_maybe_enable_google_workspace_skill = flow.maybe_enable_google_workspace_skill
 
 
 @router.get("/config")
@@ -282,7 +284,3 @@ async def disconnect_google_workspace_oauth(db: AsyncSession = Depends(get_db)) 
         raise HTTPException(status_code=404, detail="Google Workspace is not connected")
     logger.info("Google Workspace OAuth disconnected")
     return success_response(data={"issuer": GOOGLE_WORKSPACE_ISSUER, "connected": False})
-
-
-# Backward-compatible alias for tests patching skill enablement.
-_maybe_enable_google_workspace_skill = flow.maybe_enable_google_workspace_skill
