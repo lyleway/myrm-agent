@@ -1,28 +1,63 @@
 """Tests for GET /callback of the MCP OAuth authorization API.
 
 Covers state validation, code exchange, token persistence and the browser result pages, including expired
-state, provider errors and network failures.
+state, provider errors and network failures, and the life of an attempt: a refusal ends it, polling reads an
+exchange in flight as pending, and every way the exchange can end releases it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import html
+import json
 import time
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
+from app.api.integrations.oauth.mcp import _pending_auth, check_mcp_oauth_state_status, handle_mcp_oauth_callback
+
 API_PREFIX = "/api/v1/integrations/mcp/oauth"
+
+
+def _token_response(body: dict[str, object] | None = None, *, status: int = 200) -> MagicMock:
+    """An answer of the token endpoint; ``None`` makes its body unreadable as JSON."""
+    response = MagicMock(status_code=status, text="invalid_grant")
+    if body is None:
+        response.json.side_effect = ValueError("not JSON")
+    else:
+        response.json.return_value = body
+    return response
+
+
+@contextmanager
+def _token_endpoint(post: Callable[..., Awaitable[MagicMock]]) -> Iterator[AsyncMock]:
+    """Run the code exchange against *post* as the token endpoint; yields the token store the exchange saves to."""
+    store = AsyncMock()
+    client = AsyncMock()
+    client.post = AsyncMock(side_effect=post)
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    with (
+        patch("app.api.integrations.oauth.mcp.httpx.AsyncClient", return_value=client),
+        patch("app.api.integrations.oauth.mcp.get_mcp_oauth_token_store", return_value=store),
+    ):
+        yield store
+
+
+async def _status_of(state: str) -> str:
+    return json.loads(bytes((await check_mcp_oauth_state_status(state)).body))["data"]["status"]
 
 
 class TestCallbackEndpoint:
     """GET /callback — exchange auth code for tokens (browser redirect)."""
 
     def _setup_pending(self, state: str = "test-state") -> str:
-        from app.api.integrations.oauth.mcp import _pending_auth
-
         _pending_auth[state] = {
             "server_name": "my-mcp",
             "server_origin": "https://mcp.example.com",
@@ -80,6 +115,7 @@ class TestCallbackEndpoint:
         mock_store.save_token_with_config.assert_called_once()
         saved_token = mock_store.save_token_with_config.call_args.args[1]
         assert saved_token.server_origin == "https://mcp.example.com", "the token is bound to the server the flow started for"
+        assert not _pending_auth, "the attempt, with its code verifier, is released once its code is exchanged"
 
     def test_callback_makes_the_pool_reconnect_the_server_after_the_token_is_saved(self, client: TestClient) -> None:
         order: list[str] = []
@@ -112,20 +148,33 @@ class TestCallbackEndpoint:
         assert "This authorization has expired" in resp.text
 
     def test_callback_error_param(self, client: TestClient) -> None:
+        """RFC 6749 4.1.2.1: a refusal carries error and state but no code, and it ends the attempt."""
+        state = self._setup_pending()
         resp = client.get(
             f"{API_PREFIX}/callback",
-            params={"code": "", "state": "s", "error": "access_denied", "error_description": "User denied"},
+            params={"state": state, "error": "access_denied", "error_description": "User denied"},
         )
         assert resp.status_code == 400
         assert "Authorization was not completed" in resp.text
         assert "User denied" in resp.text
+        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
+
+    def test_callback_unknown_state_shows_nothing_from_the_query(self, client: TestClient) -> None:
+        resp = client.get(
+            f"{API_PREFIX}/callback",
+            params={"state": "never-issued", "error": "access_denied", "error_description": "Call 555-0100"},
+        )
+        assert resp.status_code == 400
+        assert "This authorization has expired" in resp.text
+        assert "555-0100" not in resp.text
 
     def test_callback_error_text_is_escaped(self, client: TestClient) -> None:
         """The provider's error text arrives in the query string, so anyone can put markup there."""
         payload = '<img src=x onerror="alert(1)">'
+        state = self._setup_pending()
         resp = client.get(
             f"{API_PREFIX}/callback",
-            params={"code": "c", "state": "s", "error": "access_denied", "error_description": payload},
+            params={"state": state, "error": "access_denied", "error_description": payload},
         )
         assert resp.status_code == 400
         assert payload not in resp.text
@@ -135,13 +184,7 @@ class TestCallbackEndpoint:
         state = self._setup_pending()
         payload = "<script>alert(1)</script>"
 
-        with patch("app.api.integrations.oauth.mcp.httpx.AsyncClient") as mock_client_cls:
-            mock_client = AsyncMock()
-            mock_client.post = AsyncMock(side_effect=httpx.ConnectError(payload))
-            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_client.__aexit__ = AsyncMock(return_value=False)
-            mock_client_cls.return_value = mock_client
-
+        with _token_endpoint(AsyncMock(side_effect=httpx.ConnectError(payload))):
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 500
@@ -150,8 +193,6 @@ class TestCallbackEndpoint:
         assert html.escape(payload) not in resp.text
 
     def test_callback_expired_state(self, client: TestClient) -> None:
-        from app.api.integrations.oauth.mcp import _pending_auth
-
         state = "expired-state"
         _pending_auth[state] = {
             "server_name": "my-mcp",
@@ -173,17 +214,7 @@ class TestCallbackEndpoint:
     def test_callback_token_exchange_http_failure(self, client: TestClient) -> None:
         state = self._setup_pending()
 
-        mock_resp = MagicMock()
-        mock_resp.status_code = 400
-        mock_resp.text = "invalid_grant"
-
-        with patch("app.api.integrations.oauth.mcp.httpx.AsyncClient") as mock_client_cls:
-            mock_client = AsyncMock()
-            mock_client.post = AsyncMock(return_value=mock_resp)
-            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
-            mock_client.__aexit__ = AsyncMock(return_value=False)
-            mock_client_cls.return_value = mock_client
-
+        with _token_endpoint(AsyncMock(return_value=_token_response({}, status=400))):
             resp = client.get(
                 f"{API_PREFIX}/callback",
                 params={"code": "bad-code", "state": state},
@@ -191,3 +222,57 @@ class TestCallbackEndpoint:
         assert resp.status_code == 400
         assert "Couldn't finish connecting" in resp.text
         assert "HTTP" not in resp.text
+
+        retry = client.get(f"{API_PREFIX}/callback", params={"code": "bad-code", "state": state})
+        assert "This authorization has expired" in retry.text, "a failed exchange ends the attempt"
+
+    @pytest.mark.parametrize(
+        "token_body",
+        [{}, {"access_token": "t", "expires_in": "abc"}, None],
+        ids=["no-access-token", "unreadable-expiry", "not-json"],
+    )
+    def test_callback_unusable_token_response_fails_the_attempt(
+        self, client: TestClient, token_body: dict[str, object] | None
+    ) -> None:
+        state = self._setup_pending()
+
+        with _token_endpoint(AsyncMock(return_value=_token_response(token_body))) as store:
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == 400
+        assert "Couldn't finish connecting" in resp.text
+        store.save_token_with_config.assert_not_called()
+        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
+
+    async def test_status_reads_an_exchange_in_flight_as_pending(self) -> None:
+        state = self._setup_pending()
+        seen: list[str] = []
+
+        async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
+            seen.append(await _status_of(state))
+            return _token_response({"access_token": "access-xyz"})
+
+        with _token_endpoint(token_endpoint):
+            page = await handle_mcp_oauth_callback(code="c", state=state)
+
+        assert page.status_code == 200
+        assert seen == ["pending"], "polling must not take an exchange in flight for a failure"
+        assert await _status_of(state) == "success"
+
+    async def test_a_cancelled_callback_releases_its_attempt(self) -> None:
+        state = self._setup_pending()
+        at_endpoint = asyncio.Event()
+
+        async def token_endpoint(*_args: object, **_kwargs: object) -> MagicMock:
+            at_endpoint.set()
+            await asyncio.sleep(3600)
+            return _token_response({})
+
+        with _token_endpoint(token_endpoint):
+            callback = asyncio.create_task(handle_mcp_oauth_callback(code="c", state=state))
+            await at_endpoint.wait()
+            callback.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await callback
+
+        assert state not in _pending_auth

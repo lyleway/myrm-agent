@@ -8,6 +8,7 @@ Handles the OAuth 2.0 + PKCE authorization flow for remote MCP servers:
 5. DELETE /{name}       — Disconnect (revoke) OAuth for a server
 
 [INPUT]
+- app.api.integrations.oauth.callback_gate::admit_callback (POS: reads a redirect, admits its attempt to the exchange once)
 - app.api.integrations.oauth.result_page::oauth_result_response (POS: the one place the OAuth callbacks write their HTML)
 - app.services.agent.backends.mcp_oauth_store (POS: token persistence)
 - myrm_agent_harness.toolkits.mcp.oauth (POS: PKCE + URL generation, server origin)
@@ -42,6 +43,7 @@ from myrm_agent_harness.toolkits.mcp.oauth import (
 )
 from pydantic import BaseModel, Field
 
+from app.api.integrations.oauth.callback_gate import admit_callback
 from app.api.integrations.oauth.result_page import OAuthOutcome, oauth_result_response
 from app.core.utils.response_utils import success_response
 from app.services.agent.backends.mcp_oauth_store import get_mcp_oauth_token_store
@@ -102,15 +104,6 @@ class MCPOAuthStartRequest(BaseModel):
     )
 
 
-class MCPOAuthCallbackRequest(BaseModel):
-    """Request to exchange auth code for tokens."""
-
-    server_name: str = Field(..., description="MCP server name")
-    code: str = Field(..., description="Authorization code from callback")
-    state: str = Field(..., description="State parameter for CSRF verification")
-    redirect_uri: str = Field(..., description="Same redirect URI used in /start")
-
-
 @router.post("/start")
 async def start_mcp_oauth(body: MCPOAuthStartRequest) -> JSONResponse:
     """Start MCP OAuth authorization flow.
@@ -166,40 +159,42 @@ async def start_mcp_oauth(body: MCPOAuthStartRequest) -> JSONResponse:
 
 @router.get("/callback")
 async def handle_mcp_oauth_callback(
-    code: str,
-    state: str,
+    code: str = "",
+    state: str = "",
     error: str | None = None,
     error_description: str | None = None,
 ) -> HTMLResponse:
-    """Exchange authorization code for OAuth tokens.
+    """Answer the provider's redirect with a result page.
 
-    Validates CSRF state, exchanges the code using PKCE code_verifier,
-    and persists the resulting tokens (encrypted).
+    ``code`` and ``state`` default to empty so that a redirect missing either (a refusal carries no code) still
+    ends on a result page rather than a framework 422. A redirect the gate admits exchanges its code using the PKCE
+    code_verifier and persists the resulting tokens (encrypted); the attempt is released however that ends.
     """
-    if error:
-        logger.warning("MCP OAuth provider ended the authorization: %r", error[:200])
-        return oauth_result_response(OAuthOutcome.DENIED, detail=error_description)
-
-    pending = _pending_auth.pop(state, None)
-    if not pending:
-        return oauth_result_response(OAuthOutcome.EXPIRED)
-
-    server_name = pending["server_name"]
-    created_at = float(pending.get("created_at", "0"))
-    if time.time() - created_at > 600:
-        return oauth_result_response(OAuthOutcome.EXPIRED)
-
-    token_data: dict[str, str] = {
-        "grant_type": "authorization_code",
-        "code": code,
-        "redirect_uri": pending["redirect_uri"],
-        "client_id": pending["client_id"],
-        "code_verifier": pending["code_verifier"],
-    }
-    if pending["client_secret"]:
-        token_data["client_secret"] = pending["client_secret"]
-
+    admitted = await admit_callback(
+        integration="MCP",
+        state=state,
+        code=code,
+        error=error,
+        error_description=error_description,
+        pending_table=_pending_auth,
+        completed_table=_successful_auth,
+        expiry_seconds=_EXPIRY_SECONDS,
+    )
+    if isinstance(admitted, HTMLResponse):
+        return admitted
+    pending = admitted
     try:
+        server_name = pending["server_name"]
+        token_data: dict[str, str] = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": pending["redirect_uri"],
+            "client_id": pending["client_id"],
+            "code_verifier": pending["code_verifier"],
+        }
+        if pending["client_secret"]:
+            token_data["client_secret"] = pending["client_secret"]
+
         async with httpx.AsyncClient(timeout=15.0) as client:
             resp = await client.post(pending["token_endpoint"], data=token_data)
 
@@ -240,6 +235,11 @@ async def handle_mcp_oauth_callback(
     except httpx.HTTPError as exc:
         logger.error("MCP OAuth token exchange network error: %s", exc)
         return oauth_result_response(OAuthOutcome.UNREACHABLE)
+    except Exception:
+        logger.exception("MCP OAuth callback failed for '%s'", pending.get("server_name"))
+        return oauth_result_response(OAuthOutcome.FAILED)
+    finally:
+        _pending_auth.pop(state, None)
 
 
 @router.get("/status/{state}")
