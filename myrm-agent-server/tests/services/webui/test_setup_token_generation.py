@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.config.settings import settings
 from app.remote_access.pairing import rotate_pairing_key
 from app.services.webui.admin_store import save_admin
 from app.services.webui.passwords import hash_password
@@ -27,6 +31,7 @@ pytestmark = pytest.mark.usefixtures("tokens")
 
 PASSWORD = "Str0ng!Pass"
 NEW_PASSWORD = "NewStr0ng!Pass"
+LAN_HOST = "203.0.113.9"  # documentation range, never loopback
 FAR_FUTURE = 4_102_444_800.0
 
 
@@ -49,6 +54,33 @@ async def _setup_admin(client: AsyncClient, tokens: TempTokenService) -> str:
 async def _exchange(client: AsyncClient, token: str) -> int:
     response = await client.post("/webui/auth/token-exchange", json={"temp_token": token})
     return response.status_code
+
+
+@pytest.fixture
+def remote_webui(tokens: TempTokenService, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The server as hosted for other devices: only a session, or a link that is still good, signs a visitor in."""
+    monkeypatch.setenv("WEBUI_MODE", "true")
+    monkeypatch.setenv("WEBUI_REMOTE_MODE", "true")
+
+
+def _lan_client() -> AsyncClient:
+    """One device on the network, with a cookie jar of its own."""
+    return AsyncClient(transport=ASGITransport(app=app, client=(LAN_HOST, 50000)), base_url="http://testserver")
+
+
+async def _signed_in(client: AsyncClient) -> bool:
+    return (await client.get("/webui/auth/status")).json()["is_authenticated"] is True
+
+
+async def _login(client: AsyncClient, password: str) -> None:
+    response = await client.post("/webui/auth/login", json={"username": "admin", "password": password})
+    assert response.status_code == 200
+
+
+async def _issue_link(client: AsyncClient) -> str:
+    response = await client.post("/webui/auth/generate-setup-token")
+    assert response.status_code == 200
+    return str(response.json()["temp_token"])
 
 
 @pytest.mark.asyncio
@@ -108,6 +140,137 @@ async def test_admin_creation_voids_other_first_run_tokens(tokens: TempTokenServ
         assert setup.status_code == 200
 
         assert await _exchange(client, leftover) == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "path", "body", "expected_status"),
+    [
+        pytest.param(
+            "POST",
+            "change-password",
+            {"current_password": "not-the-password", "new_password": NEW_PASSWORD},
+            400,
+            id="password-change-with-wrong-current-password",
+        ),
+        pytest.param(
+            "POST",
+            "change-password",
+            {"current_password": PASSWORD, "new_password": "short"},
+            422,
+            id="password-change-to-a-too-short-password",
+        ),
+        pytest.param("POST", "disable-protection", {"password": "not-the-password"}, 401, id="disable-protection-wrong-password"),
+        pytest.param("POST", "disable-protection", {"password": PASSWORD}, 200, id="disable-protection"),
+        pytest.param("PUT", "protection", {"require_password": False}, 200, id="protection-off"),
+        pytest.param("POST", "logout", None, 200, id="logout"),
+    ],
+)
+async def test_calls_that_keep_the_credentials_keep_an_unredeemed_setup_token(
+    tokens: TempTokenService, method: str, path: str, body: dict[str, str | bool] | None, expected_status: int
+) -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        cookie = await _setup_admin(client, tokens)
+        unredeemed = tokens.generate_token()
+
+        response = await client.request(method, f"/webui/auth/{path}", json=body, cookies={"myrm_webui_session": cookie})
+        assert response.status_code == expected_status
+
+        assert await _exchange(client, unredeemed) == 200
+
+
+@pytest.mark.asyncio
+async def test_concurrent_exchanges_of_one_link_redeem_it_once(tokens: TempTokenService) -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        await _setup_admin(client, tokens)
+        link = tokens.generate_token()
+
+        statuses = await asyncio.gather(*(_exchange(client, link) for _ in range(8)))
+
+        assert sorted(statuses) == [200, *[401] * 7]
+
+
+@pytest.mark.asyncio
+async def test_exchange_before_the_admin_exists_leaves_the_first_run_token_for_setup(tokens: TempTokenService) -> None:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+        first_run_token = tokens.generate_token()
+
+        assert await _exchange(client, first_run_token) == 401
+
+        setup = await client.post(
+            "/webui/auth/setup",
+            json={"temp_token": first_run_token, "username": "admin", "password": PASSWORD},
+        )
+        assert setup.status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["change-password", "require-password"])
+async def test_remote_device_holding_a_link_from_before_the_change_stays_signed_out(
+    tokens: TempTokenService, remote_webui: None, change: str
+) -> None:
+    async with _lan_client() as desk, _lan_client() as earlier_device, _lan_client() as phone:
+        await _setup_admin(desk, tokens)
+        await _login(earlier_device, PASSWORD)
+        assert await _signed_in(earlier_device)
+        link = await _issue_link(desk)
+
+        if change == "change-password":
+            changed = await desk.post(
+                "/webui/auth/change-password", json={"current_password": PASSWORD, "new_password": NEW_PASSWORD}
+            )
+        else:
+            changed = await desk.put("/webui/auth/protection", json={"require_password": True})
+        assert changed.status_code == 200
+
+        assert await _exchange(phone, link) == 401
+        assert not await _signed_in(phone)
+        assert not await _signed_in(earlier_device)
+
+        await _login(desk, NEW_PASSWORD if change == "change-password" else PASSWORD)
+        fresh = await _issue_link(desk)
+        assert await _exchange(phone, fresh) == 200
+        assert await _signed_in(phone)
+        assert await _exchange(earlier_device, fresh) == 401
+
+
+@pytest.mark.asyncio
+async def test_remote_first_admin_leaves_the_holder_of_a_leftover_link_signed_out(
+    tokens: TempTokenService, remote_webui: None
+) -> None:
+    async with _lan_client() as operator, _lan_client() as phone:
+        leftover = tokens.generate_token()
+        assert not await _signed_in(phone)
+
+        await _setup_admin(operator, tokens)
+
+        assert await _exchange(phone, leftover) == 401
+        assert not await _signed_in(phone)
+
+
+def test_setup_token_expires_after_its_lifetime(tokens: TempTokenService, monkeypatch: pytest.MonkeyPatch) -> None:
+    _configure_admin()
+    token = tokens.generate_token()
+    issued_at = time.time()
+
+    def advance_to(seconds_after_issue: float) -> None:
+        monkeypatch.setattr("app.services.webui.temp_token.time", SimpleNamespace(time=lambda: issued_at + seconds_after_issue))
+
+    advance_to(settings.webui.token_expiry - 5)
+    assert tokens.validate_token(token)
+
+    advance_to(settings.webui.token_expiry + 5)
+    assert not tokens.validate_token(token)
+    assert load_pending_setup_token() is None
+
+
+def test_first_run_token_survives_a_restart_until_the_admin_exists(tokens: TempTokenService) -> None:
+    token = tokens.generate_token()
+    assert TempTokenService().validate_token(token)
+
+    _configure_admin()
+    assert not TempTokenService().validate_token(token)
+    assert load_pending_setup_token() is None
 
 
 def test_pairing_only_rotation_keeps_setup_token(tokens: TempTokenService) -> None:

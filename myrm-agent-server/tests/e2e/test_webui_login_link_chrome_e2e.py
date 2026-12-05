@@ -1,100 +1,122 @@
-"""Chrome E2E: a password change retires the login links issued before it, as the real login page sees it.
+"""Chrome E2E: a WebUI setup link is good only for the credential state it was issued under, as the real pages see it.
 
-Real business flow on a private backend, no mock; every state change goes through the product's own WebUI auth API:
+Real business flows on a private backend, no mock. The admin works in Settings > System, a link's recipient on the login
+and setup pages, and what the backend then holds is read back through the product's own WebUI auth API
+(`tests/support/webui_link_browser.py` has the steps).
 
-    the admin issues a login link, then changes the password
+First admin (a backend that has none)::
+
+    the user copies the first-time setup link in Settings, and links handed out earlier are still lying around
+    -> the browser opens the copied link: the setup page creates the first admin and the app opens
+    -> a leftover link on the setup page is refused (400, "Invalid or expired setup token"), as it is on the login page's
+       token exchange (401): creating the admin retired every link issued before it.
+
+Password change and password requirement (the admin exists)::
+
+    the admin issues a login link, then changes the password (or switches "Require password" on) in Settings
     -> a browser opens the old link: the login page's token exchange is refused (401)
-    -> the admin issues a new link with the session the password change returned
+    -> the admin issues a new link
     -> the browser opens the new link: the exchange succeeds (200), the app opens, and the link is spent.
 
-A local WebUI trusts loopback browsers, so every link ends in the app. What the page was told is read from the Resource
-Timing entry of its own token-exchange request, which only a same-origin request exposes: the isolated runtime reaches
-its API through the UI origin.
+A local WebUI trusts loopback browsers, so every link ends in the app: the status of the page's own token-exchange request
+is the one thing that tells an accepted link from a refused one.
 
-A persistent isolated runtime keeps the admin between runs, which end on the password the next one starts from. The
-backend issues ten links an hour by default and a run uses two or three of them: release the runtime
-(`./myrm-dev isolate <id> release`) when a run is answered with 429.
+A persistent isolated runtime keeps its admin between runs. The first-admin test needs a runtime that has none and skips
+otherwise (`./myrm-dev isolate <id> release` gives it one); the other two end on the password and the protection setting
+their next run starts from. The backend issues ten links an hour by default and one run of each test uses seven of them
+between them: release the runtime when a run is answered with 429.
 
-Formal run::
+Formal runs, one test per run::
 
-    ./myrm-dev test -m chrome_e2e \\
-      myrm-agent/myrm-agent-server/tests/e2e/test_webui_login_link_chrome_e2e.py::test_a_password_change_retires_login_links_issued_before_it
+    ./myrm-dev test --detach -m chrome_e2e \\
+      myrm-agent/myrm-agent-server/tests/e2e/test_webui_login_link_chrome_e2e.py::<test name>
 """
 
 from __future__ import annotations
 
 from contextlib import suppress
-from typing import cast
 
 import httpx
 import pytest
 
 from tests.support.chrome_mcp_e2e import (
-    ChromeMcpClient,
-    McpPage,
+    _warm_ui_parallel_wait_sec,
+    dismiss_blocking_modals,
     get_e2e_api_url,
-    get_e2e_ui_url,
     guarded_httpx_request,
-    navigate_mcp_page,
-    open_mcp_page,
+    open_settings_subroute,
     prepare_e2e_ui_session,
-    wait_for_state,
     warm_ui_route,
 )
-
-_USERNAME = "admin"
-_PASSWORD = "Str0ng!Pass-1"
-_NEW_PASSWORD = "Str0ng!Pass-2"
-_PAGE_WAIT_SEC = 120.0
-
-# The status the login page's own token-exchange request got; the entry exists once the request has completed.
-_EXCHANGE_STATUS_JS = """(() => {
-  const exchange = performance.getEntriesByType('resource').find((entry) => entry.name.endsWith('/webui/auth/token-exchange'));
-  const status = exchange ? exchange.responseStatus : 0;
-  return { ready: status > 0, requested: Boolean(exchange), status, pathname: location.pathname };
-})()"""
-
-_APP_SHELL_JS = """(() => ({
-  ready: !location.pathname.startsWith('/auth') && !!document.querySelector('[data-testid="app-layout"]'),
-  pathname: location.pathname,
-}))()"""
-
-
-def _auth_call(
-    client: httpx.Client, api_url: str, method: str, path: str, *, expect: int = 200, **body: object
-) -> dict[str, object]:
-    """One WebUI auth API call on the admin's cookie jar; the backend must answer with the expected status."""
-    response = cast(
-        httpx.Response,
-        guarded_httpx_request(client, method, f"{api_url}/webui/auth/{path}", json=body or None, timeout=30.0),
-    )
-    assert response.status_code == expect, f"{method} {path} answered {response.status_code}: {response.text[:300]}"
-    payload = response.json()
-    assert isinstance(payload, dict), payload
-    return payload
+from tests.support.webui_link_browser import (
+    NEW_PASSWORD,
+    PASSWORD,
+    STALE_LINK_REFUSAL,
+    USERNAME,
+    admin_configured,
+    auth_call,
+    change_password_in_settings,
+    copy_first_setup_link,
+    exchange_status,
+    issue_token,
+    page_origin,
+    require_password_in_settings,
+    setup_page_refusal,
+    sign_in_as_admin,
+    submit_setup_form,
+    wait_for_app,
+)
 
 
-def _issue_token(client: httpx.Client, api_url: str) -> str:
-    token = _auth_call(client, api_url, "POST", "generate-setup-token")["temp_token"]
-    assert isinstance(token, str) and token, token
-    return token
+def _warm_routes(api_url: str, *routes: str) -> None:
+    """Routes compile on first request: warm them, and mark onboarding done, before the browser opens one."""
+    prepare_e2e_ui_session(api_url)
+    for route in routes:
+        warm_ui_route(route)
+    warm_ui_route("/settings/system", timeout_sec=_warm_ui_parallel_wait_sec(180.0))
 
 
-def _sign_in_as_admin(client: httpx.Client, api_url: str) -> None:
-    """Create the first admin as the setup page does, or sign in as the one an earlier run left on a persistent runtime."""
-    if _auth_call(client, api_url, "GET", "protection")["admin_configured"] is True:
-        _auth_call(client, api_url, "POST", "login", username=_USERNAME, password=_PASSWORD)
-        return
-    _auth_call(client, api_url, "POST", "setup", temp_token=_issue_token(client, api_url), username=_USERNAME, password=_PASSWORD)
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.timeout(600)
+def test_the_first_admin_retires_the_links_issued_before_it() -> None:
+    api_url = get_e2e_api_url().rstrip("/")
 
+    with httpx.Client() as client:
+        if admin_configured(client, api_url):
+            pytest.skip("this runtime already has an admin: release the isolated runtime to start without one")
+        _warm_routes(api_url, "/settings", "/auth/setup", "/auth/login", "/")
 
-def _exchange_status(browser: ChromeMcpClient, page: McpPage, ui_url: str, token: str) -> int:
-    """Open `/auth/login?token=` the way a link recipient does; returns the status the page's token exchange got."""
-    navigate_mcp_page(browser, page, f"{ui_url}/auth/login?token={token}")
-    state = wait_for_state(browser, page, _EXCHANGE_STATUS_JS, timeout_sec=_PAGE_WAIT_SEC)
-    status = state["status"]
-    assert isinstance(status, int), state
-    return status
+        # Links the backend handed out before the user reached Settings, e.g. the ones its startup banner printed.
+        leftover_for_setup, leftover_for_login = issue_token(client, api_url), issue_token(client, api_url)
+
+        with open_settings_subroute("/settings/system", timeout_ms=120_000) as (browser, page):
+            dismiss_blocking_modals(browser, page)
+            link, origin = copy_first_setup_link(browser, page)
+            assert link.startswith(f"{origin}/auth/setup?token="), f"Settings copied an unexpected link: {link}"
+
+            assert submit_setup_form(browser, page, link, PASSWORD) == 200, "the copied link did not create the first admin"
+            wait_for_app(browser, page)
+
+            stale_setup_link = f"{origin}/auth/setup?token={leftover_for_setup}"
+            assert submit_setup_form(browser, page, stale_setup_link, PASSWORD) == 400, (
+                "a link issued before the first admin still works on the setup page"
+            )
+            refusal = setup_page_refusal(browser, page)
+            assert refusal == STALE_LINK_REFUSAL, f"the setup page showed {refusal!r}"
+
+            assert exchange_status(browser, page, origin, leftover_for_login) == 401, (
+                "a link issued before the first admin still works on the login page"
+            )
+
+        assert admin_configured(client, api_url)
+        auth_call(client, api_url, "POST", "login", username=USERNAME, password=PASSWORD)
+        for spent_or_retired in (link.split("token=", 1)[1], leftover_for_setup, leftover_for_login):
+            auth_call(client, api_url, "POST", "token-exchange", expect=401, temp_token=spent_or_retired)
 
 
 @pytest.mark.chrome_e2e(
@@ -106,40 +128,87 @@ def _exchange_status(browser: ChromeMcpClient, page: McpPage, ui_url: str, token
 @pytest.mark.timeout(600)
 def test_a_password_change_retires_login_links_issued_before_it() -> None:
     api_url = get_e2e_api_url().rstrip("/")
-    ui_url = get_e2e_ui_url().rstrip("/")
-    # Routes compile on first request: warm them, and mark onboarding done, before the browser opens a link.
-    prepare_e2e_ui_session(api_url)
-    warm_ui_route("/auth/login")
-    warm_ui_route("/")
+    _warm_routes(api_url, "/settings", "/auth/login", "/")
 
-    password = _PASSWORD
+    password = PASSWORD
     with httpx.Client() as client:
         try:
-            _sign_in_as_admin(client, api_url)
-            old_token = _issue_token(client, api_url)
-            _auth_call(client, api_url, "POST", "change-password", current_password=password, new_password=_NEW_PASSWORD)
-            password = _NEW_PASSWORD
+            sign_in_as_admin(client, api_url)
+            old_token = issue_token(client, api_url)
 
-            with open_mcp_page("about:blank", timeout_ms=90_000) as (browser, page):
-                assert _exchange_status(browser, page, ui_url, old_token) == 401, (
+            with open_settings_subroute("/settings/system", timeout_ms=120_000) as (browser, page):
+                dismiss_blocking_modals(browser, page)
+                origin = page_origin(browser, page)
+
+                # Set before the click, so the cleanup also covers a change whose answer never reached the test.
+                password = NEW_PASSWORD
+                assert change_password_in_settings(browser, page, PASSWORD, NEW_PASSWORD) == 200, (
+                    "Settings refused the password change"
+                )
+                # The form changed the backend's password, not just its own state; signing in gives the jar a session again.
+                auth_call(client, api_url, "POST", "login", username=USERNAME, password=NEW_PASSWORD)
+
+                assert exchange_status(browser, page, origin, old_token) == 401, (
                     "a link issued before the password change still works"
                 )
 
-                new_token = _issue_token(client, api_url)
-                assert _exchange_status(browser, page, ui_url, new_token) == 200, (
+                new_token = issue_token(client, api_url)
+                assert exchange_status(browser, page, origin, new_token) == 200, (
                     "a link issued after the password change was refused"
                 )
-                wait_for_state(browser, page, _APP_SHELL_JS, timeout_sec=_PAGE_WAIT_SEC)
+                wait_for_app(browser, page)
                 # The browser's own exchange spent the link on this backend.
-                _auth_call(client, api_url, "POST", "token-exchange", expect=401, temp_token=new_token)
+                auth_call(client, api_url, "POST", "token-exchange", expect=401, temp_token=new_token)
         finally:
             # A persistent runtime keeps the admin: end on the password the next run starts from.
-            if password != _PASSWORD:
+            if password != PASSWORD:
                 with suppress(httpx.HTTPError):
                     guarded_httpx_request(
                         client,
                         "POST",
                         f"{api_url}/webui/auth/change-password",
-                        json={"current_password": password, "new_password": _PASSWORD},
+                        json={"current_password": password, "new_password": PASSWORD},
                         timeout=30.0,
                     )
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.timeout(600)
+def test_requiring_the_password_retires_login_links_issued_before_it() -> None:
+    api_url = get_e2e_api_url().rstrip("/")
+    _warm_routes(api_url, "/settings", "/auth/login", "/")
+
+    with httpx.Client() as client:
+        try:
+            sign_in_as_admin(client, api_url)
+            # A persistent runtime may have been left with the password required: start from the switch being off.
+            auth_call(client, api_url, "PUT", "protection", require_password=False)
+            old_token = issue_token(client, api_url)
+
+            with open_settings_subroute("/settings/system", timeout_ms=120_000) as (browser, page):
+                dismiss_blocking_modals(browser, page)
+                origin = page_origin(browser, page)
+
+                assert require_password_in_settings(browser, page) == 200, "Settings refused to require the password"
+                assert auth_call(client, api_url, "GET", "protection")["require_password"] is True
+
+                assert exchange_status(browser, page, origin, old_token) == 401, (
+                    "a link issued before the password was required still works"
+                )
+
+                new_token = issue_token(client, api_url)
+                assert exchange_status(browser, page, origin, new_token) == 200, (
+                    "a link issued after the password was required was refused"
+                )
+                wait_for_app(browser, page)
+        finally:
+            # A persistent runtime keeps the setting: end on the one the next run starts from.
+            with suppress(httpx.HTTPError):
+                guarded_httpx_request(
+                    client, "PUT", f"{api_url}/webui/auth/protection", json={"require_password": False}, timeout=30.0
+                )
