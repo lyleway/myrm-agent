@@ -36,7 +36,7 @@ from tests.support.chrome_chat_trash import (  # noqa: E402
     row_is_listed,
     seed_chat_with_context,
     soft_delete_from_sidebar,
-    titled_as_stored,
+    titled_in_trash,
     trashed_ids,
 )
 from tests.support.chrome_mcp_e2e import (  # noqa: E402
@@ -158,9 +158,8 @@ async def test_a_chat_the_real_model_answered_is_deleted_forever_with_its_contex
 
             # The conversation has run; what the chat leaves in the context root is what the deletion has to take.
             leave_context(api_url, chat)
-            titled = titled_as_stored(api_url, chat, timeout_sec=60.0)
-            soft_delete_from_sidebar(client, page, page_url, titled)
-            assert chat.chat_id in trashed_ids(api_url)
+            soft_delete_from_sidebar(client, page, page_url, chat)
+            titled = titled_in_trash(api_url, chat, timeout_sec=60.0)
             open_trash_panel(client, page, page_url)
             act_on_trashed_chat(client, page, page_url, titled, forever=True)
 

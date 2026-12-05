@@ -6,7 +6,7 @@
 [OUTPUT]
 - SeededChat, create_chat(), leave_context(), seed_chat_with_context(): a conversation that has left pins and a snapshot bookmark
 - read_context(), assert_context_held(), assert_context_gone(): what the context root holds for a chat id, read through the API
-- trashed_ids(), chat_is_gone(), titled_as_stored(), discard_chat(): trash membership, title and cleanup through the API
+- trashed_ids(), titled_in_trash(), chat_is_gone(), discard_chat(): trash membership, a trashed chat's title and cleanup through the API
 - open_chat_list_page(): the sidebar page the tests start from
 - soft_delete_from_sidebar(), open_trash_panel(), act_on_trashed_chat(), empty_trash_from_panel(): what a user clicks
 - row_is_listed(): wait until the sidebar lists, or no longer lists, a chat
@@ -72,10 +72,10 @@ const trashPanel = () => Array.from(document.querySelectorAll('[role="dialog"]')
     const heading = dialog.querySelector('h1, h2, h3');
     return !!heading && /^(Trash|回收站)$/.test(label(heading));
   });
-const cardFor = (panel, title) => {
-  const heading = Array.from(panel.querySelectorAll('p')).find((el) => label(el) === title);
-  return heading ? heading.closest('div.group') : null;
-};
+const cardsFor = (panel, title) => Array.from(panel.querySelectorAll('p'))
+  .filter((el) => label(el) === title)
+  .map((heading) => heading.closest('div.group'))
+  .filter((card) => card !== null);
 const rowFor = (chatId) => {
   const anchors = Array.from(document.querySelectorAll('a[href=' + JSON.stringify('/' + chatId) + ']'));
   return anchors.find((anchor) => anchor.querySelector('button')) || anchors[0] || null;
@@ -121,7 +121,7 @@ return { ready: !!trashPanel(), reason: 'clicked-trash-button' };"""
 
 _TRASH_CARD_ACTION = """const panel = trashPanel();
 if (!panel) return { ready: false, reason: 'no-panel' };
-const card = cardFor(panel, __TITLE__);
+const card = cardsFor(panel, __TITLE__)[0];
 if (!card) return { ready: false, reason: 'no-card', panel: label(panel).slice(0, 200) };
 const button = Array.from(card.querySelectorAll('button')).find((b) => exact(__ACTION__).test(label(b)));
 if (!button) return { ready: false, reason: 'no-button', buttons: Array.from(card.querySelectorAll('button')).map(label) };
@@ -129,10 +129,10 @@ button.click();
 await sleep(300);
 return { ready: true };"""
 
-_TRASH_CARD_STATE = """const panel = trashPanel();
+_TRASH_CARD_COUNT = """const panel = trashPanel();
 if (!panel) return { ready: false, reason: 'no-panel' };
-const present = !!cardFor(panel, __TITLE__);
-return { ready: present === __WANT_PRESENT__, present, panel: label(panel).slice(0, 160) };"""
+const count = cardsFor(panel, __TITLE__).length;
+return { ready: count >= __AT_LEAST__ && count <= __AT_MOST__, count, panel: label(panel).slice(0, 160) };"""
 
 _EMPTY_TRASH_BUTTON = """const panel = trashPanel();
 if (!panel) return { ready: false, reason: 'no-panel' };
@@ -239,23 +239,29 @@ def assert_context_gone(api_url: str, chat: SeededChat) -> None:
         discard_chat(api_url, chat.chat_id)
 
 
-def titled_as_stored(api_url: str, chat: SeededChat, *, timeout_sec: float) -> SeededChat:
-    """The chat with the title the backend holds once it has one: a real turn gets the chat a title after its reply."""
-    deadline = time.monotonic() + timeout_sec
-    while True:
-        detail = _data(http_json("GET", f"{api_url}/api/v1/chats/{chat.chat_id}")).get("chat")
-        assert isinstance(detail, dict), detail
-        title = detail.get("title")
-        if isinstance(title, str) and title:
-            return replace(chat, title=title)
-        assert time.monotonic() < deadline, f"{chat.chat_id} had no title {timeout_sec}s after its reply: {title!r}"
-        time.sleep(1.0)
+def _trash_items(api_url: str) -> list[dict[str, object]]:
+    items = _data(http_json("GET", f"{api_url}/api/v1/chats/trash?page=1&page_size={TRASH_PAGE_SIZE}")).get("items")
+    assert isinstance(items, list)
+    return [item for item in items if isinstance(item, dict)]
 
 
 def trashed_ids(api_url: str) -> set[str]:
-    items = _data(http_json("GET", f"{api_url}/api/v1/chats/trash?page=1&page_size={TRASH_PAGE_SIZE}")).get("items")
-    assert isinstance(items, list)
-    return {str(item.get("id")) for item in items if isinstance(item, dict)}
+    return {str(item.get("id")) for item in _trash_items(api_url)}
+
+
+def titled_in_trash(api_url: str, chat: SeededChat, *, timeout_sec: float) -> SeededChat:
+    """The chat with the title its trash entry holds.
+
+    The page retitles an open chat a moment after a real turn's reply and a trashed chat takes no further title, so
+    only a title read once the chat is in the trash is the one its trash card shows.
+    """
+    deadline = time.monotonic() + timeout_sec
+    while True:
+        for item in _trash_items(api_url):
+            if item.get("id") == chat.chat_id:
+                return replace(chat, title=str(item.get("title")))
+        assert time.monotonic() < deadline, f"{chat.chat_id} is not in the trash {timeout_sec}s after its deletion"
+        time.sleep(1.0)
 
 
 def chat_is_gone(api_url: str, chat_id: str) -> bool:
@@ -281,9 +287,10 @@ def open_chat_list_page() -> Iterator[tuple[ChromeMcpClient, McpPage, str]]:
         yield client, page, page_url
 
 
-def _step(client: ChromeMcpClient, page: McpPage, page_url: str, source: str, *, timeout_sec: float = 45.0) -> None:
+def _step(client: ChromeMcpClient, page: McpPage, page_url: str, source: str, *, timeout_sec: float = 45.0) -> dict[str, object]:
     state = wait_for_state(client, page, source, timeout_sec=timeout_sec, page_url=page_url)
     assert state.get("ready") is True, json.dumps(state, ensure_ascii=False)
+    return state
 
 
 def soft_delete_from_sidebar(client: ChromeMcpClient, page: McpPage, page_url: str, chat: SeededChat) -> None:
@@ -301,18 +308,27 @@ def open_trash_panel(client: ChromeMcpClient, page: McpPage, page_url: str) -> N
     _step(client, page, page_url, _script(_OPEN_TRASH))
 
 
-def card_is_listed(client: ChromeMcpClient, page: McpPage, page_url: str, chat: SeededChat, *, listed: bool) -> None:
-    _step(client, page, page_url, _script(_TRASH_CARD_STATE, title=chat.title, want_present=listed))
+def _cards_titled(client: ChromeMcpClient, page: McpPage, page_url: str, title: str, *, at_least: int, at_most: int) -> int:
+    """Wait until the panel lists between ``at_least`` and ``at_most`` cards with ``title``; returns how many it lists."""
+    state = _step(client, page, page_url, _script(_TRASH_CARD_COUNT, title=title, at_least=at_least, at_most=at_most))
+    count = state.get("count")
+    assert isinstance(count, int), state
+    return count
 
 
 def act_on_trashed_chat(client: ChromeMcpClient, page: McpPage, page_url: str, chat: SeededChat, *, forever: bool) -> None:
-    """Restore the trashed chat, or delete it forever and confirm the dialog that names it."""
-    card_is_listed(client, page, page_url, chat, listed=True)
+    """Restore the trashed chat, or delete it forever and confirm the dialog that names it.
+
+    A card carries its chat's title and nothing else, and chats can share a title. The panel lists the newest deletion
+    first and the action takes the first card of the title, so it acts on the chat deleted last; the card is gone
+    when one card fewer bears the title.
+    """
+    listed = _cards_titled(client, page, page_url, chat.title, at_least=1, at_most=TRASH_PAGE_SIZE)
     action = FOREVER if forever else RESTORE
     _step(client, page, page_url, _script(_TRASH_CARD_ACTION, title=chat.title, action=action))
     if forever:
         _step(client, page, page_url, _script(_CONFIRM, dialog=FOREVER, needle=chat.title, confirm=FOREVER))
-    card_is_listed(client, page, page_url, chat, listed=False)
+    _cards_titled(client, page, page_url, chat.title, at_least=0, at_most=listed - 1)
 
 
 def empty_trash_from_panel(client: ChromeMcpClient, page: McpPage, page_url: str) -> None:
