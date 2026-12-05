@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import stat
+import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -294,12 +297,40 @@ def test_pending_token_survives_restart_only_within_its_generation(tokens: TempT
     assert load_pending_setup_token() is None
 
 
-def test_env_setup_token_registers_only_without_admin(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_env_setup_token_registers_only_without_admin(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     monkeypatch.setenv("WEBUI_SETUP_TOKEN", "preset-setup-token")
-    assert TempTokenService().validate_token("preset-setup-token")
+    assert TempTokenService().consume_token("preset-setup-token")
 
     _configure_admin()
-    assert not TempTokenService().validate_token("preset-setup-token")
+    with caplog.at_level(logging.INFO, logger="app.services.webui.temp_token"):
+        ignored = TempTokenService()
+
+    assert "WEBUI_SETUP_TOKEN ignored" in caplog.text
+    # The token is never registered, so it is not stored either: it only fails to redeem because of the generation.
+    assert load_pending_setup_token() is None
+    assert not ignored.consume_token("preset-setup-token")
+
+
+@pytest.mark.parametrize("configured", [False, True], ids=["first-run", "configured"])
+def test_redeemed_token_does_not_return_after_a_restart(tokens: TempTokenService, configured: bool) -> None:
+    if configured:
+        _configure_admin()
+    token = tokens.generate_token()
+    assert tokens.consume_token(token)
+
+    assert load_pending_setup_token() is None
+    assert not TempTokenService().consume_token(token)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_pending_file_is_readable_by_its_owner_only(tmp_path: Path) -> None:
+    previous_umask = os.umask(0o022)  # a permissive umask must not leak into a file that holds a login link
+    try:
+        save_pending_setup_token(SetupToken(token="stored", expires_at=FAR_FUTURE, generation=None))
+    finally:
+        os.umask(previous_umask)
+
+    assert stat.S_IMODE((tmp_path / "webui" / "pending_setup.json").stat().st_mode) == 0o600
 
 
 @pytest.mark.parametrize("generation", [None, "abc123"], ids=["first-run", "configured"])

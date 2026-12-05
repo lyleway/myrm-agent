@@ -19,7 +19,7 @@ WebUI 辅助服务：二维码/URL 组装、Open Graph 链接预览抓取，以�
 | `auth_service.py` | 认证状态解析、setup/login/logout；登录失败按客户端 IP 经 `FailedAttemptGuard` 节流（5 次/60 秒锁定），锁定生效时经 `services/audit/lockout_events.py` 上报；`invalidate_all_sessions` 同步轮换 session 签名键与 `pairing.rotate_pairing_key`，已有管理员时未兑现的 setup 令牌随签名键轮换一并失效 |
 | `access_policy.py` | API 是否要求 WebUI 会话 + Cookie 解析 |
 | `protection_store.py` | `require_password` GUI 开关持久化 |
-| `pending_setup_store.py` | 单槽 `pending_setup.json`：磁盘上的 setup token 连同过期时间与签发时的凭据代际（`SetupToken`）；没有代际记录、字段类型不对、内容不是 JSON 对象或已损坏的文件不恢复（令牌服务在模块导入时读取它，读取失败一律返回空而不抛错） |
+| `pending_setup_store.py` | 单槽 `pending_setup.json`，只存最近签发的一枚（兑现或清掉任何一枚都会删掉它，另一枚仍有效的令牌因此重启后不恢复，需重新签发）：磁盘上的 setup token 连同过期时间与签发时的凭据代际（`SetupToken`）；没有代际记录、字段类型不对、内容不是 JSON 对象或已损坏的文件不恢复（令牌服务在模块导入时读取它，读取失败一律返回空而不抛错） |
 
 ## HTTP 路由
 

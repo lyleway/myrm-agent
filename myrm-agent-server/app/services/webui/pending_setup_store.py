@@ -7,7 +7,7 @@
 - save_pending_setup_token / load_pending_setup_token / clear_pending_setup_token
 
 [POS]
-持久化未消费的 WebUI setup token 及其签发时的凭据代际：进程重启不丢首次配置链路，也不让已失效的令牌复活。
+持久化未消费的 WebUI setup token 及其签发时的凭据代际：进程重启不丢首次配置链路，也不让已失效的令牌复活。文件只有一个槽位，存最近签发的一枚。
 """
 
 from __future__ import annotations
