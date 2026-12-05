@@ -63,7 +63,7 @@ def mcp_skill(server: str) -> SkillMetadata:
 def connected_pool(tools_by_server: Mapping[str, Sequence[BaseTool]]) -> Iterator[MagicMock]:
     """The MCP connection pool answers each named server with its tools; any other server refuses the connection."""
 
-    async def get_connection(configs: list[MCPConfig]) -> SimpleNamespace:
+    async def get_connection(configs: list[MCPConfig], *, defer_slow_failures: bool = False) -> SimpleNamespace:
         (config,) = configs
         if config.name not in tools_by_server:
             raise RuntimeError("connection refused")

@@ -18,7 +18,7 @@ Mirrors `src/myrm_agent_harness/toolkits/<name>/` — one subdirectory per shipp
 | `code_execution/` | `toolkits/code_execution/` | Sandbox / security |
 | `computer_use/` | `toolkits/computer_use/` | Live tests that reach the real desktop stack stay out of the default run (`integration` marker or an opt-in env var) |
 | `git_workspace/` | `toolkits/git_workspace/` | Real `git` against throwaway repositories and a local bare remote; ssh and `gh` are scripts, nothing reaches the internet |
-| `mcp/` | `toolkits/mcp/` | MCP client pool；真实 loopback 服务器覆盖 TLS/mTLS、重定向防护、连接池熔断/单飞、工具枚举与会话重连 |
+| `mcp/` | `toolkits/mcp/` | MCP client pool；真实 loopback 服务器覆盖 TLS/mTLS、重定向防护、连接池熔断/单飞、工具枚举与会话重连；永不应答的真实 stdio 服务覆盖慢失败的后台探测与被取消的启动（不留进程、不卡在 SDK 的传输收尾） |
 | `memory/` | `toolkits/memory/` | Memory manager |
 | `openapi_bridge/` | `toolkits/openapi_bridge/` | Spec parsing / tool generation / HTTP executor; the executor's credential binding and retry rules have their own files while its path template and value encoding sit with the request-execution tests, and `conftest.py` scripts the HTTP layer |
 | `terminal/` | `toolkits/terminal/` | Real pty tests on POSIX; the real ConPTY suite runs on a Windows host only; the Windows adapter is also covered by a pywinpty double on every host |

@@ -33,6 +33,7 @@ Harness test suite: unit, integration, architecture gates, and performance bench
 | `agent/_factory/test_builder_compactor.py` | 单元 | `create_skill_agent` 上下文管道辅助压缩模型 `summarizer_llm` 注入装配 |
 | `agent/_factory/test_builder_locale_hand_off.py` | 单元 | `create_skill_agent` 把 spec 的 `locale`、`prompt_locale` 交给运行时配置：显式的 `prompt_locale` 优先，缺省取 `locale`，都没有则为空 |
 | `agent/_factory/test_mcp_routing_real_stdio_integration.py` | 集成 | 真实 MCPServer stdio **200 tools**（schema 超过 15,000 token 共享池）→ PTC/Skill 路径（无 mock） |
+| `agent/_factory/test_mcp_routing_slow_failure_integration.py` | 集成 | 真实 stdio 服务（只 spawn、永不应答 `initialize`）与健康服务并列走生产连接池：第一次装配付一次等待，之后的装配不再等（慢失败的服务由池里一个后台探测重试，只此一个），池关闭时探测中的启动被取消且不留进程 |
 | `agent/meta_tools/skill_search/test_engine_mcp_index.py` | 单元 | MCP skill BM25 index enrichment（>3 tools） |
 | `agent/meta_tools/skill_search/test_engine_identifiers.py` | 单元 | 标识符检索：`snake_case`/`camelCase` 的技能名与工具名既按原样也按词命中（查询与索引同一规则）、`+term` 命中原样工具名、`search_regex` 扫完整索引文档、一两个技能的目录里单词查询不被阈值吞掉而四个及以上的目录保持配置阈值、工具首句描述不在 `api.github.com`、`v1.2`、`e.g.` 处截断 |
 | `agent/meta_tools/skill_manage/` | 单元 | `skill_manage_tool` 并发锁语义（同用户同技能串行、不同技能/用户并行、出错后释放；经批次入参）· 批次运行器的快照来源（快照读取器优先于轮次后端，缺省回退）、patch 的读取来源（先读写入侧存储：轮次后端看不到的技能也能 patch，且改的正是写入侧将要覆盖的正文；该存储没有的技能回退轮次后端）与删除终局（删除批次不调提交 hook、结果无批次 id/脚注/撤销提示，中英各一条）· lock/unlock 的批次语义（不进快照、文件操作全部成功后才执行；操作失败或持久化 hook 失败时各锁恢复到批次前状态，包括「已加锁再 lock」不被误解锁；只含 lock 的批次无撤销记录；混合批次的提示说明撤销不含锁，中英各一条；结果按列出顺序；工具描述向模型说明锁何时落地与撤销范围，中英各一条）· 共享假件 `batch_fakes.py`（假提交 hook、假写入后端、假读取器） |
