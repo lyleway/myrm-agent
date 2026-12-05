@@ -250,16 +250,17 @@ def trashed_ids(api_url: str) -> set[str]:
 
 
 def titled_in_trash(api_url: str, chat: SeededChat, *, timeout_sec: float) -> SeededChat:
-    """The chat with the title its trash entry holds.
+    """The chat with the title its trash entry holds, as its trash card shows it.
 
     The page retitles an open chat a moment after a real turn's reply and a trashed chat takes no further title, so
-    only a title read once the chat is in the trash is the one its trash card shows.
+    only a title read once the chat is in the trash is the one its card shows. A title made of the first words of a
+    long request can end in a space, which the card's text does not keep.
     """
     deadline = time.monotonic() + timeout_sec
     while True:
         for item in _trash_items(api_url):
             if item.get("id") == chat.chat_id:
-                return replace(chat, title=str(item.get("title")))
+                return replace(chat, title=str(item.get("title")).strip())
         assert time.monotonic() < deadline, f"{chat.chat_id} is not in the trash {timeout_sec}s after its deletion"
         time.sleep(1.0)
 
