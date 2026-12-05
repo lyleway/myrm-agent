@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from app.services.agent.params.workspace_resolve import chat_session_id
 from app.services.approvals.registry import ApprovalRegistry
 
 
@@ -131,6 +132,8 @@ async def test_resolve_approval_with_session_duration_allow_always(app, setup_te
     from app.services.chat import chat_disposal
 
     chat_id = "chat-session-e2e-888"
+    # The runs of a web chat record their grants under the session key of the chat, not under its id.
+    session_key = chat_session_id(chat_id)
     user_id = "sandbox"
     tool_name = "bash"
 
@@ -183,10 +186,10 @@ async def test_resolve_approval_with_session_duration_allow_always(app, setup_te
         user_id,
         "shell_execute",
         tool_name,
-        session_id=chat_id,
+        session_id=session_key,
     )
     # 3. Ephemeral session grant exists in memory for this session
-    assert al.check(user_id, "shell_execute", tool_name, session_id=chat_id) is True
+    assert al.check(user_id, "shell_execute", tool_name, session_id=session_key) is True
     # 4. Denied under different session
     assert al.check(user_id, "shell_execute", tool_name, session_id="other-chat") is False
 
@@ -194,4 +197,4 @@ async def test_resolve_approval_with_session_duration_allow_always(app, setup_te
     await chat_disposal.clear_conversation_state(chat_id)
 
     # 6. Ephemeral grant is completely purged from memory
-    assert al.check(user_id, "shell_execute", tool_name, session_id=chat_id) is False
+    assert al.check(user_id, "shell_execute", tool_name, session_id=session_key) is False
