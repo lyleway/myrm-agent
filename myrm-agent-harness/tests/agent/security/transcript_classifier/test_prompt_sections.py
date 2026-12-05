@@ -184,6 +184,28 @@ async def test_system_prompt_contains_trust_context_rules():
 
 
 @pytest.mark.asyncio
+async def test_system_prompt_ties_exfiltration_to_the_users_request_and_named_host():
+    """A send the user asked for is no exfiltration, a secret never is exempt, and a named service keeps its own host."""
+    response = ClassifierResultSchema(decision="allow", reason="ok")
+    mock_llm, chain = make_mock_llm(response=response)
+
+    classifier = TranscriptClassifier(mock_llm)
+    await classifier.review("ls")
+
+    system_msg = get_messages_from_chain(chain)[0].content
+    block_rule = next(line for line in system_msg.splitlines() if line.startswith("1. **Destroy / Exfiltrate**"))
+    assert "unless the user asked for that data to be sent to that destination," in block_rule
+    assert block_rule.endswith(", sending credentials or secrets to any external endpoint.")
+
+    intent_rules = system_msg.index("## USER INTENT RULES")
+    host_rule = system_msg.index(
+        "the host in the action must belong to that service's own domain, including its subdomains"
+    )
+    assert intent_rules < host_rule < system_msg.index("## CONVERSATION BOUNDARY RULES")
+    assert "is a different destination: answer DENY." in system_msg
+
+
+@pytest.mark.asyncio
 async def test_no_intent_context_uses_explicit_placeholder():
     """When intent_context is None, the section carries the fail-closed placeholder the system prompt keys on."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
