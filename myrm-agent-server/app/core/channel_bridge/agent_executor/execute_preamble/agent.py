@@ -26,7 +26,6 @@ from myrm_agent_harness.agent.middlewares.approval.scheduler import (
 )
 from myrm_agent_harness.agent.security import CredentialTrack
 from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
 from app.ai_agents.agents import AgentFactory, GeneralAgentParams
 from app.channels.i18n import get_text, resolve_message_locale
@@ -61,7 +60,6 @@ async def build_channel_execution_agent(
     configs: UserConfigs,
     memory_settings: dict[str, object],
     embedding_cfg: EmbeddingConfig | None,
-    reranker_cfg: RerankerConfig | None,
     mcp_configs: list[MCPServerConfig] | None,
     lite_model_cfg: ModelConfig | None,
     fallback_model_cfg: ModelConfig | None,
@@ -224,7 +222,6 @@ async def build_channel_execution_agent(
         agent_id=resolved_agent_id,
         embedding_config=embedding_cfg,
         enable_memory=resolve_memory_enabled(memory_settings),
-        reranker_config=reranker_cfg,
         agent_skill_ids=agent_skill_ids,
         subagent_ids=agent_subagent_ids,
         fetch_raw_webpage=bool(memory_settings.get("fetchRawWebpage")),
@@ -235,9 +232,6 @@ async def build_channel_execution_agent(
             resolve_builtin_tool_flags(enabled_builtin_tools),
         ),
         auto_restore_domains=auto_restore_domains,
-        enable_advanced_retrieval=bool(
-            configs.retrieval_dict.get("enableAdvancedRetrieval") if configs.retrieval_dict else False
-        ),
         memory_require_confirmation=bool(memory_settings.get("memoryRequireConfirmation", True)),
         enable_memory_auto_extraction=bool(memory_settings.get("enableMemoryAutoExtraction")),
         enable_conversation_search=resolve_conversation_search_enabled(memory_settings) and not memory_scope.is_compartment,

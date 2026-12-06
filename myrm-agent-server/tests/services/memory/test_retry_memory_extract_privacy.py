@@ -335,9 +335,9 @@ class TestRunRetryExtractDeepScan:
                 return_value=(MagicMock(), MagicMock()),
             ),
             patch(
-                "app.services.agent.platform_config.load_platform_retrieval_configs",
+                "app.services.agent.platform_config.load_platform_embedding_config",
                 new_callable=AsyncMock,
-                return_value=(MagicMock(), None),
+                return_value=MagicMock(),
             ),
             patch(
                 "app.core.memory.adapters.setup.create_memory_manager",
@@ -415,9 +415,9 @@ class TestRunRetryExtractDeepScan:
                 return_value=(MagicMock(), MagicMock()),
             ),
             patch(
-                "app.services.agent.platform_config.load_platform_retrieval_configs",
+                "app.services.agent.platform_config.load_platform_embedding_config",
                 new_callable=AsyncMock,
-                return_value=(MagicMock(), None),
+                return_value=MagicMock(),
             ),
             patch(
                 "app.core.memory.adapters.setup.create_memory_manager",

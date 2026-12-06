@@ -145,7 +145,7 @@
 | 层 | 来源 | 运行时 | 示例 |
 |----|------|--------|------|
 | **[P]/[O]** | `.env` → `AppSettings` | server 进程 | `DEBUG`, `MCP_*`, DB 路径派生 |
-| **[X] 业务** | WebUI Settings → DB → inject | 请求路径注入 harness | LLM provider、search、embedding、reranker |
+| **[X] 业务** | WebUI Settings → DB → inject | 请求路径注入 harness | LLM provider、search、embedding |
 | **[T] 测试** | `.env.test` → `tests/support/test_secrets.py` | **仅 pytest** | `BASIC_*`, `LITE_*`, E2E toggles |
 | **[S] 沙箱** | Control Plane 容器注入 / `.env.sandbox` | sandbox 进程 env | `CONTROL_PLANE_*`, `MYRM_MASTER_KEY`, `MYRM_PUBLIC_WIKI_VOLUMES` |
 

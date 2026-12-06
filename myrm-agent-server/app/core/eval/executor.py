@@ -36,10 +36,10 @@ from app.ai_agents.agents import AgentFactory, GeneralAgentParams
 from app.core.agent.run_activity import track_background_agent_run
 from app.core.channel_bridge.config_loader import load_user_configs
 from app.core.channel_bridge.config_parsers import (
+    extract_embedding_config,
     extract_fallback_model_configs,
     extract_lite_model_config,
     extract_mcp_configs,
-    extract_retrieval_models,
     extract_user_instructions,
     merge_org_mcp_configs,
     verify_search_service_available,
@@ -199,7 +199,7 @@ class LocalEvalExecutor:
         # Load user configs to test their specific agent setup
         configs = await load_user_configs()
 
-        embedding_cfg, reranker_cfg = extract_retrieval_models(configs.retrieval_dict)
+        embedding_cfg = extract_embedding_config(configs.retrieval_dict)
         mcp_configs: list[MCPServerConfig] | None = merge_org_mcp_configs(
             extract_mcp_configs(configs.mcp_dict),
             configs.org_mcp_dict,
@@ -321,16 +321,8 @@ class LocalEvalExecutor:
         from myrm_agent_harness.toolkits.retriever.embedding.factory import (
             EmbeddingConfig,
         )
-        from myrm_agent_harness.toolkits.retriever.reranker.factory import (
-            RerankerConfig,
-        )
 
-        GeneralAgentParams.model_rebuild(
-            _types_namespace={
-                "EmbeddingConfig": EmbeddingConfig,
-                "RerankerConfig": RerankerConfig,
-            }
-        )
+        GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
 
         # Resolve model: agent-specific model > global default
         if agent_model_override:
@@ -366,7 +358,6 @@ class LocalEvalExecutor:
             agent_id=self.profile_id,
             chat_id=chat_id,
             embedding_config=embedding_cfg,
-            reranker_config=reranker_cfg,
             channel_name="eval",
             enable_web_search=("web_search" in self.benchmark_tools if self.benchmark_mode else True)
             and configs.search_is_user_configured

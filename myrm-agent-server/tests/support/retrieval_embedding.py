@@ -11,7 +11,7 @@ so the run stops there. An account that cannot embed is one with an exhausted ba
 rejected key, an unreachable endpoint, or a per-minute quota (a Voyage organisation without
 a payment method answers the fourth request of a minute with HTTP 429).
 
-The check is the product's own embedding call (settings entry, ``extract_retrieval_models``,
+The check is the product's own embedding call (settings entry, ``extract_embedding_config``,
 ``aembed``), so a provider whose endpoint is built in (Voyage, Cohere, OpenAI) is reached
 exactly as the product reaches it. It is synchronous: call it from a sync test.
 
@@ -34,7 +34,7 @@ from myrm_agent_harness.toolkits.llms.transport.embeddings import aembed
 from myrm_agent_harness.toolkits.llms.transport.errors import LLMHTTPError
 from myrm_agent_harness.toolkits.llms.transport.http import aclose_clients
 
-from app.core.channel_bridge.config_parsers.retrieval import extract_retrieval_models
+from app.core.channel_bridge.config_parsers.retrieval import extract_embedding_config
 
 _DEV_LIB = Path(__file__).resolve().parents[3] / "scripts/dev/lib"
 if str(_DEV_LIB) not in sys.path:
@@ -52,7 +52,7 @@ _OWNED_KEYS = ("embeddingApplied", "embeddingConfig")
 
 
 async def _probe(config: Mapping[str, object]) -> str | None:
-    embedding, _ = extract_retrieval_models({"embeddingApplied": True, "embeddingConfig": dict(config)})
+    embedding = extract_embedding_config({"embeddingApplied": True, "embeddingConfig": dict(config)})
     if embedding is None:
         return "incomplete config"
     attempts = (

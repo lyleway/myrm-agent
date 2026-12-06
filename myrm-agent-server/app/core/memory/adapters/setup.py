@@ -45,7 +45,6 @@ if TYPE_CHECKING:
         ConflictCallback,
         ConsolidationCompleteCallback,
     )
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +106,6 @@ def _manager_cache_key(
     memory_policy: AgentMemoryPolicy | None,
     recall_mode: RecallMode,
     time_decay_half_life_days: float | None = None,
-    reranker_config: RerankerConfig | None = None,
 ) -> tuple[object, ...]:
     return (
         str(base_path.resolve()),
@@ -118,9 +116,6 @@ def _manager_cache_key(
         embedding_config.model if embedding_config is not None else _SPARSE_ONLY_EMBEDDING_MODEL,
         embedding_config.api_key if embedding_config is not None else "",
         embedding_config.api_base if embedding_config is not None else "",
-        reranker_config.model if reranker_config else None,
-        reranker_config.api_key if reranker_config else None,
-        reranker_config.api_base if reranker_config else None,
         _dedup_llm_cache_token(dedup_llm),
         _consolidation_llm_cache_token(consolidation_llm),
         tuple(namespaces or ()),
@@ -141,7 +136,6 @@ async def create_memory_manager(
     consolidation_llm: BaseChatModel | None = None,
     recall_mode: RecallMode = RecallMode.HYBRID,
     time_decay_half_life_days: float | None = None,
-    reranker_config: RerankerConfig | None = None,
     on_conflict: ConflictCallback | None = None,
     on_consolidation_complete: ConsolidationCompleteCallback | None = None,
     base_path: str | Path | None = None,
@@ -192,7 +186,6 @@ async def create_memory_manager(
         memory_policy=binding.memory_policy,
         recall_mode=recall_mode,
         time_decay_half_life_days=time_decay_half_life_days,
-        reranker_config=reranker_config,
     )
 
     async with _memory_manager_cache_lock:
@@ -238,7 +231,6 @@ async def create_memory_manager(
             recall_mode=recall_mode,
             vector_store=store,
             time_decay_half_life_days=time_decay_half_life_days,
-            reranker_config=reranker_config,
             on_conflict=on_conflict,
             on_consolidation_complete=on_consolidation_complete,
         )

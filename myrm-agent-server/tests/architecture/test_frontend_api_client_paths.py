@@ -166,7 +166,7 @@ def test_literal_targets_route_semantics(literal: tuple[str, ...], route: tuple[
             "postJsonHttp(`http://${apiHost}:${apiPort}/api/v1/retrieval/embedding`, body)",
             [(("", "retrieval", "embedding"), True)],
         ),
-        ("fetch(`https://${host}/api/v1/retrieval/reranker`)", [(("", "retrieval", "reranker"), True)]),
+        ("fetch(`https://${host}/api/v1/retrieval/embedding`)", [(("", "retrieval", "embedding"), True)]),
         ("fetch(`${API_BASE_URL}/api/v1/memory`)", [(("", "memory"), True)]),
         # A host expression that no path follows is a URL being assembled, not an API call.
         ("const url = `http://${localIP}:${webuiPort}`", []),

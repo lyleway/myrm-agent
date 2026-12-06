@@ -119,9 +119,9 @@ class CustomAgentFactory:
     @staticmethod
     async def _resolve_embedding_config() -> EmbeddingConfig | None:
         """Resolve embedding config from WebUI retrieval settings."""
-        from app.services.agent.platform_config import load_platform_retrieval_configs
+        from app.services.agent.platform_config import load_platform_embedding_config
 
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
         return embedding_cfg
 
     async def _ensure_initialized(self) -> None:

@@ -46,7 +46,6 @@ def _retrieval(model: str, applied_at: int) -> dict[str, object]:
         "embeddingConfig": {"provider": "openai", "model": model, "apiKey": "placeholder-key", "apiBase": ""},
         "embeddingApplied": True,
         "embeddingAppliedAt": applied_at,
-        "enableAdvancedRetrieval": False,
     }
 
 

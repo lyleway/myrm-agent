@@ -39,7 +39,6 @@ class MockResolvedProfile:
 async def test_server_eval_executor_skill_ids_override(tmp_path):
     """skill_ids_override pins the skill set after profile resolution."""
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -47,7 +46,6 @@ async def test_server_eval_executor_skill_ids_override(tmp_path):
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     with patch("app.core.eval.executor.AgentFactory.create_general_agent") as mock_agent_factory:
@@ -91,7 +89,6 @@ async def test_server_eval_executor_skill_ids_override(tmp_path):
                 params = mock_agent_factory.call_args[0][0]
                 assert params.agent_skill_ids == ["skill1", "skill2"]
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -99,7 +96,6 @@ async def test_server_eval_executor_skill_ids_override(tmp_path):
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     # Test executor initialization with profile_id
@@ -176,7 +172,6 @@ class TestExecutorSessionAndWorkspace:
         from myrm_agent_harness.toolkits.retriever.embedding.factory import (
             EmbeddingConfig,
         )
-        from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
         from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
         import app.ai_agents.agents as agent_types_mod
@@ -184,7 +179,6 @@ class TestExecutorSessionAndWorkspace:
         from app.core.types import ModelConfig
 
         agent_types_mod.EmbeddingConfig = EmbeddingConfig
-        agent_types_mod.RerankerConfig = RerankerConfig
         GeneralAgentParams.model_rebuild()
 
         seed_dir = tmp_path / "seed"
@@ -228,7 +222,6 @@ class TestExecutorSessionAndWorkspace:
         from myrm_agent_harness.toolkits.retriever.embedding.factory import (
             EmbeddingConfig,
         )
-        from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
         from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
         import app.ai_agents.agents as agent_types_mod
@@ -236,7 +229,6 @@ class TestExecutorSessionAndWorkspace:
         from app.core.types import ModelConfig
 
         agent_types_mod.EmbeddingConfig = EmbeddingConfig
-        agent_types_mod.RerankerConfig = RerankerConfig
         GeneralAgentParams.model_rebuild()
 
         executor = LocalEvalExecutor(workspace_seed_map={"Hello": str(tmp_path / "nope")})
@@ -280,7 +272,6 @@ class TestExecutorEventParsing:
         from myrm_agent_harness.toolkits.retriever.embedding.factory import (
             EmbeddingConfig,
         )
-        from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
         from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
         import app.ai_agents.agents as agent_types_mod
@@ -288,7 +279,6 @@ class TestExecutorEventParsing:
         from app.core.types import ModelConfig
 
         agent_types_mod.EmbeddingConfig = EmbeddingConfig
-        agent_types_mod.RerankerConfig = RerankerConfig
         GeneralAgentParams.model_rebuild()
 
         executor = LocalEvalExecutor(benchmark_mode=True)

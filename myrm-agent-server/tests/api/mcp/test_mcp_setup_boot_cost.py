@@ -31,7 +31,7 @@ def boot_forbidden_calls() -> Iterator[tuple[AsyncMock, AsyncMock]]:
     load_configs = AsyncMock(side_effect=AssertionError("startup must not load the retrieval configuration"))
     with (
         patch("app.core.memory.adapters.setup.create_memory_manager", create_manager),
-        patch("app.services.agent.platform_config.load_platform_retrieval_configs", load_configs),
+        patch("app.services.agent.platform_config.load_platform_embedding_config", load_configs),
     ):
         yield create_manager, load_configs
 

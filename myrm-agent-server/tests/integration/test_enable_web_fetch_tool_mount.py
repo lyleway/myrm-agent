@@ -25,8 +25,6 @@ def _minimal_tool_setup_mixin(**overrides: object) -> ToolSetupMixin:
         "enable_web_search": False,
         "search_service_cfg": None,
         "fetch_raw_webpage": False,
-        "enable_advanced_retrieval": False,
-        "reranker_config": None,
         "embedding_config": None,
         "channel_name": "web_chat",
         "skill_ids": [],

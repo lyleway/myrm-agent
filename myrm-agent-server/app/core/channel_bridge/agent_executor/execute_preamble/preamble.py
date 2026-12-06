@@ -23,10 +23,10 @@ from app.channels.i18n import get_text
 from app.channels.types import InboundMessage, OutboundMessage, ProgressUpdate, TopicContext
 from app.core.channel_bridge.config_loader import load_user_configs
 from app.core.channel_bridge.config_parsers import (
+    extract_embedding_config,
     extract_fallback_model_configs,
     extract_lite_model_config,
     extract_mcp_configs,
-    extract_retrieval_models,
     extract_user_instructions,
     extract_vision_fallback_model_config,
     merge_org_mcp_configs,
@@ -63,14 +63,8 @@ async def prepare_channel_execution(
     pre_events: list[ProgressUpdate | OutboundMessage] = []
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
-    GeneralAgentParams.model_rebuild(
-        _types_namespace={
-            "EmbeddingConfig": EmbeddingConfig,
-            "RerankerConfig": RerankerConfig,
-        }
-    )
+    GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
 
     from app.services.budget.enforcer import should_block_execution
 
@@ -107,7 +101,7 @@ async def prepare_channel_execution(
     configs = await load_user_configs()
     query = build_channel_inbound_query(msg)
 
-    embedding_cfg, reranker_cfg = extract_retrieval_models(configs.retrieval_dict)
+    embedding_cfg = extract_embedding_config(configs.retrieval_dict)
     memory_settings = configs.personal_settings_dict or {}
     mcp_configs = merge_org_mcp_configs(
         extract_mcp_configs(configs.mcp_dict),
@@ -201,7 +195,6 @@ async def prepare_channel_execution(
         configs=configs,
         memory_settings=memory_settings,
         embedding_cfg=embedding_cfg,
-        reranker_cfg=reranker_cfg,
         mcp_configs=mcp_configs,
         lite_model_cfg=lite_model_cfg,
         fallback_model_cfg=fallback_model_cfg,

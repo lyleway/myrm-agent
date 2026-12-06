@@ -39,7 +39,6 @@ class Mem0SearchRequest(BaseModel):
     app_id: str | None = None
     run_id: str | None = None
     top_k: int = Field(10, ge=1, le=100)
-    rerank: bool = False
     filters: dict[str, str] | None = None
 
 

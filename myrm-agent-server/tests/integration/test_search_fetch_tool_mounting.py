@@ -24,8 +24,6 @@ def _mixin(**overrides: object) -> ToolSetupMixin:
         "enable_web_search": True,
         "search_service_cfg": SearchServiceConfig(search_service="tavily", api_key="test-key"),
         "fetch_raw_webpage": False,
-        "enable_advanced_retrieval": False,
-        "reranker_config": None,
         "embedding_config": None,
         "channel_name": "web_chat",
         "skill_ids": [],
@@ -45,23 +43,9 @@ def _mounted(mixin: ToolSetupMixin) -> dict[str, BaseTool]:
     return {tool.name: tool for tool in tools if isinstance(tool, BaseTool)}
 
 
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        pytest.param({"enable_advanced_retrieval": True}, id="advanced-on-without-configs"),
-        pytest.param(
-            {"enable_advanced_retrieval": True, "reranker_config": MagicMock(), "embedding_config": MagicMock()},
-            id="advanced-on-with-both-configs",
-        ),
-        pytest.param(
-            {"enable_advanced_retrieval": False, "reranker_config": MagicMock(), "embedding_config": MagicMock()},
-            id="configs-present-but-advanced-off",
-        ),
-    ],
-)
-def test_the_fetch_tool_does_not_depend_on_the_retrieval_configuration(overrides: dict[str, object]) -> None:
+def test_the_fetch_tool_does_not_depend_on_the_retrieval_configuration() -> None:
     baseline = _mounted(_mixin())["web_fetch_tool"]
-    tools = _mounted(_mixin(**overrides))
+    tools = _mounted(_mixin(embedding_config=MagicMock()))
 
     fetch = tools["web_fetch_tool"]
     assert set(fetch.get_input_jsonschema()["properties"]) == {"urls", "reason"}
@@ -70,14 +54,7 @@ def test_the_fetch_tool_does_not_depend_on_the_retrieval_configuration(overrides
 
 
 def test_search_never_mentions_fetch_when_web_fetch_is_not_mounted() -> None:
-    tools = _mounted(
-        _mixin(
-            enable_web_fetch=False,
-            enable_advanced_retrieval=True,
-            reranker_config=MagicMock(),
-            embedding_config=MagicMock(),
-        )
-    )
+    tools = _mounted(_mixin(enable_web_fetch=False, embedding_config=MagicMock()))
 
     assert "web_fetch_tool" not in tools
     assert "fetch_and_extract" not in tools["web_search_tool"].description

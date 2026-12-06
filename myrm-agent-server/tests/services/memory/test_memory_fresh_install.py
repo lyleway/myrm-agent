@@ -1,7 +1,7 @@
 """A fresh install (no LLM provider, no embedding) still serves the memory surface in keyword mode.
 
 [INPUT]
-app.services.agent.platform_config::load_platform_retrieval_configs (POS: WebUI retrieval settings; both models optional)
+app.services.agent.platform_config::load_platform_embedding_config (POS: WebUI retrieval settings; the embedding model is optional)
 app.services.memory.extract_retry.resolve_chat_extraction_llm (POS: platform lite / import extraction model resolvers)
 app.services.memory.manager_deps::get_memory_manager (POS: memory HTTP dependency; deliberately NOT overridden here)
 
@@ -29,7 +29,7 @@ from app.api.dependencies import get_deploy_identity
 from app.core.channel_bridge.config_cache import invalidate_user_configs_cache
 from app.database.connection import get_session_factory
 from app.database.models import UserConfig
-from app.services.agent.platform_config import load_platform_retrieval_configs
+from app.services.agent.platform_config import load_platform_embedding_config
 from app.services.config.encryption import ConfigEncryptionService
 from app.services.memory.extract_retry.resolve_chat_extraction_llm import (
     invalidate_platform_dedup_llm_cache,
@@ -82,8 +82,8 @@ async def _seal_retrieval_row(encryption: ConfigEncryptionService, value: dict[s
     invalidate_user_configs_cache()
 
 
-async def test_retrieval_configs_are_empty_without_any_setting(fresh_install: None) -> None:
-    assert await load_platform_retrieval_configs() == (None, None)
+async def test_embedding_config_is_empty_without_any_setting(fresh_install: None) -> None:
+    assert await load_platform_embedding_config() is None
 
 
 async def test_embedding_config_loads_without_an_llm_provider(fresh_install: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,12 +91,11 @@ async def test_embedding_config_loads_without_an_llm_provider(fresh_install: Non
     monkeypatch.setattr("app.services.config.encryption.get_encryption_service", lambda: encryption)
     await _seal_retrieval_row(encryption, _EMBEDDING_ONLY_RETRIEVAL)
 
-    embedding, reranker = await load_platform_retrieval_configs()
+    embedding = await load_platform_embedding_config()
 
     assert embedding is not None
     assert embedding.api_key == "sk-embedding"
     assert embedding.model.endswith("text-embedding-3-small")
-    assert reranker is None
 
 
 async def test_retrieval_row_sealed_under_a_lost_key_reads_as_not_configured(
@@ -106,7 +105,7 @@ async def test_retrieval_row_sealed_under_a_lost_key_reads_as_not_configured(
     replacement = _local_encryption()
     monkeypatch.setattr("app.services.config.encryption.get_encryption_service", lambda: replacement)
 
-    assert await load_platform_retrieval_configs() == (None, None)
+    assert await load_platform_embedding_config() is None
 
 
 async def test_platform_dedup_llm_is_none_without_a_provider(fresh_install: None) -> None:

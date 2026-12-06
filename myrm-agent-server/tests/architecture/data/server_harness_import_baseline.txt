@@ -456,7 +456,6 @@ myrm_agent_harness.toolkits.openapi_bridge
 myrm_agent_harness.toolkits.retriever.bm25
 myrm_agent_harness.toolkits.retriever.embedding.base
 myrm_agent_harness.toolkits.retriever.embedding.factory
-myrm_agent_harness.toolkits.retriever.reranker.factory
 myrm_agent_harness.toolkits.storage.base
 myrm_agent_harness.toolkits.storage.factory
 myrm_agent_harness.toolkits.tasks

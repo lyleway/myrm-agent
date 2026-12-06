@@ -42,9 +42,7 @@ async def _search_surface_tools(locale: str, search_depth: str) -> list[BaseTool
     """The tool list a search turn hands the model: the surface's mount decision applied to the agent's own build."""
     search_cfg = SearchServiceConfig(search_service="tavily", api_key="measurement-placeholder")
     # The search service is already resolved, so surface resolution reloads no configuration.
-    sources = ConfigSources(
-        search_cfg=search_cfg, search_is_user_configured=True, embedding_cfg=None, reranker_cfg=None, mcp_configs=None
-    )
+    sources = ConfigSources(search_cfg=search_cfg, search_is_user_configured=True, embedding_cfg=None, mcp_configs=None)
     request = AgentRequest(
         message_id="m-1", chat_id="c-1", query="Latest Python release?", action_mode="fast", search_depth=search_depth
     )

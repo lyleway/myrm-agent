@@ -5,7 +5,6 @@ import pytest
 from myrm_agent_harness.eval.protocols import EvalCase, MultiTurnEvalCase, SandboxAssertion
 from myrm_agent_harness.eval.runner import EvalRunner
 from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
 import app.ai_agents.agents
 from app.ai_agents.agents import GeneralAgentParams
@@ -58,7 +57,6 @@ def app_client():
 async def test_workspace_physical_isolation_e2e(app_client) -> None:
     """Test that concurrent executions use isolated physical workspaces."""
     app.ai_agents.agents.EmbeddingConfig = EmbeddingConfig
-    app.ai_agents.agents.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     if not os.environ.get("BASIC_API_KEY") and not os.environ.get("OPENAI_API_KEY"):

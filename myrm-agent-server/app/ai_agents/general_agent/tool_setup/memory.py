@@ -73,7 +73,6 @@ class MemoryToolsMixin(ToolSetupBaseMixin):
                 dedup_llm=None,
                 recall_mode=self.memory_recall_mode,
                 time_decay_half_life_days=time_decay_half_life_days,
-                reranker_config=self.reranker_config if self.enable_advanced_retrieval else None,
                 on_conflict=on_conflict,
                 on_consolidation_complete=on_consolidation_complete,
                 base_path=self.memory_base_path,

@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.memory.adapters.setup import create_memory_manager, resolve_context_binding
 from app.database.models import SharedContextWriteProposalModel
-from app.services.agent.platform_config import load_platform_retrieval_configs
+from app.services.agent.platform_config import load_platform_embedding_config
 from app.services.memory.shared_context.shared_context import SharedContextService
 
 ScalarMetadataValue: TypeAlias = str | int | float | bool
@@ -147,7 +147,7 @@ class SharedContextProposalMaterializer:
         return updated or proposal
 
     async def _create_memory_manager(self, namespace: str) -> MemoryManager:
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
         return await create_memory_manager(
             resolve_context_binding(
                 namespaces=[namespace],

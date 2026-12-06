@@ -159,8 +159,8 @@ async def trigger_goal_stream(
     from app.ai_agents import GeneralAgentParams
     from app.core.channel_bridge.config_loader import load_user_configs
     from app.core.channel_bridge.config_parsers import (
+        extract_embedding_config,
         extract_fallback_model_configs,
-        extract_retrieval_models,
         resolve_chat_fallback_chains_from_providers,
         resolve_vision_fallback_chain_for_agent,
         verify_search_service_available,
@@ -212,17 +212,11 @@ async def trigger_goal_stream(
         user_cfgs.providers_dict,
         main_model_cfg=model_cfg if model_cfg.supports_vision else None,
     )
-    embedding_cfg, reranker_cfg = extract_retrieval_models(user_cfgs.retrieval_dict)
+    embedding_cfg = extract_embedding_config(user_cfgs.retrieval_dict)
 
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
-    GeneralAgentParams.model_rebuild(
-        _types_namespace={
-            "EmbeddingConfig": EmbeddingConfig,
-            "RerankerConfig": RerankerConfig,
-        }
-    )
+    GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
 
     # A copy: the loader hands every reader the same cached dict, which the grant below must not leak into.
     security_config_raw = dict(user_cfgs.security_config_dict or {})
@@ -266,7 +260,6 @@ async def trigger_goal_stream(
         vision_fallback_model_cfgs=vision_fallback_model_cfgs or None,
         search_service_cfg=user_cfgs.search_cfg,
         embedding_config=embedding_cfg,
-        reranker_config=reranker_cfg,
         security_config_raw=security_config_raw,
         agent_security_raw=agent_ctx.agent_security_raw,
         unattended_mode=True,

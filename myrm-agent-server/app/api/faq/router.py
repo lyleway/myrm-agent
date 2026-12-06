@@ -134,9 +134,9 @@ async def rebuild_index(agent_id: str) -> FaqRebuildResponse:
     from myrm_agent_harness.toolkits.retriever.embedding.factory import get_embedding_service
 
     from app.core.retriever.vector.defaults import create_default_vector_store
-    from app.services.agent.platform_config import load_platform_retrieval_configs
+    from app.services.agent.platform_config import load_platform_embedding_config
 
-    embedding_config, _ = await load_platform_retrieval_configs()
+    embedding_config = await load_platform_embedding_config()
     if embedding_config is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

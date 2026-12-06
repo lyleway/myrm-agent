@@ -139,9 +139,9 @@ async def _fetch_memory_snapshot() -> tuple[dict[str, int], int, dict[str, float
             create_memory_manager,
             resolve_context_binding,
         )
-        from app.services.agent.platform_config import load_platform_retrieval_configs
+        from app.services.agent.platform_config import load_platform_embedding_config
 
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
 
         manager = await create_memory_manager(
             resolve_context_binding(

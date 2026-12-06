@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.api import SkillAgent
     from myrm_agent_harness.toolkits.memory.config import RecallMode
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     from app.ai_agents.agents import (
@@ -45,8 +44,6 @@ class ToolSetupBaseMixin(ExternalAgentsMixin):
         benchmark_blocked_hostnames: tuple[str, ...]
         benchmark_blocked_terms: tuple[str, ...]
         search_service_cfg: SearchServiceConfig | None = None
-        reranker_config: RerankerConfig | None
-        enable_advanced_retrieval: bool
         embedding_config: EmbeddingConfig | None
         fetch_raw_webpage: bool
         enable_structured_clarify: bool

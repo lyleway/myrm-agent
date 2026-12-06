@@ -13,7 +13,7 @@
 - load_platform_evolution_llm: WebUI 后台自进化专属 LLM
 - webui_model_preflight_warning: local/tauri 启动前 WebUI 模型缺失 warning（不阻塞）
 - resolve_xai_search_config: 从 providers 解析 xAI 凭据
-- load_platform_retrieval_configs: WebUI 检索设置中的 embedding / reranker 配置，均可为空；记忆管理器入口用它，embedding 缺省即关键词模式
+- load_platform_embedding_config: WebUI 检索设置中的 embedding 配置，可为空；记忆管理器入口用它，embedding 缺省即关键词模式
 - require_platform_embedding_config: 必须依赖真实 embedding 的能力使用的结构检查（缺失即抛 ConfigIncompleteError）
 - verify_platform_embedding_ready: embedding 配置结构检查 + 真实探活（不可用即抛 ConfigIncompleteError）
 
@@ -37,7 +37,6 @@ from app.core.types import ModelConfig
 if TYPE_CHECKING:
     from langchain_core.language_models.chat_models import BaseChatModel
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
 
 logger = logging.getLogger(__name__)
 
@@ -155,8 +154,8 @@ def webui_model_preflight_warning() -> str | None:
     return None
 
 
-async def load_platform_retrieval_configs() -> tuple[EmbeddingConfig | None, RerankerConfig | None]:
-    """Embedding and reranker configs from WebUI retrieval settings.
+async def load_platform_embedding_config() -> EmbeddingConfig | None:
+    """Embedding config from WebUI retrieval settings; ``None`` while none is applied.
 
     Reads only the ``retrieval`` entry: the full config bundle resolves the default LLM and raises while no
     provider is configured, which would make keyword-mode memory unusable on a fresh install. A retrieval entry
@@ -165,19 +164,19 @@ async def load_platform_retrieval_configs() -> tuple[EmbeddingConfig | None, Rer
     from myrm_agent_harness.utils.crypto import DecryptionError
 
     from app.core.channel_bridge.config_loader import load_user_config_entry
-    from app.core.channel_bridge.config_parsers import extract_retrieval_models
+    from app.core.channel_bridge.config_parsers import extract_embedding_config
 
     try:
         retrieval = await load_user_config_entry("retrieval")
     except DecryptionError:
-        logger.warning("Retrieval settings could not be decrypted; embedding and reranker stay unconfigured")
-        return None, None
-    return extract_retrieval_models(retrieval)
+        logger.warning("Retrieval settings could not be decrypted; embedding stays unconfigured")
+        return None
+    return extract_embedding_config(retrieval)
 
 
 async def require_platform_embedding_config() -> EmbeddingConfig:
     """Embedding config from WebUI; raises if not configured."""
-    embedding_cfg, _ = await load_platform_retrieval_configs()
+    embedding_cfg = await load_platform_embedding_config()
     if embedding_cfg is None:
         raise ConfigIncompleteError(
             user_friendly_message={

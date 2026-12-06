@@ -27,8 +27,6 @@ class _Host(MemoryToolsMixin):
         self.memory_decay_profile = None
         self.memory_require_confirmation = False
         self.memory_base_path = None
-        self.reranker_config = None
-        self.enable_advanced_retrieval = False
         self.enable_wiki = False
         self.enable_conversation_search = False
         self.incognito_mode = False

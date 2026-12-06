@@ -42,9 +42,9 @@ def _make_manager_dependency(*, approval_required: bool) -> _ManagerDep:
                 create_memory_manager,
                 resolve_context_binding,
             )
-            from app.services.agent.platform_config import load_platform_retrieval_configs
+            from app.services.agent.platform_config import load_platform_embedding_config
 
-            embedding_cfg, _ = await load_platform_retrieval_configs()
+            embedding_cfg = await load_platform_embedding_config()
 
             return await create_memory_manager(
                 resolve_context_binding(
@@ -77,9 +77,9 @@ async def get_optional_memory_manager(
             create_memory_manager,
             resolve_context_binding,
         )
-        from app.services.agent.platform_config import load_platform_retrieval_configs
+        from app.services.agent.platform_config import load_platform_embedding_config
 
-        embedding_cfg, _ = await load_platform_retrieval_configs()
+        embedding_cfg = await load_platform_embedding_config()
 
         return await create_memory_manager(
             resolve_context_binding(

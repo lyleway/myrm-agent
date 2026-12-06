@@ -289,7 +289,6 @@ class AgentRequest(BaseModel):
     enable_memory_auto_extraction: bool = True
     enable_conversation_search: bool = False
     incognito_mode: bool = False
-    enable_advanced_retrieval: bool = False
     mcp_cfg: list[dict[str, object]] | None = None
     retrieval_dict: dict[str, object] | None = None
     timezone: str | None = None

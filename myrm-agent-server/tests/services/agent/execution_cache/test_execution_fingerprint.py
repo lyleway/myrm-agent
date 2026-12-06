@@ -439,31 +439,6 @@ def test_execution_fingerprint_changes_when_conversation_search_toggles() -> Non
     assert off_fp != on_fp
 
 
-def test_execution_fingerprint_changes_when_advanced_retrieval_toggles() -> None:
-    """The reranker reaches memory recall only while the switch is on (tool_setup/memory.py),
-    so the retrieval switch must bust the POOLED cache."""
-    wrapper = _base_wrapper()
-    off_fp = compute_execution_fingerprint(wrapper)
-    wrapper.enable_advanced_retrieval = True
-    on_fp = compute_execution_fingerprint(wrapper)
-    assert off_fp != on_fp
-
-
-def test_execution_fingerprint_changes_when_reranker_config_changes() -> None:
-    """The reranker backend is solidified into memory recall (tool_setup/memory.py), so swapping
-    the reranker model must bust the POOLED cache while api_key rotation must not."""
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
-
-    wrapper = _base_wrapper()
-    none_fp = compute_execution_fingerprint(wrapper)
-    wrapper.reranker_config = RerankerConfig(model="cohere/rerank-v3.5", api_key="k")
-    configured_fp = compute_execution_fingerprint(wrapper)
-    assert none_fp != configured_fp
-    wrapper.reranker_config = RerankerConfig(model="cohere/rerank-v3.5", api_key="rotated")
-    rotated_fp = compute_execution_fingerprint(wrapper)
-    assert configured_fp == rotated_fp
-
-
 def test_execution_fingerprint_changes_when_skill_market_toggles() -> None:
     """Skill market tool is mounted at build time (factory:772-775),
     so toggling the tool must bust the POOLED cache."""

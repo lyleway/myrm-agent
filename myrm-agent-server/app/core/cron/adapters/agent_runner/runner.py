@@ -154,8 +154,8 @@ class AgentJobRunner:
             from app.ai_agents.agents import AgentFactory, GeneralAgentParams
             from app.core.channel_bridge.config_loader import load_user_configs
             from app.core.channel_bridge.config_parsers import (
+                extract_embedding_config,
                 extract_fallback_model_configs,
-                extract_retrieval_models,
                 resolve_chat_fallback_chains_from_providers,
                 resolve_vision_fallback_chain_for_agent,
             )
@@ -168,7 +168,7 @@ class AgentJobRunner:
 
             user_cfgs = await load_user_configs()
 
-            embedding_cfg, reranker_cfg = extract_retrieval_models(user_cfgs.retrieval_dict)
+            embedding_cfg = extract_embedding_config(user_cfgs.retrieval_dict)
             fallback_model_cfg, fallback_lite_model_cfg = extract_fallback_model_configs(user_cfgs.providers_dict)
             fallback_model_cfgs_list, fallback_lite_model_cfgs_list = resolve_chat_fallback_chains_from_providers(
                 user_cfgs.providers_dict,
@@ -184,16 +184,8 @@ class AgentJobRunner:
             from myrm_agent_harness.toolkits.retriever.embedding.factory import (
                 EmbeddingConfig,
             )
-            from myrm_agent_harness.toolkits.retriever.reranker.factory import (
-                RerankerConfig,
-            )
 
-            GeneralAgentParams.model_rebuild(
-                _types_namespace={
-                    "EmbeddingConfig": EmbeddingConfig,
-                    "RerankerConfig": RerankerConfig,
-                }
-            )
+            GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
             security_config_raw = user_cfgs.security_config_dict or {}
             profile = await resolve_cron_agent_profile(job)
             user_instructions = profile.user_instructions
@@ -294,7 +286,6 @@ class AgentJobRunner:
                 agent_id=job.agent_id,
                 project_id=job.project_id,
                 embedding_config=embedding_cfg,
-                reranker_config=reranker_cfg,
                 security_config_raw=security_config_raw,
                 agent_security_raw=agent_security_raw,
                 channel_name="cron",

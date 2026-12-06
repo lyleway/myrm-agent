@@ -36,8 +36,8 @@ async def test_recovery_runs_in_keyword_mode_without_an_embedding() -> None:
 
     with (
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            new=AsyncMock(return_value=(None, None)),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            new=AsyncMock(return_value=None),
         ),
         patch("app.core.memory.adapters.setup.create_memory_manager", new=create),
         patch("app.platform_utils.get_session_factory", return_value=_session_factory()),
@@ -55,7 +55,7 @@ async def test_unreadable_settings_skip_the_step_instead_of_failing_warmup() -> 
 
     with (
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
+            "app.services.agent.platform_config.load_platform_embedding_config",
             new=AsyncMock(side_effect=RuntimeError("no default model configured")),
         ),
         patch("app.core.memory.adapters.setup.create_memory_manager", new=create),

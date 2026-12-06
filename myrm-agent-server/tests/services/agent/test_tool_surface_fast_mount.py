@@ -20,7 +20,6 @@ def _sources_with_search() -> ConfigSources:
         search_cfg=SearchServiceConfig(search_service="tavily", api_key="test-key"),
         search_is_user_configured=True,
         embedding_cfg=None,
-        reranker_cfg=None,
         mcp_configs=None,
     )
 

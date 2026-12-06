@@ -249,12 +249,12 @@ async def execute_realtime_tool(
         )
 
         from app.core.channel_bridge.config_parsers import (
+            extract_embedding_config,
             extract_lite_model_config,
-            extract_retrieval_models,
         )
 
         lite_model = extract_lite_model_config(providers)
-        embedding_cfg, reranker_cfg = extract_retrieval_models(configs.retrieval_dict)
+        embedding_cfg = extract_embedding_config(configs.retrieval_dict)
 
         from app.ai_agents.agents import GeneralAgentParams
         from app.core.agent.tool_description_locale import resolve_agent_params_locale
@@ -275,7 +275,6 @@ async def execute_realtime_tool(
             channel_name="realtime_voice",
             providers_dict=providers,
             embedding_config=embedding_cfg,
-            reranker_config=reranker_cfg,
             enable_memory=memory_context.enable_memory,
             enable_conversation_search=memory_context.enable_conversation_search,
             enable_wiki=memory_context.enable_wiki,
@@ -426,16 +425,8 @@ def _ensure_model_rebuild_for_tool_exec() -> None:
     from myrm_agent_harness.toolkits.retriever.embedding.factory import (
         EmbeddingConfig,
     )
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import (
-        RerankerConfig,
-    )
 
     from app.ai_agents.agents import GeneralAgentParams
 
-    GeneralAgentParams.model_rebuild(
-        _types_namespace={
-            "EmbeddingConfig": EmbeddingConfig,
-            "RerankerConfig": RerankerConfig,
-        }
-    )
+    GeneralAgentParams.model_rebuild(_types_namespace={"EmbeddingConfig": EmbeddingConfig})
     _tool_exec_model_rebuilt = True

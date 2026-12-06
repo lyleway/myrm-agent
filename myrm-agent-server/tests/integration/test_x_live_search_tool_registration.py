@@ -47,8 +47,6 @@ def _make_search_mixin(*, skill_ids: list[str] | None) -> ToolSetupMixin:
     mixin = ToolSetupMixin.__new__(ToolSetupMixin)
     mixin.enable_web_search = True
     mixin.search_service_cfg = MagicMock()
-    mixin.reranker_config = None
-    mixin.enable_advanced_retrieval = False
     mixin.embedding_config = None
     mixin.fetch_raw_webpage = False
     mixin.image_generation_params = None

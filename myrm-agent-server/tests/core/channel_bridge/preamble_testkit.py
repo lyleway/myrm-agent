@@ -84,7 +84,6 @@ async def build_agent(
         configs=configs or minimal_user_configs(),
         memory_settings=memory_settings or {},
         embedding_cfg=None,
-        reranker_cfg=None,
         mcp_configs=mcp_configs,
         lite_model_cfg=None,
         fallback_model_cfg=fallback_model_cfg,

@@ -2,7 +2,7 @@
 
 [INPUT]
 app.api.mcp.endpoint::_memory_manager_for_agent (POS: per-request MemoryManager for the token's agent)
-app.services.agent.platform_config::load_platform_retrieval_configs (POS: WebUI retrieval settings; embedding may be absent)
+app.services.agent.platform_config::load_platform_embedding_config (POS: WebUI retrieval settings; embedding may be absent)
 
 [OUTPUT]
 Each request builds its manager from the embedding setting at that moment.
@@ -29,8 +29,8 @@ async def test_each_request_reads_the_current_embedding_setting() -> None:
 
     with (
         patch(
-            "app.services.agent.platform_config.load_platform_retrieval_configs",
-            new=AsyncMock(side_effect=[(None, None), (configured, None)]),
+            "app.services.agent.platform_config.load_platform_embedding_config",
+            new=AsyncMock(side_effect=[None, configured]),
         ),
         patch("app.services.memory.shared_context.shared_context.resolve_shared_context_ids", new=AsyncMock(return_value=[])),
         patch("app.core.memory.adapters.setup.create_memory_manager", new=create),

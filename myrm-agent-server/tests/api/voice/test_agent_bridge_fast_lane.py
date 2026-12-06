@@ -64,8 +64,8 @@ class TestBuildAgentParamsWebFetchGate:
                 return_value=None,
             ),
             patch(
-                "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-                return_value=(None, None),
+                "app.core.channel_bridge.config_parsers.extract_embedding_config",
+                return_value=None,
             ),
             patch(
                 "app.core.channel_bridge.config_parsers.extract_mcp_configs",
@@ -130,8 +130,8 @@ class TestBuildAgentParamsWebFetchGate:
                 return_value=None,
             ),
             patch(
-                "app.core.channel_bridge.config_parsers.extract_retrieval_models",
-                return_value=(None, None),
+                "app.core.channel_bridge.config_parsers.extract_embedding_config",
+                return_value=None,
             ),
             patch(
                 "app.core.channel_bridge.config_parsers.extract_mcp_configs",

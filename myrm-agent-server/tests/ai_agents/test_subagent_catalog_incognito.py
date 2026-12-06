@@ -71,8 +71,8 @@ async def test_a_delegated_custom_agent_gets_a_memory_manager_only_in_a_chat_tha
     create_skill_agent = AsyncMock(return_value=SimpleNamespace())
     monkeypatch.setattr("app.core.memory.adapters.setup.create_memory_manager", create_memory_manager)
     monkeypatch.setattr(
-        "app.services.agent.platform_config.load_platform_retrieval_configs",
-        AsyncMock(return_value=(SimpleNamespace(), None)),
+        "app.services.agent.platform_config.load_platform_embedding_config",
+        AsyncMock(return_value=SimpleNamespace()),
     )
     monkeypatch.setattr(
         "app.services.memory.extract_retry.resolve_chat_extraction_llm.get_platform_dedup_llm",

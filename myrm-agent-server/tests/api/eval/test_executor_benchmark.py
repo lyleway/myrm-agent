@@ -21,7 +21,6 @@ from app.core.eval.executor import LocalEvalExecutor
 async def test_benchmark_mode_overrides_user_config():
     """benchmark_mode=True should override all user-specific configuration."""
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -29,7 +28,6 @@ async def test_benchmark_mode_overrides_user_config():
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     executor = LocalEvalExecutor(profile_id="test_profile", benchmark_mode=True)
@@ -79,7 +77,6 @@ async def test_benchmark_mode_overrides_user_config():
 async def test_normal_mode_preserves_user_config():
     """benchmark_mode=False (default) should preserve user configuration."""
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -87,7 +84,6 @@ async def test_normal_mode_preserves_user_config():
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     executor = LocalEvalExecutor()
@@ -142,7 +138,6 @@ async def test_resolve_shared_contexts_false_skips_injection():
     """resolve_shared_contexts=False (layered ablation) must not inject
     the user's real shared-context ids into any non-benchmark layer."""
     from myrm_agent_harness.toolkits.retriever.embedding.factory import EmbeddingConfig
-    from myrm_agent_harness.toolkits.retriever.reranker.factory import RerankerConfig
     from myrm_agent_harness.toolkits.web_search import SearchServiceConfig
 
     import app.ai_agents.agents as agent_types_mod
@@ -150,7 +145,6 @@ async def test_resolve_shared_contexts_false_skips_injection():
     from app.core.types import ModelConfig
 
     agent_types_mod.EmbeddingConfig = EmbeddingConfig
-    agent_types_mod.RerankerConfig = RerankerConfig
     GeneralAgentParams.model_rebuild()
 
     executor = LocalEvalExecutor(profile_id="p1", benchmark_mode=False, resolve_shared_contexts=False)
