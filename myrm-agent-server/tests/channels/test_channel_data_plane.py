@@ -4,6 +4,7 @@ Covers:
 - is_learning_eligible heuristic filtering
 - ChannelDataPlaneService inbound recording, outbound reply persistence, and context reconstruction
 - observed-context hygiene: agent self rows and bot or alert chatter stay out of the group context
+- observed-context times: an entry carries the epoch of the instant its row was written, on any host clock
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from app.channels.routing.channel_data_plane import ChannelDataPlaneService, is_
 from app.channels.types import InboundMessage
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
+from tests.support.host_clock import pin_host_clock_to_utc_plus_8
 
 
 class TestLearningEligibility:
@@ -295,3 +297,37 @@ class TestObservedContextHygiene:
             entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c1")
 
         assert [e.sender_name for e in entries] == ["Alice", "Bob"]
+
+
+class TestObservedContextTimes:
+    """An entry's timestamp is the epoch of the instant its row was written, whatever zone the host runs in."""
+
+    @pytest.mark.asyncio
+    async def test_entry_timestamp_is_the_written_instant_on_a_host_that_is_not_on_utc(self, async_db: AsyncSession) -> None:
+        written_at = datetime(2026, 4, 17, 12, 30, 45, tzinfo=timezone.utc)
+        async_db.add(
+            ChannelMessageModel(
+                id="ctx_time",
+                channel="slack",
+                chat_id="c_time",
+                sender_id="u1",
+                sender_name="Alice",
+                content="human line",
+                is_trigger=False,
+                is_self=False,
+                created_at=written_at,
+            )
+        )
+        await async_db.commit()
+        # The written instance still holds the aware value it was given; dropping it makes the read go through SQLite,
+        # which hands the time back without an offset, as it does for a row written by an earlier run.
+        async_db.expunge_all()
+
+        with (
+            pin_host_clock_to_utc_plus_8(),
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+        ):
+            mock_get_session.return_value.__aenter__.return_value = async_db
+            entries = await ChannelDataPlaneService.get_recent_context_entries("slack", "c_time")
+
+        assert [entry.timestamp for entry in entries] == [written_at.timestamp()]

@@ -13,6 +13,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.utils.time_utils import as_utc
 from app.database.models import UserToolAllowlist
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
@@ -68,12 +69,7 @@ class DBAllowlistStore:
 
             entries = []
             for row in rows:
-                if row.expires_at is None:
-                    row_expires_ts = None
-                elif row.expires_at.tzinfo is None:
-                    row_expires_ts = row.expires_at.replace(tzinfo=timezone.utc).timestamp()
-                else:
-                    row_expires_ts = row.expires_at.timestamp()
+                row_expires_ts = None if row.expires_at is None else as_utc(row.expires_at).timestamp()
 
                 if row_expires_ts is not None and row_expires_ts <= now_ts:
                     continue
@@ -84,16 +80,8 @@ class DBAllowlistStore:
                         tool_name=_from_db_value(row.tool_name),
                         tool_args_hash=_from_db_value(row.tool_args_hash),
                         command_pattern=_from_db_value(row.command_pattern),
-                        agent_id=_from_db_value(getattr(row, "agent_id", None)),
-                        created_at=(
-                            (
-                                row.created_at.replace(tzinfo=timezone.utc).timestamp()
-                                if row.created_at.tzinfo is None
-                                else row.created_at.timestamp()
-                            )
-                            if row.created_at
-                            else now_ts
-                        ),
+                        agent_id=_from_db_value(row.agent_id),
+                        created_at=as_utc(row.created_at).timestamp() if row.created_at else now_ts,
                         expires_at=row_expires_ts,
                     )
                 )

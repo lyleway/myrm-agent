@@ -3,6 +3,7 @@
 [INPUT]
 - _base::_ChatServiceBase (POS: repository 协议和访问器)
 - chat_helpers::filter_messages, _sanitize_snippet, ChannelHistoryEntry (POS: 消息过滤与格式化)
+- app.core.utils.time_utils::as_utc (POS: 取 epoch 前把时间固定为 UTC)
 
 [OUTPUT]
 - _ChatHistoryMixin: Web/Channel 历史加载、FTS5 消息搜索
@@ -18,6 +19,7 @@ import logging
 from datetime import UTC, datetime
 
 from app.core.types.business import ChatHistoryReq
+from app.core.utils.time_utils import as_utc
 from app.database.repositories.uow import UnitOfWork
 
 from ._base import _ChatServiceBase
@@ -81,7 +83,7 @@ class _ChatHistoryMixin(_ChatServiceBase):
                     content = msg.extra_data["original_query"]
 
                 meta = {
-                    "sent_at": msg.sent_at.timestamp(),
+                    "sent_at": as_utc(msg.sent_at).timestamp(),
                     "sent_timezone": msg.sent_timezone,
                     "message_id": msg.id,
                     "chat_id": msg.chat_id,
