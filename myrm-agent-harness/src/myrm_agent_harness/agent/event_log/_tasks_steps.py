@@ -11,8 +11,10 @@ Internal read-side helper of trace_builder.  Not part of the public API.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ._common import _EVENT_META_KEYS, _str_or_none
-from ._pairing import _find_tool_record, _replace_tool_record
+from ._pairing import _find_tool_record, _swap_tool_record
 from .trace_types import ExecutionTrace, ToolCallRecord
 from .types import StructuredEvent
 
@@ -46,16 +48,16 @@ def _process_tasks_step(event: StructuredEvent, trace: ExecutionTrace) -> None:
     existing = _find_tool_record(trace.tool_calls, tool_call_id)
     if existing is not None:
         if is_failure:
-            _replace_tool_record(
-                trace,
+            failed = replace(
                 existing,
                 end_time=event.timestamp,
                 success=False,
                 error=_str_or_none(data.get("error")) or existing.error,
                 fault_side=_str_or_none(data.get("fault_side")) or existing.fault_side,
             )
+            _swap_tool_record(trace, existing, failed)
         elif is_terminal:
-            _replace_tool_record(trace, existing, end_time=event.timestamp)
+            _swap_tool_record(trace, existing, replace(existing, end_time=event.timestamp))
         return
 
     input_data = {k: v for k, v in data.items() if k not in _EVENT_META_KEYS}

@@ -153,17 +153,16 @@ export async function getSessionUsage(limit = 20): Promise<SessionUsageResponse>
   return apiRequest<SessionUsageResponse>(`/statistics/usage/sessions?limit=${limit}`);
 }
 
-export async function getGlobalActivityPatterns(timeRangeDays?: number, timezone?: string): Promise<GlobalActivityPatterns> {
-  const tz = timezone || getUserTimezone();
+export async function getGlobalActivityPatterns(
+  timeRangeDays?: number,
+  timezone?: string,
+): Promise<GlobalActivityPatterns> {
   const params = new URLSearchParams();
   if (timeRangeDays) {
     params.set('time_range_days', timeRangeDays.toString());
   }
-  if (tz) {
-    params.set('timezone', tz);
-  }
-  const query = params.toString();
-  return apiRequest<GlobalActivityPatterns>(`/statistics/activity${query ? `?${query}` : ''}`);
+  params.set('timezone', timezone || getUserTimezone());
+  return apiRequest<GlobalActivityPatterns>(`/statistics/activity?${params.toString()}`);
 }
 
 export interface ToolStabilityDaily {

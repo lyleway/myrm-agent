@@ -11,8 +11,6 @@ Internal read-side helper of trace_builder.  Not part of the public API.
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from .trace_types import ExecutionTrace, ToolCallRecord
 
 
@@ -84,10 +82,6 @@ def _find_tool_record(tool_calls: list[ToolCallRecord], tool_call_id: str | None
     return None
 
 
-def _replace_tool_record(
-    trace: ExecutionTrace,
-    existing: ToolCallRecord,
-    **changes: object,
-) -> None:
-    """Swap ``existing`` with a copy carrying ``changes`` (frozen record)."""
-    trace.tool_calls = [replace(existing, **changes) if tc is existing else tc for tc in trace.tool_calls]
+def _swap_tool_record(trace: ExecutionTrace, existing: ToolCallRecord, updated: ToolCallRecord) -> None:
+    """Swap ``existing`` for ``updated`` in the trace (the record itself is frozen)."""
+    trace.tool_calls = [updated if tc is existing else tc for tc in trace.tool_calls]
