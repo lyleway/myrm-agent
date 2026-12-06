@@ -16,20 +16,27 @@ has to wait for and stop.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from tests.support.marked_processes import kill_marked, process_alive
 
-# Appends one line per start, then sleeps: it ignores the end of its stdin, so only a signal stops it.
+# Appends one line per start, then waits for as long as the test process that started it lives: it ignores the end of
+# its stdin, so only a signal stops it, and a test run that was killed without stopping it takes it along within a
+# poll instead of leaving it behind. The hour is the bound for a parent that is not the one named.
 _SOURCE = """
+import os
 import sys
 import time
 
+parent = int(sys.argv[2])
 with open(sys.argv[1], "a") as starts:
     starts.write("started\\n")
-time.sleep(3600)
+deadline = time.monotonic() + 3600
+while os.getppid() == parent and time.monotonic() < deadline:
+    time.sleep(0.2)
 """
 
 
@@ -44,7 +51,7 @@ class HungServer:
             name=name,
             type="stdio",
             command=sys.executable,
-            args=[str(self._script), str(self._starts)],
+            args=[str(self._script), str(self._starts), str(os.getpid())],
             connect_timeout=connect_timeout,
         )
 
