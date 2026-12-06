@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { useTranslations } from 'next-intl';
 import { IconShield } from '@/components/features/icons/PremiumIcons';
 
-/** What leaves the machine for the chosen providers, and where reranking applies. */
+/** What leaves the machine for the chosen provider. */
 const DisclosureNotice = memo(() => {
   const t = useTranslations('settings.retrieval');
 
@@ -16,9 +16,7 @@ const DisclosureNotice = memo(() => {
       </div>
       <ul className="list-disc space-y-1 pl-6 text-xs leading-relaxed text-muted-foreground">
         <li>{t('disclosure.embedding')}</li>
-        <li>{t('disclosure.rerank')}</li>
       </ul>
-      <p className="pl-6 text-xs leading-relaxed text-muted-foreground">{t('disclosure.coverage')}</p>
     </div>
   );
 });

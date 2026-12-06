@@ -10,7 +10,13 @@ import {
   migratePersonalSettingsMedia,
   migrateProvidersBundle,
 } from '@/store/config/providerIdentityMigration';
-import type { ConfigKey, ConfigValueMap, PersonalSettingsConfigValue, ProvidersConfigValue } from './types';
+import type {
+  ConfigKey,
+  ConfigValueMap,
+  PersonalSettingsConfigValue,
+  ProvidersConfigValue,
+  RetrievalConfigValue,
+} from './types';
 import { DEFAULT_PERSONAL_SETTINGS } from './types';
 import { valuesEqual } from './configFingerprint';
 import { sanitizeActiveThemeProfileId, stripStudioPreviewProfiles } from '@/theme-engine/studio-constants';
@@ -111,6 +117,23 @@ export function normalizePersonalSettings(
   return migrated;
 }
 
+/**
+ * Fields earlier clients stored in the `retrieval` value and no client reads any more. Normalization removes them from
+ * every stored copy: a credential the settings no longer show must not stay on this device or on the server.
+ */
+const RETIRED_RETRIEVAL_FIELDS: readonly string[] = [
+  'rerankerConfig',
+  'rerankerApplied',
+  'rerankerAppliedAt',
+  'enableAdvancedRetrieval',
+];
+
+export function normalizeRetrieval(raw: RetrievalConfigValue | null | undefined): RetrievalConfigValue {
+  return Object.fromEntries(
+    Object.entries(raw ?? {}).filter(([field]) => !RETIRED_RETRIEVAL_FIELDS.includes(field)),
+  ) as RetrievalConfigValue;
+}
+
 const NORMALIZERS: Partial<{
   [K in ConfigKey]: (raw: ConfigValueMap[K] | null | undefined) => ConfigValueMap[K];
 }> = {
@@ -118,6 +141,7 @@ const NORMALIZERS: Partial<{
   personalSettings: normalizePersonalSettings as (
     raw: PersonalSettingsConfigValue | null | undefined,
   ) => PersonalSettingsConfigValue,
+  retrieval: normalizeRetrieval,
 };
 
 export function normalizeConfigValue<K extends ConfigKey>(
@@ -143,4 +167,4 @@ export function isNormalizedDirty<K extends ConfigKey>(
   return !valuesEqual(baseValue, normalized);
 }
 
-export const STARTUP_NORMALIZE_KEYS: readonly ConfigKey[] = ['providers', 'personalSettings'] as const;
+export const STARTUP_NORMALIZE_KEYS: readonly ConfigKey[] = ['providers', 'personalSettings', 'retrieval'] as const;

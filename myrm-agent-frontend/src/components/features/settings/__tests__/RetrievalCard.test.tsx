@@ -21,7 +21,6 @@ import RetrievalCard from '../retrieval/RetrievalCard';
 const fetchMock = vi.fn();
 const reply = (body: { success?: boolean; message?: string }, ok = true) => ({ ok, json: async () => body });
 const EMBEDDING_OK = reply({ success: true, message: 'Validation successful (dimension: 1024)' });
-const RERANKER_OK = reply({ success: true, message: 'Validation successful (returned 2 results)' });
 
 /** The JSON body of the n-th request sent to the validation proxy. */
 function requestBody(call = 0): Record<string, string | null> {
@@ -40,7 +39,6 @@ const requestedUrls = () => fetchMock.mock.calls.map(([url]) => url as string);
 const applied = (provider: string, model: string, apiKey: string) => ({ provider, model, apiKey, apiBase: '' });
 
 const typeKey = (apiKey: string) => fireEvent.change(screen.getByLabelText('apiKey'), { target: { value: apiKey } });
-const rerankSwitch = () => screen.getByRole('switch', { name: 'rerank.title' });
 const enableButton = () => screen.getByRole('button', { name: 'embedding.enable' });
 
 function mountLoaded(state: Partial<RetrievalConfig> = {}) {
@@ -67,19 +65,17 @@ describe('RetrievalCard', () => {
     render(<RetrievalCard />);
 
     expect(screen.getByText('card.title')).toBeInTheDocument();
-    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'embedding.enable' })).not.toBeInTheDocument();
   });
 
-  it('offers one provider and key with the preset models while nothing is enabled', () => {
+  it('offers one provider and key with the preset model while semantic search is not enabled', () => {
     mountLoaded();
 
     expect(screen.getByText('Silicon Flow（硅基流动）')).toBeInTheDocument();
     expect(screen.getByLabelText('apiKey')).toHaveValue('');
     expect(screen.getByText('embedding.notEnabled')).toBeInTheDocument();
     expect(screen.getByText('BAAI/bge-m3')).toBeInTheDocument();
-    expect(screen.getByText('BAAI/bge-reranker-v2-m3')).toBeInTheDocument();
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
   it('enables semantic search with the typed key and the provider preset', async () => {
@@ -94,34 +90,18 @@ describe('RetrievalCard', () => {
     expect(requestBody()).toMatchObject({ model: 'openai/BAAI/bge-m3', api_key: 'sk-typed', provider: 'siliconflow' });
     expect(screen.getByText('validationMessages.successWithDimension')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'embedding.enable' })).not.toBeInTheDocument();
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('turns reranking on by setting the reranker up first', async () => {
-    fetchMock.mockResolvedValue(RERANKER_OK);
-    mountLoaded();
-
-    typeKey('sk-typed');
-    fireEvent.click(rerankSwitch());
-
-    await waitFor(() => expect(rerankSwitch()).toHaveAttribute('aria-checked', 'true'));
-    expect(requestedUrls()).toEqual(['/api/retrieval/validate/reranker']);
-    expect(requestBody()).toMatchObject({ api_key: 'sk-typed', provider: 'siliconflow' });
-    expect(useRetrievalStore.getState()).toMatchObject({ rerankerApplied: true, enableAdvancedRetrieval: true });
-    expect(screen.getByText('validationMessages.successWithResults')).toBeInTheDocument();
-    expect(screen.getByText('embedding.notEnabled')).toBeInTheDocument();
-  });
-
-  it('keeps the switch off and shows the reason when the reranker is rejected', async () => {
+  it('keeps semantic search off and shows the reason when the provider rejects the key', async () => {
     fetchMock.mockResolvedValue(reply({ success: false, message: 'Validation failed: Invalid API key' }, false));
     mountLoaded();
 
     typeKey('bad-key');
-    fireEvent.click(rerankSwitch());
+    fireEvent.click(enableButton());
 
     await waitFor(() => expect(screen.getByText('validationMessages.failedWithError')).toBeInTheDocument());
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'false');
-    expect(useRetrievalStore.getState().enableAdvancedRetrieval).toBe(false);
+    expect(screen.getByText('embedding.notEnabled')).toBeInTheDocument();
+    expect(enableButton()).toBeEnabled();
   });
 
   it('asks for a key instead of calling the provider when none was typed', async () => {
@@ -133,21 +113,7 @@ describe('RetrievalCard', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('locks the rerank switch, and only it, while its request is in flight', async () => {
-    const pending = deferredReply();
-    mountLoaded();
-
-    typeKey('sk-typed');
-    fireEvent.click(rerankSwitch());
-
-    await waitFor(() => expect(rerankSwitch()).toBeDisabled());
-    expect(enableButton()).toBeEnabled();
-
-    pending.finish(RERANKER_OK);
-    await waitFor(() => expect(rerankSwitch()).toBeEnabled());
-  });
-
-  it('locks the enable button, and only it, while its request is in flight', async () => {
+  it('locks the enable button while its request is in flight', async () => {
     const pending = deferredReply();
     mountLoaded();
 
@@ -155,30 +121,12 @@ describe('RetrievalCard', () => {
     fireEvent.click(enableButton());
 
     await waitFor(() => expect(enableButton()).toBeDisabled());
-    expect(rerankSwitch()).toBeEnabled();
 
     pending.finish(EMBEDDING_OK);
     await waitFor(() => expect(screen.getByText('embedding.enabled')).toBeInTheDocument());
   });
 
-  it('reuses the applied embedding provider and key when reranking is switched on', async () => {
-    fetchMock.mockResolvedValue(RERANKER_OK);
-    mountLoaded({ embeddingConfig: applied('jina_ai', 'jina-embeddings-v3', 'jina-key'), embeddingApplied: true });
-
-    expect(screen.getByLabelText('apiKey')).toHaveValue('jina-key');
-    expect(screen.getByText('embedding.enabled')).toBeInTheDocument();
-
-    fireEvent.click(rerankSwitch());
-
-    await waitFor(() => expect(rerankSwitch()).toHaveAttribute('aria-checked', 'true'));
-    expect(requestBody()).toMatchObject({
-      model: 'jina_ai/jina-reranker-v2-base-multilingual',
-      api_key: 'jina-key',
-      provider: 'jina_ai',
-    });
-  });
-
-  it('follows the provider picked in the quick setup for presets and requests', async () => {
+  it('follows the provider picked in the quick setup for the preset and the request', async () => {
     fetchMock.mockResolvedValue(EMBEDDING_OK);
     mountLoaded();
 
@@ -186,7 +134,6 @@ describe('RetrievalCard', () => {
     fireEvent.click(screen.getByText('Cohere'));
 
     expect(screen.getByText('embed-multilingual-v3.0')).toBeInTheDocument();
-    expect(screen.getByText('rerank-v3.5')).toBeInTheDocument();
 
     typeKey('cohere-key');
     fireEvent.click(enableButton());
@@ -199,32 +146,35 @@ describe('RetrievalCard', () => {
     });
   });
 
-  it('hides the quick setup once both models are applied and toggles reranking without a request', () => {
+  it('offers OpenAI in the quick setup with its own embedding model', async () => {
+    fetchMock.mockResolvedValue(EMBEDDING_OK);
+    mountLoaded();
+
+    fireEvent.click(screen.getByText('Silicon Flow（硅基流动）'));
+    fireEvent.click(screen.getByText('OpenAI'));
+
+    expect(screen.getByText('text-embedding-3-small')).toBeInTheDocument();
+
+    typeKey('openai-key');
+    fireEvent.click(enableButton());
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(requestBody()).toMatchObject({ model: 'text-embedding-3-small', api_key: 'openai-key', provider: 'openai' });
+  });
+
+  it('hides the quick setup once semantic search is enabled, and shows the key that is applied in the advanced setup', () => {
     mountLoaded({
-      embeddingConfig: applied('jina_ai', 'jina-embeddings-v3', 'k'),
+      embeddingConfig: applied('jina_ai', 'jina-embeddings-v3', 'jina-key'),
       embeddingApplied: true,
-      rerankerConfig: applied('jina_ai', 'jina-reranker-v2-base-multilingual', 'k'),
-      rerankerApplied: true,
-      enableAdvancedRetrieval: true,
     });
 
     expect(screen.queryByLabelText('apiKey')).not.toBeInTheDocument();
-    expect(screen.queryByText('jina-reranker-v2-base-multilingual')).not.toBeInTheDocument();
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('button', { name: 'embedding.enable' })).not.toBeInTheDocument();
+    expect(screen.getByText('embedding.enabled')).toBeInTheDocument();
 
-    fireEvent.click(rerankSwitch());
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'false');
-    expect(useRetrievalStore.getState().rerankerApplied).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'advanced.title' }));
 
-    fireEvent.click(rerankSwitch());
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'true');
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('shows the switch off when the flag is on but the reranker is not set up', () => {
-    mountLoaded({ enableAdvancedRetrieval: true, rerankerApplied: false });
-
-    expect(rerankSwitch()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByLabelText('apiKey')).toHaveValue('jina-key');
   });
 
   it('reveals and hides the typed key on request', () => {
@@ -237,21 +187,21 @@ describe('RetrievalCard', () => {
     expect(screen.getByLabelText('apiKey')).toHaveAttribute('type', 'password');
   });
 
-  it('states what is sent to the provider and where reranking applies', () => {
+  it('states what is sent to the provider, and nothing else', () => {
     mountLoaded();
 
-    for (const key of ['title', 'embedding', 'rerank', 'coverage']) {
-      expect(screen.getByText(`disclosure.${key}`)).toBeInTheDocument();
-    }
+    expect(screen.getByText('disclosure.title')).toBeInTheDocument();
+    expect(screen.getByText('disclosure.embedding')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
-  it('does not claim that fetched web pages are sent to the providers', () => {
+  it('does not claim that fetched web pages are sent to the provider', () => {
     mountLoaded();
 
     expect(screen.queryByText('disclosure.pageReading')).not.toBeInTheDocument();
   });
 
-  it('keeps the per-model configuration collapsed until it is opened', () => {
+  it('keeps the model configuration collapsed until it is opened', () => {
     mountLoaded();
 
     expect(screen.queryByText('hint.options')).not.toBeInTheDocument();
@@ -260,7 +210,7 @@ describe('RetrievalCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'advanced.title' }));
 
     expect(screen.getByText('hint.options')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'apply.button' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'apply.button' })).toHaveLength(1);
   });
 
   it('shows the migration notice under the semantic-search row', () => {

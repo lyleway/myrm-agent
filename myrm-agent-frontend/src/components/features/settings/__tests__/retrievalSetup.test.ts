@@ -11,7 +11,7 @@ vi.mock('@/services/memory/reindex', () => ({
 }));
 
 import useRetrievalStore from '@/store/useRetrievalStore';
-import { disableReranking, enableEmbedding, enableReranking, readQuickCredentials } from '../retrieval/retrievalSetup';
+import { enableEmbedding, readQuickCredentials } from '../retrieval/retrievalSetup';
 
 const fetchMock = vi.fn();
 const reply = (body: { success?: boolean; message?: string }, ok = true) => ({ ok, json: async () => body });
@@ -40,51 +40,28 @@ describe('retrieval quick setup', () => {
 
   describe('readQuickCredentials', () => {
     it('starts on the default provider without a key', () => {
-      expect(readQuickCredentials(useRetrievalStore.getState())).toEqual({ providerId: 'siliconflow', apiKey: '' });
-    });
-
-    it('takes what was typed into the embedding config when nothing is applied yet', () => {
-      useRetrievalStore.setState({ embeddingConfig: applied('voyage', 'voyage-3', 'typed-key') });
-
-      expect(readQuickCredentials(useRetrievalStore.getState())).toEqual({
-        providerId: 'voyage',
-        apiKey: 'typed-key',
+      expect(readQuickCredentials(useRetrievalStore.getState().embeddingConfig)).toEqual({
+        providerId: 'siliconflow',
+        apiKey: '',
       });
     });
 
-    it('prefers the applied embedding, so one key serves both models', () => {
-      useRetrievalStore.setState({
-        embeddingConfig: applied('jina_ai', 'jina-embeddings-v3', 'embed-key'),
-        embeddingApplied: true,
-        rerankerConfig: applied('cohere', 'rerank-v3.5', 'rerank-key'),
-        rerankerApplied: true,
-      });
+    it('takes what was typed into the embedding config', () => {
+      const typed = applied('voyage', 'voyage-3', 'typed-key');
 
-      expect(readQuickCredentials(useRetrievalStore.getState())).toEqual({
-        providerId: 'jina_ai',
-        apiKey: 'embed-key',
-      });
+      expect(readQuickCredentials(typed)).toEqual({ providerId: 'voyage', apiKey: 'typed-key' });
     });
 
-    it('falls back to the applied reranker when only that one is set up', () => {
-      useRetrievalStore.setState({
-        rerankerConfig: applied('cohere', 'rerank-v3.5', 'rerank-key'),
-        rerankerApplied: true,
-      });
+    it('serves OpenAI, which needs no address of its own', () => {
+      const openai = applied('openai', 'text-embedding-3-small', 'openai-key');
 
-      expect(readQuickCredentials(useRetrievalStore.getState())).toEqual({
-        providerId: 'cohere',
-        apiKey: 'rerank-key',
-      });
+      expect(readQuickCredentials(openai)).toEqual({ providerId: 'openai', apiKey: 'openai-key' });
     });
 
     it('does not offer a provider the quick setup cannot use, nor carry its key over', () => {
-      useRetrievalStore.setState({
-        embeddingConfig: applied('openai', 'text-embedding-3-small', 'openai-key'),
-        embeddingApplied: true,
-      });
+      const azure = applied('azure', 'text-embedding-3-small', 'azure-key');
 
-      expect(readQuickCredentials(useRetrievalStore.getState())).toEqual({ providerId: 'siliconflow', apiKey: '' });
+      expect(readQuickCredentials(azure)).toEqual({ providerId: 'siliconflow', apiKey: '' });
     });
   });
 
@@ -108,14 +85,18 @@ describe('retrieval quick setup', () => {
       });
     });
 
-    it('leaves the reranker alone', async () => {
-      const before = useRetrievalStore.getState().rerankerConfig;
-      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'ok' }));
+    it('applies OpenAI’s preset with its own model name and no address', async () => {
+      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'Validation successful (dimension: 1536)' }));
 
-      await enableEmbedding(JINA);
+      await enableEmbedding({ providerId: 'openai', apiKey: 'openai-key' });
 
-      expect(useRetrievalStore.getState().rerankerConfig).toBe(before);
-      expect(useRetrievalStore.getState().rerankerApplied).toBe(false);
+      expect(requestBody()).toMatchObject({
+        model: 'text-embedding-3-small',
+        api_key: 'openai-key',
+        api_base: null,
+        provider: 'openai',
+      });
+      expect(useRetrievalStore.getState().embeddingApplied).toBe(true);
     });
 
     it('reports a rejected key and leaves the model unapplied', async () => {
@@ -138,89 +119,6 @@ describe('retrieval quick setup', () => {
         embeddingApplied: false,
         embeddingApplyMessage: 'Missing required fields',
       });
-    });
-  });
-
-  describe('enableReranking', () => {
-    it('applies the preset reranker, then turns the switch on', async () => {
-      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'Validation successful (returned 1 result)' }));
-
-      await enableReranking(JINA);
-
-      expect(fetchMock.mock.calls[0][0]).toBe('/api/retrieval/validate/reranker');
-      expect(requestBody()).toMatchObject({ model: 'jina_ai/jina-reranker-v2-base-multilingual', api_key: 'jina-key' });
-      expect(useRetrievalStore.getState()).toMatchObject({
-        rerankerConfig: applied('jina_ai', 'jina-reranker-v2-base-multilingual', 'jina-key'),
-        rerankerApplied: true,
-        enableAdvancedRetrieval: true,
-      });
-      expect(manager.set).toHaveBeenLastCalledWith(
-        'retrieval',
-        expect.objectContaining({ rerankerApplied: true, enableAdvancedRetrieval: true }),
-      );
-    });
-
-    it('only flips the switch when a reranker is already applied, keeping that model', async () => {
-      const custom = applied('cohere', 'rerank-multilingual-v3.0', 'cohere-key');
-      useRetrievalStore.setState({ rerankerConfig: custom, rerankerApplied: true });
-
-      await enableReranking(JINA);
-
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(useRetrievalStore.getState()).toMatchObject({ rerankerConfig: custom, enableAdvancedRetrieval: true });
-    });
-
-    it('keeps the switch off when the reranker is rejected', async () => {
-      fetchMock.mockResolvedValueOnce(reply({ success: false, message: 'Validation failed: Invalid key' }, false));
-
-      await enableReranking(JINA);
-
-      expect(useRetrievalStore.getState()).toMatchObject({
-        rerankerApplied: false,
-        rerankerApplyMessage: 'Validation failed: Invalid key',
-        enableAdvancedRetrieval: false,
-      });
-      expect(manager.set).not.toHaveBeenCalled();
-    });
-
-    it('asks for a key instead of switching on a reranker that is not set up', async () => {
-      await enableReranking({ providerId: 'jina_ai', apiKey: '' });
-
-      expect(fetchMock).not.toHaveBeenCalled();
-      expect(useRetrievalStore.getState()).toMatchObject({
-        rerankerApplyMessage: 'Missing required fields',
-        enableAdvancedRetrieval: false,
-      });
-    });
-
-    it('leaves the embedding alone', async () => {
-      const before = useRetrievalStore.getState().embeddingConfig;
-      fetchMock.mockResolvedValueOnce(reply({ success: true, message: 'ok' }));
-
-      await enableReranking(JINA);
-
-      expect(useRetrievalStore.getState().embeddingConfig).toBe(before);
-      expect(useRetrievalStore.getState().embeddingApplied).toBe(false);
-    });
-  });
-
-  describe('disableReranking', () => {
-    it('turns the switch off and keeps the reranker for the next time', () => {
-      const custom = applied('cohere', 'rerank-v3.5', 'cohere-key');
-      useRetrievalStore.setState({ rerankerConfig: custom, rerankerApplied: true, enableAdvancedRetrieval: true });
-
-      disableReranking();
-
-      expect(useRetrievalStore.getState()).toMatchObject({
-        rerankerConfig: custom,
-        rerankerApplied: true,
-        enableAdvancedRetrieval: false,
-      });
-      expect(manager.set).toHaveBeenLastCalledWith(
-        'retrieval',
-        expect.objectContaining({ enableAdvancedRetrieval: false }),
-      );
-      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 });

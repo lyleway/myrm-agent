@@ -29,7 +29,6 @@ import { buildPrivacyRoutingRequest } from '@/store/config/privacyRoutingSecret'
 import useChatStore from '../useChatStore';
 import { useScopedArtifactStore } from '../useScopedArtifactStore';
 import useAuthStore from '../useAuthStore';
-import useRetrievalStore from '../useRetrievalStore';
 import useQuoteStore from '../useQuoteStore';
 import { createAISearchStream } from '@/services/chat';
 import { getBrowserTimezone } from '@/lib/utils/messageUtils';
@@ -226,9 +225,6 @@ export const createMessageRequest = async (
     }),
     ...(isStreamingMode && {
       pre_compact_budget_tokens: useConfigStore.getState().preCompactBudgetTokens,
-    }),
-    ...(isAgentMode && {
-      enable_advanced_retrieval: useRetrievalStore.getState().enableAdvancedRetrieval ?? false,
     }),
     ...(agentConfigRequest && {
       agent_config: {

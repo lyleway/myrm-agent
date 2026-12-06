@@ -1,24 +1,24 @@
 /**
  * [INPUT]
  * @/services/config::getConfigSyncManager, RetrievalConfigValue (POS: 配置同步服务，数据库是唯一权威数据源，乐观更新、差量同步)
- * @/lib/search/retrievalProviders::EMBEDDING_PROVIDERS, RERANKER_PROVIDERS, toRoutedModelId (POS: Retrieval service provider catalog (Embedding + Reranker))
+ * @/lib/search/retrievalProviders::EMBEDDING_PROVIDERS, toRoutedModelId (POS: Embedding service provider catalog)
  * @/services/memory/reindex::getMemoryOrphanEstimate, startMemoryReindex, getMemoryReindexStatus (POS: Memory reindex client)
  * ./retrieval/{defaults,persistence,types} (POS: 初始状态、与 ConfigSyncManager 的同步桥、store 类型)
  *
  * [OUTPUT]
- * useRetrievalStore: 嵌入 / 重排序配置（编辑、校验后应用、重置）、重排序开关（enableAdvancedRetrieval），以及旧记忆迁移的运行状态（估算、启动并轮询迁移、关闭提醒）
+ * useRetrievalStore: 嵌入模型配置（编辑、校验后应用、重置），以及旧记忆迁移的运行状态（估算、启动并轮询迁移、关闭提醒）
  * REINDEX_POLL_INTERVAL_MS / REINDEX_POLL_MAX_CONSECUTIVE_ERRORS: 迁移状态轮询的间隔与连续失败上限
  *
  * [POS]
- * 嵌入 / 重排序模型配置（校验通过才生效并同步）与更换嵌入模型后旧记忆迁移的运行状态（轮询服务端后台任务）。
+ * 嵌入模型配置（校验通过才生效并同步）与更换嵌入模型后旧记忆迁移的运行状态（轮询服务端后台任务）。
  * 存储统一走 ConfigSyncManager：Tauri 模式（Desktop/WebUI）同步到本地 SQLite（明文存储），Sandbox 模式同步到云端 PostgreSQL
- * （服务端加密），访客模式仅保存到 localStorage、不同步。初始化时从 ConfigSyncManager 加载；嵌入 / 重排序配置应用成功后才同步
- * （防抖同步到后端），重排序开关切换即同步；应用嵌入模型时立即强制同步，保存成功后才估算旧记忆。
+ * （服务端加密），访客模式仅保存到 localStorage、不同步。初始化时从 ConfigSyncManager 加载；嵌入模型配置应用成功后才同步
+ * （防抖同步到后端）；应用嵌入模型时立即强制同步，保存成功后才估算旧记忆。
  */
 
 import { create } from 'zustand';
 import { getConfigSyncManager, type RetrievalConfigValue } from '@/services/config';
-import { EMBEDDING_PROVIDERS, RERANKER_PROVIDERS, toRoutedModelId } from '@/lib/search/retrievalProviders';
+import { EMBEDDING_PROVIDERS, toRoutedModelId } from '@/lib/search/retrievalProviders';
 import { getMemoryOrphanEstimate, getMemoryReindexStatus, startMemoryReindex } from '@/services/memory/reindex';
 import { DEFAULT_CONFIG } from './retrieval/defaults';
 import { estimateOrphansOnceSaved, syncToManager } from './retrieval/persistence';
@@ -56,10 +56,6 @@ export const useRetrievalStore = create<RetrievalStore>()((set, get) => ({
           embeddingConfig: configValue.embeddingConfig ?? DEFAULT_CONFIG.embeddingConfig,
           embeddingApplied: configValue.embeddingApplied ?? false,
           embeddingAppliedAt: configValue.embeddingAppliedAt,
-          rerankerConfig: configValue.rerankerConfig ?? DEFAULT_CONFIG.rerankerConfig,
-          rerankerApplied: configValue.rerankerApplied ?? false,
-          rerankerAppliedAt: configValue.rerankerAppliedAt,
-          enableAdvancedRetrieval: configValue.enableAdvancedRetrieval ?? false,
           isInitialized: true,
         });
       } else {
@@ -73,10 +69,6 @@ export const useRetrievalStore = create<RetrievalStore>()((set, get) => ({
           embeddingConfig: v.embeddingConfig ?? DEFAULT_CONFIG.embeddingConfig,
           embeddingApplied: v.embeddingApplied ?? false,
           embeddingAppliedAt: v.embeddingAppliedAt,
-          rerankerConfig: v.rerankerConfig ?? DEFAULT_CONFIG.rerankerConfig,
-          rerankerApplied: v.rerankerApplied ?? false,
-          rerankerAppliedAt: v.rerankerAppliedAt,
-          enableAdvancedRetrieval: v.enableAdvancedRetrieval ?? false,
         });
       });
 
@@ -161,86 +153,6 @@ export const useRetrievalStore = create<RetrievalStore>()((set, get) => ({
       embeddingApplyStatus: 'idle',
       embeddingApplyMessage: undefined,
     });
-  },
-
-  // ============ Reranker 配置 ============
-
-  setRerankerConfig: (config) => {
-    set({
-      rerankerConfig: config,
-      rerankerApplyStatus: 'idle',
-      rerankerApplyMessage: undefined,
-    });
-  },
-
-  applyReranker: async () => {
-    const config = get().rerankerConfig;
-
-    set({ rerankerApplyStatus: 'applying', rerankerApplyMessage: undefined });
-
-    try {
-      if (!config.provider || !config.model || !config.apiKey) {
-        throw new Error('Missing required fields');
-      }
-
-      const routedModel = toRoutedModelId(config.provider, config.model);
-      const providerConfig = RERANKER_PROVIDERS.find((p) => p.id === config.provider);
-      const apiBase = config.apiBase || providerConfig?.defaultApiBase || null;
-
-      const response = await fetch('/api/retrieval/validate/reranker', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: routedModel,
-          api_key: config.apiKey,
-          api_base: apiBase,
-          provider: config.provider,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        const now = Date.now();
-
-        set({
-          rerankerApplied: true,
-          rerankerAppliedAt: now,
-          rerankerApplyStatus: 'success',
-          rerankerApplyMessage: result.message,
-        });
-
-        // 同步到后端
-        syncToManager(get());
-
-        return { success: true, message: result.message };
-      } else {
-        throw new Error(result.message || 'Validation failed');
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Network error';
-
-      set({
-        rerankerApplyStatus: 'error',
-        rerankerApplyMessage: message,
-      });
-
-      return { success: false, message };
-    }
-  },
-
-  resetRerankerToApplied: () => {
-    set({
-      rerankerApplyStatus: 'idle',
-      rerankerApplyMessage: undefined,
-    });
-  },
-
-  // ============ 重排序开关 ============
-
-  setEnableAdvancedRetrieval: (enable: boolean) => {
-    set({ enableAdvancedRetrieval: enable });
-    syncToManager(get());
   },
 
   // ============ Orphan 重建 ============

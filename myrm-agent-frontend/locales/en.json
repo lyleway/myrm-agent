@@ -2309,8 +2309,6 @@
       "message": "Please complete the following configurations:",
       "chatModel": "Main model not configured",
       "reasoningModel": "Lightweight model not configured",
-      "embedding": "Embedding model not configured or not applied (required by Advanced Retrieval)",
-      "reranker": "Reranker model not configured or not applied (required by Advanced Retrieval)",
       "goToSettings": "Go to Settings",
       "notSupported": "Not Supported",
       "acpModelNotSupported": "ACP models only work in agent mode",
@@ -16030,7 +16028,7 @@
     "retrieval": {
       "card": {
         "title": "Retrieval Enhancement",
-        "description": "Search by meaning instead of keywords and rank the most relevant passages first. Choose a provider and enter its API key once."
+        "description": "Search by meaning instead of keywords. Choose a provider and enter its API key once."
       },
       "embedding": {
         "title": "Semantic search",
@@ -16039,20 +16037,12 @@
         "enabled": "Enabled",
         "notEnabled": "Not enabled"
       },
-      "rerank": {
-        "title": "Reranking",
-        "description": "Puts the most relevant memories in front of the LLM first."
-      },
       "disclosure": {
         "title": "What is sent to your provider",
-        "embedding": "Semantic search: your queries and text from the knowledge base, memory, FAQ and connected sources.",
-        "rerank": "Reranking: your query and the recalled memory snippets being ranked.",
-        "coverage": "Reranking works in chat (except Fast Search) and message channels. Scheduled tasks, kanban tasks, unattended goals and voice do not use it, and Fast Search uses no retrieval models."
+        "embedding": "Semantic search: your queries and text from the knowledge base, memory, FAQ and connected sources."
       },
       "advanced": {
-        "title": "Configure separately",
-        "embeddingModel": "Embedding model",
-        "rerankerModel": "Reranker model"
+        "title": "Advanced setup"
       },
       "provider": "Provider",
       "modelName": "Model Name",
@@ -16074,11 +16064,10 @@
         "options": "You can use free or paid service provider models. For ultimate privacy, you can deploy open-source models locally in OpenAI-compatible format.",
         "recommendation": "Multilingual models are recommended and can be selected based on actual usage.",
         "deployTip": "Ask AI for deployment methods",
-        "deployQuestion": "How to deploy OpenAI-compatible open-source embedding and reranking model services locally"
+        "deployQuestion": "How to deploy an OpenAI-compatible open-source embedding model service locally"
       },
       "validationMessages": {
         "successWithDimension": "Validation successful (dimension: {dimension})",
-        "successWithResults": "Validation successful (returned {count, plural, one {# result} other {# results}})",
         "failedWithError": "Validation failed: {error}",
         "missingRequiredFields": "Please fill in all required fields",
         "networkError": "Network error, please check your connection",

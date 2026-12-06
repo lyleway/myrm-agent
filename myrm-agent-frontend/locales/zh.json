@@ -2309,8 +2309,6 @@
       "message": "请先完成以下配置：",
       "chatModel": "主模型未配置",
       "reasoningModel": "轻量模型未配置",
-      "embedding": "嵌入模型未配置或未应用（高级检索需要）",
-      "reranker": "重排序模型未配置或未应用（高级检索需要）",
       "goToSettings": "前往设置",
       "notSupported": "暂不支持",
       "acpModelNotSupported": "ACP 模型仅支持智能代理模式",
@@ -16030,7 +16028,7 @@
     "retrieval": {
       "card": {
         "title": "检索增强",
-        "description": "按语义而不是关键词搜索，并把最相关的内容排在最前面。只需选择提供商并填写一次 API 密钥。"
+        "description": "按语义而不是关键词搜索。只需选择提供商并填写一次 API 密钥。"
       },
       "embedding": {
         "title": "语义搜索",
@@ -16039,20 +16037,12 @@
         "enabled": "已启用",
         "notEnabled": "未启用"
       },
-      "rerank": {
-        "title": "重排序",
-        "description": "把与问题最相关的记忆优先交给 LLM。"
-      },
       "disclosure": {
         "title": "会发送给提供商的内容",
-        "embedding": "语义搜索：你的查询，以及知识库、记忆、FAQ 和已连接来源中的文本。",
-        "rerank": "重排序：你的查询，以及待排序的已召回记忆片段。",
-        "coverage": "重排序在聊天（快速搜索除外）和消息通道中生效；定时任务、看板任务、无人值守目标和语音不使用重排序，快速搜索不使用任何检索模型。"
+        "embedding": "语义搜索：你的查询，以及知识库、记忆、FAQ 和已连接来源中的文本。"
       },
       "advanced": {
-        "title": "分别配置",
-        "embeddingModel": "嵌入模型",
-        "rerankerModel": "重排序模型"
+        "title": "高级设置"
       },
       "provider": "提供商",
       "modelName": "模型名称",
@@ -16074,11 +16064,10 @@
         "options": "你可以使用免费或付费服务商模型，如果追求极致的隐私也可使用 OpenAI 兼容的格式在本地部署开源模型。",
         "recommendation": "推荐使用多语言模型，可根据实际使用情况选择。",
         "deployTip": "具体部署方法可以直接询问 AI",
-        "deployQuestion": "如何在本地部署 OpenAI 兼容格式的开源嵌入和重排序模型服务"
+        "deployQuestion": "如何在本地部署 OpenAI 兼容格式的开源嵌入模型服务"
       },
       "validationMessages": {
         "successWithDimension": "验证成功（维度：{dimension}）",
-        "successWithResults": "验证成功（返回 {count, plural, one {# 条结果} other {# 条结果}}）",
         "failedWithError": "验证失败：{error}",
         "missingRequiredFields": "请填写所有必填字段",
         "networkError": "网络错误，请检查连接",

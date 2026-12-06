@@ -1,5 +1,5 @@
 /**
- * Retrieval service provider catalog (Embedding + Reranker).
+ * Embedding provider catalog.
  *
  * Defines supported providers and models for Settings → Retrieval.
  * Each provider lists its recommended model first: that entry is the preset used by the quick setup,
@@ -185,126 +185,9 @@ export const EMBEDDING_PROVIDERS: ProviderConfig[] = [
   },
 ];
 
-// ==================== Reranker Providers ====================
-
-export const RERANKER_PROVIDERS: ProviderConfig[] = [
-  {
-    id: 'openai_compatible',
-    name: 'OpenAI Compatible (兼容)',
-    models: [],
-    requiresApiBase: true,
-  },
-  {
-    id: 'cohere',
-    name: 'Cohere',
-    modelListUrl: 'https://docs.cohere.com/docs/rerank-2',
-    models: [
-      {
-        value: 'rerank-v3.5',
-        label: 'rerank-v3.5',
-        description: 'Best overall performance',
-      },
-      {
-        value: 'rerank-english-v3.0',
-        label: 'rerank-english-v3.0',
-        description: 'English optimized',
-      },
-      {
-        value: 'rerank-multilingual-v3.0',
-        label: 'rerank-multilingual-v3.0',
-        description: 'Supports 100+ languages',
-      },
-    ],
-  },
-  {
-    id: 'jina_ai',
-    name: 'Jina AI',
-    modelListUrl: 'https://jina.ai/reranker',
-    models: [
-      {
-        value: 'jina-reranker-v2-base-multilingual',
-        label: 'jina-reranker-v2-base-multilingual',
-        description: 'Supports 89 languages',
-      },
-      {
-        value: 'jina-reranker-v1-base-en',
-        label: 'jina-reranker-v1-base-en',
-        description: 'English only',
-      },
-    ],
-  },
-  {
-    id: 'voyage',
-    name: 'Voyage AI',
-    modelListUrl: 'https://docs.voyageai.com/docs/reranker',
-    models: [
-      {
-        value: 'rerank-2',
-        label: 'rerank-2',
-        description: 'Latest generation',
-      },
-      {
-        value: 'rerank-lite-1',
-        label: 'rerank-lite-1',
-        description: 'Lightweight, faster',
-      },
-    ],
-  },
-  {
-    id: 'together_ai',
-    name: 'Together AI',
-    modelListUrl: 'https://docs.together.ai/docs/inference-models',
-    models: [
-      {
-        value: 'Salesforce/Llama-Rank-V1',
-        label: 'Llama-Rank-V1',
-        description: 'Open source reranker',
-      },
-    ],
-  },
-  {
-    id: 'siliconflow',
-    name: 'Silicon Flow（硅基流动）',
-    defaultApiBase: 'https://api.siliconflow.cn/v1',
-    modelListUrl: 'https://cloud.siliconflow.cn/me/models?types=reranker',
-    models: [
-      {
-        value: 'BAAI/bge-reranker-v2-m3',
-        label: 'BAAI/bge-reranker-v2-m3',
-        description: 'Multilingual, high performance',
-      },
-      {
-        value: 'Pro/BAAI/bge-reranker-v2-m3',
-        label: 'Pro/BAAI/bge-reranker-v2-m3',
-        description: 'Multilingual, enhanced version',
-      },
-      {
-        value: 'netease-youdao/bce-reranker-base_v1',
-        label: 'netease-youdao/bce-reranker-base_v1',
-        description: 'Multilingual, balanced',
-      },
-      {
-        value: 'Qwen/Qwen3-Reranker-8B',
-        label: 'Qwen/Qwen3-Reranker-8B',
-        description: 'Latest generation, best performance',
-      },
-      {
-        value: 'Qwen/Qwen3-Reranker-4B',
-        label: 'Qwen/Qwen3-Reranker-4B',
-        description: 'Balanced performance and speed',
-      },
-      {
-        value: 'Qwen/Qwen3-Reranker-0.6B',
-        label: 'Qwen/Qwen3-Reranker-0.6B',
-        description: 'Lightweight, fast inference',
-      },
-    ],
-  },
-];
-
 // ==================== Presets ====================
 
-/** Provider that new retrieval configurations start on: a hosted service with a multilingual preset for both roles. */
+/** Provider that new retrieval configurations start on: a hosted service with a multilingual preset model. */
 export const DEFAULT_PROVIDER_ID = 'siliconflow';
 
 /** The recommended model of a provider (its first catalog entry); empty where the user types the model name. */
@@ -313,11 +196,16 @@ export function getPresetModel(providers: ProviderConfig[], providerId: string):
 }
 
 /**
- * Providers that serve both roles with a preset model each, so one provider and one key set up both.
- * Custom endpoints need their own model names and stay in the advanced configuration.
+ * The quick setup's allowlist: one provider and one key. Admission rule: the provider has a preset embedding model and
+ * needs no endpoint from the user, so typing the key is the whole setup. Azure needs a deployment endpoint and the
+ * custom endpoint needs its own model name, so both stay in the advanced configuration. A provider joins by being
+ * named here.
  */
-export const QUICK_SETUP_PROVIDERS: ProviderConfig[] = EMBEDDING_PROVIDERS.filter(
-  ({ id }) => getPresetModel(EMBEDDING_PROVIDERS, id) !== '' && getPresetModel(RERANKER_PROVIDERS, id) !== '',
+const QUICK_SETUP_PROVIDER_IDS: readonly string[] = ['openai', 'jina_ai', 'cohere', 'voyage', 'siliconflow'];
+
+/** The catalog entries of the allowlist, in catalog order. */
+export const QUICK_SETUP_PROVIDERS: ProviderConfig[] = EMBEDDING_PROVIDERS.filter(({ id }) =>
+  QUICK_SETUP_PROVIDER_IDS.includes(id),
 );
 
 // ==================== Helper Functions ====================

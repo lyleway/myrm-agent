@@ -2,7 +2,7 @@
 
 ## 架构概述
 
-`useRetrievalStore`（嵌入 / 重排序模型配置，及更换嵌入模型后旧记忆迁移的运行状态）的组成部分：类型、初始状态、与 `ConfigSyncManager` 的同步桥。Store 本体在上一级 `../useRetrievalStore.ts`，校验应用与迁移轮询这些带副作用的动作留在本体里。
+`useRetrievalStore`（嵌入模型配置，及更换嵌入模型后旧记忆迁移的运行状态）的组成部分：类型、初始状态、与 `ConfigSyncManager` 的同步桥。Store 本体在上一级 `../useRetrievalStore.ts`，校验应用与迁移轮询这些带副作用的动作留在本体里。
 
 ## 文件清单
 

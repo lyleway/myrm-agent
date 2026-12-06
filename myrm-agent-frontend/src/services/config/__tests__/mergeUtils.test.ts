@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { threeWayMerge } from '@/services/config/mergeUtils';
+import { CURRENT_RETRIEVAL_VALUE, RETIRED_RETRIEVAL_VALUE } from './retiredRetrievalValue';
 
 describe('threeWayMerge', () => {
   it('merges additive server fields when base is missing', () => {
@@ -25,5 +26,24 @@ describe('threeWayMerge', () => {
     const result = threeWayMerge(base, local, server);
     expect(result.hasConflict).toBe(false);
     expect(result.merged).toEqual({ a: 2, b: 3 });
+  });
+});
+
+describe('threeWayMerge: fields the startup normalization removed', () => {
+  const stored = RETIRED_RETRIEVAL_VALUE as Record<string, unknown>;
+  const normalized = CURRENT_RETRIEVAL_VALUE as Record<string, unknown>;
+
+  it('does not bring a removed field back while the server still holds the value the base had', () => {
+    const result = threeWayMerge(stored, normalized, stored);
+
+    expect(result.hasConflict).toBe(false);
+    expect(result.merged).toEqual(normalized);
+  });
+
+  it('takes a change the server made to another field and still leaves the removed ones out', () => {
+    const result = threeWayMerge(stored, normalized, { ...stored, embeddingAppliedAt: 2 });
+
+    expect(result.hasConflict).toBe(false);
+    expect(result.merged).toEqual({ ...normalized, embeddingAppliedAt: 2 });
   });
 });

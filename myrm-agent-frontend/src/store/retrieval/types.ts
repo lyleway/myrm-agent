@@ -17,16 +17,6 @@ export interface RetrievalConfig {
   embeddingApplyStatus: ApplyStatus;
   embeddingApplyMessage?: string;
 
-  // Reranker 配置（临时编辑状态）
-  rerankerConfig: ProviderModelConfig;
-  rerankerApplied: boolean;
-  rerankerAppliedAt?: number;
-  rerankerApplyStatus: ApplyStatus;
-  rerankerApplyMessage?: string;
-
-  // 重排序开关（仅控制记忆召回的重排序；字段名随已持久化的配置与后端请求字段保持不变）
-  enableAdvancedRetrieval: boolean;
-
   // Orphan collection 状态（模型切换后的旧记忆检测）
   orphanCount: number;
 
@@ -46,14 +36,6 @@ interface RetrievalActions {
   setEmbeddingConfig: (config: ProviderModelConfig) => void;
   applyEmbedding: () => Promise<{ success: boolean; message: string }>;
   resetEmbeddingToApplied: () => void;
-
-  // Reranker 配置
-  setRerankerConfig: (config: ProviderModelConfig) => void;
-  applyReranker: () => Promise<{ success: boolean; message: string }>;
-  resetRerankerToApplied: () => void;
-
-  // 重排序开关
-  setEnableAdvancedRetrieval: (enable: boolean) => void;
 
   // Orphan 重建
   checkOrphanCollections: () => Promise<void>;

@@ -4,10 +4,14 @@ import {
   isNormalizedDirty,
   normalizePersonalSettings,
   normalizeProviders,
+  normalizeRetrieval,
+  STARTUP_NORMALIZE_KEYS,
 } from '@/services/config/configNormalizer';
 import { DEFAULT_PERSONAL_SETTINGS } from '@/services/config/types';
+import type { RetrievalConfigValue } from '@/services/config/types';
 import type { ProviderConfig } from '@/store/config/providerTypes';
 import { getInitialDefaultModelConfig, getInitialProviders } from '@/store/config/providerTypes';
+import { CURRENT_RETRIEVAL_VALUE, RETIRED_RETRIEVAL_VALUE } from './retiredRetrievalValue';
 
 describe('configNormalizer', () => {
   it('fills personal settings defaults without dropping server values', () => {
@@ -80,6 +84,29 @@ describe('configNormalizer', () => {
     });
     expect(normalized.activeThemeProfileId).toBe('official-default');
     expect(normalized.themeProfiles).toEqual([]);
+  });
+});
+
+describe('retrieval normalization', () => {
+  it('drops the retired fields and keeps the embedding ones', () => {
+    expect(normalizeRetrieval(RETIRED_RETRIEVAL_VALUE)).toEqual(CURRENT_RETRIEVAL_VALUE);
+  });
+
+  it('leaves a current value as it is, including a field it does not know', () => {
+    const fromNewerClient = { ...CURRENT_RETRIEVAL_VALUE, futureField: 1 } as RetrievalConfigValue;
+
+    expect(normalizeRetrieval(fromNewerClient)).toEqual(fromNewerClient);
+  });
+
+  it('reads a missing value as an empty one', () => {
+    expect(normalizeRetrieval(null)).toEqual({});
+    expect(normalizeRetrieval(undefined)).toEqual({});
+  });
+
+  it('runs on startup, and marks a stored value dirty only while it holds a retired field', () => {
+    expect(STARTUP_NORMALIZE_KEYS).toContain('retrieval');
+    expect(isNormalizedDirty('retrieval', RETIRED_RETRIEVAL_VALUE, RETIRED_RETRIEVAL_VALUE)).toBe(true);
+    expect(isNormalizedDirty('retrieval', CURRENT_RETRIEVAL_VALUE, CURRENT_RETRIEVAL_VALUE)).toBe(false);
   });
 });
 

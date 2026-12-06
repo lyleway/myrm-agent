@@ -17,6 +17,7 @@ import { cloneDeep } from 'lodash-es';
 import { valuesEqual } from './configFingerprint';
 import { ConfigListenerRegistry } from './configListeners';
 import type { ConfigChangeListener } from './configListeners';
+import { STARTUP_NORMALIZE_KEYS } from './configNormalizer';
 import type { ConfigConflictResolver, RecordSink } from './conflictResolution';
 import { isE2eBlockedKey } from './e2eSearchSyncGate';
 import { landLateRecords, loadInitialConfigs } from './initialLoad';
@@ -211,10 +212,10 @@ class ConfigSyncManager {
 
   /**
    * 启动时归一化迁移（Web Lock 保证单 tab 写入）。
-   * 在 initialize() 之后、Store hydrate 之前调用。
+   * 在 initialize() 之后、Store hydrate 之前调用；默认处理全部归一化 key，`keys` 只处理其中一部分。
    */
-  async runStartupNormalization(): Promise<void> {
-    await runStartupNormalization(this.cache, this.baseCache, (key, value) => this.commitIfDirty(key, value));
+  async runStartupNormalization(keys?: readonly ConfigKey[]): Promise<void> {
+    await runStartupNormalization(this.cache, this.baseCache, (key, value) => this.commitIfDirty(key, value), keys);
   }
 
   /** 设置配置（乐观更新 + 异步同步） */
@@ -273,9 +274,22 @@ class ConfigSyncManager {
     return { cache: this.cache, baseCache: this.baseCache, notify: this.notifyListeners.bind(this) };
   }
 
-  /** 首屏之后才到的记录（后台预加载、按需读取单个 key）统一从这里落进缓存空缺；缓存已有的 key 不被迟到的答复覆盖。 */
+  /**
+   * 首屏之后才到的记录（后台预加载、按需读取单个 key）统一从这里落进缓存空缺；缓存已有的 key 不被迟到的答复覆盖。
+   * 启动归一化只见到当时已在缓存里的核心 key，落进来的归一化 key 在此补做，Sandbox 与本地模式因此得到同样的迁移。
+   */
   private landLate(records: Iterable<[ConfigKey, ConfigRecord]>): void {
-    landLateRecords(records, this.recordSink());
+    const arrived = [...records];
+    landLateRecords(arrived, this.recordSink());
+
+    const landed = arrived
+      .filter(([key, record]) => STARTUP_NORMALIZE_KEYS.includes(key) && this.cache.get(key) === record)
+      .map(([key]) => key);
+    if (landed.length > 0) {
+      this.runStartupNormalization(landed).catch((error: unknown) => {
+        console.warn('[ConfigSync] Normalizing late-arriving keys failed:', error);
+      });
+    }
   }
 
   /** 通知监听器 */

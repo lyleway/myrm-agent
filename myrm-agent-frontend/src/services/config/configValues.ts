@@ -195,16 +195,12 @@ export interface RetrievalProviderModelConfig {
 }
 
 /**
- * Retrieval 配置值（Embedding/Reranker，敏感）
+ * Retrieval 配置值（Embedding，敏感）
  */
 export interface RetrievalConfigValue {
   embeddingConfig?: RetrievalProviderModelConfig;
   embeddingApplied?: boolean;
   embeddingAppliedAt?: number;
-  rerankerConfig?: RetrievalProviderModelConfig;
-  rerankerApplied?: boolean;
-  rerankerAppliedAt?: number;
-  enableAdvancedRetrieval?: boolean;
 }
 
 /**

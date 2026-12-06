@@ -1,7 +1,7 @@
-"""Chrome E2E (Lane-B): the retrieval card on Settings > Models > Default model tells what the providers receive.
+"""Chrome E2E (Lane-B): the retrieval card on Settings > Models > Default model tells what the provider receives.
 
-Embedding sees queries and stored text; reranking sees the query and recalled memory snippets. Fetched web pages reach
-neither model, so the card must not claim they do, in either app language and on a phone-width screen.
+The embedding model sees queries and stored text. Fetched web pages reach no retrieval model, so the card must not
+claim they do, in either app language and on a phone-width screen.
 """
 
 from __future__ import annotations
@@ -43,11 +43,6 @@ _DISCLOSURE_JS = """((doc) => {
     }
     const notice = heading && heading.parentElement && heading.parentElement.parentElement;
     if (!card || !notice) return { ready: false, reason: 'disclosure_missing' };
-    const leaves = Array.from(card.querySelectorAll('*'))
-      .filter((el) => el.children.length === 0)
-      .map((el) => (el.textContent || '').trim())
-      .filter(Boolean);
-    const rerankTitleAt = leaves.findIndex((text) => text === 'Reranking' || text === '重排序');
     const view = doc.defaultView;
     // Text whose box leaves the screen sideways: what a phone user would have to scroll to read.
     const outside = Array.from(card.querySelectorAll('*'))
@@ -64,7 +59,6 @@ _DISCLOSURE_JS = """((doc) => {
       pageOverflow: doc.documentElement.scrollWidth - view.innerWidth,
       outside,
       items: Array.from(notice.querySelectorAll('li')).map((li) => (li.textContent || '').trim()),
-      rerankDescription: rerankTitleAt >= 0 ? leaves[rerankTitleAt + 1] || '' : null,
       cardText: card.innerText || card.textContent || '',
     };
   } catch (err) {
@@ -90,14 +84,11 @@ _PHONE_DISCLOSURE_JS = f"""(() => {{
   return ({_DISCLOSURE_JS})(doc);
 }})()"""
 
-# What the card said before reranking was limited to memories: fetched pages going to both providers.
+# Fetched pages go to no retrieval model; the card must not say they do.
 _WEB_PAGE_CLAIM = re.compile(r"page reading|web page|网页读取|网页片段|抓取到的网页", re.IGNORECASE)
 
-# The two rows of the disclosure and the word that names memories in the rerank row, per app language.
-_COPY = {
-    "en": ("Semantic search", "Reranking", "memor"),
-    "zh": ("语义搜索", "重排序", "记忆"),
-}
+# The one row of the disclosure, per app language.
+_EMBEDDING_ROW = {"en": "Semantic search", "zh": "语义搜索"}
 
 
 def _set_locale_cookie(client: ChromeMcpClient, page: McpPage, locale: str | None) -> None:
@@ -106,18 +97,11 @@ def _set_locale_cookie(client: ChromeMcpClient, page: McpPage, locale: str | Non
     client.evaluate(page, f"(() => {{ document.cookie = {json.dumps(cookie)}; return {{ ok: true }}; }})()", timeout_sec=15.0)
 
 
-def _assert_discloses_only_embedding_and_memory_rerank(state: dict[str, object], language: str) -> None:
-    embedding_row, rerank_row, memory_word = _COPY[language]
+def _assert_discloses_only_embedding(state: dict[str, object], language: str) -> None:
     assert state.get("ready") is True, f"retrieval card disclosure not rendered: {state}"
     items = state.get("items")
-    assert isinstance(items, list) and len(items) == 2, f"disclosure must list embedding and reranking only: {items}"
-    assert items[0].startswith(embedding_row) and items[1].startswith(rerank_row), items
-    assert memory_word in items[1], f"rerank disclosure must name memories: {items}"
-
-    description = state.get("rerankDescription")
-    assert isinstance(description, str) and memory_word in description, (
-        f"rerank row description must speak of memories: {description!r}"
-    )
+    assert isinstance(items, list) and len(items) == 1, f"disclosure must list the embedding model only: {items}"
+    assert items[0].startswith(_EMBEDDING_ROW[language]), items
 
     card_text = state.get("cardText")
     assert isinstance(card_text, str) and card_text, state
@@ -134,8 +118,8 @@ def _assert_discloses_only_embedding_and_memory_rerank(state: dict[str, object],
 @pytest.mark.integration
 @pytest.mark.timeout(300)
 @pytest.mark.parametrize("language", ["en", "zh"])
-def test_retrieval_card_discloses_only_embedding_and_memory_rerank(language: str) -> None:
-    """The disclosure lists embedding and memory reranking, and no card text mentions fetched web pages, in each app language."""
+def test_retrieval_card_discloses_only_embedding(language: str) -> None:
+    """The disclosure lists the embedding model only, and no card text mentions fetched web pages, in each app language."""
     prepare_e2e_ui_session(get_e2e_api_url())
     page_url = f"{get_e2e_ui_url().rstrip('/')}{_CARD_ROUTE}"
     timeout_sec = _warm_ui_parallel_wait_sec(90.0)
@@ -151,7 +135,7 @@ def test_retrieval_card_discloses_only_embedding_and_memory_rerank(language: str
         _set_locale_cookie(client, page, None)
 
     assert state.get("lang") == language, f"the page did not open in {language}: {state.get('lang')!r}"
-    _assert_discloses_only_embedding_and_memory_rerank(state, language)
+    _assert_discloses_only_embedding(state, language)
 
 
 @pytest.mark.chrome_e2e(
@@ -174,7 +158,7 @@ def test_retrieval_card_fits_a_phone_width_screen() -> None:
 
     assert state.get("viewport") == 375, state
     language = "zh" if str(state.get("lang")).startswith("zh") else "en"
-    _assert_discloses_only_embedding_and_memory_rerank(state, language)
+    _assert_discloses_only_embedding(state, language)
     overflow = state.get("pageOverflow")
     assert isinstance(overflow, int) and overflow <= 0, f"the page scrolls sideways by {overflow}px: {state}"
     assert state.get("outside") == [], f"card text leaves the screen at 375px: {state.get('outside')}"

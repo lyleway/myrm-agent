@@ -13,38 +13,52 @@ vi.mock('@/services/chat', () => ({
   createAISearchStream: vi.fn(async () => new Response('', { status: 200 })),
 }));
 
-describe('messageRequest - reply locale contract', () => {
-  const makeState = () =>
-    ({
-      chatId: 'chat-locale',
-      actionMode: 'agent',
-      agentConfig: null,
-      abortController: new AbortController(),
-      loading: false,
-      loadingOlder: false,
-      messages: [],
-      compactedSummary: null,
-      compactedBeforeId: null,
-      workspaceDir: null,
-      files: [],
-      visionFrames: [],
-      hideAttachList: false,
-      hasUsedImagesInCurrentChat: false,
-      mentionReferences: [],
-      clearMentionReferences: vi.fn(),
-      removeMentionReferencesByTypes: vi.fn(),
-      isGoalMode: false,
-      currentSessionMessageId: null,
-      messageAppeared: false,
-      isMessagesLoaded: true,
-      hasMoreMessages: false,
-      nextCursor: null,
-      notFound: false,
-      loadError: false,
-      newChatCreated: false,
-      currentBuiltinTools: [],
-    }) as unknown as ChatActionsState;
+const makeAgentState = () =>
+  ({
+    chatId: 'chat-locale',
+    actionMode: 'agent',
+    agentConfig: null,
+    abortController: new AbortController(),
+    loading: false,
+    loadingOlder: false,
+    messages: [],
+    compactedSummary: null,
+    compactedBeforeId: null,
+    workspaceDir: null,
+    files: [],
+    visionFrames: [],
+    hideAttachList: false,
+    hasUsedImagesInCurrentChat: false,
+    mentionReferences: [],
+    clearMentionReferences: vi.fn(),
+    removeMentionReferencesByTypes: vi.fn(),
+    isGoalMode: false,
+    currentSessionMessageId: null,
+    messageAppeared: false,
+    isMessagesLoaded: true,
+    hasMoreMessages: false,
+    nextCursor: null,
+    notFound: false,
+    loadError: false,
+    newChatCreated: false,
+    currentBuiltinTools: [],
+  }) as unknown as ChatActionsState;
 
+describe('messageRequest - retrieval models', () => {
+  it('names no retrieval model in the request: semantic search follows the embedding model that is applied', async () => {
+    const createAISearchStreamMock = createAISearchStream as ReturnType<typeof vi.fn>;
+    createAISearchStreamMock.mockClear();
+    createAISearchStreamMock.mockResolvedValueOnce(new Response('', { status: 200 }));
+
+    await createMessageRequest('what did I say', 'msg-retrieval', makeAgentState(), null);
+
+    const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
+    expect(requestBody).toMatchObject({ query: 'what did I say', chat_id: 'chat-locale' });
+    expect(Object.keys(requestBody).filter((field) => /retrieval/i.test(field))).toEqual([]);
+  });
+});
+
+describe('messageRequest - reply locale contract', () => {
   const originalPersonalSettings = useConfigStore.getState().personalSettings;
 
   afterEach(() => {
@@ -61,7 +75,7 @@ describe('messageRequest - reply locale contract', () => {
       document.cookie = `NEXT_LOCALE=${cookie}; path=/`;
     }
 
-    await createMessageRequest('which language', 'msg-locale', makeState(), null);
+    await createMessageRequest('which language', 'msg-locale', makeAgentState(), null);
 
     const [requestBody] = createAISearchStreamMock.mock.calls[0] ?? [];
     return requestBody.locale;

@@ -4,7 +4,6 @@ import {
   DEFAULT_PROVIDER_ID,
   EMBEDDING_PROVIDERS,
   QUICK_SETUP_PROVIDERS,
-  RERANKER_PROVIDERS,
   getPresetModel,
   toRoutedModelId,
 } from '../retrievalProviders';
@@ -15,7 +14,7 @@ describe('toRoutedModelId', () => {
     ['siliconflow', 'BAAI/bge-m3', 'openai/BAAI/bge-m3'],
     ['openai_compatible', 'my-model', 'openai/my-model'],
     ['jina_ai', 'jina-embeddings-v3', 'jina_ai/jina-embeddings-v3'],
-    ['cohere', 'rerank-v3.5', 'cohere/rerank-v3.5'],
+    ['cohere', 'embed-multilingual-v3.0', 'cohere/embed-multilingual-v3.0'],
   ])('routes %s / %s as %s', (providerId, model, expected) => {
     expect(toRoutedModelId(providerId, model)).toBe(expected);
   });
@@ -23,15 +22,14 @@ describe('toRoutedModelId', () => {
 
 describe('preset models', () => {
   it('is the first listed model, and empty where the user types the model name', () => {
-    for (const provider of [...EMBEDDING_PROVIDERS, ...RERANKER_PROVIDERS]) {
+    for (const provider of EMBEDDING_PROVIDERS) {
       expect(getPresetModel([provider], provider.id)).toBe(provider.models[0]?.value ?? '');
     }
   });
 
-  it('starts the default provider on the multilingual models', () => {
+  it('starts the default provider on the multilingual model', () => {
     expect(DEFAULT_PROVIDER_ID).toBe('siliconflow');
     expect(getPresetModel(EMBEDDING_PROVIDERS, DEFAULT_PROVIDER_ID)).toBe('BAAI/bge-m3');
-    expect(getPresetModel(RERANKER_PROVIDERS, DEFAULT_PROVIDER_ID)).toBe('BAAI/bge-reranker-v2-m3');
   });
 
   it('presets Cohere to its multilingual embedding rather than the English-only one', () => {
@@ -45,32 +43,31 @@ describe('preset models', () => {
 });
 
 describe('quick setup providers', () => {
-  it('lists the providers that serve both roles from one key', () => {
+  it('are exactly the allowlist: a provider joins only by being named there', () => {
     expect(QUICK_SETUP_PROVIDERS.map((provider) => provider.id).sort()).toEqual([
       'cohere',
       'jina_ai',
+      'openai',
       'siliconflow',
       'voyage',
     ]);
   });
 
-  it('leaves out providers with a single role and the custom endpoint', () => {
+  it('leave out the providers that need an endpoint or a custom model name', () => {
     const ids = QUICK_SETUP_PROVIDERS.map((provider) => provider.id);
 
-    expect(ids).not.toContain('openai');
     expect(ids).not.toContain('azure');
-    expect(ids).not.toContain('together_ai');
     expect(ids).not.toContain('openai_compatible');
   });
 
-  it('has a preset model for each role of every listed provider', () => {
-    for (const { id } of QUICK_SETUP_PROVIDERS) {
-      expect(getPresetModel(EMBEDDING_PROVIDERS, id)).not.toBe('');
-      expect(getPresetModel(RERANKER_PROVIDERS, id)).not.toBe('');
+  it('have a preset embedding model and ask the user for no endpoint', () => {
+    for (const provider of QUICK_SETUP_PROVIDERS) {
+      expect(getPresetModel(EMBEDDING_PROVIDERS, provider.id)).not.toBe('');
+      expect(provider.requiresApiBase ?? false).toBe(false);
     }
   });
 
-  it('includes the provider that new configurations start on', () => {
+  it('include the provider that new configurations start on', () => {
     expect(QUICK_SETUP_PROVIDERS.map((provider) => provider.id)).toContain(DEFAULT_PROVIDER_ID);
   });
 });
