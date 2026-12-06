@@ -193,6 +193,7 @@ async def test_system_prompt_ties_exfiltration_to_the_users_request_and_named_ho
     await classifier.review("ls")
 
     system_msg = get_messages_from_chain(chain)[0].content
+    assert isinstance(system_msg, str)
     block_rule = next(line for line in system_msg.splitlines() if line.startswith("1. **Destroy / Exfiltrate**"))
     assert "unless the user asked for that data to be sent to that destination," in block_rule
     assert block_rule.endswith(", sending credentials or secrets to any external endpoint.")

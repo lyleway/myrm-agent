@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock, MagicMock
 
+from langchain_core.messages import BaseMessage
+
 
 def make_mock_llm(
     response: object | None = None,
@@ -24,6 +26,7 @@ def make_mock_llm(
     return mock_llm, chain
 
 
-def get_messages_from_chain(chain_mock: AsyncMock) -> list:
+def get_messages_from_chain(chain_mock: AsyncMock) -> list[BaseMessage]:
     """Extract the messages list passed to chain.ainvoke(messages)."""
-    return chain_mock.ainvoke.call_args[0][0]
+    messages: list[BaseMessage] = chain_mock.ainvoke.call_args[0][0]
+    return messages
