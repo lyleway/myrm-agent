@@ -136,17 +136,17 @@ async def test_an_emergency_stop_cancels_the_turn_the_server_started(chat_id: st
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("agent_kwargs", "failure_reported"),
+    ("claims_session", "raises", "failure_reported"),
     [
-        pytest.param({}, False, id="ran_to_the_end"),
-        pytest.param({"claims_session": False}, False, id="ended_without_taking_the_session"),
-        pytest.param({"raises": RuntimeError("mid stream")}, True, id="failed_before_taking_the_session"),
+        pytest.param(True, None, False, id="ran_to_the_end"),
+        pytest.param(False, None, False, id="ended_without_taking_the_session"),
+        pytest.param(True, RuntimeError("mid stream"), True, id="failed_before_taking_the_session"),
     ],
 )
 async def test_the_turn_gives_back_its_session_cancel_token_and_goal_provider_however_it_ends(
-    chat_id: str, agent_kwargs: dict[str, object], failure_reported: bool
+    chat_id: str, claims_session: bool, raises: BaseException | None, failure_reported: bool
 ) -> None:
-    agent = Agent(chat_id, **agent_kwargs)  # type: ignore[arg-type]
+    agent = Agent(chat_id, claims_session=claims_session, raises=raises)
 
     with trigger_environment(agent) as handler:
         await start(chat_id)
