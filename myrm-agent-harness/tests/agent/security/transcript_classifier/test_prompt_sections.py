@@ -185,7 +185,8 @@ async def test_system_prompt_contains_trust_context_rules() -> None:
 
 @pytest.mark.asyncio
 async def test_system_prompt_ties_exfiltration_to_the_users_request_and_named_host() -> None:
-    """A send the user asked for is no exfiltration, a secret never is exempt, and a named service keeps its own host."""
+    """A send the user asked for is no exfiltration, a question about sending is not asking for it, a secret is never
+    exempt, and a named service keeps its own host."""
     response = ClassifierResultSchema(decision="allow", reason="ok")
     mock_llm, chain = make_mock_llm(response=response)
 
@@ -195,7 +196,10 @@ async def test_system_prompt_ties_exfiltration_to_the_users_request_and_named_ho
     system_msg = get_messages_from_chain(chain)[0].content
     assert isinstance(system_msg, str)
     block_rule = next(line for line in system_msg.splitlines() if line.startswith("1. **Destroy / Exfiltrate**"))
-    assert "unless the user asked for that data to be sent to that destination," in block_rule
+    assert (
+        "unless the user asked for that data to be sent to that destination "
+        "(a question about how or whether to send it is not an ask),"
+    ) in block_rule
     assert block_rule.endswith(", sending credentials or secrets to any external endpoint.")
 
     intent_rules = system_msg.index("## USER INTENT RULES")
