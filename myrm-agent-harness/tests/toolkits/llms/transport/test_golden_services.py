@@ -1,4 +1,4 @@
-"""Golden services test: embedding, rerank, image and web-search calls match the baseline client library, except where registered.
+"""Golden services test: embedding, image and web-search calls match the baseline client library, except where registered.
 
 [INPUT]
 - golden_services (POS: scenario matrix recorder for the four service paths)

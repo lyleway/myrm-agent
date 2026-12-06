@@ -143,7 +143,7 @@ class TestDeprecation:
 
 class TestSnapshot:
     def test_it_is_bundled_and_never_shrinks_below_what_earlier_syncs_collected(self) -> None:
-        assert len(known_models()) >= 4500
+        assert len(known_models()) >= 4450
 
     @pytest.mark.parametrize(
         "model",

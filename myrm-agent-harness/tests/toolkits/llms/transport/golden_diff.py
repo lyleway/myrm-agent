@@ -119,7 +119,7 @@ def diff_case(baseline: Mapping[str, object], current: Mapping[str, object]) -> 
 
 
 def diff_service_case(baseline: Mapping[str, object], current: Mapping[str, object]) -> list[Diff]:
-    """``diff_case`` plus the decoded result and the failure kind, for the embedding, rerank, image and search paths."""
+    """``diff_case`` plus the decoded result and the failure kind, for the embedding, image and search paths."""
     diffs = diff_case(baseline, current)
     diffs.extend(_walk({"result": baseline["result"]}, {"result": current["result"]}))
     if baseline["error"] != current["error"]:

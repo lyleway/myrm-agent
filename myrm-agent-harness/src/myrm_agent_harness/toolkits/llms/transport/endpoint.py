@@ -5,7 +5,7 @@
 
 [OUTPUT]
 - Endpoint / NO_QUERY: the root a wire appends its own path to, and the query that rides with every request to it
-- parse_endpoint: the generic grammar, for callers that name their own operation suffixes (embeddings, rerank, images)
+- parse_endpoint: the generic grammar, for callers that name their own operation suffixes (embeddings, images)
 - parse_wire_endpoint: the grammar of one chat wire (Azure, Gemini, Anthropic, Ollama, Bedrock, OpenAI-compatible)
 - InvalidEndpointError: the text is not an absolute http(s) URL
 - GEMINI_OFFICIAL_HOST: Google's own API host

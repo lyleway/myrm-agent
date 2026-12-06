@@ -27,7 +27,7 @@ Generic, framework-agnostic toolkit collection. No agent coupling — each toolk
 - llms: LLM manager and adapters (native capability passthrough, citation extraction, image gen/edit)
 - mcp: MCP protocol support
 - memory: pluggable memory system (vector/relational/graph storage)
-- retriever: retrieval and reranking tools
+- retriever: retrieval tools
 - storage: storage service
 - web_fetch: single-page fetch engine (HTTP read, optional remote fallback)
 - web_search: web search tools

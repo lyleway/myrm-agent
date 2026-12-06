@@ -1,4 +1,4 @@
-"""Which calls the transport may repeat: model calls yes; embeddings, rerank and images own their retries elsewhere."""
+"""Which calls the transport may repeat: model calls yes; embeddings and images own their retries elsewhere."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from myrm_agent_harness.toolkits.llms.transport import (
     ollama_chat,
     openai_chat,
     openai_responses,
-    rerank,
 )
 from myrm_agent_harness.toolkits.llms.transport.errors import LLMResponseError
 from myrm_agent_harness.toolkits.llms.transport.http import PreparedRequest
@@ -82,16 +81,11 @@ class TestServiceCalls:
             requests.append(request)
             return dict(answers[request.provider if request.provider in answers else "embeddings"])
 
-        async def capture_rerank(request: PreparedRequest) -> dict[str, object]:
-            requests.append(request)
-            return {"results": [{"index": 0, "relevance_score": 0.5}]}
-
         async def capture_image(request: PreparedRequest) -> dict[str, object]:
             requests.append(request)
             return {"data": [{"url": "https://img.example/1.png"}]}
 
         monkeypatch.setattr(embeddings, "asend_json", capture_embedding)
-        monkeypatch.setattr(rerank, "asend_json", capture_rerank)
         monkeypatch.setattr(images, "asend_json", capture_image)
         return requests
 
@@ -100,11 +94,6 @@ class TestServiceCalls:
     )
     async def test_embeddings_are_sent_once(self, sent: list[PreparedRequest], model: str) -> None:
         await embeddings.aembed(model, ["a"], api_key="k")
-
-        assert [request.retries for request in sent] == [0]
-
-    async def test_rerank_is_sent_once(self, sent: list[PreparedRequest]) -> None:
-        await rerank.arerank("cohere/rerank-v3.5", "q", ["a"], top_n=1, api_key="k")
 
         assert [request.retries for request in sent] == [0]
 

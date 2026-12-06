@@ -10,7 +10,7 @@ provider (OpenAI chat, Anthropic Messages, Gemini generateContent, Ollama chat, 
 Responses wire); a provider that speaks the OpenAI body is one data row in `profile.PROFILES`. A provider without a wire
 (Replicate) raises `UnsupportedProviderError`. The `provider/model` id is the persisted model format.
 
-Embeddings, rerank and image generation use the same HTTP layer through `service_routes.py`, with one difference: they
+Embeddings and image generation use the same HTTP layer through `service_routes.py`, with one difference: they
 take a credential only from the caller, never from the environment.
 
 ## File Index
@@ -48,9 +48,8 @@ take a credential only from the caller, never from the environment.
 | `bedrock_response.py` | Core | Converse answer and event-stream decoding into the chat shape (reasoning and signed thinking blocks, tool calls, cache counters folded into the prompt total, the synthetic tool's call returned as text); an exception event raises `LLMAnswerError` with the status it stands for | ✅ |
 | `ollama_chat.py` | Core | Native Ollama `/api/chat` wire (tools, structured output, thinking) with NDJSON decoding | ✅ |
 | `json_schema.py` | Core | `inline_refs`: local `$ref` inlining shared by the Anthropic and Gemini schema converters | ✅ |
-| `service_routes.py` | Config | Endpoint (the call's, else the provider's own variable, else its default; read by `endpoint.py`, so the query rides along) and credential (the call's only) resolution for embedding, rerank and image providers; `SERVICE_PROFILES` for the ones that serve no chat | ✅ |
+| `service_routes.py` | Config | Endpoint (the call's, else the provider's own variable, else its default; read by `endpoint.py`, so the query rides along) and credential (the call's only) resolution for embedding and image providers; `SERVICE_PROFILES` for the ones that serve no chat | ✅ |
 | `embeddings.py` | Core | OpenAI-compatible `/embeddings`, Cohere `/embed` and Gemini `:batchEmbedContents`; a custom `api_base` is a gateway that keeps the whole model id | ✅ |
-| `rerank.py` | Core | `/rerank` for Cohere, Jina, Together, SiliconFlow, Voyage and compatible gateways; an endpoint that stops short of a version segment gets the provider's (`/v2` Cohere, `/v1` Jina and Voyage) | ✅ |
 | `images.py` | Core | Image generation and editing: OpenAI-family (an Azure deployment takes its API version as chat and embeddings do; `quality` goes out on a generation and on an edit only when the caller names one), Gemini, Stability, MiniMax | ✅ |
 
 ## Key Dependencies
@@ -58,7 +57,7 @@ take a credential only from the caller, never from the environment.
 - `httpx` (HTTP, proxy and TLS behavior; `infra.tls_compat` supplies the trust store)
 - `botocore` (extra `bedrock`: only to sign Bedrock requests with AWS credentials; a deployment that authenticates with a Bedrock API key never loads it)
 - `catalog` (model capability flags and output ceilings that decide what a request may carry)
-- Consumed by `adapters/chat_model` (chat), `toolkits/retriever` (embeddings, rerank), `toolkits/llms/image` (images)
+- Consumed by `adapters/chat_model` (chat), `toolkits/retriever` (embeddings), `toolkits/llms/image` (images)
 
 ## Constraints
 
@@ -73,12 +72,12 @@ take a credential only from the caller, never from the environment.
   problem while a tool dropped silently makes an agent fail without a word.
 - A chat call's endpoint, credential and (Azure) API version come from its own arguments, then the provider's own
   environment variables, then the provider's default; one provider's variable never redirects or authenticates another
-  and nothing is written to process-global state. A service call (embedding, rerank, image) resolves its endpoint the
+  and nothing is written to process-global state. A service call (embedding, image) resolves its endpoint the
   same way but reads no credential from the environment: the key a settings screen stores is the only one it sends.
 - A chat or Responses request retries what failed before the provider produced anything and never a stream that has begun;
   a provider silent for the whole request limit and a Retry-After beyond the 8 s backoff ceiling are passed up at once, so
   key rotation, failover and the agent's visible transient retry decide instead of the call blocking unseen; embeddings
-  (their own retry in `CloudEmbedding`), rerank and media generation (billed, their own per-model retry) do not retry here.
+  (their own retry in `CloudEmbedding`) and media generation (billed, their own per-model retry) do not retry here.
 - A redirect never carries the credential or the conversation to another host. The provider key travels in a header httpx
   passes to whatever host an answer names (it removes `Authorization` only), so only a 307/308 to the configured host is
   followed (the body and headers sent again, the Location replacing the address and its query), never from https to http, at
@@ -98,4 +97,4 @@ take a credential only from the caller, never from the environment.
 - The transport keeps no answers: every call reaches the provider, so a key the provider has since revoked, an endpoint
   that has gone away and the latency a settings probe measures are never hidden behind an earlier success. A caller that
   wants a recorded answer asks for one explicitly (`memo_run`, the embedding cache). Pinned for chat, Responses,
-  embeddings and rerank by `tests/toolkits/llms/transport/test_transport_keeps_no_answers.py`.
+  and embeddings by `tests/toolkits/llms/transport/test_transport_keeps_no_answers.py`.

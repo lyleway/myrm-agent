@@ -4,7 +4,7 @@
 - golden_allowed_types (POS: AllowedDiff, the shape of one registered difference)
 
 [OUTPUT]
-- SERVICE_RULES: the registry for the embedding, rerank, image generation/edit and web-search paths
+- SERVICE_RULES: the registry for the embedding, image generation/edit and web-search paths
 
 [POS]
 Companion of ``golden_allowed`` for the non-chat services. Providers are named ``family/provider`` (for example
@@ -125,33 +125,6 @@ SERVICE_RULES: tuple[AllowedDiff, ...] = (
         "~",
         r"/result|/error",
         providers=("embedding/lm_studio",),
-    ),
-    # --- rerank ---------------------------------------------------------------------------------------------------
-    AllowedDiff(
-        "azure-ai-rerank-prefix",
-        "The settings do not offer Azure AI rerank; the transport has no `azure_ai` provider, so the id is passed to "
-        "the given `api_base` whole, where the baseline library stripped the `azure_ai/` prefix.",
-        "~",
-        r"/body/model",
-        providers=("rerank/azure_ai",),
-    ),
-    AllowedDiff(
-        "cohere-rerank-base-path",
-        "Given `api_base` is the endpoint root, the baseline library appended Cohere's `/v2/rerank` to it "
-        "(`.../v1/v2/rerank`); the transport appends `/rerank`, as it does for every other provider.",
-        "~",
-        r"/url",
-        providers=("rerank/cohere",),
-        when=_old_is("/v2/rerank"),
-    ),
-    AllowedDiff(
-        "together-rerank-honours-base",
-        "The baseline library ignored `api_base` for Together rerank and called api.together.xyz, bypassing a "
-        "configured gateway; the transport calls the configured endpoint.",
-        "~",
-        r"/url",
-        providers=("rerank/together_ai",),
-        when=_old_is("api.together.xyz"),
     ),
     # --- image generation and edit --------------------------------------------------------------------------------
     AllowedDiff(

@@ -1,7 +1,7 @@
 """Golden shapes test: every shape of saved base URL reaches the endpoint the baseline reached, except where registered.
 
 [INPUT]
-- golden_shapes (POS: scenario matrix recorder for chat, embedding, rerank and image calls)
+- golden_shapes (POS: scenario matrix recorder for chat, embedding and image calls)
 - golden_shapes_baseline.json (POS: where each call went under the baseline client library)
 - golden_shapes_allowed (POS: registry of intentional differences)
 
@@ -10,7 +10,7 @@
 
 [POS]
 Safety net for the base URLs a settings screen lets people save (bare host, trailing slash, gateway prefix, pasted
-operation URL), replayed for every chat provider and every embedding, rerank and image entry. A rule covers the cells
+operation URL), replayed for every chat provider and every embedding and image entry. A rule covers the cells
 it names; the new endpoint of a covered cell is pinned by the unit tests of the endpoint rules themselves.
 """
 

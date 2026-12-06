@@ -30,6 +30,7 @@ class TestTrim:
                 "sample_spec": {"mode": "chat"},
                 "kept": {"litellm_provider": "vendor", "mode": "chat", "max_input_tokens": 8, "source": "https://x"},
                 "audio": {"litellm_provider": "vendor", "mode": "audio_speech"},
+                "ranker": {"litellm_provider": "vendor", "mode": "rerank"},
                 "not-a-model": "text",
             }
         )

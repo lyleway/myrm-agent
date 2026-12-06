@@ -1,8 +1,8 @@
-"""Records which endpoint each provider's chat, embedding, rerank and image calls reach for each shape of base URL.
+"""Records which endpoint each provider's chat, embedding and image calls reach for each shape of base URL.
 
 [INPUT]
 - golden_matrix::PROVIDERS (POS: the model id and factory options of every chat provider)
-- golden_services::capture_services (POS: the embedding, rerank and image entry points, driven through a base URL)
+- golden_services::capture_services (POS: the embedding and image entry points, driven through a base URL)
 - golden_recorder::install_request_recorder (POS: observes the final HTTP request)
 
 [OUTPUT]
@@ -85,8 +85,8 @@ SERVICE_SHAPES = (
     ("gw", "/gw"),
     ("full_op", "/v1/OPERATION"),
 )
-_OPERATION = {"embedding": "embeddings", "rerank": "rerank", "image": "images/generations"}
-_SERVICE_SCENARIOS = frozenset({"single", "top_k", "generate", "edit"})
+_OPERATION = {"embedding": "embeddings", "image": "images/generations"}
+_SERVICE_SCENARIOS = frozenset({"single", "generate", "edit"})
 
 
 def _refuse(request: httpx.Request) -> httpx.Response:
