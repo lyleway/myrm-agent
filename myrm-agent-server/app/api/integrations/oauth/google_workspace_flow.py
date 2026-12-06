@@ -115,6 +115,8 @@ def evict_expired_pending() -> None:
         expired_success = [k for k, v in successful_auth.items() if now - v > EXPIRY_SECONDS]
         for k in expired_success:
             del successful_auth[k]
+            # The skill flags only describe that success; nothing reads them once it is gone.
+            successful_auth_meta.pop(k, None)
 
 
 def build_google_auth_url(*, state: str, code_challenge: str, redirect_uri: str, scope: str) -> str:

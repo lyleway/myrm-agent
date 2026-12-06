@@ -1,7 +1,8 @@
 """How long the MCP and Google flows keep an authorization attempt when they trim a crowded table.
 
 An attempt that has not ended, and the success that ended one, survive the trim for ten minutes: for as long a repeat of
-the redirect still gets the success page, and a redirect still finds its attempt. After ten minutes the trim removes them.
+the redirect still gets the success page, and a redirect still finds its attempt. After ten minutes the trim removes them,
+and the skill flags a Google success carries leave with it.
 """
 
 from __future__ import annotations
@@ -63,3 +64,18 @@ def test_a_crowded_table_keeps_a_success_for_ten_minutes(flow: _Flow, age_second
     flow.trim()
 
     assert bool(flow.finished) is kept
+
+
+@_AGE
+def test_a_crowded_google_table_keeps_the_skill_flags_of_a_success_for_as_long_as_the_success(
+    monkeypatch: pytest.MonkeyPatch, age_seconds: int, kept: bool
+) -> None:
+    finished_at = time.time() - age_seconds
+    finished = {f"state-{n}": finished_at for n in range(google_flow._MAX_PENDING + 1)}
+    skill_flags = {state: {"skill_auto_enabled": True, "skill_was_user_disabled": False} for state in finished}
+    monkeypatch.setattr(google_flow, "successful_auth", finished)
+    monkeypatch.setattr(google_flow, "successful_auth_meta", skill_flags)
+
+    google_flow.evict_expired_pending()
+
+    assert bool(skill_flags) is kept
