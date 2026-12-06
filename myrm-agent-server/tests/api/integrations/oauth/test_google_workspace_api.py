@@ -93,6 +93,13 @@ class TestGoogleWorkspaceOAuthStart:
         scope = params["scope"][0]
         assert "https://www.googleapis.com/auth/gmail.send" in scope
         assert "https://www.googleapis.com/auth/calendar.events" in scope
+
+    def test_start_reads_a_body_that_is_not_an_object_as_the_readonly_tier(
+        self, client: TestClient, google_oauth_configured: None
+    ) -> None:
+        resp = client.post(f"{API_PREFIX}/start", json=["write"])
+        assert resp.status_code == 200
+        assert resp.json()["data"]["tier"] == "readonly"
         with patch(
             "app.api.integrations.oauth.google_workspace_flow.get_public_ingress_base_url",
             new=AsyncMock(return_value="https://tenant.example.com"),
