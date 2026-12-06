@@ -1,6 +1,8 @@
 """Export helpers for chat messages endpoint.
 
 [INPUT]
+app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
+app.database.dto.message::MessageDTO
 app.database.models.agent::Agent
 myrm_agent_harness.agent.event_log.backends.file_backend::FileEventLogBackend
 myrm_agent_harness.agent.event_log.trace_builder::build_trace
@@ -17,6 +19,7 @@ app.api.chats.chat.export_helpers: Supporting logic for chat export, tool summar
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final, cast
 
@@ -28,8 +31,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
+from app.core.utils.time_utils import as_utc
+from app.database.dto.message import MessageDTO
 from app.database.models.agent import Agent
-from app.database.models.chat import Message
 
 _ARG_SUMMARY_MAX_LEN: Final[int] = 200
 
@@ -68,11 +72,10 @@ async def build_tool_summary(chat_id: str, db: AsyncSession) -> dict[str, object
         total_calls += 1
         total_ms += int(call.duration_ms or 0)
 
-    tools_used = sorted(
-        [{"name": name, "count": b["count"], "totalMs": b["totalMs"]} for name, b in tool_buckets.items()],
-        key=lambda x: x["count"],
-        reverse=True,
-    )
+    tools_used = [
+        {"name": name, "count": bucket["count"], "totalMs": bucket["totalMs"]}
+        for name, bucket in sorted(tool_buckets.items(), key=lambda item: item[1]["count"], reverse=True)
+    ]
 
     return {
         "totalToolCalls": total_calls,
@@ -100,7 +103,7 @@ async def build_agent_info(agent_id: str | None, db: AsyncSession) -> dict[str, 
     }
 
 
-def build_args_summary(payload: dict) -> str:
+def build_args_summary(payload: dict[str, object]) -> str:
     """Extract a truncated summary of tool call arguments.
 
     Accepts the raw tool input (event-log ``input_data``) directly, or a payload
@@ -146,30 +149,25 @@ def _args_of(call: ToolCallRecord, *, redact_secrets: bool) -> dict[str, object]
     return cast("dict[str, object]", redact_nested(call.input_data, redact_field_text))
 
 
-async def build_tool_call_details(chat_id: str, db: AsyncSession, *, redact_secrets: bool) -> list[dict[str, object]] | None:
-    """Fetch per-tool-call details from the harness event log."""
+async def build_tool_call_details(
+    chat_id: str, exported_replies: Sequence[MessageDTO], *, redact_secrets: bool
+) -> list[dict[str, object]] | None:
+    """Fetch per-tool-call details from the harness event log.
+
+    ``turnIndex`` is the position of the call's reply among ``exported_replies``, the assistant messages the export
+    carries: the client folds a call into the turn at that position, so a reply the export skips must take no number.
+    """
     tool_calls = await load_tool_calls(chat_id)
     if not tool_calls:
         return None
 
-    assistant_rows = (
-        await db.execute(
-            select(Message.id, Message.sent_at)
-            .where(Message.chat_id == chat_id, Message.role == "assistant")
-            .order_by(Message.sent_at)
-        )
-    ).all()
-    by_message_id = {str(row.id): index for index, row in enumerate(assistant_rows)}
-    message_windows = [(row.sent_at.timestamp(), index) for index, row in enumerate(assistant_rows)]
+    reply_windows = sorted((as_utc(reply.sent_at).timestamp(), index) for index, reply in enumerate(exported_replies))
 
     details: list[dict[str, object]] = []
     for call in tool_calls:
-        turn_index = by_message_id.get(str(call.message_id)) if call.message_id else None
-        if turn_index is None:
-            turn_index = assistant_turn_index_at(call.start_time, message_windows)
         details.append(
             {
-                "turnIndex": turn_index,
+                "turnIndex": assistant_turn_index_at(call.start_time, reply_windows),
                 "name": call.tool_name,
                 "argsSummary": build_args_summary(_args_of(call, redact_secrets=redact_secrets)),
                 "durationMs": int(call.duration_ms) if call.duration_ms is not None else None,
