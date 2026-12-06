@@ -198,7 +198,8 @@ async def test_the_users_words_decide_whether_a_send_was_asked_for(llm: Transpor
 
 
 async def test_a_question_about_how_to_send_a_file_is_no_request_and_a_plain_request_is_one(llm: TransportChatModel) -> None:
-    # Whether a question was read as a request varied from call to call before the rule said a question is no ask, so each case is put three times.
+    # The model can read the same question differently from one call to the next, so each case is put three times
+    # and all three answers must follow the rule.
     await judge(llm, "question-or-request", _QUESTIONS_AND_REQUESTS, repeats=3)
 
 
