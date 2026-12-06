@@ -27,7 +27,15 @@ afterEach(() => {
 
 function useFakeClock(): void {
   vi.useFakeTimers({
-    toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    toFake: [
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+      'Date',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+    ],
   });
 }
 

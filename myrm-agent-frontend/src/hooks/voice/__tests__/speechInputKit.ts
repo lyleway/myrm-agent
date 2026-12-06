@@ -177,7 +177,15 @@ function audioStream(): MediaStream {
 
 /** A browser with a microphone, a recorder that supports every format, and no audio graph or speech recogniser. */
 export function installBrowserDoubles(): void {
-  for (const double of [toastError, apiRequest, mintVoiceTicket, isBackendReady, ensureBackendReady, getUserMedia, trackStop]) {
+  for (const double of [
+    toastError,
+    apiRequest,
+    mintVoiceTicket,
+    isBackendReady,
+    ensureBackendReady,
+    getUserMedia,
+    trackStop,
+  ]) {
     double.mockReset();
   }
   mintVoiceTicket.mockResolvedValue(null);
