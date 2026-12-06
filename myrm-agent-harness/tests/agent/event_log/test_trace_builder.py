@@ -943,7 +943,7 @@ class TestLineageAttribution:
         assert len(trace.llm_calls) == 1
         lc = trace.llm_calls[0]
         assert lc.end_time == ts + 2
-        assert lc.start_time == lc.end_time - 3.0
+        assert lc.end_time is not None and lc.start_time == lc.end_time - 3.0
         assert lc.duration_ms == 3000.0
 
 

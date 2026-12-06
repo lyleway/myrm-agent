@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getDailyUsage, getGlobalActivityPatterns, getGrowthDashboard } from '@/services/statistics';
+import { getDailyJournal, getDailyUsage, getGlobalActivityPatterns, getGrowthDashboard } from '@/services/statistics';
 
 const apiRequestMock = vi.fn();
 
@@ -74,5 +74,25 @@ describe('statistics requests name the timezone the server buckets by', () => {
 
     await getGrowthDashboard(84, 'Asia/Shanghai');
     expect(lastRequestedPath()).toBe('/statistics/growth-dashboard?days=84&timezone=Asia%2FShanghai');
+  });
+
+  it('applies the same browser fallback to the daily journal request, with or without an agent filter', async () => {
+    stubBrowserTimezone('Asia/Tokyo');
+
+    await getDailyJournal('2026-12-06');
+    expect(lastRequestedPath()).toBe('/statistics/daily-journal?date=2026-12-06&timezone=Asia%2FTokyo');
+
+    await getDailyJournal('2026-12-06', 'agent-1');
+    expect(lastRequestedPath()).toBe(
+      '/statistics/daily-journal?date=2026-12-06&timezone=Asia%2FTokyo&agent_id=agent-1',
+    );
+  });
+
+  it('falls back to UTC on the daily journal request when the browser cannot name a timezone', async () => {
+    stubBrowserTimezone(undefined);
+
+    await getDailyJournal('2026-12-06');
+
+    expect(lastRequestedPath()).toBe('/statistics/daily-journal?date=2026-12-06&timezone=UTC');
   });
 });

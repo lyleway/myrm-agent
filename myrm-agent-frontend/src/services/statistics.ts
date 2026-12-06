@@ -763,7 +763,7 @@ export interface DailyJournalData {
 }
 
 export async function getDailyJournal(date: string, agentId?: string): Promise<DailyJournalData> {
-  const params = new URLSearchParams({ date });
+  const params = new URLSearchParams({ date, timezone: getUserTimezone() });
   if (agentId) {
     params.set('agent_id', agentId);
   }
