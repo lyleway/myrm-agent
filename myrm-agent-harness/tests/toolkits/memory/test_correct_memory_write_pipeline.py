@@ -12,14 +12,16 @@ from pathlib import Path
 
 import pytest
 
+from myrm_agent_harness.toolkits.memory._internal.governance_service import _drift_reason
 from myrm_agent_harness.toolkits.memory._internal.memory_scanner import MemoryTaintedError
 from myrm_agent_harness.toolkits.memory.manager import MemoryManager, MemoryRejectedError
-from myrm_agent_harness.toolkits.memory.types import SemanticMemory
+from myrm_agent_harness.toolkits.memory.types import MemoryType, PendingRecord, PendingResolutionAction, SemanticMemory
 
 NewManager = Callable[..., MemoryManager]
 
 STALE = "The staging server is reachable at 10.0.0.5:8080"
 MOVED = "The staging server moved to 10.0.0.6:8080"
+MOVED_AGAIN = "The staging server moved to 10.0.0.7:8080"
 
 
 async def remember(manager: MemoryManager, content: str = STALE) -> SemanticMemory:
@@ -31,6 +33,7 @@ async def remember(manager: MemoryManager, content: str = STALE) -> SemanticMemo
 async def exact_contents(manager: MemoryManager, query: str) -> list[str]:
     """What the exact-identifier stream hands to ranking for ``query``."""
     service = manager._search_service
+    assert service._fts5_searcher is not None
     hits = await service._search_exact_stream(service._fts5_searcher, query, 5, None, None)
     return [hit.memory.content for hit in service._filter_results(hits)]
 
@@ -102,3 +105,30 @@ async def test_a_correction_replaces_the_old_fact_in_the_exact_identifier_stream
     assert indexed_identifiers(tmp_path) == {"10.0.0.6:8080"}
     assert STALE not in await exact_contents(manager, "10.0.0.5:8080")
     assert await exact_contents(manager, "10.0.0.6:8080") == [MOVED]
+
+
+async def test_the_newest_correction_does_not_inherit_the_superseded_flag(new_manager: NewManager) -> None:
+    manager = new_manager()
+    old = await remember(manager)
+    first = await manager.correct_memory(old.id, MOVED)
+    second = await manager.correct_memory(old.id, MOVED_AGAIN)
+
+    superseded = await manager.get_memory(old.id)
+    assert isinstance(superseded, SemanticMemory)
+    assert superseded.metadata["corrected"] is True
+    for newest in (first, second):
+        stored = await manager.get_memory(newest.id)
+        assert isinstance(stored, SemanticMemory)
+        assert stored.correction_of == old.id
+        assert "corrected" not in stored.metadata
+
+    proposal = PendingRecord(
+        memory_type=MemoryType.SEMANTIC,
+        content="The staging server moved to 10.0.0.8:8080",
+        resolution_action=PendingResolutionAction.CORRECT,
+        target_memory_id=second.id,
+        target_content=second.content,
+    )
+    reloaded = await manager.get_memory(second.id)
+    assert reloaded is not None
+    assert _drift_reason(proposal, reloaded) is None
