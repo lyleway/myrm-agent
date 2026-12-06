@@ -162,7 +162,8 @@ export async function getGlobalActivityPatterns(
     params.set('time_range_days', timeRangeDays.toString());
   }
   params.set('timezone', timezone || getUserTimezone());
-  return apiRequest<GlobalActivityPatterns>(`/statistics/activity?${params.toString()}`);
+  const query = params.toString();
+  return apiRequest<GlobalActivityPatterns>(`/statistics/activity${query ? `?${query}` : ''}`);
 }
 
 export interface ToolStabilityDaily {
