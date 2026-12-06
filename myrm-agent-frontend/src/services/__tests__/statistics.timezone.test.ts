@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getDailyUsage, getGlobalActivityPatterns } from '@/services/statistics';
+import { getDailyUsage, getGlobalActivityPatterns, getGrowthDashboard } from '@/services/statistics';
 
 const apiRequestMock = vi.fn();
 
@@ -58,5 +58,21 @@ describe('statistics requests name the timezone the server buckets by', () => {
     await getDailyUsage(14);
 
     expect(lastRequestedPath()).toBe('/statistics/usage/daily?days=14&timezone=Asia%2FTokyo');
+  });
+
+  it('applies the same browser fallback to the growth dashboard request', async () => {
+    stubBrowserTimezone('Europe/Berlin');
+
+    await getGrowthDashboard(56);
+
+    expect(lastRequestedPath()).toBe('/statistics/growth-dashboard?days=56&timezone=Europe%2FBerlin');
+  });
+
+  it('sends the timezone the caller passes on the daily usage and growth dashboard requests', async () => {
+    await getDailyUsage(7, 'Asia/Shanghai');
+    expect(lastRequestedPath()).toBe('/statistics/usage/daily?days=7&timezone=Asia%2FShanghai');
+
+    await getGrowthDashboard(84, 'Asia/Shanghai');
+    expect(lastRequestedPath()).toBe('/statistics/growth-dashboard?days=84&timezone=Asia%2FShanghai');
   });
 });

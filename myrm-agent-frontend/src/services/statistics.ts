@@ -142,10 +142,10 @@ export async function getUsageStatistics(start?: string, end?: string): Promise<
 
 export async function getDailyUsage(days = 30, timezone?: string): Promise<DailyUsageResponse> {
   const tz = timezone || getUserTimezone();
-  const params = new URLSearchParams({ days: days.toString() });
-  if (tz) {
-    params.set('timezone', tz);
-  }
+  const params = new URLSearchParams({
+    days: days.toString(),
+    timezone: tz,
+  });
   return apiRequest<DailyUsageResponse>(`/statistics/usage/daily?${params.toString()}`);
 }
 
