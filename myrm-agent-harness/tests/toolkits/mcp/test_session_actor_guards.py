@@ -3,7 +3,8 @@
 - stdio launch gates: a workspace-trust denial or an OSV malware advisory ends the actor for good, before any process
   is spawned and without start retries;
 - the environment an actor hands a stdio server carries none of the names that make a program run foreign code;
-- ``start()`` gives up on an owner task that never reports readiness instead of hanging its caller;
+- ``start()`` gives up on an owner task that never reports readiness instead of hanging its caller, and closes the
+  actor when its caller gives up first;
 - a crashing dynamic refresh keeps the previous tool map;
 - the serve loop skips cancelled resource reads and never loses a call that arrives while a keepalive probe fails;
 - a caller that gives up cancels its in-flight call and the loop serves the next one, while a cancelled loop still
@@ -147,6 +148,27 @@ async def test_start_gives_up_when_the_owner_task_never_reports_readiness(monkey
     assert actor.is_healthy() is False
     assert actor._task is not None
     assert actor._task.done()  # the stuck owner task was cancelled, not leaked
+
+
+@pytest.mark.asyncio
+async def test_start_closes_the_actor_when_its_caller_gives_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A caller that cancels ``start()`` holds no other reference: the owner task must not go on connecting for nobody."""
+
+    async def hang(self: MCPSessionActor) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(MCPSessionActor, "_run", hang)
+    actor = MCPSessionActor("hung", {"transport": "stdio"})
+
+    starting = asyncio.create_task(actor.start())
+    await asyncio.sleep(0)  # start() has created the owner task and waits for its readiness
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+
+    assert actor.is_healthy() is False
+    assert actor._task is not None
+    assert actor._task.done()  # the owner task went with its caller, not left to serve nobody
 
 
 def test_prefixed_tool_name_that_is_not_registered_resolves_to_nothing() -> None:
