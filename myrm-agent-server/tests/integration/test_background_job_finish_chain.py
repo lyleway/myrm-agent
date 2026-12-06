@@ -6,6 +6,7 @@ import asyncio
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -106,7 +107,7 @@ async def _wait_for_finish_messages(chat_id: str) -> list[MessageDTO]:
 
 
 @pytest.fixture(autouse=True)
-def _stop_sandbox_patches() -> None:
+def _stop_sandbox_patches() -> Iterator[None]:
     yield
     import unittest.mock
 
@@ -114,12 +115,12 @@ def _stop_sandbox_patches() -> None:
 
 
 @pytest.fixture(autouse=True)
-def _clear_registry() -> None:
+def _clear_registry() -> Iterator[None]:
     registry = get_background_registry()
-    registry._entries.clear()  # type: ignore[attr-defined]
+    registry._entries.clear()
     set_global_background_job_finish_handler(None)
     yield
-    registry._entries.clear()  # type: ignore[attr-defined]
+    registry._entries.clear()
     set_global_background_job_finish_handler(None)
 
 
@@ -302,7 +303,9 @@ async def test_background_nonzero_exit_persists_finish_message(tmp_path: Path) -
 
     bg_messages = await _wait_for_finish_messages(chat_id)
     assert len(bg_messages) == 1
-    assert bg_messages[0].extra_data.get("exit_code") == 2
+    extra_data = bg_messages[0].extra_data
+    assert extra_data is not None
+    assert extra_data.get("exit_code") == 2
 
 
 @pytest.mark.integration
