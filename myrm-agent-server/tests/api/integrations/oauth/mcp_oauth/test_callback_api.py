@@ -22,7 +22,12 @@ import pytest
 from fastapi.testclient import TestClient
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
 
-from app.api.integrations.oauth.mcp import _pending_auth, check_mcp_oauth_state_status, handle_mcp_oauth_callback
+from app.api.integrations.oauth.mcp import (
+    _pending_auth,
+    _successful_auth,
+    check_mcp_oauth_state_status,
+    handle_mcp_oauth_callback,
+)
 
 if TYPE_CHECKING:
     from httpx2 import Response  # the response type starlette's TestClient returns
@@ -123,6 +128,7 @@ class TestCallbackEndpoint:
         saved_token = mock_store.save_token_with_config.call_args.args[1]
         assert saved_token.server_origin == "https://mcp.example.com", "the token is bound to the server the flow started for"
         assert not _pending_auth, "the attempt, with its code verifier, is released once its code is exchanged"
+        assert time.time() - _successful_auth["test-state"] < 60, "the success is kept for ten minutes from when it was recorded"
 
     @pytest.mark.parametrize(
         ("secret", "expected"), [("s3cret", "s3cret"), ("", None)], ids=["confidential-client", "public-client"]
@@ -264,6 +270,18 @@ class TestCallbackEndpoint:
         assert resp.status_code == 400
         assert "Couldn't finish connecting" in resp.text
         store.save_token_with_config.assert_not_called()
+        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
+
+    def test_callback_fails_the_attempt_when_the_token_cannot_be_saved(self, client: TestClient) -> None:
+        """The authorization is complete only once the token is stored, so a token that cannot be stored completes nothing."""
+        state = self._setup_pending()
+
+        with _token_endpoint(AsyncMock(return_value=_token_response({"access_token": "t"}))) as store:
+            store.save_token_with_config.side_effect = RuntimeError("token store unavailable")
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == 400
+        assert "Couldn't finish connecting" in resp.text
         assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
 
     async def test_status_reads_an_exchange_in_flight_as_pending(self) -> None:

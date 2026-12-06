@@ -14,6 +14,41 @@ from tests.support.wcag_contrast import Theme, assert_readable, assert_visible
 
 _THEMES: tuple[Theme, ...] = ("light", "dark")
 
+# What each page says, English then Chinese: its title, then the next step. The guides name the pages by these titles
+# and describe these steps, so a rewording here is a rewording there.
+_COPY: dict[OAuthOutcome, tuple[str, str, str, str]] = {
+    OAuthOutcome.SUCCESS: (
+        "Authorization complete",
+        "授权已完成",
+        "You can close this tab and return to the app.",
+        "可以关闭此页面，回到应用继续使用。",
+    ),
+    OAuthOutcome.DENIED: (
+        "Authorization was not completed",
+        "授权未完成",
+        "Close this tab and try again from the app.",
+        "请关闭此页面，回到应用重新授权。",
+    ),
+    OAuthOutcome.EXPIRED: (
+        "This authorization has expired",
+        "授权已失效",
+        "Close this tab and start again from the app.",
+        "请关闭此页面，回到应用重新发起授权。",
+    ),
+    OAuthOutcome.FAILED: (
+        "Couldn't finish connecting",
+        "未能完成连接",
+        "Close this tab and try again from the app.",
+        "请关闭此页面，回到应用重试。",
+    ),
+    OAuthOutcome.UNREACHABLE: (
+        "Couldn't reach the service",
+        "无法连接到服务",
+        "Check your network, then close this tab and try again from the app.",
+        "请检查网络，然后关闭此页面，回到应用重试。",
+    ),
+}
+
 # What a page would have to ask the browser to load, run on an event, submit or embed: nothing the policy lets through.
 _OUTSIDE_REFERENCE = re.compile(
     r"\b(?:src|href|action)\s*=|\bon[a-z]+\s*=|url\(|@import|<(?:link|img|iframe|form|object|embed)\b"
@@ -27,6 +62,11 @@ def _page(outcome: OAuthOutcome, detail: str | None = None) -> str:
 def _visible_text(page: str) -> str:
     without_code = re.sub(r"<(style|script)>.*?</\1>", "", page, flags=re.DOTALL)
     return re.sub(r"<[^>]+>", " ", without_code)
+
+
+def _spoken(page: str) -> str:
+    """The text a reader sees, in reading order, with the spacing between elements collapsed."""
+    return " ".join(_visible_text(page).split())
 
 
 def _detail_markup(page: str) -> str:
@@ -69,6 +109,18 @@ def test_the_page_says_it_in_english_and_chinese(outcome: OAuthOutcome) -> None:
     chinese = re.findall(r'<span lang="zh-Hans">([^<]+)</span>', page)
     assert len(chinese) == 2
     assert all(re.search(r"[\u4e00-\u9fff]", text) for text in chinese)
+
+
+@pytest.mark.parametrize("outcome", list(OAuthOutcome))
+def test_each_page_gives_its_title_then_its_next_step(outcome: OAuthOutcome) -> None:
+    title_en, title_zh, step_en, step_zh = _COPY[outcome]
+    assert f"{title_en} {title_zh} {step_en} {step_zh}" in _spoken(_page(outcome))
+
+
+def test_the_providers_words_come_under_the_next_step() -> None:
+    words = "Call 555-0100"
+    spoken = _spoken(_page(OAuthOutcome.DENIED, detail=words))
+    assert spoken.index(_COPY[OAuthOutcome.DENIED][3]) < spoken.index(words)
 
 
 @pytest.mark.parametrize("outcome", list(OAuthOutcome))

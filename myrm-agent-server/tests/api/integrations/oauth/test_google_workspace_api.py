@@ -182,6 +182,7 @@ class TestGoogleWorkspaceOAuthCallback:
         assert status["skill_auto_enabled"] is True
         assert status["skill_was_user_disabled"] is False
         assert state not in _pending_auth, "the attempt, with its code verifier, is released once its code is exchanged"
+        assert time.time() - _successful_auth[state] < 60, "the success is kept for ten minutes from when it was recorded"
 
     def test_callback_skips_enable_when_user_disabled_skill(self, client: TestClient, google_oauth_configured: None) -> None:
         start = client.post(f"{API_PREFIX}/start").json()["data"]
@@ -370,6 +371,20 @@ class TestGoogleWorkspaceOAuthStatus:
         assert "HTTP" not in resp.text
         assert "access_token" not in resp.text
         upsert.assert_not_awaited()
+        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
+
+    def test_callback_fails_the_attempt_when_the_credentials_cannot_be_saved(
+        self, client: TestClient, google_oauth_configured: None
+    ) -> None:
+        """The authorization is complete only once the credentials are stored, so credentials that cannot be stored complete nothing."""
+        state = register_attempt()
+
+        with google_token_endpoint(AsyncMock(return_value=google_token_response({"access_token": "t"}))) as upsert:
+            upsert.side_effect = RuntimeError("credential store unavailable")
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == 400
+        assert "Couldn't finish connecting" in resp.text
         assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
 
     def test_callback_network_error_text_stays_off_the_page(self, client: TestClient, google_oauth_configured: None) -> None:
