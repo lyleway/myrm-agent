@@ -2,12 +2,12 @@
 
 [INPUT]
 app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
-app.database.dto.message::MessageDTO
-app.database.models.agent::Agent
-myrm_agent_harness.agent.event_log.backends.file_backend::FileEventLogBackend
-myrm_agent_harness.agent.event_log.trace_builder::build_trace
+app.database.dto.message::MessageDTO (POS: message transfer object whose times leave as aware UTC instants)
+app.database.models.agent::Agent (POS: agent configuration model the export reads the identity block from)
+myrm_agent_harness.agent.event_log.backends.file_backend::FileEventLogBackend (POS: JSONL event log storage the tool trace is read back from)
+myrm_agent_harness.agent.event_log.trace_builder::build_trace (POS: aggregates a session's event log into an execution trace of tool calls)
 myrm_agent_harness.api::redact_nested, redact_field_text (POS: shared walker and field-aware credential masking of the redaction domain)
-sqlalchemy.ext.asyncio::AsyncSession
+sqlalchemy.ext.asyncio::AsyncSession (POS: async database session)
 
 [OUTPUT]
 Export helper functions and sanitizers for chat messages export.

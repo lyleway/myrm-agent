@@ -8,7 +8,7 @@
 |------|------|------|-------|
 | `__init__.py` | 子域出口 | 聚合全部 DTO、Literal 别名、`T`、`normalize_workspace_policy`，构成包的完整公开面 | — |
 | `literals.py` | 辅助 | 存储值词表（personality / 记忆衰减 / 提取预设 / prompt / 安全 / workspace / agent 类型 / 会话重置）与 `normalize_workspace_policy` | ✅ |
-| `message.py` | 核心 | `MessageBase` / `MessageDTO`（`sent_at`、`created_at` 经校验器 `normalize_times_to_utc` 归一为带 UTC 偏移的时刻，所有读取方拿到的都是确定的瞬间；守门测试 `tests/database/test_message_dto_time_offset.py`）/ `MessageCreate`（含 extra 折叠校验：未建模字段并入 `metadata`；测试 `tests/database/test_dto.py`）/ `MessageResponse` / `CursorPage` | — |
+| `message.py` | 核心 | `MessageBase` / `MessageDTO`（`sent_at`、`created_at` 经校验器 `normalize_times_to_utc` 归一为带 UTC 偏移的时刻，所有读取方拿到的都是确定的瞬间；守门测试 `tests/database/test_message_dto_time_offset.py`）/ `MessageCreate`（含 extra 折叠校验：未建模字段并入 `metadata`；测试 `tests/database/test_dto.py`）/ `MessageResponse` / `CursorPage` | ✅ |
 | `chat.py` | 核心 | `ChatDTO`、聊天列表/详情、标题与摘要请求、`TurnOutlineItem` | — |
 | `chat_worktree.py` | 辅助 | `ChatWorktreeDTO`：会话隔离副本（一个会话在一个仓库里的 worktree）的只读传输对象，服务层用它代替 ORM 行 | — |
 | `pagination.py` | 辅助 | 通用分页契约：`PaginationParams` / `PaginationMeta` / `PaginatedResponse[T]` | — |

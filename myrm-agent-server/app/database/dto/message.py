@@ -1,5 +1,5 @@
 """[INPUT]
-- pydantic / typing (POS: model primitives)
+- pydantic (POS: model primitives)
 - app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 
 [OUTPUT]
@@ -13,7 +13,6 @@ passes through, so its times leave here as aware UTC instants.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -25,7 +24,7 @@ class MessageBase(BaseModel):
 
     role: str = Field(..., description="消息角色：user或assistant")
     content: str = Field(..., description="消息内容")
-    metadata: dict[str, Any] | None = Field(default=None, description="消息元数据")
+    metadata: dict[str, object] | None = Field(default=None, description="消息元数据")
 
 
 class MessageDTO(BaseModel):
@@ -40,7 +39,7 @@ class MessageDTO(BaseModel):
     sent_at: datetime
     sent_timezone: str
     created_at: datetime
-    extra_data: dict[str, Any] | None = None
+    extra_data: dict[str, object] | None = None
     sibling_group_id: str | None = None
     is_active: bool = True
     sibling_count: int = 0
@@ -70,7 +69,7 @@ class MessageCreate(MessageBase):
 
     @model_validator(mode="before")
     @classmethod
-    def handle_extra_fields(cls, data: dict[str, Any]) -> dict[str, Any]:
+    def handle_extra_fields(cls, data: object) -> object:
         """将额外字段移动到metadata中"""
         if not isinstance(data, dict):
             return data
@@ -86,8 +85,8 @@ class MessageCreate(MessageBase):
         }
 
         # 提取额外字段
-        extra_fields = {}
-        cleaned_data = {}
+        extra_fields: dict[str, object] = {}
+        cleaned_data: dict[str, object] = {}
 
         for key, value in data.items():
             if key in standard_fields:
