@@ -110,7 +110,8 @@ export const SkillResultCard = memo(
   }: SkillResultCardProps) => {
     const SourceIcon = SOURCE_ICONS[skill.source] || Globe;
     const sourceColor =
-      SOURCE_COLORS[skill.source] || (skill.source.startsWith('well-known:') ? 'text-primary' : 'text-gray-500');
+      SOURCE_COLORS[skill.source] ||
+      (skill.source.startsWith('well-known:') ? 'text-primary' : 'text-muted-foreground');
     const sourceLabel = skill.source.startsWith('well-known:')
       ? skill.source.replace('well-known:', '').replace(/^https?:\/\//, '')
       : t(`source.${skill.source}` as Parameters<typeof t>[0]);
@@ -133,7 +134,7 @@ export const SkillResultCard = memo(
               {wbMigrationInfo && (
                 <Badge
                   variant="secondary"
-                  className="text-[10px] px-1.5 py-0 bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20"
+                  className="text-[10px] px-1.5 py-0 bg-warning/10 text-warning border-warning/20"
                 >
                   {WORKBUDDY_TOP_BADGE}
                 </Badge>
@@ -147,10 +148,7 @@ export const SkillResultCard = memo(
                 </Badge>
               )}
               {skill.upgrade_available && (
-                <Badge
-                  variant="secondary"
-                  className="text-xs shrink-0 gap-1 text-amber-600 dark:text-amber-400 bg-amber-500/10"
-                >
+                <Badge variant="secondary" className="text-xs shrink-0 gap-1 text-warning bg-warning/10">
                   <ArrowUpCircle className="h-3 w-3" />
                   {t('updateAvailable')}
                 </Badge>
