@@ -308,7 +308,6 @@ def _process_event(
                         start_time=event.timestamp,
                         input_data={k: v for k, v in data.items() if k not in _EVENT_META_KEYS},
                         tool_call_id=tool_call_id,
-                        message_id=_str_or_none(data.get("message_id")),
                     )
                 )
 
@@ -342,7 +341,6 @@ def _process_event(
                         duration_ms=duration,
                         success=True,
                         tool_call_id=pt.tool_call_id,
-                        message_id=pt.message_id,
                         input_data=pt.input_data,
                         output_summary=_str_or_none(data.get("output_summary")),
                         output_data=_output_data(data.get("output"), data.get("result")),
@@ -379,7 +377,6 @@ def _process_event(
                         success=False,
                         error=str(error_msg) if error_msg else None,
                         tool_call_id=pt.tool_call_id,
-                        message_id=pt.message_id,
                         input_data=pt.input_data,
                         fault_side=_str_or_none(data.get("fault_side")),
                     )
@@ -395,7 +392,6 @@ def _process_event(
                         success=False,
                         error=str(error_msg) if error_msg else None,
                         tool_call_id=tool_call_id,
-                        message_id=_str_or_none(data.get("message_id")),
                         input_data={},
                         fault_side=_str_or_none(data.get("fault_side")),
                     )

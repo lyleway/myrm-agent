@@ -397,7 +397,6 @@ export interface TraceToolCall {
   success: boolean;
   error: string | null;
   tool_call_id?: string | null;
-  message_id?: string | null;
   input_data?: Record<string, unknown>;
   output_summary?: string | null;
   output_data?: unknown;

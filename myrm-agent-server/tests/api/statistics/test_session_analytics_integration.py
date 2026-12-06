@@ -389,7 +389,7 @@ async def test_session_trace_endpoint_security_labels_merged(tmp_path, monkeypat
             sequence=2,
             timestamp=ts + 1,
             event_type="tool_start",
-            data={"tool_name": "bash", "tool_call_id": "call-1", "message_id": "msg-1"},
+            data={"tool_name": "bash", "tool_call_id": "call-1"},
         ),
         StructuredEvent(
             session_id=session_id,
@@ -445,7 +445,7 @@ async def test_session_trace_endpoint_security_labels_merged(tmp_path, monkeypat
     assert len(trace["tool_calls"]) == 1
     tool_call = trace["tool_calls"][0]
     assert tool_call["tool_call_id"] == "call-1"
-    assert tool_call["message_id"] == "msg-1"
+    assert "message_id" not in tool_call
     assert tool_call["security_labels"] == [
         {
             "decision": "DENY",
@@ -493,7 +493,7 @@ async def test_session_trace_endpoint_no_security_audit_is_noop(tmp_path, monkey
             sequence=2,
             timestamp=ts + 1,
             event_type="tool_start",
-            data={"tool_name": "bash", "tool_call_id": "call-1", "message_id": "msg-1"},
+            data={"tool_name": "bash", "tool_call_id": "call-1"},
         ),
         StructuredEvent(
             session_id=session_id,
@@ -557,7 +557,7 @@ async def test_session_trace_endpoint_security_labels_multiple_audit_batches(tmp
             sequence=2,
             timestamp=ts + 1,
             event_type="tool_start",
-            data={"tool_name": "bash", "tool_call_id": "call-1", "message_id": "msg-1"},
+            data={"tool_name": "bash", "tool_call_id": "call-1"},
         ),
         StructuredEvent(
             session_id=session_id,
@@ -660,7 +660,7 @@ async def test_session_trace_endpoint_audit_without_call_id_skipped(tmp_path, mo
             sequence=2,
             timestamp=ts + 1,
             event_type="tool_start",
-            data={"tool_name": "bash", "tool_call_id": "call-1", "message_id": "msg-1"},
+            data={"tool_name": "bash", "tool_call_id": "call-1"},
         ),
         StructuredEvent(
             session_id=session_id,
@@ -741,7 +741,7 @@ async def test_session_trace_endpoint_audit_unmatched_call_id_is_noop(tmp_path, 
             sequence=2,
             timestamp=ts + 1,
             event_type="tool_start",
-            data={"tool_name": "bash", "tool_call_id": "call-1", "message_id": "msg-1"},
+            data={"tool_name": "bash", "tool_call_id": "call-1"},
         ),
         StructuredEvent(
             session_id=session_id,
@@ -835,10 +835,9 @@ async def test_session_trace_endpoint_tasks_steps_lineage_with_labels(tmp_path, 
                 "tool_name": "bash_code_execute_tool",
                 "reason": "get cwd",
                 "data": [{"text": "run: pwd"}],
-                "messageId": "msg-9",
             },
         ),
-        # Exact payload of _handle_tool_result error step (no tool_call_id)
+        # Exact payload of the _handle_tool_result error step: it carries the call's tool_call_id
         StructuredEvent(
             session_id=session_id,
             sequence=3,
@@ -846,10 +845,10 @@ async def test_session_trace_endpoint_tasks_steps_lineage_with_labels(tmp_path, 
             event_type="tasks_steps",
             data={
                 "step_key": "bash_code_execute_tool_tool_error",
+                "tool_call_id": "call-9",
                 "tool_name": "bash_code_execute_tool",
                 "status": "error",
                 "error": "exit code 1",
-                "messageId": "msg-9",
                 "fault_side": "harness_tool",
             },
         ),
@@ -892,7 +891,7 @@ async def test_session_trace_endpoint_tasks_steps_lineage_with_labels(tmp_path, 
     tool_call = trace["tool_calls"][0]
     assert tool_call["tool_name"] == "bash_code_execute_tool"
     assert tool_call["tool_call_id"] == "call-9"
-    assert tool_call["message_id"] == "msg-9"
+    assert "message_id" not in tool_call
     assert tool_call["success"] is False
     assert tool_call["error"] == "exit code 1"
     assert tool_call["security_labels"] == [
