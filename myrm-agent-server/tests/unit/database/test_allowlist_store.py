@@ -103,6 +103,24 @@ class TestDBAllowlistStore:
         assert remaining[0].agent_id == "agent_b"
 
     @pytest.mark.asyncio
+    async def test_removing_an_entry_that_was_never_saved_leaves_the_others_alone(self):
+        store = DBAllowlistStore(get_session_factory())
+        await store.save(
+            "sandbox",
+            AllowlistEntry(permission="mcp_invoke", tool_name="mcp__github__create_issue", agent_id="agent_a"),
+        )
+
+        await store.remove(
+            "sandbox",
+            permission="mcp_invoke",
+            tool_name="mcp__github__create_issue",
+            agent_id="agent_b",
+        )
+
+        remaining = await store.load("sandbox")
+        assert [(entry.tool_name, entry.agent_id) for entry in remaining] == [("mcp__github__create_issue", "agent_a")]
+
+    @pytest.mark.asyncio
     async def test_save_and_load_with_expires_at(self):
 
         await clear_allowlist_entries()

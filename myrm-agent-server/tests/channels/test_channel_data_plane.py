@@ -10,7 +10,7 @@ Covers:
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from myrm_agent_harness.api import redact_sensitive_text
@@ -21,6 +21,12 @@ from app.channels.types import InboundMessage
 from app.database.models.channel_message import ChannelMessageModel
 from app.database.repositories.channel_message_repo import ChannelMessageRepository
 from tests.support.host_clock import pin_host_clock_to_utc_plus_8
+
+
+def _rendered_warning(patched_logger: MagicMock) -> str:
+    """The text a patched ``logger.warning(template, *args)`` call would have written."""
+    template, *args = patched_logger.warning.call_args.args
+    return str(template) % tuple(args)
 
 
 class TestLearningEligibility:
@@ -83,6 +89,41 @@ class TestChannelDataPlaneService:
             assert entry.is_self is True
             assert entry.learning_eligible is False
             assert entry.sender_id == "agent"
+
+    @pytest.mark.asyncio
+    async def test_record_inbound_write_failure_never_reaches_the_dispatch_pipeline(self) -> None:
+        msg = InboundMessage(channel="slack", sender_id="usr_1", chat_id="chan_1", content="Hello team")
+        with (
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+            patch.object(ChannelMessageRepository, "record_message", new=AsyncMock(side_effect=RuntimeError("write failed"))),
+            patch("app.channels.routing.channel_data_plane.logger") as log,
+        ):
+            mock_session = AsyncMock()
+            mock_get_session.return_value.__aenter__.return_value = mock_session
+
+            entry = await ChannelDataPlaneService.record_inbound(msg, is_trigger=False)
+
+        assert entry is None
+        mock_session.commit.assert_not_awaited()
+        log.warning.assert_called_once()
+        assert "slack/chan_1: write failed" in _rendered_warning(log)
+
+    @pytest.mark.asyncio
+    async def test_record_outbound_write_failure_never_reaches_the_reply_pipeline(self) -> None:
+        with (
+            patch("app.channels.routing.channel_data_plane.get_session") as mock_get_session,
+            patch.object(ChannelMessageRepository, "record_message", new=AsyncMock(side_effect=RuntimeError("write failed"))),
+            patch("app.channels.routing.channel_data_plane.logger") as log,
+        ):
+            mock_session = AsyncMock()
+            mock_get_session.return_value.__aenter__.return_value = mock_session
+
+            entry = await ChannelDataPlaneService.record_outbound("slack", "group_1", "Task completed.")
+
+        assert entry is None
+        mock_session.commit.assert_not_awaited()
+        log.warning.assert_called_once()
+        assert "slack/group_1: write failed" in _rendered_warning(log)
 
     @pytest.mark.asyncio
     async def test_get_recent_context_entries_failure_returns_empty_list(self) -> None:
