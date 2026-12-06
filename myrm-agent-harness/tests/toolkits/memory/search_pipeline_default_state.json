@@ -1,0 +1,750 @@
+{
+ "dense": {
+  "coffee preference": {
+   "degraded": false,
+   "hits": [
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 2],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 2, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "database connection limits": {
+   "degraded": false,
+   "hits": [
+    {"content": "Postgres connection pooling is capped at forty connections per worker.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The staging database is refreshed from a sanitized production snapshot nightly.", "ranking_score": 0.99539, "raw_score": 1.0, "score": 0.99539, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "skipped", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "every second Tuesday of the month": {
+   "degraded": false,
+   "hits": [
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 0.930473, "raw_score": 1.0, "score": 0.930473, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 4],
+    ["rank", "success", 4, 2],
+    ["graph", "skipped", 4, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 4, 2]
+   ],
+   "warning_codes": []
+  },
+  "how many API requests are allowed": {
+   "degraded": false,
+   "hits": [
+    {"content": "Rate limiting on the public API allows sixty requests per minute per key.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  },
+  "settings dark mode": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 0.504238, "raw_score": 0.281661, "score": 0.504238, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 3],
+    ["rank", "success", 3, 2],
+    ["graph", "skipped", 3, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 3, 2]
+   ],
+   "warning_codes": []
+  },
+  "something nobody ever wrote down": {
+   "degraded": false,
+   "hits": [],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 0],
+    ["rank", "success", 0, 0],
+    ["graph", "skipped", 0, 0],
+    ["rerank", "skipped", 0, 0],
+    ["budget", "success", 0, 0]
+   ],
+   "warning_codes": []
+  },
+  "the second Thursday release train and the budget review": {
+   "degraded": false,
+   "hits": [
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 1.0, "raw_score": 0.735743, "score": 1.0, "type": "semantic"},
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 0.978023, "raw_score": 1.0, "score": 0.978023, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 4],
+    ["rank", "success", 4, 2],
+    ["graph", "skipped", 4, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 4, 2]
+   ],
+   "warning_codes": []
+  },
+  "what is the policy of the team on the page": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Daniel leads the infrastructure team and reports to the head of engineering.", "ranking_score": 0.997692, "raw_score": 1.0, "score": 0.997692, "type": "semantic"},
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 0.5179, "raw_score": 0.534522, "score": 0.5179, "type": "semantic"},
+    {"content": "The onboarding checklist requires a signed security policy acknowledgement.", "ranking_score": 0.484593, "raw_score": 1.0, "score": 0.484593, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 6],
+    ["rank", "success", 6, 4],
+    ["graph", "skipped", 6, 4],
+    ["rerank", "skipped", 4, 4],
+    ["budget", "success", 6, 4]
+   ],
+   "warning_codes": []
+  },
+  "when does the release ship": {
+   "degraded": false,
+   "hits": [
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The deployment pipeline runs unit tests before building the container image.", "ranking_score": 0.490169, "raw_score": 0.247046, "score": 0.490169, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 9],
+    ["rank", "success", 9, 2],
+    ["graph", "skipped", 9, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 9, 2]
+   ],
+   "warning_codes": []
+  },
+  "where did Bob move": {
+   "degraded": false,
+   "hits": [
+    {"content": "Bob moved from Berlin to Lisbon in the spring of 2023.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "who is allergic to nuts": {
+   "degraded": false,
+   "hits": [
+    {"content": "Carol is allergic to peanuts and always asks about ingredients.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "数据库迁移回滚": {
+   "degraded": false,
+   "hits": [
+    {"content": "数据库分片迁移在周五晚上完成，回滚预案已经演练过。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  },
+  "深色主题偏好": {
+   "degraded": false,
+   "hits": [
+    {"content": "用户偏好深色主题，并且希望通知只在工作日发送。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  }
+ },
+ "dense_without_cutoff": {
+  "coffee preference": {
+   "degraded": false,
+   "hits": [
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 2],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 2, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "database connection limits": {
+   "degraded": false,
+   "hits": [
+    {"content": "Postgres connection pooling is capped at forty connections per worker.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The staging database is refreshed from a sanitized production snapshot nightly.", "ranking_score": 0.99539, "raw_score": 1.0, "score": 0.99539, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "skipped", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "every second Tuesday of the month": {
+   "degraded": false,
+   "hits": [
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 0.930473, "raw_score": 1.0, "score": 0.930473, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 4],
+    ["rank", "success", 4, 2],
+    ["graph", "skipped", 4, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 4, 2]
+   ],
+   "warning_codes": []
+  },
+  "how many API requests are allowed": {
+   "degraded": false,
+   "hits": [
+    {"content": "Rate limiting on the public API allows sixty requests per minute per key.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  },
+  "settings dark mode": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 0.504238, "raw_score": 0.281661, "score": 0.504238, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 3],
+    ["rank", "success", 3, 2],
+    ["graph", "skipped", 3, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 3, 2]
+   ],
+   "warning_codes": []
+  },
+  "something nobody ever wrote down": {
+   "degraded": false,
+   "hits": [],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 0],
+    ["rank", "success", 0, 0],
+    ["graph", "skipped", 0, 0],
+    ["rerank", "skipped", 0, 0],
+    ["budget", "success", 0, 0]
+   ],
+   "warning_codes": []
+  },
+  "the second Thursday release train and the budget review": {
+   "degraded": false,
+   "hits": [
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 1.0, "raw_score": 0.735743, "score": 1.0, "type": "semantic"},
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 0.978023, "raw_score": 1.0, "score": 0.978023, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 4],
+    ["rank", "success", 4, 2],
+    ["graph", "skipped", 4, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 4, 2]
+   ],
+   "warning_codes": []
+  },
+  "what is the policy of the team on the page": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Daniel leads the infrastructure team and reports to the head of engineering.", "ranking_score": 0.997692, "raw_score": 1.0, "score": 0.997692, "type": "semantic"},
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 0.5179, "raw_score": 0.534522, "score": 0.5179, "type": "semantic"},
+    {"content": "The onboarding checklist requires a signed security policy acknowledgement.", "ranking_score": 0.484593, "raw_score": 1.0, "score": 0.484593, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 6],
+    ["rank", "success", 6, 4],
+    ["graph", "skipped", 6, 4],
+    ["rerank", "skipped", 4, 4],
+    ["budget", "success", 6, 4]
+   ],
+   "warning_codes": []
+  },
+  "when does the release ship": {
+   "degraded": false,
+   "hits": [
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The deployment pipeline runs unit tests before building the container image.", "ranking_score": 0.490169, "raw_score": 0.247046, "score": 0.490169, "type": "semantic"},
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 0.393841, "raw_score": 0.240249, "score": 0.393841, "type": "semantic"},
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 0.373357, "raw_score": 0.240249, "score": 0.373357, "type": "semantic"},
+    {"content": "Daniel leads the infrastructure team and reports to the head of engineering.", "ranking_score": 0.372495, "raw_score": 0.240249, "score": 0.372495, "type": "semantic"},
+    {"content": "The onboarding checklist requires a signed security policy acknowledgement.", "ranking_score": 0.320235, "raw_score": 0.189048, "score": 0.320235, "type": "semantic"},
+    {"content": "Bob moved from Berlin to Lisbon in the spring of 2023.", "ranking_score": 0.303407, "raw_score": 0.173982, "score": 0.303407, "type": "semantic"},
+    {"content": "The staging database is refreshed from a sanitized production snapshot nightly.", "ranking_score": 0.302008, "raw_score": 0.173982, "score": 0.302008, "type": "semantic"},
+    {"content": "Rate limiting on the public API allows sixty requests per minute per key.", "ranking_score": 0.281285, "raw_score": 0.155405, "score": 0.281285, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 9],
+    ["rank", "success", 9, 9],
+    ["graph", "skipped", 9, 9],
+    ["rerank", "skipped", 9, 9],
+    ["budget", "success", 9, 9]
+   ],
+   "warning_codes": []
+  },
+  "where did Bob move": {
+   "degraded": false,
+   "hits": [
+    {"content": "Bob moved from Berlin to Lisbon in the spring of 2023.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "who is allergic to nuts": {
+   "degraded": false,
+   "hits": [
+    {"content": "Carol is allergic to peanuts and always asks about ingredients.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "skipped", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "数据库迁移回滚": {
+   "degraded": false,
+   "hits": [
+    {"content": "数据库分片迁移在周五晚上完成，回滚预案已经演练过。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  },
+  "深色主题偏好": {
+   "degraded": false,
+   "hits": [
+    {"content": "用户偏好深色主题，并且希望通知只在工作日发送。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 4],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 1],
+    ["graph", "skipped", 2, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 2, 1]
+   ],
+   "warning_codes": []
+  }
+ },
+ "keyword_only": {
+  "coffee preference": {
+   "degraded": false,
+   "hits": [
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 3],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 2, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "database connection limits": {
+   "degraded": false,
+   "hits": [
+    {"content": "Postgres connection pooling is capped at forty connections per worker.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The staging database is refreshed from a sanitized production snapshot nightly.", "ranking_score": 0.99539, "raw_score": 1.0, "score": 0.99539, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "success", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "every second Tuesday of the month": {
+   "degraded": false,
+   "hits": [
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 0.930473, "raw_score": 1.0, "score": 0.930473, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "success", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "how many API requests are allowed": {
+   "degraded": false,
+   "hits": [
+    {"content": "Rate limiting on the public API allows sixty requests per minute per key.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "settings dark mode": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Alice prefers dark roast coffee and drinks it without sugar.", "ranking_score": 0.447278, "raw_score": 0.281661, "score": 0.447278, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "success", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "something nobody ever wrote down": {
+   "degraded": false,
+   "hits": [],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 0],
+    ["rank", "success", 0, 0],
+    ["graph", "success", 0, 0],
+    ["rerank", "skipped", 0, 0],
+    ["budget", "success", 0, 0]
+   ],
+   "warning_codes": []
+  },
+  "the second Thursday release train and the budget review": {
+   "degraded": false,
+   "hits": [
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "The quarterly budget review is scheduled for the second Tuesday of March.", "ranking_score": 0.846474, "raw_score": 0.735743, "score": 0.846474, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 2],
+    ["rank", "success", 2, 2],
+    ["graph", "success", 2, 2],
+    ["rerank", "skipped", 2, 2],
+    ["budget", "success", 2, 2]
+   ],
+   "warning_codes": []
+  },
+  "what is the policy of the team on the page": {
+   "degraded": false,
+   "hits": [
+    {"content": "Dark mode toggle lives in the appearance tab of the settings page.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"},
+    {"content": "Daniel leads the infrastructure team and reports to the head of engineering.", "ranking_score": 0.997692, "raw_score": 1.0, "score": 0.997692, "type": "semantic"},
+    {"content": "The onboarding checklist requires a signed security policy acknowledgement.", "ranking_score": 0.984521, "raw_score": 1.0, "score": 0.984521, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 3],
+    ["rank", "success", 3, 3],
+    ["graph", "success", 3, 3],
+    ["rerank", "skipped", 3, 3],
+    ["budget", "success", 3, 3]
+   ],
+   "warning_codes": []
+  },
+  "when does the release ship": {
+   "degraded": false,
+   "hits": [
+    {"content": "The release train ships every second Thursday after the freeze on Monday.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "where did Bob move": {
+   "degraded": false,
+   "hits": [
+    {"content": "Bob moved from Berlin to Lisbon in the spring of 2023.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "who is allergic to nuts": {
+   "degraded": false,
+   "hits": [
+    {"content": "Carol is allergic to peanuts and always asks about ingredients.", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "数据库迁移回滚": {
+   "degraded": false,
+   "hits": [
+    {"content": "数据库分片迁移在周五晚上完成，回滚预案已经演练过。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  },
+  "深色主题偏好": {
+   "degraded": false,
+   "hits": [
+    {"content": "用户偏好深色主题，并且希望通知只在工作日发送。", "ranking_score": 1.0, "raw_score": 1.0, "score": 1.0, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 4, 5],
+    ["embed", "skipped", 1, 0],
+    ["collect", "success", 4, 1],
+    ["rank", "success", 1, 1],
+    ["graph", "success", 1, 1],
+    ["rerank", "skipped", 1, 1],
+    ["budget", "success", 1, 1]
+   ],
+   "warning_codes": []
+  }
+ },
+ "query_embedding_times_out": {
+  "数据库的迁移记录": {
+   "degraded": true,
+   "hits": [],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 1, 1],
+    ["embed", "warning", 1, 0],
+    ["collect", "success", 1, 0],
+    ["rank", "success", 0, 0],
+    ["graph", "skipped", 0, 0],
+    ["rerank", "skipped", 0, 0],
+    ["budget", "success", 0, 0]
+   ],
+   "warning_codes": ["GATHER_QUERY_EMBEDDING_TIMEOUT"]
+  }
+ },
+ "scripted_dense": {
+  "数据库的迁移记录": {
+   "degraded": false,
+   "hits": [
+    {"content": "部署方案的容量评估", "ranking_score": 1.0, "raw_score": 0.9, "score": 1.0, "type": "semantic"},
+    {"content": "数据库分片迁移记录", "ranking_score": 0.926298, "raw_score": 0.8, "score": 0.926298, "type": "semantic"},
+    {"content": "上周的服务告警复盘", "ranking_score": 0.84929, "raw_score": 0.7, "score": 0.84929, "type": "semantic"},
+    {"content": "网关限流参数的调整", "ranking_score": 0.768317, "raw_score": 0.6, "score": 0.768317, "type": "semantic"}
+   ],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 1, 1],
+    ["embed", "success", 1, 1],
+    ["collect", "success", 1, 4],
+    ["rank", "success", 4, 4],
+    ["graph", "skipped", 4, 4],
+    ["rerank", "skipped", 4, 4],
+    ["budget", "success", 4, 4]
+   ],
+   "warning_codes": []
+  }
+ },
+ "vector_search_fails": {
+  "数据库的迁移记录": {
+   "degraded": true,
+   "hits": [],
+   "steps": [
+    ["sanitize", "success", 1, 1],
+    ["route", "success", 1, 1],
+    ["embed", "success", 1, 1],
+    ["collect", "warning", 1, 0],
+    ["rank", "success", 0, 0],
+    ["graph", "skipped", 0, 0],
+    ["rerank", "skipped", 0, 0],
+    ["budget", "success", 0, 0]
+   ],
+   "warning_codes": ["GATHER_SEMANTIC_FAILED"]
+  }
+ }
+}
