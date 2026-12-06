@@ -4,6 +4,7 @@
 - toolkits.memory.agent_surface.memory_recall_formatting::sanitize_recalled_content (POS: Recall body redact → sanitize)
 
 [OUTPUT]
+- parse_recall_limit: The limit a model asked for, None when it gave none or none that parses.
 - normalize_recall_limit: Normalize model-provided recall limit into a safe range.
 - truncate_recall_content: Truncate recalled memory content while preserving metadata space.
 - line_cost: Calculate newline-aware output cost for recall budget accounting.
@@ -21,7 +22,9 @@ from myrm_agent_harness.toolkits.memory.agent_surface.memory_recall_formatting i
     sanitize_recalled_content,
 )
 
-DEFAULT_RECALL_LIMIT = 5
+# All ten lines with 900-char bodies stay in the reply for every line shape test_memory_recall_budget.py renders; above
+# ten the output budget, not the limit, decides how many lines a reply carries.
+DEFAULT_RECALL_LIMIT = 10
 MIN_RECALL_LIMIT = 1
 MAX_RECALL_LIMIT = 15
 MAX_RECALL_OUTPUT_CHARS = 12_000
@@ -38,16 +41,24 @@ class BudgetedRecallLine:
     truncated: bool
 
 
+def parse_recall_limit(value: object) -> int | None:
+    """The limit a model asked for, or None when it gave none or none that parses.
+
+    A corpus applies its own default to None, so an unset or malformed limit never decides another corpus's size.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        return _parse_limit_string(value)
+    return None
+
+
 def normalize_recall_limit(value: object) -> int:
     """Normalize model-provided recall limit into the context-safe range."""
-    if value is None or isinstance(value, bool):
-        raw_limit = DEFAULT_RECALL_LIMIT
-    elif isinstance(value, int):
-        raw_limit = value
-    elif isinstance(value, str):
-        raw_limit = _parse_limit_string(value)
-    else:
-        raw_limit = DEFAULT_RECALL_LIMIT
+    requested = parse_recall_limit(value)
+    raw_limit = DEFAULT_RECALL_LIMIT if requested is None else requested
     return min(max(raw_limit, MIN_RECALL_LIMIT), MAX_RECALL_LIMIT)
 
 
@@ -90,11 +101,8 @@ def budget_recall_line(
     return BudgetedRecallLine(line=line, next_chars=output_chars + line_cost(line), truncated=was_truncated)
 
 
-def _parse_limit_string(value: str) -> int:
-    stripped = value.strip()
-    if not stripped:
-        return DEFAULT_RECALL_LIMIT
+def _parse_limit_string(value: str) -> int | None:
     try:
-        return int(stripped)
+        return int(value.strip())
     except ValueError:
-        return DEFAULT_RECALL_LIMIT
+        return None

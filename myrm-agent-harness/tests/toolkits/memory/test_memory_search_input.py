@@ -95,6 +95,12 @@ def test_every_policy_keeps_the_common_arguments(policy: MemorySearchPolicy) -> 
 
 
 @pytest.mark.parametrize("policy", _POLICIES)
+def test_limit_reaches_the_provider_without_a_default(policy: MemorySearchPolicy) -> None:
+    """Memory and sessions return different numbers when it is unset, so the schema must not name one for both."""
+    assert _wire_properties(policy)["limit"].get("default") is None
+
+
+@pytest.mark.parametrize("policy", _POLICIES)
 def test_recorded_call_shapes_stay_valid(policy: MemorySearchPolicy) -> None:
     schema = memory_search_input(policy)
     for arguments in _RECORDED_CALLS:
