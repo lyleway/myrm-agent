@@ -76,18 +76,12 @@ class _ChatHistoryMixin(_ChatServiceBase):
         filtered_messages = filter_messages(all_messages, api_key=api_key)
         for msg in filtered_messages:
             if msg.role == "user":
-                sent_at = msg.sent_at
-                if sent_at and sent_at.tzinfo is None:
-                    from datetime import timezone
-
-                    sent_at = sent_at.replace(tzinfo=timezone.utc)
-
                 content = msg.content
                 if msg.extra_data and "original_query" in msg.extra_data:
                     content = msg.extra_data["original_query"]
 
                 meta = {
-                    "sent_at": sent_at.timestamp() if sent_at else 0.0,
+                    "sent_at": msg.sent_at.timestamp(),
                     "sent_timezone": msg.sent_timezone,
                     "message_id": msg.id,
                     "chat_id": msg.chat_id,

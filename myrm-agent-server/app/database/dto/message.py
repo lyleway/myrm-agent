@@ -1,11 +1,13 @@
 """[INPUT]
 - pydantic / typing (POS: model primitives)
+- app.core.utils.time_utils::as_utc (POS: SQLite returns naive datetimes that the app wrote as UTC)
 
 [OUTPUT]
 - MessageBase, MessageDTO, MessageCreate, MessageResponse, CursorPage
 
 [POS]
-Data transfer objects: message DTOs and the message cursor page.
+Data transfer objects: message DTOs and the message cursor page. ``MessageDTO`` is the one place every message read
+passes through, so its times leave here as aware UTC instants.
 """
 
 from __future__ import annotations
@@ -13,7 +15,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.utils.time_utils import as_utc
 
 
 class MessageBase(BaseModel):
@@ -43,6 +47,16 @@ class MessageDTO(BaseModel):
     sibling_index: int = 0
 
     model_config = {"from_attributes": True}
+
+    @field_validator("sent_at", "created_at")
+    @classmethod
+    def normalize_times_to_utc(cls, value: datetime) -> datetime:
+        """Hand every reader an aware UTC instant.
+
+        SQLite keeps no offset on a ``DateTime(timezone=True)`` column, so a message read back holds the UTC wall clock
+        it was written with. A reader that takes that value for local time lands a whole zone away from the real moment.
+        """
+        return as_utc(value)
 
 
 class MessageCreate(MessageBase):
