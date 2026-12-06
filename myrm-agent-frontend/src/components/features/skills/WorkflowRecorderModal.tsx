@@ -272,7 +272,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 {compiledMarkdown}
               </pre>
               {publishConflict !== null && (
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning text-xs leading-relaxed">
                   <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   <span>{t('publishConflictNotice', { name: publishConflict })}</span>
                 </div>
@@ -282,7 +282,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
 
           {step === 'published' && (
             <div className="text-center py-8 space-y-3">
-              <CheckCircle2 className="h-10 w-10 text-emerald-500 mx-auto" />
+              <CheckCircle2 className="h-10 w-10 text-primary mx-auto" />
               <h4 className="font-semibold text-foreground">{t('publishSuccessTitle')}</h4>
               <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                 {t('publishSuccessDesc', { name: plan?.name || skillName })}
@@ -319,7 +319,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 type="button"
                 onClick={handleStopAndAnalyze}
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-sm font-medium hover:bg-destructive/90 transition disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Square className="h-4 w-4" />}
                 {t('stopAndAnalyze')}
@@ -343,7 +343,7 @@ export const WorkflowRecorderModal: React.FC<WorkflowRecorderModalProps> = ({ is
                 type="button"
                 onClick={() => void handlePublish(publishConflict !== null)}
                 disabled={loading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 transition disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 {publishConflict !== null ? t('replaceSkill') : t('publishSkill')}

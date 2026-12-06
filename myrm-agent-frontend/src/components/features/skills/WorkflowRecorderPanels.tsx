@@ -52,7 +52,7 @@ export const RecordingStatusPanel: React.FC<RecordingStatusPanelProps> = ({
       {/* An issue is shown whenever capture reports one, so a paused-but-waiting capture
           still tells the user that access must be granted. */}
       {captureIssue !== null && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning text-xs leading-relaxed">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{captureIssue === 'permission' ? t('capturePermissionNotice') : t('captureUnsupportedNotice')}</span>
         </div>
@@ -61,7 +61,7 @@ export const RecordingStatusPanel: React.FC<RecordingStatusPanelProps> = ({
       {/* A clipped trace must be stated explicitly: the resulting skill would silently
           be missing its opening steps, which is impossible to notice after publishing. */}
       {eventsDropped > 0 && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-900 dark:text-amber-200 text-xs leading-relaxed">
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-warning/10 border border-warning/20 text-warning text-xs leading-relaxed">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
           <span>{t('captureTraceTruncatedNotice', { count: eventsDropped })}</span>
         </div>
