@@ -1,4 +1,5 @@
-"""Stand-ins for the Google token endpoint and its authorization attempts, shared by the Google Workspace OAuth route tests."""
+"""Stand-ins for the Google token endpoint and its authorization attempts, and the plain result page a callback's answer
+is compared with, shared by the Google Workspace OAuth route tests."""
 
 from __future__ import annotations
 
@@ -8,8 +9,14 @@ from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.api.integrations.oauth.google_workspace_flow import pending_auth
+from app.api.integrations.oauth.result_page import OAuthOutcome, oauth_result_response
 
 API_PREFIX = "/api/v1/integrations/google-workspace/oauth"
+
+
+def plain_page(outcome: OAuthOutcome) -> bytes:
+    """The page for *outcome* with nothing of its own under it: status codes, provider answers and error text stay in the log."""
+    return bytes(oauth_result_response(outcome).body)
 
 
 def register_attempt(state: str = "s") -> str:

@@ -114,7 +114,9 @@ def test_the_page_says_it_in_english_and_chinese(outcome: OAuthOutcome) -> None:
 @pytest.mark.parametrize("outcome", list(OAuthOutcome))
 def test_each_page_gives_its_title_then_its_next_step(outcome: OAuthOutcome) -> None:
     title_en, title_zh, step_en, step_zh = _COPY[outcome]
-    assert f"{title_en} {title_zh} {step_en} {step_zh}" in _spoken(_page(outcome))
+    page = _page(outcome)
+    assert f"{title_en} {title_zh} {step_en} {step_zh}" in _spoken(page)
+    assert f"<title>{title_en} · {title_zh}</title>" in page, "the tab names the outcome in both languages"
 
 
 def test_the_providers_words_come_under_the_next_step() -> None:

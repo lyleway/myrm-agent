@@ -28,6 +28,7 @@ from app.api.integrations.oauth.mcp import (
     check_mcp_oauth_state_status,
     handle_mcp_oauth_callback,
 )
+from app.api.integrations.oauth.result_page import OAuthOutcome, oauth_result_response
 
 if TYPE_CHECKING:
     from httpx2 import Response  # the response type starlette's TestClient returns
@@ -64,6 +65,11 @@ async def _status_of(state: str) -> str:
     status = json.loads(bytes((await check_mcp_oauth_state_status(state)).body))["data"]["status"]
     assert isinstance(status, str)
     return status
+
+
+def _plain_page(outcome: OAuthOutcome) -> bytes:
+    """The page for *outcome* with nothing of its own under it: status codes, provider answers and error text stay in the log."""
+    return bytes(oauth_result_response(outcome).body)
 
 
 class TestCallbackEndpoint:
@@ -212,17 +218,27 @@ class TestCallbackEndpoint:
         assert payload not in resp.text
         assert html.escape(payload) in resp.text
 
-    def test_callback_network_error_text_stays_off_the_page(self, client: TestClient) -> None:
+    def test_callback_network_error_text_goes_to_the_log_not_the_page(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
         state = self._setup_pending()
-        payload = "<script>alert(1)</script>"
+        text = "<script>alert(1)</script>"
 
-        with _token_endpoint(AsyncMock(side_effect=httpx.ConnectError(payload))):
+        with _token_endpoint(AsyncMock(side_effect=httpx.ConnectError(text))):
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 500
-        assert "Couldn't reach the service" in resp.text
-        assert payload not in resp.text
-        assert html.escape(payload) not in resp.text
+        assert resp.content == _plain_page(OAuthOutcome.UNREACHABLE)
+        assert text in caplog.text
+
+    def test_callback_caps_every_phase_of_the_token_request_at_fifteen_seconds(self, client: TestClient) -> None:
+        """The gate's thirty-second wait for a repeated redirect assumes no phase of the token request outlasts this cap."""
+        state = self._setup_pending()
+
+        with patch("app.api.integrations.oauth.mcp.httpx.AsyncClient", side_effect=httpx.ConnectError("down")) as client_class:
+            client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert client_class.call_args.kwargs["timeout"] == 15.0
 
     @pytest.mark.parametrize(
         ("age_seconds", "status", "page"),
@@ -239,7 +255,7 @@ class TestCallbackEndpoint:
         assert resp.status_code == status
         assert page in resp.text
 
-    def test_callback_token_exchange_http_failure(self, client: TestClient) -> None:
+    def test_callback_token_exchange_http_failure(self, client: TestClient, caplog: pytest.LogCaptureFixture) -> None:
         state = self._setup_pending()
 
         with _token_endpoint(AsyncMock(return_value=_token_response({}, status=400))):
@@ -248,8 +264,8 @@ class TestCallbackEndpoint:
                 params={"code": "bad-code", "state": state},
             )
         assert resp.status_code == 400
-        assert "Couldn't finish connecting" in resp.text
-        assert "HTTP" not in resp.text
+        assert resp.content == _plain_page(OAuthOutcome.FAILED)
+        assert "invalid_grant" in caplog.text, "the token endpoint's answer is kept in the log"
 
         retry = client.get(f"{API_PREFIX}/callback", params={"code": "bad-code", "state": state})
         assert "This authorization has expired" in retry.text, "a failed exchange ends the attempt"
@@ -260,7 +276,7 @@ class TestCallbackEndpoint:
         ids=["no-access-token", "unreadable-expiry", "not-json"],
     )
     def test_callback_unusable_token_response_fails_the_attempt(
-        self, client: TestClient, token_body: dict[str, object] | None
+        self, client: TestClient, caplog: pytest.LogCaptureFixture, token_body: dict[str, object] | None
     ) -> None:
         state = self._setup_pending()
 
@@ -268,11 +284,14 @@ class TestCallbackEndpoint:
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 400
-        assert "Couldn't finish connecting" in resp.text
+        assert resp.content == _plain_page(OAuthOutcome.FAILED)
+        assert "MCP OAuth callback failed" in caplog.text
         store.save_token_with_config.assert_not_called()
         assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
 
-    def test_callback_fails_the_attempt_when_the_token_cannot_be_saved(self, client: TestClient) -> None:
+    def test_callback_fails_the_attempt_when_the_token_cannot_be_saved(
+        self, client: TestClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
         """The authorization is complete only once the token is stored, so a token that cannot be stored completes nothing."""
         state = self._setup_pending()
 
@@ -281,7 +300,8 @@ class TestCallbackEndpoint:
             resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
 
         assert resp.status_code == 400
-        assert "Couldn't finish connecting" in resp.text
+        assert resp.content == _plain_page(OAuthOutcome.FAILED)
+        assert "token store unavailable" in caplog.text
         assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
 
     async def test_status_reads_an_exchange_in_flight_as_pending(self) -> None:

@@ -72,15 +72,39 @@ async def test_a_provider_error_ends_the_attempt_and_shows_its_description() -> 
     assert "s" not in pending
 
 
-async def test_a_redirect_with_neither_code_nor_error_fails_and_releases_the_attempt() -> None:
+async def test_a_provider_error_code_goes_to_the_log_not_the_page(caplog: pytest.LogCaptureFixture) -> None:
+    result = await _admit({"s": _record()}, {}, code="", error="access_denied")
+    assert _is_page(result, OAuthOutcome.DENIED)
+    assert "access_denied" in caplog.text
+
+
+async def test_a_provider_error_code_is_logged_cut_short_and_on_one_line(caplog: pytest.LogCaptureFixture) -> None:
+    """The code comes from the query string, so a sender could use it to flood the log or to forge a line in it."""
+    prefix = "denied\nforged line: "
+    await _admit({"s": _record()}, {}, code="", error=prefix + "x" * 1000)
+    message = caplog.records[-1].getMessage()
+    assert "\n" not in message
+    assert "x" * (200 - len(prefix)) in message
+    assert "x" * (200 - len(prefix) + 1) not in message
+
+
+async def test_a_redirect_with_neither_code_nor_error_fails_and_releases_the_attempt(caplog: pytest.LogCaptureFixture) -> None:
     pending = {"s": _record()}
     assert _is_page(await _admit(pending, {}, code=""), OAuthOutcome.FAILED)
     assert "s" not in pending
+    assert "neither a code nor an error" in caplog.text
 
 
 async def test_an_attempt_older_than_its_lifetime_is_expired_and_dropped() -> None:
     pending = {"s": _record(age_seconds=_EXPIRY_SECONDS + 1)}
     assert _is_page(await _admit(pending, {}), OAuthOutcome.EXPIRED)
+    assert "s" not in pending
+
+
+async def test_an_attempt_past_its_lifetime_is_expired_even_when_the_provider_reports_an_error() -> None:
+    pending = {"s": _record(age_seconds=_EXPIRY_SECONDS + 1)}
+    result = await _admit(pending, {}, code="", error="access_denied", description="No thanks")
+    assert _is_page(result, OAuthOutcome.EXPIRED)
     assert "s" not in pending
 
 

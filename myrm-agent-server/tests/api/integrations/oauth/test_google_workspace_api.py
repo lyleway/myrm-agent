@@ -6,11 +6,9 @@ import asyncio
 import html
 import json
 import time
-from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -18,7 +16,6 @@ from pydantic import SecretStr
 from app.api.integrations.oauth.google_workspace import (
     _pending_auth,
     _successful_auth,
-    _successful_auth_meta,
     check_google_workspace_oauth_state_status,
     handle_google_workspace_oauth_callback,
 )
@@ -29,47 +26,12 @@ from tests.api.integrations.oauth.google_workspace_testkit import (
     google_token_response,
     register_attempt,
 )
-from tests.support.minimal_app import build_minimal_app
-
-app = build_minimal_app(preset="integrations")
 
 
 async def _status_of(state: str) -> str:
     status = json.loads(bytes((await check_google_workspace_oauth_state_status(state)).body))["data"]["status"]
     assert isinstance(status, str)
     return status
-
-
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    with patch(
-        "app.core.security.auth.identity.is_loopback_ip",
-        return_value=True,
-    ):
-        yield TestClient(app)
-
-
-@pytest.fixture(autouse=True)
-def _clean_oauth_state() -> Iterator[None]:
-    _pending_auth.clear()
-    _successful_auth.clear()
-    _successful_auth_meta.clear()
-    yield
-    _pending_auth.clear()
-    _successful_auth.clear()
-    _successful_auth_meta.clear()
-
-
-@pytest.fixture
-def google_oauth_configured() -> Iterator[None]:
-    with (
-        patch("app.api.integrations.oauth.google_workspace_flow.settings.google_client_id", "test-client-id"),
-        patch(
-            "app.api.integrations.oauth.google_workspace_flow.settings.google_client_secret",
-            SecretStr("test-client-secret"),
-        ),
-    ):
-        yield
 
 
 class TestGoogleWorkspaceOAuthConfig:
@@ -352,49 +314,3 @@ class TestGoogleWorkspaceOAuthStatus:
 
         assert resp.status_code == status
         assert page in resp.text
-
-    @pytest.mark.parametrize(
-        ("token_status", "token_body"),
-        [(400, {}), (200, {"expires_in": 3600}), (200, {"access_token": "t", "expires_in": "abc"}), (200, None)],
-        ids=["provider-rejects-code", "no-access-token", "unreadable-expiry", "not-json"],
-    )
-    def test_callback_unfinished_exchange_shows_one_plain_page(
-        self, client: TestClient, google_oauth_configured: None, token_status: int, token_body: dict[str, object] | None
-    ) -> None:
-        state = register_attempt()
-
-        with google_token_endpoint(AsyncMock(return_value=google_token_response(token_body, status=token_status))) as upsert:
-            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
-
-        assert resp.status_code == 400
-        assert "Couldn't finish connecting" in resp.text
-        assert "HTTP" not in resp.text
-        assert "access_token" not in resp.text
-        upsert.assert_not_awaited()
-        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
-
-    def test_callback_fails_the_attempt_when_the_credentials_cannot_be_saved(
-        self, client: TestClient, google_oauth_configured: None
-    ) -> None:
-        """The authorization is complete only once the credentials are stored, so credentials that cannot be stored complete nothing."""
-        state = register_attempt()
-
-        with google_token_endpoint(AsyncMock(return_value=google_token_response({"access_token": "t"}))) as upsert:
-            upsert.side_effect = RuntimeError("credential store unavailable")
-            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
-
-        assert resp.status_code == 400
-        assert "Couldn't finish connecting" in resp.text
-        assert client.get(f"{API_PREFIX}/status/{state}").json()["data"]["status"] == "expired_or_invalid"
-
-    def test_callback_network_error_text_stays_off_the_page(self, client: TestClient, google_oauth_configured: None) -> None:
-        state = register_attempt()
-        payload = "<script>alert(1)</script>"
-
-        with google_token_endpoint(AsyncMock(side_effect=httpx.ConnectError(payload))):
-            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
-
-        assert resp.status_code == 500
-        assert "Couldn't reach the service" in resp.text
-        assert payload not in resp.text
-        assert html.escape(payload) not in resp.text
