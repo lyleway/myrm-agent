@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getDailyJournal, getDailyUsage, getGlobalActivityPatterns, getGrowthDashboard } from '@/services/statistics';
+import {
+  getDailyJournal,
+  getDailyUsage,
+  getGlobalActivityPatterns,
+  getGrowthDashboard,
+  getUserTimezone,
+} from '@/services/statistics';
 
 const apiRequestMock = vi.fn();
 
@@ -50,6 +56,14 @@ describe('statistics requests name the timezone the server buckets by', () => {
     await getGlobalActivityPatterns(90);
 
     expect(lastRequestedPath()).toBe('/statistics/activity?time_range_days=90&timezone=UTC');
+  });
+
+  it('falls back to UTC when reading the browser timezone throws', () => {
+    vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => {
+      throw new RangeError('Intl is unavailable');
+    });
+
+    expect(getUserTimezone()).toBe('UTC');
   });
 
   it('applies the same browser fallback to the daily usage request', async () => {
