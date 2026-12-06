@@ -71,17 +71,23 @@ const WebuiAccessSecurityPanel = memo(() => {
     }
   };
 
-  const handleCopySetupLink = async () => {
+  // The server names the page that can take the token (setup while no admin exists, login once one does), so the copied
+  // link works in whichever state the instance is in.
+  const handleCopyEntryLink = async () => {
     setBusy(true);
     try {
-      const { setup_path } = await generateWebuiSetupToken();
-      const url = `${window.location.origin}${setup_path}`;
-      await writeToClipboard(url);
+      const { entry_path } = await generateWebuiSetupToken();
+      const url = `${window.location.origin}${entry_path}`;
+      // The clipboard helper already tells the user when the write failed; a "copied" toast on top would contradict it.
+      if (!(await writeToClipboard(url))) {
+        return;
+      }
       setCopied(true);
-      toast.success(t('setupLinkCopied'));
+      toast.success(adminConfigured ? t('loginLinkCopied') : t('setupLinkCopied'));
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('setupLinkFailed'));
+      const failure = adminConfigured ? t('loginLinkFailed') : t('setupLinkFailed');
+      toast.error(err instanceof Error ? err.message : failure);
     } finally {
       setBusy(false);
     }
@@ -94,7 +100,7 @@ const WebuiAccessSecurityPanel = memo(() => {
         <button
           type="button"
           disabled={busy}
-          onClick={() => void handleCopySetupLink()}
+          onClick={() => void handleCopyEntryLink()}
           className="px-4 py-2 bg-primary hover:bg-primary/90 disabled:opacity-50 text-primary-foreground rounded-lg text-xs font-bold"
         >
           {copied ? <IconCheck className="w-4 h-4 inline mr-1" /> : <IconCopy className="w-4 h-4 inline mr-1" />}
@@ -163,10 +169,10 @@ const WebuiAccessSecurityPanel = memo(() => {
         <button
           type="button"
           disabled={busy}
-          onClick={() => void handleCopySetupLink()}
+          onClick={() => void handleCopyEntryLink()}
           className="px-4 py-2 bg-muted hover:bg-muted/80 disabled:opacity-50 rounded-lg text-xs font-bold"
         >
-          {t('copySetupLink')}
+          {t('copyLoginLink')}
         </button>
       </div>
     </div>

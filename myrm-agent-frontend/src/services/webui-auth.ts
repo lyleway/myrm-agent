@@ -7,7 +7,7 @@ export interface WebuiProtectionConfig {
 
 export interface WebuiSetupTokenResponse {
   temp_token: string;
-  setup_path: string;
+  entry_path: string;
 }
 
 async function webuiFetch<T>(endpoint: string, init?: RequestInit): Promise<T> {

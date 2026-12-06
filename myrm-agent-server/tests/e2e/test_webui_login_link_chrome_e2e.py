@@ -1,4 +1,4 @@
-"""Chrome E2E: a WebUI setup link is good only for the credential state it was issued under, as the real pages see it.
+"""Chrome E2E: the WebUI link Settings copies opens the app, and is good only for the credential state it was issued under.
 
 Real business flows on a private backend, no mock. The admin works in Settings > System, a link's recipient on the login
 and setup pages, and what the backend then holds is read back through the product's own WebUI auth API
@@ -6,10 +6,16 @@ and setup pages, and what the backend then holds is read back through the produc
 
 First admin (a backend that has none)::
 
-    the user copies the first-time setup link in Settings, and links handed out earlier are still lying around
+    the user copies the entry link in Settings, and links handed out earlier are still lying around
     -> the browser opens the copied link: the setup page creates the first admin and the app opens
     -> a leftover link on the setup page is refused (400, "Invalid or expired setup token"), as it is on the login page's
        token exchange (401): creating the admin retired every link issued before it.
+
+Entry link (the admin exists)::
+
+    the admin copies the entry link in Settings
+    -> the browser opens the copied link: the login page's token exchange succeeds (200), the app opens, and the link is
+       spent (a second exchange is refused, 401).
 
 Password change and password requirement (the admin exists)::
 
@@ -22,8 +28,8 @@ A local WebUI trusts loopback browsers, so every link ends in the app: the statu
 is the one thing that tells an accepted link from a refused one.
 
 A persistent isolated runtime keeps its admin between runs. The first-admin test needs a runtime that has none and skips
-otherwise (`./myrm-dev isolate <id> release` gives it one); the other two end on the password and the protection setting
-their next run starts from. The backend issues ten links an hour by default and one run of each test uses seven of them
+otherwise (`./myrm-dev isolate <id> release` gives it one); the others end on the password and the protection setting
+their next run starts from. The backend issues ten links an hour by default and one run of each test uses eight of them
 between them: release the runtime when a run is answered with 429.
 
 Formal runs, one test per run::
@@ -56,9 +62,10 @@ from tests.support.webui_link_browser import (
     admin_configured,
     auth_call,
     change_password_in_settings,
-    copy_first_setup_link,
+    copy_entry_link,
     exchange_status,
     issue_token,
+    open_login_link,
     page_origin,
     require_password_in_settings,
     setup_page_refusal,
@@ -96,7 +103,7 @@ def test_the_first_admin_retires_the_links_issued_before_it() -> None:
 
         with open_settings_subroute("/settings/system", timeout_ms=120_000) as (browser, page):
             dismiss_blocking_modals(browser, page)
-            link, origin = copy_first_setup_link(browser, page)
+            link, origin = copy_entry_link(browser, page, admin_exists=False)
             assert link.startswith(f"{origin}/auth/setup?token="), f"Settings copied an unexpected link: {link}"
 
             assert submit_setup_form(browser, page, link, PASSWORD) == 200, "the copied link did not create the first admin"
@@ -117,6 +124,34 @@ def test_the_first_admin_retires_the_links_issued_before_it() -> None:
         auth_call(client, api_url, "POST", "login", username=USERNAME, password=PASSWORD)
         for spent_or_retired in (link.split("token=", 1)[1], leftover_for_setup, leftover_for_login):
             auth_call(client, api_url, "POST", "token-exchange", expect=401, temp_token=spent_or_retired)
+
+
+@pytest.mark.chrome_e2e(
+    execution_mode="PRIVATE",
+    access_scope="GLOBAL_WRITE",
+    workload="STANDARD",
+    private_reason="global_write_non_namespace",
+)
+@pytest.mark.timeout(600)
+def test_the_link_copied_in_settings_once_the_admin_exists_opens_the_app_once() -> None:
+    api_url = get_e2e_api_url().rstrip("/")
+    _warm_routes(api_url, "/settings", "/auth/login", "/")
+
+    with httpx.Client() as client:
+        sign_in_as_admin(client, api_url)
+        # A persistent runtime may have been left with the password required: start from the switch being off.
+        auth_call(client, api_url, "PUT", "protection", require_password=False)
+
+        with open_settings_subroute("/settings/system", timeout_ms=120_000) as (browser, page):
+            dismiss_blocking_modals(browser, page)
+            link, origin = copy_entry_link(browser, page, admin_exists=True)
+            assert link.startswith(f"{origin}/auth/login?token="), f"Settings copied an unexpected link: {link}"
+
+            assert open_login_link(browser, page, link) == 200, "the login page refused the link Settings copied"
+            wait_for_app(browser, page)
+
+        # The browser's own exchange spent the link on this backend.
+        auth_call(client, api_url, "POST", "token-exchange", expect=401, temp_token=link.split("token=", 1)[1])
 
 
 @pytest.mark.chrome_e2e(
