@@ -20187,6 +20187,7 @@
         "changePassword": "修改密码",
         "disableProtection": "关闭密码保护",
         "copySetupLink": "复制首次设置链接",
+        "copyLoginLink": "复制登录链接",
         "passwordMismatch": "两次输入的新密码不一致",
         "passwordChanged": "密码已更新",
         "passwordChangeFailed": "修改密码失败",
@@ -20194,7 +20195,9 @@
         "protectionDisabled": "已关闭密码保护",
         "disableFailed": "关闭密码保护失败",
         "setupLinkCopied": "设置链接已复制",
-        "setupLinkFailed": "无法生成设置链接"
+        "setupLinkFailed": "无法生成设置链接",
+        "loginLinkCopied": "登录链接已复制",
+        "loginLinkFailed": "无法生成登录链接"
       },
       "access": {
         "title": "访问地址",
