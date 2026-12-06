@@ -157,13 +157,13 @@ export async function getGlobalActivityPatterns(
   timeRangeDays?: number,
   timezone?: string,
 ): Promise<GlobalActivityPatterns> {
+  const tz = timezone || getUserTimezone();
   const params = new URLSearchParams();
   if (timeRangeDays) {
     params.set('time_range_days', timeRangeDays.toString());
   }
-  params.set('timezone', timezone || getUserTimezone());
-  const query = params.toString();
-  return apiRequest<GlobalActivityPatterns>(`/statistics/activity${query ? `?${query}` : ''}`);
+  params.set('timezone', tz);
+  return apiRequest<GlobalActivityPatterns>(`/statistics/activity?${params.toString()}`);
 }
 
 export interface ToolStabilityDaily {
