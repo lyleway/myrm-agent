@@ -43,7 +43,6 @@ if TYPE_CHECKING:
         ConsolidationCompleteCallback,
     )
     from myrm_agent_harness.toolkits.memory.strategies.preference_stability_store import PreferenceFacetStoreProtocol
-    from myrm_agent_harness.toolkits.retriever.reranker.base import RerankerService
 
 
 class MemoryManagerCore(MemoryManagerHost):
@@ -99,10 +98,9 @@ class MemoryManagerCore(MemoryManagerHost):
         cache: EmbeddingCacheProtocol | None = None,
         approval_required: bool = False,
         sparse_authoritative: bool = False,
-        dedup_llm: object | None = None,
+        dedup_llm: BaseChatModel | None = None,
         consolidation_llm: BaseChatModel | None = None,
         fts5_searcher: FTS5SearcherFunc | None = None,
-        reranker: RerankerService | None = None,
         auto_warmup: bool = True,
         namespaces: list[str] | None = None,
         agent_id: str | None = None,
@@ -204,7 +202,6 @@ class MemoryManagerCore(MemoryManagerHost):
             cache=cache,
             retriever=self._retriever,
             fts5_searcher=fts5_searcher,
-            reranker=reranker,
         )
         self._governance = GovernanceService(
             user_id=self._user_id,
@@ -248,7 +245,7 @@ class MemoryManagerCore(MemoryManagerHost):
             task = asyncio.create_task(self._warmup_embedding_cache())
             task.add_done_callback(_log_background_task_failure)
 
-    def _init_deduplicator(self, llm: object) -> object | None:
+    def _init_deduplicator(self, llm: BaseChatModel) -> object | None:
         try:
             from myrm_agent_harness.toolkits.memory.strategies.deduplicator import (
                 SmartDeduplicator,

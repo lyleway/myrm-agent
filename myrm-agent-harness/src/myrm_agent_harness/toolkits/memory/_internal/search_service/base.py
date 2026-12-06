@@ -32,7 +32,6 @@ if TYPE_CHECKING:
     from myrm_agent_harness.toolkits.memory.protocols.relational import RelationalStoreProtocol
     from myrm_agent_harness.toolkits.memory.protocols.vector import VectorStoreProtocol
     from myrm_agent_harness.toolkits.memory.retriever import MemoryRetriever
-    from myrm_agent_harness.toolkits.retriever.reranker.base import RerankerService
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +48,6 @@ class MemorySearchBase:
     _graph: GraphStoreProtocol | None
     _embedding: EmbeddingProtocol | None
     _cache: EmbeddingCacheProtocol | None
-    _reranker: RerankerService | None
     _retriever: MemoryRetriever
     _fts5_searcher: FTS5SearcherFunc | None
 

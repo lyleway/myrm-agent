@@ -18,13 +18,12 @@ import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from time import perf_counter
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import uuid4
 
 from myrm_agent_harness.toolkits.memory._internal.channel_pruning import ChannelPruner
 from myrm_agent_harness.toolkits.memory._internal.deadline_budget import deadline_remaining, embedding_budget
 from myrm_agent_harness.toolkits.memory._internal.maintenance import enrich_with_graph
-from myrm_agent_harness.toolkits.memory._internal.rerank_gate import apply_cross_rerank
 from myrm_agent_harness.toolkits.memory._internal.storage import (
     embed_single,
 )
@@ -36,8 +35,6 @@ from myrm_agent_harness.toolkits.memory.observability import (
     GATHER_GRAPH_TIMEOUT,
     GATHER_QUERY_EMBEDDING_FAILED,
     GATHER_QUERY_EMBEDDING_TIMEOUT,
-    GATHER_RERANK_TIMEOUT,
-    JsonValue,
     MemoryRetrievalTrace,
     MemoryTraceStep,
 )
@@ -55,16 +52,12 @@ from myrm_agent_harness.toolkits.memory.types import (
 )
 from myrm_agent_harness.utils.runtime.cancellation import reraise_if_cancelled
 
-if TYPE_CHECKING:
-    from myrm_agent_harness.toolkits.retriever.reranker.base import RerankerService
-
 from .base import FTS5SearcherFunc, MemorySearchBase
 from .collection import MemoryCollectionMixin
 from .helpers import _elapsed_ms, _temporal_window_metadata
 from .ranking import MemoryRankingMixin
 
 logger = logging.getLogger(__name__)
-
 
 
 class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearchBase):
@@ -83,7 +76,6 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
         cache: EmbeddingCacheProtocol | None,
         retriever: MemoryRetriever,
         fts5_searcher: FTS5SearcherFunc | None,
-        reranker: RerankerService | None = None,
     ) -> None:
         self._namespaces = list(namespaces)
         self._current_channel_id = current_channel_id
@@ -95,14 +87,11 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
         self._cache = cache
         self._retriever = retriever
         self._fts5_searcher = fts5_searcher
-        self._reranker = reranker
         self._last_trace: MemoryRetrievalTrace | None = None
-
 
     @property
     def last_trace(self) -> MemoryRetrievalTrace | None:
         return self._last_trace
-
 
     async def search(
         self,
@@ -362,47 +351,6 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
                         output_count=len(final),
                     )
                 )
-            rerank_input_count = len(final)
-            rerank_outcome = await apply_cross_rerank(
-                final,
-                sanitized_query,
-                reranker=self._reranker,
-                config=runtime_config,
-                deadline=deadline,
-            )
-            final = rerank_outcome.results
-            if rerank_outcome.degraded:
-                degraded = True
-                warning_codes.extend(rerank_outcome.warning_codes)
-                get_search_metrics().record_degradation(
-                    "timeout" if GATHER_RERANK_TIMEOUT in rerank_outcome.warning_codes else "error"
-                )
-            rerank_metadata: dict[str, JsonValue] = {
-                "applied": rerank_outcome.applied,
-                "degraded": rerank_outcome.degraded,
-                "reranked_count": rerank_outcome.reranked_count,
-                "skip_reason": rerank_outcome.skip_reason,
-            }
-            if rerank_outcome.warning_codes:
-                rerank_metadata["warning_codes"] = list(rerank_outcome.warning_codes)
-            steps.append(
-                MemoryTraceStep(
-                    phase="rerank",
-                    status=(
-                        "warning" if rerank_outcome.degraded else "success" if rerank_outcome.applied else "skipped"
-                    ),
-                    title="cross_rerank",
-                    summary=(
-                        "Cross-encoder rerank unified fused and graph scores into one relevance order."
-                        if rerank_outcome.applied
-                        else "Cross-encoder rerank skipped for this query."
-                    ),
-                    duration_ms=rerank_outcome.duration_ms,
-                    input_count=rerank_input_count,
-                    output_count=len(final),
-                    metadata=rerank_metadata,
-                )
-            )
             if not include_raw:
                 final = self._strip_raw_exchange(final)
             tracker.record(final)
@@ -429,7 +377,6 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
             ],
         )
         return final
-
 
     async def _embed_query_if_needed(self, query: str, memory_types: list[MemoryType]) -> list[float] | None:
         needs_vector = any(

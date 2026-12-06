@@ -160,12 +160,12 @@ class TestBuildTraceRuns:
 
     def test_steps_follow_step_index_and_metadata_overrides(self) -> None:
         events = [
-            _trace_event("late", trace_id="t", offset_s=1, step_index=2, step_phase="rerank", duration_ms=12.5, result_count=4),
+            _trace_event("late", trace_id="t", offset_s=1, step_index=2, step_phase="graph", duration_ms=12.5, result_count=4),
             _trace_event("early", trace_id="t", offset_s=2, step_index=1, message_id="m1", chat_id="c1", query_preview="q"),
         ]
         run = build_trace_runs(events)[0]
         assert [step.id for step in run.steps] == ["early", "late"]
-        assert run.steps[1].phase == "rerank"
+        assert run.steps[1].phase == "graph"
         assert run.steps[1].duration_ms == 12.5
         assert run.duration_ms == 12.5
         assert run.result_count == 4

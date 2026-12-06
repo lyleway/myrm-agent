@@ -577,14 +577,6 @@ final = semantic^w0 × recency^w1 × type_prior^w2 × importance^w3 × preferenc
 - 软加权的参考点也由本模块产出（`TemporalWindow.anchor`）：昨天 / 上周 / 去年 / 去年春天这类指向具体周期的标记取周期中心，「三天前」这类相对点取该时间点，「最近」类取当前时刻，本周 / 本月 / 今年这类仍包含当前时刻的周期不设参考点；`query_analyzer.analyze_query` 只转交标记与参考点，因此同一个时间短语的硬窗口与软加权必定指向同一个周期。
 - 纯本地正则、微秒级开销（单次约几微秒）；中文数字（三天前 / 三个月）原生解析，「3月前」不会被误判为「三个月前」（月单位必须带「个」）。全未来窗口（如秋季问「今年冬天」）跳过该标记并落到更宽的「今年」规则；命中信息记入 route trace 的 `temporal_window` metadata（marker / kind / 窗口边界）。
 
-**跨引擎精排门**（`_internal/rerank_gate.py`，`RetrievalConfig.enable_cross_rerank` + 构造注入 `RerankerService`，实例注入即生效）：
-
-- graph enrich 之后、输出预算截断之前，对融合头部（Top `cross_rerank_top_n`，默认 24）执行 cross-encoder 查询-文档精排，统一 RRF 融合分与图评分两套不可比分数体系为单一相关度序；尾部保持融合序。
-- 门控四重：无注入 / 配置关闭 / 候选数 ≤ `cross_rerank_min_candidates`（默认 3）/ 管线 deadline 耗尽——一律跳过且管线字节级不变（fail-open，零回归）。
-- 分批调用 `rerank_pairs`（`cross_rerank_batch_size`，默认 32），整体受 `min(管线剩余, cross_rerank_timeout)`（默认 8s）约束；超时或 provider 异常降级回融合序并记 `GATHER_RERANK_TIMEOUT / GATHER_RERANK_FAILED` 降级码，绝不阻塞 agent turn。
-- 命中头部 score 替换为 cross-encoder 归一分（max 归一、0 下限），展示序与相关度序一致；排序稳定（同分保序，常分数 provider 等价 no-op）。
-- 装配：`create_local_memory_manager(reranker_config=RerankerConfig(...))` 工厂构造（进程级实例缓存），server 侧经 `create_memory_manager(reranker_config=...)` 透传（与 agent 的 `enable_advanced_retrieval` 联合门控）；后台维护型实例（cascade）不注入。
-
 ### 5.4 EmbeddingCache（双层缓存）
 
 ```
