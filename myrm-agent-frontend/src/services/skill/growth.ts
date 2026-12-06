@@ -1,7 +1,8 @@
 /**
  * [INPUT]
  * @/lib/api::apiRequest (POS: frontend API request helper)
- * ./core::approveSkillDraft,rejectSkillDraft (POS: 技能审批 API)
+ * ./curation::approveSkillDraft,rejectSkillDraft (POS: 技能审批 API)
+ * ./growthWire (POS: growth REST 线上契约类型)
  *
  * [OUTPUT]
  * SkillGrowthCase/Summary/Audit DTO 与 `/skill-growth/*` cases/detail/stats/audit API；`/evolution/*` 审批、修订、回滚 API。
@@ -11,141 +12,30 @@
  */
 
 import { apiRequest } from '@/lib/api';
-import { approveSkillDraft, rejectSkillDraft } from './core';
+import { approveSkillDraft, rejectSkillDraft } from './curation';
+import type {
+  RuntimeFailureEvidence,
+  SecurityScanSummaryDto,
+  SkillGrowthAuditApiItem,
+  SkillGrowthAuditApiResponse,
+  SkillGrowthAuditStatsApiResponse,
+  SkillGrowthCaseApiResponse,
+  SkillGrowthCaseDetailApiItem,
+  SkillGrowthCaseSummaryApiItem,
+  SkillGrowthSource,
+  SkillGrowthStatsApiResponse,
+  SkillGrowthStatus,
+  VerificationProofDto,
+} from './growthWire';
 
-export type SkillGrowthStatus =
-  'PENDING_REVIEW' | 'AUTO_APPLIED' | 'FAILED_SCAN' | 'BLOCKED_LOCKED' | 'APPROVED' | 'REJECTED' | 'APPLY_FAILED';
-
-export type SkillGrowthSource = 'draft' | 'evolution';
-
-export interface RuntimeFailureEvidence {
-  source: string;
-  tool_name: string;
-  error_signature: string;
-  tool_args_hash: string | null;
-  loop_kind: string | null;
-  skill_version: string | null;
-  attribution_confidence: number;
-  failure_count: number;
-  first_seen_at: string;
-  last_seen_at: string;
-  candidate_skill_names: string[];
-}
-
-export interface VerificationProofDto {
-  is_verified: boolean;
-  hollow_detected: boolean;
-  blast_radius?: { files: number; lines: number };
-  verification_summary?: string;
-  command_results?: Array<{ command?: string; success?: boolean; stdout?: string; stderr?: string }>;
-  verified_at?: string;
-}
-
-export interface SecurityScanFindingDetailDto {
-  threat_type: string;
-  severity: string;
-  description: string;
-  line_number?: number | null;
-}
-
-export interface SecurityScanSummaryDto {
-  score: number;
-  trust_recommendation: 'trusted' | 'installed' | 'untrusted' | 'reject' | string;
-  finding_counts?: Record<string, number>;
-  total_findings?: number;
-  findings?: SecurityScanFindingDetailDto[];
-}
-
-interface SkillGrowthCaseSummaryApiItem {
-  id: string;
-  source: SkillGrowthSource;
-  status: SkillGrowthStatus;
-  skill_name: string;
-  skill_id: string | null;
-  growth_type: string;
-  title: string;
-  summary: string;
-  description: string | null;
-  confidence: number | null;
-  apply_status: string | null;
-  apply_error: string | null;
-  reason_code: string | null;
-  remediation: string | null;
-  runtime_failure: RuntimeFailureEvidence | null;
-  chat_id: string | null;
-  has_diff: boolean;
-  has_trajectory: boolean;
-  has_trigger_condition: boolean;
-  has_skill_steps: boolean;
-  created_at: string;
-  impacted_dependents: string[];
-  verification_proof?: VerificationProofDto | null;
-  target_layer?: string | null;
-  target_pathology?: string | null;
-  security_scan_summary?: SecurityScanSummaryDto | null;
-}
-
-interface SkillGrowthCaseDetailApiItem extends SkillGrowthCaseSummaryApiItem {
-  trigger_condition: string | null;
-  skill_steps: string | null;
-  original_content: string | null;
-  proposed_content: string | null;
-  trajectory: string | null;
-}
-
-interface SkillGrowthCaseApiResponse {
-  items: SkillGrowthCaseSummaryApiItem[];
-  total: number;
-}
-
-interface SkillGrowthStatsApiResponse {
-  total: number;
-  pending_review: number;
-  auto_applied: number;
-  blocked: number;
-}
-
-interface SkillGrowthAuditApiItem {
-  event_id: string;
-  case_id: string;
-  source: SkillGrowthSource;
-  status: SkillGrowthStatus;
-  skill_name: string;
-  skill_id: string | null;
-  growth_type: string;
-  reason: string;
-  confidence: number | null;
-  severity: string | null;
-  reason_code: string | null;
-  remediation: string | null;
-  created_at: string;
-}
-
-interface SkillGrowthAuditApiResponse {
-  items: SkillGrowthAuditApiItem[];
-  total: number;
-}
-
-interface SkillGrowthAuditBucketApiItem {
-  key: string;
-  count: number;
-  percentage: number;
-}
-
-interface SkillGrowthAuditSkillBucketApiItem {
-  skill_name: string;
-  skill_id: string | null;
-  count: number;
-  percentage: number;
-}
-
-interface SkillGrowthAuditStatsApiResponse {
-  total_events: number;
-  avg_confidence: number;
-  by_status: SkillGrowthAuditBucketApiItem[];
-  top_skills: SkillGrowthAuditSkillBucketApiItem[];
-  time_range_days: number;
-}
+export type {
+  RuntimeFailureEvidence,
+  SecurityScanFindingDetailDto,
+  SecurityScanSummaryDto,
+  SkillGrowthSource,
+  SkillGrowthStatus,
+  VerificationProofDto,
+} from './growthWire';
 
 export interface SkillGrowthCaseSummary {
   id: string;

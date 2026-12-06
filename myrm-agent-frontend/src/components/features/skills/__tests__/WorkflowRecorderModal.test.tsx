@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { WorkflowRecorderModal } from '../WorkflowRecorderModal';
-import * as skillService from '@/services/skill/core';
+import * as skillService from '@/services/skill/recorder';
 
 const stableT = (key: string, params?: Record<string, unknown>) => {
   if (params && 'count' in params) {
@@ -15,7 +15,7 @@ vi.mock('next-intl', () => ({
   useTranslations: () => stableT,
 }));
 
-vi.mock('@/services/skill/core', () => ({
+vi.mock('@/services/skill/recorder', () => ({
   startDesktopRecording: vi.fn().mockResolvedValue({
     session_id: 'rec-123',
     status: 'recording',
@@ -66,6 +66,14 @@ vi.mock('@/services/skill/core', () => ({
   }),
 }));
 
+// Drives the dialog from the idle view to the plan review step with the mocked demonstration.
+async function openReviewStep(): Promise<void> {
+  fireEvent.click(screen.getByText('startRecording'));
+  await waitFor(() => expect(screen.getByText('stopAndAnalyze')).toBeInTheDocument());
+  fireEvent.click(screen.getByText('stopAndAnalyze'));
+  await waitFor(() => expect(screen.getByDisplayValue('Switch to Excel')).toBeInTheDocument());
+}
+
 describe('WorkflowRecorderModal', () => {
   it('renders correctly and completes the recording, review and compilation cycle', async () => {
     const handleClose = vi.fn();
@@ -109,6 +117,42 @@ describe('WorkflowRecorderModal', () => {
       expect(screen.getByText('publishSuccessTitle')).toBeInTheDocument();
       expect(handlePublished).toHaveBeenCalledWith('Test Workflow Skill');
     });
+  });
+
+  it('sends the edited step to the compiler with its other fields intact', async () => {
+    const compile = vi.mocked(skillService.compileDesktopPlan);
+    render(<WorkflowRecorderModal isOpen={true} onClose={vi.fn()} />);
+    await openReviewStep();
+
+    fireEvent.change(screen.getByDisplayValue('Switch to Excel'), { target: { value: 'Open the workbook' } });
+    fireEvent.change(screen.getByDisplayValue('Activate Excel spreadsheet'), {
+      target: { value: 'Open the quarterly workbook' },
+    });
+    fireEvent.click(screen.getByText('compilePreview'));
+
+    await waitFor(() => expect(screen.getByText('previewTitle')).toBeInTheDocument());
+    expect(compile.mock.calls.at(-1)?.[0].steps).toEqual([
+      {
+        step_id: 'step-1',
+        title: 'Open the workbook',
+        description: 'Open the quarterly workbook',
+        target_app: 'Excel',
+      },
+    ]);
+  });
+
+  it('numbers an added step after the existing ones and drops a deleted step from the plan', async () => {
+    const compile = vi.mocked(skillService.compileDesktopPlan);
+    render(<WorkflowRecorderModal isOpen={true} onClose={vi.fn()} />);
+    await openReviewStep();
+
+    fireEvent.click(screen.getByText('addStep'));
+    fireEvent.click(screen.getAllByLabelText('deleteStep')[0]);
+    expect(screen.queryByDisplayValue('Switch to Excel')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('compilePreview'));
+
+    await waitFor(() => expect(screen.getByText('previewTitle')).toBeInTheDocument());
+    expect(compile.mock.calls.at(-1)?.[0].steps.map((step) => step.step_id)).toEqual(['step-2']);
   });
 
   it('does not render when isOpen is false', () => {

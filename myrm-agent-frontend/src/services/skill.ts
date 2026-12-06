@@ -3,6 +3,10 @@
  */
 
 export * from './skill/core';
+export * from './skill/packaging';
+export * from './skill/discovery';
+export * from './skill/curation';
+export * from './skill/recorder';
 export * from './skill/growth';
 export * from './skill/optimization';
 export * from './skill/migration';

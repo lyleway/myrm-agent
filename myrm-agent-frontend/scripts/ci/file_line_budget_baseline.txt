@@ -98,8 +98,6 @@ src/services/memory/archive.ts
 src/services/memory/commandCenter.ts
 src/services/memory/core.ts
 src/services/models-dev.ts
-src/services/skill/core.ts
-src/services/skill/growth.ts
 src/services/statistics.ts
 src/services/wiki/service.ts
 src/store/chat/messageManagement.ts
