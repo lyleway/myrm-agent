@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getDailyUsage, getGlobalActivityPatterns } from '@/services/statistics';
+
+const apiRequestMock = vi.fn();
+
+vi.mock('@/lib/api', () => ({
+  apiRequest: (...args: unknown[]) => apiRequestMock(...args),
+}));
+
+function stubBrowserTimezone(timeZone: string | undefined): void {
+  vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+    () => ({ resolvedOptions: () => ({ timeZone }) }) as unknown as Intl.DateTimeFormat,
+  );
+}
+
+function lastRequestedPath(): string {
+  return String(apiRequestMock.mock.lastCall?.[0]);
+}
+
+describe('statistics requests name the timezone the server buckets by', () => {
+  beforeEach(() => {
+    apiRequestMock.mockReset();
+    apiRequestMock.mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('sends the timezone the caller passes', async () => {
+    await getGlobalActivityPatterns(30, 'Asia/Shanghai');
+
+    expect(lastRequestedPath()).toBe('/statistics/activity?time_range_days=30&timezone=Asia%2FShanghai');
+  });
+
+  it('falls back to the browser timezone when the caller passes none or an empty one', async () => {
+    stubBrowserTimezone('America/Los_Angeles');
+
+    await getGlobalActivityPatterns();
+    expect(lastRequestedPath()).toBe('/statistics/activity?timezone=America%2FLos_Angeles');
+
+    await getGlobalActivityPatterns(7, '');
+    expect(lastRequestedPath()).toBe('/statistics/activity?time_range_days=7&timezone=America%2FLos_Angeles');
+  });
+
+  it('falls back to UTC when the browser cannot name a timezone', async () => {
+    stubBrowserTimezone(undefined);
+
+    await getGlobalActivityPatterns(90);
+
+    expect(lastRequestedPath()).toBe('/statistics/activity?time_range_days=90&timezone=UTC');
+  });
+
+  it('applies the same browser fallback to the daily usage request', async () => {
+    stubBrowserTimezone('Asia/Tokyo');
+
+    await getDailyUsage(14);
+
+    expect(lastRequestedPath()).toBe('/statistics/usage/daily?days=14&timezone=Asia%2FTokyo');
+  });
+});
