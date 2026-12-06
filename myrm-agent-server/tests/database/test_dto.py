@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 import pytest
 from pydantic import ValidationError
 
-from app.database.dto import ChatDetail, CommandBindingConfig
+from app.database.dto import ChatDetail, CommandBindingConfig, MessageCreate
 
 
 class TestChatDetail:
@@ -183,3 +183,37 @@ class TestCommandBindingConfig:
         assert len(cfg.command_name) == 50
         with pytest.raises(ValidationError):
             CommandBindingConfig(command_name="a" * 51)
+
+
+class TestMessageCreateExtraFields:
+    """MessageCreate keeps the request fields it does not model under ``metadata`` instead of spreading them."""
+
+    @staticmethod
+    def _payload(**extra: object) -> dict[str, object]:
+        return {"messageId": "m-1", "chatId": "c-1", "role": "user", "content": "hi", **extra}
+
+    def test_standard_fields_leave_metadata_unset(self) -> None:
+        message = MessageCreate.model_validate(self._payload())
+
+        assert message.messageId == "m-1"
+        assert message.metadata is None
+
+    def test_unknown_fields_move_into_metadata(self) -> None:
+        message = MessageCreate.model_validate(self._payload(attachments=["a.png"], mode="fast"))
+
+        assert message.metadata == {"attachments": ["a.png"], "mode": "fast"}
+        assert "attachments" not in message.model_dump()
+
+    def test_unknown_fields_merge_into_the_metadata_dict_the_caller_sent(self) -> None:
+        message = MessageCreate.model_validate(self._payload(metadata={"origin": "web"}, mode="fast"))
+
+        assert message.metadata == {"origin": "web", "mode": "fast"}
+
+    def test_unknown_fields_replace_metadata_that_is_not_a_dict(self) -> None:
+        message = MessageCreate.model_validate(self._payload(metadata=None, mode="fast"))
+
+        assert message.metadata == {"mode": "fast"}
+
+    def test_input_that_is_not_a_dict_is_left_to_the_regular_validation(self) -> None:
+        with pytest.raises(ValidationError):
+            MessageCreate.model_validate("not a message")

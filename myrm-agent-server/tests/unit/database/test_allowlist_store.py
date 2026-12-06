@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone, tzinfo
 
 import pytest
 from myrm_agent_harness.agent.security.approval_flow import AllowlistEntry
@@ -12,6 +14,7 @@ from app.database.allowlist_store import DBAllowlistStore
 from app.database.connection import init_database
 from app.platform_utils import get_session_factory
 from tests.support.allowlist_test_seed import clear_allowlist_entries
+from tests.support.host_clock import pin_host_clock_to_utc_plus_8
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +23,24 @@ def _setup_db():
     asyncio.run(clear_allowlist_entries())
     yield
     asyncio.run(clear_allowlist_entries())
+
+
+@pytest.fixture(autouse=True)
+def _host_clock_at_utc_plus_8() -> Iterator[None]:
+    """Run every test here with the process clock at UTC+8, so an expiry read as the host's local time is eight hours off."""
+    with pin_host_clock_to_utc_plus_8():
+        yield
+
+
+def _stand_at(monkeypatch: pytest.MonkeyPatch, instant: datetime) -> None:
+    """Make the store's clock answer ``instant``, so a test can stand exactly on an expiry."""
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:
+            return instant.astimezone(tz)
+
+    monkeypatch.setattr("app.database.allowlist_store.datetime", FrozenDatetime)
 
 
 class TestDBAllowlistStore:
@@ -120,6 +141,33 @@ class TestDBAllowlistStore:
 
         entries = await store.load(user_id)
         assert len(entries) == 0
+
+    @pytest.mark.asyncio
+    async def test_loaded_entry_carries_the_instant_it_was_written(self):
+        store = DBAllowlistStore(get_session_factory())
+        before = time.time()
+        await store.save("sandbox", AllowlistEntry(permission="shell_exec", tool_name="bash"))
+        after = time.time()
+
+        (entry,) = await store.load("sandbox")
+
+        # The database stamps whole seconds, so the stamp may sit up to a second before the write.
+        assert before - 1.0 <= entry.created_at <= after
+
+    @pytest.mark.asyncio
+    async def test_entry_that_expires_at_this_very_instant_is_not_granted(self, monkeypatch: pytest.MonkeyPatch):
+        """The prune keeps a row that expires exactly now; the load must still not hand it out."""
+        expires_at = datetime(2026, 12, 7, 5, 0, 0, tzinfo=timezone.utc)
+        store = DBAllowlistStore(get_session_factory())
+        await store.save("sandbox", AllowlistEntry(permission="shell_exec", tool_name="bash", expires_at=expires_at.timestamp()))
+
+        _stand_at(monkeypatch, expires_at)
+        assert await store.load("sandbox") == []
+
+        _stand_at(monkeypatch, expires_at - timedelta(seconds=1))
+        granted = await store.load("sandbox")
+        assert [entry.tool_name for entry in granted] == ["bash"]
+        assert granted[0].expires_at == expires_at.timestamp()
 
     @pytest.mark.asyncio
     async def test_update_expires_at_on_duplicate_save(self):
