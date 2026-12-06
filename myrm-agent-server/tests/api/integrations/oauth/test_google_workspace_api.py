@@ -335,11 +335,22 @@ class TestGoogleWorkspaceOAuthStatus:
         assert "This authorization has expired" in resp.text
         assert "555-0100" not in resp.text
 
-    def test_callback_expired_state_returns_400(self, client: TestClient, google_oauth_configured: None) -> None:
-        _pending_auth["old"] = {"code_verifier": "v", "redirect_uri": "http://localhost/cb", "created_at": str(time.time() - 700)}
-        resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": "old"})
-        assert resp.status_code == 400
-        assert "This authorization has expired" in resp.text
+    @pytest.mark.parametrize(
+        ("age_seconds", "status", "page"),
+        [(590, 200, "Authorization complete"), (610, 400, "This authorization has expired")],
+        ids=["inside-ten-minutes", "past-ten-minutes"],
+    )
+    def test_callback_attempt_lives_ten_minutes(
+        self, client: TestClient, google_oauth_configured: None, age_seconds: int, status: int, page: str
+    ) -> None:
+        state = register_attempt()
+        _pending_auth[state]["created_at"] = str(time.time() - age_seconds)
+
+        with google_token_endpoint(AsyncMock(return_value=google_token_response({"access_token": "t"}))):
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == status
+        assert page in resp.text
 
     @pytest.mark.parametrize(
         ("token_status", "token_body"),

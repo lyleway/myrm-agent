@@ -218,24 +218,20 @@ class TestCallbackEndpoint:
         assert payload not in resp.text
         assert html.escape(payload) not in resp.text
 
-    def test_callback_expired_state(self, client: TestClient) -> None:
-        state = "expired-state"
-        _pending_auth[state] = {
-            "server_name": "my-mcp",
-            "code_verifier": "v",
-            "token_endpoint": "https://auth.example.com/token",
-            "client_id": "cid",
-            "client_secret": "",
-            "redirect_uri": "http://localhost:3000/auth/mcp-callback",
-            "scope": "",
-            "created_at": str(time.time() - 700),  # 11+ minutes ago
-        }
-        resp = client.get(
-            f"{API_PREFIX}/callback",
-            params={"code": "code", "state": state},
-        )
-        assert resp.status_code == 400
-        assert "This authorization has expired" in resp.text
+    @pytest.mark.parametrize(
+        ("age_seconds", "status", "page"),
+        [(590, 200, "Authorization complete"), (610, 400, "This authorization has expired")],
+        ids=["inside-ten-minutes", "past-ten-minutes"],
+    )
+    def test_callback_attempt_lives_ten_minutes(self, client: TestClient, age_seconds: int, status: int, page: str) -> None:
+        state = self._setup_pending()
+        _pending_auth[state]["created_at"] = str(time.time() - age_seconds)
+
+        with _token_endpoint(AsyncMock(return_value=_token_response({"access_token": "t"}))):
+            resp = client.get(f"{API_PREFIX}/callback", params={"code": "c", "state": state})
+
+        assert resp.status_code == status
+        assert page in resp.text
 
     def test_callback_token_exchange_http_failure(self, client: TestClient) -> None:
         state = self._setup_pending()

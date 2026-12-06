@@ -116,6 +116,13 @@ def test_only_a_completed_authorization_closes_the_tab(outcome: OAuthOutcome) ->
     assert ("window.close" in _page(outcome)) is (outcome is OAuthOutcome.SUCCESS)
 
 
+def test_the_success_page_closes_the_tab_three_seconds_after_it_loads() -> None:
+    """Long enough to read that the authorization completed; a tab closed at once would leave the user guessing."""
+    match = re.search(r"window\.close\(\)\},(\d+)\)", _page(OAuthOutcome.SUCCESS))
+    assert match is not None
+    assert int(match.group(1)) == 3_000
+
+
 @pytest.mark.parametrize("outcome", list(OAuthOutcome))
 def test_no_page_is_stored_because_its_address_carries_the_authorization_code(outcome: OAuthOutcome) -> None:
     headers = oauth_result_response(outcome).headers

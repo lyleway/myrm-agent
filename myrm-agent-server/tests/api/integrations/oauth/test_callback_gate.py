@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from types import SimpleNamespace
 
 import pytest
 from fastapi.responses import HTMLResponse
@@ -125,6 +126,23 @@ async def test_a_repeat_stops_waiting_at_the_limit(monkeypatch: pytest.MonkeyPat
     assert not isinstance(await _admit(pending, {}), HTMLResponse)
     repeat = await asyncio.wait_for(_admit(pending, {}), timeout=5)
     assert _is_page(repeat, OAuthOutcome.EXPIRED)
+
+
+async def test_a_repeat_waits_thirty_seconds_for_an_exchange_that_never_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The limit is read off a clock that advances by the sleeps it is asked for, so the real thirty seconds cost nothing."""
+    elapsed = 0.0
+
+    async def advance(seconds: float) -> None:
+        nonlocal elapsed
+        elapsed += seconds
+
+    monkeypatch.setattr(callback_gate, "asyncio", SimpleNamespace(sleep=advance))
+    monkeypatch.setattr(callback_gate, "time", SimpleNamespace(monotonic=lambda: elapsed, time=time.time))
+    pending = {"s": _record()}
+    assert not isinstance(await _admit(pending, {}), HTMLResponse)
+
+    assert _is_page(await _admit(pending, {}), OAuthOutcome.EXPIRED)
+    assert 30.0 <= elapsed < 31.0
 
 
 async def test_only_one_of_many_concurrent_redirects_is_admitted() -> None:
