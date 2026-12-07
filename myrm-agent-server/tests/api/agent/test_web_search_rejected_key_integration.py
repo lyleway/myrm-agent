@@ -8,6 +8,7 @@ key the way Brave refuses one it does not accept, one serves.
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -36,6 +37,8 @@ _SECOND_TURN = f"[turn 2] I fixed my search key. {_ASK}"
 _REFUSED = "authentication failed"
 _BLOCKED = "blocked by circuit breaker"
 _UNAVAILABLE = "Search tools are currently unavailable"
+# The marker the test puts in front of each question it sends, and the rest of that line.
+_QUESTION = re.compile(r"^\[turn \d+\].*$", re.MULTILINE)
 
 
 def _text(content: object) -> str:
@@ -47,14 +50,22 @@ def _texts(request: ChatRequest, role: str) -> list[str]:
     return [_text(message.get("content")) for message in request.messages if message.get("role") == role]
 
 
-def _asked(message: dict[str, object]) -> bool:
-    """Whether ``message`` is a question of the user, not a note the environment put in the user's name."""
-    return message.get("role") == "user" and _text(message.get("content")).startswith("[turn")
+def _question_of(message: dict[str, object]) -> str:
+    """The question of the user that ``message`` carries; empty for any other message, notes in the user's name included.
+
+    The scripted endpoint is a compatible endpoint (its base URL is not the provider's own), and a route to one sends a
+    single system message: the notes the agent keeps in system messages beside the question are merged into the user's
+    message, ahead of the question or behind it. The question therefore starts a line of the message, not the message.
+    """
+    if message.get("role") != "user":
+        return ""
+    found = _QUESTION.search(_text(message.get("content")))
+    return found.group(0) if found else ""
 
 
 def _question_index(request: ChatRequest) -> int:
     """Where the user's latest question stands in the conversation of ``request``; -1 when there is none."""
-    return max((i for i, message in enumerate(request.messages) if _asked(message)), default=-1)
+    return max((i for i, message in enumerate(request.messages) if _question_of(message)), default=-1)
 
 
 def _since_question(request: ChatRequest, role: str) -> list[str]:
@@ -74,7 +85,7 @@ def _held_while_answering(endpoint: ScriptedOpenAIEndpoint, question: str) -> Ch
         for request in endpoint.requests
         if _SEARCH in request.tool_names
         and (asked := _question_index(request)) >= 0
-        and _text(request.messages[asked].get("content")).startswith(question)
+        and _question_of(request.messages[asked]).startswith(question)
     ]
     return max(held, key=lambda request: len(request.messages))
 
