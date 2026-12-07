@@ -5,7 +5,7 @@ aggregated daily activity data (reusing daily_journal fetchers). Results are
 cached in the main SQLite database (one row per date) to minimize LLM costs.
 
 [INPUT]
-- app.api.statistics.daily_journal (POS: data fetchers for sessions, approvals, cron runs, kanban)
+- app.api.statistics.daily_journal (POS: the viewer's day as UTC bounds and its rows per source: sessions, approvals, cron runs, kanban)
 - app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
 - app.core.utils.time_utils::utc_iso (POS: the instant a kept summary was written, named in UTC for the browser)
 - app.core.channel_bridge.config_loader (POS: load user LLM configs)
@@ -15,14 +15,12 @@ cached in the main SQLite database (one row per date) to minimize LLM costs.
 - app.core.utils.errors::{StandardHTTPException, internal_error, timeout_error} (POS: 服务端核心错误处理与异常出口门禁)
 
 [OUTPUT]
-- router: Daily Wrap APIRouter (get_daily_wrap, regenerate_daily_wrap)
+- router: Daily Wrap APIRouter (get_daily_wrap, regenerate_daily_wrap); generated_at names its UTC offset
 
 [POS]
-Daily Wrap API. Provides an AI-generated narrative summary of the day's agent
-activity. The day is the viewer's calendar day in the zone the request names (UTC
-without one), the same day the journal on the same page reads. Low-cost (LITE_MODEL +
-caching), pure additive (no modification to existing code), zero impact on prompt
-cache or agent system.
+Daily Wrap API. Provides an AI-generated narrative summary of the viewer's calendar day (the zone the
+request names, UTC without one, the same day the journal on the same page reads), written by the lite
+model, kept once per date, and apart from the agent's prompt and system.
 """
 
 from __future__ import annotations

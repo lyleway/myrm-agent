@@ -9,13 +9,17 @@ EventLog query runs in parallel via create_task (file-based, no DB session).
 [INPUT]
 - app.database.models (POS: Chat, Message, ApprovalRecord, CronRunModel, KanbanTaskEventModel)
 - myrm_agent_harness.agent.event_log (POS: EventLog file backend)
+- app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
+- app.core.utils.time_utils::utc_iso (POS: a stored time as ISO text that names its UTC offset)
 
 [OUTPUT]
-- router: Daily journal APIRouter (get_daily_journal)
+- router: Daily journal APIRouter (get_daily_journal); every time it returns names its UTC offset
+- _parse_day, _fetch_sessions, _fetch_approvals, _fetch_cron_runs, _fetch_kanban_events: the viewer's day as UTC bounds and its rows per source, read by daily_wrap too
 
 [POS]
 Daily journal API. Provides a consolidated day-level view of all agent
-activity across sessions, approvals, cron runs, kanban events, and tool calls.
+activity across sessions, approvals, cron runs, kanban events, and tool calls,
+for the viewer's calendar day in the zone the request names (UTC without one).
 """
 
 from __future__ import annotations
