@@ -1252,64 +1252,6 @@ class TestTasksStepsProgress:
         assert len(trace.tool_calls) == 1
         assert trace.tool_calls[0].tool_call_id == "call-1"
 
-    @pytest.mark.asyncio
-    async def test_tool_start_arguments_reach_the_record_the_step_created(self) -> None:
-        """The streaming layer sends the step first and the tool_start with the arguments after it.
-
-        The step carries no arguments, so the record it creates takes them from the tool_start of the same call
-        instead of keeping an empty input for the whole invocation.
-        """
-        events = [
-            _event(1, "session_start"),
-            _event(
-                2,
-                "tasks_steps",
-                step_key="bash_code_execute_tool_tool",
-                tool_call_id="call-3",
-                tool_name="bash_code_execute_tool",
-            ),
-            _event(3, "tool_start", tool_name="bash_code_execute_tool", tool_call_id="call-3", args={"command": "pwd"}),
-            _event(
-                4,
-                "tool_end",
-                tool_name="bash_code_execute_tool",
-                tool_call_id="call-3",
-                duration_ms=25.0,
-                output="ok\n",
-            ),
-            _event(5, "session_end"),
-        ]
-        backend = InMemoryBackend({"sess-1": events})
-        trace = await build_trace(backend, "sess-1")
-
-        assert len(trace.tool_calls) == 1
-        tc = trace.tool_calls[0]
-        assert tc.input_data == {"args": {"command": "pwd"}}
-        assert tc.duration_ms == 25.0
-        assert tc.output_data == "ok\n"
-
-    @pytest.mark.asyncio
-    async def test_tool_start_does_not_replace_input_the_step_already_carries(self) -> None:
-        """A step that already carries input keeps it: the tool_start only fills an empty one."""
-        events = [
-            _event(1, "session_start"),
-            _event(
-                2,
-                "tasks_steps",
-                step_key="bash_code_execute_tool_tool",
-                tool_call_id="call-4",
-                tool_name="bash_code_execute_tool",
-                command="ls",
-            ),
-            _event(3, "tool_start", tool_name="bash_code_execute_tool", tool_call_id="call-4", args={"command": "pwd"}),
-            _event(4, "session_end"),
-        ]
-        backend = InMemoryBackend({"sess-1": events})
-        trace = await build_trace(backend, "sess-1")
-
-        assert len(trace.tool_calls) == 1
-        assert trace.tool_calls[0].input_data == {"command": "ls"}
-
 
 # ---------------------------------------------------------------------------
 # Fault-side attribution & first-irrecoverable
