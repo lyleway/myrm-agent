@@ -9,7 +9,8 @@ shell tool through the UI:
 
   T1 - A real chat turn triggers a shell tool call through the composer and completes.
   T2 - The execution-trace API returns tool_calls carrying the lineage identifier
-       (tool_call_id) that the harness persists, plus the security_labels array
+       (tool_call_id) that the harness persists, at least one call carrying the
+       arguments it ran with (input_data), plus the security_labels array
        when the session audit recorded decisions. The chat export stamps every
        message with a UTC offset at the real time of the turn (a host that wrote
        local time as if it were UTC is off by its offset) and files every tool call
@@ -142,6 +143,10 @@ async def _run_session(chat: McpChatSession, ledger: E2EResourceLedger) -> tuple
             lineaged = [tc for tc in tool_calls if isinstance(tc, dict) and tc.get("tool_call_id")]
             if lineaged:
                 ledger.register("chat", chat_id)
+                # The progress step that opens a record carries no arguments; they arrive with the tool_start.
+                assert any(isinstance(tc, dict) and tc.get("input_data") for tc in tool_calls), (
+                    f"No tool call carries its arguments: {json.dumps(tool_calls, ensure_ascii=False)[:600]}"
+                )
                 tool_names = [tc.get("tool_name") for tc in tool_calls if isinstance(tc, dict)]
                 for tc in tool_calls:
                     if isinstance(tc, dict):
