@@ -83,10 +83,14 @@ jobs:
       # statistics requests name the browser's timezone because the server buckets days by it and answers in UTC when
       # a request names none, so a request that drops it still succeeds with every day boundary shifted; and a stored
       # message's time is read as the instant its offset names, so a reader that dropped the offset would move every
-      # message time by the browser's distance from UTC and raise no error. The two
+      # message time by the browser's distance from UTC and raise no error. Two more concern the saved retrieval
+      # setting: rows written by earlier clients carry four fields of the retired reranker setting, which the startup
+      # normalization sheds (in local mode, and in cloud mode where the key arrives after startup) and must not rewrite
+      # a value that has none, or the dead fields stay in the stored value and raise no error; and the routed model id
+      # of an embedding provider names the service a request reaches, so a wrong route fails only at the provider. The two
       # directories are passed whole and the phone remote and voice tests as `<name>*.test.ts` globs, so a test added to
       # a directory or split off from one of those files under the same name prefix runs without touching this list.
-      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset)
+      - name: Vitest (provider remap, run-time translation keys, cron copy claims, failure-toast retry, search verification, Web Push chain, plain-http ids and file hashes, phone pairing links, tunnel token and voice ticket, statistics timezone, message time offset, retired retrieval fields, embedding provider routes)
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -121,6 +125,9 @@ jobs:
             src/components/features/settings/sections/system/__tests__/AccessCard.publicIngress.test.tsx
             src/services/__tests__/statistics.timezone.test.ts
             src/store/chat/__tests__/messageHydration.timeOffset.test.ts
+            src/services/config/__tests__/configNormalizer.test.ts
+            src/services/config/__tests__/ConfigSyncManager.lateNormalization.test.ts
+            src/lib/search/__tests__/retrievalProviders.test.ts
           )
           # Vitest reads each path as a name filter and drops one that matches nothing without a word, so a moved or
           # renamed contract would stop running while the step stays green. A glob that matches nothing stays literal
