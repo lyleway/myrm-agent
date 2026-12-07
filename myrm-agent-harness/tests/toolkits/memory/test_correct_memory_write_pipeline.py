@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,8 @@ async def exact_contents(manager: MemoryManager, query: str) -> list[str]:
 
 
 def indexed_identifiers(tmp_path: Path) -> set[str]:
-    with sqlite3.connect(tmp_path / "memory.db") as connection:
+    # ``with connection`` only ends a transaction; ``closing`` is what releases the file handle.
+    with closing(sqlite3.connect(tmp_path / "memory.db")) as connection:
         return {row[0] for row in connection.execute("SELECT identifier FROM exact_fact_identifiers")}
 
 

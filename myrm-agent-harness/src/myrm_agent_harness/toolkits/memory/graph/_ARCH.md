@@ -39,7 +39,7 @@ Paginated listing of relationships with induced subgraph pushdown.
 
 ## Query plan contract
 
-The graph database never gathers planner statistics. With none (or all-zero or stale ones) SQLite can drive an edge scan with `idx_graph_rel_type`: every edge of the relation type, once per source row. The three traversal statements in `sqlite_traversal.py` (`RELATED_NODES_SQL`, `RELATED_NODES_WITH_DEPTH_SQL`, `causal_chain_query`) therefore pin their plan in the SQL text, and it does not depend on `sqlite_stat1`:
+The graph database never gathers planner statistics. With none, or with all-zero ones, SQLite can drive an edge scan with `idx_graph_rel_type`: every edge of the relation type, once per source row. The three traversal statements in `sqlite_traversal.py` (`RELATED_NODES_SQL`, `RELATED_NODES_WITH_DEPTH_SQL`, `causal_chain_query`) therefore pin their plan in the SQL text, and it does not depend on `sqlite_stat1`:
 
 - `CROSS JOIN` makes SQLite keep the written join order, the anchored side first. The recursive step of the causal chain names the recursive table before the edge table, so each step looks its edges up by `source_id`.
 - A unary plus on the self-join's `r2.rel_type` stops SQLite from using `idx_graph_rel_type` on the inner side, so each hop is an index lookup.

@@ -25,8 +25,8 @@ from myrm_agent_harness.toolkits.memory.graph.exceptions import GraphQueryError
 
 logger = logging.getLogger(__name__)
 
-# The join order below is part of each query. The graph never gathers planner statistics, and with none (or all-zero
-# or stale ones) SQLite drives the scan with `idx_graph_rel_type`, i.e. every edge of the relation type, once per
+# The join order below is part of each query. The graph never gathers planner statistics, and with none, or with
+# all-zero ones, SQLite drives the scan with `idx_graph_rel_type`, i.e. every edge of the relation type, once per
 # source row. `CROSS JOIN` makes SQLite keep the written order (the anchored side first), and the unary plus on
 # `r2.rel_type` stops it from using `idx_graph_rel_type` on the inner side, so each hop is an index lookup.
 RELATED_NODES_SQL = """
