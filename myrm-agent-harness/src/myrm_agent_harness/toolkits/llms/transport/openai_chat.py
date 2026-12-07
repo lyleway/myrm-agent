@@ -52,6 +52,7 @@ from myrm_agent_harness.toolkits.llms.transport.profile import (
     first_env,
 )
 from myrm_agent_harness.toolkits.llms.transport.retry import DEFAULT_RETRIES
+from myrm_agent_harness.toolkits.llms.transport.system_messages import single_system_message
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +204,8 @@ def prepare(route: Route, messages: Sequence[Mapping[str, object]], params: Mapp
         params_body = _strip_mapping(params_body)
     if not _speaks_developer_role(route):
         messages = _demote_developer(messages)
+    if route.applies(profile.fold_system):
+        messages = single_system_message(messages)
     body: dict[str, object] = {"model": route.model, "messages": _flatten_text(messages, profile.flatten_text)}
     body.update(params_body)
     if not opts.stream:

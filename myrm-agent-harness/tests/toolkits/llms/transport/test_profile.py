@@ -51,6 +51,16 @@ class TestProviderTable:
     def test_a_provider_without_a_wire_is_not_in_the_table(self) -> None:
         assert "replicate" not in PROFILES
 
+    def test_the_providers_that_fold_later_system_messages_are_the_declared_ones(self) -> None:
+        folding = {pid: p.fold_system for pid, p in PROFILES.items() if p.fold_system != "never"}
+        assert folding == {
+            "openai": "custom_base",
+            "ollama": "always",
+            "lm_studio": "always",
+            "openrouter": "always",
+            "cerebras": "always",
+        }
+
 
 class TestResolveRoute:
     def test_provider_prefix_selects_the_profile_and_strips_the_segment(self) -> None:
@@ -91,6 +101,7 @@ class TestResolveRoute:
         route = resolve_route("mystery/model-1", api_base="https://gw.example/v1/chat/completions", api_key="k")
         assert route.profile.wire == "openai_chat"
         assert (route.model, route.base_url) == ("mystery/model-1", "https://gw.example/v1")
+        assert route.profile.fold_system == "always"
 
     def test_a_provider_without_a_wire_fails_with_a_clear_error_even_with_an_endpoint(self) -> None:
         with pytest.raises(UnsupportedProviderError, match="not supported"):

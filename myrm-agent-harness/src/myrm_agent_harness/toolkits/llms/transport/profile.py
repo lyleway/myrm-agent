@@ -73,6 +73,9 @@ class ProviderProfile:
     # Whether the chat endpoint accepts ``cache_control`` marks on messages and tools; where the rule is off they are
     # stripped.
     cache_control: EndpointRule = "never"
+    # Whether the call folds every system message after the first into the adjacent user message, because the serving
+    # engine's chat template may reject or drop a system message that is not first.
+    fold_system: EndpointRule = "never"
     # Whether the provider serves the OpenAI Responses endpoint next to chat completions.
     responses: bool = False
 
@@ -89,6 +92,7 @@ def _profile(
     extra_body: Mapping[str, object] = _EMPTY,
     reasoning_model: re.Pattern[str] | None = None,
     cache_control: EndpointRule = "never",
+    fold_system: EndpointRule = "never",
     responses: bool = False,
 ) -> ProviderProfile:
     return ProviderProfile(
@@ -103,6 +107,7 @@ def _profile(
         extra_body=extra_body,
         reasoning_model=reasoning_model,
         cache_control=cache_control,
+        fold_system=fold_system,
         responses=responses,
     )
 
@@ -117,6 +122,7 @@ PROFILES: Final[dict[str, ProviderProfile]] = {
             base_env=("OPENAI_BASE_URL", "OPENAI_API_BASE"),
             reasoning_model=_OPENAI_REASONING_MODEL,
             cache_control="custom_base",
+            fold_system="custom_base",
             responses=True,
         ),
         _profile(
@@ -146,7 +152,14 @@ PROFILES: Final[dict[str, ProviderProfile]] = {
             base_env=("GEMINI_API_BASE",),
             wire="gemini",
         ),
-        _profile("ollama", "http://localhost:11434", "OLLAMA_API_KEY", base_env=("OLLAMA_API_BASE",), wire="ollama"),
+        _profile(
+            "ollama",
+            "http://localhost:11434",
+            "OLLAMA_API_KEY",
+            base_env=("OLLAMA_API_BASE",),
+            wire="ollama",
+            fold_system="always",
+        ),
         # No fixed endpoint: Bedrock is reached per region, which the wire reads from the model ARN or the AWS variables.
         _profile("bedrock", None, "AWS_BEARER_TOKEN_BEDROCK", wire="bedrock"),
         _profile(
@@ -164,6 +177,7 @@ PROFILES: Final[dict[str, ProviderProfile]] = {
             base_env=("OPENROUTER_API_BASE",),
             extra_body=MappingProxyType({"usage": {"include": True}}),
             cache_control="always",
+            fold_system="always",
             responses=True,
         ),
         _profile(
@@ -177,7 +191,13 @@ PROFILES: Final[dict[str, ProviderProfile]] = {
             base_env=("MOONSHOT_API_BASE",),
             flatten_text="text_only",
         ),
-        _profile("lm_studio", "http://localhost:1234/v1", "LM_STUDIO_API_KEY", base_env=("LM_STUDIO_API_BASE",)),
+        _profile(
+            "lm_studio",
+            "http://localhost:1234/v1",
+            "LM_STUDIO_API_KEY",
+            base_env=("LM_STUDIO_API_BASE",),
+            fold_system="always",
+        ),
         _profile("mistral", "https://api.mistral.ai/v1", "MISTRAL_API_KEY", api_path="/v1", flatten_text="text_only"),
         _profile(
             "together_ai",
@@ -233,7 +253,13 @@ PROFILES: Final[dict[str, ProviderProfile]] = {
             "CO_API_KEY",
             base_env=("COHERE_API_BASE",),
         ),
-        _profile("cerebras", "https://api.cerebras.ai/v1", "CEREBRAS_API_KEY", base_env=("CEREBRAS_API_BASE",)),
+        _profile(
+            "cerebras",
+            "https://api.cerebras.ai/v1",
+            "CEREBRAS_API_KEY",
+            base_env=("CEREBRAS_API_BASE",),
+            fold_system="always",
+        ),
         _profile("xiaomi_mimo", "https://api.xiaomimimo.com/v1", "XIAOMI_MIMO_API_KEY"),
     )
 }
@@ -351,7 +377,9 @@ def resolve_route(
                 f"Cannot resolve a provider for model '{model}': use a 'provider/model' id from "
                 f"{sorted(PROFILES)} or set an api_base for an OpenAI-compatible endpoint"
             )
-        profile = ProviderProfile(id=segment or "openai_compatible", cache_control="always", responses=True)
+        profile = ProviderProfile(
+            id=segment or "openai_compatible", cache_control="always", fold_system="always", responses=True
+        )
         bare = model if segment is None else bare
 
     endpoint = endpoint_of(profile, api_base or first_env(profile.api_base_env))
