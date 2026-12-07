@@ -4,7 +4,6 @@ import {
   archiveTimelineSkill,
   deleteTimelineMemory,
   getAgentUsage,
-  getDailyWrap,
   getLearningLoopStatus,
   getLearningTimeline,
   getModelSessions,
@@ -15,7 +14,6 @@ import {
   getToolStability,
   getTopSessions,
   getUsageStatistics,
-  regenerateDailyWrap,
   searchSessionTraces,
   updateTimelineMemory,
 } from '@/services/statistics';
@@ -70,7 +68,6 @@ const GET_REQUESTS: ReadonlyArray<readonly [string, () => Promise<unknown>, stri
   ['model sessions, default window', () => getModelSessions('m'), '/statistics/usage/model-sessions?model=m&days=30'],
   ['agent usage, default window', () => getAgentUsage(), '/statistics/usage/by-agent?days=7'],
   ['agent usage, given window', () => getAgentUsage(30), '/statistics/usage/by-agent?days=30'],
-  ['daily wrap', () => getDailyWrap('2026-12-06'), '/statistics/daily-wrap?date=2026-12-06'],
   ['learning loop status, default window', () => getLearningLoopStatus(), '/statistics/learning-loop/status?days=30'],
   ['learning loop status, given window', () => getLearningLoopStatus(7), '/statistics/learning-loop/status?days=7'],
   ['learning timeline, no filters', () => getLearningTimeline(), '/statistics/learning-timeline'],
@@ -107,15 +104,6 @@ describe('statistics writes name the method, the escaped target and the body', (
   beforeEach(() => {
     apiRequestMock.mockReset();
     apiRequestMock.mockResolvedValue({});
-  });
-
-  it('regenerates a daily wrap with POST', async () => {
-    await regenerateDailyWrap('2026-12-06');
-
-    expect(lastRequest()).toEqual({
-      path: '/statistics/daily-wrap/regenerate?date=2026-12-06',
-      options: { method: 'POST' },
-    });
   });
 
   it('updates a timeline memory with PUT and a JSON body', async () => {

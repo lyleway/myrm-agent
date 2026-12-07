@@ -6,6 +6,7 @@ cached in the main SQLite database (one row per date) to minimize LLM costs.
 
 [INPUT]
 - app.api.statistics.daily_journal (POS: data fetchers for sessions, approvals, cron runs, kanban)
+- app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
 - app.core.channel_bridge.config_loader (POS: load user LLM configs)
 - app.core.channel_bridge.config_parsers (POS: extract lite model config)
 - myrm_agent_harness.toolkits.llms (POS: create_chat_model for LLM calls)
@@ -17,8 +18,10 @@ cached in the main SQLite database (one row per date) to minimize LLM costs.
 
 [POS]
 Daily Wrap API. Provides an AI-generated narrative summary of the day's agent
-activity. Low-cost (LITE_MODEL + caching), pure additive (no modification to
-existing code), zero impact on prompt cache or agent system.
+activity. The day is the viewer's calendar day in the zone the request names (UTC
+without one), the same day the journal on the same page reads. Low-cost (LITE_MODEL +
+caching), pure additive (no modification to existing code), zero impact on prompt
+cache or agent system.
 """
 
 from __future__ import annotations
@@ -26,9 +29,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
 from langchain_core.messages import HumanMessage, SystemMessage
 from sqlalchemy import select
@@ -41,6 +44,7 @@ from app.api.statistics.daily_journal import (
     _fetch_sessions,
     _parse_day,
 )
+from app.api.statistics.timezone_helper import resolve_user_timezone
 from app.core.utils.chat_utils import extract_answer_text
 from app.core.utils.errors import StandardHTTPException, internal_error, timeout_error
 from app.core.utils.response_utils import success_response
@@ -183,9 +187,10 @@ async def _generate_wrap_via_llm(
 async def _fetch_and_generate(
     db: AsyncSession,
     date: str,
+    tz_info: tzinfo,
 ) -> dict[str, object]:
-    """Fetch activity data and generate wrap via LLM. Shared by GET/POST endpoints."""
-    day_start, day_end = _parse_day(date)
+    """Fetch the activity of ``date`` in ``tz_info`` and generate wrap via LLM. Shared by GET/POST endpoints."""
+    day_start, day_end = _parse_day(date, tz_info)
 
     sessions = await _fetch_sessions(db, day_start, day_end, agent_id=None)
     approvals = await _fetch_approvals(db, day_start, day_end)
@@ -236,9 +241,11 @@ async def _fetch_and_generate(
 @router.get("/daily-wrap")
 async def get_daily_wrap(
     date: str = Query(..., description="Date in YYYY-MM-DD format"),
+    timezone: str | None = Query(None, description="User local timezone, e.g. 'Asia/Shanghai'"),
+    x_timezone: str | None = Header(None, alias="X-Timezone"),
     db: AsyncSession = Depends(get_db),
 ) -> JSONResponse:
-    """Get cached or freshly generated daily wrap summary.
+    """Get cached or freshly generated daily wrap summary for a day in the viewer's time zone.
 
     Returns cached result if available; otherwise generates via LITE_MODEL.
     If LITE_MODEL is not configured, returns null data with a reason field.
@@ -258,7 +265,8 @@ async def get_daily_wrap(
                 }
             )
 
-        data = await _fetch_and_generate(db, date)
+        tz_info, _ = resolve_user_timezone(timezone, x_timezone)
+        data = await _fetch_and_generate(db, date, tz_info)
         data["cached"] = False
         return success_response(data=data)
     except StandardHTTPException:
@@ -270,11 +278,14 @@ async def get_daily_wrap(
 @router.post("/daily-wrap/regenerate")
 async def regenerate_daily_wrap(
     date: str = Query(..., description="Date in YYYY-MM-DD format"),
+    timezone: str | None = Query(None, description="User local timezone, e.g. 'Asia/Shanghai'"),
+    x_timezone: str | None = Header(None, alias="X-Timezone"),
     db: AsyncSession = Depends(get_db),
 ) -> JSONResponse:
-    """Force regenerate daily wrap for a given date (invalidates cache)."""
+    """Force regenerate daily wrap for a given date in the viewer's time zone (invalidates cache)."""
     try:
-        data = await _fetch_and_generate(db, date)
+        tz_info, _ = resolve_user_timezone(timezone, x_timezone)
+        data = await _fetch_and_generate(db, date, tz_info)
         return success_response(data=data)
     except StandardHTTPException:
         raise

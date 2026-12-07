@@ -3,9 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getDailyJournal,
   getDailyUsage,
+  getDailyWrap,
   getGlobalActivityPatterns,
   getGrowthDashboard,
   getUserTimezone,
+  regenerateDailyWrap,
 } from '@/services/statistics';
 
 const apiRequestMock = vi.fn();
@@ -108,5 +110,26 @@ describe('statistics requests name the timezone the server buckets by', () => {
     await getDailyJournal('2026-12-06');
 
     expect(lastRequestedPath()).toBe('/statistics/daily-journal?date=2026-12-06&timezone=UTC');
+  });
+
+  it('applies the same browser fallback to the daily wrap request and to its regeneration', async () => {
+    stubBrowserTimezone('Asia/Tokyo');
+
+    await getDailyWrap('2026-12-06');
+    expect(lastRequestedPath()).toBe('/statistics/daily-wrap?date=2026-12-06&timezone=Asia%2FTokyo');
+
+    await regenerateDailyWrap('2026-12-06');
+    expect(lastRequestedPath()).toBe('/statistics/daily-wrap/regenerate?date=2026-12-06&timezone=Asia%2FTokyo');
+    expect(apiRequestMock.mock.lastCall?.[1]).toEqual({ method: 'POST' });
+  });
+
+  it('falls back to UTC on the daily wrap requests when the browser cannot name a timezone', async () => {
+    stubBrowserTimezone(undefined);
+
+    await getDailyWrap('2026-12-06');
+    expect(lastRequestedPath()).toBe('/statistics/daily-wrap?date=2026-12-06&timezone=UTC');
+
+    await regenerateDailyWrap('2026-12-06');
+    expect(lastRequestedPath()).toBe('/statistics/daily-wrap/regenerate?date=2026-12-06&timezone=UTC');
   });
 });

@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -34,6 +34,7 @@ from app.api.statistics.timezone_helper import resolve_user_timezone
 from app.config.settings import settings
 from app.core.utils.errors import StandardHTTPException, internal_error, validation_error
 from app.core.utils.response_utils import success_response
+from app.core.utils.time_utils import as_utc
 from app.database.connection import get_db
 from app.database.models import Chat, Message
 from app.database.models.approval import ApprovalRecord
@@ -44,7 +45,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def _parse_day(value: str, tz_info: timezone | None = None) -> tuple[datetime, datetime]:
+def _parse_day(value: str, tz_info: tzinfo | None = None) -> tuple[datetime, datetime]:
     """Parse YYYY-MM-DD in user timezone into (day_start_utc, day_end_utc)."""
     try:
         target_tz = tz_info or timezone.utc
@@ -55,6 +56,12 @@ def _parse_day(value: str, tz_info: timezone | None = None) -> tuple[datetime, d
     except ValueError as exc:
         raise validation_error("Invalid date format. Use YYYY-MM-DD.") from exc
     return day_start_utc, day_end_utc
+
+
+def _utc_iso(moment: datetime | None) -> str | None:
+    """``moment`` as ISO text that names its UTC offset: SQLite hands the stored UTC back without one, and the browser reads
+    an offset-less text as the viewer's own clock."""
+    return as_utc(moment).isoformat() if moment else None
 
 
 # ── Data fetchers ────────────────────────────────────────────────────
@@ -106,7 +113,7 @@ async def _fetch_sessions(
             "action_mode": r[2],
             "source": r[3],
             "agent_id": r[4],
-            "started_at": r[5].isoformat() if r[5] else None,
+            "started_at": _utc_iso(r[5]),
             "message_count": msg_counts.get(r[0], 0),
             "total_tokens": r[6] or 0,
             "total_usd": round(r[7] or 0.0, 6),
@@ -138,8 +145,8 @@ async def _fetch_approvals(db: AsyncSession, start: datetime, end: datetime) -> 
             "status": r[2],
             "severity": r[3],
             "reason": (r[4] or "")[:200],
-            "created_at": r[5].isoformat() if r[5] else None,
-            "resolved_at": r[6].isoformat() if r[6] else None,
+            "created_at": _utc_iso(r[5]),
+            "resolved_at": _utc_iso(r[6]),
         }
         for r in result.all()
     ]
@@ -166,7 +173,7 @@ async def _fetch_cron_runs(db: AsyncSession, start: datetime, end: datetime) -> 
             "job_id": r[1],
             "status": r[2],
             "duration_ms": r[3],
-            "started_at": r[4].isoformat() if r[4] else None,
+            "started_at": _utc_iso(r[4]),
             "tokens": r[5] or 0,
             "trigger_source": r[6],
         }
@@ -196,7 +203,7 @@ async def _fetch_kanban_events(db: AsyncSession, start: datetime, end: datetime)
             "id": r[0],
             "task_id": r[1],
             "kind": r[2],
-            "created_at": r[3].isoformat() if r[3] else None,
+            "created_at": _utc_iso(r[3]),
         }
         for r in result.all()
     ]

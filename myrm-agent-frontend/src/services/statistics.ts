@@ -827,13 +827,13 @@ export interface DailyWrapData {
 }
 
 export async function getDailyWrap(date: string): Promise<DailyWrapData> {
-  return apiRequest<DailyWrapData>(`/statistics/daily-wrap?date=${encodeURIComponent(date)}`);
+  const params = new URLSearchParams({ date, timezone: getUserTimezone() });
+  return apiRequest<DailyWrapData>(`/statistics/daily-wrap?${params.toString()}`);
 }
 
 export async function regenerateDailyWrap(date: string): Promise<DailyWrapData> {
-  return apiRequest<DailyWrapData>(`/statistics/daily-wrap/regenerate?date=${encodeURIComponent(date)}`, {
-    method: 'POST',
-  });
+  const params = new URLSearchParams({ date, timezone: getUserTimezone() });
+  return apiRequest<DailyWrapData>(`/statistics/daily-wrap/regenerate?${params.toString()}`, { method: 'POST' });
 }
 
 // ── Learning Timeline (Unified Memory + Skill Stream) ───────────────
