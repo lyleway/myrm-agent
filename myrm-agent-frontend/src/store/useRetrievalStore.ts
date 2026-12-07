@@ -148,13 +148,6 @@ export const useRetrievalStore = create<RetrievalStore>()((set, get) => ({
     }
   },
 
-  resetEmbeddingToApplied: () => {
-    set({
-      embeddingApplyStatus: 'idle',
-      embeddingApplyMessage: undefined,
-    });
-  },
-
   // ============ Orphan 重建 ============
 
   checkOrphanCollections: async () => {

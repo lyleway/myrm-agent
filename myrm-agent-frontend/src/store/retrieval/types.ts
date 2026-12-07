@@ -35,7 +35,6 @@ interface RetrievalActions {
   // Embedding 配置
   setEmbeddingConfig: (config: ProviderModelConfig) => void;
   applyEmbedding: () => Promise<{ success: boolean; message: string }>;
-  resetEmbeddingToApplied: () => void;
 
   // Orphan 重建
   checkOrphanCollections: () => Promise<void>;
