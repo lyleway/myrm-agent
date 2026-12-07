@@ -27,6 +27,7 @@ import asyncio
 import logging
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -49,7 +50,8 @@ def _user_config_table_exists() -> bool:
     if not db_path.is_file():
         return False
     try:
-        with sqlite3.connect(str(db_path)) as conn:
+        # ``with connection`` only ends a transaction; ``closing`` is what releases the file handle.
+        with closing(sqlite3.connect(str(db_path))) as conn:
             row = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_config' LIMIT 1").fetchone()
             return row is not None
     except sqlite3.Error:

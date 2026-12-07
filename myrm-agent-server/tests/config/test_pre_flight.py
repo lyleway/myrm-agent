@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from myrm_agent_harness.agent.config import ConfigIncompleteError
@@ -93,3 +93,32 @@ def test_webui_preflight_returns_warning_on_config_incomplete(monkeypatch: pytes
     assert warning is not None
     assert "No providers configured" in warning
     assert "Settings > Model Service" in warning
+
+
+def _default_model_warning(monkeypatch: pytest.MonkeyPatch, loader: AsyncMock) -> str | None:
+    """The preflight outcome for a local install whose database exists and whose default-model loader is ``loader``."""
+    _reset_deploy_caches()
+    monkeypatch.setenv("DEPLOY_MODE", "local")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+
+    with (
+        patch("app.services.agent.platform_config._user_config_table_exists", return_value=True),
+        patch("app.services.agent.platform_config.load_platform_model_config", new=loader),
+    ):
+        from app.services.agent.platform_config import webui_model_preflight_warning
+
+        return webui_model_preflight_warning()
+
+
+def test_webui_preflight_does_not_surface_an_unexpected_loader_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    warning = _default_model_warning(monkeypatch, AsyncMock(side_effect=RuntimeError("database is locked")))
+
+    assert warning is not None
+    assert "Could not verify WebUI model configuration" in warning
+    assert "database is locked" not in warning
+
+
+def test_webui_preflight_is_silent_for_a_complete_default_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    complete = ModelConfig(model="openai/gpt-4o", api_key="sk-test")
+
+    assert _default_model_warning(monkeypatch, AsyncMock(return_value=complete)) is None
