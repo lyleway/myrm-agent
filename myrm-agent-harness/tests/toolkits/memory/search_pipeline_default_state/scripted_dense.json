@@ -1,0 +1,21 @@
+{
+ "数据库的迁移记录": {
+  "degraded": false,
+  "hits": [
+   {"content": "部署方案的容量评估", "ranking_score": 1.0, "raw_score": 0.9, "score": 1.0, "type": "semantic"},
+   {"content": "数据库分片迁移记录", "ranking_score": 0.926298, "raw_score": 0.8, "score": 0.926298, "type": "semantic"},
+   {"content": "上周的服务告警复盘", "ranking_score": 0.84929, "raw_score": 0.7, "score": 0.84929, "type": "semantic"},
+   {"content": "网关限流参数的调整", "ranking_score": 0.768317, "raw_score": 0.6, "score": 0.768317, "type": "semantic"}
+  ],
+  "steps": [
+   ["sanitize", "success", 1, 1],
+   ["route", "success", 1, 1],
+   ["embed", "success", 1, 1],
+   ["collect", "success", 1, 4],
+   ["rank", "success", 4, 4],
+   ["graph", "skipped", 4, 4],
+   ["budget", "success", 4, 4]
+  ],
+  "warning_codes": []
+ }
+}

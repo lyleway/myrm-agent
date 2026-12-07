@@ -1,0 +1,16 @@
+{
+ "数据库的迁移记录": {
+  "degraded": true,
+  "hits": [],
+  "steps": [
+   ["sanitize", "success", 1, 1],
+   ["route", "success", 1, 1],
+   ["embed", "success", 1, 1],
+   ["collect", "warning", 1, 0],
+   ["rank", "success", 0, 0],
+   ["graph", "skipped", 0, 0],
+   ["budget", "success", 0, 0]
+  ],
+  "warning_codes": ["GATHER_SEMANTIC_FAILED"]
+ }
+}

@@ -3,10 +3,11 @@
 One ``MemoryManager.search`` runs sanitize, route, embed, collect, rank, graph and budget over real SQLite, FTS5,
 BM25 and embedded Qdrant backends (a scripted vector store for the failure cases). With no model-backed ranking stage
 configured, fixed corpora and queries must keep returning the same entries, order, scores, ``degraded`` flag,
-``warning_codes`` and trace stages. ``search_pipeline_default_state.json`` holds that output: a change that moves any
-of it fails here instead of shifting recall silently. The retriever's clock is pinned and every memory carries a fixed
-age, because the temporal proximity boost moves a score by about a millionth per second of wall time. Re-pin the file
-with ``MYRM_UPDATE_SEARCH_GOLDEN=1`` only for an intended ranking or trace change, and review the diff line by line.
+``warning_codes`` and trace stages. The files in ``search_pipeline_default_state/`` (one per scenario) hold that
+output: a change that moves any of it fails here instead of shifting recall silently. The retriever's clock is pinned
+and every memory carries a fixed age, because the temporal proximity boost moves a score by about a millionth per
+second of wall time. Re-pin a scenario's file with ``MYRM_UPDATE_SEARCH_GOLDEN=1`` only for an intended ranking or
+trace change, and review the diff line by line.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from myrm_agent_harness.toolkits.memory.setup import create_local_memory_manager
 from myrm_agent_harness.toolkits.memory.types import MemorySearchResult, MemoryType, SemanticMemory
 from myrm_agent_harness.toolkits.vector.qdrant.store import QdrantVectorStore
 
-GOLDEN_FILE = Path(__file__).with_name("search_pipeline_default_state.json")
+GOLDEN_DIR = Path(__file__).with_name("search_pipeline_default_state")
 UPDATE_ENV = "MYRM_UPDATE_SEARCH_GOLDEN"
 SCORE_TOLERANCE = 1e-5
 NOW = datetime(2026, 1, 1, 12, tzinfo=UTC)
@@ -275,14 +276,15 @@ def _same(observed: object, pinned: object) -> bool:
 
 
 def _check(scenario: str, observed: dict[str, Observation]) -> None:
-    """Compares one scenario with the pinned file; with ``MYRM_UPDATE_SEARCH_GOLDEN=1`` it pins the output instead."""
-    pinned: dict[str, dict[str, Observation]] = json.loads(GOLDEN_FILE.read_text(encoding="utf-8"))
+    """Compares one scenario with its pinned file; with ``MYRM_UPDATE_SEARCH_GOLDEN=1`` it pins the output instead."""
+    golden_file = GOLDEN_DIR / f"{scenario}.json"
     if os.environ.get(UPDATE_ENV) == "1":
-        pinned[scenario] = observed
-        GOLDEN_FILE.write_text(_render(pinned) + "\n", encoding="utf-8")
-    elif not _same(observed, pinned[scenario]):
+        golden_file.write_text(_render(observed) + "\n", encoding="utf-8")
+        return
+    pinned: dict[str, Observation] = json.loads(golden_file.read_text(encoding="utf-8"))
+    if not _same(observed, pinned):
         changes = difflib.unified_diff(
-            _render(pinned[scenario]).splitlines(),
+            _render(pinned).splitlines(),
             _render(observed).splitlines(),
             "pinned",
             "observed",
