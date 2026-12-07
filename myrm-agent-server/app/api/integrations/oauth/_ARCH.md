@@ -32,4 +32,5 @@ OAuth 连接的 HTTP 层：个人凭证的加密存取、MCP 与 Google Workspac
 
 - 凭证持久化：`app.services.integrations.oauth_store`（加密的 `oauthCredentials`）、`app.services.agent.oauth_refresher` 与 `oauth_token_policy`（续期与失败记忆）。
 - 授权码流程的回调入口只经 `callback_gate` 判断，回调页只经 `result_page` 输出；`google_workspace_flow` 只被 `google_workspace` 使用。
+- 待授权表与已完成表放在进程内存里（`mcp.py` 的 `_pending_auth`、`_successful_auth`，`google_workspace_flow.py` 的 `pending_auth`、`successful_auth`），`/start`、回跳与 `/status/{state}` 要由同一个进程处理：默认的 uvicorn 单进程满足；可选的 `SERVER_MODE=granian` 多进程模式下，回跳落到别的进程时回「已失效」页，`/status/{state}` 回 `expired_or_invalid`。
 - 测试镜像在 `tests/api/integrations/oauth/`；回调页的对比度由 `tests/architecture/test_html_pages_contrast_gate.py` 登记。
