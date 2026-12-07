@@ -14,6 +14,7 @@ only skip the step (a warning), never an ERROR-level failed warmup task.
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -45,7 +46,7 @@ async def test_recovery_runs_in_keyword_mode_without_an_embedding() -> None:
     ):
         await _recover_incomplete_memory_import_rollbacks()
 
-    assert create.await_args.args[1] is None
+    assert create.await_args_list[-1].args[1] is None
     service.recover_incomplete_rollbacks.assert_awaited_once()
 
 
@@ -63,3 +64,20 @@ async def test_unreadable_settings_skip_the_step_instead_of_failing_warmup() -> 
         await _recover_incomplete_memory_import_rollbacks()
 
     create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_the_number_of_resumed_rollbacks_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    service = MagicMock()
+    service.recover_incomplete_rollbacks = AsyncMock(return_value=2)
+
+    with (
+        patch("app.services.agent.platform_config.load_platform_embedding_config", new=AsyncMock(return_value=None)),
+        patch("app.core.memory.adapters.setup.create_memory_manager", new=AsyncMock(return_value=MagicMock())),
+        patch("app.platform_utils.get_session_factory", return_value=_session_factory()),
+        patch("app.services.memory.imports.import_sessions.MemoryImportSessionService", return_value=service),
+        caplog.at_level(logging.INFO, logger="app.server.warmup"),
+    ):
+        await _recover_incomplete_memory_import_rollbacks()
+
+    assert "[Startup] Recovered 2 incomplete memory import rollbacks" in [record.getMessage() for record in caplog.records]

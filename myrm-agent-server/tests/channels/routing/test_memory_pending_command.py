@@ -34,16 +34,23 @@ def _record(
     )
 
 
-async def _run_memory_command(records: list[PendingRecord], raw_args: str, *, locale: str = "en") -> tuple[str, MagicMock]:
+async def _run_memory_command(
+    records: list[PendingRecord] | Exception,
+    raw_args: str,
+    *,
+    locale: str = "en",
+    create_manager: AsyncMock | None = None,
+) -> tuple[str, MagicMock]:
+    """Run ``/memory`` over a queue holding ``records`` (or one that raises) and return the reply text."""
     manager = MagicMock()
-    manager.list_pending = AsyncMock(return_value=records)
+    manager.list_pending = AsyncMock(side_effect=records) if isinstance(records, Exception) else AsyncMock(return_value=records)
     host = MagicMock()
     host._bus.publish_outbound = AsyncMock()
     msg = InboundMessage(channel="test", sender_id="u1", chat_id="chat_1", content="/memory", metadata={"locale": locale})
 
     with (
         patch("app.services.agent.platform_config.load_platform_embedding_config", AsyncMock(return_value=None)),
-        patch("app.core.memory.adapters.setup.create_memory_manager", AsyncMock(return_value=manager)),
+        patch("app.core.memory.adapters.setup.create_memory_manager", create_manager or AsyncMock(return_value=manager)),
     ):
         await RouterCommandsMemoryMixin._handle_memory_command(host, msg, raw_args)
 
@@ -156,3 +163,43 @@ async def test_approve_all_reports_proposals_that_could_not_be_approved() -> Non
         content, _ = await _run_memory_command(records, "approve all")
 
     assert "Approved 2" in content and "1 could not be approved" in content
+
+
+@pytest.mark.asyncio
+async def test_an_unavailable_memory_system_is_reported_in_the_reply() -> None:
+    content, _ = await _run_memory_command([], "", create_manager=AsyncMock(side_effect=RuntimeError("store offline")))
+
+    assert "Memory system is unavailable" in content
+    assert "store offline" not in content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw_args", ["", "pending", "approve all"])
+async def test_a_queue_without_proposals_says_there_is_nothing_to_review(raw_args: str) -> None:
+    content, _ = await _run_memory_command([], raw_args)
+
+    assert "No pending memories to review" in content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("raw_args", ["approve zzzz", "reject zzzz"])
+async def test_an_unknown_proposal_id_changes_nothing(raw_args: str) -> None:
+    records = [_record("aaaaaaaa-1", "one")]
+
+    with (
+        patch("app.services.memory.operations.pending_review.approve_pending", AsyncMock()) as approve,
+        patch("app.services.memory.operations.pending_review.reject_pending", AsyncMock()) as reject,
+    ):
+        content, _ = await _run_memory_command(records, raw_args)
+
+    assert "No pending memory matching `zzzz`" in content
+    approve.assert_not_awaited()
+    reject.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_a_failing_review_is_reported_without_leaking_the_error() -> None:
+    content, _ = await _run_memory_command(RuntimeError("queue corrupted"), "")
+
+    assert "Memory command failed" in content
+    assert "queue corrupted" not in content
