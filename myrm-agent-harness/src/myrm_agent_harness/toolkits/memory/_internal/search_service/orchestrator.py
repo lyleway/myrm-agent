@@ -179,17 +179,22 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
             degraded = False
             warning_codes: list[str] = []
             deadline = perf_counter() + runtime_config.retrieval.timeout_seconds
-            embedding_required = self._embedding is not None and any(
-                memory_type in (MemoryType.SEMANTIC, MemoryType.EPISODIC, MemoryType.CONVERSATION)
-                for memory_type in search_types
+            # Only the vector-backed types are searched densely, so only they need a query embedding.
+            query_embedder = (
+                self._embedding
+                if any(
+                    memory_type in (MemoryType.SEMANTIC, MemoryType.EPISODIC, MemoryType.CONVERSATION)
+                    for memory_type in search_types
+                )
+                else None
             )
             embed_start = perf_counter()
             query_vector = None
-            if embedding_required:
+            if query_embedder is not None:
                 embed_budget = embedding_budget(deadline, runtime_config.retrieval.timeout_seconds)
                 try:
                     query_vector = await asyncio.wait_for(
-                        self._embed_query_if_needed(sanitized_query, search_types),
+                        embed_single(sanitized_query, query_embedder, self._cache),
                         timeout=embed_budget,
                     )
                 except TimeoutError:
@@ -208,7 +213,7 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
                     get_search_metrics().record_degradation("error")
                     logger.warning("Memory query embedding failed: %s; continuing with local-only recall", exc)
             embed_metadata: dict[str, JsonValue] = {}
-            if query_vector is None and embedding_required:
+            if query_vector is None and query_embedder is not None:
                 embed_metadata["degraded"] = True
                 embed_metadata["kind"] = "timeout" if GATHER_QUERY_EMBEDDING_TIMEOUT in warning_codes else "error"
                 embed_metadata["warning_codes"] = [c for c in warning_codes if c.startswith("GATHER_QUERY_EMBEDDING")]
@@ -218,7 +223,7 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
                     status="success"
                     if query_vector is not None
                     else "skipped"
-                    if not embedding_required
+                    if query_embedder is None
                     else "warning",
                     title="query_embedding",
                     summary="Dense query vector prepared when vector-backed memory types are searched.",
@@ -377,12 +382,3 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
             ],
         )
         return final
-
-    async def _embed_query_if_needed(self, query: str, memory_types: list[MemoryType]) -> list[float] | None:
-        needs_vector = any(
-            memory_type in (MemoryType.SEMANTIC, MemoryType.EPISODIC, MemoryType.CONVERSATION)
-            for memory_type in memory_types
-        )
-        if not needs_vector or self._embedding is None:
-            return None
-        return await embed_single(query, self._embedding, self._cache)
