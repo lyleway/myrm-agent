@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
+from chrome_mcp import client as page_client
 
 from tests.support.chrome_mcp_e2e import navigate_mcp_page, open_page, reload, wait_for_state, warm_ui
 from tests.support.chrome_mcp_e2e.open_page_mux import _open_page_cdp_probe_budget_sec
@@ -222,3 +223,21 @@ class TestRunInIsolatedThreadLoop:
         asyncio.run(_caller())
 
         assert started == ["inner loop"]
+
+
+class TestPageClientMonorepoRoot:
+    """The page client finds the wave script under the monorepo; a worktree of the agent repo has none above it."""
+
+    _WAVE = "myrm-agent/scripts/dev/wave.sh"
+
+    def test_the_root_the_runtime_exports_wins(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+        monkeypatch.setenv("MYRM_MONOREPO_ROOT", str(tmp_path))
+
+        assert page_client.ChromeMcpClient()._wave == tmp_path / self._WAVE
+
+    def test_without_an_exported_root_it_is_derived_from_the_client_location(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.delenv("MYRM_MONOREPO_ROOT", raising=False)
+
+        derived = Path(page_client.__file__).resolve().parents[5]
+
+        assert page_client.ChromeMcpClient()._wave == derived / self._WAVE
