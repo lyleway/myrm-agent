@@ -7,10 +7,11 @@ converter utilities that the happy-path tests skip.
 
 from __future__ import annotations
 
+from typing import cast
 from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage
 from pydantic import BaseModel
 
 from myrm_agent_harness.toolkits.llms.adapters.chat_model import TransportChatModel, clean_model_kwargs
@@ -22,8 +23,8 @@ from myrm_agent_harness.toolkits.llms.adapters.tool_call_conversion import (
 from myrm_agent_harness.toolkits.llms.adapters.tool_call_parsers import ToolCallDict
 
 
-def _make_model(model: str = "gpt-5-chat", **kwargs) -> TransportChatModel:
-    return TransportChatModel.model_construct(client=MagicMock(), model=model, **kwargs)
+def _make_model(model: str = "gpt-5-chat", **kwargs: object) -> TransportChatModel:
+    return TransportChatModel.model_construct(None, client=MagicMock(), model=model, **kwargs)
 
 
 class _PydanticSchema(BaseModel):
@@ -143,24 +144,6 @@ class TestBindToolsEdges:
 # ---------------------------------------------------------------------------
 
 
-class TestStringifyMessageContent:
-    def test_mixed_list_blocks(self) -> None:
-        content = ["  hello  ", {"type": "text", "text": " world "}, 42]
-        assert _make_model()._stringify_message_content(content) == "hello\nworld\n42"
-
-    def test_non_string_scalar(self) -> None:
-        assert _make_model()._stringify_message_content(123) == "123"
-
-
-class TestIsSystemRoleMessage:
-    def test_mapping_role(self) -> None:
-        assert _make_model()._is_system_role_message({"role": "system"}) is True
-        assert _make_model()._is_system_role_message({"role": "user"}) is False
-
-    def test_plain_object(self) -> None:
-        assert _make_model()._is_system_role_message(object()) is False
-
-
 class TestCreateMessageDictsEdges:
     def test_stop_conflict_raises(self) -> None:
         llm = _make_model()
@@ -179,46 +162,6 @@ class TestCreateMessageDictsEdges:
         message_dicts, params = llm._create_message_dicts([HumanMessage(content="hi")], stop=["STOP"])
         assert message_dicts[0]["role"] == "user"
         assert params["stop"] == ["STOP"]
-
-
-class TestNormalizeMessagesForProvider:
-    def _minimax(self, **kwargs) -> TransportChatModel:
-        return _make_model(
-            "MiniMax-M2.5",
-            api_base="https://api.minimaxi.com/v1",
-            custom_llm_provider="minimax",
-            **kwargs,
-        )
-
-    def test_demotes_and_drops_empty_system(self) -> None:
-        result = self._minimax()._normalize_messages_for_provider(
-            [SystemMessage(content=""), HumanMessage(content="hi")]
-        )
-        assert result == [HumanMessage(content="hi")]
-
-    def test_demotes_list_content(self) -> None:
-        result = self._minimax()._normalize_messages_for_provider(
-            [
-                SystemMessage(content="sys"),
-                HumanMessage(content=[{"type": "text", "text": "hi"}]),
-            ]
-        )
-        assert result[0].content == [
-            {"type": "text", "text": "sys"},
-            {"type": "text", "text": "hi"},
-        ]
-
-    def test_demotes_scalar_content(self) -> None:
-        result = self._minimax()._normalize_messages_for_provider(
-            [SystemMessage(content="sys"), HumanMessage(content="hi")]
-        )
-        assert result[0].content == "sys\n\nhi"
-
-    def test_demotes_without_human_turn(self) -> None:
-        result = self._minimax()._normalize_messages_for_provider(
-            [SystemMessage(content="sys"), AIMessage(content="a")]
-        )
-        assert result[0] == HumanMessage(content="sys")
 
 
 class TestStampReasoningContent:
@@ -311,14 +254,11 @@ class TestConverterUtilities:
         assert resolve_tool_schema("missing", schemas) is None
 
     def test_raw_tool_call_with_dict_args_and_generated_id(self) -> None:
-        tc: ToolCallDict = {
-            "id": "",
-            "type": "function",
-            "function": {
-                "name": "ns:echo",
-                "arguments": {"text": "hi"},
-            },
-        }
+        # Some providers send the arguments already decoded, which ToolCallDict does not declare.
+        tc = cast(
+            ToolCallDict,
+            {"id": "", "type": "function", "function": {"name": "ns:echo", "arguments": {"text": "hi"}}},
+        )
         tool_call, metadata = convert_raw_tool_call_to_langchain(tc)
         assert tool_call is not None
         assert tool_call["name"] == "echo"

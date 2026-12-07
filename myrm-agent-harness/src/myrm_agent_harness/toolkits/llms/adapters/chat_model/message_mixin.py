@@ -10,11 +10,13 @@
 - adapters.chat_model.wire_encoding (POS: makes every string of a request encodable as UTF-8 before it leaves the process)
 
 [OUTPUT]
-- TransportChatModelMessageMixin: _create_message_dicts, normalize, stamp, ChatResult assembly
+- TransportChatModelMessageMixin: _create_message_dicts, stamp, ChatResult assembly
 
 [POS]
-Message normalization and response assembly for TransportChatModel. Provider-aware system
-demotion/promotion and reasoning_content stamping live here to keep the hot path in one module.
+Message conversion and response assembly for TransportChatModel. Developer-role promotion and
+reasoning_content stamping live here to keep the hot path in one module. Apart from that promotion, system
+messages go out as the caller built them; a route whose engine cannot take that is declared in the
+transport profile (``fold_system``), not decided here by model name.
 """
 
 from __future__ import annotations
@@ -23,15 +25,11 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 from myrm_agent_harness.core.config.wire import DEFAULT_WIRE_PROTOCOL, WireProtocol
-from myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions import (
-    _SYSTEM_MESSAGE_DENYLIST_HINTS,
-    DEVELOPER_ROLE_PATTERN,
-    EmptyChoicesError,
-)
+from myrm_agent_harness.toolkits.llms.adapters.chat_model.exceptions import DEVELOPER_ROLE_PATTERN, EmptyChoicesError
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.outbound_guard import apply_outbound_message_guard
 from myrm_agent_harness.toolkits.llms.adapters.chat_model.wire_encoding import replace_lone_surrogates
 from myrm_agent_harness.toolkits.llms.adapters.converters import (
@@ -152,52 +150,6 @@ class TransportChatModelMessageMixin:
             raw_tool_calls, tool_schemas, stream_complete=stream_complete, decode_html_entities=decode_html_entities
         )
 
-    @staticmethod
-    def _stringify_message_content(content: object) -> str:
-        if isinstance(content, str):
-            return content.strip()
-
-        if isinstance(content, list):
-            parts: list[str] = []
-            for block in content:
-                if isinstance(block, str):
-                    text = block.strip()
-                    if text:
-                        parts.append(text)
-                elif isinstance(block, dict):
-                    raw_text = block.get("text")
-                    if isinstance(raw_text, str):
-                        text = raw_text.strip()
-                        if text:
-                            parts.append(text)
-                else:
-                    text = str(block).strip()
-                    if text:
-                        parts.append(text)
-            return "\n".join(parts)
-
-        return str(content).strip()
-
-    @staticmethod
-    def _is_system_role_message(message: object) -> bool:
-        """Return True when a message should be treated as a system turn.
-
-        LangChain history can surface system instructions through several
-        concrete message shapes. We normalize every system-like role here so
-        provider-specific compatibility stays centralized in the adapter.
-        """
-        if isinstance(message, SystemMessage):
-            return True
-
-        if isinstance(message, Mapping):
-            role = message.get("role")
-        else:
-            role = getattr(message, "role", None)
-            if role is None:
-                role = getattr(message, "type", None)
-
-        return isinstance(role, str) and role.lower() == "system"
-
     def _create_message_dicts(
         self, messages: list[BaseMessage], stop: list[str] | None
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -207,10 +159,7 @@ class TransportChatModelMessageMixin:
                 raise ValueError("`stop` found in both the input and default params.")
             params["stop"] = stop
         wire_protocol = getattr(self, "wire_protocol", "chat_completions")
-        message_dicts = [
-            convert_message_to_dict(m, wire_protocol=wire_protocol)
-            for m in self._normalize_messages_for_provider(messages)
-        ]
+        message_dicts = [convert_message_to_dict(m, wire_protocol=wire_protocol) for m in messages]
         if self._should_promote_system_to_developer() and message_dicts:
             first = message_dicts[0]
             if isinstance(first, dict) and first.get("role") == "system":
@@ -285,79 +234,12 @@ class TransportChatModelMessageMixin:
             if msg.get("role") == "assistant" and "reasoning_content" not in msg:
                 msg["reasoning_content"] = ""
 
-    def _normalize_messages_for_provider(self, messages: list[BaseMessage]) -> list[BaseMessage]:
-        """Normalize outbound messages for provider-specific role quirks.
-
-        MiniMax rejects direct system messages in the current chat/completions
-        path, so we fold all system instructions into the first human turn.
-        This preserves the instruction content while keeping the outbound role
-        sequence valid for the provider.
-        """
-        if not self._should_demote_system_messages():
-            return messages
-
-        system_parts: list[str] = []
-        for message in messages:
-            if self._is_system_role_message(message):
-                text = self._stringify_message_content(message.content)
-                if text:
-                    system_parts.append(text)
-
-        if not system_parts:
-            return [message for message in messages if not self._is_system_role_message(message)]
-
-        merged_system = "\n\n".join(system_parts)
-        normalized: list[BaseMessage] = []
-        human_rewritten = False
-
-        for message in messages:
-            if self._is_system_role_message(message):
-                continue
-
-            if not human_rewritten and isinstance(message, HumanMessage):
-                content = message.content
-                if isinstance(content, list):
-                    merged_content: str | list[dict[str, Any] | str] = [
-                        {"type": "text", "text": merged_system},
-                        *content,
-                    ]
-                else:
-                    merged_content = f"{merged_system}\n\n{content}" if content else merged_system
-
-                normalized.append(
-                    HumanMessage(
-                        content=merged_content,
-                        additional_kwargs=dict(getattr(message, "additional_kwargs", {}) or {}),
-                        response_metadata=dict(getattr(message, "response_metadata", {}) or {}),
-                        name=getattr(message, "name", None),
-                        id=getattr(message, "id", None),
-                    )
-                )
-                human_rewritten = True
-            else:
-                normalized.append(message)
-
-        if human_rewritten:
-            return normalized
-
-        return [HumanMessage(content=merged_system), *normalized]
-
-    def _should_demote_system_messages(self) -> bool:
-        model_name = self._get_model_name().lower()
-        api_base = (self.api_base or "").lower()
-        provider = (self.custom_llm_provider or "").lower()
-        combined = " ".join((model_name, api_base, provider))
-        return any(hint in combined for hint in _SYSTEM_MESSAGE_DENYLIST_HINTS)
-
     def _should_promote_system_to_developer(self) -> bool:
         """Whether to promote ``system`` role to ``developer`` for the current model.
 
         OpenAI GPT-5+, Codex, and o-series models give stronger instruction-following
         weight to ``developer`` role.  Some Codex endpoints reject ``system`` outright.
-        This is mutually exclusive with ``_should_demote_system_messages`` (MiniMax path).
         """
-        if self._should_demote_system_messages():
-            return False
         model_name = self._get_model_name().lower()
         bare_model = model_name.rsplit("/", maxsplit=1)[-1]
         return bool(DEVELOPER_ROLE_PATTERN.match(bare_model))

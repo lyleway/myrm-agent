@@ -20,10 +20,41 @@ from .golden_allowed_types import (
     GEMINI_2,
     GEMINI_3,
     AllowedDiff,
+    _Change,
     contains,
     media_moved_beside,
     only_repair_turns,
 )
+
+
+def _system_text(content: object) -> str | None:
+    """The text of a system message: its string, or the joined text blocks; None when it holds anything else."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and all(
+        isinstance(block, dict) and isinstance(block.get("text"), str) for block in content
+    ):
+        return "\n".join(block["text"] for block in content)
+    return None
+
+
+def _system_unfolded(diff: _Change) -> bool:
+    """Whether ``new`` is ``old`` with the system text that was put in front of the first user turn sent as the system
+    messages it came from: same turns behind it, same user content."""
+    if not isinstance(diff.old, list) or not isinstance(diff.new, list):
+        return False
+    lead = next((i for i, message in enumerate(diff.new) if message["role"] != "system"), len(diff.new))
+    system, rest = diff.new[:lead], diff.new[lead:]
+    texts = [_system_text(message["content"]) for message in system]
+    if not system or not rest or None in texts or diff.old[1:] != rest[1:]:
+        return False
+    if diff.old[0]["role"] != "user" or rest[0]["role"] != "user":
+        return False
+    folded = "\n\n".join(text.strip() for text in texts if text and text.strip())
+    content = rest[0]["content"]
+    expected = f"{folded}\n\n{content}" if isinstance(content, str) else [{"type": "text", "text": folded}, *content]
+    return bool(diff.old[0]["content"] == expected)
+
 
 EQUIVALENT_RULES: tuple[AllowedDiff, ...] = (
     # --- the same meaning in another valid form -------------------------------------------------------------------
@@ -233,5 +264,16 @@ EQUIVALENT_RULES: tuple[AllowedDiff, ...] = (
         "~",
         r"/body/messages\[\d+\]/role",
         providers=("openai_gpt5", "openai_gpt51", "openai_gpt52", "openai_o3"),
+    ),
+    AllowedDiff(
+        "minimax-keeps-system-role",
+        "The adapter folded every system message into the first user message of any call whose model name, address or "
+        "provider contained `minimax`, on the belief that the endpoint rejects system messages. The official domestic "
+        "endpoint accepts them (live runs: system first, after a user turn, after a tool result), so the system text "
+        "is sent in system messages, as the caller built them.",
+        "~",
+        r"/body/messages",
+        providers=("minimax",),
+        when=_system_unfolded,
     ),
 )
