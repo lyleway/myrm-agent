@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   dropNullFields,
   isNormalizedDirty,
+  normalizeConfigValue,
   normalizePersonalSettings,
   normalizeProviders,
   normalizeRetrieval,
@@ -107,6 +108,20 @@ describe('retrieval normalization', () => {
     expect(STARTUP_NORMALIZE_KEYS).toContain('retrieval');
     expect(isNormalizedDirty('retrieval', RETIRED_RETRIEVAL_VALUE, RETIRED_RETRIEVAL_VALUE)).toBe(true);
     expect(isNormalizedDirty('retrieval', CURRENT_RETRIEVAL_VALUE, CURRENT_RETRIEVAL_VALUE)).toBe(false);
+  });
+});
+
+describe('a key without a normalizer', () => {
+  it('keeps its stored value as it is, and a missing value stays missing', () => {
+    const stored = { mcpConfigs: [] };
+
+    expect(normalizeConfigValue('mcpServers', stored)).toBe(stored);
+    expect(normalizeConfigValue('mcpServers', null)).toBeNull();
+    expect(normalizeConfigValue('mcpServers', undefined)).toBeNull();
+  });
+
+  it('is never marked dirty for a missing value', () => {
+    expect(isNormalizedDirty('mcpServers', { mcpConfigs: [] }, null)).toBe(false);
   });
 });
 

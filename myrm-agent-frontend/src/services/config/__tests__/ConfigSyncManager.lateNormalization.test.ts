@@ -32,6 +32,8 @@ describe('ConfigSyncManager: normalizing a key that lands after startup (cloud m
   afterEach(() => {
     resetConfigSyncManager();
     localStorage.clear();
+    Reflect.deleteProperty(navigator, 'locks');
+    vi.restoreAllMocks();
   });
 
   it('re-saves the retrieval value without the retired fields once the background load delivers it', async () => {
@@ -55,6 +57,25 @@ describe('ConfigSyncManager: normalizing a key that lands after startup (cloud m
     await vi.waitFor(() => expect(manager.get('retrieval')).toEqual(CURRENT_RETRIEVAL_VALUE));
     await manager.forceSync();
 
+    expect(writes).toEqual([]);
+  });
+
+  it('lands the value as stored, and says so, when the browser refuses the migration lock', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: vi.fn().mockRejectedValue(new Error('lock refused')) },
+    });
+    const writes = serveCloudBackend({ rows: { retrieval: { value: RETIRED_RETRIEVAL_VALUE, version: '1000_3' } } });
+    const manager = getConfigSyncManager();
+
+    await manager.initialize();
+
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith('[ConfigSync] Normalizing late-arriving keys failed:', expect.any(Error)),
+    );
+    expect(manager.get('retrieval')).toEqual(RETIRED_RETRIEVAL_VALUE);
+    await manager.forceSync();
     expect(writes).toEqual([]);
   });
 });
