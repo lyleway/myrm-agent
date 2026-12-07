@@ -89,11 +89,6 @@ def _flatten_text(messages: Sequence[Mapping[str, object]], mode: str) -> list[d
     return result
 
 
-def _keeps_cache_control(route: Route) -> bool:
-    mode = route.profile.cache_control
-    return mode == "always" or (mode == "custom_base" and route.base_url != route.profile.base_url)
-
-
 def _strip_cache_control(value: object) -> object:
     if isinstance(value, list):
         return [_strip_cache_control(item) for item in value]
@@ -203,7 +198,7 @@ def prepare(route: Route, messages: Sequence[Mapping[str, object]], params: Mapp
     profile = route.profile
     params_body = opts.body
     messages = _without_foreign_message_keys(messages)
-    if not _keeps_cache_control(route):
+    if not route.applies(profile.cache_control):
         messages = [_strip_mapping(m) for m in messages]
         params_body = _strip_mapping(params_body)
     if not _speaks_developer_role(route):

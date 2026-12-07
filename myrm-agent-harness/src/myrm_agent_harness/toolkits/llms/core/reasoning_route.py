@@ -50,7 +50,7 @@ def resolve_reasoning_route(
     return ReasoningRoute(
         provider=route.profile.id,
         model=route.model.lower(),
-        first_party=route.base_url == route.profile.base_url,
+        first_party=route.first_party,
         openai_body=route.profile.wire in _OPENAI_BODY_WIRES,
         gateway=gateway_of(route.base_url),
     )

@@ -49,7 +49,7 @@ def _needs_responses(route: Route, params: Mapping[str, object]) -> bool:
     # Chat completions refuses function tools next to active reasoning on these models. It is enforced by
     # OpenAI itself and Azure; a self-hosted endpoint behind the `openai/` prefix serves them without reasoning.
     effort = params.get("reasoning_effort")
-    enforcing = route.profile.id == "azure" or route.base_url == route.profile.base_url
+    enforcing = route.profile.id == "azure" or route.first_party
     return bool(
         _is_gpt_5_4_plus(route.model)
         and _has_function_tool(params.get("tools"))

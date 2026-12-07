@@ -6,6 +6,7 @@ import pytest
 
 from myrm_agent_harness.toolkits.llms.transport.profile import (
     PROFILES,
+    EndpointRule,
     UnsupportedProviderError,
     endpoint_of,
     resolve_route,
@@ -18,6 +19,12 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     for profile in PROFILES.values():
         for name in (*profile.api_key_env, *profile.api_base_env, *profile.api_version_env):
             monkeypatch.delenv(name, raising=False)
+
+
+def _root_of(provider: str, address: str) -> str:
+    endpoint = endpoint_of(PROFILES[provider], address)
+    assert endpoint is not None
+    return endpoint.root
 
 
 class TestProviderTable:
@@ -123,6 +130,30 @@ class TestResolveRoute:
         assert resolve_route("deepseek/deepseek-chat").api_key is None
 
 
+class TestEndpointRules:
+    """``Route.first_party`` and ``Route.applies``: whether a per-provider rule holds on the address a call goes to."""
+
+    def test_the_profiles_own_address_is_first_party_and_any_other_is_not(self) -> None:
+        assert resolve_route("openai/gpt-4o").first_party
+        assert resolve_route("openai/gpt-4o", api_base="https://api.openai.com/v1").first_party
+        assert not resolve_route("openai/gpt-4o", api_base="https://proxy.example/v1").first_party
+
+    def test_a_profile_with_no_address_of_its_own_has_none_to_match(self) -> None:
+        assert not resolve_route("azure/gpt-4o", api_base="https://res.openai.azure.com").first_party
+
+    @pytest.mark.parametrize(
+        ("rule", "on_default_address", "on_custom_address"),
+        [("never", False, False), ("always", True, True), ("custom_base", False, True)],
+    )
+    def test_a_rule_applies_by_its_value_and_the_address(
+        self, rule: EndpointRule, on_default_address: bool, on_custom_address: bool
+    ) -> None:
+        default = resolve_route("openai/gpt-4o")
+        custom = resolve_route("openai/gpt-4o", api_base="https://proxy.example/v1")
+
+        assert (default.applies(rule), custom.applies(rule)) == (on_default_address, on_custom_address)
+
+
 # Each provider's endpoint variables, strongest first.
 _ENDPOINT_ENV: dict[str, tuple[str, ...]] = {
     "openai": ("OPENAI_BASE_URL", "OPENAI_API_BASE"),
@@ -161,7 +192,7 @@ class TestEndpointFromEnvironment:
     ) -> None:
         monkeypatch.setenv(variable, "https://env.example")
         route = resolve_route(f"{provider}/some-model")
-        assert route.base_url == endpoint_of(PROFILES[provider], "https://env.example").root
+        assert route.base_url == _root_of(provider, "https://env.example")
         assert route.base_url != PROFILES[provider].base_url
 
     @pytest.mark.parametrize("provider", ["mistral", "xiaomi_mimo", "bedrock"])
@@ -177,7 +208,7 @@ class TestEndpointFromEnvironment:
     def test_an_explicit_endpoint_wins_over_the_variable(self, monkeypatch: pytest.MonkeyPatch, provider: str) -> None:
         monkeypatch.setenv(_ENDPOINT_ENV[provider][0], "https://env.example")
         route = resolve_route(f"{provider}/some-model", api_base="https://explicit.example")
-        assert route.base_url == endpoint_of(PROFILES[provider], "https://explicit.example").root
+        assert route.base_url == _root_of(provider, "https://explicit.example")
 
     @pytest.mark.parametrize(
         "provider", [provider for provider, names in _ENDPOINT_ENV.items() if len(names) > 1], ids=str
@@ -321,7 +352,7 @@ class TestEndpointOf:
     def test_a_full_endpoint_or_a_root_reduces_to_the_root_the_wire_extends(
         self, provider: str, given: str, root: str
     ) -> None:
-        assert endpoint_of(PROFILES[provider], given).root == root
+        assert _root_of(provider, given) == root
 
     @pytest.mark.parametrize("empty", ["", "  ", None])
     def test_an_empty_value_means_no_override(self, empty: str | None) -> None:

@@ -34,9 +34,9 @@ from myrm_agent_harness.toolkits.llms.transport.endpoint import (
 
 Wire = Literal["openai_chat", "azure_openai", "anthropic", "gemini", "ollama", "bedrock"]
 TextFlattening = Literal["never", "text_only", "always"]
-# Whether the provider's chat endpoint accepts ``cache_control`` marks on messages and tools: never (they are
-# stripped), always, or only when the call goes to a custom endpoint (a gateway that may front a caching model).
-CacheControl = Literal["never", "always", "custom_base"]
+# Whether a per-provider rule is in force on a call: never, always, or only when the call goes to a custom endpoint
+# (a gateway or relay that may front a model the provider's own address would not).
+EndpointRule = Literal["never", "always", "custom_base"]
 
 _EMPTY: Final[Mapping[str, object]] = MappingProxyType({})
 
@@ -70,7 +70,9 @@ class ProviderProfile:
     extra_body: Mapping[str, object] = field(default=_EMPTY)
     # Models matching this pattern use `max_completion_tokens` and accept only temperature 1.
     reasoning_model: re.Pattern[str] | None = None
-    cache_control: CacheControl = "never"
+    # Whether the chat endpoint accepts ``cache_control`` marks on messages and tools; where the rule is off they are
+    # stripped.
+    cache_control: EndpointRule = "never"
     # Whether the provider serves the OpenAI Responses endpoint next to chat completions.
     responses: bool = False
 
@@ -86,7 +88,7 @@ def _profile(
     flatten_text: TextFlattening = "never",
     extra_body: Mapping[str, object] = _EMPTY,
     reasoning_model: re.Pattern[str] | None = None,
-    cache_control: CacheControl = "never",
+    cache_control: EndpointRule = "never",
     responses: bool = False,
 ) -> ProviderProfile:
     return ProviderProfile(
@@ -257,6 +259,15 @@ class Route:
     # The query the user's address carried (an Azure ``api-version``, a gateway's team id): the endpoint's own
     # ``default_query``, sent with the wires that call the address as it is.
     query: Mapping[str, str] = field(default=NO_QUERY)
+
+    @property
+    def first_party(self) -> bool:
+        """Whether the call goes to the profile's own address, not to a gateway, relay or self-hosted endpoint."""
+        return self.base_url == self.profile.base_url
+
+    def applies(self, rule: EndpointRule) -> bool:
+        """Whether a per-provider ``rule`` is in force on this call's address."""
+        return rule == "always" or (rule == "custom_base" and not self.first_party)
 
 
 def _bare_provider(model: str) -> str | None:
