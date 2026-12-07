@@ -14,9 +14,9 @@
 
 [POS]
 Message conversion and response assembly for TransportChatModel. Developer-role promotion and
-reasoning_content stamping live here to keep the hot path in one module. Apart from that promotion, system
-messages go out as the caller built them; a route whose engine cannot take that is declared in the
-transport profile (``fold_system``), not decided here by model name.
+reasoning_content stamping live here to keep the hot path in one module. Apart from that promotion, this module
+keeps the role and position the caller gave every system message; a route whose engine cannot take that is
+declared in the transport profile (``fold_system``), not decided here by model name.
 """
 
 from __future__ import annotations

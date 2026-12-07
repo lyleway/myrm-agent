@@ -36,10 +36,10 @@ never filters by a provider capability table. Each protocol wire translates the 
 provider's own request body, so protocol-specific rejections are handled in one place per wire.
 Cross-provider compatible via the model transport. As the adapter layer, used by core.llm and business layer,
 bridging LangChain and the transport.
-Provider-aware message normalization keeps providers that reject ``system`` turns
-(for example MiniMax) on the compatibility path without leaking that concern to callers.
-For OpenAI GPT-5+/Codex/o-series models, promotes ``system`` role to ``developer``
-following OpenAI's recommended priority hierarchy (system > developer > user).
+The adapter keeps the role and position the caller gave every system message, except that for OpenAI
+GPT-5+/Codex/o-series models a leading ``system`` message is promoted to ``developer``, following OpenAI's
+recommended priority hierarchy (system > developer > user). A route whose engine cannot take a system message after
+the first is declared in the transport profile (``fold_system``), not decided here by model name.
 """
 
 from __future__ import annotations
