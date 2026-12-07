@@ -1394,7 +1394,7 @@ MCP 本身不直接改 SystemMessage；常见 ``system prompt changed`` 来自 p
 
 ## ⚠️ 动态内容注入警告：SystemMessage vs HumanMessage
 
-> **严格遵守规则**：禁止将任何运行时动态生成的内容追加为 `SystemMessage`。
+> **严格遵守规则**：禁止把每次调用字节都会变的内容（时间戳、通知、预算提示）追加为 `SystemMessage`；运行时生成、但同一会话里位置固定、字节只在内容本身变化时才变的块（如用户指令、记忆、数据边界规则、金丝雀）按前文以 `SystemMessage` 注入，不在此限。OpenAI-chat 与 Ollama 线路上 profile 声明了 `fold_system` 的路由，传输层会把首条之后的 system 文本折进相邻用户消息再发出（`toolkits/llms/transport/system_messages.py`）。
 
 ### 规则说明
 
@@ -1421,7 +1421,7 @@ messages.append(HumanMessage(content=dynamic_notification))
 
 ### 动态内容的注入位置
 
-框架内的动态内容都以 `HumanMessage` 或用户最新消息的尾部块进入请求，没有任何一处使用 `SystemMessage`：
+框架内每次调用字节都会变的动态内容都以 `HumanMessage` 或用户最新消息的尾部块进入请求，没有任何一处使用 `SystemMessage`：
 
 1. **`_internals/agent_runtime.py::run_agent_loop`** — 运行开始时，文件恢复通知与上一轮遗留的子 Agent 通知（`stale_notifications`）以 `HumanMessage` 追加
 2. **`progress_middleware.py`** — Todo focus 追加到用户最新消息的尾部（用户没写消息时作为运行时 `HumanMessage` 放在最后）；每次运行的首个请求渲染，之后原样复用，经 `request.override` 送出，不写回状态
