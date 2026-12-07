@@ -33,6 +33,7 @@ from myrm_agent_harness.toolkits.memory.observability import (
     GATHER_QUERY_EMBEDDING_TIMEOUT,
     GATHER_SEMANTIC_FAILED,
     GATHER_SEMANTIC_TIMEOUT,
+    JsonValue,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,8 @@ _STREAM_WARNING_MAP: dict[str, tuple[str, str]] = {
     "graph": (GATHER_GRAPH_TIMEOUT, GATHER_GRAPH_FAILED),
 }
 
-def _temporal_window_metadata(window: TemporalWindow | None) -> dict[str, str] | None:
+
+def _temporal_window_metadata(window: TemporalWindow | None) -> dict[str, JsonValue] | None:
     """Trace-friendly view of a derived temporal window (None when not derived)."""
     if window is None:
         return None

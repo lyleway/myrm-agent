@@ -18,7 +18,6 @@ import logging
 from dataclasses import replace
 from datetime import UTC, datetime
 from time import perf_counter
-from typing import Any
 from uuid import uuid4
 
 from myrm_agent_harness.toolkits.memory._internal.channel_pruning import ChannelPruner
@@ -35,6 +34,7 @@ from myrm_agent_harness.toolkits.memory.observability import (
     GATHER_GRAPH_TIMEOUT,
     GATHER_QUERY_EMBEDDING_FAILED,
     GATHER_QUERY_EMBEDDING_TIMEOUT,
+    JsonValue,
     MemoryRetrievalTrace,
     MemoryTraceStep,
 )
@@ -150,14 +150,14 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
             )
         tracked_types = list(dict.fromkeys([*search_types, *([MemoryType.CLAIM] if claim_requested else [])]))
         metrics = get_search_metrics()
-        route_metadata: dict[str, Any] = {
+        route_metadata: dict[str, JsonValue] = {
             "claim_requested": claim_requested,
             "use_rrf": use_rrf,
             "intent": pruning_res.decision.intent.value if pruning_res.decision else None,
             "confidence": pruning_res.decision.confidence if pruning_res.decision else None,
             "routing_mode": pruning_res.decision.routing_mode if pruning_res.decision else "broadcast",
             "pruned_channels": [t.value for t in pruning_res.pruned_types],
-            "target_subgraphs": pruning_res.decision.target_subgraphs if pruning_res.decision else [],
+            "target_subgraphs": list(pruning_res.decision.target_subgraphs) if pruning_res.decision else [],
             "temporal_window": _temporal_window_metadata(temporal_window),
         }
         steps.append(
@@ -207,7 +207,7 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
                     warning_codes.append(GATHER_QUERY_EMBEDDING_FAILED)
                     get_search_metrics().record_degradation("error")
                     logger.warning("Memory query embedding failed: %s; continuing with local-only recall", exc)
-            embed_metadata: dict[str, Any] = {}
+            embed_metadata: dict[str, JsonValue] = {}
             if query_vector is None and embedding_required:
                 embed_metadata["degraded"] = True
                 embed_metadata["kind"] = "timeout" if GATHER_QUERY_EMBEDDING_TIMEOUT in warning_codes else "error"
@@ -243,7 +243,7 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
             degraded = degraded or collect_degraded
             warning_codes.extend(collect_warnings)
             candidate_count = sum(len(result_list) for result_list in result_lists)
-            collect_metadata: dict[str, Any] = {"result_lists": len(result_lists), "sources": source_names}
+            collect_metadata: dict[str, JsonValue] = {"result_lists": len(result_lists), "sources": list(source_names)}
             if collect_degraded:
                 collect_metadata["degraded"] = True
                 collect_metadata["kind"] = (
@@ -323,11 +323,11 @@ class MemorySearchService(MemoryCollectionMixin, MemoryRankingMixin, MemorySearc
                     graph_warnings.append(GATHER_GRAPH_FAILED)
                     get_search_metrics().record_degradation("error")
                     logger.warning("Memory claim graph enrichment error: %s", exc)
-                graph_metadata: dict[str, Any] = {}
+                graph_metadata: dict[str, JsonValue] = {}
                 if graph_degraded:
                     graph_metadata["degraded"] = True
                     graph_metadata["kind"] = "timeout" if GATHER_GRAPH_TIMEOUT in graph_warnings else "error"
-                    graph_metadata["warning_codes"] = graph_warnings
+                    graph_metadata["warning_codes"] = list(graph_warnings)
                 steps.append(
                     MemoryTraceStep(
                         phase="graph",
