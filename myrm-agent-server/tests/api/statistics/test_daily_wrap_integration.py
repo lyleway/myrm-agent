@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -234,6 +234,25 @@ class TestDailyWrapTimezone:
         start, end = fetch_sessions.call_args.args[1:3]
         assert start == datetime(2026, 3, start_day, first_utc_hour, tzinfo=UTC)
         assert (end - start).total_seconds() == 24 * 3600
+
+
+class TestDailyWrapInstant:
+    """The instant a summary was written names its UTC offset on the answer that wrote it and on every later one."""
+
+    @pytest.mark.asyncio
+    async def test_kept_summary_names_the_instant_it_was_written_in_utc(self, client: AsyncClient):
+        """The store hands the instant back without an offset, which the browser reads as the viewer's own clock."""
+        fetchers = _patch_fetchers(sessions=SAMPLE_SESSIONS)
+        llm = _patch_llm_success(summary="Kept day")
+        with fetchers[0], fetchers[1], fetchers[2], fetchers[3], llm[0], llm[1], llm[2]:
+            written = await client.get("/api/v1/statistics/daily-wrap", params={"date": "2026-06-17"})
+        kept = (await client.get("/api/v1/statistics/daily-wrap", params={"date": "2026-06-17"})).json()["data"]
+
+        written_at = datetime.fromisoformat(written.json()["data"]["generated_at"])
+        kept_at = datetime.fromisoformat(kept["generated_at"])
+        assert kept["cached"] is True
+        assert kept_at.utcoffset() == written_at.utcoffset() == timedelta(0)
+        assert kept_at == written_at
 
 
 class TestDailyWrapEdgeCases:

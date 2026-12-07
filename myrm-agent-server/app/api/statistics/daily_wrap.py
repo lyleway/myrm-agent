@@ -7,6 +7,7 @@ cached in the main SQLite database (one row per date) to minimize LLM costs.
 [INPUT]
 - app.api.statistics.daily_journal (POS: data fetchers for sessions, approvals, cron runs, kanban)
 - app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
+- app.core.utils.time_utils::utc_iso (POS: the instant a kept summary was written, named in UTC for the browser)
 - app.core.channel_bridge.config_loader (POS: load user LLM configs)
 - app.core.channel_bridge.config_parsers (POS: extract lite model config)
 - myrm_agent_harness.toolkits.llms (POS: create_chat_model for LLM calls)
@@ -48,6 +49,7 @@ from app.api.statistics.timezone_helper import resolve_user_timezone
 from app.core.utils.chat_utils import extract_answer_text
 from app.core.utils.errors import StandardHTTPException, internal_error, timeout_error
 from app.core.utils.response_utils import success_response
+from app.core.utils.time_utils import utc_iso
 from app.database.connection import get_db
 from app.database.models.daily_wrap import DailyWrapCache
 
@@ -260,7 +262,7 @@ async def get_daily_wrap(
                     "summary": row.summary,
                     "keywords": json.loads(row.keywords),
                     "suggestions": json.loads(row.suggestions),
-                    "generated_at": row.generated_at.isoformat() if row.generated_at else None,
+                    "generated_at": utc_iso(row.generated_at),
                     "cached": True,
                 }
             )

@@ -13,15 +13,13 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.support.chrome_daily_review import daily_review_tab, open_tab, recorded_calls
-from tests.support.chrome_mcp_e2e import chat_search, get_e2e_api_url, http_json, wait_for_state
+from tests.support.chrome_daily_review import chat_made_now, daily_review_tab, open_tab, recorded_calls, viewer_clocks
+from tests.support.chrome_mcp_e2e import get_e2e_api_url, wait_for_state
 
 pytestmark = [pytest.mark.integration, pytest.mark.timeout(600)]
 
@@ -41,11 +39,6 @@ _TIMELINE_ENTRY_JS = """(() => {
   return { ready: !!found, clock: found ? found.clock : null, titles: entries.map((entry) => entry.title).slice(0, 40) };
 })()"""
 
-# How the page writes an instant on the timeline: its own locale, in the pinned zone.
-_RENDERED_CLOCKS_JS = """(() => ({
-  clocks: __INSTANTS__.map((iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
-}))()"""
-
 # The server stamps the chat with its own clock, which is this test's clock; the slack covers the stamp's rounding.
 _STAMP_SLACK = timedelta(seconds=2)
 
@@ -53,29 +46,6 @@ _STAMP_SLACK = timedelta(seconds=2)
 def _zone_off_utc_date() -> str:
     """A zone whose calendar date is not UTC's at this moment."""
     return _FAR_EAST if datetime.now(UTC).hour >= 10 else _FAR_WEST
-
-
-@contextmanager
-def _chat_made_now(api_url: str, title: str) -> Iterator[None]:
-    """A chat the server stamps with its own clock; deleted on the way out."""
-    chat_id = f"e2eday{uuid.uuid4().hex[:8]}"
-    http_json(
-        "POST",
-        f"{api_url}/api/v1/chats/",
-        {
-            "chat_id": chat_id,
-            "title": title,
-            "action_mode": "agent",
-            "is_incognito": False,
-            "messages": [
-                {"messageId": f"msg-{uuid.uuid4().hex[:8]}", "chatId": chat_id, "role": "user", "content": "E2E journal day"}
-            ],
-        },
-    )
-    try:
-        yield
-    finally:
-        http_json("DELETE", f"{api_url}/api/v1/chats/{chat_id}", expected_statuses=frozenset({200, 204, 404}))
 
 
 def _check_new_chat_on_viewers_today(zone: str, *, date_differs_from_utc: bool) -> None:
@@ -91,13 +61,12 @@ def _check_new_chat_on_viewers_today(zone: str, *, date_differs_from_utc: bool) 
             )
         # The chat is made once the session is prepared and before the tab is opened, so the first journal request already holds it.
         made_from = datetime.now(UTC) - _STAMP_SLACK
-        with _chat_made_now(get_e2e_api_url(), title):
+        with chat_made_now(get_e2e_api_url(), title):
             made_to = datetime.now(UTC) + _STAMP_SLACK
             open_tab(client, page)
             calls = recorded_calls(client, page)["calls"]
             timeline = wait_for_state(client, page, _TIMELINE_ENTRY_JS.replace("__TITLE__", json.dumps(title)), timeout_sec=60.0)
-        instants = json.dumps([made_from.isoformat(), made_to.isoformat()])
-        viewer_clocks = chat_search.evaluate_dict(client, page, _RENDERED_CLOCKS_JS.replace("__INSTANTS__", instants))["clocks"]
+        clocks_in_zone = viewer_clocks(client, page, [made_from, made_to])
 
     assert isinstance(calls, list)
     journal = [call for call in calls if call["route"] == "journal"]
@@ -107,7 +76,11 @@ def _check_new_chat_on_viewers_today(zone: str, *, date_differs_from_utc: bool) 
     assert {call["date"] for call in wrap} == {viewer_today}, calls
     assert {call["timezone"] for call in wrap} == {zone}, calls
     assert title in timeline["titles"], timeline
-    assert timeline["clock"] in viewer_clocks, {"timeline_clock": timeline["clock"], "viewer_clocks": viewer_clocks, "zone": zone}
+    assert timeline["clock"] in clocks_in_zone, {
+        "timeline_clock": timeline["clock"],
+        "viewer_clocks": clocks_in_zone,
+        "zone": zone,
+    }
 
 
 @pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")

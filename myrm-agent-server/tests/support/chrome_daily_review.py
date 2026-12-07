@@ -11,6 +11,9 @@ zone and records both calls shows which day each route was asked for and in whic
 - daily_review_tab(): a page in the given zone on the Journey route, the Daily Review tab present and the call recorder installed
 - open_tab() / pick_day(): select the Daily Review tab, set its date input
 - recorded_calls(): waits until the tab has asked both routes about a day and the journal has answered every call, and returns the calls
+- chat_made_now(): a chat the server stamps with its own clock, so it falls on the viewer's today
+- viewer_clocks(): the clock the page writes for each instant, in its locale and pinned zone
+- wrap_footer(): the text under the summary card, which says when the summary was written
 
 [POS]
 Page side and driver of the Daily Review Chrome E2E nodes: each node declares the zone and what the tab must show or ask for.
@@ -19,8 +22,10 @@ Page side and driver of the Daily Review Chrome E2E nodes: each node declares th
 from __future__ import annotations
 
 import json
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 
 from chrome_mcp.client import ChromeMcpClient, McpPage
 
@@ -30,6 +35,7 @@ from tests.support.chrome_mcp_e2e import (
     emulated_time_zone,
     get_e2e_api_url,
     get_e2e_ui_url,
+    http_json,
     navigate_mcp_page,
     open_mcp_page,
     prepare_e2e_ui_session,
@@ -111,6 +117,19 @@ _PICK_DAY_JS = """(() => {
   return { ok: true };
 })()"""
 
+# How the page writes an instant on the Daily Review: its own locale, in the pinned zone.
+_RENDERED_CLOCKS_JS = """(() => ({
+  clocks: __INSTANTS__.map((iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+}))()"""
+
+# The line under the summary card, which says when the summary was written.
+_WRAP_FOOTER_JS = """(() => {
+  const footer = Array.from(document.querySelectorAll('p')).find(
+    (el) => el.className.includes('text-right') && el.className.includes('text-[10px]'),
+  );
+  return { ready: !!footer, text: footer ? (footer.textContent || '').trim() : null };
+})()"""
+
 
 @contextmanager
 def daily_review_tab(zone: str) -> Iterator[tuple[ChromeMcpClient, McpPage]]:
@@ -144,3 +163,40 @@ def recorded_calls(client: ChromeMcpClient, page: McpPage, day: str | None = Non
     """Wait until both routes were asked about ``day`` (any day when ``None``) and the journal answered every call; returns all calls."""
     wanted = "null" if day is None else json.dumps(day)
     return wait_for_state(client, page, _RECORDED_CALLS_JS.replace("__DAY__", wanted), timeout_sec=60.0)
+
+
+@contextmanager
+def chat_made_now(api_url: str, title: str) -> Iterator[None]:
+    """A chat the server stamps with its own clock, so it falls on the viewer's today; deleted on the way out."""
+    chat_id = f"e2eday{uuid.uuid4().hex[:8]}"
+    http_json(
+        "POST",
+        f"{api_url}/api/v1/chats/",
+        {
+            "chat_id": chat_id,
+            "title": title,
+            "action_mode": "agent",
+            "is_incognito": False,
+            "messages": [
+                {"messageId": f"msg-{uuid.uuid4().hex[:8]}", "chatId": chat_id, "role": "user", "content": "E2E journal day"}
+            ],
+        },
+    )
+    try:
+        yield
+    finally:
+        http_json("DELETE", f"{api_url}/api/v1/chats/{chat_id}", expected_statuses=frozenset({200, 204, 404}))
+
+
+def viewer_clocks(client: ChromeMcpClient, page: McpPage, instants: list[datetime]) -> list[str]:
+    """The clock the page writes for each of ``instants``, in its locale and the zone it is pinned to."""
+    script = _RENDERED_CLOCKS_JS.replace("__INSTANTS__", json.dumps([instant.isoformat() for instant in instants]))
+    clocks = chat_search.evaluate_dict(client, page, script)["clocks"]
+    assert isinstance(clocks, list), clocks
+    return [str(clock) for clock in clocks]
+
+
+def wrap_footer(client: ChromeMcpClient, page: McpPage) -> str:
+    """The text under the summary card once the card is on the page."""
+    footer = wait_for_state(client, page, _WRAP_FOOTER_JS, timeout_sec=90.0)
+    return str(footer["text"])
