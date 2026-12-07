@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from app.core.types.business import ChatHistoryReq
+from app.core.types.business import ChatHistoryReq, ContentItem
 from app.core.utils.time_utils import as_utc
 from app.database.repositories.uow import UnitOfWork
 
@@ -78,9 +78,10 @@ class _ChatHistoryMixin(_ChatServiceBase):
         filtered_messages = filter_messages(all_messages, api_key=api_key)
         for msg in filtered_messages:
             if msg.role == "user":
-                content = msg.content
-                if msg.extra_data and "original_query" in msg.extra_data:
-                    content = msg.extra_data["original_query"]
+                content: ContentItem = msg.content
+                original_query = msg.extra_data.get("original_query") if msg.extra_data else None
+                if isinstance(original_query, str | list | dict):
+                    content = original_query
 
                 meta = {
                     "sent_at": as_utc(msg.sent_at).timestamp(),

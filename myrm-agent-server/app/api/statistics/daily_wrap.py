@@ -5,7 +5,7 @@ aggregated daily activity data (reusing daily_journal fetchers). Results are
 cached in the main SQLite database (one row per date) to minimize LLM costs.
 
 [INPUT]
-- app.api.statistics.daily_journal (POS: the viewer's day as UTC bounds and its rows per source: sessions, approvals, cron runs, kanban)
+- app.api.statistics.daily_journal (POS: the viewer's day as UTC bounds, its rows per source: sessions, approvals, cron runs, kanban, and the totals of the session rows)
 - app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
 - app.core.utils.time_utils::utc_iso (POS: the instant a kept summary was written, named in UTC for the browser)
 - app.core.channel_bridge.config_loader (POS: load user LLM configs; refuses while no provider is configured)
@@ -44,6 +44,7 @@ from app.api.statistics.daily_journal import (
     _fetch_kanban_events,
     _fetch_sessions,
     _parse_day,
+    session_totals,
 )
 from app.api.statistics.timezone_helper import resolve_user_timezone
 from app.core.utils.chat_utils import extract_answer_text
@@ -95,8 +96,7 @@ def _build_activity_prompt(
     lines.append(f"Sessions: {len(sessions)}")
 
     if sessions:
-        total_tokens = sum(int(s.get("total_tokens", 0)) for s in sessions)
-        total_cost = sum(float(s.get("total_usd", 0)) for s in sessions)
+        total_tokens, total_cost = session_totals(sessions)
         lines.append(f"Total tokens: {total_tokens:,}")
         lines.append(f"Total cost: ${total_cost:.4f}")
         lines.append("Session titles:")

@@ -15,6 +15,7 @@ EventLog query runs in parallel via create_task (file-based, no DB session).
 [OUTPUT]
 - router: Daily journal APIRouter (get_daily_journal); every time it returns names its UTC offset
 - _parse_day, _fetch_sessions, _fetch_approvals, _fetch_cron_runs, _fetch_kanban_events: the viewer's day as UTC bounds and its rows per source, read by daily_wrap too
+- session_totals: the tokens and cost of a day's session rows, read by daily_wrap too
 
 [POS]
 Daily journal API. Provides a consolidated day-level view of all agent
@@ -230,6 +231,12 @@ async def _fetch_tool_call_count(start: datetime, end: datetime, date_str: str, 
     return 0
 
 
+def _time_or_last(entry: dict[str, object]) -> str:
+    """Timeline sort key: the entry's ISO time; an entry without one sorts last."""
+    time = entry.get("time")
+    return time if isinstance(time, str) and time else "9999-12-31T23:59:59"
+
+
 def _build_timeline(
     sessions: list[dict[str, object]],
     approvals: list[dict[str, object]],
@@ -283,8 +290,21 @@ def _build_timeline(
             }
         )
 
-    timeline.sort(key=lambda x: x.get("time") or "9999-12-31T23:59:59")
+    timeline.sort(key=_time_or_last)
     return timeline
+
+
+def session_totals(sessions: list[dict[str, object]]) -> tuple[int, float]:
+    """Tokens and cost of the day's session rows; a row without a number counts as zero."""
+    tokens = 0
+    cost = 0.0
+    for row in sessions:
+        row_tokens, row_cost = row.get("total_tokens"), row.get("total_usd")
+        if isinstance(row_tokens, int | float):
+            tokens += int(row_tokens)
+        if isinstance(row_cost, int | float):
+            cost += float(row_cost)
+    return tokens, cost
 
 
 def _build_source_breakdown(sessions: list[dict[str, object]]) -> dict[str, int]:
@@ -324,8 +344,7 @@ async def get_daily_journal(
 
         tool_calls = await tool_calls_task
 
-        total_tokens = sum(int(s.get("total_tokens", 0)) for s in sessions)
-        total_usd = sum(float(s.get("total_usd", 0)) for s in sessions)
+        total_tokens, total_usd = session_totals(sessions)
 
         return success_response(
             data={

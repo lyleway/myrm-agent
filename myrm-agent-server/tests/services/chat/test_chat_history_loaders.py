@@ -99,6 +99,18 @@ async def test_web_history_replays_the_content_blocks_of_a_turn_sent_with_attach
     assert history[0][:2] == ["human", blocks]
 
 
+@pytest.mark.parametrize("original_query", [None, 3])
+@pytest.mark.asyncio
+async def test_web_history_keeps_the_stored_text_when_the_original_query_is_neither_text_nor_blocks(
+    db_session: AsyncSession, original_query: object
+) -> None:
+    chat_id = await _seed_chat(db_session, _Turn("user", "Which tool?", {"original_query": original_query}))
+
+    history = await ChatService.load_web_chat_history(chat_id)
+
+    assert history[0][:2] == ["human", "Which tool?"]
+
+
 @pytest.mark.parametrize(
     ("extra_data", "reasoning_meta"),
     [
