@@ -135,7 +135,7 @@ sorted_entries = sorted(
 
 ```xml
 <datetime_rules>
-Messages may contain timestamp tags: `[Sent at: YYYY-MM-DD HH:MM:SS (UTC±X)]` for historical messages (immutable, preserves Prompt Cache), or `<current_datetime>YYYY-MM-DD HH:MM Weekday (UTC±X)</current_datetime>` for the current message. Always use the latest `<current_datetime>` as your only "now" reference for all time-related reasoning.
+Messages may contain timestamp tags: `[Sent at: YYYY-MM-DD HH:MM:SS (UTC±X)]` for historical messages, or `<current_datetime>YYYY-MM-DD HH:MM Weekday (UTC±X)</current_datetime>` for the current message. Always use the latest `<current_datetime>` as your only "now" reference for all time-related reasoning.
 </datetime_rules>
 ```
 

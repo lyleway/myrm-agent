@@ -19,8 +19,8 @@
 
 | # | 组件 | Token (o200k_base) | 来源文件 | 说明 |
 |---|------|-------------------:|----------|------|
-| 1 | CORE_SYSTEM_PROMPT | **613** (EN) / **798** (ZH) | `server/ai_agents/prompts/general_agent_prompt.py` | `prompt_mode=full`。组成 = identity + AGENT_RESPONSE_RULES + TASK_INTEGRITY（来自 `shared_rules.py`；搜索模式改用 SEARCH_RESPONSE_RULES） |
-| 2 | DATETIME_SYSTEM_RULES | 89 | `harness/agent/streaming/utils.py:55` | 时间感知规则常量（`<datetime_rules>` 标签），冻结在 system prompt 中 |
+| 1 | CORE_SYSTEM_PROMPT | **621** (EN) / **795** (ZH) | `server/ai_agents/prompts/general_agent_prompt.py` | `prompt_mode=full`。组成 = identity + AGENT_RESPONSE_RULES + TASK_INTEGRITY（来自 `shared_rules.py`；搜索模式改用 SEARCH_RESPONSE_RULES） |
+| 2 | DATETIME_SYSTEM_RULES | 83 | `harness/agent/streaming/utils.py:55` | 时间感知规则常量（`<datetime_rules>` 标签），冻结在 system prompt 中 |
 | 3 | AGENT_CORE_RULES | **286** | `harness/agent/streaming/agent_core_rules.py` | 核心规则**无条件注入**，所有模型字节相同、与模型名无关：禁止叙述工具调用、工具结果诚实、断言缺失前先验证、搜索与上下文复用、原生 FC 约束 |
 | 4 | channel output hint | 0（web_chat，网页聊天不声明）· 56（slack）· 52（voice）· 25（wechat）· 17（webhook）· 0（无渠道） | `harness/agent/streaming/channel_output_hints.py` | 按渠道名解析；命中 `CHANNEL_OUTPUT_HINTS` 常量表 |
 | 5 | canary 指令（独立 SystemMessage，追加在最新用户消息之后） | **50~57**（均值 ≈53） | `harness/agent/security/detection/canary_guard.py:54` | `SECURITY CANARY: CANARY-<12 位 hex>`；随机 hex 触发 BPE 分裂，实测 300 次采样分布 50~57。由 CanaryMiddleware 每个对话线程注入一次（`agent/middlewares/security/canary_middleware.py` 的 `before_model`），线程已带 canary 指令就沿用；**不占用 `messages[0]`**，system prompt 因此在所有会话里字节相同 |
@@ -32,12 +32,12 @@
 
 | 模型 | full-ZH | full-EN |
 |------|--------:|--------:|
-| 所有模型（核心规则与模型名无关） | **1,173** | 988 |
+| 所有模型（核心规则与模型名无关） | **1,164** | 990 |
 
-> 口径：`messages[0]` = CORE(full, locale) + DATETIME 89 + AGENT_CORE_RULES 286（web_chat 无渠道提示），各分量分别计数后相加。
+> 口径：`messages[0]` = CORE(full, locale) + DATETIME 83 + AGENT_CORE_RULES 286（web_chat 无渠道提示），各分量分别计数后相加。
 > `messages[0]` 的各分量在参数组合内字节恒定；canary 的随机 hex（50~57 tok）在独立消息里，不进 `messages[0]`。
 >
-> 默认组合（中文用户 + full）：`messages[0]` 1,173 + widget 能力声明 348 + 跟随用户输入的三条独立 SystemMessage（canary ≈53 + 安全边界 299 + 可访问目录 ≈73）= **1,946 tokens**。
+> 默认组合（中文用户 + full）：`messages[0]` 1,164 + widget 能力声明 348 + 跟随用户输入的三条独立 SystemMessage（canary ≈53 + 安全边界 299 + 可访问目录 ≈73）= **1,937 tokens**。
 >
 > **运行时条件追加**（默认不注入，按需叠加，不计入上表；均来自 `server/ai_agents/general_agent/factory/prompt.py` 的 `system_prompt +=` 分支）：
 > `DESKTOP_CONTROL_RULES` 538（只有英文版，挂载桌面控制工具时追加，`mount_computer_use`）· `SEARCH_DEEP_SUFFIX`（search 深研模式，EN 87 / ZH 106）· unattended 声明 33 · `get_worker_lifecycle_guidance()`（kanban worker 模式，默认参数 282）· `[Mounted Workspace Directories]` 清单（session roots，随目录数浮动）。用户自定义指令不在 `system_prompt` 里，由 `user_instructions_middleware` 作为独立 SystemMessage 注入。
@@ -263,7 +263,7 @@ Token 明细（tiktoken o200k_base）：
 
 **不含**：bash、file_write/file_edit/glob/grep、memory 工具（记忆只经 `<user_memory_context>` 注入，`RecallMode.CONTEXT`）、browser（browser 仅 Agent profile `browser` 开关 opt-in）、kanban、wiki、planning、子 Agent 委托。
 
-静态首轮 system 消息（核心提示词 + 时间规则 + 核心行为规则，整段计数，o200k_base）：normal 档 ZH 2,217 / EN 1,508，deep 档 ZH 2,322 / EN 1,594；server 门禁按面封顶，见下文「CI 门禁」表。
+静态首轮 system 消息（核心提示词 + 时间规则 + 核心行为规则，整段计数，o200k_base）：normal 档 ZH 2,181 / EN 1,498，deep 档 ZH 2,286 / EN 1,584；server 门禁按面封顶，见下文「CI 门禁」表。
 
 工具定义（名称 + 描述 + 参数 schema，o200k_base，`estimate_tools_schema_tokens`；normal 与 deep 相同）：EN **1,895**（file_read 336 + web_fetch 198 + web_search 1,361）/ ZH **2,050**（344 + 203 + 1,503）。`web_search` 一项与 server 的 `BUILTIN_TOOL_TOKENS`（agent 编辑器显示的内置工具成本）相同；`file_read` 与 `web_fetch` 不属任何开关，计入各 agent 的基线。server 门禁 `test_first_turn_tool_surface_budget.py` 断言搜索面的工具恰为这三个，并按语言封顶，见「CI 门禁」表。
 
@@ -284,7 +284,7 @@ Token 明细（tiktoken o200k_base）：
 
 | 分类 | Token (tiktoken) | 明细 |
 |------|------------------:|------|
-| System Prompt 层 | **1,946** | `messages[0]` 1,173（ZH · full，跨用户缓存）+ widget 能力声明 348 + 跟随用户输入的 canary ≈53、安全边界 299 与可访问目录 ≈73 |
+| System Prompt 层 | **1,937** | `messages[0]` 1,164（ZH · full，跨用户缓存）+ widget 能力声明 348 + 跟随用户输入的 canary ≈53、安全边界 299 与可访问目录 ≈73 |
 | CORE 工具层 | **1,536** | 8 工具描述（含 bash_process；`measure_turn1_token_inventory.py` 实测，o200k_base） |
 | HIGH_PRIORITY 工具层 | **2,452** | web_search + memory×3 + skill_select |
 | EXTENDED 工具层 | **0** | harness 基线无附加（见表后注） |
@@ -292,7 +292,7 @@ Token 明细（tiktoken o200k_base）：
 | 动态注入 | ~1,200 | user_instructions + memory_context + inline_skills |
 | 消息格式 | ~500 | role tags, boundaries 等 |
 | 用户消息 | ~32 | 短消息 + datetime 标签 |
-| **tiktoken 小计** | **~8,510** | |
+| **tiktoken 小计** | **~8,500** | |
 
 > 本表是 harness 基线：`measure_turn1_token_inventory.py` 只构建默认的 13 个工具，EXTENDED 行为 0。server 的交互式 Web chat 另挂 `ask_question_tool`（EXTENDED，描述 316，见 §四 #26）：`structured_clarify` 默认开，挂载条件为非无人值守、`prompt_mode` 非 search、渠道为 web_chat，按 Turn1 绑定；该工具的描述与 wrapper 不在上表小计内。
 
@@ -300,25 +300,25 @@ Token 明细（tiktoken o200k_base）：
 
 | 分类 | Token (tiktoken) |
 |------|------------------:|
-| System Prompt 层 | **1,946** |
+| System Prompt 层 | **1,937** |
 | CORE 工具层 | **1,536** |
 | schema wrapper 包装 | **520** (8 工具 × 65) |
 | 用户消息 | ~32 |
 | 消息格式 | ~300 |
-| **tiktoken 小计** | **~4,330** |
+| **tiktoken 小计** | **~4,325** |
 
 ### 满载场景（全部已登记 LLM 工具同轮 bind：浏览器+Cron+Wiki+子Agent+看板+桌面控制+IM 通知+媒体生成+发布）
 
 | 分类 | Token (tiktoken) |
 |------|------------------:|
-| System Prompt 层 | **1,946** |
+| System Prompt 层 | **1,937** |
 | CORE 工具层 | **1,536** |
 | HIGH_PRIORITY 工具层 | **2,452** |
 | EXTENDED + EXTERNAL（36 + 5 = 41 工具） | ~6,515（**只有描述，不含参数 schema**：§四 各行描述值求和，EXTENDED 36 个 ~5,921 + EXTERNAL 5 个 ~594；`measure_turn1_token_inventory.py` 与 `measure_tool_schema_tokens.py` 只构建 Turn-1 默认的 13 个工具，这两层不由它们计量） |
 | schema wrapper 包装 | **3,510** (54 工具 × 65) |
 | 动态注入 | ~1,200 |
 | 消息格式 | ~500 |
-| **tiktoken 小计** | **≥ ~17,656（下限）** |
+| **tiktoken 小计** | **≥ ~17,647（下限）** |
 
 > 工具数量以文件末尾 `TOOL_COUNT_BEGIN/END` 自动生成块为 SSOT（当前 54 LLM 工具 = CORE 8 + HIGH_PRIORITY 5 + EXTENDED 36 + EXTERNAL 5）。本场景假设全部 54 工具同轮 bind。默认 13 个工具的参数 schema 实测 3,429 token（均值约 264/工具），而 41 个 EXTENDED / EXTERNAL 工具在本表里只有描述值（§四 各行求和），没有参数 schema 的实测，所以满载值高于本表合计，本表只给下限；读满载值之前要先为这 41 个工具补上逐项实测。另：`delegate_task_tool` 只计固定部分，不含运行期名册；kanban 的 worker 与 orchestrator 两组工具按角色互斥挂载，此处同时计入。
 
@@ -336,7 +336,7 @@ Token 明细（tiktoken o200k_base）：
 [EXTENDED: 可选工具 (~0~5,921+ tok)]
   ↑ 按需变化，不影响 CORE/HIGH_PRIORITY 前缀
 
-[System Prompt: messages[0] 1,173 (ZH·full)]
+[System Prompt: messages[0] 1,164 (ZH·full)]
   ↑ 冻结，跨用户共享缓存
 
 [widget 能力声明 348]
@@ -361,7 +361,7 @@ Token 明细（tiktoken o200k_base）：
 | harness | `tests/scripts/test_measure_turn1_token_inventory.py` | 逐工具描述 token 与 §二/§三 表格一致（漂移即失败并指出工具名）；`bash_code_execute` 的宿主相关 OS hint 单独扣减，上限判定同样以静态 659 计，故 macOS 与 Linux CI 结果一致 |
 | harness | `tests/architecture/test_tool_wire_budget_gate.py`（以 `gpt-5` 规整，其他模型族相差约 0.3% 内） | Turn-1 默认工具集的**线上载荷口径**（`tool_bind_kwargs` 绑出的 function 载荷的紧凑 JSON，含参数 schema）≤ **6,540**（宿主无关口径当前 **6,386**，bash 以静态描述计）；每个工具另有上限（未登记的 ≤ 500，bash 1,000 / bash_process 555 / web_search 1,390 / memory_save 850）；默认工具须全部绑定成功（转换失败的工具会被静默跳过而藏起成本）；估算值不得低于线上载荷的 95% |
 | server | `tests/ai_agents/test_prompt_integrity.py:151-174`（`cl100k_base`，仅英文 CORE） | CORE full ≤ **2,000** |
-| server | `tests/architecture/test_first_turn_static_prompt_budget.py`（`o200k_base`） | 静态首轮 system 消息（CORE + 时间规则 + 核心行为规则 + web_chat 渠道提示（为空），所有模型相同）按面与 zh-CN / en 封顶，上限为固定值，比当前实测高 3.7%–4.5%（通用 full：zh-CN **1,217**（实测 1,171）/ en **1,022**（实测 986）；快速搜索：zh-CN **2,316**（实测 2,217）/ en **1,570**（实测 1,508）；深度搜索：zh-CN **2,426**（实测 2,322）/ en **1,661**（实测 1,594））；`<widget_capability>` ≤ **366**（实测 348）。与上表 `messages[0]` 同一组分量，按拼接后的整段计数，与分量求和相差几个 token |
+| server | `tests/architecture/test_first_turn_static_prompt_budget.py`（`o200k_base`） | 静态首轮 system 消息（CORE + 时间规则 + 核心行为规则 + web_chat 渠道提示（为空），所有模型相同）按面与 zh-CN / en 封顶，上限为固定值，比当前实测高 3.4%–4.7%（通用 full：zh-CN **1,217**（实测 1,162）/ en **1,022**（实测 988）；快速搜索：zh-CN **2,268**（实测 2,181）/ en **1,557**（实测 1,498）；深度搜索：zh-CN **2,377**（实测 2,286）/ en **1,647**（实测 1,584））；`<widget_capability>` ≤ **366**（实测 348）。与上表 `messages[0]` 同一组分量，按拼接后的整段计数，与分量求和相差几个 token |
 | server | `tests/architecture/test_first_turn_tool_surface_budget.py`（`o200k_base`） | 搜索面（快速搜索 normal / deep）首轮工具恰为 `file_read_tool` + `web_fetch_tool` + `web_search_tool`，名称 + 描述 + 参数 schema 按语言封顶：en ≤ **1,990**（实测 1,895）/ zh-CN ≤ **2,153**（实测 2,050），均为实测 +5% 向上取整；`web_search` 开关另由 server 的 `tests/services/agent/test_builtin_tool_wire_cost.py` 精确锁定（1,361 / 1,503） |
 
 

@@ -106,7 +106,7 @@ class TestPromptTokenBudgetGate:
             f"SECURITY_BOUNDARY_SYSTEM_RULES tokens {sec_boundary_tokens} exceeded ceiling 314"
         )
 
-        # DATETIME_SYSTEM_RULES measures 89 tokens, ceiling 120 tokens
+        # DATETIME_SYSTEM_RULES measures 83 tokens, ceiling 120 tokens
         assert datetime_tokens <= 120, f"DATETIME_SYSTEM_RULES tokens {datetime_tokens} exceeded ceiling 120"
 
     def test_harness_rules_byte_and_hash_stability(self) -> None:

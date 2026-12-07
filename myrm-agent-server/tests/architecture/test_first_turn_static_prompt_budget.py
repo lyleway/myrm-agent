@@ -30,10 +30,10 @@ _ENCODING_NAME = "o200k_base"
 _STATIC_FIRST_MESSAGE_CAPS: dict[tuple[str, str], int] = {
     ("full", "zh-CN"): 1217,
     ("full", "en"): 1022,
-    ("search-normal", "zh-CN"): 2316,
-    ("search-normal", "en"): 1570,
-    ("search-deep", "zh-CN"): 2426,
-    ("search-deep", "en"): 1661,
+    ("search-normal", "zh-CN"): 2268,
+    ("search-normal", "en"): 1557,
+    ("search-deep", "zh-CN"): 2377,
+    ("search-deep", "en"): 1647,
 }
 # Measured 348 tokens; the block rides in every web chat turn outside the search surface. Cap = measured * 1.05 rounded up.
 _WIDGET_CAPABILITY_CAP = 366

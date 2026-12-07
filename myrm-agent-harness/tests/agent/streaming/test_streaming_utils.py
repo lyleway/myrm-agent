@@ -47,6 +47,11 @@ class TestDatetimeSystemRules:
         assert "[Sent at: YYYY-MM-DD HH:MM:SS" in DATETIME_SYSTEM_RULES
         assert "<current_datetime>YYYY-MM-DD HH:MM Weekday" in DATETIME_SYSTEM_RULES
 
+    def test_carries_no_cache_rationale(self) -> None:
+        """规则只告诉模型两种标签各指什么；历史时间戳为何冻结是写给开发者的缓存说明，不属于模型要读的内容。"""
+        assert "Prompt Cache" not in DATETIME_SYSTEM_RULES
+        assert "immutable" not in DATETIME_SYSTEM_RULES
+
 
 class TestContextVarSetters:
     """set_user_timezone / set_datetime_injection_enabled"""
