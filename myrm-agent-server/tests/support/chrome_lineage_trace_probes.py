@@ -7,7 +7,7 @@
 - OPEN_DIAGNOSTICS_JS: opens the performance-diagnostics or trace view of the finished turn, dismissing blocking modals first
 - trace_dialog_probe_js(): reads the trace view and the tool-call cards named by the tool names it is given
 - ENTER_REPLAY_JS: presses "Enter Replay" in the trace view and reports the button it pressed
-- REPLAY_END_STATE_JS: scrubs the replay player to its end and reports the tool chips and the inspector
+- REPLAY_END_STATE_JS: scrubs the replay player to its end and reports the tool chips, the inspector and the length of the replay it shows
 
 [POS]
 Page scripts of the trace-lineage Chrome E2E. Each returns a dict whose ``ready`` flag the caller polls; every label they match
@@ -198,7 +198,9 @@ ENTER_REPLAY_JS = """(() => {
 })()"""
 
 # Probes the replay player: drags the scrubber to the end, then reports the tool
-# chips visible in the "mind view" column plus whether the inspector painted.
+# chips visible in the "mind view" column, whether the inspector painted and the
+# "played / total" seconds of the controls (the total is the span of the replay's
+# events, so a time read in the wrong zone shows up as hours).
 # Mind/chat/inspector labels differ per locale ("Mind Window" / "UI State" in en,
 # "脑电波" / "界面" in zh), so the regexes accept every shipped translation.
 REPLAY_END_STATE_JS = """(() => {
@@ -269,12 +271,15 @@ REPLAY_END_STATE_JS = """(() => {
   const chips = Array.from(root.querySelectorAll('.rounded-full')).filter((el) =>
     /bash|terminal|shell|exec|command/i.test((el.textContent || '').trim()),
   );
+  const length = /(\\d+(?:\\.\\d+)?)s\\s*\\/\\s*(\\d+(?:\\.\\d+)?)s/.exec(text2);
   return {
-    ready: hasMindView && hasChatView && hasInspector,
+    ready: hasMindView && hasChatView && hasInspector && length !== null,
     hasMindView,
     hasChatView,
     hasInspector,
     toolChips: chips.length,
+    playedSeconds: length ? Number(length[1]) : null,
+    totalSeconds: length ? Number(length[2]) : null,
     text: text2.slice(0, 500),
   };
 })()"""

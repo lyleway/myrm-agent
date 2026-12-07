@@ -14,10 +14,14 @@ shell tool through the UI:
        message with a UTC offset at the real time of the turn (a host that wrote
        local time as if it were UTC is off by its offset) and files every tool call
        under a reply the export carries.
-  T3 - The performance-diagnostics dialog renders the execution trace and the
+  T3 - A viewer in a zone east or west of UTC opens the finished chat anew: the label
+       under each message shows that viewer's clock for the stored instant.
+  T4 - The performance-diagnostics dialog renders the execution trace and the
        shell tool-call card.
-  T4 - "Enter Replay" switches to the replay player; scrubbing to the end shows
-       the tool chip attributed to the turn and the inspector renders tool detail.
+  T5 - "Enter Replay" switches to the replay player; scrubbing to the end shows
+       the tool chip attributed to the turn and the inspector renders tool detail,
+       and the replay is no longer than the turn itself (a time read in the wrong
+       zone stretches it by the zone's offset).
 
 Security-badge rendering itself (DENY/tainted styling) is covered by the
 frontend unit tests; this test proves the real end-to-end lineage data path.
@@ -47,13 +51,14 @@ from chrome_mcp.client import ChromeMcpClient, McpPage  # noqa: E402
 from dev_gate.contract import EvaluateIntent  # noqa: E402
 
 from tests.support.chat_export_times import assert_export_times_and_turns
+from tests.support.chat_label_times import SHOWN_LABELS_JS, assert_label_shows_viewer_clock, stored_message_moments
 from tests.support.chrome_lineage_trace_probes import (
     ENTER_REPLAY_JS,
     OPEN_DIAGNOSTICS_JS,
     REPLAY_END_STATE_JS,
     trace_dialog_probe_js,
 )
-from tests.support.chrome_mcp_e2e import http_json
+from tests.support.chrome_mcp_e2e import emulated_time_zone, http_json
 from tests.support.e2e_runtime_guard import E2EResourceLedger, heartbeat_once
 
 BASE_URL = os.getenv("E2E_UI_BASE", shared_ui_base()).rstrip("/")
@@ -66,6 +71,12 @@ E2E_PROMPT = (
 # Real LLM turns are non-deterministic about invoking a tool; budget retries so a
 # turn that only talks still yields the lineage data path in a later attempt.
 MAX_TURNS = 3
+
+_EAST = "Asia/Shanghai"
+_WEST = "America/Los_Angeles"
+# The replay spans the turn's own events. The clock of the test and of the server are the same, so the slack only covers the rounding
+# of the printed length and the time a stamp and its read are apart.
+_REPLAY_SLACK_SEC = 5.0
 
 
 def _wait_py(predicate, *, timeout_sec: float, what: str):
@@ -150,6 +161,84 @@ async def _run_session(chat: McpChatSession, ledger: E2EResourceLedger) -> tuple
     )
 
 
+async def _reload_chat(chat: McpChatSession, chat_id: str) -> None:
+    """Loads the chat's route anew, so the page shows the stored rows as it does for a reader who opens the chat later."""
+    await chat.cdp("Page.navigate", {"url": f"{BASE_URL}/{chat_id}"}, recv_timeout=120.0)
+    await chat.ensure_e2e_api_base_binding()
+    await chat.wait_shell_ready(timeout_sec=120.0)
+    await chat.dismiss_modals()
+
+
+async def _assert_labels_show_viewer_clock(chat: McpChatSession, moments: list[datetime], zone: str) -> None:
+    """The label under each message shows the clock ``zone`` reads at the message's stored instant."""
+    state = await _wait_ui_state(chat, SHOWN_LABELS_JS, timeout_sec=90.0)
+    assert state["zone"] == zone, state
+    shown = state["shown"]
+    assert isinstance(shown, list) and len(shown) == len(moments), {"page": state, "stored": [m.isoformat() for m in moments]}
+    for item, moment in zip(shown, moments, strict=True):
+        assert isinstance(item, dict), state
+        assert_label_shows_viewer_clock(str(item["label"]), moment, zone)
+
+
+async def _open_diagnostics(chat: McpChatSession, chat_id: str) -> None:
+    """Opens the performance-diagnostics view of the finished turn."""
+    open_diag_js = f"""(async () => {{
+      try {{
+        localStorage.setItem('myrm.proactive.dismissed.migration-discovery', 'forever');
+        localStorage.setItem('myrm_onboarding_complete', 'true');
+        localStorage.setItem('myrm_boot_shown', '1');
+      }} catch (e) {{}}
+      const allButtons = Array.from(document.querySelectorAll('button'));
+      const btn = allButtons.find((b) =>
+        /性能诊断|耗时与性能诊断|Performance Diagnostics|Diagnostics/i.test(
+          (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.innerText || ''),
+        ),
+      );
+      if (btn) {{
+        btn.click();
+        btn.dispatchEvent(new MouseEvent('click', {{ bubbles: true, cancelable: true }}));
+      }} else {{
+        const store = window.__myrmChatStore?.getState?.();
+        const msgs = Array.isArray(store?.messages) ? store.messages : [];
+        const lastAssistant = msgs.slice().reverse().find((m) => m?.role === 'assistant');
+        if (lastAssistant?.messageId && store?.setActiveSessionAnalyticsMessageId) {{
+          store.setActiveSessionAnalyticsMessageId(lastAssistant.messageId);
+        }}
+        if (store?.setActiveSessionAnalyticsId) {{
+          store.setActiveSessionAnalyticsId({json.dumps(chat_id)});
+        }}
+      }}
+      return {{ ready: true }};
+    }})()"""
+    await chat.evaluate(open_diag_js, intent=EvaluateIntent.SYNC_PROBE)
+    probe = await _wait_ui_state(chat, OPEN_DIAGNOSTICS_JS, timeout_sec=90.0)
+    assert probe.get("ready") is True, json.dumps(probe, ensure_ascii=False)
+
+
+async def _assert_trace_dialog_and_replay(chat: McpChatSession, tool_names: list[str], turn_started: datetime) -> None:
+    """The trace view shows the tool-call card; the replay shows the tool chip and is no longer than the turn."""
+    trace_probe = await _wait_ui_state(chat, trace_dialog_probe_js(tool_names), timeout_sec=90.0)
+    assert trace_probe.get("ready") is True, json.dumps(trace_probe, ensure_ascii=False)
+    assert trace_probe.get("toolRows", 0) >= 1, json.dumps(trace_probe, ensure_ascii=False)
+    assert trace_probe.get("hasEnterReplay") is True, json.dumps(trace_probe, ensure_ascii=False)
+
+    replay_click = await _wait_ui_state(chat, ENTER_REPLAY_JS, timeout_sec=60.0)
+    assert replay_click.get("ready") is True, json.dumps(replay_click, ensure_ascii=False)
+    replay_probe = await _wait_ui_state(chat, REPLAY_END_STATE_JS, timeout_sec=60.0)
+    assert replay_probe.get("ready") is True, (
+        f"replay_click={json.dumps(replay_click, ensure_ascii=False)} replay_probe={json.dumps(replay_probe, ensure_ascii=False)}"
+    )
+    assert replay_probe.get("toolChips", 0) >= 1, json.dumps(replay_probe, ensure_ascii=False)
+
+    total = replay_probe["totalSeconds"]
+    turn_seconds = (datetime.now(UTC) - turn_started).total_seconds()
+    assert isinstance(total, int | float) and total <= turn_seconds + _REPLAY_SLACK_SEC, {
+        "replay_total_seconds": total,
+        "turn_seconds_so_far": round(turn_seconds, 1),
+        "replay_text": replay_probe.get("text"),
+    }
+
+
 @pytest.mark.chrome_e2e(
     execution_mode="PRIVATE",
     access_scope="NAMESPACE_WRITE",
@@ -159,10 +248,12 @@ async def _run_session(chat: McpChatSession, ledger: E2EResourceLedger) -> tuple
 @pytest.mark.integration
 @pytest.mark.timeout(600)
 @pytest.mark.asyncio
+@pytest.mark.parametrize("zone", [pytest.param(_EAST, id="east_of_utc"), pytest.param(_WEST, id="west_of_utc")])
 async def test_chrome_ui_lineage_trace_replay(
     e2e_resource_ledger: E2EResourceLedger,
+    zone: str,
 ) -> None:
-    """Real UI chat turn → lineage trace API → trace dialog → replay player."""
+    """Real UI chat turn → lineage trace API → the finished chat opened anew in ``zone`` → trace dialog → replay player."""
     api_url = get_e2e_api_url()
     wait_e2e_provider_ready(api_url=api_url, timeout_sec=120.0)
 
@@ -182,62 +273,13 @@ async def test_chrome_ui_lineage_trace_replay(
         chat_id, api_url, lineage = await _run_session(chat, e2e_resource_ledger)
         assert lineage["lineaged"], f"no lineaged tool calls: {lineage}"
         assert_export_times_and_turns(api_url, chat_id, not_before=turn_started)
-        # T3/T4: Open the performance diagnostics dialog for the finished turn
-        open_diag_js = f"""(async () => {{
-          try {{
-            localStorage.setItem('myrm.proactive.dismissed.migration-discovery', 'forever');
-            localStorage.setItem('myrm_onboarding_complete', 'true');
-            localStorage.setItem('myrm_boot_shown', '1');
-          }} catch (e) {{}}
-          const allButtons = Array.from(document.querySelectorAll('button'));
-          const btn = allButtons.find((b) =>
-            /性能诊断|耗时与性能诊断|Performance Diagnostics|Diagnostics/i.test(
-              (b.getAttribute('aria-label') || '') + ' ' + (b.getAttribute('title') || '') + ' ' + (b.innerText || ''),
-            ),
-          );
-          if (btn) {{
-            btn.click();
-            btn.dispatchEvent(new MouseEvent('click', {{ bubbles: true, cancelable: true }}));
-          }} else {{
-            const store = window.__myrmChatStore?.getState?.();
-            const msgs = Array.isArray(store?.messages) ? store.messages : [];
-            const lastAssistant = msgs.slice().reverse().find((m) => m?.role === 'assistant');
-            if (lastAssistant?.messageId && store?.setActiveSessionAnalyticsMessageId) {{
-              store.setActiveSessionAnalyticsMessageId(lastAssistant.messageId);
-            }}
-            if (store?.setActiveSessionAnalyticsId) {{
-              store.setActiveSessionAnalyticsId({json.dumps(chat_id)});
-            }}
-          }}
-          return {{ ready: true }};
-        }})()"""
-        await chat.evaluate(open_diag_js, intent=EvaluateIntent.SYNC_PROBE)
-        probe = await _wait_ui_state(chat, OPEN_DIAGNOSTICS_JS, timeout_sec=90.0)
-        assert probe.get("ready") is True, json.dumps(probe, ensure_ascii=False)
-
-        # T3: the trace dialog shows the shell tool-call card.
-        trace_probe = await _wait_ui_state(
-            chat,
-            trace_dialog_probe_js(lineage["tool_names"]),
-            timeout_sec=90.0,
-        )
-        assert trace_probe.get("ready") is True, json.dumps(trace_probe, ensure_ascii=False)
-        assert trace_probe.get("toolRows", 0) >= 1, json.dumps(trace_probe, ensure_ascii=False)
-        assert trace_probe.get("hasEnterReplay") is True, json.dumps(trace_probe, ensure_ascii=False)
-
-        # T4: enter replay, scrub to the end and expect the tool chip in the mind view.
-        replay_click = await _wait_ui_state(chat, ENTER_REPLAY_JS, timeout_sec=60.0)
-        assert replay_click.get("ready") is True, json.dumps(replay_click, ensure_ascii=False)
-        replay_probe = await _wait_ui_state(
-            chat,
-            REPLAY_END_STATE_JS,
-            timeout_sec=60.0,
-        )
-        assert replay_probe.get("ready") is True, (
-            f"replay_click={json.dumps(replay_click, ensure_ascii=False)} "
-            f"replay_probe={json.dumps(replay_probe, ensure_ascii=False)}"
-        )
-        assert replay_probe.get("toolChips", 0) >= 1, json.dumps(replay_probe, ensure_ascii=False)
+        moments = stored_message_moments(api_url, chat_id)
+        # T3-T5: a viewer in ``zone`` opens the finished chat, its trace view and its replay.
+        with emulated_time_zone(client, page, zone):
+            await _reload_chat(chat, chat_id)
+            await _assert_labels_show_viewer_clock(chat, moments, zone)
+            await _open_diagnostics(chat, chat_id)
+            await _assert_trace_dialog_and_replay(chat, lineage["tool_names"], turn_started)
     finally:
         await asyncio.to_thread(client.close)
 

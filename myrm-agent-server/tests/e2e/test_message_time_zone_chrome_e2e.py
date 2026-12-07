@@ -16,12 +16,13 @@ import re
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from chrome_mcp.client import ChromeMcpClient, McpPage
 
+from tests.support.chat_label_times import SHOWN_LABELS_JS, assert_label_shows_viewer_clock
 from tests.support.chrome_mcp_e2e import (
     chat_search,
     dismiss_blocking_modals,
@@ -46,17 +47,6 @@ _UTC = "UTC"
 # day (east), the next day (west) or the same one (UTC).
 _WALL_CLOCK = {_EAST: (2026, 3, 11, 4, 30), _WEST: (2026, 3, 9, 20, 30), _UTC: (2026, 3, 10, 20, 30)}
 _ROLES = ("user", "assistant")
-
-# What the page shows for one message: the label under it and its tooltip.
-_SHOWN_JS = """(() => {
-  const labels = Array.from(document.querySelectorAll('span.select-none[title]'))
-    .filter((el) => el.className.includes('text-muted-foreground/60'));
-  return {
-    ready: labels.length >= 2,
-    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    shown: labels.map((el) => ({ label: (el.textContent || '').trim(), title: el.getAttribute('title') || '' })),
-  };
-})()"""
 
 # How the browser itself writes the instant: the label tiers and the tooltip of the message timestamp (the app speaks zh
 # and en), and what Date.toLocaleString gives the exports.
@@ -186,7 +176,7 @@ def _open_chat(client: ChromeMcpClient, page: McpPage, chat_id: str, zone: str) 
     chat_url = f"{get_e2e_ui_url()}/{chat_id}"
     navigate_mcp_page(client, page, chat_url)
     dismiss_blocking_modals(client, page)
-    state = wait_for_state(client, page, _SHOWN_JS, timeout_sec=90.0, page_url=chat_url)
+    state = wait_for_state(client, page, SHOWN_LABELS_JS, timeout_sec=90.0, page_url=chat_url)
     assert state["zone"] == zone, state
     return state
 
@@ -231,13 +221,10 @@ def _check_message_labels(zone: str) -> None:
     for item, moment, renderings in zip(shown, moments, expected, strict=True):
         assert isinstance(item, dict)
         label, title = str(item["label"]), str(item["title"])
-        utc_clock = moment.astimezone(UTC).strftime("%H:%M")
         assert label in renderings["labels"], {"label": label, "expected": renderings["labels"]}
         assert title in renderings["titles"], {"title": title, "expected": renderings["titles"]}
-        assert moment.strftime("%H:%M") in label, {"label": label, "viewer_clock": moment.strftime("%H:%M")}
+        assert_label_shows_viewer_clock(label, moment, zone)
         assert re.search(rf"(?<!\d){moment.day}(?!\d)", label), {"label": label, "viewer_day": moment.day}
-        if zone != _UTC:
-            assert utc_clock not in label, {"label": label, "utc_clock": utc_clock}
 
 
 def _check_exports(zone: str) -> None:
@@ -289,3 +276,9 @@ def test_exported_times_follow_viewer_zone_east_of_utc_chrome_e2e() -> None:
 @pytest.mark.e2e_search_policy("empty")
 def test_exported_times_follow_viewer_zone_west_of_utc_chrome_e2e() -> None:
     _check_exports(_WEST)
+
+
+@pytest.mark.chrome_e2e(execution_mode="SHARED", access_scope="NAMESPACE_WRITE", workload="STANDARD")
+@pytest.mark.e2e_search_policy("empty")
+def test_exported_times_follow_viewer_zone_at_utc_chrome_e2e() -> None:
+    _check_exports(_UTC)
