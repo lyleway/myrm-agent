@@ -25,6 +25,7 @@ MYRM_BROWSER_ORCHESTRATOR=1 时条件分发到 Browser Orchestrator daemon。
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -48,6 +49,32 @@ from cdp_chat.support import (
     e2e_runtime_bootstrap_apply_js,
     wait_e2e_provider_ready,
 )
+from dev_gate.contract import (
+    LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC,
+    MUX_RECLAIM_STALL_TOKEN,
+    NEW_PAGE_TOOL_RETRY_ATTEMPTS,
+    TOOL_RETRY_ATTEMPTS,
+)
+from e2e_core.dev_ports import shared_ui_base
+from mux.load import (
+    MuxLoadSnapshot,
+    adaptive_page_timeout_ms,
+    adaptive_tool_timeout_sec,
+    snapshot_mux_load,
+)
+from mux.transport_adapter import (
+    _TRANSPORT_RECOVER_ATTEMPTS,
+)
+from mux.transport_adapter import (
+    TrackedRLock as _TrackedRLock,
+)
+from mux.transport_adapter import (
+    TransportDeadError as _TransportDeadError,
+)
+from mux.transport_adapter import (
+    resolve_request_lock_acquire_sec as _resolve_request_lock_acquire_sec_raw,
+)
+
 from chrome_mcp.errors import (
     is_benign_cleanup_error as _is_benign_cleanup_error,
 )
@@ -63,13 +90,6 @@ from chrome_mcp.errors import (
 from chrome_mcp.errors import (
     is_transient_mux_error as _is_transient_mux_error,
 )
-from dev_gate.contract import (
-    LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC,
-    MUX_RECLAIM_STALL_TOKEN,
-    NEW_PAGE_TOOL_RETRY_ATTEMPTS,
-    TOOL_RETRY_ATTEMPTS,
-)
-from e2e_core.dev_ports import shared_ui_base
 from chrome_mcp.page_helpers import (
     _STALE_MUX_PAGE_TOKEN,
 )
@@ -129,24 +149,6 @@ from chrome_mcp.protocol import (
     parse_evaluate_result,
     parse_new_page,
     text_content,
-)
-from mux.transport_adapter import (
-    _TRANSPORT_RECOVER_ATTEMPTS,
-)
-from mux.transport_adapter import (
-    TrackedRLock as _TrackedRLock,
-)
-from mux.transport_adapter import (
-    TransportDeadError as _TransportDeadError,
-)
-from mux.transport_adapter import (
-    resolve_request_lock_acquire_sec as _resolve_request_lock_acquire_sec_raw,
-)
-from mux.load import (
-    MuxLoadSnapshot,
-    adaptive_page_timeout_ms,
-    adaptive_tool_timeout_sec,
-    snapshot_mux_load,
 )
 
 if TYPE_CHECKING:
@@ -267,7 +269,7 @@ class ChromeMcpClient:
         if not tid or self._daemon_session_id is None:
             return
         try:
-            from e2e_core.session_page_ledger import register_session_page  # noqa: PLC0415
+            from e2e_core.session_page_ledger import register_session_page
         except ImportError:
             return
         try:
@@ -283,7 +285,7 @@ class ChromeMcpClient:
         if not target_ids:
             return
         try:
-            from e2e_core.session_page_ledger import unregister_session_pages  # noqa: PLC0415
+            from e2e_core.session_page_ledger import unregister_session_pages
         except ImportError:
             return
         try:
@@ -296,7 +298,7 @@ class ChromeMcpClient:
             return
         from browser_orchestrator.page_create_transaction import (
             close_exact_unpublished_targets,
-        )  # noqa: PLC0415
+        )
 
         closed, failed = close_exact_unpublished_targets(
             self._unpublished_target_ids,
@@ -315,7 +317,7 @@ class ChromeMcpClient:
             from browser_orchestrator.client import (
                 _wait_daemon_ready,
                 spawn_ensure_orchestrator,
-            )  # noqa: PLC0415
+            )
 
             spawn_ensure_orchestrator()
             _wait_daemon_ready(client)
@@ -666,12 +668,10 @@ class ChromeMcpClient:
 
     def _release_request_lock(self, lock: _TrackedRLock | None = None) -> None:
         target = lock if lock is not None else self._request_lock
-        try:
+        # abandon_inflight_requests() may replace _request_lock while orphan
+        # threads still hold the previous lock instance.
+        with contextlib.suppress(RuntimeError):
             target.release()
-        except RuntimeError:
-            # abandon_inflight_requests() may replace _request_lock while orphan
-            # threads still hold the previous lock instance.
-            pass
 
     def _request_lock_is_held(self) -> bool:
         return self._request_lock.locked()
@@ -711,7 +711,7 @@ class ChromeMcpClient:
         self._mux_load_cache = snapshot
         return snapshot
 
-    def _resolve_trsm_mode(self) -> "TransportRecoveryMode":
+    def _resolve_trsm_mode(self) -> TransportRecoveryMode:
         from mux.transport_recovery_core import (
             TransportRecoveryMode,
             resolve_transport_recovery_mode,
@@ -1005,7 +1005,7 @@ class ChromeMcpClient:
         if isolated_context is not None and not context_id:
             raise ValueError("isolated_context must not be empty")
         if isolated_context is not None:
-            from e2e_core.auth_provisioner import (  # noqa: PLC0415
+            from e2e_core.auth_provisioner import (
                 assert_auth_template_ready_for_isolated_context,
                 hydrate_auth_template_for_context,
             )
@@ -1950,7 +1950,7 @@ class ChromeMcpClient:
         try:
             from chrome_e2e.gates.orphan_budget import (
                 assert_orphan_budget_invariant,
-            )  # noqa: PLC0415
+            )
 
             assert_orphan_budget_invariant()
         except ImportError:
@@ -2588,10 +2588,8 @@ class ChromeMcpClient:
             except RuntimeError as exc:
                 last_error = exc
                 if "RUNTIME_DRIFT" in str(exc) and attempt == 0:
-                    try:
+                    with contextlib.suppress(RuntimeError, TimeoutError):
                         self._wave_command("reap")
-                    except (RuntimeError, TimeoutError):
-                        pass
                     continue
                 raise
             lease = payload.get("lease")
@@ -2606,10 +2604,8 @@ class ChromeMcpClient:
     def _reclaim_stale_browser_context(
         self, context_id: str, *, holder_lease_id: str
     ) -> None:
-        try:
+        with contextlib.suppress(RuntimeError, TimeoutError):
             self._wave_command("reap")
-        except (RuntimeError, TimeoutError):
-            pass
         status = self._wave_command("status")
         active = status.get("activeLeases")
         if not isinstance(active, list):
@@ -2625,14 +2621,10 @@ class ChromeMcpClient:
             ):
                 continue
             if lease.get("pageId"):
-                try:
+                with contextlib.suppress(RuntimeError, TimeoutError):
                     self._wave_command("lease", "unbind-browser", lease_id)
-                except (RuntimeError, TimeoutError):
-                    pass
-            try:
+            with contextlib.suppress(RuntimeError, TimeoutError):
                 self._wave_command("lease", "release", lease_id)
-            except (RuntimeError, TimeoutError):
-                pass
 
     def _bind_page_lease(self, page: McpPage) -> None:
         args = [
@@ -2654,10 +2646,8 @@ class ChromeMcpClient:
                 self._reclaim_stale_browser_context(
                     page.context_id, holder_lease_id=page.lease_id
                 )
-            try:
+            with contextlib.suppress(RuntimeError, TimeoutError):
                 self._wave_command("lease", "unbind-browser", page.lease_id)
-            except (RuntimeError, TimeoutError):
-                pass
             self._wave_command(*args)
 
     def _release_page_lease(self, page: McpPage, *, unbind: bool) -> None:
