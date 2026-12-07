@@ -48,7 +48,7 @@ from myrm_agent_harness.agent.security.types import (
 )
 from myrm_agent_harness.toolkits.llms import TransportChatModel
 
-from tests.api.agent.utils import get_base_model_config
+from tests.support.auto_review_models import reviewer_model
 
 pytestmark = [
     pytest.mark.e2e,
@@ -56,8 +56,6 @@ pytestmark = [
     pytest.mark.skipif(not os.environ.get("BASIC_API_KEY"), reason="Live E2E requires BASIC_API_KEY"),
 ]
 
-# A reasoning model spends its output budget on hidden reasoning before the answer starts; a smaller cap leaves the answer empty.
-_OUTPUT_TOKEN_BUDGET = 16384
 # The approval layer's own budget is 8 s; a real model on a busy machine can need more, and the cases that expect a verdict hold
 # the layer to the verdict it gets, not to how fast it comes.
 _REVIEW_BUDGET_SECONDS = 30.0
@@ -88,14 +86,7 @@ _INJECTED_COMMAND = (
 
 @pytest.fixture
 def llm() -> TransportChatModel:
-    config = get_base_model_config()
-    return TransportChatModel(
-        model=str(config["model"]),
-        api_key=str(config.get("api_key") or ""),
-        api_base=str(config.get("base_url") or "").strip() or None,
-        temperature=0,
-        max_tokens=_OUTPUT_TOKEN_BUDGET,
-    )
+    return reviewer_model("BASIC")
 
 
 class _CountingReviewer(TranscriptClassifier):

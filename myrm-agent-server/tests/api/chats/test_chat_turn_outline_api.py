@@ -62,3 +62,16 @@ def test_outline_unknown_chat_is_404(client: TestClient) -> None:
         resp = client.get("/api/v1/chats/missing/outline")
 
     assert resp.status_code == 404
+
+
+def test_outline_projection_failure_is_a_500(client: TestClient) -> None:
+    with (
+        patch(_GET_METADATA, new_callable=AsyncMock, return_value=object()),
+        patch(_GET_OUTLINE, new_callable=AsyncMock, side_effect=RuntimeError("boom")) as failing,
+    ):
+        resp = client.get("/api/v1/chats/chat-1/outline")
+
+    failing.assert_awaited_once()
+    assert resp.status_code == 500
+    assert "Get chat turn outline failed" in resp.text
+    assert "boom" not in resp.text

@@ -20176,6 +20176,7 @@
         "changePassword": "Change password",
         "disableProtection": "Disable password protection",
         "copySetupLink": "Copy first-time setup link",
+        "copyLoginLink": "Copy login link",
         "passwordMismatch": "New passwords do not match",
         "passwordChanged": "Password updated",
         "passwordChangeFailed": "Failed to change password",
@@ -20183,7 +20184,9 @@
         "protectionDisabled": "Password protection disabled",
         "disableFailed": "Failed to disable protection",
         "setupLinkCopied": "Setup link copied",
-        "setupLinkFailed": "Failed to generate setup link"
+        "setupLinkFailed": "Failed to generate setup link",
+        "loginLinkCopied": "Login link copied",
+        "loginLinkFailed": "Failed to generate login link"
       },
       "access": {
         "title": "Access URLs",

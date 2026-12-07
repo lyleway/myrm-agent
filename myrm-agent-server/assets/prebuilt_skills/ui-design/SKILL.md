@@ -292,7 +292,7 @@ After writing the HTML artifact, verify rendering accuracy before delivery:
    browser_navigate_tool(url="http://localhost:8765/artifact.html", verify_goal="<describe expected layout, colors, and key elements>")
    ```
 3. The tool automatically runs a 3-layer visual check (DOM presence → screenshot comparison → Vision LLM scoring 1-5)
-4. If score < 3: read the feedback, fix the issues, re-verify
+4. If score < 4 (the tool reports the check as failed): read the feedback, fix the issues, re-verify
 5. If score ≥ 4: kill the background server and proceed to delivery
 
 This step is optional — skip if browser tools are unavailable or the deliverable is a code component (not standalone HTML).

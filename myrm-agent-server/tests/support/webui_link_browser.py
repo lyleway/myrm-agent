@@ -1,11 +1,11 @@
 """How a person and a link's recipient drive the WebUI Settings, login and setup pages in a real browser, and how the test reads back what they were told.
 
-Everything here is a step of the WebUI setup-link Chrome E2E tests (`tests/e2e/test_webui_login_link_chrome_e2e.py`): the
+Everything here is a step of the WebUI entry-link Chrome E2E tests (`tests/e2e/test_webui_login_link_chrome_e2e.py`): the
 admin works in Settings > System, the recipient on the login and setup pages, and the backend's state is read through the
 product's own `/webui/auth` API.
 
 What a page was told is read from the Resource Timing entry of its own request, which only a same-origin request exposes:
-the isolated runtime reaches its API through the UI origin. The Settings page copies the setup link through
+the isolated runtime reaches its API through the UI origin. The Settings page copies the entry link through
 `navigator.clipboard` once its document has focus; a recorder stands in for both, so the test reads the link the user would
 paste. The Settings code that copies it is untouched.
 """
@@ -104,13 +104,13 @@ def locale_values(*path: str) -> list[str]:
     return values
 
 
-def _first_setup_hint_js() -> str:
-    """Ready once Settings shows the panel of a backend without an admin."""
-    hints = json.dumps(locale_values("webuiAccess", "notConfiguredHint"), ensure_ascii=False)
+def _settings_text_js(strings: Sequence[str]) -> str:
+    """Ready once Settings shows one of the strings."""
+    candidates = json.dumps(list(strings), ensure_ascii=False)
     return f"""(() => {{
   {_VISIBLE_TEXT_JS}
   const text = visibleText();
-  return {{ ready: {hints}.some((hint) => text.includes(hint)) }};
+  return {{ ready: {candidates}.some((candidate) => text.includes(candidate)) }};
 }})()"""
 
 
@@ -211,10 +211,15 @@ def _response_status(browser: ChromeMcpClient, page: McpPage, path_suffix: str) 
     return status
 
 
-def exchange_status(browser: ChromeMcpClient, page: McpPage, origin: str, token: str) -> int:
-    """Open `/auth/login?token=` the way a link recipient does; returns the status the page's token exchange got."""
-    navigate_mcp_page(browser, page, f"{origin}/auth/login?token={token}")
+def open_login_link(browser: ChromeMcpClient, page: McpPage, link: str) -> int:
+    """Open a login link the way its recipient does; returns the status the page's token exchange got."""
+    navigate_mcp_page(browser, page, link)
     return _response_status(browser, page, "/webui/auth/token-exchange")
+
+
+def exchange_status(browser: ChromeMcpClient, page: McpPage, origin: str, token: str) -> int:
+    """Open `/auth/login?token=` with a token the backend issued; returns the status the page's token exchange got."""
+    return open_login_link(browser, page, f"{origin}/auth/login?token={token}")
 
 
 def submit_setup_form(browser: ChromeMcpClient, page: McpPage, link: str, password: str) -> int:
@@ -233,11 +238,16 @@ def setup_page_refusal(browser: ChromeMcpClient, page: McpPage) -> str:
     return refusal
 
 
-def copy_first_setup_link(browser: ChromeMcpClient, page: McpPage) -> tuple[str, str]:
-    """Press Settings' copy button on a backend without an admin; returns the link it copied and the page's origin."""
-    wait_for_state(browser, page, _first_setup_hint_js(), timeout_sec=PAGE_WAIT_SEC)
+def copy_entry_link(browser: ChromeMcpClient, page: McpPage, *, admin_exists: bool) -> tuple[str, str]:
+    """Press Settings' copy button as it reads once an admin exists or before; returns the link it copied and the page's origin.
+
+    The panel starts on its first-setup view and switches once the backend has answered, so the button is only pressed after
+    a text that only the view of the requested state carries.
+    """
+    panel_text, button = ("description", "copyLoginLink") if admin_exists else ("notConfiguredHint", "copySetupLink")
+    wait_for_state(browser, page, _settings_text_js(locale_values("webuiAccess", panel_text)), timeout_sec=PAGE_WAIT_SEC)
     wait_for_state(browser, page, _RECORD_CLIPBOARD_JS, timeout_sec=PAGE_WAIT_SEC)
-    copy_labels = locale_values("webuiAccess", "copySetupLink")
+    copy_labels = locale_values("webuiAccess", button)
     wait_for_state(browser, page, _click_button_js(copy_labels), timeout_sec=PAGE_WAIT_SEC)
     state = wait_for_state(browser, page, _COPIED_LINK_JS, timeout_sec=PAGE_WAIT_SEC)
     copied, origin = state["copied"], state["origin"]

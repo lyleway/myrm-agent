@@ -1,11 +1,11 @@
 """A start its caller gave up on must not leave the session connecting.
 
 A real stdio server that spawns and never answers ``initialize``: the caller of ``MCPSessionActor.start`` is cancelled
-(what Stop, a closing pool or a cancelled assembly does). The caller holds no other reference to the actor, so the start
-itself has to stop the owner task and wait for its process to go; otherwise a server that answers late would serve to
-nobody for the life of the process. The cancel may land at any moment of the attempt, including while the SDK is
-stopping the process of an attempt that already failed: a plain task cancel there defeats the SDK's shielded teardown,
-which leaves the process running and the owner stuck on its pipes.
+(what a closing pool, a prewarm cancelled by the composer losing focus or a stopping server does). The caller holds no
+other reference to the actor, so the start itself has to stop the owner task and wait for its process to go; otherwise a
+server that answers late would serve to nobody for the life of the process. The cancel may land at any moment of the
+attempt, including while the SDK is stopping the process of an attempt that already failed: a plain task cancel there
+defeats the SDK's shielded teardown, which leaves the process running and the owner stuck on its pipes.
 """
 
 from __future__ import annotations

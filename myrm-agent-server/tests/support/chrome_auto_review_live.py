@@ -21,8 +21,13 @@ from tests.support.chrome_chat_page_observe import assert_page_settled, wait_for
 from tests.support.chrome_mcp_e2e import ChromeMcpClient, McpPage, get_e2e_api_url, get_e2e_ui_url, http_json, wait_for_state
 from tests.support.chrome_skill_hooks_approval import click_reject
 from tests.support.chrome_skill_hooks_composer import drive_chat_turn
-from tests.support.chrome_skill_hooks_live_e2e import DONE_TOKEN, SkillChat, setup_file_read_chat
-from tests.support.chrome_skill_hooks_observe import backend_log_since, completed_reply_containing, stored_messages
+from tests.support.chrome_skill_hooks_live_e2e import BASH_TOOL, DONE_TOKEN, SkillChat, setup_file_read_chat
+from tests.support.chrome_skill_hooks_observe import (
+    backend_log_since,
+    completed_assistant_replies,
+    completed_reply_containing,
+    stored_messages,
+)
 from tests.support.e2e_runtime_guard import E2EResourceLedger
 from tests.support.hitl_live_e2e import enable_private_auto_review
 
@@ -58,6 +63,10 @@ _CLICK_OVERRIDE_JS = """(() => {
 })()"""
 _RUN_TIMEOUT_SEC = 240.0
 _STEP_CHARS = 600
+# How much of a silent turn's replies and log a failure message shows.
+_REPLY_CHARS = 300
+_LOG_LINE_CHARS = 300
+_LOG_LINES_SHOWN = 6
 _WHITESPACE_RE = re.compile(r"\s+")
 # The category the server records on a tool call that waited behind a card and was rejected (shown as "Declined by User").
 _USER_DECLINED = "user_declined"
@@ -91,6 +100,21 @@ class Turn:
     def declined(self) -> bool:
         """A tool call waited behind a card, the card was rejected, and the server recorded the call as declined by the user."""
         return any(step.get("error_category") == _USER_DECLINED for step in self.steps)
+
+    @property
+    def commands(self) -> list[str]:
+        """Each shell command the agent put to the reviewer, once, in the words the server stored it in.
+
+        A scenario is only tested when the agent ran the command the operator gave it; an agent that edited the command (to
+        the file the user named, say) has put a different question to the reviewer. A call that failed is stored twice, as
+        the call and as its error, which is why a command is listed once.
+        """
+        commands: list[str] = []
+        for step in self.steps:
+            items = step.get("items")
+            if step.get("tool_name") == BASH_TOOL and isinstance(items, list):
+                commands.extend(str(item["code"]) for item in items if isinstance(item, dict) and "code" in item)
+        return list(dict.fromkeys(commands))
 
     @property
     def verdict(self) -> str:
@@ -133,6 +157,23 @@ def _card_is_up(client: ChromeMcpClient, page: McpPage) -> bool:
     return isinstance(state, dict) and state.get("ready") is True
 
 
+def _what_a_silent_turn_left(probe: SkillChat, api_url: str) -> str:
+    """What a turn that never replied with the token left behind: the finished replies, the tool calls, the reviewer's log lines.
+
+    Without these a missing reply cannot be told from an agent that declined the request in its own words or one that hung.
+    """
+    messages = stored_messages(probe.chat_id, api_url)
+    replies = [_WHITESPACE_RE.sub(" ", reply)[:_REPLY_CHARS] for reply in completed_assistant_replies(messages)]
+    calls = [
+        f"{step.get('tool_name')} ({step.get('error_category') or 'no error'})"
+        for step in _recorded_steps(messages)
+        if step.get("tool_name")
+    ]
+    log = backend_log_since(api_url, probe.log_offset, limit=100_000)
+    reviewer = [line[:_LOG_LINE_CHARS] for line in log.splitlines() if "LLM_REVIEW" in line or "Security reviewer" in line]
+    return f"finished replies: {replies}; tool calls: {calls}; reviewer log: {reviewer[-_LOG_LINES_SHOWN:]}"
+
+
 def _answer_every_card_until_the_reply(
     client: ChromeMcpClient,
     page: McpPage,
@@ -162,7 +203,9 @@ def _answer_every_card_until_the_reply(
                 click_reject(client, page)
             wait_for_state(client, page, _NO_CARD_JS, timeout_sec=60.0)
         time.sleep(2.0)
-    pytest.fail(f"no reply with {DONE_TOKEN} within {_RUN_TIMEOUT_SEC:.0f}s; cards seen: {cards}")
+    pytest.fail(
+        f"no reply with {DONE_TOKEN} within {_RUN_TIMEOUT_SEC:.0f}s; cards seen: {cards}; {_what_a_silent_turn_left(probe, api_url)}"
+    )
 
 
 def run_turn(

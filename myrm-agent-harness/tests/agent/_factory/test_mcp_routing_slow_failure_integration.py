@@ -2,7 +2,10 @@
 
 Real stdio processes through the production pool: a server that spawns and then never answers ``initialize`` next to a
 healthy one. Without the deferral every assembly waits through the hung server's whole start budget again; with it the
-first assembly pays once and the later ones go on at once while one background probe retries the start.
+first assembly pays once and the later ones go on at once while one background probe retries the start. A server that
+recovers is in the assembly after its probe started it; assemblies that meet the same hung start share it; an assembly
+that is cancelled in the middle of it leaves neither a process nor a failure behind; a server that fails at once is not
+deferred.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from myrm_agent_harness.agent._factory.mcp_routing import McpDiscovery, discover
 from myrm_agent_harness.toolkits.mcp import startup_probe
 from myrm_agent_harness.toolkits.mcp.config import MCPConfig
 from myrm_agent_harness.toolkits.mcp.connection_manager import MCPConnectionManager
+from myrm_agent_harness.toolkits.mcp.connection_pool_types import MCPServerState
 from myrm_agent_harness.toolkits.mcp.pool_key import pool_key
 from myrm_agent_harness.toolkits.mcp.session_actor import _SESSION_START_MAX_ATTEMPTS
 from tests.support.marked_processes import wait_until
@@ -49,6 +53,10 @@ if __name__ == "__main__":
 _HUNG_START_FLOOR = 3.0
 # The one-second cooldown after a failed start has passed.
 _COOLDOWN_PASSED_S = 1.1
+# The server that recovers has to answer within its connect limit once it is healthy: the stub imports the MCP SDK first.
+_RECOVERING_CONNECT_LIMIT_S = 2.0
+# A server whose command does not exist fails far inside this limit, so its start is never a slow one.
+_NO_SLOW_FAILURE_LIMIT_S = 30.0
 
 
 @pytest.fixture
@@ -125,3 +133,120 @@ async def test_stopping_the_pool_cancels_a_probe_in_flight_and_leaves_no_process
         await manager.stop()
 
     assert not hung.running()
+
+
+async def test_a_server_that_recovers_is_in_the_assembly_after_its_probe_started_it(
+    tmp_path: Path, healthy: MCPConfig, _reset_manager: None
+) -> None:
+    recovering = HungServer(
+        tmp_path,
+        name="recovering",
+        connect_timeout=_RECOVERING_CONNECT_LIMIT_S,
+        recovers_after=_SESSION_START_MAX_ATTEMPTS,
+    )
+    configs = [healthy, recovering.config]
+    manager = await MCPConnectionManager.get_instance()
+
+    def state() -> object:
+        return manager.get_server_runtime_status(recovering.config.name)["state"]
+
+    try:
+        first = await discover_mcp_servers(configs)  # all three starts of the first assembly hang
+        assert _tool_names(first) == ["mcp__healthy__ping"]
+        assert recovering.spawned == _SESSION_START_MAX_ATTEMPTS
+
+        await asyncio.sleep(_COOLDOWN_PASSED_S)
+        second = await discover_mcp_servers(configs)  # refused at once; the probe's start is the first that answers
+        assert _tool_names(second) == ["mcp__healthy__ping"]
+        await wait_until(lambda: state() == MCPServerState.CONNECTED.value, timeout=60.0)
+        assert recovering.spawned == _SESSION_START_MAX_ATTEMPTS + 1
+
+        started = time.monotonic()
+        third = await discover_mcp_servers(configs)
+        warm_build = time.monotonic() - started
+        assert sorted(_tool_names(third)) == ["mcp__healthy__ping", "mcp__recovering__ping"]
+        assert warm_build < _HUNG_START_FLOOR
+        assert recovering.spawned == _SESSION_START_MAX_ATTEMPTS + 1, "the third assembly started the server again"
+        assert manager._backoff.slow_failure_error(pool_key([recovering.config])) is None
+    finally:
+        await manager.stop()
+
+    assert not recovering.running()
+
+
+async def test_assemblies_that_meet_the_same_hung_start_share_it(
+    healthy: MCPConfig, hung: HungServer, _reset_manager: None
+) -> None:
+    configs = [healthy, hung.config]
+    manager = await MCPConnectionManager.get_instance()
+    try:
+        first, second = await asyncio.gather(discover_mcp_servers(configs), discover_mcp_servers(configs))
+
+        assert _tool_names(first) == _tool_names(second) == ["mcp__healthy__ping"]
+        assert hung.spawned == _SESSION_START_MAX_ATTEMPTS, "the second assembly made a start of its own"
+    finally:
+        await manager.stop()
+
+    assert not hung.running()
+
+
+async def _cancel_an_assembly_in_the_middle_of_the_hung_start(configs: list[MCPConfig], hung: HungServer) -> None:
+    spawned_before = hung.spawned
+    assembly = asyncio.create_task(discover_mcp_servers(configs))
+    await wait_until(lambda: hung.spawned > spawned_before, timeout=30.0)
+    assert hung.running()
+
+    assembly.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await assembly
+
+
+async def test_cancelling_an_assembly_in_the_middle_of_a_hung_start_stops_the_process_and_records_no_failure(
+    healthy: MCPConfig, hung: HungServer, _reset_manager: None
+) -> None:
+    configs = [healthy, hung.config]
+    manager = await MCPConnectionManager.get_instance()
+    try:
+        # The second round starts the server again: a cancel is no failure, so nothing refuses or defers the next start.
+        for _ in range(2):
+            await _cancel_an_assembly_in_the_middle_of_the_hung_start(configs, hung)
+            assert not hung.running(), "the cancelled assembly returned while the server's process was still alive"
+            assert manager._backoff.slow_failure_error(pool_key([hung.config])) is None
+            assert manager.get_server_runtime_status(hung.config.name)["state"] == MCPServerState.OFFLINE.value
+    finally:
+        await manager.stop()
+
+    assert hung.spawned == 2
+
+
+async def test_a_server_that_fails_at_once_is_started_again_by_the_assembly_and_gets_no_probe(
+    tmp_path: Path, healthy: MCPConfig, _reset_manager: None, caplog: pytest.LogCaptureFixture
+) -> None:
+    missing = MCPConfig(
+        name="missing",
+        type="stdio",
+        command=str(tmp_path / "no-such-server"),
+        args=[],
+        connect_timeout=_NO_SLOW_FAILURE_LIMIT_S,
+    )
+    configs = [healthy, missing]
+    manager = await MCPConnectionManager.get_instance()
+    try:
+        with caplog.at_level(logging.INFO, logger=startup_probe.logger.name):
+            first = await discover_mcp_servers(configs)
+            assert _tool_names(first) == ["mcp__healthy__ping"]
+            assert manager._backoff.slow_failure_error(pool_key([missing])) is None
+
+            await asyncio.sleep(_COOLDOWN_PASSED_S)
+            second = await discover_mcp_servers(configs)
+            assert _tool_names(second) == ["mcp__healthy__ping"]
+
+            # The second assembly started the server itself and failed again: the cooldown is the second step now.
+            status = manager.get_server_runtime_status(missing.name)
+            assert status["state"] == MCPServerState.ERROR.value
+            remaining = status["cooldown_remaining_seconds"]
+            assert isinstance(remaining, float)
+            assert remaining > _COOLDOWN_PASSED_S
+            assert "[MCPStartupProbe]" not in caplog.text
+    finally:
+        await manager.stop()

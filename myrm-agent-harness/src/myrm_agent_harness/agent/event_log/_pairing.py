@@ -11,8 +11,6 @@ Internal read-side helper of trace_builder.  Not part of the public API.
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from .trace_types import ExecutionTrace, ToolCallRecord
 
 
@@ -21,7 +19,6 @@ class _PendingTool:
 
     __slots__ = (
         "input_data",
-        "message_id",
         "sequence",
         "start_time",
         "tool_call_id",
@@ -35,14 +32,12 @@ class _PendingTool:
         start_time: float,
         input_data: dict[str, object],
         tool_call_id: str | None = None,
-        message_id: str | None = None,
     ) -> None:
         self.sequence = sequence
         self.tool_name = tool_name
         self.start_time = start_time
         self.input_data = input_data
         self.tool_call_id = tool_call_id
-        self.message_id = message_id
 
 
 def _pop_pending(
@@ -87,27 +82,6 @@ def _find_tool_record(tool_calls: list[ToolCallRecord], tool_call_id: str | None
     return None
 
 
-def _replace_tool_record(
-    trace: ExecutionTrace,
-    existing: ToolCallRecord,
-    **changes: object,
-) -> None:
-    """Swap ``existing`` with a copy carrying ``changes`` (frozen record)."""
-    trace.tool_calls = [replace(existing, **changes) if tc is existing else tc for tc in trace.tool_calls]
-
-
-def _find_open_record_by_context(
-    tool_calls: list[ToolCallRecord], tool_name: str, message_id: str | None
-) -> ToolCallRecord | None:
-    """Find the most recent open (unclosed) record for a tool+message context.
-
-    Error-status ``tasks_steps`` steps (see streaming.event_handlers) carry
-    tool_name + messageId but no tool_call_id; closing the matching running
-    record keeps the lineage intact instead of creating a duplicate.
-    """
-    if not message_id:
-        return None
-    for tc in reversed(tool_calls):
-        if tc.tool_name == tool_name and tc.message_id == message_id and tc.end_time is None:
-            return tc
-    return None
+def _swap_tool_record(trace: ExecutionTrace, existing: ToolCallRecord, updated: ToolCallRecord) -> None:
+    """Swap ``existing`` for ``updated`` in the trace (the record itself is frozen)."""
+    trace.tool_calls = [updated if tc is existing else tc for tc in trace.tool_calls]

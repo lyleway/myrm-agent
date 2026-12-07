@@ -160,6 +160,8 @@ _LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC = LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC
 _MCP_READ_POLL_SEC = _LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC
 _TOOL_RETRY_ATTEMPTS = TOOL_RETRY_ATTEMPTS
 _NEW_PAGE_TOOL_RETRY_ATTEMPTS = NEW_PAGE_TOOL_RETRY_ATTEMPTS
+
+
 def _env_int(name: str, default: int) -> int:
     """Read an int env override, falling back when it cannot be parsed.
 
@@ -226,7 +228,14 @@ class ChromeMcpClient:
             or f"pytest-mcp:{os.getpid()}:{uuid.uuid4().hex}"
         )
         self._parent_lease_id = os.environ.get("MYRM_E2E_LEASE_ID", "").strip()
-        self._monorepo_root = Path(__file__).resolve().parents[5]
+        # A checkout of the agent repo on its own (a worktree) has no monorepo
+        # above it; the runtime names the real one.
+        monorepo_override = os.environ.get("MYRM_MONOREPO_ROOT", "").strip()
+        self._monorepo_root = (
+            Path(monorepo_override)
+            if monorepo_override
+            else Path(__file__).resolve().parents[5]
+        )
         self._wave = self._monorepo_root / "myrm-agent/scripts/dev/wave.sh"
         self._mux_load_cache: MuxLoadSnapshot | None = None
         self._reclaim_in_progress = False

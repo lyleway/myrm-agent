@@ -6,10 +6,10 @@
 - app.core.skills.store.service::skills_service (POS: prebuilt skill enablement)
 
 [OUTPUT]
-PKCE pending/success state, scope tiers, redirect URI builders, Google userinfo fetch
+PKCE pending/success state (success keeps its skill flags), scope tiers, redirect URI builders, userinfo fetch, skill auto-enable
 
 [POS]
-Shared OAuth flow state, scope tiers, redirect URI resolution, and Google userinfo
+Shared OAuth flow state, scope tiers, redirect URI resolution, Google userinfo and skill auto-enable
 helpers for the Google Workspace integrations API routes.
 """
 

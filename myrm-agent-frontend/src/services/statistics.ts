@@ -142,10 +142,10 @@ export async function getUsageStatistics(start?: string, end?: string): Promise<
 
 export async function getDailyUsage(days = 30, timezone?: string): Promise<DailyUsageResponse> {
   const tz = timezone || getUserTimezone();
-  const params = new URLSearchParams({ days: days.toString() });
-  if (tz) {
-    params.set('timezone', tz);
-  }
+  const params = new URLSearchParams({
+    days: days.toString(),
+    timezone: tz,
+  });
   return apiRequest<DailyUsageResponse>(`/statistics/usage/daily?${params.toString()}`);
 }
 
@@ -153,17 +153,17 @@ export async function getSessionUsage(limit = 20): Promise<SessionUsageResponse>
   return apiRequest<SessionUsageResponse>(`/statistics/usage/sessions?limit=${limit}`);
 }
 
-export async function getGlobalActivityPatterns(timeRangeDays?: number, timezone?: string): Promise<GlobalActivityPatterns> {
+export async function getGlobalActivityPatterns(
+  timeRangeDays?: number,
+  timezone?: string,
+): Promise<GlobalActivityPatterns> {
   const tz = timezone || getUserTimezone();
   const params = new URLSearchParams();
   if (timeRangeDays) {
     params.set('time_range_days', timeRangeDays.toString());
   }
-  if (tz) {
-    params.set('timezone', tz);
-  }
-  const query = params.toString();
-  return apiRequest<GlobalActivityPatterns>(`/statistics/activity${query ? `?${query}` : ''}`);
+  params.set('timezone', tz);
+  return apiRequest<GlobalActivityPatterns>(`/statistics/activity?${params.toString()}`);
 }
 
 export interface ToolStabilityDaily {
@@ -397,7 +397,6 @@ export interface TraceToolCall {
   success: boolean;
   error: string | null;
   tool_call_id?: string | null;
-  message_id?: string | null;
   input_data?: Record<string, unknown>;
   output_summary?: string | null;
   output_data?: unknown;
@@ -764,7 +763,7 @@ export interface DailyJournalData {
 }
 
 export async function getDailyJournal(date: string, agentId?: string): Promise<DailyJournalData> {
-  const params = new URLSearchParams({ date });
+  const params = new URLSearchParams({ date, timezone: getUserTimezone() });
   if (agentId) {
     params.set('agent_id', agentId);
   }

@@ -1,6 +1,6 @@
 """
-@input: 依赖 gc_policy 的「启动期暂停循环 GC」、health_check 的「启动健康检查」、config.env 的调试开关、config.deploy_mode 的运行方式判断、core.infra.frontend_launcher 的 WebUI 前端启动（FrontendLauncher）、core.infra.frontend_port 的前端端口登记、services.webui 的二维码与一次性设置令牌、app.main 的 ASGI 应用、harness 的本机局域网地址（get_local_ip），依赖 uvicorn 外部库
-@output: 对外提供 uvicorn 单进程启动（含 WebUI 模式、QR 码、浏览器自动打开；远程模式的二维码与设置链接指向前端的局域网地址）；uvicorn 自身日志并入应用的根日志处理器（脱敏由 configure_logging 装的根处理器负责，级别由本启动器传的 log_level 决定）
+@input: 依赖 gc_policy 的「启动期暂停循环 GC」、health_check 的「启动健康检查」、config.env 的调试开关、config.deploy_mode 的运行方式判断、core.infra.frontend_launcher 的 WebUI 前端启动（FrontendLauncher）、core.infra.frontend_port 的前端端口登记、services.webui 的二维码、一次性设置令牌与令牌链接的落点（entry_link）、app.main 的 ASGI 应用、harness 的本机局域网地址（get_local_ip），依赖 uvicorn 外部库
+@output: 对外提供 uvicorn 单进程启动（含 WebUI 模式、QR 码、浏览器自动打开；远程模式的二维码与入口链接指向前端的局域网地址）；uvicorn 自身日志并入应用的根日志处理器（脱敏由 configure_logging 装的根处理器负责，级别由本启动器传的 log_level 决定）
 @pos: uvicorn 服务器启动器 —— 默认启动模式
 
 🔄 更新规则：修改此文件后，请更新头注释 + 所属文件夹 _ARCH.md
@@ -188,19 +188,14 @@ def _lan_frontend_url(local_ip: str, launcher: FrontendLauncher | None) -> str:
     return f"http://{local_ip}:{launcher.port}"
 
 
-def _setup_path(setup_token: str) -> str:
-    """设置页在前端上的路径；它只有接在前端地址之后才是链接。"""
-    return f"/auth/setup?token={setup_token}"
+def _remote_entry_url(network_url: str, entry_path: str) -> str:
+    """远程模式下手机要打开的入口：有一次性令牌的落点时是入口链接，否则是裸地址；没有可达地址时为空串。
 
-
-def _remote_entry_url(network_url: str, setup_token: str | None) -> str:
-    """远程模式下手机要打开的入口：有一次性令牌时是设置链接，否则是裸地址；没有可达地址时为空串。
-
-    设置页 ``/auth/setup`` 是前端页面，所以 ``network_url`` 必须是前端的地址；后端端口上没有这个页面。
+    落点（设置页或登录页）是前端页面，所以 ``network_url`` 必须是前端的地址；后端端口上没有这些页面。
     """
     if not network_url:
         return ""
-    return f"{network_url}{_setup_path(setup_token)}" if setup_token else network_url
+    return f"{network_url}{entry_path}"
 
 
 def _setup_webui_mode(
@@ -238,20 +233,21 @@ def _setup_webui_mode(
         frontend_url = f"http://127.0.0.1:{port}/api/v1/webui/welcome"
         print("⚠️  Frontend unavailable, falling back to API-only mode")
 
-    # Remote mode: generate setup token
-    setup_token = None
+    # Remote mode: generate the one-time token and the frontend page its link lands on
+    entry_path = ""
     entry_url = ""
     if remote_mode:
         from myrm_agent_harness.utils import get_local_ip
 
         network_url = _lan_frontend_url(get_local_ip(), frontend_launcher_instance)
         try:
+            from app.services.webui.entry_link import entry_path as token_entry_path
             from app.services.webui.temp_token import temp_token_service
 
-            setup_token = temp_token_service.generate_token()
+            entry_path = token_entry_path(temp_token_service.generate_token())
         except Exception as e:
             print(f"⚠️  Warning: Failed to generate setup token: {e}")
-        entry_url = _remote_entry_url(network_url, setup_token)
+        entry_url = _remote_entry_url(network_url, entry_path)
 
         if network_url:
             print(f"🌐 Network: {network_url}")
@@ -262,14 +258,15 @@ def _setup_webui_mode(
         print("=" * 70)
         print("🔐 Remote Mode - Authentication Required")
         print("=" * 70)
-        if setup_token and entry_url:
-            print(f"🔑 Setup URL (valid for 15 minutes): {entry_url}")
+        if entry_path and entry_url:
+            print(f"🔑 Entry URL (valid for 15 minutes): {entry_url}")
         elif entry_url:
             print(f"🔑 Access: {entry_url}")
-        elif setup_token and frontend_launcher_instance is not None:
-            # The token is the only way into the first setup, so it is shown even when there is no address to build a
-            # link on (a host with a public address on its network card, a container, an offline machine).
-            print(f"🔑 Setup path (valid for 15 minutes): {_setup_path(setup_token)}")
+        elif entry_path and frontend_launcher_instance is not None:
+            # The token is the only way into the first setup and what lets another device in afterwards, so its path is
+            # shown even when there is no address to build a link on (a host with a public address on its network card,
+            # a container, an offline machine).
+            print(f"🔑 Entry path (valid for 15 minutes): {entry_path}")
             print(f"   Open it on this machine's own address, frontend port {frontend_launcher_instance.port}")
         print()
         print("⚠️  Security Notice:")
@@ -296,8 +293,8 @@ def _setup_webui_mode(
 
     # Open browser (pointing to frontend, not backend)
     if not no_browser:
-        if remote_mode and setup_token:
-            webbrowser.open(f"{frontend_url}/auth/login?token={setup_token}")
+        if remote_mode and entry_path:
+            webbrowser.open(f"{frontend_url}{entry_path}")
         elif remote_mode:
             webbrowser.open(f"{frontend_url}/auth/login")
         else:

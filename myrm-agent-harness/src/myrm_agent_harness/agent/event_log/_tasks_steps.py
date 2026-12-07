@@ -11,8 +11,10 @@ Internal read-side helper of trace_builder.  Not part of the public API.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ._common import _EVENT_META_KEYS, _str_or_none
-from ._pairing import _find_open_record_by_context, _find_tool_record, _replace_tool_record
+from ._pairing import _find_tool_record, _swap_tool_record
 from .trace_types import ExecutionTrace, ToolCallRecord
 from .types import StructuredEvent
 
@@ -37,7 +39,6 @@ def _process_tasks_step(event: StructuredEvent, trace: ExecutionTrace) -> None:
         return  # plan steps / source reviews carry no tool_name
 
     tool_call_id = _str_or_none(data.get("tool_call_id"))
-    message_id = _str_or_none(data.get("message_id")) or _str_or_none(data.get("messageId"))
     status = _str_or_none(data.get("status"))
     step_key = _str_or_none(data.get("step_key")) or ""
 
@@ -45,20 +46,18 @@ def _process_tasks_step(event: StructuredEvent, trace: ExecutionTrace) -> None:
     is_terminal = status in _TERMINAL_TOOL_STATUSES or is_failure
 
     existing = _find_tool_record(trace.tool_calls, tool_call_id)
-    if existing is None and is_failure:
-        existing = _find_open_record_by_context(trace.tool_calls, tool_name, message_id)
     if existing is not None:
         if is_failure:
-            _replace_tool_record(
-                trace,
+            failed = replace(
                 existing,
                 end_time=event.timestamp,
                 success=False,
                 error=_str_or_none(data.get("error")) or existing.error,
                 fault_side=_str_or_none(data.get("fault_side")) or existing.fault_side,
             )
+            _swap_tool_record(trace, existing, failed)
         elif is_terminal:
-            _replace_tool_record(trace, existing, end_time=event.timestamp)
+            _swap_tool_record(trace, existing, replace(existing, end_time=event.timestamp))
         return
 
     input_data = {k: v for k, v in data.items() if k not in _EVENT_META_KEYS}
@@ -73,7 +72,6 @@ def _process_tasks_step(event: StructuredEvent, trace: ExecutionTrace) -> None:
                 success=False,
                 error=_str_or_none(data.get("error")),
                 tool_call_id=tool_call_id,
-                message_id=message_id,
                 input_data=input_data,
                 fault_side=_str_or_none(data.get("fault_side")),
             )
@@ -87,7 +85,6 @@ def _process_tasks_step(event: StructuredEvent, trace: ExecutionTrace) -> None:
             start_time=event.timestamp,
             success=not is_failure,  # running/succeeded steps are successes until closed
             tool_call_id=tool_call_id,
-            message_id=message_id,
             input_data=input_data,
         )
     )
