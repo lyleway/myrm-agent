@@ -37,9 +37,10 @@ import time
 import uuid
 from builtins import BaseExceptionGroup, ExceptionGroup
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO
+from typing import TYPE_CHECKING, Self, TextIO, cast
 from urllib.parse import urlsplit
 
 from browser_orchestrator import browser_operation_credit_slot
@@ -79,10 +80,10 @@ from chrome_mcp.errors import (
     is_benign_cleanup_error as _is_benign_cleanup_error,
 )
 from chrome_mcp.errors import (
-    is_context_reset_error as is_context_reset_error,
+    is_context_reset_error,
 )
 from chrome_mcp.errors import (
-    is_page_ownership_error as is_page_ownership_error,
+    is_page_ownership_error as is_page_ownership_error,  # noqa: PLC0414 - re-exported for cdp_chat.mcp_ui
 )
 from chrome_mcp.errors import (
     is_page_ownership_error_message as _is_page_ownership_error,
@@ -241,8 +242,8 @@ class ChromeMcpClient:
         self._wave = self._monorepo_root / "myrm-agent/scripts/dev/wave.sh"
         self._mux_load_cache: MuxLoadSnapshot | None = None
         self._reclaim_in_progress = False
-        self._mux_eval_executor: object | None = None
-        self._mux_reset_executor: object | None = None
+        self._mux_eval_executor: ThreadPoolExecutor | None = None
+        self._mux_reset_executor: ThreadPoolExecutor | None = None
         self._tool_wall_deadline: float | None = None
         self._cold_shim_recover_streak = 0
         self._use_daemon = (
@@ -310,7 +311,6 @@ class ChromeMcpClient:
                 f"remaining={len(self._unpublished_target_ids)}",
                 flush=True,
             )
-        return self._request_lock.locked()
 
     def _require_daemon_ready(self, client: BrowserOrchestratorClient) -> None:
         if not client.is_ready():
@@ -426,8 +426,8 @@ class ChromeMcpClient:
                 if attempt > 1:
                     self._destroy_daemon_session()
                     client = self._ensure_daemon_session()
+                    assert self._daemon_session_id is not None
                     session_id = self._daemon_session_id
-                    assert session_id is not None
                 created = client.create_page(session_id, url="about:blank")
                 target_id = str(created["targetId"])
                 page_id = int(created["pageId"])
@@ -490,14 +490,14 @@ class ChromeMcpClient:
                             url=url,
                             binding_expression=binding_expression,
                         )
-                    page_id = result["pageId"]
-                    target_id = result["targetId"]
+                    page_id = cast(int, result["pageId"])
+                    target_id = cast(str, result["targetId"])
                     page = McpPage(
                         page_id=page_id,
                         target_id=target_id,
                         lease_id=lease_id,
                         context_id=session_id,
-                        url=result.get("url", url),
+                        url=cast(str, result.get("url", url)),
                     )
                     self._pages[page_id] = page
                     self._page_lease_heartbeat.track(lease_id)
@@ -610,22 +610,18 @@ class ChromeMcpClient:
             pass
         return 0
 
-    def mux_eval_executor(self) -> object:
+    def mux_eval_executor(self) -> ThreadPoolExecutor:
         """Dedicated pool for mux evaluate — avoids default asyncio pool exhaustion."""
         if self._mux_eval_executor is None:
-            from concurrent.futures import ThreadPoolExecutor
-
             self._mux_eval_executor = ThreadPoolExecutor(
                 max_workers=4,
                 thread_name_prefix="myrm-mux-eval",
             )
         return self._mux_eval_executor
 
-    def mux_reset_executor(self) -> object:
+    def mux_reset_executor(self) -> ThreadPoolExecutor:
         """Separate single-worker pool so reset never queues behind hung evaluate threads."""
         if self._mux_reset_executor is None:
-            from concurrent.futures import ThreadPoolExecutor
-
             self._mux_reset_executor = ThreadPoolExecutor(
                 max_workers=2,
                 thread_name_prefix="myrm-mux-reset",
@@ -790,7 +786,7 @@ class ChromeMcpClient:
             page_timeout_ms=page_timeout_ms,
         )
 
-    def __enter__(self) -> ChromeMcpClient:
+    def __enter__(self) -> Self:
         self.start()
         return self
 
@@ -832,7 +828,7 @@ class ChromeMcpClient:
             )
             try:
                 self.abandon_inflight_requests()
-            except Exception as exc:  # pragma: no cover - best effort cleanup path
+            except Exception as exc:  # noqa: BLE001  # pragma: no cover - collected into the cleanup group below
                 errors.append(exc)
         self._page_lease_heartbeat.stop()
         pages_to_close = list(
@@ -846,12 +842,12 @@ class ChromeMcpClient:
         for page in pages_to_close:
             try:
                 self.close_page(page, ignore_errors=True)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - collected into the cleanup group below
                 errors.append(exc)
         if self._use_daemon:
             try:
                 self._destroy_daemon_session()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - collected into the cleanup group below
                 errors.append(exc)
             if errors:
                 raise ExceptionGroup("Chrome MCP cleanup failed", errors)
@@ -871,7 +867,7 @@ class ChromeMcpClient:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=3)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - collected into the cleanup group below
                 errors.append(exc)
         if errors:
             raise ExceptionGroup("Chrome MCP cleanup failed", errors)
@@ -1566,24 +1562,24 @@ class ChromeMcpClient:
                     timeout_sec=_LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC,
                 )
                 if not isinstance(probe, dict):
-                    raise exc
+                    raise
                 href = probe.get("href")
                 body_length = probe.get("bodyLength")
                 if href != url or not isinstance(body_length, int) or body_length <= 0:
-                    raise exc
+                    raise
                 return
-            except TimeoutError as exc:
+            except TimeoutError:
                 probe = self.evaluate(
                     resolved,
                     "({href: location.href, bodyLength: document.body?.innerText?.length ?? 0})",
                     timeout_sec=_LIVE_AGENT_TOOL_MIN_TIMEOUT_SEC,
                 )
                 if not isinstance(probe, dict):
-                    raise exc
+                    raise
                 href = probe.get("href")
                 body_length = probe.get("bodyLength")
                 if href != url or not isinstance(body_length, int) or body_length <= 0:
-                    raise exc
+                    raise
                 return
         raise RuntimeError(
             f"{MUX_RECLAIM_STALL_TOKEN}: navigate exhausted ownership retries"
@@ -1740,7 +1736,9 @@ class ChromeMcpClient:
         )
         result = response.get("result")
         if not isinstance(result, dict):
-            raise RuntimeError(f"Chrome MCP {name} returned invalid result: {response}")
+            raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
+                f"Chrome MCP {name} returned invalid result: {response}"
+            )
         if result.get("isError") is True:
             raise RuntimeError(f"Chrome MCP {name} failed: {text_content(result)}")
         return result
@@ -1791,7 +1789,7 @@ class ChromeMcpClient:
                 process.stdin.close()
             process.terminate()
             process.wait(timeout=3)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - teardown logs and never raises
             _LOGGER.warning("Chrome MCP transport teardown warning: %s", exc)
 
     def _spawn_shim_process(self) -> None:
@@ -1849,7 +1847,7 @@ class ChromeMcpClient:
                 result.get("capabilities"), dict
             ):
                 self._teardown_shim_process()
-                raise RuntimeError(
+                raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
                     f"Chrome MCP initialize returned invalid result: {response}"
                 )
             process = self._require_live_process()
@@ -2028,7 +2026,7 @@ class ChromeMcpClient:
                     reclaimed.page_id,
                     peer_count,
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - one page failing to reclaim must not stop the others
                 _LOGGER.warning(
                     "RECOVER_MUX_PARALLEL_RECLAIM: page %d failed: %s",
                     old_page_id,
@@ -2039,7 +2037,7 @@ class ChromeMcpClient:
                         {old_page_id: old_page},
                         reclaim_deadline,
                     )
-                except Exception as rebuild_exc:
+                except Exception as rebuild_exc:  # noqa: BLE001 - one page failing to rebuild must not stop the others
                     _LOGGER.warning(
                         "RECOVER_MUX_PARALLEL_REBUILD: page %d failed: %s",
                         old_page_id,
@@ -2246,7 +2244,7 @@ class ChromeMcpClient:
                 raise
             result = response.get("result")
             if not isinstance(result, dict):
-                raise RuntimeError(
+                raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
                     f"Chrome MCP {name} returned invalid result: {response}"
                 )
             if result.get("isError") is True:
@@ -2354,7 +2352,7 @@ class ChromeMcpClient:
                 continue
             error = response.get("error")
             if isinstance(error, dict):
-                raise RuntimeError(
+                raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
                     f"Chrome MCP {method} error: {error.get('message', error)}"
                 )
             return response
@@ -2367,7 +2365,7 @@ class ChromeMcpClient:
         timeout_sec: float | None = None,
     ) -> dict[str, object]:
         start_generation = self._request_generation
-        last_transport_error: _TransportDeadError | None = None
+        last_transport_error: TimeoutError | _TransportDeadError | None = None
         max_attempts = _TRANSPORT_RECOVER_ATTEMPTS
         for transport_attempt in range(max_attempts):
             try:
@@ -2493,7 +2491,9 @@ class ChromeMcpClient:
             )
         payload = json.loads(line)
         if not isinstance(payload, dict):
-            raise RuntimeError(f"Chrome MCP returned non-object payload: {payload}")
+            raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
+                f"Chrome MCP returned non-object payload: {payload}"
+            )
         return payload
 
     def _require_live_process(self) -> subprocess.Popen[str]:
@@ -2529,7 +2529,7 @@ class ChromeMcpClient:
             raise RuntimeError(f"Wave command failed: {result.stderr or result.stdout}")
         payload = json.loads(result.stdout)
         if not isinstance(payload, dict):
-            raise RuntimeError(
+            raise RuntimeError(  # noqa: TRY004 - callers handle protocol failures as RuntimeError
                 f"Wave command returned invalid payload: {result.stdout}"
             )
         return payload
