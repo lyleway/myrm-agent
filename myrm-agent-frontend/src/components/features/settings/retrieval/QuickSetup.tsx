@@ -15,7 +15,7 @@ interface QuickSetupProps {
   onChange: (edit: Partial<QuickCredentials>) => void;
 }
 
-/** One provider and key for both retrieval models. */
+/** One provider and key for the embedding model. */
 const QuickSetup = memo<QuickSetupProps>(({ credentials, onChange }) => {
   const t = useTranslations('settings.retrieval');
 
