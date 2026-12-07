@@ -8,7 +8,8 @@ cached in the main SQLite database (one row per date) to minimize LLM costs.
 - app.api.statistics.daily_journal (POS: the viewer's day as UTC bounds and its rows per source: sessions, approvals, cron runs, kanban)
 - app.api.statistics.timezone_helper::resolve_user_timezone (POS: the viewer's zone from the query string or the X-Timezone header)
 - app.core.utils.time_utils::utc_iso (POS: the instant a kept summary was written, named in UTC for the browser)
-- app.core.channel_bridge.config_loader (POS: load user LLM configs)
+- app.core.channel_bridge.config_loader (POS: load user LLM configs; refuses while no provider is configured)
+- myrm_agent_harness.api.config::ConfigIncompleteError (POS: that refusal, read here as "no lite model")
 - app.core.channel_bridge.config_parsers (POS: extract lite model config)
 - myrm_agent_harness.toolkits.llms (POS: create_chat_model for LLM calls)
 - core.utils.chat_utils::extract_answer_text (POS: LLM 响应文本提取)
@@ -33,6 +34,7 @@ from datetime import datetime, timezone, tzinfo
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse
 from langchain_core.messages import HumanMessage, SystemMessage
+from myrm_agent_harness.api.config import ConfigIncompleteError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -132,7 +134,11 @@ async def _generate_wrap_via_llm(
     from app.core.channel_bridge.config_loader import load_user_configs
     from app.core.channel_bridge.config_parsers import extract_lite_model_config
 
-    configs = await load_user_configs()
+    try:
+        configs = await load_user_configs()
+    except ConfigIncompleteError:
+        # The loader resolves the default model eagerly, so an instance with no provider has no lite model either.
+        return None
     lite_cfg = extract_lite_model_config(configs.providers_dict)
     if not lite_cfg:
         return None
