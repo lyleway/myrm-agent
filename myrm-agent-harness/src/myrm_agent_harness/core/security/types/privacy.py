@@ -15,7 +15,7 @@ How content is classified and what happens to each class. Imports nothing from t
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Literal
 
@@ -110,7 +110,8 @@ class PrivacyRoutingConfig:
 
     local_model: str | None = None
     local_base_url: str | None = None
-    local_api_key: str | None = None
+    # PrivacyRoutingModel carries this config as a field, so its repr would print the key.
+    local_api_key: str | None = field(default=None, repr=False)
     s2_strategy: Literal["cloud_after_redact", "local"] = "cloud_after_redact"
     s3_strategy: Literal["local", "block"] = "local"
     local_fallback: Literal["block", "force_redact_cloud"] = "block"

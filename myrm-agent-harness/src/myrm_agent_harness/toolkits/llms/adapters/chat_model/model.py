@@ -110,7 +110,10 @@ class TransportChatModel(
     client: LLMTransport | None = None
     model: str = "gpt-3.5-turbo"
     model_name: str | None = None
-    api_key: str | None = None
+    # ``api_key``, ``egress_proxy`` (``user:pass@host``), ``model_kwargs`` and ``extra_body`` (either may hold the platform
+    # relay's ``extra_headers``) carry credentials, so they stay out of repr: tracebacks, logs and LangChain's
+    # ``serialized`` payload all print it.
+    api_key: str | None = Field(default=None, repr=False)
     api_base: str | None = None
     organization: str | None = None
     custom_llm_provider: str | None = None
@@ -118,8 +121,8 @@ class TransportChatModel(
     # is not cut, a silent provider is. ``first_event_timeout`` and ``inter_chunk_timeout`` guard a started stream.
     request_timeout: float | None = 300.0
     temperature: float | None = None
-    model_kwargs: dict[str, Any] = Field(default_factory=dict)
-    extra_body: dict[str, Any] | None = Field(default=None)
+    model_kwargs: dict[str, Any] = Field(default_factory=dict, repr=False)
+    extra_body: dict[str, Any] | None = Field(default=None, repr=False)
     web_search_options: dict[str, Any] | None = Field(
         default=None,
         description="web_search_options for native search (auto-detected or explicit)",
@@ -135,6 +138,7 @@ class TransportChatModel(
     streaming: bool = False
     egress_proxy: str | None = Field(
         default=None,
+        repr=False,
         description="Egress HTTP/SOCKS5 proxy URL for outbound API requests",
     )
     empty_retry_enabled: bool = Field(
