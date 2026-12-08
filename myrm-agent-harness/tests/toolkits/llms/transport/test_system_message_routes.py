@@ -121,7 +121,7 @@ def _joined_text(content: object) -> str:
 
 
 def _without_fold(route: Route, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The route's request as it was before the rule existed: its registered profile with the rule off."""
+    """Register the route's profile with its fold turned off, so the caller can send the same request unfolded and compare."""
     if route.provider is not None:
         monkeypatch.setitem(
             PROFILES, route.provider, dataclasses.replace(PROFILES[route.provider], fold_system="never")
