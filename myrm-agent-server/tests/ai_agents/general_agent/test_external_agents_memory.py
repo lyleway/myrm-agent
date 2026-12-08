@@ -12,13 +12,13 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import pytest
-from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME, HttpMcpServer
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 from app.ai_agents.general_agent.external_agents import ExternalAgentsMixin
 from app.ai_agents.general_agent.external_agents_runtime_config import _config_fingerprint, _register_backends_on_pool
 from app.config.settings import settings
-from app.services.external_agents.memory_grants import MEMORY_SERVER_NAME, get_memory_grants
+from app.services.external_agents.memory_grants import get_memory_grants
 
 MYRM_AGENT = "agent-7"
 

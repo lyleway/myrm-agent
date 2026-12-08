@@ -7,7 +7,6 @@
 - myrm_agent_harness.toolkits.acp.types::RuntimeConfig (POS: What a pooled external agent is configured with) [TYPE_CHECKING]
 
 [OUTPUT]
-- MEMORY_SERVER_NAME: the name the external agent sees the memory server under
 - MemoryGrant: what one credential reads (a Myrm agent's memory) for which external agent, and whether that agent has used it
 - MemoryGrants, get_memory_grants: issue, check and revoke credentials
 - memory_server_for: the MCP server entry that gives one external agent the memory of a Myrm agent

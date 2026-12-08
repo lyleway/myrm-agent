@@ -7,13 +7,12 @@ import gc
 from collections.abc import Iterator
 
 import pytest
-from myrm_agent_harness.toolkits.acp.mcp_servers import HttpMcpServer, StdioMcpServer
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME, HttpMcpServer, StdioMcpServer
 from myrm_agent_harness.toolkits.acp.types import RuntimeConfig
 
 from app.config.settings import settings
 from app.services.external_agents import memory_grants
 from app.services.external_agents.memory_grants import (
-    MEMORY_SERVER_NAME,
     MemoryGrants,
     get_memory_grants,
     memory_connected,

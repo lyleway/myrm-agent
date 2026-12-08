@@ -5,8 +5,9 @@
 - myrm_agent_harness.api.delegation::HISTORY_RELAYED_STATUS, HistoryProvider (POS: 交给新会话的对话更早消息：状态名与提供者)
 - myrm_agent_harness.toolkits.acp.types (POS: 外部 Agent 委托协议：运行时事件、错误码、委托池)
 - myrm_agent_harness.toolkits.acp.drivers::driver_for (POS: 外部 Agent 的契约；API Key 模式读取的环境变量名)
+- myrm_agent_harness.toolkits.acp.mcp_servers::MEMORY_SERVER_NAME (POS: 宿主交给外部 Agent 的 MCP 服务器：记忆服务器的名字)
 - app.services.external_agents.delegation.errors::delegate_error_event (POS: 直连委托失败的用户指引)
-- app.services.external_agents.memory_grants::MEMORY_SERVER_NAME, memory_connected (POS: 外部 Agent 的只读记忆凭据，及它有没有连上记忆)
+- app.services.external_agents.memory_grants::memory_connected (POS: 外部 Agent 的只读记忆凭据，及它有没有连上记忆)
 
 [OUTPUT]
 - stream_direct_delegate: harness RuntimeEvent 流 → 前端 SSE 事件流
@@ -31,6 +32,7 @@ from typing import TYPE_CHECKING, TypeAlias
 from myrm_agent_harness.api import AgentEventType, on_token_cancelled, redact_sensitive_text
 from myrm_agent_harness.api.delegation import HISTORY_RELAYED_STATUS
 from myrm_agent_harness.toolkits.acp.drivers import driver_for
+from myrm_agent_harness.toolkits.acp.mcp_servers import MEMORY_SERVER_NAME
 from myrm_agent_harness.toolkits.acp.status_updates import (
     IMAGES_NOT_SENT_STATUS,
     MCP_NOT_ATTACHED_STATUS,
@@ -42,7 +44,7 @@ from myrm_agent_harness.toolkits.acp.status_updates import (
 from myrm_agent_harness.toolkits.acp.types import AcpError, AcpErrorCode, RuntimeEventType
 
 from app.services.external_agents.delegation.errors import delegate_error_event
-from app.services.external_agents.memory_grants import MEMORY_SERVER_NAME, memory_connected
+from app.services.external_agents.memory_grants import memory_connected
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Mapping, Sequence

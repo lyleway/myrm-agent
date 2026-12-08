@@ -28,21 +28,21 @@ class ExternalAgentTestRequest(BaseModel):
 
     name: str = Field(..., min_length=1)
     command: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    agent_type: str = Field("cli", alias="type")
+    agent_type: str = Field(default="cli", alias="type")
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] | None = None
     account: str | None = None
-    permission_mode: str | None = Field(None, alias="permissionMode")
-    ask_mode: str | None = Field(None, alias="askMode")
-    auth_mode: str | None = Field(None, alias="authMode")
+    permission_mode: str | None = Field(default=None, alias="permissionMode")
+    ask_mode: str | None = Field(default=None, alias="askMode")
+    auth_mode: str | None = Field(default=None, alias="authMode")
 
 
 class ExternalAgentTestResponse(ReasonedTestResponse):
     """The verdict on an external agent: ``agentVersion`` is what the agent says of itself, and ``loginCommand`` is the
     command a person runs in a terminal to sign in, which the server shows and never runs."""
 
-    agent_version: str | None = Field(None, alias="agentVersion")
-    login_command: str | None = Field(None, alias="loginCommand")
+    agent_version: str | None = Field(default=None, alias="agentVersion")
+    login_command: str | None = Field(default=None, alias="loginCommand")
 
     class Config:
         populate_by_name = True
