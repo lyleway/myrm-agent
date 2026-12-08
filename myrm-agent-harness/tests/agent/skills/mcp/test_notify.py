@@ -127,6 +127,32 @@ async def test_notify_two_servers_of_one_session_keep_their_run_configs(
 
 
 @pytest.mark.asyncio
+async def test_notify_after_the_other_execution_ends_still_reaches_its_own_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dispatched: list[tuple[str, Any]] = []
+
+    async def fake_dispatch(name: str, data: Any, config: Any = None) -> None:
+        dispatched.append((str(data["message"]), config))
+
+    monkeypatch.setattr("myrm_agent_harness.utils.event_utils.dispatch_custom_event", fake_dispatch)
+
+    config_a = {"configurable": {"thread_id": "a"}}
+    config_b = {"configurable": {"thread_id": "b"}}
+    server_a = ipc_server(tmp_path, CallerScope(session_id="s1", run_config=config_a))
+    server_b = ipc_server(tmp_path, CallerScope(session_id="s1", run_config=config_b))
+
+    await ipc_call(server_a, {"message": "a-0"}, skill=BUILTIN_SKILL_NAME, tool="notify")
+    await ipc_call(server_b, {"message": "b-0"}, skill=BUILTIN_SKILL_NAME, tool="notify")
+    # The first execution ends here. Nothing of it may be looked up again, and the surviving
+    # execution's later notifications must still carry its own config.
+    await ipc_call(server_b, {"message": "b-1"}, skill=BUILTIN_SKILL_NAME, tool="notify")
+    await ipc_call(server_b, {"message": "b-2"}, skill=BUILTIN_SKILL_NAME, tool="notify")
+
+    assert dispatched == [("a-0", config_a), ("b-0", config_b), ("b-1", config_b), ("b-2", config_b)]
+
+
+@pytest.mark.asyncio
 async def test_notify_silent_when_dispatch_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     async def boom(*_a: Any, **_kw: Any) -> None:
         raise RuntimeError("stream gone")

@@ -184,6 +184,31 @@ class TestThreads:
         assert body["success"] is True
         assert service.calls == [params]
 
+    async def test_a_floor_that_raises_fails_the_call_and_keeps_its_slot(
+        self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real_floor = path_floor.path_floor_refusal
+        calls: list[int] = []
+
+        def flaky_floor(*args: object) -> object:
+            calls.append(1)
+            if len(calls) == 1:
+                raise RuntimeError("floor blew up")
+            return real_floor(*args)
+
+        monkeypatch.setattr(path_floor, "path_floor_refusal", flaky_floor)
+        server = ipc_server(tmp_path)
+        params: dict[str, object] = {"path": "reports/q1.csv"}
+
+        refused = await ipc_call(server, params)
+        assert refused["success"] is False
+        assert refused["error"] != _TIMEOUT_TEXT
+        assert service.calls == []
+
+        body = await ipc_call(server, params)
+        assert body["success"] is True
+        assert service.calls == [params]
+
     async def test_a_burst_against_a_stuck_floor_is_all_refused_and_starts_at_most_four_threads(
         self, tmp_path: Path, service: RecordingService, monkeypatch: pytest.MonkeyPatch
     ) -> None:
